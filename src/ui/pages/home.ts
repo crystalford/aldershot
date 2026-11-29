@@ -215,24 +215,30 @@ export function composer(
       <!--
         THE SPACER IS A SPACER IN THE ROOM, and a chip tray on the retired
         Home. A flex basis of 200px asks for width it does not need when
-        there are no chips in it, which pushed Ask and Run it onto a second
-        line — the
-        prototype's composer row is one line with the dial at the left and
-        Run it at the right, and that was the only reason it was not.
+        there are no chips in it, which once pushed the buttons onto a
+        second line — the prototype's composer row is one line with the dial
+        at the left and Run it at the right, and that was the only reason it
+        was not.
       -->
       <div style="display:flex;gap:5px;flex-wrap:wrap;${opts.room ? "flex:1 1 0" : "flex:1 1 200px"};min-width:0">${opts.room ? "" : chips}</div>
       <!--
-        TWO THINGS YOU CAN DO WITH ONE SENTENCE.
+        ONE SENTENCE, ONE BUTTON.
         
-        The Manual puts them in the same breath on the front door: "attach
-        footage and say it in a sentence. Ask it anything about your footage
-        and it answers with the lines, timed." So this is not a second box —
-        a question and a brief are both a sentence about your footage, and
-        which one it is depends on which button you press.
+        There was an Ask here beside Run it, on the reasoning that the
+        Manual puts both in the same breath — "attach footage and say it in
+        a sentence. Ask it anything about your footage and it answers with
+        the lines, timed." It does, and that is the argument for one field.
+        It is not an argument for two buttons: it made the person do the
+        classifier's job before they were allowed to type.
         
-        Not in the prototype, whose composer is the text, the dial and the
-        mic. New UI, so 15-DESIGN-LANGUAGE decides: the quiet treatment,
-        because Run it is still the thing most people came to press.
+        The owner's reading, which settled it: "either I should request
+        that, or use the search tool in the footage." Searching a library is
+        Footage, which has a search field and By meaning / Exact words. The
+        composer is where you say what you want, and the server decides
+        which it was — src/intent.ts, a regex, one copy of the rule.
+        
+        The canvas prototype's composer is the text, the dial, the mic and
+        Run it. One button is also what it draws.
       -->
       <!--
         THE ROOM'S BUTTONS ARE THE PROTOTYPE'S SIZE, which is smaller than
@@ -242,17 +248,14 @@ export function composer(
         own, below a half-empty one. Measured by rendering it, not guessed.
       -->
       <!--
-        THE TWO BUTTONS TRAVEL TOGETHER.
+        THE SPAN OUTLIVED THE PAIR.
         
-        One Take's composer row is one line: the dial, the mic, then Run it
-        at the right. The build's room has two controls the prototype does
-        not — the file picker and Ask, both argued for above — and at 360px
-        the six of them do not fit on one line however small the buttons
-        are. Measured by rendering it: they overflow by about 40px.
-        
-        So the row wraps, and what wraps is the PAIR. Left to itself it put
-        Ask at the end of a full line and Run it alone on the next, which
-        reads as a layout that broke rather than one that folded.
+        It held Ask and Run it together so the row folded as a unit rather
+        than stranding Run it alone on a second line. Ask is gone and it now
+        holds one button, which is what margin-left:auto wants anyway — it
+        is the thing that pushes Run it to the right of the row. Kept
+        deliberately rather than inlined, because the alternative is moving
+        the auto margin onto the button and re-measuring the fold.
       -->
       ${opts.room
         ? `<span style="flex:none;display:flex;gap:8px;margin-left:auto">

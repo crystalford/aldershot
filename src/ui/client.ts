@@ -3891,22 +3891,44 @@ document.querySelectorAll(".short-line").forEach((btn) => {
       askLines.innerHTML = backs + near;
     }
 
+    /*
+     * BRING THE ANSWER INTO VIEW.
+     *
+     * The composer sits at the foot of the left rail and the panel opens
+     * underneath it, so on a 900px window the answer arrived with 17 pixels
+     * of it on screen and the page did not move. You pressed Enter and
+     * nothing appeared to happen — which is the same complaint the two
+     * buttons caused, arriving by a different route.
+     *
+     * Twice: once on waiting(), so the panel you are about to read is on
+     * screen while it reads, and again on show(), because the lines are what
+     * give the panel its height — revealing an empty box moved the page 42
+     * pixels and left the answer exactly as far below the fold as before.
+     */
+    function reveal() {
+      const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      askPanel.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "end" });
+    }
+
     window.askFootage = {
       waiting() {
         askPanel.hidden = false;
         askLead.textContent = "Reading your footage…";
         askLines.innerHTML = "";
+        reveal();
       },
       show(data) {
         askPanel.hidden = false;
         askLead.textContent = data.lead || "";
         askLines.innerHTML = "";
         renderAnswer(data);
+        reveal();
       },
       failed(message) {
         askPanel.hidden = false;
         askLead.textContent = message || "That could not be asked just now.";
         askLines.innerHTML = "";
+        reveal();
       },
       /* Not "failed with an empty message" — that left the panel hidden with
          "That could not be asked just now." sitting inside it, ready to flash

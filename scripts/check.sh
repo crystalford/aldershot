@@ -66,6 +66,13 @@ node scripts/check-container.cjs
 echo "── editor"
 stage editor node scripts/check-editor.cjs
 
+# The front door's one field. Separate from the editor because it is a
+# different surface with a different failure: not "the cut came out wrong" but
+# "I typed a sentence, pressed Enter, and nothing happened" — three times, for
+# three unrelated reasons, each of which compiled clean. One of them made a
+# project on every press and is counted here either side of a keypress.
+stage composer node scripts/check-composer.cjs
+
 echo "── fidelity"
 stage fidelity node scripts/check-fidelity.cjs
 

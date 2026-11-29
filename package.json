@@ -12,6 +12,7 @@
     "check": "bash scripts/check.sh",
     "check:render": "node scripts/check-render.cjs",
     "check:editor": "node scripts/check-editor.cjs",
+    "check:composer": "node scripts/check-composer.cjs",
     "check:frame": "node scripts/check-frame.cjs",
     "check:align": "node scripts/check-align.cjs",
     "check:otio": "node scripts/check-otio.cjs",
