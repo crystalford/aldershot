@@ -19,6 +19,7 @@ import { extractAudio, isAudio } from "./audio.ts";
 import { transcribeObject } from "./transcribe.ts";
 import { getSegments, saveSegments, setTranscriptState, type Source } from "./sources.ts";
 import { momentSpans } from "./moments.ts";
+import { archiveWordsFor } from "./connections.ts";
 import { matchOpenMissions } from "./scout-match.ts";
 import { saveClips } from "./projects.ts";
 import { dispatch } from "./queue.ts";
@@ -67,6 +68,27 @@ export async function readSource(env: Env, src: Source, opts: IngestOpts): Promi
     return { jobId: job.id };
   }
 
+  /*
+   * THE ARCHIVE'S OWN WORDS, WHERE THERE ARE SOME.
+   *
+   * `transcript_words` is a word table already, so a source imported from
+   * the archive can be read for nothing — no audio extraction, no
+   * transcription, no footage-hour meter. Checked before the cap for that
+   * reason: refusing a read that costs nothing because the month's minutes
+   * are spent would be refusing the wrong thing.
+   *
+   * THESE WORDS ARE NOT TRUSTED and the product says so rather than hiding
+   * it. The archive runs a workflow scanning for hallucinated transcript
+   * text; src/neolog.ts refused them outright on that basis, and the reason
+   * that refusal can be relaxed now is that "Read it again" exists. Somebody
+   * can read what it heard, decide it is wrong, and replace it with ours.
+   * Before that control this was a one-way door.
+   *
+   * `words_from` carries which it was, so a receipt can say whose words it
+   * is quoting (invariant 4).
+   */
+  const borrowed = await archiveWordsFor(env, src);
+
   // The cap is in source minutes, so we need a duration before spending. If
   // the client measured one, trust it; otherwise estimate from size, and
   // reconcile against the real duration the transcript reports afterwards.
@@ -74,7 +96,9 @@ export async function readSource(env: Env, src: Source, opts: IngestOpts): Promi
     ? opts.knownDurationS / 60
     : estimateMinutesFromBytes(head.size);
 
-  const cap = await checkCap(env.DB, src.user_id, opts.plan, estimatedMinutes);
+  const cap = borrowed.length
+    ? { ok: true as const }
+    : await checkCap(env.DB, src.user_id, opts.plan, estimatedMinutes);
   if (!cap.ok) {
     await failJob(env.DB, job.id, cap.message!);
     await setTranscriptState(env.DB, src.id, "failed");
@@ -114,7 +138,14 @@ export async function readSource(env: Env, src: Source, opts: IngestOpts): Promi
 
     // One call under ~4 hours; chunked from R2 above that. See
     // docs/decisions/transcription.md for where the ceiling actually is.
-    const result = await transcribeObject(env, env.MEDIA, readKey, {
+    const result = borrowed.length
+      ? {
+          text: borrowed.map((b) => b.text).join(" "),
+          segments: borrowed,
+          duration: borrowed[borrowed.length - 1]?.end ?? 0,
+          diarized: borrowed.some((b) => "speaker" in b),
+        }
+      : await transcribeObject(env, env.MEDIA, readKey, {
       diarize: opts.diarize,
       // Long sources report real progress per chunk rather than sitting on one
       // stage for half an hour.
@@ -239,8 +270,11 @@ export async function readSource(env: Env, src: Source, opts: IngestOpts): Promi
     }
 
     await env.DB
-      .prepare(`UPDATE sources SET duration_s=?, transcript_state='ready' WHERE id=?`)
-      .bind(Math.round(result.duration), src.id)
+      /* words_from is set on EVERY read, not only a borrowed one: a re-read
+         after borrowing has to clear it, or a source would claim somebody
+         else's words for ever once it had had them. */
+      .prepare(`UPDATE sources SET duration_s=?, transcript_state='ready', words_from=? WHERE id=?`)
+      .bind(Math.round(result.duration), borrowed.length ? "neolog" : null, src.id)
       .run();
 
     /*
@@ -276,7 +310,10 @@ export async function readSource(env: Env, src: Source, opts: IngestOpts): Promi
       user_id: src.user_id,
       job_id: job.id,
       job_type: "transcribe",
-      source_minutes: result.duration / 60,
+      /* Nothing was transcribed, so nothing is charged — but the read is
+         still recorded, because the usage ledger is how the owner's real
+         consumption says what a plan should cost (src/plans.ts). */
+      source_minutes: borrowed.length ? 0 : result.duration / 60,
       bytes_stored: head.size,
       diarized: result.diarized,
     });

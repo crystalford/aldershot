@@ -53,6 +53,21 @@ export interface Source {
    * falls back to r2_key. See src/proxy.ts.
    */
   proxy_r2_key: string | null;
+  /**
+   * Where this came from, when it came from a connected bucket.
+   *
+   * Both columns have existed since importing did (ADDED_COLUMNS in
+   * src/schema.ts) and `SELECT *` has always returned them; the interface
+   * simply never said so, which is why nothing downstream of an import could
+   * tell that a source had an archive behind it.
+   */
+  connection_id: string | null;
+  foreign_id: string | null;
+  /**
+   * Whose words these are. Null when Aldershot read the footage itself,
+   * which is every source until an archive's own word table is used.
+   */
+  words_from: string | null;
   created_at: number;
   deleted_at: number | null;
 }
@@ -103,6 +118,10 @@ export async function createSource(
     cut_title: null,
     brief: opts.brief?.trim() || null,
     proxy_r2_key: null,
+    /* An upload has no archive behind it and its words will be our own. */
+    connection_id: null,
+    foreign_id: null,
+    words_from: null,
     created_at: Date.now(),
     deleted_at: null,
   };

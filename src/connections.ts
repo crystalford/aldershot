@@ -11,7 +11,17 @@
  * cut with it (invariant 5 — footage is read once, charged once).
  */
 import { listBucket, isFootage, presignFromBucket, type BucketConn } from "./bucket.ts";
-import { ARCHIVE_BINDING, VLOG_COLUMNS, importableFrom, type Importable, type VlogRow } from "./neolog.ts";
+import {
+  ARCHIVE_BINDING,
+  VLOG_COLUMNS,
+  WORD_COLUMNS,
+  archiveBound,
+  importableFrom,
+  segmentsFromWords,
+  type Importable,
+  type NeologWord,
+  type VlogRow,
+} from "./neolog.ts";
 import { open, seal } from "./secretbox.ts";
 import type { Env } from "./env.ts";
 
@@ -242,4 +252,38 @@ export async function importFromBucket(
     .run();
 
   return { added, already, truncated };
+}
+
+/**
+ * The archive's own words for a source, when it has them.
+ *
+ * `transcript_words` is a word table already (17-STORAGE-AND-NEOLOG.md), so
+ * this is free and instant where a transcription costs the footage-hour
+ * meter. Null when there is no archive bound, no foreign id, or no words —
+ * and the caller reads the footage itself, exactly as before.
+ *
+ * NOT TRUSTED, AND THAT IS THE POINT OF RECORDING IT. The archive runs a
+ * workflow whose job is scanning for hallucinated transcript text, which is
+ * a good reason to doubt these words. src/neolog.ts refused them outright
+ * for that reason. They are allowed now because "Read it again" exists:
+ * somebody can see the words, decide they are wrong, and replace them with
+ * ours. Before that control, taking them was a one-way door.
+ */
+export async function archiveWordsFor(
+  env: Env,
+  src: { foreign_id: string | null },
+): Promise<ReturnType<typeof segmentsFromWords>> {
+  if (!src.foreign_id || !archiveBound(env)) return [];
+  const archive = (env as unknown as Record<string, D1Database>)[ARCHIVE_BINDING];
+  try {
+    const { results } = await archive
+      .prepare(`SELECT ${WORD_COLUMNS} FROM transcript_words WHERE vlog_id = ? ORDER BY word_index`)
+      .bind(src.foreign_id)
+      .all<NeologWord>();
+    return segmentsFromWords(results ?? []);
+  } catch {
+    /* Another schema, no such table, no permission. The footage is read the
+       ordinary way, which is the behaviour this replaces rather than adds to. */
+    return [];
+  }
 }

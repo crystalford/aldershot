@@ -1063,6 +1063,21 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
    * video nobody was told had changed. Keeping the promise too is what makes
    * the difference a fact rather than a log line. See src/length.ts.
    */
+  /*
+   * WHOSE WORDS A SOURCE'S TRANSCRIPT IS.
+   *
+   * Null means Aldershot read the footage itself and the words are its own.
+   * "neolog" means they came across from the archive's `transcript_words`
+   * table, which is free and instant and carries somebody else's confidence.
+   *
+   * Recorded because invariant 4 is that every claim keeps its receipt, and
+   * a receipt that cannot say where its words came from is weaker than one
+   * that can. src/neolog.ts is explicit that these transcripts are not
+   * trusted — the archive runs a workflow scanning for hallucinated text —
+   * so a moment quoting them should be able to say so, and "Read it again"
+   * is how somebody replaces them with ours.
+   */
+  { table: "sources", column: "words_from", ddl: "ALTER TABLE sources ADD COLUMN words_from TEXT" },
   { table: "renders", column: "promised_s", ddl: "ALTER TABLE renders ADD COLUMN promised_s INTEGER" },
   { table: "v2_clips", column: "start_word", ddl: "ALTER TABLE v2_clips ADD COLUMN start_word INTEGER" },
   { table: "v2_clips", column: "end_word", ddl: "ALTER TABLE v2_clips ADD COLUMN end_word INTEGER" },

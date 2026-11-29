@@ -106,7 +106,7 @@ export function schema(db: DatabaseSync): void {
       duration_s INTEGER, width INTEGER, height INTEGER,
       transcript_state TEXT, poster_r2_key TEXT, cut_title TEXT, brief TEXT, bytes INTEGER,
       timing_source TEXT, aligned_at INTEGER,
-      connection_id TEXT, foreign_id TEXT, recorded_at INTEGER,
+      connection_id TEXT, foreign_id TEXT, recorded_at INTEGER, words_from TEXT,
       created_at INTEGER, deleted_at INTEGER);
     CREATE TABLE segments (id TEXT PRIMARY KEY, source_id TEXT, idx INTEGER,
       start_ms INTEGER, end_ms INTEGER, speaker TEXT, text TEXT, words TEXT);
