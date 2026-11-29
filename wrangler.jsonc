@@ -7,6 +7,30 @@
   "compatibility_date": "2026-06-01",
   "compatibility_flags": ["nodejs_compat"],
 
+  /*
+   * LOGS THAT ARE STILL THERE TOMORROW.
+   *
+   * There were none. Without this block a Worker keeps no log history at
+   * all: the only way to see anything it printed was to catch a live stream
+   * while it happened, which means production could only be debugged by
+   * somebody who was already watching. Every `console.log` in this codebase
+   * — the render length verdict, the loudness warning, the mission matches,
+   * "the transcript saved and the moments did not" — was being written to
+   * nowhere.
+   *
+   * That was found looking for the login link, which sendLoginEmail logs
+   * when MAIL_FROM is unset (src/auth.ts). It is the smaller half of the
+   * problem: an owner who cannot read a log cannot sign in to their own
+   * deployment, and nobody can tell afterwards why an export came out short.
+   *
+   * It costs something — logs count against the account's allowance — and
+   * at one user that is noise against the render minutes.
+   */
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+
   // Surfaces are server-rendered from src/ui/; this directory holds only the
   // genuinely static brand/demo assets (the design's real frames). Thumbnails
   // for the user's OWN footage always come from R2, never from here.
