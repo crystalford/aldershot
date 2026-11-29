@@ -101,6 +101,36 @@ jobs:
 
           echo "==> Wiring database_id into wrangler.jsonc"
           node -e 'const fs=require("fs");let s=fs.readFileSync("wrangler.jsonc","utf8");s=s.replace(/("database_id":\s*")TODO(")/,`$1${process.argv[1]}$2`);fs.writeFileSync("wrangler.jsonc",s)' "$DB_ID"
+
+          # The owner's vlog archive, if this account has one. Looked up the
+          # same way and NEVER created: `neolog` belongs to another project,
+          # and a deploy that conjured an empty database of that name would be
+          # worse than no binding. Absent, the entry is removed — a binding
+          # with an unresolved id fails the whole deploy, and the import is
+          # written to work without it.
+          echo "==> Archive database (look up only; never create)"
+          NEOLOG_ID="$(npx wrangler d1 list --json 2>/dev/null | node -e '
+            let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
+              let j; try { j=JSON.parse(s) } catch { j=[] }
+              const a=Array.isArray(j)?j:(j.result||j.databases||[]);
+              const db=a.find(d=>d.name==="neolog")||{};
+              process.stdout.write(db.uuid||db.database_id||db.id||"");
+            })')"
+          node -e '
+            const fs=require("fs");
+            const id=process.argv[1];
+            let s=fs.readFileSync("wrangler.jsonc","utf8");
+            const entry=/,\s*\{ "binding": "NEOLOG"[^}]*\}/;
+            if (!entry.test(s)) { console.log("  (no NEOLOG entry to wire)"); process.exit(0); }
+            if (id) {
+              s=s.replace(/("binding": "NEOLOG"[\s\S]*?"database_id": ")NEOLOG_TODO(")/, `$1${id}$2`);
+              console.log("  neolog bound: lengths and dates will come across");
+            } else {
+              s=s.replace(entry, "");
+              console.log("  no neolog database on this account — binding dropped, import still works");
+            }
+            fs.writeFileSync("wrangler.jsonc",s);
+          ' "$NEOLOG_ID"
           # tables are created lazily by ensureSchema() on first request — no migration step needed
 
           echo "==> Queues (ask about each one; create only what is absent)"

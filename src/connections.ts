@@ -11,7 +11,7 @@
  * cut with it (invariant 5 — footage is read once, charged once).
  */
 import { listBucket, isFootage, presignFromBucket, type BucketConn } from "./bucket.ts";
-import { VLOG_COLUMNS, importableFrom, type Importable, type VlogRow } from "./neolog.ts";
+import { ARCHIVE_BINDING, VLOG_COLUMNS, importableFrom, type Importable, type VlogRow } from "./neolog.ts";
 import { open, seal } from "./secretbox.ts";
 import type { Env } from "./env.ts";
 
@@ -124,7 +124,12 @@ export async function usableConnection(
  */
 async function metadataFor(env: Env, dbName: string | null): Promise<Map<string, Importable>> {
   const out = new Map<string, Importable>();
-  const archive = dbName ? (env as unknown as Record<string, D1Database>)[dbName] : null;
+  /* Defence in depth: only the one declared binding is ever subscripted,
+     whatever a stored row says. The route sets this server-side now (see
+     ARCHIVE_BINDING), and a column written before that rule existed must not
+     be able to reach anything else. */
+  if (dbName !== ARCHIVE_BINDING) return out;
+  const archive = (env as unknown as Record<string, D1Database>)[dbName];
   if (!archive || typeof archive.prepare !== "function") return out;
   try {
     const { results } = await archive.prepare(`SELECT ${VLOG_COLUMNS} FROM vlogs`).all<VlogRow>();

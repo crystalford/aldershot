@@ -31,6 +31,36 @@
  * any S3-compatible store.
  */
 
+/**
+ * THE BINDING THE ARCHIVE IS BOUND AS, and the only name that may ever reach
+ * `env[...]`.
+ *
+ * metadataFor looks the database up by subscripting the Worker's environment.
+ * The route used to take that name from the request body — `foreignDb` on the
+ * connection form's POST — so a browser could ask the server to read any
+ * D1-shaped member of its own env. It leaked nothing in practice: the guard
+ * requires a `.prepare`, and `SELECT … FROM vlogs` against the app's own
+ * database throws and is caught. But a client-controlled subscript into the
+ * environment is the kind of thing that is harmless until the day somebody
+ * adds a table with the same name.
+ *
+ * So the server decides. The name is declared in wrangler.jsonc, resolved by
+ * the deploy, and read from here; nothing a client sends is involved.
+ */
+export const ARCHIVE_BINDING = "NEOLOG";
+
+/**
+ * Whether this deployment has the archive bound at all.
+ *
+ * The deploy drops the binding when no database called `neolog` exists on the
+ * account, so this is false on every deployment but the owner's — and the
+ * import is written to work without it.
+ */
+export function archiveBound(env: unknown): boolean {
+  const db = (env as Record<string, { prepare?: unknown }> | null)?.[ARCHIVE_BINDING];
+  return Boolean(db && typeof db.prepare === "function");
+}
+
 /** One row of Neolog's `vlogs` table — only the columns we read. */
 export interface VlogRow {
   id: string;

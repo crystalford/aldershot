@@ -84,6 +84,16 @@ export interface Env {
    */
   OWNER_EMAIL?: string;
 
+  /*
+   * THE OWNER'S VLOG ARCHIVE, read-only (17-STORAGE-AND-NEOLOG.md).
+   *
+   * Declared in wrangler.jsonc and resolved by the deploy, which DROPS the
+   * binding when no database called `neolog` exists — so this is absent on
+   * every deployment but one, and src/connections.ts is written to import
+   * without it. Two columns are read and nothing is ever written.
+   */
+  NEOLOG?: D1Database;
+
   /**
    * Sign in with Google — the primary path (src/oauth.ts). Needs no domain and
    * no mail provider, so it works before DNS does. Without these two the

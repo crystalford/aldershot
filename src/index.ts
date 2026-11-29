@@ -54,6 +54,7 @@ const ACCENT_RED = ACCENT.red;
 import { chooseTake, deleteBeat, getBeats, insertBeat, listTakes, moveBeat, setBeatMedia } from "./projects.ts";
 import { listBucket } from "./bucket.ts";
 import { importFromBucket, listConnections, saveConnection, usableConnection } from "./connections.ts";
+import { ARCHIVE_BINDING, archiveBound } from "./neolog.ts";
 import { ROLES, draftPlan, findForBeats, needAdvice, type Role } from "./plan.ts";
 import { readIntent } from "./intent.ts";
 import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlanProject } from "./plan-store.ts";
@@ -6275,7 +6276,18 @@ app.post("/api/connections", async (c) => {
     return c.json({ error: "that key could not read that bucket" }, 422);
   }
 
-  const id = await saveConnection(c.env, user.id, { ...conn, foreignDb: b.foreignDb || null });
+  /*
+   * THE ARCHIVE BINDING IS THE SERVER'S TO NAME, never the body's.
+   *
+   * This read `foreignDb` off the request, and that string ends up as
+   * `env[name]` in metadataFor — a lookup into the Worker's whole environment
+   * with a key a browser chose. See ARCHIVE_BINDING in src/neolog.ts for why
+   * it leaked nothing and why it is still wrong.
+   */
+  const id = await saveConnection(c.env, user.id, {
+    ...conn,
+    foreignDb: archiveBound(c.env) ? ARCHIVE_BINDING : null,
+  });
   return c.json({ ok: true, id });
 });
 

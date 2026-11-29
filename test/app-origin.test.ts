@@ -30,8 +30,24 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** The auth-bypass check, exactly as .github/workflows/deploy.yml runs it. */
 function gateScript(): string {
   const yml = readFileSync(join(ROOT, ".github", "workflows", "deploy.yml"), "utf8");
-  const open = yml.indexOf("node -e '\n            const fs=require(\"fs\");");
-  assert.ok(open >= 0, "could not find the auth-bypass check in deploy.yml");
+  /*
+   * ANCHORED ON THE GATE'S OWN SUBJECT, not on "a node block".
+   *
+   * This found the FIRST `node -e '` whose next line was `const
+   * fs=require("fs");`, which is the shape of any config-rewriting step. A
+   * second such block — the one that wires the archive database's id — was
+   * added above it, and this silently started extracting THAT script and
+   * running it as the auth gate. Two of the three tests here went red with
+   * JSON parse errors and the third, the one that exists to prove the gate
+   * still bites, reported that a total auth bypass would ship.
+   *
+   * DEV_LOGIN_EMAIL is what the gate is about and appears in no other block,
+   * so the search starts from it and walks back to its own `node -e '`.
+   */
+  const subject = yml.indexOf('if ("DEV_LOGIN_EMAIL" in (cfg.vars||{})) process.exit(1);');
+  assert.ok(subject >= 0, "could not find the auth-bypass check in deploy.yml");
+  const open = yml.lastIndexOf("node -e '", subject);
+  assert.ok(open >= 0, "the auth-bypass check is not inside a node block");
   const close = yml.indexOf("\n          '", open);
   assert.ok(close > open, "could not find the end of the auth-bypass check");
   const body = yml.slice(yml.indexOf("\n", open) + 1, close);

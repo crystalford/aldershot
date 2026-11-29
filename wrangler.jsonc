@@ -69,8 +69,28 @@
 
   "rules": [{ "type": "Data", "globs": ["**/*.woff2"], "fallthrough": false }],
 
+  /*
+   * THE ARCHIVE, BOUND READ-ONLY BY CONVENTION.
+   *
+   * NEOLOG is the owner's own vlog archive on the same Cloudflare account —
+   * `17-STORAGE-AND-NEOLOG.md`: R2 bucket `neolog-videos`, D1 database
+   * `neolog`, a `vlogs` row per video. Aldershot reads two columns from it
+   * and writes nothing, ever: how long each video is, and when it was shot.
+   *
+   * WHY IT IS A BINDING AND NOT A FORM FIELD. metadataFor does `env[name]`,
+   * so a name that came from a browser would be a lookup into the Worker's
+   * whole environment. It is declared here, resolved by the deploy, and the
+   * server picks it — nothing a client sends ever reaches that subscript.
+   *
+   * OPTIONAL BY CONSTRUCTION. The deploy drops this entry when no database
+   * called `neolog` exists on the account, because a binding with an
+   * unresolved id fails the whole deploy and this archive is one person's.
+   * Without it the import still works and the footage simply arrives without
+   * lengths and dates — which is what src/connections.ts already says.
+   */
   "d1_databases": [
-    { "binding": "DB", "database_name": "aldershot", "database_id": "TODO" }
+    { "binding": "DB", "database_name": "aldershot", "database_id": "TODO" },
+    { "binding": "NEOLOG", "database_name": "neolog", "database_id": "NEOLOG_TODO" }
   ],
 
   // Container (ffmpeg) — extracts audio for transcription, and runs the
