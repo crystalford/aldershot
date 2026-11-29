@@ -9,7 +9,7 @@
  * from rules and moments, never stored as an outcome. A number incremented
  * when a moment entered a cut cannot answer the question once a rule is
  * switched off, and cannot be put back when an edit is deleted — which is
- * the acceptance test 21-LIBRARIAN-BUILD-SPEC.md holds this to, and the
+ * the acceptance test 23-LIBRARIAN-BUILD-SPEC.md holds this to, and the
  * reason the spec's own wording ("increment") is overridden here.
  *
  * Derived off the beats, it is simply true.

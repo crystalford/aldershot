@@ -1,7 +1,7 @@
 /**
  * WHAT YOUR LIBRARY CAN BACK, standing.
  *
- * `21-LIBRARIAN-BUILD-SPEC.md` §7. The Librarian's three questions are what
+ * `23-LIBRARIAN-BUILD-SPEC.md` §7. The Librarian's three questions are what
  * have I got, what is it about, and what can it back — and the third is the
  * only honest version of the thing this product promises. "It gets better the
  * more you put in it" is a claim about an accumulating pool, and a library

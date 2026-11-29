@@ -1,4 +1,4 @@
-# 21 · The Librarian — the build spec
+# 23 · The Librarian — the build spec
 
 Scout is the second engine in this product and the only one built as a
 *character*: its own corpus, its own phases, its own tables, its own budget,

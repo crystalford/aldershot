@@ -32,7 +32,9 @@ Aldershot is a hands-off video editor for people who make videos out of footage 
 | 18 | `18-SCOUT-BUILD-SPEC.md` | **Scout, buildable**: architecture, tables, every step with its schema and rule, the verifier, the stopping math, adapters and quotas, match-back, phases with acceptance tests |
 | 19 | `19-SCOUT-EVAL.md` | What to gather for the eval, what each number means, and how each one flatters |
 | 20 | `20-DESIGN-BRIEF.md` | **The handoff running the other way**: what the product IS becoming (a session, not a screen; a project that grows, not a cut delivered), why the substrate already chose that, the surfaces nothing draws, and the nine decisions only the design can make |
-| 21 | `21-LIBRARIAN-BUILD-SPEC.md` | **The Librarian, buildable**: the second engine in Scout's shape, over your own footage rather than other people's — what you have, what it is about, what it can back. Includes the rule every engine after it follows: a bot proposes, it never edits |
+| 21 | `21-THE-PLAN-IS-THE-ROOM.md` | **The design's answer to 20**: the plan as the room, playable from the first minute — acts → sections → the two-column script, the sound weave, ghosts by type, Rough and Drawn finishes, the crew (Aldershot · Scout · Sketch), notes at the playhead, one task at a time. Pages in `design/next/` |
+| 22 | `22-CANVAS-TO-CODE.md` | **The canvas, ported**: `design/canvas/` is the prototype at v73; this is the order it comes into the code, one PR per row, and what the canvas fakes |
+| 23 | `23-LIBRARIAN-BUILD-SPEC.md` | **The Librarian, buildable**: an engine in Scout's shape over your own footage rather than other people's — what you have, what it is about, what it can back. Includes the rule every engine after it follows: a bot proposes, it never edits |
 | — | `PR-1-HYGIENE.md` | The first pull request for the repo, file by file |
 | — | `PR-1-HYGIENE.md` | The first pull request, step by step: retire the old design, bring in the current prototype and this package, repoint the fidelity scripts, declare the dead-letter queue |
 | — | `CLAUDE.md` | The short manual for Claude Code — copy to the code repo root |
@@ -64,7 +66,7 @@ These hold everywhere. A pull request that breaks one is wrong even if it works.
 5. **Footage is read once; editing is free.** Hours are metered when footage is first read. No edit, cut, short or revision consumes anything.
 6. **Nothing is deleted.** Cut moments go to the deleted pile for 30 days; rules switch off rather than erase.
 7. **Done means every item is accounted for.** One state row per item; no job completes with a silent failure.
-8. **Pictures answer "why am I seeing this".** Own footage → the user's documents → the open world → generated. Generated is never photoreal and never over a claim or its proof.
+8. **Pictures answer "why am I seeing this".** Own footage → the user's documents → the open world → generated. Generated is never photoreal and never the proof; over a claim only as a depiction a person chose, labelled so, with the claim's receipt unchanged. (Changed 21 Nov; decision 26.)
 9. **Scout finds and links; it never downloads.** Footage enters the archive by open licence, by the user, or by the user's own capture.
 10. **The genre word never reaches the writer.** The model drafts from a plan in a plain register; the user's own words win wherever they exist.
 

@@ -266,4 +266,4 @@ the accumulating pool is real rather than a side-effect of asking for a cut; a
 plan's beat order survives into the cut, which it did not; match-back runs, so
 a mission can be answered; and an imported source can be read. The wrong claim
 is marked above. The engine-shaped half of Part Five now has its own document:
-`21-LIBRARIAN-BUILD-SPEC.md`.*
+`23-LIBRARIAN-BUILD-SPEC.md`.*
