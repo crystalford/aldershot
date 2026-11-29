@@ -465,9 +465,84 @@ function checkTemplateParses() {
   return false;
 }
 
+/**
+ * THE CLIENT IS JAVASCRIPT NOBODY PARSES.
+ *
+ * `client.ts` holds one String.raw template, and the template's body is the
+ * whole client runtime. To esbuild and to tsc that body is a string: a
+ * mismatched brace, a stray `}`, an unterminated argument list in there is
+ * text, and the file above compiles clean. The browser is the first thing
+ * that reads it as code, and when it refuses the file every handler on every
+ * page is dead at once.
+ *
+ * That cost most of a session. One extra `}` after window.tryAnswering, and
+ * the symptom reported by the only check that noticed was
+ *
+ *     ✘ editor — pressing a verb puts its sentence in the composer — ""
+ *
+ * which is a true statement about a page whose JavaScript never ran, and
+ * says nothing about a brace. Finding it needed a dev server, a project with
+ * blocks, a browser, and a pageerror listener. It is a parse: it should cost
+ * nothing and name the line.
+ *
+ * Parsed AS A MODULE, because shell.ts loads it with type="module" and that
+ * is not the same grammar. `node --check` on a .js file parses a script, and
+ * a script parse accepted this exact file — a .mjs parse rejected it at the
+ * brace. If this rule ever stops saying "module", it has stopped checking
+ * what the browser does.
+ *
+ * The body is taken verbatim: /app.js serves `c.body(CLIENT_JS)` with no
+ * substitution, and the template has no ${} in it (the rule below would
+ * fail on one, since a backtick-free body that interpolates cannot be
+ * parsed alone — which is the signal to come back here).
+ */
+function checkClientParses() {
+  const file = path.join(ROOT, 'src/ui/client.ts');
+  const src = fs.readFileSync(file, 'utf8');
+  const open = src.indexOf('String.raw`');
+  const close = src.lastIndexOf('`;');
+  if (open < 0 || close <= open) {
+    fail('client', 'src/ui/client.ts is no longer one String.raw template — this check is out of date.');
+    return false;
+  }
+  const body = src.slice(open + 'String.raw`'.length, close);
+  if (body.length < 20000) {
+    fail('client', 'The client body came out too short to be the client.', body.length + ' chars');
+    return false;
+  }
+  if (body.includes('${')) {
+    fail(
+      'client',
+      'The client template interpolates now, so its body is not on its own the file /app.js serves. This rule has to build the real thing before parsing it.',
+    );
+    return false;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aldershot-client-'));
+  const out = path.join(dir, 'app.mjs');
+  fs.writeFileSync(out, body);
+  const r = spawnSync(process.execPath, ['--check', out], { encoding: 'utf8' });
+  fs.rmSync(dir, { recursive: true, force: true });
+  if (r.status === 0) return body.split('\n').length;
+  /* node points at the line in the extracted body; the template starts on
+     the line after `String.raw`, so add that offset back to get the line in
+     client.ts, which is the number a person needs. */
+  const shift = src.slice(0, open).split('\n').length;
+  const where = (r.stderr || '').match(/app\.mjs:(\d+)/);
+  const hint = where ? 'src/ui/client.ts:' + (Number(where[1]) + shift - 1) : '';
+  fail(
+    'client',
+    'The client runtime does not parse as a module, so the browser will refuse /app.js and every handler on every page is dead.',
+    [hint, (r.stderr || '').trim().split('\n').slice(0, 8).join('\n')].filter(Boolean).join('\n'),
+  );
+  return false;
+}
+
 function checkTemplate() {
   const parsed = checkTemplateParses();
   if (parsed === false) return;
+
+  const clientLines = checkClientParses();
+  if (clientLines === false) return;
 
   const file = path.join(ROOT, 'src/ui/client.ts');
   const src = fs.readFileSync(file, 'utf8');
@@ -490,7 +565,13 @@ function checkTemplate() {
       strays.join('\n'),
     );
   } else {
-    pass('template', parsed + ' files in src/ui parse, and no backtick escapes the String.raw body of client.ts');
+    pass(
+      'template',
+      parsed +
+        ' files in src/ui parse, no backtick escapes the String.raw body of client.ts, and its ' +
+        clientLines +
+        ' lines parse as the module the browser loads',
+    );
   }
 }
 
@@ -2115,6 +2196,24 @@ for (const m of body.matchAll(/<(?:([a-z]+)([^>]*)|\/[a-z]+)>([^<>]+)(?=<)/g)) {
 
 async function checkStrings() {
   const BASE = process.env.BASE || 'http://localhost:8787';
+
+  /*
+   * EVERY FETCH IN HERE IS BOUNDED, BECAUSE THE GATE MUST NOT HANG.
+   *
+   * `wrangler dev` accepts the connection before it has a build to serve
+   * with, so when src/ui does not compile the socket opens and nothing ever
+   * comes back. Node's default is to wait five minutes for headers. The gate
+   * then neither passes nor fails: it sits there, and the honest finding —
+   * which the `template` rule had already printed six rules earlier — never
+   * reaches the summary, because the summary is printed by this function's
+   * `.then`.
+   *
+   * Ten seconds, and a timeout reads as "no dev server", which is what it
+   * is from here. That is a skip rather than a finding, deliberately (see
+   * the exit-78 note at the foot of this file), and `check.sh --strict` —
+   * which is what CI runs — fails on a skip.
+   */
+  const GET = (url) => fetch(url, { signal: AbortSignal.timeout(10_000) });
   /*
    * '/landing' as well as '/'.
    *
@@ -2143,7 +2242,7 @@ async function checkStrings() {
 
   let up = false;
   try {
-    const r = await fetch(BASE + '/api/health');
+    const r = await GET(BASE + '/api/health');
     up = r.ok;
   } catch { up = false; }
   if (!up) {
@@ -2176,7 +2275,7 @@ async function checkStrings() {
   for (const route of list) {
     let html = '';
     try {
-      html = await (await fetch(BASE + route)).text();
+      html = await (await GET(BASE + route)).text();
     } catch {
       continue;
     }
@@ -2202,7 +2301,7 @@ async function checkStrings() {
    */
   const inventory = await SURFACES.expand({
     base: BASE,
-    fetchJson: async (u) => (await fetch(u)).json(),
+    fetchJson: async (u) => (await GET(u)).json(),
   });
   const routes = inventory.urls;
 
@@ -2300,7 +2399,7 @@ async function checkStrings() {
   await scanPromises(routes);
 
   for (const route of routes) {
-    const html = await (await fetch(BASE + route)).text();
+    const html = await (await GET(BASE + route)).text();
     /*
      * Only UI COPY is checked. Text the user's own footage produced — a
      * transcript line, a filename, a duration, or a reason the model wrote —

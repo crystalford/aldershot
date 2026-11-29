@@ -3048,6 +3048,25 @@ const composer = $("#composer");
 if (composer) {
   const brief = $("#brief");
 
+  /*
+   * ENTER SENDS. Shift+Enter writes a new line.
+   *
+   * The editor's assistant has done this since it was built — "what every
+   * composer does, and the reason this is a textarea rather than an input"
+   * — and the composer on the front door, which is the first box anybody
+   * types into, did not. You typed a sentence, pressed Enter, got a newline,
+   * and had to go and find a button with the mouse.
+   *
+   * Submit rather than click: the form's own handler is what validates the
+   * brief and shows "Say what you want" without a round trip, and a
+   * synthesised click would skip it.
+   */
+  brief?.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.shiftKey) return;
+    e.preventDefault();
+    composer.requestSubmit ? composer.requestSubmit() : composer.dispatchEvent(new Event("submit", { cancelable: true }));
+  });
+
   document.querySelectorAll("[data-chip]").forEach((chip) => {
     chip.addEventListener("click", () => {
       brief.value = chip.getAttribute("data-chip");
@@ -3204,6 +3223,23 @@ if (composer) {
     e.preventDefault();
 
     /*
+     * A QUESTION IS ANSWERED; EVERYTHING ELSE IS DONE.
+     *
+     * There were two buttons here, Ask and Run it, which made the person
+     * classify their own sentence before they were allowed to send it. The
+     * owner's reading of why that is wrong: "either I should request that,
+     * or use the search tool in the footage." Searching a library is
+     * Footage → Find. This box is where you say what you want.
+     *
+     * asksAQuestion is a regex in src/intent.ts, where the rest of the
+     * sentence-reading lives, and it falls back to DOING rather than
+     * asking — the reasoning is beside it.
+     *
+     * Before the no-video guard below, because a question is about the
+     * library and not about one video: "what do I have about the gym" is a
+     * fair thing to ask with nothing attached.
+     */
+    /*
      * NEVER SILENTLY NOTHING.
      *
      * This was if (!picked) { brief.focus(); return; } — type a sentence,
@@ -3212,10 +3248,16 @@ if (composer) {
      * a video in first", which says the file is optional.
      */
     if (!picked) {
-      if (brief.value.trim()) return void pickSource();
-      toast("Add a video, or say what you want.");
-      brief.focus();
-      return;
+      const said = brief.value.trim();
+      if (!said) {
+        toast("Add a video, or say what you want.");
+        brief.focus();
+        return;
+      }
+      /* A question is about the library, not about one video, so it is
+         answered with nothing attached. The server decides which it is. */
+      if (await window.tryAnswering(said)) return;
+      return void pickSource();
     }
 
     const button = composer.querySelector('button[type="submit"]');
@@ -3807,7 +3849,6 @@ document.querySelectorAll(".short-line").forEach((btn) => {
  * renderHits above.
  */
 {
-  const askBtn = document.getElementById("askBtn");
   const askPanel = document.getElementById("askPanel");
   const askLead = document.getElementById("askLead");
   const askLines = document.getElementById("askLines");
@@ -3832,43 +3873,93 @@ document.querySelectorAll(".short-line").forEach((btn) => {
     );
   }
 
-  if (askBtn && askPanel && askLead && askLines && briefBox) {
-    askBtn.addEventListener("click", async () => {
-      const q = briefBox.value.trim();
-      if (!q) { window.toast("Ask a question about your footage."); return; }
+  if (askPanel && askLead && askLines && briefBox) {
+    /*
+     * The PANEL, exposed for the composer to fill.
+     *
+     * Rendering only. The rule about what counts as a question lives in
+     * src/intent.ts and is applied by the server — two copies of that rule,
+     * one of them in this file, which is not typechecked, is how the front
+     * door would start doing the wrong thing to some sentences with nobody
+     * able to say which.
+     */
+    /* The two groups, never interleaved, because a near miss shown as an
+       answer is the false support the judge exists to stop. */
+    function renderAnswer(data) {
+      const backs = (data.lines || []).map((l) => lineCard(l, true)).join("");
+      const near = (data.nearby || []).map((l) => lineCard(l, false)).join("");
+      askLines.innerHTML = backs + near;
+    }
 
-      askPanel.hidden = false;
-      askLead.textContent = "Reading your footage…";
-      askLines.innerHTML = "";
-      askBtn.disabled = true;
-      askBtn.style.opacity = ".5";
-
-      try {
-        const res = await fetch("/api/ask", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ q: q }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          askLead.textContent = data.error || "That could not be asked just now.";
-          return;
-        }
+    window.askFootage = {
+      waiting() {
+        askPanel.hidden = false;
+        askLead.textContent = "Reading your footage…";
+        askLines.innerHTML = "";
+      },
+      show(data) {
+        askPanel.hidden = false;
         askLead.textContent = data.lead || "";
-        /* What backs it first, then the near things — two groups, never
-           interleaved, because a near miss shown as an answer is the false
-           support the judge exists to stop. */
-        const backs = (data.lines || []).map((l) => lineCard(l, true)).join("");
-        const near = (data.nearby || []).map((l) => lineCard(l, false)).join("");
-        askLines.innerHTML = backs + near;
-      } catch {
-        askLead.textContent = "That could not be asked just now.";
-      } finally {
-        askBtn.disabled = false;
-        askBtn.style.opacity = "1";
-      }
-    });
+        askLines.innerHTML = "";
+        renderAnswer(data);
+      },
+      failed(message) {
+        askPanel.hidden = false;
+        askLead.textContent = message || "That could not be asked just now.";
+        askLines.innerHTML = "";
+      },
+      /* Not "failed with an empty message" — that left the panel hidden with
+         "That could not be asked just now." sitting inside it, ready to flash
+         the next time anything unhid it. */
+      hide() {
+        askPanel.hidden = true;
+        askLead.textContent = "";
+        askLines.innerHTML = "";
+      },
+    };
   }
+}
+
+/* ── A question typed into the composer, with no video attached ────────── */
+{
+  /*
+   * "What do I have about the gym" is about the LIBRARY, not about one
+   * video, so it must not be refused for having nothing attached — which is
+   * what the composer did, because its first guard is "pick a video".
+   *
+   * The rule about what counts as a question is the server's (src/intent.ts),
+   * so this asks and finds out. One extra round trip, and only when somebody
+   * typed something with no video picked.
+   *
+   * IT ASKS /api/ask, NOT /api/begin. Both apply the rule; only one of them
+   * reads without writing. Probing /api/begin meant every instruction typed
+   * with no video picked assembled a project, handed it back, was read as
+   * "not a question", and then had "Which video?" put up over the top of it
+   * — a project per press of Enter, made behind the person's back. The flag
+   * is what makes this safe to offer any sentence at all; see the note on
+   * onlyIfQuestion in src/index.ts, and test/composer-probe.test.ts.
+   */
+  window.tryAnswering = async function (said) {
+    if (!said || !window.askFootage) return false;
+    window.askFootage.waiting();
+    try {
+      const res = await fetch("/api/ask", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ q: said, onlyIfQuestion: true }),
+      });
+      const data = await res.json();
+      if (res.ok && data && data.asked) {
+        window.askFootage.show(data);
+        return true;
+      }
+    } catch {
+      /* Fall through: it was probably not a question, and the composer's own
+         path will say what it needs. */
+    }
+    window.askFootage.hide();
+    return false;
+  };
 }
 
 {

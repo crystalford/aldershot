@@ -57,7 +57,7 @@ import { importFromBucket, listConnections, saveConnection, usableConnection } f
 import { ARCHIVE_BINDING, archiveBound } from "./neolog.ts";
 import { afterReread } from "./reread.ts";
 import { ROLES, draftPlan, findForBeats, needAdvice, type Role } from "./plan.ts";
-import { readIntent } from "./intent.ts";
+import { asksAQuestion, readIntent } from "./intent.ts";
 import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlanProject } from "./plan-store.ts";
 import { setLimit, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
@@ -5999,15 +5999,35 @@ app.post("/api/ask", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
 
-  const body = await c.req.json<{ q?: string }>().catch(() => null);
+  const body = await c.req.json<{ q?: string; onlyIfQuestion?: boolean }>().catch(() => null);
   const q = (body?.q ?? "").trim();
   if (!q) return c.json({ error: "ask a question" }, 422);
   /* A question is a sentence. Anything this long is a brief pasted into the
      wrong box, and sending it to retrieval would match everything. */
   if (q.length > 400) return c.json({ error: "that's long for a question — try a sentence" }, 422);
 
+  /*
+   * `onlyIfQuestion` IS THE COMPOSER ASKING WITHOUT COMMITTING.
+   *
+   * The composer has one field and one key, so it cannot know whether a
+   * sentence is "what do I have about the gym" or "cut the hedges" until the
+   * server says — and src/intent.ts is where that is decided, deliberately,
+   * so the rule has one copy and it is not in the untypechecked client.
+   *
+   * It asks HERE rather than at /api/begin because /api/begin ASSEMBLES.
+   * Routing the probe through it meant every instruction typed with no video
+   * picked built a project, returned it, was read as "not a question", and
+   * then put up "Which video?" over the top — a project per keystroke of
+   * Enter, made behind the person's back and never mentioned. This route
+   * reads and never writes, so a sentence can be offered to it safely.
+   *
+   * Only the composer sends the flag. Search in Footage does not: a search
+   * is "gym", which is no question at all, and must still be answered.
+   */
+  if (body?.onlyIfQuestion && !asksAQuestion(q)) return c.json({ asked: false });
+
   const answer = await ask(c.env, user.id, q);
-  return c.json({ ...answer, lead: answerLead(answer) });
+  return c.json({ asked: true, ...answer, lead: answerLead(answer) });
 });
 
 /*
@@ -6944,6 +6964,34 @@ app.post("/api/begin", async (c) => {
     brief: string;
     upgrade: boolean;
   }>(c);
+
+  /*
+   * A QUESTION IS ANSWERED HERE, BEFORE ANYTHING IS MADE.
+   *
+   * The composer had two buttons — Ask and Run it — which made the person
+   * classify their own sentence before they were allowed to send it. The
+   * owner's reading of why that is wrong: "either I should request that, or
+   * use the search tool in the footage." Searching a library is Footage →
+   * Find. This box is where you say what you want, and what you meant is the
+   * product's job to work out.
+   *
+   * ROUTED ON THE SERVER rather than in the browser, because the alternative
+   * is the same regex in src/intent.ts and again in src/ui/client.ts, which
+   * is not typechecked — two copies of one rule, drifting, with the symptom
+   * being that the front door starts doing the wrong thing to some sentences
+   * and nobody can say which.
+   *
+   * Before every check below: a question is about the LIBRARY, not about one
+   * video, so "what do I have about the gym" is a fair thing to ask with
+   * nothing attached and must not be refused for having no source.
+   */
+  const said = (b.brief || "").trim();
+  if (asksAQuestion(said)) {
+    /* The same shape /api/ask returns, including the lead, so the panel that
+       renders an answer does not care which door the question came through. */
+    const answer = await ask(c.env, user.id, said);
+    return c.json({ asked: true, ...answer, lead: answerLead(answer) });
+  }
 
   /*
    * THE GHOSTS THAT WERE ATTACHED, checked before anything is made.

@@ -256,7 +256,6 @@ export function composer(
       -->
       ${opts.room
         ? `<span style="flex:none;display:flex;gap:8px;margin-left:auto">
-            <button type="button" id="askBtn" style="flex:none;font-size:${SIZE.secondary};font-weight:500;padding:6px 14px;border-radius:5px;background:${C.pill};color:${C.ink70};cursor:pointer;white-space:nowrap;border:none;font-family:${FONT.ui}">Ask</button>
             <button type="submit" style="flex:none;font-size:${SIZE.secondary};font-weight:500;padding:6px 14px;border-radius:5px;background:${C.ink};color:#131316;cursor:pointer;white-space:nowrap;border:none;font-family:${FONT.ui}">Run it</button>
           </span>`
         : `<button type="submit" style="flex:none;font-size:${SIZE.body};font-weight:600;padding:9px 22px;border-radius:${RADIUS.button};background:${C.ink};color:#131316;cursor:pointer;white-space:nowrap;border:none;font-family:${FONT.ui}">Begin →</button>`}

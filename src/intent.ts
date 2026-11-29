@@ -74,3 +74,54 @@ export const INTENT_KIND: Record<Intent, "cut" | "reaction" | "essay" | null> = 
   react: "reaction",
   essay: "essay",
 };
+
+/* ── Asking, as against telling ─────────────────────────────────────────── */
+
+/**
+ * IS THIS A QUESTION ABOUT THE FOOTAGE, OR A THING TO DO TO IT?
+ *
+ * The composer used to make the person answer that, with an Ask button and a
+ * Run it button side by side — which is asking somebody to do the
+ * classifier's job before they are allowed to type. And the owner's own
+ * reading of it: "either I should request that, or use the search tool in
+ * the footage." Searching a library is Footage → Find. The composer is where
+ * you say what you want.
+ *
+ * So one action, and this decides what it meant. A regex, not a model call,
+ * for the reason the top of this file gives: it is slower and costs money to
+ * answer a question a regex usually gets right.
+ *
+ * WHEN IN DOUBT IT RUNS, which is the opposite of the usual rule here and is
+ * deliberate. src/classify.ts falls back to its most restrictive answer
+ * because a wrong picture is hard to notice; this falls back to DOING the
+ * thing because being answered when you wanted work done is the exact
+ * frustration the two buttons caused, and because a pass is undoable —
+ * src/begin.ts hands the previous state back so one undo puts it all back.
+ * A wrong answer costs a sentence. A wrong refusal costs the feature.
+ */
+const ASKS = [
+  /* The strongest signal there is, and the one a person can always add. */
+  /\?\s*$/,
+  /* Opening with a question word. "How" is in here and "how about" is not,
+     because "how about we cut the hedges" is a suggestion. */
+  /^\s*(what|where|when|who|whom|whose|why|which|how)\b(?!\s+about\b)/i,
+  /* The ones that ask about the library without a question word. */
+  /^\s*(do|did|does|have|has|is|are|was|were|can|could|should)\s+(i|we|there|any|it|that|this|my)\b/i,
+];
+
+/**
+ * A polite imperative is an instruction wearing a question's clothes.
+ *
+ * "Can you make it shorter" opens like a question and is a thing to do, and
+ * it is how a great many people talk to something that talks back. Checked
+ * first, because the pattern above would otherwise catch every one of them.
+ */
+const POLITE_IMPERATIVE = /^\s*(please\b|(can|could|would|will)\s+(you|u)\b)/i;
+
+/** Whether the composer should answer this rather than act on it. */
+export function asksAQuestion(text: string): boolean {
+  const t = (text || "").trim();
+  if (!t) return false;
+  if (POLITE_IMPERATIVE.test(t)) return false;
+  return ASKS.some((re) => re.test(t));
+}
