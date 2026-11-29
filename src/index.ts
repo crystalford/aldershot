@@ -55,6 +55,7 @@ import { chooseTake, deleteBeat, getBeats, insertBeat, listTakes, moveBeat, setB
 import { listBucket } from "./bucket.ts";
 import { importFromBucket, listConnections, saveConnection, usableConnection } from "./connections.ts";
 import { ARCHIVE_BINDING, archiveBound } from "./neolog.ts";
+import { afterReread } from "./reread.ts";
 import { ROLES, draftPlan, findForBeats, needAdvice, type Role } from "./plan.ts";
 import { readIntent } from "./intent.ts";
 import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlanProject } from "./plan-store.ts";
@@ -1548,10 +1549,29 @@ app.post("/api/sources/:id/retry", async (c) => {
   const src = await getSource(c.env.DB, c.req.param("id"), user.id);
   if (!src) return c.json({ error: "not found" }, 404);
 
-  /* Read once, charged once. The guard is in src/jobs.ts so that it can be
-     tested — see reReadRefusedBecause. */
-  if (await reReadRefusedBecause(c.env.DB, src, user.id)) {
+  /*
+   * Read once, charged once — unless the person says otherwise, in as many
+   * words. The guard is in src/jobs.ts so that it can be tested; `again` is
+   * the form field on the "Read it again" control, and nothing else sets it.
+   */
+  const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+  const confirmed = String((form as Record<string, unknown>).again ?? "") === "1";
+  if (await reReadRefusedBecause(c.env.DB, src, user.id, { confirmed })) {
     return c.redirect(`/sources/${src.id}`, 303);
+  }
+
+  /*
+   * A re-read replaces the words, so the moments cut out of the old ones
+   * have to go with them. src/reread.ts says which, and why the ones
+   * somebody kept are refreshed rather than removed.
+   *
+   * Before the job rather than inside it: the transcript is replaced by
+   * saveSegments at the far end, and clearing afterwards would race a read
+   * that has already begun writing new moments.
+   */
+  if (confirmed && src.transcript_state === "ready") {
+    const { cleared, refreshed } = await afterReread(c.env.DB, src);
+    console.log(`[reread] ${src.id}: ${cleared} read-made moment(s) cleared, ${refreshed} quote(s) refreshed`);
   }
 
   const job = await createJob(c.env.DB, { user_id: user.id, type: "transcribe", ref_id: src.id });

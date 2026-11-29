@@ -230,10 +230,35 @@ export function renderSource(d: SourceViewData): string {
 
   if (!segments.length) return head + player + emptyState("Nothing kept yet — add a clip back.");
 
+  /*
+   * READ IT AGAIN, under the words it produced.
+   *
+   * Nothing in the product could do this. setTranscriptState is never called
+   * with "ready" from anywhere, so a source that had been read stayed read
+   * and a wrong transcript was permanent — for imported footage and for your
+   * own uploads alike.
+   *
+   * Under the transcript rather than at the top, because that is where
+   * somebody is when they notice: they are reading the words and the words
+   * are wrong. And it names the charge before the press, for the same reason
+   * the unread control does — invariant 5 makes this cost real money, and a
+   * second charge somebody did not expect is worse than no button.
+   *
+   * `again=1` is the whole confirmation. reReadRefusedBecause defaults it
+   * false, so every other caller still gets "already read".
+   */
+  const reread = `
+  <form method="POST" action="/api/sources/${esc(s.id)}/retry" style="margin-top:28px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
+    <input type="hidden" name="again" value="1">
+    <button type="submit" style="font-size:${SIZE.secondary};font-weight:600;padding:7px 14px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};border:none;cursor:pointer;font-family:${FONT.ui}">Read it again</button>
+    <span style="font-size:${SIZE.meta};color:${C.ink45};line-height:1.5">If the words are wrong. It reads the whole video again and is charged again.</span>
+  </form>`;
+
   return `${head}
   ${player}
   ${editsFrom(d)}
   <!-- The transcript needs no heading: it is the obvious remaining thing on a
        page about one video, and the section above it is already labelled. -->
-  <div style="margin-top:28px">${segments.map(line).join("")}</div>`;
+  <div style="margin-top:28px">${segments.map(line).join("")}</div>
+  ${reread}`;
 }

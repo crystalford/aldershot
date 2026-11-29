@@ -1033,6 +1033,27 @@ const SIGNED_OFF = new Map([
       "on 28 Oct 2026, when the surface list stopped being nine literals.",
   ]),
   /*
+   * READING A VIDEO AGAIN, which no design draws because until now the
+   * product could not do it.
+   *
+   * setTranscriptState is never called with "ready" from anywhere, so a
+   * source that had been read stayed read and a wrong transcript was
+   * permanent — for imported footage and for uploads alike. There is nothing
+   * to copy from a prototype for a control that could not exist.
+   *
+   * The second line names the charge before the press. Invariant 5 makes a
+   * re-read cost real money, and a second charge somebody did not expect is
+   * worse than no button at all.
+   */
+  ...[
+    "Read it again",
+    "If the words are wrong. It reads the whole video again and is charged again.",
+  ].map((t) => [
+    t,
+    "Re-reading a source. No design draws it because the product could not " +
+      "do it until 29 Nov 2026; signed off with the control that renders it.",
+  ]),
+  /*
    * AN IMPORT NOBODY HAS READ, which no design draws because no design draws
    * importing. Connecting a bucket is specified in the handoff and in
    * docs/handoff/12-DEFERRED.md's direct-integrations list; the prototype's

@@ -603,8 +603,25 @@ export async function reReadRefusedBecause(
   db: D1Database,
   source: { id: string; transcript_state?: string | null },
   userId: string,
+  /* `confirmed` is the person agreeing to be charged again. Never a default:
+     a re-read that happened because an argument was optional is the double
+     billing invariant 5 is about. */
+  opts?: { confirmed?: boolean },
 ): Promise<"already read" | "a read is already running" | null> {
-  if (source.transcript_state === "ready") return "already read";
+  /*
+   * ALREADY READ IS A CONFIRMATION, NOT A REFUSAL — and for a long time it
+   * was a refusal, which made a bad transcription permanent.
+   *
+   * Invariant 5 is that footage is read and charged once, and that rule
+   * exists so nobody is billed twice for pressing a button twice. It is not
+   * an answer to "the words are wrong": nothing else in the product could
+   * replace them, and setTranscriptState is never called with "ready" from
+   * anywhere, so there was no way back at all.
+   *
+   * So a caller that has said, explicitly, that it means to pay again gets
+   * through. Everything that has not says the same sentence it always did.
+   */
+  if (source.transcript_state === "ready" && !opts?.confirmed) return "already read";
   const inFlight = await latestJobFor(db, source.id, userId, ["transcribe"]);
   if (inFlight && (inFlight.state === "queued" || inFlight.state === "running")) {
     return "a read is already running";
