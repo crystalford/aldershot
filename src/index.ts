@@ -20,7 +20,7 @@ import { clearStateCookie, finishGoogle, googleConfigured, startGoogle, stateCoo
 import { noDevNotes, page, type View } from "./ui/shell.ts";
 import { renderBoard } from "./ui/pages/board.ts";
 import { boardFor } from "./scout-board-data.ts";
-import { createRun, diligence, verifiedRows } from "./scout-store.ts";
+import { createRun, diligence, verifiedRows, writeBeats } from "./scout-store.ts";
 import { renderHome } from "./ui/pages/home.ts";
 import { renderFootageFull, type FootTab, type SearchMode, hms } from "./ui/pages/footage.ts";
 import { standingFor, standingLine } from "./standing.ts";
@@ -61,8 +61,11 @@ import { setLimit, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { renderFilm } from "./ui/pages/film.ts";
 import { renderLook } from "./ui/pages/look.ts";
-import { addFilmRule, getFilmPlan, getFilmRules, listFilms, openSampleFilm, setFilmRule } from "./film-store.ts";
-import { computeFilm } from "./film-plan.ts";
+import { addFilmRule, filmNow, getFilmPlan, listFilms, openSampleFilm, setFilmRule } from "./film-store.ts";
+import { renderFill } from "./ui/pages/fill.ts";
+import { fillBeats } from "./film-crew.ts";
+import { planFill } from "./film-needs.ts";
+import { DEFAULT_BUDGET } from "./scout-stop.ts";
 import { isWaiting, lookQuery, readLook, skipKey } from "./film-look.ts";
 import { addCuts, fillerCuts, findPhrase, isSegmentCut, isWordCut, parseCuts, pauseCuts, phraseCuts, serialiseCuts, timeSaved, toggleSegment, toggleWord, type Cut } from "./cuts.ts";
 import { ASPECTS, CAPTION_STYLES, createRender, edlForProject, isAspect, isFormat, listFinished, listRenders, type Aspect, type Format } from "./render-job.ts";
@@ -1870,11 +1873,11 @@ app.get("/p/:id/film", async (c) => {
   if (!project) return c.notFound();
   const plan = await getFilmPlan(c.env.DB, project.id);
   if (!plan) return c.redirect(`/p/${project.id}/cut`, 302);
-  const rules = await getFilmRules(c.env.DB, project.id, plan.acts.length);
+  const now = await filmNow(c.env.DB, project.id, plan);
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed }),
     ),
   );
 });
@@ -1892,7 +1895,8 @@ app.get("/p/:id/film/look", async (c) => {
   if (!project) return c.notFound();
   const plan = await getFilmPlan(c.env.DB, project.id);
   if (!plan) return c.redirect(`/p/${project.id}/film`, 302);
-  const rules = await getFilmRules(c.env.DB, project.id, plan.acts.length);
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const rules = now.rules;
   /* Each field read by name, so what the links carry is visibly what this reads. */
   const state = readLook({ scene: c.req.query("scene"), skip: c.req.query("skip"), kept: c.req.query("kept"), again: c.req.query("again"), last: c.req.query("last") });
   /* Undo is offered for the last decision while it is still on. Switching it
@@ -1904,7 +1908,7 @@ app.get("/p/:id/film/look", async (c) => {
   return c.html(
     page(
       { title: `Looking through — ${project.title}`, view: "room", screenLabel: "Look through", email: user.email },
-      renderLook({ projectId: project.id, film: computeFilm(plan, rules), state, undo }),
+      renderLook({ projectId: project.id, film: now.film, state, undo, finds: now.finds }),
     ),
   );
 });
@@ -1927,8 +1931,7 @@ app.post("/p/:id/film/look", async (c) => {
   const state = readLook({ scene: field("scene"), skip: field("skip"), kept: field("kept"), again: field("again") });
   const ref = { section: field("section") ?? "", i: Number(field("block")) };
   const act = field("do");
-  const rules = await getFilmRules(c.env.DB, project.id, plan.acts.length);
-  const film = computeFilm(plan, rules);
+  const { film } = await filmNow(c.env.DB, project.id, plan);
   if (Number.isInteger(ref.i) && isWaiting(film, state, ref) && (act === "keep" || act === "again" || act === "skip")) {
     if (act === "skip") {
       state.skip = [...state.skip, skipKey(ref)];
@@ -1953,6 +1956,74 @@ app.post("/p/:id/film/look", async (c) => {
     }
   }
   return c.redirect(`/p/${project.id}/film/look${lookQuery(state)}`, 303);
+});
+
+/**
+ * FILL: the plan and its price, then the press (doc 22, row 9c). Nothing is
+ * spent by looking at this page.
+ */
+app.get("/p/:id/film/fill", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 302);
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const sceneId = c.req.query("scene") ?? null;
+  const sec = sceneId ? now.film.sections.find((s) => s.id === sceneId) : undefined;
+  const inScope = now.film.sections.filter((s) => !sec || s.id === sec.id);
+  const busy = inScope.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i }))).filter((x) => now.busy.has(`${x.s.id}:${x.i}`) && x.b.picture.status === "wanted").length;
+  return c.html(
+    page(
+      { title: `Fill — ${project.title}`, view: "room", screenLabel: "Fill", email: user.email },
+      renderFill({
+        projectId: project.id,
+        scene: sec ? { id: sec.id, title: sec.title } : null,
+        plan: planFill(now.film, sec?.id ?? null, now.busy),
+        busy,
+        total: inScope.reduce((n, s) => n + s.blocks.length, 0),
+        ceilingUsd: DEFAULT_BUDGET.maxSpendUsd,
+      }),
+    ),
+  );
+});
+
+/**
+ * The press. One Scout run for every real thing the plan says is still
+ * empty and not already being looked for, with the shots written as his
+ * beats so he looks for exactly those (src/film-crew.ts). Sketch's drawings
+ * aren't built, so nothing is sent for them.
+ */
+app.post("/p/:id/film/fill", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const sceneId = c.req.query("scene") ?? null;
+  const scene = sceneId && now.film.sections.some((s) => s.id === sceneId) ? sceneId : null;
+  const refs = planFill(now.film, scene, now.busy).scout;
+  if (refs.length) {
+    const brief = plan.claim;
+    const runId = await createRun(c.env.DB, { projectId: project.id, trigger: "fill", brief });
+    await writeBeats(c.env.DB, { runId, projectId: project.id, beats: fillBeats(now.film, refs) });
+    const job = await createJob(c.env.DB, { user_id: user.id, type: "scout", ref_id: runId });
+    await dispatch(c.env, c.executionCtx, {
+      type: "scout",
+      jobId: job.id,
+      userId: user.id,
+      runId,
+      projectId: project.id,
+      /* Who it's about, which the crowd and seed families hang off: the
+         film's own sentence, as the plan route does with a brief. */
+      subject: brief.split(/\s+/).slice(0, 4).join(" "),
+      brief,
+    });
+  }
+  return c.redirect(`/p/${project.id}/film`, 303);
 });
 
 /** Switch a film rule off — Undo. Nothing is deleted; the walk-through picks up where it was. */

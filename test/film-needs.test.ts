@@ -34,6 +34,10 @@ test("a picture is empty, waiting for the person's eye, or in", () => {
   assert.equal(pictureNeed(block(["sketch", "drafted"])), "waiting");
   assert.equal(pictureNeed(block(["archive", "have"])), "done");
   assert.equal(pictureNeed(block(["sketch", "approved"])), "done");
+  /* A wanted ghost Scout has found is waiting, and once kept it's in — the
+     status says so even though the kind still says wanted. */
+  assert.equal(pictureNeed(block(["wanted", "found"])), "waiting");
+  assert.equal(pictureNeed(block(["wanted", "approved"])), "done");
 });
 
 test("who would fill it: Scout the real thing, you yourself, a mood is a mood, Sketch the rest", () => {
@@ -52,7 +56,7 @@ test("ACCEPTANCE: one need per scene, in order — look, then fill, then record,
     [block(["archive", "have"], ["vo", "draft"]), block(["archive", "have"], ["vo", "draft"])],
     [block(["archive", "have"])],
   );
-  const needs = f.sections.map(sectionNeed);
+  const needs = f.sections.map((s) => sectionNeed(s));
   assert.deepEqual(needs.map((n) => n.kind), ["look", "fill", "record", "done"]);
   assert.equal(needs[0].says, "One shot is back from the crew, waiting for your eye.");
   assert.equal(needs[0].action, "Look through it");
