@@ -302,6 +302,24 @@ const STATEMENTS: string[] = [
      created_at INTEGER NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS film_rules_by_project ON film_rules(project_id, created_at)`,
+  /*
+   * TAKES OF A FILM'S LINES (doc 22, the booth). Every take is kept — a
+   * performance is the one thing the engine cannot re-make (invariant 6) —
+   * and the newest take of a line is the one the film uses. The film reads a
+   * take as a sound rule (src/film-takes.ts); the plan is never edited.
+   * `dur_ms` is what the browser measured and is not trusted for timing:
+   * nothing re-fits a shot to it until the take is aligned to its line.
+   */
+  `CREATE TABLE IF NOT EXISTS film_takes (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     section TEXT NOT NULL,
+     block INTEGER NOT NULL,
+     r2_key TEXT NOT NULL,
+     dur_ms INTEGER,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_takes_by_line ON film_takes(project_id, section, block, created_at)`,
 
   /*
    * One beat of a plan.
@@ -1474,6 +1492,18 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
    * been missing silently until the first query that wanted it.
    */
   { table: "scout_ledger", column: "verified_at", ddl: "ALTER TABLE scout_ledger ADD COLUMN verified_at INTEGER" },
+  /*
+   * WHAT A FILM'S TAKE TURNED OUT TO BE, once it is aligned to its line
+   * (src/film-take-run.ts). Added rather than in the CREATE because the table
+   * may already exist where this runs — the booth shipped before alignment.
+   * `measured_ms` is the first word's start to the last word's end, which is
+   * what a shot is fitted to; `dur_ms` stays as the browser's timing, kept and
+   * never used for it.
+   */
+  { table: "film_takes", column: "verdict", ddl: "ALTER TABLE film_takes ADD COLUMN verdict TEXT" },
+  { table: "film_takes", column: "reason", ddl: "ALTER TABLE film_takes ADD COLUMN reason TEXT" },
+  { table: "film_takes", column: "words", ddl: "ALTER TABLE film_takes ADD COLUMN words TEXT" },
+  { table: "film_takes", column: "measured_ms", ddl: "ALTER TABLE film_takes ADD COLUMN measured_ms INTEGER" },
 ];
 
 /**

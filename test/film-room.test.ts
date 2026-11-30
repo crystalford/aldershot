@@ -116,10 +116,7 @@ test("the first scene with something to do is the one that opens", () => {
   assert.ok(opened.slice(0, 2000).includes(first.title.replace(/&/g, "&amp;")));
 });
 
-test("the only buttons are the ones that work: Look through and Fill, and nothing for Record yet", () => {
-  /* The canvas puts Fill them / Look through them / Record the next line on
-     each scene. Look through and Fill are built; Record opens the booth,
-     which isn't, so that need is said and not offered. */
+test("every button goes where its need says: Look through, Fill, Record", () => {
   const plan = sampleFilmPlan();
   const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
   assert.doesNotMatch(html, /<button|<form|<input/);
@@ -129,15 +126,23 @@ test("the only buttons are the ones that work: Look through and Fill, and nothin
     if (/Look through/.test(label)) {
       assert.match(href, /^\/p\/p1\/film\/look(\?scene=[\w-]+)?$/, `${label} → ${href}`);
       assert.match(label, /^Look through (it|them|what came back)$/);
-    } else {
+    } else if (/^Fill/.test(label)) {
       assert.match(href, /^\/p\/p1\/film\/fill(\?scene=[\w-]+)?$/, `${label} → ${href}`);
       assert.match(label, /^Fill (it|them|the film)$/);
+    } else {
+      assert.equal(label, "Record the next line");
+      assert.match(href, /^\/p\/p1\/film\/booth\?line=[\w-]+%3A\d+$/, href);
     }
   }
   /* One Look through per scene that's waiting on you, and the one at the top. */
-  const looking = computeFilm(plan).sections.filter((s) => sectionNeed(s).kind === "look").length;
+  const f = computeFilm(plan);
+  const looking = f.sections.filter((s) => sectionNeed(s).kind === "look").length;
   assert.equal(links.filter(([, l]) => /Look through/.test(l)).length, looking + 1);
-  assert.ok(!html.includes("Record the next line"));
+  /* And one Record per scene whose need is a line, pointing at its first line not yet recorded. */
+  for (const s of f.sections.filter((x) => sectionNeed(x).kind === "record" && sectionNeed(x).action)) {
+    const i = s.blocks.findIndex((b) => b.sound.mode === "vo" && b.sound.status !== "rec");
+    assert.ok(html.includes(`/film/booth?line=${s.id}%3A${i}"`), s.id);
+  }
 });
 
 test("text from the plan is escaped", () => {
