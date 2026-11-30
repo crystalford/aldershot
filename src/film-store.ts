@@ -153,6 +153,6 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan)
     filmTakes(db, projectId),
   ]);
   /* The person's rules, the crew's finds and the takes, in the order they happened. */
-  const film = computeFilm(plan, withFinds([...rules, ...takeRules(takes)], finds));
+  const film = computeFilm(plan, withFinds([...rules, ...takeRules(takes, plan)], finds));
   return { film, rules, finds, busy: busyShots(runs), failed: lastRunFailed(runs), missed: missedShots(runs, film, finds), takes };
 }

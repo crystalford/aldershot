@@ -94,7 +94,7 @@ test("ACCEPTANCE: a take makes its line recorded, every take is kept, and the pl
   assert.deepEqual(takesOf(now.takes, line).map((t) => t.r2Key), ["u/u1/films/b.webm", "u/u1/films/a.webm"], "both kept, newest first");
   assert.equal(JSON.stringify(await getFilmPlan(db, id)), planBefore);
   assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM film_rules").get() as { n: number }).n, 0);
-  assert.equal(takeRules(await filmTakes(db, id)).length, 2);
+  assert.equal(takeRules(await filmTakes(db, id), plan).length, 1, "one rule per line, from its newest take");
 });
 
 test("ACCEPTANCE: recording a scene's lines moves its need on", async () => {
@@ -113,7 +113,7 @@ test("the booth page: the line large, its neighbours, the count, and the recorde
   const f = computeFilm(sampleFilmPlan());
   const line = boothLine(f, null)!;
   const l = linesOf(f).find((x) => lineKey(x.ref) === lineKey(line))!;
-  const html = renderBooth({ projectId: "p1", film: f, line, takes: [] });
+  const html = renderBooth({ projectId: "p1", film: f, line, takes: [], plan: sampleFilmPlan() });
   assert.match(html, /Recording the script/);
   const lines = linesOf(f);
   const rec = lines.filter((x) => x.block.sound.status === "rec").length;
@@ -128,7 +128,7 @@ test("the booth page: the line large, its neighbours, the count, and the recorde
   assert.equal((html.match(/\/film\/booth\?line=/g) ?? []).length >= lines.length, true);
   assert.doesNotMatch(html, /<audio/, "nothing recorded, nothing to play");
 
-  const withTake = renderBooth({ projectId: "p1", film: f, line, takes: [{ id: "t1", ref: line, r2Key: "u/u1/films/x.webm", durMs: 3000, at: 1 }] });
+  const withTake = renderBooth({ projectId: "p1", plan: sampleFilmPlan(), film: f, line, takes: [{ id: "t1", ref: line, r2Key: "u/u1/films/x.webm", durMs: 3000, at: 1, verdict: null, reason: null, measuredMs: null }] });
   assert.match(withTake, /<audio controls preload="none" src="\/media\/u\/u1\/films\/x\.webm"/);
 });
 
@@ -140,14 +140,14 @@ test("a film with no lines of yours says so instead of drawing an empty booth", 
   };
   const f = computeFilm(plan);
   assert.equal(boothLine(f, null), null);
-  assert.match(renderBooth({ projectId: "p1", film: f, line: null, takes: [] }), /Nothing in this film is in your voice\./);
+  assert.match(renderBooth({ projectId: "p1", film: f, line: null, takes: [], plan }), /Nothing in this film is in your voice\./);
 });
 
 test("the film page counts a take: the voice line and the scene both move", () => {
   const plan = sampleFilmPlan();
   const f = computeFilm(plan);
   const line = boothLine(f, null)!;
-  const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [], takes: [{ id: "t", ref: line, r2Key: "k", durMs: null, at: 1 }] });
+  const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [], takes: [{ id: "t", ref: line, r2Key: "k", durMs: null, at: 1, verdict: null, reason: null, measuredMs: null }] });
   const rec = f.voice.recordedS + f.sections.find((s) => s.id === line.section)!.blocks[line.i].dur;
   const m = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   assert.ok(html.includes(`Your voice: ${m(rec)} recorded of`), "the total moved");

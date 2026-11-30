@@ -29,6 +29,7 @@ import { advance, failJob, finishJob, getJobs, startJob } from "./jobs.ts";
 import { alignSource } from "./align-source.ts";
 import { runJudge } from "./judge-run.ts";
 import { runTake } from "./take-run.ts";
+import { runFilmTake } from "./film-take-run.ts";
 import { attachProxy } from "./proxy.ts";
 import { meter } from "./usage.ts";
 import { nearingCap, underCap } from "./spend.ts";
@@ -148,6 +149,8 @@ export type JobMessage =
    * usable, so this only ever improves what is known about it.
    */
   | { type: "take"; jobId: string; userId: string; beatId: string }
+  /* A take of a film's line: the same job, a different row (src/film-take-run.ts). */
+  | { type: "film-take"; jobId: string; userId: string; takeId: string }
   | { type: "reactions"; jobId: string; userId: string; projectId: string; about: string }
   | { type: "outline"; jobId: string; userId: string; projectId: string; topic: string }
   /*
@@ -372,6 +375,15 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       if (take.verdict !== "matches") {
         console.log(`[take] ${msg.beatId}: ${take.verdict} — ${take.reason}`);
       }
+      return;
+    }
+    case "film-take": {
+      await startJob(env.DB, msg.jobId, "lining up the take");
+      const take = await runFilmTake(env, msg.userId, msg.takeId);
+      /* As for a cut's take: a take that doesn't read its line is a finished
+         job whose result is that it doesn't, never a failed one. */
+      await finishJob(env.DB, msg.jobId);
+      if (take.verdict !== "matches") console.log(`[film-take] ${msg.takeId}: ${take.verdict} — ${take.reason}`);
       return;
     }
     case "reactions":

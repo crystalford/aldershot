@@ -7,24 +7,32 @@
  * person's own rules by time. The plan is never edited, so "recorded" can't
  * drift from the takes that make it true.
  *
- * WHAT A TAKE DOES NOT DO YET. The canvas fits each shot to the take ("shots
- * follow my voice") and checks the take against the line. Both need the take
- * measured — aligned to its words — rather than timed by the browser, which
- * is the mistake the cut's own recorder was rebuilt to stop making (see
- * /api/beats/:beatId/record). Until a film take is aligned, a recorded line
- * keeps its planned length.
+ * SHOTS FOLLOW YOUR VOICE, ONCE THE TAKE IS MEASURED. The canvas fits each
+ * shot to the take and checks the take against the line. Both use the take
+ * aligned to its words (src/film-take-run.ts), never the browser's timing —
+ * the mistake the cut's own recorder was rebuilt to stop making (see
+ * /api/beats/:beatId/record). Until a take is aligned its line is recorded
+ * and its shot keeps the planned length.
  */
 
 import { ulid } from "./id.ts";
-import type { ComputedBlock, ComputedFilm, SectionRule } from "./film-plan.ts";
+import type { ComputedBlock, ComputedFilm, FilmPlan, SectionRule } from "./film-plan.ts";
+import { WORDS_PER_S } from "./film-plan.ts";
+import type { TakeVerdict } from "./take.ts";
 import type { BlockRef } from "./film-needs.ts";
 
 export interface FilmTake {
   id: string;
   ref: BlockRef;
   r2Key: string;
+  /** What the browser timed. Kept, never used for a length. */
   durMs: number | null;
   at: number;
+  /** Null until the take is aligned to its line (src/film-take-run.ts). */
+  verdict: TakeVerdict | null;
+  reason: string | null;
+  /** The read itself: first word's start to last word's end. */
+  measuredMs: number | null;
 }
 
 /** Store a take's row. The audio is put in storage first, by the caller, so a row never points at nothing. */
@@ -44,15 +52,68 @@ export async function addFilmTake(
 /** Every take of every line, oldest first. */
 export async function filmTakes(db: D1Database, projectId: string): Promise<FilmTake[]> {
   const { results } = await db
-    .prepare("SELECT id, section, block, r2_key, dur_ms, created_at FROM film_takes WHERE project_id = ? ORDER BY created_at, rowid")
+    .prepare(
+      "SELECT id, section, block, r2_key, dur_ms, created_at, verdict, reason, measured_ms FROM film_takes WHERE project_id = ? ORDER BY created_at, rowid",
+    )
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; r2_key: string; dur_ms: number | null; created_at: number }>();
-  return (results ?? []).map((r) => ({ id: r.id, ref: { section: r.section, i: r.block }, r2Key: r.r2_key, durMs: r.dur_ms, at: r.created_at }));
+    .all<{ id: string; section: string; block: number; r2_key: string; dur_ms: number | null; created_at: number; verdict: string | null; reason: string | null; measured_ms: number | null }>();
+  return (results ?? []).map((r) => ({
+    id: r.id,
+    ref: { section: r.section, i: r.block },
+    r2Key: r.r2_key,
+    durMs: r.dur_ms,
+    at: r.created_at,
+    verdict: r.verdict === "matches" || r.verdict === "drifted" || r.verdict === "unclear" ? r.verdict : null,
+    reason: r.reason,
+    measuredMs: r.measured_ms,
+  }));
 }
 
-/** A recorded line, as the rule the film applies: the first take of a line makes it "rec". */
-export function takeRules(takes: FilmTake[]): SectionRule[] {
-  return takes.map((t) => ({ id: `take:${t.id}`, on: true, kind: "sound", section: t.ref.section, block: t.ref.i, sound: "rec", at: t.at }));
+/**
+ * SHOTS FOLLOW YOUR VOICE — the canvas's `fitDur`, word for word.
+ *
+ * The shot keeps the room it was planned with after the words; only the
+ * read's length changes it. "Room" is the planned length less what the line
+ * would take at 150 words a minute, and never under 0.8 s, so a shot planned
+ * tight still breathes after the last word. Whole seconds, 2 to 120.
+ */
+export function fitSecs(plannedS: number, readS: number, line: string): number {
+  /* Counted the canvas's way — whitespace-separated, a dash included — so the
+     same line gives the same length here and in the prototype. */
+  const est = line.split(/\s+/).filter(Boolean).length / WORDS_PER_S;
+  const room = Math.max(0.8, plannedS - est);
+  return Math.max(2, Math.min(120, Math.round(readS + room)));
+}
+
+/** A take worth fitting a shot to: measured, and a reading of this line. */
+const measured = (t: FilmTake) => !!t.measuredMs && t.measuredMs > 0 && (t.verdict === "matches" || t.verdict === "unclear");
+
+/**
+ * Each recorded line, as the rule the film applies — from its newest take,
+ * which is the one in use. The line is "rec"; and once that take is measured
+ * and reads the line, the shot is fitted to it. A newest take not measured
+ * yet, or one that reads something else, leaves the planned length: an
+ * older take's fit is never carried onto a newer recording.
+ */
+export function takeRules(takes: FilmTake[], plan: FilmPlan): SectionRule[] {
+  const newest = new Map<string, FilmTake>();
+  for (const t of takes) newest.set(lineKey(t.ref), t);
+  return [...newest.values()].map((t) => {
+    const planned = plan.sections.find((s) => s.id === t.ref.section)?.blocks[t.ref.i];
+    const secs = planned && measured(t) ? fitSecs(planned.dur, (t.measuredMs as number) / 1000, planned.sound.text) : undefined;
+    return { id: `take:${t.id}`, on: true, kind: "sound", section: t.ref.section, block: t.ref.i, sound: "rec", at: t.at, ...(secs ? { secs } : {}) };
+  });
+}
+
+/** What the booth says about a measured take, in the canvas's words: how long, and what that did to the shot. */
+export function fitSays(plannedS: number, t: FilmTake, line: string): string | null {
+  if (!measured(t)) return null;
+  const read = (t.measuredMs as number) / 1000;
+  const fit = fitSecs(plannedS, read, line);
+  const took = `${read.toFixed(1)}s`;
+  if (fit === plannedS) return `${took} — it fits the ${plannedS}-second shot.`;
+  if (fit > plannedS) return `${took} — ${Math.round(read - plannedS)}s longer than the shot. The shot grows to ${fit}s.`;
+  return `${took} — the shot tightens to ${fit}s around it.`;
 }
 
 /** The takes of one line, newest first. */
