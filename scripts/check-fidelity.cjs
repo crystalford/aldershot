@@ -2004,6 +2004,50 @@ const SIGNED_OFF = new Map([
       "(\"Scout’s find\"). Short labels are matched on their boundaries in " +
       "the raw prototype, where the apostrophe is curly and the rendered text " +
       "has been straightened, so it can't match there.",
+  ],  [
+    "Linked where they came from — nothing downloaded.",
+    "Fill's line for Scout (doc 22, row 9c). The canvas's is \"Linked where " +
+      "they came from and credited — nothing downloaded.\" Credits on screen " +
+      "aren't built for a film, so that half is left off rather than promised.",
+  ],
+  [
+    "Not built yet, so these stay sketches for now.",
+    "Fill's line for Sketch's drawings and the moments made to be felt. The " +
+      "canvas sends both; neither is built here, so the sheet lists them and " +
+      "says so instead of offering a press that sends nothing.",
+  ],
+  [
+    "Left for you.",
+    "The first sentence of the canvas's line for shots only you can film. " +
+      "The second (\"I'll show you which, after\") is a follow-up message " +
+      "nothing here sends.",
+  ],
+  [
+    "Nothing is spent until you press it. Scout stops by himself at",
+    "The price before the press, which the owner chose on 30 Nov and spec 18 " +
+      "section 1 asks for (\"max spend, shown before Run\"). The canvas shows " +
+      "Scout as free; the figure is his run's own ceiling, src/scout-stop.ts.",
+  ],
+  [
+    "and says what he couldn't find.",
+    "The second half of the sentence above, after the ceiling. True of a " +
+      "run: a shot he came back without is said on the film page, with the board.",
+  ],
+  [
+    "Fill them",
+    "The canvas's button for more than one shot. It assembles it — \"Fill \" " +
+      "+ (one ? \"it\" : \"them\") — so only \"Fill it\" is written out anywhere.",
+  ],
+  [
+    "Scout's last look failed before he finished. Fill again to send him back.",
+    "A failed fill run, said on the film page (invariant 7: a run that failed " +
+      "is never left to look like one that found nothing). The canvas's jobs " +
+      "never fail.",
+  ],
+  [
+    "Open it at",
+    "The link from a find to the moment in its source, before the time. The " +
+      "canvas has the link (\"stays linked where it came from\") and no words on it.",
   ],
 ]);
 

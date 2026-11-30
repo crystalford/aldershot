@@ -8,7 +8,9 @@
  * film from this every time.
  */
 
-import { parseFilmPlan, parseSectionRule, sectionFromRows, type FilmPlan, type SectionRule } from "./film-plan.ts";
+import { computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, type ComputedFilm, type FilmPlan, type SectionRule } from "./film-plan.ts";
+import { busyShots, crewFinds, fillRuns, lastRunFailed, missedShots, withFinds, type Find } from "./film-crew.ts";
+import type { BlockRef } from "./film-needs.ts";
 import { ulid } from "./id.ts";
 import { createProject, type Project } from "./projects.ts";
 import { ACTS, SEQ } from "../design/next/film.js";
@@ -109,10 +111,10 @@ export async function addFilmRule(db: D1Database, projectId: string, rule: RuleB
 /** Every rule the film has had, in the order they were said, on and off. */
 export async function getFilmRules(db: D1Database, projectId: string, actCount: number): Promise<SectionRule[]> {
   const { results } = await db
-    .prepare("SELECT id, rule, active FROM film_rules WHERE project_id = ? ORDER BY created_at, rowid")
+    .prepare("SELECT id, rule, active, created_at FROM film_rules WHERE project_id = ? ORDER BY created_at, rowid")
     .bind(projectId)
-    .all<{ id: string; rule: string; active: number }>();
-  return (results ?? []).map((r) => parseSectionRule(JSON.parse(r.rule), r.id, r.active === 1, actCount));
+    .all<{ id: string; rule: string; active: number; created_at: number }>();
+  return (results ?? []).map((r) => ({ ...parseSectionRule(JSON.parse(r.rule), r.id, r.active === 1, actCount), at: r.created_at }));
 }
 
 /** Switch a rule off or back on. Never a delete (invariant 6). False when there's no such rule on this film. */
@@ -122,4 +124,26 @@ export async function setFilmRule(db: D1Database, projectId: string, ruleId: str
     .bind(on ? 1 : 0, ruleId, projectId)
     .run();
   return (r.meta?.changes ?? 0) > 0;
+}
+
+// ── the film as it stands: plan, rules and the crew's work ─────────────────
+
+
+export interface FilmNow {
+  film: ComputedFilm;
+  rules: SectionRule[];
+  finds: Find[];
+  /** Shots a run still working is out for, as "section:index". */
+  busy: Set<string>;
+  /** The newest fill run failed. */
+  failed: boolean;
+  /** Shots the newest finished run came back without. */
+  missed: BlockRef[];
+}
+
+/** Everything a film page draws from, worked out from what is stored. One place, so the three pages can't disagree. */
+export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan): Promise<FilmNow> {
+  const [rules, finds, runs] = await Promise.all([getFilmRules(db, projectId, plan.acts.length), crewFinds(db, projectId), fillRuns(db, projectId)]);
+  const film = computeFilm(plan, withFinds(rules, finds));
+  return { film, rules, finds, busy: busyShots(runs), failed: lastRunFailed(runs), missed: missedShots(runs, film, finds) };
 }

@@ -34,8 +34,11 @@ export type PictureNeed = "empty" | "waiting" | "done";
  */
 export function pictureNeed(b: Pick<ComputedBlock, "picture">): PictureNeed {
   const s = b.picture.status;
-  if (s === "wanted" || b.picture.kind === "wanted") return "empty";
+  /* Status first: a "wanted" ghost that Scout has since found is waiting, and
+     one the person then kept is in, though its kind still says wanted. */
   if (s === "found" || s === "figures" || s === "drafted") return "waiting";
+  if (s === "approved") return "done";
+  if (s === "wanted" || b.picture.kind === "wanted") return "empty";
   return "done";
 }
 
@@ -68,12 +71,15 @@ const refs = (film: ComputedFilm, sectionId?: string | null) =>
     .filter((s) => !sectionId || s.id === sectionId)
     .flatMap((s) => s.blocks.map((b, i) => ({ s, b, ref: { section: s.id, i } as BlockRef })));
 
+/** No shots with the crew. */
+const NONE: ReadonlySet<string> = new Set();
+
 /** A line of the person's own narration not yet recorded. */
 const unrecorded = (b: ComputedBlock) => b.sound.mode === "vo" && b.sound.status !== "rec";
 
 // ── a section's one need ───────────────────────────────────────────────
 
-export type NeedKind = "look" | "fill" | "record" | "done";
+export type NeedKind = "crew" | "look" | "fill" | "record" | "done";
 
 export interface SectionNeed {
   kind: NeedKind;
@@ -93,7 +99,11 @@ const n1 = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${ma
  * not a crew job, so it never makes a section ask to be filled; it is said
  * on its own once the crew has nothing left to do.
  */
-export function sectionNeed(s: ComputedSection): SectionNeed {
+export function sectionNeed(s: ComputedSection, busy: ReadonlySet<string> = NONE): SectionNeed {
+  /* The crew out looking comes first: nothing to press, and nothing to send
+     again until it's back (src/film-crew.ts). In the canvas's words. */
+  const out = s.blocks.filter((b, i) => busy.has(`${s.id}:${i}`) && pictureNeed(b) === "empty").length;
+  if (out) return { kind: "crew", count: out, says: out === 1 ? "The crew is on one shot." : `The crew is on ${out} shots.`, action: null };
   const waiting = s.blocks.filter((b) => pictureNeed(b) === "waiting").length;
   if (waiting) {
     return { kind: "look", count: waiting, says: `${n1(waiting, "One shot is", "shots are")} back from the crew, waiting for your eye.`, action: waiting === 1 ? "Look through it" : "Look through them" };
@@ -127,12 +137,13 @@ export interface FillPlan {
 }
 
 /** One plan for every empty shot in the film, or in one section of it. */
-export function planFill(film: ComputedFilm, sectionId?: string | null): FillPlan {
+export function planFill(film: ComputedFilm, sectionId?: string | null, busy: ReadonlySet<string> = NONE): FillPlan {
   const p: FillPlan = { scout: [], draw: [], moods: [], yours: [], waiting: [] };
   for (const { b, ref } of refs(film, sectionId)) {
     const need = pictureNeed(b);
     if (need === "waiting") p.waiting.push(ref);
-    if (need !== "empty") continue;
+    /* A shot the crew is already out for isn't planned twice. */
+    if (need !== "empty" || busy.has(`${ref.section}:${ref.i}`)) continue;
     const who = whoFills(b);
     (who === "scout" ? p.scout : who === "you" ? p.yours : who === "mood" ? p.moods : p.draw).push(ref);
   }

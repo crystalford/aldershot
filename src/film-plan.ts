@@ -89,6 +89,8 @@ export interface SectionRule {
   block?: number;
   /** picture: what that shot's picture now is. "approved" is a keep; "wanted" sends it back. */
   status?: PictureState;
+  /** When it was said, from storage. Orders the person's rules among the crew's finds (src/film-crew.ts). */
+  at?: number;
 }
 
 export interface ComputedBlock extends PlanBlock {

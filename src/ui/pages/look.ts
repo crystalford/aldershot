@@ -8,10 +8,11 @@
  *
  * WHY THE LINE IS SHORTER THAN THE CANVAS'S. The canvas says a find "stays
  * linked where it came from and is credited on screen", and that a drawing is
- * "in code, so the words in it can change later". A status in a plan carries
- * neither a link nor a drawing yet — the sample film says what came back and
- * nothing came back — so the page says the half that is true of what it
- * holds: who brought it, and for which scene.
+ * "in code, so the words in it can change later". A find Scout brought back
+ * has a link — the ledger row, its quote and its time — so it says the first
+ * half and shows the link. A status the plan arrived with (the sample film's
+ * "found") carries no link, and a credit on screen and a drawing are not
+ * built, so those halves are left off.
  *
  * FORMS, NOT SCRIPT. Three submit buttons in one form, and Undo as a second
  * form. Every answer is a POST that redirects to the next shot, so nothing
@@ -21,6 +22,7 @@ import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { ComputedFilm } from "../../film-plan.ts";
 import type { BlockRef } from "../../film-needs.ts";
+import type { Find } from "../../film-crew.ts";
 import { lookPosition, lookQuery, lookQueue, lookSummary, type LookState } from "../../film-look.ts";
 import { fmt } from "../../rules.ts";
 
@@ -30,6 +32,31 @@ export interface LookPageData {
   state: LookState;
   /** The last decision, if it is still on — what Undo switches off. */
   undo: { ruleId: string; state: LookState } | null;
+  /** What Scout brought back, so a find shows where it is and what is said there. */
+  finds?: Find[];
+}
+
+/**
+ * At the moment, where the platform allows a link to say so. YouTube takes a
+ * time on the link; anything else opens at the start and the time is said.
+ */
+export function atMoment(url: string, startS: number): string {
+  let u: URL;
+  try { u = new URL(url); } catch { return url; }
+  if (!/(^|\.)youtube\.com$|(^|\.)youtu\.be$/.test(u.hostname)) return u.toString();
+  u.searchParams.set("t", `${Math.max(0, Math.floor(startS))}s`);
+  return u.toString();
+}
+
+function source(f: Find): string {
+  const from = [f.title, f.channel].filter(Boolean).join(" · ");
+  return `<div style="margin-top:12px;padding:12px 14px;border-radius:${RADIUS.card};background:${C.surface}">
+    <div data-content style="font-size:${SIZE.body};line-height:1.6">“${esc(f.quote)}”</div>
+    <div style="margin-top:6px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
+      <span data-content style="flex:1;min-width:0;font-size:${SIZE.meta};color:${C.ink45}">${esc(from || f.url)}</span>
+      <a href="${esc(atMoment(f.url, f.startS))}" target="_blank" rel="noopener" style="flex:none;font-size:${SIZE.meta};font-weight:600;color:${ACCENT.cyan};text-decoration:none">Open it at <span data-content>${fmt(Math.floor(f.startS))}</span> &nearr;</a>
+    </div>
+  </div>`;
 }
 
 const button = (primary: boolean) =>
@@ -50,6 +77,7 @@ function shot(d: LookPageData, ref: BlockRef): string {
   const sec = d.film.sections.find((s) => s.id === ref.section)!;
   const b = sec.blocks[ref.i];
   const found = b.picture.status === "found";
+  const find = found ? d.finds?.find((f) => f.ref.section === ref.section && f.ref.i === ref.i) : undefined;
   const who = found ? "Scout found this for" : "Sketch drew this for";
   const { at, of } = lookPosition(d.film, d.state);
   const segs = Array.from({ length: of }, (_, k) =>
@@ -73,7 +101,8 @@ function shot(d: LookPageData, ref: BlockRef): string {
       <span data-content style="flex:1;min-width:0;font-size:${SIZE.body};line-height:1.6;text-wrap:pretty">${esc(b.sound.text)}</span>
       <span data-content style="flex:none;font-size:${SIZE.meta};color:${C.ink45};font-variant-numeric:tabular-nums">${fmt(b.dur)}</span>
     </div>
-    <div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${who} <span data-content>“${esc(sec.title)}”</span>.</div>
+    <div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${who} <span data-content>“${esc(sec.title)}”</span>.${find ? " It stays linked where it came from." : ""}</div>
+    ${find ? source(find) : ""}
 
     <form method="post" action="/p/${esc(d.projectId)}/film/look" style="margin:16px 0 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       ${hidden("section", ref.section)}${hidden("block", ref.i)}

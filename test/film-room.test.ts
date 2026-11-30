@@ -116,23 +116,28 @@ test("the first scene with something to do is the one that opens", () => {
   assert.ok(opened.slice(0, 2000).includes(first.title.replace(/&/g, "&amp;")));
 });
 
-test("the only buttons are the ones that work: Look through, and nothing for Fill or Record yet", () => {
+test("the only buttons are the ones that work: Look through and Fill, and nothing for Record yet", () => {
   /* The canvas puts Fill them / Look through them / Record the next line on
-     each scene. Look through is built; Fill and Record send Scout and open
-     the booth, which aren't, so those needs are said and not offered. */
+     each scene. Look through and Fill are built; Record opens the booth,
+     which isn't, so that need is said and not offered. */
   const plan = sampleFilmPlan();
   const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
   assert.doesNotMatch(html, /<button|<form|<input/);
   const links = [...html.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]);
   assert.ok(links.length > 0);
   for (const [href, label] of links) {
-    assert.match(href, /^\/p\/p1\/film\/look(\?scene=[\w-]+)?$/, `${label} → ${href}`);
-    assert.match(label, /^Look through (it|them|what came back)$/);
+    if (/Look through/.test(label)) {
+      assert.match(href, /^\/p\/p1\/film\/look(\?scene=[\w-]+)?$/, `${label} → ${href}`);
+      assert.match(label, /^Look through (it|them|what came back)$/);
+    } else {
+      assert.match(href, /^\/p\/p1\/film\/fill(\?scene=[\w-]+)?$/, `${label} → ${href}`);
+      assert.match(label, /^Fill (it|them|the film)$/);
+    }
   }
-  /* One per scene that's waiting on you, and the one at the top. */
+  /* One Look through per scene that's waiting on you, and the one at the top. */
   const looking = computeFilm(plan).sections.filter((s) => sectionNeed(s).kind === "look").length;
-  assert.equal(links.length, looking + 1);
-  for (const action of ["Fill them", "Fill it", "Record the next line"]) assert.ok(!html.includes(action), action);
+  assert.equal(links.filter(([, l]) => /Look through/.test(l)).length, looking + 1);
+  assert.ok(!html.includes("Record the next line"));
 });
 
 test("text from the plan is escaped", () => {

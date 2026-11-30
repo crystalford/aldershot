@@ -183,6 +183,15 @@ export function schema(db: DatabaseSync): void {
       url_at_in TEXT, state TEXT NOT NULL DEFAULT 'scouted', how TEXT, verdict TEXT,
       coverage REAL, offset_s REAL, fail_reason TEXT, created_at INTEGER NOT NULL,
       expires_at INTEGER);
+    CREATE TABLE scout_runs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, trigger TEXT NOT NULL,
+      brief TEXT, status TEXT NOT NULL DEFAULT 'queued', stop_reason TEXT,
+      rounds INTEGER NOT NULL DEFAULT 0, spend_usd REAL NOT NULL DEFAULT 0, model_versions_json TEXT,
+      created_at INTEGER NOT NULL, finished_at INTEGER);
+    CREATE TABLE scout_beats (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, project_id TEXT NOT NULL,
+      plan_beat_id TEXT, idx INTEGER NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL,
+      behaviour TEXT NOT NULL, inverts TEXT, need_min INTEGER NOT NULL DEFAULT 2,
+      counter_gap INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'gap',
+      queries_tried_json TEXT, UNIQUE(run_id, idx));
     CREATE TABLE scout_ledger (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, beat_id TEXT,
       role TEXT NOT NULL, source_id TEXT NOT NULL, quote_exact TEXT NOT NULL,
       quote_norm TEXT NOT NULL, word_span_json TEXT NOT NULL, t_start_s REAL NOT NULL,
