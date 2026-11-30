@@ -11,7 +11,7 @@ Aldershot is a hands-off video editor: attach footage (yours or other people's),
 - `docs/handoff/00-START-HERE.md` — the package index and the ten invariants
 - `docs/handoff/11-BUILD-ORDER.md` — what to build now and how it's accepted
 - `docs/handoff/14-GLOSSARY.md` — the words to use
-- `design/canvas/` is the newest prototype (the owner's canvas, v73, 21 Nov
+- `design/canvas/` is the newest prototype (the owner's canvas, v77, 30 Nov
   2026) and `docs/handoff/22-CANVAS-TO-CODE.md` is the plan for porting it,
   one PR per row. Render `design/canvas/Start here.dc.html` first.
 - `design/one-take/Aldershot One Take.dc.html` is the behavioural spec; `design/one-take/footage.js` is the reference rule engine. Port it, don't reinvent it.

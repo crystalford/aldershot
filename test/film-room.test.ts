@@ -1,0 +1,192 @@
+/**
+ * THE FILM, STORED AND ON SCREEN — doc 22, row 9b.
+ *
+ * What a person can now do: press the sample film in the room, land on a page
+ * that draws its acts and scenes, each scene saying its one need. What must
+ * hold: the plan goes in and comes out through the closed schema, nothing
+ * derived is stored, pressing twice doesn't make a second copy, and the page
+ * offers nothing it can't do yet.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { computeFilm, PlanShapeError } from "../src/film-plan.ts";
+import { sectionNeed } from "../src/film-needs.ts";
+import { actName, getFilmPlan, listFilms, openSampleFilm, sampleFilmPlan, saveFilmPlan } from "../src/film-store.ts";
+import { developedS, renderFilm, waitingS } from "../src/ui/pages/film.ts";
+import { renderRoom, type RoomData } from "../src/ui/pages/room.ts";
+import { fakeD1, schema } from "./helpers/fake-d1.ts";
+
+const db = () => {
+  const d = new DatabaseSync(":memory:");
+  schema(d);
+  return { raw: d, db: fakeD1(d) as unknown as D1Database };
+};
+
+test("a plan goes in and comes back the same", async () => {
+  const { db: d } = db();
+  const plan = sampleFilmPlan();
+  await saveFilmPlan(d, "p1", plan);
+  assert.deepEqual(await getFilmPlan(d, "p1"), plan);
+  assert.equal(await getFilmPlan(d, "nobody"), null);
+});
+
+test("nothing derived is stored: a plan carrying a total is refused, and nothing is written", async () => {
+  const { db: d, raw } = db();
+  const plan = { ...sampleFilmPlan(), totalS: 1180 } as unknown as ReturnType<typeof sampleFilmPlan>;
+  await assert.rejects(saveFilmPlan(d, "p1", plan), PlanShapeError);
+  assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM film_plans").get() as { n: number }).n, 0);
+});
+
+test("a row that isn't a plan fails on the way out instead of drawing half a film", async () => {
+  const { db: d, raw } = db();
+  raw.prepare("INSERT INTO film_plans (project_id, plan, updated_at) VALUES ('p1', ?, 0)").run(JSON.stringify({ claim: "c", acts: [] }));
+  await assert.rejects(getFilmPlan(d, "p1"), PlanShapeError);
+});
+
+test("the sample film: the prototype's own, with its acts named as a person would say them", () => {
+  assert.equal(actName("ACT 1 · THE PROMISE"), "The promise");
+  assert.equal(actName("ACT 2 · THE MACHINE BEHIND IT"), "The machine behind it");
+  const plan = sampleFilmPlan();
+  assert.deepEqual(plan.acts, ["The promise", "The machine behind it", "The bill"]);
+  assert.equal(plan.targetS, 1200);
+  assert.ok(plan.sections.length > 5);
+});
+
+test("pressing for the sample twice opens the same project, not a second copy", async () => {
+  const { db: d, raw } = db();
+  const a = await openSampleFilm(d, "u1");
+  const b = await openSampleFilm(d, "u1");
+  assert.equal(a, b);
+  assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM v2_projects WHERE user_id = 'u1'").get() as { n: number }).n, 1);
+  const row = raw.prepare("SELECT title, kind FROM v2_projects WHERE id = ?").get(a) as { title: string; kind: string };
+  assert.deepEqual([row.title, row.kind], ["NASA as a medium", "essay"]);
+  /* Somebody else gets their own. */
+  assert.notEqual(await openSampleFilm(d, "u2"), a);
+  /* And a deleted copy isn't reopened. */
+  raw.prepare("UPDATE v2_projects SET deleted_at = 1 WHERE id = ?").run(a);
+  assert.notEqual(await openSampleFilm(d, "u1"), a);
+});
+
+test("films are listed, so the crawl can reach one: a project with no film plan is not a film", async () => {
+  const { db: d, raw } = db();
+  raw.prepare("INSERT INTO v2_projects (id, user_id, title, kind, created_at, updated_at) VALUES ('cut1', 'u1', 'A cut', 'cut', 0, 0)").run();
+  const id = await openSampleFilm(d, "u1");
+  assert.deepEqual((await listFilms(d, "u1")).map((f) => ({ ...f })), [{ id, title: "NASA as a medium" }]);
+  assert.deepEqual(await listFilms(d, "u2"), []);
+});
+
+test("ACCEPTANCE: the page draws every act and scene, each scene with its one need", () => {
+  const plan = sampleFilmPlan();
+  const film = computeFilm(plan);
+  const html = renderFilm({ projectId: "p1", title: "NASA as a medium", plan, rules: [] });
+  for (const a of plan.acts) assert.ok(html.includes(a), a);
+  for (const s of film.sections) {
+    assert.ok(html.includes(s.title.replace(/&/g, "&amp;")), s.title);
+    assert.ok(html.includes(sectionNeed(s).says), `${s.title}: ${sectionNeed(s).says}`);
+  }
+  assert.equal((html.match(/<details/g) ?? []).length, film.sections.length);
+  assert.match(html, /Video essay, 20 minutes/);
+});
+
+test("the numbers on the page are the film's, computed", () => {
+  const plan = sampleFilmPlan();
+  const film = computeFilm(plan);
+  const all = film.sections.flatMap((s) => s.blocks);
+  const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
+  const m = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  assert.ok(html.includes(`>${m(developedS(all))}<`), "developed");
+  assert.ok(html.includes(`of ${m(film.totalS)} developed`), "total");
+  assert.ok(html.includes(`Your voice: ${m(film.voice.recordedS)} recorded of ${m(film.voice.totalS)}.`), "voice");
+  assert.ok(html.includes(`${m(waitingS(all))} is waiting for your eye.`), "waiting");
+  /* Developed means nothing left to do: a pictured shot whose line is still
+     a draft isn't developed, and one back from the crew isn't either. */
+  assert.ok(developedS(all) < film.totalS - waitingS(all));
+});
+
+test("the first scene with something to do is the one that opens", () => {
+  const plan = sampleFilmPlan();
+  const film = computeFilm(plan);
+  const first = film.sections.find((s) => sectionNeed(s).kind !== "done")!;
+  const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
+  assert.equal((html.match(/<details open/g) ?? []).length, 1);
+  const opened = html.slice(html.indexOf("<details open"));
+  assert.ok(opened.slice(0, 2000).includes(first.title.replace(/&/g, "&amp;")));
+});
+
+test("the only buttons are the ones that work: Look through and Fill, and nothing for Record yet", () => {
+  /* The canvas puts Fill them / Look through them / Record the next line on
+     each scene. Look through and Fill are built; Record opens the booth,
+     which isn't, so that need is said and not offered. */
+  const plan = sampleFilmPlan();
+  const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
+  assert.doesNotMatch(html, /<button|<form|<input/);
+  const links = [...html.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]);
+  assert.ok(links.length > 0);
+  for (const [href, label] of links) {
+    if (/Look through/.test(label)) {
+      assert.match(href, /^\/p\/p1\/film\/look(\?scene=[\w-]+)?$/, `${label} → ${href}`);
+      assert.match(label, /^Look through (it|them|what came back)$/);
+    } else {
+      assert.match(href, /^\/p\/p1\/film\/fill(\?scene=[\w-]+)?$/, `${label} → ${href}`);
+      assert.match(label, /^Fill (it|them|the film)$/);
+    }
+  }
+  /* One Look through per scene that's waiting on you, and the one at the top. */
+  const looking = computeFilm(plan).sections.filter((s) => sectionNeed(s).kind === "look").length;
+  assert.equal(links.filter(([, l]) => /Look through/.test(l)).length, looking + 1);
+  assert.ok(!html.includes("Record the next line"));
+});
+
+test("text from the plan is escaped", () => {
+  const plan = sampleFilmPlan();
+  plan.sections[0] = { ...plan.sections[0], title: "<b>R&D</b>" };
+  const html = renderFilm({ projectId: "p1", title: "A <i>title</i>", plan, rules: [] });
+  assert.ok(html.includes("&lt;b&gt;R&amp;D&lt;/b&gt;"));
+  assert.ok(html.includes("A &lt;i&gt;title&lt;/i&gt;"));
+  assert.ok(!html.includes("<b>R&D"));
+});
+
+test("the room offers the sample film, as a form that opens it", () => {
+  const base = {
+    tab: "videos", outsidePref: "ask", askMode: "rec", attached: [], threads: [], mode: "meaning", who: "all", ext: [], q: "",
+    meaningUnavailable: false, working: [], finished: [], sources: [], moments: [], projects: [], switch: [],
+    counts: { sources: 0, moments: 0, external: 0 },
+  } as unknown as RoomData;
+  const html = renderRoom(base);
+  const form = /<form method="post" action="\/api\/film\/sample"[\s\S]*?<\/form>/.exec(html);
+  assert.ok(form, "the form is there");
+  assert.match(form![0], /<button type="submit"/);
+  assert.match(form![0], /NASA as a medium/);
+  /* Not a MAKE card: those fill the composer on click, and this one leaves. */
+  assert.doesNotMatch(form![0], /make-card|data-make/);
+});
+
+test("the assembled sentences are the canvas's words: every fixed piece is in design/canvas/Studio.dc.html", () => {
+  /* These are data-content on the page, because the numbers inside them make
+     a whole-sentence match impossible either side. So the fixed wording is
+     checked here instead, piece by piece against the prototype that wrote it.
+     A paraphrase in film-needs.ts or film.ts fails this. */
+  const studio = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Studio.dc.html"), "utf8");
+  const film = readFileSync(join(import.meta.dirname, "..", "src", "ui", "pages", "film.ts"), "utf8");
+  const needs = readFileSync(join(import.meta.dirname, "..", "src", "film-needs.ts"), "utf8");
+  const pieces: Array<[string, string]> = [
+    [film, "Your voice: "],
+    [film, " recorded of "],
+    [film, " is waiting for your eye."],
+    [needs, " back from the crew, waiting for your eye."],
+    [needs, " still a sketch."],
+    [needs, "Play it once, start to finish."],
+    [needs, "One shot is"],
+    [needs, "shots are"],
+    [needs, " line needs"],
+    [needs, "lines need"],
+    [needs, " your voice."],
+  ];
+  for (const [src, piece] of pieces) {
+    assert.ok(src.includes(piece), `the code says ${JSON.stringify(piece)}`);
+    assert.ok(studio.includes(piece), `the canvas says ${JSON.stringify(piece)}`);
+  }
+});

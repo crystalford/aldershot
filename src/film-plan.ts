@@ -67,7 +67,7 @@ export interface FilmPlan {
   sections: PlanSection[];
 }
 
-export type SectionRuleKind = "len" | "order" | "declare" | "drop";
+export type SectionRuleKind = "len" | "order" | "declare" | "drop" | "picture";
 
 export interface SectionRule {
   id: number | string;
@@ -85,6 +85,12 @@ export interface SectionRule {
   after?: string;
   /** declare: the section somebody said yes to. */
   declared?: PlanSection;
+  /** picture: which shot in the section, by its place in it, from 0. */
+  block?: number;
+  /** picture: what that shot's picture now is. "approved" is a keep; "wanted" sends it back. */
+  status?: PictureState;
+  /** When it was said, from storage. Orders the person's rules among the crew's finds (src/film-crew.ts). */
+  at?: number;
 }
 
 export interface ComputedBlock extends PlanBlock {
@@ -185,6 +191,42 @@ export function parseFilmPlan(v: unknown): FilmPlan {
   return { claim: str(o.claim, "plan.claim"), targetS: secs(o.targetS, "plan.targetS"), acts, sections };
 }
 
+const RULE_KINDS: readonly SectionRuleKind[] = ["len", "order", "declare", "drop", "picture"];
+
+/**
+ * A stored rule from JSON, or a PlanShapeError. Closed like the plan: a rule
+ * carrying a field its kind doesn't use is refused rather than half-read.
+ * `id` and `on` live beside it in storage, so they are passed in.
+ */
+export function parseSectionRule(v: unknown, id: number | string, on: boolean, actCount: number): SectionRule {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) fail("rule", "expected an object");
+  const o = v as Record<string, unknown>;
+  const kind = oneOf(o.kind, "rule.kind", RULE_KINDS);
+  const allowed: Record<SectionRuleKind, string[]> = {
+    len: ["kind", "section", "secs", "text"],
+    order: ["kind", "section", "first", "after", "text"],
+    declare: ["kind", "section", "declared", "after", "text"],
+    drop: ["kind", "section", "text"],
+    picture: ["kind", "section", "block", "status", "text"],
+  };
+  for (const k of Object.keys(o)) if (!allowed[kind].includes(k)) fail(`rule.${k}`, `not part of a ${kind} rule`);
+  const r: SectionRule = { id, on, kind, section: str(o.section, "rule.section") };
+  if (o.text !== undefined) r.text = str(o.text, "rule.text");
+  if (kind === "len") r.secs = secs(o.secs, "rule.secs");
+  if (o.after !== undefined) r.after = str(o.after, "rule.after");
+  if (kind === "order" && o.first !== undefined) {
+    if (typeof o.first !== "boolean") fail("rule.first", "expected true or false");
+    r.first = o.first as boolean;
+  }
+  if (kind === "declare") r.declared = parseSection(o.declared, "rule.declared", actCount);
+  if (kind === "picture") {
+    if (!Number.isInteger(o.block) || (o.block as number) < 0) fail("rule.block", "expected a shot's place in its section, from 0");
+    r.block = o.block as number;
+    r.status = oneOf(o.status, "rule.status", PICTURE_STATES);
+  }
+  return r;
+}
+
 /**
  * The prototype's row format — [dur, pictureKind, picture, pictureStatus,
  * soundMode, sound, soundStatus] — read into sections. design/next/film.js is
@@ -256,6 +298,18 @@ export function computeFilm(plan: FilmPlan, rules: SectionRule[] = []): Computed
     const at = r.after === undefined ? list.length : list.findIndex((s) => s.id === r.after) + 1;
     if (at === 0) { problems.push(`“${r.declared.title}” goes after a section that isn't in the film.`); continue; }
     list.splice(at, 0, { ...r.declared, blocks: r.declared.blocks.map((b) => ({ ...b })) });
+  }
+
+  // 1b. A decision about one shot's picture: kept, or sent back for another.
+  //     A rule like the rest, so switching it off puts the shot back as it was.
+  for (const r of on.filter((r) => r.kind === "picture")) {
+    const sec = list.find((s) => s.id === r.section);
+    if (!sec) { problems.push(`There's no section “${r.section}” for rule ${r.id} to change a shot in.`); continue; }
+    const b = r.block;
+    if (!Number.isInteger(b) || (b as number) < 0 || (b as number) >= sec.blocks.length) { problems.push(`“${sec.title}” has no shot ${(b ?? -1) + 1} for rule ${r.id} to change.`); continue; }
+    if (!PICTURE_STATES.includes(r.status as PictureState)) { problems.push(`Rule ${r.id} sets a shot in “${sec.title}” to something a picture can't be.`); continue; }
+    const at = b as number;
+    sec.blocks[at] = { ...sec.blocks[at], picture: { ...sec.blocks[at].picture, status: r.status as PictureState } };
   }
 
   // 2. Out, not deleted.
