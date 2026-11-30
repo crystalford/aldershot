@@ -6,11 +6,12 @@
  * acts, then one card per scene that says the one thing it needs. Open a card
  * and the scene's question and its shots are underneath.
  *
- * READ-ONLY, ON PURPOSE. The canvas puts a button on each need — Fill them,
- * Look through them, Record the next line — and those do work: send Scout,
- * draw, open the booth. That is row 9c. Until it lands the need is said and
- * not offered, because a button that does nothing is the failure this
- * codebase keeps catching. So no chip here looks pressable.
+ * ONE BUTTON SO FAR. The canvas puts a button on each need — Fill them,
+ * Look through them, Record the next line. Look through is built (the
+ * walk-through, src/ui/pages/look.ts); Fill and Record send Scout and open the
+ * booth, which are still to come, so those needs are said and not offered,
+ * because a button that does nothing is the failure this codebase keeps
+ * catching.
  *
  * WHO CHECKS THE WORDS. The scene's need, the voice line and "of 20:00
  * developed" are sentences assembled around numbers, and the canvas assembles
@@ -27,7 +28,7 @@
  */
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
-import { computeFilm, type ComputedBlock, type ComputedSection, type FilmPlan } from "../../film-plan.ts";
+import { computeFilm, type ComputedBlock, type ComputedSection, type FilmPlan, type SectionRule } from "../../film-plan.ts";
 import { pictureNeed, sectionNeed, type PictureNeed } from "../../film-needs.ts";
 import { fmt } from "../../rules.ts";
 
@@ -65,8 +66,13 @@ function shot(b: ComputedBlock): string {
   </div>`;
 }
 
-function scene(s: ComputedSection, open: boolean): string {
+function scene(s: ComputedSection, open: boolean, projectId: string): string {
   const need = sectionNeed(s);
+  /* The one need that has a button yet. Fill and Record say what they need
+     and wait for their own rows. */
+  const look = need.kind === "look" && need.action
+    ? `<a href="/p/${esc(projectId)}/film/look?scene=${encodeURIComponent(s.id)}" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:5px 11px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${esc(need.action)}</a>`
+    : "";
   const marks = s.blocks
     .map((b) => `<span style="width:14px;height:3px;border-radius:2px;background:${MARK[pictureNeed(b)]}"></span>`)
     .join("");
@@ -80,6 +86,7 @@ function scene(s: ComputedSection, open: boolean): string {
           <span data-content style="font-size:${SIZE.meta};color:${need.kind === "done" ? ACCENT.green : C.ink45}">${esc(need.says)}</span>
         </span>
       </span>
+      ${look}
       <span data-content style="flex:none;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(s.durS)}</span>
     </summary>
     <div style="padding:0 16px 8px clamp(16px,9vw,52px)">
@@ -90,12 +97,15 @@ function scene(s: ComputedSection, open: boolean): string {
 }
 
 export interface FilmPageData {
+  projectId: string;
   title: string;
   plan: FilmPlan;
+  /** Every rule the film has had, on and off. computeFilm applies the ones that are on. */
+  rules: SectionRule[];
 }
 
 export function renderFilm(d: FilmPageData): string {
-  const film = computeFilm(d.plan);
+  const film = computeFilm(d.plan, d.rules);
   const all = film.sections.flatMap((s) => s.blocks);
   const dev = developedS(all), wait = waitingS(all);
   const of = Math.max(film.totalS, 1);
@@ -116,7 +126,7 @@ export function renderFilm(d: FilmPageData): string {
           <span data-content style="font-size:${SIZE.body};font-weight:600">${esc(a.name)}</span>
           <span data-content style="margin-left:auto;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(a.startS)} to ${fmt(a.endS)}</span>
         </div>
-        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen)).join("")}</div>
+        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId)).join("")}</div>
       </div>`;
     })
     .join("");
@@ -136,6 +146,17 @@ export function renderFilm(d: FilmPageData): string {
       <span style="width:${pct(wait)};background:${ACCENT.cyan}"></span>
     </div>
     <div data-content style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Your voice: ${fmt(film.voice.recordedS)} recorded of ${fmt(film.voice.totalS)}.${wait ? ` ${fmt(wait)} is waiting for your eye.` : ""}</div>
+    ${
+      wait
+        ? `<div style="margin-top:14px"><a href="/p/${esc(d.projectId)}/film/look" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Look through what came back</a></div>`
+        : ""
+    }
+    ${
+      /* A rule that can't apply says so (computeFilm never drops one silently). */
+      film.problems.length
+        ? `<ul style="margin:14px 0 0;padding-left:16px;font-size:${SIZE.secondary};line-height:1.6;color:${ACCENT.red}">${film.problems.map((p) => `<li data-content>${esc(p)}</li>`).join("")}</ul>`
+        : ""
+    }
 
     ${acts}
   </div>`;

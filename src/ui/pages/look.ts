@@ -1,0 +1,101 @@
+/**
+ * LOOKING THROUGH WHAT CAME BACK — the walk-through, doc 22 row 9c.
+ *
+ * The canvas's review panel (design/canvas Studio.dc.html, `out.rq`) as its
+ * own page: one shot, why it is here, and three answers. Keep it, ask for
+ * another, or skip it. The words are the canvas's; the state is the page's
+ * address (src/film-look.ts).
+ *
+ * WHY THE LINE IS SHORTER THAN THE CANVAS'S. The canvas says a find "stays
+ * linked where it came from and is credited on screen", and that a drawing is
+ * "in code, so the words in it can change later". A status in a plan carries
+ * neither a link nor a drawing yet — the sample film says what came back and
+ * nothing came back — so the page says the half that is true of what it
+ * holds: who brought it, and for which scene.
+ *
+ * FORMS, NOT SCRIPT. Three submit buttons in one form, and Undo as a second
+ * form. Every answer is a POST that redirects to the next shot, so nothing
+ * here depends on client code.
+ */
+import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
+import { esc } from "../shell.ts";
+import type { ComputedFilm } from "../../film-plan.ts";
+import type { BlockRef } from "../../film-needs.ts";
+import { lookPosition, lookQuery, lookQueue, lookSummary, type LookState } from "../../film-look.ts";
+import { fmt } from "../../rules.ts";
+
+export interface LookPageData {
+  projectId: string;
+  film: ComputedFilm;
+  state: LookState;
+  /** The last decision, if it is still on — what Undo switches off. */
+  undo: { ruleId: string; state: LookState } | null;
+}
+
+const button = (primary: boolean) =>
+  `font-family:inherit;font-size:${primary ? SIZE.body : SIZE.secondary};font-weight:${primary ? 600 : 500};padding:10px ${primary ? 18 : 16}px;border-radius:${RADIUS.card};border:none;cursor:pointer;` +
+  (primary ? `background:${C.ink};color:${C.canvas}` : `background:transparent;color:${C.ink};box-shadow:inset 0 0 0 1px ${C.ink32}`);
+
+const back = (projectId: string) =>
+  `<a href="/p/${esc(projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink45};text-decoration:none">‹ Back</a>`;
+
+function undoForm(d: LookPageData): string {
+  if (!d.undo) return "";
+  return `<form method="post" action="/p/${esc(d.projectId)}/film/rules/${esc(d.undo.ruleId)}/off${esc(lookQuery(d.undo.state))}" style="margin:0">
+    <button type="submit" style="font-family:inherit;font-size:${SIZE.meta};padding:4px 10px;border-radius:${RADIUS.button};border:none;background:${C.pill};color:${C.ink70};cursor:pointer">Undo</button>
+  </form>`;
+}
+
+function shot(d: LookPageData, ref: BlockRef): string {
+  const sec = d.film.sections.find((s) => s.id === ref.section)!;
+  const b = sec.blocks[ref.i];
+  const found = b.picture.status === "found";
+  const who = found ? "Scout found this for" : "Sketch drew this for";
+  const { at, of } = lookPosition(d.film, d.state);
+  const segs = Array.from({ length: of }, (_, k) =>
+    `<span style="flex:1;height:3px;border-radius:2px;background:${k < at - 1 ? ACCENT.green : k === at - 1 ? C.ink : C.pill}"></span>`,
+  ).join("");
+  const hidden = (name: string, v: string | number | null) => (v === null || v === "" ? "" : `<input type="hidden" name="${name}" value="${esc(String(v))}">`);
+
+  return `<div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
+      <span style="font-size:${SIZE.body};font-weight:600">Looking through what came back</span>
+      <span data-content style="font-size:${SIZE.meta};color:${C.ink45};font-variant-numeric:tabular-nums">${at} of ${of}</span>
+      <span style="margin-left:auto">${undoForm(d)}</span>
+    </div>
+    <div style="margin-top:10px;display:flex;gap:3px">${segs}</div>
+
+    <div style="margin-top:18px;aspect-ratio:16/9;border-radius:${RADIUS.card};background:${C.surface};box-shadow:inset 0 0 0 1px ${C.hairline};display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center">
+      <div data-content style="max-width:440px;font-size:${SIZE.quote};line-height:1.5;color:${C.ink70};text-wrap:balance">${esc(b.picture.what)}</div>
+      <div style="margin-top:10px;font-size:${SIZE.meta};color:${found ? ACCENT.cyan : C.ink45}">${found ? "Scout’s find" : "Sketch"}</div>
+    </div>
+
+    <div style="margin-top:14px;display:flex;gap:12px;align-items:baseline">
+      <span data-content style="flex:1;min-width:0;font-size:${SIZE.body};line-height:1.6;text-wrap:pretty">${esc(b.sound.text)}</span>
+      <span data-content style="flex:none;font-size:${SIZE.meta};color:${C.ink45};font-variant-numeric:tabular-nums">${fmt(b.dur)}</span>
+    </div>
+    <div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${who} <span data-content>“${esc(sec.title)}”</span>.</div>
+
+    <form method="post" action="/p/${esc(d.projectId)}/film/look" style="margin:16px 0 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      ${hidden("section", ref.section)}${hidden("block", ref.i)}
+      ${hidden("scene", d.state.scene)}${hidden("skip", d.state.skip.join(","))}${hidden("kept", d.state.kept || null)}${hidden("again", d.state.again || null)}
+      <button type="submit" name="do" value="keep" style="${button(true)}">Keep it</button>
+      <button type="submit" name="do" value="again" style="${button(false)}">${found ? "Find another" : "Draw another"}</button>
+      <button type="submit" name="do" value="skip" style="font-family:inherit;font-size:${SIZE.secondary};padding:10px 12px;border:none;background:transparent;color:${C.ink45};cursor:pointer">Skip</button>
+    </form>`;
+}
+
+export function renderLook(d: LookPageData): string {
+  const next = lookQueue(d.film, d.state)[0];
+  const body = next
+    ? shot(d, next)
+    : `<div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
+        <span style="font-size:${SIZE.body};font-weight:600">Looking through what came back</span>
+        <span style="margin-left:auto">${undoForm(d)}</span>
+      </div>
+      <div data-content style="margin-top:14px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${esc(lookSummary(d.film, d.state))}</div>
+      <div style="margin-top:18px"><a href="/p/${esc(d.projectId)}/film" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Back to the film</a></div>`;
+  return `<div style="max-width:min(640px,100%)">
+    <div style="margin-bottom:18px">${back(d.projectId)}</div>
+    ${body}
+  </div>`;
+}

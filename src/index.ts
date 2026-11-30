@@ -60,7 +60,10 @@ import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlan
 import { setLimit, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { renderFilm } from "./ui/pages/film.ts";
-import { getFilmPlan, listFilms, openSampleFilm } from "./film-store.ts";
+import { renderLook } from "./ui/pages/look.ts";
+import { addFilmRule, getFilmPlan, getFilmRules, listFilms, openSampleFilm, setFilmRule } from "./film-store.ts";
+import { computeFilm } from "./film-plan.ts";
+import { isWaiting, lookQuery, readLook, skipKey } from "./film-look.ts";
 import { addCuts, fillerCuts, findPhrase, isSegmentCut, isWordCut, parseCuts, pauseCuts, phraseCuts, serialiseCuts, timeSaved, toggleSegment, toggleWord, type Cut } from "./cuts.ts";
 import { ASPECTS, CAPTION_STYLES, createRender, edlForProject, isAspect, isFormat, listFinished, listRenders, type Aspect, type Format } from "./render-job.ts";
 import { encoderFor } from "./encode.ts";
@@ -1867,12 +1870,100 @@ app.get("/p/:id/film", async (c) => {
   if (!project) return c.notFound();
   const plan = await getFilmPlan(c.env.DB, project.id);
   if (!plan) return c.redirect(`/p/${project.id}/cut`, 302);
+  const rules = await getFilmRules(c.env.DB, project.id, plan.acts.length);
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ title: project.title, plan }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules }),
     ),
   );
+});
+
+/**
+ * LOOKING THROUGH WHAT CAME BACK (doc 22, row 9c). One shot at a time; the
+ * walk-through's state is the address (src/film-look.ts). A project with no
+ * film has nothing to look through and goes to its film page, which sends it
+ * on to its cut.
+ */
+app.get("/p/:id/film/look", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 302);
+  const rules = await getFilmRules(c.env.DB, project.id, plan.acts.length);
+  /* Each field read by name, so what the links carry is visibly what this reads. */
+  const state = readLook({ scene: c.req.query("scene"), skip: c.req.query("skip"), kept: c.req.query("kept"), again: c.req.query("again"), last: c.req.query("last") });
+  /* Undo is offered for the last decision while it is still on. Switching it
+     off puts the shot back in the queue, so the count goes back one too. */
+  const last = state.last ? rules.find((r) => r.id === state.last && r.on && r.kind === "picture") : undefined;
+  const undo = last
+    ? { ruleId: String(last.id), state: { ...state, last: null, kept: state.kept - (last.status === "approved" ? 1 : 0), again: state.again - (last.status === "wanted" ? 1 : 0) } }
+    : null;
+  return c.html(
+    page(
+      { title: `Looking through — ${project.title}`, view: "room", screenLabel: "Look through", email: user.email },
+      renderLook({ projectId: project.id, film: computeFilm(plan, rules), state, undo }),
+    ),
+  );
+});
+
+/**
+ * An answer: keep it, another, or skip. Keep and another are rules on the
+ * film, so they can be switched off; skip only moves the walk-through on.
+ * The shot must be one the walk-through would show right now, so a form left
+ * open in another tab can't change a shot somebody has already decided.
+ */
+app.post("/p/:id/film/look", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const f = await c.req.parseBody();
+  const field = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : undefined);
+  const state = readLook({ scene: field("scene"), skip: field("skip"), kept: field("kept"), again: field("again") });
+  const ref = { section: field("section") ?? "", i: Number(field("block")) };
+  const act = field("do");
+  const rules = await getFilmRules(c.env.DB, project.id, plan.acts.length);
+  const film = computeFilm(plan, rules);
+  if (Number.isInteger(ref.i) && isWaiting(film, state, ref) && (act === "keep" || act === "again" || act === "skip")) {
+    if (act === "skip") {
+      state.skip = [...state.skip, skipKey(ref)];
+      state.last = null;
+    } else {
+      const sec = film.sections.find((s) => s.id === ref.section)!;
+      const keep = act === "keep";
+      state.last = await addFilmRule(
+        c.env.DB,
+        project.id,
+        {
+          kind: "picture",
+          section: ref.section,
+          block: ref.i,
+          status: keep ? "approved" : "wanted",
+          text: `${keep ? "Keep the picture" : "Find another picture"} for shot ${ref.i + 1} of “${sec.title}”.`,
+        },
+        plan.acts.length,
+      );
+      if (keep) state.kept += 1;
+      else state.again += 1;
+    }
+  }
+  return c.redirect(`/p/${project.id}/film/look${lookQuery(state)}`, 303);
+});
+
+/** Switch a film rule off — Undo. Nothing is deleted; the walk-through picks up where it was. */
+app.post("/p/:id/film/rules/:rid/off", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  await setFilmRule(c.env.DB, project.id, c.req.param("rid") ?? "", false);
+  const state = readLook({ scene: c.req.query("scene"), skip: c.req.query("skip"), kept: c.req.query("kept"), again: c.req.query("again") });
+  return c.redirect(`/p/${project.id}/film/look${lookQuery(state)}`, 303);
 });
 
 /**

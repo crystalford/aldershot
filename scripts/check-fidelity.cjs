@@ -1988,6 +1988,23 @@ const SIGNED_OFF = new Map([
       "address. The card under it is the canvas's own words: the project's " +
       "name and \"Video essay, 20 minutes\".",
   ],
+  [
+    "Look through it",
+    "The canvas's button on a scene with one shot back (doc 22, row 9c). The " +
+      "canvas assembles it — \"Look through \" + (one ? \"it\" : \"them\") " +
+      "— so the whole label is in no prototype as written.",
+  ],
+  [
+    "Look through them",
+    "The same button with more than one shot back; see \"Look through it\".",
+  ],
+  [
+    "Scout's find",
+    "The canvas's label for a picture Scout brought back, word for word " +
+      "(\"Scout’s find\"). Short labels are matched on their boundaries in " +
+      "the raw prototype, where the apostrophe is curly and the rendered text " +
+      "has been straightened, so it can't match there.",
+  ],
 ]);
 
 const SHORT = 24;

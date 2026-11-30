@@ -8,7 +8,8 @@
  * film from this every time.
  */
 
-import { parseFilmPlan, sectionFromRows, type FilmPlan } from "./film-plan.ts";
+import { parseFilmPlan, parseSectionRule, sectionFromRows, type FilmPlan, type SectionRule } from "./film-plan.ts";
+import { ulid } from "./id.ts";
 import { createProject, type Project } from "./projects.ts";
 import { ACTS, SEQ } from "../design/next/film.js";
 
@@ -86,4 +87,39 @@ export async function listFilms(db: D1Database, userId: string): Promise<Array<{
     .bind(userId)
     .all<{ id: string; title: string }>();
   return results ?? [];
+}
+
+// ── the film's rules ─────────────────────────────────────────────────────
+
+/** What a rule is, without the two things storage keeps beside it. */
+export type RuleBody = Omit<SectionRule, "id" | "on">;
+
+/** A new rule, on. Checked through the closed schema first, so a rule that wouldn't read back is never written. */
+export async function addFilmRule(db: D1Database, projectId: string, rule: RuleBody, actCount: number, now = Date.now()): Promise<string> {
+  const id = ulid(now);
+  const clean = parseSectionRule(rule, id, true, actCount);
+  const { id: _id, on: _on, ...body } = clean;
+  await db
+    .prepare("INSERT INTO film_rules (id, project_id, rule, active, created_at) VALUES (?, ?, ?, 1, ?)")
+    .bind(id, projectId, JSON.stringify(body), now)
+    .run();
+  return id;
+}
+
+/** Every rule the film has had, in the order they were said, on and off. */
+export async function getFilmRules(db: D1Database, projectId: string, actCount: number): Promise<SectionRule[]> {
+  const { results } = await db
+    .prepare("SELECT id, rule, active FROM film_rules WHERE project_id = ? ORDER BY created_at, rowid")
+    .bind(projectId)
+    .all<{ id: string; rule: string; active: number }>();
+  return (results ?? []).map((r) => parseSectionRule(JSON.parse(r.rule), r.id, r.active === 1, actCount));
+}
+
+/** Switch a rule off or back on. Never a delete (invariant 6). False when there's no such rule on this film. */
+export async function setFilmRule(db: D1Database, projectId: string, ruleId: string, on: boolean): Promise<boolean> {
+  const r = await db
+    .prepare("UPDATE film_rules SET active = ? WHERE id = ? AND project_id = ?")
+    .bind(on ? 1 : 0, ruleId, projectId)
+    .run();
+  return (r.meta?.changes ?? 0) > 0;
 }

@@ -263,6 +263,10 @@ async function expand(opts) {
       /* The Studio led by a script (doc 22, row 9b). Reached through
          /api/films; the fixture presses the sample film so there is one. */
       add(route, filmId ? [`/p/${filmId}/film`] : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/look") {
+      /* The walk-through (row 9c). Whatever the film's state, this renders:
+         the next shot, or the line that says nothing is waiting. */
+      add(route, filmId ? [`/p/${filmId}/film/look`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/scout") {
       /* The Scout board. It answered at /api/projects/:id/scout/board until
          28 Oct, which is why no crawl had ever reached it. */
