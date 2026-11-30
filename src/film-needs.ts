@@ -1,0 +1,147 @@
+/**
+ * WHAT THE FILM NEEDS, DERIVED — never kept by hand.
+ *
+ * Doc 21's phase 4 ("one task at a time: the queue is derived from block
+ * statuses, never hand-kept"), drawn the way the canvas settled it
+ * (design/canvas, changelog 32; doc 22 row 9):
+ *
+ *   - A SECTION says one thing it needs, with one action for it. Not a
+ *     five-step checklist: the owner's verdict on that was that a person
+ *     ends up running a pipeline instead of making a film.
+ *   - FILL THE FILM plans every empty shot at once — who would fill each —
+ *     so the person approves one plan instead of choosing a way per shot.
+ *   - THE WALK-THROUGH is every picture that came back, in film order, so the
+ *     person reacts to results one at a time: keep it, another, or skip.
+ *
+ * All three are functions of the computed film and nothing else. A status
+ * changes and the need changes with it; there is no queue to fall out of
+ * step, which is the failure a hand-kept task list has the first time a
+ * take is recorded somewhere other than the task card.
+ *
+ * PURE. No model, no clock, no storage. What the buttons DO (send Scout,
+ * draw, generate) is the jobs' business; this file only says what there is
+ * to do and who would do it.
+ */
+
+import type { ComputedBlock, ComputedFilm, ComputedSection } from "./film-plan.ts";
+
+/** Where a block's picture stands, from the person's side. */
+export type PictureNeed = "empty" | "waiting" | "done";
+
+/**
+ * Empty: nothing is there yet. Waiting: something came back and nobody has
+ * looked (Scout's find, a drawing from figures, a draft). Done: it's in.
+ */
+export function pictureNeed(b: Pick<ComputedBlock, "picture">): PictureNeed {
+  const s = b.picture.status;
+  if (s === "wanted" || b.picture.kind === "wanted") return "empty";
+  if (s === "found" || s === "figures" || s === "drafted") return "waiting";
+  return "done";
+}
+
+/** Who would fill an empty picture. */
+export type Filler = "scout" | "sketch" | "mood" | "you";
+
+/**
+ * The real thing is Scout's (found, wanted, archive); a shot of the person
+ * is theirs and nobody else can make it; a picture under silence or a
+ * breath is a mood, which can be drawn or generated; everything else is
+ * Sketch's, in code.
+ */
+export function whoFills(b: Pick<ComputedBlock, "picture" | "sound">): Filler {
+  const k = b.picture.kind;
+  if (k === "you") return "you";
+  if (k === "found" || k === "wanted" || k === "archive") return "scout";
+  if (b.sound.mode === "breathe" || b.sound.mode === "silence") return "mood";
+  return "sketch";
+}
+
+/** A block, by where it is: what the actions and the walk-through point at. */
+export interface BlockRef {
+  section: string;
+  /** Its index in the section. */
+  i: number;
+}
+
+const refs = (film: ComputedFilm, sectionId?: string | null) =>
+  film.sections
+    .filter((s) => !sectionId || s.id === sectionId)
+    .flatMap((s) => s.blocks.map((b, i) => ({ s, b, ref: { section: s.id, i } as BlockRef })));
+
+/** A line of the person's own narration not yet recorded. */
+const unrecorded = (b: ComputedBlock) => b.sound.mode === "vo" && b.sound.status !== "rec";
+
+// ── a section's one need ───────────────────────────────────────────────
+
+export type NeedKind = "look" | "fill" | "record" | "done";
+
+export interface SectionNeed {
+  kind: NeedKind;
+  count: number;
+  /** One sentence, as the card shows it. */
+  says: string;
+  /** The one button, or null when there is nothing to press. */
+  action: string | null;
+}
+
+const n1 = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
+
+/**
+ * In this order, because each step makes the next one worth doing: what
+ * came back is looked at before more is sent for, and pictures are settled
+ * before the voice is fitted to them. A shot only the person can film is
+ * not a crew job, so it never makes a section ask to be filled; it is said
+ * on its own once the crew has nothing left to do.
+ */
+export function sectionNeed(s: ComputedSection): SectionNeed {
+  const waiting = s.blocks.filter((b) => pictureNeed(b) === "waiting").length;
+  if (waiting) {
+    return { kind: "look", count: waiting, says: `${n1(waiting, "One shot is", "shots are")} back from the crew, waiting for your eye.`, action: waiting === 1 ? "Look through it" : "Look through them" };
+  }
+  const crew = s.blocks.filter((b) => pictureNeed(b) === "empty" && whoFills(b) !== "you").length;
+  if (crew) {
+    return { kind: "fill", count: crew, says: `${n1(crew, "One shot is", "shots are")} still a sketch.`, action: crew === 1 ? "Fill it" : "Fill them" };
+  }
+  const yours = s.blocks.filter((b) => pictureNeed(b) === "empty" && whoFills(b) === "you").length;
+  const lines = s.blocks.filter(unrecorded).length;
+  if (lines) {
+    return { kind: "record", count: lines, says: `${n1(lines, "One line needs", "lines need")} your voice.${yours ? ` ${n1(yours, "One shot is", "shots are")} yours to film.` : ""}`, action: "Record the next line" };
+  }
+  if (yours) return { kind: "record", count: yours, says: `${n1(yours, "One shot is", "shots are")} yours to film.`, action: null };
+  return { kind: "done", count: 0, says: "Everything is in. Watch it once through.", action: null };
+}
+
+// ── fill the film ──────────────────────────────────────────────────────
+
+export interface FillPlan {
+  /** Real things for Scout to look for. */
+  scout: BlockRef[];
+  /** Drawings for Sketch, in code. */
+  draw: BlockRef[];
+  /** Moments made to be felt: drawn for free, or generated at a price. */
+  moods: BlockRef[];
+  /** Only the person can film these. Listed, never sent anywhere. */
+  yours: BlockRef[];
+  /** Already back. They go first in the walk-through. */
+  waiting: BlockRef[];
+}
+
+/** One plan for every empty shot in the film, or in one section of it. */
+export function planFill(film: ComputedFilm, sectionId?: string | null): FillPlan {
+  const p: FillPlan = { scout: [], draw: [], moods: [], yours: [], waiting: [] };
+  for (const { b, ref } of refs(film, sectionId)) {
+    const need = pictureNeed(b);
+    if (need === "waiting") p.waiting.push(ref);
+    if (need !== "empty") continue;
+    const who = whoFills(b);
+    (who === "scout" ? p.scout : who === "you" ? p.yours : who === "mood" ? p.moods : p.draw).push(ref);
+  }
+  return p;
+}
+
+// ── the walk-through ───────────────────────────────────────────────────
+
+/** Everything that came back, in the order the film plays it. */
+export function reviewOrder(film: ComputedFilm, sectionId?: string | null): BlockRef[] {
+  return refs(film, sectionId).filter((x) => pictureNeed(x.b) === "waiting").map((x) => x.ref);
+}
