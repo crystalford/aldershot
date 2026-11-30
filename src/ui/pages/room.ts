@@ -245,6 +245,27 @@ function verbCard(v: { tag: string; name: string; what: string; say: string }, a
 }
 
 /**
+ * THE SAMPLE FILM, one press away (doc 22, row 9b).
+ *
+ * The Studio led by a script is only drawn for a project with a film plan,
+ * and nothing makes one from a sentence yet. Without this the page would be
+ * reachable by typing its address and by nothing else. A form, not a
+ * data-make card: this opens a project rather than filling the composer.
+ */
+function sampleFilm(): string {
+  return `<div style="margin-top:8px">${label("THE SAMPLE FILM")}</div>
+    <form method="post" action="/api/film/sample" style="margin:0">
+      <button type="submit" style="display:flex;gap:10px;align-items:center;padding:9px 11px;border-radius:8px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05);border:none;cursor:pointer;width:100%;text-align:left;font-family:inherit;color:inherit">
+        <span style="flex:none;width:66px;font-size:10px;font-weight:600;letter-spacing:.06em;padding:2px 6px;border-radius:3px;background:${accentBg(ACCENT.violet)};color:${ACCENT.violet};text-align:center;white-space:nowrap">ESSAY</span>
+        <span style="flex:1;min-width:0">
+          <span style="display:block;font-size:12.5px;font-weight:600">NASA as a medium</span>
+          <span style="display:block;margin-top:1px;font-size:11px;color:${C.ink45}">Video essay, 20 minutes</span>
+        </span>
+      </button>
+    </form>`;
+}
+
+/**
  * The left column: what you can make, and the box you say it in.
  *
  * The composer is the bottom of this column in One Take, and it is the same
@@ -316,6 +337,7 @@ function direction(attached: string[], ghosts: string[], pref: OutsidePref, mode
     <div style="display:flex;flex-direction:column;gap:5px">${VERBS.map((v) => verbCard(v, v.accent)).join("")}</div>
     <div style="margin-top:8px">${label("AS YOUR ARCHIVE GROWS")}</div>
     <div style="display:flex;flex-direction:column;gap:5px">${GROW.map((v) => verbCard(v)).join("")}</div>
+    ${sampleFilm()}
     ${scoutRow(pref)}
     ${composer(attached, { room: true, ghosts, mode })}
   </div>`;

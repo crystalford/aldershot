@@ -149,6 +149,14 @@
             <div style="margin-top:9px;height:3px;border-radius:2px;background:rgba(236,236,241,0.07);overflow:hidden"><div style="height:100%;width:{{ dir.w }};background:{{ dir.headColor }};border-radius:2px;transition:width .4s ease"></div></div>
           </div>
         </sc-if>
+        <sc-if value="{{ hasScope }}" hint-placeholder-val="{{ false }}">
+          <div style="margin-bottom:8px;display:flex;align-items:center;gap:8px">
+            <span title="What you say is about this scene. Say “the whole film” to go wider." style="display:inline-flex;align-items:center;gap:7px;font-size:12px;padding:4px 6px 4px 10px;border-radius:999px;background:rgba(111,140,255,0.12);color:#B9C6FF;max-width:100%">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ scopeLabel }}</span>
+              <span tabindex="0" role="button" onclick="{{ onScopeOff }}" title="Talk about the whole film instead" style="flex:none;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer;color:#B9C6FF" style-hover="background:rgba(111,140,255,0.2)">×</span>
+            </span>
+          </div>
+        </sc-if>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
           <sc-for list="{{ chips }}" as="ch" hint-placeholder-count="4">
             <span tabindex="0" role="button" onclick="{{ ch.onGo }}" style="font-size:11.5px;line-height:1.35;padding:4px 9px;border-radius:5px;background:rgba(236,236,241,0.09);color:rgba(236,236,241,0.75);cursor:pointer;max-width:100%" style-hover="background:rgba(236,236,241,0.16);color:#ECECF1">{{ ch.text }}</span>
@@ -182,6 +190,7 @@
               <div style="margin-top:10px;height:4px;border-radius:2px;background:rgba(236,236,241,0.07);overflow:hidden;display:flex"><div style="height:100%;width:{{ devW }};background:#5EC98F;transition:width .6s ease"></div><div title="Done by the crew, waiting for your eye" style="height:100%;width:{{ eyeW }};background:rgba(94,201,143,0.32);transition:width .6s ease"></div><div class="rm-work" style="height:100%;width:{{ workW }};background:#6F8CFF;transition:width .6s ease"></div></div>
               <div style="margin-top:8px;font-size:12.5px;line-height:1.5;color:rgba(236,236,241,0.5)">{{ devNote }}</div>
             </div>
+<sc-if value="{{ hasFillBtn }}" hint-placeholder-val="{{ true }}"><div tabindex="0" role="button" onclick="{{ onFillBtn }}" style="flex:none;display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;background:#ECECF1;color:#101013;cursor:pointer">{{ fillBtnLabel }}</div></sc-if>
 <a href="Scenes.dc.html" title="One scene at a time: the rough cut beside what it’s becoming" style="flex:none;font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);color:#ECECF1">Scene by scene</a>
             <div tabindex="0" role="button" onclick="{{ onPass }}" style="flex:none;font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;background:rgba(111,140,255,0.14);color:#B9C6FF;cursor:pointer">Ways to tell the film</div>
             <div tabindex="0" role="button" onclick="{{ onToDo }}" style="flex:none;display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;background:rgba(236,236,241,0.07);color:#ECECF1;cursor:pointer" style-hover="background:rgba(236,236,241,0.12)"><span style="width:7px;height:7px;border-radius:50%;background:{{ todoDot }}"></span>{{ todoBtn }}</div>
@@ -224,6 +233,33 @@
                     <sc-if value="{{ sc.open }}" hint-placeholder-val="{{ false }}">
                       <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:6px;animation:rmIn .22s ease both">
                         <div style="padding:0 2px 6px;font-size:13.5px;line-height:1.5;color:rgba(236,236,241,0.62)">{{ sc.q }}</div>
+                        <!-- what it needs: one sentence, one button -->
+                        <div style="margin:0 0 10px;display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap;padding:10px 12px;border-radius:9px;background:rgba(236,236,241,0.04)">
+                          <sc-if value="{{ sc.needDone }}" hint-placeholder-val="{{ false }}"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:#5EC98F;color:#0E0E11;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700">✓</span></sc-if>
+                          <span style="flex:1 1 200px;min-width:0;font-size:13px;line-height:1.5;color:rgba(236,236,241,0.8)">{{ sc.needText }}</span>
+                          <sc-if value="{{ sc.hasNeedBtn }}" hint-placeholder-val="{{ true }}"><div tabindex="0" role="button" onclick="{{ sc.onNeed }}" style="flex:none;font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:7px;background:rgba(111,140,255,0.16);color:#B9C6FF;cursor:pointer;white-space:nowrap">{{ sc.needBtn }}</div></sc-if>
+                        </div>
+                        <sc-for list="{{ sc.blocks }}" as="b" hint-placeholder-count="4">
+                          <div style="border-radius:8px;background:{{ b.bg }};box-shadow:inset 0 0 0 1px {{ b.ring }};animation:{{ b.anim }}">
+                            <div style="display:flex;gap:10px 12px;align-items:flex-start;padding:10px 12px;flex-wrap:wrap">
+                              <div tabindex="0" role="button" onclick="{{ b.onEdit }}" title="Change this shot" style="flex:none;width:84px;aspect-ratio:16/9;container-type:inline-size;border-radius:5px;background:#0B0B0E;outline:1px {{ b.th.style }} {{ b.th.edge }};outline-offset:-1px;cursor:pointer;position:relative;overflow:hidden;animation:{{ b.tileAnim }}"><sc-if value="{{ b.th.isMG }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;inset:0;opacity:{{ b.th.op }}"><svg viewBox="0 0 960 540" style="position:absolute;inset:0;width:100%;height:100%" aria-hidden="true"><defs><filter id="rmBb" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="46"></feGaussianBlur></filter></defs><g transform="{{ b.th.mg.gT }}"><sc-for list="{{ b.th.mg.rects }}" as="q" hint-placeholder-count="1"><rect x="{{ q.x }}" y="{{ q.y }}" width="{{ q.w }}" height="{{ q.h }}" rx="{{ q.rx }}" fill="{{ q.fill }}" stroke="{{ q.stroke }}" stroke-width="3" opacity="{{ q.op }}"></rect></sc-for><sc-for list="{{ b.th.mg.circles }}" as="q" hint-placeholder-count="1"><circle cx="{{ q.cx }}" cy="{{ q.cy }}" r="{{ q.r }}" fill="{{ q.fill }}" stroke="{{ q.stroke }}" stroke-width="{{ q.w }}" opacity="{{ q.op }}" filter="{{ q.filt }}"></circle></sc-for><sc-for list="{{ b.th.mg.paths }}" as="q" hint-placeholder-count="1"><path d="{{ q.d }}" fill="none" stroke="{{ q.stroke }}" stroke-width="{{ q.w }}" stroke-linecap="round" pathLength="1" stroke-dasharray="{{ q.dash }}" stroke-dashoffset="{{ q.off }}" opacity="{{ q.op }}"></path></sc-for></g></svg><sc-for list="{{ b.th.mg.texts }}" as="q" hint-placeholder-count="1"><div style="position:absolute;left:{{ q.l }}%;top:{{ q.tp }}%;transform:{{ q.tf }};font-size:{{ q.fs }}cqw;font-family:{{ q.font }};font-weight:{{ q.weight }};color:{{ q.fill }};opacity:{{ q.op }};white-space:nowrap;line-height:1">{{ q.t }}</div></sc-for></div></sc-if><sc-if value="{{ b.th.isPlate }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;inset:0;background:#17150F;opacity:{{ b.th.op }}"><div class="rm-grain" style="position:absolute;inset:0;opacity:.7"></div><div style="position:absolute;inset:7%;border:1px solid rgba(236,226,200,0.28)"></div><div style="position:absolute;left:13%;right:13%;top:50%;transform:translateY(-50%);font-family:'Instrument Serif',serif;font-size:9.5cqw;line-height:1.12;color:#E9E1CC;text-align:center">{{ b.th.cap }}</div><div style="position:absolute;left:0;right:0;bottom:11%;text-align:center;font-size:6.5cqw;color:rgba(233,225,204,0.55)">{{ b.th.sub }}</div></div></sc-if><sc-if value="{{ b.th.isCam }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;inset:0"><svg viewBox="0 0 160 90" style="position:absolute;inset:0;width:100%;height:100%" aria-hidden="true"><path d="M10 22 V10 H22 M138 10 H150 V22 M150 68 V80 H138 M22 80 H10 V68" fill="none" stroke="rgba(236,236,241,0.35)" stroke-width="1.6"></path><sc-for list="{{ b.th.bars }}" as="br" hint-placeholder-count="4"><rect x="{{ br.x }}" y="{{ br.y }}" width="3" height="{{ br.h }}" rx="1.5" fill="{{ br.fill }}" stroke="{{ br.stroke }}" stroke-width="0.8"></rect></sc-for><circle cx="20" cy="20" r="3.4" fill="{{ b.th.dot }}"></circle></svg><div style="position:absolute;left:10%;right:10%;bottom:12%;font-family:'Instrument Serif',serif;font-size:8cqw;line-height:1.1;color:rgba(236,236,241,0.8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ b.th.cap }}</div></div></sc-if><sc-if value="{{ b.th.isQuote }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;inset:0;opacity:{{ b.th.op }};padding:9% 10%;display:flex;flex-direction:column;justify-content:center"><div style="font-family:'Instrument Serif',serif;font-size:10.5cqw;line-height:1.08;color:#ECECF1;display:-webkit-box;-webkit-line-clamp:{{ b.th.clamp }};-webkit-box-orient:vertical;overflow:hidden;max-height:{{ b.th.maxH }}">{{ b.th.cap }}</div><sc-if value="{{ b.th.hasSub }}" hint-placeholder-val="{{ false }}"><div style="margin-top:4%;font-size:6.5cqw;color:rgba(236,236,241,0.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ b.th.sub }}</div></sc-if></div></sc-if><sc-if value="{{ b.th.isEmpty }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 9%;text-align:center;font-size:7.5cqw;line-height:1.25;color:rgba(236,236,241,0.4)">{{ b.th.cap }}</div></sc-if><sc-if value="{{ b.th.isMedia }}" hint-placeholder-val="{{ false }}"><img src="{{ b.th.mediaUrl }}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></sc-if></div>
+                              <div style="flex:1 1 200px;min-width:0">
+                                <div style="font-size:12px;line-height:1.45;color:rgba(236,236,241,0.5)">{{ b.pic }}</div>
+                                <sc-if value="{{ b.hasCredit }}" hint-placeholder-val="{{ false }}"><div style="margin-top:2px;font-size:10.5px;font-variant-numeric:tabular-nums;color:rgba(94,201,143,0.8)">{{ b.credit }}</div></sc-if>
+                                <div style="margin-top:5px;padding-left:10px;border-left:2px solid {{ b.sRule }};font-family:{{ b.sFont }};font-size:{{ b.sSize }};line-height:1.4;color:{{ b.sText }}">{{ b.sound }}</div>
+                                <sc-for list="{{ b.notes }}" as="nt" hint-placeholder-count="1"><div style="margin-top:6px;display:flex;gap:8px;align-items:baseline;font-size:12px;color:rgba(236,236,241,0.7)"><span style="flex:none;color:#ECECF1">◆</span><span>“{{ nt.text }}”</span><span style="flex:none;font-size:12px;font-weight:600;color:{{ nt.color }}">{{ nt.kind }}</span></div></sc-for>
+                              </div>
+                              <span style="flex:none;font-size:10.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.3);padding-top:2px">{{ b.dur }}</span>
+                              <div tabindex="0" role="button" onclick="{{ b.onEdit }}" title="Change the picture, the words or the length" style="flex:none;font-size:12px;padding:6px 9px;margin-top:-4px;border-radius:7px;color:{{ b.editColor }};cursor:pointer" style-hover="color:#ECECF1;background:rgba(236,236,241,0.07)">Change</div>
+                              <sc-if value="{{ b.hasAct }}" hint-placeholder-val="{{ false }}">
+                                <div tabindex="0" role="button" onclick="{{ b.onAct }}" style="display:flex;align-items:center;gap:7px;flex:none;font-size:12.5px;font-weight:600;padding:6px 11px;border-radius:7px;background:rgba(236,236,241,0.07);cursor:pointer;white-space:nowrap;color:{{ b.actColor }}" style-hover="background:rgba(236,236,241,0.12)"><span style="width:7px;height:7px;border-radius:50%;background:{{ b.actBg }};animation:{{ b.actDotAnim }}"></span>{{ b.act }}</div>
+                              </sc-if>
+                            </div>
+                          </div>
+                        </sc-for>
+                        <div tabindex="0" role="button" onclick="{{ sc.onMore }}" style="margin-top:6px;padding:4px 2px;display:inline-flex;gap:6px;align-items:center;font-size:12.5px;color:rgba(236,236,241,0.5);cursor:pointer" style-hover="color:#ECECF1"><span style="display:inline-block;transform:rotate({{ sc.moreRot }});transition:transform .15s">›</span>{{ sc.moreLabel }}</div>
+                        <sc-if value="{{ sc.moreOpen }}" hint-placeholder-val="{{ false }}">
+                        <div style="padding-top:8px;animation:rmIn .2s ease both">
                         <div style="padding:0 2px 12px">
                           <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><span style="font-size:12.5px;font-weight:600">{{ sc.shotsHead }}</span><span style="font-size:12.5px;color:rgba(236,236,241,0.6)">Told as: <span style="color:#ECECF1">{{ sc.treatName }}</span></span><span tabindex="0" role="button" onclick="{{ sc.onTreat }}" style="margin-left:auto;font-size:12.5px;font-weight:600;padding:5px 11px;border-radius:7px;background:rgba(111,140,255,0.14);color:#B9C6FF;cursor:pointer">{{ sc.treatBtn }}</span></div>
                           <div style="margin-top:4px;font-size:12px;color:rgba(236,236,241,0.45)">Click a shot to change it.</div>
@@ -250,24 +286,8 @@
                             </div>
                           </sc-for>
                         </div>
-                        <sc-for list="{{ sc.blocks }}" as="b" hint-placeholder-count="4">
-                          <div style="border-radius:8px;background:{{ b.bg }};box-shadow:inset 0 0 0 1px {{ b.ring }};animation:{{ b.anim }}">
-                            <div style="display:flex;gap:10px 12px;align-items:flex-start;padding:10px 12px;flex-wrap:wrap">
-                              <div tabindex="0" role="button" onclick="{{ b.onEdit }}" title="Change this shot" style="flex:none;width:84px;aspect-ratio:16/9;container-type:inline-size;border-radius:5px;background:#0B0B0E;outline:1px {{ b.th.style }} {{ b.th.edge }};outline-offset:-1px;cursor:pointer;position:relative;overflow:hidden;animation:{{ b.tileAnim }}"><sc-if value="{{ b.th.isMG }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;inset:0;opacity:{{ b.th.op }}"><svg viewBox="0 0 960 540" style="position:absolute;inset:0;width:100%;height:100%" aria-hidden="true"><defs><filter id="rmBb" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="46"></feGaussianBlur></filter></defs><g transform="{{ b.th.mg.gT }}"><sc-for list="{{ b.th.mg.rects }}" as="q" hint-placeholder-count="1"><rect x="{{ q.x }}" y="{{ q.y }}" width="{{ q.w }}" height="{{ q.h }}" rx="{{ q.rx }}" fill="{{ q.fill }}" stroke="{{ q.stroke }}" stroke-width="3" opacity="{{ q.op }}"></rect></sc-for><sc-for list="{{ b.th.mg.circles }}" as="q" hint-placeholder-count="1"><circle cx="{{ q.cx }}" cy="{{ q.cy }}" r="{{ q.r }}" fill="{{ q.fill }}" stroke="{{ q.stroke }}" stroke-width="{{ q.w }}" opacity="{{ q.op }}" filter="{{ q.filt }}"></circle></sc-for><sc-for list="{{ b.th.mg.paths }}" as="q" hint-placeholder-count="1"><path d="{{ q.d }}" fill="none" stroke="{{ q.stroke }}" stroke-width="{{ q.w }}" stroke-linecap="round" pathLength="1" stroke-dasharray="{{ q.dash }}" stroke-dashoffset="{{ q.off }}" opacity="{{ q.op }}"></path></sc-for></g></svg><sc-for list="{{ b.th.mg.texts }}" as="q" hint-placeholder-count="1"><div style="position:absolute;left:{{ q.l }}%;top:{{ q.tp }}%;transform:{{ q.tf }};font-size:{{ q.fs }}cqw;font-family:{{ q.font }};font-weight:{{ q.weight }};color:{{ q.fill }};opacity:{{ q.op }};white-space:nowrap;line-height:1">{{ q.t }}</div></sc-for></div></sc-if><sc-if value="{{ b.th.isPlate }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;inset:0;background:#17150F;opacity:{{ b.th.op }}"><div class="rm-grain" style="position:absolute;inset:0;opacity:.7"></div><div style="position:absolute;inset:7%;border:1px solid rgba(236,226,200,0.28)"></div><div style="position:absolute;left:13%;right:13%;top:50%;transform:translateY(-50%);font-family:'Instrument Serif',serif;font-size:9.5cqw;line-height:1.12;color:#E9E1CC;text-align:center">{{ b.th.cap }}</div><div style="position:absolute;left:0;right:0;bottom:11%;text-align:center;font-size:6.5cqw;color:rgba(233,225,204,0.55)">{{ b.th.sub }}</div></div></sc-if><sc-if value="{{ b.th.isCam }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;inset:0"><svg viewBox="0 0 160 90" style="position:absolute;inset:0;width:100%;height:100%" aria-hidden="true"><path d="M10 22 V10 H22 M138 10 H150 V22 M150 68 V80 H138 M22 80 H10 V68" fill="none" stroke="rgba(236,236,241,0.35)" stroke-width="1.6"></path><sc-for list="{{ b.th.bars }}" as="br" hint-placeholder-count="4"><rect x="{{ br.x }}" y="{{ br.y }}" width="3" height="{{ br.h }}" rx="1.5" fill="{{ br.fill }}" stroke="{{ br.stroke }}" stroke-width="0.8"></rect></sc-for><circle cx="20" cy="20" r="3.4" fill="{{ b.th.dot }}"></circle></svg><div style="position:absolute;left:10%;right:10%;bottom:12%;font-family:'Instrument Serif',serif;font-size:8cqw;line-height:1.1;color:rgba(236,236,241,0.8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ b.th.cap }}</div></div></sc-if><sc-if value="{{ b.th.isQuote }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;inset:0;opacity:{{ b.th.op }};padding:9% 10%;display:flex;flex-direction:column;justify-content:center"><div style="font-family:'Instrument Serif',serif;font-size:10.5cqw;line-height:1.08;color:#ECECF1;display:-webkit-box;-webkit-line-clamp:{{ b.th.clamp }};-webkit-box-orient:vertical;overflow:hidden;max-height:{{ b.th.maxH }}">{{ b.th.cap }}</div><sc-if value="{{ b.th.hasSub }}" hint-placeholder-val="{{ false }}"><div style="margin-top:4%;font-size:6.5cqw;color:rgba(236,236,241,0.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ b.th.sub }}</div></sc-if></div></sc-if><sc-if value="{{ b.th.isEmpty }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 9%;text-align:center;font-size:7.5cqw;line-height:1.25;color:rgba(236,236,241,0.4)">{{ b.th.cap }}</div></sc-if><sc-if value="{{ b.th.isMedia }}" hint-placeholder-val="{{ false }}"><img src="{{ b.th.mediaUrl }}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></sc-if></div>
-                              <div style="flex:1 1 200px;min-width:0">
-                                <div style="font-size:12px;line-height:1.45;color:rgba(236,236,241,0.5)">{{ b.pic }}</div>
-                                <sc-if value="{{ b.hasCredit }}" hint-placeholder-val="{{ false }}"><div style="margin-top:2px;font-size:10.5px;font-variant-numeric:tabular-nums;color:rgba(94,201,143,0.8)">{{ b.credit }}</div></sc-if>
-                                <div style="margin-top:5px;padding-left:10px;border-left:2px solid {{ b.sRule }};font-family:{{ b.sFont }};font-size:{{ b.sSize }};line-height:1.4;color:{{ b.sText }}">{{ b.sound }}</div>
-                                <sc-for list="{{ b.notes }}" as="nt" hint-placeholder-count="1"><div style="margin-top:6px;display:flex;gap:8px;align-items:baseline;font-size:12px;color:rgba(236,236,241,0.7)"><span style="flex:none;color:#ECECF1">◆</span><span>“{{ nt.text }}”</span><span style="flex:none;font-size:12px;font-weight:600;color:{{ nt.color }}">{{ nt.kind }}</span></div></sc-for>
-                              </div>
-                              <span style="flex:none;font-size:10.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.3);padding-top:2px">{{ b.dur }}</span>
-                              <div tabindex="0" role="button" onclick="{{ b.onEdit }}" title="Change the picture, the words or the length" style="flex:none;font-size:12px;padding:6px 9px;margin-top:-4px;border-radius:7px;color:{{ b.editColor }};cursor:pointer" style-hover="color:#ECECF1;background:rgba(236,236,241,0.07)">Change</div>
-                              <sc-if value="{{ b.hasAct }}" hint-placeholder-val="{{ false }}">
-                                <div tabindex="0" role="button" onclick="{{ b.onAct }}" style="display:flex;align-items:center;gap:7px;flex:none;font-size:12.5px;font-weight:600;padding:6px 11px;border-radius:7px;background:rgba(236,236,241,0.07);cursor:pointer;white-space:nowrap;color:{{ b.actColor }}" style-hover="background:rgba(236,236,241,0.12)"><span style="width:7px;height:7px;border-radius:50%;background:{{ b.actBg }};animation:{{ b.actDotAnim }}"></span>{{ b.act }}</div>
-                              </sc-if>
-                            </div>
-                          </div>
-                        </sc-for>
+                        </div>
+                        </sc-if>
                       </div>
                     </sc-if>
                   </div>
@@ -491,6 +511,14 @@
         </sc-if>
         <sc-if value="{{ hasEdit }}" hint-placeholder-val="{{ false }}">
         <div id="rm-edit" style="animation:rmIn .3s ease both">
+          <!-- walking through what came back: one shot at a time -->
+          <sc-if value="{{ rq.on }}" hint-placeholder-val="{{ false }}">
+            <div style="margin-bottom:12px;padding:10px 12px;border-radius:10px;background:rgba(111,140,255,0.08);box-shadow:inset 0 0 0 1px rgba(111,140,255,0.3)">
+              <div style="display:flex;gap:10px;align-items:baseline"><span style="font-size:13px;font-weight:600">{{ rq.head }}</span><span style="font-size:12px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.55)">{{ rq.count }}</span>
+                <span tabindex="0" role="button" onclick="{{ rq.onClose }}" title="Stop for now (Esc)" style="margin-left:auto;font-size:12px;color:rgba(236,236,241,0.6);cursor:pointer" style-hover="color:#ECECF1">Stop for now</span></div>
+              <div style="margin-top:8px;display:flex;gap:2px;height:4px"><sc-for list="{{ rq.segs }}" as="rs" hint-placeholder-count="6"><div style="flex:1;border-radius:2px;background:{{ rs.bg }}"></div></sc-for></div>
+            </div>
+          </sc-if>
           <div style="display:flex;gap:8px;align-items:baseline;font-size:10.5px;color:rgba(236,236,241,0.45);white-space:nowrap;overflow:hidden"><span style="font-weight:600;font-size:12px;color:#ECECF1">Shot</span><span style="color:rgba(236,236,241,0.7);overflow:hidden;text-overflow:ellipsis">{{ ed.where }}</span><span style="margin-left:auto;font-variant-numeric:tabular-nums">{{ ed.slot }}</span></div>
           <div data-mgbox="1" style="margin-top:10px;position:relative;aspect-ratio:16/9;container-type:inline-size;border-radius:10px;background:#0B0B0E;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none">
             <sc-if value="{{ ed.showMG }}" hint-placeholder-val="{{ true }}">
@@ -569,7 +597,7 @@
           </sc-if>
 
 
-          <sc-if value="{{ ed.isReview }}" hint-placeholder-val="{{ false }}">
+          <sc-if value="{{ ed.isReviewOne }}" hint-placeholder-val="{{ false }}">
             <div style="margin-top:12px;padding:12px 13px;border-radius:10px;background:rgba(111,140,255,0.07);box-shadow:inset 0 0 0 1px rgba(111,140,255,0.35)">
               <div style="font-size:13px;font-weight:600">{{ ed.reviewHead }}</div>
               <div style="margin-top:4px;font-size:12.5px;line-height:1.5;color:rgba(236,236,241,0.7)">{{ ed.reviewLine }}</div>
@@ -577,6 +605,31 @@
             </div>
           </sc-if>
           <div style="margin-top:8px;font-family:{{ ed.underFont }};font-size:{{ ed.underSize }};line-height:1.4;color:rgba(236,236,241,0.75)">{{ ed.under }}</div>
+
+          <sc-if value="{{ rq.on }}" hint-placeholder-val="{{ false }}">
+            <div style="margin-top:14px;font-size:12.5px;line-height:1.5;color:rgba(236,236,241,0.7)">{{ rq.why }}</div>
+            <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <div tabindex="0" role="button" onclick="{{ rq.onKeep }}" style="font-size:14px;font-weight:600;padding:10px 18px;border-radius:9px;background:#ECECF1;color:#101013;cursor:pointer">{{ rq.keepLabel }}</div>
+              <div tabindex="0" role="button" onclick="{{ rq.onAgain }}" style="font-size:14px;padding:10px 16px;border-radius:9px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.22);cursor:pointer">{{ rq.againLabel }}</div>
+              <div tabindex="0" role="button" onclick="{{ rq.onSkip }}" style="font-size:13px;padding:10px 12px;color:rgba(236,236,241,0.6);cursor:pointer" style-hover="color:#ECECF1">Skip</div>
+            </div>
+            <div class="rm-bo-wide" style="margin-top:8px;font-size:11.5px;color:rgba(236,236,241,0.4)">Enter keeps · A tries another · S skips · Esc stops</div>
+          </sc-if>
+
+          <!-- one recommendation, and the rest only if you ask for it -->
+          <sc-if value="{{ ed.hasRecGo }}" hint-placeholder-val="{{ false }}">
+            <div style="margin-top:14px;padding:12px 13px;border-radius:10px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07)">
+              <div style="display:flex;gap:7px;align-items:center"><span style="width:6px;height:6px;border-radius:50%;background:#6F8CFF"></span><span style="font-size:13px;font-weight:600">{{ ed.recGoHead }}</span><span style="margin-left:auto;font-size:11.5px;color:rgba(236,236,241,0.5)">{{ ed.recGoCost }}</span></div>
+              <div style="margin-top:4px;font-size:12.5px;line-height:1.5;color:rgba(236,236,241,0.65)">{{ ed.recGoWhy }}</div>
+              <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <div tabindex="0" role="button" onclick="{{ ed.onRecGo }}" style="font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:7px;background:rgba(111,140,255,0.16);color:#B9C6FF;cursor:pointer">{{ ed.recGoBtn }}</div>
+              </div>
+            </div>
+          </sc-if>
+          <sc-if value="{{ ed.canMore }}" hint-placeholder-val="{{ true }}">
+            <div tabindex="0" role="button" onclick="{{ ed.onMore }}" style="margin-top:14px;display:inline-flex;gap:6px;align-items:center;font-size:12.5px;color:rgba(236,236,241,0.6);cursor:pointer" style-hover="color:#ECECF1"><span style="display:inline-block;transform:rotate({{ ed.moreRot }});transition:transform .15s">›</span>{{ ed.moreLabel }}</div>
+          </sc-if>
+          <sc-if value="{{ ed.showMore }}" hint-placeholder-val="{{ true }}">
 
           <div style="margin-top:18px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:13px;font-weight:600">Picture</span><span style="font-size:11.5px;color:rgba(236,236,241,0.5)">{{ ed.wayNow }}</span></div>
           <sc-if value="{{ ed.hasVers }}" hint-placeholder-val="{{ false }}">
@@ -742,7 +795,8 @@
             <span style="font-size:11.5px;color:rgba(236,236,241,0.45)">{{ ed.lenNote }}</span>
           </div>
 
-          <sc-if value="{{ fill.hasNext }}" hint-placeholder-val="{{ true }}">
+          </sc-if>
+          <sc-if value="{{ ed.showNext }}" hint-placeholder-val="{{ true }}">
             <div style="margin-top:16px;padding:11px 12px;border-radius:9px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07)">
               <div style="font-size:12px;font-weight:600;color:rgba(236,236,241,0.5)">Next empty shot</div>
               <div style="margin-top:4px;font-size:12.5px;line-height:1.45;color:rgba(236,236,241,0.75)">{{ fill.nextText }}</div>
@@ -869,6 +923,39 @@
     </div>
   </div>
   <!-- ═══════ Before it goes out — the export check ═══════ -->
+
+  <!-- ── fill the film: one card with the crew's whole plan ── -->
+  <sc-if value="{{ hasFs }}" hint-placeholder-val="{{ false }}">
+    <div onclick="{{ fs.onClose }}" style="position:fixed;inset:0;z-index:80;background:rgba(6,6,8,0.62);animation:rmIn .2s ease both"></div>
+    <div style="position:fixed;inset:0;z-index:81;display:flex;align-items:center;justify-content:center;padding:20px 16px;pointer-events:none">
+    <div role="dialog" aria-label="{{ fs.head }}" id="rm-fill" style="pointer-events:auto;width:min(560px,100%);max-height:100%;overflow-y:auto;border-radius:14px;background:#141418;box-shadow:0 30px 80px rgba(0,0,0,0.55),inset 0 0 0 1px rgba(255,255,255,0.08);color:#ECECF1;font-family:'Instrument Sans',sans-serif;padding:22px 22px 18px;animation:rmIn .25s ease both">
+      <div style="display:flex;gap:10px;align-items:baseline"><span style="font-size:19px;font-weight:600;letter-spacing:-0.01em">{{ fs.head }}</span><span tabindex="0" role="button" onclick="{{ fs.onClose }}" title="Close (Esc)" style="margin-left:auto;font-size:12.5px;color:rgba(236,236,241,0.55);cursor:pointer">Close</span></div>
+      <div style="margin-top:6px;font-size:13px;line-height:1.5;color:rgba(236,236,241,0.6)">{{ fs.sub }}</div>
+      <div style="margin-top:16px;display:flex;flex-direction:column;gap:12px">
+        <sc-for list="{{ fs.rows }}" as="fr" hint-placeholder-count="4">
+          <div style="display:flex;gap:11px;align-items:baseline"><span style="flex:none;width:8px;height:8px;border-radius:50%;background:{{ fr.dot }};transform:translateY(-1px)"></span>
+            <div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">{{ fr.name }}</div><div style="margin-top:2px;font-size:12.5px;line-height:1.45;color:rgba(236,236,241,0.55)">{{ fr.line }}</div></div>
+            <span style="flex:none;font-size:12.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)">{{ fr.price }}</span></div>
+        </sc-for>
+      </div>
+      <sc-if value="{{ fs.hasPick }}" hint-placeholder-val="{{ false }}">
+        <div style="margin-top:18px;font-size:12px;font-weight:600;color:rgba(236,236,241,0.55)">{{ fs.pickHead }}</div>
+        <div style="margin-top:7px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
+          <sc-for list="{{ fs.picks }}" as="fp" hint-placeholder-count="3"><div tabindex="0" role="button" onclick="{{ fp.onPick }}" style="position:relative;padding:10px 11px;border-radius:9px;background:{{ fp.bg }};box-shadow:{{ fp.ring }};opacity:{{ fp.op }};cursor:pointer">
+            <div style="font-size:13px;font-weight:600">{{ fp.name }}</div><div style="margin-top:3px;font-size:11.5px;color:rgba(236,236,241,0.55)">{{ fp.price }}</div>
+            <sc-if value="{{ fp.rec }}" hint-placeholder-val="{{ false }}"><span title="Aldershot recommends this for your budget" style="position:absolute;right:9px;top:11px;width:6px;height:6px;border-radius:50%;background:#6F8CFF"></span></sc-if>
+          </div></sc-for>
+        </div>
+      </sc-if>
+      <div style="margin-top:18px;font-size:12px;line-height:1.5;color:rgba(236,236,241,0.45)">{{ fs.costLine }}</div>
+      <div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <sc-if value="{{ fs.canGo }}" hint-placeholder-val="{{ true }}"><div tabindex="0" role="button" onclick="{{ fs.onGo }}" style="font-size:14px;font-weight:600;padding:10px 18px;border-radius:9px;background:#ECECF1;color:#101013;cursor:pointer">{{ fs.goLabel }}</div></sc-if>
+        <span tabindex="0" role="button" onclick="{{ fs.onClose }}" style="font-size:13px;padding:10px 6px;color:rgba(236,236,241,0.6);cursor:pointer">Not now</span>
+      </div>
+      <div style="margin-top:10px;font-size:12px;line-height:1.5;color:rgba(236,236,241,0.45)">{{ fs.time }}</div>
+    </div>
+    </div>
+  </sc-if>
 
   <!-- ── the booth: record the whole script, line after line, before the pictures ── -->
   <sc-if value="{{ hasBooth }}" hint-placeholder-val="{{ false }}">
@@ -1677,6 +1764,7 @@ const verPush = (versions, key, prev, next) => { if (verSig(next) === verSig(pre
   return { ...(versions || {}), [key]: list.filter(v => verSig(v.o) !== sig).concat([{ at: Date.now(), o: snap }]).slice(-12) }; };
 class Component extends DCLogic {
   state = { T: 0, playing: false, sh: loadShared(), lens: "film", open: {}, markIdx: null, switcherOpen: false, alsoOpen: false,
+    fillSheet: null, rq: null, edMore: false, secMore: {}, focusSid: null,
     draft: "", listening: false, micMsg: "", thinking: null, fresh: null, freshMsg: -1, toastExport: false, take: null, booth: null, boothRun: { n: 0, s: 0, fit: 0 }, boothAudio: 0, sitting: { n: 0, s: 0 }, jobs: {}, fillKey: null, landed: {},
     msgs: [
       { who: "story", reel: [["s11:0", 8], ["s12:0", 9], ["s7:0", 6]], text: "While you were away:", list: [
@@ -1684,8 +1772,8 @@ class Component extends DCLogic {
         ["Sketch drafted Voyager’s five months of noise for “Five months of noise”.", "rgba(236,236,241,0.6)", "s12"],
         ["Scout found Frau im Mond’s countdown for “Counting to zero”. It’s from 1929, so it may be public domain in the US.", CYAN, "s7"],
       ] },
-      { who: "story", text: "The whole film leans on one line, and it’s the only claim still marked Attributed: McLuhan’s. We have the clip, but not the programme it comes from or the year.",
-        prop: { id: "clip", head: "Have Scout trace the clip to its source.", yes: "Trace it (Recommended)", no: "Not now", diff: "1 claim" } },
+      { who: "story", text: "Most of the film is still sketches. I can fill every empty shot in one go — Scout finds the real things, Sketch draws the rest — and then walk you through what comes back, one at a time.",
+        prop: { id: "fill", head: "Fill the film.", yes: "Show me the plan (Recommended)", no: "Not now", diff: "about a minute" } },
     ] };
 
   componentDidMount() {
@@ -1722,6 +1810,13 @@ class Component extends DCLogic {
       if (h && h.s.id !== this.lastSec) { this.lastSec = h.s.id; if (st.lens === "film") { const el = document.getElementById("rm-" + h.s.id); if (el && el.scrollIntoView) setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "start" }), 60); } }
     }, 50);
     this.key = e => { if (e.key === "Escape" && this.state.xpOpen) { this.setState({ xpOpen: false }); return; }
+      if (this.state.fillSheet && e.key === "Escape") { this.setState({ fillSheet: null }); return; }
+      if (this.state.rq && !this.state.booth) { const tg = e.target && e.target.tagName;
+        if (e.key === "Escape") { e.preventDefault(); this.rqEnd(this.state.rq); return; }
+        if (tg !== "INPUT" && tg !== "TEXTAREA") {
+          if (e.key === "Enter") { e.preventDefault(); this.rqStep("keep"); return; }
+          if (e.key === "a" || e.key === "A") { e.preventDefault(); this.rqStep("again"); return; }
+          if (e.key === "s" || e.key === "S") { e.preventDefault(); this.rqStep("skip"); return; } } }
       if (this.state.booth) { const b = this.state.booth; if (e.key === "Escape") { e.preventDefault(); this.boothClose(); return; }
         const tg = e.target && e.target.tagName; if (tg === "INPUT" || tg === "TEXTAREA") return;
         if (e.code === "Space") { e.preventDefault(); if (b.phase === "ready") this.boothGo(); else if (b.phase === "rolling") this.boothStop(); else if (b.phase === "play") { this.stopPlay(); this.setState({ booth: { ...b, phase: b.back || "ready" } }); } return; }
@@ -1781,6 +1876,13 @@ class Component extends DCLogic {
     const t = text.toLowerCase();
     const reply = (who, ms, fn) => { this.setState({ thinking: who }); this.later(ms, fn); };
     const pin = () => this.share({ notes: [...(this.state.sh.notes || []), { seq: here.s.id, t: Math.max(0, this.state.T - here.s.a), text }] });
+    const sc = this.scopeSec(), scoped = !!sc && !this.saysWholeFilm(t);
+    if (/^(please )?(fill|finish|do) (it|this|this scene|them|the rest|the empty shots|what'?s left|everything|the film|the whole film)\b|^fill\b/.test(t.replace(/[’]/g, "'"))) {
+      reply("story", 500, () => { this.say("story", scoped ? "Here’s what the crew would do for " + this.qt(sc.title) + "." : "Here’s the plan for the whole film."); this.openFillSheet(scoped ? sc.id : null); }); return; }
+    if (scoped && /(what('?s| is| does)?.*(need|left|missing|to do)|where (are|am) (we|i)|is (it|this) done)/.test(t.replace(/[’]/g, "'"))) {
+      const n = this.sceneNeed(sc), bits = [n.waitN ? n.waitN + (n.waitN === 1 ? " shot is" : " shots are") + " back from the crew for you to look at" : "", n.emptyN ? n.emptyN + (n.emptyN === 1 ? " shot is" : " shots are") + " still a sketch" : "", n.recN ? n.recN + (n.recN === 1 ? " line needs" : " lines need") + " your voice" : "", n.yoursN ? n.yoursN + (n.yoursN === 1 ? " shot is" : " shots are") + " yours to film" : ""].filter(Boolean);
+      reply("story", 500, () => this.say("story", bits.length ? this.qt(sc.title) + ": " + bits.join(", ") + "." : this.qt(sc.title) + " has everything it needs. Watch it once through and it’s done.",
+        n.waitN ? { prop: { id: "rq:" + sc.id, head: "Look through what came back.", yes: "Walk me through (Recommended)", no: "Later", diff: n.waitN + (n.waitN === 1 ? " shot" : " shots") } } : n.emptyN ? { prop: { id: "fill:" + sc.id, head: "Fill " + this.qt(sc.title) + ".", yes: "Show me the plan (Recommended)", no: "Not now", diff: n.emptyN + (n.emptyN === 1 ? " shot" : " shots") } } : undefined)); return; }
     if (/record (the |my )?(whole |entire )?script|read (it|the script) (all )?(the way )?through|radio cut|voice first|record (it )?all|record every(thing| line)/.test(t)) {
       reply("story", 600, () => { const left = this.vos().filter(v => v.r[6] !== "rec").length; this.say("story", left ? "Opening the booth. " + left + (left === 1 ? " line is" : " lines are") + " left, in film order. Space starts and stops; Enter keeps the take and moves on." : "Every line is already in your voice. The booth is open if you want to redo any of them."); this.boothOpen(); }); return; }
     if (this.isDirection(t)) { reply("story", 900, () => this.offerDirection(text)); return; }
@@ -1810,6 +1912,8 @@ class Component extends DCLogic {
   propose(i, id, yes) {
     if (!yes) { this.resolve(i, id.startsWith("dir:") ? "Not now. The plan stays here if you change your mind — or say it differently." : "Left as it was."); return; }
     if (id.startsWith("dir:")) { this.resolve(i, "Going. You can keep working — the list below shows where it’s up to."); this.runDirection(id); return; }
+    if (id === "fill" || id.startsWith("fill:")) { this.resolve(i, "Here’s the plan."); this.openFillSheet(id.split(":")[1] || null); return; }
+    if (id.startsWith("rq")) { this.resolve(i, "One at a time, then."); this.startReview(id.split(":")[1] || null); return; }
     const F = this.film();
     if (id.startsWith("develop:")) { const ai = +id.split(":")[1], P = this.planDevelop()[ai];
       const jobs = { ...this.state.jobs }, ov = { ...this.state.sh.over };
@@ -1939,7 +2043,7 @@ class Component extends DCLogic {
   runJobs() { const now = performance.now(), jobs = { ...this.state.jobs }, overs = {}; let changed = false; const finished = [];
     ["scout", "sketch", "gen"].forEach(route => { const mine = Object.entries(jobs).filter(([, j]) => j.route === route);
       let busy = mine.filter(([, j]) => j.state === "working").length;
-      mine.filter(([, j]) => j.state === "queued").sort((a, b) => a[1].q - b[1].q).forEach(([k, j]) => { if (busy < 2) { jobs[k] = { ...j, state: "working", t0: now }; busy++; changed = true; } });
+      mine.filter(([, j]) => j.state === "queued").sort((a, b) => a[1].q - b[1].q).forEach(([k, j]) => { if (busy < 3) { jobs[k] = { ...j, state: "working", t0: now }; busy++; changed = true; } });
       mine.filter(([, j]) => j.state === "working").forEach(([k, j]) => { if (jobs[k].t0 && now - jobs[k].t0 >= ROUTE[route].secs * 1000) { finished.push(k); } }); });
     finished.forEach(k => { const j = jobs[k];
       if (j.route === "scout" && FAILS[k]) jobs[k] = { ...j, state: "failed", why: FAILS[k] };
@@ -1961,7 +2065,7 @@ class Component extends DCLogic {
         this.say("story", ACTS[b].split(" · ")[0].replace("ACT", "Act") + " developed: " + [dr ? dr + (dr === 1 ? " drawing" : " drawings") + " to approve" : "", fd ? fd + (fd === 1 ? " find" : " finds") + " to check" : ""].filter(Boolean).join(", ") + "." + (fl.length ? " " + fl.length + " couldn’t be filled, and I’ve said why on " + (fl.length === 1 ? "it" : "each") + ": " + fl.map(([k]) => "“" + this.rowOf(k).s.title + "”").join(", ") + "." : " Nothing failed."));
         this.proposeDevelop(b + 1); } }); }
   openEdit(key, kind) { const F = this.film(), sid = key.split(":")[0];
-    this.setState({ sceneSid: null, editKey: key, edWay: kind ? ({ motion: "motion", card: "card", gen: "gvideo" }[kind] || kind) : null, edFam: null, edSel: null, screenMsg: "", fillKey: null, fillPhone: null, take: null, playing: false, reel: null, T: this.startOf(F, key) + 0.01, edT0: performance.now(), open: { ...this.state.open, [sid]: true }, lens: "film" });
+    this.setState({ focusSid: sid, edMore: !!kind, sceneSid: null, editKey: key, edWay: kind ? ({ motion: "motion", card: "card", gen: "gvideo" }[kind] || kind) : null, edFam: null, edSel: null, screenMsg: "", fillKey: null, fillPhone: null, take: null, playing: false, reel: null, T: this.startOf(F, key) + 0.01, edT0: performance.now(), open: { ...this.state.open, [sid]: true }, lens: "film" });
     setTimeout(() => { const el = document.getElementById("rm-edit"); if (el && el.scrollIntoView && window.innerWidth < 900) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 80); }
   mgFor(key, pk, lt, dur, bid, posOver) { const o = (this.state.sh.over || {})[key] || {};
     const x = this.rowOf(key), pic = x ? x.r[2] : "", m = pk === "card" ? cardOf(key, o, pic) : mgOf(key, o);
@@ -2029,7 +2133,7 @@ class Component extends DCLogic {
     if (pk === "black") return { ...B };
     return { ...B, ...dash, isEmpty: true, cap: short(pic) }; }
   // ── Rules: film-wide choices. Every recommendation and every shot's defaults read from here.
-  rule(id) { const r = (this.state.sh.rules || {})[id]; return r === undefined ? ({ budget: "free", look: "drawn", genfacts: "depict", credits: true, dissolve: true, captions: false, breath: true })[id] : r; }
+  rule(id) { const r = (this.state.sh.rules || {})[id]; return r === undefined ? ({ facts: false, budget: "free", look: "drawn", genfacts: "depict", credits: true, dissolve: true, captions: false, breath: true })[id] : r; }
   limit() { return loadSettings().limit; }
   // Before it goes out (doc 09): each line a plain sentence, the fix that matters first, and the package made from the film as it is
   exportCheck(F, blocks, m) {
@@ -2051,7 +2155,7 @@ class Component extends DCLogic {
       { name: "Captions", state: "ok", line: "A subtitle file goes with it, timed to your lines." + (fast.length ? " " + fast.length + " lines run faster than 17 characters a second, so they’re split into shorter captions." : " Every caption reads at an easy pace."), fixes: [] },
       { name: "Sound", state: "ok", line: "Loudness near −14 LUFS, peaks under −1 dB, music ducked under your voice — measured on the render itself.", fixes: [] },
       { name: "Receipts", state: "ok", line: "Every source, and what backs each of the " + CLAIMS.length + " claims, goes in the manifest and on a receipts page viewers can open.", fixes: [] },
-    ];
+    ].filter(c => c.name !== "Claims" || this.rule("facts"));
     const stopN = C.filter(c => c.state === "stop").length, lookN = C.filter(c => c.state === "look").length;
     const dot = s => s === "stop" ? RED : s === "look" ? WORK : GREEN;
     // the package
@@ -2193,13 +2297,15 @@ class Component extends DCLogic {
     const t = text.toLowerCase().replace(/[’']/g, "'"), F = this.film(), all = F.list.flatMap(s => s.rows.map((r, i) => ({ s, i, r, key: s.id + ":" + i }))), jobs = this.state.jobs;
     const AW = { one: 0, "1": 0, first: 0, two: 1, "2": 1, second: 1, three: 2, "3": 2, third: 2 };
     const am = t.match(/\bact (one|two|three|1|2|3)\b/) || t.match(/\b(first|second|third) act\b/), ai = am ? AW[am[1]] : null;
-    const scope = ai === null ? all : all.filter(x => x.s.act === ai), scopeName = ai === null ? "the whole film" : "Act " + (ai + 1) + ", “" + ACTS[ai].split(" · ")[1].charAt(0) + ACTS[ai].split(" · ")[1].slice(1).toLowerCase() + "”";
+    const here = this.scopeSec(), inScene = !!here && ai === null && !this.saysWholeFilm(t);
+    const scope = inScene ? all.filter(x => x.s.id === here.id) : ai === null ? all : all.filter(x => x.s.act === ai), scopeName = inScene ? this.qt(here.title) : ai === null ? "the whole film" : "Act " + (ai + 1) + ", “" + ACTS[ai].split(" · ")[1].charAt(0) + ACTS[ai].split(" · ")[1].slice(1).toLowerCase() + "”";
     const words = t.split(/[^a-z0-9]+/).filter(w => w.length >= 5), sec = F.list.find(s => s.title.toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 5).some(w => words.includes(w)) || s.rows.some(r => String(r[2]).toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 6).some(w => words.includes(w) && !["through", "signal", "picture", "pictures", "footage"].includes(w))));
     const steps = [], free = k => !jobs[k];
     const look = /paint/.test(t) ? "painted" : /\bclay\b/.test(t) ? "clay" : /(paper|cut.?out|collage)/.test(t) ? "paper" : /abstract/.test(t) ? "abstract" : /(\bink\b|line art|hand.?drawn)/.test(t) ? "drawn" : null;
-    if (look && look !== this.rule("look")) steps.push({ kind: "rule", label: "Anything generated is " + look + " from now on", run: () => this.setRule("look", look) });
-    if (/(free|no budget|cheap|nothing generated|zero cost)/.test(t) && this.rule("budget") !== "free") steps.push({ kind: "rule", label: "Pictures cost nothing — drawn, found and words only", run: () => this.setRule("budget", "free") });
-    if (/(spend|bigger budget|where it shows)/.test(t) && this.rule("budget") !== "shows") steps.push({ kind: "rule", label: "Pictures may cost where it shows", run: () => this.setRule("budget", "shows") });
+    // in one scene, a look applies to that scene's generated shots; the film-wide rule is left alone
+    if (look && look !== this.rule("look") && !inScene) steps.push({ kind: "rule", label: "Anything generated is " + look + " from now on", run: () => this.setRule("look", look) });
+    if (/(free|no budget|cheap|nothing generated|zero cost)/.test(t) && this.rule("budget") !== "free" && !inScene) steps.push({ kind: "rule", label: "Pictures cost nothing — drawn, found and words only", run: () => this.setRule("budget", "free") });
+    if (/(spend|bigger budget|where it shows)/.test(t) && this.rule("budget") !== "shows" && !inScene) steps.push({ kind: "rule", label: "Pictures may cost where it shows", run: () => this.setRule("budget", "shows") });
     if (/(captions? on|add captions|with captions)/.test(t) && !this.rule("captions")) steps.push({ kind: "rule", label: "Captions on every spoken line", run: () => this.setRule("captions", true) });
     const docLook = /(old|vintage|archiv|1960|1970|60s|70s|documentary|newsreel|film grain|period)/.test(t);
     if (docLook || /(nasa|archive|real footage|news|found footage|wherever it exists|the real thing)/.test(t)) {
@@ -2215,7 +2321,7 @@ class Component extends DCLogic {
       tg = tg.slice().sort((a, b) => moodOf(a) - moodOf(b)).slice(0, sec ? 2 : 3);
       if (tg.length) { const per = x => still ? GEN_PRICE.still : genUsd({ gen: "video" }, x.r[0]), cost = tg.reduce((a, x) => a + per(x), 0), room = this.limit() - this.genSpend(), useStill = !still && cost > room;
         const c2 = useStill ? tg.length * GEN_PRICE.still : cost;
-        steps.push({ kind: "jobs", route: "gen", keys: tg.map(x => x.key), gen: still || useStill ? "still" : "video", cost: c2, label: "Generate " + (still || useStill ? (tg.length === 1 ? "a " : tg.length + " ") + (look || this.rule("look")) + (tg.length === 1 ? " still" : " stills") + " with a slow push in" : (tg.length === 1 ? "a " : tg.length + " ") + (look || this.rule("look")) + " depiction" + (tg.length === 1 ? "" : "s")) + " for " + (sec ? "“" + sec.title + "”" : tg.length + " shots") + (useStill ? " — stills, to stay inside your limit" : "") }); }
+        steps.push({ kind: "jobs", route: "gen", style: look || undefined, keys: tg.map(x => x.key), gen: still || useStill ? "still" : "video", cost: c2, label: "Generate " + (still || useStill ? (tg.length === 1 ? "a " : tg.length + " ") + (look || this.rule("look")) + (tg.length === 1 ? " still" : " stills") + " with a slow push in" : (tg.length === 1 ? "a " : tg.length + " ") + (look || this.rule("look")) + " depiction" + (tg.length === 1 ? "" : "s")) + " for " + (sec ? "“" + sec.title + "”" : inScene ? scopeName : tg.length + (tg.length === 1 ? " shot" : " shots")) + (useStill ? " — stills, to stay inside your limit" : "") }); }
     }
     if (/(draw|diagram|graphic|chart|animate|motion)/.test(t) || (!steps.some(x => x.kind === "jobs") && !/(captions|free|budget)/.test(t))) {
       const keys = scope.filter(x => free(x.key) && x.r[3] === "ghost" && ["sketch", "card"].includes(x.r[1])).map(x => x.key);
@@ -2244,7 +2350,7 @@ class Component extends DCLogic {
       if (x.kind === "rule") this.later(450 * (n + 1), () => { x.run(); this.setState({ dir: { ...this.state.dir, steps: this.state.dir.steps.map((y, m) => m === n ? { ...y, done: true } : y) } }); });
       if (x.kind === "treat") this.later(450 * (n + 1), () => { const sh2 = this.state.sh, tr = { ...(sh2.treat || {}) }; x.picks.forEach(([sid, p]) => { tr[sid] = p.id; }); this.share({ treat: tr }); this.setState({ dir: { ...this.state.dir, steps: this.state.dir.steps.map((y, m) => m === n ? { ...y, done: true } : y) } }); });
       if (x.kind === "jobs") x.keys.forEach((k, j) => { jobs[k] = { route: x.route, state: "queued", batch: id, q: now + n * 10 + j * 0.1 };
-        if (x.route === "gen") ov[k] = { ...(ov[k] || {}), way: x.gen === "still" ? "gstill" : "gvideo", gen: x.gen, style: this.rule("look"), tier: "std", prompt: (ov[k] || {}).prompt || P.text }; });
+        if (x.route === "gen") ov[k] = { ...(ov[k] || {}), way: x.gen === "still" ? "gstill" : "gvideo", gen: x.gen, style: x.style || this.rule("look"), tier: "std", prompt: (ov[k] || {}).prompt || P.text }; });
     });
     if (P.steps.some(x => x.route === "gen")) { const spend = { ...(sh.spend || {}) }; P.steps.filter(x => x.route === "gen").forEach(x => x.keys.forEach(k => { const r = this.rowOf(k).r; spend[k] = { usd: genUsd({ gen: x.gen }, r[0]), tier: "std", secs: genSecs({ gen: x.gen }, r[0]) }; })); this.share({ over: ov, spend }); }
     this.setState({ jobs, dir: { id, text: P.text, scopeName: P.scopeName, steps, phase: "running", t0: now } });
@@ -2256,7 +2362,8 @@ class Component extends DCLogic {
     const reel = ready.map(([k]) => [k, Math.min(8, this.rowOf(k).r[0])]);
     this.sayReel = reel.length ? { reel, reelWord: "it did", reelEnd: "That’s everything from that direction. Approve what you like right in the film — or redo any of it." } : null;
     const draws = ready.filter(([, j]) => j.route !== "scout").length, finds = ready.filter(([, j]) => j.route === "scout").length, rules = d.steps.filter(x => x.kind !== "jobs").length;
-    this.say("story", "Done with “" + d.text.slice(0, 60) + (d.text.length > 60 ? "…" : "") + "”. " + [rules ? rules + (rules === 1 ? " change to the rules" : " changes to the rules") : "", draws ? draws + (draws === 1 ? " picture" : " pictures") + " to approve" : "", finds ? finds + (finds === 1 ? " find" : " finds") + " to check" : ""].filter(Boolean).join(", ") + "." + (failed.length ? " " + failed.length + " couldn’t be found — they say why on the shot." : ""));
+    this.say("story", "Done with “" + d.text.slice(0, 60) + (d.text.length > 60 ? "…" : "") + "”. " + [rules ? rules + (rules === 1 ? " change to the rules" : " changes to the rules") : "", draws ? draws + (draws === 1 ? " picture" : " pictures") + " to approve" : "", finds ? finds + (finds === 1 ? " find" : " finds") + " to check" : ""].filter(Boolean).join(", ") + "." + (failed.length ? " " + failed.length + " couldn’t be found — they say why on the shot." : ""),
+      ready.length ? { prop: { id: "rq:", head: "Look through them now, one at a time.", yes: "Walk me through (Recommended)", no: "Later", diff: ready.length + (ready.length === 1 ? " shot" : " shots") } } : undefined);
     this.setState({ dir: { ...d, steps: d.steps.map(x => ({ ...x, done: true })), phase: "done" }, dirNext: this.nextDirections() });
   }
   nextDirections() { const F = this.film(), all = F.list.flatMap(s => s.rows.map((r, i) => ({ s, i, r, key: s.id + ":" + i }))), out = [];
@@ -2267,6 +2374,61 @@ class Component extends DCLogic {
     if (all.some(x => x.r[3] === "wanted" && !this.state.jobs[x.key])) out.push("Use NASA footage wherever it exists");
     out.push("Make it feel like an old documentary");
     return out.slice(0, 3); }
+  // ── the conversation follows the scene you're in ──
+  // Open a scene or one of its shots and what you say is about that scene, unless you name somewhere else.
+  scopeSec() { const sid = this.state.focusSid; return sid ? this.film().list.find(s => s.id === sid) || null : null; }
+  saysWholeFilm(t) { return /(whole film|the film|everything|all of it|every scene|everywhere|\bact (one|two|three|1|2|3)\b|\b(first|second|third) act\b)/.test(t); }
+  sceneNeed(s) { const xs = this.allRows(s.id), jobs = this.state.jobs, emptyN = xs.filter(x => this.isEmptyRow(x) && !jobs[x.key] && !(x.r[3] === "shoot" || x.r[1] === "you")).length, waitN = xs.filter(x => this.isWaitingRow(x)).length, recN = xs.filter(x => x.r[4] === "vo" && x.r[6] !== "rec").length, yoursN = xs.filter(x => this.isEmptyRow(x) && (x.r[3] === "shoot" || x.r[1] === "you")).length;
+    return { emptyN, waitN, recN, yoursN }; }
+
+  // ── Fill the film: every empty shot in one go, then a walk through what comes back ──
+  // The crew does the work in bulk; you react to results, one at a time, instead of choosing among ways for each shot.
+  allRows(sid) { return this.film().list.flatMap(s => s.rows.map((r, i) => ({ s, i, r, key: s.id + ":" + i }))).filter(x => !sid || x.s.id === sid); }
+  isEmptyRow(x) { return ["ghost", "wanted", "shoot"].includes(x.r[3]) || x.r[6] === "wanted"; }
+  isWaitingRow(x) { const J = this.state.jobs[x.key]; return (!J || J.state === "preview" || J.state === "done") && (["drafted", "found", "figures"].includes(x.r[3]) || x.r[6] === "found"); }
+  planFill(sid) { const jobs = this.state.jobs, P = { sid, scout: [], draw: [], moods: [], yours: [], waiting: [] };
+    this.allRows(sid).forEach(x => { if (this.isWaitingRow(x)) { P.waiting.push(x.key); return; } if (!this.isEmptyRow(x) || jobs[x.key]) return;
+      if (x.r[3] === "shoot" || x.r[1] === "you") P.yours.push(x.key);
+      else if (x.r[3] === "wanted" || x.r[6] === "wanted" || ["found", "wanted", "archive"].includes(x.r[1])) P.scout.push(x.key);
+      else { const rec = this.recFor(x.key), mood = (x.r[4] === "breathe" || x.r[4] === "silence") && x.r[1] === "sketch";
+        (mood || (rec && (rec[0] === "gstill" || rec[0] === "gvideo")) ? P.moods : P.draw).push(x.key); } });
+    const room = Math.max(0, this.limit() - this.genSpend());
+    P.genCost = P.moods.reduce((a, k) => a + genUsd({ gen: "video" }, this.rowOf(k).r[0]), 0);
+    P.stillCost = P.moods.length * GEN_PRICE.still;
+    P.genFits = P.genCost <= room; P.stillFits = P.stillCost <= room;
+    P.empty = P.scout.length + P.draw.length + P.moods.length + P.yours.length;
+    return P; }
+  openFillSheet(sid) { const P = this.planFill(sid || null); const b = this.rule("budget");
+    this.setState({ fillSheet: { sid: sid || null, pick: b === "free" || !P.moods.length ? "draw" : b === "little" || !P.genFits ? "still" : "video" } }); }
+  goFill() { const fs = this.state.fillSheet; if (!fs) return; const P = this.planFill(fs.sid), pick = fs.pick;
+    const steps = [];
+    if (P.scout.length) steps.push({ kind: "jobs", route: "scout", keys: P.scout, label: "Scout looks for " + P.scout.length + " real " + (P.scout.length === 1 ? "thing" : "things") });
+    const drawKeys = P.draw.concat(pick === "draw" ? P.moods : []);
+    if (drawKeys.length) steps.push({ kind: "jobs", route: "sketch", keys: drawKeys, label: "Sketch draws " + drawKeys.length + (drawKeys.length === 1 ? " shot" : " shots") });
+    if (pick !== "draw" && P.moods.length) steps.push({ kind: "jobs", route: "gen", keys: P.moods, gen: pick === "still" ? "still" : "video", cost: pick === "still" ? P.stillCost : P.genCost,
+      label: "Generate " + P.moods.length + " " + this.rule("look") + (pick === "still" ? (P.moods.length === 1 ? " still" : " stills") + " with a slow push in" : (P.moods.length === 1 ? " clip" : " clips")) });
+    const secs = ["scout", "sketch", "gen"].reduce((m, r) => { const n = steps.filter(x => x.route === r).reduce((a, x) => a + x.keys.length, 0); return Math.max(m, Math.ceil(n / 3) * ROUTE[r].secs); }, 0);
+    const scopeName = fs.sid ? this.qt(this.film().list.find(s => s.id === fs.sid).title) : "the whole film";
+    const id = "dir:fill:" + Date.now(); this.dirPlans = { ...(this.dirPlans || {}), [id]: { text: "Fill " + (fs.sid ? scopeName : "the film"), scopeName, steps, jobsN: steps.reduce((a, x) => a + x.keys.length, 0), cost: steps.reduce((a, x) => a + (x.cost || 0), 0), secs } };
+    this.setState({ fillSheet: null });
+    if (!steps.length) { if (P.waiting.length) this.startReview(fs.sid); return; }
+    this.say("story", "Filling " + scopeName + ": " + steps.map(x => x.label.charAt(0).toLowerCase() + x.label.slice(1)).join(", ") + "." + (P.yours.length ? " " + P.yours.length + (P.yours.length === 1 ? " shot is" : " shots are") + " yours to film, so I’ve left " + (P.yours.length === 1 ? "it" : "them") + "." : "") + " Keep working — when it’s back I’ll walk you through each one.");
+    this.runDirection(id); }
+  // ── the walk-through ──
+  startReview(sid) { const keys = this.allRows(sid || null).filter(x => this.isWaitingRow(x)).map(x => x.key);
+    if (!keys.length) { this.say("story", "Nothing is waiting for your eye right now."); return; }
+    this.setState({ rq: { keys, at: 0, kept: 0, again: 0, skipped: 0 } }); this.openEdit(keys[0]); }
+  rqStep(kind) { const q = this.state.rq; if (!q) return; const key = q.keys[q.at], x = this.rowOf(key);
+    if (kind === "keep" && x) this.review(key);
+    if (kind === "again" && x) { const J = this.state.jobs[key], route = J ? J.route : x.r[3] === "found" || x.r[6] === "found" ? "scout" : x.r[1] === "gen" || ((this.state.sh.over || {})[key] || {}).pk === "gen" ? "gen" : "sketch"; this.startJob(key, route, "again"); }
+    const n = { ...q, kept: q.kept + (kind === "keep" ? 1 : 0), again: q.again + (kind === "again" ? 1 : 0), skipped: q.skipped + (kind === "skip" ? 1 : 0), at: q.at + 1 };
+    if (n.at >= q.keys.length) return this.rqEnd(n);
+    this.setState({ rq: n }); this.openEdit(q.keys[n.at]); }
+  rqEnd(q) { this.setState({ rq: null, editKey: null });
+    const parts = [q.kept ? "kept " + q.kept : "", q.again ? q.again + " " + (q.again === 1 ? "is" : "are") + " being redone and will be waiting when " + (q.again === 1 ? "it’s" : "they’re") + " back" : "", q.skipped ? q.skipped + " skipped for now" : ""].filter(Boolean);
+    const left = this.allRows().filter(x => this.isEmptyRow(x) && !this.state.jobs[x.key] && !(x.r[3] === "shoot" || x.r[1] === "you")).length;
+    this.say("story", (parts.length ? "You " + parts.join(", ") + "." : "Stopped.") + (left ? " " + left + (left === 1 ? " shot is" : " shots are") + " still a sketch." : ""),
+      left ? { prop: { id: "fill", head: "Fill what’s left.", yes: "Show me the plan (Recommended)", no: "Not now", diff: left + (left === 1 ? " shot" : " shots") } } : undefined); }
   planDevelop() { const all = this.film().list.flatMap(s => s.rows.map((r, i) => ({ s, i, r, key: s.id + ":" + i }))).filter(x => !this.state.jobs[x.key]);
     return ACTS.map((_, ai) => { const xs = all.filter(x => x.s.act === ai);
       return { draw: xs.filter(x => x.r[3] === "ghost").map(x => x.key), find: xs.filter(x => x.r[3] === "wanted" || x.r[6] === "wanted").map(x => x.key), yours: xs.filter(x => x.r[3] === "shoot").map(x => x.key) }; }); }
@@ -2304,7 +2466,7 @@ class Component extends DCLogic {
         act: nextVo ? { label: "Record the next line", go: () => this.startTake(s.id + ":" + nextVo.i) } : null },
       { name: "Pictured", short: "picture it", done: picOk === rows.length, detail: picOk + " of " + rows.length + " shots have a picture.", act: picAct },
       { name: "Watched", short: "watch it", done: watched, detail: watched ? "You watched it through." : "Play it once, start to finish.", act: { label: "Watch it", go: () => this.watchSec(s.id) } },
-    ];
+    ].filter(x => x.name !== "Proven" || this.rule("facts")); // sources only matter when the film checks its facts
     const next = steps.find(x => !x.done);
     return { steps, next, doneN: steps.filter(x => x.done).length }; }
   // Today’s sitting: about twenty minutes, finishing the sections nearest done first (effort rises near the goal).
@@ -2372,7 +2534,7 @@ class Component extends DCLogic {
     const h = this.rowAt(F, T), cur = h.s, row = cur.rows[h.i];
 
     // header
-    out.lenses = [["film", "Film", "The film, top to bottom"], ["needs", "To do", "Today’s sitting, milestones, and everything left"], ["script", "Script", "The whole film as words"], ["argument", "Argument", "What the film stands on"], ["rules", "Rules", "How the film is made: budget, look, credits, transitions"]].map(l => ({ name: l[1], title: l[2],
+    out.lenses = [["film", "Film", "The film, top to bottom"], ["needs", "To do", "Today’s sitting, milestones, and everything left"], ["script", "Script", "The whole film as words"], ["argument", "Argument", "What the film stands on"], ["rules", "Rules", "How the film is made: budget, look, credits, transitions"]].filter(l => l[0] !== "argument" || this.rule("facts")).map(l => ({ name: l[1], title: l[2],
       bg: st.lens === l[0] ? "#2E2E36" : "transparent", color: st.lens === l[0] ? "#ECECF1" : "rgba(236,236,241,0.5)", onGo: () => this.setState({ lens: l[0] }) }));
     out.cutStat = (() => { try { const c = JSON.parse(localStorage.getItem("aldershot.cut.v1") || "null"); return c && c.sum ? "cut · " + fmt(c.sum.secs) + " · three vlogs" : "cut · 5:59 · three vlogs"; } catch (e) { return "cut · 5:59 · three vlogs"; } })();
     out.switcherOpen = st.switcherOpen; out.switcherBg = st.switcherOpen ? "#1C1C22" : "transparent";
@@ -2468,7 +2630,8 @@ class Component extends DCLogic {
       out.budgetMix = Object.entries(mix).sort((a, b) => b[1] - a[1]).map(([n, c]) => c + " × " + n.toLowerCase());
       const moodN = todo.filter(x => { const o0 = SEQ.find(q => q.id === x.s.id).rows[x.i]; return o0[1] === "sketch" && (x.r[4] === "breathe" || x.r[4] === "silence"); }).length;
       out.budgetNote = "Money only changes the shots made to be felt — " + moodN + " in this film — and where a licensed copy of something real is sharper. " + (this.rule("genfacts") === "strict" ? "Facts stay drawn or found at any budget — the film is set to Strict." : "Over a claim, a generated picture is labelled a depiction and the claim keeps its receipt.");
-      const RL = [["genfacts", "Generated pictures and the facts", "Depict: a generated picture can show what’s being talked about, even over a claim — it’s labelled “Depiction” on screen, and the claim keeps its receipt. Strict: nothing generated goes over a claim, for work that is all evidence.", [["depict", "Depict it, labelled"], ["strict", "Strict"]]],
+      const RL = [["facts", "Check the facts", "For an essay that argues something: every claim is traced to a source, a scene isn’t done until its claims are backed, and the export says what backs what. Off, it’s just a film — nothing here asks about sources."],
+        ["genfacts", "Generated pictures and the facts", "Depict: a generated picture can show what’s being talked about, even over a claim — it’s labelled “Depiction” on screen, and the claim keeps its receipt. Strict: nothing generated goes over a claim, for work that is all evidence.", [["depict", "Depict it, labelled"], ["strict", "Strict"]]],
         ["look", "How anything generated looks", "Never photoreal, never anyone real, always labelled. This sets the style for the whole film.", [["drawn", "Drawn"], ["painted", "Painted"], ["clay", "Clay"], ["paper", "Paper cut"], ["abstract", "Abstract"]]],
         ["credits", "Credit every found shot on screen", "A small credit line, bottom right, for anything Scout found. Switch it off and the credits roll at the end instead."],
         ["dissolve", "Dissolve into each new section; cut within it", "So a change of section feels like a turn, and the shots inside it run together."],
@@ -2500,11 +2663,21 @@ class Component extends DCLogic {
           const stv = jw.length ? [jw.some(j => j.route === "scout") && jw.some(j => j.route !== "scout") ? "The crew is working" : jw[0].route === "scout" ? "Scout’s looking" : "Sketch is drawing", WORK] : d.ready ? ["Ready", GREEN] : ghosts ? [ghosts + " to fill", "rgba(236,236,241,0.5)"] : wantedN ? ["Scout’s looking", CYAN] : foundS ? [foundS + " to check", "rgba(236,236,241,0.5)"] : recN ? [recN + (recN === 1 ? " line" : " lines") + " to record", "rgba(236,236,241,0.5)"] : ["to approve", "rgba(236,236,241,0.5)"];
           const pill = (name, ok, title) => ({ name, title: title + (ok ? "" : " (not yet)"), bg: ok ? GREEN : "transparent", ring: ok ? "none" : "inset 0 0 0 1.5px rgba(236,236,241,0.25)" });
           let ra = s.a;
-          return { id: s.id, domId: "rm-" + s.id, title: s.title, q: s.q, qKind: s.qk === "raises" ? "RAISES" : "ANSWERS", qColor: s.qk === "raises" ? CYAN : GREEN,
+          // what this scene needs, as one sentence and one button — the rest folds away
+          const xs = this.allRows(s.id), emptyN = xs.filter(x => this.isEmptyRow(x) && !st.jobs[x.key] && !(x.r[3] === "shoot" || x.r[1] === "you")).length, waitN = xs.filter(x => this.isWaitingRow(x)).length;
+          const need = jw.length ? [jw.length === 1 ? "The crew is on one shot." : "The crew is on " + jw.length + " shots.", null, null]
+            : waitN ? [(waitN === 1 ? "One shot is" : waitN + " shots are") + " back from the crew, waiting for your eye.", "Look through " + (waitN === 1 ? "it" : "them"), () => this.startReview(s.id)]
+            : emptyN ? [(emptyN === 1 ? "One shot is" : emptyN + " shots are") + " still a sketch.", "Fill " + (emptyN === 1 ? "it" : "them"), () => this.openFillSheet(s.id)]
+            : SP.next && SP.next.act ? [SP.next.detail, SP.next.act.label, SP.next.act.go] : [SP.next ? SP.next.detail : "Done — you’ve watched it through.", null, null];
+          const moreOpen = !!(st.secMore || {})[s.id];
+          return { id: s.id, domId: "rm-" + s.id, title: s.title, q: s.q,
+            needText: need[0], hasNeedBtn: !!need[1], needBtn: need[1] || "", onNeed: () => need[2] && need[2](), needDone: !SP.next && !jw.length,
+            moreOpen, moreLabel: moreOpen ? "Hide the shots" : "Shots, and other ways to tell it", moreRot: moreOpen ? "90deg" : "0deg", onMore: () => this.setState({ secMore: { ...(st.secMore || {}), [s.id]: !moreOpen } }), qKind: s.qk === "raises" ? "RAISES" : "ANSWERS", qColor: s.qk === "raises" ? CYAN : GREEN,
             meta: s.n + " · " + fmt(s.a) + " · " + fmt(s.dur), isNow, open: isOpen, chev: isOpen ? "90deg" : "0deg",
             ring: isNow ? "rgba(236,236,241,0.22)" : "transparent", cardBg: isOpen ? "#18181D" : "#15151A", anim: s.id === st.fresh ? "rmLand 1.6s ease both" : "none",
             dev: SP.steps.map(x => ({ title: x.name + (x.done ? ", done" : x === SP.next ? ", next" : ""), bg: x.done ? GREEN : x === SP.next ? WORK : "transparent", ring: x.done || x === SP.next ? "none" : "inset 0 0 0 1.5px rgba(236,236,241,0.22)" })), len: fmt(s.dur),
-            stAct: !jw.length && !!(SP.next && SP.next.act), stPlain: !(!jw.length && SP.next && SP.next.act), stActLabel: SP.next && SP.next.act ? SP.next.act.label : "", onStAct: e => { if (e && e.stopPropagation) e.stopPropagation(); if (SP.next && SP.next.act) SP.next.act.go(); },
+            /* the card's one suggestion is the need line's, so the scene never says two different "next"s */
+            stAct: !!need[1], stPlain: !need[1], stActLabel: need[1] || "", onStAct: e => { if (e && e.stopPropagation) e.stopPropagation(); if (need[2]) need[2](); },
             st: jw.length ? stv[0] : SP.next ? "Next: " + SP.next.short : "Done", stColor: jw.length ? stv[1] : SP.next ? "rgba(236,236,241,0.55)" : GREEN,
             steps: SP.steps.map((x, k) => { const isNext = x === SP.next, act = isNext && x.act;
               return { name: x.name, detail: x.detail, mark: x.done ? "✓" : String(k + 1), mBg: x.done ? GREEN : isNext ? WORK : "transparent", mColor: x.done || isNext ? "#0E0E11" : "rgba(236,236,241,0.4)",
@@ -2520,7 +2693,7 @@ class Component extends DCLogic {
                 grain: !d.ready && (lead[1] === "archive" || lead[1] === "found"), cls: jw.length ? "rm-drawing" : "", anim: land ? "rmDevelop 1.8s ease both" : "none", hasMedia: !!md, mediaUrl: md ? md.url : "", ...P }; })(),
             hasClaims: !!(s.claims || []).length, claims: (s.claims || []).map(n => { const c = CLAIMS.find(x => x[0] === n), v = VERDICT[c[2]];
               return { label: "Claim " + n, title: v[0] + ": " + c[1], color: v[1], ring: c[2] === "c" ? "rgba(94,201,143,0.35)" : "rgba(236,236,241,0.15)", onGo: () => this.toClaim(n) }; }),
-            onToggle: () => this.setState({ open: { ...st.open, [s.id]: !isOpen } }),
+            onToggle: () => this.setState({ open: { ...st.open, [s.id]: !isOpen }, focusSid: !isOpen ? s.id : st.focusSid === s.id ? null : st.focusSid }),
             shotsHead: s.rows.length + (s.rows.length === 1 ? " shot" : " shots") + " · " + fmt(s.rows.reduce((a, r) => a + r[0], 0)),
             treatName: (this.treatOf(s.id) || { name: "as planned" }).name.toLowerCase(), treatBtn: st.sceneSid === s.id ? "Choosing…" : "Other ways to tell it", onTreat: () => this.openScene(s.id),
             shots: s.rows.map((r, i) => { const key = s.id + ":" + i, P = this.topsOf(key, { s, i, r }), made = ["have", "approved", "figures"].includes(r[3]), live = isNow && h.i === i && st.playing;
@@ -2544,7 +2717,8 @@ class Component extends DCLogic {
                 anim: st.landed[key] && performance.now() - st.landed[key] < 2500 ? "rmDevelop 1.8s ease both" : "none",
                 tileAnim: J && (J.state === "queued" || J.state === "working") ? "rmPulse 1.2s ease infinite" : "none",
                 notes: mine.map(n => { const k = kindOf(n.text); return { text: n.text, kind: k[1], color: k[2] }; }),
-                hasAct: !!A || (!!J && J.state !== "done"), act: J && (J.state === "queued" || J.state === "working") ? (J.route === "scout" ? "Scout’s looking…" : "Sketch is drawing…") : J && J.state === "failed" ? "Couldn’t fill" : A ? A.label : "Open",
+                /* per shot, only what the need line can't do for you: record your own line, or see the crew at work */
+                hasAct: (!!A && A.label === "Record" && !J) || (!!J && (J.state === "queued" || J.state === "working" || J.state === "failed")), act: J && (J.state === "queued" || J.state === "working") ? (J.route === "scout" ? "Scout’s looking…" : "Sketch is drawing…") : J && J.state === "failed" ? "Couldn’t fill" : A ? A.label : "Open",
                 actBg: J && (J.state === "queued" || J.state === "working") ? WORK : J && J.state === "failed" ? "#E3A29B" : A ? A.bg : "rgba(236,236,241,0.4)",
                 actColor: J && J.state === "failed" ? "#E3A29B" : "#ECECF1", actDotAnim: J && (J.state === "queued" || J.state === "working") ? "rmPulse 1s ease infinite" : "none",
                 hasCredit: !!(sh.credits || {})[key], credit: "Credit: " + ((sh.credits || {})[key] || ""),
@@ -2890,7 +3064,35 @@ class Component extends DCLogic {
         return { name: "Take " + t.n, secs: (Math.round(t.secs * 10) / 10).toFixed(1) + "s", when: ago(t.at), isUse: t.n === inUse && ex.r[6] === "rec", canUse: !(t.n === inUse && ex.r[6] === "rec"),
           canPlay: !!url, onPlay: () => url && this.playUrl(url), onUse: () => this.useTake(key, t.n), hasSaid: !!t.said, said: t.said ? "“" + t.said + "”" : "" }; });
       out.ed.onBooth = () => this.boothOpen(key);
-    } else Object.assign(out.ed, { hasVers: false, vers: [], versLine: "", hasTakes: false, takes: [], onBooth: () => {} });
+      // one recommendation for an empty shot; every other way, and changing it by hand, behind one fold
+      const q = st.rq, inQ = !!(q && q.keys[q.at] === key), Jk = st.jobs[key];
+      const empty = this.isEmptyRow({ r: ex.r }) && !Jk, rec = empty ? this.recFor(key) : null;
+      const RN = { camera: ["Film it yourself", "Film it"], clip: ["Use your clip", "Use it"], archive: ["Have Scout find the real thing", "Find it"], paid: ["Have Scout find a licensed copy", "Find it"],
+        card: ["Put the words on screen", "Write it"], hold: ["Hold the last frame", "Hold it"], motion: ["Have Sketch draw it", "Draw it"], gstill: ["Generate a still that moves slowly", "Generate it"], gvideo: ["Generate a short clip", "Generate it"] };
+      const rn = rec && RN[rec[0]];
+      const genC = rec && rec[0] === "gvideo" ? genUsd({ gen: "video" }, ex.r[0]) : rec && rec[0] === "gstill" ? GEN_PRICE.still : 0;
+      Object.assign(out.ed, {
+        isReviewOne: !!out.ed.isReview && !inQ,
+        hasRecGo: !!rn && !inQ && !st.edMore, recGoHead: rn ? rn[0] : "", recGoWhy: rec ? rec[1] : "", recGoBtn: rn ? rn[1] : "", recGoCost: genC ? usd(genC) + ", if you keep it" : "free",
+        onRecGo: () => { if (!rec) return; const w = rec[0];
+          if (w === "archive" || w === "paid") return this.startJob(key, "scout");
+          if (w === "motion") return this.startJob(key, "sketch");
+          if (w === "gstill" || w === "gvideo") { this.edSet(key, { way: w, gen: w === "gstill" ? "still" : "video", style: this.rule("look"), tier: "std" }); return this.startJob(key, "gen"); }
+          if (w === "camera" || w === "clip") return this.openFill(key);
+          this.setState({ edMore: true, edWay: w }); },
+        canMore: !inQ, showMore: !inQ && (st.edMore || !!st.edWay || !!st.edFam), moreRot: st.edMore || st.edWay ? "90deg" : "0deg",
+        moreLabel: st.edMore || st.edWay ? "Fewer choices" : rn ? "Other ways, or change it myself" : "Change it myself",
+        onMore: () => this.setState(st.edMore || st.edWay ? { edMore: false, edWay: null, edFam: null } : { edMore: true }),
+        showNext: !!(out.fill && out.fill.hasNext) && !inQ });
+    } else Object.assign(out.ed, { hasVers: false, vers: [], versLine: "", hasTakes: false, takes: [], onBooth: () => {}, isReviewOne: false, hasRecGo: false, recGoHead: "", recGoWhy: "", recGoBtn: "", recGoCost: "", onRecGo: () => {}, canMore: false, showMore: false, moreRot: "0deg", moreLabel: "", onMore: () => {}, showNext: false });
+    { const q = st.rq, key = q && q.keys[q.at], x = key && this.rowOf(key);
+      if (q && x) { const found = x.r[3] === "found" || x.r[6] === "found", o = (sh.over || {})[key] || {}, gen = o.pk === "gen";
+        out.rq = { on: st.editKey === key, head: "Looking through what came back", count: (q.at + 1) + " of " + q.keys.length,
+          segs: q.keys.map((k, i) => ({ bg: i < q.at ? "rgba(94,201,143,0.7)" : i === q.at ? "#ECECF1" : "rgba(236,236,241,0.12)" })),
+          why: found ? "Scout found this for " + this.qt(x.s.title) + ". It stays linked where it came from and is credited on screen." : gen ? "Generated for " + this.qt(x.s.title) + ", in the film’s " + this.rule("look") + " look. It’s labelled as made with AI wherever it plays." : "Sketch drew this for " + this.qt(x.s.title) + " — in code, so the words in it can change later.",
+          keepLabel: "Keep it", againLabel: found ? "Find another" : gen ? "Generate another" : "Draw another",
+          onKeep: () => this.rqStep("keep"), onAgain: () => this.rqStep("again"), onSkip: () => this.rqStep("skip"), onClose: () => this.rqEnd(q) }; }
+      else out.rq = { on: false, head: "", count: "", segs: [], why: "", keepLabel: "", againLabel: "", onKeep: () => {}, onAgain: () => {}, onSkip: () => {}, onClose: () => {} }; }
     out.hasEdit = !!(ex && ex.r); out.rightCls = out.hasEdit || out.hasScene || out.hasPass ? "rm-wide" : "";
     // ── the booth: the whole script, one line at a time ──
     { const b = st.booth, all = this.vos(), recN = all.filter(v => v.r[6] === "rec").length;
@@ -2940,6 +3142,34 @@ class Component extends DCLogic {
         countN: "", barW: "0%", barColor: REC, clock: "", slot: "", ring: "transparent", hasNote: false, note: "", recMark: "", hasRecMark: false, verdict: "", verdictColor: GREEN, keepLabel: "", againLabel: "", keepBg: "", keepColor: "", keepRing: "", againBg: "", againColor: "", againRing: "",
         hasSaid: false, said: "", onUseSaid: () => {}, canHear: false, onHear: () => {}, noMic: false, micLine: "", fitOn: false, fitLabel: "", fitBox: "", fitBoxBg: "", fitBoxRing: "", onFit: () => {}, fitWhy: "", rollBox: "", rollBoxBg: "", rollBoxRing: "", onRoll: () => {}, rollLabel: "",
         canPlayAll: false, playAllLabel: "", onPlayAll: () => {}, onStopPlay: () => {}, allLine: "", onGo: () => {}, onStop: () => {}, onKeep: () => {}, onAgain: () => {}, onPrev: () => {}, onNext: () => {}, canPrev: false, canNext: false, onClose: () => {}, onToFilm: () => {}, hasP2: false }; }
+    // ── the fill sheet: what the crew will do, in one card, with one recommended choice ──
+    { const fs = st.fillSheet, P = this.planFill(fs ? fs.sid : null), all = this.allRows(), filmEmpty = all.filter(x => this.isEmptyRow(x) && !st.jobs[x.key] && !(x.r[3] === "shoot" || x.r[1] === "you")).length;
+      out.fillBtn = filmEmpty ? "Fill the film" : "";
+      out.hasFillBtn = filmEmpty > 0 || all.some(x => this.isWaitingRow(x));
+      out.fillBtnLabel = filmEmpty ? "Fill " + filmEmpty + " empty " + (filmEmpty === 1 ? "shot" : "shots") : "Look through what’s back";
+      out.onFillBtn = () => filmEmpty ? this.openFillSheet(null) : this.startReview(null);
+      out.hasFs = !!fs;
+      if (fs) { const pick = fs.pick, money = v => usd(v), b = this.rule("budget"), recPick = b === "free" ? "draw" : b === "little" || !P.genFits ? "still" : "video";
+        const sec = fs.sid ? this.film().list.find(s => s.id === fs.sid) : null, total = fs.sid ? sec.rows.length : all.length;
+        const rows = [];
+        if (P.scout.length) rows.push([CYAN, "Scout finds " + P.scout.length + " real " + (P.scout.length === 1 ? "thing" : "things"), "NASA, the archives, the news. Linked where they came from and credited — nothing downloaded.", "free"]);
+        if (P.draw.length) rows.push(["rgba(236,236,241,0.6)", "Sketch draws " + P.draw.length, "Diagrams, maps and words on screen, in code, so they can change later.", "free"]);
+        if (P.moods.length) rows.push(["#B9C6FF", P.moods.length + (P.moods.length === 1 ? " moment" : " moments") + " made to be felt", pick === "draw" ? "Drawn by Sketch, like the rest." : pick === "still" ? "A generated " + this.rule("look") + " still each, with a slow push in." : "A short generated " + this.rule("look") + " clip each, up to 8 seconds, then it holds.", pick === "draw" ? "free" : money(pick === "still" ? P.stillCost : P.genCost)]);
+        if (P.yours.length) rows.push(["#F6A79F", P.yours.length + (P.yours.length === 1 ? " shot only you can film" : " shots only you can film"), "Left for you. I’ll show you which, after.", ""]);
+        if (P.waiting.length) rows.push(["#5EC98F", P.waiting.length + " already back, waiting for your eye", "They’ll be first when we look through.", ""]);
+        const cost = pick === "draw" ? 0 : pick === "still" ? P.stillCost : P.genCost, jobsN = P.scout.length + P.draw.length + P.moods.length;
+        const secs = Math.max(P.scout.length ? Math.ceil(P.scout.length / 3) * ROUTE.scout.secs : 0, Math.ceil((P.draw.length + (pick === "draw" ? P.moods.length : 0)) / 3) * ROUTE.sketch.secs, pick !== "draw" && P.moods.length ? Math.ceil(P.moods.length / 3) * ROUTE.gen.secs : 0);
+        out.fs = { head: fs.sid ? "Fill " + this.qt(sec.title) : "Fill the film", sub: (P.empty === 1 ? "One shot of " : P.empty + " of ") + total + (total === 1 ? " is" : " are") + " still a sketch. Here’s what the crew would do.",
+          rows: rows.map(([c, name, line, price]) => ({ dot: c, name, line, price })),
+          hasPick: P.moods.length > 0, pickHead: "The moments made to be felt",
+          picks: [["draw", "Draw them", "free", true], ["still", "Generated stills", money(P.stillCost), P.stillFits], ["video", "Generated clips", money(P.genCost), P.genFits]].map(([id, name, price, fits]) => ({
+            name, price: fits ? price : "over your " + money(this.limit()) + " limit", rec: id === recPick, bg: pick === id ? "rgba(236,236,241,0.07)" : "transparent", ring: pick === id ? "inset 0 0 0 1.5px #ECECF1" : "inset 0 0 0 1px rgba(236,236,241,0.16)", op: fits ? "1" : "0.45",
+            onPick: () => fits && this.setState({ fillSheet: { ...fs, pick: id } }) })),
+          goLabel: jobsN ? "Fill " + (jobsN === 1 ? "it" : "them") + (cost ? " · " + money(cost) : "") : P.waiting.length ? "Look through them" : "Nothing to fill",
+          canGo: jobsN > 0 || P.waiting.length > 0, time: jobsN ? "About " + Math.max(5, Math.round(secs / 5) * 5) + " seconds. Keep working while it runs; I’ll walk you through what comes back, one at a time." : "",
+          costLine: cost ? "Generated pictures are only charged if they’re still in the film when you export. Drafts and tries you throw away are free." : "Nothing here costs anything.",
+          onGo: () => this.goFill(), onClose: () => this.setState({ fillSheet: null }) }; }
+      else out.fs = { head: "", sub: "", rows: [], hasPick: false, pickHead: "", picks: [], goLabel: "", canGo: false, time: "", costLine: "", onGo: () => {}, onClose: () => {} }; }
     out.hasTake = !!st.take; out.noTake = !st.take && !out.hasEdit && !out.hasScene && !out.hasPass;
     const tk0 = st.take, tx = tk0 && this.vos().find(v => v.key === tk0.key);
     if (tk0 && tx) {
@@ -2992,7 +3222,11 @@ class Component extends DCLogic {
         onYes: () => this.propose(i, m.prop.id, true), onNo: () => this.propose(i, m.prop.id, false), hasDone: !!m.done, done: m.done || "" }; });
     if (st.reel) out.now.state = "what " + (st.msgs[st.reel.msg] && st.msgs[st.reel.msg].reelWord || "changed") + " · " + (st.reel.idx + 1) + " of " + st.reel.items.length;
     out.thinking = !!st.thinking; out.thinkWho = st.thinking ? WHO[st.thinking][0] : ""; out.thinkColor = st.thinking ? WHO[st.thinking][1] : "#ECECF1";
-    out.chips = (st.dirNext && st.dirNext.length ? st.dirNext : ["Make act two feel like an old documentary, NASA footage wherever it exists", "Where is McLuhan’s clip from?", "How much is left to record?"]).map(c => ({ text: c, onGo: () => this.ask(c) }));
+    const focS = this.scopeSec(), focN = focS ? this.sceneNeed(focS) : null;
+    out.hasScope = !!focS; out.scopeLabel = focS ? "About " + this.qt(focS.title) : ""; out.onScopeOff = () => this.setState({ focusSid: null });
+    out.chips = (focS ? [focN.waitN ? "Look through what came back" : focN.emptyN ? "Fill this scene" : null, "What does this scene need?", "Use real footage here wherever it exists", "Give it more energy — montage where it fits"].filter(Boolean).slice(0, 3)
+      : st.dirNext && st.dirNext.length ? st.dirNext : ["Fill the film", "Make act two feel like an old documentary, NASA footage wherever it exists", "How much is left to record?"])
+      .map(c => ({ text: c, onGo: () => c === "Look through what came back" ? this.startReview(focS.id) : this.ask(c) }));
     const D = st.dir;
     if (D) { const stepState = x => { if (x.kind !== "jobs") return x.done ? "done" : D.phase === "running" ? "working" : "queued";
         const js = x.keys.map(k => st.jobs[k]).filter(Boolean), left = js.filter(j => j.state === "queued" || j.state === "working").length, work = js.some(j => j.state === "working");
@@ -3010,7 +3244,7 @@ class Component extends DCLogic {
     out.onKey = e => { if (e && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); this.ask(e.target.value); } };
     out.onSend = () => this.ask(st.draft);
     out.runBg = st.draft.trim() ? "#ECECF1" : "#232329"; out.runColor = st.draft.trim() ? "#131316" : "rgba(236,236,241,0.45)";
-    out.placeholder = "Give it a direction, ask it something, or hold the mic and say it";
+    out.placeholder = focS ? "Say what to change in this scene, or ask about it" : "Give it a direction, ask it something, or hold the mic and say it";
     out.atNow = fmt(T);
     out.onMic = () => this.mic();
     out.micLabel = st.listening ? "Listening" : "Talk";

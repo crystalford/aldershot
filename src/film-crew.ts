@@ -1,0 +1,149 @@
+/**
+ * THE CREW'S WORK ON A FILM — Fill, doc 22 row 9c, second half.
+ *
+ * Fill sends Scout for the film's empty shots that are real things. Each such
+ * shot becomes one of Scout's beats, written before the run starts, so his
+ * `decompose` step is skipped: the plan already says what to look for, and a
+ * plan's beats are kept (spec 18, 3.1). The role is "outside" — Scout's word
+ * for a beat the plan brought — and the behaviour is the shot's own words,
+ * "what a viewer would see".
+ *
+ * WHAT CAME BACK IS DERIVED, NEVER COPIED INTO THE PLAN. A shot is found when
+ * its beat has a verified row in Scout's ledger. Each find becomes a picture
+ * rule with status "found", placed among the person's own rules by time, so
+ * the latest word on a shot wins: a find after "find another" makes it waiting
+ * again; a keep after a find makes it in. Nothing writes the find into the
+ * film, so there is nothing to fall out of step with the ledger.
+ *
+ * A SHOT WITH THE CREW is one in a run that hasn't finished and that is still
+ * empty. It isn't offered for filling again, and its scene says the crew is
+ * on it. A run that failed is said, never silent (invariant 7).
+ */
+
+import type { ScoutBeat } from "./scout-decompose.ts";
+import type { BlockRef } from "./film-needs.ts";
+import type { ComputedFilm, SectionRule } from "./film-plan.ts";
+
+/** A beat id for one shot. "f:" so a film beat can never be mistaken for a decomposed one. */
+export const beatIdFor = (r: BlockRef) => `f:${r.section}:${r.i}`;
+
+/** The shot a stored beat row is about, from its row id `${runId}:f:${section}:${i}`, or null for any other beat. */
+export function refFromBeatRow(rowId: string): BlockRef | null {
+  const m = /:f:([A-Za-z0-9_.-]+):(\d+)$/.exec(rowId);
+  return m ? { section: m[1], i: Number(m[2]) } : null;
+}
+
+/** Scout's beats for the shots Fill sends him for. */
+export function fillBeats(film: ComputedFilm, refs: BlockRef[]): ScoutBeat[] {
+  return refs.map((r) => {
+    const s = film.sections.find((x) => x.id === r.section)!;
+    return { id: beatIdFor(r), role: "outside" as const, name: s.title, behaviour: s.blocks[r.i].picture.what, needMin: 1 };
+  });
+}
+
+/** One verified find, with what the walk-through shows: where it is and what is said there. */
+export interface Find {
+  ref: BlockRef;
+  ledgerId: string;
+  at: number;
+  url: string;
+  title: string | null;
+  channel: string | null;
+  quote: string;
+  startS: number;
+}
+
+/** The latest verified find for each shot, from this project's fill runs. */
+export async function crewFinds(db: D1Database, projectId: string): Promise<Find[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT l.id AS id, l.beat_id AS beat_id, l.created_at AS at, l.quote_exact AS quote, l.t_start_s AS t,
+              s.url AS url, s.title AS title, s.channel AS channel
+       FROM scout_ledger l
+       JOIN scout_runs r ON r.id = l.run_id
+       JOIN scout_sources s ON s.id = l.source_id
+       WHERE r.project_id = ? AND r.trigger = 'fill' AND l.verify = 'verified'
+       ORDER BY l.created_at, l.id`,
+    )
+    .bind(projectId)
+    .all<{ id: string; beat_id: string | null; at: number; quote: string; t: number; url: string; title: string | null; channel: string | null }>();
+  const latest = new Map<string, Find>();
+  for (const row of results ?? []) {
+    const ref = row.beat_id ? refFromBeatRow(row.beat_id) : null;
+    if (!ref) continue;
+    latest.set(`${ref.section}:${ref.i}`, { ref, ledgerId: row.id, at: row.at, url: row.url, title: row.title, channel: row.channel, quote: row.quote, startS: row.t });
+  }
+  return [...latest.values()];
+}
+
+/**
+ * The person's rules and the crew's finds as one list, in the order they
+ * happened. computeFilm applies picture rules in order, so the last word on
+ * a shot is the one that holds. Stored rules carry `at` from storage.
+ */
+export function withFinds(rules: SectionRule[], finds: Find[]): SectionRule[] {
+  const found: SectionRule[] = finds.map((f) => ({
+    id: `find:${f.ledgerId}`,
+    on: true,
+    kind: "picture",
+    section: f.ref.section,
+    block: f.ref.i,
+    status: "found",
+    at: f.at,
+  }));
+  return [...rules, ...found].map((r, k) => ({ r, k })).sort((a, b) => (a.r.at ?? 0) - (b.r.at ?? 0) || a.k - b.k).map((x) => x.r);
+}
+
+/** A run of Fill's, as much of it as the film needs to know. */
+export interface FillRun {
+  id: string;
+  status: string;
+  createdAt: number;
+  refs: BlockRef[];
+}
+
+/** This project's fill runs, newest first, each with the shots it was sent for. */
+export async function fillRuns(db: D1Database, projectId: string): Promise<FillRun[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT r.id AS id, r.status AS status, r.created_at AS created_at, b.id AS beat
+       FROM scout_runs r LEFT JOIN scout_beats b ON b.run_id = r.id
+       WHERE r.project_id = ? AND r.trigger = 'fill'
+       ORDER BY r.created_at DESC, b.idx`,
+    )
+    .bind(projectId)
+    .all<{ id: string; status: string; created_at: number; beat: string | null }>();
+  const runs = new Map<string, FillRun>();
+  for (const row of results ?? []) {
+    const run = runs.get(row.id) ?? { id: row.id, status: row.status, createdAt: row.created_at, refs: [] };
+    const ref = row.beat ? refFromBeatRow(row.beat) : null;
+    if (ref) run.refs.push(ref);
+    runs.set(row.id, run);
+  }
+  return [...runs.values()];
+}
+
+const FINISHED = new Set(["done", "stopped", "failed"]);
+
+/** Shots a run still working is out looking for, as "section:index". */
+export function busyShots(runs: FillRun[]): Set<string> {
+  return new Set(runs.filter((r) => !FINISHED.has(r.status)).flatMap((r) => r.refs.map((x) => `${x.section}:${x.i}`)));
+}
+
+/** The newest run, when it failed: said on the film page rather than left to look like nothing came back. */
+export const lastRunFailed = (runs: FillRun[]): boolean => runs[0]?.status === "failed";
+
+/**
+ * Shots the newest finished run was sent for and came back without: still
+ * empty, no find since it started. Said on the film page with a way to the
+ * board, which lists what he tried for each (spec 18: a gap is a result).
+ */
+export function missedShots(runs: FillRun[], film: ComputedFilm, finds: Find[]): BlockRef[] {
+  const run = runs.find((r) => FINISHED.has(r.status));
+  if (!run) return [];
+  return run.refs.filter((ref) => {
+    const b = film.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
+    const found = finds.some((f) => f.ref.section === ref.section && f.ref.i === ref.i && f.at >= run.createdAt);
+    return !!b && !found && b.picture.status === "wanted";
+  });
+}

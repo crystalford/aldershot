@@ -1,0 +1,89 @@
+/**
+ * FILL — the plan and its price before anything is sent (doc 22, row 9c).
+ *
+ * The canvas's fill sheet (design/canvas Studio.dc.html, `out.fs`) as a page:
+ * every empty shot sorted by who would fill it, one line each, and one button.
+ * The owner's choice on 30 Nov: show the plan and the price first, spend
+ * nothing until the button.
+ *
+ * WHAT IT CAN SEND TODAY, AND WHAT IT SAYS ABOUT THE REST. Scout is built, so
+ * the real things go to him. Sketch's drawings and the moments made to be
+ * felt are not built yet, so those rows say so and nothing is sent for them;
+ * the shots only you can film are listed and left. A row for something the
+ * product cannot do would be a promise it can't keep.
+ *
+ * THE PRICE IS SCOUT'S CEILING, not a guess. A run stops by itself at its
+ * spending budget (src/scout-stop.ts, spec 18 section 1: "shown before Run"),
+ * so the number on the button is the most the press can cost.
+ */
+import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
+import { esc } from "../shell.ts";
+import type { FillPlan } from "../../film-needs.ts";
+
+export interface FillPageData {
+  projectId: string;
+  /** The scene this is for, or null for the whole film. */
+  scene: { id: string; title: string } | null;
+  plan: FillPlan;
+  /** How many of the shots in scope the crew is already out for. */
+  busy: number;
+  /** Shots in scope, all kinds. */
+  total: number;
+  /** Most one run can spend, in dollars. */
+  ceilingUsd: number;
+}
+
+const usd = (n: number) => `$${n.toFixed(2)}`;
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+function row(dot: string, name: string, line: string, price: string): string {
+  return `<div style="display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid ${C.hairline}">
+    <span style="flex:none;width:7px;height:7px;margin-top:7px;border-radius:50%;background:${dot}"></span>
+    <div style="flex:1;min-width:0">
+      <div data-content style="font-size:${SIZE.body};font-weight:600">${esc(name)}</div>
+      ${line ? `<div style="margin-top:3px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${esc(line)}</div>` : ""}
+    </div>
+    ${price ? `<span data-content style="flex:none;font-size:${SIZE.secondary};color:${C.ink70}">${esc(price)}</span>` : ""}
+  </div>`;
+}
+
+export function renderFill(d: FillPageData): string {
+  const P = d.plan;
+  const empty = P.scout.length + P.draw.length + P.moods.length + P.yours.length;
+  const sendN = P.scout.length;
+  const q = d.scene ? `?scene=${encodeURIComponent(d.scene.id)}` : "";
+
+  const rows = [
+    sendN ? row(ACCENT.cyan, `Scout finds ${sendN} real ${plural(sendN, "thing", "things")}`, "Linked where they came from — nothing downloaded.", `up to ${usd(d.ceilingUsd)}`) : "",
+    P.draw.length ? row(C.ink70, `Sketch draws ${P.draw.length}`, "Not built yet, so these stay sketches for now.", "") : "",
+    P.moods.length ? row(ACCENT.violet, `${P.moods.length} ${plural(P.moods.length, "moment", "moments")} made to be felt`, "Not built yet, so these stay sketches for now.", "") : "",
+    P.yours.length ? row(ACCENT.red, `${P.yours.length} ${plural(P.yours.length, "shot only you can film", "shots only you can film")}`, "Left for you.", "") : "",
+    d.busy ? row(C.ink45, d.busy === 1 ? "The crew is on one shot." : `The crew is on ${d.busy} shots.`, "", "") : "",
+    P.waiting.length ? row(ACCENT.green, `${P.waiting.length} already back, waiting for your eye`, "They’ll be first when we look through.", "") : "",
+  ].join("");
+
+  const go = sendN
+    ? `<form method="post" action="/p/${esc(d.projectId)}/film/fill${esc(q)}" style="margin:0">
+        <button type="submit" style="font-family:inherit;font-size:${SIZE.body};font-weight:600;padding:10px 18px;border-radius:${RADIUS.card};border:none;background:${C.ink};color:${C.canvas};cursor:pointer">${sendN === 1 ? "Fill it" : "Fill them"}</button>
+      </form>`
+    : P.waiting.length
+      ? `<a href="/p/${esc(d.projectId)}/film/look${esc(q)}" style="display:inline-block;font-size:${SIZE.body};font-weight:600;padding:10px 18px;border-radius:${RADIUS.card};background:${C.ink};color:${C.canvas};text-decoration:none">Look through them</a>`
+      : "";
+
+  return `<div style="max-width:min(640px,100%)">
+    <div style="margin-bottom:18px"><a href="/p/${esc(d.projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink45};text-decoration:none">‹ Back</a></div>
+    <div style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${d.scene ? `Fill <span data-content>“${esc(d.scene.title)}”</span>` : "Fill the film"}</div>
+    <div data-content style="margin-top:8px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${empty === 1 ? "One shot of " : `${empty} of `}${d.total}${d.total === 1 ? " is" : " are"} still a sketch. Here’s what the crew would do.</div>
+    <div style="margin-top:16px">${rows}</div>
+    ${
+      sendN
+        ? `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">Nothing is spent until you press it. Scout stops by himself at <span data-content>${usd(d.ceilingUsd)}</span> and says what he couldn’t find.</div>`
+        : ""
+    }
+    <div style="margin-top:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+      ${go}
+      <a href="/p/${esc(d.projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink45};text-decoration:none">Not now</a>
+    </div>
+    ${sendN ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">Keep working while it runs; I’ll walk you through what comes back, one at a time.</div>` : ""}
+  </div>`;
+}

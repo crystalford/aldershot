@@ -268,6 +268,42 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS plans_by_user ON plans(user_id, created_at)`,
 
   /*
+   * A FILM'S PLAN, one per project (doc 21, doc 22 row 9b).
+   *
+   * The plan is the thing stored: acts, sections and the two-column script,
+   * as JSON that src/film-plan.ts's closed schema accepts. The film — every
+   * start time, every total, what each scene needs — is computed from it on
+   * every read and never written here (invariant 1, at film scale).
+   *
+   * `sample` marks the film the app opens with, so pressing for it twice
+   * opens the one already made rather than making a second.
+   */
+  `CREATE TABLE IF NOT EXISTS film_plans (
+     project_id TEXT PRIMARY KEY REFERENCES v2_projects(id),
+     plan TEXT NOT NULL,
+     sample INTEGER NOT NULL DEFAULT 0,
+     updated_at INTEGER NOT NULL
+   )`,
+  /*
+   * A FILM'S RULES, one row each (doc 22, row 9c).
+   *
+   * The plan is what was planned; these are what has been said about it
+   * since — keep this shot, send that one back, and later the length, order,
+   * declare and drop rules src/film-plan.ts already applies. A row per rule
+   * rather than a list in film_plans so that adding one is an insert and
+   * switching one off is a flag (invariant 6): nothing here is deleted.
+   * `rule` is JSON that `parseSectionRule` accepts.
+   */
+  `CREATE TABLE IF NOT EXISTS film_rules (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     rule TEXT NOT NULL,
+     active INTEGER NOT NULL DEFAULT 1,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_rules_by_project ON film_rules(project_id, created_at)`,
+
+  /*
    * One beat of a plan.
    *
    * `need` is what the beat wants in the user's terms — "the trade priced in

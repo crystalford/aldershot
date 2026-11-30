@@ -79,7 +79,21 @@ const LANDING_NOW = fs.readFileSync(path.join(ROOT, 'design/one-take/Landing.dc.
  * mentioned in two sign-off comments below and never once in the haystack.
  */
 const SETTINGS_PROTO = fs.readFileSync(path.join(ROOT, 'design/one-take/Aldershot Settings.dc.html'), 'utf8');
-const PROTO = [APP_PROTO, LANDING_PROTO, LANDING_NOW, SETTINGS_PROTO, ONE_TAKE_PROTO].join('\n');
+/*
+ * THE CANVAS STUDIO, from the first page that ports it (doc 22, row 9b).
+ *
+ * design/canvas is the newest prototype and top of CLAUDE.md's order of
+ * precedence, and until the film page nothing in the build drew the Studio
+ * led by a script, so nothing needed it here: the two canvas strings that
+ * reached the build before it (the spending limit, the XML export) were
+ * signed off one by one below. The film page is the Studio's own copy —
+ * every scene's need, the voice line, the act headings — so it is checked
+ * against the Studio it came from rather than signed off sentence by
+ * sentence. Only the Studio: the other canvas pages have no port yet, and
+ * adding them would only make it easier for a paraphrase to match something.
+ */
+const CANVAS_STUDIO = fs.readFileSync(path.join(ROOT, 'design/canvas/Studio.dc.html'), 'utf8');
+const PROTO = [APP_PROTO, LANDING_PROTO, LANDING_NOW, SETTINGS_PROTO, ONE_TAKE_PROTO, CANVAS_STUDIO].join('\n');
 const TOKENS = fs.readFileSync(path.join(ROOT, 'src/ui/tokens.ts'), 'utf8');
 
 let findings = 0;
@@ -1962,6 +1976,78 @@ const SIGNED_OFF = new Map([
       "links in this panel give the reader a document; this one gives " +
       "somebody else a page, and that difference has to land before the " +
       "press, not after it.",
+  ],
+  [
+    "THE SAMPLE FILM",
+    "The heading over the one way into the film page (doc 22, row 9b). " +
+      "The canvas opens with the sample film already there — it is the " +
+      "Studio's starting state, so no design draws a control for reaching " +
+      "it. The build starts from nothing, and the Studio led by a script is " +
+      "only drawn for a project with a film plan, which nothing makes from a " +
+      "sentence yet; without this the page is reachable by typing its " +
+      "address. The card under it is the canvas's own words: the project's " +
+      "name and \"Video essay, 20 minutes\".",
+  ],
+  [
+    "Look through it",
+    "The canvas's button on a scene with one shot back (doc 22, row 9c). The " +
+      "canvas assembles it — \"Look through \" + (one ? \"it\" : \"them\") " +
+      "— so the whole label is in no prototype as written.",
+  ],
+  [
+    "Look through them",
+    "The same button with more than one shot back; see \"Look through it\".",
+  ],
+  [
+    "Scout's find",
+    "The canvas's label for a picture Scout brought back, word for word " +
+      "(\"Scout’s find\"). Short labels are matched on their boundaries in " +
+      "the raw prototype, where the apostrophe is curly and the rendered text " +
+      "has been straightened, so it can't match there.",
+  ],  [
+    "Linked where they came from — nothing downloaded.",
+    "Fill's line for Scout (doc 22, row 9c). The canvas's is \"Linked where " +
+      "they came from and credited — nothing downloaded.\" Credits on screen " +
+      "aren't built for a film, so that half is left off rather than promised.",
+  ],
+  [
+    "Not built yet, so these stay sketches for now.",
+    "Fill's line for Sketch's drawings and the moments made to be felt. The " +
+      "canvas sends both; neither is built here, so the sheet lists them and " +
+      "says so instead of offering a press that sends nothing.",
+  ],
+  [
+    "Left for you.",
+    "The first sentence of the canvas's line for shots only you can film. " +
+      "The second (\"I'll show you which, after\") is a follow-up message " +
+      "nothing here sends.",
+  ],
+  [
+    "Nothing is spent until you press it. Scout stops by himself at",
+    "The price before the press, which the owner chose on 30 Nov and spec 18 " +
+      "section 1 asks for (\"max spend, shown before Run\"). The canvas shows " +
+      "Scout as free; the figure is his run's own ceiling, src/scout-stop.ts.",
+  ],
+  [
+    "and says what he couldn't find.",
+    "The second half of the sentence above, after the ceiling. True of a " +
+      "run: a shot he came back without is said on the film page, with the board.",
+  ],
+  [
+    "Fill them",
+    "The canvas's button for more than one shot. It assembles it — \"Fill \" " +
+      "+ (one ? \"it\" : \"them\") — so only \"Fill it\" is written out anywhere.",
+  ],
+  [
+    "Scout's last look failed before he finished. Fill again to send him back.",
+    "A failed fill run, said on the film page (invariant 7: a run that failed " +
+      "is never left to look like one that found nothing). The canvas's jobs " +
+      "never fail.",
+  ],
+  [
+    "Open it at",
+    "The link from a find to the moment in its source, before the time. The " +
+      "canvas has the link (\"stays linked where it came from\") and no words on it.",
   ],
 ]);
 

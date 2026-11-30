@@ -193,7 +193,30 @@ async function expand(opts) {
   };
 
   const sourceId = await first("/api/sources", "sources");
-  const projectId = await first("/api/projects", "projects");
+  /*
+   * A FILM IS A PROJECT, AND NOT THE ONE TO CRAWL THE EDITOR WITH.
+   *
+   * /p/:id/cut sends a project with a film plan to /p/:id/film, so taking the
+   * first project blind would crawl the film six times under six editor URLs
+   * whenever the sample film was the newest project — and the editor not at
+   * all. Films are listed by /api/films and crawled at their own route.
+   */
+  const films = await (async () => {
+    try {
+      return ((await fetchJson(base + "/api/films"))?.films ?? []).map((f) => f.id);
+    } catch {
+      return [];
+    }
+  })();
+  const filmId = opts.filmId ?? films[0] ?? null;
+  const projectId = await (async () => {
+    try {
+      const rows = (await fetchJson(base + "/api/projects"))?.projects ?? [];
+      return rows.find((p) => !films.includes(p.id))?.id ?? null;
+    } catch {
+      return null;
+    }
+  })();
   /* GET /api/plans exists so this can reach /plan/:id. Nothing listed plans
      before, which made the page unreachable for a person AND for every check
      — a page the product cannot list is a page nothing can find. */
@@ -236,6 +259,17 @@ async function expand(opts) {
          answered at /api/projects/:id/receipts until 28 Oct — the second
          human page found at a machine URL by this inventory. */
       add(route, projectId ? [`/p/${projectId}/receipts`] : [], projectId ? null : "no project in this account");
+    } else if (route === "/p/:id/film") {
+      /* The Studio led by a script (doc 22, row 9b). Reached through
+         /api/films; the fixture presses the sample film so there is one. */
+      add(route, filmId ? [`/p/${filmId}/film`] : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/fill") {
+      /* Fill's plan and price (row 9c). Looking at it spends nothing. */
+      add(route, filmId ? [`/p/${filmId}/film/fill`] : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/look") {
+      /* The walk-through (row 9c). Whatever the film's state, this renders:
+         the next shot, or the line that says nothing is waiting. */
+      add(route, filmId ? [`/p/${filmId}/film/look`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/scout") {
       /* The Scout board. It answered at /api/projects/:id/scout/board until
          28 Oct, which is why no crawl had ever reached it. */
