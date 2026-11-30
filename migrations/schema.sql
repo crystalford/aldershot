@@ -201,6 +201,13 @@ CREATE TABLE IF NOT EXISTS plans (
 
 CREATE INDEX IF NOT EXISTS plans_by_user ON plans(user_id, created_at);
 
+CREATE TABLE IF NOT EXISTS film_plans (
+    project_id TEXT PRIMARY KEY REFERENCES v2_projects(id),
+    plan TEXT NOT NULL,
+    sample INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+  );
+
 CREATE TABLE IF NOT EXISTS plan_beats (
     id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES plans(id),
     idx INTEGER NOT NULL,

@@ -108,7 +108,7 @@ export function sectionNeed(s: ComputedSection): SectionNeed {
     return { kind: "record", count: lines, says: `${n1(lines, "One line needs", "lines need")} your voice.${yours ? ` ${n1(yours, "One shot is", "shots are")} yours to film.` : ""}`, action: "Record the next line" };
   }
   if (yours) return { kind: "record", count: yours, says: `${n1(yours, "One shot is", "shots are")} yours to film.`, action: null };
-  return { kind: "done", count: 0, says: "Everything is in. Watch it once through.", action: null };
+  return { kind: "done", count: 0, says: "Play it once, start to finish.", action: null };
 }
 
 // ── fill the film ──────────────────────────────────────────────────────

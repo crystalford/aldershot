@@ -165,6 +165,8 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE plans (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, topic TEXT NOT NULL,
       claim TEXT, state TEXT NOT NULL DEFAULT 'beats', project_id TEXT,
       created_at INTEGER NOT NULL);
+    CREATE TABLE film_plans (project_id TEXT PRIMARY KEY, plan TEXT NOT NULL,
+      sample INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
     /* A plan's beats, each need a retrieval query. backed and by_user are
        ADDED_COLUMNS in src/schema.ts, not part of its CREATE, and both have to
        be here or a query reaching them fails from inside whatever is really

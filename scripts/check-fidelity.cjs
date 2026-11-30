@@ -79,7 +79,21 @@ const LANDING_NOW = fs.readFileSync(path.join(ROOT, 'design/one-take/Landing.dc.
  * mentioned in two sign-off comments below and never once in the haystack.
  */
 const SETTINGS_PROTO = fs.readFileSync(path.join(ROOT, 'design/one-take/Aldershot Settings.dc.html'), 'utf8');
-const PROTO = [APP_PROTO, LANDING_PROTO, LANDING_NOW, SETTINGS_PROTO, ONE_TAKE_PROTO].join('\n');
+/*
+ * THE CANVAS STUDIO, from the first page that ports it (doc 22, row 9b).
+ *
+ * design/canvas is the newest prototype and top of CLAUDE.md's order of
+ * precedence, and until the film page nothing in the build drew the Studio
+ * led by a script, so nothing needed it here: the two canvas strings that
+ * reached the build before it (the spending limit, the XML export) were
+ * signed off one by one below. The film page is the Studio's own copy —
+ * every scene's need, the voice line, the act headings — so it is checked
+ * against the Studio it came from rather than signed off sentence by
+ * sentence. Only the Studio: the other canvas pages have no port yet, and
+ * adding them would only make it easier for a paraphrase to match something.
+ */
+const CANVAS_STUDIO = fs.readFileSync(path.join(ROOT, 'design/canvas/Studio.dc.html'), 'utf8');
+const PROTO = [APP_PROTO, LANDING_PROTO, LANDING_NOW, SETTINGS_PROTO, ONE_TAKE_PROTO, CANVAS_STUDIO].join('\n');
 const TOKENS = fs.readFileSync(path.join(ROOT, 'src/ui/tokens.ts'), 'utf8');
 
 let findings = 0;
@@ -1962,6 +1976,17 @@ const SIGNED_OFF = new Map([
       "links in this panel give the reader a document; this one gives " +
       "somebody else a page, and that difference has to land before the " +
       "press, not after it.",
+  ],
+  [
+    "THE SAMPLE FILM",
+    "The heading over the one way into the film page (doc 22, row 9b). " +
+      "The canvas opens with the sample film already there — it is the " +
+      "Studio's starting state, so no design draws a control for reaching " +
+      "it. The build starts from nothing, and the Studio led by a script is " +
+      "only drawn for a project with a film plan, which nothing makes from a " +
+      "sentence yet; without this the page is reachable by typing its " +
+      "address. The card under it is the canvas's own words: the project's " +
+      "name and \"Video essay, 20 minutes\".",
   ],
 ]);
 

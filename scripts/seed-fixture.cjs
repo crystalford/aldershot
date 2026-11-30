@@ -899,6 +899,23 @@ async function main() {
     console.log((ok ? "  ✓ " : "  ✗ ") + name);
   }
 
+  /*
+   * THE FILM PAGE, made the way a person makes it: by pressing the sample
+   * film in the room. The route is idempotent — a second press opens the
+   * same project — so this leaves exactly one film however often it runs.
+   */
+  await fetch(BASE + "/api/film/sample", { method: "POST", redirect: "manual" });
+  const { films } = await (await fetch(BASE + "/api/films")).json();
+  const filmId = (films || [])[0]?.id ?? null;
+  const filmPage = filmId ? await (await fetch(BASE + "/p/" + filmId + "/film")).text() : "";
+  for (const [name, ok] of [
+    ["a film exists for the crawl to reach", Boolean(filmId)],
+    ["and it draws its scenes", /Before NASA, there was Disney/.test(filmPage)],
+  ]) {
+    if (!ok) bad += 1;
+    console.log((ok ? "  ✓ " : "  ✗ ") + name);
+  }
+
   if (bad) {
     console.log("\n    " + bad + " of the worked-on fixture did not reach the page.");
     console.log("    Read the page, not this script.");

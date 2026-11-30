@@ -59,6 +59,8 @@ import { readIntent } from "./intent.ts";
 import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlanProject } from "./plan-store.ts";
 import { setLimit, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
+import { renderFilm } from "./ui/pages/film.ts";
+import { getFilmPlan, listFilms, openSampleFilm } from "./film-store.ts";
 import { addCuts, fillerCuts, findPhrase, isSegmentCut, isWordCut, parseCuts, pauseCuts, phraseCuts, serialiseCuts, timeSaved, toggleSegment, toggleWord, type Cut } from "./cuts.ts";
 import { ASPECTS, CAPTION_STYLES, createRender, edlForProject, isAspect, isFormat, listFinished, listRenders, type Aspect, type Format } from "./render-job.ts";
 import { encoderFor } from "./encode.ts";
@@ -1851,6 +1853,45 @@ app.get("/p/:id/before-post", async (c) => {
 });
 
 
+/**
+ * THE FILM, a project led by a script (doc 22, row 9b).
+ *
+ * Registered before /p/:id/:stagePath so "film" is never taken for a stage.
+ * A project with no film plan has nothing to draw here, so it goes to its
+ * cut rather than to an empty page.
+ */
+app.get("/p/:id/film", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.redirect(`/p/${project.id}/cut`, 302);
+  return c.html(
+    page(
+      { title: project.title, view: "room", screenLabel: "Film", email: user.email },
+      renderFilm({ title: project.title, plan }),
+    ),
+  );
+});
+
+/**
+ * The sample film: the person's copy of it, made the first time they ask.
+ * A plain form post from the room, so it lands on a page.
+ */
+app.get("/api/films", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  return c.json({ films: await listFilms(c.env.DB, user.id) });
+});
+
+app.post("/api/film/sample", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const id = await openSampleFilm(c.env.DB, user.id);
+  return c.redirect(`/p/${id}/film`, 303);
+});
+
 app.get("/p/:id/:stagePath", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -1873,6 +1914,10 @@ app.get("/p/:id/:stagePath", async (c) => {
 
   const project = await getProject(c.env.DB, c.req.param("id"), user.id);
   if (!project) return c.notFound();
+
+  /* A film is drawn on its own page. Every list in the product links a
+     project to /cut, so this is where those links find it. */
+  if (await getFilmPlan(c.env.DB, project.id)) return c.redirect(`/p/${project.id}/film`, 302);
 
   const source = project.source_id ? await getSource(c.env.DB, project.source_id, user.id) : null;
 

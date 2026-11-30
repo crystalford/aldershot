@@ -1,0 +1,142 @@
+/**
+ * THE FILM, ON SCREEN — doc 22, row 9b.
+ *
+ * The Studio led by a script, as the canvas draws its Film tab (design/canvas
+ * Studio.dc.html, changelog 32): how much of the film is developed, then the
+ * acts, then one card per scene that says the one thing it needs. Open a card
+ * and the scene's question and its shots are underneath.
+ *
+ * READ-ONLY, ON PURPOSE. The canvas puts a button on each need — Fill them,
+ * Look through them, Record the next line — and those do work: send Scout,
+ * draw, open the booth. That is row 9c. Until it lands the need is said and
+ * not offered, because a button that does nothing is the failure this
+ * codebase keeps catching. So no chip here looks pressable.
+ *
+ * WHO CHECKS THE WORDS. The scene's need, the voice line and "of 20:00
+ * developed" are sentences assembled around numbers, and the canvas assembles
+ * them the same way, so the strings rule can match neither against the other
+ * and they are marked data-content. The wording is pinned instead: whole
+ * sentences in test/film-needs.test.ts and test/film-room.test.ts, and every
+ * fixed piece of them found in design/canvas/Studio.dc.html by the last test
+ * in film-room — the same arrangement as the archive paragraph in room.ts.
+ *
+ * Everything on this page is computed from the stored plan on every render:
+ * the times, the totals and the needs (src/film-plan.ts, src/film-needs.ts).
+ * Scenes open with <details>, which needs no client code — the client is one
+ * String.raw template and nothing here is worth the risk of a backtick.
+ */
+import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
+import { esc } from "../shell.ts";
+import { computeFilm, type ComputedBlock, type ComputedSection, type FilmPlan } from "../../film-plan.ts";
+import { pictureNeed, sectionNeed, type PictureNeed } from "../../film-needs.ts";
+import { fmt } from "../../rules.ts";
+
+/**
+ * One mark per shot: in, back and waiting for the person's eye, or still a
+ * sketch. Green is the product's colour for kept; cyan for something that
+ * came from elsewhere; empty is plain ink.
+ */
+const MARK: Record<PictureNeed, string> = { done: ACCENT.green, waiting: ACCENT.cyan, empty: C.ink32 };
+
+/** Your own line, not yet in your voice: the shot is pictured and still not finished. */
+const unvoiced = (b: ComputedBlock) => b.sound.mode === "vo" && b.sound.status !== "rec";
+
+/** Developed means nothing left to do to it: pictured, and in your voice if it's your line. */
+export const developedS = (blocks: ComputedBlock[]): number =>
+  blocks.filter((b) => pictureNeed(b) === "done" && !unvoiced(b)).reduce((a, b) => a + b.dur, 0);
+
+export const waitingS = (blocks: ComputedBlock[]): number =>
+  blocks.filter((b) => pictureNeed(b) === "waiting").reduce((a, b) => a + b.dur, 0);
+
+/** What a shot's sound is, when it isn't words: the description is the sound. */
+const SOUND_LABEL: Record<string, string> = { breathe: "Breathe", silence: "Silence", sync: "In their words", vo: "Your line" };
+
+function shot(b: ComputedBlock): string {
+  const need = pictureNeed(b);
+  const words = b.sound.mode === "vo" || b.sound.mode === "sync";
+  return `<div style="display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-top:1px solid ${C.hairline}">
+    <span style="flex:none;width:7px;height:7px;margin-top:6px;border-radius:50%;background:${MARK[need]}"></span>
+    <div style="flex:1;min-width:0">
+      <div data-content style="font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(b.picture.what)}</div>
+      <div style="margin-top:3px;font-size:${SIZE.meta};color:${C.ink32}">${SOUND_LABEL[b.sound.mode]}</div>
+      <div data-content style="margin-top:2px;font-size:${words ? SIZE.body : SIZE.secondary};line-height:1.6;color:${words ? C.ink : C.ink70};text-wrap:pretty">${esc(b.sound.text)}</div>
+    </div>
+    <span data-content style="flex:none;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink32}">${fmt(b.dur)}</span>
+  </div>`;
+}
+
+function scene(s: ComputedSection, open: boolean): string {
+  const need = sectionNeed(s);
+  const marks = s.blocks
+    .map((b) => `<span style="width:14px;height:3px;border-radius:2px;background:${MARK[pictureNeed(b)]}"></span>`)
+    .join("");
+  return `<details${open ? " open" : ""} style="border-radius:${RADIUS.card};background:${C.surface}">
+    <summary style="list-style:none;cursor:pointer;display:flex;gap:14px;align-items:center;padding:14px 16px">
+      <span data-content style="flex:none;width:22px;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink32}">${s.n}</span>
+      <span style="flex:1;min-width:0">
+        <span data-content style="display:block;font-size:${SIZE.body};font-weight:600">${esc(s.title)}</span>
+        <span style="display:flex;gap:10px;align-items:center;margin-top:6px;flex-wrap:wrap">
+          <span style="display:flex;gap:3px">${marks}</span>
+          <span data-content style="font-size:${SIZE.meta};color:${need.kind === "done" ? ACCENT.green : C.ink45}">${esc(need.says)}</span>
+        </span>
+      </span>
+      <span data-content style="flex:none;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(s.durS)}</span>
+    </summary>
+    <div style="padding:0 16px 8px clamp(16px,9vw,52px)">
+      <div data-content style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};padding-bottom:10px">${esc(s.question.text)}</div>
+      ${s.blocks.map(shot).join("")}
+    </div>
+  </details>`;
+}
+
+export interface FilmPageData {
+  title: string;
+  plan: FilmPlan;
+}
+
+export function renderFilm(d: FilmPageData): string {
+  const film = computeFilm(d.plan);
+  const all = film.sections.flatMap((s) => s.blocks);
+  const dev = developedS(all), wait = waitingS(all);
+  const of = Math.max(film.totalS, 1);
+  const pct = (n: number) => `${((n / of) * 100).toFixed(1)}%`;
+  const minutes = Math.round(d.plan.targetS / 60);
+
+  /* The first scene with something to do opens, so the page starts on work
+     rather than on a wall of closed cards. */
+  const firstOpen = film.sections.find((s) => sectionNeed(s).kind !== "done")?.id;
+
+  const acts = film.acts
+    .map((a, i) => {
+      const mine = film.sections.filter((s) => s.act === i);
+      if (!mine.length) return "";
+      return `<div style="margin-top:26px">
+        <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:10px">
+          <span style="font-size:${SIZE.meta};color:${C.ink45}">Act <span data-content>${i + 1}</span></span>
+          <span data-content style="font-size:${SIZE.body};font-weight:600">${esc(a.name)}</span>
+          <span data-content style="margin-left:auto;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(a.startS)} to ${fmt(a.endS)}</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen)).join("")}</div>
+      </div>`;
+    })
+    .join("");
+
+  return `<div style="max-width:min(760px,100%)">
+    <div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
+      <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.title)}</span>
+      <span style="font-size:${SIZE.secondary};color:${C.ink45}">Video essay, ${minutes} minutes</span>
+    </div>
+
+    <div style="margin-top:22px;display:flex;gap:10px;align-items:baseline">
+      <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;font-variant-numeric:tabular-nums">${fmt(dev)}</span>
+      <span data-content style="font-size:${SIZE.secondary};color:${C.ink45}">of ${fmt(film.totalS)} developed</span>
+    </div>
+    <div style="margin-top:10px;height:4px;border-radius:2px;background:${C.pill};display:flex;overflow:hidden;max-width:420px">
+      <span style="width:${pct(dev)};background:${ACCENT.green}"></span>
+      <span style="width:${pct(wait)};background:${ACCENT.cyan}"></span>
+    </div>
+    <div data-content style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Your voice: ${fmt(film.voice.recordedS)} recorded of ${fmt(film.voice.totalS)}.${wait ? ` ${fmt(wait)} is waiting for your eye.` : ""}</div>
+
+    ${acts}
+  </div>`;
+}
