@@ -9,7 +9,7 @@
  */
 
 import { computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, type ComputedFilm, type FilmPlan, type SectionRule } from "./film-plan.ts";
-import { busyShots, crewFinds, fillRuns, lastRunFailed, missedShots, withFinds, type Find } from "./film-crew.ts";
+import { busyShots, crewFinds, fillRuns, lastRunFailed, missedShots, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
 import { drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
@@ -135,6 +135,8 @@ export interface FilmNow {
   film: ComputedFilm;
   rules: SectionRule[];
   finds: Find[];
+  /** Fill's Scout runs, newest first — what a direction reads its progress off. */
+  runs: FillRun[];
   /** Shots a run still working is out for, as "section:index". */
   busy: Set<string>;
   /** The newest fill run failed. */
@@ -172,5 +174,5 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan)
      the order they happened. */
   const film = filmFrom(plan, { rules, finds, takes, drawings });
   const busy = new Set([...busyShots(runs), ...drawingNow(drawings)]);
-  return { film, rules, finds, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, finds), takes, drawings, drawFailed: drawFailures(drawings) };
+  return { film, rules, finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, finds), takes, drawings, drawFailed: drawFailures(drawings) };
 }

@@ -19,13 +19,17 @@
  *   - "look through what came back" starts the walk-through;
  *   - "how much is left to record?" says the voice still to do;
  *   - "make it shorter" says how the film stands against its length;
+ *   - a direction gets a plan, with Go;
  *   - anything else is pinned on the scene as a note, and said so.
  *
- * WHAT IT LEAVES OUT, ON PURPOSE. The canvas also answers a direction ("make
- * act two feel like an old documentary") with a plan of steps, and promises,
- * for a pinned note, that Scout or Sketch will act on it and that it will be
- * "folded in the next time I pass over the film". None of that is built, so a
- * direction is pinned like any other note and the reply says only what
+ * A DIRECTION ("make act two feel like an old documentary, NASA footage
+ * wherever it exists") is answered with a plan of steps to approve, as the
+ * canvas answers it: src/film-direction.ts makes the plan, and Go sends the
+ * crew (src/film-direction-store.ts).
+ *
+ * WHAT IT LEAVES OUT, ON PURPOSE. The canvas promises, for a pinned note,
+ * that Scout or Sketch will act on it and that it will be "folded in the next
+ * time I pass over the film". Neither is built, so the reply says only what
  * happened: it was pinned. The canvas's two sample-only answers (McLuhan's
  * clip, the signal-delay clock) are about one film and are left out.
  *
@@ -42,13 +46,14 @@
 import type { ComputedFilm, ComputedSection } from "./film-plan.ts";
 import { pictureNeed, whoFills } from "./film-needs.ts";
 import { fmt } from "./rules.ts";
+import { isDirection, planDirection, planHead, planSays, type DirectionPlan } from "./film-direction.ts";
 
 /** The longest thing a person can say in one go. */
 export const SAY_MAX = 2000;
 
 /** What a reply offers to do, one thing, with the one it recommends marked. */
 export interface TalkOffer {
-  kind: "look" | "fill";
+  kind: "look" | "fill" | "direction";
   /** The scene it is about, or null for the whole film. */
   scene: string | null;
   head: string;
@@ -56,6 +61,8 @@ export interface TalkOffer {
   no: string;
   /** How much it covers, said small. */
   diff: string;
+  /** For a direction: the plan Go carries out (src/film-direction.ts). */
+  plan?: DirectionPlan;
 }
 
 /** Where an answer takes the person, when it is a page. */
@@ -154,7 +161,7 @@ export function lengthAnswer(film: ComputedFilm, targetS: number): string {
  * What the conversation says to `text`, said while `scope` was open. A scene
  * that isn't in the film any more is no scope at all.
  */
-export function answer(film: ComputedFilm, targetS: number, text: string, scope: string | null, busy: ReadonlySet<string>): TalkAnswer {
+export function answer(film: ComputedFilm, targetS: number, text: string, scope: string | null, busy: ReadonlySet<string>, ceilingUsd: number): TalkAnswer {
   const t = plain(text);
   const sc = scope ? film.sections.find((s) => s.id === scope) ?? null : null;
   const scoped = !!sc && !saysWholeFilm(t);
@@ -178,6 +185,19 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
       go: { to: "booth", line: left[0] ?? null },
     };
   }
+  if (isDirection(t)) {
+    /* A direction answers with a plan, not a note — and goes wider than the
+       open scene when it names an act or the whole film (src/film-direction.ts). */
+    const p = planDirection(film, text, scope, busy, ceilingUsd);
+    const about = scoped && p.where === quote(here!.title) ? here!.id : null;
+    if (!p.steps.length) {
+      /* Nothing to send the crew for — so what was said is kept as a note,
+         rather than answered and lost. */
+      return { ...none, says: `${planSays(p)} ${about ? "It’s pinned on the scene." : "It’s pinned on the film."}`, pin: true, about };
+    }
+    const offer: TalkOffer = { kind: "direction", scene: scope, head: planHead(p), yes: "Go (Recommended)", no: "Not now", diff: plural(p.steps.length, "step", "steps"), plan: p };
+    return { ...none, says: planSays(p), offer, about };
+  }
   if (/^(look through|walk me through)\b/.test(t)) {
     const waiting = film.sections.filter((s) => !here || s.id === here.id).some((s) => s.blocks.some((b) => pictureNeed(b) === "waiting"));
     return waiting
@@ -196,17 +216,22 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
 /**
  * The suggestions under the conversation, as the canvas offers them: about
  * the scene when one is open, about the film when none is. Only the ones this
- * answers — the canvas's two directions ("Use real footage here wherever it
- * exists", "Give it more energy — montage where it fits") wait for
- * directions, rather than being offered and pinned as notes.
+ * answers: "Give it more energy — montage where it fits" waits for scenes to
+ * be told another way, which isn't built, rather than being offered and
+ * answered with a plan that leaves it out.
  */
 export function suggestions(film: ComputedFilm, scope: string | null, busy: ReadonlySet<string>): string[] {
   const sc = scope ? film.sections.find((s) => s.id === scope) ?? null : null;
+  /* A direction is offered only where it has steps to take: a suggestion
+     that answers "I couldn't turn that into steps" is a dead end. */
+  const doable = (t: string) => planDirection(film, t, scope, busy, 0).steps.length > 0;
   if (sc) {
     const n = sceneCounts(sc, busy);
-    return [n.waiting ? "Look through what came back" : n.empty ? "Fill this scene" : "", "What does this scene need?"].filter(Boolean);
+    const real = "Use real footage here wherever it exists";
+    return [n.waiting ? "Look through what came back" : n.empty ? "Fill this scene" : "", "What does this scene need?", doable(real) ? real : ""].filter(Boolean);
   }
-  return ["Fill the film", "How much is left to record?"];
+  const doc = "Make act two feel like an old documentary, NASA footage wherever it exists";
+  return ["Fill the film", doable(doc) ? doc : "", "How much is left to record?"].filter(Boolean);
 }
 
 /** Where an answer opens: the Fill sheet, the walk-through or the booth, for the scene it was about. */

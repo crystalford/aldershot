@@ -368,6 +368,27 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS film_talk_by_film ON film_talk(project_id, created_at)`,
 
   /*
+   * A direction Go started (src/film-direction-store.ts): what was said, where
+   * it applies, and its steps with the ids of everything they sent — the Scout
+   * run, the drawing rows — so where it's up to is read off those, never
+   * counted. `done_at` is set once, by the read that finds every step
+   * finished, and that read says "Done" in the conversation. `cleared` only
+   * hides its list (invariant 6).
+   */
+  `CREATE TABLE IF NOT EXISTS film_directions (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     talk_id TEXT,
+     text TEXT NOT NULL,
+     where_name TEXT NOT NULL,
+     steps TEXT NOT NULL,
+     cleared INTEGER NOT NULL DEFAULT 0,
+     done_at INTEGER,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_directions_by_film ON film_directions(project_id, created_at)`,
+
+  /*
    * One beat of a plan.
    *
    * `need` is what the beat wants in the user's terms — "the trade priced in

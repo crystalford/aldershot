@@ -258,6 +258,20 @@ CREATE TABLE IF NOT EXISTS film_talk (
 
 CREATE INDEX IF NOT EXISTS film_talk_by_film ON film_talk(project_id, created_at);
 
+CREATE TABLE IF NOT EXISTS film_directions (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    talk_id TEXT,
+    text TEXT NOT NULL,
+    where_name TEXT NOT NULL,
+    steps TEXT NOT NULL,
+    cleared INTEGER NOT NULL DEFAULT 0,
+    done_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS film_directions_by_film ON film_directions(project_id, created_at);
+
 CREATE TABLE IF NOT EXISTS plan_beats (
     id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES plans(id),
     idx INTEGER NOT NULL,

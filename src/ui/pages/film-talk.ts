@@ -28,9 +28,12 @@ import { esc } from "../shell.ts";
 import type { ComputedFilm } from "../../film-plan.ts";
 import type { TalkLine } from "../../film-talk-store.ts";
 import { suggestions } from "../../film-talk.ts";
+import type { DirectionProgress } from "../../film-direction-store.ts";
 
 /** The canvas's colour for what the conversation proposes and the scene it's about. */
 const PROPOSE = { ink: "#B9C6FF", bg: "rgba(111,140,255,0.16)", tag: "rgba(111,140,255,0.12)", ring: "rgba(111,140,255,0.28)" };
+/** The canvas's colour for the crew at work (`WORK`). */
+const WORK = "#6F8CFF";
 
 const PLACEHOLDER = {
   scene: "Say what to change in this scene, or ask about it",
@@ -61,10 +64,17 @@ function line(projectId: string, m: TalkLine): string {
           <span style="flex:1"></span><span data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">${esc(o.diff)}</span>
         </div>
       </div>`;
+  /* A direction's steps, listed under what it says, as the canvas lists them. */
+  const steps = o?.kind === "direction" && o.plan
+    ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${o.plan.steps
+        .map((x) => `<div style="display:flex;gap:8px;font-size:12.5px;line-height:1.45;color:${C.ink70}"><span style="flex:none;color:rgba(236,236,241,0.6)">●</span><span data-content>${esc(x.label)}</span></div>`)
+        .join("")}</div>`
+    : "";
   return `<div style="display:flex;gap:10px;align-items:flex-start">
     ${mark}
     <div style="min-width:0;flex:1">
       <div data-content style="font-size:${SIZE.secondary};line-height:1.55;color:rgba(236,236,241,0.85);text-wrap:pretty">${esc(m.text)}</div>
+      ${steps}
       ${offer}
     </div>
   </div>`;
@@ -95,6 +105,42 @@ function scopeBlock(projectId: string, film: ComputedFilm, busy: ReadonlySet<str
   </div>`;
 }
 
+/** The direction under way, as the canvas's list beside the conversation shows it. */
+export interface DirectionShown {
+  id: string;
+  text: string;
+  done: boolean;
+  progress: DirectionProgress;
+}
+
+function directionCard(projectId: string, d: DirectionShown, scope: string | null): string {
+  const color = d.done ? ACCENT.green : WORK;
+  const doneN = d.progress.steps.filter((x) => x.state === "done").length;
+  const of = Math.max(1, d.progress.steps.length);
+  const rows = d.progress.steps
+    .map((x) => {
+      const dot = x.state === "done" ? ACCENT.green : WORK;
+      return `<div style="display:flex;gap:9px;align-items:baseline;font-size:${SIZE.meta};line-height:1.4">
+        <span style="flex:none;width:7px;height:7px;border-radius:50%;background:${dot};transform:translateY(-1px)${x.state === "done" || d.done ? "" : ";animation:blip 1.1s ease-in-out infinite"}"></span>
+        <span data-content style="flex:1;min-width:0;color:${x.state === "done" ? "rgba(236,236,241,0.6)" : C.ink}">${esc(x.label)}</span>
+        <span data-content style="flex:none;font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.45)">${x.finished}/${x.of}</span>
+      </div>`;
+    })
+    .join("");
+  const q = scope ? `?scene=${encodeURIComponent(scope)}` : "";
+  return `<div class="film-direction" style="margin-bottom:12px;padding:12px 13px 13px;border-radius:10px;background:#15151B;box-shadow:inset 0 0 0 1px ${d.done ? "rgba(94,201,143,0.3)" : "rgba(111,140,255,0.3)"}">
+    <div style="display:flex;gap:8px;align-items:center">
+      <span style="width:7px;height:7px;border-radius:50%;background:${color}"></span>
+      <span style="font-size:${SIZE.meta};font-weight:600;color:${color}">${d.done ? "Done" : "Working on it"}</span>
+      <span data-content style="margin-left:auto;font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">${doneN} of ${d.progress.steps.length}</span>
+      <form method="post" action="/p/${esc(projectId)}/film/direction/${esc(d.id)}/clear${esc(q)}" style="margin:0"><button type="submit" title="${d.done ? "Clear" : "Hide — it keeps working"}" aria-label="${d.done ? "Clear" : "Hide — it keeps working"}" style="font-family:inherit;font-size:13px;line-height:1;padding:0 2px;border:none;background:transparent;color:rgba(236,236,241,0.45);cursor:pointer">×</button></form>
+    </div>
+    <div data-content style="margin-top:4px;font-size:${SIZE.meta};line-height:1.45;color:rgba(236,236,241,0.62);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">“${esc(d.text)}”</div>
+    <div style="margin-top:9px;display:flex;flex-direction:column;gap:6px">${rows}</div>
+    <div style="margin-top:9px;height:3px;border-radius:2px;background:rgba(236,236,241,0.07);overflow:hidden"><div style="height:100%;width:${((doneN / of) * 100).toFixed(0)}%;background:${color};border-radius:2px"></div></div>
+  </div>`;
+}
+
 export interface TalkData {
   projectId: string;
   film: ComputedFilm;
@@ -102,6 +148,8 @@ export interface TalkData {
   talk: TalkLine[];
   /** The scene the conversation is about, or null for the whole film. */
   scope: string | null;
+  /** The direction under way, or done and not yet cleared. */
+  direction?: DirectionShown | null;
 }
 
 export function renderTalk(d: TalkData): string {
@@ -114,6 +162,7 @@ export function renderTalk(d: TalkData): string {
       </div>
     </div>
     <div style="flex:none">
+      ${d.direction ? directionCard(d.projectId, d.direction, d.scope) : ""}
       ${scopes.map((s) => scopeBlock(d.projectId, d.film, d.busy, s, s === now)).join("")}
       <form class="film-say" method="post" action="/p/${esc(d.projectId)}/film/talk" style="margin:0;border-radius:10px;background:#1C1C24;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12)">
         <input type="hidden" name="scope" value="${esc(now)}">

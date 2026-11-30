@@ -35,7 +35,7 @@ const readOffer = (raw: string | null): TalkOffer | null => {
   if (!raw) return null;
   try {
     const o = JSON.parse(raw) as TalkOffer;
-    return (o.kind === "look" || o.kind === "fill") && typeof o.head === "string" ? o : null;
+    return (o.kind === "look" || o.kind === "fill" || o.kind === "direction") && typeof o.head === "string" ? o : null;
   } catch {
     return null;
   }
@@ -124,6 +124,7 @@ export async function sayToFilm(
   projectId: string,
   film: ComputedFilm,
   targetS: number,
+  ceilingUsd: number,
   busy: ReadonlySet<string>,
   said: string,
   asked: string | null,
@@ -132,7 +133,7 @@ export async function sayToFilm(
   const text = said.trim().slice(0, SAY_MAX);
   const scope = asked && film.sections.some((s) => s.id === asked) ? asked : null;
   if (!text) return { go: null, scope };
-  const a = answer(film, targetS, text, scope, busy);
+  const a = answer(film, targetS, text, scope, busy, ceilingUsd);
   await addExchange(db, projectId, { text, scene: a.about, pinned: a.pin }, { text: a.says, scene: a.about, offer: a.offer }, now);
   return { go: a.go, scope };
 }
@@ -140,12 +141,27 @@ export async function sayToFilm(
 /**
  * An offer answered. Yes opens what it offered; Not now leaves the film as it
  * was. Either way it settles to the canvas's line and is never offered again.
- * Null when there is no such offer on this film.
+ * A direction's Go is handed back unsettled, with its plan: it sends the
+ * crew, which needs the worker, and settles once it knows what it sent
+ * (src/index.ts). Null when there is no such offer on this film.
  */
-export async function answerOffer(db: D1Database, projectId: string, id: string, yes: boolean): Promise<{ go: TalkGo | null; scope: string | null } | null> {
+export async function answerOffer(
+  db: D1Database,
+  projectId: string,
+  id: string,
+  yes: boolean,
+): Promise<{ go: TalkGo | null; scope: string | null; direction?: { talkId: string; plan: NonNullable<TalkOffer["plan"]> } } | null> {
   const line = await talkLine(db, projectId, id);
   if (!line || !line.offer) return null;
   const o = line.offer;
+  if (o.kind === "direction") {
+    if (!yes) {
+      await settleOffer(db, projectId, line.id, "Not now. The plan stays here if you change your mind — or say it differently.");
+      return { go: null, scope: o.scene };
+    }
+    if (line.done || !o.plan) return { go: null, scope: o.scene };
+    return { go: null, scope: o.scene, direction: { talkId: line.id, plan: o.plan } };
+  }
   await settleOffer(db, projectId, line.id, yes ? (o.kind === "look" ? "One at a time, then." : "Here’s the plan.") : "Left as it was.");
   return { go: yes ? (o.kind === "look" ? { to: "look", scene: o.scene } : { to: "fill", scene: o.scene }) : null, scope: o.scene };
 }

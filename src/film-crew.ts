@@ -102,8 +102,22 @@ export interface FillRun {
   refs: BlockRef[];
 }
 
+const FINISHED = new Set(["done", "stopped", "failed"]);
+
+/**
+ * Longer than any Scout run takes: four rounds at most (src/scout-stop.ts).
+ *
+ * A RUN STILL "RUNNING" PAST IT DIED WITHOUT SAYING SO, and is read as
+ * failed — the same rule Sketch's drawing rows follow (src/film-drawings.ts,
+ * STALE_MS), and for the same reason (invariant 7). Nothing reaps scout_runs:
+ * reapStaleJobs closes the job, never the run, so without this a dead run
+ * kept its shots "with the crew" for good, and a direction that sent it said
+ * "Working on it" for good.
+ */
+export const RUN_STALE_MS = 60 * 60 * 1000;
+
 /** This project's fill runs, newest first, each with the shots it was sent for. */
-export async function fillRuns(db: D1Database, projectId: string): Promise<FillRun[]> {
+export async function fillRuns(db: D1Database, projectId: string, now = Date.now()): Promise<FillRun[]> {
   const { results } = await db
     .prepare(
       `SELECT r.id AS id, r.status AS status, r.created_at AS created_at, b.id AS beat
@@ -115,15 +129,14 @@ export async function fillRuns(db: D1Database, projectId: string): Promise<FillR
     .all<{ id: string; status: string; created_at: number; beat: string | null }>();
   const runs = new Map<string, FillRun>();
   for (const row of results ?? []) {
-    const run = runs.get(row.id) ?? { id: row.id, status: row.status, createdAt: row.created_at, refs: [] };
+    const dead = !FINISHED.has(row.status) && now - row.created_at > RUN_STALE_MS;
+    const run = runs.get(row.id) ?? { id: row.id, status: dead ? "failed" : row.status, createdAt: row.created_at, refs: [] };
     const ref = row.beat ? refFromBeatRow(row.beat) : null;
     if (ref) run.refs.push(ref);
     runs.set(row.id, run);
   }
   return [...runs.values()];
 }
-
-const FINISHED = new Set(["done", "stopped", "failed"]);
 
 /** Shots a run still working is out looking for, as "section:index". */
 export function busyShots(runs: FillRun[]): Set<string> {
