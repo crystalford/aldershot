@@ -757,6 +757,7 @@ ALTER TABLE film_takes ADD COLUMN verdict TEXT;
 ALTER TABLE film_takes ADD COLUMN reason TEXT;
 ALTER TABLE film_takes ADD COLUMN words TEXT;
 ALTER TABLE film_takes ADD COLUMN measured_ms INTEGER;
+ALTER TABLE film_talk ADD COLUMN answer TEXT;
 
 -- Indexes over those columns (ADDED_INDEXES; created after the ALTERs).
 CREATE INDEX IF NOT EXISTS scout_ledger_unverified ON scout_ledger(run_id, verified_at);

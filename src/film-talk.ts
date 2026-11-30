@@ -20,6 +20,8 @@
  *   - "how much is left to record?" says the voice still to do;
  *   - "make it shorter" says how the film stands against its length;
  *   - a direction gets a plan, with Go;
+ *   - any other question is asked of the film and your footage, and
+ *     answered with the lines themselves (src/film-ask.ts);
  *   - anything else is pinned on the scene as a note, and said so.
  *
  * A DIRECTION ("make act two feel like an old documentary, NASA footage
@@ -81,6 +83,14 @@ export interface TalkAnswer {
   pin: boolean;
   /** The scene the answer is about: the one in scope, or none once what was said widened it to the whole film. */
   about: string | null;
+  /** A question the film and the person's footage answer, with the lines (src/film-ask.ts). */
+  ask: boolean;
+}
+
+/** Said as a question: a question mark, or a question word first. */
+export function isQuestion(text: string): boolean {
+  const t = plain(text);
+  return /\?\s*$/.test(t) || /^(what|where|when|who|whom|whose|why|how|which|did|does|do|is|are|was|were|can|could|has|have|had|will|would|should)\b/.test(t);
 }
 
 const quote = (s: string) => `“${s}”`;
@@ -166,7 +176,7 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
   const sc = scope ? film.sections.find((s) => s.id === scope) ?? null : null;
   const scoped = !!sc && !saysWholeFilm(t);
   const here = scoped ? sc : null;
-  const none = { offer: null, go: null, pin: false, about: here?.id ?? null };
+  const none = { offer: null, go: null, pin: false, about: here?.id ?? null, ask: false };
 
   if (/^(please )?(fill|finish|do) (it|this|this scene|them|the rest|the empty shots|what'?s left|everything|the film|the whole film)\b|^fill\b/.test(t)) {
     return { ...none, says: here ? `Here’s what the crew would do for ${quote(here.title)}.` : "Here’s the plan for the whole film.", go: { to: "fill", scene: here?.id ?? null } };
@@ -210,6 +220,9 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
   if (/shorter|trim|too long|cut (it|act)|tighten|drags/.test(t)) {
     return { ...none, says: lengthAnswer(film, targetS) };
   }
+  /* A question none of the above answers is asked of the film and the
+     person's footage, and answered with the lines (src/film-ask.ts). */
+  if (isQuestion(t)) return { ...none, ask: true, says: "" };
   return { ...none, pin: true, says: here ? `Noted in ${quote(here.title)} — it’s pinned on the scene.` : "Noted — it’s pinned on the film." };
 }
 

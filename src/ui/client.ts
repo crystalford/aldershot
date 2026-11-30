@@ -3816,7 +3816,7 @@ document.querySelectorAll(".short-line").forEach((btn) => {
   function lineCard(l, backs) {
     /* The timestamp links into the source at that moment, and it came off
        the moment's own span — never from a model. Invariant 2. */
-    const href = "/source/" + encodeURIComponent(l.sourceId) + "?t=" + Math.floor(l.atMs / 1000);
+    const href = "/sources/" + encodeURIComponent(l.sourceId) + "?t=" + Math.floor(l.atMs / 1000);
     const said = l.line || l.quote;
     return (
       '<div style="padding:10px 12px;border-radius:8px;background:' +

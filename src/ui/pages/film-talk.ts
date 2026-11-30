@@ -29,6 +29,9 @@ import type { ComputedFilm } from "../../film-plan.ts";
 import type { TalkLine } from "../../film-talk-store.ts";
 import { suggestions } from "../../film-talk.ts";
 import type { DirectionProgress } from "../../film-direction-store.ts";
+import type { FilmLine } from "../../film-ask.ts";
+import { atMoment } from "./look.ts";
+import { fmt } from "../../rules.ts";
 
 /** The canvas's colour for what the conversation proposes and the scene it's about. */
 const PROPOSE = { ink: "#B9C6FF", bg: "rgba(111,140,255,0.16)", tag: "rgba(111,140,255,0.12)", ring: "rgba(111,140,255,0.28)" };
@@ -44,6 +47,34 @@ const PLACEHOLDER = {
 const mark = `<span title="Aldershot" style="flex:none;margin-top:4px;display:inline-flex;align-items:flex-end;gap:2px;height:11px">${[1, 0.5, 0.22]
   .map((o) => `<span style="width:3px;height:11px;border-radius:1.5px;background:${C.ink};opacity:${o}"></span>`)
   .join("")}</span>`;
+
+/**
+ * One line of an answer: the words, with the sentence that answers lit and
+ * the rest of the moment around it (a line out of context can mislead), then
+ * where it is — the receipt. Each kind goes where you can hear it: the scene
+ * in the film, the source at the moment Scout found it, the video at its time.
+ * Every time here came off the film, the ledger or the moment, never a model.
+ */
+function answerLine(projectId: string, l: FilmLine, backs: boolean): string {
+  const at = l.line ? l.quote.indexOf(l.line) : -1;
+  const words = at >= 0
+    ? `${esc(l.quote.slice(0, at))}<span style="color:${C.ink}">${esc(l.line!)}</span>${esc(l.quote.slice(at + l.line!.length))}`
+    : esc(l.line ?? l.quote);
+  const r = l.receipt;
+  const link = (href: string, text: string, out = false) =>
+    `<a href="${esc(href)}"${out ? ' target="_blank" rel="noopener"' : ""} style="color:rgba(236,236,241,0.62);text-decoration:none">${text}</a>`;
+  const where =
+    r.kind === "film"
+      ? link(`/p/${projectId}/film?scene=${encodeURIComponent(r.section)}#talk`, `In the film · <span data-content>“${esc(r.sceneTitle)}”, shot ${r.shot} · ${fmt(Math.floor(r.atS))}</span>`)
+      : r.kind === "find"
+        ? `<span>Scout’s find for <span data-content>“${esc(r.sceneTitle)}”</span> · </span>${link(atMoment(r.url, r.atS), `<span data-content>${esc(r.source)}</span> · Open it at <span data-content>${fmt(Math.floor(r.atS))}</span> &nearr;`, true)}`
+        : link(`/sources/${encodeURIComponent(r.sourceId)}?t=${Math.floor(r.atMs / 1000)}`, `Your footage · <span data-content>${esc(r.sourceTitle)} · ${fmt(Math.floor(r.atMs / 1000))}</span>`);
+  return `<div style="padding:9px 11px;border-radius:8px;background:${backs ? "#1A1A1F" : "#141418"}">
+    <div data-content style="font-size:${SIZE.meta};line-height:1.5;color:${backs ? "rgba(236,236,241,0.62)" : "rgba(236,236,241,0.45)"}">“${words}”</div>
+    <div style="margin-top:5px;font-size:11.5px;line-height:1.45;color:rgba(236,236,241,0.42);font-variant-numeric:tabular-nums">${where}</div>
+    ${l.why ? `<div data-content style="margin-top:3px;font-size:11.5px;line-height:1.45;color:rgba(236,236,241,0.42)">${esc(l.why)}</div>` : ""}
+  </div>`;
+}
 
 function line(projectId: string, m: TalkLine): string {
   if (m.who === "you") {
@@ -70,10 +101,19 @@ function line(projectId: string, m: TalkLine): string {
         .map((x) => `<div style="display:flex;gap:8px;font-size:12.5px;line-height:1.45;color:${C.ink70}"><span style="flex:none;color:rgba(236,236,241,0.6)">●</span><span data-content>${esc(x.label)}</span></div>`)
         .join("")}</div>`
     : "";
+  /* A question's answer: the lines that say it, then — apart, and said to
+     be only near — the nearest things, when nothing says it. */
+  const a = m.answer;
+  const answered = a && (a.lines.length || a.nearby.length)
+    ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${a.lines.map((l) => answerLine(projectId, l, true)).join("")}${
+        a.nearby.length ? `${a.lines.length ? `<div style="margin-top:4px;font-size:11.5px;color:rgba(236,236,241,0.42)">Also on the subject</div>` : ""}${a.nearby.map((l) => answerLine(projectId, l, false)).join("")}` : ""
+      }</div>`
+    : "";
   return `<div style="display:flex;gap:10px;align-items:flex-start">
     ${mark}
     <div style="min-width:0;flex:1">
       <div data-content style="font-size:${SIZE.secondary};line-height:1.55;color:rgba(236,236,241,0.85);text-wrap:pretty">${esc(m.text)}</div>
+      ${answered}
       ${steps}
       ${offer}
     </div>

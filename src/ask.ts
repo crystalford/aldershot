@@ -110,26 +110,25 @@ const lineFor = (m: Moment, j: Judgement | undefined): AnswerLine => ({
 });
 
 /**
- * Answer a question out of one person's own library.
+ * THE JUDGING HALF OF AN ASK, for anything with an id and a quote.
  *
- * Retrieval is `findMaterial`, which is hybrid and reaches everything —
- * and its `recent` fallback is refused here for the same reason
- * `beat-find.ts` refuses it: "your most recent moments" is what that
- * function returns when a query matched nothing, and handing those back as
- * the answer to a question is the lie this feature is most able to tell.
+ * Moments from a person's library here; a film's own lines and its finds in
+ * src/film-ask.ts, judged in the same call as the library. One path, so the
+ * film's conversation can't answer a question by a looser rule than Ask does
+ * in the room: what backs it comes first, what is only near it is kept apart,
+ * and a call that couldn't check says so rather than reading as "nothing".
  */
-export async function ask(env: Env, userId: string, question: string): Promise<Answer> {
-  const q = question.trim();
-  const empty: Answer = { question: q, lines: [], nearby: [], how: "none", unchecked: false };
-  if (!q) return empty;
-
-  const found = await findMaterial(env, userId, q, PER_ASK);
-  if (found.how === "recent" || !found.moments.length) return empty;
-
+export async function judgeAll<T extends { id: string; quote: string }>(
+  env: Env,
+  question: string,
+  items: T[],
+  run: typeof judge = judge,
+): Promise<{ backs: Array<{ item: T; j: Judgement }>; near: Array<{ item: T; j: Judgement | undefined }>; unchecked: boolean }> {
+  if (!items.length) return { backs: [], near: [], unchecked: false };
   let verdicts: Judgement[] = [];
   let unchecked = false;
   try {
-    const asked = await judge(env, q, found.moments.map((m) => ({ id: m.id, quote: m.quote })));
+    const asked = await run(env, question, items.map((m) => ({ id: m.id, quote: m.quote })));
     verdicts = asked.judgements;
   } catch {
     /*
@@ -155,18 +154,40 @@ export async function ask(env: Env, userId: string, question: string): Promise<A
   if (!unchecked && !answered.length) unchecked = true;
 
   const by = new Map(answered.map((v) => [v.id, v]));
-  const ordered = rerank(found.moments, verdicts);
-  const lines: AnswerLine[] = [];
-  const nearby: AnswerLine[] = [];
-
-  for (const m of ordered) {
+  const backs: Array<{ item: T; j: Judgement }> = [];
+  const near: Array<{ item: T; j: Judgement | undefined }> = [];
+  for (const m of rerank(items, verdicts)) {
     const j = by.get(m.id);
-    /* An unchecked run puts everything in `nearby`: it was retrieved, which
+    /* An unchecked run puts everything in `near`: it was retrieved, which
        is true, and nothing says it answers the question, which is also
        true. */
-    if (!unchecked && j?.said === "backs") lines.push(lineFor(m, j));
-    else if (unchecked || j?.said === "related") nearby.push(lineFor(m, j));
+    if (!unchecked && j?.said === "backs") backs.push({ item: m, j });
+    else if (unchecked || j?.said === "related") near.push({ item: m, j });
   }
+  return { backs, near, unchecked };
+}
+
+/**
+ * Answer a question out of one person's own library.
+ *
+ * Retrieval is `findMaterial`, which is hybrid and reaches everything —
+ * and its `recent` fallback is refused here for the same reason
+ * `beat-find.ts` refuses it: "your most recent moments" is what that
+ * function returns when a query matched nothing, and handing those back as
+ * the answer to a question is the lie this feature is most able to tell.
+ */
+export async function ask(env: Env, userId: string, question: string): Promise<Answer> {
+  const q = question.trim();
+  const empty: Answer = { question: q, lines: [], nearby: [], how: "none", unchecked: false };
+  if (!q) return empty;
+
+  const found = await findMaterial(env, userId, q, PER_ASK);
+  if (found.how === "recent" || !found.moments.length) return empty;
+
+  const judged = await judgeAll(env, q, found.moments);
+  const lines = judged.backs.map((x) => lineFor(x.item, x.j));
+  const nearby = judged.near.map((x) => lineFor(x.item, x.j));
+  const unchecked = judged.unchecked;
 
   return { question: q, lines, nearby, how: found.how, unchecked };
 }
