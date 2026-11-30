@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { cardDrawing, DESIGN_IDS, DESIGNS, drawingSvg, DrawingShapeError, parseDrawing, shapes, SKETCH_PICKS, stillAt, type DesignId, type Drawing } from "../src/sketch.ts";
+import { cardDrawing, DESIGN_IDS, DESIGNS, drawingMotion, drawingMotionData, drawingSvg, DrawingShapeError, parseDrawing, shapes, SKETCH_PICKS, stillAt, type DesignId, type Drawing } from "../src/sketch.ts";
 import { DRAW_SCHEMA, drawSystem, drawUser, readDrawing, unbackedNumbers, type ShotBrief } from "../src/sketch-draw.ts";
 import { briefFor, drawFailures, drawingNow, drawingRules, filmDrawings, runFilmDraw, STALE_MS, startDrawings, type Choose } from "../src/film-drawings.ts";
 import { addFilmRule, filmFrom, filmNow, getFilmPlan, openSampleFilm, sampleFilmPlan } from "../src/film-store.ts";
@@ -24,6 +24,7 @@ import { renderLook } from "../src/ui/pages/look.ts";
 import { renderFilm } from "../src/ui/pages/film.ts";
 import { lookQueue, readLook } from "../src/film-look.ts";
 import { CAPABILITIES, resolveFor } from "../src/models.ts";
+import { FONT } from "../src/ui/tokens.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
 const fresh = () => {
@@ -89,6 +90,90 @@ test("the drawing code is the canvas's: the same marks, design by design, moment
       }
     }
   }
+});
+
+/**
+ * The drawing engine as the page runs it: the script's own lines up to the
+ * engine, run with nothing else in scope. `without` takes a line out first.
+ */
+const engineFrom = (script: string, without = "") => {
+  const m = /<script type="module">\n([\s\S]*?)\nconst FONT/.exec(script);
+  assert.ok(m, "the page is sent the engine's source");
+  const code = without ? m![1].replace(without, "") : m![1];
+  return {
+    src: code,
+    run: () => new Function(`"use strict";\n${code}\nreturn E;`)() as { marks: (t: string, w: Record<string, string>, lt: number, d: number, font: string) => string },
+  };
+};
+const SHIM = "const __name = (f) => f;";
+
+/** The page's script run against a stand-in for the browser: one drawing, a clock, and frames on demand. */
+const playPage = (script: string, data: unknown, reduce = false) => {
+  const body = /<script type="module">\n([\s\S]*)<\/script>$/.exec(script)![1];
+  const g = { innerHTML: "the still" };
+  const el = { getAttribute: (k: string) => (k === "data-drawing" ? JSON.stringify(data) : null), querySelector: () => g };
+  let cb: ((now: number) => void) | null = null;
+  let clock = 1000;
+  new Function("document", "matchMedia", "requestAnimationFrame", "performance", body)(
+    { querySelectorAll: () => [el] },
+    () => ({ matches: reduce }),
+    (f: (now: number) => void) => { cb = f; },
+    { now: () => clock },
+  );
+  return {
+    g,
+    scheduled: cb !== null,
+    frame(t: number) { clock = 1000 + t * 1000; cb!(clock); return g.innerHTML; },
+  };
+};
+
+test("the drawing plays on the page from the code the server drew it with, needing nothing outside it", () => {
+  const E = engineFrom(drawingMotion()).run();
+  for (const t of DESIGN_IDS) {
+    for (const d of [4, 45]) {
+      for (const lt of [0, 1.3, 2.7, d - 0.01]) {
+        const svg = drawingSvg({ design: t, words: WORDS[t] }, lt, d);
+        assert.ok(svg.includes(`<g data-marks>${E.marks(t, WORDS[t], lt, d, FONT.ui)}</g>`), `${t} at ${lt}s of ${d}s`);
+      }
+    }
+  }
+  /* The page itself, run against a stand-in for the browser: each frame is
+     what the server draws at that moment, on the canvas's loop. */
+  const words = WORDS.path;
+  const lt = (t: number, loop: number) => ((1000 + t * 1000 - 1000) / 1000) % loop;
+  const p = playPage(drawingMotion(), { design: "path", words, dur: 6 });
+  assert.equal(p.g.innerHTML, "the still", "nothing is redrawn before the first frame");
+  for (const t of [0, 1.3, 2.7, 5.9, 7.3, 13.1]) assert.equal(p.frame(t), E.marks("path", words, lt(t, 6), 6, FONT.ui), `frame at ${t}s`);
+  const once = p.frame(20.5), again = p.frame(26.5);
+  assert.equal(once, again, "it loops over the shot");
+  assert.notEqual(p.frame(26.6), p.frame(28.5), "and moves while it plays");
+  /* A shot shorter than a second still loops over one. */
+  const short = playPage(drawingMotion(), { design: "path", words, dur: 0.5 });
+  assert.equal(short.frame(1.7), E.marks("path", words, lt(1.7, 1), 0.5, FONT.ui));
+  /* Less motion asked for: the still stays, and nothing is scheduled. */
+  const calm = playPage(drawingMotion(), { design: "path", words, dur: 6 }, true);
+  assert.equal(calm.scheduled, false);
+  assert.equal(calm.g.innerHTML, "the still");
+
+  /* What the page is told to draw survives an attribute, whatever the words say. */
+  const hostile: Drawing = { design: "quote", words: { text: `He said "go" & <b>left</b>`, who: "</script><i>" } };
+  const attr = drawingMotionData(hostile, 9);
+  assert.doesNotMatch(attr, /["<>]/);
+  assert.deepEqual(JSON.parse(attr.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")), { ...hostile, dur: 9 });
+});
+
+test("the drawing engine survives the bundler that ships it", async () => {
+  /* Wrangler bundles with esbuild and keeps names, which wraps inner functions
+     in a helper of its own. Bundle the module the same way and run what the
+     page would get. */
+  const { build } = await import("esbuild");
+  const out = await build({ entryPoints: [join(import.meta.dirname, "..", "src", "sketch.ts")], bundle: true, write: false, format: "esm", platform: "neutral", target: "es2022", keepNames: true });
+  const mod = await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
+  const shipped = engineFrom(mod.drawingMotion());
+  assert.match(shipped.src, /__name\(/, "the bundle wraps inner functions, so this test is testing something");
+  assert.throws(() => engineFrom(mod.drawingMotion(), SHIM).run(), /__name/, "without its pass-through the page would break");
+  const E = shipped.run();
+  for (const t of DESIGN_IDS) assert.ok(drawingSvg({ design: t, words: WORDS[t] }, 2.7, 15).includes(`<g data-marks>${E.marks(t, WORDS[t], 2.7, 15, FONT.ui)}</g>`), t);
 });
 
 test("the designs are the canvas's, in its words", () => {
@@ -259,6 +344,12 @@ test("ACCEPTANCE: Fill sends Sketch, what comes back waits for your eye as a dra
   const look = renderLook({ projectId: id, film: now.film, state, undo: null, finds: now.finds, drawings: now.drawings });
   assert.match(look, /<div class="film-drawing"[^>]*><svg /);
   assert.match(look, />Trajectory</);
+  /* And it plays: the page carries what to draw again and the code to draw it with. */
+  const data = /data-drawing="([^"]*)"/.exec(look);
+  assert.ok(data, "the drawing says what it is to the page");
+  const unesc = data![1].replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  assert.deepEqual(JSON.parse(unesc), { design: "path", words: { from: "Here", to: "There", caption: "", miss: "no" }, dur: at(now.film, first).dur });
+  assert.equal(look.split("<script type=\"module\">").length - 1, 1, "the drawing code is sent once");
   assert.match(look, /Draw another/);
 
   assert.equal(JSON.stringify(await getFilmPlan(db, id)), before);

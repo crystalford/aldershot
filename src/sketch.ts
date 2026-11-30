@@ -126,8 +126,6 @@ export function cardDrawing(what: string): Drawing {
 export const FW = 960;
 export const FH = 540;
 
-const MGI = "#ECECF1";
-const MGF = "rgba(236,236,241,0.35)";
 
 interface PathMark { d: string; stroke: string; w: number; fill: string; draw: number; dots: boolean; op: number }
 interface CircleMark { cx: number; cy: number; r: number; fill: string; stroke: string; w: number; op: number }
@@ -135,181 +133,224 @@ interface TextMark { x: number; y: number; t: string; size: number; fill: string
 interface RectMark { x: number; y: number; w: number; h: number; fill: string; op: number; rx: number; stroke: string }
 export interface Shapes { paths: PathMark[]; circles: CircleMark[]; texts: TextMark[]; rects: RectMark[] }
 
-const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3));
-const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-/** Wrap at `n` characters, the canvas's way. */
-export function wrap(t: string, n: number): string[] {
-  const out: string[] = [];
-  let line = "";
-  String(t || "").split(/\s+/).forEach((w) => {
-    if ((line + " " + w).trim().length > n && line) { out.push(line); line = w; } else line = (line + " " + w).trim();
-  });
-  if (line) out.push(line);
-  return out;
-}
-
 /**
- * The marks of drawing `t` with words `w`, `lt` seconds into a shot `d`
- * seconds long. The canvas's `mgDraw`; read it beside that function.
+ * THE DRAWING CODE, AS ONE FUNCTION THAT NEEDS NOTHING OUTSIDE IT.
+ *
+ * The walk-through plays a drawing the way the canvas does: drawn from
+ * nothing when the shot opens, looping over the shot's length. That means
+ * the browser runs this code, and it must be this code rather than a copy,
+ * or the two drift (one engine, everywhere). So the page is sent this
+ * function's own source (`drawingMotion`), and the server calls it once
+ * below for `shapes` and `drawingSvg`.
+ *
+ * Which is why it closes over nothing: no constant, helper or import from
+ * outside its braces. The bundler wraps inner functions in its `__name`
+ * helper, so the page defines that as a pass-through and nothing else.
+ * test/sketch.test.ts runs the source with nothing in scope and checks it
+ * draws what the server draws.
  */
-export function shapes(t: DesignId, w: Record<string, string>, lt: number, d: number): Shapes {
-  const P: PathMark[] = [], C: CircleMark[] = [], X: TextMark[] = [], R: RectMark[] = [];
-  const p = (a: number, b: number) => ease((lt - a) / (b - a));
-  const yes = (v: unknown) => /^y/i.test(String(v || ""));
-  const path = (dd: string, o: Partial<PathMark> = {}) => P.push({ d: dd, stroke: MGI, w: 2.5, fill: "none", draw: 1, dots: false, op: 1, ...o });
-  const circ = (cx: number, cy: number, r: number, o: Partial<CircleMark> = {}) => C.push({ cx, cy, r, fill: "none", stroke: MGI, w: 2.5, op: 1, ...o });
-  const text = (x: number, y: number, s: unknown, o: Partial<TextMark> = {}) => X.push({ x, y, t: String(s ?? ""), size: 22, fill: MGI, anchor: "middle", serif: false, weight: 400, op: 1, id: "", ...o });
-  const rect = (x: number, y: number, ww: number, h: number, o: Partial<RectMark> = {}) => R.push({ x, y, w: ww, h, fill: MGI, op: 1, rx: 0, stroke: "none", ...o });
-  const SERIF = { serif: true };
-  const fw = w || {};
+export function drawingEngine() {
+  const MGI = "#ECECF1";
+  const MGF = "rgba(236,236,241,0.35)";
 
-  if (t === "signal") {
-    const ax = 190, bx = 770, y = 290, k = p(0, 1.2);
-    circ(ax, y, 54 * k + 0.01); circ(bx, y, 16 * p(0.3, 1.3) + 0.01, { fill: MGI });
-    path("M " + (ax + 60) + " " + y + " L " + (bx - 24) + " " + y, { stroke: MGF, w: 2, dots: true, draw: p(0.4, 1.8) });
-    text(ax, y + 100, fw.from, { id: "from", op: k }); text(bx, y + 100, fw.to, { id: "to", op: p(0.4, 1.4) });
-    const T = Math.max(1.6, Math.min(4, d / 4)), q = Math.max(0, lt - 1.8), ph = (q % (yes(fw.back) ? 2 * T : T)) / T, u = ph <= 1 ? ph : 2 - ph;
-    if (lt > 1.8) { const x = ax + 60 + (bx - 24 - ax - 60) * u; circ(x, y, 7, { fill: MGI, stroke: "none" }); circ(x, y, 18, { stroke: MGI, w: 1.5, op: 0.3 }); }
-    text(480, 150, fw.time, { id: "time", size: 30, ...SERIF, op: p(1.4, 2.4) });
-  } else if (t === "rings") {
-    circ(480, 1060, 640, { stroke: MGF, w: 2, op: p(0, 1) });
-    for (let i = 0; i < 5; i++) { const r = ((lt * 70 + i * 80) % 400); circ(480, 250, Math.max(0.01, r), { stroke: MGI, w: 2, op: lt < 0.6 ? 0 : (1 - r / 400) * 0.8 }); }
-    circ(480, 250, 9, { fill: MGI, stroke: "none", op: p(0, 0.6) });
-    text(480, 215, fw.label, { id: "label", size: 20, op: p(0.4, 1.2) });
-    text(480, 480, fw.caption, { id: "caption", size: 26, ...SERIF, op: p(1.2, 2.2) });
-  } else if (t === "count") {
-    const raw = String(fw.number || "0"), k = p(0.2, Math.max(1.2, Math.min(3.5, d * 0.5)));
-    let shown = raw; const mm = raw.match(/^(\d+):(\d\d)$/);
-    if (mm) { const tot = (+mm[1] * 60 + +mm[2]) * k; shown = Math.floor(tot / 60) + ":" + String(Math.floor(tot % 60)).padStart(2, "0"); }
-    else if (/^[\d,.]+$/.test(raw)) { const n = parseFloat(raw.replace(/,/g, "")), dec = (raw.split(".")[1] || "").length; shown = (n * k).toFixed(dec).replace(/\B(?=(\d{3})+(?!\d))/g, raw.includes(",") ? "," : ""); }
-    text(480, 300, shown, { id: "number", size: 150, weight: 500 });
-    path("M 330 340 L 630 340", { stroke: MGF, w: 2, draw: k });
-    text(480, 392, fw.unit, { id: "unit", size: 26, op: p(0.6, 1.4) });
-    const at = Math.max(1.2, Math.min(3.5, d * 0.5));
-    text(480, 470, fw.caption, { id: "caption", size: 24, ...SERIF, fill: "rgba(236,236,241,0.7)", op: p(at, at + 1) });
-  } else if (t === "noise") {
-    const cols = 24, rows = 12, cw = 34, x0 = 480 - cols * cw / 2, y0 = 60, settle = p(0.5, Math.max(2, d * 0.7)), tick = Math.floor(lt * 8);
-    for (let i = 0; i < cols * rows; i++) {
-      const cx = i % cols, cy = Math.floor(i / cols), dx = (cx - cols / 2 + 0.5) / 7, dy = (cy - rows / 2 + 0.5) / 5.2, inside = dx * dx + dy * dy < 1;
-      const target = inside ? 0.25 + 0.6 * (1 - Math.sqrt(dx * dx + dy * dy)) * (0.6 + 0.4 * (1 - (dx + dy) / 2)) : 0.03, noise = hash(i * 31 + tick) * 0.7;
-      rect(x0 + cx * cw + 1, y0 + cy * cw + 1, cw - 2, cw - 2, { op: noise * (1 - settle) + target * settle });
-    }
-    text(480, 515, settle < 0.5 ? fw.from : fw.to, { id: "words", size: 24, ...SERIF });
-  } else if (t === "path") {
-    const ax = 170, ay = 420, bx = 790, by = 170, miss = yes(fw.miss), ex = miss ? bx + 90 : bx, ey = miss ? by - 80 : by, cx = 380, cy = 80;
-    circ(ax, ay, 30 * p(0, 0.8) + 0.01); circ(bx, by, 40 * p(0.2, 1) + 0.01, miss ? {} : { fill: "rgba(236,236,241,0.12)" });
-    text(ax, ay + 66, fw.from, { id: "from", op: p(0, 0.8) }); text(bx, by + 76, fw.to, { id: "to", op: p(0.2, 1) });
-    const k = p(0.8, Math.max(2.4, d * 0.55));
-    path("M " + ax + " " + ay + " Q " + cx + " " + cy + " " + ex + " " + ey, { stroke: MGI, w: 2.5, draw: k });
-    if (k > 0 && k < 1) { const u = k, px = (1 - u) * (1 - u) * ax + 2 * (1 - u) * u * cx + u * u * ex, py = (1 - u) * (1 - u) * ay + 2 * (1 - u) * u * cy + u * u * ey; circ(px, py, 7, { fill: MGI, stroke: "none" }); }
-    if (k >= 1 && miss) text(ex + 10, ey - 24, "missed", { id: "missed", size: 22, fill: "#E3A29B", anchor: "start" });
-    text(70, 80, fw.caption, { id: "caption", size: 24, ...SERIF, anchor: "start", fill: "rgba(236,236,241,0.75)", op: p(0, 1) });
-  } else if (t === "quote") {
-    const lines = wrap(fw.text, fw.who ? 30 : 22), size = fw.who ? 46 : 64, lh = size * 1.18, total = lines.join(" ").length;
-    const k = Math.min(total, Math.floor(Math.max(0, lt - 0.3) * Math.max(18, total / Math.max(1.5, d * 0.5))));
-    const top = 270 - (lines.length - 1) * lh / 2 - (fw.who ? 30 : 0); let used = 0;
-    lines.forEach((ln, i) => { const show = Math.max(0, Math.min(ln.length, k - used)); used += ln.length + 1; text(110, top + i * lh, ln.slice(0, show), { id: "text", size, ...SERIF, anchor: "start" }); });
-    if (fw.who) { const y = top + lines.length * lh + 10; path("M 110 " + (y - 18) + " L 150 " + (y - 18), { stroke: MGF, w: 2, draw: k >= total ? p(0, 0.01) : 0 }); text(110, y + 14, fw.who, { id: "who", size: 22, anchor: "start", fill: "rgba(236,236,241,0.6)", op: k >= total ? 1 : 0 }); }
-  } else if (t === "layers") {
-    const at = Math.max(2.2, d * 0.5), k = p(0.6, at);
-    const fades: Array<[string, string, number]> = [["a", "rgba(236,236,241,0.16)", -230], ["b", "rgba(236,236,241,0.24)", 0], ["c", "rgba(236,236,241,0.32)", 230]];
-    fades.forEach(([id, fill, off], i) => { const x = 480 - 110 + off * (1 - k), y = 160 + (i - 1) * 26 * (1 - k); rect(x, y, 220, 160, { fill, op: p(i * 0.2, i * 0.2 + 0.5), rx: 4 }); text(480 + off * 1.25, 400, fw[id], { id, size: 18, fill: "rgba(236,236,241,0.6)", op: Math.max(0, 1 - k * 2.5) }); });
-    rect(370, 160, 220, 160, { fill: "#C9705F", op: p(at, at + 1) * 0.85, rx: 4 });
-    text(480, 400, fw.result, { id: "result", size: 30, ...SERIF, op: p(at, at + 1) });
-  } else if (t === "print") {
-    const st = Math.max(1, Math.min(1.6, parseFloat(fw.stretch) || 1)), h = 300, ww = 300 * st, x0 = 480 - ww / 2, y0 = 90, n = 40, k = p(0.3, Math.max(2.5, d * 0.7));
-    rect(x0 - 2, y0 - 2, ww + 4, h + 4, { fill: "none", op: 1, stroke: MGF });
-    for (let i = 0; i < n; i++) {
-      if (i / n > k) break;
-      for (let j = 0; j < 12; j++) { const dx = (j - 5.5) / 6, dy = (i - n / 2 + 0.5) / (n / 2), r2 = dx * dx + dy * dy, v = r2 < 1 ? 0.25 + 0.6 * (1 - r2) * (0.7 + 0.3 * hash(i * 13 + j)) : 0.04; rect(x0 + j * ww / 12, y0 + i * h / n, ww / 12 + 0.5, h / n + 0.5, { op: v }); }
-    }
-    text(480, y0 + h + 60, fw.caption, { id: "caption", size: 22, ...SERIF, fill: "rgba(236,236,241,0.75)", op: k });
-  } else if (t === "timeline") {
-    const items = String(fw.items || "").split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 5).map((s) => { const m = s.match(/^([^:]+):\s*(.*)$/); return m ? [m[1], m[2]] : [s, ""]; });
-    const n = Math.max(1, items.length), x0 = 110, x1 = 850, y = 280, each = Math.max(1, (d * 0.7 - 1) / n);
-    path("M " + x0 + " " + y + " L " + x1 + " " + y, { stroke: MGF, w: 2, draw: p(0, 1) });
-    items.forEach(([yr, what], i) => {
-      const x = n === 1 ? 480 : x0 + 40 + i * (x1 - x0 - 80) / (n - 1), a = 1 + i * each, k = p(a, a + 0.6);
-      circ(x, y, 7 * k + 0.01, { fill: MGI, stroke: "none" }); text(x, y - 34, yr, { id: "year" + i, size: 34, ...SERIF, op: k });
-      wrap(what, 18).slice(0, 3).forEach((ln, j) => text(x, y + 46 + j * 26, ln, { id: "what" + i, size: 19, fill: "rgba(236,236,241,0.7)", op: k }));
+  const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3));
+  const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  /** Wrap at `n` characters, the canvas's way. */
+  function wrap(t: string, n: number): string[] {
+    const out: string[] = [];
+    let line = "";
+    String(t || "").split(/\s+/).forEach((w) => {
+      if ((line + " " + w).trim().length > n && line) { out.push(line); line = w; } else line = (line + " " + w).trim();
     });
-  } else if (t === "chart") {
-    const items = String(fw.items || "").split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 6).map((s): [string, number, string] => { const m = s.match(/^(.*?):\s*([\d.,]+)/); return m ? [m[1], parseFloat(m[2].replace(/,/g, "")), m[2]] : [s, 0, ""]; });
-    const max = Math.max(1, ...items.map((x) => x[1])), n = Math.max(1, items.length), bh = Math.min(56, 300 / n), gap = bh * 0.45, top = 270 - (n * (bh + gap) - gap) / 2 + 10;
-    items.forEach(([lab, v, raw], i) => {
-      const y = top + i * (bh + gap), k = p(0.4 + i * 0.35, 1.6 + i * 0.35), ww = 470 * (v / max) * k;
-      text(300, y + bh * 0.68, lab, { id: "lab" + i, size: 21, anchor: "end", fill: "rgba(236,236,241,0.75)", op: p(i * 0.3, i * 0.3 + 0.6) });
-      rect(320, y, Math.max(0.01, ww), bh, { rx: 3, op: 0.85 }); text(330 + ww, y + bh * 0.68, raw + (fw.unit ? " " + fw.unit : ""), { id: "val" + i, size: 21, anchor: "start", op: k });
-    });
-    text(480, 60, fw.caption, { id: "caption", size: 26, ...SERIF, op: p(0, 1) });
-  } else if (t === "wave") {
-    const on = Math.floor(lt / 0.55) % 2 === 0, bars = 48;
-    for (let i = 0; i < bars; i++) { const x = 180 + i * 12.5, a = on ? (0.25 + 0.75 * Math.abs(Math.sin(i * 0.9 + lt * 14)) * Math.exp(-Math.pow((i - bars / 2) / 14, 2))) : 0.04, h = 8 + 170 * a * p(0, 0.8); rect(x, 260 - h / 2, 7, h, { rx: 3, op: on ? 0.9 : 0.35 }); }
-    text(480, 120, fw.label, { id: "label", size: 24, op: p(0, 1) });
-    text(480, 450, fw.caption, { id: "caption", size: 26, ...SERIF, op: p(1, 2) });
-  } else if (t === "receipt") {
-    const V: Record<string, [string, string]> = { checked: ["Checked", "#5EC98F"], attributed: ["Attributed", "#E3A29B"], single: ["One source", "#E3A29B"], unsourced: ["Nothing backs this", "#E3A29B"] };
-    const v = V[String(fw.verdict || "").toLowerCase().split(" ")[0]] || V.checked;
-    rect(110, 90, 740, 360, { fill: "#16161B", op: p(0, 0.5), rx: 8, stroke: MGF });
-    const lines = wrap(fw.claim, 34).slice(0, 4), total = lines.join(" ").length, rate = Math.max(22, total / Math.max(1.2, d * 0.35)), k = Math.min(total, Math.floor(Math.max(0, lt - 0.5) * rate)); let used = 0;
-    lines.forEach((ln, i) => { const show = Math.max(0, Math.min(ln.length, k - used)); used += ln.length + 1; text(150, 170 + i * 48, ln.slice(0, show), { id: "claim", size: 38, ...SERIF, anchor: "start" }); });
-    const done = k >= total ? p(total / rate + 0.5, total / rate + 1.3) : 0;
-    path("M 150 " + (190 + lines.length * 48) + " L 810 " + (190 + lines.length * 48), { stroke: MGF, w: 1.5, draw: done });
-    text(150, 232 + lines.length * 48, fw.source, { id: "source", size: 20, anchor: "start", fill: "rgba(236,236,241,0.65)", op: done });
-    text(810, 232 + lines.length * 48, v[0], { id: "verdict", size: 20, anchor: "end", fill: v[1], weight: 600, op: done });
-  } else if (t === "captions") {
-    const words = String(fw.text || "").split(/\s+/).filter(Boolean), per = Math.max(0.25, (d - 0.5) / Math.max(1, words.length)), i = Math.min(words.length, Math.floor(lt / per) + 1);
-    const chunk = Math.floor((i - 1) / 8) * 8, lines = wrap(words.slice(chunk, chunk + 8).join(" "), 24);
-    let shownN = i - chunk;
-    lines.forEach((ln, j) => { const ws = ln.split(" "), show = Math.max(0, Math.min(ws.length, shownN)); shownN -= ws.length; text(480, 260 + (j - (lines.length - 1) / 2) * 70, ws.slice(0, show).join(" "), { id: "text", size: 56, weight: 600 }); });
-  } else if (t === "compare") {
-    const k = p(0.3, 1.3);
-    ([[70, fw.left], [500, fw.right]] as Array<[number, string]>).forEach(([x, lab], i) => {
-      rect(x, 110, 390, 260, { fill: "#121216", op: p(i * 0.4, i * 0.4 + 0.6), rx: 6, stroke: MGF });
-      for (let j = 0; j < 60; j++) rect(x + 10 + (j % 10) * 37, 120 + Math.floor(j / 10) * 40, 33, 36, { op: 0.04 + 0.12 * hash(j + i * 77 + Math.floor(lt * 3)), rx: 2 });
-      text(x + 195, 410, lab, { id: i ? "right" : "left", size: 22, op: p(i * 0.4 + 0.3, i * 0.4 + 0.9) });
-    });
-    path("M 480 100 L 480 380", { stroke: MGI, w: 2, draw: k });
-    text(480, 490, fw.caption, { id: "caption", size: 26, ...SERIF, op: p(1.2, 2) });
+    if (line) out.push(line);
+    return out;
   }
-  return { paths: P, circles: C, texts: X, rects: R };
+
+  /**
+   * The marks of drawing `t` with words `w`, `lt` seconds into a shot `d`
+   * seconds long. The canvas's `mgDraw`; read it beside that function.
+   */
+  function shapes(t: DesignId, w: Record<string, string>, lt: number, d: number): Shapes {
+    const P: PathMark[] = [], C: CircleMark[] = [], X: TextMark[] = [], R: RectMark[] = [];
+    const p = (a: number, b: number) => ease((lt - a) / (b - a));
+    const yes = (v: unknown) => /^y/i.test(String(v || ""));
+    const path = (dd: string, o: Partial<PathMark> = {}) => P.push({ d: dd, stroke: MGI, w: 2.5, fill: "none", draw: 1, dots: false, op: 1, ...o });
+    const circ = (cx: number, cy: number, r: number, o: Partial<CircleMark> = {}) => C.push({ cx, cy, r, fill: "none", stroke: MGI, w: 2.5, op: 1, ...o });
+    const text = (x: number, y: number, s: unknown, o: Partial<TextMark> = {}) => X.push({ x, y, t: String(s ?? ""), size: 22, fill: MGI, anchor: "middle", serif: false, weight: 400, op: 1, id: "", ...o });
+    const rect = (x: number, y: number, ww: number, h: number, o: Partial<RectMark> = {}) => R.push({ x, y, w: ww, h, fill: MGI, op: 1, rx: 0, stroke: "none", ...o });
+    const SERIF = { serif: true };
+    const fw = w || {};
+
+    if (t === "signal") {
+      const ax = 190, bx = 770, y = 290, k = p(0, 1.2);
+      circ(ax, y, 54 * k + 0.01); circ(bx, y, 16 * p(0.3, 1.3) + 0.01, { fill: MGI });
+      path("M " + (ax + 60) + " " + y + " L " + (bx - 24) + " " + y, { stroke: MGF, w: 2, dots: true, draw: p(0.4, 1.8) });
+      text(ax, y + 100, fw.from, { id: "from", op: k }); text(bx, y + 100, fw.to, { id: "to", op: p(0.4, 1.4) });
+      const T = Math.max(1.6, Math.min(4, d / 4)), q = Math.max(0, lt - 1.8), ph = (q % (yes(fw.back) ? 2 * T : T)) / T, u = ph <= 1 ? ph : 2 - ph;
+      if (lt > 1.8) { const x = ax + 60 + (bx - 24 - ax - 60) * u; circ(x, y, 7, { fill: MGI, stroke: "none" }); circ(x, y, 18, { stroke: MGI, w: 1.5, op: 0.3 }); }
+      text(480, 150, fw.time, { id: "time", size: 30, ...SERIF, op: p(1.4, 2.4) });
+    } else if (t === "rings") {
+      circ(480, 1060, 640, { stroke: MGF, w: 2, op: p(0, 1) });
+      for (let i = 0; i < 5; i++) { const r = ((lt * 70 + i * 80) % 400); circ(480, 250, Math.max(0.01, r), { stroke: MGI, w: 2, op: lt < 0.6 ? 0 : (1 - r / 400) * 0.8 }); }
+      circ(480, 250, 9, { fill: MGI, stroke: "none", op: p(0, 0.6) });
+      text(480, 215, fw.label, { id: "label", size: 20, op: p(0.4, 1.2) });
+      text(480, 480, fw.caption, { id: "caption", size: 26, ...SERIF, op: p(1.2, 2.2) });
+    } else if (t === "count") {
+      const raw = String(fw.number || "0"), k = p(0.2, Math.max(1.2, Math.min(3.5, d * 0.5)));
+      let shown = raw; const mm = raw.match(/^(\d+):(\d\d)$/);
+      if (mm) { const tot = (+mm[1] * 60 + +mm[2]) * k; shown = Math.floor(tot / 60) + ":" + String(Math.floor(tot % 60)).padStart(2, "0"); }
+      else if (/^[\d,.]+$/.test(raw)) { const n = parseFloat(raw.replace(/,/g, "")), dec = (raw.split(".")[1] || "").length; shown = (n * k).toFixed(dec).replace(/\B(?=(\d{3})+(?!\d))/g, raw.includes(",") ? "," : ""); }
+      text(480, 300, shown, { id: "number", size: 150, weight: 500 });
+      path("M 330 340 L 630 340", { stroke: MGF, w: 2, draw: k });
+      text(480, 392, fw.unit, { id: "unit", size: 26, op: p(0.6, 1.4) });
+      const at = Math.max(1.2, Math.min(3.5, d * 0.5));
+      text(480, 470, fw.caption, { id: "caption", size: 24, ...SERIF, fill: "rgba(236,236,241,0.7)", op: p(at, at + 1) });
+    } else if (t === "noise") {
+      const cols = 24, rows = 12, cw = 34, x0 = 480 - cols * cw / 2, y0 = 60, settle = p(0.5, Math.max(2, d * 0.7)), tick = Math.floor(lt * 8);
+      for (let i = 0; i < cols * rows; i++) {
+        const cx = i % cols, cy = Math.floor(i / cols), dx = (cx - cols / 2 + 0.5) / 7, dy = (cy - rows / 2 + 0.5) / 5.2, inside = dx * dx + dy * dy < 1;
+        const target = inside ? 0.25 + 0.6 * (1 - Math.sqrt(dx * dx + dy * dy)) * (0.6 + 0.4 * (1 - (dx + dy) / 2)) : 0.03, noise = hash(i * 31 + tick) * 0.7;
+        rect(x0 + cx * cw + 1, y0 + cy * cw + 1, cw - 2, cw - 2, { op: noise * (1 - settle) + target * settle });
+      }
+      text(480, 515, settle < 0.5 ? fw.from : fw.to, { id: "words", size: 24, ...SERIF });
+    } else if (t === "path") {
+      const ax = 170, ay = 420, bx = 790, by = 170, miss = yes(fw.miss), ex = miss ? bx + 90 : bx, ey = miss ? by - 80 : by, cx = 380, cy = 80;
+      circ(ax, ay, 30 * p(0, 0.8) + 0.01); circ(bx, by, 40 * p(0.2, 1) + 0.01, miss ? {} : { fill: "rgba(236,236,241,0.12)" });
+      text(ax, ay + 66, fw.from, { id: "from", op: p(0, 0.8) }); text(bx, by + 76, fw.to, { id: "to", op: p(0.2, 1) });
+      const k = p(0.8, Math.max(2.4, d * 0.55));
+      path("M " + ax + " " + ay + " Q " + cx + " " + cy + " " + ex + " " + ey, { stroke: MGI, w: 2.5, draw: k });
+      if (k > 0 && k < 1) { const u = k, px = (1 - u) * (1 - u) * ax + 2 * (1 - u) * u * cx + u * u * ex, py = (1 - u) * (1 - u) * ay + 2 * (1 - u) * u * cy + u * u * ey; circ(px, py, 7, { fill: MGI, stroke: "none" }); }
+      if (k >= 1 && miss) text(ex + 10, ey - 24, "missed", { id: "missed", size: 22, fill: "#E3A29B", anchor: "start" });
+      text(70, 80, fw.caption, { id: "caption", size: 24, ...SERIF, anchor: "start", fill: "rgba(236,236,241,0.75)", op: p(0, 1) });
+    } else if (t === "quote") {
+      const lines = wrap(fw.text, fw.who ? 30 : 22), size = fw.who ? 46 : 64, lh = size * 1.18, total = lines.join(" ").length;
+      const k = Math.min(total, Math.floor(Math.max(0, lt - 0.3) * Math.max(18, total / Math.max(1.5, d * 0.5))));
+      const top = 270 - (lines.length - 1) * lh / 2 - (fw.who ? 30 : 0); let used = 0;
+      lines.forEach((ln, i) => { const show = Math.max(0, Math.min(ln.length, k - used)); used += ln.length + 1; text(110, top + i * lh, ln.slice(0, show), { id: "text", size, ...SERIF, anchor: "start" }); });
+      if (fw.who) { const y = top + lines.length * lh + 10; path("M 110 " + (y - 18) + " L 150 " + (y - 18), { stroke: MGF, w: 2, draw: k >= total ? p(0, 0.01) : 0 }); text(110, y + 14, fw.who, { id: "who", size: 22, anchor: "start", fill: "rgba(236,236,241,0.6)", op: k >= total ? 1 : 0 }); }
+    } else if (t === "layers") {
+      const at = Math.max(2.2, d * 0.5), k = p(0.6, at);
+      const fades: Array<[string, string, number]> = [["a", "rgba(236,236,241,0.16)", -230], ["b", "rgba(236,236,241,0.24)", 0], ["c", "rgba(236,236,241,0.32)", 230]];
+      fades.forEach(([id, fill, off], i) => { const x = 480 - 110 + off * (1 - k), y = 160 + (i - 1) * 26 * (1 - k); rect(x, y, 220, 160, { fill, op: p(i * 0.2, i * 0.2 + 0.5), rx: 4 }); text(480 + off * 1.25, 400, fw[id], { id, size: 18, fill: "rgba(236,236,241,0.6)", op: Math.max(0, 1 - k * 2.5) }); });
+      rect(370, 160, 220, 160, { fill: "#C9705F", op: p(at, at + 1) * 0.85, rx: 4 });
+      text(480, 400, fw.result, { id: "result", size: 30, ...SERIF, op: p(at, at + 1) });
+    } else if (t === "print") {
+      const st = Math.max(1, Math.min(1.6, parseFloat(fw.stretch) || 1)), h = 300, ww = 300 * st, x0 = 480 - ww / 2, y0 = 90, n = 40, k = p(0.3, Math.max(2.5, d * 0.7));
+      rect(x0 - 2, y0 - 2, ww + 4, h + 4, { fill: "none", op: 1, stroke: MGF });
+      for (let i = 0; i < n; i++) {
+        if (i / n > k) break;
+        for (let j = 0; j < 12; j++) { const dx = (j - 5.5) / 6, dy = (i - n / 2 + 0.5) / (n / 2), r2 = dx * dx + dy * dy, v = r2 < 1 ? 0.25 + 0.6 * (1 - r2) * (0.7 + 0.3 * hash(i * 13 + j)) : 0.04; rect(x0 + j * ww / 12, y0 + i * h / n, ww / 12 + 0.5, h / n + 0.5, { op: v }); }
+      }
+      text(480, y0 + h + 60, fw.caption, { id: "caption", size: 22, ...SERIF, fill: "rgba(236,236,241,0.75)", op: k });
+    } else if (t === "timeline") {
+      const items = String(fw.items || "").split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 5).map((s) => { const m = s.match(/^([^:]+):\s*(.*)$/); return m ? [m[1], m[2]] : [s, ""]; });
+      const n = Math.max(1, items.length), x0 = 110, x1 = 850, y = 280, each = Math.max(1, (d * 0.7 - 1) / n);
+      path("M " + x0 + " " + y + " L " + x1 + " " + y, { stroke: MGF, w: 2, draw: p(0, 1) });
+      items.forEach(([yr, what], i) => {
+        const x = n === 1 ? 480 : x0 + 40 + i * (x1 - x0 - 80) / (n - 1), a = 1 + i * each, k = p(a, a + 0.6);
+        circ(x, y, 7 * k + 0.01, { fill: MGI, stroke: "none" }); text(x, y - 34, yr, { id: "year" + i, size: 34, ...SERIF, op: k });
+        wrap(what, 18).slice(0, 3).forEach((ln, j) => text(x, y + 46 + j * 26, ln, { id: "what" + i, size: 19, fill: "rgba(236,236,241,0.7)", op: k }));
+      });
+    } else if (t === "chart") {
+      const items = String(fw.items || "").split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 6).map((s): [string, number, string] => { const m = s.match(/^(.*?):\s*([\d.,]+)/); return m ? [m[1], parseFloat(m[2].replace(/,/g, "")), m[2]] : [s, 0, ""]; });
+      const max = Math.max(1, ...items.map((x) => x[1])), n = Math.max(1, items.length), bh = Math.min(56, 300 / n), gap = bh * 0.45, top = 270 - (n * (bh + gap) - gap) / 2 + 10;
+      items.forEach(([lab, v, raw], i) => {
+        const y = top + i * (bh + gap), k = p(0.4 + i * 0.35, 1.6 + i * 0.35), ww = 470 * (v / max) * k;
+        text(300, y + bh * 0.68, lab, { id: "lab" + i, size: 21, anchor: "end", fill: "rgba(236,236,241,0.75)", op: p(i * 0.3, i * 0.3 + 0.6) });
+        rect(320, y, Math.max(0.01, ww), bh, { rx: 3, op: 0.85 }); text(330 + ww, y + bh * 0.68, raw + (fw.unit ? " " + fw.unit : ""), { id: "val" + i, size: 21, anchor: "start", op: k });
+      });
+      text(480, 60, fw.caption, { id: "caption", size: 26, ...SERIF, op: p(0, 1) });
+    } else if (t === "wave") {
+      const on = Math.floor(lt / 0.55) % 2 === 0, bars = 48;
+      for (let i = 0; i < bars; i++) { const x = 180 + i * 12.5, a = on ? (0.25 + 0.75 * Math.abs(Math.sin(i * 0.9 + lt * 14)) * Math.exp(-Math.pow((i - bars / 2) / 14, 2))) : 0.04, h = 8 + 170 * a * p(0, 0.8); rect(x, 260 - h / 2, 7, h, { rx: 3, op: on ? 0.9 : 0.35 }); }
+      text(480, 120, fw.label, { id: "label", size: 24, op: p(0, 1) });
+      text(480, 450, fw.caption, { id: "caption", size: 26, ...SERIF, op: p(1, 2) });
+    } else if (t === "receipt") {
+      const V: Record<string, [string, string]> = { checked: ["Checked", "#5EC98F"], attributed: ["Attributed", "#E3A29B"], single: ["One source", "#E3A29B"], unsourced: ["Nothing backs this", "#E3A29B"] };
+      const v = V[String(fw.verdict || "").toLowerCase().split(" ")[0]] || V.checked;
+      rect(110, 90, 740, 360, { fill: "#16161B", op: p(0, 0.5), rx: 8, stroke: MGF });
+      const lines = wrap(fw.claim, 34).slice(0, 4), total = lines.join(" ").length, rate = Math.max(22, total / Math.max(1.2, d * 0.35)), k = Math.min(total, Math.floor(Math.max(0, lt - 0.5) * rate)); let used = 0;
+      lines.forEach((ln, i) => { const show = Math.max(0, Math.min(ln.length, k - used)); used += ln.length + 1; text(150, 170 + i * 48, ln.slice(0, show), { id: "claim", size: 38, ...SERIF, anchor: "start" }); });
+      const done = k >= total ? p(total / rate + 0.5, total / rate + 1.3) : 0;
+      path("M 150 " + (190 + lines.length * 48) + " L 810 " + (190 + lines.length * 48), { stroke: MGF, w: 1.5, draw: done });
+      text(150, 232 + lines.length * 48, fw.source, { id: "source", size: 20, anchor: "start", fill: "rgba(236,236,241,0.65)", op: done });
+      text(810, 232 + lines.length * 48, v[0], { id: "verdict", size: 20, anchor: "end", fill: v[1], weight: 600, op: done });
+    } else if (t === "captions") {
+      const words = String(fw.text || "").split(/\s+/).filter(Boolean), per = Math.max(0.25, (d - 0.5) / Math.max(1, words.length)), i = Math.min(words.length, Math.floor(lt / per) + 1);
+      const chunk = Math.floor((i - 1) / 8) * 8, lines = wrap(words.slice(chunk, chunk + 8).join(" "), 24);
+      let shownN = i - chunk;
+      lines.forEach((ln, j) => { const ws = ln.split(" "), show = Math.max(0, Math.min(ws.length, shownN)); shownN -= ws.length; text(480, 260 + (j - (lines.length - 1) / 2) * 70, ws.slice(0, show).join(" "), { id: "text", size: 56, weight: 600 }); });
+    } else if (t === "compare") {
+      const k = p(0.3, 1.3);
+      ([[70, fw.left], [500, fw.right]] as Array<[number, string]>).forEach(([x, lab], i) => {
+        rect(x, 110, 390, 260, { fill: "#121216", op: p(i * 0.4, i * 0.4 + 0.6), rx: 6, stroke: MGF });
+        for (let j = 0; j < 60; j++) rect(x + 10 + (j % 10) * 37, 120 + Math.floor(j / 10) * 40, 33, 36, { op: 0.04 + 0.12 * hash(j + i * 77 + Math.floor(lt * 3)), rx: 2 });
+        text(x + 195, 410, lab, { id: i ? "right" : "left", size: 22, op: p(i * 0.4 + 0.3, i * 0.4 + 0.9) });
+      });
+      path("M 480 100 L 480 380", { stroke: MGI, w: 2, draw: k });
+      text(480, 490, fw.caption, { id: "caption", size: 26, ...SERIF, op: p(1.2, 2) });
+    }
+    return { paths: P, circles: C, texts: X, rects: R };
+  }
+
+
+  const esc = (v: unknown): string =>
+    String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const n2 = (v: number) => (Math.round(v * 100) / 100).toString();
+
+  /**
+   * One moment of a drawing as SVG marks, in `font`. Marks drawn at zero
+   * opacity are left out rather than written invisible, so the picture holds
+   * only what is seen.
+   */
+  function marks(t: DesignId, w: Record<string, string>, lt: number, d: number, font: string): string {
+    const s = shapes(t, w, lt, d);
+    const out: string[] = [];
+    for (const r of s.rects) {
+      if (r.op <= 0.001) continue;
+      out.push(`<rect x="${n2(r.x)}" y="${n2(r.y)}" width="${n2(Math.max(0, r.w))}" height="${n2(Math.max(0, r.h))}" rx="${n2(r.rx)}" fill="${r.fill}" fill-opacity="${n2(r.op)}"${r.stroke !== "none" ? ` stroke="${r.stroke}" stroke-width="1.5"` : ""}/>`);
+    }
+    for (const p of s.paths) {
+      const op = p.dots ? p.op * (p.draw > 0 ? 1 : 0) : p.op;
+      if (op <= 0.001 || p.draw <= 0) continue;
+      const dash = p.dots ? `stroke-dasharray="0.004 0.012"` : `stroke-dasharray="1" stroke-dashoffset="${n2(1 - p.draw)}"`;
+      out.push(`<path d="${p.d}" pathLength="1" fill="none" stroke="${p.stroke}" stroke-width="${p.w}" stroke-linecap="round" ${dash} opacity="${n2(op)}"/>`);
+    }
+    for (const c of s.circles) {
+      if (c.op <= 0.001 || c.r < 0.05) continue;
+      out.push(`<circle cx="${n2(c.cx)}" cy="${n2(c.cy)}" r="${n2(c.r)}" fill="${c.fill}" stroke="${c.stroke}" stroke-width="${c.w}" opacity="${n2(c.op)}"/>`);
+    }
+    for (const x of s.texts) {
+      if (x.op <= 0.001 || !x.t) continue;
+      out.push(`<text x="${n2(x.x)}" y="${n2(x.y)}" text-anchor="${x.anchor}" font-family="${esc(font)}" font-size="${x.size}" font-weight="${x.weight}" fill="${x.fill}" opacity="${n2(x.op)}">${esc(x.t)}</text>`);
+    }
+    return out.join("");
+  }
+
+  return { wrap, shapes, marks };
 }
 
 // ── as SVG ──────────────────────────────────────────────────────────────────
 
-const esc = (v: unknown): string =>
+const ENGINE = drawingEngine();
+/** Wrap at `n` characters, the canvas's way. */
+export const wrap: (t: string, n: number) => string[] = ENGINE.wrap;
+/**
+ * The marks of drawing `t` with words `w`, `lt` seconds into a shot `d`
+ * seconds long. The canvas's `mgDraw`; read it beside that function.
+ */
+export const shapes: (t: DesignId, w: Record<string, string>, lt: number, d: number) => Shapes = ENGINE.shapes;
+
+const escAttr = (v: unknown): string =>
   String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const n2 = (v: number) => (Math.round(v * 100) / 100).toString();
 
 /**
  * One moment of a drawing as an SVG. The still the walk-through shows is the
- * shot's last moment, when everything has arrived (`stillAt`).
- *
- * Marks drawn at zero opacity are left out rather than written invisible, so
- * the picture holds only what is seen.
+ * shot's last moment, when everything has arrived (`stillAt`). The marks sit
+ * in their own group so the page can redraw them in place (`drawingMotion`).
  */
 export function drawingSvg(dr: Drawing, lt: number, dur: number): string {
-  const s = shapes(dr.design, dr.words, lt, dur);
-  const out: string[] = [];
-  for (const r of s.rects) {
-    if (r.op <= 0.001) continue;
-    out.push(`<rect x="${n2(r.x)}" y="${n2(r.y)}" width="${n2(Math.max(0, r.w))}" height="${n2(Math.max(0, r.h))}" rx="${n2(r.rx)}" fill="${r.fill}" fill-opacity="${n2(r.op)}"${r.stroke !== "none" ? ` stroke="${r.stroke}" stroke-width="1.5"` : ""}/>`);
-  }
-  for (const p of s.paths) {
-    const op = p.dots ? p.op * (p.draw > 0 ? 1 : 0) : p.op;
-    if (op <= 0.001 || p.draw <= 0) continue;
-    const dash = p.dots ? `stroke-dasharray="0.004 0.012"` : `stroke-dasharray="1" stroke-dashoffset="${n2(1 - p.draw)}"`;
-    out.push(`<path d="${p.d}" pathLength="1" fill="none" stroke="${p.stroke}" stroke-width="${p.w}" stroke-linecap="round" ${dash} opacity="${n2(op)}"/>`);
-  }
-  for (const c of s.circles) {
-    if (c.op <= 0.001 || c.r < 0.05) continue;
-    out.push(`<circle cx="${n2(c.cx)}" cy="${n2(c.cy)}" r="${n2(c.r)}" fill="${c.fill}" stroke="${c.stroke}" stroke-width="${c.w}" opacity="${n2(c.op)}"/>`);
-  }
-  for (const t of s.texts) {
-    if (t.op <= 0.001 || !t.t) continue;
-    out.push(`<text x="${n2(t.x)}" y="${n2(t.y)}" text-anchor="${t.anchor}" font-family="${esc(FONT.ui)}" font-size="${t.size}" font-weight="${t.weight}" fill="${t.fill}" opacity="${n2(t.op)}">${esc(t.t)}</text>`);
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" role="img" aria-label="${esc(DESIGNS[dr.design].name)}" style="display:block;width:100%;height:auto"><rect width="${FW}" height="${FH}" fill="#0E0E11"/>${out.join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" role="img" aria-label="${escAttr(DESIGNS[dr.design].name)}" style="display:block;width:100%;height:auto"><rect width="${FW}" height="${FH}" fill="#0E0E11"/><g data-marks>${ENGINE.marks(dr.design, dr.words, lt, dur, FONT.ui)}</g></svg>`;
 }
 
 /**
@@ -318,3 +359,43 @@ export function drawingSvg(dr: Drawing, lt: number, dur: number): string {
  * another, so a short shot with six bars still shows all six.
  */
 export const stillAt = (dur: number): number => Math.max(dur, 6) - 0.01;
+
+/**
+ * WHAT MAKES A DRAWING MOVE ON A PAGE: the canvas's loop, as the walk-through
+ * runs it (Studio.dc.html, `lt = (now - edT0) / 1000 % max(1, dur)`). The
+ * drawing starts from nothing when the page opens and plays over the shot's
+ * length, again and again.
+ *
+ * Each SVG from `drawingSvg` that is wrapped in an element carrying
+ * `data-drawing` (its design, words and the shot's length, from
+ * `drawingMotionData`) is redrawn about thirty times a second from the same
+ * engine the server drew the still with. The still is what the page shows
+ * until then, and what it keeps for anyone who has asked for less motion.
+ */
+export function drawingMotion(): string {
+  return `<script type="module">
+const __name = (f) => f;
+const E = (${drawingEngine.toString()})();
+const FONT = ${JSON.stringify(FONT.ui)};
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  for (const el of document.querySelectorAll("[data-drawing]")) {
+    const g = el.querySelector("g[data-marks]");
+    let d;
+    try { d = JSON.parse(el.getAttribute("data-drawing")); } catch { continue; }
+    if (!g || !d) continue;
+    const loop = Math.max(1, d.dur), t0 = performance.now();
+    let last = -1;
+    const tick = (now) => {
+      if (now - last >= 33) { last = now; g.innerHTML = E.marks(d.design, d.words, ((now - t0) / 1000) % loop, d.dur, FONT); }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+}
+</script>`;
+}
+
+/** The attribute value `drawingMotion` reads: everything it needs to draw the shot again. */
+export function drawingMotionData(dr: Drawing, dur: number): string {
+  return escAttr(JSON.stringify({ design: dr.design, words: dr.words, dur }));
+}
