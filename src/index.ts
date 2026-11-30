@@ -63,6 +63,8 @@ import { renderFilm } from "./ui/pages/film.ts";
 import { renderLook } from "./ui/pages/look.ts";
 import { addFilmRule, filmNow, getFilmPlan, listFilms, openSampleFilm, setFilmRule } from "./film-store.ts";
 import { renderFill } from "./ui/pages/fill.ts";
+import { renderBooth } from "./ui/pages/booth.ts";
+import { addFilmTake, boothLine, lineKey, nextUnrecorded, readLine } from "./film-takes.ts";
 import { fillBeats } from "./film-crew.ts";
 import { planFill } from "./film-needs.ts";
 import { DEFAULT_BUDGET } from "./scout-stop.ts";
@@ -1877,7 +1879,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes }),
     ),
   );
 });
@@ -2024,6 +2026,58 @@ app.post("/p/:id/film/fill", async (c) => {
     });
   }
   return c.redirect(`/p/${project.id}/film`, 303);
+});
+
+/**
+ * THE BOOTH: the script, one line at a time (doc 22, row 6 for a film). Opens
+ * on the line asked for, else the first one not yet recorded.
+ */
+app.get("/p/:id/film/booth", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 302);
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const line = boothLine(now.film, readLine(now.film, c.req.query("line")));
+  return c.html(
+    page(
+      { title: `Recording — ${project.title}`, view: "room", screenLabel: "Booth", email: user.email },
+      renderBooth({ projectId: project.id, film: now.film, line, takes: now.takes }),
+    ),
+  );
+});
+
+/**
+ * A take of one line, as the browser recorded it. Stored, then its row, so a
+ * row never points at nothing; every take is kept. Answers with where to go
+ * next — the next line not yet recorded — so the booth moves on by itself.
+ */
+app.post("/api/films/:id/takes", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.json({ error: "not found" }, 404);
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.json({ error: "this project has no film" }, 404);
+  const before = await filmNow(c.env.DB, project.id, plan);
+  const ref = readLine(before.film, c.req.query("line"));
+  if (!ref) return c.json({ error: "that isn't one of your lines" }, 422);
+  const audio = await c.req.arrayBuffer();
+  if (!audio.byteLength) return c.json({ error: "empty recording" }, 400);
+  /* Twenty minutes of speech as webm/opus is a few megabytes; anything near
+     this is not a take of one line. */
+  if (audio.byteLength > 25 * 1024 * 1024) return c.json({ error: "that take is too long to be one line" }, 413);
+
+  const key = `u/${user.id}/films/${project.id}/${ref.section}-${ref.i}-${Date.now()}.webm`;
+  await c.env.MEDIA.put(key, audio, { httpMetadata: { contentType: "audio/webm" } });
+  const ms = Number(c.req.header("x-duration-ms"));
+  await addFilmTake(c.env.DB, { projectId: project.id, ref, r2Key: key, durMs: Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null });
+
+  const after = await filmNow(c.env.DB, project.id, plan);
+  const next = nextUnrecorded(after.film, ref);
+  return c.json({ ok: true, next: `/p/${project.id}/film/booth${next ? `?line=${encodeURIComponent(lineKey(next))}` : ""}` });
 });
 
 /** Switch a film rule off — Undo. Nothing is deleted; the walk-through picks up where it was. */

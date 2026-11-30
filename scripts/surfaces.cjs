@@ -266,6 +266,10 @@ async function expand(opts) {
     } else if (route === "/p/:id/film/fill") {
       /* Fill's plan and price (row 9c). Looking at it spends nothing. */
       add(route, filmId ? [`/p/${filmId}/film/fill`] : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/booth") {
+      /* The booth: the script one line at a time. Opens on the first line
+         not yet recorded, or the first line. */
+      add(route, filmId ? [`/p/${filmId}/film/booth`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/look") {
       /* The walk-through (row 9c). Whatever the film's state, this renders:
          the next shot, or the line that says nothing is waiting. */

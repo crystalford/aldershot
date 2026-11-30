@@ -6,7 +6,11 @@
  * acts, then one card per scene that says the one thing it needs. Open a card
  * and the scene's question and its shots are underneath.
  *
- * ONE BUTTON SO FAR. The canvas puts a button on each need — Fill them,
+ * EVERY NEED HAS ITS BUTTON NOW (the booth landed after Look through and
+ * Fill), with one exception kept on purpose below: a scene whose empty
+ * shots are all Sketch's.
+ *
+ * HOW IT GOT HERE. The canvas puts a button on each need — Fill them,
  * Look through them, Record the next line. Look through is built (the
  * walk-through, src/ui/pages/look.ts); Fill and Record send Scout and open the
  * booth, which are still to come, so those needs are said and not offered,
@@ -31,6 +35,7 @@ import { esc } from "../shell.ts";
 import { computeFilm, type ComputedBlock, type ComputedSection, type FilmPlan, type SectionRule } from "../../film-plan.ts";
 import { pictureNeed, planFill, sectionNeed, type BlockRef, type PictureNeed } from "../../film-needs.ts";
 import { withFinds, type Find } from "../../film-crew.ts";
+import { takeRules, type FilmTake } from "../../film-takes.ts";
 import { fmt } from "../../rules.ts";
 
 /**
@@ -67,6 +72,12 @@ function shot(b: ComputedBlock): string {
   </div>`;
 }
 
+/** The scene's first line not yet in your voice, as "section:index". */
+const firstUnrecorded = (s: ComputedSection) => {
+  const i = s.blocks.findIndex((b) => b.sound.mode === "vo" && b.sound.status !== "rec");
+  return `${s.id}:${Math.max(i, 0)}`;
+};
+
 function scene(s: ComputedSection, open: boolean, projectId: string, busy: ReadonlySet<string>, canFill: boolean): string {
   const need = sectionNeed(s, busy);
   /* Look through and Fill have buttons. Fill only when Scout has something
@@ -79,6 +90,7 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
   const look =
     need.kind === "look" && need.action ? chip(`/p/${esc(projectId)}/film/look${q}`, need.action)
     : need.kind === "fill" && need.action && canFill ? chip(`/p/${esc(projectId)}/film/fill${q}`, need.action)
+    : need.kind === "record" && need.action ? chip(`/p/${esc(projectId)}/film/booth?line=${encodeURIComponent(firstUnrecorded(s))}`, need.action)
     : "";
   const marks = s.blocks
     .map((b) => `<span style="width:14px;height:3px;border-radius:2px;background:${MARK[pictureNeed(b)]}"></span>`)
@@ -117,10 +129,12 @@ export interface FilmPageData {
   failed?: boolean;
   /** Shots the newest finished run came back without. */
   missed?: BlockRef[];
+  /** Every take of every line; a line with one is recorded. */
+  takes?: FilmTake[];
 }
 
 export function renderFilm(d: FilmPageData): string {
-  const film = computeFilm(d.plan, withFinds(d.rules, d.finds ?? []));
+  const film = computeFilm(d.plan, withFinds([...d.rules, ...takeRules(d.takes ?? [])], d.finds ?? []));
   const busy = d.busy ?? new Set<string>();
   const fill = planFill(film, null, busy);
   const scoutIn = new Set(fill.scout.map((r) => r.section));
@@ -179,7 +193,7 @@ export function renderFilm(d: FilmPageData): string {
       d.failed || d.missed?.length
         ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${
             d.failed ? "Scout’s last look failed before he finished. Fill again to send him back." : ""
-          }${
+          }${d.failed && d.missed?.length ? " " : ""}${
             d.missed?.length ? `<span data-content>${d.missed.length === 1 ? "Scout came back without one shot." : `Scout came back without ${d.missed.length} shots.`}</span> <a href="/p/${esc(d.projectId)}/scout" style="color:${C.ink};text-decoration:underline">The board</a>` : ""
           }</div>`
         : ""

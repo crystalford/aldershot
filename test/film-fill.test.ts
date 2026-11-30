@@ -179,6 +179,7 @@ test("a run that came back without a shot says so; one that failed says so", asy
   assert.equal(runs[0].status, "failed");
   now = await filmNow(db, id, plan);
   assert.equal(now.failed, true);
+  assert.deepEqual(now.missed, [], "a failed run is a failure, not a list of shots it came back without");
   assert.match(renderFilm({ projectId: id, title: "t", plan, rules: [], failed: true }), /Scout’s last look failed before he finished\./);
 });
 

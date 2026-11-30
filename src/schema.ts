@@ -302,6 +302,24 @@ const STATEMENTS: string[] = [
      created_at INTEGER NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS film_rules_by_project ON film_rules(project_id, created_at)`,
+  /*
+   * TAKES OF A FILM'S LINES (doc 22, the booth). Every take is kept — a
+   * performance is the one thing the engine cannot re-make (invariant 6) —
+   * and the newest take of a line is the one the film uses. The film reads a
+   * take as a sound rule (src/film-takes.ts); the plan is never edited.
+   * `dur_ms` is what the browser measured and is not trusted for timing:
+   * nothing re-fits a shot to it until the take is aligned to its line.
+   */
+  `CREATE TABLE IF NOT EXISTS film_takes (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     section TEXT NOT NULL,
+     block INTEGER NOT NULL,
+     r2_key TEXT NOT NULL,
+     dur_ms INTEGER,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_takes_by_line ON film_takes(project_id, section, block, created_at)`,
 
   /*
    * One beat of a plan.

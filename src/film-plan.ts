@@ -67,7 +67,7 @@ export interface FilmPlan {
   sections: PlanSection[];
 }
 
-export type SectionRuleKind = "len" | "order" | "declare" | "drop" | "picture";
+export type SectionRuleKind = "len" | "order" | "declare" | "drop" | "picture" | "sound";
 
 export interface SectionRule {
   id: number | string;
@@ -89,6 +89,8 @@ export interface SectionRule {
   block?: number;
   /** picture: what that shot's picture now is. "approved" is a keep; "wanted" sends it back. */
   status?: PictureState;
+  /** sound: what that shot's sound now is. "rec" once a take of the line is in. */
+  sound?: SoundState;
   /** When it was said, from storage. Orders the person's rules among the crew's finds (src/film-crew.ts). */
   at?: number;
 }
@@ -191,7 +193,7 @@ export function parseFilmPlan(v: unknown): FilmPlan {
   return { claim: str(o.claim, "plan.claim"), targetS: secs(o.targetS, "plan.targetS"), acts, sections };
 }
 
-const RULE_KINDS: readonly SectionRuleKind[] = ["len", "order", "declare", "drop", "picture"];
+const RULE_KINDS: readonly SectionRuleKind[] = ["len", "order", "declare", "drop", "picture", "sound"];
 
 /**
  * A stored rule from JSON, or a PlanShapeError. Closed like the plan: a rule
@@ -208,6 +210,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     declare: ["kind", "section", "declared", "after", "text"],
     drop: ["kind", "section", "text"],
     picture: ["kind", "section", "block", "status", "text"],
+    sound: ["kind", "section", "block", "sound", "text"],
   };
   for (const k of Object.keys(o)) if (!allowed[kind].includes(k)) fail(`rule.${k}`, `not part of a ${kind} rule`);
   const r: SectionRule = { id, on, kind, section: str(o.section, "rule.section") };
@@ -219,11 +222,12 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     r.first = o.first as boolean;
   }
   if (kind === "declare") r.declared = parseSection(o.declared, "rule.declared", actCount);
-  if (kind === "picture") {
+  if (kind === "picture" || kind === "sound") {
     if (!Number.isInteger(o.block) || (o.block as number) < 0) fail("rule.block", "expected a shot's place in its section, from 0");
     r.block = o.block as number;
-    r.status = oneOf(o.status, "rule.status", PICTURE_STATES);
   }
+  if (kind === "picture") r.status = oneOf(o.status, "rule.status", PICTURE_STATES);
+  if (kind === "sound") r.sound = oneOf(o.sound, "rule.sound", SOUND_STATES);
   return r;
 }
 
@@ -302,13 +306,19 @@ export function computeFilm(plan: FilmPlan, rules: SectionRule[] = []): Computed
 
   // 1b. A decision about one shot's picture: kept, or sent back for another.
   //     A rule like the rest, so switching it off puts the shot back as it was.
-  for (const r of on.filter((r) => r.kind === "picture")) {
+  //     And its sound: a take recorded (src/film-takes.ts) is a sound rule.
+  for (const r of on.filter((r) => r.kind === "picture" || r.kind === "sound")) {
     const sec = list.find((s) => s.id === r.section);
     if (!sec) { problems.push(`There's no section “${r.section}” for rule ${r.id} to change a shot in.`); continue; }
     const b = r.block;
     if (!Number.isInteger(b) || (b as number) < 0 || (b as number) >= sec.blocks.length) { problems.push(`“${sec.title}” has no shot ${(b ?? -1) + 1} for rule ${r.id} to change.`); continue; }
-    if (!PICTURE_STATES.includes(r.status as PictureState)) { problems.push(`Rule ${r.id} sets a shot in “${sec.title}” to something a picture can't be.`); continue; }
     const at = b as number;
+    if (r.kind === "sound") {
+      if (!SOUND_STATES.includes(r.sound as SoundState)) { problems.push(`Rule ${r.id} sets a shot in “${sec.title}” to something a sound can't be.`); continue; }
+      sec.blocks[at] = { ...sec.blocks[at], sound: { ...sec.blocks[at].sound, status: r.sound as SoundState } };
+      continue;
+    }
+    if (!PICTURE_STATES.includes(r.status as PictureState)) { problems.push(`Rule ${r.id} sets a shot in “${sec.title}” to something a picture can't be.`); continue; }
     sec.blocks[at] = { ...sec.blocks[at], picture: { ...sec.blocks[at].picture, status: r.status as PictureState } };
   }
 

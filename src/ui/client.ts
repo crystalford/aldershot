@@ -5854,13 +5854,19 @@ async function record(button) {
     const stopBtn = panel.querySelector(".rec-stop");
     if (stopBtn) stopBtn.textContent = "Saving…";
     try {
-      const res = await fetch("/api/beats/" + beatId + "/record", {
+      /* A film's booth says where its takes go (data-record-to); a block in
+         the cut goes to its beat, as it always has. */
+      const to = panel.getAttribute("data-record-to") || ("/api/beats/" + beatId + "/record");
+      const res = await fetch(to, {
         method: "POST",
         headers: { "content-type": "audio/webm", "x-duration-ms": String(ms) },
         body: new Blob(chunks, { type: "audio/webm" }),
       });
       if (!res.ok) throw new Error("That take didn't save");
-      location.reload();
+      /* The booth answers with the next line to record, and goes there. */
+      const out = await res.json().catch(() => ({}));
+      if (out && typeof out.next === "string" && out.next.startsWith("/")) location.href = out.next;
+      else location.reload();
     } catch (err) {
       if (stopBtn) stopBtn.textContent = "Stop & keep";
       toast((err && err.message) || "That take didn't save");
@@ -5877,6 +5883,12 @@ async function record(button) {
   live.querySelector(".rec-cancel").addEventListener("click", () => stop(false), { once: true });
   recorder.start();
 }
+
+/* The film's booth: the same recorder, outside the cut's block list, so it
+   needs its own binding. The panel carries where the take goes. */
+document.querySelectorAll(".film-rec .blk-record").forEach((btn) => {
+  btn.addEventListener("click", () => { void record(btn); });
+});
 
 /*
  * "Make a short" on a moment in Footage.

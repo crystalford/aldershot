@@ -140,7 +140,9 @@ export const lastRunFailed = (runs: FillRun[]): boolean => runs[0]?.status === "
  */
 export function missedShots(runs: FillRun[], film: ComputedFilm, finds: Find[]): BlockRef[] {
   const run = runs.find((r) => FINISHED.has(r.status));
-  if (!run) return [];
+  /* A failed run is said as a failure; listing its shots as "came back
+     without" too would blame the subject for the pipeline. */
+  if (!run || run.status === "failed") return [];
   return run.refs.filter((ref) => {
     const b = film.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
     const found = finds.some((f) => f.ref.section === ref.section && f.ref.i === ref.i && f.at >= run.createdAt);

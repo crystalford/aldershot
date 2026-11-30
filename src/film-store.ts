@@ -11,6 +11,7 @@
 import { computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, type ComputedFilm, type FilmPlan, type SectionRule } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, lastRunFailed, missedShots, withFinds, type Find } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
+import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
 import { ulid } from "./id.ts";
 import { createProject, type Project } from "./projects.ts";
 import { ACTS, SEQ } from "../design/next/film.js";
@@ -139,11 +140,19 @@ export interface FilmNow {
   failed: boolean;
   /** Shots the newest finished run came back without. */
   missed: BlockRef[];
+  /** Every take of every line, oldest first. */
+  takes: FilmTake[];
 }
 
 /** Everything a film page draws from, worked out from what is stored. One place, so the three pages can't disagree. */
 export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan): Promise<FilmNow> {
-  const [rules, finds, runs] = await Promise.all([getFilmRules(db, projectId, plan.acts.length), crewFinds(db, projectId), fillRuns(db, projectId)]);
-  const film = computeFilm(plan, withFinds(rules, finds));
-  return { film, rules, finds, busy: busyShots(runs), failed: lastRunFailed(runs), missed: missedShots(runs, film, finds) };
+  const [rules, finds, runs, takes] = await Promise.all([
+    getFilmRules(db, projectId, plan.acts.length),
+    crewFinds(db, projectId),
+    fillRuns(db, projectId),
+    filmTakes(db, projectId),
+  ]);
+  /* The person's rules, the crew's finds and the takes, in the order they happened. */
+  const film = computeFilm(plan, withFinds([...rules, ...takeRules(takes)], finds));
+  return { film, rules, finds, busy: busyShots(runs), failed: lastRunFailed(runs), missed: missedShots(runs, film, finds), takes };
 }
