@@ -1492,6 +1492,18 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
    * been missing silently until the first query that wanted it.
    */
   { table: "scout_ledger", column: "verified_at", ddl: "ALTER TABLE scout_ledger ADD COLUMN verified_at INTEGER" },
+  /*
+   * WHAT A FILM'S TAKE TURNED OUT TO BE, once it is aligned to its line
+   * (src/film-take-run.ts). Added rather than in the CREATE because the table
+   * may already exist where this runs — the booth shipped before alignment.
+   * `measured_ms` is the first word's start to the last word's end, which is
+   * what a shot is fitted to; `dur_ms` stays as the browser's timing, kept and
+   * never used for it.
+   */
+  { table: "film_takes", column: "verdict", ddl: "ALTER TABLE film_takes ADD COLUMN verdict TEXT" },
+  { table: "film_takes", column: "reason", ddl: "ALTER TABLE film_takes ADD COLUMN reason TEXT" },
+  { table: "film_takes", column: "words", ddl: "ALTER TABLE film_takes ADD COLUMN words TEXT" },
+  { table: "film_takes", column: "measured_ms", ddl: "ALTER TABLE film_takes ADD COLUMN measured_ms INTEGER" },
 ];
 
 /**

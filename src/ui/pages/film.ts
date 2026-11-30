@@ -134,7 +134,7 @@ export interface FilmPageData {
 }
 
 export function renderFilm(d: FilmPageData): string {
-  const film = computeFilm(d.plan, withFinds([...d.rules, ...takeRules(d.takes ?? [])], d.finds ?? []));
+  const film = computeFilm(d.plan, withFinds([...d.rules, ...takeRules(d.takes ?? [], d.plan)], d.finds ?? []));
   const busy = d.busy ?? new Set<string>();
   const fill = planFill(film, null, busy);
   const scoutIn = new Set(fill.scout.map((r) => r.section));

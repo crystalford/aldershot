@@ -12,16 +12,19 @@
  * the server until you keep a take. The only difference is where it sends
  * the take, which the panel says in `data-record-to`.
  *
- * WHAT THE CANVAS DOES HERE THAT THIS DOESN'T YET: the count-in, the words
- * lighting up as you read, "Shots follow my voice", and the check that the
- * take says the line. The last two need the take aligned to its words
- * (src/film-takes.ts says why), so they wait for that.
+ * ONCE A TAKE IS MEASURED (src/film-take-run.ts) the booth says what the
+ * canvas says after a take: how long the read was and what it did to the
+ * shot ("4.2s — the shot tightens to 9s around it."), and, when it isn't a
+ * clean reading of the line, why.
+ *
+ * WHAT THE CANVAS DOES HERE THAT THIS DOESN'T YET: the count-in, and the
+ * words lighting up as you read.
  */
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
-import type { ComputedFilm } from "../../film-plan.ts";
+import type { ComputedFilm, FilmPlan } from "../../film-plan.ts";
 import type { BlockRef } from "../../film-needs.ts";
-import { lineKey, linesOf, takesOf, type FilmTake } from "../../film-takes.ts";
+import { fitSays, lineKey, linesOf, takesOf, type FilmTake } from "../../film-takes.ts";
 import { fmt } from "../../rules.ts";
 
 export interface BoothPageData {
@@ -30,6 +33,8 @@ export interface BoothPageData {
   /** The line on the page, or null when the film has no lines of yours. */
   line: BlockRef | null;
   takes: FilmTake[];
+  /** The plan as written, for each line's planned length: what a take is fitted against. */
+  plan: FilmPlan;
 }
 
 const href = (projectId: string, r: BlockRef) => `/p/${esc(projectId)}/film/booth?line=${encodeURIComponent(lineKey(r))}`;
@@ -64,6 +69,18 @@ export function renderBooth(d: BoothPageData): string {
   const all = recN === lines.length;
   const mine = takesOf(d.takes, line.ref);
   const recorded = line.block.sound.status === "rec";
+  /* What the newest take turned out to be, once it is measured: how long,
+     what that did to the shot, and — when it isn't a clean reading — why.
+     Nothing until then; the take is already in use. */
+  const planned = d.plan.sections.find((s) => s.id === line.ref.section)?.blocks[line.ref.i];
+  const heard = (t: FilmTake) => {
+    const fit = planned ? fitSays(planned.dur, t, planned.sound.text) : null;
+    const why = t.verdict && t.verdict !== "matches" && t.reason ? t.reason.charAt(0).toUpperCase() + t.reason.slice(1) + "." : "";
+    if (!fit && !why) return "";
+    return `<div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.55">${
+      fit ? `<span data-content style="color:${ACCENT.green}">${esc(fit)}</span>` : ""
+    }${fit && why ? " " : ""}${why ? `<span data-content style="color:${C.ink70}">${esc(why)}</span>` : ""}</div>`;
+  };
 
   const segs = lines
     .map((l, k) => {
@@ -102,7 +119,7 @@ export function renderBooth(d: BoothPageData): string {
         ? `<div style="margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
             <span style="font-size:${SIZE.meta};color:${ACCENT.green}">Recorded</span>
             <audio controls preload="none" src="/media/${esc(mine[0].r2Key)}" style="flex:1 1 220px;min-width:min(200px,100%);height:32px"></audio>
-          </div>`
+          </div>${heard(mine[0])}`
         : ""
     }
     ${recorder(d.projectId, line.ref, recorded)}

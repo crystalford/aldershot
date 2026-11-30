@@ -77,7 +77,7 @@ export interface SectionRule {
   text?: string;
   /** The section it acts on — for `declare`, the id of the section it adds. */
   section: string;
-  /** len: the section's new length, whole seconds. */
+  /** len: the section's new length, whole seconds. sound: the shot's, once a take is measured. */
   secs?: number;
   /** order: to the front of the film … */
   first?: boolean;
@@ -210,12 +210,12 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     declare: ["kind", "section", "declared", "after", "text"],
     drop: ["kind", "section", "text"],
     picture: ["kind", "section", "block", "status", "text"],
-    sound: ["kind", "section", "block", "sound", "text"],
+    sound: ["kind", "section", "block", "sound", "secs", "text"],
   };
   for (const k of Object.keys(o)) if (!allowed[kind].includes(k)) fail(`rule.${k}`, `not part of a ${kind} rule`);
   const r: SectionRule = { id, on, kind, section: str(o.section, "rule.section") };
   if (o.text !== undefined) r.text = str(o.text, "rule.text");
-  if (kind === "len") r.secs = secs(o.secs, "rule.secs");
+  if (kind === "len" || (kind === "sound" && o.secs !== undefined)) r.secs = secs(o.secs, "rule.secs");
   if (o.after !== undefined) r.after = str(o.after, "rule.after");
   if (kind === "order" && o.first !== undefined) {
     if (typeof o.first !== "boolean") fail("rule.first", "expected true or false");
@@ -315,7 +315,10 @@ export function computeFilm(plan: FilmPlan, rules: SectionRule[] = []): Computed
     const at = b as number;
     if (r.kind === "sound") {
       if (!SOUND_STATES.includes(r.sound as SoundState)) { problems.push(`Rule ${r.id} sets a shot in “${sec.title}” to something a sound can't be.`); continue; }
-      sec.blocks[at] = { ...sec.blocks[at], sound: { ...sec.blocks[at].sound, status: r.sound as SoundState } };
+      /* A measured take also says how long its shot now is: the read, plus the
+         room the shot was planned with after the words (src/film-takes.ts). */
+      if (r.secs !== undefined && !(Number.isInteger(r.secs) && r.secs > 0)) { problems.push(`Rule ${r.id} gives a shot in “${sec.title}” a length that isn't whole seconds.`); continue; }
+      sec.blocks[at] = { ...sec.blocks[at], ...(r.secs ? { dur: r.secs } : {}), sound: { ...sec.blocks[at].sound, status: r.sound as SoundState } };
       continue;
     }
     if (!PICTURE_STATES.includes(r.status as PictureState)) { problems.push(`Rule ${r.id} sets a shot in “${sec.title}” to something a picture can't be.`); continue; }

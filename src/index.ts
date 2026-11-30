@@ -2044,7 +2044,7 @@ app.get("/p/:id/film/booth", async (c) => {
   return c.html(
     page(
       { title: `Recording — ${project.title}`, view: "room", screenLabel: "Booth", email: user.email },
-      renderBooth({ projectId: project.id, film: now.film, line, takes: now.takes }),
+      renderBooth({ projectId: project.id, film: now.film, line, takes: now.takes, plan }),
     ),
   );
 });
@@ -2073,7 +2073,13 @@ app.post("/api/films/:id/takes", async (c) => {
   const key = `u/${user.id}/films/${project.id}/${ref.section}-${ref.i}-${Date.now()}.webm`;
   await c.env.MEDIA.put(key, audio, { httpMetadata: { contentType: "audio/webm" } });
   const ms = Number(c.req.header("x-duration-ms"));
-  await addFilmTake(c.env.DB, { projectId: project.id, ref, r2Key: key, durMs: Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null });
+  const takeId = await addFilmTake(c.env.DB, { projectId: project.id, ref, r2Key: key, durMs: Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null });
+
+  /* Then measure it, in the background: the take is already stored and the
+     line already recorded, and nobody should wait on a container to move to
+     the next line. Its shot is fitted when the measurement lands. */
+  const job = await createJob(c.env.DB, { user_id: user.id, type: "take", ref_id: takeId });
+  await dispatch(c.env, c.executionCtx, { type: "film-take", jobId: job.id, userId: user.id, takeId }).catch(() => {});
 
   const after = await filmNow(c.env.DB, project.id, plan);
   const next = nextUnrecorded(after.film, ref);
