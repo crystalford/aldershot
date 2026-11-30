@@ -346,6 +346,28 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS film_drawings_by_shot ON film_drawings(project_id, section, block, created_at)`,
 
   /*
+   * The film's conversation (src/film-talk.ts, src/film-talk-store.ts): what
+   * the person said and what it said back, each with the scene it was about.
+   *
+   * `pinned` marks something the person said that the conversation kept on
+   * its scene as a note; `offer` is the one thing a reply offered to do (JSON),
+   * and `done` the line it settled to once answered. Nothing is deleted
+   * (invariant 6): an offer answered keeps its row and gains its `done`.
+   */
+  `CREATE TABLE IF NOT EXISTS film_talk (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     who TEXT NOT NULL,
+     text TEXT NOT NULL,
+     scene TEXT,
+     pinned INTEGER NOT NULL DEFAULT 0,
+     offer TEXT,
+     done TEXT,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_talk_by_film ON film_talk(project_id, created_at)`,
+
+  /*
    * One beat of a plan.
    *
    * `need` is what the beat wants in the user's terms — "the trade priced in

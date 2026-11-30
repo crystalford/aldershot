@@ -393,6 +393,30 @@ p,div{text-wrap:pretty}
   .asst{position:static;height:auto}
   .asst-talk{max-height:300px}
 }
+/*
+ * THE FILM AND ITS CONVERSATION (src/ui/pages/film.ts, film-talk.ts).
+ *
+ * The canvas's Studio: the conversation on the left, the film beside it. The
+ * conversation is pinned to the window, its lines scroll and the box stays
+ * under them, the same arrangement as the editor's column above. Its own
+ * class names, because client.ts binds behaviour to the editor's.
+ *
+ * Narrow, it stacks under the film and stops being pinned, for the scroll
+ * trap the editor's column describes. No backticks in here either.
+ */
+.film-room{display:flex;gap:32px;align-items:flex-start;flex-wrap:wrap}
+.film-main{flex:1 1 520px;min-width:min(320px,100%);max-width:760px}
+.film-talk{flex:0 1 340px;min-width:min(280px,100%);max-width:min(360px,100%);
+  position:sticky;top:88px;height:calc(100vh - 128px);min-height:420px;display:flex;flex-direction:column}
+.film-talk-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;display:flex;flex-direction:column}
+@media (max-width: 900px){
+  .film-talk{order:2;position:static;max-width:100%;flex-basis:100%;height:auto;min-height:0}
+  .film-talk-scroll{max-height:420px}
+}
+@media (min-width: 901px) and (max-height: 640px){
+  .film-talk{position:static;height:auto}
+  .film-talk-scroll{max-height:300px}
+}
 /* Export chips. Radio labels, so the selected one is styled by :has() rather
    than by the client setting colours it would have to hardcode. */
 .exp-chip{display:flex;flex-direction:column;gap:1px;padding:7px 11px;border-radius:${RADIUS.button};background:${C.pill};cursor:pointer;white-space:nowrap}

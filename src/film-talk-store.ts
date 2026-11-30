@@ -1,0 +1,151 @@
+/**
+ * THE FILM'S CONVERSATION, KEPT (doc 22, row 9d).
+ *
+ * src/film-talk.ts says what to answer; this keeps what was said, both
+ * sides, in order, each with the scene it was about. A thing said and pinned
+ * is a note on its scene, read back from here by the film page — there is no
+ * second copy of it anywhere.
+ *
+ * NOTHING IS DELETED (invariant 6). An offer that has been answered keeps its
+ * row and gains the line it settled to (`done`), as the canvas's `resolve`
+ * does.
+ */
+
+import { ulid } from "./id.ts";
+import type { ComputedFilm } from "./film-plan.ts";
+import { answer, SAY_MAX, type TalkGo, type TalkOffer } from "./film-talk.ts";
+
+export type TalkWho = "you" | "story";
+
+export interface TalkLine {
+  id: string;
+  who: TalkWho;
+  text: string;
+  scene: string | null;
+  pinned: boolean;
+  offer: TalkOffer | null;
+  done: string | null;
+  at: number;
+}
+
+/** How much of the conversation the page shows: the newest, in order. */
+export const TALK_SHOWN = 40;
+
+const readOffer = (raw: string | null): TalkOffer | null => {
+  if (!raw) return null;
+  try {
+    const o = JSON.parse(raw) as TalkOffer;
+    return (o.kind === "look" || o.kind === "fill") && typeof o.head === "string" ? o : null;
+  } catch {
+    return null;
+  }
+};
+
+type Row = { id: string; who: string; text: string; scene: string | null; pinned: number; offer: string | null; done: string | null; created_at: number };
+const toLine = (r: Row): TalkLine => ({
+  id: r.id,
+  who: r.who === "you" ? "you" : "story",
+  text: r.text,
+  scene: r.scene,
+  pinned: !!r.pinned,
+  offer: readOffer(r.offer),
+  done: r.done,
+  at: r.created_at,
+});
+
+/** The newest lines of the conversation, oldest first. */
+export async function filmTalk(db: D1Database, projectId: string, limit = TALK_SHOWN): Promise<TalkLine[]> {
+  const { results } = await db
+    .prepare("SELECT id, who, text, scene, pinned, offer, done, created_at FROM film_talk WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?")
+    .bind(projectId, limit)
+    .all<Row>();
+  return (results ?? []).map(toLine).reverse();
+}
+
+/** Every note pinned on the film, oldest first: what the person said and kept. */
+export async function filmNotes(db: D1Database, projectId: string): Promise<TalkLine[]> {
+  const { results } = await db
+    .prepare("SELECT id, who, text, scene, pinned, offer, done, created_at FROM film_talk WHERE project_id = ? AND pinned = 1 ORDER BY created_at, rowid")
+    .bind(projectId)
+    .all<Row>();
+  return (results ?? []).map(toLine);
+}
+
+/** One exchange: what was said and the reply, written together, the reply a millisecond later so the order holds. */
+export async function addExchange(
+  db: D1Database,
+  projectId: string,
+  said: { text: string; scene: string | null; pinned: boolean },
+  reply: { text: string; scene: string | null; offer: TalkOffer | null },
+  now = Date.now(),
+): Promise<{ said: string; reply: string }> {
+  const ids = { said: ulid(now), reply: ulid(now + 1) };
+  await db
+    .prepare("INSERT INTO film_talk (id, project_id, who, text, scene, pinned, created_at) VALUES (?, ?, 'you', ?, ?, ?, ?)")
+    .bind(ids.said, projectId, said.text, said.scene, said.pinned ? 1 : 0, now)
+    .run();
+  await db
+    .prepare("INSERT INTO film_talk (id, project_id, who, text, scene, offer, created_at) VALUES (?, ?, 'story', ?, ?, ?, ?)")
+    .bind(ids.reply, projectId, reply.text, reply.scene, reply.offer ? JSON.stringify(reply.offer) : null, now + 1)
+    .run();
+  return ids;
+}
+
+/** One line, if it belongs to this film. */
+export async function talkLine(db: D1Database, projectId: string, id: string): Promise<TalkLine | null> {
+  const r = await db
+    .prepare("SELECT id, who, text, scene, pinned, offer, done, created_at FROM film_talk WHERE project_id = ? AND id = ?")
+    .bind(projectId, id)
+    .first<Row>();
+  return r ? toLine(r) : null;
+}
+
+/** Settle an offer to the line the canvas says once it is answered. Only once: a second answer changes nothing. */
+export async function settleOffer(db: D1Database, projectId: string, id: string, done: string): Promise<boolean> {
+  const r = await db
+    .prepare("UPDATE film_talk SET done = ? WHERE project_id = ? AND id = ? AND offer IS NOT NULL AND done IS NULL")
+    .bind(done, projectId, id)
+    .run();
+  return (r.meta?.changes ?? 0) > 0;
+}
+
+/**
+ * SOMETHING SAID TO THE FILM, from the box or a suggestion: answered from the
+ * film as it stands and kept, both sides. Returns where to go next — a page
+ * the answer opens, or back to the film with the conversation where it was.
+ *
+ * A scene the film doesn't have is no scope. Empty words say nothing and
+ * keep nothing. Both lines carry the scene the answer is about, so a note is
+ * pinned where the reply says it is: on the open scene, or on the film when
+ * what was said was about the whole film.
+ */
+export async function sayToFilm(
+  db: D1Database,
+  projectId: string,
+  film: ComputedFilm,
+  targetS: number,
+  busy: ReadonlySet<string>,
+  said: string,
+  asked: string | null,
+  now = Date.now(),
+): Promise<{ go: TalkGo | null; scope: string | null }> {
+  const text = said.trim().slice(0, SAY_MAX);
+  const scope = asked && film.sections.some((s) => s.id === asked) ? asked : null;
+  if (!text) return { go: null, scope };
+  const a = answer(film, targetS, text, scope, busy);
+  await addExchange(db, projectId, { text, scene: a.about, pinned: a.pin }, { text: a.says, scene: a.about, offer: a.offer }, now);
+  return { go: a.go, scope };
+}
+
+/**
+ * An offer answered. Yes opens what it offered; Not now leaves the film as it
+ * was. Either way it settles to the canvas's line and is never offered again.
+ * Null when there is no such offer on this film.
+ */
+export async function answerOffer(db: D1Database, projectId: string, id: string, yes: boolean): Promise<{ go: TalkGo | null; scope: string | null } | null> {
+  const line = await talkLine(db, projectId, id);
+  if (!line || !line.offer) return null;
+  const o = line.offer;
+  await settleOffer(db, projectId, line.id, yes ? (o.kind === "look" ? "One at a time, then." : "Here’s the plan.") : "Left as it was.");
+  return { go: yes ? (o.kind === "look" ? { to: "look", scene: o.scene } : { to: "fill", scene: o.scene }) : null, scope: o.scene };
+}
