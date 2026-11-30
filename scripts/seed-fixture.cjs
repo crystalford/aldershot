@@ -923,6 +923,32 @@ async function main() {
     console.log((ok ? "  ✓ " : "  ✗ ") + name);
   }
 
+  /*
+   * AND ONE OF ITS SHOTS DRAWN, so the walk-through opens on a drawing.
+   *
+   * The walk-through sends the page the drawing code itself
+   * (src/sketch.ts, `drawingMotion`) — the one piece of script on that page,
+   * and the one that only breaks once bundled. The walk opens the page in a
+   * browser and fails on any console error, so with a drawing waiting there,
+   * the shipped bundle is what gets run. The sample's title card, drawn the
+   * way a card is always drawn (`cardDrawing`), with a fixed id so a second
+   * run replaces it, and a fresh time so it is waiting again even if a run
+   * before this one kept it.
+   */
+  const sampleId = filmId && /\/p\/([^/]+)\/film/.exec(
+    (await fetch(BASE + "/api/film/sample", { method: "POST", redirect: "manual" })).headers.get("location") || "",
+  )?.[1];
+  if (sampleId) {
+    d1(
+      `INSERT OR REPLACE INTO film_drawings (id, project_id, section, block, state, drawing, why, model, created_at)
+       VALUES (${q("fixture-drawing-" + sampleId)}, ${q(sampleId)}, 's1', 3, 'done', ${q(JSON.stringify({ design: "quote", words: { text: "NASA as a medium", who: "" } }))}, NULL, NULL, ${Date.now()});`,
+    );
+  }
+  const lookPage = sampleId ? await (await fetch(BASE + "/p/" + sampleId + "/film/look")).text() : "";
+  const drawnOk = /data-drawing=/.test(lookPage) && /<script type="module">/.test(lookPage);
+  if (!drawnOk) bad += 1;
+  console.log((drawnOk ? "  ✓ " : "  ✗ ") + "and its walk-through opens on a drawing that plays");
+
   if (bad) {
     console.log("\n    " + bad + " of the worked-on fixture did not reach the page.");
     console.log("    Read the page, not this script.");

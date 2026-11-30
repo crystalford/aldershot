@@ -13,12 +13,18 @@
  * half and shows the link. A status the plan arrived with (the sample film's
  * "found") carries no link, and a credit on screen isn't built, so that half
  * is left off. A drawing Sketch made is shown as itself — drawn here from its
- * design and words (src/sketch.ts), as it stands when the shot ends — and
- * "the words in it can change later" is left off until they can.
+ * design and words (src/sketch.ts) — and "the words in it can change later"
+ * is left off until they can.
+ *
+ * THE DRAWING PLAYS, as the canvas plays it: from nothing when the shot
+ * opens, looping over the shot's length. The page is sent the same drawing
+ * code the server ran (`drawingMotion`). Until it runs, and for anyone who
+ * asked for less motion, the drawing is the still of the shot's end.
  *
  * FORMS, NOT SCRIPT. Three submit buttons in one form, and Undo as a second
  * form. Every answer is a POST that redirects to the next shot, so nothing
- * here depends on client code.
+ * here depends on client code; the drawing moving is the one thing a script
+ * adds, and the page reads the same without it.
  */
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -26,7 +32,7 @@ import type { ComputedFilm } from "../../film-plan.ts";
 import type { BlockRef } from "../../film-needs.ts";
 import type { Find } from "../../film-crew.ts";
 import { drawingOf, type FilmDrawing } from "../../film-drawings.ts";
-import { DESIGNS, drawingSvg, stillAt } from "../../sketch.ts";
+import { DESIGNS, drawingMotion, drawingMotionData, drawingSvg, stillAt } from "../../sketch.ts";
 import { lookPosition, lookQuery, lookQueue, lookSummary, type LookState } from "../../film-look.ts";
 import { fmt } from "../../rules.ts";
 
@@ -101,7 +107,7 @@ function shot(d: LookPageData, ref: BlockRef): string {
 
     ${
       drawn
-        ? `<div class="film-drawing" style="margin-top:18px;border-radius:${RADIUS.card};overflow:hidden;box-shadow:inset 0 0 0 1px ${C.hairline}">${drawingSvg(drawn, stillAt(b.dur), b.dur)}</div>
+        ? `<div class="film-drawing" data-drawing="${drawingMotionData(drawn, b.dur)}" style="margin-top:18px;border-radius:${RADIUS.card};overflow:hidden;box-shadow:inset 0 0 0 1px ${C.hairline}">${drawingSvg(drawn, stillAt(b.dur), b.dur)}</div>${drawingMotion()}
       <div style="margin-top:8px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
         <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">${esc(DESIGNS[drawn.design].name)}</span>
         <span data-content style="flex:1;min-width:0;font-size:${SIZE.meta};color:${C.ink32}">${esc(b.picture.what)}</span>
