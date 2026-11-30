@@ -32,11 +32,18 @@ const fresh = () => {
   return { raw: d, db: fakeD1(d) as unknown as D1Database };
 };
 
+/**
+ * The tests' clock: times are written as small offsets from now, because a
+ * run still running past RUN_STALE_MS reads as failed (src/film-crew.ts) and a
+ * run stamped at 1000ms after 1970 is long past it.
+ */
+const T0 = Date.now();
+
 /** A run of Fill's, the way the press writes it: the run, then its beats. */
 async function sendFill(db: D1Database, projectId: string, refs: BlockRef[], at: number) {
   const plan = (await getFilmPlan(db, projectId))!;
   const film = computeFilm(plan);
-  const runId = await createRun(db, { projectId, trigger: "fill", brief: plan.claim }, at);
+  const runId = await createRun(db, { projectId, trigger: "fill", brief: plan.claim }, T0 + at);
   await writeBeats(db, { runId, projectId, beats: fillBeats(film, refs) });
   return runId;
 }
@@ -48,7 +55,7 @@ function verifiedFind(raw: DatabaseSync, runId: string, ref: BlockRef, at: numbe
   raw.prepare(
     "INSERT INTO scout_ledger (id, run_id, beat_id, role, source_id, quote_exact, quote_norm, word_span_json, t_start_s, t_end_s, verify, crowd_signals_n, is_compilation_only, created_at) " +
       "VALUES (?, ?, ?, 'outside', ?, ?, ?, '[]', 192.4, 199, 'verified', 0, 0, ?)",
-  ).run(`led${n}`, runId, `${runId}:${beatIdFor(ref)}`, `src${n}`, "here is the rocket", "here is the rocket", at);
+  ).run(`led${n}`, runId, `${runId}:${beatIdFor(ref)}`, `src${n}`, "here is the rocket", "here is the rocket", T0 + at);
 }
 
 test("a shot's beat id goes out and comes back as the same shot, and nobody else's beat is mistaken for one", () => {

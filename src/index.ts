@@ -66,10 +66,12 @@ import { renderFill } from "./ui/pages/fill.ts";
 import { renderBooth } from "./ui/pages/booth.ts";
 import { addFilmTake, boothLine, lineKey, nextUnrecorded, readLine } from "./film-takes.ts";
 import { fillBeats } from "./film-crew.ts";
-import { pictureNeed, planFill } from "./film-needs.ts";
+import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
+import type { ComputedFilm, FilmPlan } from "./film-plan.ts";
 import { startDrawings } from "./film-drawings.ts";
 import { talkBack, talkHref } from "./film-talk.ts";
 import { answerOffer, filmNotes, filmTalk, sayToFilm } from "./film-talk-store.ts";
+import { clearDirection, directionProgress, filmDirections, goDirection, settleDirections } from "./film-direction-store.ts";
 import { DEFAULT_BUDGET } from "./scout-stop.ts";
 import { isWaiting, lookQuery, readLook, skipKey } from "./film-look.ts";
 import { addCuts, fillerCuts, findPhrase, isSegmentCut, isWordCut, parseCuts, pauseCuts, phraseCuts, serialiseCuts, timeSaved, toggleSegment, toggleWord, type Cut } from "./cuts.ts";
@@ -1882,11 +1884,15 @@ app.get("/p/:id/film", async (c) => {
   /* The scene the conversation is about: the one in the address, if the film has it. */
   const asked = c.req.query("scene") ?? null;
   const scope = asked && now.film.sections.some((s) => s.id === asked) ? asked : null;
-  const [talk, notes] = await Promise.all([filmTalk(c.env.DB, project.id), filmNotes(c.env.DB, project.id)]);
+  /* A direction whose steps have all finished says so before the conversation is read. */
+  await settleDirections(c.env.DB, project.id, { runs: now.runs, finds: now.finds, drawings: now.drawings });
+  const [talk, notes, directions] = await Promise.all([filmTalk(c.env.DB, project.id), filmNotes(c.env.DB, project.id), filmDirections(c.env.DB, project.id)]);
+  const shown = directions.find((d) => !d.cleared);
+  const direction = shown ? { id: shown.id, text: shown.text, done: !!shown.doneAt, progress: directionProgress(shown, now.runs, now.finds, now.drawings) } : null;
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed, talk, notes, scope }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed, talk, notes, scope, direction }),
     ),
   );
 });
@@ -1908,7 +1914,7 @@ app.post("/p/:id/film/talk", async (c) => {
   if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
   const f = await c.req.parseBody();
   const now = await filmNow(c.env.DB, project.id, plan);
-  const out = await sayToFilm(c.env.DB, project.id, now.film, plan.targetS, now.busy, typeof f.text === "string" ? f.text : "", typeof f.scope === "string" && f.scope ? f.scope : null);
+  const out = await sayToFilm(c.env.DB, project.id, now.film, plan.targetS, DEFAULT_BUDGET.maxSpendUsd, now.busy, typeof f.text === "string" ? f.text : "", typeof f.scope === "string" && f.scope ? f.scope : null);
   return c.redirect(out.go ? talkHref(project.id, out.go) : talkBack(project.id, out.scope), 303);
 });
 
@@ -1924,7 +1930,31 @@ app.post("/p/:id/film/talk/:mid/:answer", async (c) => {
   if (!project) return c.notFound();
   const out = await answerOffer(c.env.DB, project.id, c.req.param("mid") ?? "", c.req.param("answer") === "yes");
   if (!out) return c.redirect(talkBack(project.id, null), 303);
+  if (out.direction) {
+    /* GO: send the crew for what in the plan is still waiting, and keep the
+       direction with the ids of what it sent, so its list can say where it's
+       up to (src/film-direction-store.ts). */
+    const plan = await getFilmPlan(c.env.DB, project.id);
+    if (plan) {
+      const now = await filmNow(c.env.DB, project.id, plan);
+      await goDirection(c.env.DB, project.id, out.direction.talkId, out.direction.plan, now.film, now.busy, (scout, draw) =>
+        sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, scout, draw),
+      );
+    }
+    return c.redirect(talkBack(project.id, out.scope), 303);
+  }
   return c.redirect(out.go ? talkHref(project.id, out.go) : talkBack(project.id, out.scope), 303);
+});
+
+/** Hide a direction's list. It keeps working; nothing is deleted. */
+app.post("/p/:id/film/direction/:did/clear", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  await clearDirection(c.env.DB, project.id, c.req.param("did") ?? "");
+  const scene = c.req.query("scene") ?? null;
+  return c.redirect(talkBack(project.id, scene), 303);
 });
 
 /**
@@ -2035,6 +2065,51 @@ app.get("/p/:id/film/fill", async (c) => {
 });
 
 /**
+ * SEND THE CREW: one drawing job for the shots that are Sketch's, its rows
+ * written first so the shots read as being drawn before the job has started
+ * (src/film-drawings.ts), and one Scout run for the real things, with the
+ * shots written as his beats so he looks for exactly those
+ * (src/film-crew.ts). Fill's press and a direction's Go both send the crew
+ * through here, so the two can't send it differently.
+ */
+async function sendCrew(
+  env: Env,
+  ctx: ExecutionContext,
+  userId: string,
+  projectId: string,
+  plan: FilmPlan,
+  film: ComputedFilm,
+  scoutRefs: BlockRef[],
+  drawRefs: BlockRef[],
+): Promise<{ runId: string | null; drawingIds: string[] }> {
+  let drawingIds: string[] = [];
+  if (drawRefs.length) {
+    drawingIds = await startDrawings(env.DB, projectId, drawRefs);
+    const job = await createJob(env.DB, { user_id: userId, type: "draw", ref_id: projectId });
+    await dispatch(env, ctx, { type: "film-draw", jobId: job.id, userId, projectId, ids: drawingIds });
+  }
+  let runId: string | null = null;
+  if (scoutRefs.length) {
+    const brief = plan.claim;
+    runId = await createRun(env.DB, { projectId, trigger: "fill", brief });
+    await writeBeats(env.DB, { runId, projectId, beats: fillBeats(film, scoutRefs) });
+    const job = await createJob(env.DB, { user_id: userId, type: "scout", ref_id: runId });
+    await dispatch(env, ctx, {
+      type: "scout",
+      jobId: job.id,
+      userId,
+      runId,
+      projectId,
+      /* Who it's about, which the crowd and seed families hang off: the
+         film's own sentence, as the plan route does with a brief. */
+      subject: brief.split(/\s+/).slice(0, 4).join(" "),
+      brief,
+    });
+  }
+  return { runId, drawingIds };
+}
+
+/**
  * The press. One Scout run for every real thing the plan says is still
  * empty and not already being looked for, with the shots written as his
  * beats so he looks for exactly those (src/film-crew.ts); and one drawing
@@ -2052,32 +2127,9 @@ app.post("/p/:id/film/fill", async (c) => {
   const sceneId = c.req.query("scene") ?? null;
   const scene = sceneId && now.film.sections.some((s) => s.id === sceneId) ? sceneId : null;
   const fill = planFill(now.film, scene, now.busy);
-  const refs = fill.scout;
   /* The moments made to be felt are drawn as well: generation isn't built,
      and drawing them is the canvas's free default (src/ui/pages/fill.ts). */
-  const drawRefs = [...fill.draw, ...fill.moods];
-  if (drawRefs.length) {
-    const ids = await startDrawings(c.env.DB, project.id, drawRefs);
-    const job = await createJob(c.env.DB, { user_id: user.id, type: "draw", ref_id: project.id });
-    await dispatch(c.env, c.executionCtx, { type: "film-draw", jobId: job.id, userId: user.id, projectId: project.id, ids });
-  }
-  if (refs.length) {
-    const brief = plan.claim;
-    const runId = await createRun(c.env.DB, { projectId: project.id, trigger: "fill", brief });
-    await writeBeats(c.env.DB, { runId, projectId: project.id, beats: fillBeats(now.film, refs) });
-    const job = await createJob(c.env.DB, { user_id: user.id, type: "scout", ref_id: runId });
-    await dispatch(c.env, c.executionCtx, {
-      type: "scout",
-      jobId: job.id,
-      userId: user.id,
-      runId,
-      projectId: project.id,
-      /* Who it's about, which the crowd and seed families hang off: the
-         film's own sentence, as the plan route does with a brief. */
-      subject: brief.split(/\s+/).slice(0, 4).join(" "),
-      brief,
-    });
-  }
+  await sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, fill.scout, [...fill.draw, ...fill.moods]);
   return c.redirect(`/p/${project.id}/film`, 303);
 });
 

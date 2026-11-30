@@ -45,7 +45,7 @@ import type { FilmTake } from "../../film-takes.ts";
 import type { FilmDrawing } from "../../film-drawings.ts";
 import { filmFrom } from "../../film-store.ts";
 import type { TalkLine } from "../../film-talk-store.ts";
-import { renderTalk, TALK_SCRIPT } from "./film-talk.ts";
+import { renderTalk, TALK_SCRIPT, type DirectionShown } from "./film-talk.ts";
 import { fmt } from "../../rules.ts";
 
 /**
@@ -156,6 +156,8 @@ export interface FilmPageData {
   notes?: TalkLine[];
   /** The scene the conversation is about: it opens, and the conversation says so. */
   scope?: string | null;
+  /** The direction under way, shown beside the conversation. */
+  direction?: DirectionShown | null;
 }
 
 export function renderFilm(d: FilmPageData): string {
@@ -196,7 +198,7 @@ export function renderFilm(d: FilmPageData): string {
 
   const filmNotes = notesOf(null);
   return `<div class="film-room">
-  ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope })}
+  ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null })}
   <div class="film-main">
     <div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.title)}</span>
