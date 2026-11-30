@@ -1,7 +1,7 @@
 # 22 · From the canvas to the code
 
-`design/canvas/` is the prototype as of 21 November 2026, version 73 of the
-owner's canvas. It is the latest word on what the product is, which puts it at
+`design/canvas/` is the prototype as of 30 November 2026, version 77 of the
+owner's canvas (first copied at version 73, 21 November). It is the latest word on what the product is, which puts it at
 the top of CLAUDE.md's order of precedence, above `design/next/` (doc 21) and
 `design/one-take/`. Render it before reading anything about it:
 `cd design && python3 -m http.server 8791`, then open

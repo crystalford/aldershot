@@ -1,4 +1,4 @@
-# design/canvas — the canvas, version 73 (21 Nov 2026)
+# design/canvas — the canvas, version 77 (30 Nov 2026)
 
 The newest prototype, copied from the owner's canvas. Render it, don't read
 it: `cd design && python3 -m http.server 8791`, then open
@@ -7,7 +7,7 @@ it: `cd design && python3 -m http.server 8791`, then open
 
 | File | What it is |
 |---|---|
-| `Start here.dc.html` | How it fits together, and the changelog (entries 1–31) |
+| `Start here.dc.html` | How it fits together, and the changelog (entries 1–33) |
 | `Map.dc.html` | Every feature, where it lives, and whether it's there |
 | `Home.dc.html` | Projects, and what to make from a sentence |
 | `Studio.dc.html` | **The room, led by a script.** Film · To do · Script · Argument · Rules, the conversation, the shot panel, the booth, Export |
