@@ -81,7 +81,7 @@ test("films are listed, so the crawl can reach one: a project with no film plan 
 test("ACCEPTANCE: the page draws every act and scene, each scene with its one need", () => {
   const plan = sampleFilmPlan();
   const film = computeFilm(plan);
-  const html = renderFilm({ title: "NASA as a medium", plan });
+  const html = renderFilm({ projectId: "p1", title: "NASA as a medium", plan, rules: [] });
   for (const a of plan.acts) assert.ok(html.includes(a), a);
   for (const s of film.sections) {
     assert.ok(html.includes(s.title.replace(/&/g, "&amp;")), s.title);
@@ -95,7 +95,7 @@ test("the numbers on the page are the film's, computed", () => {
   const plan = sampleFilmPlan();
   const film = computeFilm(plan);
   const all = film.sections.flatMap((s) => s.blocks);
-  const html = renderFilm({ title: "t", plan });
+  const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
   const m = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   assert.ok(html.includes(`>${m(developedS(all))}<`), "developed");
   assert.ok(html.includes(`of ${m(film.totalS)} developed`), "total");
@@ -110,25 +110,40 @@ test("the first scene with something to do is the one that opens", () => {
   const plan = sampleFilmPlan();
   const film = computeFilm(plan);
   const first = film.sections.find((s) => sectionNeed(s).kind !== "done")!;
-  const html = renderFilm({ title: "t", plan });
+  const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
   assert.equal((html.match(/<details open/g) ?? []).length, 1);
   const opened = html.slice(html.indexOf("<details open"));
   assert.ok(opened.slice(0, 2000).includes(first.title.replace(/&/g, "&amp;")));
 });
 
-test("read-only until 9c: nothing on the page can be pressed", () => {
+test("the only buttons are the ones that work: Look through and Fill, and nothing for Record yet", () => {
   /* The canvas puts Fill them / Look through them / Record the next line on
-     each scene. Those send Scout and open the booth, which isn't built, so
-     the page says the need and offers no control that does nothing. */
-  const html = renderFilm({ title: "t", plan: sampleFilmPlan() });
-  assert.doesNotMatch(html, /<button|<a\s|<form|<input/);
-  for (const action of ["Fill them", "Look through them", "Record the next line"]) assert.ok(!html.includes(action), action);
+     each scene. Look through and Fill are built; Record opens the booth,
+     which isn't, so that need is said and not offered. */
+  const plan = sampleFilmPlan();
+  const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
+  assert.doesNotMatch(html, /<button|<form|<input/);
+  const links = [...html.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]);
+  assert.ok(links.length > 0);
+  for (const [href, label] of links) {
+    if (/Look through/.test(label)) {
+      assert.match(href, /^\/p\/p1\/film\/look(\?scene=[\w-]+)?$/, `${label} → ${href}`);
+      assert.match(label, /^Look through (it|them|what came back)$/);
+    } else {
+      assert.match(href, /^\/p\/p1\/film\/fill(\?scene=[\w-]+)?$/, `${label} → ${href}`);
+      assert.match(label, /^Fill (it|them|the film)$/);
+    }
+  }
+  /* One Look through per scene that's waiting on you, and the one at the top. */
+  const looking = computeFilm(plan).sections.filter((s) => sectionNeed(s).kind === "look").length;
+  assert.equal(links.filter(([, l]) => /Look through/.test(l)).length, looking + 1);
+  assert.ok(!html.includes("Record the next line"));
 });
 
 test("text from the plan is escaped", () => {
   const plan = sampleFilmPlan();
   plan.sections[0] = { ...plan.sections[0], title: "<b>R&D</b>" };
-  const html = renderFilm({ title: "A <i>title</i>", plan });
+  const html = renderFilm({ projectId: "p1", title: "A <i>title</i>", plan, rules: [] });
   assert.ok(html.includes("&lt;b&gt;R&amp;D&lt;/b&gt;"));
   assert.ok(html.includes("A &lt;i&gt;title&lt;/i&gt;"));
   assert.ok(!html.includes("<b>R&D"));

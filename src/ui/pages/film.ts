@@ -6,11 +6,12 @@
  * acts, then one card per scene that says the one thing it needs. Open a card
  * and the scene's question and its shots are underneath.
  *
- * READ-ONLY, ON PURPOSE. The canvas puts a button on each need — Fill them,
- * Look through them, Record the next line — and those do work: send Scout,
- * draw, open the booth. That is row 9c. Until it lands the need is said and
- * not offered, because a button that does nothing is the failure this
- * codebase keeps catching. So no chip here looks pressable.
+ * ONE BUTTON SO FAR. The canvas puts a button on each need — Fill them,
+ * Look through them, Record the next line. Look through is built (the
+ * walk-through, src/ui/pages/look.ts); Fill and Record send Scout and open the
+ * booth, which are still to come, so those needs are said and not offered,
+ * because a button that does nothing is the failure this codebase keeps
+ * catching.
  *
  * WHO CHECKS THE WORDS. The scene's need, the voice line and "of 20:00
  * developed" are sentences assembled around numbers, and the canvas assembles
@@ -27,8 +28,9 @@
  */
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
-import { computeFilm, type ComputedBlock, type ComputedSection, type FilmPlan } from "../../film-plan.ts";
-import { pictureNeed, sectionNeed, type PictureNeed } from "../../film-needs.ts";
+import { computeFilm, type ComputedBlock, type ComputedSection, type FilmPlan, type SectionRule } from "../../film-plan.ts";
+import { pictureNeed, planFill, sectionNeed, type BlockRef, type PictureNeed } from "../../film-needs.ts";
+import { withFinds, type Find } from "../../film-crew.ts";
 import { fmt } from "../../rules.ts";
 
 /**
@@ -65,8 +67,19 @@ function shot(b: ComputedBlock): string {
   </div>`;
 }
 
-function scene(s: ComputedSection, open: boolean): string {
-  const need = sectionNeed(s);
+function scene(s: ComputedSection, open: boolean, projectId: string, busy: ReadonlySet<string>, canFill: boolean): string {
+  const need = sectionNeed(s, busy);
+  /* Look through and Fill have buttons. Fill only when Scout has something
+     in the scene to look for: Sketch's drawings aren't built, and a scene of
+     those says its need without offering a press that sends nothing. Record
+     waits for the booth. */
+  const chip = (href: string, label: string) =>
+    `<a href="${href}" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:5px 11px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${esc(label)}</a>`;
+  const q = `?scene=${encodeURIComponent(s.id)}`;
+  const look =
+    need.kind === "look" && need.action ? chip(`/p/${esc(projectId)}/film/look${q}`, need.action)
+    : need.kind === "fill" && need.action && canFill ? chip(`/p/${esc(projectId)}/film/fill${q}`, need.action)
+    : "";
   const marks = s.blocks
     .map((b) => `<span style="width:14px;height:3px;border-radius:2px;background:${MARK[pictureNeed(b)]}"></span>`)
     .join("");
@@ -80,6 +93,7 @@ function scene(s: ComputedSection, open: boolean): string {
           <span data-content style="font-size:${SIZE.meta};color:${need.kind === "done" ? ACCENT.green : C.ink45}">${esc(need.says)}</span>
         </span>
       </span>
+      ${look}
       <span data-content style="flex:none;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(s.durS)}</span>
     </summary>
     <div style="padding:0 16px 8px clamp(16px,9vw,52px)">
@@ -90,12 +104,26 @@ function scene(s: ComputedSection, open: boolean): string {
 }
 
 export interface FilmPageData {
+  projectId: string;
   title: string;
   plan: FilmPlan;
+  /** Every rule the film has had, on and off. computeFilm applies the ones that are on. */
+  rules: SectionRule[];
+  /** What the crew has brought back (src/film-crew.ts), applied among the rules by time. */
+  finds?: Find[];
+  /** Shots the crew is out for, as "section:index". */
+  busy?: ReadonlySet<string>;
+  /** The newest fill run failed. */
+  failed?: boolean;
+  /** Shots the newest finished run came back without. */
+  missed?: BlockRef[];
 }
 
 export function renderFilm(d: FilmPageData): string {
-  const film = computeFilm(d.plan);
+  const film = computeFilm(d.plan, withFinds(d.rules, d.finds ?? []));
+  const busy = d.busy ?? new Set<string>();
+  const fill = planFill(film, null, busy);
+  const scoutIn = new Set(fill.scout.map((r) => r.section));
   const all = film.sections.flatMap((s) => s.blocks);
   const dev = developedS(all), wait = waitingS(all);
   const of = Math.max(film.totalS, 1);
@@ -104,7 +132,7 @@ export function renderFilm(d: FilmPageData): string {
 
   /* The first scene with something to do opens, so the page starts on work
      rather than on a wall of closed cards. */
-  const firstOpen = film.sections.find((s) => sectionNeed(s).kind !== "done")?.id;
+  const firstOpen = film.sections.find((s) => sectionNeed(s, busy).kind !== "done")?.id;
 
   const acts = film.acts
     .map((a, i) => {
@@ -116,7 +144,7 @@ export function renderFilm(d: FilmPageData): string {
           <span data-content style="font-size:${SIZE.body};font-weight:600">${esc(a.name)}</span>
           <span data-content style="margin-left:auto;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(a.startS)} to ${fmt(a.endS)}</span>
         </div>
-        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen)).join("")}</div>
+        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, scoutIn.has(s.id))).join("")}</div>
       </div>`;
     })
     .join("");
@@ -136,6 +164,32 @@ export function renderFilm(d: FilmPageData): string {
       <span style="width:${pct(wait)};background:${ACCENT.cyan}"></span>
     </div>
     <div data-content style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Your voice: ${fmt(film.voice.recordedS)} recorded of ${fmt(film.voice.totalS)}.${wait ? ` ${fmt(wait)} is waiting for your eye.` : ""}</div>
+    ${
+      wait || fill.scout.length
+        ? `<div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">${
+            wait ? `<a href="/p/${esc(d.projectId)}/film/look" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Look through what came back</a>` : ""
+          }${
+            fill.scout.length ? `<a href="/p/${esc(d.projectId)}/film/fill" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};${wait ? `background:transparent;color:${C.ink};box-shadow:inset 0 0 0 1px ${C.ink32}` : `background:${C.ink};color:${C.canvas}`};text-decoration:none">Fill the film</a>` : ""
+          }</div>`
+        : ""
+    }
+    ${
+      /* The crew's news, never silent: a run that failed, and shots a
+         finished run came back without (the board says what he tried). */
+      d.failed || d.missed?.length
+        ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${
+            d.failed ? "Scout’s last look failed before he finished. Fill again to send him back." : ""
+          }${
+            d.missed?.length ? `<span data-content>${d.missed.length === 1 ? "Scout came back without one shot." : `Scout came back without ${d.missed.length} shots.`}</span> <a href="/p/${esc(d.projectId)}/scout" style="color:${C.ink};text-decoration:underline">The board</a>` : ""
+          }</div>`
+        : ""
+    }
+    ${
+      /* A rule that can't apply says so (computeFilm never drops one silently). */
+      film.problems.length
+        ? `<ul style="margin:14px 0 0;padding-left:16px;font-size:${SIZE.secondary};line-height:1.6;color:${ACCENT.red}">${film.problems.map((p) => `<li data-content>${esc(p)}</li>`).join("")}</ul>`
+        : ""
+    }
 
     ${acts}
   </div>`;
