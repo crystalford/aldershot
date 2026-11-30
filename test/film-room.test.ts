@@ -12,9 +12,9 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { computeFilm, PlanShapeError } from "../src/film-plan.ts";
+import { PlanShapeError } from "../src/film-plan.ts";
 import { sectionNeed } from "../src/film-needs.ts";
-import { actName, getFilmPlan, listFilms, openSampleFilm, sampleFilmPlan, saveFilmPlan } from "../src/film-store.ts";
+import { actName, filmFrom, getFilmPlan, listFilms, openSampleFilm, sampleFilmPlan, saveFilmPlan } from "../src/film-store.ts";
 import { developedS, renderFilm, waitingS } from "../src/ui/pages/film.ts";
 import { renderRoom, type RoomData } from "../src/ui/pages/room.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
@@ -80,7 +80,7 @@ test("films are listed, so the crawl can reach one: a project with no film plan 
 
 test("ACCEPTANCE: the page draws every act and scene, each scene with its one need", () => {
   const plan = sampleFilmPlan();
-  const film = computeFilm(plan);
+  const film = filmFrom(plan);
   const html = renderFilm({ projectId: "p1", title: "NASA as a medium", plan, rules: [] });
   for (const a of plan.acts) assert.ok(html.includes(a), a);
   for (const s of film.sections) {
@@ -93,7 +93,7 @@ test("ACCEPTANCE: the page draws every act and scene, each scene with its one ne
 
 test("the numbers on the page are the film's, computed", () => {
   const plan = sampleFilmPlan();
-  const film = computeFilm(plan);
+  const film = filmFrom(plan);
   const all = film.sections.flatMap((s) => s.blocks);
   const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
   const m = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -108,7 +108,7 @@ test("the numbers on the page are the film's, computed", () => {
 
 test("the first scene with something to do is the one that opens", () => {
   const plan = sampleFilmPlan();
-  const film = computeFilm(plan);
+  const film = filmFrom(plan);
   const first = film.sections.find((s) => sectionNeed(s).kind !== "done")!;
   const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
   assert.equal((html.match(/<details open/g) ?? []).length, 1);
@@ -135,7 +135,7 @@ test("every button goes where its need says: Look through, Fill, Record", () => 
     }
   }
   /* One Look through per scene that's waiting on you, and the one at the top. */
-  const f = computeFilm(plan);
+  const f = filmFrom(plan);
   const looking = f.sections.filter((s) => sectionNeed(s).kind === "look").length;
   assert.equal(links.filter(([, l]) => /Look through/.test(l)).length, looking + 1);
   /* And one Record per scene whose need is a line, pointing at its first line not yet recorded. */

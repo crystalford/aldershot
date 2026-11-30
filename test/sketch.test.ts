@@ -1,0 +1,344 @@
+/**
+ * SKETCH DRAWS IT — a film's drawn shots, drawn.
+ *
+ * Acceptance in the person's terms: a drawn shot nobody has drawn yet is a
+ * sketch still to fill, whatever the plan says; Fill sends Sketch for it;
+ * what comes back is waiting for your eye, shown as the drawing itself; Keep
+ * puts it in and Draw another sends him back for something different; and a
+ * shot he couldn't draw says so, with why. Underneath: the drawing is the
+ * canvas's code, a drawing is a design and words checked closed, a number
+ * Sketch made up is refused, and the plan is never edited.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { cardDrawing, DESIGN_IDS, DESIGNS, drawingSvg, DrawingShapeError, parseDrawing, shapes, SKETCH_PICKS, stillAt, type DesignId, type Drawing } from "../src/sketch.ts";
+import { DRAW_SCHEMA, drawSystem, drawUser, readDrawing, unbackedNumbers, type ShotBrief } from "../src/sketch-draw.ts";
+import { briefFor, drawFailures, drawingNow, drawingRules, filmDrawings, runFilmDraw, STALE_MS, startDrawings, type Choose } from "../src/film-drawings.ts";
+import { addFilmRule, filmFrom, filmNow, getFilmPlan, openSampleFilm, sampleFilmPlan } from "../src/film-store.ts";
+import { pictureNeed, planFill, whoFills, type BlockRef } from "../src/film-needs.ts";
+import { hasNoRaster } from "../src/graphics.ts";
+import { renderLook } from "../src/ui/pages/look.ts";
+import { renderFilm } from "../src/ui/pages/film.ts";
+import { lookQueue, readLook } from "../src/film-look.ts";
+import { CAPABILITIES, resolveFor } from "../src/models.ts";
+import { fakeD1, schema } from "./helpers/fake-d1.ts";
+
+const fresh = () => {
+  const d = new DatabaseSync(":memory:");
+  schema(d);
+  return { raw: d, db: fakeD1(d) as unknown as D1Database };
+};
+const studio = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Studio.dc.html"), "utf8");
+
+/** Words for every design: the canvas's own where it has them, else plausible ones. */
+const WORDS: Record<DesignId, Record<string, string>> = {
+  signal: { from: "Us", to: "The probe", time: "Only the signal comes back", back: "yes" },
+  rings: { label: "Sputnik · 20 and 40 MHz", caption: "One watt. Any radio amateur could hear it." },
+  count: { number: "11:22", unit: "minutes for the signal to reach us", caption: "The rover is already on the ground" },
+  noise: { from: "November 2023 — gibberish", to: "20 April 2024 — Voyager 1 again" },
+  path: { from: "Pounds", to: "Mars", caption: "1999 — one team in pounds, one in newtons", miss: "yes" },
+  quote: { text: "NASA lives in the old visual space of Newton — purely rear-view mirror.", who: "McLuhan, in a letter, 1977" },
+  layers: { a: "Red filter", b: "Green filter", c: "Blue filter", result: "One red planet" },
+  print: { caption: "Luna 9, on the Daily Express’s fax — 4 February 1966", stretch: "1.45" },
+  timeline: { items: "1976: Viking measures Mars’s air\n1979: A rock is found in Antarctic ice\n1983: Its trapped gas matches" },
+  chart: { items: "Apollo: 25,400\nShuttle: 1,500.5\nViking: 1000", unit: "M", caption: "Cost per mission" },
+  wave: { label: "Beep, beep", caption: "Heard from orbit" },
+  receipt: { claim: "The first pictures were printed by a newspaper's fax.", source: "Daily Express, 1966", verdict: "attributed" },
+  captions: { text: "So this isn't a film about whether to believe it. It's about what kind of belief a message asks for." },
+  compare: { left: "Raw", right: "Coloured", caption: "Same frame" },
+};
+
+test("the drawing code is the canvas's: the same marks, design by design, moment by moment", () => {
+  /* The prototype's own mgDraw and its helpers, lifted out and run beside the port. */
+  const grab = (re: RegExp) => { const m = re.exec(studio); assert.ok(m, String(re)); return m![0]; };
+  const src = [
+    grab(/const MGI = [^\n]+\n/),
+    grab(/const mgEase = [^\n]+\n/),
+    grab(/const mgHash = [^\n]+\n/),
+    grab(/const mgWrap = [^\n]+\n/),
+    grab(/function mgDraw\(t, f, lt, d\) \{[\s\S]*?\n\}\n/),
+  ].join("");
+  const canvas = new Function(src + "return mgDraw;")() as (t: string, f: Record<string, string>, lt: number, d: number) => {
+    paths: Array<Record<string, unknown>>; circles: Array<Record<string, unknown>>; texts: Array<Record<string, unknown>>; rects: Array<Record<string, unknown>>;
+  };
+  const MGR = /MGR = "([^"]+)"/.exec(src)![1];
+  const r2 = (v: unknown) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v);
+
+  assert.deepEqual([...DESIGN_IDS].sort(), Object.keys(WORDS).sort(), "every design is tried");
+  for (const t of DESIGN_IDS) {
+    for (const d of [4, 15, 45]) {
+      for (const lt of [0, 0.5, 1.3, 2.7, 6, d - 0.01]) {
+        const want = canvas(t, WORDS[t], lt, d);
+        const got = shapes(t, WORDS[t], lt, d);
+        const at = `${t} at ${lt}s of ${d}s`;
+        assert.deepEqual(
+          got.paths.map((p) => [p.d, r2(p.draw), r2(p.dots ? p.op * (p.draw > 0 ? 1 : 0) : p.op), p.stroke, p.w, p.dots]),
+          want.paths.map((p) => [p.d, r2(p.draw), r2(p.op), p.stroke, p.w, p.dots]),
+          `${at}: paths`,
+        );
+        assert.deepEqual(got.circles.map((c) => [c.cx, c.cy, c.r, c.fill, c.stroke, c.w, c.op].map(r2)), want.circles.map((c) => [c.cx, c.cy, c.r, c.fill, c.stroke, c.w, c.op].map(r2)), `${at}: circles`);
+        assert.deepEqual(got.rects.map((x) => [x.x, x.y, x.w, x.h, x.fill, x.op, x.rx, x.stroke].map(r2)), want.rects.map((x) => [x.x, x.y, x.w, x.h, x.fill, x.op, x.rx, x.stroke].map(r2)), `${at}: rects`);
+        assert.deepEqual(
+          got.texts.map((x) => [x.x, x.y, x.t, x.size, x.fill, x.anchor, x.weight, x.op, x.id, x.serif].map(r2)),
+          want.texts.map((x) => [x.x, x.y, String(x.t ?? ""), x.size, x.fill, x.anchor, x.weight, x.op, x.id, x.font === MGR].map(r2)),
+          `${at}: texts`,
+        );
+      }
+    }
+  }
+});
+
+test("the designs are the canvas's, in its words", () => {
+  for (const id of DESIGN_IDS) {
+    const d = DESIGNS[id];
+    const row = new RegExp(`\\b${id}:\\s*\\{ name: "${d.name}",\\s*line: "${d.line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}", fields: \\[([^\\n]*)\\] \\}`).exec(studio);
+    assert.ok(row, id);
+    const fields = [...row![1].matchAll(/\["(\w+)", "([^"]+)"(, 1)?\]/g)].map((m) => [m[1], m[2], !!m[3]]);
+    assert.deepEqual(d.fields.map((x) => [x.id, x.label, !!x.long]), fields, id);
+  }
+  /* Sketch reaches for the motion designs; the receipt, side by side and just
+     the words are ways a person picks (the canvas's WAYS). */
+  assert.deepEqual(SKETCH_PICKS.filter((x) => ["receipt", "compare", "captions"].includes(x)), []);
+  assert.deepEqual([...DRAW_SCHEMA.properties.design.enum], SKETCH_PICKS);
+});
+
+test("a drawing is a design and its words, checked closed", () => {
+  const ok = parseDrawing({ design: "path", words: { from: "Here", to: "There" } });
+  assert.deepEqual(ok, { design: "path", words: { from: "Here", to: "There", caption: "", miss: "" } });
+  for (const bad of [
+    null,
+    { design: "path" },
+    { design: "spiral", words: {} },
+    { design: "path", words: { from: "a", time: "b" } },
+    { design: "path", words: { from: 3 } },
+    { design: "path", words: { from: "x".repeat(161) } },
+    { design: "path", words: {}, colour: "red" },
+    { design: "path", words: ["from"] },
+  ]) {
+    assert.throws(() => parseDrawing(bad), DrawingShapeError, JSON.stringify(bad));
+  }
+  assert.equal(parseDrawing({ design: "timeline", words: { items: "x".repeat(400) } }).words.items.length, 400, "a list gets more room than a caption");
+});
+
+test("every drawing is code: no pixel in any of them, and its words escaped", () => {
+  for (const t of DESIGN_IDS) {
+    for (const lt of [0.4, 3, stillAt(20)]) {
+      const svg = drawingSvg(parseDrawing({ design: t, words: WORDS[t] }), lt, 20);
+      assert.ok(hasNoRaster(svg), t);
+      assert.match(svg, /^<svg [^>]*viewBox="0 0 960 540"/);
+    }
+  }
+  const svg = drawingSvg({ design: "quote", words: { text: "<script>alert(1)</script> & co", who: "" } }, 30, 20);
+  assert.doesNotMatch(svg, /<script/);
+  assert.match(svg, /&lt;script&gt;/);
+  /* The still is the shot's end: the whole quote is typed out by then. */
+  const q = drawingSvg({ design: "quote", words: { text: "Haunted by this obsolete image of space.", who: "McLuhan, 1970" } }, stillAt(8), 8);
+  assert.match(q, />McLuhan, 1970</);
+});
+
+test("a title card needs no model: its words are its own", () => {
+  assert.deepEqual(cardDrawing("Title: NASA as a medium"), { design: "quote", words: { text: "NASA as a medium", who: "" } });
+  assert.deepEqual(cardDrawing("End card: NASA as a medium").words.text, "NASA as a medium");
+  assert.deepEqual(cardDrawing("January 27, 1967").words.text, "January 27, 1967");
+});
+
+const brief: ShotBrief = { what: "A timeline draws itself: 1955 broadcast → 1958 NASA → 1961 first American in space", line: "It started on television.", scene: "Before NASA, there was Disney" };
+const answer = (o: unknown) => ({ response: JSON.stringify(o) });
+
+test("what Sketch sends back is read closed, and a number he made up is refused", () => {
+  const good = readDrawing(answer({ design: "timeline", fields: [{ field: "items", text: "1955: Broadcast\n1958: NASA\n1961: First American in space" }] }), brief);
+  assert.ok("drawing" in good, JSON.stringify(good));
+  assert.equal(good.drawing.design, "timeline");
+
+  const why = (o: unknown) => { const r = readDrawing(answer(o), brief); assert.ok("why" in r, JSON.stringify(o)); return r.why; };
+  assert.match(why({ design: "receipt", fields: [] }), /a design he doesn't draw/);
+  assert.match(why({ design: "spiral", fields: [] }), /a design he doesn't draw/);
+  assert.match(why({ design: "path", fields: [{ field: "from", text: "a" }, { field: "from", text: "b" }] }), /twice/);
+  assert.match(why({ design: "path", fields: [{ field: "items", text: "a" }] }), /doesn't fit its design/);
+  assert.match(why({ design: "path", fields: [{ field: "from", text: "" }] }), /no words in it/);
+  assert.match(why({ design: "timeline", fields: [{ field: "items", text: "1955: Broadcast\n1969: The Moon" }] }), /a number in the drawing that the shot doesn't have: 1969/);
+  assert.match(readDrawing({ response: "I'd draw a rocket." }, brief) && (readDrawing({ response: "I'd draw a rocket." }, brief) as { why: string }).why, /wasn't a drawing/);
+  /* A fenced answer is still an answer. */
+  assert.ok("drawing" in readDrawing({ response: "```json\n" + JSON.stringify({ design: "path", fields: [{ field: "from", text: "Florida" }, { field: "to", text: "Pacific" }] }) + "\n```" }, brief));
+});
+
+test("a number counts as backed when the shot, its line or its scene has it", () => {
+  const dr = (words: Record<string, string>): Drawing => ({ design: "count", words: { number: "", unit: "", caption: "", ...words } });
+  assert.deepEqual(unbackedNumbers(dr({ number: "1958" }), brief), []);
+  assert.deepEqual(unbackedNumbers(dr({ number: "1,958" }), brief), [], "a thousands comma is the same number");
+  assert.deepEqual(unbackedNumbers(dr({ number: "11:22" }), { what: "A clock counting 11 minutes 22 seconds", line: "", scene: "" }), [], "the parts of a time");
+  assert.deepEqual(unbackedNumbers(dr({ number: "42", caption: "in 1961, 7 flights" }), brief), ["42", "7"]);
+  assert.deepEqual(unbackedNumbers(dr({ number: "19:55" }), brief), ["19:55"], "a time whose parts aren't there");
+  assert.deepEqual(unbackedNumbers(dr({ number: "19.58" }), brief), ["19.58"], "a decimal isn't backed by its pieces");
+  assert.deepEqual(unbackedNumbers({ design: "print", words: { caption: "", stretch: "1.45" } }, brief), [], "how wide a print-out is drawn is a setting, not a fact");
+});
+
+test("the model call is a capability of its own, closed and pinned", () => {
+  assert.equal(CAPABILITIES.draw.temperature, 0);
+  assert.equal(CAPABILITIES.draw.loadBearing, false);
+  assert.equal(resolveFor("draw", {}).jsonSchema, true);
+  assert.match(drawSystem(), /Add no facts, names, dates or numbers of your own\./);
+  for (const id of SKETCH_PICKS) assert.ok(drawSystem().includes(`- ${id}: ${DESIGNS[id].line}`), id);
+  assert.doesNotMatch(drawSystem(), /- receipt:/);
+  /* Draw another asks a different question, so it gets a different answer. */
+  const again = drawUser({ ...brief, tried: [{ design: "timeline", words: { items: "1955: Broadcast" } }] });
+  assert.match(again, /Already tried[\s\S]*- timeline: items "1955: Broadcast"/);
+  assert.notEqual(again, drawUser(brief));
+});
+
+const at = (film: ReturnType<typeof filmFrom>, r: BlockRef) => film.sections.find((s) => s.id === r.section)!.blocks[r.i];
+
+test("a drawn shot nobody has drawn is a sketch still to fill, whatever the plan says", () => {
+  const plan = sampleFilmPlan();
+  const drawnShots = plan.sections.flatMap((s) => s.blocks.map((b, i) => ({ b, ref: { section: s.id, i } }))).filter((x) => x.b.picture.kind === "sketch" || x.b.picture.kind === "card");
+  assert.ok(drawnShots.some((x) => x.b.picture.status === "have"), "the plan says some are there");
+  const film = filmFrom(plan);
+  for (const x of drawnShots) {
+    assert.equal(at(film, x.ref).picture.status, "ghost", `${x.ref.section}:${x.ref.i}`);
+    assert.equal(pictureNeed(at(film, x.ref)), "empty");
+  }
+  /* And they are Sketch's to fill: the drawings, and the two drawn under a breath. */
+  const P = planFill(film);
+  assert.equal(P.draw.length + P.moods.length, drawnShots.length);
+  /* A title card under a breath is still a card, and still Sketch's. */
+  const card = drawnShots.find((x) => x.b.picture.kind === "card" && x.b.sound.mode === "breathe")!;
+  assert.equal(whoFills(at(film, card.ref)), "sketch");
+});
+
+test("ACCEPTANCE: Fill sends Sketch, what comes back waits for your eye as a drawing, and the plan is never edited", async () => {
+  const { db, raw } = fresh();
+  const id = await openSampleFilm(db, "u1");
+  const plan = (await getFilmPlan(db, id))!;
+  const before = JSON.stringify(plan);
+  let now = await filmNow(db, id, plan);
+  const P = planFill(now.film, null, now.busy);
+  const refs = [...P.draw, ...P.moods];
+  const ids = await startDrawings(db, id, refs);
+
+  /* Sent: every one of them is the crew's now, and Fill won't send them twice. */
+  now = await filmNow(db, id, plan);
+  for (const r of refs) assert.ok(now.busy.has(`${r.section}:${r.i}`));
+  assert.equal(planFill(now.film, null, now.busy).draw.length, 0);
+  assert.match(renderFilm({ projectId: id, title: "t", plan, rules: now.rules, busy: now.busy, drawings: now.drawings }), /The crew is on/);
+
+  /* The job: one shot Sketch can't be reached for, the rest drawn. Cards never ask. */
+  const asked: ShotBrief[] = [];
+  const failOn = refs.find((r) => at(now.film, r).picture.kind === "sketch")!;
+  const choose: Choose = async (_env, s) => {
+    asked.push(s);
+    if (s.what === at(now.film, failOn).picture.what) throw new Error("provider is busy");
+    return { drawing: { design: "path", words: { from: "Here", to: "There", caption: "", miss: "no" } }, model: "test-model" };
+  };
+  const out = await runFilmDraw({ DB: db }, "u1", id, ids, now.film, choose);
+  const cards = refs.filter((r) => at(now.film, r).picture.kind === "card").length;
+  assert.ok(cards > 0);
+  assert.equal(asked.length, refs.length - cards, "a card is drawn from its own words");
+  assert.deepEqual(out, { drawn: refs.length - 1, failed: 1 });
+
+  now = await filmNow(db, id, plan);
+  assert.equal(drawingNow(now.drawings).size, 0, "nothing is still being drawn");
+  for (const r of refs) {
+    const need = pictureNeed(at(now.film, r));
+    assert.equal(need, r === failOn ? "empty" : "waiting", `${r.section}:${r.i}`);
+  }
+  /* The one he couldn't draw is said, with why, on the film page. */
+  assert.equal(now.drawFailed.length, 1);
+  assert.match(now.drawFailed[0].why, /Sketch couldn't be reached: provider is busy/);
+  const page = renderFilm({ projectId: id, title: "t", plan, rules: now.rules, drawings: now.drawings, drawFailed: now.drawFailed });
+  assert.match(page, /Sketch couldn’t draw one shot\./);
+  assert.match(page, /provider is busy/);
+
+  /* The walk-through shows the drawing itself, not a description of one. */
+  const first = lookQueue(now.film, readLook({})).find((r) => refs.some((x) => x.section === r.section && x.i === r.i) && at(now.film, r).picture.kind === "sketch")!;
+  const others = lookQueue(now.film, readLook({})).filter((r) => r.section !== first.section || r.i !== first.i);
+  const state = readLook({ skip: others.map((r) => `${r.section}:${r.i}`).join(",") });
+  assert.deepEqual(lookQueue(now.film, state), [first]);
+  const look = renderLook({ projectId: id, film: now.film, state, undo: null, finds: now.finds, drawings: now.drawings });
+  assert.match(look, /<div class="film-drawing"[^>]*><svg /);
+  assert.match(look, />Trajectory</);
+  assert.match(look, /Draw another/);
+
+  assert.equal(JSON.stringify(await getFilmPlan(db, id)), before);
+  assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM film_rules").get() as { n: number }).n, 0, "drawings are derived, never written as rules");
+});
+
+test("keep holds; draw another sends him back; a newer drawing waits again — the last word holds", async () => {
+  const { db } = fresh();
+  const id = await openSampleFilm(db, "u1");
+  const plan = (await getFilmPlan(db, id))!;
+  let now = await filmNow(db, id, plan);
+  const ref = planFill(now.film).draw.find((r) => at(now.film, r).picture.kind === "sketch")!;
+  const choose: Choose = async () => ({ drawing: { design: "wave", words: { label: "Beep", caption: "" } }, model: "m" });
+  const need = async () => { now = await filmNow(db, id, plan); return pictureNeed(at(now.film, ref)); };
+
+  await runFilmDraw({ DB: db }, "u1", id, await startDrawings(db, id, [ref], 1000), now.film, choose);
+  assert.equal(await need(), "waiting");
+  await new Promise((r) => setTimeout(r, 5));
+  const keep = await addFilmRule(db, id, { kind: "picture", section: ref.section, block: ref.i, status: "approved", text: "keep" }, plan.acts.length);
+  assert.ok(keep);
+  assert.equal(await need(), "done", "kept");
+
+  await new Promise((r) => setTimeout(r, 5));
+  await addFilmRule(db, id, { kind: "picture", section: ref.section, block: ref.i, status: "wanted", text: "another" }, plan.acts.length);
+  assert.equal(await need(), "empty", "draw another");
+  assert.ok(planFill(now.film).draw.some((r) => r.section === ref.section && r.i === ref.i), "and Fill would send him");
+
+  /* The second time, he's told what he drew the first time. */
+  await new Promise((r) => setTimeout(r, 5));
+  let told: ShotBrief | null = null;
+  await runFilmDraw({ DB: db }, "u1", id, await startDrawings(db, id, [ref]), now.film, async (_e, s) => { told = s; return choose(_e, s); });
+  assert.equal(told!.tried?.length, 1);
+  assert.equal(await need(), "waiting", "the new drawing is back");
+  assert.equal(now.drawings.filter((d) => d.ref.section === ref.section && d.ref.i === ref.i).length, 2, "both kept");
+});
+
+test("a drawing nobody finished is a failure that says so, never a shot drawing forever", async () => {
+  const { db } = fresh();
+  const id = await openSampleFilm(db, "u1");
+  const plan = (await getFilmPlan(db, id))!;
+  const ref = planFill(filmFrom(plan)).draw[0];
+  const t0 = 1_000_000;
+  await startDrawings(db, id, [ref], t0);
+  const ds = await filmDrawings(db, id);
+  assert.equal(drawingNow(ds, t0 + 1000).size, 1);
+  assert.deepEqual(drawFailures(ds, t0 + 1000), []);
+  assert.equal(drawingNow(ds, t0 + STALE_MS + 1).size, 0);
+  assert.match(drawFailures(ds, t0 + STALE_MS + 1)[0].why, /stopped before he finished/);
+});
+
+test("a drawing that can't be read back is not drawn wrong: its row reads as failed", async () => {
+  const { db, raw } = fresh();
+  const id = await openSampleFilm(db, "u1");
+  const plan = (await getFilmPlan(db, id))!;
+  const ref = planFill(filmFrom(plan)).draw[0];
+  const [rowId] = await startDrawings(db, id, [ref]);
+  raw.prepare("UPDATE film_drawings SET state = 'done', drawing = ? WHERE id = ?").run(JSON.stringify({ design: "spiral", words: {} }), rowId);
+  const ds = await filmDrawings(db, id);
+  assert.equal(ds[0].state, "failed");
+  assert.equal(pictureNeed(at(filmFrom(plan, { drawings: ds }), ref)), "empty");
+});
+
+test("someone else's film can't be drawn through the job", async () => {
+  const { db } = fresh();
+  const id = await openSampleFilm(db, "u1");
+  const plan = (await getFilmPlan(db, id))!;
+  const ids = await startDrawings(db, id, [planFill(filmFrom(plan)).draw[0]]);
+  await assert.rejects(runFilmDraw({ DB: db }, "u2", id, ids, filmFrom(plan), async () => { throw new Error("never asked"); }), /isn't here any more/);
+});
+
+test("what Sketch is told is the shot as the film has it", () => {
+  const plan = sampleFilmPlan();
+  const film = filmFrom(plan);
+  const ref = planFill(film).draw.find((r) => at(film, r).sound.mode === "vo")!;
+  const s = briefFor(film, ref, [])!;
+  assert.equal(s.what, at(film, ref).picture.what);
+  assert.equal(s.line, at(film, ref).sound.text);
+  assert.equal(s.scene, film.sections.find((x) => x.id === ref.section)!.title);
+  assert.equal(s.tried, undefined);
+  assert.equal(briefFor(film, { section: "nope", i: 0 }, []), null);
+  /* The ghosts are rules like any other, ordered first. */
+  assert.ok(drawingRules(plan, []).every((r) => r.status === "ghost" && r.at === 0));
+});

@@ -66,7 +66,8 @@ import { renderFill } from "./ui/pages/fill.ts";
 import { renderBooth } from "./ui/pages/booth.ts";
 import { addFilmTake, boothLine, lineKey, nextUnrecorded, readLine } from "./film-takes.ts";
 import { fillBeats } from "./film-crew.ts";
-import { planFill } from "./film-needs.ts";
+import { pictureNeed, planFill } from "./film-needs.ts";
+import { startDrawings } from "./film-drawings.ts";
 import { DEFAULT_BUDGET } from "./scout-stop.ts";
 import { isWaiting, lookQuery, readLook, skipKey } from "./film-look.ts";
 import { addCuts, fillerCuts, findPhrase, isSegmentCut, isWordCut, parseCuts, pauseCuts, phraseCuts, serialiseCuts, timeSaved, toggleSegment, toggleWord, type Cut } from "./cuts.ts";
@@ -1879,7 +1880,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed }),
     ),
   );
 });
@@ -1910,7 +1911,7 @@ app.get("/p/:id/film/look", async (c) => {
   return c.html(
     page(
       { title: `Looking through — ${project.title}`, view: "room", screenLabel: "Look through", email: user.email },
-      renderLook({ projectId: project.id, film: now.film, state, undo, finds: now.finds }),
+      renderLook({ projectId: project.id, film: now.film, state, undo, finds: now.finds, drawings: now.drawings }),
     ),
   );
 });
@@ -1975,7 +1976,7 @@ app.get("/p/:id/film/fill", async (c) => {
   const sceneId = c.req.query("scene") ?? null;
   const sec = sceneId ? now.film.sections.find((s) => s.id === sceneId) : undefined;
   const inScope = now.film.sections.filter((s) => !sec || s.id === sec.id);
-  const busy = inScope.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i }))).filter((x) => now.busy.has(`${x.s.id}:${x.i}`) && x.b.picture.status === "wanted").length;
+  const busy = inScope.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i }))).filter((x) => now.busy.has(`${x.s.id}:${x.i}`) && pictureNeed(x.b) === "empty").length;
   return c.html(
     page(
       { title: `Fill — ${project.title}`, view: "room", screenLabel: "Fill", email: user.email },
@@ -1994,8 +1995,9 @@ app.get("/p/:id/film/fill", async (c) => {
 /**
  * The press. One Scout run for every real thing the plan says is still
  * empty and not already being looked for, with the shots written as his
- * beats so he looks for exactly those (src/film-crew.ts). Sketch's drawings
- * aren't built, so nothing is sent for them.
+ * beats so he looks for exactly those (src/film-crew.ts); and one drawing
+ * job for every shot that is Sketch's, its rows written first so the shots
+ * read as being drawn before the job has started (src/film-drawings.ts).
  */
 app.post("/p/:id/film/fill", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -2007,7 +2009,16 @@ app.post("/p/:id/film/fill", async (c) => {
   const now = await filmNow(c.env.DB, project.id, plan);
   const sceneId = c.req.query("scene") ?? null;
   const scene = sceneId && now.film.sections.some((s) => s.id === sceneId) ? sceneId : null;
-  const refs = planFill(now.film, scene, now.busy).scout;
+  const fill = planFill(now.film, scene, now.busy);
+  const refs = fill.scout;
+  /* The moments made to be felt are drawn as well: generation isn't built,
+     and drawing them is the canvas's free default (src/ui/pages/fill.ts). */
+  const drawRefs = [...fill.draw, ...fill.moods];
+  if (drawRefs.length) {
+    const ids = await startDrawings(c.env.DB, project.id, drawRefs);
+    const job = await createJob(c.env.DB, { user_id: user.id, type: "draw", ref_id: project.id });
+    await dispatch(c.env, c.executionCtx, { type: "film-draw", jobId: job.id, userId: user.id, projectId: project.id, ids });
+  }
   if (refs.length) {
     const brief = plan.claim;
     const runId = await createRun(c.env.DB, { projectId: project.id, trigger: "fill", brief });

@@ -263,9 +263,16 @@ async function main() {
   sql.push(`DELETE FROM v2_clips WHERE user_id=${q(EMPTY_USER)};`);
   sql.push(`DELETE FROM jobs WHERE user_id=${q(EMPTY_USER)};`);
   sql.push(`DELETE FROM sources WHERE user_id=${q(EMPTY_USER)};`);
-  /* The second video's moments, by their own prefix: `INSERT OR REPLACE`
-     covers the ones this run writes and this covers any it no longer does. */
-  sql.push(`DELETE FROM v2_clips WHERE user_id=${q(userId)} AND id LIKE 'fix-clip-van-%';`);
+  /* The second video's moments: `INSERT OR REPLACE` covers the ones this
+     run writes, and this clears every other moment on that video — by its
+     source, not by the seed's own prefix, because a gate run clips this
+     video too and its "contributes nothing" claim must hold on a re-seed.
+     A moment a cut is using can't be deleted (a beat points at it, and the
+     foreign key fails the whole seed), so it is marked deleted instead, the
+     product's own soft delete; the REPLACE below brings back any this run
+     does write. */
+  sql.push(`UPDATE v2_clips SET deleted_at=${now} WHERE user_id=${q(userId)} AND source_id=${q(SECOND_ID)} AND id IN (SELECT clip_id FROM beats WHERE clip_id IS NOT NULL);`);
+  sql.push(`DELETE FROM v2_clips WHERE user_id=${q(userId)} AND source_id=${q(SECOND_ID)} AND id NOT IN (SELECT clip_id FROM beats WHERE clip_id IS NOT NULL);`);
 
   sql.push(
     `INSERT OR REPLACE INTO sources

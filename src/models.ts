@@ -208,7 +208,7 @@ export const ANTHROPIC_REASON = ANTHROPIC_BEST;
  * `loadBearing` is the word that decides. It does not mean important; it
  * means an invariant depends on the answer being right.
  */
-export type Capability = "judge" | "classify" | "direct" | "read" | "name" | "arrange";
+export type Capability = "judge" | "classify" | "direct" | "read" | "name" | "arrange" | "draw";
 
 /**
  * HOW HARD THE MODEL THINKS, which is a second axis and was not being used.
@@ -365,6 +365,20 @@ export const CAPABILITIES: Record<Capability, CapabilitySpec> = {
     effort: "low",
     /* A title is prose, written once and then stored. */
     temperature: null,
+  },
+  draw: {
+    why: "Picks one of Sketch's designs for a shot and the few words in it. The drawing is code (invariant 8), and a number the shot doesn't have is refused.",
+    loadBearing: false,
+    longContext: false,
+    /* A choice from eleven designs and a handful of words taken from the
+       shot's own sentence. The checks after it (src/sketch-draw.ts) are what
+       keep it honest; depth buys little on a question this small. */
+    effort: "low",
+    /* Mostly a choice from a fixed set, and the same shot should draw the
+       same way twice — which also lets the call cache answer it. "Draw
+       another" is a different question rather than a re-roll: it names the
+       drawings already tried, so it gets a different answer on purpose. */
+    temperature: 0,
   },
 };
 

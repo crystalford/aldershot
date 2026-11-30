@@ -31,7 +31,10 @@
 import { fmt } from "./rules.ts";
 
 export const PICTURES = ["you", "archive", "sketch", "found", "wanted", "card", "hold"] as const;
-export const PICTURE_STATES = ["have", "found", "wanted", "figures", "drafted", "approved"] as const;
+/* "ghost" is the canvas's word for a drawing described and not yet made
+   (Studio.dc.html, `DRAWN`). No plan arrives with it; src/film-drawings.ts
+   derives it for every sketch and card Sketch hasn't drawn. */
+export const PICTURE_STATES = ["have", "found", "wanted", "figures", "drafted", "approved", "ghost"] as const;
 export const SOUNDS = ["vo", "sync", "breathe", "silence"] as const;
 export const SOUND_STATES = ["rec", "draft", "have", "found", "wanted", ""] as const;
 export const QUESTIONS = ["raises", "answers"] as const;

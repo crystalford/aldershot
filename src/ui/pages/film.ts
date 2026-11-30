@@ -32,10 +32,12 @@
  */
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
-import { computeFilm, type ComputedBlock, type ComputedSection, type FilmPlan, type SectionRule } from "../../film-plan.ts";
+import type { ComputedBlock, ComputedSection, FilmPlan, SectionRule } from "../../film-plan.ts";
 import { pictureNeed, planFill, sectionNeed, type BlockRef, type PictureNeed } from "../../film-needs.ts";
-import { withFinds, type Find } from "../../film-crew.ts";
-import { takeRules, type FilmTake } from "../../film-takes.ts";
+import type { Find } from "../../film-crew.ts";
+import type { FilmTake } from "../../film-takes.ts";
+import type { FilmDrawing } from "../../film-drawings.ts";
+import { filmFrom } from "../../film-store.ts";
 import { fmt } from "../../rules.ts";
 
 /**
@@ -131,13 +133,19 @@ export interface FilmPageData {
   missed?: BlockRef[];
   /** Every take of every line; a line with one is recorded. */
   takes?: FilmTake[];
+  /** Sketch's drawings: a drawn shot without one is a ghost. */
+  drawings?: FilmDrawing[];
+  /** Shots whose newest drawing failed, and why. */
+  drawFailed?: Array<{ ref: BlockRef; why: string }>;
 }
 
 export function renderFilm(d: FilmPageData): string {
-  const film = computeFilm(d.plan, withFinds([...d.rules, ...takeRules(d.takes ?? [], d.plan)], d.finds ?? []));
+  const film = filmFrom(d.plan, d);
   const busy = d.busy ?? new Set<string>();
   const fill = planFill(film, null, busy);
-  const scoutIn = new Set(fill.scout.map((r) => r.section));
+  /* Where Fill has something to send: Scout's shots and Sketch's. */
+  const sendable = [...fill.scout, ...fill.draw, ...fill.moods];
+  const fillIn = new Set(sendable.map((r) => r.section));
   const all = film.sections.flatMap((s) => s.blocks);
   const dev = developedS(all), wait = waitingS(all);
   const of = Math.max(film.totalS, 1);
@@ -158,7 +166,7 @@ export function renderFilm(d: FilmPageData): string {
           <span data-content style="font-size:${SIZE.body};font-weight:600">${esc(a.name)}</span>
           <span data-content style="margin-left:auto;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(a.startS)} to ${fmt(a.endS)}</span>
         </div>
-        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, scoutIn.has(s.id))).join("")}</div>
+        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, fillIn.has(s.id))).join("")}</div>
       </div>`;
     })
     .join("");
@@ -179,11 +187,11 @@ export function renderFilm(d: FilmPageData): string {
     </div>
     <div data-content style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Your voice: ${fmt(film.voice.recordedS)} recorded of ${fmt(film.voice.totalS)}.${wait ? ` ${fmt(wait)} is waiting for your eye.` : ""}</div>
     ${
-      wait || fill.scout.length
+      wait || sendable.length
         ? `<div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">${
             wait ? `<a href="/p/${esc(d.projectId)}/film/look" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Look through what came back</a>` : ""
           }${
-            fill.scout.length ? `<a href="/p/${esc(d.projectId)}/film/fill" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};${wait ? `background:transparent;color:${C.ink};box-shadow:inset 0 0 0 1px ${C.ink32}` : `background:${C.ink};color:${C.canvas}`};text-decoration:none">Fill the film</a>` : ""
+            sendable.length ? `<a href="/p/${esc(d.projectId)}/film/fill" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};${wait ? `background:transparent;color:${C.ink};box-shadow:inset 0 0 0 1px ${C.ink32}` : `background:${C.ink};color:${C.canvas}`};text-decoration:none">Fill the film</a>` : ""
           }</div>`
         : ""
     }
@@ -196,6 +204,18 @@ export function renderFilm(d: FilmPageData): string {
           }${d.failed && d.missed?.length ? " " : ""}${
             d.missed?.length ? `<span data-content>${d.missed.length === 1 ? "Scout came back without one shot." : `Scout came back without ${d.missed.length} shots.`}</span> <a href="/p/${esc(d.projectId)}/scout" style="color:${C.ink};text-decoration:underline">The board</a>` : ""
           }</div>`
+        : ""
+    }
+    ${
+      /* Sketch's news, never silent either: each shot he couldn't draw, and
+         why, in his own sentence. Fill again sends him back. */
+      d.drawFailed?.length
+        ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}"><span data-content>${d.drawFailed.length === 1 ? "Sketch couldn’t draw one shot." : `Sketch couldn’t draw ${d.drawFailed.length} shots.`}</span> Fill again to send him back.<ul style="margin:6px 0 0;padding-left:16px">${d.drawFailed
+            .map((x) => {
+              const sec = film.sections.find((q) => q.id === x.ref.section);
+              return `<li><span data-content>“${esc(sec?.title ?? x.ref.section)}”, shot ${x.ref.i + 1}: ${esc(x.why)}</span></li>`;
+            })
+            .join("")}</ul></div>`
         : ""
     }
     ${

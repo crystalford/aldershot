@@ -30,6 +30,8 @@ import { alignSource } from "./align-source.ts";
 import { runJudge } from "./judge-run.ts";
 import { runTake } from "./take-run.ts";
 import { runFilmTake } from "./film-take-run.ts";
+import { runFilmDraw } from "./film-drawings.ts";
+import { filmNow, getFilmPlan } from "./film-store.ts";
 import { attachProxy } from "./proxy.ts";
 import { meter } from "./usage.ts";
 import { nearingCap, underCap } from "./spend.ts";
@@ -151,6 +153,9 @@ export type JobMessage =
   | { type: "take"; jobId: string; userId: string; beatId: string }
   /* A take of a film's line: the same job, a different row (src/film-take-run.ts). */
   | { type: "film-take"; jobId: string; userId: string; takeId: string }
+  /* Sketch drawing a film's shots. The rows already exist, one per shot, so a
+     shot being drawn is stored before this is sent (src/film-drawings.ts). */
+  | { type: "film-draw"; jobId: string; userId: string; projectId: string; ids: string[] }
   | { type: "reactions"; jobId: string; userId: string; projectId: string; about: string }
   | { type: "outline"; jobId: string; userId: string; projectId: string; topic: string }
   /*
@@ -384,6 +389,18 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
          job whose result is that it doesn't, never a failed one. */
       await finishJob(env.DB, msg.jobId);
       if (take.verdict !== "matches") console.log(`[film-take] ${msg.takeId}: ${take.verdict} — ${take.reason}`);
+      return;
+    }
+    case "film-draw": {
+      await startJob(env.DB, msg.jobId, "drawing");
+      const plan = await getFilmPlan(env.DB, msg.projectId);
+      if (!plan) throw new Error("that film isn't here any more");
+      const { film } = await filmNow(env.DB, msg.projectId, plan);
+      const out = await runFilmDraw(env, msg.userId, msg.projectId, msg.ids, film);
+      /* A shot Sketch couldn't draw is said on its own row and on the film
+         page; the job that tried is still a finished job. */
+      await finishJob(env.DB, msg.jobId);
+      if (out.failed) console.log(`[film-draw] ${msg.projectId}: ${out.drawn} drawn, ${out.failed} not`);
       return;
     }
     case "reactions":
