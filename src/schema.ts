@@ -322,6 +322,30 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS film_takes_by_line ON film_takes(project_id, section, block, created_at)`,
 
   /*
+   * Sketch's drawings of a film's shots (src/film-drawings.ts). A drawing is
+   * a design and its words (src/sketch.ts), never a picture: the picture is
+   * drawn from these whenever it is shown.
+   *
+   * EVERY ONE KEPT, the newest in use, like takes. A row is written the
+   * moment Fill sends Sketch (`state` 'drawing'), so a shot being drawn is a
+   * fact in the database rather than a hope in a queue; the job then makes
+   * it 'done' with its drawing or 'failed' with the sentence that says why
+   * (invariant 7).
+   */
+  `CREATE TABLE IF NOT EXISTS film_drawings (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     section TEXT NOT NULL,
+     block INTEGER NOT NULL,
+     state TEXT NOT NULL,
+     drawing TEXT,
+     why TEXT,
+     model TEXT,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_drawings_by_shot ON film_drawings(project_id, section, block, created_at)`,
+
+  /*
    * One beat of a plan.
    *
    * `need` is what the beat wants in the user's terms — "the trade priced in

@@ -6,11 +6,13 @@
  * The owner's choice on 30 Nov: show the plan and the price first, spend
  * nothing until the button.
  *
- * WHAT IT CAN SEND TODAY, AND WHAT IT SAYS ABOUT THE REST. Scout is built, so
- * the real things go to him. Sketch's drawings and the moments made to be
- * felt are not built yet, so those rows say so and nothing is sent for them;
- * the shots only you can film are listed and left. A row for something the
- * product cannot do would be a promise it can't keep.
+ * WHAT IT SENDS. The real things go to Scout; drawings go to Sketch, in code
+ * (src/film-drawings.ts); the shots only you can film are listed and left.
+ * The moments made to be felt are drawn too: the canvas offers drawn,
+ * generated stills or generated clips for them, and generation is not built,
+ * so the one choice there is to make is the canvas's free default, "Drawn by
+ * Sketch, like the rest." A choice for something the product cannot do would
+ * be a promise it can't keep.
  *
  * THE PRICE IS SCOUT'S CEILING, not a guess. A run stops by itself at its
  * spending budget (src/scout-stop.ts, spec 18 section 1: "shown before Run"),
@@ -50,13 +52,15 @@ function row(dot: string, name: string, line: string, price: string): string {
 export function renderFill(d: FillPageData): string {
   const P = d.plan;
   const empty = P.scout.length + P.draw.length + P.moods.length + P.yours.length;
-  const sendN = P.scout.length;
+  const sendN = P.scout.length + P.draw.length + P.moods.length;
   const q = d.scene ? `?scene=${encodeURIComponent(d.scene.id)}` : "";
 
   const rows = [
-    sendN ? row(ACCENT.cyan, `Scout finds ${sendN} real ${plural(sendN, "thing", "things")}`, "Linked where they came from — nothing downloaded.", `up to ${usd(d.ceilingUsd)}`) : "",
-    P.draw.length ? row(C.ink70, `Sketch draws ${P.draw.length}`, "Not built yet, so these stay sketches for now.", "") : "",
-    P.moods.length ? row(ACCENT.violet, `${P.moods.length} ${plural(P.moods.length, "moment", "moments")} made to be felt`, "Not built yet, so these stay sketches for now.", "") : "",
+    P.scout.length ? row(ACCENT.cyan, `Scout finds ${P.scout.length} real ${plural(P.scout.length, "thing", "things")}`, "Linked where they came from — nothing downloaded.", `up to ${usd(d.ceilingUsd)}`) : "",
+    /* The canvas adds "so they can change later". Changing a drawing's words
+       isn't built, so the line stops where it is true. */
+    P.draw.length ? row(C.ink70, `Sketch draws ${P.draw.length}`, "Diagrams, maps and words on screen, in code.", "free") : "",
+    P.moods.length ? row(ACCENT.violet, `${P.moods.length} ${plural(P.moods.length, "moment", "moments")} made to be felt`, "Drawn by Sketch, like the rest.", "free") : "",
     P.yours.length ? row(ACCENT.red, `${P.yours.length} ${plural(P.yours.length, "shot only you can film", "shots only you can film")}`, "Left for you.", "") : "",
     d.busy ? row(C.ink45, d.busy === 1 ? "The crew is on one shot." : `The crew is on ${d.busy} shots.`, "", "") : "",
     P.waiting.length ? row(ACCENT.green, `${P.waiting.length} already back, waiting for your eye`, "They’ll be first when we look through.", "") : "",
@@ -76,9 +80,11 @@ export function renderFill(d: FillPageData): string {
     <div data-content style="margin-top:8px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${empty === 1 ? "One shot of " : `${empty} of `}${d.total}${d.total === 1 ? " is" : " are"} still a sketch. Here’s what the crew would do.</div>
     <div style="margin-top:16px">${rows}</div>
     ${
-      sendN
+      P.scout.length
         ? `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">Nothing is spent until you press it. Scout stops by himself at <span data-content>${usd(d.ceilingUsd)}</span> and says what he couldn’t find.</div>`
-        : ""
+        : sendN
+          ? `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">Nothing here costs anything.</div>`
+          : ""
     }
     <div style="margin-top:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
       ${go}

@@ -138,7 +138,10 @@ export type JobType =
   | "judge"
   /* Aligning one recorded take. Container seconds on the machine with the
      model, and a short file — the cheapest thing that machine does. */
-  | "take";
+  | "take"
+  /* Sketch drawing a film's shots: one small model call a shot, and none for
+     a card. Free to the person, as the canvas prices it. */
+  | "draw";
 
 export interface UsageInput {
   user_id: string;

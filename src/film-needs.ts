@@ -38,7 +38,7 @@ export function pictureNeed(b: Pick<ComputedBlock, "picture">): PictureNeed {
      one the person then kept is in, though its kind still says wanted. */
   if (s === "found" || s === "figures" || s === "drafted") return "waiting";
   if (s === "approved") return "done";
-  if (s === "wanted" || b.picture.kind === "wanted") return "empty";
+  if (s === "wanted" || s === "ghost" || b.picture.kind === "wanted") return "empty";
   return "done";
 }
 
@@ -47,7 +47,7 @@ export type Filler = "scout" | "sketch" | "mood" | "you";
 
 /**
  * The real thing is Scout's (found, wanted, archive); a shot of the person
- * is theirs and nobody else can make it; a picture under silence or a
+ * is theirs and nobody else can make it; a drawing under silence or a
  * breath is a mood, which can be drawn or generated; everything else is
  * Sketch's, in code.
  */
@@ -55,7 +55,9 @@ export function whoFills(b: Pick<ComputedBlock, "picture" | "sound">): Filler {
   const k = b.picture.kind;
   if (k === "you") return "you";
   if (k === "found" || k === "wanted" || k === "archive") return "scout";
-  if (b.sound.mode === "breathe" || b.sound.mode === "silence") return "mood";
+  /* Only a drawing can be a mood, as in the canvas: a title card under a
+     breath is still a card, and Sketch sets its words. */
+  if (k === "sketch" && (b.sound.mode === "breathe" || b.sound.mode === "silence")) return "mood";
   return "sketch";
 }
 

@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { computeFilm, type SectionRule } from "../src/film-plan.ts";
 import { pictureNeed, planFill, sectionNeed, type BlockRef } from "../src/film-needs.ts";
-import { addFilmRule, filmNow, getFilmPlan, openSampleFilm, sampleFilmPlan } from "../src/film-store.ts";
+import { addFilmRule, filmFrom, filmNow, getFilmPlan, openSampleFilm, sampleFilmPlan } from "../src/film-store.ts";
 import { beatIdFor, busyShots, crewFinds, fillBeats, fillRuns, missedShots, refFromBeatRow, withFinds, type Find } from "../src/film-crew.ts";
 import { createRun, writeBeats } from "../src/scout-store.ts";
 import { renderFill } from "../src/ui/pages/fill.ts";
@@ -196,24 +196,32 @@ test("a shot the person decided after the run started isn't counted as missed", 
   assert.equal(busyShots(await fillRuns(db, id)).size, 0);
 });
 
-test("the sheet: the plan and its ceiling before anything is spent, and only Scout is sent", () => {
-  const f = computeFilm(sampleFilmPlan());
+test("the sheet: the plan and its ceiling before anything is spent", () => {
+  const f = filmFrom(sampleFilmPlan());
   const plan = planFill(f);
   const html = renderFill({ projectId: "p1", scene: null, plan, busy: 0, total: 40, ceilingUsd: 1.5 });
   assert.match(html, />Fill the film</);
   assert.match(html, /Scout finds 7 real things/);
   assert.match(html, /up to \$1\.50/);
   assert.match(html, /Nothing is spent until you press it\./);
+  assert.match(html, /Sketch draws 11/);
+  assert.match(html, /2 moments made to be felt[\s\S]*?Drawn by Sketch, like the rest\./);
   assert.match(html, /<form method="post" action="\/p\/p1\/film\/fill"[\s\S]*?>Fill them<\/button>/);
-  assert.match(html, /7 already back, waiting for your eye/);
+  assert.match(html, /4 already back, waiting for your eye/);
+  assert.doesNotMatch(html, /Not built yet/);
 
-  /* Drawings aren't built: listed and said, never sent, and no button for them alone. */
-  const drawOnly = { ...plan, scout: [], waiting: [], draw: [{ section: "s1", i: 0 }] };
+  /* Drawings alone are free, and still pressed: Scout's ceiling isn't said
+     when Scout isn't going. */
+  const drawOnly = { ...plan, scout: [], waiting: [], moods: [], draw: [{ section: "s1", i: 0 }] };
   const d = renderFill({ projectId: "p1", scene: null, plan: drawOnly, busy: 0, total: 40, ceilingUsd: 1.5 });
   assert.match(d, /Sketch draws 1/);
-  assert.match(d, /Not built yet/);
-  assert.doesNotMatch(d, /<form|<button/);
+  assert.match(d, /Nothing here costs anything\./);
+  assert.match(d, />Fill it<\/button>/);
   assert.doesNotMatch(d, /up to \$/);
+
+  /* Only shots you can film: listed, nothing to press. */
+  const yoursOnly = { ...plan, scout: [], waiting: [], moods: [], draw: [], yours: [{ section: "s1", i: 0 }] };
+  assert.doesNotMatch(renderFill({ projectId: "p1", scene: null, plan: yoursOnly, busy: 0, total: 40, ceilingUsd: 1.5 }), /<form|<button/);
 
   /* One scene's sheet posts for that scene. */
   const one = renderFill({ projectId: "p1", scene: { id: "s2", title: "Before NASA, there was Disney" }, plan: planFill(f, "s2"), busy: 0, total: 5, ceilingUsd: 1.5 });
@@ -221,29 +229,28 @@ test("the sheet: the plan and its ceiling before anything is spent, and only Sco
   assert.match(one, /Fill <span data-content>“Before NASA, there was Disney”<\/span>/);
 });
 
-test("the film page offers Fill only where Scout has something to look for", () => {
+test("the film page offers Fill wherever the crew has something to send", () => {
   const plan = sampleFilmPlan();
-  const f = computeFilm(plan);
+  const f = filmFrom(plan);
   const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
   assert.match(html, /href="\/p\/p1\/film\/fill"[^>]*>Fill the film</);
-  const withScout = new Set(planFill(f).scout.map((r) => r.section));
+  const P = planFill(f);
+  const sendable = new Set([...P.scout, ...P.draw, ...P.moods].map((r) => r.section));
   for (const s of f.sections) {
     const n = sectionNeed(s);
     const hasChip = html.includes(`/film/fill?scene=${s.id}"`);
-    assert.equal(hasChip, n.kind === "fill" && withScout.has(s.id), s.id);
+    assert.equal(hasChip, n.kind === "fill" && sendable.has(s.id), s.id);
   }
-  /* A scene whose empty shots are all Sketch's says it needs filling and
-     offers nothing to press, because nothing would be sent. */
+  /* A scene whose empty shot is Sketch's is offered Fill: there is someone to send now. */
   const drawn = {
     claim: "c", targetS: 60, acts: ["One"],
     sections: [{ id: "d1", act: 0, title: "Drawn", question: { kind: "raises" as const, text: "q" },
-      blocks: [{ dur: 10, picture: { kind: "sketch" as const, what: "a map", status: "wanted" as const }, sound: { mode: "vo" as const, text: "x", status: "rec" as const } }] }],
+      blocks: [{ dur: 10, picture: { kind: "sketch" as const, what: "a map", status: "have" as const }, sound: { mode: "vo" as const, text: "x", status: "rec" as const } }] }],
   };
-  const dh = renderFilm({ projectId: "p1", title: "t", plan: drawn, rules: [] });
-  assert.equal(sectionNeed(computeFilm(drawn).sections[0]).kind, "fill");
-  assert.doesNotMatch(dh, /\/film\/fill/);
-  /* While the crew is out, no Fill anywhere. */
-  const busy = new Set(planFill(f).scout.map(key));
+  assert.equal(sectionNeed(filmFrom(drawn).sections[0]).kind, "fill", "a sketch nobody has drawn is a ghost, whatever the plan says");
+  assert.match(renderFilm({ projectId: "p1", title: "t", plan: drawn, rules: [] }), /\/film\/fill\?scene=d1/);
+  /* While the crew is out on every empty shot, no Fill anywhere. */
+  const busy = new Set([...P.scout, ...P.draw, ...P.moods].map(key));
   assert.doesNotMatch(renderFilm({ projectId: "p1", title: "t", plan, rules: [], busy }), /\/film\/fill/);
 });
 

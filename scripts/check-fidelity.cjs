@@ -2011,10 +2011,10 @@ const SIGNED_OFF = new Map([
       "aren't built for a film, so that half is left off rather than promised.",
   ],
   [
-    "Not built yet, so these stay sketches for now.",
-    "Fill's line for Sketch's drawings and the moments made to be felt. The " +
-      "canvas sends both; neither is built here, so the sheet lists them and " +
-      "says so instead of offering a press that sends nothing.",
+    "Diagrams, maps and words on screen, in code.",
+    "Fill's line for Sketch's drawings. The canvas's goes on \", so they can " +
+      "change later.\" Changing a drawing's words isn't built yet, so the line " +
+      "stops where it is true rather than promising it.",
   ],
   [
     "Left for you.",

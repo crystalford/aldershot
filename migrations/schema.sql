@@ -230,6 +230,20 @@ CREATE TABLE IF NOT EXISTS film_takes (
 
 CREATE INDEX IF NOT EXISTS film_takes_by_line ON film_takes(project_id, section, block, created_at);
 
+CREATE TABLE IF NOT EXISTS film_drawings (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    section TEXT NOT NULL,
+    block INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    drawing TEXT,
+    why TEXT,
+    model TEXT,
+    created_at INTEGER NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS film_drawings_by_shot ON film_drawings(project_id, section, block, created_at);
+
 CREATE TABLE IF NOT EXISTS plan_beats (
     id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES plans(id),
     idx INTEGER NOT NULL,
@@ -711,6 +725,10 @@ ALTER TABLE v2_users ADD COLUMN outside_pref TEXT;
 ALTER TABLE v2_users ADD COLUMN ask_mode TEXT;
 ALTER TABLE scout_sources ADD COLUMN transcript_url TEXT;
 ALTER TABLE scout_ledger ADD COLUMN verified_at INTEGER;
+ALTER TABLE film_takes ADD COLUMN verdict TEXT;
+ALTER TABLE film_takes ADD COLUMN reason TEXT;
+ALTER TABLE film_takes ADD COLUMN words TEXT;
+ALTER TABLE film_takes ADD COLUMN measured_ms INTEGER;
 
 -- Indexes over those columns (ADDED_INDEXES; created after the ALTERs).
 CREATE INDEX IF NOT EXISTS scout_ledger_unverified ON scout_ledger(run_id, verified_at);

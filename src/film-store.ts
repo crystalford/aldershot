@@ -12,6 +12,7 @@ import { computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, type Com
 import { busyShots, crewFinds, fillRuns, lastRunFailed, missedShots, withFinds, type Find } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
+import { drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
 import { ulid } from "./id.ts";
 import { createProject, type Project } from "./projects.ts";
 import { ACTS, SEQ } from "../design/next/film.js";
@@ -142,17 +143,34 @@ export interface FilmNow {
   missed: BlockRef[];
   /** Every take of every line, oldest first. */
   takes: FilmTake[];
+  /** Every drawing Sketch has made or is making, oldest first. */
+  drawings: FilmDrawing[];
+  /** Shots whose newest drawing failed, and why. */
+  drawFailed: Array<{ ref: BlockRef; why: string }>;
+}
+
+/**
+ * The film, from its plan and everything stored against it — THE one
+ * composition, used by filmNow and by the film page, so the two can't put
+ * things in a different order. Sketch's ghosts first, then the drawings, the
+ * person's rules, the takes and the crew's finds, by time.
+ */
+export function filmFrom(plan: FilmPlan, parts: { rules?: SectionRule[]; finds?: Find[]; takes?: FilmTake[]; drawings?: FilmDrawing[] } = {}): ComputedFilm {
+  return computeFilm(plan, withFinds([...drawingRules(plan, parts.drawings ?? []), ...(parts.rules ?? []), ...takeRules(parts.takes ?? [], plan)], parts.finds ?? []));
 }
 
 /** Everything a film page draws from, worked out from what is stored. One place, so the three pages can't disagree. */
 export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan): Promise<FilmNow> {
-  const [rules, finds, runs, takes] = await Promise.all([
+  const [rules, finds, runs, takes, drawings] = await Promise.all([
     getFilmRules(db, projectId, plan.acts.length),
     crewFinds(db, projectId),
     fillRuns(db, projectId),
     filmTakes(db, projectId),
+    filmDrawings(db, projectId),
   ]);
-  /* The person's rules, the crew's finds and the takes, in the order they happened. */
-  const film = computeFilm(plan, withFinds([...rules, ...takeRules(takes, plan)], finds));
-  return { film, rules, finds, busy: busyShots(runs), failed: lastRunFailed(runs), missed: missedShots(runs, film, finds), takes };
+  /* The person's rules, the crew's finds, the takes and Sketch's drawings, in
+     the order they happened. */
+  const film = filmFrom(plan, { rules, finds, takes, drawings });
+  const busy = new Set([...busyShots(runs), ...drawingNow(drawings)]);
+  return { film, rules, finds, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, finds), takes, drawings, drawFailed: drawFailures(drawings) };
 }

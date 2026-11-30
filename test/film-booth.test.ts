@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { computeFilm, parseSectionRule, PlanShapeError } from "../src/film-plan.ts";
 import { sectionNeed } from "../src/film-needs.ts";
-import { filmNow, getFilmPlan, openSampleFilm, sampleFilmPlan } from "../src/film-store.ts";
+import { addFilmRule, filmNow, getFilmPlan, openSampleFilm, sampleFilmPlan } from "../src/film-store.ts";
 import { addFilmTake, boothLine, filmTakes, lineKey, linesOf, nextUnrecorded, readLine, takeRules, takesOf } from "../src/film-takes.ts";
 import { renderBooth } from "../src/ui/pages/booth.ts";
 import { renderFilm } from "../src/ui/pages/film.ts";
@@ -102,7 +102,12 @@ test("ACCEPTANCE: recording a scene's lines moves its need on", async () => {
   const id = await openSampleFilm(db, "u1");
   const plan = (await getFilmPlan(db, id))!;
   let now = await filmNow(db, id, plan);
-  const s = now.film.sections.find((x) => sectionNeed(x).kind === "record")!;
+  /* A scene with lines still to record, its every picture kept first, so
+     the lines are all it needs. */
+  const s = now.film.sections.find((x) => x.blocks.some((b) => b.sound.mode === "vo" && b.sound.status !== "rec"))!;
+  for (const [i] of s.blocks.entries()) await addFilmRule(db, id, { kind: "picture", section: s.id, block: i, status: "approved", text: "keep" }, plan.acts.length);
+  now = await filmNow(db, id, plan);
+  assert.equal(sectionNeed(now.film.sections.find((x) => x.id === s.id)!).kind, "record");
   const open = s.blocks.map((b, i) => ({ b, i })).filter((x) => x.b.sound.mode === "vo" && x.b.sound.status !== "rec");
   for (const [k, x] of open.entries()) await addFilmTake(db, { projectId: id, ref: { section: s.id, i: x.i }, r2Key: `k${k}`, durMs: null }, 1000 + k);
   now = await filmNow(db, id, plan);

@@ -11,8 +11,10 @@
  * "in code, so the words in it can change later". A find Scout brought back
  * has a link — the ledger row, its quote and its time — so it says the first
  * half and shows the link. A status the plan arrived with (the sample film's
- * "found") carries no link, and a credit on screen and a drawing are not
- * built, so those halves are left off.
+ * "found") carries no link, and a credit on screen isn't built, so that half
+ * is left off. A drawing Sketch made is shown as itself — drawn here from its
+ * design and words (src/sketch.ts), as it stands when the shot ends — and
+ * "the words in it can change later" is left off until they can.
  *
  * FORMS, NOT SCRIPT. Three submit buttons in one form, and Undo as a second
  * form. Every answer is a POST that redirects to the next shot, so nothing
@@ -23,6 +25,8 @@ import { esc } from "../shell.ts";
 import type { ComputedFilm } from "../../film-plan.ts";
 import type { BlockRef } from "../../film-needs.ts";
 import type { Find } from "../../film-crew.ts";
+import { drawingOf, type FilmDrawing } from "../../film-drawings.ts";
+import { DESIGNS, drawingSvg, stillAt } from "../../sketch.ts";
 import { lookPosition, lookQuery, lookQueue, lookSummary, type LookState } from "../../film-look.ts";
 import { fmt } from "../../rules.ts";
 
@@ -34,6 +38,8 @@ export interface LookPageData {
   undo: { ruleId: string; state: LookState } | null;
   /** What Scout brought back, so a find shows where it is and what is said there. */
   finds?: Find[];
+  /** Sketch's drawings, so a drawing is shown rather than described. */
+  drawings?: FilmDrawing[];
 }
 
 /**
@@ -79,6 +85,7 @@ function shot(d: LookPageData, ref: BlockRef): string {
   const found = b.picture.status === "found";
   const find = found ? d.finds?.find((f) => f.ref.section === ref.section && f.ref.i === ref.i) : undefined;
   const who = found ? "Scout found this for" : "Sketch drew this for";
+  const drawn = found ? null : drawingOf(d.drawings ?? [], ref)?.drawing ?? null;
   const { at, of } = lookPosition(d.film, d.state);
   const segs = Array.from({ length: of }, (_, k) =>
     `<span style="flex:1;height:3px;border-radius:2px;background:${k < at - 1 ? ACCENT.green : k === at - 1 ? C.ink : C.pill}"></span>`,
@@ -92,10 +99,18 @@ function shot(d: LookPageData, ref: BlockRef): string {
     </div>
     <div style="margin-top:10px;display:flex;gap:3px">${segs}</div>
 
-    <div style="margin-top:18px;aspect-ratio:16/9;border-radius:${RADIUS.card};background:${C.surface};box-shadow:inset 0 0 0 1px ${C.hairline};display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center">
+    ${
+      drawn
+        ? `<div class="film-drawing" style="margin-top:18px;border-radius:${RADIUS.card};overflow:hidden;box-shadow:inset 0 0 0 1px ${C.hairline}">${drawingSvg(drawn, stillAt(b.dur), b.dur)}</div>
+      <div style="margin-top:8px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
+        <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">${esc(DESIGNS[drawn.design].name)}</span>
+        <span data-content style="flex:1;min-width:0;font-size:${SIZE.meta};color:${C.ink32}">${esc(b.picture.what)}</span>
+      </div>`
+        : `<div style="margin-top:18px;aspect-ratio:16/9;border-radius:${RADIUS.card};background:${C.surface};box-shadow:inset 0 0 0 1px ${C.hairline};display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center">
       <div data-content style="max-width:440px;font-size:${SIZE.quote};line-height:1.5;color:${C.ink70};text-wrap:balance">${esc(b.picture.what)}</div>
       <div style="margin-top:10px;font-size:${SIZE.meta};color:${found ? ACCENT.cyan : C.ink45}">${found ? "Scout’s find" : "Sketch"}</div>
-    </div>
+    </div>`
+    }
 
     <div style="margin-top:14px;display:flex;gap:12px;align-items:baseline">
       <span data-content style="flex:1;min-width:0;font-size:${SIZE.body};line-height:1.6;text-wrap:pretty">${esc(b.sound.text)}</span>
