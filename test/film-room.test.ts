@@ -111,14 +111,15 @@ test("the first scene with something to do is the one that opens", () => {
   const film = filmFrom(plan);
   const first = film.sections.find((s) => sectionNeed(s).kind !== "done")!;
   const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
-  assert.equal((html.match(/<details open/g) ?? []).length, 1);
-  const opened = html.slice(html.indexOf("<details open"));
+  assert.equal((html.match(/<details data-scene="[^"]+" open/g) ?? []).length, 1);
+  const opened = html.slice(html.search(/<details data-scene="[^"]+" open/));
   assert.ok(opened.slice(0, 2000).includes(first.title.replace(/&/g, "&amp;")));
 });
 
 test("every button goes where its need says: Look through, Fill, Record", () => {
   const plan = sampleFilmPlan();
-  const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
+  /* The film's own column: the conversation beside it has its own forms (test/film-talk.test.ts). */
+  const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] }).split('<div class="film-main">')[1];
   assert.doesNotMatch(html, /<button|<form|<input/);
   const links = [...html.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]);
   assert.ok(links.length > 0);

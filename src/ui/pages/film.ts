@@ -29,6 +29,12 @@
  * the times, the totals and the needs (src/film-plan.ts, src/film-needs.ts).
  * Scenes open with <details>, which needs no client code — the client is one
  * String.raw template and nothing here is worth the risk of a backtick.
+ *
+ * THE CONVERSATION sits beside the film (row 9d, src/ui/pages/film-talk.ts),
+ * and follows the open scene: a scene in the address opens and is the one
+ * talked about, and with the page's own small script, opening a card scopes
+ * the conversation to it. A note pinned from the conversation shows on its
+ * scene, under the scene's question, the way the canvas marks one on a block.
  */
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -38,6 +44,8 @@ import type { Find } from "../../film-crew.ts";
 import type { FilmTake } from "../../film-takes.ts";
 import type { FilmDrawing } from "../../film-drawings.ts";
 import { filmFrom } from "../../film-store.ts";
+import type { TalkLine } from "../../film-talk-store.ts";
+import { renderTalk, TALK_SCRIPT } from "./film-talk.ts";
 import { fmt } from "../../rules.ts";
 
 /**
@@ -80,7 +88,11 @@ const firstUnrecorded = (s: ComputedSection) => {
   return `${s.id}:${Math.max(i, 0)}`;
 };
 
-function scene(s: ComputedSection, open: boolean, projectId: string, busy: ReadonlySet<string>, canFill: boolean): string {
+/** A note the person pinned, as the canvas marks one on its block: a diamond, their words, and "Note". */
+const note = (n: TalkLine) =>
+  `<div style="margin-top:6px;display:flex;gap:8px;align-items:baseline;font-size:${SIZE.meta};color:${C.ink70}"><span style="flex:none;color:${C.ink}">◆</span><span data-content style="min-width:0">“${esc(n.text)}”</span><span style="flex:none;font-weight:600;color:rgba(236,236,241,0.6)">Note</span></div>`;
+
+function scene(s: ComputedSection, open: boolean, projectId: string, busy: ReadonlySet<string>, canFill: boolean, notes: TalkLine[]): string {
   const need = sectionNeed(s, busy);
   /* Look through and Fill have buttons. Fill only when Scout has something
      in the scene to look for: Sketch's drawings aren't built, and a scene of
@@ -97,7 +109,7 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
   const marks = s.blocks
     .map((b) => `<span style="width:14px;height:3px;border-radius:2px;background:${MARK[pictureNeed(b)]}"></span>`)
     .join("");
-  return `<details${open ? " open" : ""} style="border-radius:${RADIUS.card};background:${C.surface}">
+  return `<details data-scene="${esc(s.id)}"${open ? " open" : ""} style="scroll-margin-top:96px;border-radius:${RADIUS.card};background:${C.surface}">
     <summary style="list-style:none;cursor:pointer;display:flex;gap:14px;align-items:center;padding:14px 16px">
       <span data-content style="flex:none;width:22px;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink32}">${s.n}</span>
       <span style="flex:1;min-width:0">
@@ -112,6 +124,7 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
     </summary>
     <div style="padding:0 16px 8px clamp(16px,9vw,52px)">
       <div data-content style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};padding-bottom:10px">${esc(s.question.text)}</div>
+      ${notes.length ? `<div style="padding-bottom:10px">${notes.map(note).join("")}</div>` : ""}
       ${s.blocks.map(shot).join("")}
     </div>
   </details>`;
@@ -137,6 +150,12 @@ export interface FilmPageData {
   drawings?: FilmDrawing[];
   /** Shots whose newest drawing failed, and why. */
   drawFailed?: Array<{ ref: BlockRef; why: string }>;
+  /** The conversation, newest last (src/film-talk-store.ts). */
+  talk?: TalkLine[];
+  /** Everything pinned as a note, each on its scene or on the film. */
+  notes?: TalkLine[];
+  /** The scene the conversation is about: it opens, and the conversation says so. */
+  scope?: string | null;
 }
 
 export function renderFilm(d: FilmPageData): string {
@@ -152,9 +171,13 @@ export function renderFilm(d: FilmPageData): string {
   const pct = (n: number) => `${((n / of) * 100).toFixed(1)}%`;
   const minutes = Math.round(d.plan.targetS / 60);
 
-  /* The first scene with something to do opens, so the page starts on work
-     rather than on a wall of closed cards. */
-  const firstOpen = film.sections.find((s) => sectionNeed(s, busy).kind !== "done")?.id;
+  /* The scene the conversation is about opens. Otherwise the first scene with
+     something to do opens, so the page starts on work rather than on a wall
+     of closed cards — without scoping the conversation to it, which only
+     opening a scene yourself does. */
+  const scope = d.scope && film.sections.some((s) => s.id === d.scope) ? d.scope : null;
+  const firstOpen = scope ?? film.sections.find((s) => sectionNeed(s, busy).kind !== "done")?.id;
+  const notesOf = (id: string | null) => (d.notes ?? []).filter((n) => n.scene === id);
 
   const acts = film.acts
     .map((a, i) => {
@@ -166,12 +189,15 @@ export function renderFilm(d: FilmPageData): string {
           <span data-content style="font-size:${SIZE.body};font-weight:600">${esc(a.name)}</span>
           <span data-content style="margin-left:auto;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(a.startS)} to ${fmt(a.endS)}</span>
         </div>
-        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, fillIn.has(s.id))).join("")}</div>
+        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, fillIn.has(s.id), notesOf(s.id))).join("")}</div>
       </div>`;
     })
     .join("");
 
-  return `<div style="max-width:min(760px,100%)">
+  const filmNotes = notesOf(null);
+  return `<div class="film-room">
+  ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope })}
+  <div class="film-main">
     <div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.title)}</span>
       <span style="font-size:${SIZE.secondary};color:${C.ink45}">Video essay, ${minutes} minutes</span>
@@ -225,6 +251,10 @@ export function renderFilm(d: FilmPageData): string {
         : ""
     }
 
+    ${filmNotes.length ? `<div style="margin-top:14px">${filmNotes.map(note).join("")}</div>` : ""}
+
     ${acts}
-  </div>`;
+  </div>
+  </div>
+  ${TALK_SCRIPT}`;
 }

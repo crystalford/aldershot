@@ -68,6 +68,8 @@ import { addFilmTake, boothLine, lineKey, nextUnrecorded, readLine } from "./fil
 import { fillBeats } from "./film-crew.ts";
 import { pictureNeed, planFill } from "./film-needs.ts";
 import { startDrawings } from "./film-drawings.ts";
+import { talkBack, talkHref } from "./film-talk.ts";
+import { answerOffer, filmNotes, filmTalk, sayToFilm } from "./film-talk-store.ts";
 import { DEFAULT_BUDGET } from "./scout-stop.ts";
 import { isWaiting, lookQuery, readLook, skipKey } from "./film-look.ts";
 import { addCuts, fillerCuts, findPhrase, isSegmentCut, isWordCut, parseCuts, pauseCuts, phraseCuts, serialiseCuts, timeSaved, toggleSegment, toggleWord, type Cut } from "./cuts.ts";
@@ -1877,12 +1879,52 @@ app.get("/p/:id/film", async (c) => {
   const plan = await getFilmPlan(c.env.DB, project.id);
   if (!plan) return c.redirect(`/p/${project.id}/cut`, 302);
   const now = await filmNow(c.env.DB, project.id, plan);
+  /* The scene the conversation is about: the one in the address, if the film has it. */
+  const asked = c.req.query("scene") ?? null;
+  const scope = asked && now.film.sections.some((s) => s.id === asked) ? asked : null;
+  const [talk, notes] = await Promise.all([filmTalk(c.env.DB, project.id), filmNotes(c.env.DB, project.id)]);
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed, talk, notes, scope }),
     ),
   );
+});
+
+
+/**
+ * THE CONVERSATION (doc 22, row 9d). What was said and the answer are kept
+ * together; an answer that opens a page (Fill, the walk-through, the booth)
+ * opens it, as the canvas does, and anything else comes back to the film with
+ * the conversation where it was. src/film-talk.ts decides the answer, from
+ * the film as it stands and nothing else.
+ */
+app.post("/p/:id/film/talk", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const f = await c.req.parseBody();
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const out = await sayToFilm(c.env.DB, project.id, now.film, plan.targetS, now.busy, typeof f.text === "string" ? f.text : "", typeof f.scope === "string" && f.scope ? f.scope : null);
+  return c.redirect(out.go ? talkHref(project.id, out.go) : talkBack(project.id, out.scope), 303);
+});
+
+/**
+ * An offer answered: yes opens what it offered, Not now leaves the film as
+ * it was. Either way the offer settles to the canvas's line and is never
+ * offered again (src/film-talk-store.ts, settleOffer).
+ */
+app.post("/p/:id/film/talk/:mid/:answer", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const out = await answerOffer(c.env.DB, project.id, c.req.param("mid") ?? "", c.req.param("answer") === "yes");
+  if (!out) return c.redirect(talkBack(project.id, null), 303);
+  return c.redirect(out.go ? talkHref(project.id, out.go) : talkBack(project.id, out.scope), 303);
 });
 
 /**

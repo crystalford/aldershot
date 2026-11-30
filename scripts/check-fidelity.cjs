@@ -509,9 +509,18 @@ function checkTemplate() {
 }
 
 function checkWiring() {
-  const client = fs.readFileSync(path.join(ROOT, 'src/ui/client.ts'), 'utf8');
   const pageFiles = walk(path.join(ROOT, 'src/ui')).filter((f) => !f.endsWith('client.ts'));
   const pages = pageFiles.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+  /*
+   * WHAT COUNTS AS CODE: client.ts, and the small scripts a page ships with
+   * itself — the film's conversation follows the open scene with one
+   * (src/ui/pages/film-talk.ts, TALK_SCRIPT). Only the BODIES of those
+   * scripts, never the page around them: a page's markup declares its
+   * classes, and a haystack that includes the declaration matches itself,
+   * which is how the reachable check's route rule never fired once.
+   */
+  const pageScripts = [...pages.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
+  const client = fs.readFileSync(path.join(ROOT, 'src/ui/client.ts'), 'utf8') + '\n' + pageScripts;
 
   /* Ids the client hunts for, against ids anything renders. */
   const wanted = [...new Set([...client.matchAll(/(?:\$|document\.querySelector)\("#([A-Za-z0-9_-]+)"\)/g)].map((m) => m[1]))];
@@ -564,7 +573,7 @@ function checkWiring() {
       'A control and its code are not connected. Either it is dead and should go, or it was never wired.',
       [
         ...orphanIds.map((id) => `client.ts looks for #${id} — no page renders it`),
-        ...orphanClasses.map((c) => `.${c} is rendered on a control — client.ts never reads it`),
+        ...orphanClasses.map((c) => `.${c} is rendered on a control — neither client.ts nor a page's own script reads it`),
         ...orphanHandlers.map((c) => `client.ts binds .${c} — no page renders it`),
       ].join('\n'),
     );
