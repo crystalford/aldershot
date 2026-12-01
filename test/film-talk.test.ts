@@ -291,3 +291,42 @@ test("the page's script makes the conversation follow the open scene, as the Man
   const phone = stage({ sticky: false, hash: "#talk", scope: "s2" }).load();
   assert.equal(phone.cards.find((c) => c.id === "s2")!.scrolled, false, "on a phone the address takes you to the conversation");
 });
+
+/* ── what isn't understood (the live site, 1 Dec 2026: "greag" was pinned as a note) ── */
+
+test("a word that matches nothing is said not to be followed, and is not pinned; a remark still is", async () => {
+  const { isNote } = await import("../src/film-talk.ts");
+  const { answerOffer, filmNotes, filmTalk, sayToFilm } = await import("../src/film-talk-store.ts");
+  const { filmNow, getFilmPlan, openSampleFilm } = await import("../src/film-store.ts");
+  for (const [said, note] of [["greag", false], ["asdf jkl", false], ["ok", false], ["…", false], ["Hold the hatch shot longer here", true], ["note: warmer", true], ["remember Disney", true], ["don’t forget credits", true], ["quieter mix overall", true]] as const) assert.equal(isNote(said), note, said);
+
+  const f = filmFrom(plan, {});
+  const a = answer(f, plan.targetS, "greag", null, NONE, CEIL);
+  assert.equal(a.pin, false);
+  assert.equal(a.says, "I didn’t follow “greag”. Say what to change, ask about the film, or keep it as a note.");
+  assert.deepEqual([a.offer?.kind, a.offer?.head, a.offer?.yes, a.offer?.no], ["note", "Keep it as a note on the film?", "Keep it as a note", "Leave it"]);
+  assert.equal(answer(f, plan.targetS, "greag", "s3", NONE, CEIL).offer?.head, "Keep it as a note on “Mercury on TV”?");
+  /* What it does understand is unchanged: a rule, a question, a remark. */
+  assert.equal(answer(f, plan.targetS, "captions on", null, NONE, CEIL).offer, null);
+  assert.equal(answer(f, plan.targetS, "The film needs a quieter mix than the trailer", null, NONE, CEIL).pin, true);
+
+  /* Stored: nothing pinned; "Leave it" leaves it; "Keep it as a note" pins what was said. */
+  const raw = new DatabaseSync(":memory:");
+  schema(raw);
+  const db = fakeD1(raw) as unknown as D1Database;
+  const id = await openSampleFilm(db, "u1");
+  const p = (await getFilmPlan(db, id))!;
+  const now = await filmNow(db, id, p);
+  const ctx = { film: now.film, targetS: p.targetS, ceilingUsd: 2, busy: now.busy };
+  await sayToFilm(db, id, ctx, "greag", null, 1000);
+  assert.deepEqual(await filmNotes(db, id), []);
+  const first = (await filmTalk(db, id)).at(-1)!;
+  await answerOffer(db, id, first.id, false);
+  assert.deepEqual(await filmNotes(db, id), []);
+  assert.equal((await filmTalk(db, id)).at(-1)!.done, "Left it.");
+  await sayToFilm(db, id, ctx, "warmer", null, 2000);
+  const second = (await filmTalk(db, id)).at(-1)!;
+  await answerOffer(db, id, second.id, true);
+  assert.deepEqual((await filmNotes(db, id)).map((n) => n.text), ["warmer"], "only the one kept, and in the person's own word");
+  assert.equal((await filmTalk(db, id)).at(-1)!.done, "Kept. It’s pinned on the film.");
+});

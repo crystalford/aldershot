@@ -58,7 +58,7 @@ export const SAY_MAX = 2000;
 
 /** What a reply offers to do, one thing, with the one it recommends marked. */
 export interface TalkOffer {
-  kind: "look" | "fill" | "direction";
+  kind: "look" | "fill" | "direction" | "note";
   /** The scene it is about, or null for the whole film. */
   scene: string | null;
   head: string;
@@ -90,6 +90,17 @@ export interface TalkAnswer {
   ask: boolean;
   /** A film-wide rule to switch (src/film-wide.ts). Absent when nothing is switched. */
   rule?: { rule: WideRule; on: boolean };
+}
+
+/**
+ * Something the person means to leave as a note: it says so ("note: …",
+ * "remember …", "don't forget …"), or it is a remark of three words or more.
+ * Patterns, never a model.
+ */
+export function isNote(text: string): boolean {
+  const t = text.trim();
+  if (/^(note|notes|note to self|remember|reminder|pin|todo|to do|don[’']?t forget)\b/i.test(t)) return true;
+  return t.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length >= 3;
 }
 
 /** Said as a question: a question mark, or a question word first. */
@@ -235,6 +246,14 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
   /* A question none of the above answers is asked of the film and the
      person's footage, and answered with the lines (src/film-ask.ts). */
   if (isQuestion(t)) return { ...none, ask: true, says: "" };
+  /* WHAT ISN'T UNDERSTOOD IS SAID NOT TO BE. A remark — a few words or more,
+     or something that says it is a note — is kept as one, as the canvas keeps
+     it. A word or two that matched nothing ("greag") is not a note anyone
+     meant to leave: it gets the truth, and the offer to keep it anyway. */
+  if (!isNote(text)) {
+    const offer: TalkOffer = { kind: "note", scene: here?.id ?? null, head: here ? `Keep it as a note on ${quote(here.title)}?` : "Keep it as a note on the film?", yes: "Keep it as a note", no: "Leave it", diff: "" };
+    return { ...none, says: `I didn’t follow ${quote(text.trim())}. Say what to change, ask about the film, or keep it as a note.`, offer };
+  }
   return { ...none, pin: true, says: here ? `Noted in ${quote(here.title)} — it’s pinned on the scene.` : "Noted — it’s pinned on the film." };
 }
 
