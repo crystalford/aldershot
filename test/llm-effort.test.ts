@@ -30,7 +30,9 @@ const CAPS = Object.keys(CAPABILITIES) as Capability[];
 
 test("nothing the product calls is a model Cloudflare has retired", () => {
   for (const m of [REASON.id, REASON_UPGRADE.id, TTS.id, ...CAPS.map((c) => resolveFor(c, {}).id)]) assert.ok(!RETIRED.includes(m), `${m} was retired on 20 Nov 2026`);
-  assert.equal(REASON.id, "@cf/deepseek-ai/deepseek-v4.1-flash-1017");
+  /* Measured on 1 Dec 2026 (scripts/probe-models.ts): the model Cloudflare's notice names wrote 6000 tokens of blank lines into a schema'd answer; this one drew 3 of 3. */
+  assert.equal(REASON.id, "@cf/thinkingmachines/inkling-2-small");
+  assert.notEqual(REASON.id, "@cf/deepseek-ai/deepseek-v4.1-flash-1017");
   assert.equal(REASON.context, 1_048_576, "the same window as the model it replaces, so nothing sized to it changes");
   assert.equal(TTS.id, "@cf/deepgram/aura-2-en");
 });

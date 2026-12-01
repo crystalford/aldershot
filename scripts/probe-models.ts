@@ -30,8 +30,8 @@ const shots: ShotBrief[] = plan.sections.flatMap((s) => s.blocks.filter((b) => b
 const cases: Array<{ name: string; model: string; room: number; effort?: string }> = [
   { name: "glm-5.3, as it was (800, no effort)", model: REASON_UPGRADE.id, room: 800 },
   { name: `glm-5.3, as it is now (${DRAW_ROOM}, low)`, model: REASON_UPGRADE.id, room: DRAW_ROOM, effort: "low" },
-  { name: `deepseek-v4.1-flash (${DRAW_ROOM}, low)`, model: REASON.id, room: DRAW_ROOM, effort: "low" },
-  { name: `inkling-2-small (${DRAW_ROOM}, low)`, model: "@cf/thinkingmachines/inkling-2-small", room: DRAW_ROOM, effort: "low" },
+  { name: `deepseek-v4.1-flash (${DRAW_ROOM}, low)`, model: "@cf/deepseek-ai/deepseek-v4.1-flash-1017", room: DRAW_ROOM, effort: "low" },
+  { name: `inkling-2-small, the titles model (${DRAW_ROOM}, low)`, model: REASON.id, room: DRAW_ROOM, effort: "low" },
   { name: "glm-5.3-flash, retired (expect 410)", model: "@cf/zai-org/glm-5.3-flash", room: 800 },
 ];
 
