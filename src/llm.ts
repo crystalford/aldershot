@@ -21,7 +21,7 @@
  * either provider is spoken to.
  */
 
-import type { Effort, Resolved } from "./models.ts";
+import { workersEffort, type Effort, type Resolved } from "./models.ts";
 import { usageTokens } from "./grounding.ts";
 
 /** What a reasoning call asks for. Deliberately small and provider-neutral. */
@@ -416,6 +416,10 @@ export async function callReason(
     ],
     ...(call.schema ? { response_format: { type: "json_schema", json_schema: call.schema } } : {}),
     max_tokens: call.maxTokens,
+    /* How hard to think, when the capability says (src/models.ts,
+       resolveFor): absent, the model's own default applies — which for
+       glm-5.3 is `max`. */
+    ...(model.effort ? { reasoning_effort: workersEffort(model.effort) } : {}),
     /*
      * PINNED WHERE THE ANSWER IS A DECISION, and absent otherwise.
      *

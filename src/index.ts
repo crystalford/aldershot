@@ -5931,7 +5931,8 @@ app.post("/api/beats/:id/tts", async (c) => {
     let out: unknown;
     for (let attempt = 0; ; attempt++) {
       try {
-        out = await c.env.AI.run(TTS.id as never, { prompt: text, lang: "en" } as never);
+        /* Aura 2 (src/models.ts): asked for as WAV, which is what the rest of this route stores and names. */
+        out = await c.env.AI.run(TTS.id as never, { text, speaker: "luna", encoding: "linear16", container: "wav" } as never);
         break;
       } catch (err) {
         if (attempt >= 3) throw err;
