@@ -62,8 +62,21 @@ export interface ModelSpec {
  * stopped mattering when scorePass started reading in windows, so this is now
  * a pure quality question and needs real output to judge.
  */
+/*
+ * 1 Dec 2026: glm-5.3-flash WAS RETIRED. Cloudflare's notice of 5 Nov lists
+ * it among the models that stop answering on 20 Nov (HTTP 410), and names
+ * deepseek-v4.1-flash-1017 and glm-5.3 as the replacements for this tier.
+ * This is the first: the same 1,048,576-token window, so nothing that sized
+ * itself to the window changes; $0.30 in / $1.20 out per million; and its
+ * thinking can be set per call (`reasoning_effort`: none, low, high, max).
+ * Chosen from Cloudflare's own pages, not from a run of the eval set — which
+ * is why it carries only `name`, the one job that was on the retired model
+ * and the one with no eval to gate it. Everything load-bearing stays on full
+ * glm-5.3 until `npm run eval:model -- --model <this> --against
+ * @cf/zai-org/glm-5.3 --runs 3` says otherwise.
+ */
 export const REASON: ModelSpec = {
-  id: "@cf/zai-org/glm-5.3-flash",
+  id: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
   context: 1_048_576,
   jsonSchema: true,
   native: true,
@@ -148,8 +161,11 @@ export const TRANSCRIBE_DIARIZED: ModelSpec = {
  * every other role here: a good default, a better paid option the user opts
  * into.
  */
+/* 1 Dec 2026: MeloTTS was retired on 20 Nov with the same notice, which names
+   Deepgram's Aura 2 as its replacement. Asked for as WAV (src/index.ts), so
+   the rest of the read-aloud route, which was written for WAV, is unchanged. */
 export const TTS: ModelSpec = {
-  id: "@cf/myshell-ai/melotts",
+  id: "@cf/deepgram/aura-2-en",
   context: 0,
   jsonSchema: false,
   native: true,
@@ -435,10 +451,32 @@ export function resolveFor(cap: Capability, env: { ANTHROPIC_API_KEY?: string })
        no eval set for `name`, which is why this is a comment and not a
        change: the one lesson of the judge is that an unmeasured swap is a
        guess with a changelog entry. */
-    return { provider: "workers-ai", id: REASON.id, context: REASON.context, jsonSchema: true, diarizes: false, ...temp(spec) };
+    return { provider: "workers-ai", id: REASON.id, context: REASON.context, jsonSchema: true, diarizes: false, effort: spec.effort, ...temp(spec) };
   }
 
-  return { provider: "workers-ai", id: REASON_UPGRADE.id, context: REASON_UPGRADE.context, jsonSchema: true, diarizes: false, ...temp(spec) };
+  /*
+   * THE EFFORT THE CAPABILITY ASKS FOR, SENT — on the jobs that are not
+   * load-bearing. Both reasoning models here take `reasoning_effort`, and
+   * glm-5.3's DEFAULT IS `max` (Cloudflare's model page): every call this
+   * product made thought as hard as the model can, whatever CAPABILITIES
+   * said, because nothing sent the setting. That is what cut Sketch's
+   * drawings off on the live site — a choice among eleven designs, declared
+   * "low", thinking at max inside a budget sized for its answer.
+   *
+   * Load-bearing jobs (the judge, the direction) are left exactly as they
+   * were, at the model's default: lowering how hard the judge thinks changes
+   * its verdicts, and that is a swap the eval set gates (CLAUDE.md).
+   */
+  return { provider: "workers-ai", id: REASON_UPGRADE.id, context: REASON_UPGRADE.context, jsonSchema: true, diarizes: false, effort: spec.effort, ...temp(spec) };
+}
+
+/**
+ * A capability's effort as Workers AI's `reasoning_effort`. Both reasoning
+ * models document `low`, `high` and `max`; the steps between map upward, as
+ * the models' own aliases do, so a capability never thinks less than it asked.
+ */
+export function workersEffort(effort: Effort): "low" | "high" | "max" {
+  return effort === "low" ? "low" : effort === "xhigh" || effort === "max" ? "max" : "high";
 }
 
 /** The capability's temperature, or nothing at all when it has none. */
