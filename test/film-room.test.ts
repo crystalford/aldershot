@@ -127,6 +127,8 @@ test("every button goes where its need says: Look through, Fill, Record", () => 
     if (/Look through/.test(label)) {
       assert.match(href, /^\/p\/p1\/film\/look(\?scene=[\w-]+)?$/, `${label} → ${href}`);
       assert.match(label, /^Look through (it|them|what came back)$/);
+    } else if (label === "Export") {
+      assert.equal(href, "/p/p1/film/export");
     } else if (label === "Edit") {
       /* Every shot opens its own page (src/ui/pages/film-shot.ts). */
       assert.match(href, /^\/p\/p1\/film\/shot\?at=[\w-]+%3A\d+$/, href);

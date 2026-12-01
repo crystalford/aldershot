@@ -66,6 +66,9 @@ import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, list
 import { renderShot } from "./ui/pages/film-shot.ts";
 import { filmStamp, filmWaiting } from "./film-live.ts";
 import { claimsOf, readReceipt, receiptFromFind } from "./film-claims.ts";
+import { filmChecks, filmPackage, slug, zip } from "./film-export.ts";
+import { renderFilmExport } from "./ui/pages/film-export.ts";
+import { playerShots } from "./film-player.ts";
 import type { Receipt } from "./film-plan.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { renderFilmNew } from "./ui/pages/film-new.ts";
@@ -2327,6 +2330,53 @@ app.post("/p/:id/film/shot", async (c) => {
   if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
   const n = await editShot(c.env.DB, project.id, plan, ref, { kind: text("kind"), what: text("what"), line: text("line"), device: text("device") });
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${n ? `&saved=${n}` : ""}`, 303);
+});
+
+/**
+ * THE FILM, TAKEN AWAY (src/film-export.ts): the check before it goes out
+ * and the package, each file by name, and all of it as one .zip. Everything
+ * is computed from the film as it stands when it is asked for; nothing is
+ * stored, and nothing here renders a video.
+ */
+async function filmExport(c: Context<{ Bindings: Env }>) {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return null;
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return null;
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const parts = {
+    claims: now.wide.facts ? claimsOf(now.film, now.rules) : [],
+    wide: now.wide,
+    shots: playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes }, { ...now.wide, credits: true }),
+  };
+  return { project, film: now.film, parts, files: filmPackage(project.title, plan.claim, now.film, parts, new Date()) };
+}
+
+app.get("/p/:id/film/export", async (c) => {
+  const x = await filmExport(c);
+  if (!x) return c.notFound();
+  const user = await requireUser(c);
+  return c.html(
+    page(
+      { title: x.project.title, view: "room", screenLabel: "Export", email: user.email },
+      renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), files: x.files, zipName: `${slug(x.project.title)}.zip` }),
+    ),
+  );
+});
+
+app.get("/p/:id/film/export/:name", async (c) => {
+  const x = await filmExport(c);
+  if (!x) return c.notFound();
+  const name = c.req.param("name") ?? "";
+  if (name.endsWith(".zip")) {
+    return new Response(zip(x.files), { headers: { "content-type": "application/zip", "content-disposition": `attachment; filename="${slug(x.project.title)}.zip"`, "cache-control": "no-store" } });
+  }
+  const f = x.files.find((y) => y.name === name);
+  if (!f) return c.notFound();
+  const type = name.endsWith(".json") ? "application/json" : name.endsWith(".srt") ? "application/x-subrip" : name.endsWith(".md") ? "text/markdown" : "text/plain";
+  return new Response(f.data, { headers: { "content-type": `${type}; charset=utf-8`, "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store" } });
 });
 
 /**
