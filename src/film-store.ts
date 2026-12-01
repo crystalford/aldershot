@@ -8,7 +8,7 @@
  * film from this every time.
  */
 
-import { computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, type ComputedFilm, type FilmPlan, type SectionRule } from "./film-plan.ts";
+import { applyShotRules, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type SectionRule } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, lastRunFailed, missedShots, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
@@ -31,10 +31,23 @@ export async function saveFilmPlan(db: D1Database, projectId: string, plan: Film
     .run();
 }
 
-/** The project's plan, or null when it has none. Throws PlanShapeError when the row is not a plan. */
-export async function getFilmPlan(db: D1Database, projectId: string): Promise<FilmPlan | null> {
+/** The plan exactly as it was stored, before any shot was edited. Null when the project has none. */
+export async function getPlannedFilm(db: D1Database, projectId: string): Promise<FilmPlan | null> {
   const row = await db.prepare("SELECT plan FROM film_plans WHERE project_id = ?").bind(projectId).first<{ plan: string }>();
   return row ? parseFilmPlan(JSON.parse(row.plan)) : null;
+}
+
+/**
+ * The project's plan AS IT STANDS, or null when it has none: the stored plan
+ * with the shots the person has edited as they now are (src/film-plan.ts,
+ * `applyShotRules`). Everything reads the plan through here — the film, the
+ * booth, the crew, the take that is checked against its line — so an edited
+ * shot is the same shot everywhere. Throws PlanShapeError when the row is not
+ * a plan.
+ */
+export async function getFilmPlan(db: D1Database, projectId: string): Promise<FilmPlan | null> {
+  const plan = await getPlannedFilm(db, projectId);
+  return plan ? applyShotRules(plan, await getFilmRules(db, projectId, plan.acts.length)) : null;
 }
 
 /**
@@ -176,7 +189,79 @@ export interface FilmNow {
  * person's rules, the takes and the crew's finds, by time.
  */
 export function filmFrom(plan: FilmPlan, parts: { rules?: SectionRule[]; finds?: Find[]; takes?: FilmTake[]; drawings?: FilmDrawing[] } = {}): ComputedFilm {
-  return computeFilm(plan, withFinds([...drawingRules(plan, parts.drawings ?? []), ...(parts.rules ?? []), ...takeRules(parts.takes ?? [], plan)], parts.finds ?? []));
+  const p = stillTrue(parts);
+  return computeFilm(plan, withFinds([...drawingRules(plan, p.drawings), ...p.rules, ...takeRules(p.takes, plan)], p.finds));
+}
+
+type Parts = { rules?: SectionRule[]; finds?: Find[]; takes?: FilmTake[]; drawings?: FilmDrawing[] };
+
+/**
+ * What is still true of the film once its shots have been edited. A drawing,
+ * a find or a keep made before a shot's picture was changed was for the old
+ * picture; a take recorded before a line was rewritten is of the old words.
+ * They are left out — not deleted: switch the edit off and they are back
+ * (src/film-plan.ts, `shotEditTimes`).
+ */
+export function stillTrue(parts: Parts): Required<Parts> {
+  const rules = parts.rules ?? [];
+  const t = shotEditTimes(rules);
+  const k = (r: BlockRef) => `${r.section}:${r.i}`;
+  const after = (m: Map<string, number>, ref: BlockRef, at: number) => at >= (m.get(k(ref)) ?? 0);
+  return {
+    rules: rules.filter((r) => r.kind !== "picture" || r.block === undefined || after(t.picture, { section: r.section, i: r.block }, r.at ?? Infinity)),
+    finds: (parts.finds ?? []).filter((f) => after(t.picture, f.ref, f.at)),
+    drawings: (parts.drawings ?? []).filter((d) => after(t.picture, d.ref, d.at)),
+    takes: (parts.takes ?? []).filter((x) => after(t.line, x.ref, x.at)),
+  };
+}
+
+/** The ways a shot's picture can be changed to from the shot page. */
+export const SHOT_KINDS = ["sketch", "wanted", "you", "card", "hold"] as const;
+export type ShotKind = (typeof SHOT_KINDS)[number];
+
+/**
+ * A shot edited: what its picture is, and the words of its line. Each is a
+ * rule of its own, so the old words can be put back without undoing the
+ * picture — and only what actually changed is written. `plan` is the plan as
+ * it stands. Returns how many rules were added.
+ */
+export async function editShot(
+  db: D1Database,
+  projectId: string,
+  plan: FilmPlan,
+  ref: BlockRef,
+  to: { kind?: string; what?: string; line?: string },
+  now = Date.now(),
+): Promise<number> {
+  const sec = plan.sections.find((s) => s.id === ref.section);
+  const b = sec?.blocks[ref.i];
+  if (!sec || !b) return 0;
+  const name = `“${sec.title}”, shot ${ref.i + 1}`;
+  let n = 0;
+  const what = (to.what ?? "").trim().slice(0, 400);
+  const kind = (SHOT_KINDS as readonly string[]).includes(to.kind ?? "") ? (to.kind as PictureKind) : null;
+  /* Something real that Scout has found, or is still out for, is the same kind as "wanted". */
+  const same = (a: PictureKind, c: PictureKind) => a === c || (c === "wanted" && (a === "found" || a === "archive"));
+  if (kind && what && (!same(b.picture.kind, kind) || what !== b.picture.what)) {
+    await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, picture: { kind, what }, text: `${name}: the picture is now “${what}”.` }, plan.acts.length, now);
+    n += 1;
+  }
+  const line = (to.line ?? "").replace(/\s+/g, " ").trim().slice(0, 2000);
+  if (line && b.sound.mode === "vo" && line !== b.sound.text) {
+    await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, line, text: `${name}: the line is rewritten.` }, plan.acts.length, now + n);
+    n += 1;
+  }
+  return n;
+}
+
+/**
+ * A shot put back: every edit of it switched off, or only the edits of its
+ * words. Nothing is deleted. Returns how many rules were switched off.
+ */
+export async function shotBack(db: D1Database, projectId: string, ref: BlockRef, which: "all" | "line", actCount: number): Promise<number> {
+  const mine = (await getFilmRules(db, projectId, actCount)).filter((r) => r.on && r.kind === "shot" && r.section === ref.section && r.block === ref.i && (which === "all" || r.line !== undefined));
+  for (const r of mine) await setFilmRule(db, projectId, String(r.id), false);
+  return mine.length;
 }
 
 /** Everything a film page draws from, worked out from what is stored. One place, so the three pages can't disagree. */
@@ -192,6 +277,9 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan)
   /* The person's rules, the crew's finds, the takes and Sketch's drawings, in
      the order they happened. */
   const film = filmFrom(plan, { rules, finds, takes, drawings });
-  const busy = new Set([...busyShots(runs), ...drawingNow(drawings)]);
-  return { film, rules, finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, finds), takes, drawings, drawFailed: drawFailures(drawings), wide };
+  /* What every page is handed is what is still true: nothing made for a shot
+     before it was edited (`stillTrue`). The rules are all of them, on and off. */
+  const now = stillTrue({ rules, finds, takes, drawings });
+  const busy = new Set([...busyShots(runs), ...drawingNow(now.drawings)]);
+  return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: now.takes, drawings: now.drawings, drawFailed: drawFailures(now.drawings), wide };
 }

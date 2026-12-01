@@ -62,12 +62,13 @@ import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { renderFilm } from "./ui/pages/film.ts";
 import { isWideRule, setWide } from "./film-wide.ts";
 import { renderLook } from "./ui/pages/look.ts";
-import { addFilmRule, createFilmFromScript, filmNow, getFilmPlan, listFilms, openSampleFilm, setFilmRule } from "./film-store.ts";
+import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, openSampleFilm, setFilmRule, shotBack } from "./film-store.ts";
+import { renderShot } from "./ui/pages/film-shot.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { renderFilmNew } from "./ui/pages/film-new.ts";
 import { renderFill } from "./ui/pages/fill.ts";
 import { renderBooth } from "./ui/pages/booth.ts";
-import { addFilmTake, boothLine, lineKey, nextUnrecorded, readLine } from "./film-takes.ts";
+import { addFilmTake, boothLine, filmTakes, lineKey, nextUnrecorded, readLine } from "./film-takes.ts";
 import { fillBeats } from "./film-crew.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
 import type { ComputedFilm, FilmPlan } from "./film-plan.ts";
@@ -2242,6 +2243,69 @@ app.get("/api/films", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
   return c.json({ films: await listFilms(c.env.DB, user.id) });
+});
+
+/**
+ * ONE SHOT, EDITED (src/ui/pages/film-shot.ts). The shot is named in the
+ * address as "section:index". A shot the film doesn't have goes back to the
+ * film rather than to an empty page.
+ */
+const shotRef = (v: string | undefined | null): BlockRef | null => {
+  const m = /^(.+):(\d+)$/.exec(v ?? "");
+  return m ? { section: m[1], i: Number(m[2]) } : null;
+};
+
+app.get("/p/:id/film/shot", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 302);
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const ref = shotRef(c.req.query("at"));
+  const section = ref ? now.film.sections.find((s) => s.id === ref.section) : undefined;
+  if (!ref || !section || !section.blocks[ref.i]) return c.redirect(`/p/${project.id}/film`, 302);
+  const mine = now.rules.filter((r) => r.on && r.kind === "shot" && r.section === ref.section && r.block === ref.i);
+  /* A take of this line that the film no longer counts is a take of the old words. */
+  const all = await filmTakes(c.env.DB, project.id);
+  const counted = new Set(now.takes.map((t) => t.id));
+  const oldTake = all.some((t) => t.ref.section === ref.section && t.ref.i === ref.i && !counted.has(t.id));
+  const saved = Number(c.req.query("saved")) || null;
+  return c.html(
+    page(
+      { title: project.title, view: "room", screenLabel: "Shot", email: user.email },
+      renderShot({ projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved }),
+    ),
+  );
+});
+
+app.post("/p/:id/film/shot", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : undefined);
+  const ref = shotRef(text("at"));
+  if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  const n = await editShot(c.env.DB, project.id, plan, ref, { kind: text("kind"), what: text("what"), line: text("line") });
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${n ? `&saved=${n}` : ""}`, 303);
+});
+
+/** A shot put back as planned, or only its old words. The edits are switched off, never deleted. */
+app.post("/p/:id/film/shot/back", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const ref = shotRef(typeof f.at === "string" ? f.at : null);
+  if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  await shotBack(c.env.DB, project.id, ref, f.which === "line" ? "line" : "all", plan.acts.length);
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}`, 303);
 });
 
 /**

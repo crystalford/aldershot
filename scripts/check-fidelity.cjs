@@ -2098,6 +2098,26 @@ const SIGNED_OFF = new Map([
     "A film from your own script (src/film-script.ts, src/ui/pages/film-new.ts). The canvas's Home takes a sentence and opens its one planned essay, and says so; laying a pasted script out by rule is the part of that which needs no model, and no design draws its form.",
   ],
   [
+    "Found by Scout",
+    "The shot page (src/ui/pages/film-shot.ts), the built part of the canvas's shot panel. The canvas saves as you type and names Scout's ways by where he looks (\"Public archive\", \"Free stock\"); here the edit is a form with one button, and Scout's way is named for what he does, since he looks wherever the real thing is.",
+  ],
+  [
+    "Something real. Scout finds it and links it where it came from; nothing is downloaded.",
+    "The shot page (src/ui/pages/film-shot.ts), the built part of the canvas's shot panel. The canvas saves as you type and names Scout's ways by where he looks (\"Public archive\", \"Free stock\"); here the edit is a form with one button, and Scout's way is named for what he does, since he looks wherever the real thing is.",
+  ],
+  [
+    "What it shows — for a title card, the words on it",
+    "The shot page (src/ui/pages/film-shot.ts), the built part of the canvas's shot panel. The canvas saves as you type and names Scout's ways by where he looks (\"Public archive\", \"Free stock\"); here the edit is a form with one button, and Scout's way is named for what he does, since he looks wherever the real thing is.",
+  ],
+  [
+    "Change the shot",
+    "The shot page (src/ui/pages/film-shot.ts), the built part of the canvas's shot panel. The canvas saves as you type and names Scout's ways by where he looks (\"Public archive\", \"Free stock\"); here the edit is a form with one button, and Scout's way is named for what he does, since he looks wherever the real thing is.",
+  ],
+  [
+    "Previous shot",
+    "The shot page (src/ui/pages/film-shot.ts), the built part of the canvas's shot panel. The canvas saves as you type and names Scout's ways by where he looks (\"Public archive\", \"Free stock\"); here the edit is a form with one button, and Scout's way is named for what he does, since he looks wherever the real thing is.",
+  ],
+  [
     "Fill them",
     "The canvas's button for more than one shot. It assembles it — \"Fill \" " +
       "+ (one ? \"it\" : \"them\") — so only \"Fill it\" is written out anywhere.",

@@ -86,7 +86,10 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number): 
       ${button("now-prev", "Previous block", "‹")}${button("now-play", "Play (space)", "▶", true)}${button("now-next", "Next block", "›")}
       <span class="now-clock" data-content style="margin-left:auto;font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">0:00 / ${fmt(Math.floor(totalS))}</span>
     </div>
-    <div class="now-pos" data-content style="margin-top:10px;font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">Section ${first.sceneN} of ${new Set(shots.filter((s) => s.section).map((s) => s.section)).size}, block ${first.shot} of ${first.shots}</div>
+    <div style="margin-top:10px;display:flex;gap:10px;align-items:baseline">
+    <div class="now-pos" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">Section ${first.sceneN} of ${new Set(shots.filter((s) => s.section).map((s) => s.section)).size}, block ${first.shot} of ${first.shots}</div>
+      <a class="now-edit" href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}" style="margin-left:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7);text-decoration:none">Edit this block</a>
+    </div>
     <script type="application/json" id="film-play">${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS }).replace(/</g, "\\u003c")}</script>
   </aside>`;
 }
@@ -109,7 +112,7 @@ const dataEl = document.getElementById("film-play");
 if (root && dataEl) {
   const { shots, totalS } = JSON.parse(dataEl.textContent);
   const q = (c) => root.querySelector("." + c);
-  const el = { pic: q("now-pic"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black") };
+  const el = { pic: q("now-pic"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit") };
   const g = () => el.draw.querySelector("g[data-marks]");
   const scenes = new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
   const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3));
@@ -132,6 +135,9 @@ if (root && dataEl) {
     el.says.textContent = sh.sound.says;
     el.words.style.fontSize = sh.sound.mode === "vo" ? "17px" : "13.5px";
     el.pos.textContent = sh.look === "credits" ? "After the film" : "Section " + sh.sceneN + " of " + scenes + ", block " + sh.shot + " of " + sh.shots;
+    /* The shot playing is the one "Edit this block" opens; the credits are not a shot. */
+    el.edit.hidden = sh.look === "credits";
+    el.edit.href = "/p/" + encodeURIComponent(root.getAttribute("data-project")) + "/film/shot?at=" + encodeURIComponent(sh.section + ":" + (sh.shot - 1));
     el.roll.hidden = sh.look !== "credits";
     if (sh.look === "credits") el.roll.innerHTML = (sh.roll || []).map((c) => "<div>" + esc(c) + "</div>").join("");
     el.credit.hidden = !sh.credit;

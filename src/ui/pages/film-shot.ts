@@ -1,0 +1,141 @@
+/**
+ * ONE SHOT, EDITED — the canvas's shot panel, the part of it that is built
+ * (design/canvas Studio.dc.html, "Picture", "Words", "Put it back as
+ * planned"; doc 22, "What is left", 2).
+ *
+ * A page, like Fill, the walk-through and the booth: one shot, what its
+ * picture is and who makes it, and the words of its line. A plain form. What
+ * it saves is a rule (src/film-store.ts, editShot) — "Edits are saved as
+ * changes to the plan, never over it" — so the page can always offer the
+ * shot back as planned.
+ *
+ * THE WAYS are the canvas's (`WAYS`), the five whose pictures the product
+ * can make or hold today: you on camera, something real found by Scout, a
+ * drawing, a title card, a held frame. The canvas's other fifteen (a photo,
+ * a document, stock, anything generated…) wait for what makes them, and a
+ * way that can't be made isn't offered.
+ *
+ * ONLY YOUR OWN LINE CAN BE REWRITTEN. Someone speaking in their own words
+ * is quoted, and a quote isn't edited; a breath and a silence are described,
+ * not said. Those are shown and not offered as a box.
+ *
+ * A TAKE OF THE OLD WORDS is said to be one, in the canvas's sentence, with
+ * its two ways out: record it again, or put the old words back.
+ */
+import { C, FONT, RADIUS, SIZE } from "../tokens.ts";
+import { esc } from "../shell.ts";
+import type { ComputedBlock, ComputedFilm, ComputedSection, PictureKind } from "../../film-plan.ts";
+import { WORDS_PER_S } from "../../film-plan.ts";
+import type { FilmDrawing } from "../../film-drawings.ts";
+import { drawingOf } from "../../film-drawings.ts";
+import { cardDrawing, drawingSvg, stillAt } from "../../sketch.ts";
+import { SHOT_KINDS, type ShotKind } from "../../film-store.ts";
+import { pictureNeed } from "../../film-needs.ts";
+import { fmt } from "../../rules.ts";
+
+/** Each way in the canvas's words (`WAYS`), as far as each is true here. */
+export const WAY_TEXT: Record<ShotKind, { name: string; line: string }> = {
+  sketch: { name: "Motion graphic", line: "Drawn in code from a design and a few words." },
+  wanted: { name: "Found by Scout", line: "Something real. Scout finds it and links it where it came from; nothing is downloaded." },
+  you: { name: "On camera", line: "You, talking to the lens." },
+  card: { name: "Title card", line: "Words on screen, and who said them." },
+  hold: { name: "Hold the last frame", line: "The picture before this one stays, still." },
+};
+
+/** The way a picture kind is, among the five: found and archive are Scout's. */
+export const wayOf = (k: PictureKind): ShotKind => (k === "found" || k === "archive" ? "wanted" : (SHOT_KINDS as readonly string[]).includes(k) ? (k as ShotKind) : "sketch");
+
+/** "In the film now: motion graphic, not made yet" — the canvas's `wayNow`. */
+export function wayNow(b: Pick<ComputedBlock, "picture">): string {
+  const need = pictureNeed(b);
+  const st = b.picture.status;
+  return `In the film now: ${WAY_TEXT[wayOf(b.picture.kind)].name.toLowerCase()}${st === "drafted" ? ", a draft waiting for you" : st === "found" ? ", a find waiting for you" : need === "empty" ? ", not made yet" : ""}`;
+}
+
+export interface ShotPageData {
+  projectId: string;
+  film: ComputedFilm;
+  section: ComputedSection;
+  i: number;
+  drawings: FilmDrawing[];
+  /** A shot rule is on for this shot: it can be put back as planned. */
+  edited: boolean;
+  /** Its words were rewritten after a take of the old ones was recorded. */
+  oldTake: boolean;
+  /** The edit just made, said once. */
+  saved?: number | null;
+}
+
+export function renderShot(d: ShotPageData): string {
+  const b = d.section.blocks[d.i];
+  const at = `${d.section.id}:${d.i}`;
+  const way = wayOf(b.picture.kind);
+  const drawn = b.picture.kind === "sketch" || b.picture.kind === "card" ? drawingOf(d.drawings, { section: d.section.id, i: d.i })?.drawing ?? (b.picture.kind === "card" ? cardDrawing(b.picture.what) : null) : null;
+  const field = `width:100%;box-sizing:border-box;font-family:${FONT.ui};font-size:${SIZE.body};line-height:1.5;color:${C.ink};background:#141418;border:none;border-radius:8px;padding:10px 12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1)`;
+  const head = `margin-top:22px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap`;
+  const button = `font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};border:none;cursor:pointer`;
+  const quiet = `${button};background:transparent;color:${C.ink};box-shadow:inset 0 0 0 1px ${C.ink32}`;
+  const flat = d.film.sections.flatMap((s) => s.blocks.map((_, i) => `${s.id}:${i}`));
+  const k = flat.indexOf(at);
+  const shotHref = (x: string) => `/p/${esc(d.projectId)}/film/shot?at=${encodeURIComponent(x)}`;
+  const words = b.sound.text.split(/\s+/).filter(Boolean).length;
+
+  const ways = SHOT_KINDS.map(
+    (id) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-radius:8px;background:#141418;cursor:pointer">
+      <input type="radio" name="kind" value="${id}"${id === way ? " checked" : ""} style="margin:3px 0 0;accent-color:${C.ink}">
+      <span style="min-width:0"><span style="display:block;font-size:13px;font-weight:600">${WAY_TEXT[id].name}</span><span style="display:block;margin-top:2px;font-size:12px;line-height:1.5;color:${C.ink45}">${WAY_TEXT[id].line}</span></span>
+    </label>`,
+  ).join("");
+
+  const sound =
+    b.sound.mode === "vo"
+      ? `<label for="shot-line" style="${head};font-size:13px;font-weight:600">Words</label>
+        <textarea data-content id="shot-line" name="line" rows="4" maxlength="2000" style="${field};margin-top:8px;resize:vertical">${esc(b.sound.text)}</textarea>
+        <div data-content style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">${words} ${words === 1 ? "word" : "words"}, about ${Math.max(1, Math.round(words / WORDS_PER_S))}s to say. The shot runs ${fmt(b.dur)}.</div>`
+      : `<div style="${head}"><span style="font-size:13px;font-weight:600">Sound</span><span style="font-size:11.5px;color:rgba(236,236,241,0.5)">${b.sound.mode === "sync" ? "In their words" : b.sound.mode === "breathe" ? "Breathe" : "Silence"}</span></div>
+        <div data-content style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${esc(b.sound.text)}</div>`;
+
+  return `<div style="max-width:720px;margin:0 auto">
+    <a href="/p/${esc(d.projectId)}/film?scene=${encodeURIComponent(d.section.id)}" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back</a>
+    <div style="margin-top:10px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
+      <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.section.title)}</span>
+      <span data-content style="font-size:${SIZE.secondary};color:${C.ink45};font-variant-numeric:tabular-nums">Shot ${d.i + 1} of ${d.section.blocks.length} · ${fmt(b.startS)} to ${fmt(b.endS)}</span>
+    </div>
+    ${d.saved ? `<div data-content role="status" style="margin-top:12px;font-size:${SIZE.secondary};color:${C.ink70}">${d.saved === 1 ? "Changed. It’s a rule now, so the shot can be put back as planned." : "Both changed. They’re rules now, so the shot can be put back as planned."}</div>` : ""}
+    <div style="margin-top:14px;position:relative;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border-radius:10px;background:#0B0B0E;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08)">
+      ${
+        drawn
+          ? `<div style="position:absolute;inset:0;opacity:${pictureNeed(b) === "empty" ? 0.4 : 1}">${drawingSvg(drawn, stillAt(b.dur), b.dur)}</div>`
+          : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 12%;text-align:center"><span data-content style="font-size:3.2cqw;line-height:1.4;color:rgba(236,236,241,0.6)">${esc(b.picture.what)}</span></div>`
+      }
+    </div>
+
+    <form method="post" action="/p/${esc(d.projectId)}/film/shot" style="margin:0">
+      <input type="hidden" name="at" value="${esc(at)}">
+      <div style="${head}"><span style="font-size:13px;font-weight:600">Picture</span><span data-content style="font-size:11.5px;color:rgba(236,236,241,0.5)">${esc(wayNow(b))}</span></div>
+      <div style="margin-top:8px;font-size:12.5px;color:${C.ink70}">Every shot starts as a sketch. Make it…</div>
+      <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">${ways}</div>
+      <label for="shot-what" style="display:block;margin:14px 0 6px;font-size:12.5px;color:${C.ink70}">What it shows — for a title card, the words on it</label>
+      <input id="shot-what" name="what" type="text" required maxlength="400" value="${esc(b.picture.what)}" style="${field}">
+      ${sound}
+      ${
+        d.oldTake
+          ? `<div style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">You recorded the old words. Record these, or put the old words back.
+              <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+                <a href="/p/${esc(d.projectId)}/film/booth?line=${encodeURIComponent(at)}" style="${quiet};display:inline-block;text-decoration:none">Record it again</a>
+                <button type="submit" formaction="/p/${esc(d.projectId)}/film/shot/back" name="which" value="line" formnovalidate style="${quiet}">Put the old words back</button>
+              </div>
+            </div>`
+          : ""
+      }
+      <div style="margin-top:20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <button type="submit" style="${button};background:${C.ink};color:${C.canvas}">Change the shot</button>
+        ${d.edited ? `<button type="submit" formaction="/p/${esc(d.projectId)}/film/shot/back" name="which" value="all" formnovalidate style="${quiet}">Put it back as planned</button>` : ""}
+        <span style="flex:1"></span>
+        ${k > 0 ? `<a href="${shotHref(flat[k - 1])}" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">Previous shot</a>` : ""}
+        ${k + 1 < flat.length ? `<a href="${shotHref(flat[k + 1])}" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">Next shot</a>` : ""}
+      </div>
+    </form>
+    <div style="margin-top:16px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Edits are saved as changes to the plan, never over it.</div>
+  </div>`;
+}

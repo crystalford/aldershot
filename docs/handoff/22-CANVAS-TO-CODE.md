@@ -78,9 +78,22 @@ being decided a step at a time. One PR per line, top to bottom.
    being for its line; a scene's question is one it asks, or none. *Still to
    do:* a plan from a sentence or a topic, which is a model's job (`Direct`)
    and needs its contract and eval set first.
-2. **Edit a shot** — the panel behind "Edit this block": how the shot is
-   filled, words on top, how it comes in and out, and its versions and takes
-   (row 7). A shot's own choice wins over a film-wide rule.
+2. **Edit a shot** — the panel behind "Edit this block". *Built, as a page
+   (`/p/:id/film/shot?at=section:index`, `src/ui/pages/film-shot.ts`):* what
+   the picture is and who makes it — the five of the canvas's ways the
+   product can make or hold (motion graphic, found by Scout, on camera, title
+   card, hold) — and the words of your own line. An edit is a `shot` rule,
+   applied to the plan before anything reads it (`applyShotRules`;
+   `getFilmPlan` returns the plan as it stands, `getPlannedFilm` the one
+   stored), so the booth, the crew and the film see the same shot. What was
+   made for the shot as it was — a drawing, a find, a keep, a take of the old
+   words — is left out of the film (`stillTrue`) and comes back when the edit
+   is switched off: "Put it back as planned", "Put the old words back". Every
+   shot row and the player's "Edit this block" open it. *Still to do:*
+   versions and takes to pick from (row 7); on top and in-and-out for one
+   shot, where a shot's own choice wins over a film-wide rule; a shot's
+   length by hand; the canvas's other ways (a photo, a document, stock,
+   anything generated).
 3. **The To do and Script lenses** — today's sitting and everything left; the
    whole film as words.
 4. **Live updates** — the page changes by itself when Scout or Sketch come back.

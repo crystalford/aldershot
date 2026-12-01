@@ -113,13 +113,14 @@ function stage(search = "", list: PlayShot[] = shots) {
     };
     return el;
   };
-  const names = ["now-pic", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next", "now-roll", "now-credit", "now-caps", "now-black"];
+  const names = ["now-pic", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next", "now-roll", "now-credit", "now-caps", "now-black", "now-edit"];
   const els = Object.fromEntries(names.map((n) => [n, mk(n)]));
   (els["now-caps"] as Record<string, unknown>).firstElementChild = mk("caps-words");
   const marks = mk("g");
   (els["now-draw"] as unknown as { querySelector: () => unknown }).querySelector = () => marks;
   (els["now-you"] as unknown as { children: unknown[] }).children = [mk(), mk()];
   const root = mk("root");
+  (root.attrs as Record<string, string>)["data-project"] = "p1";
   root.querySelector = (q: unknown) => els[String(q).slice(1)] ?? null;
   const json = /<script type="application\/json" id="film-play">([\s\S]*?)<\/script>/.exec(renderNow("p1", list, film.totalS))![1];
   const data = { textContent: json };
@@ -356,4 +357,20 @@ test("the script with the rules off: no black anywhere, and the credits come up 
   assert.equal(p.text("now-pos"), "After the film");
   assert.equal(p.hidden("now-draw") && p.hidden("now-framed") && p.hidden("now-you"), true);
   assert.equal(p.hidden("now-credit"), true);
+});
+
+test("Edit this block opens the shot that is playing, and the credits are not a shot", () => {
+  const html = renderNow("p1", shots, film.totalS);
+  assert.match(html, /<a class="now-edit" href="\/p\/p1\/film\/shot\?at=s1%3A0"[^>]*>Edit this block<\/a>/);
+  const list = wideShots({ credits: false });
+  const p = stage("", list);
+  const href = () => String((p.els["now-edit"] as unknown as { href: string }).href);
+  const third = list.find((x) => x.section === "s2" && x.shot === 3)!;
+  p.clickPlayFrom(third.startS);
+  p.run(50);
+  assert.equal(href(), "/p/p1/film/shot?at=s2%3A2");
+  assert.equal(p.hidden("now-edit"), false);
+  p.clickPlayFrom(keptFilm.totalS + 1);
+  p.run(50);
+  assert.equal(p.hidden("now-edit"), true);
 });
