@@ -119,7 +119,8 @@ test("the suggestions are the canvas's, and only ones the conversation answers",
   const f = film();
   assert.deepEqual(suggestions(f, null, NONE), ["Fill the film", "Make act two feel like an old documentary, NASA footage wherever it exists", "How much is left to record?"]);
   assert.deepEqual(suggestions(f, "s2", NONE), ["Look through what came back", "What does this scene need?", "Use real footage here wherever it exists"]);
-  assert.deepEqual(suggestions(f, "s3", NONE), ["Fill this scene", "What does this scene need?", "Use real footage here wherever it exists"]);
+  /* s3 has nothing real to look for, so real footage isn't offered there — Sketch isn't sent in Scout's place. */
+  assert.deepEqual(suggestions(f, "s3", NONE), ["Fill this scene", "What does this scene need?"]);
   /* A direction is offered only where it has a step to take: s6 has no real shot left to find. */
   assert.deepEqual(suggestions(f, "s6", NONE), ["Look through what came back", "What does this scene need?"]);
   assert.deepEqual(suggestions(film(keepAll("s1")), "s1", NONE), ["What does this scene need?"]);

@@ -110,7 +110,8 @@ export function planDirection(film: ComputedFilm, text: string, scope: string | 
   if (/(captions? on|add captions|with captions)/.test(t) && !wide.captions) steps.push({ kind: "rule", refs: [], rule: { rule: "captions", on: true }, label: "Captions on every spoken line" });
 
   const docLook = /(old|vintage|archiv|1960|1970|60s|70s|documentary|newsreel|film grain|period)/.test(t);
-  if (docLook || /(nasa|archive|real footage|news|found footage|wherever it exists|the real thing)/.test(t)) {
+  const real = docLook || /(nasa|archive|real footage|news|found footage|wherever it exists|the real thing)/.test(t);
+  if (real) {
     if (scout.length) steps.push({ kind: "scout", refs: scout, label: `Scout looks for ${plural(scout.length, "real shot", "real shots")} — NASA, the archives, the news` });
     if (docLook && !wide.dissolve) steps.push({ kind: "rule", refs: [], rule: { rule: "dissolve", on: true }, label: "Dissolve between sections, like a broadcast documentary" });
   }
@@ -119,8 +120,9 @@ export function planDirection(film: ComputedFilm, text: string, scope: string | 
   /* Drawing when it's asked for, or — the canvas's fallback — when nothing in
      the direction names anything else. Not as a stand-in for something it
      asked for that isn't made here: "make it painted" isn't answered with
-     line drawings. */
-  if (/(draw|diagram|graphic|chart|animate|motion)/.test(t) || (!steps.length && !leftOut.length && !/(captions|free|budget)/.test(t))) {
+     line drawings, and neither is "real footage wherever it exists" in a
+     film with nothing for Scout to look for. */
+  if (/(draw|diagram|graphic|chart|animate|motion)/.test(t) || (!steps.length && !leftOut.length && !real && !/(captions|free|budget)/.test(t))) {
     if (drawn.length) steps.push({ kind: "sketch", refs: drawn, label: `Sketch draws ${plural(drawn.length, "shot", "shots")} still waiting for a picture` });
   }
 

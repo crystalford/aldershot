@@ -14,6 +14,7 @@ import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
 import { drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
 import { ulid } from "./id.ts";
+import { scriptToPlan, type ScriptIn } from "./film-script.ts";
 import { getWide, type Wide } from "./film-wide.ts";
 import { createProject, type Project } from "./projects.ts";
 import { ACTS, SEQ } from "../design/next/film.js";
@@ -58,6 +59,19 @@ export function sampleFilmPlan(): FilmPlan {
 export const SAMPLE_TITLE = "NASA as a medium";
 
 /**
+ * A film from the person's own script (src/film-script.ts): a new project,
+ * and the plan laid out from their words. Throws ScriptError, with nothing
+ * written, when the script can't be laid out — the plan is made before the
+ * project is.
+ */
+export async function createFilmFromScript(db: D1Database, userId: string, input: ScriptIn): Promise<string> {
+  const plan = scriptToPlan(input);
+  const project: Project = await createProject(db, { user_id: userId, title: input.title.trim(), kind: "essay", brief: plan.claim });
+  await saveFilmPlan(db, project.id, plan);
+  return project.id;
+}
+
+/**
  * The person's copy of the sample film: the one they already have, or a new
  * one. Pressing for it twice opens the same project, so the projects list
  * doesn't fill with copies of the same film.
@@ -83,15 +97,16 @@ export async function openSampleFilm(db: D1Database, userId: string): Promise<st
  * nothing can find — scripts/surfaces.cjs reaches /p/:id/film through this,
  * the way it reaches a plan through /api/plans.
  */
-export async function listFilms(db: D1Database, userId: string): Promise<Array<{ id: string; title: string }>> {
+export async function listFilms(db: D1Database, userId: string): Promise<Array<{ id: string; title: string; sample: boolean }>> {
   const { results } = await db
     .prepare(
-      `SELECT p.id, p.title FROM v2_projects p JOIN film_plans f ON f.project_id = p.id
+      `SELECT p.id, p.title, f.sample FROM v2_projects p JOIN film_plans f ON f.project_id = p.id
        WHERE p.user_id = ? AND p.deleted_at IS NULL ORDER BY p.updated_at DESC`,
     )
     .bind(userId)
-    .all<{ id: string; title: string }>();
-  return results ?? [];
+    .all<{ id: string; title: string; sample: number }>();
+  /* `sample` says which is the person's copy of the sample film, now that a film can be their own. */
+  return (results ?? []).map((r) => ({ id: r.id, title: r.title, sample: r.sample === 1 }));
 }
 
 // ── the film's rules ─────────────────────────────────────────────────────

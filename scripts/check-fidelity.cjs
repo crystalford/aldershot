@@ -2066,6 +2066,38 @@ const SIGNED_OFF = new Map([
       "run: a shot he came back without is said on the film page, with the board.",
   ],
   [
+    "Start from your own script",
+    "A film from your own script (src/film-script.ts, src/ui/pages/film-new.ts). The canvas's Home takes a sentence and opens its one planned essay, and says so; laying a pasted script out by rule is the part of that which needs no model, and no design draws its form.",
+  ],
+  [
+    "Start from your script",
+    "A film from your own script (src/film-script.ts, src/ui/pages/film-new.ts). The canvas's Home takes a sentence and opens its one planned essay, and says so; laying a pasted script out by rule is the part of that which needs no model, and no design draws its form.",
+  ],
+  [
+    "Paste the words you'll say. They're laid out as scenes and shots, each timed by how long it takes to say, and nothing in them is changed.",
+    "A film from your own script (src/film-script.ts, src/ui/pages/film-new.ts). The canvas's Home takes a sentence and opens its one planned essay, and says so; laying a pasted script out by rule is the part of that which needs no model, and no design draws its form.",
+  ],
+  [
+    "What it's called",
+    "A film from your own script (src/film-script.ts, src/ui/pages/film-new.ts). The canvas's Home takes a sentence and opens its one planned essay, and says so; laying a pasted script out by rule is the part of that which needs no model, and no design draws its form.",
+  ],
+  [
+    "What it argues, in a sentence",
+    "A film from your own script (src/film-script.ts, src/ui/pages/film-new.ts). The canvas's Home takes a sentence and opens its one planned essay, and says so; laying a pasted script out by rule is the part of that which needs no model, and no design draws its form.",
+  ],
+  [
+    "(you can leave this)",
+    "A film from your own script (src/film-script.ts, src/ui/pages/film-new.ts). The canvas's Home takes a sentence and opens its one planned essay, and says so; laying a pasted script out by rule is the part of that which needs no model, and no design draws its form.",
+  ],
+  [
+    "A line starting with # names a scene. A line like “Act 2: The bill” starts an act. With neither, scenes are made about a minute and a half long.",
+    "A film from your own script (src/film-script.ts, src/ui/pages/film-new.ts). The canvas's Home takes a sentence and opens its one planned essay, and says so; laying a pasted script out by rule is the part of that which needs no model, and no design draws its form.",
+  ],
+  [
+    "Lay it out",
+    "A film from your own script (src/film-script.ts, src/ui/pages/film-new.ts). The canvas's Home takes a sentence and opens its one planned essay, and says so; laying a pasted script out by rule is the part of that which needs no model, and no design draws its form.",
+  ],
+  [
     "Fill them",
     "The canvas's button for more than one shot. It assembles it — \"Fill \" " +
       "+ (one ? \"it\" : \"them\") — so only \"Fill it\" is written out anywhere.",

@@ -1,0 +1,213 @@
+/**
+ * A FILM FROM YOUR OWN SCRIPT — the first way to start a film that isn't the
+ * sample (doc 22, "What is left", line 1).
+ *
+ * You paste the words you'll say; this lays them out as a film plan: acts,
+ * scenes, and the two-column script of shots. By rule, with no model: the
+ * script is the person's own words, and nothing here rewrites, summarises or
+ * reorders them (invariant 10 — the user's own words win where they exist).
+ * Every word pasted is a word of some shot's line, in the order it came, and
+ * a test holds it to that.
+ *
+ * HOW IT IS LAID OUT.
+ *
+ *   - A SCENE is a heading and what is under it. With no headings, paragraphs
+ *     are gathered into scenes of about a minute and a half, never splitting
+ *     a paragraph, and a scene is named by its first few words.
+ *   - AN ACT is a line that says so ("Act 2: The bill"), or a "#" heading
+ *     when the script also has "##" headings under it. With neither, the film
+ *     is one act, named after the film.
+ *   - A SHOT is a few sentences that are said together: sentences are
+ *     gathered up to about eighteen seconds, never across a paragraph.
+ *   - A SHOT'S LENGTH is how long its words take to say at the plan's pace
+ *     (WORDS_PER_S). A target the solver fits, never a place on a timeline
+ *     (invariant 2); once the line is recorded, the take sets it.
+ *   - THE PICTURE starts as a drawing still to be made — the canvas's shot
+ *     ladder, "every shot starts as a sketch" — described only as being for
+ *     its line, which is all that is known. Sketch reads the line when he
+ *     draws it; what the shot shows can be said properly once a shot can be
+ *     edited.
+ *   - THE SCENE'S QUESTION is a question the scene itself asks, when it asks
+ *     one. Otherwise it has none: nothing is invented to fill the field.
+ *
+ * PURE. src/film-store.ts keeps the plan it makes.
+ */
+
+import { MIN_BLOCK_S, parseFilmPlan, WORDS_PER_S, type FilmPlan, type PlanBlock, type PlanSection } from "./film-plan.ts";
+
+/** The longest script taken in one go: about three hours of speech. */
+export const SCRIPT_MAX = 200_000;
+/** Paragraphs are gathered into a scene until it runs about this long. */
+export const SCENE_S = 90;
+/** Sentences are gathered into a shot until it runs about this long. */
+export const SHOT_S = 18;
+
+export class ScriptError extends Error {}
+
+const words = (t: string) => t.split(/\s+/).filter(Boolean);
+const secsFor = (t: string) => Math.max(MIN_BLOCK_S, Math.round(words(t).length / WORDS_PER_S));
+
+/** Titles and initials a full stop doesn't end a sentence after. */
+const ABBR = /(?:\b(?:Mr|Mrs|Ms|Dr|Prof|St|Sr|Jr|vs|etc|No|Fig|ca|c|e\.g|i\.e)|\b[A-Z])\.$/;
+
+/** A paragraph's sentences, in order, every character of it kept. */
+export function sentences(paragraph: string): string[] {
+  const text = paragraph.replace(/\s+/g, " ").trim();
+  if (!text) return [];
+  const out: string[] = [];
+  let from = 0;
+  const end = /[.!?…]+["”’')\]]*\s+(?=["“‘'(\[]?[A-Z0-9])/g;
+  for (let m = end.exec(text); m; m = end.exec(text)) {
+    const upTo = m.index + m[0].length;
+    const piece = text.slice(from, upTo).trim();
+    if (ABBR.test(piece)) continue;
+    out.push(piece);
+    from = upTo;
+  }
+  const rest = text.slice(from).trim();
+  if (rest) out.push(rest);
+  return out;
+}
+
+type Line = { kind: "act" | "scene" | "para"; text: string };
+
+const HEADING = /^(#{1,6})\s+(.+?)\s*#*$/;
+const ACT_LINE = /^act\s+(?:\d+|one|two|three|four|five|six|i{1,3}|iv|v)\b\s*[:.—–-]?\s*(.*)$/i;
+
+/** The script as acts, scene names and paragraphs, in order. */
+function read(text: string): Line[] {
+  const paras = text
+    .replace(/\r\n?/g, "\n")
+    .split(/\n\s*\n/)
+    .flatMap((p) => {
+      /* A heading can sit straight on top of its paragraph, with no blank line. */
+      const ls = p.split("\n").map((l) => l.trim()).filter(Boolean);
+      const out: string[] = [];
+      let run: string[] = [];
+      for (const l of ls) {
+        if (HEADING.test(l) || ACT_LINE.test(l)) {
+          if (run.length) out.push(run.join(" "));
+          run = [];
+          out.push(l);
+        } else run.push(l);
+      }
+      if (run.length) out.push(run.join(" "));
+      return out;
+    });
+  const levels = new Set(paras.map((p) => HEADING.exec(p)?.[1].length).filter((n): n is number => !!n));
+  const top = Math.min(...levels);
+  /* "#" is an act only when there are deeper headings to be its scenes. */
+  const twoLevels = levels.size > 1;
+  return paras.map((p): Line => {
+    const act = ACT_LINE.exec(p);
+    if (act && words(p).length <= 12) return { kind: "act", text: act[1].trim() || p.trim() };
+    const h = HEADING.exec(p);
+    if (h) return { kind: twoLevels && h[1].length === top ? "act" : "scene", text: h[2].trim() };
+    return { kind: "para", text: p };
+  });
+}
+
+/** A scene with no heading is named by how it starts. */
+function nameFrom(paragraph: string): string {
+  const first = sentences(paragraph)[0] ?? paragraph;
+  const ws = words(first);
+  const short = ws.slice(0, 6).join(" ").replace(/[.,;:!?…—–-]+$/, "");
+  return ws.length > 6 ? `${short}…` : short;
+}
+
+/** One paragraph as shots: its sentences, gathered up to about SHOT_S, in order. */
+function shots(paragraph: string): PlanBlock[] {
+  const out: string[] = [];
+  let run = "";
+  for (const s of sentences(paragraph)) {
+    const next = run ? `${run} ${s}` : s;
+    if (run && words(next).length / WORDS_PER_S > SHOT_S) {
+      out.push(run);
+      run = s;
+    } else run = next;
+  }
+  if (run) out.push(run);
+  return out.map((line) => {
+    const ws = words(line);
+    const start = ws.slice(0, 8).join(" ").replace(/[.,;:!?…—–-]+$/, "");
+    return {
+      dur: secsFor(line),
+      picture: { kind: "sketch", what: `A drawing for “${start}${ws.length > 8 ? "…" : ""}”`, status: "have" },
+      sound: { mode: "vo", text: line, status: "draft" },
+    };
+  });
+}
+
+export interface ScriptIn {
+  title: string;
+  /** What the film argues, in a sentence. The title stands in when it isn't given. */
+  claim?: string;
+  script: string;
+}
+
+/**
+ * The plan for a pasted script, through the closed schema like any other.
+ * Throws ScriptError, as a sentence the page can show, when there is nothing
+ * to lay out.
+ */
+export function scriptToPlan(input: ScriptIn): FilmPlan {
+  const title = input.title.trim();
+  if (!title) throw new ScriptError("Give the film a name.");
+  if (input.script.length > SCRIPT_MAX) throw new ScriptError("That’s longer than one film takes — about three hours of speech. Paste a shorter script.");
+  const lines = read(input.script);
+  if (!lines.some((l) => l.kind === "para")) throw new ScriptError("There’s nothing to lay out yet. Paste the words you’ll say.");
+
+  const acts: string[] = [];
+  const sections: PlanSection[] = [];
+  const headed = lines.some((l) => l.kind === "scene");
+  let open: { title: string | null; act: number; blocks: PlanBlock[] } | null = null;
+  const close = () => {
+    if (open && open.blocks.length) {
+      const asked = open.blocks.flatMap((b) => sentences(b.sound.text)).find((s) => /\?["”’')\]]*$/.test(s));
+      sections.push({
+        id: `s${sections.length + 1}`,
+        act: open.act,
+        title: open.title ?? nameFrom(open.blocks[0].sound.text),
+        question: asked ? { kind: "raises", text: asked } : { kind: "answers", text: "" },
+        blocks: open.blocks,
+      });
+    }
+    open = null;
+  };
+  const act = () => {
+    if (!acts.length) acts.push(title);
+    return acts.length - 1;
+  };
+  for (const l of lines) {
+    if (l.kind === "act") {
+      close();
+      /* Words before the first act line are an act of their own, named after the film. */
+      acts.push(l.text);
+    } else if (l.kind === "scene") {
+      close();
+      open = { title: l.text, act: act(), blocks: [] };
+    } else {
+      const made = shots(l.text);
+      if (!made.length) continue;
+      /* Without headings a scene closes once it has run about SCENE_S; with
+         them, only a heading closes it. */
+      if (open && !headed && open.blocks.reduce((n, b) => n + b.dur, 0) >= SCENE_S) close();
+      if (!open) open = { title: null, act: act(), blocks: [] };
+      open.blocks.push(...made);
+    }
+  }
+  close();
+  if (!sections.length) throw new ScriptError("There’s nothing to lay out yet. Paste the words you’ll say.");
+
+  const total = sections.reduce((n, s) => n + s.blocks.reduce((m, b) => m + b.dur, 0), 0);
+  /* An act line with nothing under it would be an act with no scenes; the
+     plan keeps only acts that have one, in order. */
+  const used = [...new Set(sections.map((s) => s.act))].sort((a, b) => a - b);
+  return parseFilmPlan({
+    claim: input.claim?.trim() || title,
+    /* What was asked for is the script as written: its own length, to the minute above. */
+    targetS: Math.max(60, Math.ceil(total / 60) * 60),
+    acts: used.map((i) => acts[i]),
+    sections: sections.map((s) => ({ ...s, act: used.indexOf(s.act) })),
+  });
+}

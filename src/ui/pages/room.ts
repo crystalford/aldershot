@@ -262,7 +262,8 @@ function sampleFilm(): string {
           <span style="display:block;margin-top:1px;font-size:11px;color:${C.ink45}">Video essay, 20 minutes</span>
         </span>
       </button>
-    </form>`;
+    </form>
+    <a href="/film/new" style="display:block;margin-top:6px;padding:9px 11px;border-radius:8px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05);font-size:12.5px;font-weight:600;color:${C.ink};text-decoration:none">Start from your own script</a>`;
 }
 
 /**

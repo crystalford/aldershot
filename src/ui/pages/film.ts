@@ -135,7 +135,10 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
       <span data-content style="flex:none;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(s.durS)}</span>
     </summary>
     <div style="padding:0 16px 8px clamp(16px,9vw,52px)">
-      <div data-content style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};padding-bottom:10px">${esc(s.question.text)}</div>
+      ${
+        /* A scene laid out from a pasted script has a question only when it asks one (src/film-script.ts). */
+        s.question.text ? `<div data-content style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};padding-bottom:10px">${esc(s.question.text)}</div>` : ""
+      }
       ${notes.length ? `<div style="padding-bottom:10px">${notes.map(note).join("")}</div>` : ""}
       ${s.blocks.map(shot).join("")}
     </div>
@@ -247,7 +250,7 @@ export function renderFilm(d: FilmPageData): string {
   const lens = d.lens === "rules" ? "rules" : "film";
   const top = `<div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.title)}</span>
-      <span style="font-size:${SIZE.secondary};color:${C.ink45}">Video essay, ${minutes} minutes</span>
+      <span${minutes === 1 ? " data-content" : ""} style="font-size:${SIZE.secondary};color:${C.ink45}">Video essay, ${minutes} ${minutes === 1 ? "minute" : "minutes"}</span>
       ${lensBar(d.projectId, lens)}
     </div>`;
   const now = renderNow(d.projectId, playerShots(film, { drawings: d.drawings, finds: d.finds, takes: d.takes }, wide), film.totalS);

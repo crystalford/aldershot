@@ -67,8 +67,17 @@ being decided a step at a time. One PR per line, top to bottom.
 
 **The film room (row 9)**
 
-1. **Start a film from your own essay.** The only film today is the sample
-   (`openSampleFilm`); nothing else writes a `film_plans` row.
+1. **Start a film from your own essay.** *Built, the half that needs no
+   model:* `/film/new` takes a name and a pasted script and lays it out by
+   rule (`src/film-script.ts`) — headings name scenes, "Act 2: …" lines or a
+   top level of headings start acts, paragraphs with no headings are gathered
+   into scenes of about ninety seconds, sentences into shots of up to about
+   eighteen, each shot's length its words at the plan's pace. Not a word is
+   changed, dropped or moved (a test holds it to that); every line is yours
+   and unrecorded, every picture a sketch still to draw, described only as
+   being for its line; a scene's question is one it asks, or none. *Still to
+   do:* a plan from a sentence or a topic, which is a model's job (`Direct`)
+   and needs its contract and eval set first.
 2. **Edit a shot** — the panel behind "Edit this block": how the shot is
    filled, words on top, how it comes in and out, and its versions and takes
    (row 7). A shot's own choice wins over a film-wide rule.
