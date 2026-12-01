@@ -2020,6 +2020,29 @@ const SIGNED_OFF = new Map([
       "aren't built for a film, so that half is left off rather than promised.",
   ],
   [
+    "In the film ·",
+    "Where an answer's line is, in the film's conversation (src/ui/pages/film-talk.ts): " +
+      "the Manual says Ask answers \"with the lines themselves, timed, so you can jump straight " +
+      "to them\", and the canvas draws no answer to a question in the Studio. Each line says " +
+      "which of the three places it came from, then the scene, shot and time.",
+  ],
+  [
+    "Your footage ·",
+    "The same receipt for a line from the person's own library — the room's Ask shows the " +
+      "video's title and time, and this says first that it is their footage rather than the film.",
+  ],
+  [
+    "Scout’s find for",
+    "The same receipt for a line Scout verified in a real source, before the source and the " +
+      "\"Open it at\" link the walk-through already uses for a find.",
+  ],
+  [
+    "Also on the subject",
+    "Above the lines that are only near a question, when some lines do answer it: Ask keeps " +
+      "the two groups apart and never interleaved, and in a conversation the second group needs " +
+      "saying, or a near miss reads as an answer.",
+  ],
+  [
     "Diagrams, maps and words on screen, in code.",
     "Fill's line for Sketch's drawings. The canvas's goes on \", so they can " +
       "change later.\" Changing a drawing's words isn't built yet, so the line " +

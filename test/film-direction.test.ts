@@ -134,7 +134,7 @@ test("ACCEPTANCE: a direction planned, Go pressed, worked through, and said done
   let now = await filmNow(db, id, p);
 
   /* Said: the plan, with Go. Nothing has been sent. */
-  await sayToFilm(db, id, now.film, p.targetS, CEIL, now.busy, "use NASA footage wherever it exists, and draw the rest", null, T0 + 1000);
+  await sayToFilm(db, id, { film: now.film, targetS: p.targetS, ceilingUsd: CEIL, busy: now.busy }, "use NASA footage wherever it exists, and draw the rest", null, T0 + 1000);
   let talk = await filmTalk(db, id);
   const offer = talk.at(-1)!;
   assert.equal(offer.offer?.kind, "direction");
@@ -208,9 +208,9 @@ test("Go sends only what is still waiting, and Not now sends nothing", async () 
   const id = await openSampleFilm(db, "u1");
   const p = (await getFilmPlan(db, id))!;
   let now = await filmNow(db, id, p);
-  await sayToFilm(db, id, now.film, p.targetS, CEIL, now.busy, "draw everything still empty in act one", null, 1000);
+  await sayToFilm(db, id, { film: now.film, targetS: p.targetS, ceilingUsd: CEIL, busy: now.busy }, "draw everything still empty in act one", null, 1000);
   const first = (await filmTalk(db, id)).at(-1)!;
-  await sayToFilm(db, id, now.film, p.targetS, CEIL, now.busy, "draw everything still empty in act one", null, 1100);
+  await sayToFilm(db, id, { film: now.film, targetS: p.targetS, ceilingUsd: CEIL, busy: now.busy }, "draw everything still empty in act one", null, 1100);
   const second = (await filmTalk(db, id)).at(-1)!;
 
   /* The first Go sends Sketch; the second plan's shots are all busy now, so its Go sends nothing and says so. */
@@ -224,7 +224,7 @@ test("Go sends only what is still waiting, and Not now sends nothing", async () 
   assert.equal((await filmTalk(db, id)).find((m) => m.id === second.id)!.done, "Nothing in that plan is still waiting — it’s been done since.");
 
   /* Not now: settled, nothing sent, the plan still in the conversation. */
-  await sayToFilm(db, id, now.film, p.targetS, CEIL, now.busy, DOC, null, 4000);
+  await sayToFilm(db, id, { film: now.film, targetS: p.targetS, ceilingUsd: CEIL, busy: now.busy }, DOC, null, 4000);
   const third = (await filmTalk(db, id)).at(-1)!;
   assert.deepEqual(await answerOffer(db, id, third.id, false), { go: null, scope: null });
   const settled = (await filmTalk(db, id)).find((m) => m.id === third.id)!;
@@ -239,7 +239,7 @@ test("a Scout run that died without saying so is read as stopped, so the directi
   const id = await openSampleFilm(db, "u1");
   const p = (await getFilmPlan(db, id))!;
   let now = await filmNow(db, id, p);
-  await sayToFilm(db, id, now.film, p.targetS, CEIL, now.busy, DOC, null, T0);
+  await sayToFilm(db, id, { film: now.film, targetS: p.targetS, ceilingUsd: CEIL, busy: now.busy }, DOC, null, T0);
   const offer = (await filmTalk(db, id)).at(-1)!;
   const long = Date.now() - RUN_STALE_MS - 1000;
   await goDirection(db, id, offer.id, offer.offer!.plan!, now.film, now.busy, sender(db, id, now.film, long, []), long);

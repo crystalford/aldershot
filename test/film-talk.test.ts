@@ -40,7 +40,7 @@ const keepAll = (sid: string): SectionRule[] =>
 test("what you say about an open scene stays inside it; the whole film goes wider", () => {
   const f = film();
   /* "fill it", scoped and not. */
-  assert.deepEqual(answer(f, plan.targetS, "fill it", "s3", NONE, CEIL), { says: "Here’s what the crew would do for “Mercury on TV”.", offer: null, go: { to: "fill", scene: "s3" }, pin: false, about: "s3" });
+  assert.deepEqual(answer(f, plan.targetS, "fill it", "s3", NONE, CEIL), { says: "Here’s what the crew would do for “Mercury on TV”.", offer: null, go: { to: "fill", scene: "s3" }, pin: false, about: "s3", ask: false });
   assert.deepEqual(answer(f, plan.targetS, "Fill this scene", "s3", NONE, CEIL).go, { to: "fill", scene: "s3" });
   assert.deepEqual(answer(f, plan.targetS, "Fill the film", "s3", NONE, CEIL).go, { to: "fill", scene: null }, "the whole film goes wider");
   assert.equal(answer(f, plan.targetS, "fill it", null, NONE, CEIL).says, "Here’s the plan for the whole film.");
@@ -54,7 +54,7 @@ test("what you say about an open scene stays inside it; the whole film goes wide
   assert.deepEqual(need.offer, { kind: "fill", scene: "s3", head: "Fill “Mercury on TV”.", yes: "Show me the plan (Recommended)", no: "Not now", diff: "1 shot" });
   assert.equal(answer(f, plan.targetS, "what’s left here?", "s3", NONE, CEIL).says, need.says);
   assert.deepEqual(answer(f, plan.targetS, "finish what’s left", "s3", NONE, CEIL).go, { to: "fill", scene: "s3" }, "typed with a curly apostrophe, read the same");
-  assert.equal(answer(f, plan.targetS, "What does this scene need?", null, NONE, CEIL).pin, true, "with no scene open it is a note, not a made-up answer");
+  assert.equal(answer(f, plan.targetS, "What does this scene need?", null, NONE, CEIL).ask, true, "with no scene open it is asked of the film, never answered with a made-up count");
 });
 
 test("the answers are worked out from the film, in the canvas's sentences", () => {
@@ -95,15 +95,15 @@ test("the answers are worked out from the film, in the canvas's sentences", () =
 
   /* The walk-through, or the plain fact that nothing is back. */
   assert.deepEqual(answer(f, plan.targetS, "Look through what came back", "s2", NONE, CEIL).go, { to: "look", scene: "s2" });
-  assert.deepEqual(answer(f, plan.targetS, "Look through what came back", "s3", NONE, CEIL), { says: "Nothing is waiting for your eye right now.", offer: null, go: null, pin: false, about: "s3" });
+  assert.deepEqual(answer(f, plan.targetS, "Look through what came back", "s3", NONE, CEIL), { says: "Nothing is waiting for your eye right now.", offer: null, go: null, pin: false, about: "s3", ask: false });
 
   /* Anything else is pinned where the reply says it is. */
-  assert.deepEqual(answer(f, plan.targetS, "Hold the hatch shot longer here", "s3", NONE, CEIL), { says: "Noted in “Mercury on TV” — it’s pinned on the scene.", offer: null, go: null, pin: true, about: "s3" });
+  assert.deepEqual(answer(f, plan.targetS, "Hold the hatch shot longer here", "s3", NONE, CEIL), { says: "Noted in “Mercury on TV” — it’s pinned on the scene.", offer: null, go: null, pin: true, about: "s3", ask: false });
   const dir = answer(f, plan.targetS, "Make act two feel like an old documentary", "s3", NONE, CEIL);
   assert.equal(dir.pin, false, "a direction gets a plan, not a note (test/film-direction.test.ts)");
   assert.equal(dir.about, null, "and naming an act goes wider than the open scene");
   assert.equal(dir.offer?.kind, "direction");
-  assert.deepEqual(answer(f, plan.targetS, "The film needs a quieter mix than the trailer", "s3", NONE, CEIL), { says: "Noted — it’s pinned on the film.", offer: null, go: null, pin: true, about: null }, "a note about the film is pinned on the film");
+  assert.deepEqual(answer(f, plan.targetS, "The film needs a quieter mix than the trailer", "s3", NONE, CEIL), { says: "Noted — it’s pinned on the film.", offer: null, go: null, pin: true, about: null, ask: false }, "a note about the film is pinned on the film");
 
   /* Every fixed piece of every sentence is the canvas's. */
   for (const piece of [
@@ -141,11 +141,11 @@ test("ACCEPTANCE: open a scene, ask, answer the offer, pin a note — kept in or
   const rows = () => (raw.prepare("SELECT COUNT(*) AS n FROM film_talk").get() as { n: number }).n;
 
   /* Nothing said is nothing kept. */
-  assert.deepEqual(await sayToFilm(db, id, f, p.targetS, CEIL, NONE, "   ", "s3", 1000), { go: null, scope: "s3" });
+  assert.deepEqual(await sayToFilm(db, id, { film: f, targetS: p.targetS, ceilingUsd: CEIL, busy: NONE }, "   ", "s3", 1000), { go: null, scope: "s3" });
   assert.equal(rows(), 0);
 
   /* Asked about the open scene: the answer, with its offer, both on that scene. */
-  assert.deepEqual(await sayToFilm(db, id, f, p.targetS, CEIL, NONE, "What does this scene need?", "s3", 2000), { go: null, scope: "s3" });
+  assert.deepEqual(await sayToFilm(db, id, { film: f, targetS: p.targetS, ceilingUsd: CEIL, busy: NONE }, "What does this scene need?", "s3", 2000), { go: null, scope: "s3" });
   let talk = await filmTalk(db, id);
   assert.deepEqual(talk.map((m) => [m.who, m.text, m.scene]), [
     ["you", "What does this scene need?", "s3"],
@@ -162,15 +162,15 @@ test("ACCEPTANCE: open a scene, ask, answer the offer, pin a note — kept in or
   assert.equal(await answerOffer(db, "someone-else", offerId, true), null, "another film's offer isn't answered here");
 
   /* A scene the film doesn't have is no scope, here as in the answer. */
-  assert.deepEqual(await sayToFilm(db, id, f, p.targetS, CEIL, NONE, "fill it", "s99", 2500), { go: { to: "fill", scene: null }, scope: null });
+  assert.deepEqual(await sayToFilm(db, id, { film: f, targetS: p.targetS, ceilingUsd: CEIL, busy: NONE }, "fill it", "s99", 2500), { go: { to: "fill", scene: null }, scope: null });
 
   /* Fill opens straight away, as the canvas opens the sheet. */
-  const fill = await sayToFilm(db, id, f, p.targetS, CEIL, NONE, "fill it", "s3", 3000);
+  const fill = await sayToFilm(db, id, { film: f, targetS: p.targetS, ceilingUsd: CEIL, busy: NONE }, "fill it", "s3", 3000);
   assert.equal(talkHref(id, fill.go!), `/p/${id}/film/fill?scene=s3`);
 
   /* A note on the scene, and one said about the whole film, each where the reply says. */
-  await sayToFilm(db, id, f, p.targetS, CEIL, NONE, "Hold the hatch shot longer here", "s3", 4000);
-  await sayToFilm(db, id, f, p.targetS, CEIL, NONE, "The film needs a quieter mix than the trailer", "s3", 5000);
+  await sayToFilm(db, id, { film: f, targetS: p.targetS, ceilingUsd: CEIL, busy: NONE }, "Hold the hatch shot longer here", "s3", 4000);
+  await sayToFilm(db, id, { film: f, targetS: p.targetS, ceilingUsd: CEIL, busy: NONE }, "The film needs a quieter mix than the trailer", "s3", 5000);
   const notes = await filmNotes(db, id);
   assert.deepEqual(notes.map((n) => [n.text, n.scene]), [["Hold the hatch shot longer here", "s3"], ["The film needs a quieter mix than the trailer", null]]);
 

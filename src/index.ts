@@ -70,6 +70,7 @@ import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
 import type { ComputedFilm, FilmPlan } from "./film-plan.ts";
 import { startDrawings } from "./film-drawings.ts";
 import { talkBack, talkHref } from "./film-talk.ts";
+import { askFilm } from "./film-ask.ts";
 import { answerOffer, filmNotes, filmTalk, sayToFilm } from "./film-talk-store.ts";
 import { clearDirection, directionProgress, filmDirections, goDirection, settleDirections } from "./film-direction-store.ts";
 import { DEFAULT_BUDGET } from "./scout-stop.ts";
@@ -1394,6 +1395,12 @@ app.get("/sources/:id/edit", async (c) => {
  * transcript is written once, and a render writes a new file rather than
  * overwriting the original. The page just has to say so by existing.
  */
+/** A start time from the address: whole seconds, or nothing. A link from an answer carries one. */
+const startAt = (t: string | undefined): number | undefined => {
+  const n = Number(t);
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+};
+
 app.get("/sources/:id", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -1421,7 +1428,7 @@ app.get("/sources/:id", async (c) => {
   ]);
 
   return c.html(
-    surface("archive", "Footage", `${src.title} — Aldershot`, renderSource({ source: src, segments, job, edits }), user.email),
+    surface("archive", "Footage", `${src.title} — Aldershot`, renderSource({ source: src, segments, job, edits, atS: startAt(c.req.query("t")) }), user.email),
   );
 });
 
@@ -1914,7 +1921,13 @@ app.post("/p/:id/film/talk", async (c) => {
   if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
   const f = await c.req.parseBody();
   const now = await filmNow(c.env.DB, project.id, plan);
-  const out = await sayToFilm(c.env.DB, project.id, now.film, plan.targetS, DEFAULT_BUDGET.maxSpendUsd, now.busy, typeof f.text === "string" ? f.text : "", typeof f.scope === "string" && f.scope ? f.scope : null);
+  const out = await sayToFilm(
+    c.env.DB,
+    project.id,
+    { film: now.film, targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q) },
+    typeof f.text === "string" ? f.text : "",
+    typeof f.scope === "string" && f.scope ? f.scope : null,
+  );
   return c.redirect(out.go ? talkHref(project.id, out.go) : talkBack(project.id, out.scope), 303);
 });
 

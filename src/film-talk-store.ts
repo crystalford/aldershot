@@ -14,6 +14,7 @@
 import { ulid } from "./id.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import { answer, SAY_MAX, type TalkGo, type TalkOffer } from "./film-talk.ts";
+import { filmAnswerLead, type FilmAnswer, type FilmLine } from "./film-ask.ts";
 
 export type TalkWho = "you" | "story";
 
@@ -25,6 +26,8 @@ export interface TalkLine {
   pinned: boolean;
   offer: TalkOffer | null;
   done: string | null;
+  /** What a question was answered with: the lines, and the nearest things when nothing says it. */
+  answer: { lines: FilmLine[]; nearby: FilmLine[] } | null;
   at: number;
 }
 
@@ -41,7 +44,17 @@ const readOffer = (raw: string | null): TalkOffer | null => {
   }
 };
 
-type Row = { id: string; who: string; text: string; scene: string | null; pinned: number; offer: string | null; done: string | null; created_at: number };
+type Row = { id: string; who: string; text: string; scene: string | null; pinned: number; offer: string | null; done: string | null; answer?: string | null; created_at: number };
+
+const readAnswer = (raw: string | null | undefined): TalkLine["answer"] => {
+  if (!raw) return null;
+  try {
+    const a = JSON.parse(raw) as TalkLine["answer"];
+    return a && Array.isArray(a.lines) && Array.isArray(a.nearby) ? a : null;
+  } catch {
+    return null;
+  }
+};
 const toLine = (r: Row): TalkLine => ({
   id: r.id,
   who: r.who === "you" ? "you" : "story",
@@ -50,13 +63,14 @@ const toLine = (r: Row): TalkLine => ({
   pinned: !!r.pinned,
   offer: readOffer(r.offer),
   done: r.done,
+  answer: readAnswer(r.answer),
   at: r.created_at,
 });
 
 /** The newest lines of the conversation, oldest first. */
 export async function filmTalk(db: D1Database, projectId: string, limit = TALK_SHOWN): Promise<TalkLine[]> {
   const { results } = await db
-    .prepare("SELECT id, who, text, scene, pinned, offer, done, created_at FROM film_talk WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?")
+    .prepare("SELECT id, who, text, scene, pinned, offer, done, answer, created_at FROM film_talk WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?")
     .bind(projectId, limit)
     .all<Row>();
   return (results ?? []).map(toLine).reverse();
@@ -65,7 +79,7 @@ export async function filmTalk(db: D1Database, projectId: string, limit = TALK_S
 /** Every note pinned on the film, oldest first: what the person said and kept. */
 export async function filmNotes(db: D1Database, projectId: string): Promise<TalkLine[]> {
   const { results } = await db
-    .prepare("SELECT id, who, text, scene, pinned, offer, done, created_at FROM film_talk WHERE project_id = ? AND pinned = 1 ORDER BY created_at, rowid")
+    .prepare("SELECT id, who, text, scene, pinned, offer, done, answer, created_at FROM film_talk WHERE project_id = ? AND pinned = 1 ORDER BY created_at, rowid")
     .bind(projectId)
     .all<Row>();
   return (results ?? []).map(toLine);
@@ -76,7 +90,7 @@ export async function addExchange(
   db: D1Database,
   projectId: string,
   said: { text: string; scene: string | null; pinned: boolean },
-  reply: { text: string; scene: string | null; offer: TalkOffer | null },
+  reply: { text: string; scene: string | null; offer: TalkOffer | null; answer?: TalkLine["answer"] },
   now = Date.now(),
 ): Promise<{ said: string; reply: string }> {
   const ids = { said: ulid(now), reply: ulid(now + 1) };
@@ -85,8 +99,8 @@ export async function addExchange(
     .bind(ids.said, projectId, said.text, said.scene, said.pinned ? 1 : 0, now)
     .run();
   await db
-    .prepare("INSERT INTO film_talk (id, project_id, who, text, scene, offer, created_at) VALUES (?, ?, 'story', ?, ?, ?, ?)")
-    .bind(ids.reply, projectId, reply.text, reply.scene, reply.offer ? JSON.stringify(reply.offer) : null, now + 1)
+    .prepare("INSERT INTO film_talk (id, project_id, who, text, scene, offer, answer, created_at) VALUES (?, ?, 'story', ?, ?, ?, ?, ?)")
+    .bind(ids.reply, projectId, reply.text, reply.scene, reply.offer ? JSON.stringify(reply.offer) : null, reply.answer ? JSON.stringify(reply.answer) : null, now + 1)
     .run();
   return ids;
 }
@@ -94,7 +108,7 @@ export async function addExchange(
 /** One line, if it belongs to this film. */
 export async function talkLine(db: D1Database, projectId: string, id: string): Promise<TalkLine | null> {
   const r = await db
-    .prepare("SELECT id, who, text, scene, pinned, offer, done, created_at FROM film_talk WHERE project_id = ? AND id = ?")
+    .prepare("SELECT id, who, text, scene, pinned, offer, done, answer, created_at FROM film_talk WHERE project_id = ? AND id = ?")
     .bind(projectId, id)
     .first<Row>();
   return r ? toLine(r) : null;
@@ -122,18 +136,32 @@ export async function settleOffer(db: D1Database, projectId: string, id: string,
 export async function sayToFilm(
   db: D1Database,
   projectId: string,
-  film: ComputedFilm,
-  targetS: number,
-  ceilingUsd: number,
-  busy: ReadonlySet<string>,
+  film: {
+    film: ComputedFilm;
+    targetS: number;
+    ceilingUsd: number;
+    busy: ReadonlySet<string>;
+    /** Asking the film and the footage (src/film-ask.ts, askFilm) — passed in, as it calls the models. */
+    ask?: (question: string) => Promise<FilmAnswer>;
+  },
   said: string,
   asked: string | null,
   now = Date.now(),
 ): Promise<{ go: TalkGo | null; scope: string | null }> {
   const text = said.trim().slice(0, SAY_MAX);
-  const scope = asked && film.sections.some((s) => s.id === asked) ? asked : null;
+  const scope = asked && film.film.sections.some((s) => s.id === asked) ? asked : null;
   if (!text) return { go: null, scope };
-  const a = answer(film, targetS, text, scope, busy, ceilingUsd);
+  const a = answer(film.film, film.targetS, text, scope, film.busy, film.ceilingUsd);
+  if (a.ask) {
+    /* A question: answered with the lines and their receipts, the lead
+       sentence above them. With nothing to ask it with, it is "couldn't
+       check" — never "nothing says that" (invariant 4). */
+    const got: FilmAnswer = film.ask
+      ? await film.ask(text).catch(() => ({ question: text, lines: [], nearby: [], unchecked: true }))
+      : { question: text, lines: [], nearby: [], unchecked: true };
+    await addExchange(db, projectId, { text, scene: a.about, pinned: false }, { text: filmAnswerLead(got), scene: a.about, offer: null, answer: { lines: got.lines, nearby: got.nearby } }, now);
+    return { go: null, scope };
+  }
   await addExchange(db, projectId, { text, scene: a.about, pinned: a.pin }, { text: a.says, scene: a.about, offer: a.offer }, now);
   return { go: a.go, scope };
 }
