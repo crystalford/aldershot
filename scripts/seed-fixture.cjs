@@ -913,7 +913,9 @@ async function main() {
    */
   await fetch(BASE + "/api/film/sample", { method: "POST", redirect: "manual" });
   const { films } = await (await fetch(BASE + "/api/films")).json();
-  const filmId = (films || [])[0]?.id ?? null;
+  /* The sample, not whichever film is newest: an account can have films of
+     its own now (src/film-script.ts), and the checks below are of the sample. */
+  const filmId = ((films || []).find((f) => f.sample) ?? (films || [])[0])?.id ?? null;
   const filmPage = filmId ? await (await fetch(BASE + "/p/" + filmId + "/film")).text() : "";
   for (const [name, ok] of [
     ["a film exists for the crawl to reach", Boolean(filmId)],

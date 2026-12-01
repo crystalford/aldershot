@@ -203,7 +203,10 @@ async function expand(opts) {
    */
   const films = await (async () => {
     try {
-      return ((await fetchJson(base + "/api/films"))?.films ?? []).map((f) => f.id);
+      /* The sample first: it is the film the fixture works on (finds, a
+         drawing waiting), and an account can have films of its own. */
+      const all = (await fetchJson(base + "/api/films"))?.films ?? [];
+      return [...all.filter((f) => f.sample), ...all.filter((f) => !f.sample)].map((f) => f.id);
     } catch {
       return [];
     }

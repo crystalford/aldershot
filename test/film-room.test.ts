@@ -74,7 +74,7 @@ test("films are listed, so the crawl can reach one: a project with no film plan 
   const { db: d, raw } = db();
   raw.prepare("INSERT INTO v2_projects (id, user_id, title, kind, created_at, updated_at) VALUES ('cut1', 'u1', 'A cut', 'cut', 0, 0)").run();
   const id = await openSampleFilm(d, "u1");
-  assert.deepEqual((await listFilms(d, "u1")).map((f) => ({ ...f })), [{ id, title: "NASA as a medium" }]);
+  assert.deepEqual((await listFilms(d, "u1")).map((f) => ({ ...f })), [{ id, title: "NASA as a medium", sample: true }]);
   assert.deepEqual(await listFilms(d, "u2"), []);
 });
 

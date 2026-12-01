@@ -62,7 +62,9 @@ import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { renderFilm } from "./ui/pages/film.ts";
 import { isWideRule, setWide } from "./film-wide.ts";
 import { renderLook } from "./ui/pages/look.ts";
-import { addFilmRule, filmNow, getFilmPlan, listFilms, openSampleFilm, setFilmRule } from "./film-store.ts";
+import { addFilmRule, createFilmFromScript, filmNow, getFilmPlan, listFilms, openSampleFilm, setFilmRule } from "./film-store.ts";
+import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
+import { renderFilmNew } from "./ui/pages/film-new.ts";
 import { renderFill } from "./ui/pages/fill.ts";
 import { renderBooth } from "./ui/pages/booth.ts";
 import { addFilmTake, boothLine, lineKey, nextUnrecorded, readLine } from "./film-takes.ts";
@@ -2240,6 +2242,32 @@ app.get("/api/films", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
   return c.json({ films: await listFilms(c.env.DB, user.id) });
+});
+
+/**
+ * A film from your own script (src/film-script.ts). The form posts here and
+ * lands on the film; a script that can't be laid out comes back on the form,
+ * with why, and with what was typed still in it.
+ */
+app.get("/film/new", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew()));
+});
+
+app.post("/film/new", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const f = await c.req.parseBody();
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const input = { title: text("title").slice(0, 140), claim: text("claim").slice(0, 300), script: text("script") };
+  try {
+    const id = await createFilmFromScript(c.env.DB, user.id, input);
+    return c.redirect(`/p/${id}/film`, 303);
+  } catch (e) {
+    if (!(e instanceof ScriptError)) throw e;
+    return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew({ ...input, script: input.script.slice(0, SCRIPT_MAX), problem: e.message })), 422);
+  }
 });
 
 app.post("/api/film/sample", async (c) => {

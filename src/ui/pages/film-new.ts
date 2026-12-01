@@ -1,0 +1,49 @@
+/**
+ * START A FILM FROM YOUR OWN SCRIPT — the page (doc 22, "What is left", 1).
+ *
+ * A name, the words, one button. What it makes is src/film-script.ts's: the
+ * script laid out as scenes and shots by rule, your words unchanged. A plain
+ * form: it posts, and lands on the film.
+ *
+ * NOT IN THE CANVAS. The canvas's Home takes a sentence and opens its one
+ * planned essay ("The prototype has one essay already planned, so this opens
+ * that one"); making a plan from a sentence is a model's job and isn't built.
+ * This is the part of it that needs no model, so the words here are new and
+ * signed off in the strings check.
+ *
+ * What was typed comes back when it can't be laid out, with the reason, so
+ * nothing pasted is lost to an error.
+ */
+import { C, FONT, RADIUS, SIZE } from "../tokens.ts";
+import { esc } from "../shell.ts";
+
+export interface FilmNewData {
+  title?: string;
+  claim?: string;
+  script?: string;
+  /** Why the last try couldn't be laid out, as a sentence. */
+  problem?: string | null;
+}
+
+export function renderFilmNew(d: FilmNewData = {}): string {
+  const field = `width:100%;box-sizing:border-box;font-family:${FONT.ui};font-size:${SIZE.body};line-height:1.5;color:${C.ink};background:#141418;border:none;border-radius:8px;padding:10px 12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1)`;
+  const name = `display:block;margin:18px 0 6px;font-size:${SIZE.secondary};font-weight:600`;
+  return `<div style="max-width:720px;margin:0 auto">
+    <div style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Start from your script</div>
+    <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Paste the words you’ll say. They’re laid out as scenes and shots, each timed by how long it takes to say, and nothing in them is changed.</div>
+    ${d.problem ? `<div data-content role="alert" style="margin-top:14px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">${esc(d.problem)}</div>` : ""}
+    <form method="post" action="/film/new" style="margin:0">
+      <label for="film-title" style="${name}">What it’s called</label>
+      <input id="film-title" name="title" type="text" required maxlength="140" value="${esc(d.title ?? "")}" style="${field}">
+      <label for="film-claim" style="${name}">What it argues, in a sentence <span style="font-weight:400;color:${C.ink45}">(you can leave this)</span></label>
+      <input id="film-claim" name="claim" type="text" maxlength="300" value="${esc(d.claim ?? "")}" style="${field}">
+      <label for="film-script" style="${name}">The script</label>
+      <textarea id="film-script" name="script" required rows="18" style="${field};resize:vertical">${esc(d.script ?? "")}</textarea>
+      <div style="margin-top:8px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">A line starting with # names a scene. A line like “Act 2: The bill” starts an act. With neither, scenes are made about a minute and a half long.</div>
+      <div style="margin-top:18px;display:flex;gap:10px;align-items:center">
+        <button type="submit" style="font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};border:none;background:${C.ink};color:${C.canvas};cursor:pointer">Lay it out</button>
+        <a href="/" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">Back</a>
+      </div>
+    </form>
+  </div>`;
+}
