@@ -1,0 +1,85 @@
+/**
+ * CLAIMS, AND WHAT BACKS THEM — "Check the facts" (the canvas's first rule;
+ * invariant 4: every claim keeps its receipt, and "nothing backs this" must
+ * be a reachable answer).
+ *
+ * A CLAIM IS A LINE SOMEBODY MARKED AS ONE. Nothing here decides what a
+ * claim is: the person says "this line claims something" on its shot, and
+ * that is a rule. Finding claims in a script is a model's job (Judge), and
+ * isn't built; marking them needs none.
+ *
+ * WHAT BACKS IT is a receipt: a link, the words in it that back the line,
+ * and who or what it is. Two kinds, and the page says which:
+ *
+ *   - one of Scout's finds — he checked the words are there, at that moment
+ *     (src/scout-*.ts); the receipt is the find's own quote and link;
+ *   - a source of the person's — a link and the words, as they gave them.
+ *     Aldershot has not opened it, and says so: "your source, not checked".
+ *
+ * And a claim with nothing behind it says exactly that. It is listed, it is
+ * counted, and while the film checks its facts its scene isn't done.
+ *
+ * A claim is a rule (kind "claim"), on a shot, the newest that is on being
+ * where it stands; "not a claim" switches them off. Nothing is deleted.
+ *
+ * Claims follow the film: a claim on a shot the film no longer has, or on a
+ * shot with no words, is not listed.
+ */
+
+import type { ComputedFilm, Receipt, SectionRule } from "./film-plan.ts";
+import type { BlockRef } from "./film-needs.ts";
+import type { Find } from "./film-crew.ts";
+
+export interface Claim {
+  ref: BlockRef;
+  startS: number;
+  /** The line that makes the claim. */
+  line: string;
+  scene: string;
+  /** What backs it, or null: nothing does yet. */
+  receipt: Receipt | null;
+}
+
+const key = (r: BlockRef) => `${r.section}:${r.i}`;
+
+/** The film's claims, in film order, each with what backs it now. */
+export function claimsOf(film: ComputedFilm, rules: SectionRule[]): Claim[] {
+  const newest = new Map<string, SectionRule>();
+  const on = rules.filter((r) => r.on && r.kind === "claim" && r.block !== undefined).map((r, k) => ({ r, k })).sort((a, b) => (a.r.at ?? 0) - (b.r.at ?? 0) || a.k - b.k);
+  for (const { r } of on) newest.set(`${r.section}:${r.block}`, r);
+  const out: Claim[] = [];
+  for (const s of film.sections) {
+    s.blocks.forEach((b, i) => {
+      const r = newest.get(`${s.id}:${i}`);
+      if (!r || (b.sound.mode !== "vo" && b.sound.mode !== "sync")) return;
+      out.push({ ref: { section: s.id, i }, startS: b.startS, line: b.sound.text, scene: s.title, receipt: r.receipt ?? null });
+    });
+  }
+  return out;
+}
+
+/** The shots whose claim has nothing behind it, as "section:index". */
+export const unbacked = (claims: Claim[]): Set<string> => new Set(claims.filter((c) => !c.receipt).map((c) => key(c.ref)));
+
+/** "3 claims · 2 sourced · 1 unsourced" — counted in things. */
+export function claimStat(claims: Claim[]): string {
+  const n = claims.length, u = claims.filter((c) => !c.receipt).length;
+  return `${n} ${n === 1 ? "claim" : "claims"} · ${n - u} sourced · ${u} unsourced`;
+}
+
+/** How a receipt is said to have been checked: by Scout, or not by anyone here. */
+export const receiptSays = (r: Receipt): string => (r.find ? "Scout checked the words are there." : "Your source, not checked by Aldershot.");
+
+/** A find as a receipt: its own words, where they are, and whose they are. */
+export function receiptFromFind(f: Find, href: string): Receipt {
+  return { url: href, says: f.quote, from: [f.title, f.channel].filter(Boolean).join(" · "), find: f.ledgerId };
+}
+
+/** A receipt as the person typed it, or the sentence saying what is missing. */
+export function readReceipt(v: { url?: string; says?: string; from?: string }): { receipt: Receipt } | { problem: string } | null {
+  const url = (v.url ?? "").trim(), says = (v.says ?? "").replace(/\s+/g, " ").trim().slice(0, 600), from = (v.from ?? "").trim().slice(0, 200);
+  if (!url && !says && !from) return null;
+  if (!/^https?:\/\/\S+$/i.test(url)) return { problem: "A source needs its link, starting with http." };
+  if (!says) return { problem: "Say which words in the source back the line." };
+  return { receipt: { url: url.slice(0, 2000), says, from } };
+}

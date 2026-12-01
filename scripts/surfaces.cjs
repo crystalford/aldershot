@@ -267,7 +267,7 @@ async function expand(opts) {
          /api/films; the fixture presses the sample film so there is one. */
       /* And its Rules lens: the same route with the middle column changed
          (src/ui/pages/film.ts), so its words are read like any page's. */
-      add(route, filmId ? [`/p/${filmId}/film`, `/p/${filmId}/film?lens=todo`, `/p/${filmId}/film?lens=script`, `/p/${filmId}/film?lens=rules`] : [], filmId ? null : "no film in this account");
+      add(route, filmId ? [`/p/${filmId}/film`, `/p/${filmId}/film?lens=todo`, `/p/${filmId}/film?lens=script`, `/p/${filmId}/film?lens=argument`, `/p/${filmId}/film?lens=rules`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/shot") {
       /* One shot, edited (src/ui/pages/film-shot.ts): a line of yours, and
          someone else's words, which the page shows without a box. */

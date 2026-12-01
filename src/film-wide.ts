@@ -3,16 +3,20 @@
  * "RULES: how this film is made — every choice visible, every one
  * switchable").
  *
- * Three of the canvas's seven are here, the three the player can obey today:
+ * Four of the canvas's seven are here. Three are what the player obeys:
  *
  *   - credit every found shot on screen (on) — off, they are credited
  *     together at the end;
  *   - dissolve into each new section, cut within it (on);
  *   - captions on every spoken line (off).
  *
- * The other four wait for what they act on: "Check the facts" and "a breath
- * after every claim" for claims, the look and "Generated pictures and the
- * facts" for generation. A switch that changes nothing is not shown.
+ * And "Check the facts" (off): on, lines can be marked as claims and traced
+ * to a source, the Argument lens lists them, and a scene with a claim that
+ * has nothing behind it isn't done (src/film-claims.ts).
+ *
+ * The other three wait for what they act on: "a breath after every claim",
+ * the look and "Generated pictures and the facts". A switch that changes
+ * nothing is not shown.
  *
  * THEY ARE RULES (invariant 1). Nothing about how a shot plays is stored on
  * the shot: the player's film is worked out from the plan, the section rules
@@ -30,15 +34,22 @@
 
 import { ulid } from "./id.ts";
 
-export const WIDE_RULES = ["credits", "dissolve", "captions"] as const;
+export const WIDE_RULES = ["facts", "credits", "dissolve", "captions"] as const;
 export type WideRule = (typeof WIDE_RULES)[number];
 export type Wide = Record<WideRule, boolean>;
 
 /** The canvas's defaults (`rule(id)`). */
-export const WIDE_DEFAULT: Wide = { credits: true, dissolve: true, captions: false };
+export const WIDE_DEFAULT: Wide = { facts: false, credits: true, dissolve: true, captions: false };
 
 /** Each rule in the canvas's words (`RL`). */
 export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
+  facts: {
+    name: "Check the facts",
+    /* The canvas's line, whole: claims traced (src/film-claims.ts), a scene
+       held open until they are (src/film-needs.ts), and the export saying
+       what backs what (src/film-export.ts). */
+    line: "For an essay that argues something: every claim is traced to a source, a scene isn’t done until its claims are backed, and the export says what backs what. Off, it’s just a film — nothing here asks about sources.",
+  },
   credits: {
     name: "Credit every found shot on screen",
     line: "A small credit line, bottom right, for anything Scout found. Switch it off and the credits roll at the end instead.",
@@ -88,6 +99,7 @@ export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
 }
 
 const STANDS: Record<WideRule, [on: string, off: string]> = {
+  facts: ["The film checks its facts: every claim is traced to a source.", "The film doesn’t ask about sources."],
   captions: ["Captions are on for every spoken line.", "Captions are off."],
   credits: ["Every found shot is credited on screen.", "Found shots are credited together at the end."],
   dissolve: ["The film dissolves into each new section and cuts within it.", "The film cuts everywhere, with no dissolves."],

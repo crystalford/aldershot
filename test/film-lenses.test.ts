@@ -146,9 +146,10 @@ test("the Script lens: every line in order, how much is in your voice, and the w
 });
 
 test("on the film page: four lenses on the bar, each with the conversation and the player beside it", () => {
-  assert.deepEqual([...LENSES], ["film", "todo", "script", "rules"]);
-  assert.ok(isLens("todo") && !isLens("argument") && !isLens(undefined));
-  for (const lens of LENSES) {
+  assert.deepEqual([...LENSES], ["film", "todo", "script", "argument", "rules"]);
+  assert.ok(isLens("todo") && isLens("argument") && !isLens("nope") && !isLens(undefined));
+  /* Argument is the film's only while it checks its facts (test/film-claims.test.ts). */
+  for (const lens of ["film", "todo", "script", "rules"] as const) {
     const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [], lens });
     const name = { film: "Film", todo: "To do", script: "Script", rules: "Rules" }[lens];
     assert.match(html, new RegExp(`<a href="/p/p1/film${lens === "film" ? "" : `\\?lens=${lens}`}"[^>]*aria-current="page"[^>]*>${name}</a>`));
@@ -159,5 +160,5 @@ test("on the film page: four lenses on the bar, each with the conversation and t
   assert.ok(main("todo").includes("Yours to record") && !main("todo").includes("<details"));
   assert.ok(main("script").includes("The script") && !main("script").includes("<details"));
   /* A lens the film doesn't have is the film. */
-  assert.ok(renderFilm({ projectId: "p1", title: "t", plan, rules: [], lens: "argument" as never }).includes("<details"));
+  assert.ok(renderFilm({ projectId: "p1", title: "t", plan, rules: [], lens: "nope" as never }).includes("<details"));
 });

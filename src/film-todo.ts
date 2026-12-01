@@ -22,7 +22,7 @@
 import type { ComputedBlock, ComputedFilm } from "./film-plan.ts";
 import { pictureNeed, sectionNeed, whoFills, type BlockRef } from "./film-needs.ts";
 
-export type TodoKind = "record" | "check" | "fill" | "approve" | "looking" | "drawing" | "film";
+export type TodoKind = "record" | "check" | "fill" | "approve" | "looking" | "drawing" | "film" | "claim";
 
 export interface TodoItem {
   ref: BlockRef;
@@ -38,7 +38,7 @@ export interface TodoGroup {
   name: string;
   why: string;
   /** The one thing to press on each item, or null when there is nothing to press. */
-  action: "Record" | "Check it" | "Fill" | "Approve" | null;
+  action: "Record" | "Check it" | "Fill" | "Approve" | "Back it" | null;
   items: TodoItem[];
 }
 
@@ -51,10 +51,11 @@ const GROUPS: Array<Omit<TodoGroup, "items">> = [
   { kind: "looking", name: "Wanted, Scout’s looking", why: "He’s out for these now. They come back to check.", action: null },
   { kind: "drawing", name: "Sketch is drawing", why: "These come back to approve.", action: null },
   { kind: "film", name: "Yours to film", why: "Shots of you. Nobody else can make them.", action: null },
+  { kind: "claim", name: "Claims with nothing behind them", why: "Lines you marked as claims. Give each its source, or say it isn’t one.", action: "Back it" },
 ];
 
 /** The one thing a shot needs, or null when it needs nothing. */
-export function todoFor(b: ComputedBlock, at: string, busy: ReadonlySet<string>): TodoKind | null {
+export function todoFor(b: ComputedBlock, at: string, busy: ReadonlySet<string>, unbacked: ReadonlySet<string> = new Set()): TodoKind | null {
   const need = pictureNeed(b);
   if (need === "empty") {
     const who = whoFills(b);
@@ -65,19 +66,21 @@ export function todoFor(b: ComputedBlock, at: string, busy: ReadonlySet<string>)
   if (b.sound.mode === "vo" && b.sound.status !== "rec") return "record";
   if (b.picture.status === "found") return "check";
   if (need === "waiting") return "approve";
+  /* Everything else in: a claim with nothing behind it is what the shot still needs. */
+  if (unbacked.has(at)) return "claim";
   return null;
 }
 
-export function todo(film: ComputedFilm, busy: ReadonlySet<string> = new Set()): TodoGroup[] {
+export function todo(film: ComputedFilm, busy: ReadonlySet<string> = new Set(), unbacked: ReadonlySet<string> = new Set()): TodoGroup[] {
   const by = new Map<TodoKind, TodoItem[]>();
   for (const s of film.sections) {
     s.blocks.forEach((b, i) => {
-      const kind = todoFor(b, `${s.id}:${i}`, busy);
+      const kind = todoFor(b, `${s.id}:${i}`, busy, unbacked);
       if (!kind) return;
       const item: TodoItem = {
         ref: { section: s.id, i },
         startS: b.startS,
-        text: kind === "record" ? `“${b.sound.text}”` : b.picture.what,
+        text: kind === "record" || kind === "claim" ? `“${b.sound.text}”` : b.picture.what,
         where: `${s.title}, ${b.dur} ${b.dur === 1 ? "second" : "seconds"}`,
       };
       by.set(kind, [...(by.get(kind) ?? []), item]);
@@ -87,9 +90,9 @@ export function todo(film: ComputedFilm, busy: ReadonlySet<string> = new Set()):
 }
 
 /** "N small things between you and the whole film · R of S sections ready" — the canvas's `needsStat`. */
-export function todoStat(film: ComputedFilm, groups: TodoGroup[], busy: ReadonlySet<string> = new Set()): string {
+export function todoStat(film: ComputedFilm, groups: TodoGroup[], busy: ReadonlySet<string> = new Set(), unbacked: ReadonlySet<string> = new Set()): string {
   const n = groups.reduce((a, g) => a + g.items.length, 0);
-  const ready = film.sections.filter((s) => sectionNeed(s, busy).kind === "done").length;
+  const ready = film.sections.filter((s) => sectionNeed(s, busy, unbacked).kind === "done").length;
   return `${n} small ${n === 1 ? "thing" : "things"} between you and the whole film · ${ready} of ${film.sections.length} sections ready`;
 }
 

@@ -926,6 +926,25 @@ async function main() {
   }
 
   /*
+   * AND IT CHECKS ITS FACTS, with one claim backed and one not, made the
+   * way a person makes them: the rule switched on in the Rules lens, the
+   * claims saved from their shots. So the Argument lens and the claim form
+   * are pages the crawl reads (src/film-claims.ts). Both posts are
+   * idempotent: a switch to where it stands and a claim that already stands
+   * write nothing.
+   */
+  if (filmId) {
+    const post = (path, fields) => fetch(BASE + "/p/" + filmId + path, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields).toString() });
+    await post("/film/wide/facts", { on: "1" });
+    await post("/film/claim", { at: "s1:2", claim: "1", url: "https://example.org/mcluhan-letter-1977", says: "purely rear-view mirror", from: "McLuhan, a letter, 1977" });
+    await post("/film/claim", { at: "s2:0", claim: "1" });
+    const arg = await (await fetch(BASE + "/p/" + filmId + "/film?lens=argument")).text();
+    const ok = /2 claims · 1 sourced · 1 unsourced/.test(arg);
+    if (!ok) bad += 1;
+    console.log((ok ? "  ✓ " : "  ✗ ") + "and its argument lists a claim with a source and one with none");
+  }
+
+  /*
    * AND ONE OF ITS SHOTS DRAWN, so the walk-through opens on a drawing.
    *
    * The walk-through sends the page the drawing code itself
