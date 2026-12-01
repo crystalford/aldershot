@@ -69,14 +69,42 @@ export interface ModelSpec {
  * This is the first: the same 1,048,576-token window, so nothing that sized
  * itself to the window changes; $0.30 in / $1.20 out per million; and its
  * thinking can be set per call (`reasoning_effort`: none, low, high, max).
- * Chosen from Cloudflare's own pages, not from a run of the eval set — which
- * is why it carries only `name`, the one job that was on the retired model
- * and the one with no eval to gate it. Everything load-bearing stays on full
- * glm-5.3 until `npm run eval:model -- --model <this> --against
- * @cf/zai-org/glm-5.3 --runs 3` says otherwise.
+ *
+ * THEN MEASURED, THE SAME DAY, AND CHANGED. scripts/probe-models.ts sent the
+ * product's own drawing request (real prompt, real schema, three sample
+ * shots) to the live models from CI:
+ *
+ *   glm-5.3, 800 tokens, no effort (as it was)   1 of 3 drew; two cut off
+ *                                                with no answer at all
+ *   glm-5.3, 6000, effort low (as it is now)     3 of 3; 40-252 tokens out
+ *   deepseek-v4.1-flash, 6000, low               2 of 3; the third wrote
+ *                                                6000 tokens of blank lines
+ *                                                inside the JSON, 27 seconds
+ *   inkling-2-small, 6000, low                   3 of 3; 179-569 tokens out,
+ *                                                1.3-2.6 seconds
+ *
+ * Three shots and one run is a small sample, and it is still the only
+ * measurement there is: the model Cloudflare's notice names ran away on a
+ * schema'd answer, and this one did not. So titles are on Inkling 2 Small
+ * ($0.30 in / $1.00 out per million, the same 1,048,576-token window).
+ * Everything load-bearing stays on full glm-5.3 until `npm run eval:model`
+ * says otherwise.
+ *
+ * AND AGAIN, WIDER: every drawn shot of the sample film (ten), each model at
+ * 6000 tokens and low effort, through the product's own reader:
+ *
+ *   glm-5.3              drew 8 of 10 · 1.9s each ·  95 tokens out each
+ *   inkling-2-small      drew 9 of 10 · 3.1s each · 487 tokens out each
+ *   deepseek-v4.1-flash  drew 7 of 10 · 5.8s each · 692 tokens out each
+ *   gemma-4-26b          drew 8 of 10 · 58.6s each, one cut off
+ *
+ * Nothing was cut off on the three reasoning models. What still fails is the
+ * reader's own guard: one shot's drawing carried "4.5" on every model, a
+ * number the shot's words don't have as digits. Ten shots of one task is
+ * still a small sample — and the only measurement there is.
  */
 export const REASON: ModelSpec = {
-  id: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  id: "@cf/thinkingmachines/inkling-2-small",
   context: 1_048_576,
   jsonSchema: true,
   native: true,

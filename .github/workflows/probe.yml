@@ -1,0 +1,27 @@
+name: Probe the live models
+
+# Sends the product's own model requests to Workers AI from GitHub's runners,
+# which can reach it, and prints what came back (scripts/probe-models.ts).
+# Runs when a branch named probe/** is pushed, or by hand. Spends a few cents.
+# Prints nothing from production: only the sample film, which is in the repo.
+
+on:
+  push:
+    branches: ["probe/**"]
+  workflow_dispatch: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Ask the models
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node --experimental-strip-types scripts/probe-models.ts
