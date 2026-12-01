@@ -62,7 +62,7 @@ test("ACCEPTANCE: one need per scene, in order — look, then fill, then record,
   assert.equal(needs[0].action, "Look through it");
   assert.equal(needs[1].action, "Fill it");
   assert.equal(needs[2].says, "2 lines need your voice.");
-  assert.equal(needs[3].action, null, "nothing to press when there's nothing to do");
+  assert.equal(needs[3].action, "Watch it", "the canvas's button for the last need: play it, in the player beside the film");
 });
 
 test("a shot only you can film never makes a scene ask the crew to fill it", () => {
