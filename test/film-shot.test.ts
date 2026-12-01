@@ -209,7 +209,7 @@ test("the page: what the picture is now, the five ways, your line in a box — a
   assert.match(ed, /formaction="\/p\/p1\/film\/shot\/back" name="which" value="all"[^>]*>Put it back as planned</);
   assert.match(ed, /formaction="\/p\/p1\/film\/shot\/back" name="which" value="line"[^>]*>Put the old words back</);
   assert.match(ed, /href="\/p\/p1\/film\/booth\?line=s1%3A2"[^>]*>Record it again</);
-  assert.ok(ed.includes("Both changed."));
+  assert.ok(ed.includes("Changed. They’re rules now"));
 
   /* Someone else's words: shown, and no box. */
   const sync = film.sections.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i }))).find((x) => x.b.sound.mode === "sync")!;
@@ -234,4 +234,29 @@ test("the words are the canvas's: the ways it has, how it says what's in the fil
   assert.equal(wayNow(film.sections[1].blocks[1]), "In the film now: found by scout, a find waiting for you");
   const ghost = film.sections.flatMap((s) => s.blocks).find((b) => b.picture.status === "ghost")!;
   assert.match(wayNow(ghost), /^In the film now: (motion graphic|title card), not made yet$/);
+});
+
+test("how it's told: offered for your own line, written only when it changes, and put back with the rest", async () => {
+  const { db } = fresh();
+  const id = await openSampleFilm(db, "u1");
+  let p = (await getFilmPlan(db, id))!;
+  assert.equal(await editShot(db, id, p, LINE, { device: "held" }), 0, "already held");
+  assert.equal(await editShot(db, id, p, LINE, { device: "montage" }), 0, "a way that isn't built");
+  assert.equal(await editShot(db, id, p, REAL, { device: "kinetic" }), 0, "someone else's words");
+  assert.equal(await editShot(db, id, p, LINE, { device: "kinetic" }, 1000), 1);
+  p = (await getFilmPlan(db, id))!;
+  assert.equal(blockOf(p, "s1", 2).device, "kinetic");
+  assert.equal(await editShot(db, id, p, LINE, { device: "kinetic" }), 0, "unchanged");
+  const film = filmFrom(p, {});
+  const html = renderShot({ projectId: "p1", film, section: film.sections[0], i: 2, drawings: [], edited: true, oldTake: false });
+  assert.match(html, /name="device" value="kinetic" checked/);
+  assert.doesNotMatch(html, /name="device" value="held" checked/);
+  assert.ok(html.includes("Words that move") && html.includes("The spoken words, big, moving with a slow push on the picture — the promo style."));
+  assert.ok(studio.includes('["kinetic", "Words that move", "The spoken words, big, moving with a slow push on the picture — the promo style."') && studio.includes('["held", "Held", "One picture stays while the words carry it."'));
+  /* Not offered where the words aren't yours. */
+  const sync = film.sections.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i }))).find((x) => x.b.sound.mode === "sync")!;
+  assert.doesNotMatch(renderShot({ projectId: "p1", film, section: sync.s, i: sync.i, drawings: [], edited: false, oldTake: false }), /name="device"/);
+  /* Put back as planned: held again. */
+  assert.equal(await shotBack(db, id, LINE, "all", p.acts.length), 1);
+  assert.equal(blockOf((await getFilmPlan(db, id))!, "s1", 2).device, undefined);
 });

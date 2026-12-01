@@ -2312,7 +2312,7 @@ app.post("/p/:id/film/shot", async (c) => {
   const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : undefined);
   const ref = shotRef(text("at"));
   if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
-  const n = await editShot(c.env.DB, project.id, plan, ref, { kind: text("kind"), what: text("what"), line: text("line") });
+  const n = await editShot(c.env.DB, project.id, plan, ref, { kind: text("kind"), what: text("what"), line: text("line"), device: text("device") });
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${n ? `&saved=${n}` : ""}`, 303);
 });
 

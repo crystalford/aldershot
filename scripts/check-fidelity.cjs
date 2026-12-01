@@ -2146,6 +2146,10 @@ const SIGNED_OFF = new Map([
     "The film page keeping itself up to date (src/ui/pages/film-live.ts): said only when the crew's work has come back while the person is typing or the film is playing, so the page waits for them. The canvas's jobs are timers in the page and finish in front of you; it has nothing to say here.",
   ],
   [
+    "How it's told",
+    "The heading over the two ways of telling a shot on the shot page (Held, Words that move — the canvas's DEVICES, in its words). The canvas offers ways of telling a whole scene, as pitches; choosing for one shot is the part that is built, and it needs a heading of its own.",
+  ],
+  [
     "Fill them",
     "The canvas's button for more than one shot. It assembles it — \"Fill \" " +
       "+ (one ? \"it\" : \"them\") — so only \"Fill it\" is written out anywhere.",

@@ -44,8 +44,18 @@ export type PictureState = (typeof PICTURE_STATES)[number];
 export type SoundMode = (typeof SOUNDS)[number];
 export type SoundState = (typeof SOUND_STATES)[number];
 
+/**
+ * How a shot is told, when it isn't simply held (the canvas's `DEVICES`).
+ * One is built: "kinetic", the spoken words big and moving over the picture.
+ * A stored plan never carries one — it is set by a shot rule.
+ */
+export const DEVICES = ["held", "kinetic"] as const;
+export type Device = (typeof DEVICES)[number];
+
 /** One row of the two-column script. */
 export interface PlanBlock {
+  /** How the shot is told, when a shot rule has said. Absent means held. */
+  device?: Device;
   /** Whole seconds. A target the solver fits, never a place on a timeline. */
   dur: number;
   picture: { kind: PictureKind; what: string; status: PictureState };
@@ -98,6 +108,8 @@ export interface SectionRule {
   picture?: { kind: PictureKind; what: string };
   /** shot: the words of the line, rewritten. */
   line?: string;
+  /** shot: how the shot is told. "held" puts it back to one picture under the words. */
+  device?: Device;
   /** When it was said, from storage. Orders the person's rules among the crew's finds (src/film-crew.ts). */
   at?: number;
 }
@@ -218,7 +230,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     drop: ["kind", "section", "text"],
     picture: ["kind", "section", "block", "status", "text"],
     sound: ["kind", "section", "block", "sound", "secs", "text"],
-    shot: ["kind", "section", "block", "picture", "line", "text"],
+    shot: ["kind", "section", "block", "picture", "line", "device", "text"],
   };
   for (const k of Object.keys(o)) if (!allowed[kind].includes(k)) fail(`rule.${k}`, `not part of a ${kind} rule`);
   const r: SectionRule = { id, on, kind, section: str(o.section, "rule.section") };
@@ -237,7 +249,8 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
   if (kind === "picture") r.status = oneOf(o.status, "rule.status", PICTURE_STATES);
   if (kind === "sound") r.sound = oneOf(o.sound, "rule.sound", SOUND_STATES);
   if (kind === "shot") {
-    if (o.picture === undefined && o.line === undefined) fail("rule", "a shot rule changes the picture or the line, and this one changes neither");
+    if (o.picture === undefined && o.line === undefined && o.device === undefined) fail("rule", "a shot rule changes the picture, the line or how the shot is told, and this one changes none of them");
+    if (o.device !== undefined) r.device = oneOf(o.device, "rule.device", DEVICES);
     if (o.picture !== undefined) {
       const p = exactKeys(o.picture, "rule.picture", ["kind", "what"]);
       const what = str(p.what, "rule.picture.what").trim();
@@ -294,6 +307,11 @@ export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
     if (r.line && b.sound.mode === "vo") {
       const room = Math.max(0, b.dur - wordSecs(b.sound.text));
       next = { ...next, dur: Math.max(MIN_BLOCK_S, wordSecs(r.line) + room), sound: { mode: "vo", text: r.line, status: "draft" } };
+    }
+    /* How it's told: words that move need words of yours to move. */
+    if (r.device) {
+      const { device: _was, ...rest } = next;
+      next = r.device === "kinetic" && next.sound.mode === "vo" ? { ...rest, device: "kinetic" } : rest;
     }
     sec.blocks[i] = next;
   }

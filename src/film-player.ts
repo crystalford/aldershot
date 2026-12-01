@@ -73,6 +73,8 @@ export interface PlayShot {
   credit: string | null;
   /** The spoken words are burned into the picture as they're said. */
   captions: boolean;
+  /** Told with words that move: the line, big, a few words at a time, over the picture (the canvas's "kinetic"). */
+  kinetic: boolean;
   /** For the credits at the end: every credit, in the order the shots appear. */
   roll?: string[];
   sound: {
@@ -154,7 +156,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         find: f ? { url: f.url, source: [f.title, f.channel].filter(Boolean).join(" · ") || f.url, atS: f.startS } : null,
         tin: i === 0 && wide.dissolve ? "dissolve" : "cut",
         credit: wide.credits ? credit : null,
-        captions: wide.captions && mode === "vo",
+        /* Words that move are the words on screen already: captions under them would say everything twice. */
+        captions: wide.captions && mode === "vo" && b.device !== "kinetic",
+        kinetic: b.device === "kinetic" && mode === "vo",
         sound: {
           mode,
           /* A line the plan calls recorded with no take behind it (the sample
@@ -187,6 +191,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       tin: wide.dissolve ? "dissolve" : "cut",
       credit: null,
       captions: false,
+      kinetic: false,
       roll: credits,
       sound: { mode: "silence", says: "Credits", text: "", take: null },
     });
@@ -198,6 +203,30 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
 export function playTotal(shots: PlayShot[]): number {
   const end = shots[shots.length - 1];
   return end ? end.startS + end.dur : 0;
+}
+
+/**
+ * WORDS THAT MOVE, at `lt` seconds into a shot `d` seconds long — the
+ * canvas's `beatDraw` for "kinetic", number for number: three words at a
+ * time, each group given an equal share of the shot (never under 0.9s),
+ * arriving a little large and from alternate sides and settling, over a
+ * picture that is pushed in slowly. Sent to the page as its own source, so
+ * the page moves the words the way this says.
+ */
+export function kineticAt(text: string, lt: number, d: number): { chunk: string; scale: number; dx: number; op: number; push: number } {
+  const e = (v: number) => (v <= 0 ? 0 : v >= 1 ? 1 : 1 - Math.pow(1 - v, 3));
+  const words = String(text || "").split(/\s+/).filter(Boolean), per = 3;
+  const groups = Math.max(1, Math.ceil(words.length / per));
+  const each = Math.max(0.9, d / groups);
+  const ci = Math.min(groups - 1, Math.max(0, Math.floor(lt / each)));
+  const local = lt - ci * each;
+  return {
+    chunk: words.slice(ci * per, ci * per + per).join(" "),
+    scale: 1.08 - 0.08 * e(local / 0.5),
+    dx: (ci % 2 ? 18 : -18) * (1 - e(local / 0.6)),
+    op: e(local / 0.25),
+    push: 1.12 - 0.12 * Math.min(1, lt / Math.max(1, d)),
+  };
 }
 
 /** The shot playing at `t` seconds into the film: the last that has started. */

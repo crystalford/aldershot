@@ -230,7 +230,7 @@ export async function editShot(
   projectId: string,
   plan: FilmPlan,
   ref: BlockRef,
-  to: { kind?: string; what?: string; line?: string },
+  to: { kind?: string; what?: string; line?: string; device?: string },
   now = Date.now(),
 ): Promise<number> {
   const sec = plan.sections.find((s) => s.id === ref.section);
@@ -249,6 +249,12 @@ export async function editShot(
   const line = (to.line ?? "").replace(/\s+/g, " ").trim().slice(0, 2000);
   if (line && b.sound.mode === "vo" && line !== b.sound.text) {
     await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, line, text: `${name}: the line is rewritten.` }, plan.acts.length, now + n);
+    n += 1;
+  }
+  /* How it's told: only your own line can move, and only a change is written. */
+  const device = to.device === "kinetic" || to.device === "held" ? to.device : null;
+  if (device && b.sound.mode === "vo" && device !== (b.device ?? "held")) {
+    await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, device, text: `${name}: ${device === "kinetic" ? "told with words that move" : "held, as planned"}.` }, plan.acts.length, now + n);
     n += 1;
   }
   return n;

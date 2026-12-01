@@ -14,7 +14,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { filmFrom, sampleFilmPlan } from "../src/film-store.ts";
-import { playerShots, playTotal, rollSeconds, shotAt, type PlayShot } from "../src/film-player.ts";
+import { kineticAt, playerShots, playTotal, rollSeconds, shotAt, type PlayShot } from "../src/film-player.ts";
+import { applyShotRules, parseSectionRule, PlanShapeError } from "../src/film-plan.ts";
 import { WIDE_DEFAULT } from "../src/film-wide.ts";
 import type { SectionRule } from "../src/film-plan.ts";
 import { sectionNeed } from "../src/film-needs.ts";
@@ -113,9 +114,10 @@ function stage(search = "", list: PlayShot[] = shots) {
     };
     return el;
   };
-  const names = ["now-pic", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next", "now-roll", "now-credit", "now-caps", "now-black", "now-edit"];
+  const names = ["now-pic", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next", "now-roll", "now-credit", "now-caps", "now-black", "now-edit", "now-kin"];
   const els = Object.fromEntries(names.map((n) => [n, mk(n)]));
   (els["now-caps"] as Record<string, unknown>).firstElementChild = mk("caps-words");
+  (els["now-kin"] as Record<string, unknown>).firstElementChild = mk("kin-words");
   const marks = mk("g");
   (els["now-draw"] as unknown as { querySelector: () => unknown }).querySelector = () => marks;
   (els["now-you"] as unknown as { children: unknown[] }).children = [mk(), mk()];
@@ -146,6 +148,7 @@ function stage(search = "", list: PlayShot[] = shots) {
     style: (n: string, k: string) => String((els[n] as unknown as { style: Record<string, string> }).style[k]),
     caps: () => String(((els["now-caps"] as Record<string, unknown>).firstElementChild as { textContent: string }).textContent),
     html: (n: string) => String((els[n] as unknown as { innerHTML: string }).innerHTML),
+    kin: () => (els["now-kin"] as Record<string, unknown>).firstElementChild as { textContent: string; style: Record<string, string> },
   };
 }
 
@@ -373,4 +376,59 @@ test("Edit this block opens the shot that is playing, and the credits are not a 
   p.clickPlayFrom(keptFilm.totalS + 1);
   p.run(50);
   assert.equal(p.hidden("now-edit"), true);
+});
+
+/* ── words that move ──────────────────────────────────────────────────── */
+
+test("words that move: three at a time, each group an equal share of the shot, arriving and settling — the canvas's numbers", () => {
+  const line = "one two three four five six seven";
+  /* Seven words are three groups; nine seconds is three each. */
+  assert.deepEqual([0, 2.9, 3, 5.9, 6, 8.9, 50].map((t) => kineticAt(line, t, 9).chunk), ["one two three", "one two three", "four five six", "four five six", "seven", "seven", "seven"]);
+  /* A group arrives: invisible and large and to one side at its start, settled by 0.6s. */
+  const start = kineticAt(line, 0, 9), settled = kineticAt(line, 0.7, 9);
+  assert.deepEqual([start.op, start.scale, start.dx], [0, 1.08, -18]);
+  assert.deepEqual([settled.op, settled.scale, settled.dx], [1, 1, -0]);
+  assert.equal(kineticAt(line, 3, 9).dx, 18, "the next group comes from the other side");
+  /* The picture is pushed in slowly over the whole shot. */
+  assert.deepEqual([kineticAt(line, 0, 9).push, kineticAt(line, 9, 9).push], [1.12, 1]);
+  assert.ok(Math.abs(kineticAt(line, 4.5, 9).push - 1.06) < 1e-9);
+  /* A short shot with many words: a group is never on for less than 0.9s, so the last ones aren't reached rather than flashed. */
+  assert.equal(kineticAt("a b c d e f g h i", 1.7, 1.8).chunk, "d e f");
+  assert.equal(kineticAt("", 1, 5).chunk, "");
+});
+
+test("a shot is told with words that move by a rule, only where the words are yours, and put back by one", () => {
+  const rule = (at: number, section: string, block: number, device: "held" | "kinetic") => ({ id: `d${at}`, on: true, kind: "shot" as const, section, block, device, at });
+  const told = applyShotRules(plan, [rule(1, "s1", 2, "kinetic")]);
+  assert.equal(told.sections[0].blocks[2].device, "kinetic");
+  assert.equal(plan.sections[0].blocks[2].device, undefined, "the stored plan never carries one");
+  assert.equal(applyShotRules(plan, [rule(1, "s1", 2, "kinetic"), rule(2, "s1", 2, "held")]).sections[0].blocks[2].device, undefined, "held puts it back");
+  const sync = plan.sections.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i }))).find((x) => x.b.sound.mode === "sync")!;
+  assert.equal(applyShotRules(plan, [rule(1, sync.s.id, sync.i, "kinetic")]).sections.find((s) => s.id === sync.s.id)!.blocks[sync.i].device, undefined, "someone else's words aren't moved");
+  assert.equal(parseSectionRule({ kind: "shot", section: "s1", block: 2, device: "kinetic" }, "r", true, 3).device, "kinetic");
+  assert.throws(() => parseSectionRule({ kind: "shot", section: "s1", block: 2, device: "montage" }, "r", true, 3), PlanShapeError, "a way that isn't built is refused");
+
+  /* In the player: the shot says so, and captions aren't put under words that are already on screen. */
+  const list = playerShots(filmFrom(told, parts), parts, { ...WIDE_DEFAULT, captions: true });
+  const sh = list.find((x) => x.section === "s1" && x.shot === 3)!;
+  assert.deepEqual([sh.kinetic, sh.captions], [true, false]);
+  assert.ok(list.filter((x) => x !== sh).every((x) => !x.kinetic));
+  assert.ok(list.some((x) => x.captions), "the other lines keep their captions");
+
+  /* On the page: the group the clock is in, moving while it plays; gone on the next shot, with the picture back to its size. */
+  const p = stage("", list);
+  assert.equal(p.hidden("now-kin"), true);
+  p.els["now-play"].fire("click");
+  p.clickPlayFrom(sh.startS);
+  p.run(100);
+  assert.equal(p.hidden("now-kin"), false);
+  const k = kineticAt(sh.sound.text, 0.11, sh.dur);
+  assert.equal(p.kin().textContent, k.chunk);
+  assert.match(p.kin().style.transform, /^translateX\(-?\d+\.\d\dpx\) scale\(1\.\d{3}\)$/);
+  assert.match(p.style("now-pic", "transform"), /^scale\(1\.1\d\d\)$/, "the picture under them is pushed in");
+  const next = list[list.indexOf(sh) + 1];
+  p.clickPlayFrom(next.startS);
+  p.run(50);
+  assert.equal(p.hidden("now-kin"), true);
+  assert.equal(p.style("now-pic", "transform"), "");
 });
