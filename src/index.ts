@@ -61,10 +61,12 @@ import { setLimit, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { isLens, renderFilm, type Lens } from "./ui/pages/film.ts";
 import { isWideRule, setWide } from "./film-wide.ts";
-import { renderLook } from "./ui/pages/look.ts";
-import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, openSampleFilm, setFilmRule, shotBack } from "./film-store.ts";
+import { atMoment, renderLook } from "./ui/pages/look.ts";
+import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, openSampleFilm, setClaim, setFilmRule, shotBack } from "./film-store.ts";
 import { renderShot } from "./ui/pages/film-shot.ts";
 import { filmStamp, filmWaiting } from "./film-live.ts";
+import { claimsOf, readReceipt, receiptFromFind } from "./film-claims.ts";
+import type { Receipt } from "./film-plan.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { renderFilmNew } from "./ui/pages/film-new.ts";
 import { renderFill } from "./ui/pages/fill.ts";
@@ -2294,10 +2296,21 @@ app.get("/p/:id/film/shot", async (c) => {
   const counted = new Set(now.takes.map((t) => t.id));
   const oldTake = all.some((t) => t.ref.section === ref.section && t.ref.i === ref.i && !counted.has(t.id));
   const saved = Number(c.req.query("saved")) || null;
+  /* While the film checks its facts: this line's claim, and Scout's finds in the scene that could back it. */
+  const stands = now.wide.facts ? claimsOf(now.film, now.rules).find((x) => x.ref.section === ref.section && x.ref.i === ref.i) : undefined;
+  const why = c.req.query("why");
+  const claim = now.wide.facts
+    ? {
+        on: !!stands,
+        receipt: stands?.receipt ?? null,
+        finds: now.finds.filter((f) => f.ref.section === ref.section).map((f) => ({ id: f.ledgerId, says: f.quote, from: [f.title, f.channel].filter(Boolean).join(" · ") || f.url })),
+        problem: why === "link" ? "A source needs its link, starting with http." : why === "words" ? "Say which words in the source back the line." : null,
+      }
+    : undefined;
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Shot", email: user.email },
-      renderShot({ projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved }),
+      renderShot({ projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, claim }),
     ),
   );
 });
@@ -2314,6 +2327,40 @@ app.post("/p/:id/film/shot", async (c) => {
   if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
   const n = await editShot(c.env.DB, project.id, plan, ref, { kind: text("kind"), what: text("what"), line: text("line"), device: text("device") });
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${n ? `&saved=${n}` : ""}`, 303);
+});
+
+/**
+ * A line marked as a claim, with what backs it (src/film-claims.ts): one of
+ * Scout's finds in the scene, or a source of the person's own. A source
+ * that is missing its link or its words comes back saying which; a claim
+ * with no source at all is kept, and said to have nothing behind it.
+ */
+app.post("/p/:id/film/claim", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const ref = shotRef(text("at"));
+  if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  const back = (q = "") => c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${q}#claim`, 303);
+  if (text("claim") !== "1") {
+    await setClaim(c.env.DB, project.id, plan, ref, { claim: false });
+    return back();
+  }
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const find = text("find") ? now.finds.find((x) => x.ledgerId === text("find") && x.ref.section === ref.section) : undefined;
+  let receipt: Receipt | null = null;
+  if (find) receipt = receiptFromFind(find, atMoment(find.url, find.startS));
+  else {
+    const read = readReceipt({ url: text("url"), says: text("says"), from: text("from") });
+    if (read && "problem" in read) return back(`&why=${read.problem.startsWith("A source") ? "link" : "words"}`);
+    receipt = read ? read.receipt : null;
+  }
+  await setClaim(c.env.DB, project.id, plan, ref, { claim: true, receipt });
+  return back();
 });
 
 /** A shot put back as planned, or only its old words. The edits are switched off, never deleted. */

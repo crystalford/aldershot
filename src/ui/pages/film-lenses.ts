@@ -19,6 +19,7 @@ import { esc } from "../shell.ts";
 import type { ComputedFilm } from "../../film-plan.ts";
 import { scriptLine, scriptRec, todo, todoStat, type TodoGroup } from "../../film-todo.ts";
 import { fmt } from "../../rules.ts";
+import { claimStat, receiptSays, type Claim } from "../../film-claims.ts";
 
 const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
 /** A time that plays the film from there (src/ui/pages/film-player.ts). */
@@ -30,13 +31,14 @@ function actHref(projectId: string, g: TodoGroup, ref: { section: string; i: num
   const p = `/p/${esc(projectId)}/film`;
   if (g.kind === "record") return `${p}/booth?line=${at(ref)}`;
   if (g.kind === "fill") return `${p}/fill?scene=${encodeURIComponent(ref.section)}`;
+  if (g.kind === "claim") return `${p}/shot?at=${at(ref)}#claim`;
   return `${p}/look?scene=${encodeURIComponent(ref.section)}`;
 }
 
-const GROUP_COLOR: Record<TodoGroup["kind"], string> = { record: ACCENT.red, check: ACCENT.cyan, fill: C.ink, approve: C.ink, looking: ACCENT.cyan, drawing: C.ink, film: C.ink };
+const GROUP_COLOR: Record<TodoGroup["kind"], string> = { record: ACCENT.red, check: ACCENT.cyan, fill: C.ink, approve: C.ink, looking: ACCENT.cyan, drawing: C.ink, film: C.ink, claim: C.ink };
 
-export function todoLens(projectId: string, film: ComputedFilm, busy: ReadonlySet<string>): string {
-  const groups = todo(film, busy);
+export function todoLens(projectId: string, film: ComputedFilm, busy: ReadonlySet<string>, unbacked: ReadonlySet<string> = new Set()): string {
+  const groups = todo(film, busy, unbacked);
   const body = groups.length
     ? groups
         .map(
@@ -63,8 +65,41 @@ export function todoLens(projectId: string, film: ComputedFilm, busy: ReadonlySe
         .join("")
     : `<div style="margin-top:24px;font-size:14px;color:${ACCENT.green}">Nothing is waiting on you.</div>`;
   return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">To do</div>
-    <div data-content style="margin-top:6px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${esc(todoStat(film, groups, busy))}</div>
+    <div data-content style="margin-top:6px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${esc(todoStat(film, groups, busy, unbacked))}</div>
     ${body}`;
+}
+
+/**
+ * THE ARGUMENT — what the film stands on (the canvas's Argument lens; on the
+ * bar only while the film checks its facts). Every line marked as a claim,
+ * in film order, with what backs it: the words, where they are, and who
+ * checked them — or that nothing backs it yet, which is said as plainly as
+ * the rest (invariant 4).
+ */
+export function argumentLens(projectId: string, claims: Claim[]): string {
+  const rows = claims
+    .map((c) => {
+      const r = c.receipt;
+      return `<div style="padding:12px 0;border-top:1px solid ${C.hairline}">
+        <div style="display:flex;gap:12px;align-items:baseline">
+          ${playFrom(projectId, "argument", c.startS)}
+          <span style="flex:1;min-width:0">
+            <span data-content style="display:block;font-size:${SIZE.body};line-height:1.5;color:${C.ink};text-wrap:pretty">“${esc(c.line)}”</span>
+            <span data-content style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">${esc(c.scene)}</span>
+            ${
+              r
+                ? `<span style="display:block;margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.green};font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}"><span data-content>“${esc(r.says)}”</span><br><a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline"><span data-content>${esc(r.from || r.url)}</span> &nearr;</a><br><span style="font-size:${SIZE.meta};color:${C.ink45}">${receiptSays(r)}</span></span>`
+                : `<span style="display:block;margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.red};font-size:${SIZE.secondary};color:${C.ink}">Nothing backs this yet.</span>`
+            }
+          </span>
+          <a href="/p/${esc(projectId)}/film/shot?at=${at(c.ref)}#claim" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:5px 11px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${r ? "Change" : "Back it"}</a>
+        </div>
+      </div>`;
+    })
+    .join("");
+  return `<div style="margin-top:22px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">The argument</span><span data-content style="font-size:11.5px;font-variant-numeric:tabular-nums;color:${C.ink45}">${esc(claimStat(claims))}</span></div>
+    <div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:${C.ink45}">What the film stands on.</div>
+    ${claims.length ? `<div style="margin-top:14px">${rows}</div>` : `<div style="margin-top:22px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">No line is marked as a claim yet. Open a shot and say its line claims something.</div>`}`;
 }
 
 export function scriptLens(projectId: string, film: ComputedFilm): string {

@@ -124,8 +124,17 @@ being decided a step at a time. One PR per line, top to bottom.
    holding a sequence; side by side, archive reveal, read it on screen and
    speed ramp, which are drawn; the pitches ("Ways to tell it") and the
    direction step that applies them.
-6. **Check the facts** — the Argument lens, claims traced to sources, and the
-   breath after every claim.
+6. **Check the facts.** *Built* (`src/film-claims.ts`): the canvas's first
+   rule, off by default. On: a line is marked as a claim on its shot (a
+   `claim` rule) and given a receipt — one of Scout's finds in the scene
+   ("Scout checked the words are there") or a link of the person's with the
+   words that back it ("Your source, not checked by Aldershot"); a claim with
+   none says "Nothing backs this yet", is counted, and keeps its scene from
+   being done ("One claim has nothing behind it" → Back it). The Argument
+   lens, on the bar only while the rule is on, lists every claim with what
+   stands behind it. *Still to do:* finding the claims in a script (Judge);
+   Scout sent to source a claim; the canvas's verdicts (confirmed, secondary
+   only, attributed) and the doubter's patterns; a breath after every claim.
 7. **Export the film** — Before it goes out for a film (row 5), the package
    (timeline, captions, credits), the render.
 8. **Generated pictures** (row 8) — with the budget card and the look rule.

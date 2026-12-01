@@ -80,7 +80,16 @@ export interface FilmPlan {
   sections: PlanSection[];
 }
 
-export type SectionRuleKind = "len" | "order" | "declare" | "drop" | "picture" | "sound" | "shot";
+export type SectionRuleKind = "len" | "order" | "declare" | "drop" | "picture" | "sound" | "shot" | "claim";
+
+/** What backs a claim: where it is, the words in it that back the line, and who or what it is. */
+export interface Receipt {
+  url: string;
+  says: string;
+  from: string;
+  /** Scout's find it was taken from, when it was: he checked the words are there. */
+  find?: string;
+}
 
 export interface SectionRule {
   id: number | string;
@@ -110,6 +119,8 @@ export interface SectionRule {
   line?: string;
   /** shot: how the shot is told. "held" puts it back to one picture under the words. */
   device?: Device;
+  /** claim: what backs the line. Absent means nothing does yet — which is a thing a claim can say. */
+  receipt?: Receipt;
   /** When it was said, from storage. Orders the person's rules among the crew's finds (src/film-crew.ts). */
   at?: number;
 }
@@ -212,7 +223,7 @@ export function parseFilmPlan(v: unknown): FilmPlan {
   return { claim: str(o.claim, "plan.claim"), targetS: secs(o.targetS, "plan.targetS"), acts, sections };
 }
 
-const RULE_KINDS: readonly SectionRuleKind[] = ["len", "order", "declare", "drop", "picture", "sound", "shot"];
+const RULE_KINDS: readonly SectionRuleKind[] = ["len", "order", "declare", "drop", "picture", "sound", "shot", "claim"];
 
 /**
  * A stored rule from JSON, or a PlanShapeError. Closed like the plan: a rule
@@ -231,6 +242,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     picture: ["kind", "section", "block", "status", "text"],
     sound: ["kind", "section", "block", "sound", "secs", "text"],
     shot: ["kind", "section", "block", "picture", "line", "device", "text"],
+    claim: ["kind", "section", "block", "receipt", "text"],
   };
   for (const k of Object.keys(o)) if (!allowed[kind].includes(k)) fail(`rule.${k}`, `not part of a ${kind} rule`);
   const r: SectionRule = { id, on, kind, section: str(o.section, "rule.section") };
@@ -242,12 +254,21 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     r.first = o.first as boolean;
   }
   if (kind === "declare") r.declared = parseSection(o.declared, "rule.declared", actCount);
-  if (kind === "picture" || kind === "sound" || kind === "shot") {
+  if (kind === "picture" || kind === "sound" || kind === "shot" || kind === "claim") {
     if (!Number.isInteger(o.block) || (o.block as number) < 0) fail("rule.block", "expected a shot's place in its section, from 0");
     r.block = o.block as number;
   }
   if (kind === "picture") r.status = oneOf(o.status, "rule.status", PICTURE_STATES);
   if (kind === "sound") r.sound = oneOf(o.sound, "rule.sound", SOUND_STATES);
+  if (kind === "claim" && o.receipt !== undefined) {
+    const c = o.receipt as Record<string, unknown>;
+    if (typeof c !== "object" || c === null || Array.isArray(c)) fail("rule.receipt", "expected an object");
+    for (const k of Object.keys(c)) if (!["url", "says", "from", "find"].includes(k)) fail(`rule.receipt.${k}`, "not part of a receipt");
+    const url = str(c.url, "rule.receipt.url").trim(), says = str(c.says, "rule.receipt.says").trim();
+    if (!/^https?:\/\/\S+$/i.test(url)) fail("rule.receipt.url", "a receipt has to say where it is, as a link");
+    if (!says) fail("rule.receipt.says", "a receipt has to say what backs the line");
+    r.receipt = { url, says, from: c.from === undefined ? "" : str(c.from, "rule.receipt.from").trim(), ...(c.find !== undefined ? { find: str(c.find, "rule.receipt.find") } : {}) };
+  }
   if (kind === "shot") {
     if (o.picture === undefined && o.line === undefined && o.device === undefined) fail("rule", "a shot rule changes the picture, the line or how the shot is told, and this one changes none of them");
     if (o.device !== undefined) r.device = oneOf(o.device, "rule.device", DEVICES);

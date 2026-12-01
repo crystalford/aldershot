@@ -2150,6 +2150,82 @@ const SIGNED_OFF = new Map([
     "The heading over the two ways of telling a shot on the shot page (Held, Words that move — the canvas's DEVICES, in its words). The canvas offers ways of telling a whole scene, as pitches; choosing for one shot is the part that is built, and it needs a heading of its own.",
   ],
   [
+    "What the film stands on.",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "Your source, not checked by Aldershot.",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "Scout checked the words are there.",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "Nothing backs this yet.",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "This line claims something",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "The source, as a link",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "The words in it that back the line",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "Who or what it is",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "Save the claim",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "No line is marked as a claim yet. Open a shot and say its line claims something.",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "Claims with nothing behind them",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "Lines you marked as claims. Give each its source, or say it isn't one.",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "Back it",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "Back them",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "Change",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "What backs it",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "A source of my own",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "Scout's find ·",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
+    "Claim",
+    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
+  ],
+  [
     "Fill them",
     "The canvas's button for more than one shot. It assembles it — \"Fill \" " +
       "+ (one ? \"it\" : \"them\") — so only \"Fill it\" is written out anywhere.",

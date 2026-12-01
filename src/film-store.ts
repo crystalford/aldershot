@@ -8,7 +8,7 @@
  * film from this every time.
  */
 
-import { applyShotRules, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type SectionRule } from "./film-plan.ts";
+import { applyShotRules, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, lastRunFailed, missedShots, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
@@ -258,6 +258,41 @@ export async function editShot(
     n += 1;
   }
   return n;
+}
+
+/**
+ * A line marked as a claim, with what backs it — or said not to be one
+ * (src/film-claims.ts). Marking is a new rule, the newest being where the
+ * claim stands; "not a claim" switches them off. Only a change is written.
+ * Returns how many rules were added or switched off.
+ */
+export async function setClaim(
+  db: D1Database,
+  projectId: string,
+  plan: FilmPlan,
+  ref: BlockRef,
+  to: { claim: boolean; receipt?: Receipt | null },
+  now = Date.now(),
+): Promise<number> {
+  const sec = plan.sections.find((s) => s.id === ref.section);
+  const b = sec?.blocks[ref.i];
+  if (!sec || !b || (b.sound.mode !== "vo" && b.sound.mode !== "sync")) return 0;
+  const mine = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "claim" && r.section === ref.section && r.block === ref.i);
+  if (!to.claim) {
+    for (const r of mine) await setFilmRule(db, projectId, String(r.id), false);
+    return mine.length;
+  }
+  const stands = mine.at(-1);
+  const receipt = to.receipt ?? null;
+  if (stands && JSON.stringify(stands.receipt ?? null) === JSON.stringify(receipt)) return 0;
+  await addFilmRule(
+    db,
+    projectId,
+    { kind: "claim", section: ref.section, block: ref.i, ...(receipt ? { receipt } : {}), text: `“${sec.title}”, shot ${ref.i + 1}: a claim${receipt ? `, backed by ${receipt.from || receipt.url}` : " with nothing behind it yet"}.` },
+    plan.acts.length,
+    now,
+  );
+  return 1;
 }
 
 /**

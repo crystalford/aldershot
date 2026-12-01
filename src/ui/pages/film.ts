@@ -55,7 +55,8 @@ import { filmFrom } from "../../film-store.ts";
 import type { TalkLine } from "../../film-talk-store.ts";
 import { renderTalk, TALK_SCRIPT, type DirectionShown } from "./film-talk.ts";
 import { playerScript, renderNow } from "./film-player.ts";
-import { scriptLens, todoLens } from "./film-lenses.ts";
+import { argumentLens, scriptLens, todoLens } from "./film-lenses.ts";
+import { claimsOf, unbacked } from "../../film-claims.ts";
 import { liveMarker, liveScript } from "./film-live.ts";
 import { playerShots } from "../../film-player.ts";
 import { fmt } from "../../rules.ts";
@@ -108,8 +109,9 @@ const firstUnrecorded = (s: ComputedSection) => {
 const note = (n: TalkLine) =>
   `<div style="margin-top:6px;display:flex;gap:8px;align-items:baseline;font-size:${SIZE.meta};color:${C.ink70}"><span style="flex:none;color:${C.ink}">◆</span><span data-content style="min-width:0">“${esc(n.text)}”</span><span style="flex:none;font-weight:600;color:rgba(236,236,241,0.6)">Note</span></div>`;
 
-function scene(s: ComputedSection, open: boolean, projectId: string, busy: ReadonlySet<string>, canFill: boolean, notes: TalkLine[]): string {
-  const need = sectionNeed(s, busy);
+function scene(s: ComputedSection, open: boolean, projectId: string, busy: ReadonlySet<string>, canFill: boolean, notes: TalkLine[], claimsOpen: ReadonlySet<string>): string {
+  const need = sectionNeed(s, busy, claimsOpen);
+  const firstClaim = s.blocks.findIndex((_, i) => claimsOpen.has(`${s.id}:${i}`));
   /* Look through and Fill have buttons. Fill only when Scout has something
      in the scene to look for: Sketch's drawings aren't built, and a scene of
      those says its need without offering a press that sends nothing. Record
@@ -121,6 +123,8 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
     need.kind === "look" && need.action ? chip(`/p/${esc(projectId)}/film/look${q}`, need.action)
     : need.kind === "fill" && need.action && canFill ? chip(`/p/${esc(projectId)}/film/fill${q}`, need.action)
     : need.kind === "record" && need.action ? chip(`/p/${esc(projectId)}/film/booth?line=${encodeURIComponent(firstUnrecorded(s))}`, need.action)
+    /* A claim with nothing behind it: its shot, where it is backed or said not to be one. */
+    : need.kind === "claims" && need.action ? chip(`/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(`${s.id}:${firstClaim}`)}#claim`, need.action)
     /* Watch it plays the scene in the player beside the film, from its start. */
     : need.kind === "done" && need.action ? chip(`/p/${esc(projectId)}/film?play=${s.startS}#now`, need.action).replace("<a ", `<a data-play-from="${s.startS}" `)
     : "";
@@ -189,20 +193,21 @@ export interface FilmPageData {
 
 /** The canvas's lens bar: the built lenses, the open one filled in. */
 /** The lenses that are built, in the canvas's order (its fifth, Argument, waits for claims). */
-export const LENSES = ["film", "todo", "script", "rules"] as const;
+export const LENSES = ["film", "todo", "script", "argument", "rules"] as const;
 export type Lens = (typeof LENSES)[number];
 export const isLens = (v: unknown): v is Lens => typeof v === "string" && (LENSES as readonly string[]).includes(v);
 const LENS_TEXT: Record<Lens, [name: string, title: string]> = {
   film: ["Film", "The film, top to bottom"],
   todo: ["To do", "Everything left"],
   script: ["Script", "The whole film as words"],
+  argument: ["Argument", "What the film stands on"],
   rules: ["Rules", "How the film is made"],
 };
 
-function lensBar(projectId: string, open: Lens): string {
+function lensBar(projectId: string, open: Lens, facts: boolean): string {
   const one = (id: Lens) =>
     `<a href="/p/${esc(projectId)}/film${id === "film" ? "" : `?lens=${id}`}" title="${LENS_TEXT[id][1]}"${id === open ? ' aria-current="page"' : ""} style="font-size:${SIZE.meta};font-weight:600;padding:4px 10px;border-radius:5px;background:${id === open ? C.ink : "transparent"};color:${id === open ? C.canvas : C.ink70};text-decoration:none;white-space:nowrap">${LENS_TEXT[id][0]}</a>`;
-  return `<div style="flex:none;margin-left:auto;display:flex;gap:2px;padding:3px;border-radius:7px;background:#17171B;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">${LENSES.map(one).join("")}</div>`;
+  return `<div style="flex:none;margin-left:auto;display:flex;gap:2px;padding:3px;border-radius:7px;background:#17171B;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">${LENSES.filter((l) => l !== "argument" || facts).map(one).join("")}</div>`;
 }
 
 /**
@@ -246,7 +251,12 @@ export function renderFilm(d: FilmPageData): string {
      of closed cards — without scoping the conversation to it, which only
      opening a scene yourself does. */
   const scope = d.scope && film.sections.some((s) => s.id === d.scope) ? d.scope : null;
-  const firstOpen = scope ?? film.sections.find((s) => sectionNeed(s, busy).kind !== "done")?.id;
+  const wide = d.wide ?? WIDE_DEFAULT;
+  /* The Argument lens is the film's only while it checks its facts, as in the canvas. */
+  const lens: Lens = isLens(d.lens) && (d.lens !== "argument" || wide.facts) ? d.lens : "film";
+  const claims = wide.facts ? claimsOf(film, d.rules) : [];
+  const open = unbacked(claims);
+  const firstOpen = scope ?? film.sections.find((s) => sectionNeed(s, busy, open).kind !== "done")?.id;
   const notesOf = (id: string | null) => (d.notes ?? []).filter((n) => n.scene === id);
 
   const acts = film.acts
@@ -259,18 +269,16 @@ export function renderFilm(d: FilmPageData): string {
           <span data-content style="font-size:${SIZE.body};font-weight:600">${esc(a.name)}</span>
           <span data-content style="margin-left:auto;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(a.startS)} to ${fmt(a.endS)}</span>
         </div>
-        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, fillIn.has(s.id), notesOf(s.id))).join("")}</div>
+        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, fillIn.has(s.id), notesOf(s.id), open)).join("")}</div>
       </div>`;
     })
     .join("");
 
   const filmNotes = notesOf(null);
-  const wide = d.wide ?? WIDE_DEFAULT;
-  const lens: Lens = isLens(d.lens) ? d.lens : "film";
   const top = `<div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.title)}</span>
       <span${minutes === 1 ? " data-content" : ""} style="font-size:${SIZE.secondary};color:${C.ink45}">Video essay, ${minutes} ${minutes === 1 ? "minute" : "minutes"}</span>
-      ${lensBar(d.projectId, lens)}
+      ${lensBar(d.projectId, lens, wide.facts)}
     </div>
     ${d.live ? liveMarker(d.projectId, d.live.stamp, d.live.waiting) : ""}`;
   const now = renderNow(d.projectId, playerShots(film, { drawings: d.drawings, finds: d.finds, takes: d.takes }, wide), film.totalS);
@@ -280,7 +288,7 @@ export function renderFilm(d: FilmPageData): string {
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide) : lens === "todo" ? todoLens(d.projectId, film, busy) : scriptLens(d.projectId, film)}
+    ${lens === "rules" ? rulesLens(d.projectId, wide) : lens === "todo" ? todoLens(d.projectId, film, busy, open) : lens === "argument" ? argumentLens(d.projectId, claims) : scriptLens(d.projectId, film)}
   </div>
   </div>
   ${TALK_SCRIPT}

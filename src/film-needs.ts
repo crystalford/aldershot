@@ -81,7 +81,7 @@ const unrecorded = (b: ComputedBlock) => b.sound.mode === "vo" && b.sound.status
 
 // ── a section's one need ───────────────────────────────────────────────
 
-export type NeedKind = "crew" | "look" | "fill" | "record" | "done";
+export type NeedKind = "crew" | "look" | "fill" | "record" | "claims" | "done";
 
 export interface SectionNeed {
   kind: NeedKind;
@@ -101,7 +101,7 @@ const n1 = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${ma
  * not a crew job, so it never makes a section ask to be filled; it is said
  * on its own once the crew has nothing left to do.
  */
-export function sectionNeed(s: ComputedSection, busy: ReadonlySet<string> = NONE): SectionNeed {
+export function sectionNeed(s: ComputedSection, busy: ReadonlySet<string> = NONE, unbacked: ReadonlySet<string> = NONE): SectionNeed {
   /* The crew out looking comes first: nothing to press, and nothing to send
      again until it's back (src/film-crew.ts). In the canvas's words. */
   const out = s.blocks.filter((b, i) => busy.has(`${s.id}:${i}`) && pictureNeed(b) === "empty").length;
@@ -120,6 +120,10 @@ export function sectionNeed(s: ComputedSection, busy: ReadonlySet<string> = NONE
     return { kind: "record", count: lines, says: `${n1(lines, "One line needs", "lines need")} your voice.${yours ? ` ${n1(yours, "One shot is", "shots are")} yours to film.` : ""}`, action: "Record the next line" };
   }
   if (yours) return { kind: "record", count: yours, says: `${n1(yours, "One shot is", "shots are")} yours to film.`, action: null };
+  /* While the film checks its facts, a scene isn't done until its claims are
+     backed (src/film-claims.ts): everything else in, this is what is left. */
+  const claims = s.blocks.filter((_, i) => unbacked.has(`${s.id}:${i}`)).length;
+  if (claims) return { kind: "claims", count: claims, says: claims === 1 ? "One claim has nothing behind it." : `${claims} claims have nothing behind them.`, action: claims === 1 ? "Back it" : "Back them" };
   /* The canvas's button for it: the film page's player plays the scene from its start. */
   return { kind: "done", count: 0, says: "Play it once, start to finish.", action: "Watch it" };
 }

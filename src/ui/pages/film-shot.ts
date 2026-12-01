@@ -22,7 +22,9 @@
  * A TAKE OF THE OLD WORDS is said to be one, in the canvas's sentence, with
  * its two ways out: record it again, or put the old words back.
  */
-import { C, FONT, RADIUS, SIZE } from "../tokens.ts";
+import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
+import type { Receipt } from "../../film-plan.ts";
+import { receiptSays } from "../../film-claims.ts";
 import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection, PictureKind } from "../../film-plan.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
@@ -70,6 +72,56 @@ export interface ShotPageData {
   oldTake: boolean;
   /** The edit just made, said once. */
   saved?: number | null;
+  /**
+   * The film checks its facts: whether this line is marked as a claim, what
+   * backs it, and Scout's finds in this scene that could (src/film-claims.ts).
+   * Absent when the film doesn't check its facts.
+   */
+  claim?: { on: boolean; receipt: Receipt | null; finds: Array<{ id: string; says: string; from: string }>; problem?: string | null };
+}
+
+/**
+ * THE CLAIM: whether this line claims something, and what backs it. A form
+ * of its own, so backing a claim never touches the shot. What stands now is
+ * said first — the receipt, and who checked it, or that nothing backs it.
+ */
+function claimForm(projectId: string, at: string, c: NonNullable<ShotPageData["claim"]>, field: string, button: string): string {
+  const r = c.receipt;
+  const mineUrl = r && !r.find ? r.url : "", mineSays = r && !r.find ? r.says : "", mineFrom = r && !r.find ? r.from : "";
+  const small = `display:block;margin:10px 0 5px;font-size:12.5px;color:${C.ink70}`;
+  return `<form id="claim" method="post" action="/p/${esc(projectId)}/film/claim" style="margin:26px 0 0;padding-top:20px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
+    <input type="hidden" name="at" value="${esc(at)}">
+    <div style="font-size:13px;font-weight:600">Claim</div>
+    ${c.problem ? `<div data-content role="alert" style="margin-top:8px;font-size:${SIZE.secondary};color:${C.ink}">${esc(c.problem)}</div>` : ""}
+    ${
+      c.on
+        ? r
+          ? `<div style="margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.green};font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}"><span data-content>“${esc(r.says)}”</span><br><a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline"><span data-content>${esc(r.from || r.url)}</span> &nearr;</a><br><span style="font-size:${SIZE.meta};color:${C.ink45}">${receiptSays(r)}</span></div>`
+          : `<div style="margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.red};font-size:${SIZE.secondary};color:${C.ink}">Nothing backs this yet.</div>`
+        : ""
+    }
+    <label style="display:flex;gap:10px;align-items:center;margin-top:12px;font-size:${SIZE.secondary};cursor:pointer"><input type="checkbox" name="claim" value="1"${c.on ? " checked" : ""} style="accent-color:${C.ink}">This line claims something</label>
+    ${
+      c.finds.length
+        ? `<div style="${small}">What backs it</div><div style="display:flex;flex-direction:column;gap:2px">${c.finds
+            .map(
+              (f) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-radius:8px;background:#141418;cursor:pointer">
+              <input type="radio" name="find" value="${esc(f.id)}"${r?.find === f.id ? " checked" : ""} style="margin:3px 0 0;accent-color:${C.ink}">
+              <span style="min-width:0"><span data-content style="display:block;font-size:13px;line-height:1.5">“${esc(f.says)}”</span><span style="display:block;margin-top:2px;font-size:12px;color:${C.ink45}">Scout’s find · <span data-content>${esc(f.from)}</span></span></span>
+            </label>`,
+            )
+            .join("")}
+            <label style="display:flex;gap:10px;align-items:center;padding:9px 11px;border-radius:8px;background:#141418;cursor:pointer;font-size:13px"><input type="radio" name="find" value=""${r?.find ? "" : " checked"} style="accent-color:${C.ink}">A source of my own</label></div>`
+        : ""
+    }
+    <label for="claim-url" style="${small}">The source, as a link</label>
+    <input id="claim-url" name="url" type="url" maxlength="2000" value="${esc(mineUrl)}" style="${field}">
+    <label for="claim-says" style="${small}">The words in it that back the line</label>
+    <input id="claim-says" name="says" type="text" maxlength="600" value="${esc(mineSays)}" style="${field}">
+    <label for="claim-from" style="${small}">Who or what it is</label>
+    <input id="claim-from" name="from" type="text" maxlength="200" value="${esc(mineFrom)}" style="${field}">
+    <div style="margin-top:14px"><button type="submit" style="${button};background:${C.ink};color:${C.canvas}">Save the claim</button></div>
+  </form>`;
 }
 
 export function renderShot(d: ShotPageData): string {
@@ -157,5 +209,6 @@ export function renderShot(d: ShotPageData): string {
       </div>
     </form>
     <div style="margin-top:16px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Edits are saved as changes to the plan, never over it.</div>
+    ${d.claim && (b.sound.mode === "vo" || b.sound.mode === "sync") ? claimForm(d.projectId, at, d.claim, field, button) : ""}
   </div>`;
 }
