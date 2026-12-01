@@ -25,19 +25,19 @@ const run = (model: string, body: unknown) =>
   fetch(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/ai/run/${model}`, { method: "POST", headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(body) });
 
 const plan = sampleFilmPlan();
-const shots: ShotBrief[] = plan.sections.flatMap((s) => s.blocks.filter((b) => b.picture.kind === "sketch").map((b) => ({ what: b.picture.what, line: b.sound.text, scene: s.title }))).slice(0, 3);
-
+/* Every drawn shot of the sample film, to each candidate at the settings the product sends. */
+const all: ShotBrief[] = plan.sections.flatMap((s) => s.blocks.filter((b) => b.picture.kind === "sketch").map((b) => ({ what: b.picture.what, line: b.sound.text, scene: s.title }))).slice(0, 14);
 const cases: Array<{ name: string; model: string; room: number; effort?: string }> = [
-  { name: "glm-5.3, as it was (800, no effort)", model: REASON_UPGRADE.id, room: 800 },
-  { name: `glm-5.3, as it is now (${DRAW_ROOM}, low)`, model: REASON_UPGRADE.id, room: DRAW_ROOM, effort: "low" },
+  { name: `glm-5.3 (${DRAW_ROOM}, low)`, model: REASON_UPGRADE.id, room: DRAW_ROOM, effort: "low" },
   { name: `deepseek-v4.1-flash (${DRAW_ROOM}, low)`, model: "@cf/deepseek-ai/deepseek-v4.1-flash-1017", room: DRAW_ROOM, effort: "low" },
-  { name: `inkling-2-small, the titles model (${DRAW_ROOM}, low)`, model: REASON.id, room: DRAW_ROOM, effort: "low" },
-  { name: "glm-5.3-flash, retired (expect 410)", model: "@cf/zai-org/glm-5.3-flash", room: 800 },
+  { name: `inkling-2-small (${DRAW_ROOM}, low)`, model: "@cf/thinkingmachines/inkling-2-small", room: DRAW_ROOM, effort: "low" },
+  { name: `gemma-4-26b (${DRAW_ROOM})`, model: "@cf/google/gemma-4-26b-a4b-it", room: DRAW_ROOM },
 ];
 
 for (const c of cases) {
-  console.log(`\n== ${c.name}`);
-  for (const [i, s] of shots.entries()) {
+  let drew = 0, cut = 0, secs = 0, out = 0, neurons = 0;
+  const why: string[] = [];
+  for (const s of all) {
     const t0 = Date.now();
     const res = await run(c.model, {
       messages: [{ role: "system", content: drawSystem() }, { role: "user", content: drawUser(s) }],
@@ -45,16 +45,19 @@ for (const c of cases) {
       max_tokens: c.room,
       ...(c.effort ? { reasoning_effort: c.effort } : {}),
     });
-    const secs = ((Date.now() - t0) / 1000).toFixed(1);
+    secs += (Date.now() - t0) / 1000;
     const j = (await res.json().catch(() => null)) as { result?: Record<string, unknown>; errors?: unknown } | null;
-    if (!res.ok || !j?.result) { console.log(`  shot ${i + 1}: HTTP ${res.status} ${JSON.stringify(j?.errors ?? j).slice(0, 200)}`); if (res.status === 410 || res.status === 404) break; continue; }
-    const r = j.result as { choices?: Array<{ finish_reason?: string; message?: { content?: unknown; reasoning_content?: unknown } }>; response?: unknown; usage?: Record<string, unknown> };
-    const m = r.choices?.[0]?.message;
+    if (!res.ok || !j?.result) { why.push(`HTTP ${res.status} ${JSON.stringify(j?.errors ?? j).slice(0, 120)}`); continue; }
+    const r = j.result as { choices?: Array<{ finish_reason?: string }>; usage?: { completion_tokens?: number; neurons?: number } };
+    out += r.usage?.completion_tokens ?? 0;
+    neurons += r.usage?.neurons ?? 0;
+    if (r.choices?.[0]?.finish_reason === "length") cut += 1;
     const read = readDrawing(r, s);
-    console.log(`  shot ${i + 1}: ${secs}s keys=${Object.keys(r).join(",")} finish=${r.choices?.[0]?.finish_reason ?? "-"} content=${typeof m?.content}:${String(m?.content ?? "").length} thinking=${String(m?.reasoning_content ?? "").length} response=${typeof r.response} usage=${JSON.stringify(r.usage ?? {})}`);
-    console.log(`          reader: ${"drawing" in read ? `DRAWS ${read.drawing.design}` : `FAILS — ${read.why}`}`);
-    if (!("drawing" in read)) console.log(`          raw: ${JSON.stringify(m?.content ?? r.response ?? r).slice(0, 300)}`);
+    if ("drawing" in read) drew += 1;
+    else why.push(read.why);
   }
+  console.log(`\n== ${c.name}: DREW ${drew} of ${all.length} · cut off ${cut} · ${(secs / all.length).toFixed(1)}s each · ${Math.round(out / all.length)} tokens out each · $${((neurons * 0.011) / 1000).toFixed(4)} for all`);
+  for (const w of why) console.log(`     fails: ${w}`);
 }
 
 console.log(`\n== the voice, ${TTS.id}`);

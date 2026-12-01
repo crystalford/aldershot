@@ -89,6 +89,19 @@ export interface ModelSpec {
  * ($0.30 in / $1.00 out per million, the same 1,048,576-token window).
  * Everything load-bearing stays on full glm-5.3 until `npm run eval:model`
  * says otherwise.
+ *
+ * AND AGAIN, WIDER: every drawn shot of the sample film (ten), each model at
+ * 6000 tokens and low effort, through the product's own reader:
+ *
+ *   glm-5.3              drew 8 of 10 · 1.9s each ·  95 tokens out each
+ *   inkling-2-small      drew 9 of 10 · 3.1s each · 487 tokens out each
+ *   deepseek-v4.1-flash  drew 7 of 10 · 5.8s each · 692 tokens out each
+ *   gemma-4-26b          drew 8 of 10 · 58.6s each, one cut off
+ *
+ * Nothing was cut off on the three reasoning models. What still fails is the
+ * reader's own guard: one shot's drawing carried "4.5" on every model, a
+ * number the shot's words don't have as digits. Ten shots of one task is
+ * still a small sample — and the only measurement there is.
  */
 export const REASON: ModelSpec = {
   id: "@cf/thinkingmachines/inkling-2-small",
