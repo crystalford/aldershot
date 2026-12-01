@@ -60,6 +60,7 @@ import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlan
 import { setLimit, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { renderFilm } from "./ui/pages/film.ts";
+import { isWideRule, setWide } from "./film-wide.ts";
 import { renderLook } from "./ui/pages/look.ts";
 import { addFilmRule, filmNow, getFilmPlan, listFilms, openSampleFilm, setFilmRule } from "./film-store.ts";
 import { renderFill } from "./ui/pages/fill.ts";
@@ -1899,7 +1900,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed, talk, notes, scope, direction }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed, talk, notes, scope, direction, wide: now.wide, lens: c.req.query("lens") === "rules" ? "rules" : "film" }),
     ),
   );
 });
@@ -1924,7 +1925,7 @@ app.post("/p/:id/film/talk", async (c) => {
   const out = await sayToFilm(
     c.env.DB,
     project.id,
-    { film: now.film, targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q) },
+    { film: now.film, targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, wide: now.wide, ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q) },
     typeof f.text === "string" ? f.text : "",
     typeof f.scope === "string" && f.scope ? f.scope : null,
   );
@@ -1957,6 +1958,22 @@ app.post("/p/:id/film/talk/:mid/:answer", async (c) => {
     return c.redirect(talkBack(project.id, out.scope), 303);
   }
   return c.redirect(out.go ? talkHref(project.id, out.go) : talkBack(project.id, out.scope), 303);
+});
+
+/**
+ * A film-wide rule switched from the Rules lens (src/film-wide.ts). The form
+ * says where the rule should stand; a rule the film doesn't have is no rule.
+ */
+app.post("/p/:id/film/wide/:rule", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const rule = c.req.param("rule");
+  if (!isWideRule(rule)) return c.notFound();
+  const f = await c.req.parseBody();
+  await setWide(c.env.DB, project.id, rule, f.on === "1");
+  return c.redirect(`/p/${project.id}/film?lens=rules`, 303);
 });
 
 /** Hide a direction's list. It keeps working; nothing is deleted. */

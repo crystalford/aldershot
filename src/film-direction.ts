@@ -20,10 +20,14 @@
  * send in that place, so a direction never sends the crew for a shot that is
  * already done or already being worked on.
  *
+ * A RULE IS A STEP TOO, as in the canvas: "with captions" switches captions
+ * on for every spoken line, and an old-documentary look switches the
+ * dissolves between sections on — each only when the rule isn't already
+ * that way (src/film-wide.ts). Go switches them; nothing is sent anywhere.
+ *
  * WHAT IT CAN'T DO YET IS SAID, never dropped. The canvas also reads a look
- * ("painted"), dissolves between sections, captions, generated depictions
- * and telling scenes another way (montage, words that move) — none of which
- * the product makes yet. A direction that asks for them gets a plan for the
+ * ("painted"), generated depictions and telling scenes another way (montage,
+ * words that move) — none of which the product makes yet. A direction that asks for them gets a plan for the
  * rest and a sentence naming what was left out, rather than a plan that
  * quietly does less than it was asked.
  *
@@ -33,13 +37,17 @@
 
 import type { ComputedFilm, ComputedSection } from "./film-plan.ts";
 import { planFill, type BlockRef } from "./film-needs.ts";
+import { WIDE_DEFAULT, type Wide, type WideRule } from "./film-wide.ts";
 
-export type StepKind = "scout" | "sketch";
+export type StepKind = "scout" | "sketch" | "rule";
 
 export interface DirectionStep {
   kind: StepKind;
   label: string;
+  /** The shots the crew is sent for. A rule step has none. */
   refs: BlockRef[];
+  /** For a rule step: the film-wide rule, and where Go puts it. */
+  rule?: { rule: WideRule; on: boolean };
 }
 
 export interface DirectionPlan {
@@ -80,7 +88,7 @@ export function namedAct(text: string, film: ComputedFilm): number | null {
 /** "Act 2, “The bill”" — the canvas's way of naming an act. */
 const actName = (film: ComputedFilm, i: number) => `Act ${i + 1}, “${film.acts[i].name}”`;
 
-export function planDirection(film: ComputedFilm, text: string, scope: string | null, busy: ReadonlySet<string>, ceilingUsd: number): DirectionPlan {
+export function planDirection(film: ComputedFilm, text: string, scope: string | null, busy: ReadonlySet<string>, ceilingUsd: number, wide: Wide = WIDE_DEFAULT): DirectionPlan {
   const t = plain(text);
   const act = namedAct(text, film);
   const scene = scope ? film.sections.find((s) => s.id === scope) ?? null : null;
@@ -99,12 +107,12 @@ export function planDirection(film: ComputedFilm, text: string, scope: string | 
   const leftOut: string[] = [];
   const look = /paint/.test(t) ? "painted" : /\bclay\b/.test(t) ? "clay" : /(paper|cut.?out|collage)/.test(t) ? "paper" : /abstract/.test(t) ? "abstract" : /(\bink\b|line art|hand.?drawn)/.test(t) ? "hand-drawn" : null;
   if (look) leftOut.push(`a ${look} look`);
-  if (/(captions? on|add captions|with captions)/.test(t)) leftOut.push("captions");
+  if (/(captions? on|add captions|with captions)/.test(t) && !wide.captions) steps.push({ kind: "rule", refs: [], rule: { rule: "captions", on: true }, label: "Captions on every spoken line" });
 
   const docLook = /(old|vintage|archiv|1960|1970|60s|70s|documentary|newsreel|film grain|period)/.test(t);
   if (docLook || /(nasa|archive|real footage|news|found footage|wherever it exists|the real thing)/.test(t)) {
     if (scout.length) steps.push({ kind: "scout", refs: scout, label: `Scout looks for ${plural(scout.length, "real shot", "real shots")} — NASA, the archives, the news` });
-    if (docLook) leftOut.push("dissolves between sections");
+    if (docLook && !wide.dissolve) steps.push({ kind: "rule", refs: [], rule: { rule: "dissolve", on: true }, label: "Dissolve between sections, like a broadcast documentary" });
   }
   if (/(generat|depict|imagin|dream|simulat|recreat|show what|picture what)/.test(t)) leftOut.push("generated pictures");
   if (/(montage|energy|pace|faster|ways to tell|cut to music|dynamic|liven|less static|more visual)/.test(t)) leftOut.push("telling scenes another way, like a montage");
@@ -138,7 +146,8 @@ export function planSays(p: DirectionPlan): string {
 
 /** The offer's head, as the canvas words it: the shots for the crew and what they can cost. */
 export function planHead(p: DirectionPlan): string {
-  return `${plural(shotsIn(p), "shot", "shots")} for the crew${p.costUsd ? ` · up to ${usd(p.costUsd)}` : " · nothing to pay"}`;
+  const n = shotsIn(p);
+  return `${n ? `${plural(n, "shot", "shots")} for the crew` : "Rule changes only"}${p.costUsd ? ` · up to ${usd(p.costUsd)}` : " · nothing to pay"}`;
 }
 
 /**
@@ -146,9 +155,12 @@ export function planHead(p: DirectionPlan): string {
  * still waiting for it — not filled since, and not already being worked on —
  * and a step with none left is dropped. Go never sends the crew twice.
  */
-export function stillToDo(p: DirectionPlan, film: ComputedFilm, busy: ReadonlySet<string>): DirectionStep[] {
+export function stillToDo(p: DirectionPlan, film: ComputedFilm, busy: ReadonlySet<string>, wide: Wide = WIDE_DEFAULT): DirectionStep[] {
   const fill = planFill(film, null, busy);
   const key = (r: BlockRef) => `${r.section}:${r.i}`;
   const open = { scout: new Set(fill.scout.map(key)), sketch: new Set([...fill.draw, ...fill.moods].map(key)) };
-  return p.steps.map((s) => ({ ...s, refs: s.refs.filter((r) => open[s.kind].has(key(r))) })).filter((s) => s.refs.length);
+  return p.steps
+    .map((s) => (s.kind === "rule" ? s : { ...s, refs: s.refs.filter((r) => open[s.kind as "scout" | "sketch"].has(key(r))) }))
+    /* A rule step is still to do while the rule isn't where it would put it. */
+    .filter((s) => (s.kind === "rule" ? !!s.rule && wide[s.rule.rule] !== s.rule.on : s.refs.length > 0));
 }

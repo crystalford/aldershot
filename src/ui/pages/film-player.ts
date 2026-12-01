@@ -19,12 +19,20 @@
  * SOUND: your take plays under its shot, from where the clock is in it; a
  * line not yet recorded shows its words arriving at the canvas's pace and
  * plays nothing. Autoplay rules mean nothing sounds until Play is pressed.
+ *
+ * ON TOP OF THE PICTURE, by the film-wide rules (src/film-wide.ts), each as
+ * the canvas draws it (`overlayVals`): the credit line bottom right; the
+ * captions, the last seven words said, at the plan's pace; and the dissolve,
+ * black over the picture that clears in 0.8 seconds, on the first shot of a
+ * section. Within a section a shot cuts in. The server says which shots get
+ * which (src/film-player.ts); the script only draws them.
  */
 import { C, FONT, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
 import { drawingEngine, drawingSvg, emptyFrameSvg, stillAt, youSvg } from "../../sketch.ts";
-import { shotAt, type PlayShot } from "../../film-player.ts";
+import { playTotal, shotAt, type PlayShot } from "../../film-player.ts";
+import { WORDS_PER_S } from "../../film-plan.ts";
 import { atMoment } from "./look.ts";
 
 
@@ -36,8 +44,16 @@ function framed(sh: PlayShot): string {
   return `<div data-content style="font-size:3.4cqw;line-height:1.4;color:rgba(236,236,241,0.6)">${esc(sh.what)}</div>${find}`;
 }
 
-export function renderNow(projectId: string, shots: PlayShot[], totalS: number): string {
+/** How many words of captions are on the picture at once (the canvas's seven). */
+const CAPS_WORDS = 7;
+/** How long a dissolve takes to clear, and how dark it starts (the canvas's 0.8s and 0.55). */
+const DISSOLVE_S = 0.8;
+const DISSOLVE_DEPTH = 0.55;
+
+export function renderNow(projectId: string, shots: PlayShot[], filmS: number): string {
   if (!shots.length) return "";
+  /* The credits at the end play after the film's last shot. */
+  const totalS = Math.max(filmS, playTotal(shots));
   const first = shots[0];
   const words = first.sound.text;
   const poster = first.drawing ? drawingSvg(first.drawing, stillAt(first.dur), first.dur) : emptyFrameSvg();
@@ -55,6 +71,10 @@ export function renderNow(projectId: string, shots: PlayShot[], totalS: number):
         ${youSvg("now-you", first.look !== "you")}
         <div class="now-framed"${first.look === "framed" || first.look === "ghost" || first.look === "hold" ? "" : " hidden"} style="position:absolute;left:14%;top:12%;width:72%;aspect-ratio:16/9;border-radius:1cqw;background:${first.look === "framed" ? "#121216" : "transparent"};border:1.5px ${first.look === "framed" ? "solid" : "dashed"} rgba(236,236,241,0.5);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6%;text-align:center">${framed(first)}</div>
       </div>
+      <div class="now-roll" data-content hidden style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1cqw;padding:0 10%;text-align:center;font-size:3cqw;line-height:1.4;color:rgba(236,236,241,0.8)"></div>
+      <div class="now-credit" data-content${first.credit ? "" : " hidden"} style="position:absolute;right:3%;bottom:4%;max-width:60%;font-size:2.2cqw;color:rgba(236,236,241,0.8);text-shadow:0 1px 3px rgba(0,0,0,0.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">${esc(first.credit ?? "")}</div>
+      <div class="now-caps"${first.captions ? "" : " hidden"} style="position:absolute;left:10%;right:10%;bottom:9%;text-align:center;pointer-events:none"><span data-content style="font-size:3.6cqw;font-weight:600;line-height:1.3;color:#FFFFFF;background:rgba(0,0,0,0.6);padding:0.3cqw 1cqw;box-decoration-break:clone;-webkit-box-decoration-break:clone">${esc(words.split(/\s+/).filter(Boolean)[0] ?? "")}</span></div>
+      <div class="now-black" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none"></div>
       <div class="now-label" data-content style="position:absolute;left:4%;top:5%;font-variant-numeric:tabular-nums;font-size:2.4cqw;color:rgba(236,236,241,0.75);text-shadow:0 1px 3px rgba(0,0,0,0.6)">${esc(first.label)}</div>
       <button type="button" class="now-big" title="Play" aria-label="Play" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:14cqw;height:14cqw;border-radius:50%;border:none;background:rgba(236,236,241,0.92);color:#101013;display:flex;align-items:center;justify-content:center;font-size:5cqw;cursor:pointer;padding-left:0.6cqw">▶</button>
     </div>
@@ -66,7 +86,7 @@ export function renderNow(projectId: string, shots: PlayShot[], totalS: number):
       ${button("now-prev", "Previous block", "‹")}${button("now-play", "Play (space)", "▶", true)}${button("now-next", "Next block", "›")}
       <span class="now-clock" data-content style="margin-left:auto;font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">0:00 / ${fmt(Math.floor(totalS))}</span>
     </div>
-    <div class="now-pos" data-content style="margin-top:10px;font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">Section ${first.sceneN} of ${new Set(shots.map((s) => s.section)).size}, block ${first.shot} of ${first.shots}</div>
+    <div class="now-pos" data-content style="margin-top:10px;font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">Section ${first.sceneN} of ${new Set(shots.filter((s) => s.section).map((s) => s.section)).size}, block ${first.shot} of ${first.shots}</div>
     <script type="application/json" id="film-play">${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS }).replace(/</g, "\\u003c")}</script>
   </aside>`;
 }
@@ -83,14 +103,15 @@ const E = (${drawingEngine.toString()})();
 const shotAt = ${shotAt.toString()};
 const fmt = ${fmt.toString()};
 const FONT = ${JSON.stringify(FONT.ui)};
+const CAPS_WPS = ${WORDS_PER_S}, CAPS_WORDS = ${CAPS_WORDS}, DISSOLVE_S = ${DISSOLVE_S}, DISSOLVE_DEPTH = ${DISSOLVE_DEPTH};
 const root = document.getElementById("now");
 const dataEl = document.getElementById("film-play");
 if (root && dataEl) {
   const { shots, totalS } = JSON.parse(dataEl.textContent);
   const q = (c) => root.querySelector("." + c);
-  const el = { pic: q("now-pic"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play") };
+  const el = { pic: q("now-pic"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black") };
   const g = () => el.draw.querySelector("g[data-marks]");
-  const scenes = new Set(shots.map((s) => s.section)).size;
+  const scenes = new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
   const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3));
   const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   let T = 0, playing = false, t0 = 0, T0 = 0, last = -1, audio = null;
@@ -110,7 +131,12 @@ if (root && dataEl) {
     el.label.textContent = sh.label;
     el.says.textContent = sh.sound.says;
     el.words.style.fontSize = sh.sound.mode === "vo" ? "17px" : "13.5px";
-    el.pos.textContent = "Section " + sh.sceneN + " of " + scenes + ", block " + sh.shot + " of " + sh.shots;
+    el.pos.textContent = sh.look === "credits" ? "After the film" : "Section " + sh.sceneN + " of " + scenes + ", block " + sh.shot + " of " + sh.shots;
+    el.roll.hidden = sh.look !== "credits";
+    if (sh.look === "credits") el.roll.innerHTML = (sh.roll || []).map((c) => "<div>" + esc(c) + "</div>").join("");
+    el.credit.hidden = !sh.credit;
+    el.credit.textContent = sh.credit || "";
+    el.caps.hidden = !sh.captions;
     el.draw.hidden = sh.look !== "drawing";
     el.you.hidden = sh.look !== "you";
     const isFramed = sh.look === "framed" || sh.look === "ghost" || sh.look === "hold";
@@ -130,8 +156,16 @@ if (root && dataEl) {
     const at = !playing && lt < 0.05 ? Math.max(sh.dur, 6) - 0.01 : lt;
     if (sh.look === "drawing" && sh.drawing && g()) g().innerHTML = E.marks(sh.drawing.design, sh.drawing.words, at, sh.dur, FONT);
     if (sh.look === "you") for (const m of el.you.children) m.setAttribute("stroke-dashoffset", String(playing ? 1 - ease(lt / 1.4) : 0));
-    el.pic.style.opacity = String((sh.faint ? 0.4 : 1) * (playing ? ease(lt / 0.35) : 1));
+    /* A cut is a cut. The first shot of a section dissolves in when the rule
+       says so: black over the picture, clearing as the canvas clears it. */
+    el.pic.style.opacity = String(sh.faint ? 0.4 : 1);
+    el.black.style.opacity = String(playing && sh.tin === "dissolve" ? ((1 - ease(lt / DISSOLVE_S)) * DISSOLVE_DEPTH).toFixed(3) : 0);
     const ws = String(sh.sound.text || "").split(/\\s+/).filter(Boolean);
+    if (sh.captions) {
+      /* The last few words said so far, at the plan's pace. */
+      const said = Math.min(ws.length, Math.floor(lt * CAPS_WPS) + 1);
+      el.caps.firstElementChild.textContent = ws.slice(Math.max(0, said - CAPS_WORDS), said).join(" ");
+    }
     const n = sh.sound.mode === "vo" && playing ? Math.min(ws.length, Math.floor(lt * 2.6) + 1) : ws.length;
     el.shown.textContent = ws.slice(0, n).join(" ");
     el.shown.style.color = sh.sound.mode === "vo" && sh.sound.take ? "#ECECF1" : "rgba(236,236,241,0.7)";

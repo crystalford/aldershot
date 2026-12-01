@@ -14,7 +14,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { filmFrom, sampleFilmPlan } from "../src/film-store.ts";
-import { playerShots, shotAt, type PlayShot } from "../src/film-player.ts";
+import { playerShots, playTotal, rollSeconds, shotAt, type PlayShot } from "../src/film-player.ts";
+import { WIDE_DEFAULT } from "../src/film-wide.ts";
+import type { SectionRule } from "../src/film-plan.ts";
 import { sectionNeed } from "../src/film-needs.ts";
 import type { FilmDrawing } from "../src/film-drawings.ts";
 import type { Find } from "../src/film-crew.ts";
@@ -95,7 +97,7 @@ test("the player on the page: the first shot still, and the film as data a scrip
 
 /* ── the script, against a stand-in page ─────────────────────────────── */
 
-function stage(search = "") {
+function stage(search = "", list: PlayShot[] = shots) {
   const mk = (cls = "") => {
     const fns: Record<string, Array<(e: unknown) => void>> = {};
     const el: Record<string, unknown> & { fire: (k: string, e?: unknown) => void } = {
@@ -111,14 +113,15 @@ function stage(search = "") {
     };
     return el;
   };
-  const names = ["now-pic", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next"];
+  const names = ["now-pic", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next", "now-roll", "now-credit", "now-caps", "now-black"];
   const els = Object.fromEntries(names.map((n) => [n, mk(n)]));
+  (els["now-caps"] as Record<string, unknown>).firstElementChild = mk("caps-words");
   const marks = mk("g");
   (els["now-draw"] as unknown as { querySelector: () => unknown }).querySelector = () => marks;
   (els["now-you"] as unknown as { children: unknown[] }).children = [mk(), mk()];
   const root = mk("root");
   root.querySelector = (q: unknown) => els[String(q).slice(1)] ?? null;
-  const json = /<script type="application\/json" id="film-play">([\s\S]*?)<\/script>/.exec(renderNow("p1", shots, film.totalS))![1];
+  const json = /<script type="application\/json" id="film-play">([\s\S]*?)<\/script>/.exec(renderNow("p1", list, film.totalS))![1];
   const data = { textContent: json };
   const doc = mk("doc");
   doc.getElementById = (id: string) => (id === "now" ? root : id === "film-play" ? data : null);
@@ -139,6 +142,9 @@ function stage(search = "") {
     clickPlayFrom(t: number) { doc.fire("click", { target: { closest: (q: string) => (q === "[data-play-from]" ? { getAttribute: () => String(t) } : null) }, preventDefault() {} }); },
     text: (n: string) => String((els[n] as unknown as { textContent: string }).textContent),
     hidden: (n: string) => Boolean((els[n] as unknown as { hidden: boolean }).hidden),
+    style: (n: string, k: string) => String((els[n] as unknown as { style: Record<string, string> }).style[k]),
+    caps: () => String(((els["now-caps"] as Record<string, unknown>).firstElementChild as { textContent: string }).textContent),
+    html: (n: string) => String((els[n] as unknown as { innerHTML: string }).innerHTML),
   };
 }
 
@@ -240,4 +246,114 @@ test("the player's code survives the bundler that ships it", async () => {
   assert.equal(got.shotAt(shots, 100), shotAt(shots, 100));
   assert.equal(got.fmt(125), "2:05");
   assert.equal(got.E.marks("quote", { text: "NASA as a medium", who: "" }, 1, 10, FONT.ui), drawingEngine().marks("quote", { text: "NASA as a medium", who: "" }, 1, 10, FONT.ui));
+});
+
+/* ── the film-wide rules, in the player ───────────────────────────────── */
+
+/* Two of the sample's found shots kept, so they are in the film and credited. */
+const KEEP = (section: string, block: number, at: number): SectionRule => ({ id: `k${section}${block}`, on: true, kind: "picture", section, block, status: "approved", at });
+const FOUND: Find = { ref: { section: "s2", i: 1 }, ledgerId: "l2", at: 5, url: "https://www.youtube.com/watch?v=xyz", title: "Man in Space", channel: "Disney", quote: "q", startS: 12 };
+const kept = { finds: [FOUND], rules: [KEEP("s2", 1, 50), KEEP("s4", 2, 51)] };
+const keptFilm = filmFrom(plan, kept);
+const wideShots = (w: Partial<typeof WIDE_DEFAULT>) => playerShots(keptFilm, kept, { ...WIDE_DEFAULT, ...w });
+
+test("dissolve: the first shot of every section dissolves in and the rest cut; off, everything cuts", () => {
+  const on = wideShots({});
+  for (const sh of on) assert.equal(sh.tin, sh.shot === 1 ? "dissolve" : "cut", `${sh.section}:${sh.shot}`);
+  assert.equal(on.filter((x) => x.tin === "dissolve").length, keptFilm.sections.length);
+  assert.ok(wideShots({ dissolve: false }).every((x) => x.tin === "cut"));
+});
+
+test("credits: a found shot that is in the film carries its credit; one still to check doesn't", () => {
+  const on = wideShots({});
+  const of = (list: PlayShot[], section: string, i: number) => list.find((x) => x.section === section && x.shot === i + 1)!;
+  assert.equal(of(on, "s2", 1).credit, "Credit: Disney", "the channel Scout found it on");
+  assert.equal(of(on, "s4", 2).credit, "Credit: Norman Rockwell’s painting of astronauts suiting up", "no find behind it: what the plan says it shows, up to its dash or comma");
+  assert.equal(of(on, "s5", 2).credit, null, "a find not yet kept is a preview, and isn't credited as part of the film");
+  assert.equal(on.filter((x) => x.credit).length, 2);
+  assert.equal(on.at(-1)!.look === "credits", false, "credited on screen, so nothing rolls at the end");
+  assert.equal(playTotal(on), keptFilm.totalS);
+});
+
+test("credits switched off the picture roll together at the end, and none is lost", () => {
+  const off = wideShots({ credits: false });
+  assert.ok(off.slice(0, -1).every((x) => x.credit === null));
+  const end = off.at(-1)!;
+  assert.equal(end.look, "credits");
+  assert.deepEqual(end.roll, ["Credit: Disney", "Credit: Norman Rockwell’s painting of astronauts suiting up"], "every credit, once, in the order the shots appear");
+  assert.equal(end.startS, keptFilm.totalS, "after the last shot");
+  assert.equal(end.dur, rollSeconds(2));
+  assert.equal(playTotal(off), keptFilm.totalS + rollSeconds(2));
+  assert.deepEqual([rollSeconds(1), rollSeconds(5), rollSeconds(50)], [4, 10, 20]);
+  /* Nothing found is in the film: nothing to roll. */
+  assert.ok(playerShots(film, parts, { ...WIDE_DEFAULT, credits: false }).every((x) => x.look !== "credits"));
+  /* The page's clock runs to the end of the roll, not the end of the film. */
+  const json = JSON.parse(/<script type="application\/json" id="film-play">([\s\S]*?)<\/script>/.exec(renderNow("p1", off, keptFilm.totalS))![1]);
+  assert.equal(json.totalS, keptFilm.totalS + rollSeconds(2));
+});
+
+test("captions: on every line in your voice when the rule is on, and on nothing else", () => {
+  assert.ok(wideShots({}).every((x) => !x.captions), "off by default");
+  const on = wideShots({ captions: true });
+  for (const sh of on) assert.equal(sh.captions, sh.sound.mode === "vo", `${sh.section}:${sh.shot}`);
+  assert.ok(on.some((x) => x.captions));
+});
+
+test("the script obeys them: black clears over a section's first shot, the credit shows, the captions follow the words", () => {
+  const list = wideShots({ captions: true });
+  const p = stage("", list);
+  /* Paused: nothing is dissolving. */
+  assert.equal(p.style("now-black", "opacity"), "0");
+  p.els["now-play"].fire("click");
+  p.run(0);
+  p.run(200);
+  const dark = Number(p.style("now-black", "opacity"));
+  assert.ok(dark > 0 && dark < 0.55, `0.2s into the film's first shot it is part-way clear: ${dark}`);
+  p.run(1000);
+  assert.equal(Number(p.style("now-black", "opacity")), 0, "clear after 0.8s");
+  /* The second shot of a section cuts in: no black at its start. */
+  const second = list.find((x) => x.shot === 2)!;
+  p.clickPlayFrom(second.startS);
+  p.run(100);
+  assert.equal(Number(p.style("now-black", "opacity")), 0, "a cut is a cut");
+  assert.equal(p.style("now-pic", "opacity"), second.faint ? "0.4" : "1", "and the picture doesn't fade in either");
+
+  /* The credited shot shows its credit; the shot before it doesn't. */
+  const credited = list.find((x) => x.credit)!;
+  assert.equal(p.hidden("now-credit"), true);
+  p.clickPlayFrom(credited.startS);
+  p.run(50);
+  assert.equal(p.hidden("now-credit"), false);
+  assert.equal(p.text("now-credit"), credited.credit);
+
+  /* Captions: the last seven words said so far, at 2.5 words a second. */
+  const spoken = list.find((x) => x.captions && x.sound.text.split(/\s+/).length > 12 && x.dur > 5)!;
+  const ws = spoken.sound.text.split(/\s+/).filter(Boolean);
+  p.clickPlayFrom(spoken.startS);
+  p.run(4000);
+  assert.equal(p.hidden("now-caps"), false);
+  const said = Math.floor(4.01 * 2.5) + 1;
+  assert.equal(p.caps(), ws.slice(said - 7, said).join(" "));
+  /* And none on a shot with nothing spoken in your voice. */
+  const quiet = list.find((x) => !x.captions)!;
+  p.clickPlayFrom(quiet.startS);
+  p.run(50);
+  assert.equal(p.hidden("now-caps"), true);
+});
+
+test("the script with the rules off: no black anywhere, and the credits come up after the film", () => {
+  const list = wideShots({ dissolve: false, credits: false });
+  const p = stage("", list);
+  p.els["now-play"].fire("click");
+  p.run(0);
+  p.run(200);
+  assert.equal(Number(p.style("now-black", "opacity")), 0);
+  assert.equal(p.hidden("now-roll"), true);
+  p.clickPlayFrom(keptFilm.totalS + 1);
+  p.run(50);
+  assert.equal(p.hidden("now-roll"), false);
+  assert.equal(p.html("now-roll"), "<div>Credit: Disney</div><div>Credit: Norman Rockwell’s painting of astronauts suiting up</div>");
+  assert.equal(p.text("now-pos"), "After the film");
+  assert.equal(p.hidden("now-draw") && p.hidden("now-framed") && p.hidden("now-you"), true);
+  assert.equal(p.hidden("now-credit"), true);
 });

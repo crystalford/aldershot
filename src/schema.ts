@@ -389,6 +389,21 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS film_directions_by_film ON film_directions(project_id, created_at)`,
 
   /*
+   * The film-wide rules (src/film-wide.ts): credits on screen, dissolves,
+   * captions. One row per switch, never updated — the newest row for a rule
+   * is where it stands, and the rest is its history (invariant 6). `on_`
+   * because `on` is a keyword, as in v2_rules.
+   */
+  `CREATE TABLE IF NOT EXISTS film_wide_rules (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     rule TEXT NOT NULL,
+     on_ INTEGER NOT NULL,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_wide_rules_by_film ON film_wide_rules(project_id, created_at)`,
+
+  /*
    * One beat of a plan.
    *
    * `need` is what the beat wants in the user's terms — "the trade priced in
