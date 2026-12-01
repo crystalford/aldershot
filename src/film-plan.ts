@@ -70,7 +70,7 @@ export interface FilmPlan {
   sections: PlanSection[];
 }
 
-export type SectionRuleKind = "len" | "order" | "declare" | "drop" | "picture" | "sound";
+export type SectionRuleKind = "len" | "order" | "declare" | "drop" | "picture" | "sound" | "shot";
 
 export interface SectionRule {
   id: number | string;
@@ -94,6 +94,10 @@ export interface SectionRule {
   status?: PictureState;
   /** sound: what that shot's sound now is. "rec" once a take of the line is in. */
   sound?: SoundState;
+  /** shot: what the shot's picture now is — who makes it, and what it shows. */
+  picture?: { kind: PictureKind; what: string };
+  /** shot: the words of the line, rewritten. */
+  line?: string;
   /** When it was said, from storage. Orders the person's rules among the crew's finds (src/film-crew.ts). */
   at?: number;
 }
@@ -196,7 +200,7 @@ export function parseFilmPlan(v: unknown): FilmPlan {
   return { claim: str(o.claim, "plan.claim"), targetS: secs(o.targetS, "plan.targetS"), acts, sections };
 }
 
-const RULE_KINDS: readonly SectionRuleKind[] = ["len", "order", "declare", "drop", "picture", "sound"];
+const RULE_KINDS: readonly SectionRuleKind[] = ["len", "order", "declare", "drop", "picture", "sound", "shot"];
 
 /**
  * A stored rule from JSON, or a PlanShapeError. Closed like the plan: a rule
@@ -214,6 +218,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     drop: ["kind", "section", "text"],
     picture: ["kind", "section", "block", "status", "text"],
     sound: ["kind", "section", "block", "sound", "secs", "text"],
+    shot: ["kind", "section", "block", "picture", "line", "text"],
   };
   for (const k of Object.keys(o)) if (!allowed[kind].includes(k)) fail(`rule.${k}`, `not part of a ${kind} rule`);
   const r: SectionRule = { id, on, kind, section: str(o.section, "rule.section") };
@@ -225,13 +230,92 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     r.first = o.first as boolean;
   }
   if (kind === "declare") r.declared = parseSection(o.declared, "rule.declared", actCount);
-  if (kind === "picture" || kind === "sound") {
+  if (kind === "picture" || kind === "sound" || kind === "shot") {
     if (!Number.isInteger(o.block) || (o.block as number) < 0) fail("rule.block", "expected a shot's place in its section, from 0");
     r.block = o.block as number;
   }
   if (kind === "picture") r.status = oneOf(o.status, "rule.status", PICTURE_STATES);
   if (kind === "sound") r.sound = oneOf(o.sound, "rule.sound", SOUND_STATES);
+  if (kind === "shot") {
+    if (o.picture === undefined && o.line === undefined) fail("rule", "a shot rule changes the picture or the line, and this one changes neither");
+    if (o.picture !== undefined) {
+      const p = exactKeys(o.picture, "rule.picture", ["kind", "what"]);
+      const what = str(p.what, "rule.picture.what").trim();
+      if (!what) fail("rule.picture.what", "a picture has to say what it shows");
+      r.picture = { kind: oneOf(p.kind, "rule.picture.kind", PICTURES), what };
+    }
+    if (o.line !== undefined) {
+      const line = str(o.line, "rule.line").trim();
+      if (!line) fail("rule.line", "a line has to have words");
+      r.line = line;
+    }
+  }
   return r;
+}
+
+// ── a shot, edited ───────────────────────────────────────────────────────
+
+const key = (section: string, block: number) => `${section}:${block}`;
+const wordSecs = (text: string) => Math.round(text.split(/\s+/).filter(Boolean).length / WORDS_PER_S);
+
+/**
+ * THE PLAN AS IT STANDS: the stored plan with every shot rule that is on
+ * applied, oldest first, so the last word on a shot holds. A shot rule
+ * changes what a shot IS — who makes its picture and what it shows, or the
+ * words of its line — where the other rules change where a shot stands. So
+ * it is applied here, to the plan, before anything reads it: the booth, the
+ * crew and the film all see the same shot. The stored plan is never written
+ * over; switch the rule off and the shot is as planned (invariant 6).
+ *
+ *   - A new picture is not made yet: a drawing or a card waits for Sketch,
+ *     something real waits for Scout, a shot of you waits for you. A held
+ *     frame is nothing to make.
+ *   - New words are not recorded yet, and the shot is as long as they take to
+ *     say, with the room the shot was planned with after its words kept.
+ *     Only your own line can be rewritten: someone else's words are theirs.
+ *
+ * A rule for a shot the plan doesn't have changes nothing.
+ */
+export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
+  const on = rules.filter((r) => r.on && r.kind === "shot").map((r, k) => ({ r, k })).sort((a, b) => (a.r.at ?? 0) - (b.r.at ?? 0) || a.k - b.k).map((x) => x.r);
+  if (!on.length) return plan;
+  const sections = plan.sections.map((s) => ({ ...s, blocks: s.blocks.map((b) => ({ ...b })) }));
+  for (const r of on) {
+    const sec = sections.find((s) => s.id === r.section);
+    const i = r.block ?? -1;
+    const b = sec?.blocks[i];
+    if (!sec || !b) continue;
+    let next: PlanBlock = b;
+    if (r.picture) {
+      /* Something real is "wanted" until Scout finds it, whichever word asked for it. */
+      const kind = r.picture.kind === "found" ? "wanted" : r.picture.kind;
+      next = { ...next, picture: { kind, what: r.picture.what, status: kind === "wanted" || kind === "you" ? "wanted" : "have" } };
+    }
+    if (r.line && b.sound.mode === "vo") {
+      const room = Math.max(0, b.dur - wordSecs(b.sound.text));
+      next = { ...next, dur: Math.max(MIN_BLOCK_S, wordSecs(r.line) + room), sound: { mode: "vo", text: r.line, status: "draft" } };
+    }
+    sec.blocks[i] = next;
+  }
+  return { ...plan, sections };
+}
+
+/**
+ * When each shot's picture and line were last edited, from the shot rules
+ * that are on. Anything made for a shot before its edit was made for a
+ * different shot: a drawing of the old description, a find for it, a keep of
+ * it, a take of the old words. src/film-store.ts leaves those out of the
+ * film as it stands — and they come back if the rule is switched off.
+ */
+export function shotEditTimes(rules: SectionRule[]): { picture: Map<string, number>; line: Map<string, number> } {
+  const picture = new Map<string, number>(), line = new Map<string, number>();
+  for (const r of rules) {
+    if (!r.on || r.kind !== "shot" || r.block === undefined) continue;
+    const k = key(r.section, r.block), at = r.at ?? 0;
+    if (r.picture) picture.set(k, Math.max(picture.get(k) ?? 0, at));
+    if (r.line) line.set(k, Math.max(line.get(k) ?? 0, at));
+  }
+  return { picture, line };
 }
 
 /**
@@ -306,6 +390,9 @@ export function computeFilm(plan: FilmPlan, rules: SectionRule[] = []): Computed
     if (at === 0) { problems.push(`“${r.declared.title}” goes after a section that isn't in the film.`); continue; }
     list.splice(at, 0, { ...r.declared, blocks: r.declared.blocks.map((b) => ({ ...b })) });
   }
+
+  // (A shot rule is not applied here: it changes what the plan's shot is, so
+  //  it is applied to the plan before this is called — `applyShotRules`.)
 
   // 1b. A decision about one shot's picture: kept, or sent back for another.
   //     A rule like the rest, so switching it off puts the shot back as it was.

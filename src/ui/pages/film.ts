@@ -78,7 +78,7 @@ export const waitingS = (blocks: ComputedBlock[]): number =>
 /** What a shot's sound is, when it isn't words: the description is the sound. */
 const SOUND_LABEL: Record<string, string> = { breathe: "Breathe", silence: "Silence", sync: "In their words", vo: "Your line" };
 
-function shot(b: ComputedBlock): string {
+function shot(b: ComputedBlock, projectId: string, at: string): string {
   const need = pictureNeed(b);
   const words = b.sound.mode === "vo" || b.sound.mode === "sync";
   return `<div style="display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-top:1px solid ${C.hairline}">
@@ -88,7 +88,10 @@ function shot(b: ComputedBlock): string {
       <div style="margin-top:3px;font-size:${SIZE.meta};color:${C.ink32}">${SOUND_LABEL[b.sound.mode]}</div>
       <div data-content style="margin-top:2px;font-size:${words ? SIZE.body : SIZE.secondary};line-height:1.6;color:${words ? C.ink : C.ink70};text-wrap:pretty">${esc(b.sound.text)}</div>
     </div>
-    <span data-content style="flex:none;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink32}">${fmt(b.dur)}</span>
+    <span style="flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+      <span data-content style="font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink32}">${fmt(b.dur)}</span>
+      <a href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(at)}" title="Edit this block" style="font-size:${SIZE.meta};color:${C.ink45};text-decoration:none">Edit</a>
+    </span>
   </div>`;
 }
 
@@ -140,7 +143,7 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
         s.question.text ? `<div data-content style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};padding-bottom:10px">${esc(s.question.text)}</div>` : ""
       }
       ${notes.length ? `<div style="padding-bottom:10px">${notes.map(note).join("")}</div>` : ""}
-      ${s.blocks.map(shot).join("")}
+      ${s.blocks.map((b, i) => shot(b, projectId, `${s.id}:${i}`)).join("")}
     </div>
   </details>`;
 }

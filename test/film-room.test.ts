@@ -127,6 +127,9 @@ test("every button goes where its need says: Look through, Fill, Record", () => 
     if (/Look through/.test(label)) {
       assert.match(href, /^\/p\/p1\/film\/look(\?scene=[\w-]+)?$/, `${label} → ${href}`);
       assert.match(label, /^Look through (it|them|what came back)$/);
+    } else if (label === "Edit") {
+      /* Every shot opens its own page (src/ui/pages/film-shot.ts). */
+      assert.match(href, /^\/p\/p1\/film\/shot\?at=[\w-]+%3A\d+$/, href);
     } else if (label === "Film" || label === "Rules") {
       /* The lens bar: the film, and its rules. */
       assert.equal(href, label === "Film" ? "/p/p1/film" : "/p/p1/film?lens=rules");
@@ -140,6 +143,12 @@ test("every button goes where its need says: Look through, Fill, Record", () => 
       assert.match(href, /^\/p\/p1\/film\/booth\?line=[\w-]+%3A\d+$/, href);
     }
   }
+  /* Every shot has its Edit link, to itself, in film order. */
+  const f0 = filmFrom(plan, {});
+  assert.deepEqual(
+    links.filter(([, label]) => label === "Edit").map(([href]) => decodeURIComponent(href.split("at=")[1])),
+    f0.sections.flatMap((s) => s.blocks.map((_, i) => `${s.id}:${i}`)),
+  );
   /* One Look through per scene that's waiting on you, and the one at the top. */
   const f = filmFrom(plan);
   const looking = f.sections.filter((s) => sectionNeed(s).kind === "look").length;

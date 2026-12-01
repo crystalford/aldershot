@@ -268,6 +268,10 @@ async function expand(opts) {
       /* And its Rules lens: the same route with the middle column changed
          (src/ui/pages/film.ts), so its words are read like any page's. */
       add(route, filmId ? [`/p/${filmId}/film`, `/p/${filmId}/film?lens=rules`] : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/shot") {
+      /* One shot, edited (src/ui/pages/film-shot.ts): a line of yours, and
+         someone else's words, which the page shows without a box. */
+      add(route, filmId ? [`/p/${filmId}/film/shot?at=s1%3A2`, `/p/${filmId}/film/shot?at=s1%3A0`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/fill") {
       /* Fill's plan and price (row 9c). Looking at it spends nothing. */
       add(route, filmId ? [`/p/${filmId}/film/fill`] : [], filmId ? null : "no film in this account");
