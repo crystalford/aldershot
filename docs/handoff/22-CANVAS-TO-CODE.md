@@ -147,7 +147,25 @@ being decided a step at a time. One PR per line, top to bottom.
    *Still to do:* the render itself, and with it the canvas's Sound line and
    timeline files (edit.xml, the EDLs); a receipts page viewers can open.
 8. **Generated pictures** (row 8) — with the budget card and the look rule.
-9. **The sample film moves to the canvas's 21 sections** (see below).
+   *Not started, and waiting on the owner:* it needs a provider chosen and
+   prices checked (the canvas's are list prices from November 2026), it
+   spends money, and nothing about it can be tried from the sandbox the rest
+   was built in. The budget card and the look rule are switches over
+   generation, and a switch that changes nothing isn't shown — so they land
+   with it, not before.
+9. **The sample film moves to the canvas's 21 sections** (see below). *Not
+   started:* the canvas's sample is a different film from `design/next`'s
+   (21 sections in three differently named acts, a `shoot` status the plan's
+   schema doesn't have, claims written on its sections), and some fifteen
+   test files and the fixture's seeds lean on the current one's shots by
+   place ("s1:2 is a line of yours", "s2:1 is something Scout found"). It is
+   one careful PR of its own: add `shoot`, extract the canvas's `SEQ` to a
+   module with a test that it matches the page, seed its claims as claim
+   rules, and re-point the tests — or keep `design/next` as the tests' film
+   and make the canvas's the one the room opens.
+
+*Where this list stood on 1 Dec 2026:* 1 to 7 built and merged (PRs #55 to
+#61), each with its own "still to do" above; 8 and 9 as just said.
 
 **After the room**
 
