@@ -2226,6 +2226,46 @@ const SIGNED_OFF = new Map([
     "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
   ],
   [
+    "The film itself isn't rendered here yet. This is the check before it goes out, and everything that goes with it.",
+    "The film's export page (src/film-export.ts, src/ui/pages/film-export.ts). The canvas's export is a sheet over the Studio that also offers a render and timeline files; here it is a page, it says first that the film isn't rendered, and its lines stop where the thing is built — the canvas's sentence about claims promises a mark burned into the picture, and this one says what the receipts file does.",
+  ],
+  [
+    "Before it goes out",
+    "The film's export page (src/film-export.ts, src/ui/pages/film-export.ts). The canvas's export is a sheet over the Studio that also offers a render and timeline files; here it is a page, it says first that the film isn't rendered, and its lines stop where the thing is built — the canvas's sentence about claims promises a mark burned into the picture, and this one says what the receipts file does.",
+  ],
+  [
+    "The package",
+    "The film's export page (src/film-export.ts, src/ui/pages/film-export.ts). The canvas's export is a sheet over the Studio that also offers a render and timeline files; here it is a page, it says first that the film isn't rendered, and its lines stop where the thing is built — the canvas's sentence about claims promises a mark burned into the picture, and this one says what the receipts file does.",
+  ],
+  [
+    "Take all of it (.zip)",
+    "The film's export page (src/film-export.ts, src/ui/pages/film-export.ts). The canvas's export is a sheet over the Studio that also offers a render and timeline files; here it is a page, it says first that the film isn't rendered, and its lines stop where the thing is built — the canvas's sentence about claims promises a mark burned into the picture, and this one says what the receipts file does.",
+  ],
+  [
+    "Your voice",
+    "The film's export page (src/film-export.ts, src/ui/pages/film-export.ts). The canvas's export is a sheet over the Studio that also offers a render and timeline files; here it is a page, it says first that the film isn't rendered, and its lines stop where the thing is built — the canvas's sentence about claims promises a mark burned into the picture, and this one says what the receipts file does.",
+  ],
+  [
+    "Pictures",
+    "The film's export page (src/film-export.ts, src/ui/pages/film-export.ts). The canvas's export is a sheet over the Studio that also offers a render and timeline files; here it is a page, it says first that the film isn't rendered, and its lines stop where the thing is built — the canvas's sentence about claims promises a mark burned into the picture, and this one says what the receipts file does.",
+  ],
+  [
+    "Claims",
+    "The film's export page (src/film-export.ts, src/ui/pages/film-export.ts). The canvas's export is a sheet over the Studio that also offers a render and timeline files; here it is a page, it says first that the film isn't rendered, and its lines stop where the thing is built — the canvas's sentence about claims promises a mark burned into the picture, and this one says what the receipts file does.",
+  ],
+  [
+    "Captions",
+    "The film's export page (src/film-export.ts, src/ui/pages/film-export.ts). The canvas's export is a sheet over the Studio that also offers a render and timeline files; here it is a page, it says first that the film isn't rendered, and its lines stop where the thing is built — the canvas's sentence about claims promises a mark burned into the picture, and this one says what the receipts file does.",
+  ],
+  [
+    "Other people's footage",
+    "The film's export page (src/film-export.ts, src/ui/pages/film-export.ts). The canvas's export is a sheet over the Studio that also offers a render and timeline files; here it is a page, it says first that the film isn't rendered, and its lines stop where the thing is built — the canvas's sentence about claims promises a mark burned into the picture, and this one says what the receipts file does.",
+  ],
+  [
+    "Export",
+    "The film's export page (src/film-export.ts, src/ui/pages/film-export.ts). The canvas's export is a sheet over the Studio that also offers a render and timeline files; here it is a page, it says first that the film isn't rendered, and its lines stop where the thing is built — the canvas's sentence about claims promises a mark burned into the picture, and this one says what the receipts file does.",
+  ],
+  [
     "Fill them",
     "The canvas's button for more than one shot. It assembles it — \"Fill \" " +
       "+ (one ? \"it\" : \"them\") — so only \"Fill it\" is written out anywhere.",

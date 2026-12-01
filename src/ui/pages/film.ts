@@ -279,6 +279,7 @@ export function renderFilm(d: FilmPageData): string {
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.title)}</span>
       <span${minutes === 1 ? " data-content" : ""} style="font-size:${SIZE.secondary};color:${C.ink45}">Video essay, ${minutes} ${minutes === 1 ? "minute" : "minutes"}</span>
       ${lensBar(d.projectId, lens, wide.facts)}
+      <a href="/p/${esc(d.projectId)}/film/export" style="flex:none;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:5px;background:${C.ink};color:${C.canvas};text-decoration:none;white-space:nowrap">Export</a>
     </div>
     ${d.live ? liveMarker(d.projectId, d.live.stamp, d.live.waiting) : ""}`;
   const now = renderNow(d.projectId, playerShots(film, { drawings: d.drawings, finds: d.finds, takes: d.takes }, wide), film.totalS);

@@ -272,6 +272,9 @@ async function expand(opts) {
       /* One shot, edited (src/ui/pages/film-shot.ts): a line of yours, and
          someone else's words, which the page shows without a box. */
       add(route, filmId ? [`/p/${filmId}/film/shot?at=s1%3A2`, `/p/${filmId}/film/shot?at=s1%3A0`] : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/export") {
+      /* The check before it goes out, and the package (src/film-export.ts). Looking at it makes nothing. */
+      add(route, filmId ? [`/p/${filmId}/film/export`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/fill") {
       /* Fill's plan and price (row 9c). Looking at it spends nothing. */
       add(route, filmId ? [`/p/${filmId}/film/fill`] : [], filmId ? null : "no film in this account");

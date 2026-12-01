@@ -135,8 +135,17 @@ being decided a step at a time. One PR per line, top to bottom.
    stands behind it. *Still to do:* finding the claims in a script (Judge);
    Scout sent to source a claim; the canvas's verdicts (confirmed, secondary
    only, attributed) and the doubter's patterns; a breath after every claim.
-7. **Export the film** — Before it goes out for a film (row 5), the package
-   (timeline, captions, credits), the render.
+7. **Export the film.** *Built, everything but the video*
+   (`src/film-export.ts`, `/p/:id/film/export`): the canvas's check before it
+   goes out — pictures, your voice, claims (while the film checks its facts;
+   one with nothing behind it stops), other people's footage, captions — each
+   a sentence with the fix that matters first; and the package, file by file
+   or as one stored .zip: `script.md`, `captions.srt` (the canvas's `cues`,
+   your lines only), `credits.md`, `receipts.md` (every claim, with what
+   backs it or that nothing does), `manifest.json` (every shot, source,
+   status and claim) and a README. Computed when asked for; nothing stored.
+   *Still to do:* the render itself, and with it the canvas's Sound line and
+   timeline files (edit.xml, the EDLs); a receipts page viewers can open.
 8. **Generated pictures** (row 8) — with the budget card and the look rule.
 9. **The sample film moves to the canvas's 21 sections** (see below).
 
