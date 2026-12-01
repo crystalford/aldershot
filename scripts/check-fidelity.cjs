@@ -2266,6 +2266,18 @@ const SIGNED_OFF = new Map([
     "The film's export page (src/film-export.ts, src/ui/pages/film-export.ts). The canvas's export is a sheet over the Studio that also offers a render and timeline files; here it is a page, it says first that the film isn't rendered, and its lines stop where the thing is built — the canvas's sentence about claims promises a mark burned into the picture, and this one says what the receipts file does.",
   ],
   [
+    "Keep it as a note",
+    "The conversation saying it didn't follow something (src/film-talk.ts). The canvas pins whatever it can't route as a note; on the live site a typo was pinned on the film as though it meant something. A word or two that matches nothing now gets the truth and the offer to keep it anyway.",
+  ],
+  [
+    "Leave it",
+    "The conversation saying it didn't follow something (src/film-talk.ts). The canvas pins whatever it can't route as a note; on the live site a typo was pinned on the film as though it meant something. A word or two that matches nothing now gets the truth and the offer to keep it anyway.",
+  ],
+  [
+    "Keep it as a note on the film?",
+    "The conversation saying it didn't follow something (src/film-talk.ts). The canvas pins whatever it can't route as a note; on the live site a typo was pinned on the film as though it meant something. A word or two that matches nothing now gets the truth and the offer to keep it anyway.",
+  ],
+  [
     "Fill them",
     "The canvas's button for more than one shot. It assembles it — \"Fill \" " +
       "+ (one ? \"it\" : \"them\") — so only \"Fill it\" is written out anywhere.",

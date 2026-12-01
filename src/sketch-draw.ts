@@ -25,10 +25,25 @@
 import type { Env } from "./env.ts";
 import { resolveFor } from "./models.ts";
 import { callRouted } from "./breaker.ts";
-import { assistantText } from "./grounding.ts";
+import { assistantText, usageTokens } from "./grounding.ts";
+import { wasTruncated } from "./llm.ts";
 import { DESIGNS, DrawingShapeError, parseDrawing, SKETCH_PICKS, type Drawing } from "./sketch.ts";
 
-export const DRAW_VERSION = "draw-1";
+/* draw-2: the first version's answers were cut off at 800 tokens and stored;
+   a new version leaves every one of them behind. */
+export const DRAW_VERSION = "draw-2";
+
+/**
+ * ROOM FOR THE THINKING AS WELL AS THE ANSWER. The answer is a design and a
+ * few words — a hundred tokens. The model that gives it thinks first, and
+ * the thinking is spent from the same budget (src/llm.ts, "SAY SO WHEN IT
+ * HAPPENS": naming at 32, the judge at 2000, then 5300). The first version
+ * gave this call 800, sized for the answer, and on the live site every shot
+ * came back cut off: no answer at all, or half of one. This is the fourth
+ * time. When it is still not enough the call is made once more with twice
+ * the room, and after that the person is told it ran out — never a guess.
+ */
+export const DRAW_ROOM = 6000;
 
 /** What Sketch is told about one shot. */
 export interface ShotBrief {
@@ -123,19 +138,38 @@ export function refuseDrawing(dr: Drawing, s: ShotBrief): string | null {
   return null;
 }
 
+/**
+ * The JSON object in a model's answer, wherever it is: the answer itself,
+ * inside a fence, or inside a sentence or two the model wrote around it.
+ * Null when there is none.
+ */
+export function jsonIn(text: string): unknown | null {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const tries = [fenced ? fenced[1] : text];
+  const from = text.indexOf("{"), to = text.lastIndexOf("}");
+  if (from >= 0 && to > from) tries.push(text.slice(from, to + 1));
+  for (const t of tries) {
+    try {
+      const v = JSON.parse(t);
+      if (v && typeof v === "object") return v;
+    } catch {
+      /* the next way of finding it */
+    }
+  }
+  return null;
+}
+
 /** Read the model's answer into a drawing, or say why it isn't one. */
 export function readDrawing(response: unknown, s: ShotBrief): { drawing: Drawing } | { why: string } {
   const text = assistantText(response) || (typeof response === "string" ? response : "");
-  let parsed: unknown = response;
-  if (text) {
-    const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
-    try {
-      parsed = JSON.parse(fenced ? fenced[1] : text);
-    } catch {
-      return { why: "Sketch's answer wasn't a drawing." };
-    }
-  }
-  const o = (parsed ?? {}) as { design?: unknown; fields?: unknown };
+  /* Some providers hand a schema'd answer back already parsed, as `response`. */
+  const given = response && typeof response === "object" && typeof (response as { response?: unknown }).response === "object" ? (response as { response: unknown }).response : null;
+  /* Nothing came back to read: said as that, never as a design called "undefined". */
+  if (!text.trim() && !given && !(response && typeof response === "object" && "design" in (response as object))) return { why: "Sketch came back with no answer." };
+  const parsed: unknown = text.trim() ? jsonIn(text) : given ?? response;
+  if (!parsed) return { why: "Sketch's answer wasn't a drawing." };
+  const o = parsed as { design?: unknown; fields?: unknown };
+  if (o.design === undefined || o.design === null) return { why: "Sketch's answer didn't say which design." };
   if (!(SKETCH_PICKS as string[]).includes(String(o.design))) return { why: `Sketch picked a design he doesn't draw: ${String(o.design)}.` };
   if (!Array.isArray(o.fields)) return { why: "Sketch's answer had no words." };
   const words: Record<string, string> = {};
@@ -158,7 +192,18 @@ export function readDrawing(response: unknown, s: ShotBrief): { drawing: Drawing
 /** One shot, drawn. The call is cached on its prompt: the same shot asks once. */
 export async function chooseDrawing(env: Env, s: ShotBrief): Promise<{ drawing: Drawing; model: string } | { why: string; model: string }> {
   const model = resolveFor("draw", env);
-  const out = await callRouted(env, "draw", model, { system: drawSystem(), user: drawUser(s), maxTokens: 800, schema: DRAW_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: DRAW_VERSION });
-  const read = readDrawing(out.raw, s);
+  const ask = (room: number) => callRouted(env, "draw", model, { system: drawSystem(), user: drawUser(s), maxTokens: room, schema: DRAW_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: DRAW_VERSION });
+  const cut = (raw: unknown, room: number) => wasTruncated(usageTokens(raw).tokensOut, room);
+  let room = DRAW_ROOM;
+  let out = await ask(room);
+  let read = readDrawing(out.raw, s);
+  /* Cut off before it finished: once more, with twice the room. Once — a
+     model that can't answer in that is a bill, not a drawing. */
+  if (!("drawing" in read) && cut(out.raw, room)) {
+    room *= 2;
+    out = await ask(room);
+    read = readDrawing(out.raw, s);
+  }
+  if (!("drawing" in read) && cut(out.raw, room)) return { why: "Sketch ran out of room before he finished the drawing.", model: model.id };
   return { ...read, model: model.id };
 }

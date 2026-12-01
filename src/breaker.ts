@@ -32,6 +32,7 @@ import type { Env } from "./env.ts";
 import {
   ModelCallFailed,
   callReason,
+  wasTruncated,
   type Blame,
   type CallOptions,
   type ReasonCall,
@@ -39,6 +40,7 @@ import {
 } from "./llm.ts";
 import { resolveFor, type Capability, type Resolved } from "./models.ts";
 import { cacheable, countHit, keyFor, lookup, store } from "./call-cache.ts";
+import { usageTokens } from "./grounding.ts";
 
 /** The routes to the same model, named. A pool is a way in, not a model. */
 export const POOLS = ["anthropic/user", "anthropic/platform", "workers-ai"] as const;
@@ -272,6 +274,20 @@ export interface Routed extends ReasonResult {
  * CLAUDE.md warns about — "SDK retries × gateway retries × workflow retries
  * multiply" — and the queue above is already the retry mechanism.
  */
+/**
+ * AN ANSWER THAT WAS CUT OFF IS NEVER KEPT. The cache answers the same
+ * question with the same answer for a month, and an answer that spent every
+ * token it was given is half an answer (src/llm.ts, `wasTruncated`): kept,
+ * it is served again every time the question is asked, so asking again can
+ * never help. That is what happened to Sketch on the live site — every shot
+ * cut off at its budget, each failure stored, "Fill again" answered from the
+ * store. A cut-off answer is returned to the caller, who can say so or ask
+ * again with more room, and that is the last anyone sees of it.
+ */
+function whole(raw: unknown, call: ReasonCall): boolean {
+  return !wasTruncated(usageTokens(raw).tokensOut, call.maxTokens);
+}
+
 export async function callRouted(
   env: Env,
   cap: Capability,
@@ -336,7 +352,7 @@ export async function callRouted(
     /* The fallback's answer is cached under ITS OWN address, because the
        model is part of the key — a degraded answer must never be served
        later as though the better pool had given it. */
-    if (address && cacheable(other)) {
+    if (address && cacheable(other) && whole(out.raw, call)) {
       const otherKey = await keyFor({ ...address, model: other });
       await store(env.DB, otherKey, { ...address, model: other }, out.raw, now);
     }
@@ -348,7 +364,7 @@ export async function callRouted(
     /* Only write on a change — a closed pool that answers is the common
        case and does not need a write per call. */
     if (state.failures || state.openedAt !== null) await writeHealth(env.DB, afterSuccess(state), now);
-    if (key && address) await store(env.DB, key, address, out.raw, now);
+    if (key && address && whole(out.raw, call)) await store(env.DB, key, address, out.raw, now);
     return { ...out, pool: wanted, degraded: false, why: null, cached: false };
   } catch (err) {
     const failed = err instanceof ModelCallFailed ? err : null;

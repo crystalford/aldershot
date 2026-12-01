@@ -39,7 +39,7 @@ const readOffer = (raw: string | null): TalkOffer | null => {
   if (!raw) return null;
   try {
     const o = JSON.parse(raw) as TalkOffer;
-    return (o.kind === "look" || o.kind === "fill" || o.kind === "direction") && typeof o.head === "string" ? o : null;
+    return (o.kind === "look" || o.kind === "fill" || o.kind === "direction" || o.kind === "note") && typeof o.head === "string" ? o : null;
   } catch {
     return null;
   }
@@ -194,6 +194,17 @@ export async function answerOffer(
     }
     if (line.done || !o.plan) return { go: null, scope: o.scene };
     return { go: null, scope: o.scene, direction: { talkId: line.id, plan: o.plan } };
+  }
+  if (o.kind === "note") {
+    /* Kept after all: the note is what was said, the line just before this one. Pinned, nothing rewritten. */
+    if (yes && !line.done) {
+      await db
+        .prepare("UPDATE film_talk SET pinned = 1 WHERE id = (SELECT id FROM film_talk WHERE project_id = ? AND who = 'you' AND created_at < ? ORDER BY created_at DESC LIMIT 1)")
+        .bind(projectId, line.at)
+        .run();
+    }
+    await settleOffer(db, projectId, line.id, yes ? (o.scene ? "Kept. It’s pinned on the scene." : "Kept. It’s pinned on the film.") : "Left it.");
+    return { go: null, scope: o.scene };
   }
   await settleOffer(db, projectId, line.id, yes ? (o.kind === "look" ? "One at a time, then." : "Here’s the plan.") : "Left as it was.");
   return { go: yes ? (o.kind === "look" ? { to: "look", scene: o.scene } : { to: "fill", scene: o.scene }) : null, scope: o.scene };
