@@ -104,7 +104,15 @@ being decided a step at a time. One PR per line, top to bottom.
    film from there; every line opens its shot. *Still to do:* the canvas's
    milestones and "Today's sitting", and pasting a link for a shot Scout is
    out for.
-4. **Live updates** — the page changes by itself when Scout or Sketch come back.
+4. **Live updates.** *Built* (`src/film-live.ts`, `src/ui/pages/film-live.ts`):
+   the film page carries a stamp of everything on it that work elsewhere can
+   change, asks for it every few seconds while something is under way (a
+   shot the crew is out for, a direction working, a take being measured),
+   and loads again when it differs — the server's page, never a patch. It
+   waits while you type or the film plays ("New work is in. Show it"), comes
+   back with your scenes open and the page where it was, and stops asking
+   from a hidden tab, when nothing is under way, and after half an hour.
+   *Still to do:* the same on the walk-through, Fill and the booth.
 5. **Tell a scene another way** — montage, words that move (the canvas's
    treatments).
 6. **Check the facts** — the Argument lens, claims traced to sources, and the
