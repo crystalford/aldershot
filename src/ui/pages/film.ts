@@ -38,8 +38,9 @@
  *
  * THE LENSES. The canvas's Studio has five (Film, To do, Script, Argument,
  * Rules), on the bar beside the film's name; the conversation and the player
- * stay where they are and the middle column changes. Two are built, Film and
- * Rules, and only those two are on the bar. Rules is the film-wide rules
+ * stay where they are and the middle column changes. Four are built — Film,
+ * To do, Script (src/ui/pages/film-lenses.ts) and Rules — and only those are
+ * on the bar. Rules is the film-wide rules
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
@@ -54,6 +55,7 @@ import { filmFrom } from "../../film-store.ts";
 import type { TalkLine } from "../../film-talk-store.ts";
 import { renderTalk, TALK_SCRIPT, type DirectionShown } from "./film-talk.ts";
 import { playerScript, renderNow } from "./film-player.ts";
+import { scriptLens, todoLens } from "./film-lenses.ts";
 import { playerShots } from "../../film-player.ts";
 import { fmt } from "../../rules.ts";
 import { WIDE_DEFAULT, WIDE_RULES, WIDE_TEXT, type Wide } from "../../film-wide.ts";
@@ -179,14 +181,25 @@ export interface FilmPageData {
   /** Where the film-wide rules stand (src/film-wide.ts). */
   wide?: Wide;
   /** Which lens the middle column shows. */
-  lens?: "film" | "rules";
+  lens?: Lens;
 }
 
 /** The canvas's lens bar: the built lenses, the open one filled in. */
-function lensBar(projectId: string, open: "film" | "rules"): string {
-  const one = (id: "film" | "rules", name: string, title: string, href: string) =>
-    `<a href="${href}" title="${title}"${id === open ? ' aria-current="page"' : ""} style="font-size:${SIZE.meta};font-weight:600;padding:4px 10px;border-radius:5px;background:${id === open ? C.ink : "transparent"};color:${id === open ? C.canvas : C.ink70};text-decoration:none;white-space:nowrap">${name}</a>`;
-  return `<div style="flex:none;margin-left:auto;display:flex;gap:2px;padding:3px;border-radius:7px;background:#17171B;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">${one("film", "Film", "The film, top to bottom", `/p/${esc(projectId)}/film`)}${one("rules", "Rules", "How the film is made", `/p/${esc(projectId)}/film?lens=rules`)}</div>`;
+/** The lenses that are built, in the canvas's order (its fifth, Argument, waits for claims). */
+export const LENSES = ["film", "todo", "script", "rules"] as const;
+export type Lens = (typeof LENSES)[number];
+export const isLens = (v: unknown): v is Lens => typeof v === "string" && (LENSES as readonly string[]).includes(v);
+const LENS_TEXT: Record<Lens, [name: string, title: string]> = {
+  film: ["Film", "The film, top to bottom"],
+  todo: ["To do", "Everything left"],
+  script: ["Script", "The whole film as words"],
+  rules: ["Rules", "How the film is made"],
+};
+
+function lensBar(projectId: string, open: Lens): string {
+  const one = (id: Lens) =>
+    `<a href="/p/${esc(projectId)}/film${id === "film" ? "" : `?lens=${id}`}" title="${LENS_TEXT[id][1]}"${id === open ? ' aria-current="page"' : ""} style="font-size:${SIZE.meta};font-weight:600;padding:4px 10px;border-radius:5px;background:${id === open ? C.ink : "transparent"};color:${id === open ? C.canvas : C.ink70};text-decoration:none;white-space:nowrap">${LENS_TEXT[id][0]}</a>`;
+  return `<div style="flex:none;margin-left:auto;display:flex;gap:2px;padding:3px;border-radius:7px;background:#17171B;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">${LENSES.map(one).join("")}</div>`;
 }
 
 /**
@@ -250,20 +263,20 @@ export function renderFilm(d: FilmPageData): string {
 
   const filmNotes = notesOf(null);
   const wide = d.wide ?? WIDE_DEFAULT;
-  const lens = d.lens === "rules" ? "rules" : "film";
+  const lens: Lens = isLens(d.lens) ? d.lens : "film";
   const top = `<div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.title)}</span>
       <span${minutes === 1 ? " data-content" : ""} style="font-size:${SIZE.secondary};color:${C.ink45}">Video essay, ${minutes} ${minutes === 1 ? "minute" : "minutes"}</span>
       ${lensBar(d.projectId, lens)}
     </div>`;
   const now = renderNow(d.projectId, playerShots(film, { drawings: d.drawings, finds: d.finds, takes: d.takes }, wide), film.totalS);
-  if (lens === "rules") {
+  if (lens !== "film") {
     return `<div class="film-room">
   ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide })}
   ${now}
   <div class="film-main">
     ${top}
-    ${rulesLens(d.projectId, wide)}
+    ${lens === "rules" ? rulesLens(d.projectId, wide) : lens === "todo" ? todoLens(d.projectId, film, busy) : scriptLens(d.projectId, film)}
   </div>
   </div>
   ${TALK_SCRIPT}

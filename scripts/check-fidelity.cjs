@@ -2118,6 +2118,30 @@ const SIGNED_OFF = new Map([
     "The shot page (src/ui/pages/film-shot.ts), the built part of the canvas's shot panel. The canvas saves as you type and names Scout's ways by where he looks (\"Public archive\", \"Free stock\"); here the edit is a form with one button, and Scout's way is named for what he does, since he looks wherever the real thing is.",
   ],
   [
+    "Empty shots. Or let “Fill the film” do the lot.",
+    "The To do and Script lenses (src/film-todo.ts, src/ui/pages/film-lenses.ts). The canvas's line for empty shots names generated pictures and \"Develop the film\", which here is Fill the film; its last group offers pasting a link, which isn't built, so the crew's shots and the shots only the person can film are said for what they are. The Script lens's first sentence is the canvas's, which runs on into the count.",
+  ],
+  [
+    "The whole film as sound.",
+    "The To do and Script lenses (src/film-todo.ts, src/ui/pages/film-lenses.ts). The canvas's line for empty shots names generated pictures and \"Develop the film\", which here is Fill the film; its last group offers pasting a link, which isn't built, so the crew's shots and the shots only the person can film are said for what they are. The Script lens's first sentence is the canvas's, which runs on into the count.",
+  ],
+  [
+    "He's out for these now. They come back to check.",
+    "The To do and Script lenses (src/film-todo.ts, src/ui/pages/film-lenses.ts). The canvas's line for empty shots names generated pictures and \"Develop the film\", which here is Fill the film; its last group offers pasting a link, which isn't built, so the crew's shots and the shots only the person can film are said for what they are. The Script lens's first sentence is the canvas's, which runs on into the count.",
+  ],
+  [
+    "These come back to approve.",
+    "The To do and Script lenses (src/film-todo.ts, src/ui/pages/film-lenses.ts). The canvas's line for empty shots names generated pictures and \"Develop the film\", which here is Fill the film; its last group offers pasting a link, which isn't built, so the crew's shots and the shots only the person can film are said for what they are. The Script lens's first sentence is the canvas's, which runs on into the count.",
+  ],
+  [
+    "Yours to film",
+    "The To do and Script lenses (src/film-todo.ts, src/ui/pages/film-lenses.ts). The canvas's line for empty shots names generated pictures and \"Develop the film\", which here is Fill the film; its last group offers pasting a link, which isn't built, so the crew's shots and the shots only the person can film are said for what they are. The Script lens's first sentence is the canvas's, which runs on into the count.",
+  ],
+  [
+    "Shots of you. Nobody else can make them.",
+    "The To do and Script lenses (src/film-todo.ts, src/ui/pages/film-lenses.ts). The canvas's line for empty shots names generated pictures and \"Develop the film\", which here is Fill the film; its last group offers pasting a link, which isn't built, so the crew's shots and the shots only the person can film are said for what they are. The Script lens's first sentence is the canvas's, which runs on into the count.",
+  ],
+  [
     "Fill them",
     "The canvas's button for more than one shot. It assembles it — \"Fill \" " +
       "+ (one ? \"it\" : \"them\") — so only \"Fill it\" is written out anywhere.",

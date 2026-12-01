@@ -130,9 +130,9 @@ test("every button goes where its need says: Look through, Fill, Record", () => 
     } else if (label === "Edit") {
       /* Every shot opens its own page (src/ui/pages/film-shot.ts). */
       assert.match(href, /^\/p\/p1\/film\/shot\?at=[\w-]+%3A\d+$/, href);
-    } else if (label === "Film" || label === "Rules") {
-      /* The lens bar: the film, and its rules. */
-      assert.equal(href, label === "Film" ? "/p/p1/film" : "/p/p1/film?lens=rules");
+    } else if (["Film", "To do", "Script", "Rules"].includes(label)) {
+      /* The lens bar: the film, what's left, its words, and its rules. */
+      assert.equal(href, { Film: "/p/p1/film", "To do": "/p/p1/film?lens=todo", Script: "/p/p1/film?lens=script", Rules: "/p/p1/film?lens=rules" }[label]);
     } else if (label === "Watch it") {
       assert.match(href, /^\/p\/p1\/film\?play=\d+(\.\d+)?#now$/, `${label} → ${href}`);
     } else if (/^Fill/.test(label)) {

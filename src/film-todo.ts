@@ -1,0 +1,113 @@
+/**
+ * EVERYTHING LEFT, AS ONE LIST — the canvas's To do lens (design/canvas
+ * Studio.dc.html, "TO DO: milestones, today, and everything else — one
+ * list"), the "Everything else" half of it.
+ *
+ * One thing per shot, the first that applies, in the canvas's order
+ * (`actionFor`): a shot with no picture is to fill; then your line is to
+ * record; then a find is to check; then a drawing is to approve. A shot the
+ * crew is out for is theirs until they're back, and a shot only you can film
+ * is said to be yours. Grouped as the canvas groups them, in its order and
+ * under its names.
+ *
+ * Counted in things, never percentages (invariant 3): "N small things
+ * between you and the whole film · R of S sections ready".
+ *
+ * NOT HERE: the canvas's milestones and "Today's sitting" (a planned
+ * session of a few things). Neither is built.
+ *
+ * PURE. Worked out from the computed film and who is busy, every time.
+ */
+
+import type { ComputedBlock, ComputedFilm } from "./film-plan.ts";
+import { pictureNeed, sectionNeed, whoFills, type BlockRef } from "./film-needs.ts";
+
+export type TodoKind = "record" | "check" | "fill" | "approve" | "looking" | "drawing" | "film";
+
+export interface TodoItem {
+  ref: BlockRef;
+  startS: number;
+  /** Your line, in quotes, when it's to record; otherwise what the shot shows. */
+  text: string;
+  /** "Scene, N seconds". */
+  where: string;
+}
+
+export interface TodoGroup {
+  kind: TodoKind;
+  name: string;
+  why: string;
+  /** The one thing to press on each item, or null when there is nothing to press. */
+  action: "Record" | "Check it" | "Fill" | "Approve" | null;
+  items: TodoItem[];
+}
+
+/** The canvas's groups, in its order (`groups`), then the two it folds into Fill that the crew can't do. */
+const GROUPS: Array<Omit<TodoGroup, "items">> = [
+  { kind: "record", name: "Yours to record", why: "Your lines, sized to their shot. Phone, mic or the car.", action: "Record" },
+  { kind: "check", name: "Scout found, yours to check", why: "Previews until you check them; then the real thing comes in, credited.", action: "Check it" },
+  { kind: "fill", name: "To fill", why: "Empty shots. Or let “Fill the film” do the lot.", action: "Fill" },
+  { kind: "approve", name: "Yours to approve", why: "Sketch’s drawings and figures to check against their source.", action: "Approve" },
+  { kind: "looking", name: "Wanted, Scout’s looking", why: "He’s out for these now. They come back to check.", action: null },
+  { kind: "drawing", name: "Sketch is drawing", why: "These come back to approve.", action: null },
+  { kind: "film", name: "Yours to film", why: "Shots of you. Nobody else can make them.", action: null },
+];
+
+/** The one thing a shot needs, or null when it needs nothing. */
+export function todoFor(b: ComputedBlock, at: string, busy: ReadonlySet<string>): TodoKind | null {
+  const need = pictureNeed(b);
+  if (need === "empty") {
+    const who = whoFills(b);
+    if (who === "you") return "film";
+    if (busy.has(at)) return who === "scout" ? "looking" : "drawing";
+    return "fill";
+  }
+  if (b.sound.mode === "vo" && b.sound.status !== "rec") return "record";
+  if (b.picture.status === "found") return "check";
+  if (need === "waiting") return "approve";
+  return null;
+}
+
+export function todo(film: ComputedFilm, busy: ReadonlySet<string> = new Set()): TodoGroup[] {
+  const by = new Map<TodoKind, TodoItem[]>();
+  for (const s of film.sections) {
+    s.blocks.forEach((b, i) => {
+      const kind = todoFor(b, `${s.id}:${i}`, busy);
+      if (!kind) return;
+      const item: TodoItem = {
+        ref: { section: s.id, i },
+        startS: b.startS,
+        text: kind === "record" ? `“${b.sound.text}”` : b.picture.what,
+        where: `${s.title}, ${b.dur} ${b.dur === 1 ? "second" : "seconds"}`,
+      };
+      by.set(kind, [...(by.get(kind) ?? []), item]);
+    });
+  }
+  return GROUPS.filter((g) => by.has(g.kind)).map((g) => ({ ...g, items: by.get(g.kind)! }));
+}
+
+/** "N small things between you and the whole film · R of S sections ready" — the canvas's `needsStat`. */
+export function todoStat(film: ComputedFilm, groups: TodoGroup[], busy: ReadonlySet<string> = new Set()): string {
+  const n = groups.reduce((a, g) => a + g.items.length, 0);
+  const ready = film.sections.filter((s) => sectionNeed(s, busy).kind === "done").length;
+  return `${n} small ${n === 1 ? "thing" : "things"} between you and the whole film · ${ready} of ${film.sections.length} sections ready`;
+}
+
+// ── the script ───────────────────────────────────────────────────────────
+
+/** The whole film as sound: how much of it is in your voice, and the button for the rest (the canvas's `scriptRec`). */
+export function scriptRec(film: ComputedFilm): { label: string; btn: string; next: BlockRef | null } {
+  const vo = film.sections.flatMap((s) => s.blocks.map((b, i) => ({ b, ref: { section: s.id, i } }))).filter((x) => x.b.sound.mode === "vo");
+  const rec = vo.filter((x) => x.b.sound.status === "rec").length;
+  return {
+    label: rec === vo.length ? "Every line is in your voice" : `${rec} of ${vo.length} lines in your voice`,
+    btn: rec === vo.length ? "Open the booth" : rec ? "Record the rest" : "Record the whole script",
+    next: vo.find((x) => x.b.sound.status !== "rec")?.ref ?? null,
+  };
+}
+
+/** One line of the script as the canvas writes it: your words as they are, and everything else said to be what it is. */
+export function scriptLine(b: Pick<ComputedBlock, "sound">): string {
+  const m = b.sound.mode;
+  return m === "vo" ? b.sound.text : m === "sync" ? `In their words: ${b.sound.text}` : m === "breathe" ? `♪ ${b.sound.text}` : "— silence —";
+}

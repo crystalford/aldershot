@@ -94,8 +94,16 @@ being decided a step at a time. One PR per line, top to bottom.
    shot, where a shot's own choice wins over a film-wide rule; a shot's
    length by hand; the canvas's other ways (a photo, a document, stock,
    anything generated).
-3. **The To do and Script lenses** — today's sitting and everything left; the
-   whole film as words.
+3. **The To do and Script lenses.** *Built* (`src/film-todo.ts`,
+   `src/ui/pages/film-lenses.ts`): To do is the canvas's "Everything else" —
+   one thing per shot in its order (fill, record, check, approve), grouped
+   under its names, each with the one button, which goes where the film
+   page's goes; "N small things between you and the whole film · R of S
+   sections ready". Script is the whole film as sound, by act and scene, with
+   how much is in your voice and the booth at the next line. Times play the
+   film from there; every line opens its shot. *Still to do:* the canvas's
+   milestones and "Today's sitting", and pasting a link for a shot Scout is
+   out for.
 4. **Live updates** — the page changes by itself when Scout or Sketch come back.
 5. **Tell a scene another way** — montage, words that move (the canvas's
    treatments).
