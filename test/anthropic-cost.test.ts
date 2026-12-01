@@ -27,7 +27,10 @@ test("ACCEPTANCE: the same tokens cost far more on Anthropic than on Workers AI"
   const onAnthropic = computeCost({ ...base, ...tokens, provider: "anthropic" }, PRICES);
 
   assert.equal(onAnthropic, 24, "$4 in + $20 out per million");
-  assert.ok(onAnthropic > onCf * 10, `Anthropic ${onAnthropic} vs Workers AI ${onCf} — too close to be two providers`);
+  /* Workers AI's text model is glm-5.3 at $1.40 + $4.40 (test/usage-model-price.test.ts): about a quarter of
+     Anthropic's, not the tenth it looked like while the ledger carried a retired model's rates. */
+  assert.ok(Math.abs(onCf - 5.8) < 0.01, `Workers AI ${onCf}`);
+  assert.ok(onAnthropic > onCf * 3, `Anthropic ${onAnthropic} vs Workers AI ${onCf} — too close to be two providers`);
 });
 
 test("a row with no provider is a Workers AI row, as every old row is", () => {

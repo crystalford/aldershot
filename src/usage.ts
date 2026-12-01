@@ -27,9 +27,26 @@ export const PRICES = {
   /** Deepgram Nova-3 (the diarization upgrade): 472.73 neurons per audio-minute. */
   neurons_per_audio_min_transcribe_diarized: 472.73,
 
-  /** glm-5.3-flash: 13,636 in / 45,455 out, per million tokens. */
-  neurons_per_m_tokens_in: 13_636,
-  neurons_per_m_tokens_out: 45_455,
+  /*
+   * glm-5.3: $1.40 in / $4.40 out per million tokens, which at $0.011 per
+   * 1,000 neurons is 127,273 in / 400,000 out.
+   *
+   * UNTIL 1 DEC 2026 THESE WERE glm-5.3-flash's RATES (13,636 / 45,455) —
+   * a model that only ever named things, and that Cloudflare retired on 20
+   * Nov. Every other text job — the judge, the direction, Sketch — runs on
+   * full glm-5.3 (src/models.ts, resolveFor), at about nine times that. So
+   * the ledger, and the spend cap that reads it, understated nearly every
+   * Workers AI text call by about nine times: the brake was set for a model
+   * that wasn't doing the work.
+   *
+   * A row does not say which Workers AI model ran, so there is one rate, and
+   * it is the dearest text model in use. Titles (inkling-2-small, $0.30 /
+   * $1.00) are overstated by it; a cap that brakes a little early is the
+   * right way round. The exact figure exists — every Workers AI answer
+   * carries `usage.neurons` — and recording it per call is the proper fix.
+   */
+  neurons_per_m_tokens_in: 127_273,
+  neurons_per_m_tokens_out: 400_000,
 
   /** bge-large-en-v1.5: 18,582 neurons per million input tokens. */
   neurons_per_m_tokens_embed: 18_582,

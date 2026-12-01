@@ -179,6 +179,33 @@ the judge, the embedder, Sketch and Scout need a pass on the deployed site.
 Scout as the centre of the product and the two questions in
 `docs/research/PASS-4-BRIEF.md` are still open.
 
+## The models, as measured on 1 Dec 2026 (and what is next)
+
+`scripts/probe-models.ts` asks the live models from CI (push a branch named
+`probe/**`, or run "Probe the live models" by hand): the sandbox the code is
+written in cannot reach Workers AI, and GitHub's runners can. Use it before
+any model change, and extend it when a new job needs measuring.
+
+- Sketch failed on the live site because glm-5.3 thinks at `max` unless told
+  otherwise and the call gave it 800 tokens. Now: 6000 tokens, effort sent
+  for jobs that aren't load-bearing, cut-off answers never cached.
+- Over the sample film's ten drawn shots: glm-5.3 drew 8 (1.9s each),
+  inkling-2-small 9 (3.1s), deepseek-v4.1-flash 7 (5.8s), gemma-4-26b 8
+  (58.6s). Titles run on inkling-2-small; everything else on glm-5.3.
+- The ledger priced every Workers AI text token at a retired model's rate,
+  about nine times low. It now prices at glm-5.3's.
+
+Next, in order: (1) record `usage.neurons` from each Workers AI answer, so
+the ledger is exact per call instead of one rate; (2) the reader's guard
+that refuses a drawing with a number the shot's words don't have as digits
+("4.5" failed on every model) — look at whether it is too strict; (3) run
+the judge's eval (`npm run eval:model`) for inkling-2-small against glm-5.3
+with effort sent, which is where the real saving in time and money is; (4)
+a model behind the film's conversation, choosing among the actions the film
+already has, measured with the probe before it ships; (5) paid tiers: bring
+your own key and a Stripe subscription both exist (src/llm.ts `userKey`,
+src/billing.ts) — what is missing is credits that are bought and spent.
+
 ## What the canvas fakes
 
 The canvas runs in a browser with no server. Everything that would be a job is
