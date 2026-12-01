@@ -113,8 +113,17 @@ being decided a step at a time. One PR per line, top to bottom.
    back with your scenes open and the page where it was, and stops asking
    from a hidden tab, when nothing is under way, and after half an hour.
    *Still to do:* the same on the walk-through, Fill and the booth.
-5. **Tell a scene another way** — montage, words that move (the canvas's
-   treatments).
+5. **Tell a scene another way** — the canvas's treatments. *Built, one
+   device of its fifteen:* **Words that move** ("kinetic"), chosen on the shot
+   page for a line of yours, as a shot rule; the player moves the words with
+   the canvas's own numbers (`kineticAt` in `src/film-player.ts`, sent to the
+   page as its source) over the picture pushed in, and leaves captions off a
+   shot whose words are already on screen. *Still to do:* the devices that
+   cut between found pictures (montage on a beat, cut to music, countdown,
+   glitch, beeps) — each cut is a shot for Scout, so they wait on a shot
+   holding a sequence; side by side, archive reveal, read it on screen and
+   speed ramp, which are drawn; the pitches ("Ways to tell it") and the
+   direction step that applies them.
 6. **Check the facts** — the Argument lens, claims traced to sources, and the
    breath after every claim.
 7. **Export the film** — Before it goes out for a film (row 5), the package

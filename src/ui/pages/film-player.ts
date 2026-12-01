@@ -31,7 +31,7 @@ import { C, FONT, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
 import { drawingEngine, drawingSvg, emptyFrameSvg, stillAt, youSvg } from "../../sketch.ts";
-import { playTotal, shotAt, type PlayShot } from "../../film-player.ts";
+import { kineticAt, playTotal, shotAt, type PlayShot } from "../../film-player.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
 import { atMoment } from "./look.ts";
 
@@ -74,6 +74,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number): 
       <div class="now-roll" data-content hidden style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1cqw;padding:0 10%;text-align:center;font-size:3cqw;line-height:1.4;color:rgba(236,236,241,0.8)"></div>
       <div class="now-credit" data-content${first.credit ? "" : " hidden"} style="position:absolute;right:3%;bottom:4%;max-width:60%;font-size:2.2cqw;color:rgba(236,236,241,0.8);text-shadow:0 1px 3px rgba(0,0,0,0.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">${esc(first.credit ?? "")}</div>
       <div class="now-caps"${first.captions ? "" : " hidden"} style="position:absolute;left:10%;right:10%;bottom:9%;text-align:center;pointer-events:none"><span data-content style="font-size:3.6cqw;font-weight:600;line-height:1.3;color:#FFFFFF;background:rgba(0,0,0,0.6);padding:0.3cqw 1cqw;box-decoration-break:clone;-webkit-box-decoration-break:clone">${esc(words.split(/\s+/).filter(Boolean)[0] ?? "")}</span></div>
+      <div class="now-kin" hidden style="position:absolute;inset:0;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;padding:0 8%;text-align:center;pointer-events:none"><span data-content style="display:inline-block;font-size:8.1cqw;font-weight:700;line-height:1.1;color:#FFFFFF"></span></div>
       <div class="now-black" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none"></div>
       <div class="now-label" data-content style="position:absolute;left:4%;top:5%;font-variant-numeric:tabular-nums;font-size:2.4cqw;color:rgba(236,236,241,0.75);text-shadow:0 1px 3px rgba(0,0,0,0.6)">${esc(first.label)}</div>
       <button type="button" class="now-big" title="Play" aria-label="Play" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:14cqw;height:14cqw;border-radius:50%;border:none;background:rgba(236,236,241,0.92);color:#101013;display:flex;align-items:center;justify-content:center;font-size:5cqw;cursor:pointer;padding-left:0.6cqw">▶</button>
@@ -104,6 +105,7 @@ export function playerScript(): string {
 const __name = (f) => f;
 const E = (${drawingEngine.toString()})();
 const shotAt = ${shotAt.toString()};
+const kineticAt = ${kineticAt.toString()};
 const fmt = ${fmt.toString()};
 const FONT = ${JSON.stringify(FONT.ui)};
 const CAPS_WPS = ${WORDS_PER_S}, CAPS_WORDS = ${CAPS_WORDS}, DISSOLVE_S = ${DISSOLVE_S}, DISSOLVE_DEPTH = ${DISSOLVE_DEPTH};
@@ -112,7 +114,7 @@ const dataEl = document.getElementById("film-play");
 if (root && dataEl) {
   const { shots, totalS } = JSON.parse(dataEl.textContent);
   const q = (c) => root.querySelector("." + c);
-  const el = { pic: q("now-pic"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit") };
+  const el = { pic: q("now-pic"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit"), kin: q("now-kin") };
   const g = () => el.draw.querySelector("g[data-marks]");
   const scenes = new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
   const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3));
@@ -143,6 +145,8 @@ if (root && dataEl) {
     el.credit.hidden = !sh.credit;
     el.credit.textContent = sh.credit || "";
     el.caps.hidden = !sh.captions;
+    el.kin.hidden = !sh.kinetic;
+    if (!sh.kinetic) el.pic.style.transform = "";
     el.draw.hidden = sh.look !== "drawing";
     el.you.hidden = sh.look !== "you";
     const isFramed = sh.look === "framed" || sh.look === "ghost" || sh.look === "hold";
@@ -167,6 +171,14 @@ if (root && dataEl) {
     el.pic.style.opacity = String(sh.faint ? 0.4 : 1);
     el.black.style.opacity = String(playing && sh.tin === "dissolve" ? ((1 - ease(lt / DISSOLVE_S)) * DISSOLVE_DEPTH).toFixed(3) : 0);
     const ws = String(sh.sound.text || "").split(/\\s+/).filter(Boolean);
+    if (sh.kinetic) {
+      /* Words that move: playing, the words arrive group by group; paused, the group the clock is in stands still. */
+      const k = kineticAt(sh.sound.text, lt, sh.dur), w = el.kin.firstElementChild;
+      w.textContent = k.chunk;
+      w.style.opacity = String(playing ? k.op.toFixed(3) : 1);
+      w.style.transform = playing ? "translateX(" + k.dx.toFixed(2) + "px) scale(" + k.scale.toFixed(3) + ")" : "";
+      el.pic.style.transform = "scale(" + (playing ? k.push : 1).toFixed(3) + ")";
+    }
     if (sh.captions) {
       /* The last few words said so far, at the plan's pace. */
       const said = Math.min(ws.length, Math.floor(lt * CAPS_WPS) + 1);

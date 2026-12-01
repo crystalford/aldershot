@@ -42,6 +42,12 @@ export const WAY_TEXT: Record<ShotKind, { name: string; line: string }> = {
   hold: { name: "Hold the last frame", line: "The picture before this one stays, still." },
 };
 
+/** The two ways of telling a shot that are built, in the canvas's words (`DEVICES`). */
+export const DEVICE_TEXT = {
+  held: { name: "Held", line: "One picture stays while the words carry it." },
+  kinetic: { name: "Words that move", line: "The spoken words, big, moving with a slow push on the picture — the promo style." },
+} as const;
+
 /** The way a picture kind is, among the five: found and archive are Scout's. */
 export const wayOf = (k: PictureKind): ShotKind => (k === "found" || k === "archive" ? "wanted" : (SHOT_KINDS as readonly string[]).includes(k) ? (k as ShotKind) : "sketch");
 
@@ -101,7 +107,7 @@ export function renderShot(d: ShotPageData): string {
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.section.title)}</span>
       <span data-content style="font-size:${SIZE.secondary};color:${C.ink45};font-variant-numeric:tabular-nums">Shot ${d.i + 1} of ${d.section.blocks.length} · ${fmt(b.startS)} to ${fmt(b.endS)}</span>
     </div>
-    ${d.saved ? `<div data-content role="status" style="margin-top:12px;font-size:${SIZE.secondary};color:${C.ink70}">${d.saved === 1 ? "Changed. It’s a rule now, so the shot can be put back as planned." : "Both changed. They’re rules now, so the shot can be put back as planned."}</div>` : ""}
+    ${d.saved ? `<div data-content role="status" style="margin-top:12px;font-size:${SIZE.secondary};color:${C.ink70}">${d.saved === 1 ? "Changed. It’s a rule now, so the shot can be put back as planned." : "Changed. They’re rules now, so the shot can be put back as planned."}</div>` : ""}
     <div style="margin-top:14px;position:relative;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border-radius:10px;background:#0B0B0E;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08)">
       ${
         drawn
@@ -118,6 +124,20 @@ export function renderShot(d: ShotPageData): string {
       <label for="shot-what" style="display:block;margin:14px 0 6px;font-size:12.5px;color:${C.ink70}">What it shows — for a title card, the words on it</label>
       <input id="shot-what" name="what" type="text" required maxlength="400" value="${esc(b.picture.what)}" style="${field}">
       ${sound}
+      ${
+        /* How it's told: the canvas's devices, the two that are built — and only your own words can move. */
+        b.sound.mode === "vo"
+          ? `<div style="${head}"><span style="font-size:13px;font-weight:600">How it’s told</span></div>
+            <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">${(["held", "kinetic"] as const)
+              .map(
+                (id) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-radius:8px;background:#141418;cursor:pointer">
+                <input type="radio" name="device" value="${id}"${id === (b.device ?? "held") ? " checked" : ""} style="margin:3px 0 0;accent-color:${C.ink}">
+                <span style="min-width:0"><span style="display:block;font-size:13px;font-weight:600">${DEVICE_TEXT[id].name}</span><span style="display:block;margin-top:2px;font-size:12px;line-height:1.5;color:${C.ink45}">${DEVICE_TEXT[id].line}</span></span>
+              </label>`,
+              )
+              .join("")}</div>`
+          : ""
+      }
       ${
         d.oldTake
           ? `<div style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">You recorded the old words. Record these, or put the old words back.
