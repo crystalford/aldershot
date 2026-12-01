@@ -1,0 +1,126 @@
+/**
+ * THE FILM-WIDE RULES — the canvas's Rules tab (design/canvas Studio.dc.html,
+ * "RULES: how this film is made — every choice visible, every one
+ * switchable").
+ *
+ * Three of the canvas's seven are here, the three the player can obey today:
+ *
+ *   - credit every found shot on screen (on) — off, they are credited
+ *     together at the end;
+ *   - dissolve into each new section, cut within it (on);
+ *   - captions on every spoken line (off).
+ *
+ * The other four wait for what they act on: "Check the facts" and "a breath
+ * after every claim" for claims, the look and "Generated pictures and the
+ * facts" for generation. A switch that changes nothing is not shown.
+ *
+ * THEY ARE RULES (invariant 1). Nothing about how a shot plays is stored on
+ * the shot: the player's film is worked out from the plan, the section rules
+ * and these, every time (src/film-player.ts). Switch one and the film plays
+ * differently; switch it back and it plays as it did.
+ *
+ * NOTHING IS DELETED (invariant 6). A switch is a new row; the newest row for
+ * a rule is where it stands, and every earlier one is still there to say what
+ * it was and when.
+ *
+ * THE CONVERSATION SWITCHES THEM TOO — "captions on", "credit them at the
+ * end", "no dissolves" — read with patterns, never by a model, and answered
+ * with what changed (`wideAsk`, `wideSays`).
+ */
+
+import { ulid } from "./id.ts";
+
+export const WIDE_RULES = ["credits", "dissolve", "captions"] as const;
+export type WideRule = (typeof WIDE_RULES)[number];
+export type Wide = Record<WideRule, boolean>;
+
+/** The canvas's defaults (`rule(id)`). */
+export const WIDE_DEFAULT: Wide = { credits: true, dissolve: true, captions: false };
+
+/** Each rule in the canvas's words (`RL`). */
+export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
+  credits: {
+    name: "Credit every found shot on screen",
+    line: "A small credit line, bottom right, for anything Scout found. Switch it off and the credits roll at the end instead.",
+  },
+  dissolve: {
+    name: "Dissolve into each new section; cut within it",
+    line: "So a change of section feels like a turn, and the shots inside it run together.",
+  },
+  captions: {
+    name: "Captions on every spoken line",
+    /* The canvas goes on: "exports always carry a caption file either way".
+       A film has no export yet, so that half waits for it. */
+    line: "Burned into the picture as they’re said. Off by default.",
+  },
+};
+
+export const isWideRule = (v: unknown): v is WideRule => typeof v === "string" && (WIDE_RULES as readonly string[]).includes(v);
+
+/** Where the rules stand, from every switch there has been, oldest first: the newest of each wins. */
+export function wideFrom(rows: Array<{ rule: string; on: boolean }>): Wide {
+  const w: Wide = { ...WIDE_DEFAULT };
+  for (const r of rows) if (isWideRule(r.rule)) w[r.rule] = r.on;
+  return w;
+}
+
+// ── said in the conversation ─────────────────────────────────────────────
+
+const plain = (t: string) => t.toLowerCase().replace(/[’‘]/g, "'").trim();
+const OFF = /\b(off|no|without|remove|hide|drop|stop|lose|don'?t|never)\b/;
+
+/**
+ * A rule asked for in the conversation, or null. Patterns over what was
+ * said. A question about a rule ("are the captions on?") is not an ask.
+ */
+export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
+  const t = plain(text);
+  if (/\?$/.test(t) || /^(what|why|how|when|where|who|which|is|are|does|do|did|can|could|should|would)\b/.test(t)) return null;
+  if (/\b(captions?|subtitles?)\b/.test(t)) return { rule: "captions", on: !OFF.test(t) };
+  if (/\bcredits?\b/.test(t)) {
+    if (/(at the end|end credits|roll|together)/.test(t)) return { rule: "credits", on: false };
+    if (/(on.?screen|each|every|as (it|they) appear)/.test(t)) return { rule: "credits", on: !OFF.test(t) };
+    return null;
+  }
+  if (/\bdissolv/.test(t)) return { rule: "dissolve", on: !OFF.test(t) };
+  if (/\b(hard cuts?|cut everywhere|cuts everywhere|straight cuts?)\b/.test(t)) return { rule: "dissolve", on: false };
+  return null;
+}
+
+const STANDS: Record<WideRule, [on: string, off: string]> = {
+  captions: ["Captions are on for every spoken line.", "Captions are off."],
+  credits: ["Every found shot is credited on screen.", "Found shots are credited together at the end."],
+  dissolve: ["The film dissolves into each new section and cuts within it.", "The film cuts everywhere, with no dissolves."],
+};
+
+/** What the conversation says once a rule is switched, or when it already stood that way. */
+export function wideSays(rule: WideRule, on: boolean, already: boolean): string {
+  const s = STANDS[rule][on ? 0 : 1];
+  return already ? `${s} It was already that way.` : `${s} It’s a rule now, so you can switch it back under Rules.`;
+}
+
+// ── stored ───────────────────────────────────────────────────────────────
+
+/** Where this film's rules stand. A film nobody has switched anything on stands on the defaults. */
+export async function getWide(db: D1Database, projectId: string): Promise<Wide> {
+  const { results } = await db
+    .prepare("SELECT rule, on_ FROM film_wide_rules WHERE project_id = ? ORDER BY created_at, rowid")
+    .bind(projectId)
+    .all<{ rule: string; on_: number }>();
+  return wideFrom((results ?? []).map((r) => ({ rule: r.rule, on: r.on_ === 1 })));
+}
+
+/**
+ * Switch a rule. A new row, never an update; a switch to where it already
+ * stands writes nothing. True when it changed.
+ */
+export async function setWide(db: D1Database, projectId: string, rule: WideRule, on: boolean, now = Date.now()): Promise<boolean> {
+  if (!isWideRule(rule)) return false;
+  const stands = await getWide(db, projectId);
+  if (stands[rule] === on) return false;
+  await db
+    .prepare("INSERT INTO film_wide_rules (id, project_id, rule, on_, created_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(ulid(now), projectId, rule, on ? 1 : 0, now)
+    .run();
+  return true;
+}

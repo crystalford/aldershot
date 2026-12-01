@@ -11,6 +11,7 @@
  * does.
  */
 
+import { setWide, type Wide } from "./film-wide.ts";
 import { ulid } from "./id.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import { answer, SAY_MAX, type TalkGo, type TalkOffer } from "./film-talk.ts";
@@ -141,6 +142,8 @@ export async function sayToFilm(
     targetS: number;
     ceilingUsd: number;
     busy: ReadonlySet<string>;
+    /** Where the film-wide rules stand (src/film-wide.ts). */
+    wide?: Wide;
     /** Asking the film and the footage (src/film-ask.ts, askFilm) — passed in, as it calls the models. */
     ask?: (question: string) => Promise<FilmAnswer>;
   },
@@ -151,7 +154,9 @@ export async function sayToFilm(
   const text = said.trim().slice(0, SAY_MAX);
   const scope = asked && film.film.sections.some((s) => s.id === asked) ? asked : null;
   if (!text) return { go: null, scope };
-  const a = answer(film.film, film.targetS, text, scope, film.busy, film.ceilingUsd);
+  const a = answer(film.film, film.targetS, text, scope, film.busy, film.ceilingUsd, film.wide);
+  /* A rule asked for is switched before it is said to be. */
+  if (a.rule) await setWide(db, projectId, a.rule.rule, a.rule.on, now);
   if (a.ask) {
     /* A question: answered with the lines and their receipts, the lead
        sentence above them. With nothing to ask it with, it is "couldn't

@@ -14,6 +14,7 @@ import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
 import { drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
 import { ulid } from "./id.ts";
+import { getWide, type Wide } from "./film-wide.ts";
 import { createProject, type Project } from "./projects.ts";
 import { ACTS, SEQ } from "../design/next/film.js";
 
@@ -149,6 +150,8 @@ export interface FilmNow {
   drawings: FilmDrawing[];
   /** Shots whose newest drawing failed, and why. */
   drawFailed: Array<{ ref: BlockRef; why: string }>;
+  /** Where the film-wide rules stand: credits, dissolves, captions. */
+  wide: Wide;
 }
 
 /**
@@ -163,16 +166,17 @@ export function filmFrom(plan: FilmPlan, parts: { rules?: SectionRule[]; finds?:
 
 /** Everything a film page draws from, worked out from what is stored. One place, so the three pages can't disagree. */
 export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan): Promise<FilmNow> {
-  const [rules, finds, runs, takes, drawings] = await Promise.all([
+  const [rules, finds, runs, takes, drawings, wide] = await Promise.all([
     getFilmRules(db, projectId, plan.acts.length),
     crewFinds(db, projectId),
     fillRuns(db, projectId),
     filmTakes(db, projectId),
     filmDrawings(db, projectId),
+    getWide(db, projectId),
   ]);
   /* The person's rules, the crew's finds, the takes and Sketch's drawings, in
      the order they happened. */
   const film = filmFrom(plan, { rules, finds, takes, drawings });
   const busy = new Set([...busyShots(runs), ...drawingNow(drawings)]);
-  return { film, rules, finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, finds), takes, drawings, drawFailed: drawFailures(drawings) };
+  return { film, rules, finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, finds), takes, drawings, drawFailed: drawFailures(drawings), wide };
 }

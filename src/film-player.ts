@@ -27,6 +27,13 @@
  * booth and the film use; and where it isn't, the words, arriving as they'd
  * be said, with nothing played. A breath and a silence are what they say.
  *
+ * THE FILM-WIDE RULES decide three things about every shot (src/film-wide.ts,
+ * the canvas's `topsOf`): the first shot of a section dissolves in, or cuts;
+ * a found shot that is in the film carries its credit on screen, or the
+ * credits roll together at the end; a spoken line carries its captions, or
+ * doesn't. None of it is kept on the shot — it is worked out here from the
+ * rules as they stand, every time (invariant 1).
+ *
  * PURE. The data only; src/ui/pages/film-player.ts draws it and plays it.
  */
 
@@ -36,8 +43,9 @@ import type { FilmTake } from "./film-takes.ts";
 import { drawingOf, type FilmDrawing } from "./film-drawings.ts";
 import { cardDrawing, type Drawing } from "./sketch.ts";
 import { pictureNeed } from "./film-needs.ts";
+import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
 
-export type ShotLook = "drawing" | "ghost" | "framed" | "you" | "hold";
+export type ShotLook = "drawing" | "ghost" | "framed" | "you" | "hold" | "credits";
 
 export interface PlayShot {
   section: string;
@@ -59,6 +67,14 @@ export interface PlayShot {
   drawing: Drawing | null;
   /** For a framed shot with a find: where it is. */
   find: { url: string; source: string; atS: number } | null;
+  /** How it comes in: the first shot of a section dissolves when the rule is on. */
+  tin: "dissolve" | "cut";
+  /** The credit line on the picture, when found shots are credited on screen. */
+  credit: string | null;
+  /** The spoken words are burned into the picture as they're said. */
+  captions: boolean;
+  /** For the credits at the end: every credit, in the order the shots appear. */
+  roll?: string[];
   sound: {
     mode: "vo" | "sync" | "breathe" | "silence";
     /** "Your voice, recorded" — the canvas's line over the words. */
@@ -86,7 +102,20 @@ function labelFor(kind: string, status: PictureState, dur: number, ghost: boolea
   }
 }
 
-export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[] } = {}): PlayShot[] {
+/** How long the credits at the end hold: long enough to read, never a scene of their own. */
+export const rollSeconds = (n: number) => Math.min(20, Math.max(4, n * 2));
+
+/**
+ * Who a found shot is credited to: the channel Scout found it on, or the
+ * find's title; with no find behind it, the start of what the plan says it
+ * shows, as the canvas credits it ("Credit: " + the picture up to its dash).
+ */
+function creditOf(what: string, f: Find | undefined): string {
+  return `Credit: ${f?.channel || f?.title || what.split(/ — |, /)[0]}`;
+}
+
+export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[] } = {}, wide: Wide = WIDE_DEFAULT): PlayShot[] {
+  const credits: string[] = [];
   const newestTake = new Map<string, FilmTake>();
   for (const t of parts.takes ?? []) newestTake.set(`${t.ref.section}:${t.ref.i}`, t);
   const out: PlayShot[] = [];
@@ -105,6 +134,10 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const f = kind === "found" || kind === "wanted" || kind === "archive" ? (parts.finds ?? []).find((x) => x.ref.section === s.id && x.ref.i === i) : undefined;
       const take = b.sound.mode === "vo" && b.sound.status === "rec" ? newestTake.get(`${s.id}:${i}`) : undefined;
       const mode = b.sound.mode;
+      /* A found shot is credited once it is in the film — kept, or there
+         from the start — and not while it is still a preview to check. */
+      const credit = kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f) : null;
+      if (credit && !credits.includes(credit)) credits.push(credit);
       out.push({
         section: s.id,
         sceneTitle: s.title,
@@ -119,6 +152,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         faint: ghost || kind === "hold",
         drawing,
         find: f ? { url: f.url, source: [f.title, f.channel].filter(Boolean).join(" · ") || f.url, atS: f.startS } : null,
+        tin: i === 0 && wide.dissolve ? "dissolve" : "cut",
+        credit: wide.credits ? credit : null,
+        captions: wide.captions && mode === "vo",
         sound: {
           mode,
           /* A line the plan calls recorded with no take behind it (the sample
@@ -130,7 +166,38 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       });
     });
   }
+  /* Credits switched off the picture roll together at the end, after the
+     last shot — so switching the rule off never loses one. */
+  if (!wide.credits && credits.length && out.length) {
+    const end = out[out.length - 1];
+    out.push({
+      section: "",
+      sceneTitle: "Credits",
+      sceneN: 0,
+      shot: 1,
+      shots: 1,
+      startS: end.startS + end.dur,
+      dur: rollSeconds(credits.length),
+      look: "credits",
+      what: "",
+      label: "",
+      faint: false,
+      drawing: null,
+      find: null,
+      tin: wide.dissolve ? "dissolve" : "cut",
+      credit: null,
+      captions: false,
+      roll: credits,
+      sound: { mode: "silence", says: "Credits", text: "", take: null },
+    });
+  }
   return out;
+}
+
+/** How long the player's film runs: to the end of its last shot, the credits included. */
+export function playTotal(shots: PlayShot[]): number {
+  const end = shots[shots.length - 1];
+  return end ? end.startS + end.dur : 0;
 }
 
 /** The shot playing at `t` seconds into the film: the last that has started. */

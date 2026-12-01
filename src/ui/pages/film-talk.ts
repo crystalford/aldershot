@@ -32,6 +32,7 @@ import type { DirectionProgress } from "../../film-direction-store.ts";
 import type { FilmLine } from "../../film-ask.ts";
 import { atMoment } from "./look.ts";
 import { fmt } from "../../rules.ts";
+import type { Wide } from "../../film-wide.ts";
 
 /** The canvas's colour for what the conversation proposes and the scene it's about. */
 const PROPOSE = { ink: "#B9C6FF", bg: "rgba(111,140,255,0.16)", tag: "rgba(111,140,255,0.12)", ring: "rgba(111,140,255,0.28)" };
@@ -121,7 +122,7 @@ function line(projectId: string, m: TalkLine): string {
 }
 
 /** The tag and the suggestions for one scope: a scene, or the whole film (""). */
-function scopeBlock(projectId: string, film: ComputedFilm, busy: ReadonlySet<string>, scope: string, shown: boolean): string {
+function scopeBlock(projectId: string, film: ComputedFilm, busy: ReadonlySet<string>, scope: string, shown: boolean, wide?: Wide): string {
   const sec = scope ? film.sections.find((s) => s.id === scope) : undefined;
   const tag = sec
     ? `<div style="margin-bottom:8px;display:flex;align-items:center;gap:8px">
@@ -131,7 +132,7 @@ function scopeBlock(projectId: string, film: ComputedFilm, busy: ReadonlySet<str
         </span>
       </div>`
     : "";
-  const chips = suggestions(film, scope || null, busy)
+  const chips = suggestions(film, scope || null, busy, wide)
     .map(
       (t) => `<form method="post" action="/p/${esc(projectId)}/film/talk" style="margin:0;max-width:100%">
         ${scope ? `<input type="hidden" name="scope" value="${esc(scope)}">` : ""}
@@ -190,6 +191,8 @@ export interface TalkData {
   scope: string | null;
   /** The direction under way, or done and not yet cleared. */
   direction?: DirectionShown | null;
+  /** Where the film-wide rules stand: a direction is suggested only where it would do something. */
+  wide?: Wide;
 }
 
 export function renderTalk(d: TalkData): string {
@@ -203,7 +206,7 @@ export function renderTalk(d: TalkData): string {
     </div>
     <div style="flex:none">
       ${d.direction ? directionCard(d.projectId, d.direction, d.scope) : ""}
-      ${scopes.map((s) => scopeBlock(d.projectId, d.film, d.busy, s, s === now)).join("")}
+      ${scopes.map((s) => scopeBlock(d.projectId, d.film, d.busy, s, s === now, d.wide)).join("")}
       <form class="film-say" method="post" action="/p/${esc(d.projectId)}/film/talk" style="margin:0;border-radius:10px;background:#1C1C24;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12)">
         <input type="hidden" name="scope" value="${esc(now)}">
         <textarea name="text" rows="2" maxlength="2000" required placeholder="${esc(d.scope ? PLACEHOLDER.scene : PLACEHOLDER.film)}" aria-label="Say something to Aldershot" style="display:block;width:100%;box-sizing:border-box;resize:none;font-family:${FONT.ui};font-size:${SIZE.body};line-height:1.55;padding:12px 15px 4px;border-radius:10px;border:none;outline:none;background:transparent;color:${C.ink}"></textarea>

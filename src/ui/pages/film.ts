@@ -35,6 +35,13 @@
  * talked about, and with the page's own small script, opening a card scopes
  * the conversation to it. A note pinned from the conversation shows on its
  * scene, under the scene's question, the way the canvas marks one on a block.
+ *
+ * THE LENSES. The canvas's Studio has five (Film, To do, Script, Argument,
+ * Rules), on the bar beside the film's name; the conversation and the player
+ * stay where they are and the middle column changes. Two are built, Film and
+ * Rules, and only those two are on the bar. Rules is the film-wide rules
+ * (src/film-wide.ts), each with its switch — a plain form, so it works with
+ * no script — and the player beside it plays the film as the rules now stand.
  */
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -49,6 +56,7 @@ import { renderTalk, TALK_SCRIPT, type DirectionShown } from "./film-talk.ts";
 import { playerScript, renderNow } from "./film-player.ts";
 import { playerShots } from "../../film-player.ts";
 import { fmt } from "../../rules.ts";
+import { WIDE_DEFAULT, WIDE_RULES, WIDE_TEXT, type Wide } from "../../film-wide.ts";
 
 /**
  * One mark per shot: in, back and waiting for the person's eye, or still a
@@ -162,6 +170,40 @@ export interface FilmPageData {
   scope?: string | null;
   /** The direction under way, shown beside the conversation. */
   direction?: DirectionShown | null;
+  /** Where the film-wide rules stand (src/film-wide.ts). */
+  wide?: Wide;
+  /** Which lens the middle column shows. */
+  lens?: "film" | "rules";
+}
+
+/** The canvas's lens bar: the built lenses, the open one filled in. */
+function lensBar(projectId: string, open: "film" | "rules"): string {
+  const one = (id: "film" | "rules", name: string, title: string, href: string) =>
+    `<a href="${href}" title="${title}"${id === open ? ' aria-current="page"' : ""} style="font-size:${SIZE.meta};font-weight:600;padding:4px 10px;border-radius:5px;background:${id === open ? C.ink : "transparent"};color:${id === open ? C.canvas : C.ink70};text-decoration:none;white-space:nowrap">${name}</a>`;
+  return `<div style="flex:none;margin-left:auto;display:flex;gap:2px;padding:3px;border-radius:7px;background:#17171B;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">${one("film", "Film", "The film, top to bottom", `/p/${esc(projectId)}/film`)}${one("rules", "Rules", "How the film is made", `/p/${esc(projectId)}/film?lens=rules`)}</div>`;
+}
+
+/**
+ * The Rules lens: each film-wide rule in the canvas's words, with its switch.
+ * The switch is a form that posts where the rule should stand next.
+ */
+function rulesLens(projectId: string, wide: Wide): string {
+  const rows = WIDE_RULES.map((id) => {
+    const on = wide[id];
+    return `<div style="display:flex;gap:12px;align-items:flex-start;padding:13px 14px;border-radius:10px;background:#141418">
+      <div style="flex:1;min-width:0">
+        <div style="font-size:13.5px;font-weight:600;color:${on ? C.ink : C.ink45}">${WIDE_TEXT[id].name}</div>
+        <div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${WIDE_TEXT[id].line}</div>
+      </div>
+      <form method="post" action="/p/${esc(projectId)}/film/wide/${id}" style="flex:none;margin:0">
+        <input type="hidden" name="on" value="${on ? "0" : "1"}">
+        <button type="submit" role="switch" aria-checked="${on}" aria-label="${WIDE_TEXT[id].name}" title="${on ? "On — switch off" : "Off — switch on"}" style="display:block;width:36px;height:21px;border-radius:99px;border:none;padding:0;background:${on ? ACCENT.green : "rgba(236,236,241,0.18)"};position:relative;cursor:pointer"><span style="position:absolute;top:2.5px;left:${on ? "17.5px" : "2.5px"};width:16px;height:16px;border-radius:50%;background:#FFFFFF"></span></button>
+      </form>
+    </div>`;
+  }).join("");
+  return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">Rules</div>
+    <div style="margin-top:6px;max-width:620px;font-size:13px;line-height:1.55;color:${C.ink45}">How this film is made. Change one and the film changes with it.</div>
+    <div style="margin-top:22px;display:flex;flex-direction:column;gap:2px">${rows}</div>`;
 }
 
 export function renderFilm(d: FilmPageData): string {
@@ -201,14 +243,31 @@ export function renderFilm(d: FilmPageData): string {
     .join("");
 
   const filmNotes = notesOf(null);
-  return `<div class="film-room">
-  ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null })}
-  ${renderNow(d.projectId, playerShots(film, { drawings: d.drawings, finds: d.finds, takes: d.takes }), film.totalS)}
-  <div class="film-main">
-    <div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
+  const wide = d.wide ?? WIDE_DEFAULT;
+  const lens = d.lens === "rules" ? "rules" : "film";
+  const top = `<div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.title)}</span>
       <span style="font-size:${SIZE.secondary};color:${C.ink45}">Video essay, ${minutes} minutes</span>
-    </div>
+      ${lensBar(d.projectId, lens)}
+    </div>`;
+  const now = renderNow(d.projectId, playerShots(film, { drawings: d.drawings, finds: d.finds, takes: d.takes }, wide), film.totalS);
+  if (lens === "rules") {
+    return `<div class="film-room">
+  ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide })}
+  ${now}
+  <div class="film-main">
+    ${top}
+    ${rulesLens(d.projectId, wide)}
+  </div>
+  </div>
+  ${TALK_SCRIPT}
+  ${playerScript()}`;
+  }
+  return `<div class="film-room">
+  ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide })}
+  ${now}
+  <div class="film-main">
+    ${top}
 
     <div style="margin-top:22px;display:flex;gap:10px;align-items:baseline">
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;font-variant-numeric:tabular-nums">${fmt(dev)}</span>

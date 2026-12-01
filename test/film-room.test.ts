@@ -127,6 +127,9 @@ test("every button goes where its need says: Look through, Fill, Record", () => 
     if (/Look through/.test(label)) {
       assert.match(href, /^\/p\/p1\/film\/look(\?scene=[\w-]+)?$/, `${label} → ${href}`);
       assert.match(label, /^Look through (it|them|what came back)$/);
+    } else if (label === "Film" || label === "Rules") {
+      /* The lens bar: the film, and its rules. */
+      assert.equal(href, label === "Film" ? "/p/p1/film" : "/p/p1/film?lens=rules");
     } else if (label === "Watch it") {
       assert.match(href, /^\/p\/p1\/film\?play=\d+(\.\d+)?#now$/, `${label} → ${href}`);
     } else if (/^Fill/.test(label)) {

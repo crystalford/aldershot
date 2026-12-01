@@ -58,9 +58,9 @@ test("the plan: where, the steps the crew can do with their shots, what it costs
   const want = planFill(film, null, NONE).scout.filter((r) => act2.has(r.section));
   assert.ok(want.length > 0);
   assert.deepEqual(p.steps, [{ kind: "scout", refs: want, label: `Scout looks for ${want.length} real shots — NASA, the archives, the news` }]);
-  assert.deepEqual(p.leftOut, ["dissolves between sections"]);
+  assert.deepEqual(p.leftOut, [], "the dissolves it asks for are already the film's rule");
   assert.equal(p.costUsd, CEIL, "Scout's ceiling, the most it can cost, as Fill shows it");
-  assert.equal(planSays(p), `Here’s how I’d do that for Act 2, “The machine behind it” — 1 step. You can keep working while it runs. Left out, because they aren’t made here yet: dissolves between sections.`);
+  assert.equal(planSays(p), `Here’s how I’d do that for Act 2, “The machine behind it” — 1 step. You can keep working while it runs.`);
   assert.equal(planHead(p), `${want.length} shots for the crew · up to $2.00`);
 
   /* Inside the open scene, unless it names somewhere wider. */
@@ -81,7 +81,7 @@ test("the plan: where, the steps the crew can do with their shots, what it costs
   const painted = planDirection(film, "make it painted", null, NONE, CEIL);
   assert.deepEqual([painted.steps, painted.leftOut], [[], ["a painted look"]]);
   assert.equal(planSays(painted), "I couldn’t turn that into steps for the whole film: it asks for a painted look, and that isn’t made here yet.");
-  assert.deepEqual(planDirection(film, "Give it more energy — montage where it fits, with captions", null, NONE, CEIL).leftOut, ["captions", "telling scenes another way, like a montage"]);
+  assert.deepEqual(planDirection(film, "Give it more energy — montage where it fits, with captions", null, NONE, CEIL).leftOut, ["telling scenes another way, like a montage"], "captions are a rule now, a step and not left out");
   assert.deepEqual(planDirection(film, "show what Kepler dreamed, generated", null, NONE, CEIL).leftOut, ["generated pictures"]);
 
   /* A shot the crew is already on is left out of the plan. */

@@ -20,6 +20,8 @@
  *   - "how much is left to record?" says the voice still to do;
  *   - "make it shorter" says how the film stands against its length;
  *   - a direction gets a plan, with Go;
+ *   - a film-wide rule asked for ("captions on", "credit them at the end")
+ *     is switched, and said (src/film-wide.ts);
  *   - any other question is asked of the film and your footage, and
  *     answered with the lines themselves (src/film-ask.ts);
  *   - anything else is pinned on the scene as a note, and said so.
@@ -49,6 +51,7 @@ import type { ComputedFilm, ComputedSection } from "./film-plan.ts";
 import { pictureNeed, whoFills } from "./film-needs.ts";
 import { fmt } from "./rules.ts";
 import { isDirection, planDirection, planHead, planSays, type DirectionPlan } from "./film-direction.ts";
+import { WIDE_DEFAULT, wideAsk, wideSays, type Wide, type WideRule } from "./film-wide.ts";
 
 /** The longest thing a person can say in one go. */
 export const SAY_MAX = 2000;
@@ -85,6 +88,8 @@ export interface TalkAnswer {
   about: string | null;
   /** A question the film and the person's footage answer, with the lines (src/film-ask.ts). */
   ask: boolean;
+  /** A film-wide rule to switch (src/film-wide.ts). Absent when nothing is switched. */
+  rule?: { rule: WideRule; on: boolean };
 }
 
 /** Said as a question: a question mark, or a question word first. */
@@ -171,7 +176,7 @@ export function lengthAnswer(film: ComputedFilm, targetS: number): string {
  * What the conversation says to `text`, said while `scope` was open. A scene
  * that isn't in the film any more is no scope at all.
  */
-export function answer(film: ComputedFilm, targetS: number, text: string, scope: string | null, busy: ReadonlySet<string>, ceilingUsd: number): TalkAnswer {
+export function answer(film: ComputedFilm, targetS: number, text: string, scope: string | null, busy: ReadonlySet<string>, ceilingUsd: number, wide: Wide = WIDE_DEFAULT): TalkAnswer {
   const t = plain(text);
   const sc = scope ? film.sections.find((s) => s.id === scope) ?? null : null;
   const scoped = !!sc && !saysWholeFilm(t);
@@ -198,7 +203,7 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
   if (isDirection(t)) {
     /* A direction answers with a plan, not a note — and goes wider than the
        open scene when it names an act or the whole film (src/film-direction.ts). */
-    const p = planDirection(film, text, scope, busy, ceilingUsd);
+    const p = planDirection(film, text, scope, busy, ceilingUsd, wide);
     const about = scoped && p.where === quote(here!.title) ? here!.id : null;
     if (!p.steps.length) {
       /* Nothing to send the crew for — so what was said is kept as a note,
@@ -207,6 +212,13 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
     }
     const offer: TalkOffer = { kind: "direction", scene: scope, head: planHead(p), yes: "Go (Recommended)", no: "Not now", diff: plural(p.steps.length, "step", "steps"), plan: p };
     return { ...none, says: planSays(p), offer, about };
+  }
+  /* A film-wide rule, asked for in so many words: switched, and said. It is
+     about the whole film whichever scene is open. */
+  const w = wideAsk(text);
+  if (w) {
+    const already = wide[w.rule] === w.on;
+    return { ...none, about: null, says: wideSays(w.rule, w.on, already), ...(already ? {} : { rule: w }) };
   }
   if (/^(look through|walk me through)\b/.test(t)) {
     const waiting = film.sections.filter((s) => !here || s.id === here.id).some((s) => s.blocks.some((b) => pictureNeed(b) === "waiting"));
@@ -233,11 +245,11 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
  * be told another way, which isn't built, rather than being offered and
  * answered with a plan that leaves it out.
  */
-export function suggestions(film: ComputedFilm, scope: string | null, busy: ReadonlySet<string>): string[] {
+export function suggestions(film: ComputedFilm, scope: string | null, busy: ReadonlySet<string>, wide: Wide = WIDE_DEFAULT): string[] {
   const sc = scope ? film.sections.find((s) => s.id === scope) ?? null : null;
   /* A direction is offered only where it has steps to take: a suggestion
      that answers "I couldn't turn that into steps" is a dead end. */
-  const doable = (t: string) => planDirection(film, t, scope, busy, 0).steps.length > 0;
+  const doable = (t: string) => planDirection(film, t, scope, busy, 0, wide).steps.length > 0;
   if (sc) {
     const n = sceneCounts(sc, busy);
     const real = "Use real footage here wherever it exists";

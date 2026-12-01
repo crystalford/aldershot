@@ -29,6 +29,7 @@ import { stillToDo, type DirectionPlan, type StepKind } from "./film-direction.t
 import type { ComputedFilm } from "./film-plan.ts";
 import type { TalkOffer } from "./film-talk.ts";
 import { settleOffer } from "./film-talk-store.ts";
+import { getWide, setWide, type WideRule } from "./film-wide.ts";
 
 export interface StartedStep {
   kind: StepKind;
@@ -38,6 +39,8 @@ export interface StartedStep {
   runId?: string;
   /** The drawing rows, in the order of `refs`, for a Sketch step. */
   drawingIds?: string[];
+  /** The film-wide rule a rule step switched. Switched when Go was pressed, so it is finished from the start. */
+  rule?: { rule: WideRule; on: boolean };
 }
 
 export interface FilmDirection {
@@ -67,6 +70,8 @@ export interface DirectionProgress {
   /** Couldn't be drawn, or Scout came back without. */
   failedDraw: number;
   missed: number;
+  /** Rules it switched. */
+  rules: number;
 }
 
 const FINISHED = new Set(["done", "stopped", "failed"]);
@@ -74,9 +79,13 @@ const sameRef = (a: BlockRef, b: BlockRef) => a.section === b.section && a.i ===
 
 /** How far a direction has got, read off its run and its drawing rows. */
 export function directionProgress(d: FilmDirection, runs: FillRun[], finds: Find[], drawings: FilmDrawing[], now = Date.now()): DirectionProgress {
-  let drawn = 0, found = 0, failedDraw = 0, missed = 0;
+  let drawn = 0, found = 0, failedDraw = 0, missed = 0, rules = 0;
   const steps = d.steps.map((s): StepProgress => {
     let finished = 0;
+    if (s.kind === "rule") {
+      rules += 1;
+      return { label: s.label, kind: s.kind, finished: 1, of: 1, state: "done" };
+    }
     if (s.kind === "scout") {
       const run = runs.find((r) => r.id === s.runId);
       const stopped = !run || FINISHED.has(run.status);
@@ -99,14 +108,14 @@ export function directionProgress(d: FilmDirection, runs: FillRun[], finds: Find
     const of = s.kind === "scout" ? s.refs.length : (s.drawingIds ?? []).length;
     return { label: s.label, kind: s.kind, finished, of, state: finished >= of ? "done" : "working" };
   });
-  return { steps, done: steps.every((s) => s.state === "done"), drawn, found, failedDraw, missed };
+  return { steps, done: steps.every((s) => s.state === "done"), drawn, found, failedDraw, missed, rules };
 }
 
 /** The canvas's line when a direction is done, and the walk-through offered if anything came back. */
 export function doneSays(d: FilmDirection, p: DirectionProgress): { text: string; offer: TalkOffer | null } {
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
   const short = d.text.length > 60 ? `${d.text.slice(0, 60)}…` : d.text;
-  const got = [p.drawn ? `${n(p.drawn, "picture", "pictures")} to approve` : "", p.found ? `${n(p.found, "find", "finds")} to check` : ""].filter(Boolean).join(", ");
+  const got = [p.rules ? n(p.rules, "change to the rules", "changes to the rules") : "", p.drawn ? `${n(p.drawn, "picture", "pictures")} to approve` : "", p.found ? `${n(p.found, "find", "finds")} to check` : ""].filter(Boolean).join(", ");
   const lost = [
     p.missed ? `${n(p.missed, "shot", "shots")} couldn’t be found — the board says what Scout tried` : "",
     p.failedDraw ? `${n(p.failedDraw, "shot", "shots")} couldn’t be drawn — the film page says why` : "",
@@ -202,13 +211,16 @@ export async function goDirection(
   send: SendCrew,
   now = Date.now(),
 ): Promise<string | null> {
-  const steps = stillToDo(plan, film, busy);
+  const steps = stillToDo(plan, film, busy, await getWide(db, projectId));
   if (!steps.length) {
     await settleOffer(db, projectId, talkId, "Nothing in that plan is still waiting — it’s been done since.");
     return null;
   }
-  const sent = await send(steps.find((x) => x.kind === "scout")?.refs ?? [], steps.find((x) => x.kind === "sketch")?.refs ?? []);
-  const started: StartedStep[] = steps.map((x) => (x.kind === "scout" ? { ...x, runId: sent.runId ?? undefined } : { ...x, drawingIds: sent.drawingIds }));
+  /* Rules are switched here and now; the crew is sent only when a step has shots for it. */
+  for (const x of steps) if (x.kind === "rule" && x.rule) await setWide(db, projectId, x.rule.rule, x.rule.on, now);
+  const scout = steps.find((x) => x.kind === "scout")?.refs ?? [], sketch = steps.find((x) => x.kind === "sketch")?.refs ?? [];
+  const sent = scout.length || sketch.length ? await send(scout, sketch) : { runId: null, drawingIds: [] };
+  const started: StartedStep[] = steps.map((x) => (x.kind === "rule" ? x : x.kind === "scout" ? { ...x, runId: sent.runId ?? undefined } : { ...x, drawingIds: sent.drawingIds }));
   const id = await saveDirection(db, projectId, talkId, plan, started, now);
   await settleOffer(db, projectId, talkId, "Going. You can keep working — the list below shows where it’s up to.");
   return id;

@@ -55,9 +55,46 @@ scene at a time.
 |   | *Row 9e, as built — directions:* the Manual's second paragraph on the conversation. A direction ("make act two feel like an old documentary, NASA footage wherever it exists") is answered with a plan (`src/film-direction.ts`, the canvas's `planDirection` read with its patterns): where it applies — the open scene, an act it names, or the whole film — and only steps the crew can do here, each with its shots: Scout looking for the real shots, and Sketch drawing the shots still empty, taken from what Fill would send there, so a shot already done or with the crew is never planned. The offer says the shots and the most it can cost (Scout's ceiling, as Fill shows it), with Go. **What isn't made here is said, never dropped and never stood in for**: a look ("painted"), dissolves, captions, generated pictures and telling scenes another way are named as left out; the canvas's fallback of drawing is kept only for a direction that names nothing else, so "make it look like a painting" isn't answered with line drawings; a direction with no steps is pinned as a note so what was said isn't lost. Go (`src/film-direction-store.ts`, `goDirection`) sends the crew through the same `sendCrew` as Fill's press, for what in the plan is still waiting when it's pressed, and keeps the direction with the ids of what it sent. **The list beside the conversation** (the canvas's `rm-dir`) reads where it's up to off those — drawing rows finished, finds since the run began, a run that has stopped — never ticked by hand. When every step is finished, the next read of the film says "Done with …" once (a guarded update), with pictures to approve, finds to check, what couldn't be found or drawn, and the walk-through offered. Found on the way and fixed: nothing ever closed a Scout run that died, so its shots stayed "with the crew" for good; a run still unfinished after an hour is now read as failed (`RUN_STALE_MS`, src/film-crew.ts), which the Fill button's news and a direction's list both use. Not built: the canvas's rule steps (look, budget, captions, dissolves) and treatment steps, which wait for the film-wide rules and for scenes told another way; generation; and a live list — it says where things are each time the film is opened. | | | |
 |   | *Row 9f, as built — asking the film:* the Manual's section 5 ("ask it anything and it answers with the lines themselves, timed, so you can jump straight to them. It searches by meaning") in the film's conversation. A question none of the counted answers covers is asked (`src/film-ask.ts`) of three places at once, in one judging call: **the film** (your narration, at its scene, shot and time in the film), **Scout's finds** for the film (the verified words, with the source and the moment in it), and **your footage** (Ask's own retrieval, at the moment's time). The film's lines are found by words and by meaning, fused by rank; a shot "in their words" isn't a line until Scout finds the words, because the plan only describes them. The judging is Ask's, shared now (`judgeAll` in `src/ask.ts`): what backs the question first, what is only near it apart and labelled, and "couldn't check" never read as "nothing says that" — the four lead sentences Ask has in the room. No prose, and no time from a model: the answering sentence is rebuilt from our text and lit inside its moment, and each line links where it can be heard — its scene, the source at its moment, the video at its time. Found and fixed on the way: Ask's answer lines in the room linked to `/source/:id`, a route that has never existed; they go to `/sources/:id?t=` now, and that page starts the player at the time. | | | |
 |   | *Row 9g, as built — the player:* the canvas's Now column, the Studio's third: the film, start to finish, so every scene's last need — "Play it once, start to finish" — has its button, the canvas's **Watch it**, which plays the scene from its start. What it plays is built on the server from the computed film (`src/film-player.ts`), so it can't play a different film from the page beside it. Each shot is shown the canvas's way: a drawing drawn as it plays by the server's own drawing code, a title card from its own words, a shot nobody has made yet as a faint ghost and said so, something real framed with what it shows — a find with its source and "Open it at", linked and never played or downloaded (invariant 9) — and you on camera as the canvas's line-drawn figure. Your newest take plays under your line from where the clock is; a line the plan calls recorded with no take behind it says so ("marked recorded — no take here to play") rather than "recorded" over silence; a line not yet recorded shows its words arriving at the canvas's pace. Controls: previous (to the shot's start, or the one before), play, next, the clock, where you are, Space, and a `?play=` address. The page is a grid now: conversation, film, player; narrower, the player goes over the film; on a phone everything stacks. The drawing engine, `shotAt` and `fmt` are sent as their own source and tested after bundling, as the walk-through's drawing is. Not built: the canvas's "Edit this block" under the player, the rules that shape playback (dissolves, captions, credits) — next, now that there is playback to shape — and treatments (montage, words that move). | | | |
+|   | *Row 9h, as built — the film-wide rules:* the canvas's Rules lens, the three of its seven the player can obey: credit every found shot on screen (on; off, the credits roll together after the last shot, so none is lost), dissolve into each new section and cut within it (on), captions on every spoken line (off). They are rules, not settings on a shot (`src/film-wide.ts`): a switch is a new row in `film_wide_rules`, the newest row of each is where it stands, and `playerShots` works out every shot's way in, credit and captions from them each time. The lens bar (Film, Rules — the two built lenses) sits beside the film's name; a switch is a plain form. The conversation switches them too ("captions on", "credit them at the end", "no dissolves") and says what changed, or that it already stood; in a direction a rule is a step in the canvas's words ("Captions on every spoken line", "Dissolve between sections, like a broadcast documentary"), switched by Go, with "Rule changes only" as the plan's head and "1 change to the rules" in its Done. Within a section a shot now cuts in — the player's own small fade on every shot is gone, so the dissolve rule is the only thing that fades. *Not built:* Check the facts, a breath after every claim, the look and "Generated pictures and the facts" (they wait for claims and for generation), the budget card, and a single shot keeping its own choice against a rule (the shot panel). The captions line leaves out the canvas's "exports always carry a caption file either way" until a film exports. |
 | 10 | **Scene by scene** | `Scenes.dc.html` | none | A second view of the same project. |
 | 11 | **The footage-led Studio** | `Cut.dc.html` | `src/ui/pages/cut.ts`, One Take's engine | The lenses and the undoable conversation. |
 | 12 | The Manual and the landing copy | `Manual.dc.html`, `Landing.dc.html` | `src/ui/pages/landing.ts` | Copy, last, when the things it describes are real. |
+
+## What is left, in order (30 Nov 2026)
+
+The owner asked for one list of everything still to do, so the work stops
+being decided a step at a time. One PR per line, top to bottom.
+
+**The film room (row 9)**
+
+1. **Start a film from your own essay.** The only film today is the sample
+   (`openSampleFilm`); nothing else writes a `film_plans` row.
+2. **Edit a shot** — the panel behind "Edit this block": how the shot is
+   filled, words on top, how it comes in and out, and its versions and takes
+   (row 7). A shot's own choice wins over a film-wide rule.
+3. **The To do and Script lenses** — today's sitting and everything left; the
+   whole film as words.
+4. **Live updates** — the page changes by itself when Scout or Sketch come back.
+5. **Tell a scene another way** — montage, words that move (the canvas's
+   treatments).
+6. **Check the facts** — the Argument lens, claims traced to sources, and the
+   breath after every claim.
+7. **Export the film** — Before it goes out for a film (row 5), the package
+   (timeline, captions, credits), the render.
+8. **Generated pictures** (row 8) — with the budget card and the look rule.
+9. **The sample film moves to the canvas's 21 sections** (see below).
+
+**After the room**
+
+10. Scene by scene (row 10).
+11. The footage-led Studio (row 11).
+12. The Manual and the landing copy (row 12).
+
+**Alongside:** everything since the drawing work has been tested with
+stand-ins only, because the sandbox it was built in cannot reach the models —
+the judge, the embedder, Sketch and Scout need a pass on the deployed site.
+Scout as the centre of the product and the two questions in
+`docs/research/PASS-4-BRIEF.md` are still open.
 
 ## What the canvas fakes
 
