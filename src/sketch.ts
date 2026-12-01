@@ -353,6 +353,21 @@ export function drawingSvg(dr: Drawing, lt: number, dur: number): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" role="img" aria-label="${escAttr(DESIGNS[dr.design].name)}" style="display:block;width:100%;height:auto"><rect width="${FW}" height="${FH}" fill="#0E0E11"/><g data-marks>${ENGINE.marks(dr.design, dr.words, lt, dur, FONT.ui)}</g></svg>`;
 }
 
+/** An empty frame, ready for marks: what the player draws into before a drawing comes up. */
+export function emptyFrameSvg(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" style="display:block;width:100%;height:auto"><rect width="${FW}" height="${FH}" fill="#0E0E11"/><g data-marks></g></svg>`;
+}
+
+/**
+ * The canvas's figure for "you, on camera" until you film it: a head and
+ * shoulders, line-drawn (Studio.dc.html, `pl.isYou`). Each mark draws itself
+ * by its dash offset, which the player moves.
+ */
+export function youSvg(cls: string, hidden: boolean): string {
+  const line = `fill="none" stroke="rgba(236,236,241,0.75)" stroke-width="3" pathLength="1" stroke-dasharray="1" stroke-dashoffset="0"`;
+  return `<svg class="${escAttr(cls)}" viewBox="0 0 ${FW} ${FH}"${hidden ? " hidden" : ""} style="position:absolute;inset:0;width:100%;height:100%" aria-hidden="true"><circle cx="480" cy="170" r="54" ${line}></circle><path d="M 340 390 C 352 290 410 248 480 246 C 550 248 608 290 620 390" ${line}></path></svg>`;
+}
+
 /**
  * When a drawing has fully arrived: the end of the shot, but never before
  * its slowest design has finished. The bar chart grows bars one after

@@ -394,23 +394,34 @@ p,div{text-wrap:pretty}
   .asst-talk{max-height:300px}
 }
 /*
- * THE FILM AND ITS CONVERSATION (src/ui/pages/film.ts, film-talk.ts).
+ * THE FILM, ITS CONVERSATION AND ITS PLAYER (src/ui/pages/film.ts,
+ * film-talk.ts, film-player.ts).
  *
- * The canvas's Studio: the conversation on the left, the film beside it. The
- * conversation is pinned to the window, its lines scroll and the box stays
- * under them, the same arrangement as the editor's column above. Its own
+ * The canvas's Studio: the conversation on the left, the film in the middle,
+ * what's playing now on the right. The conversation is pinned to the window,
+ * its lines scroll and the box stays under them, the same arrangement as the
+ * editor's column above; the player is pinned beside the film. Their own
  * class names, because client.ts binds behaviour to the editor's.
  *
- * Narrow, it stacks under the film and stops being pinned, for the scroll
- * trap the editor's column describes. No backticks in here either.
+ * Narrower, the player goes over the film; on a phone everything stacks —
+ * player, film, conversation — and nothing is pinned, for the scroll trap
+ * the editor's column describes. No backticks in here either.
  */
-.film-room{display:flex;gap:32px;align-items:flex-start;flex-wrap:wrap}
-.film-main{flex:1 1 520px;min-width:min(320px,100%);max-width:760px}
-.film-talk{flex:0 1 340px;min-width:min(280px,100%);max-width:min(360px,100%);
-  position:sticky;top:88px;height:calc(100vh - 128px);min-height:420px;display:flex;flex-direction:column}
+.film-room{display:grid;gap:28px 32px;align-items:start;grid-template-columns:340px minmax(0,760px) minmax(260px,300px);grid-template-areas:"talk main now"}
+.film-talk{grid-area:talk}
+.film-main{grid-area:main;min-width:0}
+.film-now{grid-area:now;position:sticky;top:88px}
+.film-talk{position:sticky;top:88px;height:calc(100vh - 128px);min-height:420px;display:flex;flex-direction:column;min-width:0}
 .film-talk-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;display:flex;flex-direction:column}
+/* Narrower, the player goes above the film, beside the conversation, and
+   stops being pinned so the film under it can scroll. */
+@media (max-width: 1240px){
+  .film-room{grid-template-columns:320px minmax(0,1fr);grid-template-areas:"talk now" "talk main"}
+  .film-now{position:static;max-width:520px}
+}
 @media (max-width: 900px){
-  .film-talk{order:2;position:static;max-width:100%;flex-basis:100%;height:auto;min-height:0}
+  .film-room{grid-template-columns:minmax(0,1fr);grid-template-areas:"now" "main" "talk"}
+  .film-talk{position:static;height:auto;min-height:0}
   .film-talk-scroll{max-height:420px}
 }
 @media (min-width: 901px) and (max-height: 640px){

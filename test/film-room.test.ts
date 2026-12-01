@@ -119,7 +119,7 @@ test("the first scene with something to do is the one that opens", () => {
 test("every button goes where its need says: Look through, Fill, Record", () => {
   const plan = sampleFilmPlan();
   /* The film's own column: the conversation beside it has its own forms (test/film-talk.test.ts). */
-  const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] }).split('<div class="film-main">')[1];
+  const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] }).split('<div class="film-main">')[1].split('<script type="module">')[0];
   assert.doesNotMatch(html, /<button|<form|<input/);
   const links = [...html.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]);
   assert.ok(links.length > 0);
@@ -127,6 +127,8 @@ test("every button goes where its need says: Look through, Fill, Record", () => 
     if (/Look through/.test(label)) {
       assert.match(href, /^\/p\/p1\/film\/look(\?scene=[\w-]+)?$/, `${label} → ${href}`);
       assert.match(label, /^Look through (it|them|what came back)$/);
+    } else if (label === "Watch it") {
+      assert.match(href, /^\/p\/p1\/film\?play=\d+(\.\d+)?#now$/, `${label} → ${href}`);
     } else if (/^Fill/.test(label)) {
       assert.match(href, /^\/p\/p1\/film\/fill(\?scene=[\w-]+)?$/, `${label} → ${href}`);
       assert.match(label, /^Fill (it|them|the film)$/);

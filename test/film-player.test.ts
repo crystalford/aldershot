@@ -1,0 +1,243 @@
+/**
+ * THE PLAYER — the film, start to finish, in the canvas's Now column.
+ *
+ * Acceptance in the person's terms: every scene's last need is "Play it once,
+ * start to finish", and now it has a button; the film plays shot by shot,
+ * each shown the canvas's way — a drawing drawn as it plays, a shot nobody has
+ * made yet as a ghost and said so, something real framed with where it is —
+ * with your take under your line, and the words of a line not yet recorded
+ * arriving as they'd be said. Underneath: the player plays the film the page
+ * beside it computes, draws with the server's own drawing code, and nothing
+ * plays from a find (invariant 9).
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { filmFrom, sampleFilmPlan } from "../src/film-store.ts";
+import { playerShots, shotAt, type PlayShot } from "../src/film-player.ts";
+import { sectionNeed } from "../src/film-needs.ts";
+import type { FilmDrawing } from "../src/film-drawings.ts";
+import type { Find } from "../src/film-crew.ts";
+import type { FilmTake } from "../src/film-takes.ts";
+import { cardDrawing, drawingEngine } from "../src/sketch.ts";
+import { renderFilm } from "../src/ui/pages/film.ts";
+import { playerScript, renderNow } from "../src/ui/pages/film-player.ts";
+import { FONT } from "../src/ui/tokens.ts";
+
+const plan = sampleFilmPlan();
+const DRAWN: FilmDrawing = { id: "d1", ref: { section: "s2", i: 4 }, state: "done", drawing: { design: "timeline", words: { items: "1955: TV\n1958: NASA" } }, why: null, at: 10 };
+const FIND: Find = { ref: { section: "s1", i: 0 }, ledgerId: "l1", at: 20, url: "https://www.youtube.com/watch?v=abc", title: "Our World", channel: "BBC", quote: "x", startS: 61.5 };
+const TAKE = (id: string, at: number): FilmTake => ({ id, ref: { section: "s1", i: 2 }, r2Key: `u1/takes/${id}.webm`, durMs: 20000, at, verdict: null, reason: null, measuredMs: null });
+const parts = { drawings: [DRAWN], finds: [FIND], takes: [TAKE("t1", 30), TAKE("t2", 40)] };
+const film = filmFrom(plan, parts);
+const shots = playerShots(film, parts);
+const at = (section: string, i: number) => shots.find((s) => s.section === section && s.shot === i + 1)!;
+
+test("every shot of the film, in order, at the film's own times", () => {
+  const blocks = film.sections.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i })));
+  assert.equal(shots.length, blocks.length);
+  for (const [k, x] of blocks.entries()) {
+    assert.deepEqual([shots[k].section, shots[k].shot, shots[k].startS, shots[k].dur, shots[k].sceneN, shots[k].shots], [x.s.id, x.i + 1, x.b.startS, x.b.dur, x.s.n, x.s.blocks.length]);
+  }
+  assert.equal(shotAt(shots, 0), 0);
+  assert.equal(shotAt(shots, shots[5].startS), 5, "a shot starts at its own start");
+  assert.equal(shotAt(shots, shots[5].startS - 0.01), 4);
+  assert.equal(shotAt(shots, film.totalS + 100), shots.length - 1);
+});
+
+test("each shot shown the canvas's way, and said what it is", () => {
+  /* A drawing Sketch made is drawn; a title card always is, from its own words. */
+  assert.deepEqual([at("s2", 4).look, at("s2", 4).drawing, at("s2", 4).label], ["drawing", DRAWN.drawing, "Sketch, just drafted"]);
+  const card = at("s1", 3);
+  assert.deepEqual([card.look, card.drawing, card.faint, card.label], ["drawing", cardDrawing(lineOf("s1", 3).picture.what), true, "A ghost — not made yet"], "a card nobody has drawn is drawn from its words, faint, and said to be a ghost");
+  /* A sketch nobody has drawn is a ghost, faint, with what it will be. */
+  const ghost = shots.find((s) => s.look === "ghost")!;
+  assert.deepEqual([ghost.label, ghost.faint, ghost.drawing], ["A ghost — not made yet", true, null]);
+  /* Something real is framed; a find carries its source and its moment, and nothing is played from it. */
+  assert.deepEqual([at("s1", 0).look, at("s1", 0).find], ["framed", { url: FIND.url, source: "Our World · BBC", atS: 61.5 }]);
+  assert.equal(shots.filter((s) => s.find).length, 1);
+  assert.equal(shots.find((s) => s.what.startsWith("You, on camera"))!.look, "you");
+  assert.ok(shots.filter((s) => s.look === "framed" && /^Wanted, \d+ seconds$/.test(s.label)).length > 0, "a shot still wanted says how long it is");
+  function lineOf(sid: string, i: number) { return film.sections.find((s) => s.id === sid)!.blocks[i]; }
+});
+
+test("what is heard: your newest take under your line, and the truth about every other line", () => {
+  const recorded = at("s1", 2);
+  assert.deepEqual(recorded.sound, { mode: "vo", says: "Your voice, recorded", text: recorded.sound.text, take: "/media/u1/takes/t2.webm" }, "the newest take, as the booth and the film use");
+  /* The sample marks lines recorded with no take behind them: said so, rather than "recorded" over silence. */
+  const marked = shots.filter((s) => s.sound.mode === "vo" && !s.sound.take && /marked recorded/.test(s.sound.says));
+  assert.ok(marked.length > 0);
+  assert.equal(marked[0].sound.says, "Your voice, marked recorded — no take here to play");
+  assert.ok(shots.some((s) => s.sound.says === "Your voice, not recorded yet" && s.sound.take === null));
+  assert.ok(shots.every((s) => s.sound.mode === "vo" || (s.sound.take === null && !/,/.test(s.sound.says))), "only your line has a take");
+  assert.deepEqual([...new Set(shots.map((s) => s.sound.says.split(",")[0]))].sort(), ["Breathe", "In their words", "Silence", "Your voice"]);
+});
+
+test("a finished scene's need has its button: Watch it, from the scene's start", () => {
+  const done = filmFrom(plan, { rules: plan.sections[0].blocks.map((_, i) => ({ id: `k${i}`, on: true, kind: "picture", section: "s1", block: i, status: "approved", at: 10 + i }) as never) });
+  const s1 = done.sections[0];
+  assert.deepEqual(sectionNeed(s1), { kind: "done", count: 0, says: "Play it once, start to finish.", action: "Watch it" });
+  const page = renderFilm({ projectId: "p1", title: "t", plan, rules: plan.sections[0].blocks.map((_, i) => ({ id: `k${i}`, on: true, kind: "picture", section: "s1", block: i, status: "approved", at: 10 + i }) as never) });
+  assert.match(page, new RegExp(`<a data-play-from="${s1.startS}" href="/p/p1/film\\?play=${s1.startS}#now"[^>]*>Watch it</a>`));
+});
+
+test("the player on the page: the first shot still, and the film as data a script can't be broken out of", () => {
+  const evil: PlayShot[] = [{ ...shots[0], what: "</script><script>alert(1)</script>" }, ...shots.slice(1)];
+  const html = renderNow("p1", evil, film.totalS);
+  const json = /<script type="application\/json" id="film-play">([\s\S]*?)<\/script>/.exec(html)![1];
+  assert.doesNotMatch(json, /<\/script/i, "a shot's words can't end the data early");
+  assert.equal(JSON.parse(json).shots[0].what, "</script><script>alert(1)</script>");
+  assert.equal(JSON.parse(json).shots.find((s: PlayShot) => s.find).find.href, "https://www.youtube.com/watch?v=abc&t=61s", "the find's link carries its moment");
+  assert.match(html, /<span class="now-clock" data-content[^>]*>0:00 \/ 20:00<\/span>/);
+  assert.match(html, /Section 1 of 11, block 1 of 4/);
+  assert.equal(renderNow("p1", [], 0), "", "no film, no player");
+});
+
+/* ── the script, against a stand-in page ─────────────────────────────── */
+
+function stage(search = "") {
+  const mk = (cls = "") => {
+    const fns: Record<string, Array<(e: unknown) => void>> = {};
+    const el: Record<string, unknown> & { fire: (k: string, e?: unknown) => void } = {
+      cls, hidden: false, textContent: "", innerHTML: "", title: "", style: {} as Record<string, string>, attrs: {} as Record<string, string>,
+      children: [] as unknown[],
+      setAttribute(k: string, v: string) { (this.attrs as Record<string, string>)[k] = v; },
+      getAttribute(k: string) { return (this.attrs as Record<string, string>)[k] ?? null; },
+      addEventListener(k: string, f: (e: unknown) => void) { (fns[k] ??= []).push(f); },
+      querySelector: (): unknown => null,
+      closest: () => null,
+      scrollIntoView() { (this as Record<string, unknown>).scrolled = true; },
+      fire(k: string, e: unknown = {}) { (fns[k] ?? []).forEach((f) => f(e)); },
+    };
+    return el;
+  };
+  const names = ["now-pic", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next"];
+  const els = Object.fromEntries(names.map((n) => [n, mk(n)]));
+  const marks = mk("g");
+  (els["now-draw"] as unknown as { querySelector: () => unknown }).querySelector = () => marks;
+  (els["now-you"] as unknown as { children: unknown[] }).children = [mk(), mk()];
+  const root = mk("root");
+  root.querySelector = (q: unknown) => els[String(q).slice(1)] ?? null;
+  const json = /<script type="application\/json" id="film-play">([\s\S]*?)<\/script>/.exec(renderNow("p1", shots, film.totalS))![1];
+  const data = { textContent: json };
+  const doc = mk("doc");
+  doc.getElementById = (id: string) => (id === "now" ? root : id === "film-play" ? data : null);
+  const audios: Array<{ src: string; currentTime: number; playing: boolean; play: () => Promise<void>; pause: () => void; preload: string }> = [];
+  class FakeAudio { src: string; currentTime = 0; playing = false; preload = ""; constructor(src: string) { this.src = src; audios.push(this); } play() { this.playing = true; return Promise.resolve(); } pause() { this.playing = false; } }
+  let clock = 0;
+  const frames: Array<(t: number) => void> = [];
+  const body = /^<script type="module">\n([\s\S]*)<\/script>$/.exec(playerScript())![1];
+  new Function("document", "location", "performance", "requestAnimationFrame", "Audio", "getComputedStyle", "URL", body)(
+    doc, { href: `http://x/p/1/film${search}` }, { now: () => clock }, (f: (t: number) => void) => frames.push(f), FakeAudio, () => ({ position: "sticky" }), URL,
+  );
+  const E = drawingEngine();
+  return {
+    els, marks, audios, E,
+    /** Move the clock on and run the frames that were waiting. */
+    run(ms: number) { clock += ms; for (const f of frames.splice(0)) f(clock); },
+    key(code: string, target: unknown = { closest: () => null }) { doc.fire("keydown", { code, target, preventDefault() {} }); },
+    clickPlayFrom(t: number) { doc.fire("click", { target: { closest: (q: string) => (q === "[data-play-from]" ? { getAttribute: () => String(t) } : null) }, preventDefault() {} }); },
+    text: (n: string) => String((els[n] as unknown as { textContent: string }).textContent),
+    hidden: (n: string) => Boolean((els[n] as unknown as { hidden: boolean }).hidden),
+  };
+}
+
+test("the script plays the film: the clock moves, each shot comes up, drawings drawn by the server's code", () => {
+  const p = stage();
+  assert.equal(p.text("now-clock"), "0:00 / 20:00");
+  assert.equal(p.hidden("now-big"), false, "the big play button, at the start");
+  (p.els["now-big"] as unknown as { fire: (k: string) => void }).fire("click");
+  p.run(16);
+  p.run(3000);
+  assert.equal(p.text("now-state"), "playing");
+  assert.equal(p.text("now-clock"), "0:03 / 20:00");
+  assert.equal(p.text("now-label"), shots[0].label);
+  assert.equal(p.text("now-says"), shots[0].sound.says);
+  assert.equal(p.hidden("now-big"), true);
+
+  /* On to the drawn shot: drawn at the moment the clock is in it, by the server's engine. */
+  const k = shots.findIndex((s) => s.section === "s2" && s.shot === 5);
+  const sh = shots[k];
+  (p.els["now-play"] as unknown as { fire: (k: string) => void }).fire("click"); // pause
+  for (let n = 0; n < k; n++) (p.els["now-next"] as unknown as { fire: (k: string) => void }).fire("click");
+  assert.equal(p.text("now-label"), "Sketch, just drafted");
+  assert.equal((p.marks as unknown as { innerHTML: string }).innerHTML, p.E.marks(sh.drawing!.design, sh.drawing!.words, Math.max(sh.dur, 6) - 0.01, sh.dur, FONT.ui), "paused at a shot's start, it shows the shot as it ends");
+  assert.equal(p.text("now-clock"), `${Math.floor(sh.startS / 60)}:${String(Math.floor(sh.startS) % 60).padStart(2, "0")} / 20:00`);
+  (p.els["now-play"] as unknown as { fire: (k: string) => void }).fire("click");
+  p.run(16);
+  p.run(1500);
+  const lt = (sh.startS + 1.516) - sh.startS;
+  assert.equal((p.marks as unknown as { innerHTML: string }).innerHTML, p.E.marks(sh.drawing!.design, sh.drawing!.words, lt, sh.dur, FONT.ui), "playing, it draws itself in");
+  assert.equal(p.hidden("now-draw"), false);
+  assert.equal(p.hidden("now-framed"), true);
+});
+
+test("the script plays your take under your line, from where the clock is, and stops it on pause", () => {
+  const p = stage();
+  const k = shots.findIndex((s) => s.sound.take);
+  for (let n = 0; n < k; n++) (p.els["now-next"] as unknown as { fire: (k: string) => void }).fire("click");
+  assert.equal(p.audios.length, 0, "nothing sounds until Play");
+  (p.els["now-play"] as unknown as { fire: (k: string) => void }).fire("click");
+  p.run(16);
+  assert.equal(p.audios.length, 1);
+  assert.equal(p.audios[0].src, "/media/u1/takes/t2.webm");
+  assert.equal(p.audios[0].playing, true);
+  assert.ok(Math.abs(p.audios[0].currentTime - 0.01) < 0.05, "from the shot's start");
+  /* The words of a recorded line are all there; of an unrecorded one, they arrive. */
+  assert.equal(p.text("now-shown"), shots[k].sound.text.split(/\s+/).slice(0, 1).join(" "));
+  (p.els["now-play"] as unknown as { fire: (k: string) => void }).fire("click");
+  assert.equal(p.audios[0].playing, false, "pause stops it");
+  assert.equal(p.text("now-state"), "paused");
+
+  /* Started partway into the shot, the take starts partway in too — where the clock is. */
+  const mid = stage(`?play=${shots[k].startS + 5}`);
+  (mid.els["now-play"] as unknown as { fire: (k: string) => void }).fire("click");
+  mid.run(16);
+  assert.ok(Math.abs(mid.audios[0].currentTime - 5.01) < 0.05, `from 5s in, not the take's start (${mid.audios[0].currentTime})`);
+});
+
+test("the controls: previous, next, Space, Watch it, a link that says where to start, and the end", () => {
+  const p = stage("?play=35");
+  assert.equal(p.text("now-clock"), "0:35 / 20:00", "a link with ?play= starts there");
+  assert.equal(p.text("now-label"), shots[shotAt(shots, 35.01)].label);
+  (p.els["now-prev"] as unknown as { fire: (k: string) => void }).fire("click");
+  assert.equal(p.text("now-clock"), `0:${String(Math.floor(shots[shotAt(shots, 35.01) - 1].startS)).padStart(2, "0")} / 20:00`, "at a shot's start, previous goes to the one before");
+  /* Partway into a shot, previous goes back to its start, not to the shot before. */
+  const k2 = shotAt(shots, 35.01);
+  const mid = stage(`?play=${shots[k2].startS + 3}`);
+  (mid.els["now-prev"] as unknown as { fire: (k: string) => void }).fire("click");
+  assert.equal(mid.text("now-label"), shots[k2].label);
+  assert.equal(mid.text("now-clock"), `0:${String(Math.floor(shots[k2].startS)).padStart(2, "0")} / 20:00`);
+
+  /* Space plays and pauses — but a focused button keeps its own Space. */
+  p.key("Space");
+  p.run(16);
+  assert.equal(p.text("now-state"), "playing");
+  p.key("Space", { closest: (q: string) => (q.includes("button") ? {} : null) });
+  assert.equal(p.text("now-state"), "playing");
+  p.key("Space");
+  assert.equal(p.text("now-state"), "paused");
+  /* Watch it on a scene: from its start, playing. */
+  const s5 = film.sections[4];
+  p.clickPlayFrom(s5.startS);
+  p.run(16);
+  assert.equal(p.text("now-state"), "playing");
+  assert.equal(p.text("now-where"), s5.title);
+  /* To the end, and it stops there. */
+  p.run((film.totalS - s5.startS + 5) * 1000);
+  assert.equal(p.text("now-state"), "paused");
+  assert.equal(p.text("now-clock"), "19:59 / 20:00");
+});
+
+test("the player's code survives the bundler that ships it", async () => {
+  const { build } = await import("esbuild");
+  const out = await build({ entryPoints: [join(import.meta.dirname, "..", "src", "ui", "pages", "film-player.ts")], bundle: true, write: false, format: "esm", platform: "neutral", target: "es2022", keepNames: true });
+  const mod = await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
+  const script = /^<script type="module">\n([\s\S]*)<\/script>$/.exec(mod.playerScript())![1];
+  const head = script.slice(0, script.indexOf("const root"));
+  assert.match(head, /__name\(/, "the bundle wraps inner functions, so this is testing something");
+  const got = new Function(`"use strict";\n${head}\nreturn { E, shotAt, fmt };`)() as { E: ReturnType<typeof drawingEngine>; shotAt: typeof shotAt; fmt: (n: number) => string };
+  assert.equal(got.shotAt(shots, 100), shotAt(shots, 100));
+  assert.equal(got.fmt(125), "2:05");
+  assert.equal(got.E.marks("quote", { text: "NASA as a medium", who: "" }, 1, 10, FONT.ui), drawingEngine().marks("quote", { text: "NASA as a medium", who: "" }, 1, 10, FONT.ui));
+});

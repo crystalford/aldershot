@@ -46,6 +46,8 @@ import type { FilmDrawing } from "../../film-drawings.ts";
 import { filmFrom } from "../../film-store.ts";
 import type { TalkLine } from "../../film-talk-store.ts";
 import { renderTalk, TALK_SCRIPT, type DirectionShown } from "./film-talk.ts";
+import { playerScript, renderNow } from "./film-player.ts";
+import { playerShots } from "../../film-player.ts";
 import { fmt } from "../../rules.ts";
 
 /**
@@ -105,6 +107,8 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
     need.kind === "look" && need.action ? chip(`/p/${esc(projectId)}/film/look${q}`, need.action)
     : need.kind === "fill" && need.action && canFill ? chip(`/p/${esc(projectId)}/film/fill${q}`, need.action)
     : need.kind === "record" && need.action ? chip(`/p/${esc(projectId)}/film/booth?line=${encodeURIComponent(firstUnrecorded(s))}`, need.action)
+    /* Watch it plays the scene in the player beside the film, from its start. */
+    : need.kind === "done" && need.action ? chip(`/p/${esc(projectId)}/film?play=${s.startS}#now`, need.action).replace("<a ", `<a data-play-from="${s.startS}" `)
     : "";
   const marks = s.blocks
     .map((b) => `<span style="width:14px;height:3px;border-radius:2px;background:${MARK[pictureNeed(b)]}"></span>`)
@@ -199,6 +203,7 @@ export function renderFilm(d: FilmPageData): string {
   const filmNotes = notesOf(null);
   return `<div class="film-room">
   ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null })}
+  ${renderNow(d.projectId, playerShots(film, { drawings: d.drawings, finds: d.finds, takes: d.takes }), film.totalS)}
   <div class="film-main">
     <div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.title)}</span>
@@ -258,5 +263,6 @@ export function renderFilm(d: FilmPageData): string {
     ${acts}
   </div>
   </div>
-  ${TALK_SCRIPT}`;
+  ${TALK_SCRIPT}
+  ${playerScript()}`;
 }
