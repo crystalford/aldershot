@@ -83,6 +83,12 @@ test("a rule asked for in so many words, and not a question about one", () => {
     ["dissolve between sections", { rule: "dissolve", on: true }],
     ["don’t dissolve", { rule: "dissolve", on: false }],
     ["hard cuts everywhere", { rule: "dissolve", on: false }],
+    ["check the facts", { rule: "facts", on: true }],
+    ["Trace my claims", { rule: "facts", on: true }],
+    ["stop checking the facts", { rule: "facts", on: false }],
+    ["don’t check the facts", { rule: "facts", on: false }],
+    ["does it check the facts?", null],
+    ["the facts are in scene two", null],
     ["are the captions on?", null],
     ["what do the credits say", null],
     ["who gets a credit", null],
@@ -198,4 +204,19 @@ test("the Rules lens: each rule with its switch, a form that says where it shoul
   assert.ok(filmHtml.includes("<details"));
   const def = JSON.parse(/<script type="application\/json" id="film-play">([\s\S]*?)<\/script>/.exec(filmHtml)![1]);
   assert.ok(def.shots.some((s: { tin: string }) => s.tin === "dissolve"), "on by default");
+});
+
+test("said in the conversation, the film starts checking its facts — and the Argument tab is there on the next page", async () => {
+  const { db } = fresh();
+  const id = await openSampleFilm(db, "u1");
+  const p = (await getFilmPlan(db, id))!;
+  let now = await filmNow(db, id, p);
+  assert.equal(answer(now.film, p.targetS, "check the facts", null, NONE, 2, now.wide).says, "The film checks its facts: every claim is traced to a source. It’s a rule now, so you can switch it back under Rules.");
+  await sayToFilm(db, id, { film: now.film, targetS: p.targetS, ceilingUsd: 2, busy: now.busy, wide: now.wide }, "check the facts", null, 1000);
+  now = await filmNow(db, id, p);
+  assert.equal(now.wide.facts, true);
+  assert.match(renderFilm({ projectId: id, title: "t", plan: p, rules: now.rules, wide: now.wide }), />Argument<\/a>/);
+  await sayToFilm(db, id, { film: now.film, targetS: p.targetS, ceilingUsd: 2, busy: now.busy, wide: now.wide }, "stop checking the facts", null, 2000);
+  assert.equal((await filmNow(db, id, p)).wide.facts, false);
+  assert.equal((await filmTalk(db, id)).at(-1)!.text, "The film doesn’t ask about sources. It’s a rule now, so you can switch it back under Rules.");
 });

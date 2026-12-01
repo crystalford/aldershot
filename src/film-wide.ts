@@ -28,7 +28,7 @@
  * it was and when.
  *
  * THE CONVERSATION SWITCHES THEM TOO — "captions on", "credit them at the
- * end", "no dissolves" — read with patterns, never by a model, and answered
+ * end", "no dissolves", "check the facts" — read with patterns, never by a model, and answered
  * with what changed (`wideAsk`, `wideSays`).
  */
 
@@ -87,6 +87,8 @@ const OFF = /\b(off|no|without|remove|hide|drop|stop|lose|don'?t|never)\b/;
 export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
   const t = plain(text);
   if (/\?$/.test(t) || /^(what|why|how|when|where|who|which|is|are|does|do|did|can|could|should|would)\b/.test(t)) return null;
+  /* "Check the facts", "trace my claims" — and "stop checking the facts". */
+  if (/\b(check|checking|trace|tracing|source|sourcing)\b.{0,12}\b(facts?|claims?)\b/.test(t)) return { rule: "facts", on: !OFF.test(t) };
   if (/\b(captions?|subtitles?)\b/.test(t)) return { rule: "captions", on: !OFF.test(t) };
   if (/\bcredits?\b/.test(t)) {
     if (/(at the end|end credits|roll|together)/.test(t)) return { rule: "credits", on: false };
