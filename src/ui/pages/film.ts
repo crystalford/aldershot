@@ -56,6 +56,7 @@ import type { TalkLine } from "../../film-talk-store.ts";
 import { renderTalk, TALK_SCRIPT, type DirectionShown } from "./film-talk.ts";
 import { playerScript, renderNow } from "./film-player.ts";
 import { scriptLens, todoLens } from "./film-lenses.ts";
+import { liveMarker, liveScript } from "./film-live.ts";
 import { playerShots } from "../../film-player.ts";
 import { fmt } from "../../rules.ts";
 import { WIDE_DEFAULT, WIDE_RULES, WIDE_TEXT, type Wide } from "../../film-wide.ts";
@@ -180,6 +181,8 @@ export interface FilmPageData {
   direction?: DirectionShown | null;
   /** Where the film-wide rules stand (src/film-wide.ts). */
   wide?: Wide;
+  /** The film's stamp as drawn, and whether anything is under way: the page keeps itself up to date (src/film-live.ts). */
+  live?: { stamp: string; waiting: boolean };
   /** Which lens the middle column shows. */
   lens?: Lens;
 }
@@ -268,7 +271,8 @@ export function renderFilm(d: FilmPageData): string {
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.title)}</span>
       <span${minutes === 1 ? " data-content" : ""} style="font-size:${SIZE.secondary};color:${C.ink45}">Video essay, ${minutes} ${minutes === 1 ? "minute" : "minutes"}</span>
       ${lensBar(d.projectId, lens)}
-    </div>`;
+    </div>
+    ${d.live ? liveMarker(d.projectId, d.live.stamp, d.live.waiting) : ""}`;
   const now = renderNow(d.projectId, playerShots(film, { drawings: d.drawings, finds: d.finds, takes: d.takes }, wide), film.totalS);
   if (lens !== "film") {
     return `<div class="film-room">
@@ -280,7 +284,8 @@ export function renderFilm(d: FilmPageData): string {
   </div>
   </div>
   ${TALK_SCRIPT}
-  ${playerScript()}`;
+  ${playerScript()}
+  ${d.live ? liveScript() : ""}`;
   }
   return `<div class="film-room">
   ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide })}
@@ -342,5 +347,6 @@ export function renderFilm(d: FilmPageData): string {
   </div>
   </div>
   ${TALK_SCRIPT}
-  ${playerScript()}`;
+  ${playerScript()}
+  ${d.live ? liveScript() : ""}`;
 }

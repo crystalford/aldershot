@@ -64,6 +64,7 @@ import { isWideRule, setWide } from "./film-wide.ts";
 import { renderLook } from "./ui/pages/look.ts";
 import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, openSampleFilm, setFilmRule, shotBack } from "./film-store.ts";
 import { renderShot } from "./ui/pages/film-shot.ts";
+import { filmStamp, filmWaiting } from "./film-live.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { renderFilmNew } from "./ui/pages/film-new.ts";
 import { renderFill } from "./ui/pages/fill.ts";
@@ -1900,14 +1901,35 @@ app.get("/p/:id/film", async (c) => {
   const [talk, notes, directions] = await Promise.all([filmTalk(c.env.DB, project.id), filmNotes(c.env.DB, project.id), filmDirections(c.env.DB, project.id)]);
   const shown = directions.find((d) => !d.cleared);
   const direction = shown ? { id: shown.id, text: shown.text, done: !!shown.doneAt, progress: directionProgress(shown, now.runs, now.finds, now.drawings) } : null;
+  const liveParts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })) };
+  const live = { stamp: filmStamp(liveParts), waiting: filmWaiting(liveParts) };
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed, talk, notes, scope, direction, wide: now.wide, lens: isLens(c.req.query("lens")) ? (c.req.query("lens") as Lens) : "film" }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, lens: isLens(c.req.query("lens")) ? (c.req.query("lens") as Lens) : "film" }),
     ),
   );
 });
 
+
+/**
+ * The film's stamp (src/film-live.ts): what the open page asks for while
+ * something is under way, to know when to load again. Reads, and writes
+ * nothing — a direction that has finished is said done by the page's own
+ * load, not by this.
+ */
+app.get("/p/:id/film/stamp", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.json({ stamp: "", waiting: false });
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const [talk, directions] = await Promise.all([filmTalk(c.env.DB, project.id), filmDirections(c.env.DB, project.id)]);
+  const parts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })) };
+  return c.json({ stamp: filmStamp(parts), waiting: filmWaiting(parts) }, 200, { "cache-control": "no-store" });
+});
 
 /**
  * THE CONVERSATION (doc 22, row 9d). What was said and the answer are kept

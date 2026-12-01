@@ -2142,6 +2142,10 @@ const SIGNED_OFF = new Map([
     "The To do and Script lenses (src/film-todo.ts, src/ui/pages/film-lenses.ts). The canvas's line for empty shots names generated pictures and \"Develop the film\", which here is Fill the film; its last group offers pasting a link, which isn't built, so the crew's shots and the shots only the person can film are said for what they are. The Script lens's first sentence is the canvas's, which runs on into the count.",
   ],
   [
+    "New work is in.",
+    "The film page keeping itself up to date (src/ui/pages/film-live.ts): said only when the crew's work has come back while the person is typing or the film is playing, so the page waits for them. The canvas's jobs are timers in the page and finish in front of you; it has nothing to say here.",
+  ],
+  [
     "Fill them",
     "The canvas's button for more than one shot. It assembles it — \"Fill \" " +
       "+ (one ? \"it\" : \"them\") — so only \"Fill it\" is written out anywhere.",
