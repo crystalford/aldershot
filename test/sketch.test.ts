@@ -433,3 +433,22 @@ test("what Sketch is told is the shot as the film has it", () => {
   /* The ghosts are rules like any other, ordered first. */
   assert.ok(drawingRules(plan, []).every((r) => r.status === "ghost" && r.at === 0));
 });
+
+/* ── numbers the shot says in words (the live models, 1 Dec 2026) ──────── */
+
+test("a number the shot says in words backs the same number in digits", async () => {
+  const { wordNumbers, unbackedNumbers } = await import("../src/sketch-draw.ts");
+  assert.deepEqual(wordNumbers("peaked around four and a half percent in 1966"), ["4.5"]);
+  assert.deepEqual(wordNumbers("the last three Moon missions"), ["3"]);
+  assert.deepEqual(wordNumbers("twenty-three seconds, then seventeen"), ["23", "17"]);
+  assert.deepEqual(wordNumbers("three hundred and twelve people"), ["312"]);
+  assert.deepEqual(wordNumbers("two million viewers, a dozen cameras, half the country"), ["2000000", "12", "0.5"]);
+  assert.deepEqual(wordNumbers("a thousand rockets"), ["1000"]);
+  assert.deepEqual(wordNumbers("nothing here and nothing there"), []);
+  assert.deepEqual(wordNumbers("one. two"), ["1", "2"], "a number ends at a sentence");
+  /* The shot that every model drew correctly and the guard refused. */
+  const shot = { what: "NASA’s share of federal spending, drawn as a line", line: "NASA’s share of federal spending peaked around four and a half percent in 1966. By the time Apollo 17 flew, the last three Moon missions had already been cancelled.", scene: "It was arithmetic" };
+  assert.deepEqual(unbackedNumbers({ design: "figures", words: { items: "1966: 4.5%\nApollo 17\n3 missions cancelled" } } as never, shot), []);
+  /* And an invented number is still refused. */
+  assert.deepEqual(unbackedNumbers({ design: "figures", words: { items: "1966: 4.5%\n1970: 2.1%" } } as never, shot), ["1970", "2.1"]);
+});
