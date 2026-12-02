@@ -38,7 +38,7 @@ export interface TodoGroup {
   name: string;
   why: string;
   /** The one thing to press on each item, or null when there is nothing to press. */
-  action: "Record" | "Check it" | "Fill" | "Approve" | "Back it" | null;
+  action: "Record" | "Check it" | "Fill" | "Approve" | "Back it" | "Paste a link" | null;
   items: TodoItem[];
 }
 
@@ -48,7 +48,8 @@ const GROUPS: Array<Omit<TodoGroup, "items">> = [
   { kind: "check", name: "Scout found, yours to check", why: "Previews until you check them; then the real thing comes in, credited.", action: "Check it" },
   { kind: "fill", name: "To fill", why: "Empty shots. Or let “Fill the film” do the lot.", action: "Fill" },
   { kind: "approve", name: "Yours to approve", why: "Sketch’s drawings and figures to check against their source.", action: "Approve" },
-  { kind: "looking", name: "Wanted, Scout’s looking", why: "He’s out for these now. They come back to check.", action: null },
+  /* The canvas's words and its button: a link of yours waits for your eye like any find (src/film-crew.ts, linkFinds). */
+  { kind: "looking", name: "Wanted, Scout’s looking", why: "If you already know where one is, paste the link — it stays at its source.", action: "Paste a link" },
   { kind: "drawing", name: "Sketch is drawing", why: "These come back to approve.", action: null },
   { kind: "film", name: "Yours to film", why: "Shots of you. Nobody else can make them.", action: null },
   { kind: "claim", name: "Claims with nothing behind them", why: "Lines you marked as claims. Give each its source, or say it isn’t one.", action: "Back it" },

@@ -32,6 +32,7 @@ function actHref(projectId: string, g: TodoGroup, ref: { section: string; i: num
   if (g.kind === "record") return `${p}/booth?line=${at(ref)}`;
   if (g.kind === "fill") return `${p}/fill?scene=${encodeURIComponent(ref.section)}`;
   if (g.kind === "claim") return `${p}/shot?at=${at(ref)}#claim`;
+  if (g.kind === "looking") return `${p}/shot?at=${at(ref)}#link`;
   return `${p}/look?scene=${encodeURIComponent(ref.section)}`;
 }
 

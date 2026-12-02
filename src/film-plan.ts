@@ -80,7 +80,7 @@ export interface FilmPlan {
   sections: PlanSection[];
 }
 
-export type SectionRuleKind = "len" | "order" | "declare" | "drop" | "picture" | "sound" | "shot" | "claim";
+export type SectionRuleKind = "len" | "order" | "declare" | "drop" | "picture" | "sound" | "shot" | "claim" | "link";
 
 /** What backs a claim: where it is, the words in it that back the line, and who or what it is. */
 export interface Receipt {
@@ -121,6 +121,12 @@ export interface SectionRule {
   device?: Device;
   /** claim: what backs the line. Absent means nothing does yet — which is a thing a claim can say. */
   receipt?: Receipt;
+  /**
+   * link: where the person says the shot's real picture is, and from which
+   * second. Linked, never downloaded (invariant 9); nothing here checks it,
+   * and the film says so wherever it shows it (src/film-crew.ts, linkFinds).
+   */
+  link?: { url: string; atS?: number };
   /** When it was said, from storage. Orders the person's rules among the crew's finds (src/film-crew.ts). */
   at?: number;
 }
@@ -223,7 +229,7 @@ export function parseFilmPlan(v: unknown): FilmPlan {
   return { claim: str(o.claim, "plan.claim"), targetS: secs(o.targetS, "plan.targetS"), acts, sections };
 }
 
-const RULE_KINDS: readonly SectionRuleKind[] = ["len", "order", "declare", "drop", "picture", "sound", "shot", "claim"];
+const RULE_KINDS: readonly SectionRuleKind[] = ["len", "order", "declare", "drop", "picture", "sound", "shot", "claim", "link"];
 
 /**
  * A stored rule from JSON, or a PlanShapeError. Closed like the plan: a rule
@@ -243,6 +249,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     sound: ["kind", "section", "block", "sound", "secs", "text"],
     shot: ["kind", "section", "block", "picture", "line", "device", "text"],
     claim: ["kind", "section", "block", "receipt", "text"],
+    link: ["kind", "section", "block", "link", "text"],
   };
   for (const k of Object.keys(o)) if (!allowed[kind].includes(k)) fail(`rule.${k}`, `not part of a ${kind} rule`);
   const r: SectionRule = { id, on, kind, section: str(o.section, "rule.section") };
@@ -254,7 +261,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     r.first = o.first as boolean;
   }
   if (kind === "declare") r.declared = parseSection(o.declared, "rule.declared", actCount);
-  if (kind === "picture" || kind === "sound" || kind === "shot" || kind === "claim") {
+  if (kind === "picture" || kind === "sound" || kind === "shot" || kind === "claim" || kind === "link") {
     if (!Number.isInteger(o.block) || (o.block as number) < 0) fail("rule.block", "expected a shot's place in its section, from 0");
     r.block = o.block as number;
   }
@@ -268,6 +275,15 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     if (!/^https?:\/\/\S+$/i.test(url)) fail("rule.receipt.url", "a receipt has to say where it is, as a link");
     if (!says) fail("rule.receipt.says", "a receipt has to say what backs the line");
     r.receipt = { url, says, from: c.from === undefined ? "" : str(c.from, "rule.receipt.from").trim(), ...(c.find !== undefined ? { find: str(c.find, "rule.receipt.find") } : {}) };
+  }
+  if (kind === "link") {
+    const l = o.link as Record<string, unknown>;
+    if (typeof l !== "object" || l === null || Array.isArray(l)) fail("rule.link", "expected an object");
+    for (const k of Object.keys(l)) if (!["url", "atS"].includes(k)) fail(`rule.link.${k}`, "not part of a link");
+    const url = str(l.url, "rule.link.url").trim();
+    if (!/^https?:\/\/\S+$/i.test(url)) fail("rule.link.url", "a link has to be a web address");
+    if (l.atS !== undefined && !(Number.isInteger(l.atS) && (l.atS as number) >= 0)) fail("rule.link.atS", "expected whole seconds from the start");
+    r.link = { url, ...(l.atS !== undefined ? { atS: l.atS as number } : {}) };
   }
   if (kind === "shot") {
     if (o.picture === undefined && o.line === undefined && o.device === undefined) fail("rule", "a shot rule changes the picture, the line or how the shot is told, and this one changes none of them");

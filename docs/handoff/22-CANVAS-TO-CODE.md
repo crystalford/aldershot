@@ -101,9 +101,16 @@ being decided a step at a time. One PR per line, top to bottom.
    page's goes; "N small things between you and the whole film · R of S
    sections ready". Script is the whole film as sound, by act and scene, with
    how much is in your voice and the booth at the next line. Times play the
-   film from there; every line opens its shot. *Still to do:* the canvas's
-   milestones and "Today's sitting", and pasting a link for a shot Scout is
-   out for.
+   film from there; every line opens its shot. *Also built* (2 Dec): the
+   canvas's "Paste a link" — on a shot Scout is out for in To do, and on
+   any shot whose picture is something real, as a box on the shot page. A
+   link is a `link` rule, read as a find for its shot (`linkFinds`), so it
+   waits for your eye like anything that comes back; it is linked, never
+   downloaded, carries no words because nobody has read them, and says
+   "Your link, not checked by Aldershot" wherever it shows. The canvas says
+   Scout will check the second; nothing here can check a pasted link yet,
+   so the build says to look at it before keeping it. *Still to do:* the
+   canvas's milestones and "Today's sitting"; Scout checking a pasted link.
 4. **Live updates.** *Built* (`src/film-live.ts`, `src/ui/pages/film-live.ts`):
    the film page carries a stamp of everything on it that work elsewhere can
    change, asks for it every few seconds while something is under way (a

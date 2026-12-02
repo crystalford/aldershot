@@ -63,7 +63,7 @@ import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { isLens, renderFilm, type Lens } from "./ui/pages/film.ts";
 import { isWideRule, setWide } from "./film-wide.ts";
 import { atMoment, renderLook } from "./ui/pages/look.ts";
-import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, openSampleFilm, setClaim, setFilmRule, shotBack } from "./film-store.ts";
+import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, openSampleFilm, pasteLink, setClaim, setFilmRule, shotBack } from "./film-store.ts";
 import { renderShot } from "./ui/pages/film-shot.ts";
 import { filmStamp, filmWaiting } from "./film-live.ts";
 import { routeFilm } from "./film-route.ts";
@@ -77,7 +77,7 @@ import { renderFilmNew } from "./ui/pages/film-new.ts";
 import { renderFill } from "./ui/pages/fill.ts";
 import { renderBooth } from "./ui/pages/booth.ts";
 import { addFilmTake, boothLine, filmTakes, lineKey, nextUnrecorded, readLine } from "./film-takes.ts";
-import { fillBeats } from "./film-crew.ts";
+import { fillBeats, isReal, readLink } from "./film-crew.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
 import type { ComputedFilm, FilmPlan } from "./film-plan.ts";
 import { startDrawings } from "./film-drawings.ts";
@@ -2318,14 +2318,25 @@ app.get("/p/:id/film/shot", async (c) => {
     ? {
         on: !!stands,
         receipt: stands?.receipt ?? null,
-        finds: now.finds.filter((f) => f.ref.section === ref.section).map((f) => ({ id: f.ledgerId, says: f.quote, from: [f.title, f.channel].filter(Boolean).join(" · ") || f.url })),
+        /* Scout's, which carry the words he checked; a link of yours carries no words, so it can't back a line. */
+        finds: now.finds.filter((f) => f.ref.section === ref.section && !f.yours).map((f) => ({ id: f.ledgerId, says: f.quote, from: [f.title, f.channel].filter(Boolean).join(" · ") || f.url })),
         problem: why === "link" ? "A source needs its link, starting with http." : why === "words" ? "Say which words in the source back the line." : null,
       }
     : undefined;
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Shot", email: user.email },
-      renderShot({ projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, claim }),
+      renderShot({
+        projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, claim,
+        /* Something real: the find it has now, and the box to paste a link of your own (the canvas's "Paste a link"). */
+        link: isReal(section.blocks[ref.i].picture.kind)
+          ? {
+              find: now.finds.find((f) => f.ref.section === ref.section && f.ref.i === ref.i) ?? null,
+              linked: c.req.query("linked") === "1",
+              problem: why === "url" ? "A link needs its web address, starting with http." : why === "when" ? "Say the moment as minutes and seconds, like 2:13." : null,
+            }
+          : undefined,
+      }),
     ),
   );
 });
@@ -2423,6 +2434,29 @@ app.post("/p/:id/film/claim", async (c) => {
   }
   await setClaim(c.env.DB, project.id, plan, ref, { claim: true, receipt });
   return back();
+});
+
+/**
+ * PASTE A LINK (src/film-store.ts, pasteLink): where a shot's real picture
+ * is, said by the person. A rule, read as a find for the shot, so it waits
+ * for their eye like anything that comes back. Linked, never downloaded.
+ */
+app.post("/p/:id/film/link", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const ref = shotRef(text("at"));
+  if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  const back = (q: string) => c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${q}#link`, 303);
+  const read = readLink({ url: text("url"), when: text("when") });
+  if (!read) return back("");
+  if ("problem" in read) return back(`&why=${read.problem.startsWith("A link") ? "url" : "when"}`);
+  await pasteLink(c.env.DB, project.id, plan, ref, read.link);
+  return back("&linked=1");
 });
 
 /** A shot put back as planned, or only its old words. The edits are switched off, never deleted. */

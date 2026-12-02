@@ -34,6 +34,8 @@ import { cardDrawing, drawingSvg, stillAt } from "../../sketch.ts";
 import { SHOT_KINDS, type ShotKind } from "../../film-store.ts";
 import { pictureNeed } from "../../film-needs.ts";
 import { fmt } from "../../rules.ts";
+import { findFrom, isReal, type Find } from "../../film-crew.ts";
+import { atMoment } from "./look.ts";
 
 /** Each way in the canvas's words (`WAYS`), as far as each is true here. */
 export const WAY_TEXT: Record<ShotKind, { name: string; line: string }> = {
@@ -78,6 +80,41 @@ export interface ShotPageData {
    * Absent when the film doesn't check its facts.
    */
   claim?: { on: boolean; receipt: Receipt | null; finds: Array<{ id: string; says: string; from: string }>; problem?: string | null };
+  /**
+   * A shot whose picture is something real: the find it has now, Scout's or a
+   * link of the person's, and the box to paste one (the canvas's "Paste a
+   * link"). Absent for any other shot.
+   */
+  link?: { find: Find | null; problem?: string | null; linked?: boolean };
+}
+
+/**
+ * PASTE A LINK — the canvas's: "If you already know where one is, paste the
+ * link — it stays at its source." What the shot has now is said first:
+ * Scout's find, with the words he checked, or a link of yours, which
+ * nobody here has checked. Linked, never downloaded (invariant 9).
+ */
+function linkForm(projectId: string, at: string, l: NonNullable<ShotPageData["link"]>, field: string, button: string): string {
+  const f = l.find;
+  const small = `display:block;margin:10px 0 5px;font-size:12.5px;color:${C.ink70}`;
+  const now = f
+    ? `<div style="margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.cyan};font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${
+        f.quote ? `<span data-content>“${esc(f.quote)}”</span><br>` : ""
+      }<span data-content>${esc(findFrom(f))}</span> · <a href="${esc(atMoment(f.url, f.startS))}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline">Open it at <span data-content>${fmt(Math.floor(f.startS))}</span> &nearr;</a></div>`
+    : "";
+  return `<form id="link" method="post" action="/p/${esc(projectId)}/film/link" style="margin:26px 0 0;padding-top:20px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
+    <input type="hidden" name="at" value="${esc(at)}">
+    <div style="font-size:13px;font-weight:600">Paste a link</div>
+    <div style="margin-top:6px;font-size:12.5px;line-height:1.5;color:${C.ink70}">If you already know where one is, paste the link — it stays at its source.</div>
+    ${l.linked ? `<div role="status" style="margin-top:8px;font-size:${SIZE.secondary};color:${C.ink}">Linked at its source. Look at it before you keep it.</div>` : ""}
+    ${l.problem ? `<div data-content role="alert" style="margin-top:8px;font-size:${SIZE.secondary};color:${C.ink}">${esc(l.problem)}</div>` : ""}
+    ${now}
+    <label for="link-url" style="${small}">The link</label>
+    <input id="link-url" name="url" type="url" required maxlength="2000" style="${field}">
+    <label for="link-when" style="${small}">Where it starts, like 2:13 (you can leave this)</label>
+    <input id="link-when" name="when" type="text" inputmode="numeric" maxlength="9" style="${field};max-width:160px">
+    <div style="margin-top:14px"><button type="submit" style="${button};background:${C.ink};color:${C.canvas}">Paste a link</button></div>
+  </form>`;
 }
 
 /**
@@ -209,6 +246,7 @@ export function renderShot(d: ShotPageData): string {
       </div>
     </form>
     <div style="margin-top:16px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Edits are saved as changes to the plan, never over it.</div>
+    ${d.link && isReal(b.picture.kind) ? linkForm(d.projectId, at, d.link, field, button) : ""}
     ${d.claim && (b.sound.mode === "vo" || b.sound.mode === "sync") ? claimForm(d.projectId, at, d.claim, field, button) : ""}
   </div>`;
 }

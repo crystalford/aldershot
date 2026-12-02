@@ -51,7 +51,85 @@ export interface Find {
   channel: string | null;
   quote: string;
   startS: number;
+  /**
+   * A link the person pasted (a `link` rule), not one of Scout's: nothing
+   * here has checked it, and everything that shows it says so. Absent on
+   * Scout's, which he verified against the source's own words.
+   */
+  yours?: true;
 }
+
+/**
+ * THE PERSON'S OWN LINKS, AS FINDS — the canvas's "Paste a link" ("If you
+ * already know where one is, paste the link — it stays at its source").
+ *
+ * Each link rule that is on is a find for its shot: linked where it is,
+ * never downloaded (invariant 9), with no words, because nobody has read
+ * them, and marked `yours`, because nobody here has checked it. It goes
+ * through the same door as Scout's — a shot with a find is waiting for your
+ * eye — so it is looked at before it is kept, like everything that comes back.
+ */
+export function linkFinds(rules: SectionRule[]): Find[] {
+  return rules
+    .filter((r) => r.on && r.kind === "link" && r.link && r.block !== undefined)
+    .map((r) => ({
+      ref: { section: r.section, i: r.block! },
+      ledgerId: `link:${r.id}`,
+      at: r.at ?? 0,
+      url: r.link!.url,
+      title: null,
+      channel: null,
+      quote: "",
+      startS: r.link!.atS ?? 0,
+      yours: true as const,
+    }));
+}
+
+/** Whether a shot's picture is something real, that exists somewhere: what a link can be for. */
+export const isReal = (kind: string): boolean => kind === "found" || kind === "wanted" || kind === "archive";
+
+/** One find a shot: the newest, whoever brought it. */
+export function newestFinds(finds: Find[]): Find[] {
+  const by = new Map<string, Find>();
+  for (const f of finds) {
+    const k = `${f.ref.section}:${f.ref.i}`;
+    const was = by.get(k);
+    if (!was || f.at >= was.at) by.set(k, f);
+  }
+  return [...by.values()];
+}
+
+/**
+ * A link as typed, read: the web address, and the moment in it if one was
+ * given — "2:13", "1:02:03", "45", or a YouTube link's own t=. Null when
+ * nothing was typed; a sentence when something was, and it can't be used.
+ */
+export function readLink(input: { url: string; when?: string }): { link: { url: string; atS?: number } } | { problem: string } | null {
+  const url = input.url.trim(), when = (input.when ?? "").trim();
+  if (!url && !when) return null;
+  if (!/^https?:\/\/\S+$/i.test(url)) return { problem: "A link needs its web address, starting with http." };
+  let atS: number | undefined;
+  if (when) {
+    const parts = when.split(":");
+    if (parts.length > 3 || !parts.every((p) => /^\d+$/.test(p)) || (parts.length > 1 && parts.slice(1).some((p) => Number(p) > 59))) {
+      return { problem: "Say the moment as minutes and seconds, like 2:13." };
+    }
+    atS = parts.reduce((n, p) => n * 60 + Number(p), 0);
+  } else {
+    try {
+      const t = new URL(url).searchParams.get("t");
+      const m = t ? /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(t) : null;
+      if (m && (m[1] || m[2] || m[3])) atS = Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
+    } catch {
+      /* Not a URL the platform can read: the check above already let it through as a link. */
+    }
+  }
+  return { link: { url, ...(atS !== undefined ? { atS } : {}) } };
+}
+
+/** Where a find came from, as a person would say it. */
+export const findFrom = (f: Find): string =>
+  f.yours ? "Your link, not checked by Aldershot" : [f.title, f.channel].filter(Boolean).join(" · ") || f.url;
 
 /** The latest verified find for each shot, from this project's fill runs. */
 export async function crewFinds(db: D1Database, projectId: string): Promise<Find[]> {
