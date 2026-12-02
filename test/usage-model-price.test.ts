@@ -33,4 +33,5 @@ test("no text job on Workers AI costs more than the ledger says: the cap can bra
     assert.ok(usd(PRICES.neurons_per_m_tokens_out) >= list[1] - 0.001, `${cap}: output`);
   }
   assert.ok(LIST[REASON_UPGRADE.id]);
+  assert.ok(LIST[resolveFor("route", {}).id], "the conversation's router is priced");
 });

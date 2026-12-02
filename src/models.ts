@@ -477,6 +477,23 @@ export function resolveFor(cap: Capability, env: { ANTHROPIC_API_KEY?: string })
     return { provider: "workers-ai", id: REASON_UPGRADE.id, context: REASON_UPGRADE.context, jsonSchema: true, diarizes: false, ...temp(spec) };
   }
 
+  /*
+   * THE CONVERSATION'S ROUTER, ON THE MODEL THAT MEASURED BEST AT IT
+   * (scripts/probe-route.ts, 1 Dec 2026, thirty sentences, from CI against
+   * the live models, low effort):
+   *
+   *   inkling-2-small      30 of 30 · median 1.1s · 90th 2.3s
+   *   glm-5.3              29 of 30 · median 1.0s · 90th 2.1s
+   *   gemma-4-26b          29 of 30 · median 8.7s
+   *   deepseek-v4.1-flash  27 of 30, three refused for rate
+   *
+   * The most accurate, as fast as the fastest to a tenth of a second, and
+   * about a quarter of glm-5.3's price.
+   */
+  if (cap === "route") {
+    return { provider: "workers-ai", id: REASON.id, context: REASON.context, jsonSchema: true, diarizes: false, effort: spec.effort, ...temp(spec) };
+  }
+
   if (cap === "name") {
     /* Fast on purpose. Somebody is watching a box where a title should
        appear, and a better title two seconds later is a worse product.

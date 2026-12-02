@@ -52,6 +52,7 @@ test("each action becomes the words the conversation already answers — and tho
 test("a fast, cheap model, thinking little: somebody is waiting with the box open", () => {
   assert.deepEqual([CAPABILITIES.route.loadBearing, CAPABILITIES.route.effort, CAPABILITIES.route.temperature], [false, "low", 0]);
   assert.equal(resolveFor("route", {}).effort, "low");
+  assert.equal(resolveFor("route", {}).id, "@cf/thinkingmachines/inkling-2-small", "30 of 30 on the routing set, 1.1s typical (scripts/probe-route.ts)");
 });
 
 test("ACCEPTANCE: said however you like, it does what its own words would; what the patterns know never reaches the model", async () => {
