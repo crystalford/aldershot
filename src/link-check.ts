@@ -49,15 +49,17 @@ const youtubeId = (u: URL): string | null => {
   return null;
 };
 
+/* An item's page, one of its files, or its player: all the same item, whose metadata says what it is. */
 const archiveId = (u: URL): string | null =>
-  u.hostname.replace(/^www\./, "") === "archive.org" ? (/^\/details\/([^/?#]+)/.exec(u.pathname)?.[1] ?? null) : null;
+  u.hostname.replace(/^www\./, "") === "archive.org" ? (/^\/(?:details|download|embed)\/([^/?#]+)/.exec(u.pathname)?.[1] ?? null) : null;
 
 /** A Creative Commons or public-domain URL, said by its name. */
 export function licenceName(url: string | null | undefined): string | null {
   if (!url) return null;
   const m = /creativecommons\.org\/(licenses|publicdomain)\/([a-z-]+)\/?([\d.]+)?/i.exec(url);
   if (!m) return null;
-  if (m[1].toLowerCase() === "publicdomain") return m[2].toLowerCase() === "zero" ? "CC0, public domain" : "Public domain";
+  /* The Archive writes the old Creative Commons public-domain dedication as licenses/publicdomain/. */
+  if (m[1].toLowerCase() === "publicdomain" || m[2].toLowerCase() === "publicdomain") return m[2].toLowerCase() === "zero" ? "CC0, public domain" : "Public domain";
   return `CC ${m[2].toUpperCase()}${m[3] ? ` ${m[3]}` : ""}`;
 }
 
@@ -86,7 +88,7 @@ export function pageTitle(html: string): string | null {
 export function says(c: Omit<LinkCheck, "says">): string {
   if (c.state === "unreached") return "Couldn’t reach it to check. It stays linked as you pasted it.";
   if (c.state === "gone") return `Not there: ${c.where} says it doesn’t exist or isn’t public.`;
-  const name = c.title ? `“${c.title}”${c.who ? `, ${c.who},` : ""} on ${c.where}` : `a page on ${c.where}`;
+  const name = c.title ? `“${c.title}”${c.who ? `, ${c.who},` : ""} on ${c.where}` : `there, on ${c.where}`;
   const when =
     c.inside === false && c.atS !== null && c.lengthS !== null
       ? ` The moment you gave, ${fmt(Math.floor(c.atS))}, is past its end — it runs ${fmt(Math.floor(c.lengthS))}.`
@@ -144,7 +146,8 @@ export async function checkLink(url: string, atS: number | null, f: Fetch = fetc
   try {
     if (yt) {
       const r = await f(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${yt}`)}`, { signal });
-      if (r.status === 401 || r.status === 403 || r.status === 404) return done({ ...base, state: "gone" });
+      /* 400 is YouTube's answer for an id that isn't a video (measured, scripts/probe-links.ts). */
+      if (r.status === 400 || r.status === 401 || r.status === 403 || r.status === 404) return done({ ...base, state: "gone" });
       if (!r.ok) return done({ ...base, state: "unreached" });
       const j = (await r.json()) as { title?: string; author_name?: string };
       return done({ ...base, state: "there", title: j.title?.trim() || null, who: j.author_name?.trim() || null });
@@ -164,7 +167,8 @@ export async function checkLink(url: string, atS: number | null, f: Fetch = fetc
     if (head.status === 404 || head.status === 410) return done({ ...base, state: "gone" });
     const type = head.headers.get("content-type") ?? "";
     if (head.ok && !/text\/html/i.test(type)) return done({ ...base, state: "there" });
-    if (!head.ok && head.status !== 405) return done({ ...base, state: "unreached" });
+    /* Some sites refuse HEAD outright (405, 501) or turn it away as a robot (403, measured on jpl.nasa.gov); the page itself is asked once. */
+    if (!head.ok && ![403, 405, 501].includes(head.status)) return done({ ...base, state: "unreached" });
     const page = await f(u.toString(), { headers: { range: "bytes=0-65535" }, redirect: "follow", signal });
     if (page.status === 404 || page.status === 410) return done({ ...base, state: "gone" });
     if (!page.ok) return done({ ...base, state: "unreached" });
