@@ -123,9 +123,19 @@ being decided a step at a time. One PR per line, top to bottom.
    eight things at most, whole scenes, nearest done first, always one line
    to record; planned the first time To do is opened and kept, so it ticks
    off as the work is done, and "Plan a different one" adds a new plan
-   beside the old. *Still to do:* Scout checking a pasted link; the
-   canvas's "Watched" step and Scout tracing a claim, which wait on a
-   record of a scene watched through and on claim verdicts.
+   beside the old. *Also built* (2 Dec): a pasted link is checked as it's
+   pasted (`src/link-check.ts`) — "Scout will check it's the right second" —
+   from what the place publishes about itself, never the video or the sound
+   (invariant 9): YouTube's oEmbed (its name and channel), the Internet
+   Archive's metadata (name, who, length, licence — so the moment you gave
+   is checked against the length), or a page's own title, read no further
+   than 64 KB; a file is asked what it is and never fetched. Three answers
+   kept apart: there, gone ("Not there: … says it doesn't exist or isn't
+   public."), or not reached. The shot says what was found under the link,
+   and a link that's there goes by its name. Its words are still nobody's
+   checked, and the receipts page says so. *Still to do:* the canvas's
+   "Watched" step in To do (Scene by scene records it now) and Scout tracing
+   a claim, which waits on claim verdicts.
 4. **Live updates.** *Built* (`src/film-live.ts`, `src/ui/pages/film-live.ts`):
    the film page carries a stamp of everything on it that work elsewhere can
    change, asks for it every few seconds while something is under way (a

@@ -20,6 +20,7 @@
  * on it. A run that failed is said, never silent (invariant 7).
  */
 
+import type { LinkCheck } from "./link-check.ts";
 import type { ScoutBeat } from "./scout-decompose.ts";
 import type { BlockRef } from "./film-needs.ts";
 import type { ComputedFilm, SectionRule } from "./film-plan.ts";
@@ -53,10 +54,12 @@ export interface Find {
   startS: number;
   /**
    * A link the person pasted (a `link` rule), not one of Scout's: nothing
-   * here has checked it, and everything that shows it says so. Absent on
-   * Scout's, which he verified against the source's own words.
+   * here has checked its words, and everything that shows it says so. Absent
+   * on Scout's, which he verified against the source's own words.
    */
   yours?: true;
+  /** For a pasted link: what checking it found (src/link-check.ts) — that it's there, what and whose; never its words. */
+  check?: LinkCheck;
 }
 
 /**
@@ -129,7 +132,11 @@ export function readLink(input: { url: string; when?: string }): { link: { url: 
 
 /** Where a find came from, as a person would say it. */
 export const findFrom = (f: Find): string =>
-  f.yours ? "Your link, not checked by Aldershot" : [f.title, f.channel].filter(Boolean).join(" · ") || f.url;
+  f.yours
+    ? f.check?.state === "there" && (f.check.title || f.check.who)
+      ? `Your link: ${[f.check.title, f.check.who].filter(Boolean).join(" · ")}`
+      : "Your link, not checked by Aldershot"
+    : [f.title, f.channel].filter(Boolean).join(" · ") || f.url;
 
 /** The latest verified find for each shot, from this project's fill runs. */
 export async function crewFinds(db: D1Database, projectId: string): Promise<Find[]> {

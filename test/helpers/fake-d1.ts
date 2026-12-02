@@ -147,6 +147,7 @@ export function schema(db: DatabaseSync): void {
       tokens_in INTEGER DEFAULT 0, tokens_out INTEGER DEFAULT 0,
       cache_read INTEGER DEFAULT 0, cache_write INTEGER DEFAULT 0, neurons REAL,
       unit_prices TEXT NOT NULL, cost_usd REAL NOT NULL, at INTEGER NOT NULL);
+    CREATE TABLE film_link_checks (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, url TEXT NOT NULL, state TEXT NOT NULL, result TEXT NOT NULL, created_at INTEGER NOT NULL);
     CREATE TABLE film_watched (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL, created_at INTEGER NOT NULL);
     CREATE TABLE trash (id TEXT PRIMARY KEY, user_id TEXT, entity TEXT, entity_id TEXT,
       label TEXT, payload TEXT, deleted_at INTEGER);

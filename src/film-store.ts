@@ -14,6 +14,7 @@ import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
 import { drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
 import { ulid } from "./id.ts";
+import type { LinkCheck } from "./link-check.ts";
 import { scriptToPlan, type ScriptIn } from "./film-script.ts";
 import { getWide, type Wide } from "./film-wide.ts";
 import { planSitting, readSitting, type SitItem } from "./film-sitting.ts";
@@ -434,16 +435,17 @@ export async function shotBack(db: D1Database, projectId: string, ref: BlockRef,
 
 /** Everything a film page draws from, worked out from what is stored. One place, so the three pages can't disagree. */
 export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan): Promise<FilmNow> {
-  const [rules, scouted, runs, takes, drawings, wide] = await Promise.all([
+  const [rules, scouted, runs, takes, drawings, wide, checks] = await Promise.all([
     getFilmRules(db, projectId, plan.acts.length),
     crewFinds(db, projectId),
     fillRuns(db, projectId),
     filmTakes(db, projectId),
     filmDrawings(db, projectId),
     getWide(db, projectId),
+    linkChecks(db, projectId),
   ]);
-  /* Scout's finds and the links the person pasted, one a shot, the newest. */
-  const finds = newestFinds([...scouted, ...linkFinds(rules)]);
+  /* Scout's finds and the links the person pasted, one a shot, the newest — a link with what checking it found (src/link-check.ts). */
+  const finds = newestFinds([...scouted, ...linkFinds(rules).map((f) => (checks.has(f.url) ? { ...f, check: checks.get(f.url)! } : f))]);
   /* The person's rules, the crew's finds, the takes and Sketch's drawings, in
      the order they happened. */
   const film = filmFrom(plan, { rules, finds, takes, drawings });
@@ -465,4 +467,25 @@ export async function watchedScenes(db: D1Database, projectId: string): Promise<
 /** A scene watched through: kept, every time, like everything else here. */
 export async function markWatched(db: D1Database, projectId: string, section: string, now = Date.now()): Promise<void> {
   await db.prepare("INSERT INTO film_watched (id, project_id, section, created_at) VALUES (?,?,?,?)").bind(ulid(), projectId, section, now).run();
+}
+
+// ── pasted links, checked ────────────────────────────────────────────────
+
+/** What checking a pasted link found (src/link-check.ts), kept, every check. */
+export async function recordLinkCheck(db: D1Database, projectId: string, url: string, check: LinkCheck, now = Date.now()): Promise<void> {
+  await db.prepare("INSERT INTO film_link_checks (id, project_id, url, state, result, created_at) VALUES (?,?,?,?,?,?)").bind(ulid(), projectId, url, check.state, JSON.stringify(check), now).run();
+}
+
+/** The newest check of each link in a film, by its address. */
+export async function linkChecks(db: D1Database, projectId: string): Promise<Map<string, LinkCheck>> {
+  const { results } = await db.prepare("SELECT url, result FROM film_link_checks WHERE project_id = ? ORDER BY created_at, rowid").bind(projectId).all<{ url: string; result: string }>();
+  const out = new Map<string, LinkCheck>();
+  for (const r of results ?? []) {
+    try {
+      out.set(r.url, JSON.parse(r.result) as LinkCheck);
+    } catch {
+      /* A row that won't read is a check nobody can show; the link stays unchecked. */
+    }
+  }
+  return out;
 }

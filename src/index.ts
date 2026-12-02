@@ -63,7 +63,8 @@ import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { isLens, renderFilm, type Lens } from "./ui/pages/film.ts";
 import { isWideRule, setWide } from "./film-wide.ts";
 import { atMoment, renderLook } from "./ui/pages/look.ts";
-import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow, watchedScenes } from "./film-store.ts";
+import { checkLink } from "./link-check.ts";
+import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow, watchedScenes } from "./film-store.ts";
 import { sceneView, touchedScenes } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -2618,7 +2619,9 @@ app.post("/p/:id/film/link", async (c) => {
   const read = readLink({ url: text("url"), when: text("when") });
   if (!read) return back("");
   if ("problem" in read) return back(`&why=${read.problem.startsWith("A link") ? "url" : "when"}`);
-  await pasteLink(c.env.DB, project.id, plan, ref, read.link);
+  const pasted = await pasteLink(c.env.DB, project.id, plan, ref, read.link);
+  /* Checked as it's pasted (src/link-check.ts): there, gone or not reached, and what it is — never its words, and nothing downloaded. A check that can't be kept doesn't lose the paste. */
+  if (pasted) await recordLinkCheck(c.env.DB, project.id, read.link.url, await checkLink(read.link.url, read.link.atS ?? null)).catch((e) => console.warn(`[link] a check of a pasted link wasn't kept: ${e instanceof Error ? e.message : String(e)}`));
   return back("&linked=1");
 });
 
