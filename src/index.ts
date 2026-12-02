@@ -63,7 +63,8 @@ import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { isLens, renderFilm, type Lens } from "./ui/pages/film.ts";
 import { isWideRule, setWide } from "./film-wide.ts";
 import { atMoment, renderLook } from "./ui/pages/look.ts";
-import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, openSampleFilm, pasteLink, setClaim, setFilmRule, shotBack } from "./film-store.ts";
+import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, openSampleFilm, pasteLink, pick, setClaim, setFilmRule, shotBack } from "./film-store.ts";
+import { DESIGNS } from "./sketch.ts";
 import { renderShot } from "./ui/pages/film-shot.ts";
 import { filmStamp, filmWaiting } from "./film-live.ts";
 import { routeFilm } from "./film-route.ts";
@@ -2336,6 +2337,10 @@ app.get("/p/:id/film/shot", async (c) => {
               problem: why === "url" ? "A link needs its web address, starting with http." : why === "when" ? "Say the moment as minutes and seconds, like 2:13." : null,
             }
           : undefined,
+        /* Every take of the line and every drawing of the shot that is still true of it, and the one in the film (the last, `picked`). */
+        ...shotChoices(now, ref, section.blocks[ref.i].picture.kind),
+        picked: c.req.query("picked") === "drawing" ? { drawing: true } : Number(c.req.query("take")) ? { take: Number(c.req.query("take")) } : null,
+        now: Date.now(),
       }),
     ),
   );
@@ -2434,6 +2439,40 @@ app.post("/p/:id/film/claim", async (c) => {
   }
   await setClaim(c.env.DB, project.id, plan, ref, { claim: true, receipt });
   return back();
+});
+
+/** A shot's takes and drawings, as the shot page lists them: oldest first, numbered by when each was made, the one in the film marked. */
+function shotChoices(now: Awaited<ReturnType<typeof filmNow>>, ref: { section: string; i: number }, kind: string) {
+  const mine = <T extends { ref: { section: string; i: number } }>(xs: T[]) => xs.filter((x) => x.ref.section === ref.section && x.ref.i === ref.i);
+  const takes = mine(now.takes);
+  const order = [...takes].sort((a, b) => a.at - b.at);
+  const drawings = mine(now.drawings).filter((d) => d.state === "done" && d.drawing);
+  return {
+    takes: order.map((t) => ({ id: t.id, n: order.indexOf(t) + 1, secs: t.measuredMs ? t.measuredMs / 1000 : t.durMs ? t.durMs / 1000 : null, at: t.at, src: `/media/${t.r2Key}`, inFilm: takes.at(-1)?.id === t.id })),
+    versions: [...drawings].sort((a, b) => a.at - b.at).map((d) => ({ id: d.id, name: `${kind === "card" ? "Card" : "Drawn"} · ${DESIGNS[d.drawing!.design].name}`, at: d.at, inFilm: drawings.at(-1)?.id === d.id })),
+  };
+}
+
+/** Use this one / pick one to put it back (src/film-store.ts, pick). A rule; nothing is deleted. */
+app.post("/p/:id/film/pick", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const ref = shotRef(text("at"));
+  if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  const back = (q: string) => c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${q}#pick`, 303);
+  if (text("take")) {
+    const done = await pick(c.env.DB, project.id, plan, ref, { take: text("take") });
+    if (!done) return back("");
+    const order = (await filmNow(c.env.DB, project.id, plan)).takes.filter((t) => t.ref.section === ref.section && t.ref.i === ref.i).sort((a, b) => a.at - b.at);
+    return back(`&take=${order.findIndex((t) => t.id === text("take")) + 1}`);
+  }
+  if (text("drawing")) return back((await pick(c.env.DB, project.id, plan, ref, { drawing: text("drawing") })) ? "&picked=drawing" : "");
+  return back("");
 });
 
 /**

@@ -221,7 +221,38 @@ export interface FilmNow {
  */
 export function filmFrom(plan: FilmPlan, parts: { rules?: SectionRule[]; finds?: Find[]; takes?: FilmTake[]; drawings?: FilmDrawing[] } = {}): ComputedFilm {
   const p = stillTrue(parts);
-  return computeFilm(plan, withFinds([...drawingRules(plan, p.drawings), ...p.rules, ...takeRules(p.takes, plan)], p.finds));
+  return computeFilm(plan, withFinds([...drawingRules(plan, p.drawings), ...p.rules, ...pickKeeps(p.rules, p.drawings), ...takeRules(p.takes, plan)], p.finds));
+}
+
+/** The pick that stands for each shot, of one kind: the newest that is on. */
+function picksOf(rules: SectionRule[], field: "take" | "drawing"): Map<string, SectionRule> {
+  const out = new Map<string, SectionRule>();
+  for (const r of rules) if (r.on && r.kind === "pick" && r[field] && r.block !== undefined) out.set(`${r.section}:${r.block}`, r);
+  return out;
+}
+
+/**
+ * THE ONE IN THE FILM, FIRST — then anything made since. Everything that
+ * reads a line's take or a shot's drawing takes the last of its shot's in
+ * the list (takeRules, drawingOf, the player). So the picked one is put
+ * where it would be had it been made when it was picked: after everything
+ * older than the pick, before anything newer. A take recorded after you
+ * picked an old one is the newest again, as a new take should be.
+ */
+export function picked<T extends { id: string; ref: BlockRef; at: number }>(items: T[], rules: SectionRule[], field: "take" | "drawing"): T[] {
+  const picks = picksOf(rules, field);
+  const when = (x: T) => {
+    const p = picks.get(`${x.ref.section}:${x.ref.i}`);
+    return p && p[field] === x.id ? Math.max(x.at, p.at ?? 0) : x.at;
+  };
+  return items.map((x, k) => ({ x, k, t: when(x) })).sort((a, b) => a.t - b.t || a.k - b.k).map((y) => y.x);
+}
+
+/** A drawing picked is a drawing chosen: kept, as of when it was picked. */
+function pickKeeps(rules: SectionRule[], drawings: FilmDrawing[]): SectionRule[] {
+  return [...picksOf(rules, "drawing").values()]
+    .filter((r) => drawings.some((d) => d.id === r.drawing && d.state === "done" && d.ref.section === r.section && d.ref.i === r.block))
+    .map((r) => ({ id: `pick:${r.id}`, on: true, kind: "picture" as const, section: r.section, block: r.block, status: "approved" as const, at: r.at }));
 }
 
 type Parts = { rules?: SectionRule[]; finds?: Find[]; takes?: FilmTake[]; drawings?: FilmDrawing[] };
@@ -241,8 +272,9 @@ export function stillTrue(parts: Parts): Required<Parts> {
   return {
     rules: rules.filter((r) => r.kind !== "picture" || r.block === undefined || after(t.picture, { section: r.section, i: r.block }, r.at ?? Infinity)),
     finds: (parts.finds ?? []).filter((f) => after(t.picture, f.ref, f.at)),
-    drawings: (parts.drawings ?? []).filter((d) => after(t.picture, d.ref, d.at)),
-    takes: (parts.takes ?? []).filter((x) => after(t.line, x.ref, x.at)),
+    /* What is still true, with the one picked put first (`picked`). */
+    drawings: picked((parts.drawings ?? []).filter((d) => after(t.picture, d.ref, d.at)), rules, "drawing"),
+    takes: picked((parts.takes ?? []).filter((x) => after(t.line, x.ref, x.at)), rules, "take"),
   };
 }
 
@@ -339,6 +371,33 @@ export async function pasteLink(db: D1Database, projectId: string, plan: FilmPla
   const mine = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i);
   if (JSON.stringify(mine.at(-1)?.link ?? null) === JSON.stringify(link)) return 0;
   await addFilmRule(db, projectId, { kind: "link", section: ref.section, block: ref.i, link, text: `“${sec.title}”, shot ${ref.i + 1}: linked to ${link.url}.` }, plan.acts.length, now);
+  return 1;
+}
+
+/**
+ * A line's take, or a shot's drawing, picked as the one in the film (the
+ * canvas's "Use this one", "Pick one to put it back"): a `pick` rule. Only
+ * one that is this shot's and still true of it — a take of the words it has
+ * now, a drawing of the picture it has now — and only when it isn't the one
+ * in the film already. Returns how many rules were written.
+ */
+export async function pick(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, which: { take: string } | { drawing: string }, now = Date.now()): Promise<number> {
+  const sec = plan.sections.find((s) => s.id === ref.section);
+  if (!sec || !sec.blocks[ref.i]) return 0;
+  const n = await filmNow(db, projectId, plan);
+  const mine = <T extends { ref: BlockRef }>(xs: T[]) => xs.filter((x) => x.ref.section === ref.section && x.ref.i === ref.i);
+  const name = `“${sec.title}”, shot ${ref.i + 1}`;
+  if ("take" in which) {
+    const takes = mine(n.takes);
+    const k = takes.findIndex((t) => t.id === which.take);
+    if (k < 0 || takes.at(-1)!.id === which.take) return 0;
+    const number = [...takes].sort((a, b) => a.at - b.at).findIndex((t) => t.id === which.take) + 1;
+    await addFilmRule(db, projectId, { kind: "pick", section: ref.section, block: ref.i, take: which.take, text: `${name}: take ${number} is the one in the film.` }, plan.acts.length, now);
+    return 1;
+  }
+  const drawings = mine(n.drawings).filter((d) => d.state === "done");
+  if (!drawings.some((d) => d.id === which.drawing) || drawings.at(-1)!.id === which.drawing) return 0;
+  await addFilmRule(db, projectId, { kind: "pick", section: ref.section, block: ref.i, drawing: which.drawing, text: `${name}: an earlier drawing is back in the film.` }, plan.acts.length, now);
   return 1;
 }
 
