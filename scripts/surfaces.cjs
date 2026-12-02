@@ -275,6 +275,11 @@ async function expand(opts) {
     } else if (route === "/p/:id/film/export") {
       /* The check before it goes out, and the package (src/film-export.ts). Looking at it makes nothing. */
       add(route, filmId ? [`/p/${filmId}/film/export`] : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/scenes") {
+      /* Scene by scene (src/film-scenes.ts): the first not finished, a scene
+         with something waiting (s3, the fixture's drawing), and the finished
+         one, whose last step is watching it through. */
+      add(route, filmId ? [`/p/${filmId}/film/scenes`, `/p/${filmId}/film/scenes?scene=s3`, `/p/${filmId}/film/scenes?scene=s2`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/fill") {
       /* Fill's plan and price (row 9c). Looking at it spends nothing. */
       add(route, filmId ? [`/p/${filmId}/film/fill`] : [], filmId ? null : "no film in this account");

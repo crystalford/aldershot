@@ -453,3 +453,16 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan)
   const busy = new Set([...busyShots(runs), ...drawingNow(now.drawings)]);
   return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: now.takes, drawings: now.drawings, drawFailed: drawFailures(now.drawings), wide };
 }
+
+// ── scenes watched through ───────────────────────────────────────────────
+
+/** The scenes of a film watched through at least once (src/film-scenes.ts, the fifth step). */
+export async function watchedScenes(db: D1Database, projectId: string): Promise<Set<string>> {
+  const { results } = await db.prepare("SELECT DISTINCT section FROM film_watched WHERE project_id = ?").bind(projectId).all<{ section: string }>();
+  return new Set((results ?? []).map((r) => r.section));
+}
+
+/** A scene watched through: kept, every time, like everything else here. */
+export async function markWatched(db: D1Database, projectId: string, section: string, now = Date.now()): Promise<void> {
+  await db.prepare("INSERT INTO film_watched (id, project_id, section, created_at) VALUES (?,?,?,?)").bind(ulid(), projectId, section, now).run();
+}

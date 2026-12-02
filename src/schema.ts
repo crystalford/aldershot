@@ -417,6 +417,19 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS film_sittings_by_film ON film_sittings(project_id, created_at)`,
 
   /*
+   * A SCENE WATCHED THROUGH (src/film-scenes.ts): the canvas's fifth step,
+   * "Play it once, start to finish". A thing that happened, not a thing the
+   * film says, so it is a row rather than a rule; every watch is kept.
+   */
+  `CREATE TABLE IF NOT EXISTS film_watched (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     section TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_watched_by_film ON film_watched(project_id, section)`,
+
+  /*
    * An account's own model key (src/own-key.ts). Sealed; only the last four
    * characters are ever shown. A key taken off keeps its row, with the
    * secret wiped and the time it was removed — a credential is not work, so

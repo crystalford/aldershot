@@ -156,6 +156,9 @@ test("every button goes where its need says: Look through, Fill, Record", () => 
     } else if (["Film", "To do", "Script", "Rules"].includes(label)) {
       /* The lens bar: the film, what's left, its words, and its rules. */
       assert.equal(href, { Film: "/p/p1/film", "To do": "/p/p1/film?lens=todo", Script: "/p/p1/film?lens=script", Rules: "/p/p1/film?lens=rules" }[label]);
+    } else if (label === "Scene by scene") {
+      /* The canvas's way to the second view of the same film (src/film-scenes.ts). */
+      assert.equal(href, "/p/p1/film/scenes");
     } else if (label === "Watch it") {
       assert.match(href, /^\/p\/p1\/film\?play=\d+(\.\d+)?#now$/, `${label} → ${href}`);
     } else if (/^Fill/.test(label)) {
