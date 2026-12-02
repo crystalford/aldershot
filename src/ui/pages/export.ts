@@ -18,9 +18,11 @@ import { C, ACCENT, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { CAPTION_STYLES, FORMATS, RENDER_ASPECTS } from "../../render-job.ts";
 import { esc } from "../shell.ts";
 import { hms } from "./footage.ts";
+import { isPlan, PLANS } from "../../plans.ts";
 
 export function exportPanel(projectId: string, plan: string): string {
-  const free = plan === "free";
+  /* 4K is Creator's and Studio's (src/plans.ts); every other plan renders 1080p. */
+  const free = !(isPlan(plan) ? PLANS[plan] : PLANS.free).fourK;
 
   const chip = (name: string, id: string, label: string, note: string, on: boolean, locked: boolean) =>
     `<label class="exp-chip">
@@ -32,7 +34,7 @@ export function exportPanel(projectId: string, plan: string): string {
   return `<form id="export-panel" data-project="${esc(projectId)}" hidden style="margin-top:10px;padding:14px 16px;border-radius:${RADIUS.card};background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">
     <div style="font-size:${SIZE.secondary};color:${C.ink45}">Size</div>
     <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${FORMATS.map((f) =>
-      chip("format", f.id, f.label, f.pro && free ? "Studio" : f.note, f.id === "mp4_1080", Boolean(f.pro && free)),
+      chip("format", f.id, f.label, f.pro && free ? "Creator and Studio" : f.note, f.id === "mp4_1080", Boolean(f.pro && free)),
     ).join("")}</div>
     <div style="font-size:${SIZE.secondary};color:${C.ink45};margin-top:14px">Shape</div>
     <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${RENDER_ASPECTS.map((a) =>

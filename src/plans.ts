@@ -11,30 +11,74 @@
  */
 
 /*
- * THE HANDOFF CONTRADICTS ITSELF HERE, so this is written down rather than
- * quietly picked.
+ * THE CANVAS'S FOUR PLANS, AND A FREE HOUR (2 Dec 2026).
  *
- *   05-INFRA-AND-COSTS.md §Pricing shape:  Free 60 source minutes,
- *                                          Pro $39 (15h), Studio $119 (50h)
- *   Landing.dc.html and the Settings panel in Aldershot.dc.html:
- *                                          Free $0 / 300 minutes / 25 GB,
- *                                          Studio $29 / 1,200 minutes / 100 GB
+ * design/canvas/Settings.dc.html (`PLANS`) and Landing.dc.html price four:
  *
- * Two tiers or three, different prices, different caps. The prototype wins —
- * that is the standing rule when prose and prototype disagree, and it is also
- * the number a customer would have read on the pricing page before paying.
+ *   Starter        $39   3 footage-hours a month · 1080p
+ *   Creator        $99   7 footage-hours · 4K
+ *   Studio         $249  18 footage-hours · 4K
+ *   Your own keys  $29   10 footage-hours of rendering and checks, directing
+ *                        and checking on your own key (src/own-key.ts)
  *
- * `pro` is kept as an alias of studio rather than deleted: the column is a
- * free-text TEXT and any row already carrying "pro" must keep working.
+ * The canvas has no way to try it without paying. The owner chose ("decide
+ * for me") to keep one: Free, one footage-hour a month, 1080p — enough to
+ * make a short film from your own footage and see it work. It was 300
+ * minutes; billing had never been switched on, so nobody was paying and
+ * nothing is grandfathered.
+ *
+ * WHAT THE CANVAS ALSO SAYS AND THIS DOES NOT SELL, because none of it
+ * exists yet: generated seconds included (there are no generated pictures),
+ * "first in the queue" (there is one queue), "Scout included" (Scout is in
+ * every plan), and "$12 a footage-hour past your plan" (past your plan,
+ * reading stops until the 1st). `what` is the canvas's line with those taken
+ * out, and the `claims` fidelity rule holds the landing page to it.
+ *
+ * A footage-hour is sixty source minutes — what checkCap counts. Storage the
+ * canvas doesn't price; these are the build's.
+ *
+ * `pro` was the old $29 Studio's key. No paying account ever held it; it is
+ * kept as a name for Creator so a row carrying it still reads.
  */
-export type Plan = "free" | "pro" | "studio";
+export type Plan = "free" | "starter" | "creator" | "studio" | "byok" | "pro";
 
-export const PLANS: Record<Plan, { label: string; sourceMinutes: number; storageGb: number; price: number }> = {
-  // Enough to feel the claim, not enough to abuse.
-  free: { label: "Free", sourceMinutes: 300, storageGb: 25, price: 0 },
-  pro: { label: "Studio", sourceMinutes: 1200, storageGb: 100, price: 29 },
-  studio: { label: "Studio", sourceMinutes: 1200, storageGb: 100, price: 29 },
+/** The plans that are sold, in the canvas's order. */
+export const PAID: readonly Exclude<Plan, "free" | "pro">[] = ["starter", "creator", "studio", "byok"];
+
+export interface PlanSpec {
+  label: string;
+  /** Dollars a month. */
+  price: number;
+  footageHours: number;
+  sourceMinutes: number;
+  storageGb: number;
+  /** Renders at 4K. */
+  fourK: boolean;
+  /** What it buys, in the canvas's words, as far as they are true. */
+  what: string[];
+}
+
+const plan = (label: string, price: number, footageHours: number, storageGb: number, fourK: boolean, what: string[]): PlanSpec => ({
+  label,
+  price,
+  footageHours,
+  sourceMinutes: footageHours * 60,
+  storageGb,
+  fourK,
+  what,
+});
+
+export const PLANS: Record<Plan, PlanSpec> = {
+  free: plan("Free", 0, 1, 25, false, ["1 footage-hour a month to try it", "1080p"]),
+  starter: plan("Starter", 39, 3, 100, false, ["3 footage-hours a month", "1080p"]),
+  creator: plan("Creator", 99, 7, 200, true, ["7 footage-hours a month", "4K"]),
+  studio: plan("Studio", 249, 18, 500, true, ["18 footage-hours a month", "4K"]),
+  byok: plan("Your own keys", 29, 10, 100, false, ["10 footage-hours of rendering and checks", "Directing and checking on your own key", "Never falls back to our bill"]),
+  pro: plan("Creator", 99, 7, 200, true, ["7 footage-hours a month", "4K"]),
 };
+
+export const isPlan = (v: unknown): v is Plan => typeof v === "string" && Object.hasOwn(PLANS, v);
+export const isPaid = (v: unknown): v is (typeof PAID)[number] => typeof v === "string" && (PAID as readonly string[]).includes(v);
 
 export interface CapCheck {
   ok: boolean;
@@ -60,7 +104,7 @@ function startOfMonth(now = Date.now()): number {
  * ingested video does not consume more source minutes.
  */
 export async function checkCap(db: D1Database, userId: string, plan: Plan, minutes: number): Promise<CapCheck> {
-  const cap = PLANS[plan].sourceMinutes;
+  const cap = (PLANS[plan] ?? PLANS.free).sourceMinutes;
 
   /*
    * THE OWNER IS METERED, NEVER BLOCKED.
@@ -104,7 +148,7 @@ export async function checkCap(db: D1Database, userId: string, plan: Plan, minut
     remaining,
     message:
       remaining > 0
-        ? `That video is ${mins(minutes)}, and you have ${mins(remaining)} left this month on ${PLANS[plan].label}. Add minutes or upgrade to keep going.`
-        : `You have used all ${mins(cap)} on ${PLANS[plan].label} this month. Add minutes or upgrade to keep going.`,
+        ? `That video is ${mins(minutes)}, and you have ${mins(remaining)} left this month on ${(PLANS[plan] ?? PLANS.free).label}. Move up a plan to read it now, or it can wait for the 1st.`
+        : `You have used all ${(PLANS[plan] ?? PLANS.free).footageHours} footage-${(PLANS[plan] ?? PLANS.free).footageHours === 1 ? "hour" : "hours"} on ${(PLANS[plan] ?? PLANS.free).label} this month. Move up a plan to keep going, or it can wait for the 1st.`,
   };
 }

@@ -30,7 +30,7 @@ import { ulid } from "./id.ts";
 import { renderSource } from "./ui/pages/source.ts";
 import { exportPanel, exportsStrip } from "./ui/pages/export.ts";
 import { blockSources, blocksForProject, cutClips, getProject, listClipsForSource, listProjects, overlapFraction, saveClips, saveCuts, setKept, sourcesInCut, toggleBeatStruck, scopeOf, attachedScope, createProject, titleFromBrief } from "./projects.ts";
-import { applyEvent, billingReady, checkoutUrl, portalUrl, verifyWebhook } from "./billing.ts";
+import { applyEvent, billingReady, checkoutUrl, portalUrl, switchPlan, verifyWebhook } from "./billing.ts";
 import { mayReadMedia } from "./media-auth.ts";
 import { quickSearch } from "./search.ts";
 import { moveBlock, parseOrder, runtimeMs, serialiseOrder, type Block } from "./blocks.ts";
@@ -43,7 +43,7 @@ import { nameSourceCut, nameUnnamedSources } from "./naming.ts";
 import { createShortRender } from "./short-render.ts";
 import { cleanTitle, closeAccount, duplicateProject, listTrash, purge, rename, restore, softDelete } from "./library-ops.ts";
 import { renderEditorIntake } from "./ui/pages/editor-intake.ts";
-import { renderSettings } from "./ui/pages/settings.ts";
+import { hoursOf, renderSettings } from "./ui/pages/settings.ts";
 import { ACCENT, C } from "./ui/tokens.ts";
 
 /* Named here so the cost panel's categories read as colour decisions. */
@@ -95,7 +95,7 @@ import { encoderFor } from "./encode.ts";
 import { CLIENT_JS } from "./ui/client.ts";
 import { SW_JS } from "./ui/sw.ts";
 import { currentUser, userForEmail, reconcileUser } from "./user.ts";
-import { PLANS, checkCap } from "./plans.ts";
+import { PLANS, checkCap, isPaid } from "./plans.ts";
 import { abortMultipart, canPresign, completeMultipart, createMultipart, presignPart } from "./r2sign.ts";
 import { consume, dispatch } from "./queue.ts";
 import { reapUsedAudio } from "./audio.ts";
@@ -526,11 +526,11 @@ const homeHandler = async (c: Ctx) => {
      * Both ways in (Google and the email link) land back here, which is why
      * the cookie is read here rather than inside either of them.
      */
-    const wants = c.req.query("plan") === "studio";
-    if (wants) {
+    const wants = c.req.query("plan");
+    if (isPaid(wants)) {
       c.header(
         "set-cookie",
-        "want_plan=studio; Path=/; Max-Age=1800; HttpOnly; SameSite=Lax; Secure",
+        `want_plan=${wants}; Path=/; Max-Age=1800; HttpOnly; SameSite=Lax; Secure`,
         { append: true },
       );
     }
@@ -550,9 +550,10 @@ const homeHandler = async (c: Ctx) => {
 
   /* Signed in, and they asked for Studio on the way. Clear it first, so a
      checkout that fails does not trap them in a redirect loop. */
-  if (/(^|;\s*)want_plan=studio/.test(c.req.header("cookie") ?? "")) {
+  const wanted = /(?:^|;\s*)want_plan=([a-z]+)/.exec(c.req.header("cookie") ?? "")?.[1];
+  if (wanted) {
     c.header("set-cookie", "want_plan=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure", { append: true });
-    if (user.plan !== "studio" && user.plan !== "pro") return c.redirect("/settings?checkout=studio", 302);
+    if (isPaid(wanted) && user.plan !== wanted) return c.redirect(`/settings?checkout=${wanted}`, 302);
   }
   const [sources, jobs, finished, projects] = await Promise.all([
     listSources(c.env.DB, user.id),
@@ -3581,8 +3582,8 @@ app.post("/api/renders", async (c) => {
   const format = isFormat(b.format) ? b.format : "mp4_1080";
   const aspect = isAspect(b.aspect) ? b.aspect : "16:9";
 
-  if (format === "mp4_4k" && user.plan === "free") {
-    return c.json({ error: "4K renders are on Studio. 1080p is available on Free." }, 402);
+  if (format === "mp4_4k" && !(PLANS[user.plan] ?? PLANS.free).fourK) {
+    return c.json({ error: `4K renders are on Creator and Studio. 1080p is on ${(PLANS[user.plan] ?? PLANS.free).label}.` }, 402);
   }
 
   /* Captions are opt-in. An unrecognised value is treated as no captions
@@ -6834,14 +6835,38 @@ app.post("/api/billing/checkout", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
   if (!billingReady(c.env)) return c.json({ error: "billing isn't switched on yet" }, 503);
+  const want = new URL(c.req.url).searchParams.get("plan");
 
   try {
     const origin = c.env.APP_ORIGIN || new URL(c.req.url).origin;
-    return c.json({ url: await checkoutUrl(c.env, user, origin) });
+    return c.json({ url: await checkoutUrl(c.env, user, origin, isPaid(want) ? want : "creator") });
   } catch {
     /* stripe() has already logged Stripe's own message, which can name
        internal ids. The customer gets something they can act on. */
     return c.json({ error: "couldn't open checkout — try again in a moment" }, 502);
+  }
+});
+
+/**
+ * CHANGE PLAN — the canvas's "Switch to this". A subscriber moves in place
+ * (switchPlan); someone not yet paying goes to checkout for that plan; Free,
+ * for a subscriber, is cancelling, which is Stripe's portal. The plan itself
+ * changes when the webhook says so, as it always has.
+ */
+app.post("/api/billing/plan", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  if (!billingReady(c.env)) return c.json({ error: "billing isn't switched on yet" }, 503);
+  const want = new URL(c.req.url).searchParams.get("plan");
+  const origin = c.env.APP_ORIGIN || new URL(c.req.url).origin;
+  try {
+    if (want === "free") return c.json(user.stripe_customer_id && user.plan !== "free" ? { url: await portalUrl(c.env, user, origin) } : { ok: true });
+    if (!isPaid(want)) return c.json({ error: "that isn't a plan" }, 400);
+    if (want === user.plan) return c.json({ ok: true });
+    if (user.plan !== "free" && (await switchPlan(c.env, user, want))) return c.json({ switched: true, says: `Moving you to ${PLANS[want].label}. It shows here as soon as Stripe confirms it.` });
+    return c.json({ url: await checkoutUrl(c.env, user, origin, want) });
+  } catch {
+    return c.json({ error: "couldn't change your plan — try again in a moment" }, 502);
   }
 });
 
@@ -7103,11 +7128,15 @@ app.get("/settings", async (c) => {
   const uncapped = Boolean(user.is_owner);
   const meters = [
     {
-      label: "Processing minutes",
+      /* The canvas's meter (design/canvas/Settings.dc.html): "Footage read", in hours, of the plan's hours. */
+      label: "Footage read",
       used: Math.round(roll.source_minutes),
       cap: limits.sourceMinutes,
       uncapped,
       unit: "",
+      text: uncapped
+        ? `${hoursOf(roll.source_minutes)} read`
+        : `${hoursOf(roll.source_minutes)} of ${limits.footageHours} ${limits.footageHours === 1 ? "hour" : "hours"}`,
       color: ACCENT_CYAN,
       /*
        * WHAT IT SAYS IS NOW WHAT IT COUNTS.

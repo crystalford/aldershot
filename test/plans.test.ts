@@ -1,39 +1,55 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { PLANS, type Plan } from "../src/plans.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { isPaid, isPlan, PAID, PLANS, type Plan } from "../src/plans.ts";
 
 /*
  * These numbers are what a customer reads on the pricing page before paying,
- * so they are asserted rather than left to drift. Landing.dc.html and the
- * Settings panel both show them; 05-INFRA-AND-COSTS.md disagrees, and the
- * prototype wins (see the note in src/plans.ts).
+ * so they are asserted rather than left to drift — and asserted against the
+ * canvas itself (design/canvas/Settings.dc.html, `PLANS`), which prices four
+ * plans. Free is this build's (src/plans.ts says why).
  */
-test("Free is the prototype's Free", () => {
-  assert.equal(PLANS.free.label, "Free");
-  assert.equal(PLANS.free.price, 0);
-  assert.equal(PLANS.free.sourceMinutes, 300);
-  assert.equal(PLANS.free.storageGb, 25);
+const canvas = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Settings.dc.html"), "utf8");
+const landing = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Landing.dc.html"), "utf8");
+
+test("the four paid plans are the canvas's, price and hours", () => {
+  const rows = [...canvas.matchAll(/\["(starter|creator|studio|byok)", "([^"]+)", (\d+), (\d+), \d+, "/g)].map((m) => [m[1], m[2], Number(m[3]), Number(m[4])]);
+  assert.equal(rows.length, 4, "the canvas's PLANS");
+  assert.deepEqual(PAID, rows.map((r) => r[0]), "in the canvas's order");
+  for (const [key, label, price, hours] of rows) {
+    const p = PLANS[key as Plan];
+    assert.deepEqual([p.label, p.price, p.footageHours, p.sourceMinutes], [label, price, hours, (hours as number) * 60], String(key));
+  }
 });
 
-test("Studio is the prototype's Studio", () => {
-  assert.equal(PLANS.studio.label, "Studio");
-  assert.equal(PLANS.studio.price, 29);
-  assert.equal(PLANS.studio.sourceMinutes, 1200);
-  assert.equal(PLANS.studio.storageGb, 100);
+test("Free: one footage-hour a month, 1080p", () => {
+  assert.deepEqual([PLANS.free.label, PLANS.free.price, PLANS.free.footageHours, PLANS.free.sourceMinutes, PLANS.free.fourK], ["Free", 0, 1, 60, false]);
 });
 
-/*
- * "pro" predates the two-tier pricing. Any row still carrying it must behave
- * as Studio rather than falling through to a smaller cap, which would cut off
- * an account that had paid.
- */
-test("a legacy pro row gets Studio's allowance, not Free's", () => {
-  assert.deepEqual(PLANS.pro, PLANS.studio);
+test("4K is Creator's and Studio's, as the canvas lists it", () => {
+  assert.deepEqual(Object.entries(PLANS).filter(([, p]) => p.fourK).map(([k]) => k).sort(), ["creator", "pro", "studio"]);
+  assert.ok(landing.includes('["7 footage-hours a month", "20 generated seconds included", "4K"]'));
+});
+
+test("what each plan buys is the canvas's words, less what nothing does yet", () => {
+  for (const k of PAID) for (const line of PLANS[k].what) assert.ok(landing.includes(`"${line.replace("Directing and checking on your own key", "Reading and directing on your own key")}"`) || canvas.includes(line), `${k}: ${line}`);
+  for (const k of Object.keys(PLANS) as Plan[]) {
+    const said = PLANS[k].what.join(" ");
+    assert.doesNotMatch(said, /generated|queue|Scout|\$12/, `${k} promises what isn't built`);
+  }
+});
+
+test("a legacy pro row is Creator, not Free", () => {
+  assert.deepEqual(PLANS.pro, PLANS.creator);
+  assert.equal(isPaid("pro"), false, "and it isn't sold");
+  assert.equal(isPaid("free"), false);
+  assert.ok(isPlan("byok") && !isPlan("platinum"));
 });
 
 test("every plan is a real plan with a positive allowance", () => {
-  for (const key of ["free", "pro", "studio"] as Plan[]) {
+  for (const key of Object.keys(PLANS) as Plan[]) {
     assert.ok(PLANS[key], `${key} is missing`);
     assert.ok(PLANS[key].sourceMinutes > 0, `${key} has no minutes`);
     assert.ok(PLANS[key].storageGb > 0, `${key} has no storage`);

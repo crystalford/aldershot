@@ -24,13 +24,18 @@
  */
 
 import { safeEqual } from "./auth.ts";
-import type { Plan } from "./plans.ts";
+import { isPaid, PLANS, type PAID, type Plan } from "./plans.ts";
 import type { User } from "./user.ts";
 
 export interface BillingEnv {
   DB: D1Database;
   STRIPE_SECRET_KEY?: string;
-  /** The recurring price the Studio plan is sold at. */
+  /**
+   * No longer read. There used to be one plan and one price made by hand in
+   * Stripe; there are four plans now, and each is priced inline from PLANS
+   * (`priceParams`), so the number a person reads and the number they are
+   * charged are one number, and there is nothing to set up in Stripe.
+   */
   STRIPE_PRICE_ID?: string;
   /** Signing secret for the webhook endpoint. Without it, nothing is believed. */
   STRIPE_WEBHOOK_SECRET?: string;
@@ -39,7 +44,35 @@ export interface BillingEnv {
 
 /** Is billing switched on? Every surface asks before offering to charge. */
 export function billingReady(env: BillingEnv): boolean {
-  return Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID);
+  return Boolean(env.STRIPE_SECRET_KEY);
+}
+
+type PaidPlan = (typeof PAID)[number];
+
+/**
+ * THE PRODUCT A PLAN IS SOLD AS, made once with a fixed id. Stripe lets a
+ * product be created with an id of our choosing, so "aldershot_creator" is
+ * the same product every time without a lookup; a second create says it
+ * exists, which is the answer wanted.
+ */
+async function productFor(env: BillingEnv, plan: PaidPlan): Promise<string> {
+  const id = `aldershot_${plan}`;
+  try {
+    await stripe(env, "/products", { id, name: `Aldershot ${PLANS[plan].label}`, "metadata[plan]": plan });
+  } catch (e) {
+    if (!/already exists/i.test(String((e as Error).message))) throw e;
+  }
+  return id;
+}
+
+/** A plan's monthly price, inline, under `prefix` ("line_items[0][price_data]", "items[0][price_data]"). */
+export function priceParams(prefix: string, plan: PaidPlan, product: string): Record<string, string> {
+  return {
+    [`${prefix}[currency]`]: "usd",
+    [`${prefix}[product]`]: product,
+    [`${prefix}[unit_amount]`]: String(PLANS[plan].price * 100),
+    [`${prefix}[recurring][interval]`]: "month",
+  };
 }
 
 const API = "https://api.stripe.com/v1";
@@ -105,15 +138,19 @@ async function customerFor(env: BillingEnv, user: User): Promise<string> {
  * events that matter carry different shapes. Belt and braces on the one join
  * that must never be wrong.
  */
-export async function checkoutUrl(env: BillingEnv, user: User, origin: string): Promise<string> {
+export async function checkoutUrl(env: BillingEnv, user: User, origin: string, plan: PaidPlan = "creator"): Promise<string> {
   const customer = await customerFor(env, user);
   const session = await stripe<{ url: string }>(env, "/checkout/sessions", {
     mode: "subscription",
     customer,
-    "line_items[0][price]": env.STRIPE_PRICE_ID as string,
+    ...priceParams("line_items[0][price_data]", plan, await productFor(env, plan)),
     "line_items[0][quantity]": "1",
     client_reference_id: user.id,
+    /* Which plan was bought rides on the session and on the subscription,
+       which is where the webhook reads it (`planOf`). */
+    "metadata[plan]": plan,
     "subscription_data[metadata][user_id]": user.id,
+    "subscription_data[metadata][plan]": plan,
     /* Stripe collects and remits VAT/sales tax where it is owed. Getting this
        wrong is a liability rather than a bug, and it cannot be added
        retroactively to subscriptions already sold. */
@@ -124,6 +161,43 @@ export async function checkoutUrl(env: BillingEnv, user: User, origin: string): 
     cancel_url: `${origin}/settings`,
   });
   return session.url;
+}
+
+/** Stripe's GET, for the one list the switch needs. */
+async function stripeGet<T>(env: BillingEnv, path: string): Promise<T> {
+  const res = await fetch(`${API}${path}`, { headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}` } });
+  const text = await res.text();
+  if (!res.ok) {
+    console.log(`[billing] stripe GET ${path} failed: ${res.status} ${text.slice(0, 300)}`);
+    throw new Error(text.slice(0, 300));
+  }
+  return JSON.parse(text) as T;
+}
+
+/**
+ * MOVE A SUBSCRIBER TO ANOTHER PAID PLAN, IN PLACE — the canvas's "Switch to
+ * this". The subscription's one item gets the new plan's price, with the
+ * difference prorated, and its metadata says the new plan; the plan column
+ * changes when Stripe's webhook says it did, like every other change of plan.
+ * Null when this account has no subscription to move: then it is a checkout.
+ */
+export async function switchPlan(env: BillingEnv, user: User, plan: PaidPlan): Promise<"switched" | null> {
+  if (!user.stripe_customer_id) return null;
+  const subs = await stripeGet<{ data: Array<{ id: string; status: string; items: { data: Array<{ id: string }> } }> }>(
+    env,
+    `/subscriptions?customer=${encodeURIComponent(user.stripe_customer_id)}&status=all&limit=10`,
+  );
+  const sub = subs.data.find((s) => ENTITLED.has(s.status));
+  const item = sub?.items.data[0];
+  if (!sub || !item) return null;
+  await stripe(env, `/subscriptions/${sub.id}`, {
+    "items[0][id]": item.id,
+    ...priceParams("items[0][price_data]", plan, await productFor(env, plan)),
+    proration_behavior: "create_prorations",
+    "metadata[plan]": plan,
+    "metadata[user_id]": user.id,
+  });
+  return "switched";
 }
 
 /** Where to send an existing subscriber to cancel or change their card. */
@@ -187,6 +261,21 @@ export async function verifyWebhook(
   return signatures.some((sig) => safeEqual(sig, expected));
 }
 
+/**
+ * Which plan a paid session or subscription is for: the metadata we set when
+ * it was bought or switched. One with none — made by hand in Stripe, or
+ * before there were four plans — leaves a paying account on the plan it has,
+ * and starts anyone else on the cheapest, Starter: a mistake that grants too
+ * little is a mistake someone writes in about, and one that takes away what
+ * was paid for is worse.
+ */
+export function planOf(obj: Record<string, unknown>, current: Plan = "free"): Plan {
+  const p = (obj.metadata as Record<string, string> | undefined)?.plan;
+  if (isPaid(p)) return p;
+  if (current === "pro") return "creator";
+  return isPaid(current) ? current : "starter";
+}
+
 /** Stripe subscription statuses that mean "this account has paid". */
 const ENTITLED = new Set(["active", "trialing", "past_due"]);
 
@@ -232,7 +321,7 @@ export async function applyEvent(env: BillingEnv, event: StripeEvent): Promise<s
   let plan: Plan | null = null;
 
   if (event.type === "checkout.session.completed") {
-    plan = "studio";
+    plan = planOf(obj, user.plan);
     if (customerId && !user.stripe_customer_id) {
       await env.DB.prepare(`UPDATE v2_users SET stripe_customer_id=? WHERE id=?`).bind(customerId, user.id).run();
     }
@@ -240,7 +329,7 @@ export async function applyEvent(env: BillingEnv, event: StripeEvent): Promise<s
     event.type === "customer.subscription.updated" ||
     event.type === "customer.subscription.created"
   ) {
-    plan = ENTITLED.has(String(obj.status)) ? "studio" : "free";
+    plan = ENTITLED.has(String(obj.status)) ? planOf(obj, user.plan) : "free";
   } else if (event.type === "customer.subscription.deleted") {
     plan = "free";
   } else {
