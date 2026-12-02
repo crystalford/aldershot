@@ -125,7 +125,9 @@ being decided a step at a time. One PR per line, top to bottom.
    waits while you type or the film plays ("New work is in. Show it"), comes
    back with your scenes open and the page where it was, and stops asking
    from a hidden tab, when nothing is under way, and after half an hour.
-   *Still to do:* the same on the walk-through, Fill and the booth.
+   *Also built* (2 Dec): the same on the walk-through, Fill and the booth
+   (`livePage`), with two more ways the page is yours until you stop — a
+   take being recorded, and anything typed into a box on the page.
 5. **Tell a scene another way** — the canvas's treatments. *Built, one
    device of its fifteen:* **Words that move** ("kinetic"), chosen on the shot
    page for a line of yours, as a shot rule; the player moves the words with
@@ -137,6 +139,11 @@ being decided a step at a time. One PR per line, top to bottom.
    holding a sequence; side by side, archive reveal, read it on screen and
    speed ramp, which are drawn; the pitches ("Ways to tell it") and the
    direction step that applies them.
+   *Not built, on purpose:* the canvas's other film-wide rule here, "Leave
+   a breath after every claim" (on by default). The canvas declares the
+   switch and nothing in it acts on it, and it doesn't say how long a
+   breath is or where the seconds come from. A switch that changes nothing
+   isn't shown, so it waits for those two answers.
 6. **Check the facts.** *Built* (`src/film-claims.ts`): the canvas's first
    rule, off by default. On: a line is marked as a claim on its shot (a
    `claim` rule) and given a receipt — one of Scout's finds in the scene
