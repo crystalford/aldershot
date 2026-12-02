@@ -1,0 +1,22 @@
+name: Probe the link check
+
+# src/link-check.ts against the real web (scripts/probe-links.ts): YouTube's
+# oEmbed, the Internet Archive's metadata, a page and a file. Public
+# addresses only. Runs when a branch named probe-links/** is pushed, or by hand.
+
+on:
+  push:
+    branches: ["probe-links/**"]
+  workflow_dispatch: {}
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the links
+        run: node --experimental-strip-types scripts/probe-links.ts

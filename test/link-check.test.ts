@@ -39,7 +39,7 @@ test("YouTube: asked through its own oEmbed, never the video — there with its 
   assert.ok(ok.calls.every((x) => x.url === "https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc123"), "asked about the video, by its id, and nothing else");
   const c = await checkLink("https://youtu.be/abc123", 192, ok.f);
   assert.equal(c.says, "Checked: it’s “Man in Space”, Disney, on YouTube.");
-  for (const status of [401, 403, 404]) assert.equal((await checkLink("https://youtu.be/x", 0, web(() => json({}, status)).f)).state, "gone");
+  for (const status of [400, 401, 403, 404]) assert.equal((await checkLink("https://youtu.be/x", 0, web(() => json({}, status)).f)).state, "gone");
   assert.equal((await checkLink("https://youtu.be/x", 0, web(() => json({}, 500)).f)).state, "unreached");
   assert.equal((await checkLink("https://youtu.be/x", 0, web(() => { throw new Error("offline"); }).f)).state, "unreached");
   assert.equal((await checkLink("https://youtu.be/x", 0, web(() => json({}, 404)).f)).says, "Not there: YouTube says it doesn’t exist or isn’t public.");
@@ -47,6 +47,10 @@ test("YouTube: asked through its own oEmbed, never the video — there with its 
 
 test("the Internet Archive: its metadata — the title, who, how long, the licence — and the moment checked against the length", async () => {
   const item = { metadata: { title: "Man in Space (1955)", creator: ["Walt Disney Productions"], licenseurl: "http://creativecommons.org/licenses/by/4.0/", runtime: "00:49:12" }, files: [{ length: "12" }] };
+  /* A file of the item, or its player, is the same item. */
+  const byFile = web(() => json(item));
+  for (const u of ["https://archive.org/download/man_in_space/man_in_space_512kb.mp4", "https://archive.org/embed/man_in_space"]) assert.equal((await checkLink(u, 0, byFile.f)).title, "Man in Space (1955)", u);
+  assert.ok(byFile.calls.every((x) => x.url === "https://archive.org/metadata/man_in_space"), "asked about the item, never the file");
   const a = web(() => json(item));
   const inside = await checkLink("https://archive.org/details/man_in_space?t=1", 133, a.f);
   assert.deepEqual(a.calls.map((x) => x.url), ["https://archive.org/metadata/man_in_space"]);
@@ -71,12 +75,16 @@ test("anywhere else: asked what it is first, and only a page is read — a video
   const v = await checkLink("https://example.org/film.mp4", 10, file.f);
   assert.equal(v.state, "there");
   assert.deepEqual(file.calls.map((x) => x.method), ["HEAD"], "invariant 9: a video is asked about, never fetched");
-  assert.equal(v.says, "Checked: it’s a page on example.org.");
+  assert.equal(v.says, "Checked: it’s there, on example.org.");
   assert.equal((await checkLink("https://example.org/x", 0, web(() => new Response(null, { status: 404 })).f)).state, "gone");
   assert.equal((await checkLink("https://example.org/x", 0, web(() => new Response(null, { status: 503 })).f)).state, "unreached");
-  /* A server that won't answer HEAD still gets its page read, once. */
-  const noHead = web((c) => (c.method === "HEAD" ? new Response(null, { status: 405 }) : new Response("<title>Fine</title>", { headers: { "content-type": "text/html" } })));
-  assert.equal((await checkLink("https://example.org/x", 0, noHead.f)).title, "Fine");
+  /* A server that won't answer HEAD — or turns it away as a robot — still gets its page asked for, once. */
+  for (const status of [403, 405, 501]) {
+    const noHead = web((c) => (c.method === "HEAD" ? new Response(null, { status }) : new Response("<title>Fine</title>", { headers: { "content-type": "text/html" } })));
+    assert.equal((await checkLink("https://example.org/x", 0, noHead.f)).title, "Fine", String(status));
+  }
+  const walled = web(() => new Response(null, { status: 403 }));
+  assert.equal((await checkLink("https://example.org/x", 0, walled.f)).state, "unreached", "turned away twice is not reached — not gone");
   /* A server that ignores the range isn't read past 64 KB. */
   let sent = 0;
   const flood = web((c) =>
@@ -92,6 +100,7 @@ test("anywhere else: asked what it is first, and only a page is read — a video
 
 test("the pieces: licences by name, lengths as the Archive writes them, a page's own title", () => {
   assert.equal(licenceName("https://creativecommons.org/publicdomain/mark/1.0/"), "Public domain");
+  assert.equal(licenceName("http://creativecommons.org/licenses/publicdomain/"), "Public domain", "as the Archive writes it (measured)");
   assert.equal(licenceName("http://creativecommons.org/publicdomain/zero/1.0/"), "CC0, public domain");
   assert.equal(licenceName("https://creativecommons.org/licenses/by-nc-sa/3.0/us/"), "CC BY-NC-SA 3.0");
   assert.equal(licenceName("https://example.org/terms"), null);
