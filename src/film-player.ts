@@ -104,6 +104,10 @@ function labelFor(kind: string, status: PictureState, dur: number, ghost: boolea
   }
 }
 
+/** How long a dissolve takes to clear, and how dark it starts (the canvas's 0.8s and 0.55): the player's and the render's. */
+export const DISSOLVE_S = 0.8;
+export const DISSOLVE_DEPTH = 0.55;
+
 /** How long the credits at the end hold: long enough to read, never a scene of their own. */
 export const rollSeconds = (n: number) => Math.min(20, Math.max(4, n * 2));
 

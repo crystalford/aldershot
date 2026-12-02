@@ -27,7 +27,7 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
-import { rm, stat, unlink } from "node:fs/promises";
+import { rename, rm, stat, unlink } from "node:fs/promises";
 import { alignHandler } from "./align.mjs";
 
 /**
@@ -663,6 +663,30 @@ function render(plan, res) {
             "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
             "-avoid_negative_ts", "make_zero", "-y", out,
           ]);
+        }
+        /*
+         * A SECTION'S FIRST SHOT DISSOLVES IN, as the film's player does it
+         * (src/ui/pages/film-player.ts): black over the picture, `depth` dark,
+         * clearing on the player's ease — (1 − t/seconds)³ — and gone after.
+         * Its own pass over the part, so every branch above stays as it was;
+         * the sound is copied, and the length doesn't change.
+         */
+        const dis = cut.dissolve;
+        if (dis && Number(dis.seconds) > 0 && Number(dis.depth) > 0) {
+          const ds = Math.min(Number(dis.seconds), Math.max(0.1, cut.end_s - cut.start_s));
+          const depth = Math.min(1, Number(dis.depth));
+          const lit = out.replace(/\.mp4$/, "-in.mp4");
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+            "-i", out,
+            "-f", "lavfi", "-i", `color=c=black:s=${w}x${h}:r=30:d=${ds.toFixed(3)}`,
+            "-filter_complex",
+            `[1:v]format=rgba,geq=r=0:g=0:b=0:a='255*${depth}*pow(max(0,1-T/${ds.toFixed(3)}),3)'[k];[0:v][k]overlay=eof_action=pass:format=auto,format=yuv420p[v]`,
+            "-map", "[v]", "-map", "0:a",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+            "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", lit,
+          ]);
+          await rename(lit, out);
         }
         parts[i] = out;
       };

@@ -11,14 +11,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { filmRenderPlan, latestFilmRender, MOTION_FPS, shotFrame } from "../src/film-render.ts";
 import { drawingMarks, stillAt } from "../src/sketch.ts";
 import { filmFrom, sampleFilmPlan } from "../src/film-store.ts";
-import { playerShots, playTotal, type PlayShot } from "../src/film-player.ts";
+import { DISSOLVE_DEPTH, DISSOLVE_S, playerShots, playTotal, type PlayShot } from "../src/film-player.ts";
 import { WIDE_DEFAULT } from "../src/film-wide.ts";
 import { filmStamp, filmWaiting, RENDER_WAIT_MS, type LiveParts } from "../src/film-live.ts";
 import { renderFilmExport } from "../src/ui/pages/film-export.ts";
@@ -188,4 +188,18 @@ test("a drawing moves: its frame in two halves around the marks, and the engine'
   /* A film with no drawing sends no engine. */
   const still = filmRenderPlan(list.filter((s) => s.look !== "drawing"));
   assert.equal("engine" in still, false);
+});
+
+test("a section's first shot dissolves in, as the player does it, when the rule is on — and only then", () => {
+  const list = shots();
+  const p = filmRenderPlan(list);
+  for (const [k, s] of list.entries()) {
+    assert.deepEqual(p.cuts[k].dissolve, s.tin === "dissolve" ? { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } : undefined, `${s.section}:${s.shot}`);
+  }
+  assert.ok(list.some((s) => s.tin === "dissolve") && list.some((s) => s.tin === "cut"));
+  assert.deepEqual([DISSOLVE_S, DISSOLVE_DEPTH], [0.8, 0.55], "the canvas's 0.8s and 0.55");
+  /* The player's page draws it from the same two numbers. */
+  assert.match(readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Studio.dc.html"), "utf8"), /e\(lt \/ 0\.8\)/);
+  const off = filmRenderPlan(shots({ ...WIDE_DEFAULT, dissolve: false }));
+  assert.ok(off.cuts.every((c) => !c.dissolve), "the rule off: every shot cuts");
 });
