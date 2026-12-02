@@ -348,7 +348,7 @@ export async function callRouted(
       });
     }
     console.warn(`[pool] ${wanted} is shut — ${cap} is going to ${other.id}: ${state.lastSays ?? "no reason recorded"}`);
-    const out = await callReason(env as never, other, call, opts);
+    const out = await callReason(env as never, other, call, { where: cap, ...opts });
     /* The fallback's answer is cached under ITS OWN address, because the
        model is part of the key — a degraded answer must never be served
        later as though the better pool had given it. */
@@ -360,7 +360,7 @@ export async function callRouted(
   }
 
   try {
-    const out = await callReason(env as never, model, call, opts);
+    const out = await callReason(env as never, model, call, { where: cap, ...opts });
     /* Only write on a change — a closed pool that answers is the common
        case and does not need a write per call. */
     if (state.failures || state.openedAt !== null) await writeHealth(env.DB, afterSuccess(state), now);

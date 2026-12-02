@@ -41,6 +41,8 @@
  * refusal says so.
  */
 
+import { callsSpent } from "./call-ledger.ts";
+
 /**
  * What an account may spend in a month before work stops, in US dollars.
  *
@@ -120,7 +122,10 @@ export async function spentThisMonth(db: D1Database, userId: string, now = Date.
     .prepare(`SELECT SUM(cost_usd) AS spent FROM usage_events WHERE user_id=? AND created_at>=?`)
     .bind(userId, monthStart(now))
     .first<{ spent: number | null }>();
-  return row?.spent ?? 0;
+  /* And the model calls, which a job's row no longer prices — only the ones
+     we paid for: a call on the account's own key is never ours to brake on
+     (src/call-ledger.ts). */
+  return (row?.spent ?? 0) + (await callsSpent(db, userId, monthStart(now)));
 }
 
 /**

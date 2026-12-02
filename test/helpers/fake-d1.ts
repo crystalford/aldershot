@@ -142,6 +142,11 @@ export function schema(db: DatabaseSync): void {
       tokens_in INTEGER, tokens_out INTEGER, bytes_stored INTEGER, bytes_delivered INTEGER,
       stream_minutes_stored REAL, stream_minutes_delivered REAL, unit_prices TEXT,
       cost_usd REAL, outcome TEXT, created_at INTEGER);
+    CREATE TABLE model_calls (id TEXT PRIMARY KEY, user_id TEXT, job_id TEXT,
+      work TEXT NOT NULL, model TEXT NOT NULL, provider TEXT NOT NULL, paid_by TEXT NOT NULL,
+      tokens_in INTEGER DEFAULT 0, tokens_out INTEGER DEFAULT 0,
+      cache_read INTEGER DEFAULT 0, cache_write INTEGER DEFAULT 0, neurons REAL,
+      unit_prices TEXT NOT NULL, cost_usd REAL NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE trash (id TEXT PRIMARY KEY, user_id TEXT, entity TEXT, entity_id TEXT,
       label TEXT, payload TEXT, deleted_at INTEGER);
     CREATE TABLE uploads (source_id TEXT PRIMARY KEY, user_id TEXT, upload_id TEXT,

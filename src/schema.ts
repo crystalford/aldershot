@@ -623,6 +623,25 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS usage_by_user_month ON usage_events(user_id, created_at)`,
 
   /*
+   * ONE ROW A MODEL CALL (src/call-ledger.ts): what each text call cost and
+   * who paid. user_id is null for the platform's own calls (the canary);
+   * paid_by is 'user' when the account's own key paid, and those rows are
+   * never counted as ours. neurons is what Workers AI said the call cost,
+   * null when it didn't say. Prices snapshotted per row, as usage_events.
+   */
+  `CREATE TABLE IF NOT EXISTS model_calls (
+     id TEXT PRIMARY KEY, user_id TEXT, job_id TEXT,
+     work TEXT NOT NULL, model TEXT NOT NULL, provider TEXT NOT NULL, paid_by TEXT NOT NULL,
+     tokens_in INTEGER DEFAULT 0, tokens_out INTEGER DEFAULT 0,
+     cache_read INTEGER DEFAULT 0, cache_write INTEGER DEFAULT 0,
+     neurons REAL,
+     unit_prices TEXT NOT NULL,
+     cost_usd REAL NOT NULL,
+     at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS model_calls_by_user ON model_calls(user_id, at)`,
+
+  /*
    * Rate-limit counters. Fixed windows, one row per key per window.
    *
    * On D1 rather than the rate-limiting binding because a binding is per-colo,
