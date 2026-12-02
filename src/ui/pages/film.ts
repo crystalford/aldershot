@@ -44,6 +44,7 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
+import { milestones, sittingView, type SitItem } from "../../film-sitting.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedSection, FilmPlan, SectionRule } from "../../film-plan.ts";
@@ -157,6 +158,8 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
 
 export interface FilmPageData {
   projectId: string;
+  /** Today's sitting, as planned and kept (src/film-sitting.ts). Null or absent: no plan yet. */
+  sitting?: SitItem[] | null;
   title: string;
   plan: FilmPlan;
   /** Every rule the film has had, on and off. computeFilm applies the ones that are on. */
@@ -289,7 +292,7 @@ export function renderFilm(d: FilmPageData): string {
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide) : lens === "todo" ? todoLens(d.projectId, film, busy, open) : lens === "argument" ? argumentLens(d.projectId, claims) : scriptLens(d.projectId, film)}
+    ${lens === "rules" ? rulesLens(d.projectId, wide) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts) : null }) : lens === "argument" ? argumentLens(d.projectId, claims) : scriptLens(d.projectId, film)}
   </div>
   </div>
   ${TALK_SCRIPT}

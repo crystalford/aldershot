@@ -14,6 +14,7 @@
  *
  * No script of their own: the times are the player's `data-play-from` links.
  */
+import type { Milestone, SitItem, SittingView } from "../../film-sitting.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { ComputedFilm } from "../../film-plan.ts";
@@ -38,7 +39,56 @@ function actHref(projectId: string, g: TodoGroup, ref: { section: string; i: num
 
 const GROUP_COLOR: Record<TodoGroup["kind"], string> = { record: ACCENT.red, check: ACCENT.cyan, fill: C.ink, approve: C.ink, looking: ACCENT.cyan, drawing: C.ink, film: C.ink, claim: C.ink };
 
-export function todoLens(projectId: string, film: ComputedFilm, busy: ReadonlySet<string>, unbacked: ReadonlySet<string> = new Set()): string {
+/** Where a sitting's item goes when its button is pressed: the same places the rest of To do's go. */
+function sitHref(projectId: string, it: SitItem): string {
+  const p = `/p/${esc(projectId)}/film`;
+  if (it.kind === "record") return `${p}/booth?line=${at(it.ref)}`;
+  if (it.kind === "fill") return `${p}/fill?scene=${encodeURIComponent(it.ref.section)}`;
+  if (it.kind === "claim") return `${p}/shot?at=${at(it.ref)}#claim`;
+  return `${p}/look?scene=${encodeURIComponent(it.ref.section)}`;
+}
+const SIT_ACT: Record<SitItem["kind"], string> = { record: "Record", fill: "Fill it", check: "Check it", approve: "Approve", claim: "Back it" };
+
+/** The canvas's milestones: four cards, what the film can do so far, counted in things. */
+function milesBlock(projectId: string, ms: Milestone[]): string {
+  return `<div style="margin-top:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">${ms
+    .map((m) => {
+      const next = m.state === "Next";
+      return `<div style="padding:12px 13px;border-radius:10px;background:${next ? "rgba(111,140,255,0.07)" : "#141418"};box-shadow:${next ? "inset 0 0 0 1px rgba(111,140,255,0.35)" : "none"}">
+        <div style="display:flex;gap:8px;align-items:center"><span style="flex:none;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;background:${m.done ? ACCENT.green : "transparent"};color:#0E0E11;box-shadow:${m.done ? "none" : next ? "inset 0 0 0 2px #6F8CFF" : "inset 0 0 0 1.5px rgba(236,236,241,0.25)"}">${m.done ? "✓" : ""}</span><span style="font-size:11px;font-weight:600;color:${m.done ? ACCENT.green : next ? "#6F8CFF" : "rgba(236,236,241,0.4)"}">${m.state}</span></div>
+        <div style="margin-top:8px;font-size:13.5px;font-weight:600;line-height:1.3;color:${m.done || next ? C.ink : "rgba(236,236,241,0.6)"}">${m.name}</div>
+        <div data-content style="margin-top:4px;font-size:12px;line-height:1.45;color:rgba(236,236,241,0.5)">${esc(m.count)}</div>
+        ${m.go ? `<a href="/p/${esc(projectId)}/film/booth" style="margin-top:9px;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:5px 10px;border-radius:6px;background:rgba(239,91,79,0.14);color:#F6A79F;text-decoration:none">${m.go.label}</a>` : ""}
+      </div>`;
+    })
+    .join("")}</div>`;
+}
+
+/** Today's sitting: the plan, each thing ticked off as it's done, the next one with its button. */
+function sitBlock(projectId: string, v: SittingView): string {
+  const rows = v.items
+    .map(
+      (it) => `<div style="display:flex;gap:12px;align-items:center;padding:8px 10px;margin:0 -10px;border-radius:9px;background:${it.current ? "rgba(111,140,255,0.08)" : "transparent"};flex-wrap:wrap">
+        <span style="flex:none;width:20px;height:20px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:${it.done ? ACCENT.green : "transparent"};color:#0E0E11;box-shadow:${it.done ? "none" : it.current ? "inset 0 0 0 2px #6F8CFF" : "inset 0 0 0 1.5px rgba(236,236,241,0.2)"}">${it.done ? "✓" : ""}</span>
+        <div style="flex:1 1 220px;min-width:0"><a href="/p/${esc(projectId)}/film/shot?at=${at(it.ref)}" data-content style="font-size:13.5px;font-weight:${it.current ? 600 : 400};color:${it.done ? "rgba(236,236,241,0.45)" : it.current ? C.ink : "rgba(236,236,241,0.7)"};text-decoration:none">${esc(it.label)}</a><span data-content style="margin-left:8px;font-size:12px;color:rgba(236,236,241,0.4)">${esc(it.where)}</span></div>
+        <span style="flex:none;font-size:12px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">${it.m} min</span>
+        ${it.current ? `<a href="${sitHref(projectId, it)}" style="flex:none;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:7px;background:${it.kind === "record" ? ACCENT.red : "#6F8CFF"};color:#FFFFFF;text-decoration:none;white-space:nowrap">${SIT_ACT[it.kind]}</a>` : ""}
+      </div>`,
+    )
+    .join("");
+  return `<div style="margin-top:22px;padding:18px 18px 14px;border-radius:14px;background:#17171C">
+    <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
+      <span style="font-size:16px;font-weight:600;letter-spacing:-0.01em">Today’s sitting</span>
+      ${v.items.length ? `<span data-content style="font-size:12.5px;color:rgba(236,236,241,0.45)">about ${v.minutes} minutes · ${v.doneN} of ${v.items.length} done</span>` : ""}
+      <form method="post" action="/p/${esc(projectId)}/film/sitting" style="margin:0 0 0 auto"><button type="submit" style="font-family:inherit;font-size:12px;color:rgba(236,236,241,0.45);background:none;border:none;padding:0;cursor:pointer">${v.doneLine ? "Plan the next one" : "Plan a different one"}</button></form>
+    </div>
+    <div data-content style="margin-top:4px;font-size:13px;line-height:1.5;color:rgba(236,236,241,0.6)">${esc(v.plan)}</div>
+    ${rows ? `<div style="margin-top:12px;display:flex;flex-direction:column;gap:2px">${rows}</div>` : ""}
+    ${v.doneLine ? `<div data-content style="margin-top:12px;font-size:13.5px;line-height:1.5;color:${ACCENT.green}">${esc(v.doneLine)}</div>` : ""}
+  </div>`;
+}
+
+export function todoLens(projectId: string, film: ComputedFilm, busy: ReadonlySet<string>, unbacked: ReadonlySet<string> = new Set(), top?: { miles: Milestone[]; sitting: SittingView | null }): string {
   const groups = todo(film, busy, unbacked);
   const body = groups.length
     ? groups
@@ -67,6 +117,7 @@ export function todoLens(projectId: string, film: ComputedFilm, busy: ReadonlySe
     : `<div style="margin-top:24px;font-size:14px;color:${ACCENT.green}">Nothing is waiting on you.</div>`;
   return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">To do</div>
     <div data-content style="margin-top:6px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${esc(todoStat(film, groups, busy, unbacked))}</div>
+    ${top ? `${milesBlock(projectId, top.miles)}${top.sitting ? sitBlock(projectId, top.sitting) : ""}<div style="margin-top:30px;font-size:15px;font-weight:600">Everything else</div>` : ""}
     ${body}`;
 }
 

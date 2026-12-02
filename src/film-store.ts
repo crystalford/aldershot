@@ -16,6 +16,8 @@ import { drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing 
 import { ulid } from "./id.ts";
 import { scriptToPlan, type ScriptIn } from "./film-script.ts";
 import { getWide, type Wide } from "./film-wide.ts";
+import { planSitting, readSitting, type SitItem } from "./film-sitting.ts";
+import { claimsOf, unbacked } from "./film-claims.ts";
 import { createProject, type Project } from "./projects.ts";
 import { ACTS, DRAWN, SEQ } from "./canvas-film.js";
 
@@ -400,6 +402,25 @@ export async function pick(db: D1Database, projectId: string, plan: FilmPlan, re
   await addFilmRule(db, projectId, { kind: "pick", section: ref.section, block: ref.i, drawing: which.drawing, text: `${name}: an earlier drawing is back in the film.` }, plan.acts.length, now);
   return 1;
 }
+
+/** Today's sitting as it stands: the newest plan for this film, or null when none has been made. */
+export async function getSitting(db: D1Database, projectId: string): Promise<{ items: SitItem[]; at: number } | null> {
+  const row = await db
+    .prepare("SELECT items, created_at FROM film_sittings WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1")
+    .bind(projectId)
+    .first<{ items: string; created_at: number }>();
+  return row ? { items: readSitting(row.items), at: row.created_at } : null;
+}
+
+/** A new plan for today's sitting, from the film as it stands. A new row; the old plans stay. */
+export async function planNewSitting(db: D1Database, projectId: string, now: FilmNow, at = Date.now()): Promise<SitItem[]> {
+  const items = planSitting(now.film, now.busy, unbackedNow(now), now.wide.facts);
+  await db.prepare("INSERT INTO film_sittings (id, project_id, items, created_at) VALUES (?, ?, ?, ?)").bind(ulid(at), projectId, JSON.stringify(items), at).run();
+  return items;
+}
+
+/** The claims with nothing behind them, while the film checks its facts. */
+export const unbackedNow = (now: FilmNow): Set<string> => (now.wide.facts ? unbacked(claimsOf(now.film, now.rules)) : new Set());
 
 /**
  * A shot put back: every edit of it switched off, or only the edits of its

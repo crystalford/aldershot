@@ -1,0 +1,151 @@
+/**
+ * MILESTONES AND TODAY'S SITTING (src/film-sitting.ts) — the top of the
+ * canvas's To do: what the film can do so far, counted in things, and about
+ * twenty minutes of work, whole scenes, nearest done first, planned once and
+ * ticked off as it's done.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { milestones, planSitting, readSitting, SIT_MAX, SIT_MINUTES, sitDone, sittingView, type SitItem } from "../src/film-sitting.ts";
+import { filmFrom, filmNow, getFilmPlan, getSitting, openSampleFilm, planNewSitting, sampleFilmPlan, addFilmRule } from "../src/film-store.ts";
+import { scriptToPlan } from "../src/film-script.ts";
+import { pictureNeed } from "../src/film-needs.ts";
+import { todoLens } from "../src/ui/pages/film-lenses.ts";
+import type { SectionRule } from "../src/film-plan.ts";
+import { fakeD1, schema } from "./helpers/fake-d1.ts";
+
+const studio = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Studio.dc.html"), "utf8");
+const plan = sampleFilmPlan();
+const film = filmFrom(plan, {});
+const NONE: ReadonlySet<string> = new Set();
+const all = film.sections.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i })));
+
+test("milestones: what the film can do so far, counted in things, the first not done is next", () => {
+  const ms = milestones(film);
+  assert.deepEqual(ms.map((m) => m.name), ["The whole film plays", "Every line in your voice", "Every shot has a picture", "Safe to publish"]);
+  const lines = all.filter((x) => x.b.sound.mode === "vo"), rec = lines.filter((x) => x.b.sound.status === "rec").length;
+  const pic = all.filter((x) => pictureNeed(x.b) === "done").length, waiting = all.filter((x) => pictureNeed(x.b) === "waiting").length;
+  assert.deepEqual(ms.map((m) => m.count), ["From the first minute — ghosts and all.", `${rec} of ${lines.length} lines`, `${pic} of ${all.length} shots`, `${waiting} finds and drawings to check`]);
+  assert.deepEqual(ms.map((m) => m.state), ["Done", "Next", "Later", "Later"]);
+  assert.deepEqual(ms[1].go, { label: "Record the rest", to: "booth" });
+  assert.equal(ms[0].go, null);
+  assert.equal(milestones(film, new Set(["s3:1", "s4:0"]))[3].count, `2 claims with nothing behind them · ${waiting} finds and drawings to check`);
+  for (const m of ms) assert.doesNotMatch(m.count, /%/);
+  /* A film with everything in: every one done, nothing to press. */
+  const one = scriptToPlan({ title: "t", script: "A line." });
+  const done = filmFrom(one, { rules: [{ id: "k", on: true, kind: "picture", section: "s1", block: 0, status: "approved", at: 9 }, { id: "r", on: true, kind: "sound", section: "s1", block: 0, sound: "rec", at: 9 }] as SectionRule[] });
+  const finished = milestones(done);
+  assert.deepEqual([finished.map((m) => m.state), finished[3].count, finished.every((m) => !m.go)], [["Done", "Done", "Done", "Done"], "Every claim backed, every find checked", true]);
+  for (const s of ["The whole film plays", "From the first minute — ghosts and all.", "Every line in your voice", "Every shot has a picture", "Safe to publish", "Every claim backed, every find checked", " finds and drawings to check", "Record the rest", "Record the script"]) assert.ok(studio.includes(s), s);
+});
+
+test("a sitting: about twenty minutes, eight things at most, whole scenes, nearest done first — and a line to record", () => {
+  const items = planSitting(film);
+  assert.ok(items.length > 0 && items.length <= SIT_MAX);
+  const mins = items.reduce((a, x) => a + x.m, 0);
+  assert.ok(mins <= SIT_MINUTES + 10, `about twenty minutes: ${mins}`);
+  assert.ok(items.some((x) => x.kind === "record"), "your voice is the part nobody else can do");
+  /* Whole scenes: every scene in it has all it needs in it (but for the one line added at the end). */
+  const scenes = [...new Set(items.filter((x, k) => k < items.length - 1 || x.kind !== "record").map((x) => x.ref.section))];
+  for (const sid of scenes) {
+    const s = film.sections.find((x) => x.id === sid)!;
+    const needs = s.blocks.filter((b) => (b.sound.mode === "vo" && b.sound.status !== "rec") || ["found", "drafted", "figures"].includes(b.picture.status) || (pictureNeed(b) === "empty" && b.picture.kind !== "you")).length;
+    assert.equal(items.filter((x) => x.ref.section === sid).length, needs, `${sid} is whole`);
+  }
+  /* "Nearest done" first: the canvas's own film has scene 2 (everything in) done, so it isn't there at all. */
+  assert.ok(!items.some((x) => x.ref.section === "s2"));
+  /* The canvas's labels. */
+  for (const x of items) assert.match(x.label, /^(Record: “.+…”|Fill: .+|Check Scout’s find: .+|Approve the drawing: .+|Check the figures: .+|Back the claim: “.+…”)$/);
+  for (const s of ["Record: “", "Fill: ", "Check Scout’s find: ", "Approve the drawing: ", "Check the figures: "]) assert.ok(studio.includes(s), s);
+  /* A line to record even when no scene with one fits: ten one-shot scenes, every line in but the last
+     scene's; seven scenes fill the sitting, and the last scene's line is added at the end. */
+  const ten = scriptToPlan({ title: "t", script: Array.from({ length: 10 }, (_, k) => `# Scene ${k + 1}\n\nLine ${k + 1} is said here.`).join("\n\n") });
+  const voiced = filmFrom(ten, { rules: ten.sections.slice(0, 9).map((x, k) => ({ id: `r${k}`, on: true, kind: "sound", section: x.id, block: 0, sound: "rec", at: 9 }) as SectionRule) });
+  const nine = planSitting(voiced);
+  assert.equal(nine.length, SIT_MAX);
+  assert.deepEqual([nine.at(-1)!.kind, nine.at(-1)!.ref], ["record", { section: "s10", i: 0 }], "your voice, even when it didn't fit");
+  assert.equal(nine.filter((x) => x.kind === "record").length, 1);
+  /* Nothing left: an empty plan, said as the rest being done. */
+  const one = scriptToPlan({ title: "t", script: "A line." });
+  const done = filmFrom(one, { rules: [{ id: "k", on: true, kind: "picture", section: "s1", block: 0, status: "approved", at: 9 }, { id: "r", on: true, kind: "sound", section: "s1", block: 0, sound: "rec", at: 9 }] as SectionRule[] });
+  assert.deepEqual(planSitting(done), []);
+  assert.equal(sittingView([], done).plan, "Nothing left that a sitting can do — the rest of the film is done.");
+  assert.ok(studio.includes("Nothing left that a sitting can do — the rest of the film is done."));
+  /* While the film checks its facts, a claim with nothing behind it is the scene's work — and only then. */
+  assert.deepEqual(planSitting(done, NONE, new Set(["s1:0"]), true).map((x) => [x.kind, x.label]), [["claim", "Back the claim: “A line.…”"]]);
+  assert.deepEqual(planSitting(done, NONE, new Set(["s1:0"]), false), [], "a film that doesn't check its facts asks nothing about sources");
+});
+
+test("ticked off from the film as it stands, the next one current, and a line when it's all done", () => {
+  const items = planSitting(film);
+  const v0 = sittingView(items, film);
+  assert.equal(v0.doneN, 0);
+  assert.equal(v0.items.filter((x) => x.current).length, 1);
+  assert.ok(v0.items[0].current);
+  assert.match(v0.plan, /^Mostly “.+”.*\. Start at the top and only look at the next line\.$/);
+  /* Do the first: approve it, record it, or the crew is out for it. */
+  const first = items[0];
+  const rules: SectionRule[] = first.kind === "record"
+    ? [{ id: "r", on: true, kind: "sound", section: first.ref.section, block: first.ref.i, sound: "rec", at: 50 }]
+    : [{ id: "r", on: true, kind: "picture", section: first.ref.section, block: first.ref.i, status: "approved", at: 50 }];
+  const after = filmFrom(plan, { rules });
+  const v1 = sittingView(items, after, first.kind === "fill" ? new Set([`${first.ref.section}:${first.ref.i}`]) : NONE);
+  assert.equal(v1.doneN, 1);
+  assert.ok(v1.items[0].done && !v1.items[0].current && v1.items[1].current);
+  /* Each kind's own test. */
+  const it = (kind: SitItem["kind"], section: string, i: number): SitItem => ({ kind, ref: { section, i }, m: 1, label: "x" });
+  assert.equal(sitDone(it("record", "s4", 0), film), false, "a line still in draft");
+  assert.equal(sitDone(it("record", "s4", 0), filmFrom(plan, { rules: [{ id: "r", on: true, kind: "sound", section: "s4", block: 0, sound: "rec", at: 9 }] })), true, "recorded");
+  assert.equal(sitDone(it("fill", "s5", 1), film, new Set(["s5:1"])), true, "the crew is out for it");
+  assert.equal(sitDone(it("claim", "s3", 1), film, NONE, new Set(["s3:1"])), false);
+  assert.equal(sitDone(it("claim", "s3", 1), film, NONE, NONE), true);
+  assert.equal(sitDone(it("check", "nope", 0), film), true, "a shot the film no longer has can't be left hanging");
+  /* All done: what was done, and how many scenes finished outright. */
+  const done = sittingView([it("check", "s1", 0)], filmFrom(plan, { rules: [{ id: "k", on: true, kind: "picture", section: "s1", block: 0, status: "approved", at: 9 }] }));
+  assert.equal(done.doneLine, "Done — 1 thing, about 1 minute of work. 1 of 1 sections finished outright.");
+  assert.ok(studio.includes(" sections finished outright.") && studio.includes(" minutes of work. "));
+});
+
+test("ACCEPTANCE: planned once and kept, ticked off as the work is done; planned again, the old plan stays", async () => {
+  const raw = new DatabaseSync(":memory:");
+  schema(raw);
+  const db = fakeD1(raw) as unknown as D1Database;
+  const id = await openSampleFilm(db, "u1");
+  const p = (await getFilmPlan(db, id))!;
+  assert.equal(await getSitting(db, id), null, "nothing planned until To do is opened");
+  const items = await planNewSitting(db, id, await filmNow(db, id, p), 1000);
+  assert.deepEqual((await getSitting(db, id))!.items, items, "kept as planned");
+  /* The first thing done: the plan doesn't change; the view ticks it. */
+  const first = items.find((x) => x.kind === "check" || x.kind === "approve")!;
+  await addFilmRule(db, id, { kind: "picture", section: first.ref.section, block: first.ref.i, status: "approved" }, p.acts.length, 2000);
+  const now = await filmNow(db, id, p);
+  assert.deepEqual((await getSitting(db, id))!.items, items);
+  assert.equal(sittingView(items, now.film, now.busy).items.find((x) => x.ref.section === first.ref.section && x.ref.i === first.ref.i)!.done, true);
+  /* Planned again: a new row, and the one before is still there. */
+  const again = await planNewSitting(db, id, now, 3000);
+  assert.ok(!again.some((x) => x.ref.section === first.ref.section && x.ref.i === first.ref.i && x.kind === first.kind), "what is done isn't planned again");
+  assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM film_sittings").get() as { n: number }).n, 2);
+  assert.deepEqual((await getSitting(db, id))!.items, again, "the newest stands");
+  assert.deepEqual(readSitting("not json"), []);
+  assert.deepEqual(readSitting(JSON.stringify([{ kind: "delete", ref: { section: "s1", i: 0 }, m: 1, label: "x" }, { kind: "fill", ref: { section: "s1", i: 0 }, m: 2, label: "Fill: x" }])), [{ kind: "fill", ref: { section: "s1", i: 0 }, m: 2, label: "Fill: x" }], "only what is a sitting item");
+});
+
+test("on the page: the milestones, the sitting with its one button, then everything else", () => {
+  const items = planSitting(film);
+  const v = sittingView(items, film);
+  const html = todoLens("p1", film, NONE, NONE, { miles: milestones(film), sitting: v });
+  assert.ok(html.indexOf("The whole film plays") < html.indexOf("Today’s sitting") && html.indexOf("Today’s sitting") < html.indexOf("Everything else"), "in the canvas's order");
+  assert.ok(html.includes(`about ${v.minutes} minutes · 0 of ${items.length} done`));
+  assert.match(html, /<form method="post" action="\/p\/p1\/film\/sitting"[^>]*><button type="submit"[^>]*>Plan a different one<\/button>/);
+  assert.match(html, /href="\/p\/p1\/film\/booth"[^>]*>Record the rest</, "the milestone's button");
+  const cur = v.items.find((x) => x.current)!;
+  const want = cur.kind === "record" ? `/p/p1/film/booth?line=${encodeURIComponent(`${cur.ref.section}:${cur.ref.i}`)}` : cur.kind === "fill" ? `/p/p1/film/fill?scene=${cur.ref.section}` : `/p/p1/film/look?scene=${cur.ref.section}`;
+  assert.ok(html.includes(`<a href="${want}"`), `the current one's button goes where To do's does: ${want}`);
+  assert.equal((html.match(/padding:7px 14px;border-radius:7px/g) ?? []).length, 1, "one button in the sitting: the next thing");
+  for (const s of ["Today’s sitting", "Plan a different one", "Plan the next one", "Everything else", " min", "Start at the top and only look at the next line."]) assert.ok(studio.includes(s), s);
+  /* Without the top, To do is as it was. */
+  assert.doesNotMatch(todoLens("p1", film, NONE), /Today’s sitting/);
+});
