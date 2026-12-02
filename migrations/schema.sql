@@ -282,6 +282,15 @@ CREATE TABLE IF NOT EXISTS film_wide_rules (
 
 CREATE INDEX IF NOT EXISTS film_wide_rules_by_film ON film_wide_rules(project_id, created_at);
 
+CREATE TABLE IF NOT EXISTS film_sittings (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    items TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS film_sittings_by_film ON film_sittings(project_id, created_at);
+
 CREATE TABLE IF NOT EXISTS own_keys (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES v2_users(id),

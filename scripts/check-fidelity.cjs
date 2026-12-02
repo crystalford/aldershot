@@ -2341,6 +2341,10 @@ const SIGNED_OFF = new Map([
     "A pasted link wherever it shows (src/film-crew.ts, findFrom; the walk-through and the player). The canvas has no pasted link to show; the build says whose it is and that nobody here has checked it, the same words a claim's own source carries.",
   ],
   [
+    "Today's sitting",
+    "The canvas's own heading for its sitting card (design/canvas/Studio.dc.html, the To do lens's markup: <span ...>Today’s sitting</span>), built (src/film-sitting.ts). It is in the page's template, which this check does not read as a whole string.",
+  ],
+  [
     "Fill them",
     "The canvas's button for more than one shot. It assembles it — \"Fill \" " +
       "+ (one ? \"it\" : \"them\") — so only \"Fill it\" is written out anywhere.",

@@ -176,6 +176,7 @@ export function schema(db: DatabaseSync): void {
       scene TEXT, pinned INTEGER NOT NULL DEFAULT 0, offer TEXT, done TEXT, created_at INTEGER NOT NULL, answer TEXT);
     CREATE TABLE film_directions (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, talk_id TEXT, text TEXT NOT NULL, where_name TEXT NOT NULL,
       steps TEXT NOT NULL, cleared INTEGER NOT NULL DEFAULT 0, done_at INTEGER, created_at INTEGER NOT NULL);
+    CREATE TABLE film_sittings (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, items TEXT NOT NULL, created_at INTEGER NOT NULL);
     CREATE TABLE film_wide_rules (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, rule TEXT NOT NULL, on_ INTEGER NOT NULL, created_at INTEGER NOT NULL);
     CREATE TABLE film_rules (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, rule TEXT NOT NULL,
       active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);

@@ -115,8 +115,17 @@ being decided a step at a time. One PR per line, top to bottom.
    downloaded, carries no words because nobody has read them, and says
    "Your link, not checked by Aldershot" wherever it shows. The canvas says
    Scout will check the second; nothing here can check a pasted link yet,
-   so the build says to look at it before keeping it. *Still to do:* the
-   canvas's milestones and "Today's sitting"; Scout checking a pasted link.
+   so the build says to look at it before keeping it. *Also built* (2
+   Dec): the canvas's milestones and Today's sitting, at the top of To do
+   (`src/film-sitting.ts`). Four milestones counted in things — it plays,
+   every line in your voice, every shot has a picture, safe to publish —
+   the first not done marked Next. The sitting is about twenty minutes,
+   eight things at most, whole scenes, nearest done first, always one line
+   to record; planned the first time To do is opened and kept, so it ticks
+   off as the work is done, and "Plan a different one" adds a new plan
+   beside the old. *Still to do:* Scout checking a pasted link; the
+   canvas's "Watched" step and Scout tracing a claim, which wait on a
+   record of a scene watched through and on claim verdicts.
 4. **Live updates.** *Built* (`src/film-live.ts`, `src/ui/pages/film-live.ts`):
    the film page carries a stamp of everything on it that work elsewhere can
    change, asks for it every few seconds while something is under way (a

@@ -404,6 +404,19 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS film_wide_rules_by_film ON film_wide_rules(project_id, created_at)`,
 
   /*
+   * Today's sitting (src/film-sitting.ts): a plan of about twenty minutes'
+   * work, made once and kept so it can be ticked off. The newest is the one
+   * that stands; "Plan a different one" adds a row, and the old ones stay.
+   */
+  `CREATE TABLE IF NOT EXISTS film_sittings (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     items TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_sittings_by_film ON film_sittings(project_id, created_at)`,
+
+  /*
    * An account's own model key (src/own-key.ts). Sealed; only the last four
    * characters are ever shown. A key taken off keeps its row, with the
    * secret wiped and the time it was removed — a credential is not work, so

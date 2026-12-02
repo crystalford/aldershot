@@ -63,7 +63,7 @@ import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { isLens, renderFilm, type Lens } from "./ui/pages/film.ts";
 import { isWideRule, setWide } from "./film-wide.ts";
 import { atMoment, renderLook } from "./ui/pages/look.ts";
-import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, openSampleFilm, pasteLink, pick, setClaim, setFilmRule, shotBack } from "./film-store.ts";
+import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack } from "./film-store.ts";
 import { DESIGNS } from "./sketch.ts";
 import { renderShot } from "./ui/pages/film-shot.ts";
 import { filmStamp, filmWaiting } from "./film-live.ts";
@@ -1922,10 +1922,13 @@ app.get("/p/:id/film", async (c) => {
   const direction = shown ? { id: shown.id, text: shown.text, done: !!shown.doneAt, progress: directionProgress(shown, now.runs, now.finds, now.drawings) } : null;
   const liveParts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })) };
   const live = { stamp: filmStamp(liveParts), waiting: filmWaiting(liveParts) };
+  const lens = isLens(c.req.query("lens")) ? (c.req.query("lens") as Lens) : "film";
+  /* Today's sitting: planned the first time To do is opened, then kept, so it can be ticked off (src/film-sitting.ts). */
+  const sitting = lens === "todo" ? ((await getSitting(c.env.DB, project.id))?.items ?? (await planNewSitting(c.env.DB, project.id, now))) : null;
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, lens: isLens(c.req.query("lens")) ? (c.req.query("lens") as Lens) : "film" }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, lens, sitting }),
     ),
   );
 });
@@ -2462,6 +2465,17 @@ function shotChoices(now: Awaited<ReturnType<typeof filmNow>>, ref: { section: s
     versions: [...drawings].sort((a, b) => a.at - b.at).map((d) => ({ id: d.id, name: `${kind === "card" ? "Card" : "Drawn"} · ${DESIGNS[d.drawing!.design].name}`, at: d.at, inFilm: drawings.at(-1)?.id === d.id })),
   };
 }
+
+/** Plan a different one / plan the next one: a new sitting from the film as it stands. The old plan is kept. */
+app.post("/p/:id/film/sitting", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (plan) await planNewSitting(c.env.DB, project.id, await filmNow(c.env.DB, project.id, plan));
+  return c.redirect(`/p/${project.id}/film?lens=todo`, 303);
+});
 
 /** Use this one / pick one to put it back (src/film-store.ts, pick). A rule; nothing is deleted. */
 app.post("/p/:id/film/pick", async (c) => {
