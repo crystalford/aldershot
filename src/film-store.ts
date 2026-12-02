@@ -214,6 +214,8 @@ export interface FilmNow {
   drawFailed: Array<{ ref: BlockRef; why: string }>;
   /** Where the film-wide rules stand: credits, dissolves, captions. */
   wide: Wide;
+  /** The scenes watched through at least once (src/film-scenes.ts, the fifth step). */
+  watched: Set<string>;
 }
 
 /**
@@ -415,7 +417,7 @@ export async function getSitting(db: D1Database, projectId: string): Promise<{ i
 
 /** A new plan for today's sitting, from the film as it stands. A new row; the old plans stay. */
 export async function planNewSitting(db: D1Database, projectId: string, now: FilmNow, at = Date.now()): Promise<SitItem[]> {
-  const items = planSitting(now.film, now.busy, unbackedNow(now), now.wide.facts);
+  const items = planSitting(now.film, now.busy, unbackedNow(now), now.wide.facts, now.watched);
   await db.prepare("INSERT INTO film_sittings (id, project_id, items, created_at) VALUES (?, ?, ?, ?)").bind(ulid(at), projectId, JSON.stringify(items), at).run();
   return items;
 }
@@ -435,7 +437,7 @@ export async function shotBack(db: D1Database, projectId: string, ref: BlockRef,
 
 /** Everything a film page draws from, worked out from what is stored. One place, so the three pages can't disagree. */
 export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan): Promise<FilmNow> {
-  const [rules, scouted, runs, takes, drawings, wide, checks] = await Promise.all([
+  const [rules, scouted, runs, takes, drawings, wide, checks, watched] = await Promise.all([
     getFilmRules(db, projectId, plan.acts.length),
     crewFinds(db, projectId),
     fillRuns(db, projectId),
@@ -443,6 +445,7 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan)
     filmDrawings(db, projectId),
     getWide(db, projectId),
     linkChecks(db, projectId),
+    watchedScenes(db, projectId),
   ]);
   /* Scout's finds and the links the person pasted, one a shot, the newest — a link with what checking it found (src/link-check.ts). */
   const finds = newestFinds([...scouted, ...linkFinds(rules).map((f) => (checks.has(f.url) ? { ...f, check: checks.get(f.url)! } : f))]);
@@ -453,7 +456,7 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan)
      before it was edited (`stillTrue`). The rules are all of them, on and off. */
   const now = stillTrue({ rules, finds, takes, drawings });
   const busy = new Set([...busyShots(runs), ...drawingNow(now.drawings)]);
-  return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: now.takes, drawings: now.drawings, drawFailed: drawFailures(now.drawings), wide };
+  return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: now.takes, drawings: now.drawings, drawFailed: drawFailures(now.drawings), wide, watched };
 }
 
 // ── scenes watched through ───────────────────────────────────────────────
@@ -488,4 +491,10 @@ export async function linkChecks(db: D1Database, projectId: string): Promise<Map
     }
   }
   return out;
+}
+
+/** When each scene of a film was watched through, since a moment: the Today card counts them (src/film-scenes.ts). */
+export async function watchedSince(db: D1Database, projectId: string, since: number): Promise<number[]> {
+  const { results } = await db.prepare("SELECT created_at FROM film_watched WHERE project_id = ? AND created_at >= ?").bind(projectId, since).all<{ created_at: number }>();
+  return (results ?? []).map((r) => r.created_at);
 }

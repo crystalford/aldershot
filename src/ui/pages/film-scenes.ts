@@ -69,7 +69,7 @@ function pair(projectId: string, v: SceneView, shots: PlayShot[]): string {
     ${playerScript()}`;
 }
 
-export function renderScenes(d: { projectId: string; title: string; v: SceneView; shots?: PlayShot[] }): string {
+export function renderScenes(d: { projectId: string; title: string; v: SceneView; shots?: PlayShot[]; today?: { line: string; dots: boolean[] } }): string {
   const { v } = d;
   const p = `/p/${esc(d.projectId)}/film`;
   const s = v.scene;
@@ -158,6 +158,15 @@ export function renderScenes(d: { projectId: string; title: string; v: SceneView
               : ""
           }
         </div>
+        ${
+          d.today
+            ? `<div style="padding:14px 18px;border-radius:12px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">
+                <div style="font-size:13px;font-weight:600">Today</div>
+                <div data-content style="margin-top:6px;font-size:12.5px;line-height:1.5;color:rgba(236,236,241,0.6)">${esc(d.today.line)}</div>
+                <div style="margin-top:10px;display:flex;gap:3px;flex-wrap:wrap">${d.today.dots.map((on) => `<span style="width:12px;height:12px;border-radius:3px;background:${on ? ACCENT.green : "transparent"};box-shadow:${on ? "none" : "inset 0 0 0 1.5px rgba(236,236,241,0.2)"}"></span>`).join("")}</div>
+              </div>`
+            : ""
+        }
         <a href="${p}?scene=${encodeURIComponent(s.id)}" style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.6);text-decoration:underline">Other ways to tell this scene, in the Studio</a>
       </div>
     </div>

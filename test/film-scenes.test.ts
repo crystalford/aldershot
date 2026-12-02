@@ -12,10 +12,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { roughShots, sceneDone, sceneShots, sceneState, sceneView, shotCard, touchedScenes } from "../src/film-scenes.ts";
+import { dayStart, doneSince, todayCard, roughShots, sceneDone, sceneShots, sceneState, sceneView, shotCard, touchedScenes } from "../src/film-scenes.ts";
 import { playerShots } from "../src/film-player.ts";
 import type { Find } from "../src/film-crew.ts";
-import { filmFrom, markWatched, openSampleFilm, sampleFilmPlan, watchedScenes } from "../src/film-store.ts";
+import { filmFrom, markWatched, openSampleFilm, sampleFilmPlan, watchedScenes, watchedSince } from "../src/film-store.ts";
 import { renderScenes } from "../src/ui/pages/film-scenes.ts";
 import type { SectionRule } from "../src/film-plan.ts";
 import type { FilmDrawing } from "../src/film-drawings.ts";
@@ -187,4 +187,34 @@ test("the two players: the scene from its own start, and the rough beside it —
   const two = renderScenes({ projectId: "p1", title: "t", v: sceneView(f, "s1", opts())!, shots: all });
   assert.match(two, /<span style="font-weight:600;font-size:12px;color:[^"]+">Finished<\/span><span data-content[^>]*>every shot real, every line in your voice<\/span>/, "a finished scene's player says so");
   assert.match(html, /<span style="font-weight:600;font-size:12px;color:[^"]+">Now<\/span>/);
+});
+
+test("Today: what you did to the film since your own day began — rules, takes, scenes watched — said as the canvas says it", async () => {
+  /* 16:56 in Toronto on 2 Dec 2026 is 21:56 UTC: Toronto's day began at 05:00 UTC, UTC's at 00:00. */
+  const at = Date.UTC(2026, 11, 2, 21, 56, 7, 250);
+  assert.equal(dayStart(at, "America/Toronto"), Date.UTC(2026, 11, 2, 5, 0, 0));
+  assert.equal(dayStart(at, "UTC"), Date.UTC(2026, 11, 2));
+  assert.equal(dayStart(at, null), Date.UTC(2026, 11, 2), "no zone: UTC");
+  assert.equal(dayStart(at, "Not/AZone"), Date.UTC(2026, 11, 2), "a zone that isn't one: UTC");
+  /* Just after midnight in Tokyo is still yesterday in UTC. */
+  assert.equal(dayStart(Date.UTC(2026, 11, 2, 15, 30), "Asia/Tokyo"), Date.UTC(2026, 11, 2, 15, 0));
+  const since = Date.UTC(2026, 11, 2, 5);
+  assert.equal(doneSince({ rules: [{ at: since - 1 }, { at: since }, { at: since + 9 }, {}], takes: [{ at: since + 1 }, { at: 1 }] }, [since + 5, since - 5], since), 4);
+  assert.deepEqual(todayCard(0), { line: "Nothing yet today. Each card’s blue button is the one thing to do next.", dots: [false, false, false, false, false, false] });
+  assert.deepEqual(todayCard(1).line, "1 thing done today. Stop whenever you like — the film keeps everything.");
+  const nine = todayCard(9);
+  assert.deepEqual([nine.line, nine.dots.length, nine.dots.every(Boolean)], ["9 things done today. Stop whenever you like — the film keeps everything.", 9, true]);
+  assert.equal(todayCard(2).dots.filter(Boolean).length, 2);
+  for (const t of ["Nothing yet today. Each card’s blue button is the one thing to do next.", " done today. Stop whenever you like — the film keeps everything.", "Today"]) assert.ok(canvas.includes(t), t);
+  const html = renderScenes({ projectId: "p1", title: "t", v: sceneView(film, "s1", opts())!, today: todayCard(2) });
+  assert.match(html, />Today<\/div>\s*<div data-content[^>]*>2 things done today\./);
+  assert.equal((html.match(/border-radius:3px;background:#5EC98F/gi) ?? []).length, 2);
+  /* Watched through, with when. */
+  const raw = new DatabaseSync(":memory:");
+  schema(raw);
+  const db = fakeD1(raw) as unknown as D1Database;
+  const id = await openSampleFilm(db, "u1");
+  await markWatched(db, id, "s2", since - 10);
+  await markWatched(db, id, "s3", since + 10);
+  assert.deepEqual(await watchedSince(db, id, since), [since + 10]);
 });

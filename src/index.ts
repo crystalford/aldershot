@@ -64,8 +64,8 @@ import { isLens, renderFilm, type Lens } from "./ui/pages/film.ts";
 import { isWideRule, setWide } from "./film-wide.ts";
 import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { checkLink } from "./link-check.ts";
-import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow, watchedScenes } from "./film-store.ts";
-import { sceneView, touchedScenes } from "./film-scenes.ts";
+import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { dayStart, doneSince, sceneView, todayCard, touchedScenes } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
 import { renderShot } from "./ui/pages/film-shot.ts";
@@ -1934,7 +1934,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, lens, sitting }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, lens, sitting, watched: now.watched }),
     ),
   );
 });
@@ -2099,12 +2099,16 @@ app.get("/p/:id/film/scenes", async (c) => {
   const plan = await getFilmPlan(c.env.DB, project.id);
   if (!plan) return c.redirect(`/p/${project.id}/cut`, 302);
   const now = await filmNow(c.env.DB, project.id, plan);
-  const v = sceneView(now.film, c.req.query("scene") ?? null, { touched: touchedScenes(now), watched: await watchedScenes(c.env.DB, project.id), busy: now.busy, unbacked: unbackedNow(now), facts: now.wide.facts });
+  const v = sceneView(now.film, c.req.query("scene") ?? null, { touched: touchedScenes(now), watched: now.watched, busy: now.busy, unbacked: unbackedNow(now), facts: now.wide.facts });
   if (!v) return c.redirect(`/p/${project.id}/film`, 303);
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Scene by scene", email: user.email },
-      livePage(project.id, await liveOf(c.env.DB, project.id, now), renderScenes({ projectId: project.id, title: project.title, v, shots: playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes }, now.wide) })),
+      livePage(project.id, await liveOf(c.env.DB, project.id, now), renderScenes({ projectId: project.id, title: project.title, v, today: await (async () => {
+        /* Today, in the person's own day (Cloudflare's time zone for the request): what they did to the film. */
+        const since = dayStart(Date.now(), (c.req.raw as { cf?: { timezone?: string } }).cf?.timezone);
+        return todayCard(doneSince(now, await watchedSince(c.env.DB, project.id, since), since));
+      })(), shots: playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes }, now.wide) })),
     ),
   );
 });

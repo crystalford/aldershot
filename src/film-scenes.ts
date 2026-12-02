@@ -246,3 +246,33 @@ export function roughShots(shots: PlayShot[]): PlayShot[] {
     };
   });
 }
+
+// ── today ────────────────────────────────────────────────────────────────
+
+/**
+ * Where today began, in the person's own time zone (Cloudflare says which,
+ * from where the request came: `request.cf.timezone`). An unknown zone is UTC.
+ */
+export function dayStart(now: number, tz: string | null | undefined): number {
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat("en-GB", { timeZone: tz || "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(new Date(now));
+  } catch {
+    parts = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(new Date(now));
+  }
+  const n = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  return now - ((n("hour") * 60 + n("minute")) * 60 + n("second")) * 1000 - (now % 1000);
+}
+
+/** What the person did to the film since `since`: every rule they made, every take, every scene watched through. */
+export function doneSince(now: { rules: Array<{ at?: number }>; takes: Array<{ at: number }> }, watchedTimes: number[], since: number): number {
+  return now.rules.filter((r) => (r.at ?? 0) >= since).length + now.takes.filter((t) => t.at >= since).length + watchedTimes.filter((t) => t >= since).length;
+}
+
+/** The canvas's Today card: how much got done, and the squares for it — six at least. */
+export function todayCard(n: number): { line: string; dots: boolean[] } {
+  return {
+    line: n ? `${n} ${n === 1 ? "thing" : "things"} done today. Stop whenever you like — the film keeps everything.` : "Nothing yet today. Each card’s blue button is the one thing to do next.",
+    dots: Array.from({ length: Math.max(6, n) }, (_, i) => i < n),
+  };
+}

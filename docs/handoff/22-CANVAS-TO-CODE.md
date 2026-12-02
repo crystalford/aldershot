@@ -133,9 +133,11 @@ being decided a step at a time. One PR per line, top to bottom.
    kept apart: there, gone ("Not there: … says it doesn't exist or isn't
    public."), or not reached. The shot says what was found under the link,
    and a link that's there goes by its name. Its words are still nobody's
-   checked, and the receipts page says so. *Still to do:* the canvas's
-   "Watched" step in To do (Scene by scene records it now) and Scout tracing
-   a claim, which waits on claim verdicts.
+   checked, and the receipts page says so. *And* the canvas's "Watched"
+   step is in today's sitting ("Watch it through", a minute a minute of
+   scene, one press that keeps it and plays the scene), and counts toward a
+   scene being done. *Still to do:* Scout tracing a claim, which waits on
+   claim verdicts.
 4. **Live updates.** *Built* (`src/film-live.ts`, `src/ui/pages/film-live.ts`):
    the film page carries a stamp of everything on it that work elsewhere can
    change, asks for it every few seconds while something is under way (a
@@ -278,8 +280,11 @@ with its own "still to do" above; 8 waits on the owner, as said.
     credited) beside Now (or Finished), each the film's own player on the
     scene's shots from the scene's start. The player mounts once per
     `.film-now` now; players sharing a `data-pair` play, pause and step
-    together, and "Play the scene" and space drive the pair. *Still to do:*
-    the Today card; generating a depiction.
+    together, and "Play the scene" and space drive the pair. *And* the Today
+    card: what you did to the film since your own day began (Cloudflare's
+    time zone for the request) — every rule you made, every take, every scene
+    watched — in the canvas's words and squares. *Still to do:* generating a
+    depiction.
 11. The footage-led Studio (row 11).
 12. The Manual and the landing copy (row 12).
 
