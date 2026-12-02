@@ -1,135 +1,123 @@
 /**
- * THE WORKED EXAMPLE ON THE PUBLIC PAGE, held to its own arithmetic.
+ * THE SIGNED-OUT PAGE, ported from design/canvas/Landing.dc.html.
  *
- * The landing page's rules section is not a screenshot: four rules over
- * eight moments, and the cut is derived from whichever rules are on. That
- * makes it the one place a stranger can watch invariant 1 happen before
- * signing up — and the one place where getting the numbers wrong is a lie
- * printed on the front door.
- *
- * resolveDemo is a small version of the real resolver, not a mock of it, so
- * these tests pin the behaviour the section claims in words: a drop rule
- * takes its thread out, a keep rule cannot be overruled by a cap, the cap
- * takes the longest unprotected moments first, and switching a rule off
- * puts its moments back.
+ * What a stranger reads first, so two things are held here: that its moving
+ * pictures are one engine (src/landing-film.ts) — the still the server draws
+ * is the engine's, and the page's script is the engine's own source — and
+ * that it sells nothing the build doesn't do. The canvas promises generated
+ * pictures, a source traced to where it began, and prices for both; none of
+ * that exists, so none of it is offered as if it did.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { renderLanding, resolveDemo } from "../src/ui/pages/landing.ts";
+import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { renderLanding } from "../src/ui/pages/landing.ts";
+import { landingEngine, LANDING_STILL_S } from "../src/landing-film.ts";
 
-/* The bit positions, named, so a test reads as the rule it is about. */
-const DROP = 1 << 0;
-const KEEP = 1 << 1;
-const END_ON_VOTE = 1 << 2;
-const CAP = 1 << 3;
+const page = (d: Partial<Parameters<typeof renderLanding>[0]> = {}) =>
+  renderLanding({ google: false, error: null, sentTo: null, devLink: null, ...d });
+const L = landingEngine();
+const DEPICT = L.SHOTS.findIndex((s) => s[1] === "depict");
 
-/* The eight moments' lengths, in the order resolveDemo reports them. */
-const DUR = [140, 58, 72, 49, 64, 600, 55, 90];
-const kept = (off: number) =>
-  resolveDemo(off)
-    .out.map((o, i) => (o ? null : i))
-    .filter((i): i is number => i !== null);
-
-test("with no rules at all, the cut is the whole recording", () => {
-  const all = resolveDemo(DROP | KEEP | END_ON_VOTE | CAP);
-  assert.deepEqual(
-    all.out,
-    DUR.map(() => null),
-  );
-  assert.equal(all.secs, DUR.reduce((a, b) => a + b, 0));
-});
-
-test("the drop rule takes out its thread, and names itself as the reason", () => {
-  const { out } = resolveDemo(KEEP | END_ON_VOTE | CAP);
-  /* The two procedure moments: the opening formalities and the recess. */
-  assert.equal(out[0], "rule 01");
-  assert.equal(out[5], "rule 01");
-  assert.equal(out[1], null);
-});
-
-test("switching the drop rule off puts the recess back in the cut", () => {
-  /* A set bit means that rule is OFF, which is the direction a reader of
-     this test gets wrong first — including the person who wrote it. */
-  assert.ok(!kept(KEEP | END_ON_VOTE | CAP).includes(5), "drop rule on: the recess is out");
-  assert.ok(kept(DROP | KEEP | END_ON_VOTE | CAP).includes(5), "drop rule off: it is back");
-});
-
-test("a cap cannot touch a moment a keep rule is holding", () => {
-  /* Every rule on. The two claims about the numbers are moments 1 and 3. */
-  const { out } = resolveDemo(0);
-  assert.equal(out[1], null, "the 28-per-cent claim is protected");
-  assert.equal(out[3], null, "the arithmetic claim is protected");
-});
-
-test("the cap takes the longest unprotected moment first", () => {
-  const { out, secs } = resolveDemo(0);
-  /* 72 before 64 before 55 — the three unprotected moments, longest down. */
-  assert.equal(out[2], "over the cap");
-  assert.equal(out[4], "over the cap");
-  assert.equal(out[6], "over the cap");
-  /* What is left is the two protected claims and the vote: 58 + 49 + 90. */
-  assert.equal(secs, 197);
-  assert.deepEqual(kept(0), [1, 3, 7]);
-});
-
-test("without the keep rule the cap eats a claim instead, and fits sooner", () => {
-  const { out, secs } = resolveDemo(KEEP);
-  /* Nothing is protected but the vote, so the longest three go: 72, 64, 55.
-     That reaches 240 at 107 + 90, and the claims survive on length alone. */
-  assert.ok(secs <= 240);
-  assert.equal(out[7], null, "the vote is still the last word");
-});
-
-test("the vote survives every combination that keeps End on the vote", () => {
-  for (let off = 0; off < 16; off += 1) {
-    if (off & END_ON_VOTE) continue;
-    assert.equal(resolveDemo(off).out[7], null, `vote dropped with off=${off}`);
+test("the hero: the sample film develops a shot at a time, and the painted shot never does", () => {
+  assert.ok(DEPICT >= 0, "the canvas's painted shot is in the strip");
+  /* At the start only the first shot is made; by the end of a cycle, every one but the painting. */
+  const first = L.hero(0).strip.map((s) => s.bg !== "transparent");
+  assert.deepEqual(first, L.SHOTS.map((_, i) => i === 0));
+  const late = L.hero(25.9).strip.map((s) => s.bg !== "transparent");
+  assert.deepEqual(late, L.SHOTS.map((_, i) => i !== DEPICT));
+  /* Whenever the player is on the painting, it is a sketch waiting — at every moment of the cycle. */
+  for (let t = 0; t < 52; t += 0.1) {
+    const h = L.hero(t);
+    assert.equal(h.strip[DEPICT].bg, "transparent", `t=${t.toFixed(1)}`);
+    if (Math.floor(t / 2.6) % L.SHOTS.length === DEPICT) {
+      assert.equal(h.tag, "Waiting · a sketch for now", `t=${t.toFixed(1)}`);
+      assert.ok(h.pic.includes("A sketch of what goes here"));
+    }
   }
+  /* The clock counts what's made: never the painting, never past the film. */
+  assert.equal(L.hero(25.9).clock, `${Math.floor((284 + L.SHOTS.reduce((a, s, i) => a + (i === DEPICT ? 0 : s[0]), 0) * 1.2) / 60)}:${String(Math.floor((284 + L.SHOTS.reduce((a, s, i) => a + (i === DEPICT ? 0 : s[0]), 0) * 1.2) % 60)).padStart(2, "0")} of 20:00 developed`);
+  assert.ok(!L.LEGEND.some((l) => /Depiction/.test(l.name)), "no square for a kind of picture nothing makes");
 });
 
-test("every one of the sixteen cuts is derivable, and none is empty", () => {
-  for (let off = 0; off < 16; off += 1) {
-    const { out, secs } = resolveDemo(off);
-    assert.equal(out.length, 8);
-    assert.ok(secs > 0, `off=${off} produced an empty cut`);
-    /* The runtime is exactly the sum of what is in the cut — the one thing
-       a viewer can check by eye against the moment list. */
-    const sum = out.reduce((n, o, i) => (o ? n : n + DUR[i]), 0);
-    assert.equal(secs, sum, `off=${off} reported a runtime it did not cut`);
-  }
+test("the directing card works through its plan: Go, then each step, then Watch what it did", () => {
+  assert.equal(L.ASKS.length, 2);
+  assert.ok(!L.ASKS.some((a) => /Generate/.test(a)), "the canvas's ask for a generated picture is not offered");
+  const at = (s: number) => L.plan(0, s);
+  assert.equal(at(0).btn, "Go (Recommended)");
+  assert.equal(at(0).w, "0%");
+  assert.equal(at(1.6).btn, "Working on it");
+  assert.match(at(1.6).steps, /4\/4[\s\S]*lnPulse[\s\S]*0\/2/, "the first step done, the second at work, the third waiting");
+  assert.equal(at(8).btn, "Watch what it did");
+  assert.equal(at(8).w, "100%");
+  assert.match(at(8).steps, /4\/4[\s\S]*✓[\s\S]*2\/2/);
+  /* It goes round: nine seconds later it is asking again. */
+  assert.equal(at(9.2).btn, "Go (Recommended)");
+  assert.equal(L.plan(1, 0).head, "Here’s the plan for the whole film — 3 steps.");
 });
 
-/* ── What reaches the browser ─────────────────────────────────────────── */
-
-const page = () =>
-  renderLanding({ google: false, error: null, sentTo: null, devLink: null });
-
-test("the page ships all sixteen cuts, and renders the all-on one as HTML", () => {
+test("without its script the page shows the engine's still, and the script is the engine itself", () => {
   const html = page();
-  const json = /<script type="application\/json" id="demo-data">([\s\S]*?)<\/script>/.exec(html);
-  assert.ok(json, "no demo data in the page");
-  const data = JSON.parse(json[1].replace(/\\u003c/g, "<"));
-  assert.equal(data.states.length, 16);
-  /* The rows the server wrote are the all-on cut, so the section reads
-     correctly with no JavaScript. */
-  assert.ok(html.includes("out · over the cap"));
-  assert.ok(html.includes("3:17 from 2:50:12"));
+  const h = L.hero(LANDING_STILL_S);
+  assert.ok(html.includes(h.pic), "the hero's picture is the engine's at the still");
+  assert.ok(html.includes(`>${h.line}<`) || html.includes(h.line.replace(/“|”/g, "")), "and its line");
+  for (const m of L.moves(LANDING_STILL_S)) assert.ok(html.includes(m), "each of the four moves, drawn");
+  assert.equal((html.match(/data-strip /g) ?? []).length, L.SHOTS.length);
+  assert.ok(html.includes(landingEngine.toString()), "the page draws with the server's engine, as source");
+  assert.ok(html.includes("prefers-reduced-motion: reduce"), "and holds still for someone who asked for less motion");
+});
+
+test("the page's script parses", () => {
+  const html = page();
+  const scripts = [...html.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.equal(scripts.length, 1);
+  const dir = mkdtempSync(join(tmpdir(), "landing-"));
+  const f = join(dir, "landing.mjs");
+  writeFileSync(f, scripts[0]);
+  execFileSync(process.execPath, ["--check", f]);
+});
+
+test("every Start a film reaches the box, and the box is where /auth/start's answer is said", () => {
+  const html = page();
+  assert.match(html, /<a href="#start"[^>]*>Start a film<\/a>/, "the nav's");
+  assert.match(html, /id="start"[\s\S]{0,400}action="\/auth\/start"/, "#start is the form");
+  assert.equal((html.match(/action="\/auth\/start"/g) ?? []).length, 2, "the hero's and the end's");
+  assert.equal((html.match(/>Start a film<\/button>/g) ?? []).length, 2);
+  /* What happened to the last attempt is said at the top, under the box, where the redirect lands. */
+  const sent = page({ sentTo: "x@example.org" });
+  assert.ok(sent.indexOf("x@example.org") < sent.indexOf('id="rough"'), "the notice is in the hero");
+  assert.ok(sent.indexOf("x@example.org") > sent.indexOf('id="start"'));
+});
+
+test("nothing is sold that isn't built", () => {
+  const html = page();
+  /* Generated pictures: a planned move, never a price. */
+  assert.match(html, />Generate a picture<\/span><span[^>]*>Planned</);
+  assert.doesNotMatch(html, /per second|36¢|12¢|\$12 a footage-hour|generated seconds|First in the queue/);
+  assert.doesNotMatch(html, /or generate a picture based on the sketch/);
+  assert.doesNotMatch(html, /a generated picture can fill in/);
+  assert.doesNotMatch(html, />Depictions<|>Stock</, "the canvas's tags for what isn't built");
+  assert.doesNotMatch(html, /Generate a painted picture/);
+  /* Scout's trace: named, and said to be planned. */
+  assert.match(html, />Traced<\/span><span[^>]*>Planned</);
+  /* Publishing and Claude: as the canvas says them, not in the app. */
+  assert.match(html, />Publish it<[\s\S]*?>Planned</);
+  assert.match(html, />Work on it from Claude<[\s\S]*?>Being researched</);
+  /* No dead link to a manual no route serves. */
+  assert.doesNotMatch(html, /Read how it works|How it works/);
 });
 
 test("no development note reaches the public page", () => {
   /*
    * An HTML comment inside a template literal ships to anyone who views
-   * source. This page used to carry seven, including one explaining that
-   * the hero's button had been a div that did nothing when clicked.
-   *
-   * The comments stay in the source, where they are worth something.
-   * src/ui/shell.ts's noDevNotes takes them out on the way to the browser
-   * and the `notes` fidelity rule holds every document to going through it.
+   * source. The comments stay in the source, where they are worth
+   * something; src/ui/shell.ts's noDevNotes takes them out on the way to the
+   * browser and the `notes` fidelity rule holds every document to it.
    */
   assert.ok(!page().includes("<!--"), "an HTML comment reached the rendered page");
-  /* And the note itself is still in the source — the point is to keep it
-     there, not to delete it. */
   const src = readFileSync("src/ui/pages/landing.ts", "utf8");
   assert.ok(src.includes("<!--"), "the notes were deleted rather than stripped");
 });

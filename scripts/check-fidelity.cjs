@@ -95,7 +95,14 @@ const SETTINGS_PROTO = fs.readFileSync(path.join(ROOT, 'design/one-take/Aldersho
  */
 const CANVAS_STUDIO = fs.readFileSync(path.join(ROOT, 'design/canvas/Studio.dc.html'), 'utf8');
 const CANVAS_SCENES = fs.readFileSync(path.join(ROOT, 'design/canvas/Scenes.dc.html'), 'utf8');
-const PROTO = [APP_PROTO, LANDING_PROTO, LANDING_NOW, SETTINGS_PROTO, ONE_TAKE_PROTO, CANVAS_STUDIO, CANVAS_SCENES].join('\n');
+/*
+ * AND THE CANVAS'S LANDING, since the signed-out page is ported from it (doc
+ * 22, row 12; src/ui/pages/landing.ts). Its copy is in its page script — the
+ * forward cards, the promises, the questions — which this haystack reads as
+ * text, so the port is checked against the words the canvas holds there.
+ */
+const CANVAS_LANDING = fs.readFileSync(path.join(ROOT, 'design/canvas/Landing.dc.html'), 'utf8');
+const PROTO = [APP_PROTO, LANDING_PROTO, LANDING_NOW, SETTINGS_PROTO, ONE_TAKE_PROTO, CANVAS_STUDIO, CANVAS_SCENES, CANVAS_LANDING].join('\n');
 const TOKENS = fs.readFileSync(path.join(ROOT, 'src/ui/tokens.ts'), 'utf8');
 
 let findings = 0;
@@ -2462,9 +2469,18 @@ const SIGNED_OFF = new Map([
 
 const SHORT = 24;
 const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/*
+ * A word's apostrophe is matched either way. Short strings are found in the
+ * raw files, not the normalised text, so "Ten things it won't do." — the
+ * canvas's own heading, typed with a curly apostrophe — was missed while
+ * every longer string was normalised and found. Only an apostrophe between
+ * two letters is made straight: a curly quote at a string's edge is still
+ * not a boundary.
+ */
+const PROTO_WORDS = PROTO.replace(/(?<=\w)\u2019(?=\w)/g, "'");
 const onBoundary = (t) => {
   const re = new RegExp(`(?:"|'|>)\\s*${escapeRe(t)}\\s*(?:"|'|<)`);
-  return re.test(PROTO);
+  return re.test(PROTO) || re.test(PROTO_WORDS);
 };
 
 /* The arrow is a glyph; the prototype assembles these as "← " + surface name. */
