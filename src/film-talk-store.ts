@@ -11,6 +11,7 @@
  * does.
  */
 
+import { canonical, type Route } from "./film-route.ts";
 import { setWide, type Wide } from "./film-wide.ts";
 import { ulid } from "./id.ts";
 import type { ComputedFilm } from "./film-plan.ts";
@@ -146,6 +147,8 @@ export async function sayToFilm(
     wide?: Wide;
     /** Asking the film and the footage (src/film-ask.ts, askFilm) — passed in, as it calls the models. */
     ask?: (question: string) => Promise<FilmAnswer>;
+    /** Reading what was meant when the patterns don't (src/film-route.ts) — passed in, as it calls a model. */
+    route?: (text: string, scope: string | null) => Promise<Route | null>;
   },
   said: string,
   asked: string | null,
@@ -154,7 +157,23 @@ export async function sayToFilm(
   const text = said.trim().slice(0, SAY_MAX);
   const scope = asked && film.film.sections.some((s) => s.id === asked) ? asked : null;
   if (!text) return { go: null, scope };
-  const a = answer(film.film, film.targetS, text, scope, film.busy, film.ceilingUsd, film.wide);
+  let a = answer(film.film, film.targetS, text, scope, film.busy, film.ceilingUsd, film.wide);
+  /*
+   * WHAT THE PATTERNS DIDN'T CATCH, READ BY A MODEL (src/film-route.ts). It
+   * picks one of the conversation's own actions; the conversation answers
+   * that exactly as it would the canonical words. The person's own words are
+   * what is kept as theirs. Unreachable or unsure, it is as it was.
+   */
+  if (a.unrouted && film.route) {
+    const r = await film.route(text, scope).catch(() => null);
+    const sc = r?.scene ?? scope;
+    const again = (words: string, force?: "direction" | "note") => answer(film.film, film.targetS, words, sc, film.busy, film.ceilingUsd, film.wide, force);
+    if (!r || r.intent === "unclear") { /* as it was */ }
+    else if (r.intent === "question") a = { ...again(text), ask: true, offer: null, pin: false, says: "" };
+    else if (r.intent === "direction") a = again(text, "direction");
+    else if (r.intent === "note") a = again(text, "note");
+    else if (canonical(r)) a = again(canonical(r)!);
+  }
   /* A rule asked for is switched before it is said to be. */
   if (a.rule) await setWide(db, projectId, a.rule.rule, a.rule.on, now);
   if (a.ask) {

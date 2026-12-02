@@ -65,6 +65,7 @@ import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, openSampleFilm, setClaim, setFilmRule, shotBack } from "./film-store.ts";
 import { renderShot } from "./ui/pages/film-shot.ts";
 import { filmStamp, filmWaiting } from "./film-live.ts";
+import { routeFilm } from "./film-route.ts";
 import { claimsOf, readReceipt, receiptFromFind } from "./film-claims.ts";
 import { filmChecks, filmPackage, slug, zip } from "./film-export.ts";
 import { renderFilmExport } from "./ui/pages/film-export.ts";
@@ -1955,7 +1956,7 @@ app.post("/p/:id/film/talk", async (c) => {
   const out = await sayToFilm(
     c.env.DB,
     project.id,
-    { film: now.film, targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, wide: now.wide, ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q) },
+    { film: now.film, targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, wide: now.wide, ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q), route: (t, sc) => routeFilm(c.env, user.id, now.film, t, sc) },
     typeof f.text === "string" ? f.text : "",
     typeof f.scope === "string" && f.scope ? f.scope : null,
   );

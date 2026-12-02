@@ -98,12 +98,12 @@ test("the answers are worked out from the film, in the canvas's sentences", () =
   assert.deepEqual(answer(f, plan.targetS, "Look through what came back", "s3", NONE, CEIL), { says: "Nothing is waiting for your eye right now.", offer: null, go: null, pin: false, about: "s3", ask: false });
 
   /* Anything else is pinned where the reply says it is. */
-  assert.deepEqual(answer(f, plan.targetS, "Hold the hatch shot longer here", "s3", NONE, CEIL), { says: "Noted in “Mercury on TV” — it’s pinned on the scene.", offer: null, go: null, pin: true, about: "s3", ask: false });
+  assert.deepEqual(answer(f, plan.targetS, "Hold the hatch shot longer here", "s3", NONE, CEIL), { says: "Noted in “Mercury on TV” — it’s pinned on the scene.", offer: null, go: null, pin: true, about: "s3", ask: false, unrouted: true }, "matched by nothing the patterns know, so a model may yet read it (src/film-route.ts)");
   const dir = answer(f, plan.targetS, "Make act two feel like an old documentary", "s3", NONE, CEIL);
   assert.equal(dir.pin, false, "a direction gets a plan, not a note (test/film-direction.test.ts)");
   assert.equal(dir.about, null, "and naming an act goes wider than the open scene");
   assert.equal(dir.offer?.kind, "direction");
-  assert.deepEqual(answer(f, plan.targetS, "The film needs a quieter mix than the trailer", "s3", NONE, CEIL), { says: "Noted — it’s pinned on the film.", offer: null, go: null, pin: true, about: null, ask: false }, "a note about the film is pinned on the film");
+  assert.deepEqual(answer(f, plan.targetS, "The film needs a quieter mix than the trailer", "s3", NONE, CEIL), { says: "Noted — it’s pinned on the film.", offer: null, go: null, pin: true, about: null, ask: false, unrouted: true }, "a note about the film is pinned on the film");
 
   /* Every fixed piece of every sentence is the canvas's. */
   for (const piece of [

@@ -158,7 +158,10 @@ export type JobType =
   | "take"
   /* Sketch drawing a film's shots: one small model call a shot, and none for
      a card. Free to the person, as the canvas prices it. */
-  | "draw";
+  | "draw"
+  /* The film's conversation reading what was meant, when its patterns
+     don't (src/film-route.ts): one small model call, a few hundred tokens. */
+  | "route";
 
 export interface UsageInput {
   user_id: string;

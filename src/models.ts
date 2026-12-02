@@ -252,7 +252,7 @@ export const ANTHROPIC_REASON = ANTHROPIC_BEST;
  * `loadBearing` is the word that decides. It does not mean important; it
  * means an invariant depends on the answer being right.
  */
-export type Capability = "judge" | "classify" | "direct" | "read" | "name" | "arrange" | "draw";
+export type Capability = "judge" | "classify" | "direct" | "read" | "name" | "arrange" | "draw" | "route";
 
 /**
  * HOW HARD THE MODEL THINKS, which is a second axis and was not being used.
@@ -422,6 +422,17 @@ export const CAPABILITIES: Record<Capability, CapabilitySpec> = {
        same way twice — which also lets the call cache answer it. "Draw
        another" is a different question rather than a re-roll: it names the
        drawings already tried, so it gets a different answer on purpose. */
+    temperature: 0,
+  },
+  route: {
+    why: "Reads what was said in the film's conversation, when the patterns don't, and picks one of the conversation's own actions. It directs; the film acts.",
+    loadBearing: false,
+    longContext: false,
+    /* A choice from eleven actions. Somebody is waiting with the box open,
+       so speed is the product: the probe measured glm-5.3 at low effort the
+       fastest of the models that answer in the schema. */
+    effort: "low",
+    /* The same sentence should mean the same thing twice. */
     temperature: 0,
   },
 };
