@@ -205,8 +205,10 @@ export function renderTalk(d: TalkData): string {
       </div>
     </div>
     <div style="flex:none">
+      <div class="film-talk-above">
       ${d.direction ? directionCard(d.projectId, d.direction, d.scope) : ""}
       ${scopes.map((s) => scopeBlock(d.projectId, d.film, d.busy, s, s === now, d.wide)).join("")}
+      </div>
       <form class="film-say" method="post" action="/p/${esc(d.projectId)}/film/talk" style="margin:0;border-radius:10px;background:#1C1C24;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12)">
         <input type="hidden" name="scope" value="${esc(now)}">
         <textarea name="text" rows="2" maxlength="2000" required placeholder="${esc(d.scope ? PLACEHOLDER.scene : PLACEHOLDER.film)}" aria-label="Say something to Aldershot" style="display:block;width:100%;box-sizing:border-box;resize:none;font-family:${FONT.ui};font-size:${SIZE.body};line-height:1.55;padding:12px 15px 4px;border-radius:10px;border:none;outline:none;background:transparent;color:${C.ink}"></textarea>
@@ -228,10 +230,9 @@ if (talk) {
   const form = talk.querySelector("form.film-say");
   const scopeIn = form.querySelector("input[name=scope]");
   const box = form.querySelector("textarea");
-  const blocks = Array.from(talk.querySelectorAll("[data-scope-for]"));
   const setScope = (id) => {
     scopeIn.value = id;
-    for (const b of blocks) {
+    for (const b of talk.querySelectorAll("[data-scope-for]")) {
       const on = b.getAttribute("data-scope-for") === id;
       b.hidden = !on;
       if (on) box.placeholder = b.getAttribute("data-placeholder");
@@ -240,18 +241,17 @@ if (talk) {
     if (id) u.searchParams.set("scene", id); else u.searchParams.delete("scene");
     history.replaceState(null, "", u);
   };
-  for (const d of document.querySelectorAll("details[data-scene]")) {
-    const s = d.querySelector("summary");
-    if (!s) continue;
-    s.addEventListener("click", (e) => {
-      if (e.target.closest("a")) return;
-      setTimeout(() => {
-        const id = d.getAttribute("data-scene");
-        if (d.open) setScope(id);
-        else if (scopeIn.value === id) setScope("");
-      }, 0);
-    });
-  }
+  /* Delegated, because the film beside the conversation is redrawn in place after each thing said. */
+  document.addEventListener("click", (e) => {
+    const s = e.target.closest && e.target.closest("details[data-scene] > summary");
+    if (!s || e.target.closest("a")) return;
+    const d = s.parentElement;
+    setTimeout(() => {
+      const id = d.getAttribute("data-scene");
+      if (d.open) setScope(id);
+      else if (scopeIn.value === id) setScope("");
+    }, 0);
+  });
   talk.addEventListener("click", (e) => {
     if (!e.target.closest("[data-scope-off]")) return;
     e.preventDefault();
@@ -261,6 +261,110 @@ if (talk) {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       if (box.value.trim()) form.requestSubmit();
+    }
+  });
+  /* The box grows with what is typed, up to a few lines, as a chat box does. */
+  const grow = () => { box.style.height = "auto"; box.style.height = Math.min(box.scrollHeight, 180) + "px"; };
+  box.addEventListener("input", grow);
+
+  /*
+   * IT FLOWS: saying something never reloads the page. Enter (or a
+   * suggestion, or an offer's button) puts what you said in the conversation
+   * at once, shows that Aldershot is working on it, sends it, and puts the
+   * answer in place — and the film beside it is brought up to date from the
+   * page the server draws, so there is still one renderer. The scenes you had
+   * open stay open; the player keeps playing. An answer that takes you
+   * somewhere else (Look through, Fill) goes there. If it can't be sent, it
+   * says so and what you typed is put back.
+   */
+  const scroll = talk.querySelector(".film-talk-scroll");
+  const list = () => scroll.firstElementChild;
+  const css = document.createElement("style");
+  css.textContent = "@keyframes film-dot{0%,80%,100%{opacity:.25}40%{opacity:1}}.film-dots span{display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:50%;background:rgba(236,236,241,.7);animation:film-dot 1.2s infinite}.film-dots span:nth-child(2){animation-delay:.15s}.film-dots span:nth-child(3){animation-delay:.3s}";
+  document.head.appendChild(css);
+  const bubble = (text) => {
+    const w = document.createElement("div");
+    w.style.cssText = "display:flex;justify-content:flex-end";
+    const b = document.createElement("div");
+    b.setAttribute("data-content", "");
+    b.style.cssText = "max-width:88%;padding:8px 12px;border-radius:10px;background:rgba(236,236,241,0.12);font-size:13px;line-height:1.55;color:rgba(236,236,241,0.85);white-space:pre-wrap";
+    b.textContent = text;
+    w.appendChild(b);
+    return w;
+  };
+  const thinking = () => {
+    const w = document.createElement("div");
+    w.className = "film-dots";
+    w.setAttribute("aria-label", "Working on it");
+    w.style.cssText = "padding:4px 2px";
+    w.innerHTML = "<span></span><span></span><span></span>";
+    return w;
+  };
+  const toBottom = () => scroll.scrollTo({ top: scroll.scrollHeight, behavior: "smooth" });
+  const redraw = async (res) => {
+    const url = new URL(res.url);
+    if (!url.pathname.endsWith("/film")) { location.href = res.url; return false; }
+    const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+    const nt = doc.getElementById("talk");
+    if (!nt) { location.href = res.url; return false; }
+    const before = list().children.length;
+    scroll.innerHTML = nt.querySelector(".film-talk-scroll").innerHTML;
+    talk.querySelector(".film-talk-above").innerHTML = nt.querySelector(".film-talk-above").innerHTML;
+    scopeIn.value = nt.querySelector("form.film-say input[name=scope]").value;
+    box.placeholder = nt.querySelector("form.film-say textarea").placeholder;
+    const main = document.querySelector(".film-main"), nm = doc.querySelector(".film-main");
+    if (main && nm) {
+      const open = Array.from(main.querySelectorAll("details[data-scene]")).filter((d) => d.open).map((d) => d.getAttribute("data-scene"));
+      main.innerHTML = nm.innerHTML;
+      for (const d of main.querySelectorAll("details[data-scene]")) if (open.includes(d.getAttribute("data-scene"))) d.open = true;
+    }
+    const pd = document.getElementById("film-play"), np = doc.getElementById("film-play");
+    if (pd && np && pd.textContent !== np.textContent) { pd.textContent = np.textContent; document.dispatchEvent(new Event("film-play-changed")); }
+    /* What is new since this was sent eases in. */
+    const items = Array.from(list().children).slice(Math.max(0, before - 2));
+    for (const el of items) if (el.animate) el.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
+    history.replaceState(null, "", url.pathname + url.search);
+    scroll.scrollTop = scroll.scrollHeight;
+    document.dispatchEvent(new Event("film-redrawn"));
+    return true;
+  };
+  let sending = false;
+  document.addEventListener("submit", async (e) => {
+    const f = e.target;
+    if (!(f instanceof HTMLFormElement) || !talk.contains(f)) return;
+    const path = new URL(f.action, location.href).pathname;
+    if (!(path.endsWith("/film/talk") || path.includes("/film/talk/") || path.includes("/film/direction/"))) return;
+    e.preventDefault();
+    if (sending) return;
+    const typed = f === form ? box.value.trim() : "";
+    if (f === form && !typed) return;
+    const chip = f !== form ? f.querySelector("input[name=text]") : null;
+    const said = typed || (chip ? chip.value : "");
+    const body = new FormData(f);
+    sending = true;
+    if (said) list().appendChild(bubble(said));
+    const dots = thinking();
+    list().appendChild(dots);
+    toBottom();
+    if (f === form) { box.value = ""; grow(); }
+    const buttons = Array.from(f.querySelectorAll("button"));
+    for (const b of buttons) b.disabled = true;
+    try {
+      const res = await fetch(f.action, { method: "POST", body, headers: { "x-film-flow": "1" } });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      await redraw(res);
+    } catch (err) {
+      dots.remove();
+      const note = document.createElement("div");
+      note.setAttribute("role", "alert");
+      note.style.cssText = "font-size:12px;color:#EF5B4F";
+      note.textContent = "That didn’t send. Try again.";
+      list().appendChild(note);
+      if (f === form) { box.value = typed; grow(); }
+    } finally {
+      sending = false;
+      for (const b of buttons) b.disabled = false;
+      box.focus();
     }
   });
   const sc = talk.querySelector(".film-talk-scroll");

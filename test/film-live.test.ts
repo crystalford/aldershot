@@ -135,7 +135,7 @@ function stage(opts: { waiting?: boolean; saved?: string | null } = {}) {
       }
       now = until;
     },
-    show() { showFns.forEach((f) => f({ preventDefault() {} })); },
+    show() { (fns.click ?? []).forEach((f) => f({ preventDefault() {}, target: { closest: (q: string) => (q === ".film-live-show" ? {} : null) } })); },
     visible(v: boolean) { doc.hidden = !v; (fns.visibilitychange ?? []).forEach((f) => f({})); },
     loaded() { loadFns.forEach((f) => f()); },
     pending: () => timers.length,

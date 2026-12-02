@@ -112,7 +112,7 @@ const CAPS_WPS = ${WORDS_PER_S}, CAPS_WORDS = ${CAPS_WORDS}, DISSOLVE_S = ${DISS
 const root = document.getElementById("now");
 const dataEl = document.getElementById("film-play");
 if (root && dataEl) {
-  const { shots, totalS } = JSON.parse(dataEl.textContent);
+  let { shots, totalS } = JSON.parse(dataEl.textContent);
   const q = (c) => root.querySelector("." + c);
   const el = { pic: q("now-pic"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit"), kin: q("now-kin") };
   const g = () => el.draw.querySelector("g[data-marks]");
@@ -209,6 +209,17 @@ if (root && dataEl) {
   };
   const pause = () => { playing = false; stopAudio(); render(); };
   const seek = (t) => { T = Math.max(0, Math.min(totalS - 0.01, t)); last = -1; if (playing) { T0 = T; t0 = performance.now(); } render(); };
+  /* The film changed under the player (the conversation switched a rule, a
+     shot was edited): the page puts the new shots in #film-play and says so,
+     and the player carries on from where it is, without a reload. */
+  document.addEventListener("film-play-changed", () => {
+    try {
+      const next = JSON.parse(dataEl.textContent);
+      shots = next.shots; totalS = next.totalS; last = -1;
+      T = Math.min(T, Math.max(0, totalS - 0.01));
+      render();
+    } catch (e) {}
+  });
   const toggle = () => (playing ? pause() : play());
   el.play.addEventListener("click", toggle);
   el.big.addEventListener("click", play);
