@@ -454,11 +454,57 @@ function render(plan, res) {
         return pngPath;
       };
 
+      /*
+       * THE DRAWING ENGINE, as the page is sent it (src/sketch.ts,
+       * `drawingMotion`): src/film-render.ts sends its source once, and a
+       * moving drawing is drawn here, moment by moment, by the same code that
+       * draws it in the player. It closes over nothing; the bundler's
+       * `__name` wrapper is the one name it needs, a pass-through. If it will
+       * not load, every drawing is still sent as a still and goes out still.
+       */
+      let engine = null;
+      if (typeof plan.engine === "string" && plan.engine) {
+        try {
+          engine = new Function("__name", "return (" + plan.engine + ")()")((f) => f);
+          if (typeof engine?.marks !== "function") engine = null;
+        } catch (e) {
+          console.log("[render] the drawing engine would not load, so drawings go out still: " + (e && e.message));
+          engine = null;
+        }
+      }
+      const FPS = Math.max(1, Math.min(30, Number(plan.fps) || 12));
+
       const encode = async (cut, i) => {
         const out = `${dir}/part-${String(i).padStart(4, "0")}.mp4`;
         const vf = fillFor(cut.url);
 
-        if (cut.svg && cut.voiceUrl) {
+        if (cut.motion && engine) {
+          // A DRAWING THAT MOVES: every moment of the shot drawn as SVG,
+          // `lt` seconds in, as the player draws it — the frame's two halves
+          // around the marks — and ffmpeg's own rasteriser reads them as a
+          // sequence at the film's size. Held for the shot, with the take
+          // under it or silence, exactly as a held frame is.
+          const m = cut.motion;
+          const holdS = Math.max(0.1, cut.end_s - cut.start_s);
+          const frames = `${dir}/moves-${String(i).padStart(4, "0")}`;
+          mkdirSync(frames, { recursive: true });
+          const n = Math.max(1, Math.ceil(holdS * FPS));
+          for (let k = 0; k < n; k++) {
+            writeFileSync(`${frames}/f${String(k).padStart(5, "0")}.svg`, m.prefix + engine.marks(m.design, m.words, k / FPS, m.dur, plan.font || "sans-serif") + m.suffix);
+          }
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+            "-framerate", String(FPS), "-width", String(w), "-height", String(h), "-i", `${frames}/f%05d.svg`,
+            ...(cut.voiceUrl
+              ? ["-i", at(cut.voiceUrl), "-filter_complex", "[1:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "0:v", "-map", "[a]"]
+              : ["-f", "lavfi", "-t", holdS.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-map", "0:v", "-map", "1:a"]),
+            "-r", "30",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+            "-t", holdS.toFixed(3), "-avoid_negative_ts", "make_zero", "-y", out,
+          ]);
+          await rm(frames, { recursive: true, force: true }).catch(() => {});
+        } else if (cut.svg && cut.voiceUrl) {
           // A FILM'S SHOT WITH YOUR VOICE UNDER IT (src/film-render.ts): one
           // frame held for the shot, and the take from the shot's start.
           //

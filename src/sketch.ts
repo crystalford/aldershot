@@ -353,6 +353,9 @@ export function drawingSvg(dr: Drawing, lt: number, dur: number): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" role="img" aria-label="${escAttr(DESIGNS[dr.design].name)}" style="display:block;width:100%;height:auto"><rect width="${FW}" height="${FH}" fill="#0E0E11"/><g data-marks>${ENGINE.marks(dr.design, dr.words, lt, dur, FONT.ui)}</g></svg>`;
 }
 
+/** One moment of a drawing's marks alone, in the product's face: what a rendered frame puts inside its own picture (src/film-render.ts). */
+export const drawingMarks = (dr: Drawing, lt: number, dur: number): string => ENGINE.marks(dr.design, dr.words, lt, dur, FONT.ui);
+
 /** An empty frame, ready for marks: what the player draws into before a drawing comes up. */
 export function emptyFrameSvg(): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" style="display:block;width:100%;height:auto"><rect width="${FW}" height="${FH}" fill="#0E0E11"/><g data-marks></g></svg>`;

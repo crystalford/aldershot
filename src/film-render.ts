@@ -12,7 +12,9 @@
  * the encoder (container/render.mjs, which turns SVG into pixels and does
  * nothing else to it — "graphics are code, never pixels"):
  *
- *   - a drawing, as it stands at the shot's end, when everything has arrived;
+ *   - a drawing, moving: the frame is sent in two halves and the drawing
+ *     engine's own source with it, and the encoder draws every moment
+ *     between them with the code the player draws it with (`frameParts`);
  *   - a title card, from its own words;
  *   - a shot nobody has made yet, faint, with what it will show, and said to
  *     be a ghost on the picture — the export check promises "they go out
@@ -22,13 +24,12 @@
  *     not downloaded." said on the picture;
  *   - you on camera, until you film it, as the canvas's line-drawn figure.
  *
- * NOT YET: drawings move in the player and are held still here; dissolves
- * are cuts; someone else's words are on the picture rather than heard,
- * because their sound is theirs and isn't fetched.
+ * NOT YET: dissolves are cuts; someone else's words are on the picture
+ * rather than heard, because their sound is theirs and isn't fetched.
  */
 
 import type { Env } from "./env.ts";
-import { DESIGNS, FH, FW, drawingSvg, stillAt, wrap } from "./sketch.ts";
+import { DESIGNS, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Drawing } from "./sketch.ts";
 import { cues } from "./film-export.ts";
 import { playerShots, playTotal, type PlayShot } from "./film-player.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
@@ -65,22 +66,36 @@ function labelShown(s: PlayShot): boolean {
   return Boolean(s.label);
 }
 
-/** A drawing's still as the inside of a frame: the server's own drawing, at the moment it has all arrived. */
-function drawingInside(s: PlayShot): string {
-  const svg = drawingSvg(s.drawing!, stillAt(s.dur), s.dur);
-  /* As XML, which rsvg-convert reads and a browser forgives: the page's bare `data-marks` has no value. */
-  return svg.replace(/^<svg [^>]*>/, `<svg x="0" y="0" width="${FW}" height="${FH}" viewBox="0 0 ${FW} ${FH}">`).replace(/<g data-marks>/g, "<g>");
+/** Where a drawing's marks go in its frame: the encoder puts each moment's there. */
+const MARKS = "\u0000marks\u0000";
+
+/**
+ * A FRAME IN TWO HALVES, either side of where a drawing's marks go: the same
+ * frame for every moment of the shot but the marks, which move. For a shot
+ * that isn't a drawing the second half is empty and nothing moves.
+ */
+export function frameParts(s: PlayShot): { prefix: string; suffix: string; drawing: Drawing | null } {
+  const [prefix, suffix = ""] = frameWith(s).split(MARKS);
+  return { prefix, suffix, drawing: s.look === "drawing" && s.drawing ? s.drawing : null };
 }
 
 /**
  * ONE SHOT AS ONE FRAME, at the drawing's own size (960 × 540); the encoder
- * scales it to the film's. Pure: the same shot always draws the same frame.
+ * scales it to the film's. A drawing as it stands at the shot's end, when
+ * everything has arrived. Pure: the same shot always draws the same frame.
  */
 export function shotFrame(s: PlayShot): string {
+  const { prefix, suffix, drawing } = frameParts(s);
+  return drawing ? prefix + drawingMarks(drawing, stillAt(s.dur), s.dur) + suffix : prefix;
+}
+
+function frameWith(s: PlayShot): string {
   const cx = FW / 2;
   const parts: string[] = [];
   if (s.look === "drawing" && s.drawing) {
-    parts.push(s.faint ? `<g opacity="0.45">${drawingInside(s)}</g>` : drawingInside(s));
+    /* The drawing's own picture, the size of the frame, its marks where the encoder puts them. */
+    const inside = `<svg x="0" y="0" width="${FW}" height="${FH}" viewBox="0 0 ${FW} ${FH}"><rect width="${FW}" height="${FH}" fill="#0E0E11"/><g>${MARKS}</g></svg>`;
+    parts.push(s.faint ? `<g opacity="0.45">${inside}</g>` : inside);
   } else if (s.look === "credits") {
     const roll = s.roll ?? [];
     parts.push(lines(roll.map((c) => c.replace(/^Credit: /, "")), cx, FH / 2, roll.length > 10 ? 18 : 24, INK));
@@ -111,7 +126,10 @@ export function shotFrame(s: PlayShot): string {
 
 /** One part for the encoder: a frame held for the shot, and the take under it when there is one. */
 export interface FilmCut {
+  /** The frame as a still: the whole shot, or a drawing as it stands at its end. */
   svg: string;
+  /** A drawing that moves: the frame's two halves, and what the engine draws between them each moment. */
+  motion?: { prefix: string; suffix: string; design: string; words: Record<string, string>; dur: number };
   start_s: number;
   end_s: number;
   /** The take's key in storage; the job signs it into a URL the encoder can read. */
@@ -128,14 +146,30 @@ export interface FilmRenderPlan {
   captionStyle?: "Clean";
   /** The final mix cleaned up and brought to −14 LUFS, peaks under −1 dB (container/render.mjs, ENHANCE_FILTERS): the canvas's Sound line. */
   enhance: true;
+  /**
+   * The drawing engine's own source, sent once, as the page is sent it
+   * (src/sketch.ts, `drawingMotion`): the encoder draws each moment of a
+   * moving drawing with the code the player draws it with. Absent when no
+   * shot moves.
+   */
+  engine?: string;
+  /** The face the engine sets words in, and how many moments a second it draws. */
+  font?: string;
+  fps?: number;
 }
+
+/** Moments a second of a moving drawing. The player draws about thirty; twelve reads as motion and keeps a twenty-minute film to a few thousand frames. */
+export const MOTION_FPS = 12;
 
 /** The player's film as the encoder's plan. */
 export function filmRenderPlan(shots: PlayShot[]): FilmRenderPlan {
   const cuts: FilmCut[] = shots.map((s) => {
     const voiceKey = s.sound.take ? s.sound.take.replace(/^\/media\//, "") : null;
-    return { svg: shotFrame(s), start_s: 0, end_s: s.dur, ...(voiceKey ? { voiceKey } : {}) };
+    const f = frameParts(s);
+    const motion = f.drawing ? { prefix: f.prefix, suffix: f.suffix, design: f.drawing.design, words: f.drawing.words, dur: s.dur } : null;
+    return { svg: shotFrame(s), start_s: 0, end_s: s.dur, ...(motion ? { motion } : {}), ...(voiceKey ? { voiceKey } : {}) };
   });
+  const moves = cuts.some((c) => c.motion);
   const captions = shots
     .filter((s) => s.captions && s.sound.text.trim())
     .flatMap((s) => cues(s.sound.text, s.startS, s.startS + s.dur))
@@ -146,6 +180,7 @@ export function filmRenderPlan(shots: PlayShot[]): FilmRenderPlan {
     aspect: "16:9",
     durationS: playTotal(shots),
     enhance: true,
+    ...(moves ? { engine: drawingEngine.toString(), font: FONT.ui, fps: MOTION_FPS } : {}),
     ...(captions.length ? { captions, captionStyle: "Clean" as const } : {}),
   };
 }

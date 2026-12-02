@@ -2417,7 +2417,7 @@ const SIGNED_OFF = new Map([
     "Settings' plan panel for an account that pays (src/ui/pages/settings.ts): billing and cancelling are Stripe's own portal, which the canvas — where a plan is picked with no money moving — has no need of.",
   ],
   [
-    "Each shot as it stands, held for its length, with your recorded lines under it. Drawings are held still, a shot not made yet says so on screen, and someone else's footage is a card with its credit: it's linked, never downloaded.",
+    "Each shot as it stands, held for its length, with your recorded lines under it. Drawings move as they do in the player, a shot not made yet says so on screen, and someone else's footage is a card with its credit: it's linked, never downloaded.",
     "The film's render on its export page (src/ui/pages/film-export.ts, src/film-render.ts): the canvas has the button and fakes the rest with one sentence (\"the built app renders it on its own machines, in pieces, and tells you when it's ready\"); this is that, built.",
   ],
   [

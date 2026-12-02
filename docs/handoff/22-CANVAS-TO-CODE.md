@@ -210,9 +210,14 @@ being decided a step at a time. One PR per line, top to bottom.
    a shot (a second over the sample film) because each part's sound ends on
    an AAC frame — a held frame now says its length to the concat; and an
    export asking for captions and clean sound got the captions only — the
-   two ran as an else-if, for cuts too. *Still to do:* drawings move in the
-   player and are held still in the file; dissolves are cuts; someone else's
-   words are on the picture rather than heard.
+   two ran as an else-if, for cuts too. *Then* the drawings move: the frame
+   goes to the encoder in two halves with the drawing engine's own source
+   (`drawingEngine`, as the page is sent it), and the encoder draws twelve
+   moments a second with the code the player draws them with; ffmpeg's own
+   rasteriser reads the sequence at the film's size. check:film-render gives
+   its film a drawing and checks it moves and the shot after holds. *Still to
+   do:* dissolves are cuts; someone else's words are on the picture rather
+   than heard.
 8. **Generated pictures** (row 8) — with the budget card and the look rule.
    *Not started, and waiting on the owner:* it needs a provider chosen and
    prices checked (the canvas's are list prices from November 2026), it
