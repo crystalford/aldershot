@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { accountEnv, ownKey, removeOwnKey, saveOwnKey } from "./own-key.ts";
 import { Hono, type Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { Env } from "./env.ts";
@@ -1308,7 +1309,17 @@ async function requireUser(c: Ctx) {
      is the function's job instead, and it is a memo hit for all of them. */
   await ensureV2Schema(c.env.DB);
   const user = await currentUser(c.env, c.req.header("cookie"));
-  if (user) return user;
+  if (user) {
+    /*
+     * THIS REQUEST'S ENVIRONMENT, WITH THIS ACCOUNT'S KEY ON IT (src/own-key.ts).
+     * Every route calls requireUser before it does any work, so everything
+     * after it — the judge, the direction — runs on the account's own key
+     * when it has one. `c.env` is replaced, never written to: the object
+     * behind it is shared by every request this isolate serves.
+     */
+    c.env = await accountEnv(c.env, user.id);
+    return user;
+  }
 
   if (new URL(c.req.url).pathname.startsWith("/api/")) {
     throw new HTTPException(401, { message: "sign in" });
@@ -6860,6 +6871,25 @@ app.get("/landing", async (c) => {
  * Read-only, and the Worker never hands the key to the browser: it goes in
  * sealed (src/secretbox.ts) and only comes out to sign a request.
  */
+/*
+ * YOUR OWN MODEL KEY (src/own-key.ts). Checked by being used, once, before
+ * anything is written: a key that saves is a key that works. The answer is
+ * the sentence the check produced, which on success says what it carries.
+ */
+app.post("/api/own-key", async (c) => {
+  const user = await requireUser(c);
+  const b = await body<{ key?: string }>(c);
+  const out = await saveOwnKey(c.env, user.id, String(b.key ?? ""));
+  if (!out.ok) return c.json({ error: out.says }, 422);
+  return c.json({ tail: out.tail, says: out.says });
+});
+
+app.delete("/api/own-key", async (c) => {
+  const user = await requireUser(c);
+  await removeOwnKey(c.env.DB, user.id);
+  return c.json({ ok: true });
+});
+
 app.post("/api/connections", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -7073,6 +7103,7 @@ app.get("/settings", async (c) => {
           bucket: x.bucket,
           last_import_at: x.last_import_at,
         })),
+        ownKey: await ownKey(c.env, user.id),
         meters,
         limit: { usd: limit.capUsd, chargedUsd: limit.spentUsd },
         cost,

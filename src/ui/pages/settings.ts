@@ -39,6 +39,8 @@ export interface SettingsData {
   email: string;
   plan: string;
   isOwner: boolean;
+  /** This account's own model key, as src/own-key.ts shows it, or null. */
+  ownKey?: { tail: string; perMinute: number | null; unreadable: boolean } | null;
   /** Buckets this account has connected. Empty is the normal case. */
   connections?: Array<{ id: string; bucket: string; last_import_at: number | null }>;
   /**
@@ -480,6 +482,53 @@ function connectionsBlock(list: SettingsData["connections"]): string {
 }
 
 /**
+ * YOUR OWN MODEL KEY — the canvas's Connected row (design/canvas
+ * Settings.dc.html, SERVICES "byok"): a name, a status, one line on what it
+ * does, and a switch. Switched on with no key, it opens a box: "Paste your
+ * key", "Check and save", and the note that only the last four characters
+ * are ever shown. Connected, the status says which key by its last four;
+ * switched off, the key is taken off.
+ *
+ * Two departures from the canvas, both because the copy must be true. It
+ * names Anthropic and not "Anthropic or Bedrock": Bedrock isn't wired. And it
+ * says "directing and checking" and not "reading and directing": reading
+ * footage stays on the 1M-window model (src/own-key.ts says why).
+ */
+export const OWN_KEY_WHAT =
+  "Directing the cut and checking what your footage backs run on your key, on Claude Opus 5.5. Reading footage, rendering and the engine stay on ours. A key that fails never falls back to our bill.";
+
+function ownKeyBlock(k: SettingsData["ownKey"]): string {
+  const on = !!k;
+  const status = !k
+    ? `<span class="own-key-status" style="font-size:${SIZE.meta};font-weight:600;color:${C.ink45}">Off</span>`
+    : k.unreadable
+      ? `<span class="own-key-status" style="font-size:${SIZE.meta};font-weight:600;color:${ACCENT.red}">Can’t be read any more. Save it again</span>`
+      : `<span class="own-key-status" style="font-size:${SIZE.meta};font-weight:600;color:${ACCENT.green}">Connected &middot; ends ${esc(k.tail)}</span>`;
+  const carries = k && !k.unreadable && k.perMinute
+    ? `<div style="margin-top:6px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">Anthropic lets it send about ${esc(k.perMinute.toLocaleString("en-US"))} tokens a minute.</div>`
+    : "";
+  return `${sectionLabel("Connected")}
+  <div style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">These use your own account, at its own rates, with nothing added.</div>
+  <div class="own-key" data-on="${on && !k?.unreadable ? "1" : "0"}" style="margin-top:12px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};display:flex;gap:14px;align-items:flex-start">
+    <div style="flex:1;min-width:0">
+      <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:${SIZE.body};font-weight:600">Your own Anthropic key</span>${status}</div>
+      <div style="margin-top:3px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70};max-width:620px">${OWN_KEY_WHAT}</div>
+      ${carries}
+      <form class="own-key-form" style="display:none;margin-top:10px;gap:6px;flex-wrap:wrap">
+        <input class="own-key-in" type="password" autocomplete="off" placeholder="Paste your key" aria-label="Your Anthropic key"
+          style="flex:1 1 220px;min-width:0;font-size:${SIZE.secondary};font-family:${FONT.mono};padding:8px 10px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};border:none" />
+        <button type="submit" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:8px 13px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};border:none;cursor:pointer;font-family:${FONT.ui}">Check and save</button>
+        <div class="own-key-note" style="flex-basis:100%;margin-top:2px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">Shown here only as its last four characters once saved.</div>
+      </form>
+    </div>
+    <button type="button" class="own-key-switch" role="switch" aria-checked="${on && !k?.unreadable ? "true" : "false"}" aria-label="Your own Anthropic key"
+      style="flex:none;margin-top:2px;width:38px;height:22px;border-radius:11px;border:none;padding:0;cursor:pointer;position:relative;background:${on && !k?.unreadable ? ACCENT.green : C.active}">
+      <span style="position:absolute;top:3px;left:${on && !k?.unreadable ? "19px" : "3px"};width:16px;height:16px;border-radius:50%;background:#FFFFFF"></span>
+    </button>
+  </div>`;
+}
+
+/**
  * YOUR MONTHLY LIMIT — the one money setting (doc 22, row 4).
  *
  * The canvas's card, design/canvas/Settings.dc.html: the figure large, what
@@ -530,6 +579,7 @@ export function renderSettings(d: SettingsData): string {
 ${account(d.name, d.email)}
 ${planBlock(d.plan, d.meters, d.billingReady)}
 ${limitBlock(d.limit)}
+${ownKeyBlock(d.ownKey)}
 ${connectionsBlock(d.connections)}
 ${trashBlock(d.trash)}
 ${d.cost ? costPanel(d.cost) : ""}

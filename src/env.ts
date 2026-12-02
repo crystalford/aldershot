@@ -130,6 +130,14 @@ export interface Env {
   ANTHROPIC_API_KEY?: string;
 
   /**
+   * THE ACCOUNT'S OWN KEY, for one account's work only — never a secret and
+   * never on the shared env. src/own-key.ts `accountEnv` puts it on a
+   * per-request COPY; resolveFor sends load-bearing jobs to Claude when it is
+   * there, and callReason pays with it.
+   */
+  OWN_ANTHROPIC_KEY?: string;
+
+  /**
    * Public base URL of this Worker, so the render container can fetch source
    * media over HTTP. The container is a separate process: it cannot read R2
    * bindings, only URLs.

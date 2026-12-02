@@ -329,7 +329,7 @@ export async function callRouted(
       };
     }
   }
-  const wanted = poolOf(model, Boolean(opts.userKey?.trim()));
+  const wanted = poolOf(model, Boolean(opts.userKey?.trim() || env.OWN_ANTHROPIC_KEY?.trim()));
   const state = await healthOf(env.DB, wanted);
   const verdict = decide(state, now);
 

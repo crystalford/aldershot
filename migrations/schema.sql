@@ -282,6 +282,19 @@ CREATE TABLE IF NOT EXISTS film_wide_rules (
 
 CREATE INDEX IF NOT EXISTS film_wide_rules_by_film ON film_wide_rules(project_id, created_at);
 
+CREATE TABLE IF NOT EXISTS own_keys (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES v2_users(id),
+    provider TEXT NOT NULL,
+    key_sealed TEXT NOT NULL,
+    tail TEXT NOT NULL,
+    per_minute INTEGER,
+    created_at INTEGER NOT NULL,
+    removed_at INTEGER
+  );
+
+CREATE INDEX IF NOT EXISTS own_keys_by_user ON own_keys(user_id, removed_at, created_at);
+
 CREATE TABLE IF NOT EXISTS plan_beats (
     id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES plans(id),
     idx INTEGER NOT NULL,

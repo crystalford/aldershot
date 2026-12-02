@@ -404,6 +404,24 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS film_wide_rules_by_film ON film_wide_rules(project_id, created_at)`,
 
   /*
+   * An account's own model key (src/own-key.ts). Sealed; only the last four
+   * characters are ever shown. A key taken off keeps its row, with the
+   * secret wiped and the time it was removed — a credential is not work, so
+   * invariant 6 keeps the record and not the key.
+   */
+  `CREATE TABLE IF NOT EXISTS own_keys (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES v2_users(id),
+     provider TEXT NOT NULL,
+     key_sealed TEXT NOT NULL,
+     tail TEXT NOT NULL,
+     per_minute INTEGER,
+     created_at INTEGER NOT NULL,
+     removed_at INTEGER
+   )`,
+  `CREATE INDEX IF NOT EXISTS own_keys_by_user ON own_keys(user_id, removed_at, created_at)`,
+
+  /*
    * One beat of a plan.
    *
    * `need` is what the beat wants in the user's terms — "the trade priced in
