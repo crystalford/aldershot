@@ -11,7 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { filmStamp, filmWaiting, TAKE_WAIT_MS, type LiveParts } from "../src/film-live.ts";
-import { LIVE, liveMarker, liveScript } from "../src/ui/pages/film-live.ts";
+import { LIVE, liveMarker, livePage, liveScript } from "../src/ui/pages/film-live.ts";
 import { renderFilm } from "../src/ui/pages/film.ts";
 import { sampleFilmPlan } from "../src/film-store.ts";
 import { WIDE_DEFAULT } from "../src/film-wide.ts";
@@ -91,13 +91,16 @@ function stage(opts: { waiting?: boolean; saved?: string | null } = {}) {
   const live = { hidden: true, getAttribute: (k: string) => attrs[k] ?? null, querySelector: () => ({ addEventListener: (_: string, f: (e: unknown) => void) => showFns.push(f) }) };
   const box = { value: "" };
   const state = { textContent: "paused" };
+  /* The booth's recorder, and a box on the page (the shot page's, the link box). */
+  const rec = { on: false };
+  const field = { value: "", defaultValue: "" };
   const scenes = ["s1", "s2", "s3"].map((id) => ({ id, open: false, getAttribute: () => id }));
   const store = new Map<string, string>(opts.saved ? [[`film-live:${attrs["data-url"]}`, opts.saved]] : []);
   const doc = {
     hidden: false,
     getElementById: (id: string) => (id === "film-live" ? live : null),
-    querySelector: (q: string) => (q.includes("textarea") ? box : q === ".now-state" ? state : null),
-    querySelectorAll: () => scenes,
+    querySelector: (q: string) => (q === '.blk-rec[data-recording="1"]' ? (rec.on ? {} : null) : q.includes("textarea") ? box : q === ".now-state" ? state : null),
+    querySelectorAll: (q: string) => (q.includes("input") ? [field] : scenes),
     addEventListener: (k: string, f: (e: unknown) => void) => (fns[k] ??= []).push(f),
   };
   let now = 0, reloads = 0;
@@ -119,7 +122,7 @@ function stage(opts: { waiting?: boolean; saved?: string | null } = {}) {
     777,
   );
   return {
-    live, box, state, scenes, store, doc, asked, scrolled,
+    live, box, state, scenes, store, doc, asked, scrolled, rec, field,
     reloads: () => reloads,
     says(a: typeof answer) { answer = a; },
     /** Move the clock on, running each timer that comes due, and let its fetch settle. */
@@ -183,6 +186,36 @@ test("it never takes the page away while you are typing or watching: it says new
   assert.deepEqual([q.reloads(), q.live.hidden], [0, false]);
   q.show();
   assert.equal(q.reloads(), 1);
+});
+
+test("nor in the middle of a take, or with something typed in a box: the walk-through, Fill and the booth are live too", async () => {
+  /* Recording: a reload would lose the take. */
+  const p = stage();
+  p.rec.on = true;
+  p.says({ stamp: "bbbb2222", waiting: true });
+  await p.run(LIVE.everyMs);
+  assert.deepEqual([p.reloads(), p.live.hidden], [0, false], "it says new work is in, and waits");
+  p.rec.on = false;
+  await p.run(1000);
+  assert.equal(p.reloads(), 1, "the take is in: now it loads");
+  /* A link half typed on a shot page. */
+  const q = stage();
+  q.field.value = "https://archive.org/det";
+  q.says({ stamp: "cccc3333", waiting: true });
+  await q.run(LIVE.everyMs);
+  assert.equal(q.reloads(), 0);
+  q.field.value = "";
+  await q.run(1000);
+  assert.equal(q.reloads(), 1);
+  /* A box that holds what the page drew it with isn't something you typed. */
+  const r = stage();
+  r.field.value = r.field.defaultValue = "As drawn";
+  r.says({ stamp: "dddd4444", waiting: true });
+  await r.run(LIVE.everyMs);
+  assert.equal(r.reloads(), 1);
+  /* The three pages carry the marker and the script, around the page. */
+  const html = livePage("p1", { stamp: "aaaa1111", waiting: true }, "<main>the walk-through</main>");
+  assert.ok(html.startsWith('<div id="film-live" data-stamp="aaaa1111" data-waiting="1"') && html.includes("<main>the walk-through</main>") && html.endsWith("</script>"));
 });
 
 test("it stops: a film at rest, a hidden tab, a server that says nothing is under way, and after half an hour", async () => {
