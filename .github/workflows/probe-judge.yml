@@ -1,0 +1,38 @@
+name: Probe the judge
+
+# The shipping judge (src/judge.ts) over eval/adversarial.jsonl, on the live
+# models, one setting per job, side by side (scripts/probe-judge.ts).
+# Runs when a branch named probe-judge/** is pushed, or by hand. Spends cents.
+# Prints nothing from production: the adversarial set is in the repo.
+
+on:
+  push:
+    branches: ["probe-judge/**"]
+  workflow_dispatch: {}
+
+jobs:
+  judge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        setting:
+          - "@cf/zai-org/glm-5.3:default"
+          - "@cf/zai-org/glm-5.3:high"
+          - "@cf/zai-org/glm-5.3:low"
+          - "@cf/thinkingmachines/inkling-2-small:high"
+          - "@cf/thinkingmachines/inkling-2-small:low"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Judge the adversarial set
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PROBE_JUDGE: ${{ matrix.setting }}
+          PROBE_RUNS: "2"
+        run: node --experimental-strip-types scripts/probe-judge.ts
