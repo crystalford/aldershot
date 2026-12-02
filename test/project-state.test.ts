@@ -117,10 +117,10 @@ test("rules are numbered, and a hand decision does not take a number", () => {
    * hatch FROM them — so numbering the whole list would make every reference
    * from a moment point one line too far down, silently.
    */
-  const html = renderCut({ ...base, rules: RULES });
+  const html = renderCut({ ...base, view: "rules", rules: RULES });
   /* The HEADING, not the comment above it that happens to say the same
      words — which is what the first version of this sliced from. */
-  const pane = html.slice(html.indexOf(">THE RULES<"), html.indexOf("asst-talk"));
+  const pane = html.slice(html.indexOf(">THE RULES<"), html.indexOf("editor-player"));
 
   /*
    * PER CARD, not within N characters of each other.
@@ -170,9 +170,8 @@ test("a moment's rule number is the pane's rule number", () => {
    * them drifting. The route computes both from the same compute() call for
    * exactly this reason; the test holds the contract that lets it.
    */
-  const html = renderCut({
+  const d = {
     ...base,
-    view: "footage",
     rules: RULES,
     moments: [
       { id: "m1", quote: "the first four weeks", source_title: "T", in: true, note: "in · rule 01" },
@@ -180,13 +179,16 @@ test("a moment's rule number is the pane's rule number", () => {
       { id: "m3", quote: "I don't know, maybe", source_title: "T", in: false, note: "out · no rule keeps it" },
       { id: "m4", quote: "the honest version", source_title: "T", in: true, note: "in · kept by hand" },
     ],
-  });
+  };
+  /* The notes are on the Footage lens and the rules on the Rules lens: one list, two lenses. */
+  const html = renderCut({ ...d, view: "footage" });
 
   for (const note of ["in · rule 01", "out · rule 02 · click to keep", "out · no rule keeps it", "in · kept by hand"]) {
     assert.ok(html.includes(note), `missing: ${note}`);
   }
   /* The rule each note names must exist in the pane at that number. */
-  const pane = html.slice(html.indexOf(">THE RULES<"), html.indexOf("asst-talk"));
+  const rulesHtml = renderCut({ ...d, view: "rules" });
+  const pane = rulesHtml.slice(rulesHtml.indexOf(">THE RULES<"), rulesHtml.indexOf("editor-player"));
   const cards2 = pane.split('class="rule-card"').slice(1);
   const at = (n: string, text: string) =>
     cards2.some((c) => new RegExp(`>${n}</span>`).test(c) && c.includes(text));
@@ -474,7 +476,7 @@ test("the line that caused it is on the block beside the word", () => {
 const RULES_WITH_OFF = [...RULES.slice(0, 3), { ...RULES[1], id: "r-off", on: false }];
 
 test("every rule has a switch that shows its state", () => {
-  const html = renderCut({ ...base, rules: RULES_WITH_OFF });
+  const html = renderCut({ ...base, view: "rules", rules: RULES_WITH_OFF });
   const cards = html.split('class="rule-card"').slice(1);
   assert.equal(cards.length, RULES_WITH_OFF.length, "one card per rule");
 
@@ -500,7 +502,7 @@ test("a rule that is off reads as off in the text too", () => {
   /* The strike-through was the ONLY signal before the switch existed. It is
      still right — a rule you have turned off is one you decided against —
      but it is no longer carrying the whole state on its own. */
-  const html = renderCut({ ...base, rules: RULES_WITH_OFF });
+  const html = renderCut({ ...base, view: "rules", rules: RULES_WITH_OFF });
   const off = html.split('class="rule-card"').slice(1).find((c) => /data-on="0"/.test(c));
   assert.ok(off);
   assert.match(off, /text-decoration:line-through/);
@@ -512,7 +514,7 @@ test("the card is not the button", () => {
    * reading its effect line, selecting its text — toggled it. The hit area
    * is the switch now, which is the only part that means "change this".
    */
-  const html = renderCut({ ...base, rules: RULES });
+  const html = renderCut({ ...base, view: "rules", rules: RULES });
   const card = html.split('class="rule-card"')[1];
   assert.ok(!/^[^<]*<button/.test(card), "the card does not open with a button");
   /* Cut at the switch's own <button, not at its class attribute — slicing
@@ -542,7 +544,7 @@ const ORDER_RULE = {
 };
 
 test("an order rule offers the other two orders", () => {
-  const html = renderCut({ ...base, rules: [ORDER_RULE] });
+  const html = renderCut({ ...base, view: "rules", rules: [ORDER_RULE] });
   const chips = [...html.matchAll(/class="rule-order"[^>]*data-order="(\w+)"/g)].map((m) => m[1]);
   assert.deepEqual(chips.sort(), ["open", "strand", "time"]);
   /* The one you are on is marked, and it is the one the rule names. */
@@ -556,7 +558,7 @@ test("each order says why you would want it", () => {
    * not, and they are the half that makes three chips a choice rather than
    * three words. Ported from footage.js, which CLAUDE.md says to port.
    */
-  const html = renderCut({ ...base, rules: [ORDER_RULE] });
+  const html = renderCut({ ...base, view: "rules", rules: [ORDER_RULE] });
   assert.match(html, /title="Each question gets asked and answered before the next one starts\."/);
   assert.match(html, /title="Tuesday, Thursday, Sunday — you watch the decision arrive\."/);
   assert.match(html, /title="Start on the line that hurts, then earn it\."/);
@@ -568,12 +570,12 @@ test("a rule that is off offers nothing to re-order", () => {
   /* Offering to re-order a cut by a rule that is switched off is a control
      that would have to switch it back on to mean anything — two decisions
      behind one press. */
-  const html = renderCut({ ...base, rules: [{ ...ORDER_RULE, on: false }] });
+  const html = renderCut({ ...base, view: "rules", rules: [{ ...ORDER_RULE, on: false }] });
   assert.ok(!/class="rule-order"/.test(html));
 });
 
 test("only an order rule has alternatives", () => {
-  const html = renderCut({ ...base, rules: RULES });
+  const html = renderCut({ ...base, view: "rules", rules: RULES });
   assert.ok(!/class="rule-order"/.test(html), "a keep, a drop and a cap have no second option");
 });
 
@@ -635,8 +637,8 @@ const mom = (o: Partial<CutData["moments"][number]>) => ({
 });
 
 const pane = (d: Partial<CutData>) => {
-  const html = renderCut({ ...base, ...d } as CutData);
-  return html.slice(html.indexOf(">THE RULES<"), html.indexOf("asst-talk"));
+  const html = renderCut({ ...base, view: "rules", ...d } as CutData);
+  return html.slice(html.indexOf(">THE RULES<"), html.indexOf("editor-player"));
 };
 
 test("the disagreement is above the rules, not under them", () => {
@@ -660,6 +662,43 @@ test("the disagreement is above the rules, not under them", () => {
     ],
   });
   assert.ok(p.indexOf("disagree on 2 moments") < p.indexOf("rule-card"), "the panel comes first");
+});
+
+test("the rules are a lens: the conversation's column keeps only a disagreement between them", () => {
+  /*
+   * The canvas's Cut (design/canvas Cut.dc.html) has five lenses, the fifth
+   * Rules, and its left column is the conversation. So the rule cards are on
+   * the Rules lens and nowhere else, and what stays beside the conversation
+   * is the one decision among them — two rules disagreeing — on every lens.
+   */
+  const d = {
+    ...base,
+    rules: RULES,
+    moments: [
+      mom({ id: "m1", contest: { k: "01", d: "02", kId: "r-keep-core" } }),
+      mom({ id: "m2", contest: { k: "01", d: "02", kId: "r-keep-core" } }),
+    ],
+  } as CutData;
+  const left = (html: string) => html.slice(html.indexOf('class="asst"'), html.indexOf("asst-talk"));
+  for (const view of ["blocks", "script", "footage", "shorts"] as const) {
+    const html = renderCut({ ...d, view });
+    assert.ok(!html.includes('class="rule-card"'), `${view}: no rule cards`);
+    assert.match(left(html), /disagree on 2 moments/, `${view}: the disagreement stays beside the conversation`);
+    assert.match(html, /href="\/p\/p1\/rules" title="What the cut is made from">Rules</, `${view}: the Rules lens is a press away`);
+  }
+  const rules = renderCut({ ...d, view: "rules" });
+  assert.equal(rules.split('class="rule-card"').length - 1, RULES.filter((r) => !r.hand).length, "every rule, once");
+  assert.doesNotMatch(left(rules), /disagree on/, "and not twice on the Rules lens");
+  assert.match(rules, /class="rules-lens"[\s\S]*disagree on 2 moments/, "where it heads the rules");
+  assert.match(rules, /href="\/p\/p1\/rules"[^>]*aria-current="page"[^>]*>Rules</);
+  /* No rules, no lens for them. */
+  assert.doesNotMatch(renderCut({ ...base, rules: [] }), />Rules</);
+});
+
+test("the route answers /rules with the Rules lens", () => {
+  const src = readFileSync("src/index.ts", "utf8");
+  assert.match(src, /const EDITOR_PATHS = new Set\(\[[^\]]*"rules"/);
+  assert.match(src, /stage === "rules" \|\| c\.req\.query\("view"\) === "rules" \? "rules"/);
 });
 
 test("a rule that is on and matching nothing offers to go off", () => {

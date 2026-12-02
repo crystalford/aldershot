@@ -1853,7 +1853,7 @@ app.get("/clipping", (c) => c.redirect("/footage?tab=exports", 302));
  * This list had `cut` MISSING, so the canonical URL 404ed while all four
  * legacy aliases worked. The walk caught it.
  */
-const EDITOR_PATHS = new Set(["cut", "pick", "build", "script", "shorts", "footage"]);
+const EDITOR_PATHS = new Set(["cut", "pick", "build", "script", "shorts", "footage", "rules"]);
 
 /**
  * The editor. One route, one surface.
@@ -2695,6 +2695,8 @@ app.get("/p/:id/:stagePath", async (c) => {
     /* `shorts` was already in EDITOR_PATHS and rendered the blocks view —
        a tab the product answered and did not have. It has one now. */
     : stage === "shorts" || c.req.query("view") === "shorts" ? "shorts"
+    /* The canvas's fifth lens: the rules, in the centre. */
+    : stage === "rules" || c.req.query("view") === "rules" ? "rules"
     : "blocks";
 
   const project = await getProject(c.env.DB, c.req.param("id"), user.id);
