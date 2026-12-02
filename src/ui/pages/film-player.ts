@@ -47,7 +47,15 @@ function framed(sh: PlayShot): string {
 /** How many words of captions are on the picture at once (the canvas's seven). */
 const CAPS_WORDS = 7;
 
-export function renderNow(projectId: string, shots: PlayShot[], filmS: number): string {
+/**
+ * One player. The film page's is the only one on its page (`#now`); Scene by
+ * scene puts two side by side, named for what they show and sharing a
+ * `pair`, so they play in step (src/ui/pages/film-scenes.ts).
+ */
+export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number } = {}): string {
+  const id = o.id === undefined ? "now" : o.id;
+  /* How many scenes the film has, for "Section N of M": the shots' own, unless a player shows only some of them. */
+  const scenes = o.scenes ?? new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
   if (!shots.length) return "";
   /* The credits at the end play after the film's last shot. */
   const totalS = Math.max(filmS, playTotal(shots));
@@ -56,13 +64,13 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number): 
   const poster = first.drawing ? drawingSvg(first.drawing, stillAt(first.dur), first.dur) : emptyFrameSvg();
   const button = (cls: string, title: string, label: string, primary = false) =>
     `<button type="button" class="${cls}" title="${esc(title)}" aria-label="${esc(title)}" style="flex:none;width:${primary ? 34 : 30}px;height:${primary ? 34 : 30}px;border-radius:${primary ? 7 : 6}px;border:none;background:${primary ? C.ink : "#17171B"};color:${primary ? C.canvas : C.ink};display:flex;align-items:center;justify-content:center;font-family:inherit;font-size:12px;cursor:pointer">${label}</button>`;
-  return `<aside class="film-now" id="now" data-project="${esc(projectId)}">
+  return `<aside class="film-now"${id ? ` id="${esc(id)}"` : ""}${o.pair ? ` data-pair="${esc(o.pair)}"` : ""} data-project="${esc(projectId)}">
     <div style="display:flex;gap:8px;align-items:baseline;font-size:10.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.45);white-space:nowrap;overflow:hidden">
-      <span style="font-weight:600;font-size:12px;color:${C.ink}">Now</span>
+      <span style="font-weight:600;font-size:12px;color:${C.ink}">${esc(o.name ?? "Now")}</span>${o.sub ? `<span data-content style="color:rgba(236,236,241,0.5)">${esc(o.sub)}</span>` : ""}
       <span class="now-where" data-content style="color:rgba(236,236,241,0.62);overflow:hidden;text-overflow:ellipsis">${esc(first.sceneTitle)}</span>
       <span class="now-state">paused</span>
     </div>
-    <div class="now-frame" style="margin-top:10px;position:relative;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border-radius:10px;background:#0B0B0E;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08)">
+    <div class="now-frame" style="margin-top:10px;position:relative;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border-radius:10px;background:#0B0B0E;box-shadow:inset 0 0 0 1px ${o.ring ?? "rgba(255,255,255,0.08)"}">
       <div class="now-pic" style="position:absolute;inset:0;opacity:${first.faint ? 0.4 : 1}">
         <div class="now-draw"${first.look === "drawing" ? "" : " hidden"} style="position:absolute;inset:0">${poster}</div>
         ${youSvg("now-you", first.look !== "you")}
@@ -85,10 +93,10 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number): 
       <span class="now-clock" data-content style="margin-left:auto;font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">0:00 / ${fmt(Math.floor(totalS))}</span>
     </div>
     <div style="margin-top:10px;display:flex;gap:10px;align-items:baseline">
-    <div class="now-pos" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">Section ${first.sceneN} of ${new Set(shots.filter((s) => s.section).map((s) => s.section)).size}, block ${first.shot} of ${first.shots}</div>
+    <div class="now-pos" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">Section ${first.sceneN} of ${scenes}, block ${first.shot} of ${first.shots}</div>
       <a class="now-edit" href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}" style="margin-left:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7);text-decoration:none">Edit this block</a>
     </div>
-    <script type="application/json" id="film-play">${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS }).replace(/</g, "\\u003c")}</script>
+    <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS, scenes }).replace(/</g, "\\u003c")}</script>
   </aside>`;
 }
 
@@ -106,14 +114,15 @@ const kineticAt = ${kineticAt.toString()};
 const fmt = ${fmt.toString()};
 const FONT = ${JSON.stringify(FONT.ui)};
 const CAPS_WPS = ${WORDS_PER_S}, CAPS_WORDS = ${CAPS_WORDS}, DISSOLVE_S = ${DISSOLVE_S}, DISSOLVE_DEPTH = ${DISSOLVE_DEPTH};
-const root = document.getElementById("now");
-const dataEl = document.getElementById("film-play");
-if (root && dataEl) {
-  let { shots, totalS } = JSON.parse(dataEl.textContent);
+/* Every player on the page — the film page has one; Scene by scene has two
+   in step, the rough and the film as it stands, which share a data-pair and
+   play, pause and seek together. */
+function mount(root, dataEl, drive) {
+  let { shots, totalS, scenes: told } = JSON.parse(dataEl.textContent);
   const q = (c) => root.querySelector("." + c);
   const el = { pic: q("now-pic"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit"), kin: q("now-kin") };
   const g = () => el.draw.querySelector("g[data-marks]");
-  const scenes = new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
+  const scenes = told || new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
   const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3));
   const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   let T = 0, playing = false, t0 = 0, T0 = 0, last = -1, audio = null;
@@ -209,36 +218,57 @@ if (root && dataEl) {
   /* The film changed under the player (the conversation switched a rule, a
      shot was edited): the page puts the new shots in #film-play and says so,
      and the player carries on from where it is, without a reload. */
-  document.addEventListener("film-play-changed", () => {
+  const reload = () => {
     try {
       const next = JSON.parse(dataEl.textContent);
       shots = next.shots; totalS = next.totalS; last = -1;
       T = Math.min(T, Math.max(0, totalS - 0.01));
       render();
     } catch (e) {}
-  });
-  const toggle = () => (playing ? pause() : play());
-  el.play.addEventListener("click", toggle);
-  el.big.addEventListener("click", play);
-  q("now-prev").addEventListener("click", () => { const k = shotAt(shots, T); seek(T - shots[k].startS > 1 ? shots[k].startS : shots[Math.max(0, k - 1)].startS); });
-  q("now-next").addEventListener("click", () => { const k = shotAt(shots, T); if (k + 1 < shots.length) seek(shots[k + 1].startS); });
+  };
+  /* The buttons drive every player in step with this one (just this one, unpaired). */
+  el.play.addEventListener("click", () => drive("toggle"));
+  el.big.addEventListener("click", () => drive("play"));
+  q("now-prev").addEventListener("click", () => { const k = shotAt(shots, T); drive("seek", T - shots[k].startS > 1 ? shots[k].startS : shots[Math.max(0, k - 1)].startS); });
+  q("now-next").addEventListener("click", () => { const k = shotAt(shots, T); if (k + 1 < shots.length) drive("seek", shots[k + 1].startS); });
+  render();
+  return { root, pair: root.getAttribute("data-pair"), play, pause, seek, reload, isPlaying: () => playing };
+}
+
+const found = typeof document.querySelectorAll === "function" ? [...document.querySelectorAll(".film-now")] : [];
+const roots = found.length ? found : [document.getElementById("now")].filter(Boolean);
+const players = [];
+const groupOf = (p) => (p.pair ? players.filter((x) => x.pair === p.pair) : [p]);
+const act = (group, op, arg) => {
+  if (op === "toggle") { const any = group.some((x) => x.isPlaying()); group.forEach((x) => (any ? x.pause() : x.play())); }
+  else if (op === "play") group.forEach((x) => { if (!x.isPlaying()) x.play(); });
+  else if (op === "seek") group.forEach((x) => x.seek(arg));
+};
+for (const root of roots) {
+  const dataEl = root.querySelector("script.film-play") || document.getElementById("film-play");
+  if (!dataEl) continue;
+  const me = mount(root, dataEl, (op, arg) => act(groupOf(me), op, arg));
+  players.push(me);
+}
+if (players.length) {
+  const first = players[0];
+  document.addEventListener("film-play-changed", () => players.forEach((x) => x.reload()));
   document.addEventListener("keydown", (e) => {
     if (e.code !== "Space" || e.target.closest("input, textarea, button, a, select, [contenteditable]")) return;
     e.preventDefault();
-    toggle();
+    act(groupOf(first), "toggle");
   });
   /* "Watch it" on a scene: play from its start. */
   document.addEventListener("click", (e) => {
     const a = e.target.closest("[data-play-from]");
     if (!a) return;
     e.preventDefault();
-    seek(Number(a.getAttribute("data-play-from")) + 0.01);
-    if (!playing) play();
-    if (getComputedStyle(root).position !== "sticky") root.scrollIntoView({ block: "start" });
+    act(groupOf(first), "seek", Number(a.getAttribute("data-play-from")) + 0.01);
+    act(groupOf(first), "play");
+    if (getComputedStyle(first.root).position !== "sticky") first.root.scrollIntoView({ block: "start" });
   });
   const from = Number(new URL(location.href).searchParams.get("play"));
-  if (from > 0) seek(from + 0.01);
-  render();
+  if (from > 0) players.forEach((x) => x.seek(from + 0.01));
 }
 </script>`;
 }

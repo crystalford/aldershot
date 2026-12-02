@@ -413,6 +413,9 @@ p,div{text-wrap:pretty}
 .film-now{grid-area:now;position:sticky;top:88px}
 .film-talk{position:sticky;top:88px;height:calc(100vh - 128px);min-height:420px;display:flex;flex-direction:column;min-width:0}
 .film-talk-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;display:flex;flex-direction:column}
+/* Scene by scene's two players, the rough beside the film as it stands (src/ui/pages/film-scenes.ts): side by side, stacked on a phone, never pinned. */
+.film-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;align-items:start}
+.film-pair .film-now{grid-area:auto;position:static;max-width:none}
 /* Narrower, the player goes above the film, beside the conversation, and
    stops being pinned so the film under it can scroll. */
 @media (max-width: 1240px){

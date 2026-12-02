@@ -262,9 +262,14 @@ with its own "still to do" above; 8 waits on the owner, as said.
     written, proven, voiced, pictured, watched — with what's next. Watched is
     a row (`film_watched`), kept every time: "Watch it through" records it
     and plays the scene in the film's player. The film page's buttons carry
-    "Scene by scene". *Still to do:* the canvas's two players side by side,
-    the rough as planned beside the film as it stands (the player is one per
-    page today); the Today card; generating a depiction.
+    "Scene by scene". *Then* the canvas's two players, in step: the Rough
+    ("day one — every gap a sketch": the same shots and timings, anything not
+    drawn in code a sketch of what goes there, nothing recorded, found or
+    credited) beside Now (or Finished), each the film's own player on the
+    scene's shots from the scene's start. The player mounts once per
+    `.film-now` now; players sharing a `data-pair` play, pause and step
+    together, and "Play the scene" and space drive the pair. *Still to do:*
+    the Today card; generating a depiction.
 11. The footage-led Studio (row 11).
 12. The Manual and the landing copy (row 12).
 
