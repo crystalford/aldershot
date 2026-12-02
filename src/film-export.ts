@@ -83,7 +83,7 @@ export interface Check {
   state: "ok" | "look" | "stop";
   line: string;
   /** The fix that matters first: what to press, and which shot it is about. */
-  fix: { label: string; to: "shot" | "booth" | "claim" | "rules"; ref?: BlockRef } | null;
+  fix: { label: string; to: "shot" | "booth" | "claim" | "rules" | "receipts"; ref?: BlockRef } | null;
 }
 
 export interface ExportParts {
@@ -138,6 +138,14 @@ export function filmChecks(film: ComputedFilm, p: ExportParts): Check[] {
     fix: found.length ? { label: p.wide.credits ? "Credit them at the end instead" : "Credit each on screen", to: "rules" } : null,
   });
   out.push({ name: "Captions", state: "ok", line: "A subtitle file goes with it, timed to your lines.", fix: null });
+  /* The canvas's last line, and the page it promises (src/film-receipts.ts), one press from here. */
+  const n = p.wide.facts ? p.claims.length : 0;
+  out.push({
+    name: "Receipts",
+    state: "ok",
+    line: n > 1 ? `Every source, and what backs each of the ${n} claims, goes in the manifest and on a receipts page viewers can open.` : n === 1 ? "Every source, and what backs the one claim, goes in the manifest and on a receipts page viewers can open." : "Every source goes in the manifest and on a receipts page viewers can open.",
+    fix: { label: "Receipts for viewers", to: "receipts" },
+  });
   return out;
 }
 

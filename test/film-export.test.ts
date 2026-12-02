@@ -64,7 +64,7 @@ test("captions: split at sentence ends, then at 42 characters, each timed by its
 
 test("before it goes out: each line a sentence, with the fix that matters first; a claim with nothing behind it stops", () => {
   const checks = filmChecks(film, parts());
-  assert.deepEqual(checks.map((c) => [c.name, c.state]), [["Pictures", "look"], ["Your voice", "look"], ["Claims", "stop"], ["Other people’s footage", "ok"], ["Captions", "ok"]]);
+  assert.deepEqual(checks.map((c) => [c.name, c.state]), [["Pictures", "look"], ["Your voice", "look"], ["Claims", "stop"], ["Other people’s footage", "ok"], ["Captions", "ok"], ["Receipts", "ok"]]);
   const by = Object.fromEntries(checks.map((c) => [c.name, c]));
   assert.match(by.Pictures.line, /^\d+ of \d+ shots are still placeholders\. They go out labelled, so nobody mistakes them for the finished film\.$/);
   assert.equal(by.Pictures.fix!.label, "Show me the first");
@@ -74,12 +74,19 @@ test("before it goes out: each line a sentence, with the fix that matters first;
   assert.deepEqual(by.Claims.fix, { label: "Back it", to: "claim", ref: { section: "s4", i: 0 } });
   assert.equal(by["Other people’s footage"].line, "1 shot is someone else’s — each credited on screen. They’re linked, never downloaded.");
   assert.equal(by.Captions.line, "A subtitle file goes with it, timed to your lines.");
+  /* The canvas's last line, word for word with its count, and the page it promises one press away. */
+  const n = parts().claims.length;
+  assert.ok(n > 1);
+  assert.equal(by.Receipts.line, `Every source, and what backs each of the ${n} claims, goes in the manifest and on a receipts page viewers can open.`);
+  assert.deepEqual(by.Receipts.fix, { label: "Receipts for viewers", to: "receipts" });
+  assert.ok(studio.includes("Every source, and what backs each of the ") && studio.includes(" claims, goes in the manifest and on a receipts page viewers can open."));
   for (const s of ["Every shot has its picture.", "Every line is in your voice.", " shots are still placeholders. They go out labelled, so nobody mistakes them for the finished film.", " lines aren’t in your voice yet. They’d play as words on screen, without a voice.", "Show me the first", "Record the next one", "A subtitle file goes with it, timed to your lines.", "Credit them at the end instead", "Credit each on screen"]) assert.ok(studio.includes(s), s);
   for (const c of checks) assert.doesNotMatch(c.line, /%/);
 
   /* The film doesn't check its facts: nothing asks about sources. Credits at the end: said. */
   const plain = filmChecks(film, parts({ ...WIDE_DEFAULT, credits: false }));
   assert.ok(!plain.some((c) => c.name === "Claims"));
+  assert.equal(plain.find((c) => c.name === "Receipts")!.line, "Every source goes in the manifest and on a receipts page viewers can open.", "no claims counted when the film doesn't check them");
   assert.match(plain.find((c) => c.name === "Other people’s footage")!.line, /credited together at the end/);
   /* Everything in: every line says so, and nothing has a fix but the choice about credits. */
   const one = scriptToPlan({ title: "t", script: "A line." });
@@ -92,6 +99,7 @@ test("before it goes out: each line a sentence, with the fix that matters first;
     ["ok", "No line is marked as a claim.", null],
     ["ok", "Nothing in it is someone else’s.", null],
     ["ok", "A subtitle file goes with it, timed to your lines.", null],
+    ["ok", "Every source goes in the manifest and on a receipts page viewers can open.", { label: "Receipts for viewers", to: "receipts" }],
   ]);
 });
 

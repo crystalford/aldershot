@@ -20,7 +20,7 @@ export function renderFilmExport(d: { projectId: string; title: string; length: 
   const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
   const href = (c: Check) => {
     const f = c.fix!;
-    return f.to === "rules" ? `${p}?lens=rules` : f.to === "booth" ? `${p}/booth?line=${at(f.ref!)}` : f.to === "claim" ? `${p}/shot?at=${at(f.ref!)}#claim` : `${p}/shot?at=${at(f.ref!)}`;
+    return f.to === "receipts" ? `/p/${esc(d.projectId)}/receipts` : f.to === "rules" ? `${p}?lens=rules` : f.to === "booth" ? `${p}/booth?line=${at(f.ref!)}` : f.to === "claim" ? `${p}/shot?at=${at(f.ref!)}#claim` : `${p}/shot?at=${at(f.ref!)}`;
   };
   const dot = (s: Check["state"]) => (s === "stop" ? ACCENT.red : s === "look" ? WORK : ACCENT.green);
   const stop = d.checks.filter((c) => c.state === "stop").length, look = d.checks.filter((c) => c.state === "look").length;

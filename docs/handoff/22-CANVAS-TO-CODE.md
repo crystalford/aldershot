@@ -181,8 +181,18 @@ being decided a step at a time. One PR per line, top to bottom.
    it. Every shot a clip at the solver's time, offline until relinked; the
    takes in the film on the voice track; a marker on each shot saying where
    it came from, and one per claim saying what backs it or that nothing
-   does. *Still to do:* the render itself, and with it the canvas's Sound
-   line; a receipts page viewers can open.
+   does. *Also built* (2 Dec): the canvas's receipts page viewers can open
+   (`src/film-receipts.ts`), the check's last line, "Every source, and what
+   backs each of the N claims, goes in the manifest and on a receipts page
+   viewers can open.", with Receipts for viewers one press away. It is the
+   cut's page (`/r/:token`, published and taken down the same way) with a
+   film's contents: every shot on screen that is somebody else's — Scout's
+   "Checked word for word against the source.", a pasted link "Nobody
+   checked this against the source." — and, while the film checks its
+   facts, every claim with what stands behind it or "Nothing backs this.",
+   read from the film each time, so a source added after publishing is on
+   it. *Still to do:* the render itself, and with it the canvas's Sound
+   line.
 8. **Generated pictures** (row 8) — with the budget card and the look rule.
    *Not started, and waiting on the owner:* it needs a provider chosen and
    prices checked (the canvas's are list prices from November 2026), it
