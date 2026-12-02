@@ -224,7 +224,7 @@ function titleRow(d: RoomData): string {
     <span data-content style="flex:1 1 auto;min-width:0;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45}">${esc(countLine({ sources: d.counts.sources, moments: d.counts.moments, threads: d.threads }))}</span>
     <a href="/?tab=videos" style="flex:none;font-size:${SIZE.meta};padding:5px 11px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};text-decoration:none">+ Add</a>
     <span style="flex:none;display:flex;gap:2px;align-items:center">
-      ${tab("Footage", true)}${tab("Blocks", false)}${tab("Words", false)}${tab("Shorts", false)}
+      ${tab("Cut", false)}${tab("Words", false)}${tab("Footage", true)}${tab("Shorts", false)}
     </span>
   </div>`;
 }

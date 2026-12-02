@@ -194,7 +194,7 @@ test("a moment's rule number is the pane's rule number", () => {
   assert.ok(at("02", "Take out the hellos"), "and the note that says 02 points at that one");
 });
 
-test("the centre has the four tabs One Take names", () => {
+test("the centre has the canvas's four lenses, in its order", () => {
   /*
    * Shorts was deliberately absent while the product could not grade its
    * list — "a tab holding a list the product cannot grade is a promise in a
@@ -203,10 +203,9 @@ test("the centre has the four tabs One Take names", () => {
    */
   const html = renderCut({ ...base, rules: RULES });
   const bar = html.slice(html.indexOf('class="view-swap"'), html.indexOf('class="view-swap"') + 560);
-  assert.match(bar, />Footage</);
-  assert.match(bar, />Blocks</);
-  assert.match(bar, />Words</, "the prototype's name for the script view");
-  assert.match(bar, />Shorts</);
+  /* Cut, Words, Footage, Shorts — design/canvas/Cut.dc.html's `lenses`. */
+  assert.deepEqual([...bar.matchAll(/>(Cut|Words|Footage|Shorts|Blocks)</g)].map((m) => m[1]), ["Cut", "Words", "Footage", "Shorts"]);
+  assert.match(bar, /href="[^"]*\/cut"[^>]*aria-current="page"[^>]*>Cut</, "the cut is the lens a project opens on");
   assert.ok(!/>Script</.test(bar), "renamed, because Words is what it always meant");
 });
 
