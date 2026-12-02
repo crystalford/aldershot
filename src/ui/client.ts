@@ -4373,6 +4373,64 @@ document.querySelectorAll(".bucket-form").forEach((form) => {
 });
 
 /*
+ * YOUR OWN MODEL KEY (src/own-key.ts, src/ui/pages/settings.ts).
+ *
+ * The switch opens the box when there is no key and takes the key off when
+ * there is one. The box checks the key by using it once, server-side, before
+ * anything is saved; what the check said is what the note shows.
+ */
+document.querySelectorAll(".own-key").forEach((row) => {
+  const sw = row.querySelector(".own-key-switch");
+  const form = row.querySelector(".own-key-form");
+  const input = row.querySelector(".own-key-in");
+  const note = row.querySelector(".own-key-note");
+  if (!sw || !form) return;
+  sw.addEventListener("click", async () => {
+    if (row.getAttribute("data-on") === "1") {
+      sw.disabled = true;
+      try {
+        const res = await fetch("/api/own-key", { method: "DELETE" });
+        if (!res.ok) throw new Error("no");
+        window.toast("Your key is off. Directing and checking are back on our models.");
+        location.reload();
+      } catch {
+        window.toast("That didn't change. Try again.");
+        sw.disabled = false;
+      }
+      return;
+    }
+    const open = form.style.display !== "none";
+    form.style.display = open ? "none" : "flex";
+    if (!open && input) input.focus();
+  });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = form.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    if (note) { note.textContent = "Checking it with Anthropic\u2026"; note.style.color = ""; }
+    try {
+      const res = await fetch("/api/own-key", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ key: input ? input.value : "" }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (note) { note.textContent = out.error || "That key didn't save."; note.style.color = "#E06A6A"; }
+        if (btn) btn.disabled = false;
+        return;
+      }
+      if (input) input.value = "";
+      window.toast(out.says || "Your key is saved.");
+      location.reload();
+    } catch {
+      if (note) { note.textContent = "That key didn't save. Try again."; note.style.color = "#E06A6A"; }
+      if (btn) btn.disabled = false;
+    }
+  });
+});
+
+/*
  * BRING THE FOOTAGE IN — without reading any of it.
  *
  * Every video lands "not read yet": instant however large the archive is,

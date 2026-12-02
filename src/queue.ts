@@ -23,6 +23,7 @@
  * stale copy of a project the user has since edited.
  */
 
+import { accountEnv } from "./own-key.ts";
 import type { Env } from "./env.ts";
 import type { Plan } from "./plans.ts";
 import { advance, failJob, finishJob, getJobs, startJob } from "./jobs.ts";
@@ -505,7 +506,10 @@ export async function consume(batch: MessageBatch<JobMessage>, env: Env): Promis
 
   for (const message of batch.messages) {
     try {
-      await runJob(env, message.body);
+      /* Each job runs on its own account's environment: with that account's
+         model key on it, when it has one (src/own-key.ts). A copy, so one
+         job's key never reaches the next message in the batch. */
+      await runJob(await accountEnv(env, message.body?.userId), message.body);
       message.ack();
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);

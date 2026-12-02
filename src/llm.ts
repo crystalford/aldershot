@@ -355,13 +355,15 @@ export async function runRead(
 }
 
 export async function callReason(
-  env: { AI: { run(model: string, input: Record<string, unknown>): Promise<unknown> }; ANTHROPIC_API_KEY?: string },
+  env: { AI: { run(model: string, input: Record<string, unknown>): Promise<unknown> }; ANTHROPIC_API_KEY?: string; OWN_ANTHROPIC_KEY?: string },
   model: Resolved,
   call: ReasonCall,
   opts: CallOptions = {},
 ): Promise<ReasonResult> {
   if (model.provider === "anthropic") {
-    const userKey = opts.userKey?.trim() || null;
+    /* The account's own key arrives on its per-request env (src/own-key.ts,
+       accountEnv) as well as through opts; either is the user's. */
+    const userKey = opts.userKey?.trim() || env.OWN_ANTHROPIC_KEY?.trim() || null;
     const platformKey = env.ANTHROPIC_API_KEY?.trim() || null;
     const key = userKey ?? platformKey;
     if (!key) {

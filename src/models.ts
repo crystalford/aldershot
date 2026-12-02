@@ -449,7 +449,7 @@ export const CAPABILITIES: Record<Capability, CapabilitySpec> = {
  * place in here where the biggest model is not the best choice. See
  * `longContext` above.
  */
-export function resolveFor(cap: Capability, env: { ANTHROPIC_API_KEY?: string }): Resolved {
+export function resolveFor(cap: Capability, env: { ANTHROPIC_API_KEY?: string; OWN_ANTHROPIC_KEY?: string }): Resolved {
   const spec = CAPABILITIES[cap];
 
   if (spec.longContext) {
@@ -457,7 +457,10 @@ export function resolveFor(cap: Capability, env: { ANTHROPIC_API_KEY?: string })
   }
 
   if (spec.loadBearing) {
-    if (env.ANTHROPIC_API_KEY) {
+    /* The platform's key, or the account's own (src/own-key.ts): either way
+       the work the product rests on goes to the best model there is. Which
+       of the two pays is callReason's business, not this one's. */
+    if (env.ANTHROPIC_API_KEY || env.OWN_ANTHROPIC_KEY) {
       /*
        * NO TEMPERATURE ON THIS BRANCH, however much the capability wants
        * one. Opus 5.5, Opus 5, Sonnet 5.5 and the Fable line all return a

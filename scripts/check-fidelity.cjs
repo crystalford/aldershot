@@ -323,7 +323,14 @@ function checkRoom() {
    */
   let seen = 0;
   for (const f of walk(path.join(ROOT, 'src'))) {
-    const code = decomment(fs.readFileSync(f, 'utf8'));
+    /*
+     * A ONE-TOKEN CALL IS A PROBE, NOT AN ANSWER. src/own-key.ts checks a
+     * person's key by using it once with `max_tokens: 1` and reads only the
+     * status and the rate-limit headers; the text is never parsed, so there
+     * is nothing a truncation could hide. Exactly 1 and nothing else: a 2
+     * is a budget for an answer, and is checked like any other.
+     */
+    const code = decomment(fs.readFileSync(f, 'utf8')).replace(/\bmax_tokens\s*:\s*1(?![\d.])/g, ' ');
     if (!/\bmax_?[Tt]okens\s*:/.test(code)) continue;
     seen += 1;
     /* llm.ts is where both of them live. */
@@ -2276,6 +2283,26 @@ const SIGNED_OFF = new Map([
   [
     "Keep it as a note on the film?",
     "The conversation saying it didn't follow something (src/film-talk.ts). The canvas pins whatever it can't route as a note; on the live site a typo was pinned on the film as though it meant something. A word or two that matches nothing now gets the truth and the offer to keep it anyway.",
+  ],
+  [
+    "These use your own account, at its own rates, with nothing added.",
+    "The canvas's Connected section heading line (design/canvas/Settings.dc.html) without its first sentence, which names archives and podcasts that aren't on this page.",
+  ],
+  [
+    "Your own Anthropic key",
+    "The canvas's Connected row for your own key (design/canvas/Settings.dc.html), made true: it says \"Anthropic or Bedrock\" and Bedrock isn't wired, and \"reading and directing\" where reading footage stays on the 1M-window model; the opt-out clause is dropped because there is no switch to opt in. src/own-key.ts.",
+  ],
+  [
+    "Directing the cut and checking what your footage backs run on your key, on Claude Opus 5.5. Reading footage, rendering and the engine stay on ours. A key that fails never falls back to our bill.",
+    "The canvas's Connected row for your own key (design/canvas/Settings.dc.html), made true: it says \"Anthropic or Bedrock\" and Bedrock isn't wired, and \"reading and directing\" where reading footage stays on the 1M-window model; the opt-out clause is dropped because there is no switch to opt in. src/own-key.ts.",
+  ],
+  [
+    "Check and save",
+    "The canvas's Connected row for your own key (design/canvas/Settings.dc.html, SERVICES \"byok\"), built (src/own-key.ts). The canvas holds it inside its own script, which this check does not read.",
+  ],
+  [
+    "Shown here only as its last four characters once saved.",
+    "The canvas's Connected row for your own key (design/canvas/Settings.dc.html, SERVICES \"byok\"), built (src/own-key.ts). The canvas holds it inside its own script, which this check does not read.",
   ],
   [
     "Fill them",
