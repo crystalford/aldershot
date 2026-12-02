@@ -143,6 +143,7 @@ import { abortUpload, completeUpload, partSizeFor, startUpload, uploadPart } fro
 import { activeJobs, createJob, getJobs, latestJobFor, recentlyFinished, reReadRefusedBecause, reapStaleJobs } from "./jobs.ts";
 import { transcribeOnce } from "./transcribe.ts";
 import { meter, monthUsage } from "./usage.ts";
+import { forAccount } from "./call-ledger.ts";
 import { TTS } from "./models.ts";
 import { wavDurationMs } from "./mp3.ts";
 import { begin } from "./begin.ts";
@@ -7180,6 +7181,17 @@ app.get("/settings", async (c) => {
       shorts: ["Rendering", ACCENT_GREEN, "vCPU-seconds on Containers"],
       storage: ["Storage", ACCENT_VIOLET, "originals kept, never auto-deleted. Grows every month."],
       delivery: ["Delivery", ACCENT_RED, "Stream minutes watched, mostly your own previews"],
+      /* The model calls, by what asked (src/call-ledger.ts): each at what
+         its provider said it cost, and none that an account's own key paid. */
+      judge: ["Checking what backs a claim", ACCENT_GOLD, "the judge, per call"],
+      draw: ["Sketch drawing shots", ACCENT_VIOLET, "one call a drawn shot"],
+      route: ["The film's conversation", ACCENT_CYAN, "reading what was meant, per sentence"],
+      name: ["Naming cuts", ACCENT_CYAN, "one short call a video"],
+      scout: ["Scout", ACCENT_GREEN, "searches and frontier calls"],
+      decompose: ["Scout", ACCENT_GREEN, "searches and frontier calls"],
+      expand: ["Scout", ACCENT_GREEN, "searches and frontier calls"],
+      reduce: ["Scout", ACCENT_GREEN, "searches and frontier calls"],
+      scan: ["Scout", ACCENT_GREEN, "searches and frontier calls"],
     };
 
     // Several job types roll into one line — render and shorts are both
@@ -7862,7 +7874,8 @@ app.get("/api/preflight", async (c) => {
     owner: has(c.env.OWNER_EMAIL),
     session_secret: has(c.env.SESSION_SECRET),
     app_origin: has(c.env.APP_ORIGIN),
-    billing: has(c.env.STRIPE_SECRET_KEY) && has(c.env.STRIPE_PRICE_ID),
+    /* A secret key alone turns billing on: every price is inline (src/billing.ts). */
+    billing: has(c.env.STRIPE_SECRET_KEY),
     billing_webhook: has(c.env.STRIPE_WEBHOOK_SECRET),
     storage_signing:
       has(c.env.R2_ACCESS_KEY_ID) && has(c.env.R2_SECRET_ACCESS_KEY) && has(c.env.R2_ACCOUNT_ID),
@@ -8018,7 +8031,7 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
    */
   for (const userId of await staleThreadUsers(env.DB).catch(() => [] as string[])) {
     try {
-      const { threads, moments, unnamed } = await rethread(env, userId);
+      const { threads, moments, unnamed } = await rethread(forAccount(env, userId), userId);
       if (threads || unnamed) {
         console.log(`[sweep] threads: ${threads} over ${moments} moments, ${unnamed} unnamed`);
       }

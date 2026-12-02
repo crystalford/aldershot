@@ -257,11 +257,20 @@ Since then:
 - Done: your own Anthropic key (src/own-key.ts). Settings → Connected;
   the load-bearing jobs run on Claude Opus 5.5 on it.
 
-Next: (1) record `usage.neurons` from each Workers AI answer, and who paid
-for each Anthropic call, so the ledger is exact per call; (2) the plans —
-the canvas prices four (Starter $39, Creator $99, Studio $249, Your own keys
-$29) and the code sells Free and Studio $29. Changing what people pay is the
-owner's call; see the decision written up in the PR that adds this line.
+- Done (2 Dec): the four plans, as the canvas prices them, and Free's
+  hour (decision 44).
+- Done (2 Dec): the ledger is exact per call (`src/call-ledger.ts`). Every
+  text model call is a row in `model_calls` as it is made — in `runRead` and
+  `callReason`, the only two places a text model is spoken to — with the
+  neurons Workers AI says it cost (or, when an answer doesn't say, its own
+  model's rate), Anthropic's dollars, whose account, which job, what asked,
+  and who paid: a call on the account's own key is `paid_by = 'user'` and
+  is never counted as ours. A job's usage row keeps its tokens and no longer
+  prices them (`text_priced_per_call` in the price snapshot, so older rows
+  keep their price). The brake and the cost panel read the call rows; a
+  call's cost joins its job's line. Three things this fixed: titles priced
+  at glm-5.3's rate; an own-key account braked on its own key's spend; an
+  answer from the call cache metered again by its caller.
 
 ## What the canvas fakes
 

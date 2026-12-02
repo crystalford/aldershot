@@ -23,6 +23,7 @@
 
 import { workersEffort, type Effort, type Resolved } from "./models.ts";
 import { usageTokens } from "./grounding.ts";
+import { recordCall, type LedgerEnv } from "./call-ledger.ts";
 
 /** What a reasoning call asks for. Deliberately small and provider-neutral. */
 export interface ReasonCall {
@@ -270,6 +271,11 @@ export interface CallOptions {
    * JUDGE_VERSION for its own rows and passes the same string here.
    */
   promptVersion?: string;
+  /**
+   * What asked, for the call ledger (src/call-ledger.ts). callRouted names
+   * the capability; a direct caller says its own name, or it is "reason".
+   */
+  where?: string;
 }
 
 /**
@@ -343,23 +349,27 @@ export function reportRoom(where: string, tokensOut: number, maxTokens: number):
  * returned.
  */
 export async function runRead(
-  env: { AI: { run(model: string, input: Record<string, unknown>): Promise<unknown> } },
+  env: { AI: { run(model: string, input: Record<string, unknown>): Promise<unknown> } } & LedgerEnv,
   where: string,
   model: string,
   input: Record<string, unknown>,
 ): Promise<unknown> {
   const raw = await env.AI.run(model, input);
+  /* Every call on the ledger as it is made: our account, Workers AI's own
+     word on what it cost. See src/call-ledger.ts. */
+  await recordCall(env, { work: where, model, provider: "workers-ai", paid_by: "us", raw });
   const { tokensOut } = usageTokens(raw);
   reportRoom(where, tokensOut, Number(input.max_tokens ?? 0));
   return raw;
 }
 
 export async function callReason(
-  env: { AI: { run(model: string, input: Record<string, unknown>): Promise<unknown> }; ANTHROPIC_API_KEY?: string; OWN_ANTHROPIC_KEY?: string },
+  env: { AI: { run(model: string, input: Record<string, unknown>): Promise<unknown> }; ANTHROPIC_API_KEY?: string; OWN_ANTHROPIC_KEY?: string } & LedgerEnv,
   model: Resolved,
   call: ReasonCall,
   opts: CallOptions = {},
 ): Promise<ReasonResult> {
+  const work = opts.where ?? "reason";
   if (model.provider === "anthropic") {
     /* The account's own key arrives on its per-request env (src/own-key.ts,
        accountEnv) as well as through opts; either is the user's. */
@@ -394,6 +404,8 @@ export async function callReason(
     }
     try {
       const out = await callAnthropic(key, model.id, call, key === userKey, ttl, model.effort);
+      /* Who paid is the key it went out on: the account's own, or ours. */
+      await recordCall(env, { work, model: model.id, provider: "anthropic", paid_by: key === userKey ? "user" : "us", raw: out.raw });
       return { ...out, model: model.id, provider: "anthropic", onUserKey: key === userKey };
     } catch (err) {
       const failed = err instanceof ModelCallFailed ? err : null;
@@ -405,6 +417,7 @@ export async function callReason(
         failed.blame !== "ours";
       if (!canFallBack) throw err;
       const out = await callAnthropic(platformKey, model.id, call, false, ttl, model.effort);
+      await recordCall(env, { work, model: model.id, provider: "anthropic", paid_by: "us", raw: out.raw });
       return { ...out, model: model.id, provider: "anthropic", onUserKey: false };
     }
   }
@@ -437,6 +450,7 @@ export async function callReason(
      */
     ...(model.temperature === undefined ? {} : { temperature: model.temperature }),
   });
+  await recordCall(env, { work, model: model.id, provider: "workers-ai", paid_by: "us", raw });
   reportRoom(`callReason ${model.id}`, usageTokens(raw).tokensOut, call.maxTokens);
   /* Workers AI has no prompt cache to report on. Zeroes rather than nulls:
      "nothing was cached" is the true answer, not "we could not tell". */

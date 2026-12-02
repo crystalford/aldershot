@@ -34,6 +34,7 @@
 
 import { ANTHROPIC_BEST } from "./models.ts";
 import { ulid } from "./id.ts";
+import { forAccount } from "./call-ledger.ts";
 import { open, seal } from "./secretbox.ts";
 import type { Env } from "./env.ts";
 
@@ -167,14 +168,16 @@ export async function saveOwnKey(env: Env, userId: string, key: string, fetchFn:
  * longer opens — leaves the work on the platform's models, which is where it
  * would be without a key. Settings is where an unreadable key says so.
  */
-export async function accountEnv<E extends Env>(env: E, userId: string | null | undefined): Promise<E> {
+export async function accountEnv<E extends Env>(env: E, userId: string | null | undefined, jobId?: string | null): Promise<E> {
   if (!userId) return env;
+  /* Whose work this is, for the call ledger (src/call-ledger.ts), key or no key. */
+  const mine = forAccount(env, userId, jobId);
   try {
     const row = await current(env.DB, userId);
-    if (!row || !row.key_sealed) return env;
+    if (!row || !row.key_sealed) return mine;
     const key = await open(env, row.key_sealed);
-    return key ? { ...env, OWN_ANTHROPIC_KEY: key } : env;
+    return key ? { ...mine, OWN_ANTHROPIC_KEY: key } : mine;
   } catch {
-    return env;
+    return mine;
   }
 }

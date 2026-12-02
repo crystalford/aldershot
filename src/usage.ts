@@ -43,10 +43,34 @@ export const PRICES = {
    * it is the dearest text model in use. Titles (inkling-2-small, $0.30 /
    * $1.00) are overstated by it; a cap that brakes a little early is the
    * right way round. The exact figure exists — every Workers AI answer
-   * carries `usage.neurons` — and recording it per call is the proper fix.
+   * carries `usage.neurons` — and since 2 Dec 2026 it is recorded per call
+   * (src/call-ledger.ts). These rates now price only rows written before
+   * that, and a call whose answer didn't say.
    */
   neurons_per_m_tokens_in: 127_273,
   neurons_per_m_tokens_out: 400_000,
+
+  /*
+   * TEXT TOKENS ARE PRICED PER CALL NOW, NOT PER JOB (src/call-ledger.ts).
+   *
+   * Every text model call writes its own row in model_calls, with the
+   * neurons Workers AI says it cost, or Anthropic's dollars and whose key
+   * paid. A job's usage row still records its tokens, and no longer prices
+   * them — priced twice, the brake would count every call double. Rows
+   * written before this flag existed don't carry it in their snapshot, so
+   * they keep the price they were written with.
+   */
+  text_priced_per_call: 1,
+
+  /*
+   * Workers AI text models, dollars per million tokens in and out, for a
+   * call whose answer didn't say its neurons. Not otherwise read: the
+   * neurons are the bill. A model missing here is priced at the rates above.
+   */
+  text_usd_per_m: {
+    "@cf/zai-org/glm-5.3": [1.4, 4.4],
+    "@cf/thinkingmachines/inkling-2-small": [0.3, 1.0],
+  } as Record<string, readonly [number, number]>,
 
   /** bge-large-en-v1.5: 18,582 neurons per million input tokens. */
   neurons_per_m_tokens_embed: 18_582,
@@ -220,7 +244,10 @@ export function computeCost(u: UsageInput, p: Prices): number {
    * make caching look like it saved nothing, and pricing it at zero would
    * make a long cached conversation look free.
    */
+  /* Text tokens are on the call ledger; see `text_priced_per_call`. */
+  const perCall = (p as { text_priced_per_call?: number }).text_priced_per_call === 1;
   if (u.provider === "anthropic") {
+    if (perCall) return 0;
     const m = (n: number | undefined) => (n ?? 0) / 1e6;
     return (
       m(u.tokens_in) * p.usd_per_m_anthropic_in +
@@ -237,8 +264,11 @@ export function computeCost(u: UsageInput, p: Prices): number {
         : u.job_type === "transcribe"
           ? p.neurons_per_audio_min_transcribe
           : 0) +
-    ((u.tokens_in ?? 0) / 1e6) * (u.job_type === "embed" ? p.neurons_per_m_tokens_embed : p.neurons_per_m_tokens_in) +
-    ((u.tokens_out ?? 0) / 1e6) * p.neurons_per_m_tokens_out;
+    (u.job_type === "embed"
+      ? ((u.tokens_in ?? 0) / 1e6) * p.neurons_per_m_tokens_embed
+      : perCall
+        ? 0
+        : ((u.tokens_in ?? 0) / 1e6) * p.neurons_per_m_tokens_in + ((u.tokens_out ?? 0) / 1e6) * p.neurons_per_m_tokens_out);
 
   const aiCost = (neurons / 1000) * p.usd_per_1k_neurons;
 
@@ -335,6 +365,12 @@ export interface MonthRollup {
    * spent, because that is what the bill will say.
    */
   wasted: { cost: number; count: number };
+  /**
+   * What the account's own key paid this month, in model calls
+   * (src/call-ledger.ts). Not in `total` and not in any line: none of it
+   * was ours.
+   */
+  onTheirKey: { cost: number; count: number };
 }
 
 /** The cost panel's only source (05-INFRA §Metering, phase 8). */
@@ -354,9 +390,26 @@ export async function monthUsage(db: D1Database, userId: string, since: number):
     .bind(userId, since)
     .all<{ job_type: string; outcome: string | null; cost: number; count: number; mins: number }>();
 
+  /*
+   * AND EVERY MODEL CALL, BY WHAT ASKED (src/call-ledger.ts). A job's own
+   * row no longer prices its text tokens, so a call's cost joins the line of
+   * the job that asked for it ("judge", "draw") or stands as its own. Calls
+   * the account's own key paid are counted apart and in no line.
+   */
+  const { results: calls } = await db
+    .prepare(
+      `SELECT work, paid_by, SUM(cost_usd) AS cost, COUNT(*) AS count
+         FROM model_calls WHERE user_id = ? AND at >= ?
+        GROUP BY work, paid_by`,
+    )
+    .bind(userId, since)
+    .all<{ work: string; paid_by: string; cost: number; count: number }>();
+  const ours = (calls ?? []).filter((r) => r.paid_by !== "user");
+  const theirs = (calls ?? []).filter((r) => r.paid_by === "user");
+
   const rows = results ?? [];
   const byType = new Map<string, { job_type: string; cost: number; count: number }>();
-  for (const r of rows) {
+  for (const r of [...rows, ...ours.map((c) => ({ job_type: c.work, cost: c.cost, count: c.count }))]) {
     const at = byType.get(r.job_type);
     if (at) {
       at.cost += r.cost ?? 0;
@@ -378,6 +431,10 @@ export async function monthUsage(db: D1Database, userId: string, since: number):
     wasted: {
       cost: failed.reduce((a, r) => a + (r.cost ?? 0), 0),
       count: failed.reduce((a, r) => a + (r.count ?? 0), 0),
+    },
+    onTheirKey: {
+      cost: theirs.reduce((a, r) => a + (r.cost ?? 0), 0),
+      count: theirs.reduce((a, r) => a + (r.count ?? 0), 0),
     },
   };
 }

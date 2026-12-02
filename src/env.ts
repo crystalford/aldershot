@@ -138,6 +138,14 @@ export interface Env {
   OWN_ANTHROPIC_KEY?: string;
 
   /**
+   * Whose work this is, and the job it is, on the same per-account copy
+   * (src/call-ledger.ts, `forAccount`): the call ledger reads them to say
+   * whose a model call was. Never set on the shared env.
+   */
+  ACCOUNT_ID?: string;
+  ACCOUNT_JOB?: string;
+
+  /**
    * Public base URL of this Worker, so the render container can fetch source
    * media over HTTP. The container is a separate process: it cannot read R2
    * bindings, only URLs.

@@ -137,7 +137,11 @@ test("one account's key goes on a copy of the environment, never on the shared o
   assert.notEqual(mine, env);
   assert.equal(env.OWN_ANTHROPIC_KEY, undefined, "the key was written onto the env every request shares");
   assert.equal(mine.DB, env.DB, "the copy keeps the bindings");
-  assert.equal(await accountEnv(env as never, "u2"), env, "an account with no key runs on the env as it is");
+  /* An account with no key runs on the env as it is, with only whose work it is added (src/call-ledger.ts). */
+  const plain = (await accountEnv(env as never, "u2", "j1")) as Record<string, unknown>;
+  assert.deepEqual(plain, { ...env, ACCOUNT_ID: "u2", ACCOUNT_JOB: "j1" });
+  assert.equal(mine.ACCOUNT_ID, "u1");
+  assert.equal(env.ACCOUNT_ID, undefined, "whose work it is was written onto the shared env");
   assert.equal(await accountEnv(env as never, null), env);
   /* Sealed under a secret this deployment no longer has: the work stays on the platform's models, and Settings says so. */
   const rotated = { ...env, SESSION_SECRET: "a-different-secret" };
@@ -145,7 +149,7 @@ test("one account's key goes on a copy of the environment, never on the shared o
   assert.equal((await ownKey(rotated as never, "u1"))?.unreadable, true);
   /* No table at all is not an error a request should see. */
   const bare = { DB: fakeD1(new DatabaseSync(":memory:")), SESSION_SECRET: "x" };
-  assert.equal(await accountEnv(bare as never, "u1"), bare);
+  assert.deepEqual(await accountEnv(bare as never, "u1"), { ...bare, ACCOUNT_ID: "u1" });
 });
 
 test("with a key, the load-bearing jobs go to Claude; the rest stay where they were", () => {

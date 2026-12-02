@@ -424,6 +424,19 @@ CREATE TABLE IF NOT EXISTS usage_events (
 
 CREATE INDEX IF NOT EXISTS usage_by_user_month ON usage_events(user_id, created_at);
 
+CREATE TABLE IF NOT EXISTS model_calls (
+    id TEXT PRIMARY KEY, user_id TEXT, job_id TEXT,
+    work TEXT NOT NULL, model TEXT NOT NULL, provider TEXT NOT NULL, paid_by TEXT NOT NULL,
+    tokens_in INTEGER DEFAULT 0, tokens_out INTEGER DEFAULT 0,
+    cache_read INTEGER DEFAULT 0, cache_write INTEGER DEFAULT 0,
+    neurons REAL,
+    unit_prices TEXT NOT NULL,
+    cost_usd REAL NOT NULL,
+    at INTEGER NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS model_calls_by_user ON model_calls(user_id, at);
+
 CREATE TABLE IF NOT EXISTS rate_limits (
     k TEXT NOT NULL,
     window_start INTEGER NOT NULL,

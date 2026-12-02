@@ -16,6 +16,15 @@ import { usageTokens } from "../src/grounding.ts";
 
 const base = { user_id: "u1", job_type: "judge" as const };
 
+/*
+ * A job's row as it was priced before the call ledger (src/call-ledger.ts):
+ * its snapshot has no `text_priced_per_call`, so it keeps these prices. A
+ * row written now prices no text tokens at all — test/call-ledger.test.ts
+ * holds the per-call figures to the same dollars.
+ */
+const { text_priced_per_call: _perCall, ...BEFORE_LEDGER } = PRICES;
+const OLD = BEFORE_LEDGER as unknown as typeof PRICES;
+
 test("ACCEPTANCE: the same tokens cost far more on Anthropic than on Workers AI", () => {
   /*
    * The bug in one assertion. A million in and a million out, priced both
@@ -23,8 +32,8 @@ test("ACCEPTANCE: the same tokens cost far more on Anthropic than on Workers AI"
    * the ledger is wrong again.
    */
   const tokens = { tokens_in: 1_000_000, tokens_out: 1_000_000 };
-  const onCf = computeCost({ ...base, ...tokens }, PRICES);
-  const onAnthropic = computeCost({ ...base, ...tokens, provider: "anthropic" }, PRICES);
+  const onCf = computeCost({ ...base, ...tokens }, OLD);
+  const onAnthropic = computeCost({ ...base, ...tokens, provider: "anthropic" }, OLD);
 
   assert.equal(onAnthropic, 24, "$4 in + $20 out per million");
   /* Workers AI's text model is glm-5.3 at $1.40 + $4.40 (test/usage-model-price.test.ts): about a quarter of
@@ -41,8 +50,8 @@ test("a row with no provider is a Workers AI row, as every old row is", () => {
    */
   const tokens = { tokens_in: 500_000, tokens_out: 100_000 };
   assert.equal(
-    computeCost({ ...base, ...tokens }, PRICES),
-    computeCost({ ...base, ...tokens, provider: "workers-ai" }, PRICES),
+    computeCost({ ...base, ...tokens }, OLD),
+    computeCost({ ...base, ...tokens, provider: "workers-ai" }, OLD),
   );
 });
 
@@ -52,8 +61,8 @@ test("ACCEPTANCE: a cache hit is a twentieth of a fresh read", () => {
    * a cache read at the input rate makes caching look like it saved nothing;
    * pricing it at zero makes a long cached conversation look free.
    */
-  const fresh = computeCost({ ...base, provider: "anthropic", tokens_in: 1_000_000 }, PRICES);
-  const cached = computeCost({ ...base, provider: "anthropic", cache_read_tokens: 1_000_000 }, PRICES);
+  const fresh = computeCost({ ...base, provider: "anthropic", tokens_in: 1_000_000 }, OLD);
+  const cached = computeCost({ ...base, provider: "anthropic", cache_read_tokens: 1_000_000 }, OLD);
   assert.equal(fresh, 4);
   assert.equal(cached, 0.2);
   assert.equal(fresh / cached, 20);
@@ -62,7 +71,7 @@ test("ACCEPTANCE: a cache hit is a twentieth of a fresh read", () => {
 test("writing the cache costs more than not caching, which is why it has to pay off", () => {
   /* 1.25x the input rate. A breakpoint that never gets read is a 25% surcharge
      — see the test in llm.test.ts that pins where the breakpoint goes. */
-  const write = computeCost({ ...base, provider: "anthropic", cache_write_tokens: 1_000_000 }, PRICES);
+  const write = computeCost({ ...base, provider: "anthropic", cache_write_tokens: 1_000_000 }, OLD);
   assert.equal(write, 5);
   assert.ok(write > 4, "a cache write must cost more than a plain read, or the trade is free");
 });
@@ -74,7 +83,7 @@ test("the three token figures add up rather than overlapping", () => {
    */
   const split = computeCost(
     { ...base, provider: "anthropic", tokens_in: 50, cache_read_tokens: 200_000, cache_write_tokens: 0, tokens_out: 1000 },
-    PRICES,
+    OLD,
   );
   const expected =
     (50 / 1e6) * PRICES.usd_per_m_anthropic_in +
@@ -84,7 +93,7 @@ test("the three token figures add up rather than overlapping", () => {
 });
 
 test("a call that did nothing costs nothing", () => {
-  assert.equal(computeCost({ ...base, provider: "anthropic" }, PRICES), 0);
+  assert.equal(computeCost({ ...base, provider: "anthropic" }, OLD), 0);
 });
 
 test("the prices are dated and told to be re-checked", () => {

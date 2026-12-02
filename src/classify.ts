@@ -281,7 +281,7 @@ export async function classify(env: Env, lines: Line[]): Promise<ClassifyResult>
     user: userPrompt(lines, ids),
     maxTokens: 3000,
     schema: SCHEMA,
-  });
+  }, { where: "classify" });
 
   const { tokensIn, tokensOut } = usageTokens(res);
   const answered = new Map(parseMoves(res, lines, ids, model.id).map((c) => [c.id, c]));

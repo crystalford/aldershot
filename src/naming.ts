@@ -21,6 +21,7 @@ import type { Env } from "./env.ts";
 import { assistantText, usageTokens } from "./grounding.ts";
 import { resolveFor } from "./models.ts";
 import { meter } from "./usage.ts";
+import { forAccount } from "./call-ledger.ts";
 import { runRead } from "./llm.ts";
 
 /**
@@ -285,7 +286,8 @@ export async function nameUnnamedSources(env: Env, limit = 20): Promise<number> 
         .all<{ text: string }>();
       const text = (segs ?? []).map((r) => r.text).join(" ");
       if (!text.trim()) continue;
-      if (await nameSourceCut(env, src, text)) named++;
+      /* Each source's call on its own account's ledger (src/call-ledger.ts). */
+      if (await nameSourceCut(forAccount(env, src.user_id), src, text)) named++;
     } catch {
       /* One unreadable source must not stop the sweep. */
     }

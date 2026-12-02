@@ -509,7 +509,7 @@ export async function consume(batch: MessageBatch<JobMessage>, env: Env): Promis
       /* Each job runs on its own account's environment: with that account's
          model key on it, when it has one (src/own-key.ts). A copy, so one
          job's key never reaches the next message in the batch. */
-      await runJob(await accountEnv(env, message.body?.userId), message.body);
+      await runJob(await accountEnv(env, message.body?.userId, (message.body as { jobId?: string } | undefined)?.jobId), message.body);
       message.ack();
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
