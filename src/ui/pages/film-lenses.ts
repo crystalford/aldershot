@@ -47,7 +47,7 @@ function sitHref(projectId: string, it: SitItem): string {
   if (it.kind === "claim") return `${p}/shot?at=${at(it.ref)}#claim`;
   return `${p}/look?scene=${encodeURIComponent(it.ref.section)}`;
 }
-const SIT_ACT: Record<SitItem["kind"], string> = { record: "Record", fill: "Fill it", check: "Check it", approve: "Approve", claim: "Back it" };
+const SIT_ACT: Record<SitItem["kind"], string> = { record: "Record", fill: "Fill it", check: "Check it", approve: "Approve", claim: "Back it", watch: "Watch it" };
 
 /** The canvas's milestones: four cards, what the film can do so far, counted in things. */
 function milesBlock(projectId: string, ms: Milestone[]): string {
@@ -72,7 +72,14 @@ function sitBlock(projectId: string, v: SittingView): string {
         <span style="flex:none;width:20px;height:20px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:${it.done ? ACCENT.green : "transparent"};color:#0E0E11;box-shadow:${it.done ? "none" : it.current ? "inset 0 0 0 2px #6F8CFF" : "inset 0 0 0 1.5px rgba(236,236,241,0.2)"}">${it.done ? "✓" : ""}</span>
         <div style="flex:1 1 220px;min-width:0"><a href="/p/${esc(projectId)}/film/shot?at=${at(it.ref)}" data-content style="font-size:13.5px;font-weight:${it.current ? 600 : 400};color:${it.done ? "rgba(236,236,241,0.45)" : it.current ? C.ink : "rgba(236,236,241,0.7)"};text-decoration:none">${esc(it.label)}</a><span data-content style="margin-left:8px;font-size:12px;color:rgba(236,236,241,0.4)">${esc(it.where)}</span></div>
         <span style="flex:none;font-size:12px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">${it.m} min</span>
-        ${it.current ? `<a href="${sitHref(projectId, it)}" style="flex:none;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:7px;background:${it.kind === "record" ? ACCENT.red : "#6F8CFF"};color:#FFFFFF;text-decoration:none;white-space:nowrap">${SIT_ACT[it.kind]}</a>` : ""}
+        ${
+          !it.current
+            ? ""
+            : it.kind === "watch"
+              ? /* Watching it through is kept as it's pressed (film_watched), then the scene plays in the film's player. */
+                `<form method="post" action="/p/${esc(projectId)}/film/scenes/watched" style="margin:0;flex:none"><input type="hidden" name="scene" value="${esc(it.ref.section)}"><button type="submit" style="font:inherit;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:7px;border:0;background:#6F8CFF;color:#FFFFFF;cursor:pointer;white-space:nowrap">${SIT_ACT.watch}</button></form>`
+              : `<a href="${sitHref(projectId, it)}" style="flex:none;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:7px;background:${it.kind === "record" ? ACCENT.red : "#6F8CFF"};color:#FFFFFF;text-decoration:none;white-space:nowrap">${SIT_ACT[it.kind]}</a>`
+        }
       </div>`,
     )
     .join("");

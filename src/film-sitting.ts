@@ -17,10 +17,11 @@
  * shorter every time something is finished. "Plan a different one" makes a
  * new one; the old one is kept (invariant 6).
  *
- * Two things the canvas has that this does not, because nothing here
- * records them yet: "Watched" (a scene played through), and Scout tracing a
- * claim. A claim with nothing behind it is "Back the claim" instead, which
- * is what the build can do about it.
+ * One thing the canvas has that this does not, because nothing here records
+ * it yet: Scout tracing a claim. A claim with nothing behind it is "Back the
+ * claim" instead, which is what the build can do about it. "Watched" — a
+ * scene played through — is recorded (film_watched, src/film-scenes.ts), and
+ * is the canvas's "Watch it through" item.
  *
  * PURE. The film page reads the plan and draws it (src/ui/pages/film-lenses.ts).
  */
@@ -69,7 +70,7 @@ export function milestones(film: ComputedFilm, unbacked: ReadonlySet<string> = n
 
 // ── today's sitting ──────────────────────────────────────────────────────
 
-export type SitKind = "record" | "fill" | "check" | "approve" | "claim";
+export type SitKind = "record" | "fill" | "check" | "approve" | "claim" | "watch";
 
 export interface SitItem {
   kind: SitKind;
@@ -92,21 +93,21 @@ function recItem(s: ComputedSection, i: number): SitItem {
 }
 
 /**
- * A scene's steps (the canvas's `stepsOf`), as far as this build can say:
- * voiced, pictured, and — while the film checks its facts — proven. Written
- * is always done; watched isn't recorded here, so it isn't counted.
+ * A scene's steps (the canvas's `stepsOf`): voiced, pictured, watched, and —
+ * while the film checks its facts — proven. Written is always done.
  */
-function steps(s: ComputedSection, busy: ReadonlySet<string>, unbacked: ReadonlySet<string>, facts: boolean): { voiced: boolean; pictured: boolean; proven: boolean; doneN: number; next: boolean } {
+function steps(s: ComputedSection, busy: ReadonlySet<string>, unbacked: ReadonlySet<string>, facts: boolean, watchedSet: ReadonlySet<string>): { voiced: boolean; pictured: boolean; proven: boolean; watched: boolean; doneN: number; next: boolean } {
   const voiced = s.blocks.filter(isLine).every(recorded);
   const pictured = s.blocks.every((b, i) => pictureNeed(b) === "done" || busy.has(`${s.id}:${i}`));
   const proven = !facts || !s.blocks.some((_, i) => unbacked.has(`${s.id}:${i}`));
-  const all = [true, voiced, pictured, ...(facts ? [proven] : [])];
-  return { voiced, pictured, proven, doneN: all.filter(Boolean).length, next: !all.every(Boolean) };
+  const watched = watchedSet.has(s.id);
+  const all = [true, voiced, pictured, watched, ...(facts ? [proven] : [])];
+  return { voiced, pictured, proven, watched, doneN: all.filter(Boolean).length, next: !all.every(Boolean) };
 }
 
 /** What a scene still needs, as sitting items, step by step (the canvas's `sectionTodo`). */
-function sceneTodo(s: ComputedSection, busy: ReadonlySet<string>, unbacked: ReadonlySet<string>, facts: boolean): SitItem[] {
-  const st = steps(s, busy, unbacked, facts);
+function sceneTodo(s: ComputedSection, busy: ReadonlySet<string>, unbacked: ReadonlySet<string>, facts: boolean, watched: ReadonlySet<string>): SitItem[] {
+  const st = steps(s, busy, unbacked, facts, watched);
   const out: SitItem[] = [];
   if (!st.proven) {
     s.blocks.forEach((b, i) => {
@@ -125,6 +126,8 @@ function sceneTodo(s: ComputedSection, busy: ReadonlySet<string>, unbacked: Read
     });
   }
   if (!st.voiced) s.blocks.forEach((b, i) => { if (isLine(b) && !recorded(b)) out.push(recItem(s, i)); });
+  /* The canvas's last step: play it once, start to finish — a minute a minute of scene. */
+  if (!st.watched) out.push({ kind: "watch", ref: { section: s.id, i: 0 }, m: Math.max(1, Math.ceil(s.durS / 60)), label: "Watch it through" });
   return out;
 }
 
@@ -134,22 +137,22 @@ function sceneTodo(s: ComputedSection, busy: ReadonlySet<string>, unbacked: Read
  * record if none made it in. Nothing to do is an empty plan, which the page
  * says as the rest of the film being done.
  */
-export function planSitting(film: ComputedFilm, busy: ReadonlySet<string> = new Set(), unbacked: ReadonlySet<string> = new Set(), facts = false): SitItem[] {
+export function planSitting(film: ComputedFilm, busy: ReadonlySet<string> = new Set(), unbacked: ReadonlySet<string> = new Set(), facts = false, watched: ReadonlySet<string> = new Set()): SitItem[] {
   const order = film.sections
-    .map((s) => ({ s, st: steps(s, busy, unbacked, facts) }))
+    .map((s) => ({ s, st: steps(s, busy, unbacked, facts, watched) }))
     .filter((x) => x.st.next)
     .sort((a, b) => b.st.doneN - a.st.doneN || a.s.n - b.s.n);
   const items: SitItem[] = [];
   let mins = 0;
   for (const { s } of order) {
-    const todo = sceneTodo(s, busy, unbacked, facts);
+    const todo = sceneTodo(s, busy, unbacked, facts, watched);
     const m = todo.reduce((a, x) => a + x.m, 0);
     if (todo.length && mins + m <= SIT_MINUTES && items.length + todo.length <= SIT_MAX - 1) {
       items.push(...todo);
       mins += m;
     }
   }
-  if (!items.length && order.length) items.push(...sceneTodo(order[0].s, busy, unbacked, facts).slice(0, SIT_MAX));
+  if (!items.length && order.length) items.push(...sceneTodo(order[0].s, busy, unbacked, facts, watched).slice(0, SIT_MAX));
   /* One line to say out loud, if any are left. */
   if (!items.some((it) => it.kind === "record")) {
     for (const { s } of order) {
@@ -165,7 +168,8 @@ export function planSitting(film: ComputedFilm, busy: ReadonlySet<string> = new 
 }
 
 /** Whether a sitting's item is done, from the film as it stands now (the canvas's `sitDone`). */
-export function sitDone(it: SitItem, film: ComputedFilm, busy: ReadonlySet<string> = new Set(), unbacked: ReadonlySet<string> = new Set()): boolean {
+export function sitDone(it: SitItem, film: ComputedFilm, busy: ReadonlySet<string> = new Set(), unbacked: ReadonlySet<string> = new Set(), watched: ReadonlySet<string> = new Set()): boolean {
+  if (it.kind === "watch") return watched.has(it.ref.section) || !film.sections.some((s) => s.id === it.ref.section);
   const b = film.sections.find((s) => s.id === it.ref.section)?.blocks[it.ref.i];
   /* A shot the film no longer has can't be done, and can't be left hanging either. */
   if (!b) return true;
@@ -189,15 +193,15 @@ export interface SittingView {
 
 const quoted = (t: string) => (/^[“"]/.test(t) ? t : `“${t}”`);
 
-export function sittingView(items: SitItem[], film: ComputedFilm, busy: ReadonlySet<string> = new Set(), unbacked: ReadonlySet<string> = new Set(), facts = false): SittingView {
+export function sittingView(items: SitItem[], film: ComputedFilm, busy: ReadonlySet<string> = new Set(), unbacked: ReadonlySet<string> = new Set(), facts = false, watched: ReadonlySet<string> = new Set()): SittingView {
   const title = (sid: string) => film.sections.find((s) => s.id === sid)?.title ?? "";
-  const state = items.map((it) => ({ ...it, done: sitDone(it, film, busy, unbacked), where: quoted(title(it.ref.section)) }));
+  const state = items.map((it) => ({ ...it, done: sitDone(it, film, busy, unbacked, watched), where: quoted(title(it.ref.section)) }));
   const cur = state.findIndex((x) => !x.done);
   const minutes = items.reduce((a, it) => a + it.m, 0);
   const scenes = [...new Set(items.map((it) => it.ref.section))];
   const finished = scenes.filter((sid) => {
     const s = film.sections.find((x) => x.id === sid);
-    return s && !steps(s, busy, unbacked, facts).next;
+    return s && !steps(s, busy, unbacked, facts, watched).next;
   }).length;
   return {
     items: state.map((x, k) => ({ ...x, current: k === cur })),
@@ -217,7 +221,7 @@ export function readSitting(json: string): SitItem[] {
     if (!Array.isArray(v)) return [];
     return v.filter(
       (x): x is SitItem =>
-        !!x && typeof x === "object" && ["record", "fill", "check", "approve", "claim"].includes((x as SitItem).kind) &&
+        !!x && typeof x === "object" && ["record", "fill", "check", "approve", "claim", "watch"].includes((x as SitItem).kind) &&
         typeof (x as SitItem).ref?.section === "string" && Number.isInteger((x as SitItem).ref?.i) && typeof (x as SitItem).label === "string" && Number.isFinite((x as SitItem).m),
     );
   } catch {

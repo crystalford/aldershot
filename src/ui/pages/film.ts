@@ -160,6 +160,8 @@ export interface FilmPageData {
   projectId: string;
   /** Today's sitting, as planned and kept (src/film-sitting.ts). Null or absent: no plan yet. */
   sitting?: SitItem[] | null;
+  /** The scenes watched through (film_watched): the sitting's "Watch it through" ticks off from these. */
+  watched?: ReadonlySet<string>;
   title: string;
   plan: FilmPlan;
   /** Every rule the film has had, on and off. computeFilm applies the ones that are on. */
@@ -292,7 +294,7 @@ export function renderFilm(d: FilmPageData): string {
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts) : null }) : lens === "argument" ? argumentLens(d.projectId, claims) : scriptLens(d.projectId, film)}
+    ${lens === "rules" ? rulesLens(d.projectId, wide) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }) : lens === "argument" ? argumentLens(d.projectId, claims) : scriptLens(d.projectId, film)}
   </div>
   </div>
   ${TALK_SCRIPT}
