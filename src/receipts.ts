@@ -33,6 +33,7 @@ import { noDevNotes } from "./ui/shell.ts";
 import { cueSheetFor, type CueEntry } from "./cuesheet.ts";
 import { disputeFor, type DisputeEntry } from "./dispute.ts";
 import { getProject } from "./projects.ts";
+import { filmReceiptFor } from "./film-receipts.ts";
 
 /** How a verification state reads to somebody who has never heard of Scout. */
 export function verifiedSays(verify: string | null | undefined): string {
@@ -65,6 +66,21 @@ export interface ReceiptsPage {
   pictures: Array<{ label: string; what: string; how: string }>;
   /** How many of the receipts were checked word for word. */
   checked: number;
+  /**
+   * A film's claims, each with what backs it or that nothing does
+   * (src/film-receipts.ts). Absent for a cut, and for a film that doesn't
+   * check its facts.
+   */
+  claims?: ClaimReceipt[];
+}
+
+export interface ClaimReceipt {
+  /** The line, as said in the film. */
+  line: string;
+  /** Where in the film, as a clock. */
+  at: string;
+  scene: string;
+  backing: Receipt | null;
 }
 
 const clock = (s: number): string => {
@@ -135,7 +151,7 @@ export function receiptsHtml(p: ReceiptsPage): string {
         : `<span class="no">No link was recorded for this one.</span>`;
       return `<li>
       <p class="who">${esc(r.who)} <span class="at">at ${esc(r.at)}</span></p>
-      <blockquote>${esc(r.quote)}</blockquote>
+      ${r.quote ? `<blockquote>${esc(r.quote)}</blockquote>` : ""}
       <p class="state ${isChecked(r.verify) ? "yes" : "no"}">${esc(r.says)}</p>
       <p class="link">${link}</p>
     </li>`;
@@ -147,6 +163,31 @@ export function receiptsHtml(p: ReceiptsPage): string {
     <ul class="pics">${p.pictures
       .map((x) => `<li><strong>${esc(x.label)}</strong> ${esc(x.what)} <span class="how">${esc(x.how)}</span></li>`)
       .join("")}</ul>`
+    : "";
+
+  /* A film's claims: the line, where it is, and what stands behind it — the
+     source's own words and a way to go and look, or that nothing does. */
+  const claims = p.claims?.length
+    ? `<h2>What each claim stands on</h2><ul>${p.claims
+        .map((c) => {
+          const b = c.backing;
+          const href = b ? safeUrl(b.url) : null;
+          return `<li>
+      <p class="who">${esc(c.line)} <span class="at">at ${esc(c.at)}, in &ldquo;${esc(c.scene)}&rdquo;</span></p>
+      ${
+        b
+          ? `${b.quote ? `<blockquote>${esc(b.quote)}</blockquote>` : ""}
+      <p class="state ${isChecked(b.verify) ? "yes" : "no"}">${esc(b.who)}. ${esc(b.says)}</p>
+      <p class="link">${href ? `<a href="${esc(href)}" rel="nofollow noopener ugc">Go and watch it yourself &nearr;</a>` : `<span class="no">No link was recorded for this one.</span>`}</p>`
+          : `<p class="state no">Nothing backs this.</p>`
+      }
+    </li>`;
+        })
+        .join("\n")}</ul>`
+    : "";
+  const backed = p.claims?.filter((c) => c.backing).length ?? 0;
+  const claimLine = p.claims?.length
+    ? ` It makes ${p.claims.length} ${p.claims.length === 1 ? "claim" : "claims"}; ${backed === p.claims.length ? (backed === 1 ? "it has" : "every one has") : `${backed} of ${p.claims.length} ${backed === 1 ? "has" : "have"}`} something behind ${p.claims.length === 1 ? "it" : "them"}.`
     : "";
 
   const summary = p.receipts.length
@@ -195,8 +236,9 @@ export function receiptsHtml(p: ReceiptsPage): string {
        cannot be in any design. See src/ui/pages/home.ts for the same call
        about the greeting. -->
   <h1 data-content>Receipts &mdash; ${esc(p.title)}</h1>
-  <p class="lede">${esc(summary)}</p>
+  <p class="lede">${esc(summary + claimLine)}</p>
   ${p.claim ? `<p class="claim">${esc(p.claim)}</p>` : ""}
+  ${claims}
   ${p.receipts.length ? `<h2>Where each quote came from</h2><ul>${rows}</ul>` : ""}
   ${pictures}
   <footer>
@@ -236,6 +278,11 @@ export async function publishedReceipt(db: D1Database, token: string): Promise<R
 
   const project = await getProject(db, row.project_id, row.user_id);
   if (!project) return null;
+
+  /* A film's page is its own: the shots from somebody else and the claims,
+     from the film as it stands (src/film-receipts.ts). */
+  const film = await filmReceiptFor(db, project.id, project.title || "Untitled");
+  if (film) return film;
 
   const planRow = await db
     .prepare(`SELECT claim FROM plans WHERE project_id=? LIMIT 1`)
