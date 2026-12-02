@@ -26,6 +26,9 @@ export function liveMarker(projectId: string, stamp: string, waiting: boolean): 
   return `<div id="film-live" data-stamp="${esc(stamp)}" data-waiting="${waiting ? "1" : "0"}" data-url="/p/${esc(projectId)}/film/stamp" hidden style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink70}">New work is in. <a href="" class="film-live-show" style="color:${C.ink};text-decoration:underline">Show it</a></div>`;
 }
 
+/** A page of the film's own, live — the walk-through, Fill and the booth: the marker, the page, and the script that asks. */
+export const livePage = (projectId: string, live: { stamp: string; waiting: boolean }, html: string): string => `${liveMarker(projectId, live.stamp, live.waiting)}${html}${liveScript()}`;
+
 export function liveScript(): string {
   return `<script type="module">
 let live = document.getElementById("film-live");
@@ -51,11 +54,13 @@ if (live) {
     } catch (e) {}
     location.reload();
   };
-  /* Typing in the box, or watching the film: the page is yours until you stop. */
+  /* Typing in the box, watching the film, recording a take, or anything typed into a box on the
+     page: the page is yours until you stop. A reload in the middle of a take would lose it. */
   const busyHere = () => {
     const box = document.querySelector("form.film-say textarea");
     const state = document.querySelector(".now-state");
-    return (box && box.value.trim() !== "") || (state && state.textContent === "playing");
+    const typed = Array.from(document.querySelectorAll("textarea, input[type=text], input[type=url], input:not([type])")).some((el) => el.value && el.value.trim() !== "" && el.defaultValue !== el.value);
+    return (box && box.value.trim() !== "") || (state && state.textContent === "playing") || !!document.querySelector('.blk-rec[data-recording="1"]') || typed;
   };
   const started = Date.now();
   let changed = false, timer = 0;

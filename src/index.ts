@@ -67,6 +67,7 @@ import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, list
 import { DESIGNS } from "./sketch.ts";
 import { renderShot } from "./ui/pages/film-shot.ts";
 import { filmStamp, filmWaiting } from "./film-live.ts";
+import { livePage } from "./ui/pages/film-live.ts";
 import { routeFilm } from "./film-route.ts";
 import { claimsOf, readReceipt, receiptFromFind } from "./film-claims.ts";
 import { filmChecks, filmPackage, slug, zip } from "./film-export.ts";
@@ -1936,6 +1937,17 @@ app.get("/p/:id/film", async (c) => {
  * nothing — a direction that has finished is said done by the page's own
  * load, not by this.
  */
+/**
+ * THE FILM'S STAMP, AND WHETHER ANYTHING IS UNDER WAY (src/film-live.ts) —
+ * for the film page, the stamp it asks for, and the three pages work comes
+ * back to while you are on them: the walk-through, Fill and the booth.
+ */
+async function liveOf(db: D1Database, projectId: string, now: Awaited<ReturnType<typeof filmNow>>): Promise<{ stamp: string; waiting: boolean }> {
+  const [talk, directions] = await Promise.all([filmTalk(db, projectId), filmDirections(db, projectId)]);
+  const parts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })) };
+  return { stamp: filmStamp(parts), waiting: filmWaiting(parts) };
+}
+
 app.get("/p/:id/film/stamp", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -1944,9 +1956,7 @@ app.get("/p/:id/film/stamp", async (c) => {
   const plan = await getFilmPlan(c.env.DB, project.id);
   if (!plan) return c.json({ stamp: "", waiting: false });
   const now = await filmNow(c.env.DB, project.id, plan);
-  const [talk, directions] = await Promise.all([filmTalk(c.env.DB, project.id), filmDirections(c.env.DB, project.id)]);
-  const parts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })) };
-  return c.json({ stamp: filmStamp(parts), waiting: filmWaiting(parts) }, 200, { "cache-control": "no-store" });
+  return c.json(await liveOf(c.env.DB, project.id, now), 200, { "cache-control": "no-store" });
 });
 
 /**
@@ -2056,7 +2066,7 @@ app.get("/p/:id/film/look", async (c) => {
   return c.html(
     page(
       { title: `Looking through — ${project.title}`, view: "room", screenLabel: "Look through", email: user.email },
-      renderLook({ projectId: project.id, film: now.film, state, undo, finds: now.finds, drawings: now.drawings }),
+      livePage(project.id, await liveOf(c.env.DB, project.id, now), renderLook({ projectId: project.id, film: now.film, state, undo, finds: now.finds, drawings: now.drawings })),
     ),
   );
 });
@@ -2125,14 +2135,14 @@ app.get("/p/:id/film/fill", async (c) => {
   return c.html(
     page(
       { title: `Fill — ${project.title}`, view: "room", screenLabel: "Fill", email: user.email },
-      renderFill({
+      livePage(project.id, await liveOf(c.env.DB, project.id, now), renderFill({
         projectId: project.id,
         scene: sec ? { id: sec.id, title: sec.title } : null,
         plan: planFill(now.film, sec?.id ?? null, now.busy),
         busy,
         total: inScope.reduce((n, s) => n + s.blocks.length, 0),
         ceilingUsd: DEFAULT_BUDGET.maxSpendUsd,
-      }),
+      })),
     ),
   );
 });
@@ -2222,7 +2232,7 @@ app.get("/p/:id/film/booth", async (c) => {
   return c.html(
     page(
       { title: `Recording — ${project.title}`, view: "room", screenLabel: "Booth", email: user.email },
-      renderBooth({ projectId: project.id, film: now.film, line, takes: now.takes, plan }),
+      livePage(project.id, await liveOf(c.env.DB, project.id, now), renderBooth({ projectId: project.id, film: now.film, line, takes: now.takes, plan })),
     ),
   );
 });
