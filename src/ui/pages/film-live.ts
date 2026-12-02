@@ -28,8 +28,11 @@ export function liveMarker(projectId: string, stamp: string, waiting: boolean): 
 
 export function liveScript(): string {
   return `<script type="module">
-const live = document.getElementById("film-live");
+let live = document.getElementById("film-live");
 if (live) {
+  /* The middle of the page can be redrawn in place (the conversation, src/ui/pages/film-talk.ts),
+     which replaces this marker: always read the one on the page now. */
+  const cur = () => (live = document.getElementById("film-live") || live);
   const KEY = "film-live:" + live.getAttribute("data-url");
   const cfg = ${JSON.stringify(LIVE)};
   /* Back where you were, after a load this script asked for. */
@@ -56,11 +59,14 @@ if (live) {
   };
   const started = Date.now();
   let changed = false, timer = 0;
-  const show = live.querySelector(".film-live-show");
-  show.addEventListener("click", (e) => { e.preventDefault(); reload(); });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest || !e.target.closest(".film-live-show")) return;
+    e.preventDefault();
+    reload();
+  });
   const act = () => {
     if (!changed) return;
-    if (busyHere()) live.hidden = false;
+    if (busyHere()) cur().hidden = false;
     else reload();
   };
   const ask = async () => {
@@ -75,7 +81,7 @@ if (live) {
         if (r.ok) {
           const j = await r.json();
           waiting = !!j.waiting;
-          if (j.stamp && j.stamp !== live.getAttribute("data-stamp")) changed = true;
+          if (j.stamp && j.stamp !== cur().getAttribute("data-stamp")) changed = true;
         }
       } catch (e) {}
     }
@@ -84,7 +90,13 @@ if (live) {
     if (changed || waiting) timer = setTimeout(ask, changed ? 1000 : age > cfg.slowAfterMs ? cfg.slowMs : cfg.everyMs);
   };
   if (live.getAttribute("data-waiting") === "1") timer = setTimeout(ask, cfg.everyMs);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && !timer && (changed || live.getAttribute("data-waiting") === "1")) ask(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !timer && (changed || cur().getAttribute("data-waiting") === "1")) ask(); });
+  /* Redrawn in place by the conversation: what is on the page is the newest,
+     and if the crew has just been sent the page starts asking. */
+  document.addEventListener("film-redrawn", () => {
+    changed = false;
+    if (!timer && cur().getAttribute("data-waiting") === "1") timer = setTimeout(ask, cfg.everyMs);
+  });
 }
 </script>`;
 }

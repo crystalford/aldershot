@@ -209,20 +209,21 @@ function stage(opts: { sticky?: boolean; hash?: string; scope?: string } = {}) {
   };
   const block = (id: string) => ({ id, hidden: id !== (opts.scope ?? ""), getAttribute: (k: string) => (k === "data-scope-for" ? id : k === "data-placeholder" ? (id ? "scene words" : "film words") : null) });
   const blocks = ["", "s1", "s2", "s3"].map(block);
-  const box = { ...ev(), value: "", placeholder: "" };
+  const box = { ...ev(), value: "", placeholder: "", style: {} as Record<string, string>, scrollHeight: 40, focus() {} };
   const scopeIn = { value: opts.scope ?? "" };
   let submitted = 0;
   const form = { querySelector: (q: string) => (q.includes("scope") ? scopeIn : box), requestSubmit: () => { submitted += 1; } };
-  const scroll = { scrollTop: 0, scrollHeight: 900 };
+  const scroll = { scrollTop: 0, scrollHeight: 900, firstElementChild: { children: [] as unknown[] }, scrollTo() {} };
   const talk = { ...ev(), querySelector: (q: string) => (q === "form.film-say" ? form : q === ".film-talk-scroll" ? scroll : null), querySelectorAll: () => blocks };
-  const cards = ["s1", "s2", "s3"].map((id) => { const summary = ev(); return { id, open: false, summary, scrolled: false, getAttribute: () => id, querySelector: () => summary, scrollIntoView() { this.scrolled = true; } }; });
+  const cards = ["s1", "s2", "s3"].map((id) => { const summary = { ...ev(), parentElement: null as unknown }; const card = { id, open: false, summary, scrolled: false, getAttribute: () => id, querySelector: () => summary, scrollIntoView() { this.scrolled = true; } };  summary.parentElement = card; return card; });
   const urls: string[] = [];
+  const doc = ev();
   const loaded: Array<() => void> = [];
   let scrolledTop = false;
   const href = "http://x/p/1/film" + (opts.scope ? "?scene=" + opts.scope : "") + (opts.hash ?? "");
   const body = /^<script type="module">\n([\s\S]*)<\/script>$/.exec(TALK_SCRIPT)![1];
   new Function("document", "location", "history", "getComputedStyle", "CSS", "setTimeout", "window", "URL", body)(
-    { readyState: "loading", getElementById: () => talk, querySelectorAll: () => cards, querySelector: (q: string) => cards.find((c) => q.includes(`"${c.id}"`)) ?? null },
+    { ...doc, readyState: "loading", head: { appendChild() {} }, createElement: () => ({ style: {}, setAttribute() {}, appendChild() {} }), getElementById: () => talk, querySelectorAll: () => cards, querySelector: (q: string) => cards.find((c) => q.includes(`"${c.id}"`)) ?? null },
     { href, hash: opts.hash ?? "" },
     { replaceState: (_s: unknown, _t: unknown, u: URL) => urls.push(String(u)) },
     () => ({ position: opts.sticky ? "sticky" : "static" }),
@@ -239,7 +240,8 @@ function stage(opts: { sticky?: boolean; hash?: string; scope?: string } = {}) {
     urls, scroll, cards, submitted: () => submitted, scrolledTop: () => scrolledTop,
     /** The page finishes loading: what waits for it runs. */
     load() { loaded.splice(0).forEach((f) => f()); return this; },
-    toggle(id: string, open: boolean, link = false) { const c = cards.find((x) => x.id === id)!; c.open = open; c.summary.fire("click", { target: target(link) }); },
+    /* A press on a scene's summary, delegated from the document: the film beside the conversation is redrawn in place, so nothing is bound to a card itself. */
+    toggle(id: string, open: boolean, link = false) { const c = cards.find((x) => x.id === id)!; c.open = open; doc.fire("click", { target: { closest: (q: string) => (q === "a" && link ? {} : q === "details[data-scene] > summary" ? c.summary : null) } }); },
     off() { talk.fire("click", { target: target(false, true), preventDefault() {} }); },
     key(k: string, value: string, shift = false) { box.value = value; box.fire("keydown", { key: k, shiftKey: shift, isComposing: false, preventDefault() {} }); },
   };
