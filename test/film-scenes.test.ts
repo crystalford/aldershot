@@ -12,7 +12,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { sceneDone, sceneState, sceneView, shotCard, touchedScenes } from "../src/film-scenes.ts";
+import { roughShots, sceneDone, sceneShots, sceneState, sceneView, shotCard, touchedScenes } from "../src/film-scenes.ts";
+import { playerShots } from "../src/film-player.ts";
+import type { Find } from "../src/film-crew.ts";
 import { filmFrom, markWatched, openSampleFilm, sampleFilmPlan, watchedScenes } from "../src/film-store.ts";
 import { renderScenes } from "../src/ui/pages/film-scenes.ts";
 import type { SectionRule } from "../src/film-plan.ts";
@@ -117,11 +119,10 @@ test("the scene: its five steps, what's next, and the strip of every scene", () 
 test("the page: every scene a link, each card's button a form or a page, and watching it through one press", () => {
   const v = sceneView(film, "s1", opts())!;
   const html = renderScenes({ projectId: "p1", title: "NASA as a medium", v });
-  assert.doesNotMatch(html, /<script/, "the page has no script of its own");
+  assert.doesNotMatch(html, /<script/, "without the film's shots, no players and no script");
   assert.equal((html.match(/href="\/p\/p1\/film\/scenes\?scene=s\d+"/g) ?? []).length >= 21, true);
   assert.match(html, /<form method="post" action="\/p\/p1\/film\/scenes"[^>]*><input type="hidden" name="scene" value="s1"><input type="hidden" name="section" value="s1"><input type="hidden" name="block" value="0"><input type="hidden" name="do" value="use"><button type="submit"[^>]*>Use it<\/button><\/form>/);
   assert.match(html, /<input type="hidden" name="do" value="another"><button type="submit"[^>]*>Find another<\/button>/);
-  assert.match(html, /href="\/p\/p1\/film\?scene=s1&amp;play=0#now"[^>]*>Play the scene</);
   assert.match(html, /href="\/p\/p1\/film\?scene=s1"[^>]*>The whole film</);
   assert.doesNotMatch(html, /film\/scenes\/watched/, "nothing to watch through until everything's made");
   assert.ok(html.includes("Next: <span data-content>pictured</span><span> — the first card on the left with a blue button.</span>"));
@@ -147,4 +148,43 @@ test("watched through: kept, every time, and read back as the scenes watched", a
   assert.deepEqual([...(await watchedScenes(db, id))].sort(), ["s2", "s5"]);
   assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM film_watched").get() as { n: number }).n, 3, "nothing overwritten");
   assert.deepEqual([...(await watchedScenes(db, "other"))], []);
+});
+
+test("the two players: the scene from its own start, and the rough beside it — same timings, every gap a sketch, nothing recorded or found", () => {
+  const FIND: Find = { ref: { section: "s1", i: 0 }, ledgerId: "l", at: 5, url: "https://archive.org/x", title: "Mariner", channel: "NASA", quote: "q", startS: 9 };
+  const KEEP: SectionRule = { id: "k", on: true, kind: "picture", section: "s1", block: 0, status: "approved", at: 9 };
+  const f = filmFrom(sampleFilmPlan(), { rules: [KEEP], finds: [FIND] });
+  const all = playerShots(f, { finds: [FIND] });
+  const s3 = sceneShots(all, "s3");
+  assert.deepEqual(s3.map((x) => x.startS), [0, f.sections[2].blocks[1].startS - f.sections[2].startS, f.sections[2].blocks[2].startS - f.sections[2].startS]);
+  assert.ok(s3.every((x) => x.section === "s3"));
+  assert.deepEqual(sceneShots(all, "nope"), []);
+  const now = sceneShots(all, "s1"), rough = roughShots(now);
+  assert.equal(now[0].look, "framed");
+  assert.ok(now[0].find && now[0].credit, "the film as it stands: found, kept, credited");
+  assert.deepEqual([rough[0].look, rough[0].label, rough[0].faint, rough[0].find, rough[0].credit], ["ghost", "A sketch of what goes here", true, null, null]);
+  assert.deepEqual(rough.map((x) => [x.startS, x.dur]), now.map((x) => [x.startS, x.dur]), "in step");
+  /* A drawing is drawn in code on day one too; a line is never recorded in the rough. */
+  const r3 = roughShots(sceneShots(all, "s3"));
+  const card = r3.find((x) => x.drawing)!;
+  assert.deepEqual([card.look, card.label, card.faint], ["drawing", "Drawn in code", false]);
+  const TAKE = { id: "t", ref: { section: "s2", i: 2 }, r2Key: "u/u1/t.webm", durMs: 9000, at: 9, verdict: null, reason: null, measuredMs: null };
+  const withTake = playerShots(f, { finds: [FIND], takes: [TAKE] });
+  assert.ok(sceneShots(withTake, "s2").some((x) => x.sound.take), "the film as it stands has the take");
+  const r2 = roughShots(sceneShots(withTake, "s2"));
+  const vo = r2.find((x) => x.sound.mode === "vo")!;
+  assert.deepEqual([vo.sound.take, vo.sound.says], [null, "Your voice, not recorded yet"]);
+  for (const t of ["A sketch of what goes here", "Drawn in code", "day one — every gap a sketch", "every shot real, every line in your voice", " shots made", "Rough", "Finished"]) assert.ok(canvas.includes(t), t);
+  /* On the page: both, paired, the rough first, the film's own player script once. */
+  const v = sceneView(f, "s3", opts())!;
+  const html = renderScenes({ projectId: "p1", title: "t", v, shots: all });
+  assert.equal((html.match(/<aside class="film-now"[^>]*data-pair="scene"/g) ?? []).length, 2);
+  assert.ok(html.indexOf(">Rough<") < html.indexOf(">Now<"));
+  assert.ok(html.includes("day one — every gap a sketch") && html.includes(`${v.made} of 3 shots made`));
+  assert.equal((html.match(/<script type="module">/g) ?? []).length, 1);
+  assert.match(html, /<button type="button" data-play-from="0"[^>]*>Play the scene<\/button>/);
+  assert.equal((html.match(/id="now"/g) ?? []).length, 1, "one player answers to #now");
+  const two = renderScenes({ projectId: "p1", title: "t", v: sceneView(f, "s1", opts())!, shots: all });
+  assert.match(two, /<span style="font-weight:600;font-size:12px;color:[^"]+">Finished<\/span><span data-content[^>]*>every shot real, every line in your voice<\/span>/, "a finished scene's player says so");
+  assert.match(html, /<span style="font-weight:600;font-size:12px;color:[^"]+">Now<\/span>/);
 });

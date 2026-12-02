@@ -19,6 +19,7 @@
 import type { ComputedBlock, ComputedFilm, ComputedSection } from "./film-plan.ts";
 import { pictureNeed, whoFills, type BlockRef } from "./film-needs.ts";
 import { fmt } from "./rules.ts";
+import type { PlayShot } from "./film-player.ts";
 
 /** In: the picture is made, as the canvas's `madeP` — kept, approved, or there from the start. */
 export const made = (b: Pick<ComputedBlock, "picture">): boolean => pictureNeed(b) === "done";
@@ -86,6 +87,8 @@ export interface SceneView {
   prev: string | null;
   next: string | null;
   shots: ShotCard[];
+  /** Shots made, of how many: the Now player's line. */
+  made: number;
   shotsLine: string;
   steps: Step[];
   /** The first step not done, or -1 when the scene is finished. */
@@ -200,6 +203,7 @@ export function sceneView(film: ComputedFilm, sid: string | null, o: { touched: 
     prev: k > 0 ? F[k - 1].id : null,
     next: k < F.length - 1 ? F[k + 1].id : null,
     shots,
+    made: madeN,
     shotsLine: `${madeN} of ${s.blocks.length} made · ${rec} of ${vo.length} lines recorded`,
     steps,
     nextStep,
@@ -207,4 +211,38 @@ export function sceneView(film: ComputedFilm, sid: string | null, o: { touched: 
     watchNext: nextStep === 4,
     finished: fin ? { head: `“${s.title}” is finished.`, sub: `${doneN} of ${F.length} scenes done.`, next: nextScene ? { id: nextScene.id, title: nextScene.title } : null } : null,
   };
+}
+
+// ── the two players ─────────────────────────────────────────────────────
+
+/**
+ * One scene's shots for a player of its own: the film's, from the scene's
+ * start, so the clock reads the scene's time.
+ */
+export function sceneShots(shots: PlayShot[], sid: string): PlayShot[] {
+  const mine = shots.filter((s) => s.section === sid);
+  const t0 = mine[0]?.startS ?? 0;
+  return mine.map((s) => ({ ...s, startS: s.startS - t0 }));
+}
+
+/**
+ * THE ROUGH: the same shots on day one, every gap a sketch (the canvas's
+ * "Rough — day one — every gap a sketch"). A drawing stays — it is drawn in
+ * code, and that is what day one has; anything else is a sketch of what goes
+ * there. Nothing recorded, nothing found, nothing credited. Same timings, so
+ * it plays in step with the film as it stands.
+ */
+export function roughShots(shots: PlayShot[]): PlayShot[] {
+  return shots.map((s) => {
+    const drawn = s.look === "drawing" && s.drawing;
+    return {
+      ...s,
+      look: drawn ? "drawing" : "ghost",
+      label: drawn ? "Drawn in code" : "A sketch of what goes here",
+      faint: !drawn,
+      find: null,
+      credit: null,
+      sound: { ...s.sound, take: null, says: s.sound.mode === "vo" ? "Your voice, not recorded yet" : s.sound.says },
+    };
+  });
 }

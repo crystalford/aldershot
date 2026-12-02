@@ -87,7 +87,7 @@ test("a finished scene's need has its button: Watch it, from the scene's start",
 test("the player on the page: the first shot still, and the film as data a script can't be broken out of", () => {
   const evil: PlayShot[] = [{ ...shots[0], what: "</script><script>alert(1)</script>" }, ...shots.slice(1)];
   const html = renderNow("p1", evil, film.totalS);
-  const json = /<script type="application\/json" id="film-play">([\s\S]*?)<\/script>/.exec(html)![1];
+  const json = /<script type="application\/json" class="film-play" id="film-play">([\s\S]*?)<\/script>/.exec(html)![1];
   assert.doesNotMatch(json, /<\/script/i, "a shot's words can't end the data early");
   assert.equal(JSON.parse(json).shots[0].what, "</script><script>alert(1)</script>");
   assert.equal(JSON.parse(json).shots.find((s: PlayShot) => s.find).find.href, "https://www.youtube.com/watch?v=abc&t=61s", "the find's link carries its moment");
@@ -124,7 +124,7 @@ function stage(search = "", list: PlayShot[] = shots) {
   const root = mk("root");
   (root.attrs as Record<string, string>)["data-project"] = "p1";
   root.querySelector = (q: unknown) => els[String(q).slice(1)] ?? null;
-  const json = /<script type="application\/json" id="film-play">([\s\S]*?)<\/script>/.exec(renderNow("p1", list, film.totalS))![1];
+  const json = /<script type="application\/json" class="film-play" id="film-play">([\s\S]*?)<\/script>/.exec(renderNow("p1", list, film.totalS))![1];
   const data = { textContent: json };
   const doc = mk("doc");
   doc.getElementById = (id: string) => (id === "now" ? root : id === "film-play" ? data : null);
@@ -245,7 +245,8 @@ test("the player's code survives the bundler that ships it", async () => {
   const out = await build({ entryPoints: [join(import.meta.dirname, "..", "src", "ui", "pages", "film-player.ts")], bundle: true, write: false, format: "esm", platform: "neutral", target: "es2022", keepNames: true });
   const mod = await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
   const script = /^<script type="module">\n([\s\S]*)<\/script>$/.exec(mod.playerScript())![1];
-  const head = script.slice(0, script.indexOf("const root"));
+  const head = script.slice(0, script.indexOf("function mount"));
+  assert.ok(head.length > 0 && script.includes("function mount"), "the head is everything before the players are mounted");
   assert.match(head, /__name\(/, "the bundle wraps inner functions, so this is testing something");
   const got = new Function(`"use strict";\n${head}\nreturn { E, shotAt, fmt };`)() as { E: ReturnType<typeof drawingEngine>; shotAt: typeof shotAt; fmt: (n: number) => string };
   assert.equal(got.shotAt(shots, 100), shotAt(shots, 100));
@@ -293,7 +294,7 @@ test("credits switched off the picture roll together at the end, and none is los
   /* Nothing found is in the film: nothing to roll. */
   assert.ok(playerShots(film, parts, { ...WIDE_DEFAULT, credits: false }).every((x) => x.look !== "credits"));
   /* The page's clock runs to the end of the roll, not the end of the film. */
-  const json = JSON.parse(/<script type="application\/json" id="film-play">([\s\S]*?)<\/script>/.exec(renderNow("p1", off, keptFilm.totalS))![1]);
+  const json = JSON.parse(/<script type="application\/json" class="film-play" id="film-play">([\s\S]*?)<\/script>/.exec(renderNow("p1", off, keptFilm.totalS))![1]);
   assert.equal(json.totalS, keptFilm.totalS + rollSeconds(2));
 });
 
@@ -432,4 +433,73 @@ test("a shot is told with words that move by a rule, only where the words are yo
   p.run(50);
   assert.equal(p.hidden("now-kin"), true);
   assert.equal(p.style("now-pic", "transform"), "");
+});
+
+/* ── two players in step (Scene by scene) ─────────────────────────────── */
+
+test("two players sharing a pair play, pause and step together; one unpaired goes alone", () => {
+  const mk = (cls = "") => {
+    const fns: Record<string, Array<(e: unknown) => void>> = {};
+    return {
+      cls, hidden: false, textContent: "", innerHTML: "", title: "", style: {} as Record<string, string>, attrs: {} as Record<string, string>, children: [] as unknown[],
+      setAttribute(k: string, v: string) { this.attrs[k] = v; },
+      getAttribute(k: string) { return this.attrs[k] ?? null; },
+      addEventListener(k: string, f: (e: unknown) => void) { (fns[k] ??= []).push(f); },
+      querySelector: (_q: string): unknown => null,
+      closest: () => null,
+      scrollIntoView() {},
+      fire(k: string, e: unknown = {}) { (fns[k] ?? []).forEach((f) => f(e)); },
+    };
+  };
+  const names = ["now-pic", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next", "now-roll", "now-credit", "now-caps", "now-black", "now-edit", "now-kin"];
+  const sceneList = shots.filter((s) => s.section === "s3").map((s) => ({ ...s, startS: s.startS - shots.find((x) => x.section === "s3")!.startS }));
+  const player = (pair: string | null) => {
+    const els = Object.fromEntries(names.map((n) => [n, mk(n)]));
+    (els["now-caps"] as Record<string, unknown>).firstElementChild = mk();
+    (els["now-kin"] as Record<string, unknown>).firstElementChild = mk();
+    const marks = mk("g");
+    els["now-draw"].querySelector = () => marks;
+    els["now-you"].children = [mk(), mk()];
+    const root = mk("root");
+    root.attrs["data-project"] = "p1";
+    if (pair) root.attrs["data-pair"] = pair;
+    const json = /<script type="application\/json" class="film-play"[^>]*>([\s\S]*?)<\/script>/.exec(renderNow("p1", sceneList, 70, { id: null, pair: pair ?? undefined, scenes: 21 }))![1];
+    root.querySelector = (q: string) => (q === "script.film-play" ? { textContent: json } : els[String(q).slice(1)] ?? null);
+    return { root, els, text: (n: string) => String(els[n].textContent) };
+  };
+  const a = player("scene"), b = player("scene"), alone = player(null);
+  const doc = mk("doc") as ReturnType<typeof mk> & { querySelectorAll: (q: string) => unknown[]; getElementById: (id: string) => unknown };
+  doc.querySelectorAll = (q: string) => (q === ".film-now" ? [a.root, b.root, alone.root] : []);
+  doc.getElementById = () => null;
+  let clock = 0;
+  const frames: Array<(t: number) => void> = [];
+  const body = /^<script type="module">\n([\s\S]*)<\/script>$/.exec(playerScript())![1];
+  class FakeAudio { currentTime = 0; preload = ""; play() { return Promise.resolve(); } pause() {} }
+  new Function("document", "location", "performance", "requestAnimationFrame", "Audio", "getComputedStyle", "URL", body)(
+    doc, { href: "http://x/p/1/film/scenes" }, { now: () => clock }, (f: (t: number) => void) => frames.push(f), FakeAudio, () => ({ position: "static" }), URL,
+  );
+  const run = (ms: number) => { clock += ms; for (const f of frames.splice(0)) f(clock); };
+  assert.equal(a.text("now-pos"), "Section 3 of 21, block 1 of 3", "the film's scene count, though the player shows one scene");
+  a.els["now-play"].fire("click");
+  run(3000);
+  assert.deepEqual([a.text("now-state"), b.text("now-state"), alone.text("now-state")], ["playing", "playing", "paused"]);
+  assert.equal(a.text("now-clock"), b.text("now-clock"));
+  assert.equal(a.text("now-clock"), "0:03 / 1:10");
+  b.els["now-play"].fire("click");
+  run(16);
+  assert.deepEqual([a.text("now-state"), b.text("now-state")], ["paused", "paused"], "either one pauses both");
+  b.els["now-next"].fire("click");
+  assert.equal(a.text("now-clock"), b.text("now-clock"));
+  assert.equal(a.text("now-clock"), `0:${String(Math.floor(sceneList[1].startS)).padStart(2, "0")} / 1:10`, "a step on one moves both");
+  alone.els["now-next"].fire("click");
+  alone.els["now-next"].fire("click");
+  assert.notEqual(alone.text("now-clock"), a.text("now-clock"), "unpaired, it goes alone");
+  /* Space drives the first player's pair; "Play the scene" (data-play-from) too. */
+  doc.fire("keydown", { code: "Space", target: { closest: () => null }, preventDefault() {} });
+  run(16);
+  assert.deepEqual([a.text("now-state"), b.text("now-state"), alone.text("now-state")], ["playing", "playing", "paused"]);
+  doc.fire("keydown", { code: "Space", target: { closest: () => null }, preventDefault() {} });
+  doc.fire("click", { target: { closest: (q: string) => (q === "[data-play-from]" ? { getAttribute: () => "0" } : null) }, preventDefault() {} });
+  run(1000);
+  assert.deepEqual([a.text("now-state"), b.text("now-state"), a.text("now-clock"), b.text("now-clock")], ["playing", "playing", "0:01 / 1:10", "0:01 / 1:10"]);
 });

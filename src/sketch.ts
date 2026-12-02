@@ -320,9 +320,11 @@ export function drawingEngine() {
       if (c.op <= 0.001 || c.r < 0.05) continue;
       out.push(`<circle cx="${n2(c.cx)}" cy="${n2(c.cy)}" r="${n2(c.r)}" fill="${c.fill}" stroke="${c.stroke}" stroke-width="${c.w}" opacity="${n2(c.op)}"/>`);
     }
+    /* A drawing's words are its own — the shot's — so each is marked as the
+       data's, with a value, because rsvg-convert reads these as XML. */
     for (const x of s.texts) {
       if (x.op <= 0.001 || !x.t) continue;
-      out.push(`<text x="${n2(x.x)}" y="${n2(x.y)}" text-anchor="${x.anchor}" font-family="${esc(font)}" font-size="${x.size}" font-weight="${x.weight}" fill="${x.fill}" opacity="${n2(x.op)}">${esc(x.t)}</text>`);
+      out.push(`<text data-content="" x="${n2(x.x)}" y="${n2(x.y)}" text-anchor="${x.anchor}" font-family="${esc(font)}" font-size="${x.size}" font-weight="${x.weight}" fill="${x.fill}" opacity="${n2(x.op)}">${esc(x.t)}</text>`);
     }
     return out.join("");
   }

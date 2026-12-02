@@ -196,13 +196,13 @@ test("the Rules lens: each rule with its switch, a form that says where it shoul
   assert.doesNotMatch(main, /<details/);
   /* The conversation and the player stay beside it, and the player plays by the rules as they stand. */
   assert.ok(html.includes('class="film-talk"') && html.includes('id="film-play"'));
-  const play = JSON.parse(/<script type="application\/json" id="film-play">([\s\S]*?)<\/script>/.exec(html)![1]);
+  const play = JSON.parse(/<script type="application\/json" class="film-play" id="film-play">([\s\S]*?)<\/script>/.exec(html)![1]);
   assert.ok(play.shots.every((s: { tin: string }) => s.tin === "cut"), "dissolve is off, so every shot cuts");
   /* The Film lens is the default, with the bar on it. */
   const filmHtml = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
   assert.match(filmHtml, /<a href="\/p\/p1\/film"[^>]*aria-current="page"[^>]*>Film<\/a>/);
   assert.ok(filmHtml.includes("<details"));
-  const def = JSON.parse(/<script type="application\/json" id="film-play">([\s\S]*?)<\/script>/.exec(filmHtml)![1]);
+  const def = JSON.parse(/<script type="application\/json" class="film-play" id="film-play">([\s\S]*?)<\/script>/.exec(filmHtml)![1]);
   assert.ok(def.shots.some((s: { tin: string }) => s.tin === "dissolve"), "on by default");
 });
 

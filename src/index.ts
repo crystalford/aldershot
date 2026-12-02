@@ -2103,7 +2103,7 @@ app.get("/p/:id/film/scenes", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Scene by scene", email: user.email },
-      livePage(project.id, await liveOf(c.env.DB, project.id, now), renderScenes({ projectId: project.id, title: project.title, v })),
+      livePage(project.id, await liveOf(c.env.DB, project.id, now), renderScenes({ projectId: project.id, title: project.title, v, shots: playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes }, now.wide) })),
     ),
   );
 });

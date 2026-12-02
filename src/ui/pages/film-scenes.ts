@@ -2,13 +2,15 @@
  * SCENE BY SCENE — the page (src/film-scenes.ts works out what it shows).
  *
  * The canvas's Scenes.dc.html: the strip of every scene, the open scene's
- * title and question, a card per shot with the one next thing, and the five
- * steps with what's next. Everything is a link or a form: the page has no
- * script of its own.
+ * title and question, the two players in step, a card per shot with the one
+ * next thing, and the five steps with what's next. Every change is a link or
+ * a form; the only script is the film's own player.
  */
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
-import type { SceneView, ShotAct, ShotCard } from "../../film-scenes.ts";
+import { roughShots, sceneShots, type SceneView, type ShotAct, type ShotCard } from "../../film-scenes.ts";
+import type { PlayShot } from "../../film-player.ts";
+import { playerScript, renderNow } from "./film-player.ts";
 import { fmt } from "../../rules.ts";
 
 const WORK = "#6F8CFF";
@@ -51,7 +53,23 @@ function card(projectId: string, sid: string, c: ShotCard): string {
   </div>`;
 }
 
-export function renderScenes(d: { projectId: string; title: string; v: SceneView }): string {
+/**
+ * THE TWO PLAYERS, IN STEP: the rough on day one beside the scene as it
+ * stands — the canvas's pair. One clock: play, pause or step either and both
+ * go (src/ui/pages/film-player.ts, a shared `data-pair`).
+ */
+function pair(projectId: string, v: SceneView, shots: PlayShot[]): string {
+  const now = sceneShots(shots, v.scene.id);
+  if (!now.length) return "";
+  const fin = !!v.finished;
+  return `<div class="film-pair" style="margin-top:20px">
+      ${renderNow(projectId, roughShots(now), v.scene.durS, { id: null, name: "Rough", sub: "day one — every gap a sketch", pair: "scene", scenes: v.scene.of })}
+      ${renderNow(projectId, now, v.scene.durS, { scenes: v.scene.of, name: fin ? "Finished" : "Now", sub: fin ? "every shot real, every line in your voice" : `${v.made} of ${now.length} shots made`, pair: "scene", ring: fin ? "rgba(94,201,143,0.5)" : "rgba(111,140,255,0.3)" })}
+    </div>
+    ${playerScript()}`;
+}
+
+export function renderScenes(d: { projectId: string; title: string; v: SceneView; shots?: PlayShot[] }): string {
   const { v } = d;
   const p = `/p/${esc(d.projectId)}/film`;
   const s = v.scene;
@@ -104,8 +122,9 @@ export function renderScenes(d: { projectId: string; title: string; v: SceneView
       <div style="flex:none;display:flex;gap:8px">${arrow(v.prev, "‹", "Previous scene")}${arrow(v.next, "›", "Next scene (→)")}</div>
     </div>
 
-    <div style="margin-top:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-      <a href="${p}?scene=${encodeURIComponent(s.id)}&amp;play=${s.startS}#now" style="font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;background:${C.ink};color:${C.canvas};text-decoration:none">Play the scene</a>
+    ${d.shots ? pair(d.projectId, v, d.shots) : ""}
+    <div style="margin-top:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      ${d.shots ? `<button type="button" data-play-from="0" style="font:inherit;font-size:13px;font-weight:600;padding:8px 14px;border:0;border-radius:8px;background:${C.ink};color:${C.canvas};cursor:pointer">Play the scene</button>` : ""}
       <span data-content style="font-size:12.5px;color:rgba(236,236,241,0.5);font-variant-numeric:tabular-nums">${fmt(Math.round(s.durS))}</span>
     </div>
 
