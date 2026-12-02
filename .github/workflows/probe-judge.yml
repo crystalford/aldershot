@@ -13,16 +13,18 @@ on:
 jobs:
   judge:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
+      # One at a time: side by side, the settings measured the rate limit.
+      max-parallel: 1
       matrix:
+        # 1 Dec, first pass: inkling-2-small missed most real backs at both
+        # efforts, and glm-5.3 at low gave 28.6% false support on one run.
+        # Those two are settled; these are the two still in question.
         setting:
-          - "@cf/zai-org/glm-5.3:default"
           - "@cf/zai-org/glm-5.3:high"
-          - "@cf/zai-org/glm-5.3:low"
-          - "@cf/thinkingmachines/inkling-2-small:high"
-          - "@cf/thinkingmachines/inkling-2-small:low"
+          - "@cf/zai-org/glm-5.3:default"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,5 +36,5 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PROBE_JUDGE: ${{ matrix.setting }}
-          PROBE_RUNS: "2"
+          PROBE_RUNS: "3"
         run: node --experimental-strip-types scripts/probe-judge.ts
