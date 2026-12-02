@@ -285,7 +285,13 @@ with its own "still to do" above; 8 waits on the owner, as said.
     time zone for the request) — every rule you made, every take, every scene
     watched — in the canvas's words and squares. *Still to do:* generating a
     depiction.
-11. The footage-led Studio (row 11).
+11. The footage-led Studio (row 11). *Begun:* the cut room's lenses are the
+    canvas's — Cut, Words, Footage, Shorts, Rules — and the rules have left
+    the left column for the Rules lens (`/p/:id/rules`), so that column is the
+    conversation, with the one decision among the rules (two disagreeing) at
+    its top on every lens. *Still to do:* the Cut lens as the canvas draws it
+    (threads, a picture per moment, the spaces to camera with Record), the
+    conversation's opening and its proposals, undo in the conversation.
 12. The Manual and the landing copy (row 12). *Done for the landing*
     (src/ui/pages/landing.ts, src/landing-film.ts): the canvas's page, section
     by section and in its words — the hero's sample film developing shot by

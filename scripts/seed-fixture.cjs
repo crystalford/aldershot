@@ -774,8 +774,6 @@ async function main() {
    */
   const cut = await (await fetch(BASE + "/p/" + PROJECT_ID + "/cut")).text();
   const want = [
-    ["the rules pane is numbered", /THE RULES/],
-    ["four rules render", /rule-toggle/],
     ["two rules disagree, and it says so", /disagree on 2 moments/],
     ["the contested blocks carry the mark", /data-contested="1"/],
     [
@@ -789,9 +787,6 @@ async function main() {
     ["every take is kept, and you can see them", /EVERY TAKE IS KEPT/],
     ["and the one in the cut is not just the newest", /take 2[\s\S]{0,400}in the cut/],
     ["an older take can be chosen", /class="take-pick"/],
-    ["a rule doing nothing offers to go off", /Does nothing now — switch it off/],
-    ["the hand fix is folded, not numbered", /and 1 fix by hand/],
-    ["and it can be undone", /class="fix-undo"[^>]*data-moment="fix-clip-10"/],
   ];
 
   /*
@@ -849,6 +844,20 @@ async function main() {
     ["both videos are listed", new RegExp(SECOND_TITLE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))],
   ];
 
+  /*
+   * THE RULES ARE A LENS OF THEIR OWN (design/canvas Cut.dc.html), so their
+   * proof is a third fetch. The disagreement between two of them stays on the
+   * cut page, in the conversation's column, because it is a decision.
+   */
+  const rulesPage = await (await fetch(BASE + "/p/" + PROJECT_ID + "/rules")).text();
+  const rulesWant = [
+    ["the rules pane is numbered", /THE RULES/],
+    ["four rules render", /rule-toggle/],
+    ["a rule doing nothing offers to go off", /Does nothing now — switch it off/],
+    ["the hand fix is folded, not numbered", /and 1 fix by hand/],
+    ["and it can be undone", /class="fix-undo"[^>]*data-moment="fix-clip-10"/],
+    ["and the cut page has a lens for them", /href="\/p\/[^"]+\/rules"[^>]*>Rules</],
+  ];
   const footWant = [
     ["a moment nothing keeps still offers the hand", /no rule keeps it · click to keep/],
     ["the moments say where in the recording", /font-family:'IBM Plex Mono',monospace;color:[^"]*">0:\d\d</],
@@ -857,6 +866,11 @@ async function main() {
   let bad = 0;
   for (const [name, re] of want) {
     const ok = re.test(cut);
+    if (!ok) bad += 1;
+    console.log((ok ? "  ✓ " : "  ✗ ") + name);
+  }
+  for (const [name, re] of rulesWant) {
+    const ok = re.test(name === "and the cut page has a lens for them" ? cut : rulesPage);
     if (!ok) bad += 1;
     console.log((ok ? "  ✓ " : "  ✗ ") + name);
   }

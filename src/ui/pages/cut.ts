@@ -73,7 +73,7 @@ import { blockStrip, CHIP_COLOURS, keyHints, letterFor, sourceChips, switcher, t
  * and reads as WORDS in the bar, which is what the prototype calls it and
  * what it always meant.
  */
-export type CutView = "footage" | "blocks" | "script" | "shorts";
+export type CutView = "footage" | "blocks" | "script" | "shorts" | "rules";
 
 /**
  * Footage's three tabs inside a project.
@@ -1839,6 +1839,30 @@ function rulesPanel(rules: CutData["rules"], moments: CutData["moments"] = []): 
 }
 
 /**
+ * WHAT STAYS IN THE CONVERSATION'S COLUMN when the rules have their own lens:
+ * two rules disagreeing, which is a decision rather than a list (the canvas's
+ * left column is where Aldershot proposes things). The rules themselves are
+ * the Rules lens (rulesLens).
+ */
+function rulesDecision(rules: CutData["rules"], moments: CutData["moments"] = []): string {
+  const main = rules.filter((r) => !r.hand);
+  const number = (r: CutData["rules"][number]) => {
+    const i = main.indexOf(r);
+    return i < 0 ? "" : String(i + 1).padStart(2, "0");
+  };
+  return conflictPanel(moments, main, number);
+}
+
+/**
+ * THE RULES LENS — the canvas's fifth (design/canvas Cut.dc.html, "Rules ·
+ * What the cut is made from"): every rule with its switch, the fixes by hand,
+ * in the centre where the work is, rather than above the conversation.
+ */
+function rulesLens(d: CutData): string {
+  return `<div class="rules-lens" data-project="${esc(d.projectId)}">${rulesPanel(d.rules, d.moments)}</div>`;
+}
+
+/**
  * THE FIXES YOU MADE BY HAND, COLLAPSED.
  *
  * A hand decision is a rule in the engine — that is how "keep this one
@@ -2082,7 +2106,7 @@ function assistant(d: CutData, player: string): string {
    */
   return `<div class="asst" data-project="${esc(d.projectId)}">
     <div class="asst-scroll">
-      <div class="asst-top">${player}${rulesPanel(d.rules, d.moments)}</div>
+      <div class="asst-top">${player}${d.view === "rules" ? "" : rulesDecision(d.rules, d.moments)}</div>
       <div class="asst-scout">${scoutPanel(d.projectId)}</div>
       <div class="asst-talk" style="display:flex;flex-direction:column;gap:16px;padding:14px 2px">
         ${talk}
@@ -2522,15 +2546,16 @@ export function renderCut(d: CutData): string {
     -->
     <!--
       THE CANVAS'S LENSES, in its order and with its names (design/canvas
-      Cut.dc.html): Cut, Words, Footage, Shorts. "Blocks" was One Take's word
-      for the first; the canvas calls it what it is, the cut. Its fifth,
-      Rules, waits until the rules leave the left column for it (doc 22, row 11).
+      Cut.dc.html): Cut, Words, Footage, Shorts, Rules. "Blocks" was One
+      Take's word for the first; the canvas calls it what it is, the cut.
+      Rules is there once the cut has any.
     -->
     <div class="view-swap" style="margin-left:auto">
       <a href="/p/${esc(d.projectId)}/cut" title="The cut, top to bottom"${(d.view ?? "blocks") === "blocks" ? ' aria-current="page"' : ""}>Cut</a>
       <a href="/p/${esc(d.projectId)}/script" title="Everything you said"${d.view === "script" ? ' aria-current="page"' : ""}>Words</a>
       <a href="/p/${esc(d.projectId)}/footage" title="The recordings, by thread, and Scout’s finds"${d.view === "footage" ? ' aria-current="page"' : ""}>Footage</a>
       <a href="/p/${esc(d.projectId)}/shorts" title="Vertical clips from the same moments"${d.view === "shorts" ? ' aria-current="page"' : ""}>Shorts</a>
+      ${d.rules.length ? `<a href="/p/${esc(d.projectId)}/rules" title="What the cut is made from"${d.view === "rules" ? ' aria-current="page"' : ""}>Rules</a>` : ""}
     </div>
     <!-- Rename, duplicate, delete. It was on the back-link row that this
          replaced; it is a control and had to come with it. -->
@@ -2835,6 +2860,8 @@ export function renderCut(d: CutData): string {
       ${
         d.view === "shorts"
           ? shortsList(d)
+          : d.view === "rules"
+          ? rulesLens(d)
           : d.view === "footage"
           ? footageSurface(d)
           : `${
