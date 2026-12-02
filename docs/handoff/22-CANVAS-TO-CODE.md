@@ -286,7 +286,20 @@ with its own "still to do" above; 8 waits on the owner, as said.
     watched — in the canvas's words and squares. *Still to do:* generating a
     depiction.
 11. The footage-led Studio (row 11).
-12. The Manual and the landing copy (row 12).
+12. The Manual and the landing copy (row 12). *Done for the landing*
+    (src/ui/pages/landing.ts, src/landing-film.ts): the canvas's page, section
+    by section and in its words — the hero's sample film developing shot by
+    shot, the four ways forward, directing with the plan worked through, the
+    five steps, every shot a sketch, Scout's four states, the ten promises,
+    pricing from src/plans.ts, the six questions. Its moving pictures are one
+    engine: the server draws the still a page without script shows (and keeps
+    for anyone who asked for less motion), and the page draws every frame from
+    the engine's own source. What isn't built isn't sold: generating a picture
+    and Scout's "Traced" say Planned, the painted shot in the hero stays a
+    sketch, and the canvas's generation ask, per-second prices and "past your
+    plan" line are left out. The `strings` check reads the canvas's landing
+    now. *Still to do:* the Manual — no route serves one, so the landing has no
+    "Read how it works".
 
 **Alongside:** everything since the drawing work has been tested with
 stand-ins only, because the sandbox it was built in cannot reach the models —
