@@ -18,8 +18,8 @@
  * WHAT IT DOESN'T SAY, because nothing here does it yet: generated pictures
  * (a "Planned" move, the hero's painted shot left a sketch, the canvas's
  * second ask and its per-second prices left out), a source traced back to
- * where it began (Scout's "Traced" is "Planned"), and the Manual (no route
- * serves one, so "Read how it works" would be a dead link). The rules demo
+ * where it began (Scout's "Traced" is "Planned"). "Read how it works" opens
+ * the Manual (src/ui/pages/manual.ts). The rules demo
  * this page used to carry — a council meeting cut by four switches — is the
  * old product's pitch; the canvas has no place for it.
  */
@@ -616,9 +616,10 @@ export function renderLanding(d: LandingData): string {
     <div class="ln-w">
       <div style="font-size:clamp(32px,4.8vw,56px);line-height:1.05;font-weight:700;letter-spacing:-0.035em">Say what your film is about. Watch it come together.</div>
       <div style="margin-top:28px">${signInForm("footer-form", "Start a film", true, d.google, BOTH_WAYS)}</div>
+      <div style="margin-top:18px"><a href="/manual" style="display:inline-block;font-size:15px;font-weight:600;padding:12px 18px;border-radius:9px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2)">Read how it works</a></div>
     </div>
   </div>
-  <div style="border-top:1px solid rgba(255,255,255,0.06)"><div class="ln-w" style="display:flex;gap:22px;flex-wrap:wrap;padding:26px clamp(16px,4vw,32px) 40px;font-size:13px;color:rgba(236,236,241,0.45)"><span style="font-weight:600;color:rgba(236,236,241,0.7)">aldershot</span><a href="/signin">Sign in</a></div></div>
+  <div style="border-top:1px solid rgba(255,255,255,0.06)"><div class="ln-w" style="display:flex;gap:22px;flex-wrap:wrap;padding:26px clamp(16px,4vw,32px) 40px;font-size:13px;color:rgba(236,236,241,0.45)"><span style="font-weight:600;color:rgba(236,236,241,0.7)">aldershot</span><a href="/manual">How it works</a><a href="/signin">Sign in</a></div></div>
 </div>
 ${landingScript()}
 </body></html>`);

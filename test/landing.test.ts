@@ -106,8 +106,9 @@ test("nothing is sold that isn't built", () => {
   /* Publishing and Claude: as the canvas says them, not in the app. */
   assert.match(html, />Publish it<[\s\S]*?>Planned</);
   assert.match(html, />Work on it from Claude<[\s\S]*?>Being researched</);
-  /* No dead link to a manual no route serves. */
-  assert.doesNotMatch(html, /Read how it works|How it works/);
+  /* How it works is the Manual, which a route serves (test/manual.test.ts). */
+  assert.match(html, /<a href="\/manual"[^>]*>Read how it works<\/a>/);
+  assert.match(html, /<a href="\/manual">How it works<\/a>/);
 });
 
 test("no development note reaches the public page", () => {

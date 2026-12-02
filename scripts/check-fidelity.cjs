@@ -102,7 +102,9 @@ const CANVAS_SCENES = fs.readFileSync(path.join(ROOT, 'design/canvas/Scenes.dc.h
  * text, so the port is checked against the words the canvas holds there.
  */
 const CANVAS_LANDING = fs.readFileSync(path.join(ROOT, 'design/canvas/Landing.dc.html'), 'utf8');
-const PROTO = [APP_PROTO, LANDING_PROTO, LANDING_NOW, SETTINGS_PROTO, ONE_TAKE_PROTO, CANVAS_STUDIO, CANVAS_SCENES, CANVAS_LANDING].join('\n');
+/* And the canvas's Manual, which /manual ports (src/ui/pages/manual.ts). */
+const CANVAS_MANUAL = fs.readFileSync(path.join(ROOT, 'design/canvas/Manual.dc.html'), 'utf8');
+const PROTO = [APP_PROTO, LANDING_PROTO, LANDING_NOW, SETTINGS_PROTO, ONE_TAKE_PROTO, CANVAS_STUDIO, CANVAS_SCENES, CANVAS_LANDING, CANVAS_MANUAL].join('\n');
 const TOKENS = fs.readFileSync(path.join(ROOT, 'src/ui/tokens.ts'), 'utf8');
 
 let findings = 0;
@@ -2450,6 +2452,10 @@ const SIGNED_OFF = new Map([
     "The film's render on its export page (src/ui/pages/film-export.ts, src/film-render.ts): the canvas has the button and fakes the rest with one sentence (\"the built app renders it on its own machines, in pieces, and tells you when it's ready\"); this is that, built.",
   ],
   [
+    "Scout finds and Sketch draws, while you keep going.",
+    "The Manual's \"It works\" step (design/canvas/Manual.dc.html, `directSteps`) without its middle — \"generated pictures are made — two at a time per crew member\" — because nothing here generates a picture yet.",
+  ],
+  [
     "Fill them",
     "The canvas's button for more than one shot. It assembles it — \"Fill \" " +
       "+ (one ? \"it\" : \"them\") — so only \"Fill it\" is written out anywhere.",
@@ -2833,8 +2839,10 @@ async function checkStrings() {
     // banned is a surface declaring its own column or a wide max-width.
     // landing.ts is the signed-out marketing site, not an app surface. It is a
     // full standalone document with its own 1080px column, straight out of
-    // Landing.dc.html — the 960 law governs the app shell.
-    const rogue = UI_FILES.filter((f) => !f.endsWith('shell.ts') && !f.endsWith('tokens.ts') && !f.endsWith('landing.ts'))
+    // Landing.dc.html — the 960 law governs the app shell. manual.ts is the
+    // same kind of page: the public Manual, a full document with the canvas's
+    // own 1080px column and its 620px measure (Manual.dc.html).
+    const rogue = UI_FILES.filter((f) => !f.endsWith('shell.ts') && !f.endsWith('tokens.ts') && !f.endsWith('landing.ts') && !f.endsWith('manual.ts'))
       .filter((f) => {
         const src = fs.readFileSync(f, 'utf8');
         if (/(?<!min-)width:\s*min\(9\d\dpx/.test(src)) return true;
