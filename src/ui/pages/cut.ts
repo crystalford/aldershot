@@ -2520,11 +2520,17 @@ export function renderCut(d: CutData): string {
       Two urls rather than a toggle in the page, because /p/:id/script already
       existed as a legacy alias and this is what it always should have meant.
     -->
+    <!--
+      THE CANVAS'S LENSES, in its order and with its names (design/canvas
+      Cut.dc.html): Cut, Words, Footage, Shorts. "Blocks" was One Take's word
+      for the first; the canvas calls it what it is, the cut. Its fifth,
+      Rules, waits until the rules leave the left column for it (doc 22, row 11).
+    -->
     <div class="view-swap" style="margin-left:auto">
-      <a href="/p/${esc(d.projectId)}/footage"${d.view === "footage" ? ' aria-current="page"' : ""}>Footage</a>
-      <a href="/p/${esc(d.projectId)}/cut"${(d.view ?? "blocks") === "blocks" ? ' aria-current="page"' : ""}>Blocks</a>
-      <a href="/p/${esc(d.projectId)}/script"${d.view === "script" ? ' aria-current="page"' : ""}>Words</a>
-      <a href="/p/${esc(d.projectId)}/shorts"${d.view === "shorts" ? ' aria-current="page"' : ""}>Shorts</a>
+      <a href="/p/${esc(d.projectId)}/cut" title="The cut, top to bottom"${(d.view ?? "blocks") === "blocks" ? ' aria-current="page"' : ""}>Cut</a>
+      <a href="/p/${esc(d.projectId)}/script" title="Everything you said"${d.view === "script" ? ' aria-current="page"' : ""}>Words</a>
+      <a href="/p/${esc(d.projectId)}/footage" title="The recordings, by thread, and Scout’s finds"${d.view === "footage" ? ' aria-current="page"' : ""}>Footage</a>
+      <a href="/p/${esc(d.projectId)}/shorts" title="Vertical clips from the same moments"${d.view === "shorts" ? ' aria-current="page"' : ""}>Shorts</a>
     </div>
     <!-- Rename, duplicate, delete. It was on the back-link row that this
          replaced; it is a control and had to come with it. -->
