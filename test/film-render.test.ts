@@ -15,7 +15,8 @@ import { mkdtempSync, writeFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { filmRenderPlan, latestFilmRender, shotFrame } from "../src/film-render.ts";
+import { filmRenderPlan, latestFilmRender, MOTION_FPS, shotFrame } from "../src/film-render.ts";
+import { drawingMarks, stillAt } from "../src/sketch.ts";
 import { filmFrom, sampleFilmPlan } from "../src/film-store.ts";
 import { playerShots, playTotal, type PlayShot } from "../src/film-player.ts";
 import { WIDE_DEFAULT } from "../src/film-wide.ts";
@@ -165,4 +166,26 @@ test("and rsvg-convert, the encoder's own rasteriser, draws every frame — wher
     assert.equal(r.status, 0, `${list[i].section}:${list[i].shot}: ${r.stderr}`);
     assert.ok(statSync(join(dir, `${i}.png`)).size > 500);
   }
+});
+
+test("a drawing moves: its frame in two halves around the marks, and the engine's own source to draw each moment with", () => {
+  const list = shots();
+  const p = filmRenderPlan(list);
+  const i = list.findIndex((s) => s.section === "s4" && s.shot === 2);
+  const m = p.cuts[i].motion!;
+  assert.ok(m, "a drawing carries its motion");
+  assert.deepEqual([m.design, m.dur], [DRAWN.drawing!.design, list[i].dur]);
+  /* The still is the moving frame at the moment the drawing has all arrived. */
+  assert.equal(p.cuts[i].svg, m.prefix + drawingMarks(DRAWN.drawing!, stillAt(list[i].dur), list[i].dur) + m.suffix);
+  assert.ok(p.cuts.every((c, k) => !c.motion || list[k].look === "drawing"), "only drawings move");
+  assert.ok(p.cuts.some((c) => !c.motion), "everything else holds");
+  /* The source runs with nothing in scope but the bundler's pass-through, and draws what the server draws. */
+  const engine = new Function("__name", `return (${p.engine})()`)((f: unknown) => f) as { marks(d: string, w: Record<string, string>, lt: number, dur: number, font: string): string };
+  for (const lt of [0, 0.5, 2, list[i].dur - 0.1]) assert.equal(engine.marks(m.design, m.words, lt, m.dur, p.font!), drawingMarks(DRAWN.drawing!, lt, m.dur), `at ${lt}s`);
+  assert.notEqual(drawingMarks(DRAWN.drawing!, 0.5, m.dur), drawingMarks(DRAWN.drawing!, 3, m.dur), "and it does move");
+  assert.equal(wellFormed(m.prefix + engine.marks(m.design, m.words, 1, m.dur, p.font!) + m.suffix), null);
+  assert.equal(p.fps, MOTION_FPS);
+  /* A film with no drawing sends no engine. */
+  const still = filmRenderPlan(list.filter((s) => s.look !== "drawing"));
+  assert.equal("engine" in still, false);
 });

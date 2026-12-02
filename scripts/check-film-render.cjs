@@ -11,7 +11,9 @@
  *     an AAC frame, and the encoder once let that push every later shot ~21ms
  *     per shot, a second over a twenty-minute film;
  *   - every shot is its own picture, changing where the film says it does;
- *   - the take is heard under its line and nowhere else.
+ *   - the take is heard under its line and nowhere else;
+ *   - a drawing moves, drawn moment by moment by the player's own engine,
+ *     and a shot that isn't a drawing holds still.
  *
  * NEEDS what check:render needs (see its header), run after it: the encoder,
  * the fixture host it starts with --serve, and a dev server with
@@ -44,6 +46,15 @@ function db() {
 
 const probe = (file, entries) =>
   execFileSync('ffprobe', ['-v', 'error', '-show_entries', entries, '-of', 'default=noprint_wrappers=1:nokey=1', file], { encoding: 'utf8' }).trim();
+
+/** How different two moments of the file look: the mean difference of their pixels, 0 to 255, at a small size. */
+function frameDiff(file, a, b) {
+  const at = (t) => execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', 'scale=96:54', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 20 });
+  const x = at(a), y = at(b);
+  let sum = 0;
+  for (let i = 0; i < Math.min(x.length, y.length); i++) sum += Math.abs(x[i] - y[i]);
+  return sum / Math.max(1, Math.min(x.length, y.length));
+}
 
 /** Mean loudness of a stretch of the file, in dB; -91 is digital silence. */
 function meanDb(file, from, to) {
@@ -88,6 +99,11 @@ async function main() {
   mkdirSync(path.join(ROOT, 'media', path.dirname(key)), { recursive: true });
   execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=2', '-ar', '48000', path.join(ROOT, 'media', key)]);
   d.prepare('INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at) VALUES (?,?,?,?,?,?,?)').run(`check-take-${id}`, id, 's1', 0, key, 2000, Date.now());
+
+  /* And a drawing for the second shot, as Sketch would leave it: a bar chart, whose bars grow. */
+  d.prepare('INSERT OR REPLACE INTO film_drawings (id, project_id, section, block, state, drawing, why, model, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(
+    `check-drawing-${id}`, id, 's2', 0, 'done', JSON.stringify({ design: 'chart', words: { items: '1960: 2\n1965: 9\n1970: 14', unit: ' probes', caption: 'Probes launched' } }), null, null, Date.now(),
+  );
 
   /* 3. What the page says the film is: the export page's own length. */
   const page = await (await fetch(`${BASE}/p/${id}/film/export`)).text();
@@ -139,12 +155,19 @@ async function main() {
   if (under === null || under < -40) bad.push(`the take isn't heard under the first line (${under} dB)`);
   if (after === null || after > -80) bad.push(`there is sound under the second shot, which has no take (${after} dB)`);
 
-  console.log(`\n  ${shots.length} shots, ${total}s; the file ${length.toFixed(3)}s; take ${under} dB, the next shot ${after} dB`);
+  /* The drawing moves; a shot that isn't one holds. */
+  const second = shots[0], third = shots[0] + shots[1];
+  const moved = frameDiff(file, second + 0.15, third - 0.15);
+  const held = frameDiff(file, third + 0.15, third + shots[2] - 0.15);
+  if (!(moved > 2)) bad.push(`the drawing in the second shot doesn't move (${moved.toFixed(2)})`);
+  if (!(held < 0.5)) bad.push(`the third shot, which isn't a drawing, moves (${held.toFixed(2)})`);
+
+  console.log(`\n  ${shots.length} shots, ${total}s; the file ${length.toFixed(3)}s; take ${under} dB, the next shot ${after} dB; the drawing moved ${moved.toFixed(2)}, the shot after ${held.toFixed(2)}`);
   if (bad.length) {
     console.log('\n✘ film render — ' + bad.join('; '));
     process.exitCode = 1;
   } else {
-    console.log('\n✔ film render — the file is the film: its length, its shots where they start, the take under its line');
+    console.log('\n✔ film render — the file is the film: its length, its shots where they start, the take under its line, the drawing moving');
   }
 }
 

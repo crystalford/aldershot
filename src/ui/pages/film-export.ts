@@ -36,7 +36,7 @@ function filmBlock(d: { projectId: string; render?: FilmRender | null; renderLen
   const button = (label: string) => `<form method="post" action="/p/${esc(d.projectId)}/film/render" style="margin:0"><button type="submit" style="font:inherit;font-size:13px;font-weight:600;padding:9px 15px;border:0;border-radius:8px;background:rgba(111,140,255,0.14);color:#B9C6FF;cursor:pointer">${label}</button></form>`;
   /* The length in its own span: the words are the canvas's, the number is the film's. */
   const go = button(`Render the film · <span data-content>${esc(d.renderLength ?? "")}</span>`);
-  const what = `<div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">Each shot as it stands, held for its length, with your recorded lines under it. Drawings are held still, a shot not made yet says so on screen, and someone else’s footage is a card with its credit: it’s linked, never downloaded.</div>`;
+  const what = `<div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">Each shot as it stands, held for its length, with your recorded lines under it. Drawings move as they do in the player, a shot not made yet says so on screen, and someone else’s footage is a card with its credit: it’s linked, never downloaded.</div>`;
   let body: string;
   if (r && (r.state === "queued" || r.state === "running")) {
     body = `<div data-content style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink70}">Rendering — ${esc(r.stage ?? "waiting for a machine")}, ${Math.max(0, Math.min(100, r.pct))}%.</div><div style="margin-top:4px;font-size:12.5px;color:rgba(236,236,241,0.5)">It renders on our machines, in pieces. This page shows the film when it’s ready.</div>`;
