@@ -525,6 +525,20 @@ export function resolveFor(cap: Capability, env: { ANTHROPIC_API_KEY?: string; O
    * Load-bearing jobs (the judge, the direction) are left exactly as they
    * were, at the model's default: lowering how hard the judge thinks changes
    * its verdicts, and that is a swap the eval set gates (CLAUDE.md).
+   *
+   * MEASURED, 1-2 DEC 2026, and the default held (scripts/probe-judge.ts:
+   * the shipping judge over eval/adversarial.jsonl, from CI, live models,
+   * one claim in flight, three runs each):
+   *
+   *   glm-5.3 at its default   0.0% false support, every run · median 3.4s · ~1,600 tokens out a claim
+   *   glm-5.3 at high          11.1-11.8%, every run · 1.9s · ~190 tokens
+   *   glm-5.3 at low           up to 28.6% (one clean run)
+   *   inkling-2-small          0% but missed 7-9 of 12 real backs: it calls nearly everything "related"
+   *
+   * The failure at high is the same claim every time — "she was told the
+   * brakes were failing and signed the release anyway", where each of two
+   * clips holds half of it and neither backs it. Four times faster is not
+   * worth a receipt that isn't one (invariant 4).
    */
   return { provider: "workers-ai", id: REASON_UPGRADE.id, context: REASON_UPGRADE.context, jsonSchema: true, diarizes: false, effort: spec.effort, ...temp(spec) };
 }
