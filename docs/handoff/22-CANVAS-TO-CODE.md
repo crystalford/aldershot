@@ -298,8 +298,13 @@ with its own "still to do" above; 8 waits on the owner, as said.
     and Scout's "Traced" say Planned, the painted shot in the hero stays a
     sketch, and the canvas's generation ask, per-second prices and "past your
     plan" line are left out. The `strings` check reads the canvas's landing
-    now. *Still to do:* the Manual — no route serves one, so the landing has no
-    "Read how it works".
+    now. *And the Manual* (`/manual`, src/ui/pages/manual.ts): public, its
+    twelve chapters in the canvas's words, its two live examples live — the
+    four seed rules cut by src/rules.ts for all sixteen ways the switches can
+    be set (pinned to the canvas's own footage.js, setting by setting), and
+    the canvas's search over the three sample vlogs. Where the build does
+    less, it says less (12-DEFERRED.md lists what). The landing's "Read how
+    it works" opens it.
 
 **Alongside:** everything since the drawing work has been tested with
 stand-ins only, because the sandbox it was built in cannot reach the models —

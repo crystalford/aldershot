@@ -17,6 +17,7 @@ import type { Env } from "./env.ts";
 import { ensureV2Schema } from "./schema.ts";
 import { clearCookie, consumeToken, mintSession, sessionCookie, startLogin } from "./auth.ts";
 import { renderConfirm, renderLanding, renderSignIn } from "./ui/pages/landing.ts";
+import { renderManual } from "./ui/pages/manual.ts";
 import { clearStateCookie, finishGoogle, googleConfigured, startGoogle, stateCookie, stateFrom, stateMatches } from "./oauth.ts";
 import { noDevNotes, page, type View } from "./ui/shell.ts";
 import { renderBoard } from "./ui/pages/board.ts";
@@ -58,7 +59,7 @@ import { importFromBucket, listConnections, saveConnection, usableConnection } f
 import { ROLES, draftPlan, findForBeats, needAdvice, type Role } from "./plan.ts";
 import { readIntent } from "./intent.ts";
 import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlanProject } from "./plan-store.ts";
-import { setLimit, underLimit } from "./spend.ts";
+import { DEFAULT_LIMIT_USD, setLimit, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { isLens, renderFilm, type Lens } from "./ui/pages/film.ts";
 import { isWideRule, setWide } from "./film-wide.ts";
@@ -7078,6 +7079,19 @@ app.get("/favicon.ico", (c) =>
     "cache-control": "public, max-age=86400",
   }),
 );
+
+/**
+ * THE MANUAL — "How Aldershot works" (design/canvas/Manual.dc.html). Public,
+ * like the landing whose "Read how it works" opens it: the bar is the app's
+ * for someone signed in, and Sign in and Start a film for anyone else. The
+ * cost chapter shows the person's own limit, or the default for a visitor.
+ */
+app.get("/manual", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const visitor = await currentUser(c.env, c.req.header("cookie"));
+  const limitUsd = visitor ? (await underLimit(c.env.DB, visitor.id)).capUsd : DEFAULT_LIMIT_USD;
+  return c.html(renderManual({ signedIn: !!visitor, limitUsd }));
+});
 
 app.get("/landing", async (c) => {
   return c.html(

@@ -211,14 +211,13 @@ nobody can check.
   compositor the render container does not have; the teleprompter and the
   countdown are client work on top of the bar that exists.
 
-- **The Manual, and "Read how it works".** The design's nav has a fourth
-  link and its closing CTA a second button, both pointing at
-  `Aldershot Manual.dc.html`. There is no manual in the product and no route
-  serves one, so both are absent rather than dead — the `promise` rule
-  exists to catch exactly that. The Manual is also the later word on what
-  the product IS (see CLAUDE.md's precedence list), so publishing it as a
-  real page is worth more than a link: it is the only document that explains
-  the conversation and Scout the way a user would meet them.
+- **What the Manual doesn't say yet.** `/manual` (src/ui/pages/manual.ts)
+  ports design/canvas/Manual.dc.html with its two live examples, and says
+  less than the canvas where the build does less: no prices or budgets for
+  generated pictures, no cue sheet or ledger in the package, no "reel" at the
+  end of a direction, Scout's Traced and the whole of "Ways to tell a scene"
+  marked Planned (only a held shot and words that move are built). Each
+  comes back into the Manual's copy when the thing it describes is real.
 
 - **Recipes — a rule set that starts next week's video.** The current design
   promises them three times: in the rules section ("The same rules, saved as

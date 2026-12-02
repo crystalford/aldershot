@@ -11,6 +11,7 @@
  * `copy` rule reads it; nothing else should.
  */
 import { renderLanding, renderConfirm, renderSignIn } from "../src/ui/pages/landing.ts";
+import { renderManual } from "../src/ui/pages/manual.ts";
 import { receiptsHtml, receiptsPage } from "../src/receipts.ts";
 import { renderCut } from "../src/ui/pages/cut.ts";
 import { renderSettings } from "../src/ui/pages/settings.ts";
@@ -134,6 +135,9 @@ const out = [
     }),
   },
   { label: "renderConfirm", html: renderConfirm("a-token") },
+  /* The Manual, signed out (a visitor's limit is the default) and signed in with none set. */
+  { label: "renderManual", html: renderManual({ signedIn: false, limitUsd: 50 }) },
+  { label: "renderManual (signed in, no limit)", html: renderManual({ signedIn: true, limitUsd: 0 }) },
   {
     /*
      * THE SIGN-IN PAGE, in the state the live site is actually in.
@@ -419,7 +423,7 @@ const out = [
  * fragile for an obvious reason — the fixtures below have labels of their own,
  * and the count was wrong twice before this replaced it.
  */
-const EXPECTED = 23;
+const EXPECTED = 25;
 if (out.length !== EXPECTED) {
   console.error(
     `render-pages: EXPECTED ${EXPECTED} pages and built ${out.length}. ` +
