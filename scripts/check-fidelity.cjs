@@ -2305,6 +2305,42 @@ const SIGNED_OFF = new Map([
     "The canvas's Connected row for your own key (design/canvas/Settings.dc.html, SERVICES \"byok\"), built (src/own-key.ts). The canvas holds it inside its own script, which this check does not read.",
   ],
   [
+    "The link",
+    "The canvas's Paste a link (design/canvas/Studio.dc.html, the To do group \"Wanted, Scout’s looking\"), built as a box on the shot (src/film-crew.ts, linkFinds). The canvas opens its edit panel for the link and draws no fields of its own; these name the two the build takes.",
+  ],
+  [
+    "Where it starts, like 2:13 (you can leave this)",
+    "The canvas's Paste a link (design/canvas/Studio.dc.html, the To do group \"Wanted, Scout’s looking\"), built as a box on the shot (src/film-crew.ts, linkFinds). The canvas opens its edit panel for the link and draws no fields of its own; these name the two the build takes.",
+  ],
+  [
+    "Linked at its source. Look at it before you keep it.",
+    "Paste a link, said back (src/ui/pages/film-shot.ts). The canvas says \"Linked at its source — Scout will check it’s the right second.\"; nothing here checks a pasted link, so it says to look at it before keeping it.",
+  ],
+  [
+    "A link needs its web address, starting with http.",
+    "The canvas's Paste a link (design/canvas/Studio.dc.html, the To do group \"Wanted, Scout’s looking\"), built as a box on the shot (src/film-crew.ts, linkFinds). The canvas opens its edit panel for the link and draws no fields of its own; these name the two the build takes.",
+  ],
+  [
+    "Say the moment as minutes and seconds, like 2:13.",
+    "The canvas's Paste a link (design/canvas/Studio.dc.html, the To do group \"Wanted, Scout’s looking\"), built as a box on the shot (src/film-crew.ts, linkFinds). The canvas opens its edit panel for the link and draws no fields of its own; these name the two the build takes.",
+  ],
+  [
+    "Your link, not checked by Aldershot",
+    "A pasted link wherever it shows (src/film-crew.ts, findFrom; the walk-through and the player). The canvas has no pasted link to show; the build says whose it is and that nobody here has checked it, the same words a claim's own source carries.",
+  ],
+  [
+    "Your link, preview",
+    "A pasted link wherever it shows (src/film-crew.ts, findFrom; the walk-through and the player). The canvas has no pasted link to show; the build says whose it is and that nobody here has checked it, the same words a claim's own source carries.",
+  ],
+  [
+    "Your link",
+    "A pasted link wherever it shows (src/film-crew.ts, findFrom; the walk-through and the player). The canvas has no pasted link to show; the build says whose it is and that nobody here has checked it, the same words a claim's own source carries.",
+  ],
+  [
+    "You linked this for",
+    "A pasted link wherever it shows (src/film-crew.ts, findFrom; the walk-through and the player). The canvas has no pasted link to show; the build says whose it is and that nobody here has checked it, the same words a claim's own source carries.",
+  ],
+  [
     "Fill them",
     "The canvas's button for more than one shot. It assembles it — \"Fill \" " +
       "+ (one ? \"it\" : \"them\") — so only \"Fill it\" is written out anywhere.",

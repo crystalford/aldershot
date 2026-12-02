@@ -38,7 +38,7 @@
  */
 
 import type { ComputedFilm, PictureState } from "./film-plan.ts";
-import type { Find } from "./film-crew.ts";
+import { findFrom, type Find } from "./film-crew.ts";
 import type { FilmTake } from "./film-takes.ts";
 import { drawingOf, type FilmDrawing } from "./film-drawings.ts";
 import { cardDrawing, type Drawing } from "./sketch.ts";
@@ -150,10 +150,11 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         dur: b.dur,
         look,
         what: b.picture.what,
-        label: labelFor(kind, status, b.dur, ghost),
+        /* A link of yours is a preview like Scout's find, and says whose it is. */
+        label: f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost),
         faint: ghost || kind === "hold",
         drawing,
-        find: f ? { url: f.url, source: [f.title, f.channel].filter(Boolean).join(" · ") || f.url, atS: f.startS } : null,
+        find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         tin: i === 0 && wide.dissolve ? "dissolve" : "cut",
         credit: wide.credits ? credit : null,
         /* Words that move are the words on screen already: captions under them would say everything twice. */

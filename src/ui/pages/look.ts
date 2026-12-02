@@ -30,7 +30,7 @@ import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { ComputedFilm } from "../../film-plan.ts";
 import type { BlockRef } from "../../film-needs.ts";
-import type { Find } from "../../film-crew.ts";
+import { findFrom, type Find } from "../../film-crew.ts";
 import { drawingOf, type FilmDrawing } from "../../film-drawings.ts";
 import { DESIGNS, drawingMotion, drawingMotionData, drawingSvg, stillAt } from "../../sketch.ts";
 import { lookPosition, lookQuery, lookQueue, lookSummary, type LookState } from "../../film-look.ts";
@@ -61,9 +61,10 @@ export function atMoment(url: string, startS: number): string {
 }
 
 function source(f: Find): string {
-  const from = [f.title, f.channel].filter(Boolean).join(" · ");
+  /* Scout's carries the words he checked; a link of yours carries none, and says nobody here has checked it. */
+  const from = findFrom(f);
   return `<div style="margin-top:12px;padding:12px 14px;border-radius:${RADIUS.card};background:${C.surface}">
-    <div data-content style="font-size:${SIZE.body};line-height:1.6">“${esc(f.quote)}”</div>
+    ${f.quote ? `<div data-content style="font-size:${SIZE.body};line-height:1.6">“${esc(f.quote)}”</div>` : ""}
     <div style="margin-top:6px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
       <span data-content style="flex:1;min-width:0;font-size:${SIZE.meta};color:${C.ink45}">${esc(from || f.url)}</span>
       <a href="${esc(atMoment(f.url, f.startS))}" target="_blank" rel="noopener" style="flex:none;font-size:${SIZE.meta};font-weight:600;color:${ACCENT.cyan};text-decoration:none">Open it at <span data-content>${fmt(Math.floor(f.startS))}</span> &nearr;</a>
@@ -90,7 +91,7 @@ function shot(d: LookPageData, ref: BlockRef): string {
   const b = sec.blocks[ref.i];
   const found = b.picture.status === "found";
   const find = found ? d.finds?.find((f) => f.ref.section === ref.section && f.ref.i === ref.i) : undefined;
-  const who = found ? "Scout found this for" : "Sketch drew this for";
+  const who = find?.yours ? "You linked this for" : found ? "Scout found this for" : "Sketch drew this for";
   const drawn = found ? null : drawingOf(d.drawings ?? [], ref)?.drawing ?? null;
   const { at, of } = lookPosition(d.film, d.state);
   const segs = Array.from({ length: of }, (_, k) =>
@@ -114,7 +115,7 @@ function shot(d: LookPageData, ref: BlockRef): string {
       </div>`
         : `<div style="margin-top:18px;aspect-ratio:16/9;border-radius:${RADIUS.card};background:${C.surface};box-shadow:inset 0 0 0 1px ${C.hairline};display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center">
       <div data-content style="max-width:440px;font-size:${SIZE.quote};line-height:1.5;color:${C.ink70};text-wrap:balance">${esc(b.picture.what)}</div>
-      <div style="margin-top:10px;font-size:${SIZE.meta};color:${found ? ACCENT.cyan : C.ink45}">${found ? "Scout’s find" : "Sketch"}</div>
+      <div style="margin-top:10px;font-size:${SIZE.meta};color:${found ? ACCENT.cyan : C.ink45}">${find?.yours ? "Your link" : found ? "Scout’s find" : "Sketch"}</div>
     </div>`
     }
 

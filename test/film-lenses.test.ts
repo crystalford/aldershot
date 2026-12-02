@@ -104,12 +104,15 @@ test("the To do lens: each thing with its time, what it is, where, and the one b
   }
   const buttons = [...html.matchAll(/border-radius:[^;]+;background:[^;]+;color:[^;]+;text-decoration:none">([^<]+)<\/a>/g)].map((m) => m[1]);
   assert.equal(buttons.length, groups.filter((g) => g.action).reduce((a, g) => a + g.items.length, 0), "one button per thing, and none on a thing with nothing to press");
-  /* The crew's shots have no button. */
+  /* The shot Scout is out for: no Fill, and the canvas's "Paste a link" in its place — to the shot's link box. */
   const scout = all.find((x) => pictureNeed(x.b) === "empty" && whoFills(x.b) === "scout")!;
   const busy = todoLens("p1", film, new Set([scout.at]));
-  assert.ok(busy.includes("Wanted, Scout’s looking"));
+  assert.ok(busy.includes("Wanted, Scout’s looking") && busy.includes("If you already know where one is, paste the link — it stays at its source."));
+  assert.ok(studio.includes('"Paste a link"') && studio.includes("If you already know where one is, paste the link — it stays at its source."));
+  assert.ok(busy.includes(`<a href="/p/p1/film/shot?at=${encodeURIComponent(scout.at)}#link"`), "Paste a link opens the shot's link box");
   const pressed = (h: string) => (h.match(/padding:5px 11px[^>]*>/g) ?? []).length;
-  assert.equal(pressed(busy), pressed(html) - 1, "the shot he is out for has lost its button");
+  assert.equal(pressed(busy), pressed(html), "one button for one button");
+  assert.equal((busy.match(/>Paste a link</g) ?? []).length, 1);
   /* Nothing left: said, in the canvas's words. */
   const done = filmFrom(scriptToPlan({ title: "t", script: "A line." }), { rules: [{ id: 1, on: true, kind: "picture", section: "s1", block: 0, status: "approved", at: 9 } as SectionRule], takes: [take("s1", 0, 10)] });
   const empty = todoLens("p1", done, NONE);

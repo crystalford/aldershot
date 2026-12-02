@@ -9,7 +9,7 @@
  */
 
 import { applyShotRules, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule } from "./film-plan.ts";
-import { busyShots, crewFinds, fillRuns, lastRunFailed, missedShots, withFinds, type Find, type FillRun } from "./film-crew.ts";
+import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
 import { drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
@@ -327,6 +327,22 @@ export async function setClaim(
 }
 
 /**
+ * A link the person pasted for a shot (the canvas's "Paste a link"): a
+ * `link` rule, which the film reads as a find for that shot (src/film-crew.ts,
+ * linkFinds). Only for a shot whose picture is something real; the same link
+ * again writes nothing. Returns how many rules were written.
+ */
+export async function pasteLink(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, link: { url: string; atS?: number }, now = Date.now()): Promise<number> {
+  const sec = plan.sections.find((s) => s.id === ref.section);
+  const b = sec?.blocks[ref.i];
+  if (!sec || !b || !isReal(b.picture.kind)) return 0;
+  const mine = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i);
+  if (JSON.stringify(mine.at(-1)?.link ?? null) === JSON.stringify(link)) return 0;
+  await addFilmRule(db, projectId, { kind: "link", section: ref.section, block: ref.i, link, text: `“${sec.title}”, shot ${ref.i + 1}: linked to ${link.url}.` }, plan.acts.length, now);
+  return 1;
+}
+
+/**
  * A shot put back: every edit of it switched off, or only the edits of its
  * words. Nothing is deleted. Returns how many rules were switched off.
  */
@@ -338,7 +354,7 @@ export async function shotBack(db: D1Database, projectId: string, ref: BlockRef,
 
 /** Everything a film page draws from, worked out from what is stored. One place, so the three pages can't disagree. */
 export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan): Promise<FilmNow> {
-  const [rules, finds, runs, takes, drawings, wide] = await Promise.all([
+  const [rules, scouted, runs, takes, drawings, wide] = await Promise.all([
     getFilmRules(db, projectId, plan.acts.length),
     crewFinds(db, projectId),
     fillRuns(db, projectId),
@@ -346,6 +362,8 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan)
     filmDrawings(db, projectId),
     getWide(db, projectId),
   ]);
+  /* Scout's finds and the links the person pasted, one a shot, the newest. */
+  const finds = newestFinds([...scouted, ...linkFinds(rules)]);
   /* The person's rules, the crew's finds, the takes and Sketch's drawings, in
      the order they happened. */
   const film = filmFrom(plan, { rules, finds, takes, drawings });
