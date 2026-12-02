@@ -86,6 +86,68 @@ export interface ShotPageData {
    * link"). Absent for any other shot.
    */
   link?: { find: Find | null; problem?: string | null; linked?: boolean };
+  /** Every take of this line still true of its words, oldest first, and which is in the film. */
+  takes?: Array<{ id: string; n: number; secs: number | null; at: number; src: string; inFilm: boolean }>;
+  /** Every drawing of this shot still true of its picture, oldest first, and which is in the film. */
+  versions?: Array<{ id: string; name: string; at: number; inFilm: boolean }>;
+  /** What was just picked, said once: the take's number, or that a drawing is back. */
+  picked?: { take: number } | { drawing: true } | null;
+  /** When the page is drawn, for "5 min ago". */
+  now?: number;
+}
+
+/** The canvas's "5 min ago". */
+export function ago(t: number, now: number): string {
+  const m = Math.round((now - t) / 60000);
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+}
+
+/**
+ * EVERY TAKE, AND EVERY EARLIER PICTURE — the canvas's: "Take 2 · 3.2s ·
+ * 5 min ago · Play · Use this one", and "Versions · One earlier picture,
+ * kept. Pick one to put it back." Nothing replaced is gone. Choosing one is
+ * a `pick` rule (src/film-store.ts, `pick`); it is the one in the film until
+ * something newer is made for the shot.
+ */
+function pickForm(projectId: string, at: string, d: ShotPageData): string {
+  const takes = d.takes ?? [], versions = d.versions ?? [], now = d.now ?? Date.now();
+  if (takes.length < 2 && versions.length < 2) return "";
+  const said = d.picked ? ("take" in d.picked ? `Take ${d.picked.take} is back in the film.` : "Back to an earlier picture for this shot. The one you had is kept here too.") : "";
+  const link = `font-size:12px;color:${C.ink70};text-decoration:none`;
+  const use = `font-family:inherit;font-size:12px;font-weight:600;color:#6F8CFF;background:none;border:none;padding:0;cursor:pointer`;
+  const olds = versions.filter((v) => !v.inFilm);
+  return `<form id="pick" method="post" action="/p/${esc(projectId)}/film/pick" style="margin:26px 0 0;padding-top:20px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
+    <input type="hidden" name="at" value="${esc(at)}">
+    ${said ? `<div role="status" style="margin-bottom:10px;font-size:${SIZE.secondary};color:${C.ink}">${said}</div>` : ""}
+    ${
+      versions.length > 1
+        ? `<div style="font-size:11.5px;color:rgba(236,236,241,0.5)">Versions · ${olds.length === 1 ? "One earlier picture, kept." : `${olds.length} earlier pictures, kept.`} Pick one to put it back.</div>
+      <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">${versions
+        .map((v) =>
+          v.inFilm
+            ? `<div style="flex:none;padding:7px 10px;border-radius:8px;background:rgba(111,140,255,0.1);box-shadow:inset 0 0 0 1px rgba(111,140,255,0.45)"><div data-content style="font-size:12px;font-weight:600;white-space:nowrap;color:${C.ink}">${esc(v.name)}</div><div style="margin-top:2px;font-size:10.5px;white-space:nowrap;color:rgba(236,236,241,0.45)">in the film now</div></div>`
+            : `<button type="submit" name="drawing" value="${esc(v.id)}" style="flex:none;font-family:inherit;text-align:left;padding:7px 10px;border-radius:8px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07);border:none;cursor:pointer"><div data-content style="font-size:12px;font-weight:600;white-space:nowrap;color:rgba(236,236,241,0.8)">${esc(v.name)}</div><div data-content style="margin-top:2px;font-size:10.5px;white-space:nowrap;color:rgba(236,236,241,0.45)">${ago(v.at, now)}</div></button>`,
+        )
+        .join("")}</div>`
+        : ""
+    }
+    ${
+      takes.length > 1
+        ? `<div style="margin-top:${versions.length > 1 ? 14 : 0}px;border-radius:9px;background:#141418;padding:4px 0">${[...takes]
+            .reverse()
+            .map(
+              (t) => `<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:7px 12px">
+          <span style="font-size:12.5px;font-weight:600">Take ${t.n}</span><span data-content style="font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.55)">${t.secs === null ? "" : `${t.secs.toFixed(1)}s · `}${ago(t.at, now)}</span>
+          <span style="margin-left:auto;display:flex;gap:10px;align-items:baseline">
+            <a href="${esc(t.src)}" target="_blank" rel="noopener" style="${link}">Play</a>
+            ${t.inFilm ? `<span style="font-size:12px;color:${ACCENT.green}">In the film</span>` : `<button type="submit" name="take" value="${esc(t.id)}" style="${use}">Use this one</button>`}
+          </span>
+        </div>`,
+            )
+            .join("")}</div>`
+        : ""
+    }
+  </form>`;
 }
 
 /**
@@ -246,6 +308,7 @@ export function renderShot(d: ShotPageData): string {
       </div>
     </form>
     <div style="margin-top:16px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Edits are saved as changes to the plan, never over it.</div>
+    ${pickForm(d.projectId, at, d)}
     ${d.link && isReal(b.picture.kind) ? linkForm(d.projectId, at, d.link, field, button) : ""}
     ${d.claim && (b.sound.mode === "vo" || b.sound.mode === "sync") ? claimForm(d.projectId, at, d.claim, field, button) : ""}
   </div>`;

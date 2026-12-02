@@ -80,7 +80,7 @@ export interface FilmPlan {
   sections: PlanSection[];
 }
 
-export type SectionRuleKind = "len" | "order" | "declare" | "drop" | "picture" | "sound" | "shot" | "claim" | "link";
+export type SectionRuleKind = "len" | "order" | "declare" | "drop" | "picture" | "sound" | "shot" | "claim" | "link" | "pick";
 
 /** What backs a claim: where it is, the words in it that back the line, and who or what it is. */
 export interface Receipt {
@@ -127,6 +127,14 @@ export interface SectionRule {
    * and the film says so wherever it shows it (src/film-crew.ts, linkFinds).
    */
   link?: { url: string; atS?: number };
+  /**
+   * pick: which of a line's takes, or a shot's drawings, is the one in the
+   * film — the canvas's "Use this one" and "Pick one to put it back". The
+   * newest is in the film until one is picked; one made after the pick is
+   * newer than it, and is in the film again (src/film-store.ts, `picked`).
+   */
+  take?: string;
+  drawing?: string;
   /** When it was said, from storage. Orders the person's rules among the crew's finds (src/film-crew.ts). */
   at?: number;
 }
@@ -229,7 +237,7 @@ export function parseFilmPlan(v: unknown): FilmPlan {
   return { claim: str(o.claim, "plan.claim"), targetS: secs(o.targetS, "plan.targetS"), acts, sections };
 }
 
-const RULE_KINDS: readonly SectionRuleKind[] = ["len", "order", "declare", "drop", "picture", "sound", "shot", "claim", "link"];
+const RULE_KINDS: readonly SectionRuleKind[] = ["len", "order", "declare", "drop", "picture", "sound", "shot", "claim", "link", "pick"];
 
 /**
  * A stored rule from JSON, or a PlanShapeError. Closed like the plan: a rule
@@ -250,6 +258,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     shot: ["kind", "section", "block", "picture", "line", "device", "text"],
     claim: ["kind", "section", "block", "receipt", "text"],
     link: ["kind", "section", "block", "link", "text"],
+    pick: ["kind", "section", "block", "take", "drawing", "text"],
   };
   for (const k of Object.keys(o)) if (!allowed[kind].includes(k)) fail(`rule.${k}`, `not part of a ${kind} rule`);
   const r: SectionRule = { id, on, kind, section: str(o.section, "rule.section") };
@@ -261,7 +270,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     r.first = o.first as boolean;
   }
   if (kind === "declare") r.declared = parseSection(o.declared, "rule.declared", actCount);
-  if (kind === "picture" || kind === "sound" || kind === "shot" || kind === "claim" || kind === "link") {
+  if (kind === "picture" || kind === "sound" || kind === "shot" || kind === "claim" || kind === "link" || kind === "pick") {
     if (!Number.isInteger(o.block) || (o.block as number) < 0) fail("rule.block", "expected a shot's place in its section, from 0");
     r.block = o.block as number;
   }
@@ -275,6 +284,11 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     if (!/^https?:\/\/\S+$/i.test(url)) fail("rule.receipt.url", "a receipt has to say where it is, as a link");
     if (!says) fail("rule.receipt.says", "a receipt has to say what backs the line");
     r.receipt = { url, says, from: c.from === undefined ? "" : str(c.from, "rule.receipt.from").trim(), ...(c.find !== undefined ? { find: str(c.find, "rule.receipt.find") } : {}) };
+  }
+  if (kind === "pick") {
+    if ((o.take === undefined) === (o.drawing === undefined)) fail("rule", "a pick names one take or one drawing");
+    if (o.take !== undefined) r.take = str(o.take, "rule.take");
+    if (o.drawing !== undefined) r.drawing = str(o.drawing, "rule.drawing");
   }
   if (kind === "link") {
     const l = o.link as Record<string, unknown>;

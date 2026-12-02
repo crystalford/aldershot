@@ -89,8 +89,14 @@ being decided a step at a time. One PR per line, top to bottom.
    made for the shot as it was — a drawing, a find, a keep, a take of the old
    words — is left out of the film (`stillTrue`) and comes back when the edit
    is switched off: "Put it back as planned", "Put the old words back". Every
-   shot row and the player's "Edit this block" open it. *Still to do:*
-   versions and takes to pick from (row 7); on top and in-and-out for one
+   shot row and the player's "Edit this block" open it. *Also built* (2
+   Dec): every take of the line and every earlier picture, on the shot
+   page, in the canvas's words — "Take 2 · 31.0s · 5 min ago · Play · Use
+   this one", "Versions · One earlier picture, kept. Pick one to put it
+   back." A choice is a `pick` rule; `picked` puts the one chosen where it
+   would be had it been made when it was picked, so everything that reads
+   "the newest" reads it, and anything made since is newer again. A
+   drawing picked is kept. *Still to do:* on top and in-and-out for one
    shot, where a shot's own choice wins over a film-wide rule; a shot's
    length by hand; the canvas's other ways (a photo, a document, stock,
    anything generated).
