@@ -24,6 +24,7 @@ const ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID, TOKEN = process.env.CLOUDFLAR
 if (!ACCOUNT || !TOKEN) { console.log("no Cloudflare credentials in this run"); process.exit(1); }
 const [modelId, effortRaw] = (process.env.PROBE_JUDGE ?? "@cf/zai-org/glm-5.3:default").split(":") as [string, string];
 const RUNS = Number(process.env.PROBE_RUNS ?? 2);
+const WORKERS = Number(process.env.PROBE_WORKERS ?? 1);
 
 const shipping = resolveFor("judge", {});
 const model: Resolved = { ...shipping, id: modelId, ...(effortRaw === "default" ? { effort: undefined } : { effort: effortRaw as Effort }) };
@@ -31,14 +32,14 @@ const model: Resolved = { ...shipping, id: modelId, ...(effortRaw === "default" 
 /* Workers AI over its REST API, shaped as env.AI. */
 const AI = {
   run: async (m: string, input: unknown) => {
-    for (let attempt = 0; attempt < 4; attempt++) {
+    for (let attempt = 0; attempt < 5; attempt++) {
       const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/ai/run/${m}`, { method: "POST", headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(input) });
-      if (res.status === 429) { await new Promise((r) => setTimeout(r, 2000 * (attempt + 1))); continue; }
+      if (res.status === 429) { await new Promise((r) => setTimeout(r, 5000 * 2 ** attempt)); continue; }
       const j = (await res.json()) as { result?: unknown; errors?: unknown };
       if (!res.ok) throw new Error(`HTTP ${res.status} ${JSON.stringify(j.errors).slice(0, 200)}`);
       return j.result;
     }
-    throw new Error("HTTP 429, four times");
+    throw new Error("HTTP 429, five times");
   },
 };
 const freshDb = () => {
@@ -58,7 +59,8 @@ for (let run = 1; run <= RUNS; run++) {
   let said = 0, wrong = 0, real = 0, missed = 0, failed = 0, tokensOut = 0;
   const secs: number[] = [];
   const bad: string[] = [];
-  /* Three claims at a time: fast enough to finish, slow enough not to be refused for rate. */
+  /* One claim at a time by default: five settings side by side at three each
+     ran the account into its rate limit on 1 Dec and measured the limit. */
   const queue = [...set];
   const work = async () => {
     for (let c = queue.shift(); c; c = queue.shift()) {
@@ -80,7 +82,7 @@ for (let run = 1; run <= RUNS; run++) {
       }
     }
   };
-  await Promise.all([work(), work(), work()]);
+  await Promise.all(Array.from({ length: WORKERS }, work));
   secs.sort((a, b) => a - b);
   const rate = said ? wrong / said : 0;
   rates.push(rate);
