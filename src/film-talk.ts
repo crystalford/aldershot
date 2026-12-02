@@ -90,6 +90,8 @@ export interface TalkAnswer {
   ask: boolean;
   /** A film-wide rule to switch (src/film-wide.ts). Absent when nothing is switched. */
   rule?: { rule: WideRule; on: boolean };
+  /** Nothing the patterns know matched: the note or "didn't follow" at the bottom. A model may read it (src/film-route.ts). */
+  unrouted?: boolean;
 }
 
 /**
@@ -187,7 +189,7 @@ export function lengthAnswer(film: ComputedFilm, targetS: number): string {
  * What the conversation says to `text`, said while `scope` was open. A scene
  * that isn't in the film any more is no scope at all.
  */
-export function answer(film: ComputedFilm, targetS: number, text: string, scope: string | null, busy: ReadonlySet<string>, ceilingUsd: number, wide: Wide = WIDE_DEFAULT): TalkAnswer {
+export function answer(film: ComputedFilm, targetS: number, text: string, scope: string | null, busy: ReadonlySet<string>, ceilingUsd: number, wide: Wide = WIDE_DEFAULT, force?: "direction" | "note"): TalkAnswer {
   const t = plain(text);
   const sc = scope ? film.sections.find((s) => s.id === scope) ?? null : null;
   const scoped = !!sc && !saysWholeFilm(t);
@@ -211,7 +213,8 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
       go: { to: "booth", line: left[0] ?? null },
     };
   }
-  if (isDirection(t)) {
+  if (force === "note") return { ...none, pin: true, says: here ? `Noted in ${quote(here.title)} — it’s pinned on the scene.` : "Noted — it’s pinned on the film." };
+  if (force === "direction" || isDirection(t)) {
     /* A direction answers with a plan, not a note — and goes wider than the
        open scene when it names an act or the whole film (src/film-direction.ts). */
     const p = planDirection(film, text, scope, busy, ceilingUsd, wide);
@@ -245,16 +248,19 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
   }
   /* A question none of the above answers is asked of the film and the
      person's footage, and answered with the lines (src/film-ask.ts). */
-  if (isQuestion(t)) return { ...none, ask: true, says: "" };
+  /* Shaped like a question but matched by nothing: the model may yet read it
+     as something else ("how's the Disney bit coming along" asks what the
+     scene needs); if it says question, or can't say, it is asked. */
+  if (isQuestion(t)) return { ...none, ask: true, says: "", unrouted: true };
   /* WHAT ISN'T UNDERSTOOD IS SAID NOT TO BE. A remark — a few words or more,
      or something that says it is a note — is kept as one, as the canvas keeps
      it. A word or two that matched nothing ("greag") is not a note anyone
      meant to leave: it gets the truth, and the offer to keep it anyway. */
   if (!isNote(text)) {
     const offer: TalkOffer = { kind: "note", scene: here?.id ?? null, head: here ? `Keep it as a note on ${quote(here.title)}?` : "Keep it as a note on the film?", yes: "Keep it as a note", no: "Leave it", diff: "" };
-    return { ...none, says: `I didn’t follow ${quote(text.trim())}. Say what to change, ask about the film, or keep it as a note.`, offer };
+    return { ...none, says: `I didn’t follow ${quote(text.trim())}. Say what to change, ask about the film, or keep it as a note.`, offer, unrouted: true };
   }
-  return { ...none, pin: true, says: here ? `Noted in ${quote(here.title)} — it’s pinned on the scene.` : "Noted — it’s pinned on the film." };
+  return { ...none, pin: true, says: here ? `Noted in ${quote(here.title)} — it’s pinned on the scene.` : "Noted — it’s pinned on the film.", unrouted: true };
 }
 
 /**

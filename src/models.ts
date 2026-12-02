@@ -252,7 +252,7 @@ export const ANTHROPIC_REASON = ANTHROPIC_BEST;
  * `loadBearing` is the word that decides. It does not mean important; it
  * means an invariant depends on the answer being right.
  */
-export type Capability = "judge" | "classify" | "direct" | "read" | "name" | "arrange" | "draw";
+export type Capability = "judge" | "classify" | "direct" | "read" | "name" | "arrange" | "draw" | "route";
 
 /**
  * HOW HARD THE MODEL THINKS, which is a second axis and was not being used.
@@ -424,6 +424,17 @@ export const CAPABILITIES: Record<Capability, CapabilitySpec> = {
        drawings already tried, so it gets a different answer on purpose. */
     temperature: 0,
   },
+  route: {
+    why: "Reads what was said in the film's conversation, when the patterns don't, and picks one of the conversation's own actions. It directs; the film acts.",
+    loadBearing: false,
+    longContext: false,
+    /* A choice from eleven actions. Somebody is waiting with the box open,
+       so speed is the product: the probe measured glm-5.3 at low effort the
+       fastest of the models that answer in the schema. */
+    effort: "low",
+    /* The same sentence should mean the same thing twice. */
+    temperature: 0,
+  },
 };
 
 /**
@@ -464,6 +475,23 @@ export function resolveFor(cap: Capability, env: { ANTHROPIC_API_KEY?: string })
       };
     }
     return { provider: "workers-ai", id: REASON_UPGRADE.id, context: REASON_UPGRADE.context, jsonSchema: true, diarizes: false, ...temp(spec) };
+  }
+
+  /*
+   * THE CONVERSATION'S ROUTER, ON THE MODEL THAT MEASURED BEST AT IT
+   * (scripts/probe-route.ts, 1 Dec 2026, thirty sentences, from CI against
+   * the live models, low effort):
+   *
+   *   inkling-2-small      30 of 30 · median 1.1s · 90th 2.3s
+   *   glm-5.3              29 of 30 · median 1.0s · 90th 2.1s
+   *   gemma-4-26b          29 of 30 · median 8.7s
+   *   deepseek-v4.1-flash  27 of 30, three refused for rate
+   *
+   * The most accurate, as fast as the fastest to a tenth of a second, and
+   * about a quarter of glm-5.3's price.
+   */
+  if (cap === "route") {
+    return { provider: "workers-ai", id: REASON.id, context: REASON.context, jsonSchema: true, diarizes: false, effort: spec.effort, ...temp(spec) };
   }
 
   if (cap === "name") {
