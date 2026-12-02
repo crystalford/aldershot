@@ -13,7 +13,7 @@
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { TrashRow } from "../../library-ops.ts";
-import { PLANS } from "../../plans.ts";
+import { isPlan, PAID, PLANS, type Plan } from "../../plans.ts";
 
 export interface Meter {
   label: string;
@@ -24,7 +24,15 @@ export interface Meter {
   color: string;
   /** Metered but never blocked — the cap is not enforced, so it is not shown. */
   uncapped?: boolean;
+  /** How the figure is said, when it isn't "used / cap": the canvas's "1 h 20 min of 3 hours". */
+  text?: string;
 }
+
+/** Minutes of footage as the canvas says them: "1 h 20 min", "45 min". */
+export const hoursOf = (minutes: number): string => {
+  const m = Math.round(minutes);
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+};
 
 export interface CostLine {
   label: string;
@@ -158,14 +166,47 @@ function account(name: string | null, email: string): string {
  * landing page had been cleaned up and this surface was making the same
  * promise to people who had already paid.
  */
-function planBlock(plan: string, meters: Meter[], billingReady: boolean): string {
-  const pro = plan !== "free";
-  const name = pro ? `Studio — $${PLANS.pro.price}/mo` : "Free";
-  const hint = pro
-    ? `4K renders, ${PLANS.pro.sourceMinutes.toLocaleString("en-GB")} processing minutes a month, and ${PLANS.pro.storageGb} GB of storage.`
-    : `${PLANS.free.sourceMinutes} processing minutes a month. 4K renders are Studio-only.`;
-  const btn = pro ? "Manage plan" : "Upgrade to Studio";
-
+function planBlock(plan: string, meters: Meter[], billingReady: boolean, usedMinutes = 0, owner = false): string {
+  const mine: Plan = isPlan(plan) ? (plan === "pro" ? "creator" : plan) : "free";
+  const spec = PLANS[mine];
+  const paying = mine !== "free";
+  /*
+   * THE CANVAS'S PLANS (design/canvas/Settings.dc.html): your plan, then
+   * "Change plan", which opens the four — and Free, which the canvas doesn't
+   * have and this build keeps (src/plans.ts). Each is tagged as the canvas
+   * tags it: "Your plan", "Switch to this", or "Too few hours for this
+   * month's footage" when what you have read this month is already past it.
+   * A <details>, so it opens with no script.
+   *
+   * A switch is a real button only when billing is on: an unbuyable plan
+   * should not offer to sell. The owner's plan is granted by who they are,
+   * so theirs has nothing to switch.
+   */
+  const card = (p: Plan) => {
+    const s = PLANS[p];
+    const here = p === mine;
+    const tooFew = !here && usedMinutes > s.sourceMinutes;
+    const tag = here
+      ? `<span style="font-size:11.5px;font-weight:600;color:${ACCENT.green}">Your plan</span>`
+      : tooFew
+        ? `<span style="font-size:11.5px;font-weight:600;color:rgba(236,236,241,0.4)">Too few hours for this month’s footage</span>`
+        : billingReady && !owner
+          ? `<button type="button" class="plan-pick" data-plan="${p}" style="font-family:inherit;font-size:11.5px;font-weight:600;color:#B9C6FF;background:none;border:none;padding:0;cursor:pointer">${p === "free" && paying ? "Cancel in billing" : "Switch to this"}</button>`
+          : "";
+    return `<div style="padding:12px 14px;border-radius:10px;background:${here ? "rgba(94,201,143,0.07)" : "#1A1A1F"};box-shadow:${here ? "inset 0 0 0 1px rgba(94,201,143,0.4)" : "inset 0 0 0 1px rgba(255,255,255,0.06)"}">
+      <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:13.5px;font-weight:600">${s.label}</span><span style="font-size:12.5px;color:rgba(236,236,241,0.5)">$${s.price}</span><span style="margin-left:auto">${tag}</span></div>
+      <div data-content style="margin-top:4px;font-size:12px;line-height:1.45;color:rgba(236,236,241,0.55)">${s.what.map(esc).join(" · ")}</div>
+    </div>`;
+  };
+  const choose = `<details class="plan-list" style="margin-top:12px">
+      <summary style="list-style:none;cursor:pointer;display:inline-block;font-size:${SIZE.meta};font-weight:600;padding:6px 12px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink}">Change plan</summary>
+      <div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px">${[...PAID, "free" as const].map(card).join("")}</div>
+    </details>`;
+  const name = spec.label;
+  /* Free's name is already its price. */
+  const price = spec.price ? `$${spec.price} a month` : "";
+  const hint = spec.what.join(" · ");
+  const btn = "Manage billing";
   const meterRow = (m: Meter) => {
     /*
      * An uncapped account is METERED, not unmeasured.
@@ -183,7 +224,7 @@ function planBlock(plan: string, meters: Meter[], billingReady: boolean): string
       <div style="display:flex;align-items:baseline;gap:10px">
         <span data-content style="flex:1;font-size:${SIZE.secondary};color:${C.ink70}">${m.label}</span>
         <span data-content style="font-size:${SIZE.secondary};color:${hot ? ACCENT.red : "rgba(236,236,241,0.4)"};font-family:${FONT.mono};flex:none;white-space:nowrap">${
-          m.uncapped ? `${m.used}${m.unit ? ` ${m.unit}` : ""} used` : `${m.used} / ${m.cap}${m.unit ? ` ${m.unit}` : ""}`
+          m.text ?? (m.uncapped ? `${m.used}${m.unit ? ` ${m.unit}` : ""} used` : `${m.used} / ${m.cap}${m.unit ? ` ${m.unit}` : ""}`)
         }</span>
       </div>
       ${
@@ -201,24 +242,20 @@ function planBlock(plan: string, meters: Meter[], billingReady: boolean): string
   <div style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface}">
     <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap">
       <div style="flex:1 1 200px;min-width:min(200px,100%)">
-        <div data-content style="font-size:${SIZE.body};font-weight:500">${name}</div>
-        <div data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.4);margin-top:3px;line-height:1.5">${hint}</div>
+        <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><span data-content style="font-size:${SIZE.body};font-weight:500">${name}</span>${price ? `<span data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.5)">${price}</span>` : ""}</div>
+        <div data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.4);margin-top:3px;line-height:1.5">${esc(hint)}</div>
       </div>
       ${
         /*
-         * A real button, or nothing.
-         *
-         * This was a <span> — it looked exactly like the control it was
-         * pretending to be and did nothing when pressed, which is the same
-         * class of lie as a progress bar on a timer. With Stripe configured it
-         * opens checkout (or the portal, for an existing subscriber). Without
-         * it, no button at all: an unbuyable plan should not offer to sell.
+         * A real button, or nothing. Billing (card, receipts, cancelling) is
+         * Stripe's own portal, for an account that pays.
          */
-        billingReady
-          ? `<button type="button" id="planAction" data-mode="${pro ? "portal" : "checkout"}" style="font-size:${SIZE.secondary};font-weight:600;padding:7px 14px;border-radius:${RADIUS.button};background:${pro ? C.pill : ACCENT.gold};color:${pro ? C.ink : "#131316"};flex:none;white-space:nowrap;border:none;cursor:pointer;font-family:${FONT.ui}">${btn}</button>`
+        billingReady && paying && !owner
+          ? `<button type="button" id="planAction" data-mode="portal" style="font-size:${SIZE.secondary};font-weight:600;padding:7px 14px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};flex:none;white-space:nowrap;border:none;cursor:pointer;font-family:${FONT.ui}">${btn}</button>`
           : ""
       }
     </div>
+    ${owner ? "" : choose}
     <div style="margin-top:16px;display:flex;flex-direction:column;gap:14px">${meters.map(meterRow).join("")}</div>
   </div>`;
 }
@@ -577,7 +614,7 @@ export function renderSettings(d: SettingsData): string {
   return `<div style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Settings</div>
 <div style="font-size:${SIZE.body};color:rgba(236,236,241,0.42);margin-top:6px">Defaults, storage, and the deleted pile. Nothing here changes work you've already made.</div>
 ${account(d.name, d.email)}
-${planBlock(d.plan, d.meters, d.billingReady)}
+${planBlock(d.plan, d.meters, d.billingReady, d.meters.find((m) => m.label === "Footage read")?.used ?? 0, d.isOwner)}
 ${limitBlock(d.limit)}
 ${ownKeyBlock(d.ownKey)}
 ${connectionsBlock(d.connections)}

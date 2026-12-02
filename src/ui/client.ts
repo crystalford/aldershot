@@ -5611,15 +5611,39 @@ document.addEventListener("click", async (e) => {
 
 /* Subscribe, or manage an existing subscription. Both are a redirect to
    Stripe's own hosted page — no card fields ever live on this origin. */
+/* Change plan (src/ui/pages/settings.ts): the canvas's "Switch to this". A
+   subscriber is moved in place and told so; anyone else goes to Stripe's
+   checkout for that plan; Free, for a subscriber, is the portal. */
+document.querySelectorAll(".plan-pick").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    const was = btn.textContent;
+    btn.textContent = "One moment\u2026";
+    try {
+      const res = await fetch("/api/billing/plan?plan=" + encodeURIComponent(btn.getAttribute("data-plan") || ""), { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "That didn't change");
+      if (data.url) { location.href = data.url; return; }
+      if (data.says) toast(data.says);
+      setTimeout(() => location.reload(), data.says ? 2500 : 0);
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = was;
+      toast((err && err.message) || "That didn't change");
+    }
+  });
+});
+/* Arriving from the landing page's "Choose Starter" and the rest: the plan was
+   chosen before there was an account to attach it to, so its checkout opens
+   itself here rather than asking again for something already asked. */
+{
+  const wanted = new URLSearchParams(location.search).get("checkout");
+  const pick = wanted && document.querySelector('.plan-pick[data-plan="' + wanted.replace(/[^a-z]/g, "") + '"]');
+  if (pick) setTimeout(() => pick.click(), 0);
+}
+
 const planAction = document.querySelector("#planAction");
 if (planAction) {
-  /* Arriving from the landing page's "Start with Studio": the plan was chosen
-     before there was an account to attach it to, so checkout opens itself
-     here rather than asking again for something already asked. */
-  if (new URLSearchParams(location.search).get("checkout") === "studio" &&
-      planAction.getAttribute("data-mode") === "checkout") {
-    setTimeout(() => planAction.click(), 0);
-  }
   planAction.addEventListener("click", async () => {
     planAction.disabled = true;
     const was = planAction.textContent;

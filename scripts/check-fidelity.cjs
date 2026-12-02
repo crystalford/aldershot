@@ -2345,6 +2345,78 @@ const SIGNED_OFF = new Map([
     "The canvas's own heading for its sitting card (design/canvas/Studio.dc.html, the To do lens's markup: <span ...>Today’s sitting</span>), built (src/film-sitting.ts). It is in the page's template, which this check does not read as a whole string.",
   ],
   [
+    "You pay to process footage. Editing is free.",
+    "The canvas's pricing heading and paragraph (design/canvas/Landing.dc.html, #pricing), with the paragraph's last sentence — generated pictures charged by the second — left off, because nothing here generates pictures yet, and the build's own storage sentence kept.",
+  ],
+  [
+    "A video is processed once, when you first add it. After that, every edit, short and change is free. Storage is permanent on every plan.",
+    "The canvas's pricing heading and paragraph (design/canvas/Landing.dc.html, #pricing), with the paragraph's last sentence — generated pictures charged by the second — left off, because nothing here generates pictures yet, and the build's own storage sentence kept.",
+  ],
+  [
+    "No card. 1 footage-hour a month, on the house.",
+    "Free, which the canvas doesn't price and the owner chose to keep (2 Dec 2026, \"decide for me\"): one footage-hour a month, from PLANS (src/plans.ts).",
+  ],
+  [
+    "1 footage-hour a month to try it",
+    "Free, which the canvas doesn't price and the owner chose to keep (2 Dec 2026, \"decide for me\"): one footage-hour a month, from PLANS (src/plans.ts).",
+  ],
+  [
+    "Choose Starter",
+    "The canvas's pricing (design/canvas/Landing.dc.html, `out.plans`, and Settings.dc.html, `PLANS`), built from src/plans.ts. The canvas holds it in its page script, which this check does not read.",
+  ],
+  [
+    "Choose Studio",
+    "The canvas's pricing (design/canvas/Landing.dc.html, `out.plans`, and Settings.dc.html, `PLANS`), built from src/plans.ts. The canvas holds it in its page script, which this check does not read.",
+  ],
+  [
+    "Most people start here",
+    "The canvas's pricing (design/canvas/Landing.dc.html, `out.plans`, and Settings.dc.html, `PLANS`), built from src/plans.ts. The canvas holds it in its page script, which this check does not read.",
+  ],
+  [
+    "Start with Creator",
+    "The canvas's pricing (design/canvas/Landing.dc.html, `out.plans`, and Settings.dc.html, `PLANS`), built from src/plans.ts. The canvas holds it in its page script, which this check does not read.",
+  ],
+  [
+    "Your own keys",
+    "The canvas's pricing (design/canvas/Landing.dc.html, `out.plans`, and Settings.dc.html, `PLANS`), built from src/plans.ts. The canvas holds it in its page script, which this check does not read.",
+  ],
+  [
+    "Use your own keys",
+    "The canvas's pricing (design/canvas/Landing.dc.html, `out.plans`, and Settings.dc.html, `PLANS`), built from src/plans.ts. The canvas holds it in its page script, which this check does not read.",
+  ],
+  [
+    "10 footage-hours of rendering and checks",
+    "The canvas's pricing (design/canvas/Landing.dc.html, `out.plans`, and Settings.dc.html, `PLANS`), built from src/plans.ts. The canvas holds it in its page script, which this check does not read.",
+  ],
+  [
+    "Never falls back to our bill",
+    "The canvas's pricing (design/canvas/Landing.dc.html, `out.plans`, and Settings.dc.html, `PLANS`), built from src/plans.ts. The canvas holds it in its page script, which this check does not read.",
+  ],
+  [
+    "Directing and checking on your own key",
+    "The canvas's pricing line (design/canvas/Landing.dc.html), made true: the canvas's says reading and directing, and reading footage stays on the 1M-window model; directing and checking is what a key carries (src/own-key.ts).",
+  ],
+  [
+    "Change plan",
+    "The canvas's Settings plan panel (design/canvas/Settings.dc.html: plansLabel, the plans' tags), built (src/ui/pages/settings.ts). The canvas holds it in its page script, which this check does not read.",
+  ],
+  [
+    "Switch to this",
+    "The canvas's Settings plan panel (design/canvas/Settings.dc.html: plansLabel, the plans' tags), built (src/ui/pages/settings.ts). The canvas holds it in its page script, which this check does not read.",
+  ],
+  [
+    "Your plan",
+    "The canvas's Settings plan panel (design/canvas/Settings.dc.html: plansLabel, the plans' tags), built (src/ui/pages/settings.ts). The canvas holds it in its page script, which this check does not read.",
+  ],
+  [
+    "Manage billing",
+    "Settings' plan panel for an account that pays (src/ui/pages/settings.ts): billing and cancelling are Stripe's own portal, which the canvas — where a plan is picked with no money moving — has no need of.",
+  ],
+  [
+    "Cancel in billing",
+    "Settings' plan panel for an account that pays (src/ui/pages/settings.ts): billing and cancelling are Stripe's own portal, which the canvas — where a plan is picked with no money moving — has no need of.",
+  ],
+  [
     "Fill them",
     "The canvas's button for more than one shot. It assembles it — \"Fill \" " +
       "+ (one ? \"it\" : \"them\") — so only \"Fill it\" is written out anywhere.",

@@ -56,27 +56,43 @@ const event = (type: string, object: Record<string, unknown>) => ({ type, data: 
 
 /* ── Granting ───────────────────────────────────────────────────────────── */
 
-test("a completed checkout moves the account to studio, and remembers the customer", async () => {
+test("a completed checkout moves the account to the plan it bought, and remembers the customer", async () => {
   const raw = db([{ id: "u1", email: "a@b.c" }]);
   const env = { DB: fakeD1(raw) } as never;
 
-  const said = await applyEvent(env, event("checkout.session.completed", { client_reference_id: "u1", customer: "cus_1" }));
-  assert.equal(planOf(raw, "u1"), "studio");
+  const said = await applyEvent(env, event("checkout.session.completed", { client_reference_id: "u1", customer: "cus_1", metadata: { plan: "creator" } }));
+  assert.equal(planOf(raw, "u1"), "creator");
   assert.equal(customerOf(raw, "u1"), "cus_1", "so later events with no metadata still find them");
-  assert.match(said, /u1 → studio/);
+  assert.match(said, /u1 → creator/);
+});
+
+test("which plan: the one the metadata says; with none, a payer keeps theirs and anyone else starts on Starter", async () => {
+  for (const [had, meta, want] of [
+    ["free", { plan: "studio" }, "studio"],
+    ["free", {}, "starter"],
+    ["free", { plan: "free" }, "starter"],
+    ["free", { plan: "nonsense" }, "starter"],
+    ["studio", {}, "studio"],
+    ["byok", { plan: "creator" }, "creator"],
+    ["pro", {}, "creator"],
+  ] as const) {
+    const raw = db([{ id: "u1", email: "a@b.c", plan: had, customer: "cus_1" }]);
+    await applyEvent({ DB: fakeD1(raw) } as never, event("customer.subscription.updated", { customer: "cus_1", status: "active", metadata: meta }));
+    assert.equal(planOf(raw, "u1"), want, `${had} + ${JSON.stringify(meta)}`);
+  }
 });
 
 test("the account is found by metadata when there is no client_reference_id", async () => {
   const raw = db([{ id: "u1", email: "a@b.c" }]);
   const env = { DB: fakeD1(raw) } as never;
-  await applyEvent(env, event("checkout.session.completed", { metadata: { user_id: "u1" }, customer: "cus_1" }));
-  assert.equal(planOf(raw, "u1"), "studio");
+  await applyEvent(env, event("checkout.session.completed", { metadata: { user_id: "u1", plan: "starter" }, customer: "cus_1" }));
+  assert.equal(planOf(raw, "u1"), "starter");
 });
 
 test("and by the customer id, which is all a subscription event carries", async () => {
   const raw = db([{ id: "u1", email: "a@b.c", customer: "cus_1" }]);
   const env = { DB: fakeD1(raw) } as never;
-  await applyEvent(env, event("customer.subscription.created", { customer: "cus_1", status: "active" }));
+  await applyEvent(env, event("customer.subscription.created", { customer: "cus_1", status: "active", metadata: { plan: "studio" } }));
   assert.equal(planOf(raw, "u1"), "studio");
 });
 
@@ -88,7 +104,7 @@ test("every status Stripe calls entitled grants the plan", async () => {
   for (const status of ["active", "trialing", "past_due"]) {
     const raw = db([{ id: "u1", email: "a@b.c", customer: "cus_1" }]);
     const env = { DB: fakeD1(raw) } as never;
-    await applyEvent(env, event("customer.subscription.updated", { customer: "cus_1", status }));
+    await applyEvent(env, event("customer.subscription.updated", { customer: "cus_1", status, metadata: { plan: "studio" } }));
     assert.equal(planOf(raw, "u1"), "studio", `${status} is entitled`);
   }
 });
@@ -135,7 +151,7 @@ test("replaying the same event changes nothing the second time", async () => {
      normal. Applying the grant twice must land in the same place. */
   const raw = db([{ id: "u1", email: "a@b.c" }]);
   const env = { DB: fakeD1(raw) } as never;
-  const e = event("checkout.session.completed", { client_reference_id: "u1", customer: "cus_1" });
+  const e = event("checkout.session.completed", { client_reference_id: "u1", customer: "cus_1", metadata: { plan: "studio" } });
   await applyEvent(env, e);
   await applyEvent(env, e);
   assert.equal(planOf(raw, "u1"), "studio");
@@ -212,14 +228,14 @@ test("an event with no timestamp is still applied, rather than being dropped", a
      its plan because a field was missing. */
   const raw = db([{ id: "u1", email: "a@b.c", customer: "cus_1" }]);
   const env = { DB: fakeD1(raw) } as never;
-  await applyEvent(env, event("customer.subscription.updated", { customer: "cus_1", status: "active" }));
+  await applyEvent(env, event("customer.subscription.updated", { customer: "cus_1", status: "active", metadata: { plan: "studio" } }));
   assert.equal(planOf(raw, "u1"), "studio");
 });
 
 test("the same event delivered twice lands in the same place", async () => {
   const raw = db([{ id: "u1", email: "a@b.c", customer: "cus_1" }]);
   const env = { DB: fakeD1(raw) } as never;
-  const e = { ...event("customer.subscription.updated", { customer: "cus_1", status: "active" }), created: 5_000 };
+  const e = { ...event("customer.subscription.updated", { customer: "cus_1", status: "active", metadata: { plan: "studio" } }), created: 5_000 };
   await applyEvent(env, e);
   await applyEvent(env, e);
   assert.equal(planOf(raw, "u1"), "studio", "a retry lands in the same place");

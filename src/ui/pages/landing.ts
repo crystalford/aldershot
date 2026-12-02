@@ -243,41 +243,20 @@ const CHECKS = [
 ];
 
 /*
- * THE NUMBERS COME FROM PLANS, which is also what checkCap refuses on.
- *
- * The design's Studio bullet says "7 footage-hours a month" and the code
- * grants 1,200 source minutes, which is twenty. A pricing table that
- * disagrees with the meter is the one divergence on this page that costs
- * somebody money, so the code wins and the design's phrasing is kept.
+ * THE CANVAS'S PRICING (design/canvas/Landing.dc.html), with the numbers
+ * from PLANS — which is also what checkCap refuses on, so the page selling a
+ * plan and the meter enforcing it are one number. The canvas's cards, in its
+ * order, with its buttons; Free first, which the canvas doesn't have and this
+ * build keeps (src/plans.ts says why). Each card's lines are PLANS' `what`:
+ * the canvas's, less the generated seconds, queue and Scout lines nothing
+ * here does yet, which the `claims` fidelity rule holds it to.
  */
-const FREE_FEATS = [
-  PLANS.free.sourceMinutes + " processing minutes a month",
-  PLANS.free.storageGb + " GB of permanent storage",
-  "Cuts, shorts, reactions, essays — all of it",
-  "Rules, the archive, and search by what was said",
-];
-
-/*
- * THREE BULLETS, BECAUSE THREE IS WHAT STUDIO ACTUALLY BUYS YOU.
- *
- * The design lists five and the build listed five, and two of them were not
- * true. "Overnight queue — it works while you sleep": nothing in the
- * codebase ever sets a job's overnight flag, the column has never held a 1,
- * and editor-intake.ts deliberately omits the button for exactly that
- * reason — so it was a paid-plan differentiator for a feature that does not
- * exist. "Bring your own storage bucket": built last week, and not gated by
- * plan at all, so listing it here told free accounts they could not do
- * something they can.
- *
- * The honest list is short, and a short true list is the point: the whole
- * pitch above is that you pay for the minutes it reads. Inventing
- * differentiators to fill the column out is how a pricing table becomes a
- * lie, and the `claims` fidelity rule now fails on both of these.
- */
-const PRO_FEATS = [
-  Math.round(PLANS.pro.sourceMinutes / 60) + " footage-hours a month — read once, edit free",
-  PLANS.pro.storageGb + " GB of permanent storage",
-  "4K renders",
+const PRICING = [
+  { p: "free" as const, tag: "", btn: "Start free", href: "#start", lead: false },
+  { p: "starter" as const, tag: "", btn: "Choose Starter", href: "/?plan=starter#start", lead: false },
+  { p: "creator" as const, tag: "Most people start here", btn: "Start with Creator", href: "/?plan=creator#start", lead: true },
+  { p: "studio" as const, tag: "", btn: "Choose Studio", href: "/?plan=studio#start", lead: false },
+  { p: "byok" as const, tag: "", btn: "Use your own keys", href: "/?plan=byok#start", lead: false },
 ];
 
 /*
@@ -631,7 +610,7 @@ export function renderLanding(d: LandingData): string {
       <h1 style="margin:18px auto 0;max-width:820px;font-size:clamp(34px,6vw,62px);font-weight:700;letter-spacing:-0.035em;line-height:1.05">Say what the video should be.<br>The rules do the cutting.</h1>
       <p style="margin:20px auto 0;max-width:600px;font-size:clamp(15px,2vw,17.5px);color:rgba(236,236,241,0.55);line-height:1.6">Drop in footage — yours or anyone's. Aldershot reads it and asks what you want. Each answer becomes a plain-English rule you can see, switch off, or change. The cut follows the rules. Nothing is ever deleted.</p>
       <div id="start" style="margin-top:28px">${signInForm("hero-form", "Start free", true, d.google, BOTH_WAYS)}</div>
-      <div style="margin-top:10px;font-size:12px;color:rgba(236,236,241,0.3)">No card. 300 processing minutes a month on the house.</div>
+      <div style="margin-top:10px;font-size:12px;color:rgba(236,236,241,0.3)">No card. ${PLANS.free.what[0].replace(" to try it", "")}, on the house.</div>
       ${notice(d)}
 
       <!--
@@ -884,29 +863,16 @@ export function renderLanding(d: LandingData): string {
     <div style="${WRAP};padding:clamp(48px,7vw,80px) 0">
       <div style="text-align:center">
         <div style="${EYEBROW};color:rgba(236,236,241,0.35)">PRICING</div>
-        <h2 style="margin:14px 0 0;font-size:clamp(24px,3.4vw,36px);font-weight:600;letter-spacing:-0.025em">Pay for the minutes it reads. Editing is free.</h2>
-        <p style="margin:12px auto 0;max-width:480px;font-size:14.5px;color:rgba(236,236,241,0.55);line-height:1.6">Footage costs its length to read, once. After that, every cut, re-cut, short and search from it costs nothing. Storage is permanent on every plan.</p>
+        <h2 style="margin:14px 0 0;font-size:clamp(24px,3.4vw,36px);font-weight:600;letter-spacing:-0.025em">You pay to process footage. Editing is free.</h2>
+        <p style="margin:12px auto 0;max-width:520px;font-size:14.5px;color:rgba(236,236,241,0.55);line-height:1.6">A video is processed once, when you first add it. After that, every edit, short and change is free. Storage is permanent on every plan.</p>
       </div>
-      <div style="margin:36px auto 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:10px;max-width:720px">
-        <div style="padding:26px 24px;border-radius:12px;background:#131317">
-          <div style="font-size:15.5px;font-weight:600">Free</div>
-          <div style="margin-top:10px;font-size:32px;font-weight:700;letter-spacing:-0.03em">$${PLANS.free.price}</div>
-          <div style="font-size:12.5px;color:rgba(236,236,241,0.45);margin-top:3px">forever</div>
-          <div style="margin-top:18px;display:flex;flex-direction:column;gap:9px">${FREE_FEATS.map((t) => feat(t, GREEN)).join("")}</div>
-          <a href="#start" style="display:block;text-align:center;margin-top:22px;font-size:13.5px;font-weight:600;padding:11px;border-radius:5px;background:#232329;color:#ECECF1;white-space:nowrap">Start free</a>
-        </div>
-        <div style="padding:26px 24px;border-radius:12px;background:#17171B;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.22)">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:15.5px;font-weight:600">Studio</span><span style="font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:4px;background:rgba(217,179,106,0.16);color:${GOLD};white-space:nowrap">MOST GET THIS</span></div>
-          <div style="margin-top:10px;font-size:32px;font-weight:700;letter-spacing:-0.03em">$${PLANS.pro.price}</div>
-          <div style="font-size:12.5px;color:rgba(236,236,241,0.45);margin-top:3px">a month</div>
-          <div style="margin-top:18px;display:flex;flex-direction:column;gap:9px">${PRO_FEATS.map((t) => feat(t, GREEN)).join("")}</div>
-          <!-- Signing in first is the honest order: checkout needs an account
-               to attach the subscription to. This pointed at the same free
-               form as the Free tier's button, so the paid plan could not be
-               bought from the page selling it. The plan is carried as a query
-               param so the new account lands on checkout, not on Home. -->
-          <a href="/?plan=studio#start" style="display:block;text-align:center;margin-top:22px;font-size:13.5px;font-weight:600;padding:11px;border-radius:5px;background:#ECECF1;color:#131316;white-space:nowrap">Start with Studio</a>
-        </div>
+      <div style="margin:36px auto 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:10px">
+        ${PRICING.map(({ p, tag, btn, href, lead }) => `<div style="padding:22px 20px;border-radius:12px;display:flex;flex-direction:column;background:${lead ? "#17171B" : "#131317"};box-shadow:inset 0 0 0 1px ${lead ? "rgba(111,140,255,0.45)" : "rgba(255,255,255,0.06)"}">
+          <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">${PLANS[p].label}</span>${tag ? `<span style="font-size:11.5px;font-weight:600;color:#B9C6FF">${tag}</span>` : ""}</div>
+          <div style="margin-top:12px;display:flex;gap:6px;align-items:baseline"><span style="font-size:34px;font-weight:700;letter-spacing:-0.03em">$${PLANS[p].price}</span><span style="font-size:13px;color:rgba(236,236,241,0.5)">a month</span></div>
+          <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;flex:1">${PLANS[p].what.map((t) => feat(t, GREEN)).join("")}</div>
+          <a href="${href}" style="display:block;text-align:center;margin-top:20px;font-size:13.5px;font-weight:600;padding:10px 12px;border-radius:8px;background:${lead ? "#ECECF1" : "rgba(236,236,241,0.08)"};color:${lead ? "#0E0E11" : "#ECECF1"};white-space:nowrap">${btn}</a>
+        </div>`).join("")}
       </div>
       <!-- The design's line here is "Storage add-ons, or point sources at a
            bucket you own." There is no add-on to buy: no price, no Stripe
