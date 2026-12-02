@@ -173,8 +173,16 @@ being decided a step at a time. One PR per line, top to bottom.
    your lines only), `credits.md`, `receipts.md` (every claim, with what
    backs it or that nothing does), `manifest.json` (every shot, source,
    status and claim) and a README. Computed when asked for; nothing stored.
-   *Still to do:* the render itself, and with it the canvas's Sound line and
-   timeline files (edit.xml, the EDLs); a receipts page viewers can open.
+   *Also built* (2 Dec): the canvas's timeline for an editor
+   (`src/film-timeline.ts`) — edit.xml (Final Cut Pro 7 XML, which Premiere
+   and Resolve both open), markers.edl (the same markers, for Resolve) and
+   edit-list.edl (CMX 3600). The three writers are the canvas's `XP`, and a
+   test runs the canvas's own on the same input and holds every byte to
+   it. Every shot a clip at the solver's time, offline until relinked; the
+   takes in the film on the voice track; a marker on each shot saying where
+   it came from, and one per claim saying what backs it or that nothing
+   does. *Still to do:* the render itself, and with it the canvas's Sound
+   line; a receipts page viewers can open.
 8. **Generated pictures** (row 8) — with the budget card and the look rule.
    *Not started, and waiting on the owner:* it needs a provider chosen and
    prices checked (the canvas's are list prices from November 2026), it
