@@ -119,7 +119,11 @@ export function drawUser(s: ShotBrief): string {
 export function unbackedNumbers(dr: Drawing, s: ShotBrief): string[] {
   const digits = (t: string) => t.match(/\d+(?:[.,:]\d+)*/g) ?? [];
   const norm = (n: string) => n.replace(/,/g, "");
-  const have = new Set([s.what, s.line, s.scene].flatMap(digits).flatMap((n) => [norm(n), ...norm(n).split(":")]));
+  /* A number the shot says in words backs the same number in digits: the
+     line says "four and a half percent" and the drawing writes "4.5". Found
+     on the live models, 1 Dec 2026: every model drew that shot correctly and
+     the guard refused all of them. */
+  const have = new Set([s.what, s.line, s.scene].flatMap((t) => [...digits(t), ...wordNumbers(t)]).flatMap((n) => [norm(n), ...norm(n).split(":")]));
   /* `stretch` on a print-out is how much too wide the picture is drawn, a
      setting of the drawing rather than a fact on screen. */
   const said = Object.entries(dr.words).filter(([k]) => k !== "stretch").flatMap(([, v]) => digits(v));
@@ -128,6 +132,43 @@ export function unbackedNumbers(dr: Drawing, s: ShotBrief): string[] {
      a 5 somewhere else in the sentence. */
   const backed = (n: string) => have.has(norm(n)) || (n.includes(":") && n.split(":").every((x) => have.has(x)));
   return [...new Set(said.filter((n) => !backed(n)))];
+}
+
+const UNITS: Record<string, number> = {
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+};
+const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+const SCALES: Record<string, number> = { hundred: 100, thousand: 1_000, million: 1_000_000, billion: 1_000_000_000 };
+
+/**
+ * Every number a text says in words, as digits: "four and a half" → 4.5,
+ * "twenty-three" → 23, "three hundred" → 300, "a dozen" → 12, "half" → 0.5.
+ * Rules, never a model. A word that is part of a number keeps a run going;
+ * anything else ends it.
+ */
+export function wordNumbers(text: string): string[] {
+  const out: string[] = [];
+  /* Words, and the punctuation that ends a number: "one. two" is two numbers. */
+  const ws = text.toLowerCase().replace(/[‐-―-]/g, " ").match(/[a-z]+|[.,;:!?]/g) ?? [];
+  let total = 0, cur = 0, any = false, half = false;
+  const end = () => {
+    if (any) out.push(String(total + cur + (half ? 0.5 : 0)));
+    total = 0; cur = 0; any = false; half = false;
+  };
+  for (let i = 0; i < ws.length; i++) {
+    const w = ws[i];
+    if (w in UNITS) { cur += UNITS[w]; any = true; }
+    else if (w in TENS) { cur += TENS[w]; any = true; }
+    else if (w === "dozen") { cur = (cur || 1) * 12; any = true; }
+    else if (w in SCALES) { const n = (cur || 1) * SCALES[w]; if (SCALES[w] >= 1000) { total += n; cur = 0; } else cur = n; any = true; }
+    else if (w === "half" || w === "halves") { if (any) half = true; else { cur = 0.5; any = true; } }
+    else if (w === "and" && any) continue;
+    else if (w === "a" && (ws[i + 1] === "half" || ws[i + 1] === "dozen" || ws[i + 1] in SCALES)) continue;
+    else end();
+  }
+  end();
+  return out;
 }
 
 /** Why a drawing that came back can't be used, in a sentence, or null when it can. */
