@@ -8,10 +8,13 @@
  * stands on, and the provenance record of every shot — each computed from
  * the same film the room shows, and one .zip of all of it.
  *
+ * AND THE TIMELINE FOR AN EDITOR: the canvas's edit.xml, markers.edl and
+ * edit-list.edl (src/film-timeline.ts), so the film can always be taken to
+ * Premiere or Resolve — every shot a clip, offline until relinked, with a
+ * marker saying where it came from and what backs any claim over it.
+ *
  * WHAT IS NOT: the film as a video. Nothing here renders it yet, and the
- * page says so in its first line; nor the canvas's timeline files (edit.xml,
- * the EDLs), which describe media files a film made of drawings and links
- * does not have to hand over.
+ * page says so in its first line.
  *
  * THE CHECK is the canvas's, line for line where the thing is built: each a
  * sentence, with the fix that matters first. A claim with nothing behind it
@@ -32,6 +35,7 @@ import type { PlayShot } from "./film-player.ts";
 import type { Wide } from "./film-wide.ts";
 import { scriptLine } from "./film-todo.ts";
 import { fmt } from "./rules.ts";
+import { filmTimeline } from "./film-timeline.ts";
 
 // ── captions ─────────────────────────────────────────────────────────────
 
@@ -87,6 +91,8 @@ export interface ExportParts {
   wide: Wide;
   /** The player's shots with credits on the picture, whatever the rule says: who each found shot is credited to. */
   shots: PlayShot[];
+  /** The take in the film for each recorded line, by "section:i" (for the timeline's voice track). */
+  voice?: Map<string, { n: number; secs: number; ext: string }>;
 }
 
 const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
@@ -137,6 +143,27 @@ export function filmChecks(film: ComputedFilm, p: ExportParts): Check[] {
 
 // ── the package ──────────────────────────────────────────────────────────
 
+/**
+ * The take in the film for each line, as the timeline names it: its number
+ * among the line's takes by when each was recorded, its length, and its
+ * file's extension. `takes` is in the order `picked` leaves them, so the last
+ * of a line's is the one in the film.
+ */
+export function voiceInFilm(takes: Array<{ id: string; ref: BlockRef; at: number; r2Key: string; durMs?: number | null; measuredMs?: number | null }>): Map<string, { n: number; secs: number; ext: string }> {
+  const by = new Map<string, typeof takes>();
+  for (const t of takes) {
+    const k = `${t.ref.section}:${t.ref.i}`;
+    by.set(k, [...(by.get(k) ?? []), t]);
+  }
+  const out = new Map<string, { n: number; secs: number; ext: string }>();
+  for (const [k, list] of by) {
+    const inFilm = list.at(-1)!;
+    const n = [...list].sort((a, b) => a.at - b.at).indexOf(inFilm) + 1;
+    out.set(k, { n, secs: (inFilm.measuredMs ?? inFilm.durMs ?? 0) / 1000, ext: /\.([a-z0-9]{2,5})$/i.exec(inFilm.r2Key)?.[1] ?? "wav" });
+  }
+  return out;
+}
+
 export interface PackageFile { name: string; what: string; data: string }
 
 export function filmPackage(title: string, claim: string, film: ComputedFilm, p: ExportParts, made: Date): PackageFile[] {
@@ -152,8 +179,14 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
       return `${head ? `## Act ${s.act + 1}: ${film.acts[s.act]?.name ?? ""}\n\n` : ""}### ${s.n}. ${s.title}\n\n${s.blocks.map((b) => `${fmt(Math.floor(b.startS))}  ${scriptLine(b)}`).join("\n\n")}\n`;
     })
     .join("\n")}`;
+  const tl = filmTimeline(title, film, { claims: p.wide.facts ? p.claims : [], credits: creditOf, voice: p.voice ?? new Map() });
+  const voiced = film.sections.flatMap((s) => s.blocks).filter((b) => b.sound.mode === "vo" && b.sound.status === "rec").length;
   const files: PackageFile[] = [
     { name: "script.md", what: `The whole film as words: ${film.sections.length} ${film.sections.length === 1 ? "scene" : "scenes"}, every line with its time.`, data: script },
+    /* The canvas's three, in its words (design/canvas/Studio.dc.html, the package). */
+    { name: "edit.xml", what: `The edit for Premiere or Resolve: ${tl.shots} shots on the timeline, ${voiced ? "your voice under them" : "with no recorded voice under them yet"}, and ${tl.markerCount} markers carrying each shot’s source, label and line${p.wide.facts && p.claims.length ? ", and each claim’s receipt" : ""}.`, data: tl.xml },
+    { name: "markers.edl", what: "The same markers for Resolve, which reads them from here: Timeline › Import › Timeline Markers from EDL.", data: tl.markers },
+    { name: "edit-list.edl", what: "Every shot in order with its length and what it shows — opens in Resolve or Premiere.", data: tl.edl },
     { name: "captions.srt", what: `${list.length} captions, timed to the lines.`, data: srt(list) },
     {
       name: "credits.md",
@@ -205,7 +238,7 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
   files.push({
     name: "README.txt",
     what: "What each file is.",
-    data: `${title} — the package\n\n${files.map((f) => `${f.name}  —  ${f.what}`).join("\n")}\n\nThe film itself is not in here: it isn't rendered yet. These are the words and the records that go with it.\n`,
+    data: `${title} — the package\n\n${files.map((f) => `${f.name}  —  ${f.what}`).join("\n")}\n\nOpening it in your editor\n\nPremiere Pro: File › Import, and choose edit.xml. The markers come with it.\nDaVinci Resolve: File › Import › Timeline, and choose edit.xml. Then Timeline › Import › Timeline Markers from EDL, and choose markers.edl.\n\nThe shots arrive offline. Each is named for its place in the film and what it shows, in a folder for its kind (yours, found, drawn), so you can relink them as they’re made. The marker on each shot says where it came from and what it needs. Someone else’s footage is linked, never downloaded: its marker says where it is.\n\nThe film itself is not in here: it isn't rendered yet. These are the words, the records and the timeline that go with it.\n`,
   });
   return files;
 }

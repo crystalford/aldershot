@@ -70,7 +70,7 @@ import { filmStamp, filmWaiting } from "./film-live.ts";
 import { livePage } from "./ui/pages/film-live.ts";
 import { routeFilm } from "./film-route.ts";
 import { claimsOf, readReceipt, receiptFromFind } from "./film-claims.ts";
-import { filmChecks, filmPackage, slug, zip } from "./film-export.ts";
+import { voiceInFilm, filmChecks, filmPackage, slug, zip } from "./film-export.ts";
 import { renderFilmExport } from "./ui/pages/film-export.ts";
 import { playerShots } from "./film-player.ts";
 import type { Receipt } from "./film-plan.ts";
@@ -2392,6 +2392,7 @@ async function filmExport(c: Context<{ Bindings: Env }>) {
     claims: now.wide.facts ? claimsOf(now.film, now.rules) : [],
     wide: now.wide,
     shots: playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes }, { ...now.wide, credits: true }),
+    voice: voiceInFilm(now.takes),
   };
   return { project, film: now.film, parts, files: filmPackage(project.title, plan.claim, now.film, parts, new Date()) };
 }

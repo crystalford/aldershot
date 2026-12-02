@@ -97,7 +97,7 @@ test("before it goes out: each line a sentence, with the fix that matters first;
 
 test("the package: the script, the captions, the credits, the receipts and the record — each from the film as it stands", () => {
   const files = filmPackage("NASA as a medium", plan.claim, film, parts(), MADE);
-  assert.deepEqual(files.map((f) => f.name), ["script.md", "captions.srt", "credits.md", "receipts.md", "manifest.json", "README.txt"]);
+  assert.deepEqual(files.map((f) => f.name), ["script.md", "edit.xml", "markers.edl", "edit-list.edl", "captions.srt", "credits.md", "receipts.md", "manifest.json", "README.txt"]);
   /* The script: every line of the film, in order, with its time, by act and scene. */
   const script = file("script.md").data;
   assert.ok(script.startsWith("# NASA as a medium\n\n"));
