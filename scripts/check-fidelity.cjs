@@ -89,11 +89,13 @@ const SETTINGS_PROTO = fs.readFileSync(path.join(ROOT, 'design/one-take/Aldersho
  * signed off one by one below. The film page is the Studio's own copy —
  * every scene's need, the voice line, the act headings — so it is checked
  * against the Studio it came from rather than signed off sentence by
- * sentence. Only the Studio: the other canvas pages have no port yet, and
+ * sentence. The Studio, and Scene by scene since it has a port (src/ui/pages/
+ * film-scenes.ts, doc 22 row 10): the other canvas pages have none yet, and
  * adding them would only make it easier for a paraphrase to match something.
  */
 const CANVAS_STUDIO = fs.readFileSync(path.join(ROOT, 'design/canvas/Studio.dc.html'), 'utf8');
-const PROTO = [APP_PROTO, LANDING_PROTO, LANDING_NOW, SETTINGS_PROTO, ONE_TAKE_PROTO, CANVAS_STUDIO].join('\n');
+const CANVAS_SCENES = fs.readFileSync(path.join(ROOT, 'design/canvas/Scenes.dc.html'), 'utf8');
+const PROTO = [APP_PROTO, LANDING_PROTO, LANDING_NOW, SETTINGS_PROTO, ONE_TAKE_PROTO, CANVAS_STUDIO, CANVAS_SCENES].join('\n');
 const TOKENS = fs.readFileSync(path.join(ROOT, 'src/ui/tokens.ts'), 'utf8');
 
 let findings = 0;

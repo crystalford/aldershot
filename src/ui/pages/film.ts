@@ -314,15 +314,11 @@ export function renderFilm(d: FilmPageData): string {
       <span style="width:${pct(wait)};background:${ACCENT.cyan}"></span>
     </div>
     <div data-content style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Your voice: ${fmt(film.voice.recordedS)} recorded of ${fmt(film.voice.totalS)}.${wait ? ` ${fmt(wait)} is waiting for your eye.` : ""}</div>
-    ${
-      wait || sendable.length
-        ? `<div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">${
-            wait ? `<a href="/p/${esc(d.projectId)}/film/look" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Look through what came back</a>` : ""
-          }${
-            sendable.length ? `<a href="/p/${esc(d.projectId)}/film/fill" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};${wait ? `background:transparent;color:${C.ink};box-shadow:inset 0 0 0 1px ${C.ink32}` : `background:${C.ink};color:${C.canvas}`};text-decoration:none">Fill the film</a>` : ""
-          }</div>`
-        : ""
-    }
+    <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">${
+      wait ? `<a href="/p/${esc(d.projectId)}/film/look" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Look through what came back</a>` : ""
+    }${
+      sendable.length ? `<a href="/p/${esc(d.projectId)}/film/fill" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};${wait ? `background:transparent;color:${C.ink};box-shadow:inset 0 0 0 1px ${C.ink32}` : `background:${C.ink};color:${C.canvas}`};text-decoration:none">Fill the film</a>` : ""
+    }<a href="/p/${esc(d.projectId)}/film/scenes" title="One scene at a time: the rough cut beside what it’s becoming" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);text-decoration:none">Scene by scene</a></div>
     ${
       /* The crew's news, never silent: a run that failed, and shots a
          finished run came back without (the board says what he tried). */

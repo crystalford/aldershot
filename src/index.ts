@@ -63,7 +63,9 @@ import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { isLens, renderFilm, type Lens } from "./ui/pages/film.ts";
 import { isWideRule, setWide } from "./film-wide.ts";
 import { atMoment, renderLook } from "./ui/pages/look.ts";
-import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack } from "./film-store.ts";
+import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow, watchedScenes } from "./film-store.ts";
+import { sceneView, touchedScenes } from "./film-scenes.ts";
+import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
 import { renderShot } from "./ui/pages/film-shot.ts";
 import { filmStamp, filmWaiting, RENDER_WAIT_MS } from "./film-live.ts";
@@ -2083,6 +2085,72 @@ app.get("/p/:id/film/look", async (c) => {
  * The shot must be one the walk-through would show right now, so a form left
  * open in another tab can't change a shot somebody has already decided.
  */
+/**
+ * SCENE BY SCENE (src/film-scenes.ts; doc 22, row 10): one scene at a time,
+ * the strip of every scene, a card per shot with the one next thing, the
+ * five steps. `?scene=` is the scene; without it, the first not finished.
+ */
+app.get("/p/:id/film/scenes", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.redirect(`/p/${project.id}/cut`, 302);
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const v = sceneView(now.film, c.req.query("scene") ?? null, { touched: touchedScenes(now), watched: await watchedScenes(c.env.DB, project.id), busy: now.busy, unbacked: unbackedNow(now), facts: now.wide.facts });
+  if (!v) return c.redirect(`/p/${project.id}/film`, 303);
+  return c.html(
+    page(
+      { title: project.title, view: "room", screenLabel: "Scene by scene", email: user.email },
+      livePage(project.id, await liveOf(c.env.DB, project.id, now), renderScenes({ projectId: project.id, title: project.title, v })),
+    ),
+  );
+});
+
+/**
+ * A card's Use it, and Find another or Draw it again: the walk-through's
+ * keep and another (picture rules, approved or wanted), pressed from the
+ * scene, and back to it. Only for a shot that is waiting for your eye.
+ */
+app.post("/p/:id/film/scenes", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const f = await c.req.parseBody();
+  const field = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const ref = { section: field("section"), i: Number(field("block")) };
+  const act = field("do");
+  const { film } = await filmNow(c.env.DB, project.id, plan);
+  const sec = film.sections.find((s) => s.id === ref.section);
+  const b = sec && Number.isInteger(ref.i) ? sec.blocks[ref.i] : undefined;
+  if (sec && b && pictureNeed(b) === "waiting" && (act === "use" || act === "another")) {
+    const keep = act === "use";
+    await addFilmRule(c.env.DB, project.id, { kind: "picture", section: ref.section, block: ref.i, status: keep ? "approved" : "wanted", text: `${keep ? "Keep the picture" : "Find another picture"} for shot ${ref.i + 1} of “${sec.title}”.` }, plan.acts.length);
+  }
+  return c.redirect(`/p/${project.id}/film/scenes?scene=${encodeURIComponent(field("scene") || ref.section)}`, 303);
+});
+
+/** Watch it through: the fifth step, kept, and the scene played from its start in the film's own player. */
+app.post("/p/:id/film/scenes/watched", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const f = await c.req.parseBody();
+  const sid = typeof f.scene === "string" ? f.scene : "";
+  const { film } = await filmNow(c.env.DB, project.id, plan);
+  const sec = film.sections.find((s) => s.id === sid);
+  if (!sec) return c.redirect(`/p/${project.id}/film/scenes`, 303);
+  await markWatched(c.env.DB, project.id, sec.id);
+  return c.redirect(`/p/${project.id}/film?scene=${encodeURIComponent(sec.id)}&play=${sec.startS}#now`, 303);
+});
+
 app.post("/p/:id/film/look", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);

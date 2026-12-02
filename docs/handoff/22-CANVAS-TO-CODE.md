@@ -250,7 +250,21 @@ with its own "still to do" above; 8 waits on the owner, as said.
 
 **After the room**
 
-10. Scene by scene (row 10).
+10. Scene by scene (row 10). *Built, first half* (2 Dec): `/p/:id/film/scenes`
+    (`src/film-scenes.ts`, `src/ui/pages/film-scenes.ts`) — the canvas's
+    strip of every scene (rough, on its way, finished, by length; finished is
+    the canvas's `sceneDone`, every shot made and every line of yours
+    recorded; on its way is anything stored against the scene since the
+    plan), the open scene with its question, a card per shot with where it
+    stands and the one thing to press ("Use it" / "Find another" / "Draw it
+    again" as forms; "Find the real thing", "Keep it drawn", "Record this
+    line", "Back it" as the pages that do them), and the five steps —
+    written, proven, voiced, pictured, watched — with what's next. Watched is
+    a row (`film_watched`), kept every time: "Watch it through" records it
+    and plays the scene in the film's player. The film page's buttons carry
+    "Scene by scene". *Still to do:* the canvas's two players side by side,
+    the rough as planned beside the film as it stands (the player is one per
+    page today); the Today card; generating a depiction.
 11. The footage-led Studio (row 11).
 12. The Manual and the landing copy (row 12).
 

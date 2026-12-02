@@ -1,0 +1,210 @@
+/**
+ * SCENE BY SCENE — the canvas's second view of the same film
+ * (design/canvas/Scenes.dc.html; doc 22, row 10): one scene at a time, a
+ * strip of every scene saying how far each has come, and for the open scene
+ * one card per shot with the one next thing to press, and the five steps a
+ * scene goes through — written, proven, voiced, pictured, watched.
+ *
+ * Everything here is worked out from the computed film each time, as the
+ * canvas works it out: nothing about a scene's progress is kept except that
+ * it was watched through, which is a thing that happened rather than a thing
+ * the film says (`film_watched`, src/film-store.ts).
+ *
+ * The canvas's words throughout. Its "Generate a depiction" and its record
+ * button that records in place aren't here: generation isn't built (doc 22,
+ * row 8), and a line is recorded in the booth, which the button opens at
+ * that line.
+ */
+
+import type { ComputedBlock, ComputedFilm, ComputedSection } from "./film-plan.ts";
+import { pictureNeed, whoFills, type BlockRef } from "./film-needs.ts";
+import { fmt } from "./rules.ts";
+
+/** In: the picture is made, as the canvas's `madeP` — kept, approved, or there from the start. */
+export const made = (b: Pick<ComputedBlock, "picture">): boolean => pictureNeed(b) === "done";
+/** The canvas's `voiceDone`: not a line of yours, or recorded. */
+export const voiced = (b: Pick<ComputedBlock, "sound">): boolean => b.sound.mode !== "vo" || b.sound.status === "rec";
+
+/** Finished: every shot made and every line of yours in your voice (the canvas's `sceneDone`). */
+export const sceneDone = (s: Pick<ComputedSection, "blocks">): boolean => s.blocks.every((b) => made(b) && voiced(b));
+
+export type SceneState = "finished" | "on its way" | "rough";
+
+/** A scene in the strip: finished, on its way (something has happened to it), or rough as planned. */
+export function sceneState(s: ComputedSection, touched: ReadonlySet<string>): SceneState {
+  return sceneDone(s) ? "finished" : touched.has(s.id) ? "on its way" : "rough";
+}
+
+/**
+ * Which scenes something has happened to since the plan was laid out: a rule
+ * on one of its shots, a find, a take, a drawing. The canvas's `touched`,
+ * read off what is stored rather than a list of overrides.
+ */
+export function touchedScenes(now: { rules: Array<{ section?: string }>; finds: Array<{ ref: BlockRef }>; takes: Array<{ ref: BlockRef }>; drawings: Array<{ ref: BlockRef }> }): Set<string> {
+  const out = new Set<string>();
+  for (const r of now.rules) if (r.section) out.add(r.section);
+  for (const x of [...now.finds, ...now.takes, ...now.drawings]) out.add(x.ref.section);
+  return out;
+}
+
+/** What a card's button does: a form that changes the shot here, or a page that does it. */
+export type ShotAct =
+  | { label: string; kind: "go"; href: "fill" | "booth" | "claim" | "link"; primary: boolean }
+  | { label: string; kind: "post"; act: "use" | "another"; primary: boolean };
+
+export interface ShotCard {
+  ref: BlockRef;
+  /** When in the scene it starts, and how long it is. */
+  at: string;
+  dur: string;
+  /** What the picture is. */
+  pic: string;
+  /** Where it stands, in the canvas's words. */
+  state: string;
+  /** The words said over it — yours, or someone else's — when there are any. */
+  line: string | null;
+  lineYours: boolean;
+  lineRecorded: boolean;
+  /** The dot: in, being made or waiting for you, or still to do. */
+  dot: "done" | "work" | "open";
+  /** The crew is out for it. */
+  busy: string | null;
+  acts: ShotAct[];
+  why: string;
+}
+
+export interface Step {
+  name: "Written" | "Proven" | "Voiced" | "Pictured" | "Watched";
+  done: boolean;
+  detail: string;
+}
+
+export interface SceneView {
+  tally: string;
+  strip: Array<{ id: string; n: number; title: string; dur: number; state: SceneState; current: boolean }>;
+  scene: { id: string; n: number; of: number; where: string; title: string; question: { kind: "Raises" | "Answers"; text: string } | null; startS: number; durS: number };
+  prev: string | null;
+  next: string | null;
+  shots: ShotCard[];
+  shotsLine: string;
+  steps: Step[];
+  /** The first step not done, or -1 when the scene is finished. */
+  nextStep: number;
+  nextLine: string;
+  /** Everything made: watching it through is what's left. */
+  watchNext: boolean;
+  /** When the scene is finished: the next one not finished, to go on to. */
+  finished: { head: string; sub: string; next: { id: string; title: string } | null } | null;
+}
+
+const REAL = new Set(["found", "wanted", "archive"]);
+
+/** One shot's card: where it stands and the one thing to press. */
+export function shotCard(s: ComputedSection, i: number, busy: ReadonlySet<string>, unbacked: ReadonlySet<string>): ShotCard {
+  const b = s.blocks[i];
+  const key = `${s.id}:${i}`;
+  const need = pictureNeed(b);
+  const pic = need === "done";
+  const check = need === "waiting";
+  const out = need === "empty" && busy.has(key);
+  const voNeed = b.sound.mode === "vo" && b.sound.status !== "rec";
+  const found = b.picture.status === "found";
+  const state = pic ? (voNeed ? "Pictured · your line to record" : "Done") : check ? (found ? "Scout found it — is it right?" : "A draft — is it right?") : out ? "Being made" : "Still rough";
+  let acts: ShotAct[] = [];
+  let why = "";
+  if (out) {
+    /* Nothing to press while the crew is out for it. */
+  } else if (check) {
+    acts = [
+      { label: "Use it", kind: "post", act: "use", primary: true },
+      { label: found ? "Find another" : "Draw it again", kind: "post", act: "another", primary: false },
+    ];
+    why = found ? "Linked at its source, credited on screen." : "";
+  } else if (!pic) {
+    const who = whoFills(b);
+    const real = REAL.has(b.picture.kind);
+    if (who === "you") {
+      why = "Only you can shoot this.";
+    } else if (real) {
+      acts = [
+        { label: "Find the real thing", kind: "go", href: "fill", primary: true },
+        { label: "Paste a link", kind: "go", href: "link", primary: false },
+      ];
+      why = "Something real goes here.";
+    } else {
+      acts = [{ label: "Keep it drawn", kind: "go", href: "fill", primary: true }];
+      why = "Drawn in code from a design and a few words.";
+    }
+  } else if (voNeed) {
+    acts = [{ label: "Record this line", kind: "go", href: "booth", primary: true }];
+    why = `${b.dur} seconds`;
+  } else if (unbacked.has(key)) {
+    acts = [{ label: "Back it", kind: "go", href: "claim", primary: true }];
+    why = "Nothing backs this yet.";
+  }
+  const spoken = (b.sound.mode === "vo" || b.sound.mode === "sync") && b.sound.text.trim() ? b.sound.text : null;
+  return {
+    ref: { section: s.id, i },
+    at: fmt(Math.floor(b.startS - s.startS)),
+    dur: fmt(Math.round(b.dur)),
+    pic: b.picture.what,
+    state,
+    line: spoken,
+    lineYours: b.sound.mode === "vo",
+    lineRecorded: b.sound.mode === "vo" && b.sound.status === "rec",
+    dot: pic && !voNeed ? "done" : out || check ? "work" : "open",
+    busy: out ? (whoFills(b) === "scout" ? "Scout is looking" : "Sketch is drawing") : null,
+    acts,
+    why,
+  };
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The scene page, worked out from the film. `sid` that isn't a scene opens the first one not finished. */
+export function sceneView(film: ComputedFilm, sid: string | null, o: { touched: ReadonlySet<string>; watched: ReadonlySet<string>; busy: ReadonlySet<string>; unbacked: ReadonlySet<string>; facts: boolean }): SceneView | null {
+  const F = film.sections;
+  if (!F.length) return null;
+  const s = F.find((x) => x.id === sid) ?? F.find((x) => !sceneDone(x)) ?? F[0];
+  const k = F.indexOf(s);
+  const doneN = F.filter(sceneDone).length;
+  const shots = s.blocks.map((_, i) => shotCard(s, i, o.busy, o.unbacked));
+  const madeN = s.blocks.filter(made).length;
+  const vo = s.blocks.filter((b) => b.sound.mode === "vo");
+  const rec = vo.filter((b) => b.sound.status === "rec").length;
+  const claims = o.facts ? s.blocks.map((_, i) => `${s.id}:${i}`).filter((key) => o.unbacked.has(key)) : [];
+  const watched = o.watched.has(s.id);
+  const steps: Step[] = [
+    { name: "Written", done: true, detail: vo.length ? "Every line drafted." : "No words — the pictures carry it." },
+    { name: "Proven", done: !claims.length, detail: !o.facts ? "Your own argument." : claims.length ? `${plural(claims.length, "claim still needs its", "claims still need their")} receipt.` : "Every claim sourced." },
+    { name: "Voiced", done: rec === vo.length, detail: vo.length ? `${rec} of ${vo.length} lines.` : "Nothing to record." },
+    { name: "Pictured", done: madeN === s.blocks.length, detail: `${madeN} of ${s.blocks.length} shots.` },
+    { name: "Watched", done: watched, detail: watched ? "You watched it through." : "Play it once, start to finish." },
+  ];
+  const nextStep = steps.findIndex((x) => !x.done);
+  const fin = sceneDone(s);
+  const nextScene = F.find((x) => x.n > s.n && !sceneDone(x)) ?? F.find((x) => !sceneDone(x) && x.id !== s.id) ?? null;
+  return {
+    tally: `${doneN} of ${F.length} scenes finished`,
+    strip: F.map((x) => ({ id: x.id, n: x.n, title: x.title, dur: x.durS, state: sceneState(x, o.touched), current: x.id === s.id })),
+    scene: {
+      id: s.id,
+      n: s.n,
+      of: F.length,
+      where: `Scene ${s.n} of ${F.length} · Act ${s.act + 1} · ${fmt(Math.round(s.durS))}`,
+      title: s.title,
+      question: s.question?.text?.trim() ? { kind: s.question.kind === "answers" ? "Answers" : "Raises", text: s.question.text } : null,
+      startS: s.startS,
+      durS: s.durS,
+    },
+    prev: k > 0 ? F[k - 1].id : null,
+    next: k < F.length - 1 ? F[k + 1].id : null,
+    shots,
+    shotsLine: `${madeN} of ${s.blocks.length} made · ${rec} of ${vo.length} lines recorded`,
+    steps,
+    nextStep,
+    nextLine: nextStep < 0 ? "This scene is finished." : nextStep === 4 ? "Everything’s made. Watch it once, start to finish, and it’s done." : `Next: ${steps[nextStep].name.toLowerCase()} — the first card on the left with a blue button.`,
+    watchNext: nextStep === 4,
+    finished: fin ? { head: `“${s.title}” is finished.`, sub: `${doneN} of ${F.length} scenes done.`, next: nextScene ? { id: nextScene.id, title: nextScene.title } : null } : null,
+  };
+}

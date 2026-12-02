@@ -1,0 +1,146 @@
+/**
+ * SCENE BY SCENE — the page (src/film-scenes.ts works out what it shows).
+ *
+ * The canvas's Scenes.dc.html: the strip of every scene, the open scene's
+ * title and question, a card per shot with the one next thing, and the five
+ * steps with what's next. Everything is a link or a form: the page has no
+ * script of its own.
+ */
+import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
+import { esc } from "../shell.ts";
+import type { SceneView, ShotAct, ShotCard } from "../../film-scenes.ts";
+import { fmt } from "../../rules.ts";
+
+const WORK = "#6F8CFF";
+const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
+
+function act(projectId: string, sid: string, card: ShotCard, a: ShotAct): string {
+  const style = a.primary
+    ? `background:rgba(111,140,255,0.16);color:#B9C6FF;box-shadow:inset 0 0 0 1px rgba(111,140,255,0.3)`
+    : `background:rgba(236,236,241,0.07);color:rgba(236,236,241,0.85)`;
+  const look = `font:inherit;font-size:12.5px;font-weight:600;padding:6px 12px;border:0;border-radius:7px;cursor:pointer;text-decoration:none;display:inline-block;${style}`;
+  if (a.kind === "post") {
+    return `<form method="post" action="/p/${esc(projectId)}/film/scenes" style="margin:0"><input type="hidden" name="scene" value="${esc(sid)}"><input type="hidden" name="section" value="${esc(card.ref.section)}"><input type="hidden" name="block" value="${card.ref.i}"><input type="hidden" name="do" value="${a.act}"><button type="submit" style="${look}">${a.label}</button></form>`;
+  }
+  const p = `/p/${esc(projectId)}/film`;
+  const href = a.href === "fill" ? `${p}/fill?scene=${encodeURIComponent(card.ref.section)}` : a.href === "booth" ? `${p}/booth?line=${at(card.ref)}` : a.href === "claim" ? `${p}/shot?at=${at(card.ref)}#claim` : `${p}/shot?at=${at(card.ref)}#link`;
+  return `<a href="${href}" style="${look}">${a.label}</a>`;
+}
+
+function card(projectId: string, sid: string, c: ShotCard): string {
+  const dot = c.dot === "done" ? `background:${ACCENT.green}` : c.dot === "work" ? `background:${WORK}` : `box-shadow:inset 0 0 0 1.5px rgba(236,236,241,0.3)`;
+  return `<div style="padding:12px 16px;border-radius:10px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05)">
+    <div style="display:flex;gap:10px;align-items:center">
+      <span style="flex:none;width:8px;height:8px;border-radius:50%;${dot}"></span>
+      <span data-content style="flex:none;font-size:12px;color:rgba(236,236,241,0.45);font-variant-numeric:tabular-nums">${c.at}</span>
+      <span data-content style="flex:1;min-width:0;font-size:12.5px;color:rgba(236,236,241,0.6)">${esc(c.state)}</span>
+      <span data-content style="flex:none;font-size:12px;color:rgba(236,236,241,0.45);font-variant-numeric:tabular-nums">${c.dur}</span>
+    </div>
+    <a href="/p/${esc(projectId)}/film/shot?at=${at(c.ref)}" data-content style="display:block;margin-top:6px;font-size:14px;line-height:1.5;color:${C.ink};text-decoration:none;text-wrap:pretty">${esc(c.pic)}</a>
+    ${
+      c.line
+        ? `<div data-content style="margin-top:8px;padding-left:10px;border-left:2px solid ${c.lineRecorded ? ACCENT.green : c.lineYours ? "rgba(236,236,241,0.25)" : "rgba(236,236,241,0.15)"};font-size:13px;line-height:1.55;color:${c.lineYours && !c.lineRecorded ? "rgba(236,236,241,0.6)" : C.ink}">${esc(c.line)}</div>`
+        : ""
+    }
+    ${c.busy ? `<div data-content style="margin-top:8px;font-size:12px;color:#B9C6FF">${c.busy}</div>` : ""}
+    ${
+      c.acts.length || c.why
+        ? `<div style="margin-top:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">${c.acts.map((a) => act(projectId, sid, c, a)).join("")}${c.why ? `<span data-content style="font-size:12px;color:rgba(236,236,241,0.45)">${esc(c.why)}</span>` : ""}</div>`
+        : ""
+    }
+  </div>`;
+}
+
+export function renderScenes(d: { projectId: string; title: string; v: SceneView }): string {
+  const { v } = d;
+  const p = `/p/${esc(d.projectId)}/film`;
+  const s = v.scene;
+  const go = (sid: string) => `${p}/scenes?scene=${encodeURIComponent(sid)}`;
+  const arrow = (sid: string | null, label: string, title: string) =>
+    sid
+      ? `<a href="${go(sid)}" title="${title}" style="display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:rgba(236,236,241,0.07);color:${C.ink};text-decoration:none;font-size:16px">${label}</a>`
+      : `<span style="display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:rgba(236,236,241,0.03);color:rgba(236,236,241,0.25);font-size:16px">${label}</span>`;
+  const strip = v.strip
+    .map((x) => {
+      const bg = x.state === "finished" ? ACCENT.green : x.state === "on its way" ? "rgba(111,140,255,0.55)" : "transparent";
+      const ring = [x.state === "rough" ? "inset 0 0 0 1.5px rgba(236,236,241,0.22)" : "", x.current ? `0 0 0 2px ${C.ink}` : ""].filter(Boolean).join(", ") || "none";
+      return `<a href="${go(x.id)}" title="${esc(`${x.n}. ${x.title} — ${x.state}`)}" style="flex:${Math.max(1, Math.round(x.dur))} 1 0;min-width:6px;height:30px;border-radius:4px;background:${bg};box-shadow:${ring}"></a>`;
+    })
+    .join("");
+  const legend = ([["Rough", "transparent", "inset 0 0 0 1.5px rgba(236,236,241,0.35)"], ["On its way", "rgba(111,140,255,0.55)", "none"], ["Finished", ACCENT.green, "none"]] as const)
+    .map(([name, bg, ring]) => `<span style="display:inline-flex;align-items:center;gap:6px"><span style="width:9px;height:9px;border-radius:2px;background:${bg};box-shadow:${ring}"></span>${name}</span>`)
+    .join("");
+  const steps = v.steps
+    .map((x, i) => {
+      const cur = i === v.nextStep;
+      const mark = x.done ? "✓" : String(i + 1);
+      const bg = x.done ? ACCENT.green : cur ? WORK : "transparent";
+      const ink = x.done || cur ? "#0E0E11" : "rgba(236,236,241,0.45)";
+      return `<div style="display:flex;gap:10px;align-items:flex-start">
+        <span style="flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:${bg};box-shadow:${x.done || cur ? "none" : "inset 0 0 0 1.5px rgba(236,236,241,0.22)"};color:${ink};font-size:11px;font-weight:700">${mark}</span>
+        <div style="min-width:0"><div style="font-size:13.5px;font-weight:600;color:${x.done ? "rgba(236,236,241,0.7)" : cur ? C.ink : "rgba(236,236,241,0.5)"}">${x.name}</div><div data-content style="font-size:12.5px;color:rgba(236,236,241,0.5)">${esc(x.detail)}</div></div>
+      </div>`;
+    })
+    .join("");
+  return `<div>
+    <div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
+      <span data-content style="font-size:15px;font-weight:600">${esc(d.title)}</span>
+      <span style="font-size:12.5px;color:rgba(236,236,241,0.45)">Scene by scene</span>
+      <span data-content style="margin-left:auto;font-size:12.5px;color:rgba(236,236,241,0.6)">${esc(v.tally)}</span>
+      <a href="${p}?scene=${encodeURIComponent(s.id)}" style="font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:7px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);color:${C.ink};text-decoration:none">The whole film</a>
+    </div>
+
+    <div style="margin-top:22px;display:flex;gap:4px;padding:2px">${strip}</div>
+    <div style="margin-top:10px;display:flex;gap:16px;font-size:12px;color:rgba(236,236,241,0.5)">${legend}</div>
+
+    <div style="margin-top:30px;display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap">
+      <div style="flex:1 1 360px;min-width:0">
+        <div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap">
+          <span data-content style="font-size:13px;color:rgba(236,236,241,0.5);font-variant-numeric:tabular-nums">${esc(s.where)}</span>
+          <span data-content style="font-size:30px;font-weight:600;letter-spacing:-0.025em;line-height:1.15">${esc(s.title)}</span>
+        </div>
+        ${s.question ? `<div style="margin-top:10px;font-size:15px;line-height:1.5"><span style="font-weight:600;color:${s.question.kind === "Raises" ? "#B9C6FF" : ACCENT.green}">${s.question.kind}</span> <span data-content style="color:rgba(236,236,241,0.75)">${esc(s.question.text)}</span></div>` : ""}
+      </div>
+      <div style="flex:none;display:flex;gap:8px">${arrow(v.prev, "‹", "Previous scene")}${arrow(v.next, "›", "Next scene (→)")}</div>
+    </div>
+
+    <div style="margin-top:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <a href="${p}?scene=${encodeURIComponent(s.id)}&amp;play=${s.startS}#now" style="font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;background:${C.ink};color:${C.canvas};text-decoration:none">Play the scene</a>
+      <span data-content style="font-size:12.5px;color:rgba(236,236,241,0.5);font-variant-numeric:tabular-nums">${fmt(Math.round(s.durS))}</span>
+    </div>
+
+    <div style="margin-top:34px;display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap">
+      <div style="flex:1 1 480px;min-width:0">
+        <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><span style="font-size:18px;font-weight:600">From rough to finished</span><span data-content style="font-size:12.5px;color:rgba(236,236,241,0.5)">${esc(v.shotsLine)}</span></div>
+        <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px">${v.shots.map((c) => card(d.projectId, s.id, c)).join("")}</div>
+      </div>
+      <div style="flex:0 1 320px;min-width:min(280px,100%);display:flex;flex-direction:column;gap:12px">
+        ${
+          v.finished
+            ? `<div style="padding:16px 18px;border-radius:12px;background:rgba(94,201,143,0.08);box-shadow:inset 0 0 0 1px rgba(94,201,143,0.3)">
+                <div data-content style="font-size:14px;font-weight:600">${esc(v.finished.head)}</div>
+                <div data-content style="margin-top:4px;font-size:12.5px;color:rgba(236,236,241,0.6)">${esc(v.finished.sub)}</div>
+                ${v.finished.next ? `<a href="${go(v.finished.next.id)}" data-content style="display:inline-block;margin-top:10px;font-size:12.5px;font-weight:600;color:${C.ink}">Next: “${esc(v.finished.next.title)}”</a>` : ""}
+              </div>`
+            : ""
+        }
+        <div style="padding:16px 18px;border-radius:12px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">
+          <div style="font-size:14px;font-weight:600">This scene</div>
+          <div style="margin-top:12px;display:flex;flex-direction:column;gap:12px">${steps}</div>
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid ${C.hairline};font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">${
+            /* The canvas's sentence around the step's name, the name marked as the film's. */
+            v.nextStep >= 0 && v.nextStep < 4
+              ? `Next: <span data-content>${v.steps[v.nextStep].name.toLowerCase()}</span><span> — the first card on the left with a blue button.</span>`
+              : esc(v.nextLine)
+          }</div>
+          ${
+            v.watchNext
+              ? `<form method="post" action="${p}/scenes/watched" style="margin:10px 0 0"><input type="hidden" name="scene" value="${esc(s.id)}"><button type="submit" style="font:inherit;font-size:12.5px;font-weight:600;padding:7px 13px;border:0;border-radius:${RADIUS.button};background:rgba(111,140,255,0.16);color:#B9C6FF;cursor:pointer">Watch it through</button></form>`
+              : ""
+          }
+        </div>
+        <a href="${p}?scene=${encodeURIComponent(s.id)}" style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.6);text-decoration:underline">Other ways to tell this scene, in the Studio</a>
+      </div>
+    </div>
+  </div>`;
+}
