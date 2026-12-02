@@ -195,16 +195,29 @@ any model change, and extend it when a new job needs measuring.
 - The ledger priced every Workers AI text token at a retired model's rate,
   about nine times low. It now prices at glm-5.3's.
 
-Next, in order: (1) record `usage.neurons` from each Workers AI answer, so
-the ledger is exact per call instead of one rate; (2) the reader's guard
-that refuses a drawing with a number the shot's words don't have as digits
-("4.5" failed on every model) — look at whether it is too strict; (3) run
-the judge's eval (`npm run eval:model`) for inkling-2-small against glm-5.3
-with effort sent, which is where the real saving in time and money is; (4)
-a model behind the film's conversation, choosing among the actions the film
-already has, measured with the probe before it ships; (5) paid tiers: bring
-your own key and a Stripe subscription both exist (src/llm.ts `userKey`,
-src/billing.ts) — what is missing is credits that are bought and spent.
+Since then:
+
+- Done: the number guard reads numbers written as words ("four and a half"
+  is 4.5), and Sketch draws 10 of 10 on glm-5.3 and on inkling-2-small.
+- Done: a model behind the film's conversation (src/film-route.ts), on
+  inkling-2-small, which routed 30 of 30 sentences, median 1.1s
+  (`scripts/probe-route.ts`).
+- Done, and the answer was no: the judge at lower effort or on a cheaper
+  model (`scripts/probe-judge.ts`, workflow "Probe the judge", push a branch
+  named `probe-judge/**`). Over three full runs, glm-5.3 at its default
+  backed nothing it shouldn't; at high it was four times faster and backed
+  one claim it shouldn't on every run (11%); at low, up to 28.6%;
+  inkling-2-small missed most real backs. The judge stays as it is. Run
+  five settings one at a time: side by side they measured the account's
+  rate limit instead.
+- Done: your own Anthropic key (src/own-key.ts). Settings → Connected;
+  the load-bearing jobs run on Claude Opus 5.5 on it.
+
+Next: (1) record `usage.neurons` from each Workers AI answer, and who paid
+for each Anthropic call, so the ledger is exact per call; (2) the plans —
+the canvas prices four (Starter $39, Creator $99, Studio $249, Your own keys
+$29) and the code sells Free and Studio $29. Changing what people pay is the
+owner's call; see the decision written up in the PR that adds this line.
 
 ## What the canvas fakes
 
