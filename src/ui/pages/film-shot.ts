@@ -162,7 +162,10 @@ function linkForm(projectId: string, at: string, l: NonNullable<ShotPageData["li
   const now = f
     ? `<div style="margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.cyan};font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${
         f.quote ? `<span data-content>“${esc(f.quote)}”</span><br>` : ""
-      }<span data-content>${esc(findFrom(f))}</span> · <a href="${esc(atMoment(f.url, f.startS))}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline">Open it at <span data-content>${fmt(Math.floor(f.startS))}</span> &nearr;</a></div>`
+      }<span data-content>${esc(findFrom(f))}</span> · <a href="${esc(atMoment(f.url, f.startS))}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline">Open it at <span data-content>${fmt(Math.floor(f.startS))}</span> &nearr;</a>${
+        /* What checking the link found (src/link-check.ts): its own sentence, the place's own words in it. */
+        f.yours && f.check ? `<br><span data-content style="font-size:12.5px;color:${f.check.state === "there" && f.check.inside !== false ? C.ink70 : ACCENT.red}">${esc(f.check.says)}</span>` : ""
+      }</div>`
     : "";
   return `<form id="link" method="post" action="/p/${esc(projectId)}/film/link" style="margin:26px 0 0;padding-top:20px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
     <input type="hidden" name="at" value="${esc(at)}">

@@ -300,6 +300,17 @@ CREATE TABLE IF NOT EXISTS film_watched (
 
 CREATE INDEX IF NOT EXISTS film_watched_by_film ON film_watched(project_id, section);
 
+CREATE TABLE IF NOT EXISTS film_link_checks (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    url TEXT NOT NULL,
+    state TEXT NOT NULL,
+    result TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS film_link_checks_by_film ON film_link_checks(project_id, created_at);
+
 CREATE TABLE IF NOT EXISTS own_keys (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES v2_users(id),

@@ -430,6 +430,21 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS film_watched_by_film ON film_watched(project_id, section)`,
 
   /*
+   * A PASTED LINK, CHECKED (src/link-check.ts): what the place it points at
+   * says about it — there, gone, or not reached — and the sentence the shot
+   * says. Every check kept; the newest per address is the one shown.
+   */
+  `CREATE TABLE IF NOT EXISTS film_link_checks (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     url TEXT NOT NULL,
+     state TEXT NOT NULL,
+     result TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_link_checks_by_film ON film_link_checks(project_id, created_at)`,
+
+  /*
    * An account's own model key (src/own-key.ts). Sealed; only the last four
    * characters are ever shown. A key taken off keeps its row, with the
    * secret wiped and the time it was removed — a credential is not work, so
