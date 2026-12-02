@@ -34,7 +34,12 @@ export interface LiveParts {
   now: Pick<FilmNow, "busy" | "finds" | "takes" | "drawings" | "rules" | "wide" | "failed" | "missed" | "drawFailed">;
   talk: Pick<TalkLine, "id" | "done">[];
   directions: Array<{ id: string; done: boolean; cleared: boolean; progress: Pick<DirectionProgress, "done" | "steps"> }>;
+  /** The film's newest render (src/film-render.ts): where it is up to, so the export page follows it. */
+  render?: { id: string; state: string; pct: number; createdAt: number } | null;
 }
+
+/** A render that hasn't finished in this long isn't going to; it stops counting as under way. */
+export const RENDER_WAIT_MS = 40 * 60_000;
 
 /** FNV-1a, as eight hex characters: short, stable, and nothing a person reads. */
 function hash(text: string): string {
@@ -62,6 +67,7 @@ export function filmStamp(p: LiveParts): string {
       n.drawFailed.map((x) => `${x.ref.section}:${x.ref.i}`),
       p.talk.map((m) => [m.id, m.done]),
       p.directions.map((d) => [d.id, d.done, d.cleared, d.progress.done, d.progress.steps.map((s) => s.finished)]),
+      p.render ? [p.render.id, p.render.state, p.render.pct] : null,
     ]),
   );
 }
@@ -71,5 +77,6 @@ export function filmWaiting(p: LiveParts, at = Date.now()): boolean {
   if (p.now.busy.size) return true;
   /* A direction whose steps have all finished and that hasn't been said done yet changes the page on its next load. */
   if (p.directions.some((d) => !d.done)) return true;
+  if (p.render && (p.render.state === "queued" || p.render.state === "running") && at - p.render.createdAt < RENDER_WAIT_MS) return true;
   return p.now.takes.some((t) => t.verdict === null && at - t.at < TAKE_WAIT_MS);
 }

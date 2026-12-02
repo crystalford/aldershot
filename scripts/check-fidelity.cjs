@@ -2417,6 +2417,30 @@ const SIGNED_OFF = new Map([
     "Settings' plan panel for an account that pays (src/ui/pages/settings.ts): billing and cancelling are Stripe's own portal, which the canvas — where a plan is picked with no money moving — has no need of.",
   ],
   [
+    "Each shot as it stands, held for its length, with your recorded lines under it. Drawings are held still, a shot not made yet says so on screen, and someone else's footage is a card with its credit: it's linked, never downloaded.",
+    "The film's render on its export page (src/ui/pages/film-export.ts, src/film-render.ts): the canvas has the button and fakes the rest with one sentence (\"the built app renders it on its own machines, in pieces, and tells you when it's ready\"); this is that, built.",
+  ],
+  [
+    "It renders on our machines, in pieces. This page shows the film when it's ready.",
+    "The film's render on its export page (src/ui/pages/film-export.ts, src/film-render.ts): the canvas has the button and fakes the rest with one sentence (\"the built app renders it on its own machines, in pieces, and tells you when it's ready\"); this is that, built.",
+  ],
+  [
+    "Download the film (.mp4)",
+    "The film's render on its export page (src/ui/pages/film-export.ts, src/film-render.ts): the canvas has the button and fakes the rest with one sentence (\"the built app renders it on its own machines, in pieces, and tells you when it's ready\"); this is that, built.",
+  ],
+  [
+    "Render it again · ",
+    "The film's render on its export page (src/ui/pages/film-export.ts, src/film-render.ts): the canvas has the button and fakes the rest with one sentence (\"the built app renders it on its own machines, in pieces, and tells you when it's ready\"); this is that, built.",
+  ],
+  [
+    "The film",
+    "The film's render on its export page (src/ui/pages/film-export.ts, src/film-render.ts): the canvas has the button and fakes the rest with one sentence (\"the built app renders it on its own machines, in pieces, and tells you when it's ready\"); this is that, built.",
+  ],
+  [
+    "Brought to −14 LUFS with peaks under −1 dB, and measured on the render itself once the film is rendered.",
+    "The film's render on its export page (src/ui/pages/film-export.ts, src/film-render.ts): the canvas has the button and fakes the rest with one sentence (\"the built app renders it on its own machines, in pieces, and tells you when it's ready\"); this is that, built.",
+  ],
+  [
     "Fill them",
     "The canvas's button for more than one shot. It assembles it — \"Fill \" " +
       "+ (one ? \"it\" : \"them\") — so only \"Fill it\" is written out anywhere.",

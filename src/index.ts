@@ -66,13 +66,14 @@ import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack } from "./film-store.ts";
 import { DESIGNS } from "./sketch.ts";
 import { renderShot } from "./ui/pages/film-shot.ts";
-import { filmStamp, filmWaiting } from "./film-live.ts";
+import { filmStamp, filmWaiting, RENDER_WAIT_MS } from "./film-live.ts";
 import { livePage } from "./ui/pages/film-live.ts";
 import { routeFilm } from "./film-route.ts";
 import { claimsOf, readReceipt, receiptFromFind } from "./film-claims.ts";
 import { voiceInFilm, filmChecks, filmPackage, slug, zip } from "./film-export.ts";
 import { renderFilmExport } from "./ui/pages/film-export.ts";
-import { playerShots } from "./film-player.ts";
+import { playerShots, playTotal } from "./film-player.ts";
+import { latestFilmRender } from "./film-render.ts";
 import type { Receipt } from "./film-plan.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { renderFilmNew } from "./ui/pages/film-new.ts";
@@ -1948,8 +1949,8 @@ app.get("/p/:id/film", async (c) => {
  * back to while you are on them: the walk-through, Fill and the booth.
  */
 async function liveOf(db: D1Database, projectId: string, now: Awaited<ReturnType<typeof filmNow>>): Promise<{ stamp: string; waiting: boolean }> {
-  const [talk, directions] = await Promise.all([filmTalk(db, projectId), filmDirections(db, projectId)]);
-  const parts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })) };
+  const [talk, directions, render] = await Promise.all([filmTalk(db, projectId), filmDirections(db, projectId), latestFilmRender(db, projectId)]);
+  const parts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })), render };
   return { stamp: filmStamp(parts), waiting: filmWaiting(parts) };
 }
 
@@ -2394,20 +2395,48 @@ async function filmExport(c: Context<{ Bindings: Env }>) {
     wide: now.wide,
     shots: playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes }, { ...now.wide, credits: true }),
     voice: voiceInFilm(now.takes),
+    /* How loud the newest finished render came out: the check's Sound line. */
+    sound: await latestFilmRender(c.env.DB, project.id, { ready: true }).then((r) => (r ? { lufs: r.lufs, truePeak: r.truePeak } : null)),
   };
-  return { project, film: now.film, parts, files: filmPackage(project.title, plan.claim, now.film, parts, new Date()) };
+  return { project, film: now.film, now, parts, files: filmPackage(project.title, plan.claim, now.film, parts, new Date()) };
 }
 
 app.get("/p/:id/film/export", async (c) => {
   const x = await filmExport(c);
   if (!x) return c.notFound();
   const user = await requireUser(c);
+  /* The film rendered (src/film-render.ts): the newest, followed live while it runs. */
+  const render = await latestFilmRender(c.env.DB, x.project.id);
   return c.html(
     page(
       { title: x.project.title, view: "room", screenLabel: "Export", email: user.email },
-      renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), files: x.files, zipName: `${slug(x.project.title)}.zip` }),
+      livePage(
+        x.project.id,
+        await liveOf(c.env.DB, x.project.id, x.now),
+        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), files: x.files, zipName: `${slug(x.project.title)}.zip`, render, renderLength: fmtSecs(Math.floor(playTotal(playerShots(x.now.film, { drawings: x.now.drawings, finds: x.now.finds, takes: x.now.takes }, x.now.wide)))), now: Date.now() }),
+      ),
     ),
   );
+});
+
+/**
+ * RENDER THE FILM (src/film-render.ts): a new render row every time, as a
+ * cut's are, and one job on the queue. One at a time: pressed again while one
+ * is under way, it goes back to the page that is following it.
+ */
+app.post("/p/:id/film/render", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  if (!(await getFilmPlan(c.env.DB, project.id))) return c.redirect(`/p/${project.id}`, 303);
+  const back = c.redirect(`/p/${project.id}/film/export#film`, 303);
+  const last = await latestFilmRender(c.env.DB, project.id);
+  if (last && (last.state === "queued" || last.state === "running") && Date.now() - last.createdAt < RENDER_WAIT_MS) return back;
+  const render = await createRender(c.env.DB, { user_id: user.id, project_id: project.id, format: "mp4_1080", aspect: "16:9", kind: "film" });
+  const job = await createJob(c.env.DB, { user_id: user.id, type: "render", ref_id: render.id });
+  await dispatch(c.env, c.executionCtx, { type: "film-render", jobId: job.id, userId: user.id, projectId: project.id, renderId: render.id });
+  return back;
 });
 
 app.get("/p/:id/film/export/:name", async (c) => {

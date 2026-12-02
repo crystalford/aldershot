@@ -191,8 +191,28 @@ being decided a step at a time. One PR per line, top to bottom.
    checked this against the source." — and, while the film checks its
    facts, every claim with what stands behind it or "Nothing backs this.",
    read from the film each time, so a source added after publishing is on
-   it. *Still to do:* the render itself, and with it the canvas's Sound
-   line.
+   it. *Also built* (2 Dec): **the render** (`src/film-render.ts`), the
+   canvas's "Render the film · 20:00" on the export page. What renders is the
+   player's film (`playerShots`), so the file can't be a different film from
+   the page: each shot one frame drawn as SVG and held for its length by the
+   encoder — a drawing as it stands at the shot's end, a card from its words,
+   a ghost faint and labelled, someone else's footage as a card with its
+   credit and "Linked, not downloaded", you as the line-drawn figure — with
+   the newest take of each line under its shot, captions burned in where the
+   captions rule puts them, and the final mix brought to −14 LUFS. 1080p,
+   16:9, a new render row every time; the page follows it while it runs and
+   then plays it and offers the .mp4. The check's **Sound** line is the
+   loudness measured on the newest render. `scripts/check-film-render.cjs`
+   (CI, after check:render) starts a film from a script through the real
+   form, records a take, renders it and reads the file: its length to the
+   frame, every shot changing where the film says, the take under its line.
+   Found and fixed on the way, in the encoder: held frames drifted about 21ms
+   a shot (a second over the sample film) because each part's sound ends on
+   an AAC frame — a held frame now says its length to the concat; and an
+   export asking for captions and clean sound got the captions only — the
+   two ran as an else-if, for cuts too. *Still to do:* drawings move in the
+   player and are held still in the file; dissolves are cuts; someone else's
+   words are on the picture rather than heard.
 8. **Generated pictures** (row 8) — with the budget card and the look rule.
    *Not started, and waiting on the owner:* it needs a provider chosen and
    prices checked (the canvas's are list prices from November 2026), it

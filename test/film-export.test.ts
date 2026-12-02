@@ -64,7 +64,7 @@ test("captions: split at sentence ends, then at 42 characters, each timed by its
 
 test("before it goes out: each line a sentence, with the fix that matters first; a claim with nothing behind it stops", () => {
   const checks = filmChecks(film, parts());
-  assert.deepEqual(checks.map((c) => [c.name, c.state]), [["Pictures", "look"], ["Your voice", "look"], ["Claims", "stop"], ["Other people’s footage", "ok"], ["Captions", "ok"], ["Receipts", "ok"]]);
+  assert.deepEqual(checks.map((c) => [c.name, c.state]), [["Pictures", "look"], ["Your voice", "look"], ["Claims", "stop"], ["Other people’s footage", "ok"], ["Captions", "ok"], ["Sound", "ok"], ["Receipts", "ok"]]);
   const by = Object.fromEntries(checks.map((c) => [c.name, c]));
   assert.match(by.Pictures.line, /^\d+ of \d+ shots are still placeholders\. They go out labelled, so nobody mistakes them for the finished film\.$/);
   assert.equal(by.Pictures.fix!.label, "Show me the first");
@@ -74,6 +74,14 @@ test("before it goes out: each line a sentence, with the fix that matters first;
   assert.deepEqual(by.Claims.fix, { label: "Back it", to: "claim", ref: { section: "s4", i: 0 } });
   assert.equal(by["Other people’s footage"].line, "1 shot is someone else’s — each credited on screen. They’re linked, never downloaded.");
   assert.equal(by.Captions.line, "A subtitle file goes with it, timed to your lines.");
+  /* Sound, from the render itself: said once there is one, and what is off said first. */
+  assert.equal(by.Sound.line, "Brought to −14 LUFS with peaks under −1 dB, and measured on the render itself once the film is rendered.");
+  const heard = (sound: { lufs: number | null; truePeak: number | null }) => filmChecks(film, { ...parts(), sound }).find((c) => c.name === "Sound")!;
+  assert.equal(heard({ lufs: -14.1, truePeak: -1.6 }).state, "ok");
+  assert.match(heard({ lufs: -14.1, truePeak: -1.6 }).line, /^-14\.1 LUFS, peaks -1\.6 dBTP\. Measured on the render itself\.$/);
+  assert.equal(heard({ lufs: -23, truePeak: -5 }).state, "look");
+  assert.match(heard({ lufs: -23, truePeak: -5 }).line, /^It is 9\.0 LU quieter than -14 LUFS\..* Measured on the render itself\.$/);
+  assert.equal(heard({ lufs: null, truePeak: null }).state, "look", "not measured isn't fine");
   /* The canvas's last line, word for word with its count, and the page it promises one press away. */
   const n = parts().claims.length;
   assert.ok(n > 1);
@@ -99,6 +107,7 @@ test("before it goes out: each line a sentence, with the fix that matters first;
     ["ok", "No line is marked as a claim.", null],
     ["ok", "Nothing in it is someone else’s.", null],
     ["ok", "A subtitle file goes with it, timed to your lines.", null],
+    ["ok", "Brought to −14 LUFS with peaks under −1 dB, and measured on the render itself once the film is rendered.", null],
     ["ok", "Every source goes in the manifest and on a receipts page viewers can open.", { label: "Receipts for viewers", to: "receipts" }],
   ]);
 });
@@ -136,7 +145,7 @@ test("the package: the script, the captions, the credits, the receipts and the r
   /* The README lists every file before it, and says what isn't there. */
   const readme = file("README.txt").data;
   for (const f of files.slice(0, -1)) assert.ok(readme.includes(`${f.name}  —  ${f.what}`));
-  assert.ok(readme.includes("it isn't rendered yet"));
+  assert.ok(readme.includes("The film itself is not in here: it renders on its own, from the export page, and downloads from there."));
 
   /* A film that doesn't check its facts takes no receipts file and no claims in its record. */
   const plain = filmPackage("t", "t", film, parts({ ...WIDE_DEFAULT }), MADE);
@@ -162,11 +171,12 @@ test("one .zip of all of it, that an unzipper opens", () => {
   assert.deepEqual([slug("NASA as a medium"), slug("  “Why?” — a film!  "), slug("…")], ["nasa-as-a-medium", "why-a-film", "film"]);
 });
 
-test("the page: what it isn't, the check with its fixes going to the right place, and every file with a way to take it", () => {
+test("the page: the film to render, the check with its fixes going to the right place, and every file with a way to take it", () => {
   const checks = filmChecks(film, parts());
   const files = filmPackage("NASA as a medium", plan.claim, film, parts(), MADE);
   const html = renderFilmExport({ projectId: "p1", title: "NASA as a medium", length: "20:00", checks, files, zipName: "nasa-as-a-medium.zip" });
-  assert.ok(html.includes("The film itself isn’t rendered here yet."));
+  assert.ok(html.includes('id="film"') && html.includes('action="/p/p1/film/render"'), "the film itself, to render (test/film-render.test.ts holds its states)");
+  assert.match(html, /href="\/p\/p1\/receipts"[^>]*>Receipts for viewers<\/a>/);
   assert.ok(html.includes("One thing to fix before this goes out."), "a claim with nothing behind it");
   assert.match(html, /href="\/p\/p1\/film\/shot\?at=s4%3A0#claim"[^>]*>Back it<\/a>/);
   assert.match(html, /href="\/p\/p1\/film\/booth\?line=[^"]+"[^>]*>Record the next one<\/a>/);
