@@ -100,7 +100,9 @@ test("ACCEPTANCE: walking the sample film — keep, another, skip — reaches th
 
   let s = fresh();
   const total = lookQueue(await film(), s).length;
-  assert.equal(total, 7);
+  assert.equal(total, 11, "the canvas's film has eleven shots back to look at");
+  /* Empty shots the crew can fill; the canvas's last shot is yours to film, which nobody is sent for. */
+  const sketches = (await film()).sections.flatMap((x) => x.blocks).filter((b) => pictureNeed(b) === "empty" && b.picture.kind !== "you").length;
   const seen: string[] = [];
   for (let step = 0; ; step += 1) {
     const f = await film();
@@ -113,13 +115,14 @@ test("ACCEPTANCE: walking the sample film — keep, another, skip — reaches th
     else if (step % 3 === 1) { s.last = await addFilmRule(db, id, { kind: "picture", section: next.section, block: next.i, status: "wanted" }, plan.acts.length); s.again += 1; }
     else s = { ...s, skip: [...s.skip, skipKey(next)], last: null };
   }
-  assert.equal(seen.length, 7);
-  assert.equal(new Set(seen).size, 7, "no shot shown twice");
+  assert.equal(seen.length, 11);
+  assert.equal(new Set(seen).size, 11, "no shot shown twice");
   assert.deepEqual(seen, reviewOrder(computeFilm(plan)).map(skipKey), "in the order the film plays");
   const end = await film();
-  assert.equal(lookSummary(end, s), `You kept 3, 2 skipped for now. ${7 + 2} shots are still a sketch.`);
+  /* Four kept, four sent for another (each back to a sketch), three skipped. */
+  assert.equal(lookSummary(end, s), `You kept 4, 3 skipped for now. ${sketches + 4} shots are still a sketch.`);
   /* Skipped shots are still waiting next time; kept ones aren't. */
-  assert.equal(reviewOrder(end).length, 2);
+  assert.equal(reviewOrder(end).length, 3);
 });
 
 test("a stale answer can't act on a shot that's already been decided or skipped", () => {
@@ -147,7 +150,7 @@ test("the page: one shot, the canvas's three answers as a form, and the end line
   const sec = f.sections.find((s) => s.id === first.section)!;
   const html = renderLook({ projectId: "p1", film: f, state: fresh(), undo: null });
   assert.match(html, /Looking through what came back/);
-  assert.match(html, />1 of 7</);
+  assert.match(html, />1 of 11</);
   assert.ok(html.includes(sec.blocks[first.i].picture.what.replace(/&/g, "&amp;")));
   assert.match(html, /<form method="post" action="\/p\/p1\/film\/look"/);
   for (const v of ["keep", "again", "skip"]) assert.match(html, new RegExp(`<button type="submit" name="do" value="${v}"`));
@@ -162,6 +165,6 @@ test("the page: one shot, the canvas's three answers as a form, and the end line
 
   const done = renderLook({ projectId: "p1", film: f, state: { ...fresh(), skip: reviewOrder(f).map(skipKey) }, undo: null });
   assert.doesNotMatch(done, /name="do"/);
-  assert.match(done, />7 skipped for now\./);
+  assert.match(done, />11 skipped for now\./);
   assert.match(done, /href="\/p\/p1\/film"[^>]*>Back to the film</);
 });

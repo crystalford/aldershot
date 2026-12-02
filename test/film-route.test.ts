@@ -31,7 +31,7 @@ test("the answer is closed: one of the conversation's actions, and nothing outsi
   assert.equal(readRoute({ choices: [{ message: { content: "" } }] }, film), null);
   assert.deepEqual([...ROUTE_SCHEMA.schema.properties.intent.enum], [...INTENTS]);
   assert.match(routeSystem(), /never answer the person and never edit anything/);
-  assert.ok(routeUser("x", film, "s3").includes("s3: Mercury on TV") && routeUser("x", film, null).includes("the whole film"));
+  assert.ok(routeUser("x", film, "s3").includes("s3: What he meant") && routeUser("x", film, null).includes("the whole film"));
 });
 
 test("each action becomes the words the conversation already answers — and those words do what they say", () => {

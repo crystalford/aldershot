@@ -28,9 +28,9 @@ import { playerScript, renderNow } from "../src/ui/pages/film-player.ts";
 import { FONT } from "../src/ui/tokens.ts";
 
 const plan = sampleFilmPlan();
-const DRAWN: FilmDrawing = { id: "d1", ref: { section: "s2", i: 4 }, state: "done", drawing: { design: "timeline", words: { items: "1955: TV\n1958: NASA" } }, why: null, at: 10 };
-const FIND: Find = { ref: { section: "s1", i: 0 }, ledgerId: "l1", at: 20, url: "https://www.youtube.com/watch?v=abc", title: "Our World", channel: "BBC", quote: "x", startS: 61.5 };
-const TAKE = (id: string, at: number): FilmTake => ({ id, ref: { section: "s1", i: 2 }, r2Key: `u1/takes/${id}.webm`, durMs: 20000, at, verdict: null, reason: null, measuredMs: null });
+const DRAWN: FilmDrawing = { id: "d1", ref: { section: "s4", i: 2 }, state: "done", drawing: { design: "timeline", words: { items: "1955: TV\n1958: NASA" } }, why: null, at: 10 };
+const FIND: Find = { ref: { section: "s2", i: 0 }, ledgerId: "l1", at: 20, url: "https://www.youtube.com/watch?v=abc", title: "Our World", channel: "BBC", quote: "x", startS: 61.5 };
+const TAKE = (id: string, at: number): FilmTake => ({ id, ref: { section: "s2", i: 2 }, r2Key: `u1/takes/${id}.webm`, durMs: 20000, at, verdict: null, reason: null, measuredMs: null });
 const parts = { drawings: [DRAWN], finds: [FIND], takes: [TAKE("t1", 30), TAKE("t2", 40)] };
 const film = filmFrom(plan, parts);
 const shots = playerShots(film, parts);
@@ -50,14 +50,14 @@ test("every shot of the film, in order, at the film's own times", () => {
 
 test("each shot shown the canvas's way, and said what it is", () => {
   /* A drawing Sketch made is drawn; a title card always is, from its own words. */
-  assert.deepEqual([at("s2", 4).look, at("s2", 4).drawing, at("s2", 4).label], ["drawing", DRAWN.drawing, "Sketch, just drafted"]);
-  const card = at("s1", 3);
-  assert.deepEqual([card.look, card.drawing, card.faint, card.label], ["drawing", cardDrawing(lineOf("s1", 3).picture.what), true, "A ghost — not made yet"], "a card nobody has drawn is drawn from its words, faint, and said to be a ghost");
+  assert.deepEqual([at("s4", 2).look, at("s4", 2).drawing, at("s4", 2).label], ["drawing", DRAWN.drawing, "Sketch, just drafted"]);
+  const card = at("s3", 2);
+  assert.deepEqual([card.look, card.drawing, card.faint, card.label], ["drawing", cardDrawing(lineOf("s3", 2).picture.what), true, "A ghost — not made yet"], "a card nobody has drawn is drawn from its words, faint, and said to be a ghost");
   /* A sketch nobody has drawn is a ghost, faint, with what it will be. */
   const ghost = shots.find((s) => s.look === "ghost")!;
   assert.deepEqual([ghost.label, ghost.faint, ghost.drawing], ["A ghost — not made yet", true, null]);
   /* Something real is framed; a find carries its source and its moment, and nothing is played from it. */
-  assert.deepEqual([at("s1", 0).look, at("s1", 0).find], ["framed", { url: FIND.url, source: "Our World · BBC", atS: 61.5 }]);
+  assert.deepEqual([at("s2", 0).look, at("s2", 0).find], ["framed", { url: FIND.url, source: "Our World · BBC", atS: 61.5 }]);
   assert.equal(shots.filter((s) => s.find).length, 1);
   assert.equal(shots.find((s) => s.what.startsWith("You, on camera"))!.look, "you");
   assert.ok(shots.filter((s) => s.look === "framed" && /^Wanted, \d+ seconds$/.test(s.label)).length > 0, "a shot still wanted says how long it is");
@@ -65,7 +65,7 @@ test("each shot shown the canvas's way, and said what it is", () => {
 });
 
 test("what is heard: your newest take under your line, and the truth about every other line", () => {
-  const recorded = at("s1", 2);
+  const recorded = at("s2", 2);
   assert.deepEqual(recorded.sound, { mode: "vo", says: "Your voice, recorded", text: recorded.sound.text, take: "/media/u1/takes/t2.webm" }, "the newest take, as the booth and the film use");
   /* The sample marks lines recorded with no take behind them: said so, rather than "recorded" over silence. */
   const marked = shots.filter((s) => s.sound.mode === "vo" && !s.sound.take && /marked recorded/.test(s.sound.says));
@@ -92,7 +92,7 @@ test("the player on the page: the first shot still, and the film as data a scrip
   assert.equal(JSON.parse(json).shots[0].what, "</script><script>alert(1)</script>");
   assert.equal(JSON.parse(json).shots.find((s: PlayShot) => s.find).find.href, "https://www.youtube.com/watch?v=abc&t=61s", "the find's link carries its moment");
   assert.match(html, /<span class="now-clock" data-content[^>]*>0:00 \/ 20:00<\/span>/);
-  assert.match(html, /Section 1 of 11, block 1 of 4/);
+  assert.match(html, /Section 1 of 21, block 1 of 1/);
   assert.equal(renderNow("p1", [], 0), "", "no film, no player");
 });
 
@@ -166,7 +166,7 @@ test("the script plays the film: the clock moves, each shot comes up, drawings d
   assert.equal(p.hidden("now-big"), true);
 
   /* On to the drawn shot: drawn at the moment the clock is in it, by the server's engine. */
-  const k = shots.findIndex((s) => s.section === "s2" && s.shot === 5);
+  const k = shots.findIndex((s) => s.section === "s4" && s.shot === 3);
   const sh = shots[k];
   (p.els["now-play"] as unknown as { fire: (k: string) => void }).fire("click"); // pause
   for (let n = 0; n < k; n++) (p.els["now-next"] as unknown as { fire: (k: string) => void }).fire("click");
@@ -207,13 +207,14 @@ test("the script plays your take under your line, from where the clock is, and s
 });
 
 test("the controls: previous, next, Space, Watch it, a link that says where to start, and the end", () => {
-  const p = stage("?play=35");
-  assert.equal(p.text("now-clock"), "0:35 / 20:00", "a link with ?play= starts there");
-  assert.equal(p.text("now-label"), shots[shotAt(shots, 35.01)].label);
+  /* 20s is where the second shot starts. */
+  const p = stage("?play=20");
+  assert.equal(p.text("now-clock"), "0:20 / 20:00", "a link with ?play= starts there");
+  assert.equal(p.text("now-label"), shots[shotAt(shots, 20.01)].label);
   (p.els["now-prev"] as unknown as { fire: (k: string) => void }).fire("click");
-  assert.equal(p.text("now-clock"), `0:${String(Math.floor(shots[shotAt(shots, 35.01) - 1].startS)).padStart(2, "0")} / 20:00`, "at a shot's start, previous goes to the one before");
+  assert.equal(p.text("now-clock"), `0:${String(Math.floor(shots[shotAt(shots, 20.01) - 1].startS)).padStart(2, "0")} / 20:00`, "at a shot's start, previous goes to the one before");
   /* Partway into a shot, previous goes back to its start, not to the shot before. */
-  const k2 = shotAt(shots, 35.01);
+  const k2 = shotAt(shots, 20.01);
   const mid = stage(`?play=${shots[k2].startS + 3}`);
   (mid.els["now-prev"] as unknown as { fire: (k: string) => void }).fire("click");
   assert.equal(mid.text("now-label"), shots[k2].label);
@@ -256,8 +257,8 @@ test("the player's code survives the bundler that ships it", async () => {
 
 /* Two of the sample's found shots kept, so they are in the film and credited. */
 const KEEP = (section: string, block: number, at: number): SectionRule => ({ id: `k${section}${block}`, on: true, kind: "picture", section, block, status: "approved", at });
-const FOUND: Find = { ref: { section: "s2", i: 1 }, ledgerId: "l2", at: 5, url: "https://www.youtube.com/watch?v=xyz", title: "Man in Space", channel: "Disney", quote: "q", startS: 12 };
-const kept = { finds: [FOUND], rules: [KEEP("s2", 1, 50), KEEP("s4", 2, 51)] };
+const FOUND: Find = { ref: { section: "s6", i: 0 }, ledgerId: "l2", at: 5, url: "https://www.youtube.com/watch?v=xyz", title: "Man in Space", channel: "Disney", quote: "q", startS: 12 };
+const kept = { finds: [FOUND], rules: [KEEP("s6", 0, 50), KEEP("s7", 0, 51)] };
 const keptFilm = filmFrom(plan, kept);
 const wideShots = (w: Partial<typeof WIDE_DEFAULT>) => playerShots(keptFilm, kept, { ...WIDE_DEFAULT, ...w });
 
@@ -271,9 +272,9 @@ test("dissolve: the first shot of every section dissolves in and the rest cut; o
 test("credits: a found shot that is in the film carries its credit; one still to check doesn't", () => {
   const on = wideShots({});
   const of = (list: PlayShot[], section: string, i: number) => list.find((x) => x.section === section && x.shot === i + 1)!;
-  assert.equal(of(on, "s2", 1).credit, "Credit: Disney", "the channel Scout found it on");
-  assert.equal(of(on, "s4", 2).credit, "Credit: Norman Rockwell’s painting of astronauts suiting up", "no find behind it: what the plan says it shows, up to its dash or comma");
-  assert.equal(of(on, "s5", 2).credit, null, "a find not yet kept is a preview, and isn't credited as part of the film");
+  assert.equal(of(on, "s6", 0).credit, "Credit: Disney", "the channel Scout found it on");
+  assert.equal(of(on, "s7", 0).credit, "Credit: Frau im Mond", "no find behind it: what the plan says it shows, up to its dash or comma");
+  assert.equal(of(on, "s11", 0).credit, null, "a find not yet kept is a preview, and isn't credited as part of the film");
   assert.equal(on.filter((x) => x.credit).length, 2);
   assert.equal(on.at(-1)!.look === "credits", false, "credited on screen, so nothing rolls at the end");
   assert.equal(playTotal(on), keptFilm.totalS);
@@ -284,7 +285,7 @@ test("credits switched off the picture roll together at the end, and none is los
   assert.ok(off.slice(0, -1).every((x) => x.credit === null));
   const end = off.at(-1)!;
   assert.equal(end.look, "credits");
-  assert.deepEqual(end.roll, ["Credit: Disney", "Credit: Norman Rockwell’s painting of astronauts suiting up"], "every credit, once, in the order the shots appear");
+  assert.deepEqual(end.roll, ["Credit: Disney", "Credit: Frau im Mond"], "every credit, once, in the order the shots appear");
   assert.equal(end.startS, keptFilm.totalS, "after the last shot");
   assert.equal(end.dur, rollSeconds(2));
   assert.equal(playTotal(off), keptFilm.totalS + rollSeconds(2));
@@ -356,7 +357,7 @@ test("the script with the rules off: no black anywhere, and the credits come up 
   p.clickPlayFrom(keptFilm.totalS + 1);
   p.run(50);
   assert.equal(p.hidden("now-roll"), false);
-  assert.equal(p.html("now-roll"), "<div>Credit: Disney</div><div>Credit: Norman Rockwell’s painting of astronauts suiting up</div>");
+  assert.equal(p.html("now-roll"), "<div>Credit: Disney</div><div>Credit: Frau im Mond</div>");
   assert.equal(p.text("now-pos"), "After the film");
   assert.equal(p.hidden("now-draw") && p.hidden("now-framed") && p.hidden("now-you"), true);
   assert.equal(p.hidden("now-credit"), true);
@@ -399,10 +400,10 @@ test("words that move: three at a time, each group an equal share of the shot, a
 
 test("a shot is told with words that move by a rule, only where the words are yours, and put back by one", () => {
   const rule = (at: number, section: string, block: number, device: "held" | "kinetic") => ({ id: `d${at}`, on: true, kind: "shot" as const, section, block, device, at });
-  const told = applyShotRules(plan, [rule(1, "s1", 2, "kinetic")]);
-  assert.equal(told.sections[0].blocks[2].device, "kinetic");
-  assert.equal(plan.sections[0].blocks[2].device, undefined, "the stored plan never carries one");
-  assert.equal(applyShotRules(plan, [rule(1, "s1", 2, "kinetic"), rule(2, "s1", 2, "held")]).sections[0].blocks[2].device, undefined, "held puts it back");
+  const told = applyShotRules(plan, [rule(1, "s3", 1, "kinetic")]);
+  assert.equal(told.sections[2].blocks[1].device, "kinetic");
+  assert.equal(plan.sections[2].blocks[1].device, undefined, "the stored plan never carries one");
+  assert.equal(applyShotRules(plan, [rule(1, "s3", 1, "kinetic"), rule(2, "s3", 1, "held")]).sections[2].blocks[1].device, undefined, "held puts it back");
   const sync = plan.sections.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i }))).find((x) => x.b.sound.mode === "sync")!;
   assert.equal(applyShotRules(plan, [rule(1, sync.s.id, sync.i, "kinetic")]).sections.find((s) => s.id === sync.s.id)!.blocks[sync.i].device, undefined, "someone else's words aren't moved");
   assert.equal(parseSectionRule({ kind: "shot", section: "s1", block: 2, device: "kinetic" }, "r", true, 3).device, "kinetic");
@@ -410,7 +411,7 @@ test("a shot is told with words that move by a rule, only where the words are yo
 
   /* In the player: the shot says so, and captions aren't put under words that are already on screen. */
   const list = playerShots(filmFrom(told, parts), parts, { ...WIDE_DEFAULT, captions: true });
-  const sh = list.find((x) => x.section === "s1" && x.shot === 3)!;
+  const sh = list.find((x) => x.section === "s3" && x.shot === 2)!;
   assert.deepEqual([sh.kinetic, sh.captions], [true, false]);
   assert.ok(list.filter((x) => x !== sh).every((x) => !x.kinetic));
   assert.ok(list.some((x) => x.captions), "the other lines keep their captions");

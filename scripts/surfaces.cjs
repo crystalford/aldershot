@@ -284,8 +284,11 @@ async function expand(opts) {
       add(route, filmId ? [`/p/${filmId}/film/booth`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/look") {
       /* The walk-through (row 9c). Whatever the film's state, this renders:
-         the next shot, or the line that says nothing is waiting. */
-      add(route, filmId ? [`/p/${filmId}/film/look`] : [], filmId ? null : "no film in this account");
+         the next shot, or the line that says nothing is waiting. Both the
+         whole film's and one scene's: the fixture leaves a drawing waiting
+         in "What he meant" (s3), so that page runs the drawing code as
+         shipped, and the whole film's opens on a find. */
+      add(route, filmId ? [`/p/${filmId}/film/look`, `/p/${filmId}/film/look?scene=s3`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/scout") {
       /* The Scout board. It answered at /api/projects/:id/scout/board until
          28 Oct, which is why no crawl had ever reached it. */

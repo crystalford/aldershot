@@ -62,20 +62,20 @@ test("a claim rule is closed: a receipt says where it is, as a link, and which w
 test("the film's claims: the newest word on each, in film order, and only on lines the film has", () => {
   const quiet = film.sections.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i }))).find((x) => x.b.sound.mode === "breathe")!;
   const rules = [
-    claim(5, "s2", 0),
-    claim(1, "s1", 2),
-    claim(9, "s1", 2, R),
-    claim(12, "s3", 0, R, false),
+    claim(5, "s4", 0),
+    claim(1, "s3", 1),
+    claim(9, "s3", 1, R),
+    claim(12, "s5", 2, R, false),
     claim(13, quiet.s.id, quiet.i),
     claim(14, "nope", 0),
-    claim(15, "s1", 99),
+    claim(15, "s3", 99),
   ];
   const claims = claimsOf(film, rules);
-  assert.deepEqual(claims.map((c) => [`${c.ref.section}:${c.ref.i}`, c.receipt?.says ?? null]), [["s1:2", "purely rear-view mirror"], ["s2:0", null]]);
-  assert.deepEqual([claims[0].line, claims[0].scene, claims[0].startS], [film.sections[0].blocks[2].sound.text, film.sections[0].title, film.sections[0].blocks[2].startS]);
+  assert.deepEqual(claims.map((c) => [`${c.ref.section}:${c.ref.i}`, c.receipt?.says ?? null]), [["s3:1", "purely rear-view mirror"], ["s4:0", null]]);
+  assert.deepEqual([claims[0].line, claims[0].scene, claims[0].startS], [film.sections[2].blocks[1].sound.text, film.sections[2].title, film.sections[2].blocks[1].startS]);
   /* The later rule wins even when it takes the receipt away. */
-  assert.equal(claimsOf(film, [claim(1, "s1", 2, R), claim(2, "s1", 2)])[0].receipt, null);
-  assert.deepEqual([...unbacked(claims)], ["s2:0"]);
+  assert.equal(claimsOf(film, [claim(1, "s3", 1, R), claim(2, "s3", 1)])[0].receipt, null);
+  assert.deepEqual([...unbacked(claims)], ["s4:0"]);
   assert.equal(claimStat(claims), "2 claims · 1 sourced · 1 unsourced");
   assert.equal(claimStat(claims.slice(0, 1)), "1 claim · 1 sourced · 0 unsourced");
   assert.doesNotMatch(claimStat(claims), /%/);
@@ -120,7 +120,7 @@ test("ACCEPTANCE: marked, backed, changed, and said not to be a claim — each a
   const p = (await getFilmPlan(db, id))!;
   const count = () => (raw.prepare("SELECT COUNT(*) AS n FROM film_rules").get() as { n: number }).n;
   const stands = async () => { const now = await filmNow(db, id, p); return claimsOf(now.film, now.rules); };
-  const LINE = { section: "s1", i: 2 };
+  const LINE = { section: "s3", i: 1 };
 
   assert.equal((await filmNow(db, id, p)).wide.facts, true);
   /* Marked, with nothing behind it: kept, and said. */
@@ -131,7 +131,7 @@ test("ACCEPTANCE: marked, backed, changed, and said not to be a claim — each a
   assert.equal(await setClaim(db, id, p, LINE, { claim: true, receipt: R }, 2000), 1);
   assert.deepEqual((await stands())[0].receipt, R);
   assert.equal(await setClaim(db, id, p, LINE, { claim: true, receipt: { ...R } }, 2001), 0, "the same receipt again writes nothing");
-  assert.match((await getFilmRules(db, id, p.acts.length)).at(-1)!.text!, /shot 3: a claim, backed by McLuhan, a letter, 1977\.$/);
+  assert.match((await getFilmRules(db, id, p.acts.length)).at(-1)!.text!, /shot 2: a claim, backed by McLuhan, a letter, 1977\.$/);
   /* A line with no words can't claim anything; a shot the film doesn't have, neither. */
   const quiet = p.sections.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i }))).find((x) => x.b.sound.mode === "breathe")!;
   assert.equal(await setClaim(db, id, p, { section: quiet.s.id, i: quiet.i }, { claim: true }), 0);
@@ -149,7 +149,7 @@ test("ACCEPTANCE: marked, backed, changed, and said not to be a claim — each a
 });
 
 test("the Argument lens: every claim with what stands behind it — or that nothing does", () => {
-  const claims = claimsOf(film, [claim(1, "s1", 2, R), claim(2, "s2", 0), claim(3, "s2", 1, { ...R, find: "l1", url: 'https://x/"><script>y</script>' })]);
+  const claims = claimsOf(film, [claim(1, "s3", 1, R), claim(2, "s4", 0), claim(3, "s7", 1, { ...R, find: "l1", url: 'https://x/"><script>y</script>' })]);
   const html = argumentLens("p1", claims);
   assert.ok(html.includes("The argument") && html.includes("3 claims · 2 sourced · 1 unsourced") && html.includes("What the film stands on."));
   assert.ok(studio.includes("The argument") && studio.includes("What the film stands on."));
@@ -157,15 +157,15 @@ test("the Argument lens: every claim with what stands behind it — or that noth
   assert.equal(html.split("Your source, not checked by Aldershot.").length - 1, 1);
   assert.equal(html.split("Scout checked the words are there.").length - 1, 1);
   assert.equal(html.split("Nothing backs this yet.").length - 1, 1, "said as plainly as the rest");
-  assert.match(html, /href="\/p\/p1\/film\/shot\?at=s2%3A0#claim"[^>]*>Back it<\/a>/);
-  assert.match(html, /href="\/p\/p1\/film\/shot\?at=s1%3A2#claim"[^>]*>Change<\/a>/);
+  assert.match(html, /href="\/p\/p1\/film\/shot\?at=s4%3A0#claim"[^>]*>Back it<\/a>/);
+  assert.match(html, /href="\/p\/p1\/film\/shot\?at=s3%3A1#claim"[^>]*>Change<\/a>/);
   assert.doesNotMatch(html, /<script>y/);
   for (const c of claims) assert.ok(html.includes(`data-play-from="${c.startS}"`));
   assert.ok(argumentLens("p1", []).includes("No line is marked as a claim yet."));
 });
 
 test("on the film page: Argument is on the bar only while the film checks its facts, and a scene's unbacked claim has its button", () => {
-  const rules = [claim(1, "s1", 2)];
+  const rules = [claim(1, "s3", 1)];
   const off = renderFilm({ projectId: "p1", title: "t", plan, rules });
   assert.doesNotMatch(off, />Argument<\/a>/);
   assert.ok(renderFilm({ projectId: "p1", title: "t", plan, rules, lens: "argument" }).includes("<details"), "asked for with the rule off, it is the film");
@@ -185,8 +185,8 @@ test("on the film page: Argument is on the bar only while the film checks its fa
 });
 
 test("on the shot page: the claim form only while the film checks its facts, on a line with words; what stands is said first", () => {
-  const s1 = film.sections[0];
-  const base = { projectId: "p1", film, section: s1, i: 2, drawings: [], edited: false, oldTake: false };
+  const s1 = film.sections[2];
+  const base = { projectId: "p1", film, section: s1, i: 1, drawings: [], edited: false, oldTake: false };
   assert.doesNotMatch(renderShot(base), /id="claim"/);
   const empty = renderShot({ ...base, claim: { on: false, receipt: null, finds: [] } });
   assert.match(empty, /<form id="claim" method="post" action="\/p\/p1\/film\/claim"/);

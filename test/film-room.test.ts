@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PlanShapeError } from "../src/film-plan.ts";
 import { sectionNeed } from "../src/film-needs.ts";
-import { actName, filmFrom, getFilmPlan, listFilms, openSampleFilm, sampleFilmPlan, saveFilmPlan } from "../src/film-store.ts";
+import { actName, filmFrom, getFilmPlan, listFilms, openSampleFilm, sampleFilmPlan, saveFilmPlan, SAMPLE_VERSION } from "../src/film-store.ts";
 import { developedS, renderFilm, waitingS } from "../src/ui/pages/film.ts";
 import { renderRoom, type RoomData } from "../src/ui/pages/room.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
@@ -46,13 +46,20 @@ test("a row that isn't a plan fails on the way out instead of drawing half a fil
   await assert.rejects(getFilmPlan(d, "p1"), PlanShapeError);
 });
 
-test("the sample film: the prototype's own, with its acts named as a person would say them", () => {
-  assert.equal(actName("ACT 1 · THE PROMISE"), "The promise");
-  assert.equal(actName("ACT 2 · THE MACHINE BEHIND IT"), "The machine behind it");
+test("the sample film: the canvas's own, with its acts named as a person would say them", () => {
+  assert.equal(actName("ACT 1 · THE LINE"), "The line");
+  assert.equal(actName("ACT 2 · FICTION FIRST, THEN THE SIGNAL"), "Fiction first, then the signal");
   const plan = sampleFilmPlan();
-  assert.deepEqual(plan.acts, ["The promise", "The machine behind it", "The bill"]);
+  assert.deepEqual(plan.acts, ["The line", "Fiction first, then the signal", "Who reads the message"]);
   assert.equal(plan.targetS, 1200);
-  assert.ok(plan.sections.length > 5);
+  assert.equal(plan.sections.length, 21, "the canvas's twenty-one scenes");
+  assert.equal(plan.sections.reduce((n, s) => n + s.blocks.reduce((m, b) => m + b.dur, 0), 0), 1200, "twenty minutes, as the canvas says");
+  /* What the page does to its rows, done here too. */
+  const at = (k: string) => { const [s, i] = k.split(":"); return plan.sections.find((x) => x.id === s)!.blocks[Number(i)]; };
+  assert.equal(at("s3:1").picture.status, "have", "a drawing Sketch has made (DRAWN) stays made");
+  assert.equal(at("s5:1").picture.status, "ghost", "one he hasn't is a ghost: described, not made");
+  assert.equal(at("s3:0").picture.status, "ghost", "and so is a card nobody has set");
+  assert.deepEqual([at("s21:1").picture.kind, at("s21:1").picture.status], ["you", "wanted"], "the canvas's \"shoot\": yours to film");
 });
 
 test("pressing for the sample twice opens the same project, not a second copy", async () => {
@@ -68,6 +75,20 @@ test("pressing for the sample twice opens the same project, not a second copy", 
   /* And a deleted copy isn't reopened. */
   raw.prepare("UPDATE v2_projects SET deleted_at = 1 WHERE id = ?").run(a);
   assert.notEqual(await openSampleFilm(d, "u1"), a);
+});
+
+test("a copy of an older sample is kept as it is, and the current sample is made beside it", async () => {
+  const { db: d, raw } = db();
+  const old = await openSampleFilm(d, "u1");
+  /* As a copy made before the canvas's film was the sample: version 1, and worked on. */
+  raw.prepare("UPDATE film_plans SET sample = 1, plan = ? WHERE project_id = ?").run(JSON.stringify({ ...sampleFilmPlan(), claim: "the old one" }), old);
+  const now = await openSampleFilm(d, "u1");
+  assert.notEqual(now, old, "the current sample is its own project");
+  assert.equal(await openSampleFilm(d, "u1"), now, "and pressing again opens it");
+  assert.equal((raw.prepare("SELECT plan FROM film_plans WHERE project_id = ?").get(old) as { plan: string }).plan.includes("the old one"), true, "the old copy is not written over");
+  assert.equal(SAMPLE_VERSION, 2);
+  const films = await listFilms(d, "u1");
+  assert.deepEqual(films.map((f) => [f.id, f.sample]).sort(), [[now, true], [old, false]].sort(), "both listed; the current one is the sample");
 });
 
 test("films are listed, so the crawl can reach one: a project with no film plan is not a film", async () => {
