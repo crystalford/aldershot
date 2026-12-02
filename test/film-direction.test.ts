@@ -53,21 +53,21 @@ test("a direction is told from a question or a note", () => {
 test("the plan: where, the steps the crew can do with their shots, what it costs, and what it left out", () => {
   /* The canvas's own example direction, about act two. */
   const p = planDirection(film, DOC, "s3", NONE, CEIL);
-  assert.equal(p.where, "Act 2, “The machine behind it”", "naming an act goes wider than the open scene");
+  assert.equal(p.where, "Act 2, “Fiction first, then the signal”", "naming an act goes wider than the open scene");
   const act2 = new Set(film.sections.filter((s) => s.act === 1).map((s) => s.id));
   const want = planFill(film, null, NONE).scout.filter((r) => act2.has(r.section));
   assert.ok(want.length > 0);
   assert.deepEqual(p.steps, [{ kind: "scout", refs: want, label: `Scout looks for ${want.length} real shots — NASA, the archives, the news` }]);
   assert.deepEqual(p.leftOut, [], "the dissolves it asks for are already the film's rule");
   assert.equal(p.costUsd, CEIL, "Scout's ceiling, the most it can cost, as Fill shows it");
-  assert.equal(planSays(p), `Here’s how I’d do that for Act 2, “The machine behind it” — 1 step. You can keep working while it runs.`);
+  assert.equal(planSays(p), `Here’s how I’d do that for Act 2, “Fiction first, then the signal” — 1 step. You can keep working while it runs.`);
   assert.equal(planHead(p), `${want.length} shots for the crew · up to $2.00`);
 
   /* Inside the open scene, unless it names somewhere wider. */
-  const here = planDirection(film, "Use real footage here wherever it exists", "s2", NONE, CEIL);
-  assert.equal(here.where, "“Before NASA, there was Disney”");
-  assert.deepEqual(here.steps.map((s) => s.refs), [planFill(film, "s2", NONE).scout]);
-  assert.equal(planDirection(film, "Use real footage everywhere, the whole film", "s2", NONE, CEIL).where, "the whole film");
+  const here = planDirection(film, "Use real footage here wherever it exists", "s5", NONE, CEIL);
+  assert.equal(here.where, "“The man who wrote the dream”");
+  assert.deepEqual(here.steps.map((s) => s.refs), [planFill(film, "s5", NONE).scout]);
+  assert.equal(planDirection(film, "Use real footage everywhere, the whole film", "s5", NONE, CEIL).where, "the whole film");
 
   /* Drawing, when asked for: every drawn shot still empty there, Sketch's and the moods, in film order. */
   const draw = planDirection(film, "draw everything still empty in act one", null, NONE, CEIL);
@@ -103,7 +103,7 @@ test("in the conversation: a plan with Go; nothing to send is kept as a note", (
   assert.ok(!isDirection("make it painted"), "said like a note, it's a note — as in the canvas");
   const painted = answer(film, plan.targetS, "make it look like a painting", "s3", NONE, CEIL);
   assert.deepEqual([painted.offer, painted.pin, painted.about], [null, true, "s3"]);
-  assert.equal(painted.says, "I couldn’t turn that into steps for “Mercury on TV”: it asks for a painted look, and that isn’t made here yet. It’s pinned on the scene.");
+  assert.equal(painted.says, "I couldn’t turn that into steps for “What he meant”: it asks for a painted look, and that isn’t made here yet. It’s pinned on the scene.");
 });
 
 /** The worker's sending, as the press does it: drawing rows, and a Scout run with the shots as its beats. */

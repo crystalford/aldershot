@@ -17,7 +17,16 @@ import { ulid } from "./id.ts";
 import { scriptToPlan, type ScriptIn } from "./film-script.ts";
 import { getWide, type Wide } from "./film-wide.ts";
 import { createProject, type Project } from "./projects.ts";
-import { ACTS, SEQ } from "../design/next/film.js";
+import { ACTS, DRAWN, SEQ } from "./canvas-film.js";
+
+/**
+ * WHICH SAMPLE FILM A COPY IS. 1 was design/next's eleven scenes; 2 is the
+ * canvas's twenty-one (doc 22, row 9). A copy keeps the number it was made
+ * with, so a person who has worked on an older sample keeps it, with
+ * everything they did to it, and pressing for the sample opens the current
+ * one alongside it — never written over (invariant 6).
+ */
+export const SAMPLE_VERSION = 2;
 
 export async function saveFilmPlan(db: D1Database, projectId: string, plan: FilmPlan, opts: { sample?: boolean } = {}): Promise<void> {
   /* Parsed on the way in too: a plan that wouldn't read back is never written. */
@@ -27,7 +36,7 @@ export async function saveFilmPlan(db: D1Database, projectId: string, plan: Film
       `INSERT INTO film_plans (project_id, plan, sample, updated_at) VALUES (?, ?, ?, ?)
        ON CONFLICT(project_id) DO UPDATE SET plan = excluded.plan, updated_at = excluded.updated_at`,
     )
-    .bind(projectId, JSON.stringify(clean), opts.sample ? 1 : 0, Date.now())
+    .bind(projectId, JSON.stringify(clean), opts.sample ? SAMPLE_VERSION : 0, Date.now())
     .run();
 }
 
@@ -59,13 +68,33 @@ export const actName = (label: string): string => {
   return bare.charAt(0).toUpperCase() + bare.slice(1);
 };
 
-/** The film the app opens with: design/next/film.js, the prototype's own. */
+/**
+ * The film the app opens with: the canvas's own (design/canvas/Studio.dc.html,
+ * copied out as src/canvas-film.js) — twenty-one scenes in three acts.
+ *
+ * Two things the page does to its rows are done here too, on a copy:
+ *
+ *   - a drawing or a card Sketch hasn't made yet (not in DRAWN) is a ghost,
+ *     described and not made — the canvas's own line under DRAWN;
+ *   - "shoot", the canvas's word for a shot only you can film and haven't,
+ *     is "wanted" on a shot of yours, which is what that already means here
+ *     (an edited shot of yours is "wanted" until you film it — film-plan.ts).
+ */
 export function sampleFilmPlan(): FilmPlan {
+  const sections = SEQ.map((s) => ({
+    ...s,
+    rows: s.rows.map((r, i) => {
+      const row = [...r];
+      if ((row[1] === "sketch" || row[1] === "card") && row[3] === "have" && !DRAWN.has(`${s.id}:${i}`)) row[3] = "ghost";
+      if (row[3] === "shoot") row[3] = "wanted";
+      return row;
+    }),
+  }));
   return parseFilmPlan({
     claim: "NASA is a medium",
     targetS: 1200,
-    acts: ACTS.map((a) => actName(a.label)),
-    sections: SEQ.map((s) => sectionFromRows(s, ACTS.length)),
+    acts: ACTS.map((a) => actName(a)),
+    sections: sections.map((s) => sectionFromRows(s, ACTS.length)),
   });
 }
 
@@ -87,16 +116,18 @@ export async function createFilmFromScript(db: D1Database, userId: string, input
 /**
  * The person's copy of the sample film: the one they already have, or a new
  * one. Pressing for it twice opens the same project, so the projects list
- * doesn't fill with copies of the same film.
+ * doesn't fill with copies of the same film. A copy of an older sample
+ * (SAMPLE_VERSION) is not that copy: it stays where it is, and the current
+ * sample is made beside it.
  */
 export async function openSampleFilm(db: D1Database, userId: string): Promise<string> {
   const have = await db
     .prepare(
       `SELECT p.id FROM v2_projects p JOIN film_plans f ON f.project_id = p.id
-       WHERE p.user_id = ? AND f.sample = 1 AND p.deleted_at IS NULL
+       WHERE p.user_id = ? AND f.sample = ? AND p.deleted_at IS NULL
        ORDER BY p.created_at DESC LIMIT 1`,
     )
-    .bind(userId)
+    .bind(userId, SAMPLE_VERSION)
     .first<{ id: string }>();
   if (have) return have.id;
   const plan = sampleFilmPlan();
@@ -118,8 +149,8 @@ export async function listFilms(db: D1Database, userId: string): Promise<Array<{
     )
     .bind(userId)
     .all<{ id: string; title: string; sample: number }>();
-  /* `sample` says which is the person's copy of the sample film, now that a film can be their own. */
-  return (results ?? []).map((r) => ({ id: r.id, title: r.title, sample: r.sample === 1 }));
+  /* `sample` says which is the person's copy of the current sample film, now that a film can be their own. */
+  return (results ?? []).map((r) => ({ id: r.id, title: r.title, sample: r.sample === SAMPLE_VERSION }));
 }
 
 // ── the film's rules ─────────────────────────────────────────────────────

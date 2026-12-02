@@ -919,7 +919,7 @@ async function main() {
   const filmPage = filmId ? await (await fetch(BASE + "/p/" + filmId + "/film")).text() : "";
   for (const [name, ok] of [
     ["a film exists for the crawl to reach", Boolean(filmId)],
-    ["and it draws its scenes", /Before NASA, there was Disney/.test(filmPage)],
+    ["and it draws its scenes", /Counting to zero/.test(filmPage)],
   ]) {
     if (!ok) bad += 1;
     console.log((ok ? "  ✓ " : "  ✗ ") + name);
@@ -936,8 +936,8 @@ async function main() {
   if (filmId) {
     const post = (path, fields) => fetch(BASE + "/p/" + filmId + path, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields).toString() });
     await post("/film/wide/facts", { on: "1" });
-    await post("/film/claim", { at: "s1:2", claim: "1", url: "https://example.org/mcluhan-letter-1977", says: "purely rear-view mirror", from: "McLuhan, a letter, 1977" });
-    await post("/film/claim", { at: "s2:0", claim: "1" });
+    await post("/film/claim", { at: "s3:1", claim: "1", url: "https://example.org/mcluhan-letter-1977", says: "purely rear-view mirror", from: "McLuhan, a letter, 1977" });
+    await post("/film/claim", { at: "s4:0", claim: "1" });
     const arg = await (await fetch(BASE + "/p/" + filmId + "/film?lens=argument")).text();
     const ok = /2 claims · 1 sourced · 1 unsourced/.test(arg);
     if (!ok) bad += 1;
@@ -951,10 +951,12 @@ async function main() {
    * (src/sketch.ts, `drawingMotion`) — the one piece of script on that page,
    * and the one that only breaks once bundled. The walk opens the page in a
    * browser and fails on any console error, so with a drawing waiting there,
-   * the shipped bundle is what gets run. The sample's title card, drawn the
-   * way a card is always drawn (`cardDrawing`), with a fixed id so a second
-   * run replaces it, and a fresh time so it is waiting again even if a run
-   * before this one kept it.
+   * the shipped bundle is what gets run. A title card of the sample's ("What
+   * he meant", its last shot), drawn the way a card is always drawn
+   * (`cardDrawing`), with a fixed id so a second run replaces it, and a fresh
+   * time so it is waiting again even if a run before this one kept it. The
+   * walk-through is opened on that scene, because the film's first shot is
+   * a find, and the walk goes in film order.
    */
   const sampleId = filmId && /\/p\/([^/]+)\/film/.exec(
     (await fetch(BASE + "/api/film/sample", { method: "POST", redirect: "manual" })).headers.get("location") || "",
@@ -962,10 +964,10 @@ async function main() {
   if (sampleId) {
     d1(
       `INSERT OR REPLACE INTO film_drawings (id, project_id, section, block, state, drawing, why, model, created_at)
-       VALUES (${q("fixture-drawing-" + sampleId)}, ${q(sampleId)}, 's1', 3, 'done', ${q(JSON.stringify({ design: "quote", words: { text: "NASA as a medium", who: "" } }))}, NULL, NULL, ${Date.now()});`,
+       VALUES (${q("fixture-drawing-" + sampleId)}, ${q(sampleId)}, 's3', 2, 'done', ${q(JSON.stringify({ design: "quote", words: { text: "haunted by this obsolete and irrelevant image of space", who: "McLuhan, 1970" } }))}, NULL, NULL, ${Date.now()});`,
     );
   }
-  const lookPage = sampleId ? await (await fetch(BASE + "/p/" + sampleId + "/film/look")).text() : "";
+  const lookPage = sampleId ? await (await fetch(BASE + "/p/" + sampleId + "/film/look?scene=s3")).text() : "";
   const drawnOk = /data-drawing=/.test(lookPage) && /<script type="module">/.test(lookPage);
   if (!drawnOk) bad += 1;
   console.log((drawnOk ? "  ✓ " : "  ✗ ") + "and its walk-through opens on a drawing that plays");

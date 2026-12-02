@@ -153,19 +153,26 @@ being decided a step at a time. One PR per line, top to bottom.
    was built in. The budget card and the look rule are switches over
    generation, and a switch that changes nothing isn't shown — so they land
    with it, not before.
-9. **The sample film moves to the canvas's 21 sections** (see below). *Not
-   started:* the canvas's sample is a different film from `design/next`'s
-   (21 sections in three differently named acts, a `shoot` status the plan's
-   schema doesn't have, claims written on its sections), and some fifteen
-   test files and the fixture's seeds lean on the current one's shots by
-   place ("s1:2 is a line of yours", "s2:1 is something Scout found"). It is
-   one careful PR of its own: add `shoot`, extract the canvas's `SEQ` to a
-   module with a test that it matches the page, seed its claims as claim
-   rules, and re-point the tests — or keep `design/next` as the tests' film
-   and make the canvas's the one the room opens.
+9. **The sample film moves to the canvas's 21 sections.** *Built* (2 Dec):
+   the room opens the canvas's own film — twenty-one scenes in three acts,
+   "The line", "Fiction first, then the signal", "Who reads the message",
+   twenty minutes. Its SEQ, ACTS, DRAWN and CLAIMS are copied out of
+   `Studio.dc.html` into `src/canvas-film.js`, and `test/canvas-film.test.ts`
+   reads the page and holds the copy to it. Two things the page does to its
+   rows are done in `sampleFilmPlan`: a drawing or card Sketch hasn't made
+   is a ghost, and the canvas's `shoot` is "wanted" on a shot of yours —
+   which is what that already means, so the schema didn't change. Twelve
+   test files and the fixture were re-pointed to the canvas's shots by what
+   each test needs ("a line of yours with a shot either side" is s3:1, "a
+   find with no words of yours" is s1:0). *Still to do:* the canvas's
+   CLAIMS seeded as claim rules, with its verdicts (confirmed, attributed,
+   secondary only) — they wait on the verdicts, which nothing here has yet;
+   and the shot only you can film (s21:1) sits in "Yours to film" with no
+   button, where the canvas files it under To fill with an upload, because
+   nothing uploads a shot yet.
 
-*Where this list stood on 1 Dec 2026:* 1 to 7 built and merged (PRs #55 to
-#61), each with its own "still to do" above; 8 and 9 as just said.
+*Where this list stood on 2 Dec 2026:* 1 to 7 and 9 built and merged, each
+with its own "still to do" above; 8 waits on the owner, as said.
 
 **After the room**
 
@@ -231,9 +238,9 @@ before launch.
 
 ## Two things that disagree on purpose
 
-- `design/next/` still renders doc 21's prototype, and `test/film-plan.test.ts`
-  pins `src/film-plan.ts` to its `film.js`. The canvas has since grown the
-  sample film (21 sections, not 11). The test stays on `design/next/` until
-  row 9 moves the film plan to the canvas's sample in one PR.
+- `test/film-plan.test.ts` still pins the engine (`src/film-plan.ts`) to
+  `design/next/film.js`'s own compute, on that film — the engine's sums are
+  the same either way, and that file is where they were written. The film
+  the room opens is the canvas's (row 9, `src/canvas-film.js`).
 - The canvas's `footage.js` is One Take's with one change: its frame paths
   point one folder up, so the copy renders from `design/canvas/`.

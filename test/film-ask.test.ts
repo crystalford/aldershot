@@ -40,7 +40,7 @@ const lineOf = (sid: string, i: number) => film.sections.find((s) => s.id === si
 const SAID = film.sections.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i }))).filter((x) => x.b.sound.mode === "vo" && x.b.sound.text.length > 40);
 const PICK = SAID[3];
 
-const FIND: Find = { ref: { section: "s2", i: 0 }, ledgerId: "led1", at: 5, url: "https://www.youtube.com/watch?v=abc", title: "Man in Space (1955)", channel: "Archive channel", quote: "Here is the rocket that will carry men to the moon.", startS: 192.4 };
+const FIND: Find = { ref: { section: "s5", i: 0 }, ledgerId: "led1", at: 5, url: "https://www.youtube.com/watch?v=abc", title: "Man in Space (1955)", channel: "Archive channel", quote: "Here is the rocket that will carry men to the moon.", startS: 192.4 };
 const MOMENT = { id: "c1", start_ms: 65_000, end_ms: 66_000, quote: "I kept thinking about the rent that month.", source_title: "Tuesday", source_id: "s1" } as Moment;
 
 /**
@@ -76,7 +76,7 @@ test("the film's lines and Scout's finds, each with where it is", () => {
   const ps = filmPassages(film, [FIND]);
   const p = ps.find((x) => x.id === `line:${PICK.s.id}:${PICK.i}`)!;
   assert.deepEqual(p, { id: `line:${PICK.s.id}:${PICK.i}`, quote: PICK.b.sound.text, receipt: { kind: "film", section: PICK.s.id, sceneTitle: PICK.s.title, shot: PICK.i + 1, atS: PICK.b.startS } });
-  assert.deepEqual(ps.find((x) => x.id === "find:led1")!.receipt, { kind: "find", section: "s2", sceneTitle: "Before NASA, there was Disney", shot: 1, url: FIND.url, source: "Man in Space (1955) · Archive channel", atS: 192.4 });
+  assert.deepEqual(ps.find((x) => x.id === "find:led1")!.receipt, { kind: "find", section: "s5", sceneTitle: "The man who wrote the dream", shot: 1, url: FIND.url, source: "Man in Space (1955) · Archive channel", atS: 192.4 });
   /* Only things said: a breath or a silence has no words, and a shot "in
      their words" has only a description of them until Scout finds them. */
   assert.ok(ps.every((x) => x.quote.length > 0));
@@ -121,7 +121,7 @@ test("ACCEPTANCE: a question answered with the lines, each with its receipt — 
   assert.deepEqual(film1.receipt, { kind: "film", section: PICK.s.id, sceneTitle: PICK.s.title, shot: PICK.i + 1, atS: PICK.b.startS }, "the time is the film's own, whatever the model volunteered");
   assert.ok(PICK.b.sound.text.includes(film1.line!), "the sentence is rebuilt from our own text");
   const find = a.lines.find((l) => l.receipt.kind === "find")!;
-  assert.deepEqual(find.receipt, { kind: "find", section: "s2", sceneTitle: "Before NASA, there was Disney", shot: 1, url: FIND.url, source: "Man in Space (1955) · Archive channel", atS: 192.4 });
+  assert.deepEqual(find.receipt, { kind: "find", section: "s5", sceneTitle: "The man who wrote the dream", shot: 1, url: FIND.url, source: "Man in Space (1955) · Archive channel", atS: 192.4 });
   assert.deepEqual(a.nearby.map((l) => l.receipt), [{ kind: "footage", sourceId: "s1", sourceTitle: "Tuesday", atMs: 65_000 }], "what is only near is kept apart");
   assert.equal(filmAnswerLead(a), "2 lines say it.");
 });
@@ -175,7 +175,7 @@ test("in the conversation: a question is asked, the lines kept with the answer, 
   const got: FilmAnswer = {
     question: "x",
     lines: [
-      { line: "Here is the rocket that will carry men to the moon.", quote: FIND.quote, why: "The source says it.", receipt: { kind: "find", section: "s2", sceneTitle: "Before NASA, there was Disney", shot: 1, url: FIND.url, source: "Man in Space (1955) · Archive channel", atS: 192.4 } },
+      { line: "Here is the rocket that will carry men to the moon.", quote: FIND.quote, why: "The source says it.", receipt: { kind: "find", section: "s5", sceneTitle: "The man who wrote the dream", shot: 1, url: FIND.url, source: "Man in Space (1955) · Archive channel", atS: 192.4 } },
       { line: PICK.b.sound.text, quote: PICK.b.sound.text, why: null, receipt: { kind: "film", section: PICK.s.id, sceneTitle: PICK.s.title, shot: PICK.i + 1, atS: PICK.b.startS } },
     ],
     nearby: [{ line: null, quote: MOMENT.quote, why: "On money.", receipt: { kind: "footage", sourceId: "s1", sourceTitle: "Tuesday", atMs: 65_000 } }],

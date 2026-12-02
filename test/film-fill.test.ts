@@ -101,7 +101,7 @@ test("ACCEPTANCE: the press sends Scout exactly the real things still empty; whi
   const plan = (await getFilmPlan(db, id))!;
   let now = await filmNow(db, id, plan);
   const sent = planFill(now.film, null, now.busy).scout;
-  assert.equal(sent.length, 7);
+  assert.equal(sent.length, 5, "the canvas's film has five real things still to find");
   const runId = await sendFill(db, id, sent, 1000);
 
   now = await filmNow(db, id, plan);
@@ -208,13 +208,13 @@ test("the sheet: the plan and its ceiling before anything is spent", () => {
   const plan = planFill(f);
   const html = renderFill({ projectId: "p1", scene: null, plan, busy: 0, total: 40, ceilingUsd: 1.5 });
   assert.match(html, />Fill the film</);
-  assert.match(html, /Scout finds 7 real things/);
+  assert.match(html, /Scout finds 5 real things/);
   assert.match(html, /up to \$1\.50/);
   assert.match(html, /Nothing is spent until you press it\./);
-  assert.match(html, /Sketch draws 11/);
+  assert.match(html, /Sketch draws 17/);
   assert.match(html, /2 moments made to be felt[\s\S]*?Drawn by Sketch, like the rest\./);
   assert.match(html, /<form method="post" action="\/p\/p1\/film\/fill"[\s\S]*?>Fill them<\/button>/);
-  assert.match(html, /4 already back, waiting for your eye/);
+  assert.match(html, /9 already back, waiting for your eye/);
   assert.doesNotMatch(html, /Not built yet/);
 
   /* Drawings alone are free, and still pressed: Scout's ceiling isn't said
@@ -231,9 +231,9 @@ test("the sheet: the plan and its ceiling before anything is spent", () => {
   assert.doesNotMatch(renderFill({ projectId: "p1", scene: null, plan: yoursOnly, busy: 0, total: 40, ceilingUsd: 1.5 }), /<form|<button/);
 
   /* One scene's sheet posts for that scene. */
-  const one = renderFill({ projectId: "p1", scene: { id: "s2", title: "Before NASA, there was Disney" }, plan: planFill(f, "s2"), busy: 0, total: 5, ceilingUsd: 1.5 });
-  assert.match(one, /action="\/p\/p1\/film\/fill\?scene=s2"/);
-  assert.match(one, /Fill <span data-content>“Before NASA, there was Disney”<\/span>/);
+  const one = renderFill({ projectId: "p1", scene: { id: "s5", title: "The man who wrote the dream" }, plan: planFill(f, "s5"), busy: 0, total: 5, ceilingUsd: 1.5 });
+  assert.match(one, /action="\/p\/p1\/film\/fill\?scene=s5"/);
+  assert.match(one, /Fill <span data-content>“The man who wrote the dream”<\/span>/);
 });
 
 test("the film page offers Fill wherever the crew has something to send", () => {

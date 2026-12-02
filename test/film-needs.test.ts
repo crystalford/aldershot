@@ -115,3 +115,15 @@ test("on the prototype's sample film the counts are the canvas's", () => {
   const kinds = f.sections.map((s) => sectionNeed(s).kind);
   assert.ok(kinds.includes("look") && kinds.includes("fill") && kinds.includes("record"), kinds.join(" "));
 });
+
+test("and on the canvas's film, the one the room opens, its own counts", async () => {
+  /* design/canvas/Studio.dc.html (src/canvas-film.js): 5 real things for
+     Scout, 11 drawings and 2 moods still to make (its ghosts), the last shot
+     yours to film, and 11 back to look at. */
+  const { sampleFilmPlan } = await import("../src/film-store.ts");
+  const f = computeFilm(sampleFilmPlan());
+  const p = planFill(f);
+  assert.deepEqual([p.scout.length, p.draw.length, p.moods.length, p.yours.length, p.waiting.length], [5, 11, 2, 1, 11]);
+  assert.deepEqual(p.yours, [{ section: "s21", i: 1 }]);
+  assert.equal(reviewOrder(f).length, p.waiting.length);
+});

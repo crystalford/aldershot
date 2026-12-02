@@ -30,10 +30,10 @@ import { renderFilm } from "../src/ui/pages/film.ts";
 
 const studio = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Studio.dc.html"), "utf8");
 const plan = sampleFilmPlan();
-const FIND: Find = { ref: { section: "s2", i: 1 }, ledgerId: "l1", at: 5, url: "https://www.youtube.com/watch?v=xyz", title: "Man in Space", channel: "Disney", quote: "q", startS: 12 };
-const KEEP: SectionRule = { id: "k", on: true, kind: "picture", section: "s2", block: 1, status: "approved", at: 50 };
+const FIND: Find = { ref: { section: "s6", i: 0 }, ledgerId: "l1", at: 5, url: "https://www.youtube.com/watch?v=xyz", title: "Man in Space", channel: "Disney", quote: "q", startS: 12 };
+const KEEP: SectionRule = { id: "k", on: true, kind: "picture", section: "s6", block: 0, status: "approved", at: 50 };
 const R = { url: "https://example.org/letter", says: "purely rear-view mirror", from: "McLuhan, a letter, 1977" };
-const CLAIMS: SectionRule[] = [{ id: "c1", on: true, kind: "claim", section: "s1", block: 2, receipt: R, at: 60 }, { id: "c2", on: true, kind: "claim", section: "s2", block: 0, at: 61 }];
+const CLAIMS: SectionRule[] = [{ id: "c1", on: true, kind: "claim", section: "s3", block: 1, receipt: R, at: 60 }, { id: "c2", on: true, kind: "claim", section: "s4", block: 0, at: 61 }];
 const rules = [KEEP, ...CLAIMS];
 const film = filmFrom(plan, { rules, finds: [FIND] });
 const parts = (wide = { ...WIDE_DEFAULT, facts: true }): ExportParts => ({ claims: wide.facts ? claimsOf(film, rules) : [], wide, shots: playerShots(film, { finds: [FIND] }, { ...wide, credits: true }) });
@@ -70,8 +70,8 @@ test("before it goes out: each line a sentence, with the fix that matters first;
   assert.equal(by.Pictures.fix!.label, "Show me the first");
   assert.match(by["Your voice"].line, /^\d+ of \d+ lines aren’t in your voice yet\. They’d play as words on screen, without a voice\.$/);
   assert.deepEqual([by["Your voice"].fix!.label, by["Your voice"].fix!.to], ["Record the next one", "booth"]);
-  assert.equal(by.Claims.line, `1 claim has nothing behind it — “${film.sections[1].blocks[0].sound.text.slice(0, 70)}…”. The receipts file says so.`);
-  assert.deepEqual(by.Claims.fix, { label: "Back it", to: "claim", ref: { section: "s2", i: 0 } });
+  assert.equal(by.Claims.line, `1 claim has nothing behind it — “${film.sections[3].blocks[0].sound.text.slice(0, 70)}…”. The receipts file says so.`);
+  assert.deepEqual(by.Claims.fix, { label: "Back it", to: "claim", ref: { section: "s4", i: 0 } });
   assert.equal(by["Other people’s footage"].line, "1 shot is someone else’s — each credited on screen. They’re linked, never downloaded.");
   assert.equal(by.Captions.line, "A subtitle file goes with it, timed to your lines.");
   for (const s of ["Every shot has its picture.", "Every line is in your voice.", " shots are still placeholders. They go out labelled, so nobody mistakes them for the finished film.", " lines aren’t in your voice yet. They’d play as words on screen, without a voice.", "Show me the first", "Record the next one", "A subtitle file goes with it, timed to your lines.", "Credit them at the end instead", "Credit each on screen"]) assert.ok(studio.includes(s), s);
@@ -120,9 +120,9 @@ test("the package: the script, the captions, the credits, the receipts and the r
   const m = JSON.parse(file("manifest.json").data);
   assert.deepEqual([m.title, m.made, m.rendered, m.shots.length], ["NASA as a medium", "2026-12-01T05:00:00.000Z", false, film.sections.flatMap((s) => s.blocks).length]);
   const shot = (section: number, i: number) => m.shots[film.sections.slice(0, section).reduce((n, s) => n + s.blocks.length, 0) + i];
-  assert.deepEqual(shot(0, 2).claim, { backed: true, says: R.says, from: R.from, url: R.url, checkedBy: "nobody here" });
-  assert.deepEqual(shot(1, 0).claim, { backed: false });
-  assert.equal(shot(1, 1).credit, "Disney");
+  assert.deepEqual(shot(2, 1).claim, { backed: true, says: R.says, from: R.from, url: R.url, checkedBy: "nobody here" });
+  assert.deepEqual(shot(3, 0).claim, { backed: false });
+  assert.equal(shot(5, 0).credit, "Disney");
   assert.equal(shot(0, 0).claim, null);
   assert.ok(m.shots.every((s: { voice: string | null; sound: string }) => (s.sound === "vo") === (s.voice !== null)));
   /* The README lists every file before it, and says what isn't there. */
@@ -160,7 +160,7 @@ test("the page: what it isn't, the check with its fixes going to the right place
   const html = renderFilmExport({ projectId: "p1", title: "NASA as a medium", length: "20:00", checks, files, zipName: "nasa-as-a-medium.zip" });
   assert.ok(html.includes("The film itself isn’t rendered here yet."));
   assert.ok(html.includes("One thing to fix before this goes out."), "a claim with nothing behind it");
-  assert.match(html, /href="\/p\/p1\/film\/shot\?at=s2%3A0#claim"[^>]*>Back it<\/a>/);
+  assert.match(html, /href="\/p\/p1\/film\/shot\?at=s4%3A0#claim"[^>]*>Back it<\/a>/);
   assert.match(html, /href="\/p\/p1\/film\/booth\?line=[^"]+"[^>]*>Record the next one<\/a>/);
   assert.match(html, /href="\/p\/p1\/film\/shot\?at=[^"#]+"[^>]*>Show me the first<\/a>/);
   assert.match(html, /href="\/p\/p1\/film\?lens=rules"[^>]*>Credit them at the end instead<\/a>/);
