@@ -24,14 +24,17 @@
  *     not downloaded." said on the picture;
  *   - you on camera, until you film it, as the canvas's line-drawn figure.
  *
- * NOT YET: dissolves are cuts; someone else's words are on the picture
- * rather than heard, because their sound is theirs and isn't fetched.
+ * A section's first shot dissolves in when the rule says so, as the player
+ * does it: black over the picture, clearing.
+ *
+ * NOT YET: someone else's words are on the picture rather than heard,
+ * because their sound is theirs and isn't fetched.
  */
 
 import type { Env } from "./env.ts";
 import { DESIGNS, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Drawing } from "./sketch.ts";
 import { cues } from "./film-export.ts";
-import { playerShots, playTotal, type PlayShot } from "./film-player.ts";
+import { DISSOLVE_DEPTH, DISSOLVE_S, playerShots, playTotal, type PlayShot } from "./film-player.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { presignGet } from "./r2sign.ts";
 import { advance, failJob, finishJob, startJob } from "./jobs.ts";
@@ -134,6 +137,12 @@ export interface FilmCut {
   end_s: number;
   /** The take's key in storage; the job signs it into a URL the encoder can read. */
   voiceKey?: string;
+  /**
+   * The first shot of a section when the dissolve rule is on: black over the
+   * picture, clearing as the player clears it — from `depth` dark, eased out
+   * over `seconds`.
+   */
+  dissolve?: { seconds: number; depth: number };
 }
 
 export interface FilmRenderPlan {
@@ -167,7 +176,14 @@ export function filmRenderPlan(shots: PlayShot[]): FilmRenderPlan {
     const voiceKey = s.sound.take ? s.sound.take.replace(/^\/media\//, "") : null;
     const f = frameParts(s);
     const motion = f.drawing ? { prefix: f.prefix, suffix: f.suffix, design: f.drawing.design, words: f.drawing.words, dur: s.dur } : null;
-    return { svg: shotFrame(s), start_s: 0, end_s: s.dur, ...(motion ? { motion } : {}), ...(voiceKey ? { voiceKey } : {}) };
+    return {
+      svg: shotFrame(s),
+      start_s: 0,
+      end_s: s.dur,
+      ...(motion ? { motion } : {}),
+      ...(voiceKey ? { voiceKey } : {}),
+      ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
+    };
   });
   const moves = cuts.some((c) => c.motion);
   const captions = shots

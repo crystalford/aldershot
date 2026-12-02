@@ -13,7 +13,10 @@
  *   - every shot is its own picture, changing where the film says it does;
  *   - the take is heard under its line and nowhere else;
  *   - a drawing moves, drawn moment by moment by the player's own engine,
- *     and a shot that isn't a drawing holds still.
+ *     and a shot that isn't a drawing holds still;
+ *   - a section's first shot dissolves in, as the player does it: darker at
+ *     its first frame than once it has cleared. (Every scene here is one
+ *     shot, so every shot is a section's first.)
  *
  * NEEDS what check:render needs (see its header), run after it: the encoder,
  * the fixture host it starts with --serve, and a dev server with
@@ -54,6 +57,14 @@ function frameDiff(file, a, b) {
   let sum = 0;
   for (let i = 0; i < Math.min(x.length, y.length); i++) sum += Math.abs(x[i] - y[i]);
   return sum / Math.max(1, Math.min(x.length, y.length));
+}
+
+/** How bright a moment of the file is: its mean grey, 0 to 255. */
+function brightness(file, t) {
+  const x = execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', 'scale=96:54', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 20 });
+  let sum = 0;
+  for (const v of x) sum += v;
+  return sum / Math.max(1, x.length);
 }
 
 /** Mean loudness of a stretch of the file, in dB; -91 is digital silence. */
@@ -158,16 +169,18 @@ async function main() {
   /* The drawing moves; a shot that isn't one holds. */
   const second = shots[0], third = shots[0] + shots[1];
   const moved = frameDiff(file, second + 0.15, third - 0.15);
-  const held = frameDiff(file, third + 0.15, third + shots[2] - 0.15);
+  const held = frameDiff(file, third + 0.9, third + shots[2] - 0.15);
+  const dark = brightness(file, third + 0.02), clear = brightness(file, third + 1.2);
+  if (!(dark < clear * 0.8)) bad.push(`the third shot doesn't dissolve in: ${dark.toFixed(1)} at its start, ${clear.toFixed(1)} once clear`);
   if (!(moved > 2)) bad.push(`the drawing in the second shot doesn't move (${moved.toFixed(2)})`);
   if (!(held < 0.5)) bad.push(`the third shot, which isn't a drawing, moves (${held.toFixed(2)})`);
 
-  console.log(`\n  ${shots.length} shots, ${total}s; the file ${length.toFixed(3)}s; take ${under} dB, the next shot ${after} dB; the drawing moved ${moved.toFixed(2)}, the shot after ${held.toFixed(2)}`);
+  console.log(`\n  ${shots.length} shots, ${total}s; the file ${length.toFixed(3)}s; take ${under} dB, the next shot ${after} dB; the drawing moved ${moved.toFixed(2)}, the shot after ${held.toFixed(2)}; it dissolves in from ${dark.toFixed(1)} to ${clear.toFixed(1)}`);
   if (bad.length) {
     console.log('\n✘ film render — ' + bad.join('; '));
     process.exitCode = 1;
   } else {
-    console.log('\n✔ film render — the file is the film: its length, its shots where they start, the take under its line, the drawing moving');
+    console.log('\n✔ film render — the file is the film: its length, its shots where they start, the take under its line, the drawing moving, the dissolve');
   }
 }
 

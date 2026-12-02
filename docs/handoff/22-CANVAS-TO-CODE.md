@@ -215,9 +215,11 @@ being decided a step at a time. One PR per line, top to bottom.
    (`drawingEngine`, as the page is sent it), and the encoder draws twelve
    moments a second with the code the player draws them with; ffmpeg's own
    rasteriser reads the sequence at the film's size. check:film-render gives
-   its film a drawing and checks it moves and the shot after holds. *Still to
-   do:* dissolves are cuts; someone else's words are on the picture rather
-   than heard.
+   its film a drawing and checks it moves and the shot after holds. *And*
+   a section's first shot dissolves in when the rule is on, the player's way
+   (black over the picture, 0.55 dark, clearing over 0.8s on its ease) — the
+   two numbers now live in `src/film-player.ts` and both read them. *Still to
+   do:* someone else's words are on the picture rather than heard.
 8. **Generated pictures** (row 8) — with the budget card and the look rule.
    *Not started, and waiting on the owner:* it needs a provider chosen and
    prices checked (the canvas's are list prices from November 2026), it

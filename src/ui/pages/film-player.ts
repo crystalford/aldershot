@@ -31,7 +31,7 @@ import { C, FONT, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
 import { drawingEngine, drawingSvg, emptyFrameSvg, stillAt, youSvg } from "../../sketch.ts";
-import { kineticAt, playTotal, shotAt, type PlayShot } from "../../film-player.ts";
+import { kineticAt, playTotal, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S } from "../../film-player.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
 import { atMoment } from "./look.ts";
 
@@ -46,9 +46,6 @@ function framed(sh: PlayShot): string {
 
 /** How many words of captions are on the picture at once (the canvas's seven). */
 const CAPS_WORDS = 7;
-/** How long a dissolve takes to clear, and how dark it starts (the canvas's 0.8s and 0.55). */
-const DISSOLVE_S = 0.8;
-const DISSOLVE_DEPTH = 0.55;
 
 export function renderNow(projectId: string, shots: PlayShot[], filmS: number): string {
   if (!shots.length) return "";
