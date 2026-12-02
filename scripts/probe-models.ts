@@ -31,7 +31,7 @@ const cases: Array<{ name: string; model: string; room: number; effort?: string 
   { name: `glm-5.3 (${DRAW_ROOM}, low)`, model: REASON_UPGRADE.id, room: DRAW_ROOM, effort: "low" },
   { name: `deepseek-v4.1-flash (${DRAW_ROOM}, low)`, model: "@cf/deepseek-ai/deepseek-v4.1-flash-1017", room: DRAW_ROOM, effort: "low" },
   { name: `inkling-2-small (${DRAW_ROOM}, low)`, model: "@cf/thinkingmachines/inkling-2-small", room: DRAW_ROOM, effort: "low" },
-  { name: `gemma-4-26b (${DRAW_ROOM})`, model: "@cf/google/gemma-4-26b-a4b-it", room: DRAW_ROOM },
+  /* gemma-4-26b was measured on 1 Dec 2026 at 58.6s a shot and left out after: it ran the probe out of time. */
 ];
 
 for (const c of cases) {
