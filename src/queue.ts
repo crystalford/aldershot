@@ -32,6 +32,7 @@ import { runJudge } from "./judge-run.ts";
 import { runTake } from "./take-run.ts";
 import { runFilmTake } from "./film-take-run.ts";
 import { runFilmDraw } from "./film-drawings.ts";
+import { runFilmRender } from "./film-render.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { attachProxy } from "./proxy.ts";
 import { meter } from "./usage.ts";
@@ -157,6 +158,8 @@ export type JobMessage =
   /* Sketch drawing a film's shots. The rows already exist, one per shot, so a
      shot being drawn is stored before this is sent (src/film-drawings.ts). */
   | { type: "film-draw"; jobId: string; userId: string; projectId: string; ids: string[] }
+  /* The film, rendered (src/film-render.ts): a render row of kind 'film', made before this is sent. */
+  | { type: "film-render"; jobId: string; userId: string; projectId: string; renderId: string }
   | { type: "reactions"; jobId: string; userId: string; projectId: string; about: string }
   | { type: "outline"; jobId: string; userId: string; projectId: string; topic: string }
   /*
@@ -392,6 +395,8 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       if (take.verdict !== "matches") console.log(`[film-take] ${msg.takeId}: ${take.verdict} — ${take.reason}`);
       return;
     }
+    case "film-render":
+      return await runFilmRender(env, { userId: msg.userId, projectId: msg.projectId, renderId: msg.renderId, jobId: msg.jobId });
     case "film-draw": {
       await startJob(env.DB, msg.jobId, "drawing");
       const plan = await getFilmPlan(env.DB, msg.projectId);

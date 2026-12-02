@@ -1,0 +1,247 @@
+/**
+ * THE FILM, RENDERED — the one thing the canvas can't do ("Rendering the
+ * video is the one thing the canvas can't do", design/canvas/Start here).
+ *
+ * What is rendered is the player's film (src/film-player.ts, `playerShots`),
+ * so the file and the page beside it can't be two different films: every
+ * shot in order at the solver's length, the newest take of each recorded line
+ * under it, captions burned in where the captions rule puts them, credits on
+ * the picture or rolled at the end as the credits rule says.
+ *
+ * Each shot is one frame, drawn here as SVG and held for the shot's length by
+ * the encoder (container/render.mjs, which turns SVG into pixels and does
+ * nothing else to it — "graphics are code, never pixels"):
+ *
+ *   - a drawing, as it stands at the shot's end, when everything has arrived;
+ *   - a title card, from its own words;
+ *   - a shot nobody has made yet, faint, with what it will show, and said to
+ *     be a ghost on the picture — the export check promises "they go out
+ *     labelled, so nobody mistakes them for the finished film";
+ *   - someone else's footage as a card saying what it shows and where it is,
+ *     because nothing here downloads it (invariant 9) — credited, and "Linked,
+ *     not downloaded." said on the picture;
+ *   - you on camera, until you film it, as the canvas's line-drawn figure.
+ *
+ * NOT YET: drawings move in the player and are held still here; dissolves
+ * are cuts; someone else's words are on the picture rather than heard,
+ * because their sound is theirs and isn't fetched.
+ */
+
+import type { Env } from "./env.ts";
+import { DESIGNS, FH, FW, drawingSvg, stillAt, wrap } from "./sketch.ts";
+import { cues } from "./film-export.ts";
+import { playerShots, playTotal, type PlayShot } from "./film-player.ts";
+import { filmNow, getFilmPlan } from "./film-store.ts";
+import { presignGet } from "./r2sign.ts";
+import { advance, failJob, finishJob, startJob } from "./jobs.ts";
+import { Cancelled, encode, EncodeError, encoderFor } from "./encode.ts";
+import { putFromResponse } from "./r2stream.ts";
+import { meter } from "./usage.ts";
+import { parseLoudnorm } from "./loudness.ts";
+import { FONT } from "./ui/tokens.ts";
+
+const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Lines of text, centred on (x, y) as a block. */
+function lines(list: string[], x: number, y: number, size: number, fill: string, extra = ""): string {
+  const lead = Math.round(size * 1.3);
+  const top = y - ((list.length - 1) * lead) / 2;
+  return list
+    .map((t, k) => `<text x="${x}" y="${Math.round(top + k * lead)}" text-anchor="middle" dominant-baseline="middle" font-family="${esc(FONT.ui)}" font-size="${size}" fill="${fill}"${extra}>${esc(t)}</text>`)
+    .join("");
+}
+
+const INK = "rgba(236,236,241,0.85)";
+const DIM = "rgba(236,236,241,0.5)";
+const FAINT = "rgba(236,236,241,0.32)";
+
+/** The labels that go out on the picture: a shot that isn't the finished thing says what it is. */
+function labelShown(s: PlayShot): boolean {
+  if (s.look === "credits" || s.look === "hold") return false;
+  /* A drawing is the finished picture — unless it is a ghost, drawn from its words before Sketch has made it. */
+  if (s.look === "drawing") return s.faint;
+  /* Someone else's shot, kept: its credit says whose it is. */
+  if (s.look === "framed" && s.label === "Checked") return false;
+  return Boolean(s.label);
+}
+
+/** A drawing's still as the inside of a frame: the server's own drawing, at the moment it has all arrived. */
+function drawingInside(s: PlayShot): string {
+  const svg = drawingSvg(s.drawing!, stillAt(s.dur), s.dur);
+  /* As XML, which rsvg-convert reads and a browser forgives: the page's bare `data-marks` has no value. */
+  return svg.replace(/^<svg [^>]*>/, `<svg x="0" y="0" width="${FW}" height="${FH}" viewBox="0 0 ${FW} ${FH}">`).replace(/<g data-marks>/g, "<g>");
+}
+
+/**
+ * ONE SHOT AS ONE FRAME, at the drawing's own size (960 × 540); the encoder
+ * scales it to the film's. Pure: the same shot always draws the same frame.
+ */
+export function shotFrame(s: PlayShot): string {
+  const cx = FW / 2;
+  const parts: string[] = [];
+  if (s.look === "drawing" && s.drawing) {
+    parts.push(s.faint ? `<g opacity="0.45">${drawingInside(s)}</g>` : drawingInside(s));
+  } else if (s.look === "credits") {
+    const roll = s.roll ?? [];
+    parts.push(lines(roll.map((c) => c.replace(/^Credit: /, "")), cx, FH / 2, roll.length > 10 ? 18 : 24, INK));
+  } else if (s.look === "you") {
+    const line = `fill="none" stroke="rgba(236,236,241,0.75)" stroke-width="3"`;
+    parts.push(`<circle cx="480" cy="170" r="54" ${line}/><path d="M 340 390 C 352 290 410 248 480 246 C 550 248 608 290 620 390" ${line}/>`);
+    if (s.what.trim().toLowerCase() !== s.label.trim().toLowerCase()) parts.push(lines(wrap(s.what, 52).slice(0, 2), cx, 460, 20, DIM));
+  } else {
+    /* A ghost, a hold, or someone else's shot: what it shows, in words. */
+    const what = wrap(s.what, 40).slice(0, 4);
+    parts.push(lines(what, cx, s.find ? FH / 2 - 30 : FH / 2, 32, s.faint ? FAINT : INK));
+    if (s.find) parts.push(lines([`Linked, not downloaded — ${s.find.source}`], cx, FH / 2 + 22 + what.length * 21, 17, DIM));
+  }
+  /* Someone else's words, said in the film: on the picture, since their sound isn't fetched. */
+  if (s.sound.mode === "sync" && s.sound.text && s.look !== "credits") {
+    parts.push(lines(wrap(s.sound.text, 64).slice(0, 3), cx, FH - 92, 19, INK, ` font-style="italic"`));
+  }
+  /* Words that move, held: the line, big, over the picture pushed back. */
+  if (s.kinetic && s.sound.text) {
+    parts.push(`<rect width="${FW}" height="${FH}" fill="#0E0E11" opacity="0.6"/>`);
+    parts.push(lines(wrap(s.sound.text, 30).slice(0, 4), cx, FH / 2, 40, "#ECECF1", ` font-weight="600"`));
+  }
+  if (labelShown(s)) parts.push(`<text x="36" y="44" font-family="${esc(FONT.ui)}" font-size="16" fill="${DIM}">${esc(s.label)}</text>`);
+  if (s.credit) parts.push(`<text x="36" y="${FH - 30}" font-family="${esc(FONT.ui)}" font-size="16" fill="${DIM}">${esc(s.credit)}</text>`);
+  const name = s.drawing ? DESIGNS[s.drawing.design].name : s.label || s.what;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" width="${FW}" height="${FH}" role="img" aria-label="${esc(name)}"><rect width="${FW}" height="${FH}" fill="#0E0E11"/>${parts.join("")}</svg>`;
+}
+
+/** One part for the encoder: a frame held for the shot, and the take under it when there is one. */
+export interface FilmCut {
+  svg: string;
+  start_s: number;
+  end_s: number;
+  /** The take's key in storage; the job signs it into a URL the encoder can read. */
+  voiceKey?: string;
+}
+
+export interface FilmRenderPlan {
+  cuts: FilmCut[];
+  format: "mp4_1080";
+  aspect: "16:9";
+  durationS: number;
+  /** Your lines, in film time, on the shots the captions rule puts them on. */
+  captions?: Array<{ start_ms: number; end_ms: number; text: string }>;
+  captionStyle?: "Clean";
+  /** The final mix cleaned up and brought to −14 LUFS, peaks under −1 dB (container/render.mjs, ENHANCE_FILTERS): the canvas's Sound line. */
+  enhance: true;
+}
+
+/** The player's film as the encoder's plan. */
+export function filmRenderPlan(shots: PlayShot[]): FilmRenderPlan {
+  const cuts: FilmCut[] = shots.map((s) => {
+    const voiceKey = s.sound.take ? s.sound.take.replace(/^\/media\//, "") : null;
+    return { svg: shotFrame(s), start_s: 0, end_s: s.dur, ...(voiceKey ? { voiceKey } : {}) };
+  });
+  const captions = shots
+    .filter((s) => s.captions && s.sound.text.trim())
+    .flatMap((s) => cues(s.sound.text, s.startS, s.startS + s.dur))
+    .map((c) => ({ start_ms: Math.round(c.a * 1000), end_ms: Math.round(c.b * 1000), text: c.text }));
+  return {
+    cuts,
+    format: "mp4_1080",
+    aspect: "16:9",
+    durationS: playTotal(shots),
+    enhance: true,
+    ...(captions.length ? { captions, captionStyle: "Clean" as const } : {}),
+  };
+}
+
+/** A film's newest render, for its export page. */
+export interface FilmRender {
+  id: string;
+  state: "queued" | "running" | "ready" | "failed";
+  r2Key: string | null;
+  durationS: number | null;
+  bytes: number | null;
+  error: string | null;
+  createdAt: number;
+  /** While it runs: what it is doing, and how far along. */
+  stage: string | null;
+  pct: number;
+  /** How loud it came out, measured on the file; null when not measured. */
+  lufs: number | null;
+  truePeak: number | null;
+}
+
+/** A film's newest render — or, with `ready`, its newest finished one. */
+export async function latestFilmRender(db: D1Database, projectId: string, opts: { ready?: boolean } = {}): Promise<FilmRender | null> {
+  const r = await db
+    .prepare(
+      `SELECT r.id, r.state, r.r2_key, r.duration_s, r.bytes, r.error, r.created_at, r.lufs, r.true_peak, j.stage_label, j.pct
+         FROM renders r LEFT JOIN jobs j ON j.ref_id = r.id
+        WHERE r.project_id = ? AND r.kind = 'film'${opts.ready ? " AND r.state = 'ready'" : ""}
+        ORDER BY r.created_at DESC, r.id DESC LIMIT 1`,
+    )
+    .bind(projectId)
+    .first<{ id: string; state: FilmRender["state"]; r2_key: string | null; duration_s: number | null; bytes: number | null; error: string | null; created_at: number; lufs: number | null; true_peak: number | null; stage_label: string | null; pct: number | null }>();
+  if (!r) return null;
+  return { id: r.id, state: r.state, r2Key: r.r2_key, durationS: r.duration_s, bytes: r.bytes, error: r.error, createdAt: r.created_at, stage: r.stage_label, pct: r.pct ?? 0, lufs: r.lufs ?? null, truePeak: r.true_peak ?? null };
+}
+
+/**
+ * The job: the film as it stands when the job runs, drawn and sent to the
+ * encoder, the file kept in storage beside the cut's renders. Every failure
+ * says what failed and is metered, as a cut's render is.
+ */
+export async function runFilmRender(env: Env, opts: { userId: string; projectId: string; renderId: string; jobId: string }): Promise<void> {
+  const { jobId, renderId } = opts;
+  const t0 = Date.now();
+  const fail = async (message: string) => {
+    await failJob(env.DB, jobId, message);
+    await env.DB.prepare(`UPDATE renders SET state='failed', error=? WHERE id=?`).bind(message, renderId).run();
+    await meter(env.DB, { user_id: opts.userId, job_id: jobId, job_type: "render", cpu_ms: Date.now() - t0, outcome: "failed" }).catch(() => undefined);
+  };
+  try {
+    const owned = await env.DB.prepare(`SELECT id FROM v2_projects WHERE id=? AND user_id=? AND deleted_at IS NULL`).bind(opts.projectId, opts.userId).first();
+    const plan = owned ? await getFilmPlan(env.DB, opts.projectId) : null;
+    if (!plan) return void (await fail("That film isn't there any more."));
+    await startJob(env.DB, jobId, "drawing the shots");
+    await env.DB.prepare(`UPDATE renders SET state='running' WHERE id=?`).bind(renderId).run();
+
+    const now = await filmNow(env.DB, opts.projectId, plan);
+    const shots = playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes }, now.wide);
+    if (!shots.length) return void (await fail("There's nothing in the film to render yet."));
+    const built = filmRenderPlan(shots);
+
+    const sign = async (key: string) => (await presignGet(env, key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
+    const voiceUrls = await Promise.all(built.cuts.map((c) => (c.voiceKey ? sign(c.voiceKey) : null)));
+    if (built.cuts.some((c, i) => c.voiceKey && !voiceUrls[i])) return void (await fail("Couldn't give the encoder a way to read your recording."));
+    const withUrls = { ...built, cuts: built.cuts.map((c, i) => ({ ...c, ...(voiceUrls[i] ? { voiceUrl: voiceUrls[i] as string } : {}) })) };
+
+    await env.DB.prepare(`UPDATE renders SET duration_s=? WHERE id=?`).bind(Math.max(1, Math.round(built.durationS)), renderId).run();
+    const encoder = encoderFor(env, `render-${renderId}`);
+    if (!encoder) return void (await fail("Rendering isn't available yet — the encoder isn't running."));
+    await advance(env.DB, jobId, 10, "putting it together");
+
+    const res = await encode(encoder, withUrls, {
+      deadlineMs: 25 * 60 * 1000,
+      cancelled: async () => {
+        const row = await env.DB.prepare(`SELECT state FROM jobs WHERE id=?`).bind(jobId).first<{ state: string }>();
+        return !row || row.state === "failed";
+      },
+      onProgress: (st) => advance(env.DB, jobId, 10 + Math.round((st.pct / 100) * 75), st.total > 1 && st.done > 0 ? `${st.stage} — ${st.done} of ${st.total}` : st.stage),
+    });
+
+    await advance(env.DB, jobId, 88, "saving it");
+    const key = `u/${opts.userId}/renders/${renderId}.mp4`;
+    const size = await putFromResponse(env.MEDIA, key, res, { contentType: "video/mp4" });
+    const measuredS = Math.round(Number(res.headers.get("x-duration-s")) || 0);
+    /* How loud it came out, measured on the file (src/loudness.ts): the export check's Sound line reads it. */
+    const { lufs, truePeak } = parseLoudnorm(res.headers.get("x-loudness") ?? "");
+    await env.DB
+      .prepare(`UPDATE renders SET state='ready', r2_key=?, bytes=?, duration_s=?, promised_s=?, lufs=?, true_peak=? WHERE id=?`)
+      .bind(key, size, measuredS || Math.round(built.durationS), Math.round(built.durationS), lufs, truePeak, renderId)
+      .run();
+    await meter(env.DB, { user_id: opts.userId, job_id: jobId, job_type: "render", cpu_ms: Date.now() - t0, bytes_stored: size, outcome: "found" });
+    await finishJob(env.DB, jobId);
+  } catch (err) {
+    if (err instanceof Cancelled) return;
+    if (err instanceof EncodeError) return void (await fail(err.message));
+    const timedOut = err instanceof Error && /timeout|abort/i.test(err.name + err.message);
+    await fail(timedOut ? "The encoder didn't finish in time. It may be busy — try again." : `Couldn't put it together: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}

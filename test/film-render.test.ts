@@ -1,0 +1,168 @@
+/**
+ * THE FILM, RENDERED (src/film-render.ts) — what the encoder is sent.
+ *
+ * The file itself is watched by scripts/check-film-render.cjs, through the
+ * real form, queue and encoder (CI runs it). These hold what goes in: the
+ * player's film, shot for shot, each as a frame that is well-formed SVG and
+ * says what it must — a ghost that it's a ghost, someone else's footage whose
+ * it is and that it's linked, not downloaded — the take under its line, and
+ * the captions where the captions rule puts them.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { filmRenderPlan, latestFilmRender, shotFrame } from "../src/film-render.ts";
+import { filmFrom, sampleFilmPlan } from "../src/film-store.ts";
+import { playerShots, playTotal, type PlayShot } from "../src/film-player.ts";
+import { WIDE_DEFAULT } from "../src/film-wide.ts";
+import { filmStamp, filmWaiting, RENDER_WAIT_MS, type LiveParts } from "../src/film-live.ts";
+import { renderFilmExport } from "../src/ui/pages/film-export.ts";
+import { applyShotRules, type SectionRule } from "../src/film-plan.ts";
+import type { Find } from "../src/film-crew.ts";
+import type { FilmTake } from "../src/film-takes.ts";
+import type { FilmDrawing } from "../src/film-drawings.ts";
+import { fakeD1, schema } from "./helpers/fake-d1.ts";
+
+/**
+ * Well-formed XML, which is what rsvg-convert reads: every tag closed in
+ * order, every attribute with a quoted value. A browser forgives a bare
+ * attribute; the encoder doesn't, and a frame it can't read is a blank shot.
+ */
+function wellFormed(svg: string): string | null {
+  const stack: string[] = [];
+  for (const m of svg.matchAll(/<(\/?)([a-zA-Z][\w:-]*)((?:\s+[^\s=>\/]+="[^"]*")*)\s*(\/?)>|<[^>]*>/g)) {
+    if (!m[2]) return `not a tag: ${m[0].slice(0, 60)}`;
+    if (m[1]) {
+      if (stack.pop() !== m[2]) return `</${m[2]}> closes the wrong tag`;
+    } else if (!m[4]) stack.push(m[2]);
+  }
+  if (stack.length) return `<${stack.at(-1)}> never closed`;
+  if (/&(?!amp;|lt;|gt;|quot;|#\d+;|#x[\da-f]+;)/i.test(svg)) return "a bare &";
+  return null;
+}
+
+const FIND: Find = { ref: { section: "s6", i: 0 }, ledgerId: "l1", at: 5, url: "https://www.youtube.com/watch?v=xyz", title: "Man in Space", channel: "Disney & Co", quote: "q", startS: 72 };
+const KEEP: SectionRule = { id: "k", on: true, kind: "picture", section: "s6", block: 0, status: "approved", at: 50 };
+const TAKE: FilmTake = { id: "t1", ref: { section: "s2", i: 2 }, r2Key: "u/u1/film-takes/t1.webm", durMs: 9000, at: 20, verdict: null, reason: null, measuredMs: null };
+const KINETIC: SectionRule = { id: "kin", on: true, kind: "shot", section: "s3", block: 1, device: "kinetic", at: 60 } as SectionRule;
+/* A sketch Sketch has drawn: the finished picture. */
+const DRAWN: FilmDrawing = { id: "d1", ref: { section: "s4", i: 1 }, state: "done", drawing: { design: "quote", words: { text: "haunted by this obsolete image", who: "McLuhan, 1970" } } as never, why: null, at: 30 };
+const shots = (wide = WIDE_DEFAULT) => playerShots(filmFrom(applyShotRules(sampleFilmPlan(), [KINETIC]), { rules: [KEEP, KINETIC], finds: [FIND], takes: [TAKE], drawings: [DRAWN] }), { finds: [FIND], takes: [TAKE], drawings: [DRAWN] }, wide);
+const at = (list: PlayShot[], section: string, shot: number) => list.find((s) => s.section === section && s.shot === shot)!;
+
+test("every shot of the film is a frame the encoder can read, at the drawing's own size", () => {
+  const list = [...shots(), ...shots({ ...WIDE_DEFAULT, credits: false })];
+  assert.ok(list.some((s) => s.look === "credits"), "the credits roll is in it");
+  for (const look of ["drawing", "ghost", "framed", "you", "hold", "credits"] as const) assert.ok(list.some((s) => s.look === look), look);
+  for (const s of list) {
+    const svg = shotFrame(s);
+    assert.equal(wellFormed(svg), null, `${s.section}:${s.shot} (${s.look})`);
+    assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 960 540" width="960" height="540"/);
+  }
+  /* The same shot, the same frame. */
+  assert.equal(shotFrame(list[3]), shotFrame(list[3]));
+});
+
+test("what each frame says: a ghost that it's a ghost, someone else's shot whose it is and that it's linked, a drawing nothing over it", () => {
+  const list = shots();
+  const ghost = list.find((s) => s.look === "ghost")!;
+  assert.ok(shotFrame(ghost).includes(">A ghost — not made yet</text>"), "a ghost goes out labelled");
+  const card = list.find((s) => s.look === "drawing" && s.faint);
+  if (card) assert.ok(shotFrame(card).includes(">A ghost — not made yet</text>") && shotFrame(card).includes('<g opacity="0.45">'), "a card Sketch hasn't made is a ghost, faint and said");
+  const found = at(list, "s6", 1);
+  const f = shotFrame(found);
+  assert.ok(f.includes("Linked, not downloaded — "), "linked, not downloaded");
+  assert.ok(f.includes(">Credit: Disney &amp; Co</text>"), "credited, escaped");
+  assert.ok(!f.includes(">Checked</text>"), "a kept shot carries its credit, not the reviewer's label");
+  const you = list.find((s) => s.look === "you")!;
+  assert.ok(shotFrame(you).includes('<circle cx="480" cy="170" r="54"') && shotFrame(you).includes(">You, on camera</text>"));
+  const sync = list.find((s) => s.sound.mode === "sync" && s.sound.text)!;
+  assert.ok(shotFrame(sync).includes('font-style="italic"'), "someone else's words are on the picture");
+  const kinetic = at(list, "s3", 2);
+  assert.equal(kinetic.kinetic, true);
+  assert.ok(shotFrame(kinetic).includes('font-weight="600"'), "words that move, held big");
+  /* A finished drawing is the picture, with nothing written on it. */
+  const drawn = at(list, "s4", 2);
+  assert.deepEqual([drawn.look, drawn.faint], ["drawing", false]);
+  assert.doesNotMatch(shotFrame(drawn), /<text x="36" y="44"/);
+  const roll = shots({ ...WIDE_DEFAULT, credits: false }).find((s) => s.look === "credits")!;
+  assert.ok(shotFrame(roll).includes(">Disney &amp; Co</text>"), "the roll says whose");
+});
+
+test("the plan: every shot in order at its length, the take under its own line as a key, captions only where the rule puts them", () => {
+  const list = shots();
+  const p = filmRenderPlan(list);
+  assert.equal(p.cuts.length, list.length);
+  assert.deepEqual(p.cuts.map((c) => c.end_s - c.start_s), list.map((s) => s.dur));
+  assert.equal(p.durationS, playTotal(list));
+  assert.deepEqual([p.format, p.aspect], ["mp4_1080", "16:9"]);
+  const voiced = p.cuts.map((c, i) => [i, c.voiceKey]).filter(([, k]) => k);
+  assert.deepEqual(voiced, [[list.indexOf(at(list, "s2", 3)), "u/u1/film-takes/t1.webm"]], "a key, never a url — the job signs it");
+  assert.equal("captions" in p, false, "captions are off by default");
+  const on = shots({ ...WIDE_DEFAULT, captions: true });
+  const withCaps = filmRenderPlan(on);
+  assert.equal(withCaps.captionStyle, "Clean");
+  const spans = on.filter((s) => s.captions && s.sound.text.trim()).map((s) => [s.startS * 1000, (s.startS + s.dur) * 1000]);
+  for (const c of withCaps.captions!) assert.ok(spans.some(([a, b]) => c.start_ms >= a - 1 && c.end_ms <= b + 1), `${c.text} sits inside a captioned shot`);
+  const k = at(on, "s3", 2);
+  assert.ok(k.kinetic && k.sound.text.trim());
+  assert.ok(!withCaps.captions!.some((c) => c.start_ms < (k.startS + k.dur) * 1000 && c.end_ms > k.startS * 1000), "a line whose words are already on screen isn't captioned too");
+});
+
+test("the newest render of a film, and where it is up to; the page follows it while it runs and stops when it's done", async () => {
+  const raw = new DatabaseSync(":memory:");
+  schema(raw);
+  const db = fakeD1(raw) as unknown as D1Database;
+  assert.equal(await latestFilmRender(db, "p1"), null);
+  const ins = raw.prepare("INSERT INTO renders (id, project_id, user_id, kind, format, aspect, state, r2_key, created_at) VALUES (?,?,?,?,?,?,?,?,?)");
+  ins.run("r1", "p1", "u1", "film", "mp4_1080", "16:9", "ready", "u/u1/renders/r1.mp4", 1000);
+  ins.run("rc", "p1", "u1", "cut", "mp4_1080", "16:9", "running", null, 3000);
+  ins.run("r2", "p1", "u1", "film", "mp4_1080", "16:9", "running", null, 2000);
+  raw.prepare("INSERT INTO jobs (id, user_id, type, ref_id, state, pct, stage_label, created_at) VALUES ('j2','u1','render','r2','running',40,'cutting — 3 of 9',2000)").run();
+  const r = (await latestFilmRender(db, "p1"))!;
+  assert.deepEqual([r.id, r.state, r.stage, r.pct], ["r2", "running", "cutting — 3 of 9", 40], "the film's, not the cut's");
+
+  const base = (): LiveParts => ({ now: { busy: new Set(), finds: [], takes: [], drawings: [], rules: [], wide: WIDE_DEFAULT, failed: false, missed: [], drawFailed: [] } as never, talk: [], directions: [] });
+  const running = { ...base(), render: { id: "r2", state: "running", pct: 40, createdAt: 2000 } };
+  assert.equal(filmWaiting(running, 2000 + 60_000), true);
+  assert.equal(filmWaiting(running, 2000 + RENDER_WAIT_MS + 1), false, "a render that never finishes stops being waited for");
+  assert.equal(filmWaiting({ ...running, render: { ...running.render, state: "ready" } }, 3000), false);
+  assert.notEqual(filmStamp(running), filmStamp({ ...running, render: { ...running.render, pct: 41 } }), "the bar moving is news to the page");
+  assert.notEqual(filmStamp(base()), filmStamp(running));
+});
+
+test("the export page: the canvas's Render the film, where a render is up to, and the film to watch and take when it's done", () => {
+  const d = { projectId: "p1", title: "T", length: "20:00", checks: [], files: [], zipName: "t.zip", renderLength: "20:00", now: 10 * 60_000 };
+  const none = renderFilmExport({ ...d, render: null });
+  assert.match(none, /<form method="post" action="\/p\/p1\/film\/render"[^>]*><button type="submit"[^>]*>Render the film · <span data-content>20:00<\/span><\/button><\/form>/);
+  assert.ok(none.includes("it’s linked, never downloaded."));
+  assert.doesNotMatch(none, /isn’t rendered here yet/, "the page no longer says it can't");
+  const r = { id: "r2", state: "running" as const, r2Key: null, durationS: null, bytes: null, error: null, createdAt: 0, stage: "cutting — 3 of 9", pct: 40, lufs: null, truePeak: null };
+  const running = renderFilmExport({ ...d, render: r });
+  assert.ok(running.includes("Rendering — cutting — 3 of 9, 40%."));
+  assert.doesNotMatch(running, /film\/render"/, "no second render while one runs");
+  const done = renderFilmExport({ ...d, render: { ...r, state: "ready", r2Key: "u/u1/renders/r2.mp4" } });
+  assert.ok(done.includes('<video playsinline preload="metadata" src="/media/u/u1/renders/r2.mp4"'));
+  assert.match(done, /<\/video>\s*<div class="player"[^>]*>\s*<button class="pl-play"/, "the one player, beside its video");
+  assert.ok(done.includes('href="/media/u/u1/renders/r2.mp4?download=1"') && done.includes(">Download the film (.mp4)<"));
+  assert.ok(done.includes(">Render it again · <span data-content>20:00</span><") && done.includes("Rendered 10 min ago, from the film as it stood then."));
+  const failed = renderFilmExport({ ...d, render: { ...r, state: "failed", error: "The encoder didn't finish in time." } });
+  assert.ok(failed.includes("The last render didn’t finish: The encoder didn&#39;t finish in time.") || failed.includes("The last render didn’t finish: The encoder didn't finish in time."));
+  assert.ok(failed.includes(">Render the film · <span data-content>20:00</span><"));
+});
+
+test("and rsvg-convert, the encoder's own rasteriser, draws every frame — where it is installed", (t) => {
+  if (spawnSync("rsvg-convert", ["--version"]).status !== 0) return t.skip("rsvg-convert isn't installed here; CI's check:film-render runs it");
+  const dir = mkdtempSync(join(tmpdir(), "frames-"));
+  const list = [...shots(), ...shots({ ...WIDE_DEFAULT, credits: false }).filter((s) => s.look === "credits")];
+  list.forEach((s, i) => writeFileSync(join(dir, `${i}.svg`), shotFrame(s)));
+  for (let i = 0; i < list.length; i++) {
+    const r = spawnSync("rsvg-convert", ["-w", "480", "-h", "270", "-o", join(dir, `${i}.png`), join(dir, `${i}.svg`)], { encoding: "utf8" });
+    assert.equal(r.status, 0, `${list[i].section}:${list[i].shot}: ${r.stderr}`);
+    assert.ok(statSync(join(dir, `${i}.png`)).size > 500);
+  }
+});

@@ -28,6 +28,7 @@
  * PURE. The routes in src/index.ts hand the files over.
  */
 
+import { loudnessVerdict } from "./loudness.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import { pictureNeed, type BlockRef } from "./film-needs.ts";
 import { claimStat, receiptSays, type Claim } from "./film-claims.ts";
@@ -93,6 +94,8 @@ export interface ExportParts {
   shots: PlayShot[];
   /** The take in the film for each recorded line, by "section:i" (for the timeline's voice track). */
   voice?: Map<string, { n: number; secs: number; ext: string }>;
+  /** How loud the newest finished render came out (src/film-render.ts); null before there is one. */
+  sound?: { lufs: number | null; truePeak: number | null } | null;
 }
 
 const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
@@ -138,6 +141,13 @@ export function filmChecks(film: ComputedFilm, p: ExportParts): Check[] {
     fix: found.length ? { label: p.wide.credits ? "Credit them at the end instead" : "Credit each on screen", to: "rules" } : null,
   });
   out.push({ name: "Captions", state: "ok", line: "A subtitle file goes with it, timed to your lines.", fix: null });
+  /* The canvas's Sound line, "measured on the render itself" — so it says so only once there is one. */
+  if (p.sound) {
+    const v = loudnessVerdict({ ...p.sound, lra: null });
+    out.push({ name: "Sound", state: v.ok ? "ok" : "look", line: `${v.ok ? v.summary : v.problems[0]} Measured on the render itself.`, fix: null });
+  } else {
+    out.push({ name: "Sound", state: "ok", line: "Brought to −14 LUFS with peaks under −1 dB, and measured on the render itself once the film is rendered.", fix: null });
+  }
   /* The canvas's last line, and the page it promises (src/film-receipts.ts), one press from here. */
   const n = p.wide.facts ? p.claims.length : 0;
   out.push({
@@ -246,7 +256,7 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
   files.push({
     name: "README.txt",
     what: "What each file is.",
-    data: `${title} — the package\n\n${files.map((f) => `${f.name}  —  ${f.what}`).join("\n")}\n\nOpening it in your editor\n\nPremiere Pro: File › Import, and choose edit.xml. The markers come with it.\nDaVinci Resolve: File › Import › Timeline, and choose edit.xml. Then Timeline › Import › Timeline Markers from EDL, and choose markers.edl.\n\nThe shots arrive offline. Each is named for its place in the film and what it shows, in a folder for its kind (yours, found, drawn), so you can relink them as they’re made. The marker on each shot says where it came from and what it needs. Someone else’s footage is linked, never downloaded: its marker says where it is.\n\nThe film itself is not in here: it isn't rendered yet. These are the words, the records and the timeline that go with it.\n`,
+    data: `${title} — the package\n\n${files.map((f) => `${f.name}  —  ${f.what}`).join("\n")}\n\nOpening it in your editor\n\nPremiere Pro: File › Import, and choose edit.xml. The markers come with it.\nDaVinci Resolve: File › Import › Timeline, and choose edit.xml. Then Timeline › Import › Timeline Markers from EDL, and choose markers.edl.\n\nThe shots arrive offline. Each is named for its place in the film and what it shows, in a folder for its kind (yours, found, drawn), so you can relink them as they’re made. The marker on each shot says where it came from and what it needs. Someone else’s footage is linked, never downloaded: its marker says where it is.\n\nThe film itself is not in here: it renders on its own, from the export page, and downloads from there. These are the words, the records and the timeline that go with it.\n`,
   });
   return files;
 }

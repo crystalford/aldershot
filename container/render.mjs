@@ -435,11 +435,53 @@ function render(plan, res) {
         return shape.w / shape.h >= w / h - 0.005 ? CROP : PAD;
       };
 
+      /* An SVG frame as a PNG the size of the film: rsvg-convert, and nothing
+         drawn here — "graphics are code, never pixels". */
+      const rasterise = async (svg, i) => {
+        const svgPath = `${dir}/card-${String(i).padStart(4, "0")}.svg`;
+        const pngPath = `${dir}/card-${String(i).padStart(4, "0")}.png`;
+        writeFileSync(svgPath, svg);
+        const rs = spawn("rsvg-convert", ["-w", String(w), "-h", String(h), "-o", pngPath, svgPath]);
+        await new Promise((resolve, reject) => {
+          let err = "";
+          rs.stderr.on("data", (d) => { err += d; });
+          rs.on("error", reject);
+          rs.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`rsvg-convert: ${err}`))));
+        });
+        if (!existsSync(pngPath) || statSync(pngPath).size === 0) {
+          throw new Error("rsvg-convert produced nothing — the picture would be a blank frame");
+        }
+        return pngPath;
+      };
+
       const encode = async (cut, i) => {
         const out = `${dir}/part-${String(i).padStart(4, "0")}.mp4`;
         const vf = fillFor(cut.url);
 
-        if (cut.voiceUrl) {
+        if (cut.svg && cut.voiceUrl) {
+          // A FILM'S SHOT WITH YOUR VOICE UNDER IT (src/film-render.ts): one
+          // frame held for the shot, and the take from the shot's start.
+          //
+          // THE SHOT DECIDES THE LENGTH here, unlike the cut's voice branch
+          // below, because a film's times are the solver's and everything
+          // else — the captions, the timeline, the next shot — is placed by
+          // them. A measured take already sizes its shot to fit (the film's
+          // `fitSecs`), so a take that runs over is one not measured yet. It
+          // is padded with silence when it is short and ends with the shot.
+          const pngPath = await rasterise(cut.svg, i);
+          const holdS = Math.max(0.1, cut.end_s - cut.start_s);
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+            "-loop", "1", "-framerate", "30", "-t", holdS.toFixed(3), "-i", pngPath,
+            "-i", at(cut.voiceUrl),
+            "-filter_complex",
+            "[1:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]",
+            "-map", "0:v", "-map", "[a]",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+            "-t", holdS.toFixed(3), "-avoid_negative_ts", "make_zero", "-y", out,
+          ]);
+        } else if (cut.voiceUrl) {
           // The user talking over the clip. Their voice is the point, so the
           // clip's own audio ducks under it rather than competing — sidechain
           // compression, keyed off the voice, which is how this is done for
@@ -520,19 +562,7 @@ function render(plan, res) {
           // not join parts that differ. Silent, because a card has no
           // recording: anullsrc rather than no audio stream at all, for the
           // same reason.
-          const svgPath = `${dir}/card-${String(i).padStart(4, "0")}.svg`;
-          const pngPath = `${dir}/card-${String(i).padStart(4, "0")}.png`;
-          writeFileSync(svgPath, cut.svg);
-          const rs = spawn("rsvg-convert", ["-w", String(w), "-h", String(h), "-o", pngPath, svgPath]);
-          await new Promise((resolve, reject) => {
-            let err = "";
-            rs.stderr.on("data", (d) => { err += d; });
-            rs.on("error", reject);
-            rs.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`rsvg-convert: ${err}`))));
-          });
-          if (!existsSync(pngPath) || statSync(pngPath).size === 0) {
-            throw new Error("rsvg-convert produced nothing — the picture would be a blank frame");
-          }
+          const pngPath = await rasterise(cut.svg, i);
 
           const holdS = Math.max(0.1, cut.end_s - cut.start_s);
           await runFfmpeg([
@@ -604,7 +634,20 @@ function render(plan, res) {
       // The concat demuxer takes a file list; quotes are escaped because a
       // path is data, not shell.
       const listPath = `${dir}/list.txt`;
-      writeFileSync(listPath, parts.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n"));
+      /*
+       * A FRAME HELD FOR A SHOT SAYS HOW LONG IT IS. Each part's audio ends on
+       * an AAC frame, about 21ms past the picture, and the demuxer starts the
+       * next part where the longer stream ends — so a film of 49 held frames
+       * came out a second long and every caption after the first minute was
+       * early. A held frame's length is known exactly, so it is said, and the
+       * next part starts where the shot does. A cut from footage is left as
+       * it was.
+       */
+      writeFileSync(listPath, parts.map((p, i) => {
+        const line = `file '${p.replace(/'/g, "'\\''")}'`;
+        const c = cuts[i];
+        return c && c.svg ? `${line}\nduration ${Math.max(0.1, c.end_s - c.start_s).toFixed(3)}` : line;
+      }).join("\n"));
 
       const outPath = `${dir}/out.mp4`;
       const cues = Array.isArray(plan.captions) ? plan.captions : [];
@@ -615,12 +658,23 @@ function render(plan, res) {
         // not available here — the pixels themselves change.
         job.stage = "burning captions";
         const assPath = writeAssFile(dir, cues, plan.captionStyle, Number(w), Number(h));
+        /*
+         * AND THE SOUND CLEANED UP IN THE SAME PASS, when it was asked for.
+         *
+         * This branch and the enhance one below were an else-if, so an export
+         * that asked for captions AND for the sound to be cleaned up got the
+         * captions and silently kept the sound as it was. A film renders with
+         * both whenever its captions rule is on.
+         */
         await runFfmpeg([
           "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES),
           "-f", "concat", "-safe", "0", "-i", listPath,
           "-vf", `subtitles=${assPath.replace(/'/g, "")}`,
           "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
-          "-c:a", "copy", "-movflags", "+faststart", "-y", outPath,
+          ...(plan.enhance
+            ? ["-af", ENHANCE_FILTERS, "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2", "-shortest"]
+            : ["-c:a", "copy"]),
+          "-movflags", "+faststart", "-y", outPath,
         ]);
       } else if (plan.enhance) {
         /*
@@ -639,6 +693,10 @@ function render(plan, res) {
           "-f", "concat", "-safe", "0", "-i", listPath,
           "-af", ENHANCE_FILTERS,
           "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+          /* The chain's loudnorm hands back its tail padded — 0.4s on a
+             24-second film — so the file ran past its last picture. The
+             picture is the length; the sound ends with it. */
+          "-shortest",
           "-movflags", "+faststart", "-y", outPath,
         ]);
       } else {

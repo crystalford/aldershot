@@ -200,6 +200,18 @@ jobs:
           command -v ffprobe
           ffmpeg -version | head -1
           ffprobe -version | head -1
+          # The encoder turns a film's frames (SVG) into pixels with
+          # rsvg-convert, as the container does; check:film-render needs it.
+          if ! command -v rsvg-convert > /dev/null; then
+            APT="-o DPkg::Lock::Timeout=120 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=3"
+            sudo apt-get update $APT
+            for attempt in 1 2 3; do
+              if sudo timeout 150 apt-get install -y --no-install-recommends $APT librsvg2-bin; then break; fi
+              echo "attempt $attempt did not finish"
+              [ "$attempt" = 3 ] && exit 1
+            done
+          fi
+          rsvg-convert --version
 
       # check:render needs both; check:frame spawns its own and needs neither.
       - name: The encoder and the fixture host
@@ -241,6 +253,18 @@ jobs:
           npm run check:render 2>&1 | tee /tmp/render-check.out
           if grep -q "SKIPPED" /tmp/render-check.out; then
             echo "::error::check:render skipped, and CI is the only place it runs."
+            exit 1
+          fi
+
+      # The film, rendered: its length to the frame, every shot where the
+      # film says it starts, the take under its line. After check:render,
+      # whose fixture host it uses.
+      - name: npm run check:film-render
+        run: |
+          set -euo pipefail
+          npm run check:film-render 2>&1 | tee /tmp/film-render-check.out
+          if grep -q "SKIPPED" /tmp/film-render-check.out; then
+            echo "::error::check:film-render skipped, and CI is the only place it runs."
             exit 1
           fi
 

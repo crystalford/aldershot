@@ -1,0 +1,154 @@
+#!/usr/bin/env node
+/**
+ * Does the rendered film hold the film the page shows?
+ *
+ * check:render watches a cut come out of the encoder. This watches a FILM
+ * (src/film-render.ts): it starts one from a script through the real form,
+ * records a take for its first line (a tone, so it can be heard in the file),
+ * presses Render the film, and reads the file back:
+ *
+ *   - it is as long as the film, to the frame — a held frame's audio ends on
+ *     an AAC frame, and the encoder once let that push every later shot ~21ms
+ *     per shot, a second over a twenty-minute film;
+ *   - every shot is its own picture, changing where the film says it does;
+ *   - the take is heard under its line and nowhere else.
+ *
+ * NEEDS what check:render needs (see its header), run after it: the encoder,
+ * the fixture host it starts with --serve, and a dev server with
+ * MEDIA_PUBLIC_BASE pointing at that host — plus rsvg-convert, which the
+ * encoder uses to turn a frame into pixels.
+ */
+const { execFileSync, spawnSync } = require('node:child_process');
+const { mkdirSync, writeFileSync } = require('node:fs');
+const { DatabaseSync } = require('node:sqlite');
+const path = require('node:path');
+const os = require('node:os');
+
+const BASE = process.env.BASE || 'http://localhost:8787';
+const ENCODER = process.env.RENDER_URL || 'http://127.0.0.1:8080';
+const ROOT = process.env.FIXTURES || path.join(os.tmpdir(), 'aldershot-render-check');
+
+/* Twelve scenes of one short line each: twelve shots, so a picture that
+   slips by a frame a shot is a third of a second out by the end. */
+const SCRIPT = [
+  'A probe sent home numbers.', 'Somebody coloured them in.', 'The strips came back slowly.', 'Then a picture.',
+  'Craters, not canals.', 'Nobody had expected that.', 'The papers ran it anyway.', 'A world, by hand.',
+  'Numbers became a face.', 'Then the face became a fact.', 'And the fact became old.', 'Nobody remembers the numbers.',
+].map((line, i) => `# Scene ${i + 1}\n\n${line}`).join('\n\n');
+
+function db() {
+  const dir = '.wrangler/state/v3/d1/miniflare-D1DatabaseObject';
+  const files = require('node:fs').readdirSync(dir).filter((f) => f.endsWith('.sqlite'));
+  return new DatabaseSync(path.join(dir, files[0]));
+}
+
+const probe = (file, entries) =>
+  execFileSync('ffprobe', ['-v', 'error', '-show_entries', entries, '-of', 'default=noprint_wrappers=1:nokey=1', file], { encoding: 'utf8' }).trim();
+
+/** Mean loudness of a stretch of the file, in dB; -91 is digital silence. */
+function meanDb(file, from, to) {
+  const r = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-ss', String(from), '-to', String(to), '-i', file, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' });
+  const m = /mean_volume: (-?[\d.]+) dB/.exec(r.stderr);
+  return m ? Number(m[1]) : null;
+}
+
+async function main() {
+  for (const bin of ['ffmpeg', 'ffprobe', 'rsvg-convert']) {
+    if (spawnSync(bin, [bin === 'rsvg-convert' ? '--version' : '-version']).status !== 0) {
+      console.log(`\n⚠ SKIPPED — ${bin} is not on PATH. See the header of this file.`);
+      return;
+    }
+  }
+  for (const [what, url] of [['dev server', `${BASE}/api/health`], ['encoder', `${ENCODER}/render`], ['fixture host', 'http://127.0.0.1:8099/__alive']]) {
+    const ok = await fetch(url).then((r) => r.status < 500).catch(() => false);
+    if (!ok) {
+      console.log(`\n⚠ SKIPPED — no ${what} at ${url}. See the header of this file.`);
+      return;
+    }
+  }
+  const d = db();
+  const user = d.prepare('SELECT id FROM v2_users LIMIT 1').get();
+  if (!user) return console.log('\n⚠ SKIPPED — no account in the local database.');
+
+  /* 1. A film from a script, through the form a person uses. */
+  const made = await fetch(`${BASE}/film/new`, {
+    method: 'POST',
+    redirect: 'manual',
+    body: new URLSearchParams({ title: 'The render check', claim: '', script: SCRIPT }),
+  });
+  const id = /\/p\/([^/]+)\/film/.exec(made.headers.get('location') || '')?.[1];
+  if (!id) {
+    console.log(`\n✘ film render — couldn't start a film from a script (${made.status})`);
+    process.exitCode = 1;
+    return;
+  }
+
+  /* 2. A take for the first line: a tone, put where the encoder will be sent for it. */
+  const key = `u/${user.id}/film-takes/render-check.wav`;
+  mkdirSync(path.join(ROOT, 'media', path.dirname(key)), { recursive: true });
+  execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=2', '-ar', '48000', path.join(ROOT, 'media', key)]);
+  d.prepare('INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at) VALUES (?,?,?,?,?,?,?)').run(`check-take-${id}`, id, 's1', 0, key, 2000, Date.now());
+
+  /* 3. What the page says the film is: the export page's own length. */
+  const page = await (await fetch(`${BASE}/p/${id}/film/export`)).text();
+  const shown = /Render the film · (?:<span[^>]*>)?(\d+):(\d\d)/.exec(page);
+  if (!shown) {
+    console.log('\n✘ film render — the export page has no "Render the film" button');
+    process.exitCode = 1;
+    return;
+  }
+
+  /* 4. Render it, as the button does. */
+  process.stdout.write('rendering the film… ');
+  await fetch(`${BASE}/p/${id}/film/render`, { method: 'POST', redirect: 'manual' });
+  let row;
+  for (let i = 0; i < 180; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    row = d.prepare("SELECT state, r2_key, duration_s, promised_s, error FROM renders WHERE project_id=? AND kind='film' ORDER BY created_at DESC LIMIT 1").get(id);
+    if (row && row.state !== 'queued' && row.state !== 'running') break;
+  }
+  if (!row || row.state !== 'ready') {
+    console.log('\n\n✘ film render — ' + ((row && row.error) || 'never finished'));
+    process.exitCode = 1;
+    return;
+  }
+  const file = path.join(ROOT, 'film.mp4');
+  writeFileSync(file, Buffer.from(await (await fetch(`${BASE}/media/${row.r2_key}`)).arrayBuffer()));
+  const plan = JSON.parse(d.prepare('SELECT plan FROM film_plans WHERE project_id=?').get(id).plan);
+  const shots = plan.sections.flatMap((s) => s.blocks.map((b) => b.dur));
+  const total = shots.reduce((a, b) => a + b, 0);
+  console.log(`${row.duration_s}s`);
+
+  const bad = [];
+  /* Its length: the film's, to within a frame or two. */
+  const length = Number(probe(file, 'format=duration'));
+  if (Math.abs(length - total) > 0.1) bad.push(`it is ${length.toFixed(3)}s long and the film is ${total}s`);
+  const [w, h] = probe(file, 'stream=width,height').split('\n').filter(Boolean).map(Number);
+  if (w !== 1920 || h !== 1080) bad.push(`it is ${w}x${h}, not 1920x1080`);
+
+  /* Every shot its own picture, changing where the film's shots start. */
+  const cuts = (spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-vf', "select='gt(scene,0.003)',showinfo", '-f', 'null', '-'], { encoding: 'utf8' }).stderr.match(/pts_time:([\d.]+)/g) || []).map((m) => Number(m.slice(9)));
+  let at = 0;
+  const starts = shots.slice(0, -1).map((s) => (at += s));
+  const missing = starts.filter((t) => !cuts.some((c) => Math.abs(c - t) < 0.1));
+  if (missing.length) bad.push(`no change of picture at ${missing.map((t) => t.toFixed(2) + 's').join(', ')} (changes at ${cuts.map((t) => t.toFixed(2)).join(', ')})`);
+
+  /* The take under its line, and silence where nothing is recorded. */
+  const under = meanDb(file, 0.1, 1.9);
+  const after = meanDb(file, shots[0] + 0.2, shots[0] + shots[1] - 0.2);
+  if (under === null || under < -40) bad.push(`the take isn't heard under the first line (${under} dB)`);
+  if (after === null || after > -80) bad.push(`there is sound under the second shot, which has no take (${after} dB)`);
+
+  console.log(`\n  ${shots.length} shots, ${total}s; the file ${length.toFixed(3)}s; take ${under} dB, the next shot ${after} dB`);
+  if (bad.length) {
+    console.log('\n✘ film render — ' + bad.join('; '));
+    process.exitCode = 1;
+  } else {
+    console.log('\n✔ film render — the file is the film: its length, its shots where they start, the take under its line');
+  }
+}
+
+main().catch((e) => {
+  console.error(e.message);
+  process.exitCode = 1;
+});

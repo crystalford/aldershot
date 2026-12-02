@@ -9,13 +9,73 @@
  *
  * The first thing it says is what it is not: the film as a video.
  */
-import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
+import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
+import { iconPause, iconPlay } from "../icons.ts";
 import { esc } from "../shell.ts";
 import type { Check, PackageFile } from "../../film-export.ts";
+import type { FilmRender } from "../../film-render.ts";
 
 const WORK = "#6F8CFF";
 
-export function renderFilmExport(d: { projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string }): string {
+/** How long ago, said plainly. */
+function ago(ms: number): string {
+  const m = Math.round(ms / 60_000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `${h} ${h === 1 ? "hour" : "hours"} ago` : `${Math.round(h / 24)} ${Math.round(h / 24) === 1 ? "day" : "days"} ago`;
+}
+
+/**
+ * THE FILM ITSELF (src/film-render.ts): the canvas's "Render the film ·
+ * 20:00", what a render is, where one is up to while it runs, and the video
+ * when it's done — to watch here or take away.
+ */
+function filmBlock(d: { projectId: string; render?: FilmRender | null; renderLength?: string; now?: number }): string {
+  const r = d.render ?? null;
+  const button = (label: string) => `<form method="post" action="/p/${esc(d.projectId)}/film/render" style="margin:0"><button type="submit" style="font:inherit;font-size:13px;font-weight:600;padding:9px 15px;border:0;border-radius:8px;background:rgba(111,140,255,0.14);color:#B9C6FF;cursor:pointer">${label}</button></form>`;
+  /* The length in its own span: the words are the canvas's, the number is the film's. */
+  const go = button(`Render the film · <span data-content>${esc(d.renderLength ?? "")}</span>`);
+  const what = `<div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">Each shot as it stands, held for its length, with your recorded lines under it. Drawings are held still, a shot not made yet says so on screen, and someone else’s footage is a card with its credit: it’s linked, never downloaded.</div>`;
+  let body: string;
+  if (r && (r.state === "queued" || r.state === "running")) {
+    body = `<div data-content style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink70}">Rendering — ${esc(r.stage ?? "waiting for a machine")}, ${Math.max(0, Math.min(100, r.pct))}%.</div><div style="margin-top:4px;font-size:12.5px;color:rgba(236,236,241,0.5)">It renders on our machines, in pieces. This page shows the film when it’s ready.</div>`;
+  } else if (r && r.state === "ready" && r.r2Key) {
+    const src = `/media/${esc(r.r2Key)}`;
+    /* The one player (client.ts, wirePlayer): the bar beside the video in the same wrapper, as on a source's page. */
+    body = `<div style="margin-top:10px">
+      <video playsinline preload="metadata" src="${src}" style="display:block;width:100%;aspect-ratio:16/9;border-radius:8px;background:#000"></video>
+      <div class="player" style="margin-top:8px;display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:${RADIUS.card};background:${C.surface}">
+        <button class="pl-play" aria-label="Play" style="flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:${RADIUS.button};background:transparent;border:none;cursor:pointer">
+          <span class="pl-i-play" style="display:grid">${iconPlay(12, C.ink)}</span>
+          <span class="pl-i-pause" hidden>${iconPause(12, C.ink)}</span>
+        </button>
+        <span class="pl-now" data-content style="flex:none;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45};font-variant-numeric:tabular-nums">0:00</span>
+        <div class="pl-track" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="position:relative;flex:1 1 60px;min-width:min(50px,100%);height:16px;cursor:pointer;touch-action:none">
+          <div style="position:absolute;left:0;right:0;top:7px;height:2px;background:rgba(255,255,255,0.10)"></div>
+          <div class="pl-buffer" style="position:absolute;left:0;top:7px;width:0;height:2px;background:rgba(255,255,255,0.18)"></div>
+          <div class="pl-played" style="position:absolute;left:0;top:7px;width:0;height:2px;background:${C.ink}"></div>
+          <div class="pl-knob" style="position:absolute;left:0;top:4px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:${C.ink}"></div>
+        </div>
+        <span class="pl-dur" data-content style="flex:none;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45};font-variant-numeric:tabular-nums">${esc(d.renderLength ?? "0:00")}</span>
+        <button class="pl-rate" aria-label="Speed" style="flex:none;padding:0 6px;background:transparent;border:none;color:${C.ink70};cursor:pointer;font-family:${FONT.ui};font-size:${SIZE.meta};font-weight:600"><span data-content>1×</span></button>
+        <button class="pl-full" aria-label="Fullscreen" style="flex:none;padding:0 6px;background:transparent;border:none;color:${C.ink70};cursor:pointer;font-family:${FONT.ui};font-size:${SIZE.meta};font-weight:600">Full</button>
+      </div>
+    </div>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <a href="${src}?download=1" style="font-size:13px;font-weight:600;padding:9px 15px;border-radius:8px;background:${C.ink};color:${C.canvas};text-decoration:none">Download the film (.mp4)</a>
+        ${button(`Render it again · <span data-content>${esc(d.renderLength ?? "")}</span>`)}
+      </div>
+      <div data-content style="margin-top:6px;font-size:12.5px;color:rgba(236,236,241,0.5)">Rendered ${ago((d.now ?? Date.now()) - r.createdAt)}, from the film as it stood then.</div>`;
+  } else {
+    body = `${r && r.state === "failed" ? `<div data-content style="margin-top:6px;font-size:${SIZE.secondary};color:${ACCENT.red}">The last render didn’t finish: ${esc(r.error ?? "nothing was said about why")}</div>` : ""}${what}<div style="margin-top:10px">${go}</div>`;
+  }
+  return `<div id="film" style="margin-top:22px;padding:14px 16px;border-radius:10px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">
+      <div style="font-size:15px;font-weight:600">The film</div>${body}
+    </div>`;
+}
+
+export function renderFilmExport(d: { projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string; render?: FilmRender | null; renderLength?: string; now?: number }): string {
   const p = `/p/${esc(d.projectId)}/film`;
   const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
   const href = (c: Check) => {
@@ -31,7 +91,7 @@ export function renderFilmExport(d: { projectId: string; title: string; length: 
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.title)}</span>
       <span data-content style="font-size:${SIZE.secondary};color:${C.ink45};font-variant-numeric:tabular-nums">${esc(d.length)}</span>
     </div>
-    <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">The film itself isn’t rendered here yet. This is the check before it goes out, and everything that goes with it.</div>
+    ${filmBlock(d)}
 
     <div style="margin-top:26px;font-size:15px;font-weight:600">Before it goes out</div>
     <div data-content style="margin-top:4px;font-size:${SIZE.secondary};color:${C.ink70}">${verdict}</div>
