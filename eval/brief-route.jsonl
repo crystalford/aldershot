@@ -1,0 +1,49 @@
+{"said": "a supercut of everything I said about rent, no waffle", "rules": [{"kind": "drop", "tag": "hedge"}]}
+{"said": "the highlights from my Lisbon trip", "rules": [{"kind": "keep", "tag": "strong"}]}
+{"said": "my garden this summer, told in the order it happened", "rules": [{"kind": "order", "order": "time"}]}
+{"said": "a quick one about the new kitchen", "rules": [{"kind": "cap", "seconds": 180}]}
+{"said": "the best bits of the stream from Tuesday", "rules": [{"kind": "keep", "tag": "strong"}]}
+{"said": "the renovation start to finish", "rules": [{"kind": "order", "order": "time"}]}
+{"said": "pull together what I said about burnout, lead with the strongest thing", "rules": [{"kind": "order", "order": "open"}]}
+{"said": "a short video about my dog", "rules": [{"kind": "cap", "seconds": 180}]}
+{"said": "the sharpest things I've said about cities", "rules": [{"kind": "keep", "tag": "strong"}]}
+{"said": "highlights from the wedding, kept brief", "rules": [{"kind": "keep", "tag": "strong"}, {"kind": "cap", "seconds": 180}]}
+{"said": "my trip to Japan day by day", "rules": [{"kind": "order", "order": "time"}]}
+{"said": "a tight edit of the cooking streams", "rules": [{"kind": "cap", "seconds": 180}]}
+{"said": "what I said about the election, minus the dithering", "rules": [{"kind": "drop", "tag": "hedge"}]}
+{"said": "the bike build, just the meaty parts", "rules": [{"kind": "keep", "tag": "core"}]}
+{"said": "my notes on the novel, no hemming and hawing, and keep it short", "rules": [{"kind": "drop", "tag": "hedge"}, {"kind": "cap", "seconds": 180}]}
+{"said": "my year in review, as it unfolded", "rules": [{"kind": "order", "order": "time"}]}
+{"said": "the art project, each idea in its own section", "rules": [{"kind": "order", "order": "strand"}]}
+{"said": "the camping trip minus the boring admin bits", "rules": [{"kind": "drop", "tag": "housekeeping"}]}
+{"said": "a snappy cut of the launch stream", "rules": [{"kind": "cap", "seconds": 180}]}
+{"said": "the band rehearsals, get rid of the faffing about", "rules": [{"kind": "drop", "tag": "hedge"}]}
+{"said": "my old vlogs, only the bits that land hardest", "rules": [{"kind": "keep", "tag": "strong"}]}
+{"said": "the trip to the coast, in sequence", "rules": [{"kind": "order", "order": "time"}]}
+{"said": "a video about my rambling walk through the woods", "rules": []}
+{"said": "saying goodbye to the old apartment", "rules": []}
+{"said": "the time I tried to make sourdough", "rules": []}
+{"said": "what I said about my sister's wedding", "rules": []}
+{"said": "everything about the house hunt", "rules": []}
+{"said": "my best friend's visit", "rules": []}
+{"said": "how the garden grew", "rules": []}
+{"said": "a video about history and timelines", "rules": []}
+{"said": "the hello kitty collection", "rules": []}
+{"said": "the thread I keep pulling on about cities", "rules": []}
+{"said": "my opening night at the theatre", "rules": []}
+{"said": "a supercut of every time the cat appears", "rules": []}
+{"said": "what I think about AI art", "rules": []}
+{"said": "the long drive to Montreal", "rules": []}
+{"said": "uncertain times: my notes from March", "rules": []}
+{"said": "the core workout series", "rules": []}
+{"said": "strong opinions about coffee", "rules": []}
+{"said": "the intro to my channel", "rules": []}
+{"said": "the standout moments from the festival", "rules": [{"kind": "keep", "tag": "strong"}]}
+{"said": "my road trip, beginning to end", "rules": [{"kind": "order", "order": "time"}]}
+{"said": "the greatest hits of this year's streams", "rules": [{"kind": "keep", "tag": "strong"}]}
+{"said": "the hike, as it went", "rules": [{"kind": "order", "order": "time"}]}
+{"said": "a brisk little edit of the market day", "rules": [{"kind": "cap", "seconds": 180}]}
+{"said": "my top moments with the team", "rules": [{"kind": "keep", "tag": "strong"}]}
+{"said": "the strongest coffee in town", "rules": []}
+{"said": "the order of operations, explained", "rules": []}
+{"said": "the long weekend at the cottage", "rules": []}
