@@ -579,19 +579,39 @@ export async function setKept(db: D1Database, clipId: string, userId: string, ke
     .run();
 }
 
+/**
+ * REWRITE A PROJECT'S BEATS, in one transaction.
+ *
+ * Every take is kept (takes.beat_id REFERENCES beats(id)), and this used to
+ * delete every beat and insert them again as two separate writes. With a take
+ * on any beat the delete broke the foreign key, so once you had recorded one
+ * line, moving a beat, adding one, or any rule change that re-produces the
+ * cut failed with a 500 — found by pressing a hand decision on the kitchen
+ * fixture, which has three takes. And with no take, a failed insert after the
+ * delete left the project with no beats at all.
+ *
+ * Now the delete and the inserts are one batch, which D1 runs as a
+ * transaction, with the foreign keys checked when it commits rather than at
+ * each statement. A rewrite that puts the same ids back passes; a rewrite
+ * that would orphan a take still fails, whole, and changes nothing.
+ *
+ * The take's verdict, reason and words are written back too: they are on the
+ * beat (the chosen take's, mirrored), and a rewrite that left them out
+ * cleared them on every move.
+ */
 export async function putBeats(
   db: D1Database,
   projectId: string,
   beats: Array<Partial<Pick<Beat, "id">> & Omit<Beat, "id" | "project_id" | "idx">>,
 ): Promise<void> {
-  await db.prepare(`DELETE FROM beats WHERE project_id=?`).bind(projectId).run();
-  if (!beats.length) return;
   const stmt = db.prepare(
-    `INSERT INTO beats (id,project_id,idx,kind,act,clip_id,text,struck,dur_ms,media_r2_key,recorded_at,over_claim)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO beats (id,project_id,idx,kind,act,clip_id,text,struck,dur_ms,media_r2_key,recorded_at,over_claim,take_verdict,take_reason,take_words)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   );
-  await db.batch(
-    beats.map((b, i) =>
+  await db.batch([
+    db.prepare(`PRAGMA defer_foreign_keys = on`),
+    db.prepare(`DELETE FROM beats WHERE project_id=?`).bind(projectId),
+    ...beats.map((b, i) =>
       stmt.bind(
         // Keep the id when the caller has one. Reordering must not mint new
         // ids: a recorded take is attached to a beat BY id, so re-keying on
@@ -601,9 +621,10 @@ export async function putBeats(
         /* Carried through every rewrite, or moving a beat would strip the
            depiction label off a picture still sitting over a claim. */
         b.over_claim ? 1 : null,
+        b.take_verdict ?? null, b.take_reason ?? null, b.take_words ?? null,
       ),
     ),
-  );
+  ]);
   await db.prepare(`UPDATE v2_projects SET updated_at=? WHERE id=?`).bind(Date.now(), projectId).run();
 }
 
