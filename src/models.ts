@@ -442,7 +442,8 @@ export const CAPABILITIES: Record<Capability, CapabilitySpec> = {
     /*
      * MEASURED, 3 DEC 2026 (scripts/probe-cut-route.ts over
      * eval/cut-route.jsonl, 36 sentences the patterns miss, from CI against
-     * the live models, low effort):
+     * the live models, low effort; glm-5.3 measured again, twice, after
+     * lengths became a list of names — 36 of 36 both times):
      *
      *   glm-5.3          36 of 36 · no wrong rule · median 0.8s · 90th 5.8s
      *   inkling-2-small  34 of 36 · 2 wrong rules · median 1.0s · 90th 2.1s
