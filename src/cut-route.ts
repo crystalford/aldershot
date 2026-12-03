@@ -45,7 +45,7 @@ import { assistantText } from "./grounding.ts";
 import { jsonIn } from "./sketch-draw.ts";
 import { parseRules, type Parsed } from "./rule-parse.ts";
 
-export const CUT_ROUTE_VERSION = "cut-route-3";
+export const CUT_ROUTE_VERSION = "cut-route-2";
 
 /**
  * WHERE THE SENTENCE WAS SAID. `edit` is the cut's conversation: everything
@@ -58,7 +58,7 @@ export const CUT_ROUTE_VERSION = "cut-route-3";
  * goodbye to the old apartment", "my best friend's visit".
  */
 export type Said = "edit" | "brief";
-export const BRIEF_ROUTE_VERSION = "brief-route-2";
+export const BRIEF_ROUTE_VERSION = "brief-route-3";
 
 /** The tags a moment can carry (src/moment-tags.ts), and nothing else. */
 export const TAGS = ["housekeeping", "hedge", "strong", "core"] as const;
@@ -141,7 +141,7 @@ export function cutRouteSystem(said: Said = "edit"): string {
     "  strong: the hard lines, the best bits, the strongest and most quotable moments.",
     "  core: the substance, where they are working something out.",
     "- order: how the cut runs. order is one of time (as it happened, chronological), strand (one thread or topic at a time, grouped), open (start on the sharpest line, lead with the best).",
-    `- cap: a length limit. length is the most the cut should run, one of: ${LENGTHS.map(([l]) => l).join(", ")}. "Tighter", "shorter", "short", "quick", "brief" or "too long" with no length is 3 minutes.`,
+    `- cap: a length limit. length is the most the cut should run, one of: ${LENGTHS.map(([l]) => l).join(", ")}. ${said === "brief" ? '"Short", "quick", "tight" or "brief"' : '"Tighter", "shorter", "brief" or "too long"'} with no length is 3 minutes.`,
     "A message can ask for more than one rule. A message that asks for none of these — a question, a remark, a request for something else, a stray word — is an empty list.",
     "Use tag only with keep and drop, order only with order, length only with cap; otherwise null.",
     'Answer with JSON only: {"rules": [{"kind": ..., "tag": ..., "order": ..., "length": ...}]}.',
