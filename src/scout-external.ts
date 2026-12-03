@@ -260,3 +260,102 @@ export async function ghostsFor(
     state: r.state,
   }));
 }
+
+/* ── One cut's finds: what Footage's "From outside your footage" lists ──── */
+
+/** Where a find stands with this cut. */
+export type FindState = "linked" | "ghost" | "in hand";
+
+export interface CutFind {
+  /** The ledger id. */
+  id: string;
+  quote: string;
+  /** "The Backseat Show · Mar 2024", or the platform when there is no title. */
+  where: string;
+  /** Seconds into the source the words start at, read off word ids by the verifier. */
+  inS: number;
+  /** The source at that moment — the one thing invariant 9 lets Scout hand over. */
+  url: string | null;
+  state: FindState;
+}
+
+/**
+ * HOW A FIND STANDS WITH ONE CUT, from its mission row for that cut.
+ *
+ * No row, or a dropped one, is `linked`: found and checked, not in this cut.
+ * `matched` is the file a person brought having the scouted words in it.
+ * Anything else — scouted, open, a failed grab — is in the cut as a ghost,
+ * because a failed grab is a thing to do again rather than a thing undone.
+ */
+export function findState(missionState: string | null): FindState {
+  if (missionState === null || missionState === "dropped") return "linked";
+  if (missionState === "matched") return "in hand";
+  return "ghost";
+}
+
+const month = (ms: number | null): string => {
+  if (!ms) return "";
+  const d = new Date(ms);
+  return `${d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })} ${d.getUTCFullYear()}`;
+};
+
+/**
+ * THIS CUT'S FINDS: every verified row Scout found for it, and every one
+ * attached to it from somewhere else (the room attaches a find before the
+ * cut exists — /api/begin). Verified only, for the reason externalMoments
+ * gives. Oldest first, which is the order they were found in.
+ *
+ * Scoped by the user through the project, as everything in this file is:
+ * the cut is checked to be theirs before this is asked, and the mission's
+ * own join is to this project and nothing else.
+ */
+export async function findsForCut(db: D1Database, projectId: string, limit = 40): Promise<CutFind[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT l.id AS id, l.quote_exact AS quote_exact, l.t_start_s AS t_start_s,
+              s.title AS title, s.channel AS channel, s.adapter AS adapter, s.url AS url, s.published_at AS published_at,
+              (SELECT m.state FROM scout_missions m WHERE m.ledger_id = l.id AND m.project_id = ?) AS mission_state
+         FROM scout_ledger l
+         JOIN scout_runs r ON r.id = l.run_id
+         LEFT JOIN scout_sources s ON s.id = l.source_id
+        WHERE l.verify = 'verified'
+          AND (r.project_id = ? OR l.id IN (SELECT ledger_id FROM scout_missions WHERE project_id = ?))
+        ORDER BY l.created_at, l.id
+        LIMIT ?`,
+    )
+    .bind(projectId, projectId, projectId, limit)
+    .all<{
+      id: string;
+      quote_exact: string;
+      t_start_s: number;
+      title: string | null;
+      channel: string | null;
+      adapter: string | null;
+      url: string | null;
+      published_at: number | null;
+      mission_state: string | null;
+    }>();
+  return (results ?? []).map((r) => ({
+    id: r.id,
+    quote: r.quote_exact,
+    where: [r.channel && r.title && r.channel !== r.title ? `${r.channel} · ${r.title}` : r.title ?? r.channel ?? r.adapter ?? "outside your footage", month(r.published_at)]
+      .filter(Boolean)
+      .join(", "),
+    inS: Number(r.t_start_s),
+    url: r.url ? deepLink(r.url, Number(r.t_start_s)) : null,
+    state: findState(r.mission_state),
+  }));
+}
+
+/**
+ * TAKE A GHOST OUT OF A CUT. The mission row stays, `dropped` — nothing is
+ * deleted (invariant 6) — and openMissions puts the same row back, so in and
+ * out and in again is one row whose state moves.
+ */
+export async function dropMission(db: D1Database, projectId: string, ledgerId: string): Promise<boolean> {
+  const r = await db
+    .prepare("UPDATE scout_missions SET state = 'dropped' WHERE project_id = ? AND ledger_id = ? AND state NOT IN ('dropped', 'matched')")
+    .bind(projectId, ledgerId)
+    .run();
+  return (r.meta?.changes ?? 0) > 0;
+}

@@ -20,6 +20,7 @@
 
 import type { ThreadHead } from "../../cut-threads.ts";
 import { cutOpening } from "../../cut-opening.ts";
+import type { CutFind } from "../../scout-external.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { iconArrowDown, iconArrowUp, iconPause, iconPlay, iconPlus, iconSearch } from "../icons.ts";
@@ -244,6 +245,8 @@ export interface CutData {
     /** On the one the opening proposes: the cut's length if it were kept. */
     wouldMs?: number;
   }>;
+  /** Scout's finds for this cut — Footage's "From outside your footage". */
+  finds?: CutFind[];
   /**
    * Videos this cut is NOT drawing on, and could.
    *
@@ -2510,8 +2513,77 @@ function footageSurface(d: CutData): string {
       ? videosInCut(d)
       : tab === "made"
       ? projectsBeside(d)
-      : addToCut(d) + momentsThroughRules(d))
+      : addToCut(d) + momentsThroughRules(d) + outsideFootage(d))
   );
+}
+
+/**
+ * FROM OUTSIDE YOUR FOOTAGE — the canvas's section under Footage's grid:
+ * what Scout found other people saying, and whether it is in this cut.
+ *
+ * Every find here was checked word for word against its source (verified
+ * rows only, src/scout-external.ts findsForCut), and none was downloaded
+ * (invariant 9), so there is no frame — the link at the moment is the whole
+ * of what can be handed over, and it is on every row.
+ *
+ * The canvas says its finds "play from their own source". That isn't built:
+ * a find is in a cut as a ghost until the file is brought and its words
+ * matched (scout_missions) — the canvas's "can't go out until it's cleared",
+ * which is what each row says, outlined the way the canvas outlines a ghost.
+ * Put it in is the same call the room makes for a find attached before a cut
+ * exists.
+ *
+ * Before Scout has found anything the section is one line, rather than a
+ * heading over nothing.
+ */
+const GHOST = "#E3A29B";
+export function outsideFootage(d: Pick<CutData, "projectId" | "finds">): string {
+  const finds = d.finds ?? [];
+  const head = `<div id="outside" style="margin-top:34px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span style="font-size:17px;font-weight:600;color:${C.ink}">From outside your footage</span><span style="font-size:12.5px;color:rgba(236,236,241,0.5)">Scout finds other people making the same point. Linked, never downloaded.</span></div>`;
+  if (!finds.length) {
+    return head + `<div style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink45}">Nothing yet. Send Scout from the conversation and what it finds will be here.</div>`;
+  }
+  const clock = (s: number) => {
+    const t = Math.max(0, Math.floor(s));
+    const h = Math.floor(t / 3600);
+    const m = Math.floor((t % 3600) / 60);
+    const ss = String(t % 60).padStart(2, "0");
+    return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+  };
+  /* The canvas's sentences, by whether the file is in hand: a find not yet
+     brought is found and not cleared, whether or not it is in the cut — its
+     button says which. In hand is this build's own (the canvas has no
+     missions), and says only what was checked. */
+  const STATUS: Record<CutFind["state"], [string, string]> = {
+    linked: ["Found, not cleared. In the cut it would be a ghost — visible, but it can’t go out until it’s cleared.", GHOST],
+    ghost: ["Found, not cleared. In the cut it would be a ghost — visible, but it can’t go out until it’s cleared.", GHOST],
+    "in hand": ["In hand: the file you brought has the words in it.", ACCENT.green],
+  };
+  const btn = (bg: string, color: string) =>
+    `style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:5px;border:none;background:${bg};color:${color};cursor:pointer;white-space:nowrap;font-family:${FONT.ui};text-decoration:none"`;
+  const rows = finds
+    .map((f) => {
+      const [status, color] = STATUS[f.state];
+      const move =
+        f.state === "in hand"
+          ? ""
+          : `<form method="post" action="/p/${esc(d.projectId)}/footage/finds/${esc(encodeURIComponent(f.id))}/${f.state === "linked" ? "in" : "out"}" style="margin:0;flex:none">
+              <button type="submit" ${f.state === "linked" ? btn(C.ink, "#131316") : btn(C.pill, C.ink70)}>${f.state === "linked" ? "Put it in" : "Take it out"}</button>
+            </form>`;
+      const open = f.url
+        ? `<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer" ${btn(C.pill, C.ink70)}>Open at ${clock(f.inS)}</a>`
+        : "";
+      return `<div class="find" id="f-${esc(f.id)}" data-state="${f.state}" style="display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:10px;background:#141418;box-shadow:${f.state === "in hand" ? "inset 0 0 0 1px rgba(236,236,241,0.35)" : "inset 0 0 0 1.5px rgba(227,162,155,0.8)"}">
+          <div data-content style="font-size:11.5px;color:rgba(236,236,241,0.5)">${esc(f.where)}</div>
+          <div data-content style="font-size:16px;line-height:1.4;color:${C.ink}">“${esc(f.quote)}”</div>
+          <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
+            <span style="flex:1 1 200px;font-size:12px;line-height:1.45;color:${color}">${status}</span>
+            ${open}${move}
+          </div>
+        </div>`;
+    })
+    .join("");
+  return head + `<div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">${rows}</div>`;
 }
 
 function momentsThroughRules(d: CutData): string {

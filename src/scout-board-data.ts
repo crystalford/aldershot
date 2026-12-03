@@ -15,6 +15,7 @@
 
 import type { BoardBeat, BoardData, BoardRow, AcqState, CrowdKind, Route } from "./ui/pages/board.ts";
 import { ghostsFor } from "./scout-external.ts";
+import { deepLink } from "./scout-mission.ts";
 
 interface LedgerJoin {
   id: string;
@@ -34,6 +35,7 @@ interface LedgerJoin {
   host: string | null;
   transcript: string | null;
   published_at: number | null;
+  url: string | null;
 }
 
 /**
@@ -108,7 +110,7 @@ export async function boardFor(db: D1Database, projectId: string): Promise<Board
       .all<Record<string, unknown>>(),
     db
       .prepare(
-        "SELECT l.*, s.title AS title, s.channel AS channel, s.adapter AS host, s.transcript AS transcript, " +
+        "SELECT l.*, s.title AS title, s.channel AS channel, s.adapter AS host, s.transcript AS transcript, s.url AS url, " +
           "s.published_at AS published_at FROM scout_ledger l " +
           "LEFT JOIN scout_sources s ON s.id = l.source_id WHERE l.run_id = ? ORDER BY l.created_at",
       )
@@ -135,6 +137,10 @@ export async function boardFor(db: D1Database, projectId: string): Promise<Board
   const byBeat = new Map<string, BoardRow[]>();
   let verifiedMoments = 0;
   let crowdRows = 0;
+
+  /* Read per project: a ghost belongs to the cut, whichever run found it. */
+  const ghosts = await ghostsFor(db, projectId);
+  const attached = new Set(ghosts.map((g) => g.ledgerId));
 
   for (const r of rows ?? []) {
     const verified = r.verify === "verified";
@@ -171,6 +177,9 @@ export async function boardFor(db: D1Database, projectId: string): Promise<Board
           ? "no credit needed — your own capture"
           : [`Source: ${r.channel ?? "unknown"}`, r.host ?? "", when(r.published_at)].filter(Boolean).join(" · "),
       ...(r.crowd_signals_n ? { crowdSignals: Number(r.crowd_signals_n) } : {}),
+      ledgerId: String(r.id),
+      url: r.url ? deepLink(r.url, Number(r.t_start_s)) : null,
+      ...(verified && attached.has(String(r.id)) ? { attached: true } : {}),
     };
     const key = String(r.beat_id ?? "");
     byBeat.set(key, [...(byBeat.get(key) ?? []), row]);
@@ -216,7 +225,7 @@ export async function boardFor(db: D1Database, projectId: string): Promise<Board
     /* Read per project rather than per run: a ghost belongs to the cut, and
        a second Scout run over the same project does not drop the missions
        the first one's finds opened. */
-    ghosts: (await ghostsFor(db, projectId)).map((g) => ({
+    ghosts: ghosts.map((g) => ({
       ledgerId: g.ledgerId,
       quote: g.quote,
       inS: g.inS,

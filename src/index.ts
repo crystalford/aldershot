@@ -158,7 +158,7 @@ import { assembleFromLibrary, CANDIDATE_POOL, inScope, recomputeFromRules } from
 import { momentsShown, renderRoom, type RoomTab, type Who } from "./ui/pages/room.ts";
 import { readPref, resolvePress, writePref } from "./outside.ts";
 import { announces, applies, readMode, resolvePress as resolveModePress, writeMode } from "./decide.ts";
-import { externalMoments, countExternal, minesOwn, openMissions } from "./scout-external.ts";
+import { externalMoments, countExternal, dropMission, findsForCut, minesOwn, openMissions } from "./scout-external.ts";
 import { shouldAlign, timingForProject } from "./align-source.ts";
 import { JUDGE_VERSION } from "./judge.ts";
 import { candidatesFor } from "./beat-find.ts";
@@ -2679,6 +2679,33 @@ app.post("/api/film/sample", async (c) => {
   return c.redirect(`/p/${id}/film`, 303);
 });
 
+/**
+ * PUT ONE OF SCOUT'S FINDS IN THIS CUT, OR TAKE IT OUT.
+ *
+ * In is openMissions — the same call /api/begin makes for a find attached in
+ * the room — so the find rides into the cut as a ghost until the file is
+ * brought: one way in, whichever door. Out leaves the row, dropped (invariant
+ * 6), and in again re-opens that same row. A file already in hand is not
+ * taken out from here.
+ *
+ * The id is a claim until it is joined back to this user's own projects
+ * (minesOwn), as every ledger id off a form is.
+ */
+app.post("/p/:id/footage/finds/:ledgerId/:move", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const id = c.req.param("ledgerId") ?? "";
+  const move = c.req.param("move");
+  if (move !== "in" && move !== "out") return c.notFound();
+  if (!(await minesOwn(c.env.DB, user.id, [id])).has(id)) return c.notFound();
+  if (move === "in") await openMissions(c.env.DB, project.id, [id]);
+  else await dropMission(c.env.DB, project.id, id);
+  /* The board's Attach comes back to the board. */
+  return c.redirect(c.req.query("back") === "scout" ? `/p/${project.id}/scout` : `/p/${project.id}/footage#f-${encodeURIComponent(id)}`, 303);
+});
+
 app.get("/p/:id/:stagePath", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -2754,6 +2781,9 @@ app.get("/p/:id/:stagePath", async (c) => {
         /* A heading over each thread, when the cut runs one thread at a time
            (src/cut-threads.ts). Only the Cut lens draws them. */
         threadHeads: view === "blocks" ? await cutThreadHeads(c.env.DB, project, user.id, blocks) : {},
+        /* Scout's finds for this cut, for Footage's "From outside your
+           footage" — read only where they are drawn. */
+        finds: view === "footage" ? await findsForCut(c.env.DB, project.id) : [],
         /* Every project, for the switcher beside the title — the caret the
            prototype puts there, which the build had no control for. */
         projects: (await listProjects(c.env.DB, user.id)).map((p) => ({
