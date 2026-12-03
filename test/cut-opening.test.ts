@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cutOpening, type OpeningFacts, type OpeningMoment } from "../src/cut-opening.ts";
+import { cutOpening, lengthChange, pickProposal, type OpeningFacts, type OpeningMoment } from "../src/cut-opening.ts";
 import { renderCut, type CutData } from "../src/ui/pages/cut.ts";
 
 const m = (id: string, src: string, thread: string | null, inCut: boolean, extra: Partial<OpeningMoment> = {}): OpeningMoment => ({ id, quote: `quote ${id}`, source_title: `Video ${src}`, in: inCut, thread, sourceId: src, startMs: 0, durMs: 10000, ...extra });
@@ -68,6 +68,31 @@ test("one thing it would change: out because nothing kept it, strong, and the lo
   assert.equal(o.propose!.text, "One thing I’d change. Video C at 44:02 — “So I’m going. Not because it’s better there, but…” — isn’t in the cut. No rule keeps it, and it’s one of the strong ones.");
   assert.equal(cutOpening({ ...SAMPLE, moments: ms.slice(0, 3) })!.propose, null, "in, taken out by a rule, or not strong: nothing to propose");
   assert.match(cutOpening({ ...SAMPLE, moments: [m("x", "A", "t", false, { strong: true, free: true, startMs: 3_845_000, quote: "short one" })] })!.propose!.text, /Video A at 1:04:05 — “short one” —/);
+  assert.equal(pickProposal(ms, null)!.id, "land", "the server measures the same one the page proposes");
+});
+
+test("what the yes would do, said before it is pressed — and never a moment the cut's own video already has", () => {
+  const one = (extra: Partial<OpeningMoment>) => [m("x", "A", "t", false, { strong: true, free: true, ...extra })];
+  assert.equal(cutOpening({ ...SAMPLE, moments: one({ wouldMs: 79_000 }) })!.propose!.would, "Would be 1:19");
+  assert.equal(cutOpening({ ...SAMPLE, moments: one({ wouldMs: 3_725_000 }) })!.propose!.would, "Would be 1:02:05");
+  /* Not measured: says nothing, rather than a guess. */
+  assert.equal(cutOpening({ ...SAMPLE, moments: one({}) })!.propose!.would, "");
+  /* A cut of one video already has every moment of it as a block: keeping one by hand would change nothing you could see. */
+  assert.equal(cutOpening({ ...SAMPLE, ownSource: "A", moments: one({ wouldMs: 79_000 }) })!.propose, null);
+  /* One from another video attached to the same cut is drawn as its own block, so it can be. */
+  const other = [...one({ durMs: 90_000 }), m("y", "B", "t", false, { strong: true, free: true, durMs: 20_000 })];
+  assert.equal(cutOpening({ ...SAMPLE, ownSource: "A", moments: other })!.propose!.momentId, "y");
+  assert.equal(pickProposal(other, "A")!.id, "y");
+});
+
+test("the length a change makes: what came in, less what went out, or nothing when a length is unknown", () => {
+  const dur = (id: string) => ({ a: 10_000, b: 4_000, c: 7_000 } as Record<string, number>)[id];
+  const before = [{ id: "a", in: true }, { id: "b", in: true }, { id: "c", in: false }];
+  assert.equal(lengthChange(before, before, dur), 0);
+  assert.equal(lengthChange(before, [{ id: "a", in: true }, { id: "b", in: true }, { id: "c", in: true }], dur), 7_000);
+  /* Kept by hand, and a length rule takes another out to make room. */
+  assert.equal(lengthChange(before, [{ id: "a", in: false }, { id: "b", in: true }, { id: "c", in: true }], dur), -3_000);
+  assert.equal(lengthChange(before, [{ id: "a", in: true }, { id: "b", in: true }, { id: "z", in: true }], dur), null);
 });
 
 const base = { projectId: "p1", title: "t", sourceId: null, sourceTitle: null, sourceKey: null, posterKey: null, cuts: [], runtimeMs: 359000, keptCount: 0, plan: "", windowSize: 120, cleanups: { fillers: { found: 0, savedMs: 0 }, pauses: { found: 0, savedMs: 0 } }, beats: [], job: null, addable: [], blockRule: {}, cutLine: "", rules: [], blocks: [{ id: "s:0", origin: "footage", start_ms: 0, end_ms: 4000, struck: false, text: "a line", words: [], score: null, why: null }] } as unknown as CutData;
@@ -84,6 +109,9 @@ test("on the page: before the first turn, with the proposal's yes recommended", 
   assert.match(html.slice(at), /^[^]*?I read it once — 1 moment|^[^]*?I read it once — 2 moments/);
   assert.match(html, /class="open-yes" data-moment="2"[^>]*>Put it in \(Recommended\)</);
   assert.match(html, /class="open-no" data-moment="2"[^>]*>Not now</);
+  assert.doesNotMatch(html, /open-would/, "not measured, not said");
+  const measured = renderCut({ ...base, moments: [moments[0], { ...moments[1], wouldMs: 368_000 }], passes } as unknown as CutData);
+  assert.match(measured, /Not now<\/button>\s*<span style="flex:1"><\/span><span class="open-would"[^>]*>Would be 6:08</);
   const none = renderCut({ ...base, moments: [moments[0]], passes } as unknown as CutData);
   assert.ok(none.includes('class="opening"') && !none.includes("open-yes"));
   assert.ok(!renderCut({ ...base, moments: [], passes } as unknown as CutData).includes('class="opening"'));
@@ -92,6 +120,15 @@ test("on the page: before the first turn, with the proposal's yes recommended", 
 test("the server sends what the proposal is chosen from, and the client's yes is a hand decision, its no decides nothing", () => {
   const index = readFileSync("src/index.ts", "utf8");
   assert.match(index, /strong: m\.tags\.includes\("strong"\),\s*free: !m\.in && m\.dropId === null,/);
+  /* What it would be: the page's own pick, the very rule the yes writes, the same footage set, and none on a cut of one video. */
+  const w = index.slice(index.indexOf("const wouldBe = "), index.indexOf("return {\n            blockContested"));
+  assert.match(w, /pickProposal\(list, project\.source_id \?\? null\)/);
+  assert.match(w, /ruleKey\(\{ kind: "keep", cid: pick\.id, hand: true, on: true \}\)/);
+  assert.match(w, /compute\(\[\.\.\.stored, hand\], \{ set \}\)\.st/);
+  assert.match(w, /runtimeMs\(blocks, cuts\) \+ change/);
+  assert.match(index, /moments: wouldBe\(judged\.map\(/);
+  const route = index.slice(index.indexOf('app.post("/api/projects/:id/moments/:momentId"'));
+  assert.match(route, /ruleKey\(\{ kind: keep \? "keep" : "drop", cid: momentId, hand: true, on: true \}\)/, "the route writes the rule that was measured");
   const client = readFileSync("src/ui/client.ts", "utf8");
   const at = client.indexOf('document.querySelectorAll(".open-prop")');
   const h = client.slice(at, client.indexOf('document.querySelectorAll(".judge-hand")'));

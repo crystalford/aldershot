@@ -141,6 +141,7 @@ import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
 import { publishedReceipt, receiptsHtml } from "./receipts.ts";
 import { refusalsDocument } from "./refusals.ts";
+import { lengthChange, pickProposal } from "./cut-opening.ts";
 import { applyRule, compute, effectLine, fmt as fmtSecs, isOrder, orderText, ruleKey, toFootageSet, type Order, type Rule } from "./rules.ts";
 import { momentTags } from "./moment-tags.ts";
 import { aspectOf, clipCountsBySource, createSource, editCountsBySource, getSegments, getSource, listSources, isSourceSort, playableKey, type SourceSort, reapGhostSources } from "./sources.ts";
@@ -3039,6 +3040,25 @@ app.get("/p/:id/:stagePath", async (c) => {
             judgeBlock(b.id, String(m.id));
           }
 
+          /*
+           * WHAT THE CONVERSATION'S PROPOSAL WOULD DO, measured before it is
+           * asked (src/cut-opening.ts). The one moment the page will propose,
+           * picked by the same function; the engine run again with it kept
+           * by hand — the rule the yes writes — against the same footage set;
+           * and the difference in the clips' length added to the cut's. Not
+           * on a cut of one video, which gets no proposal. Nothing is saved.
+           */
+          const wouldBe = <T extends { id: string; in: boolean; free?: boolean; strong?: boolean; durMs?: number; sourceId?: string | null }>(list: T[]) => {
+            const pick = pickProposal(list, project.source_id ?? null);
+            if (!pick) return list;
+            const hand: Rule = { id: ruleKey({ kind: "keep", cid: pick.id, hand: true, on: true }), kind: "keep", cid: pick.id, hand: true, on: true };
+            const change = lengthChange(judged, compute([...stored, hand], { set }).st, (id) => {
+              const r = rangeOf.get(id);
+              return r ? r.end_ms - r.start_ms : undefined;
+            });
+            return change === null ? list : list.map((m) => (m === pick ? { ...m, wouldMs: runtimeMs(blocks, cuts) + change } : m));
+          };
+
           return {
             blockContested,
             blockJudgement,
@@ -3064,7 +3084,7 @@ app.get("/p/:id/:stagePath", async (c) => {
                  something to post to. Rules proper have no cid. */
               cid: r.cid === undefined || r.cid === null ? null : String(r.cid),
             })),
-            moments: judged.map((m) => ({
+            moments: wouldBe(judged.map((m) => ({
               id: String(m.id),
               quote: m.text,
               source_title: titles.get(String(m.id)) ?? "",
@@ -3136,7 +3156,7 @@ app.get("/p/:id/:stagePath", async (c) => {
                   : isHand(m.dropId)
                     ? "out · by hand · click to keep"
                     : `out · rule ${numberOf(m.dropId)} · click to keep`,
-            })),
+            }))),
           };
         })()),
       }) +
