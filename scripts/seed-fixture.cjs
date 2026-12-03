@@ -924,6 +924,22 @@ async function main() {
     const stateNow = async () => ((await (await fetch(BASE + "/p/" + PROJECT_ID + "/footage")).text()).match(/id="f-fix-led-1" data-state="([^"]+)"/) || [])[1];
     const inRes = await move("in");
     const afterIn = await stateNow();
+    /* While it is a ghost: the cut draws it and says it, and a render is refused with the same sentence. */
+    const cutWithGhost = await (await fetch(BASE + "/p/" + PROJECT_ID + "/cut")).text();
+    const render = await fetch(BASE + "/api/renders", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ projectId: PROJECT_ID, format: "mp4_1080", aspect: "16:9" }) });
+    const renderSays = (await render.json().catch(() => ({}))).error || "";
+    const outFromCut = await fetch(BASE + "/p/" + PROJECT_ID + "/footage/finds/fix-led-1/out?back=cut", { method: "POST", redirect: "manual" });
+    const cutAfter = await (await fetch(BASE + "/p/" + PROJECT_ID + "/cut")).text();
+    for (const [name, ok] of [
+      ["a ghost is drawn under the cut, with its way out", /id="ghosts"[\s\S]*?id="g-fix-led-1"[\s\S]*?\/footage\/finds\/fix-led-1\/out\?back=cut/.test(cutWithGhost)],
+      ["and the cut says it can't go out", /1 clip from outside isn’t cleared — “the kettle was in the box marked books, obviously”\. It can’t go out as it is\./.test(cutWithGhost)],
+      ["and the render is refused, saying the same", render.status === 409 && renderSays.startsWith("1 clip from outside isn’t cleared")],
+      ["taking it out from the cut comes back to the cut, with no ghost", outFromCut.status === 303 && (outFromCut.headers.get("location") || "").endsWith("/cut#ghosts") && !/id="ghosts"/.test(cutAfter)],
+    ]) {
+      if (!ok) bad += 1;
+      console.log((ok ? "  ✓ " : "  ✗ ") + name);
+    }
+    await move("in");
     const outRes = await move("out");
     const afterOut = await stateNow();
     const somebodys = await fetch(BASE + "/p/" + PROJECT_ID + "/footage/finds/not-a-ledger-id/in", { method: "POST", redirect: "manual" });

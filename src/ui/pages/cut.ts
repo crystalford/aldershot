@@ -20,7 +20,7 @@
 
 import type { ThreadHead } from "../../cut-threads.ts";
 import { cutOpening } from "../../cut-opening.ts";
-import type { CutFind } from "../../scout-external.ts";
+import { ghostRefusal, type CutFind } from "../../scout-external.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { iconArrowDown, iconArrowUp, iconPause, iconPlay, iconPlus, iconSearch } from "../icons.ts";
@@ -247,6 +247,8 @@ export interface CutData {
   }>;
   /** Scout's finds for this cut — Footage's "From outside your footage". */
   finds?: CutFind[];
+  /** Finds put in this cut with no file brought yet: ghosts. */
+  ghosts?: Array<{ ledgerId: string; quote: string; inS: number; url: string | null }>;
   /**
    * Videos this cut is NOT drawing on, and could.
    *
@@ -438,7 +440,8 @@ function cutNotes(d: CutData, view: CutView = "blocks"): string {
   if (voice.length) {
     const done = voice.filter((b) => b.media_r2_key).length;
     if (done >= voice.length) {
-      out.push(note(`All ${voice.length} recorded — ready to render`, ACCENT.green, ACCENT.green));
+      /* Ready to render is not true with a ghost in the cut: the note below says why. */
+      out.push(note(`All ${voice.length} recorded${(d.ghosts ?? []).length ? "" : " — ready to render"}`, ACCENT.green, ACCENT.green));
     } else {
       /* On the Cut lens the band under this line says it, with its button. */
       if (view !== "blocks") {
@@ -468,6 +471,10 @@ function cutNotes(d: CutData, view: CutView = "blocks"): string {
     d.blocks.filter((b) => !b.struck && b.origin === "footage").map((b) => b.mediaKey ?? d.sourceId ?? "own"),
   ).size;
   if (videos > 1) out.push(note("Loudness set for the platform", C.ink70, ACCENT.cyan));
+
+  /* A ghost: the canvas's export check, said where the cut is read. */
+  const ghostSays = ghostRefusal(d.ghosts ?? []);
+  if (ghostSays) out.push(note(ghostSays, GHOST, GHOST));
 
   /* The disagreements, counted. */
   const contested = d.moments.filter((m) => m.contest).length;
@@ -2537,6 +2544,40 @@ function footageSurface(d: CutData): string {
  * heading over nothing.
  */
 const GHOST = "#E3A29B";
+
+/**
+ * THE GHOSTS IN THIS CUT, under its blocks: a find put in with no file
+ * brought. The canvas draws one in its thread, outlined in rose; here a find
+ * has no thread of yours and no frame (invariant 9), so the ghosts stand
+ * together after the cut, said as what they are, with the link at the moment
+ * and the way out. They aren't played and aren't in the cut's length, and the
+ * render is refused while one is here — the note above the cut says so in the
+ * canvas's words.
+ */
+export function ghostRows(d: Pick<CutData, "projectId" | "ghosts">): string {
+  const ghosts = d.ghosts ?? [];
+  if (!ghosts.length) return "";
+  const t = (s: number) => {
+    const x = Math.max(0, Math.floor(s));
+    const h = Math.floor(x / 3600);
+    const m = Math.floor((x % 3600) / 60);
+    return h ? `${h}:${String(m).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}` : `${m}:${String(x % 60).padStart(2, "0")}`;
+  };
+  const btn = `font-size:12px;font-weight:600;padding:4px 10px;border-radius:5px;border:none;background:${C.pill};color:${C.ink70};cursor:pointer;white-space:nowrap;font-family:${FONT.ui};text-decoration:none`;
+  return `<div id="ghosts" style="margin-top:14px;display:flex;flex-direction:column;gap:8px">${ghosts
+    .map(
+      (g) => `<div id="g-${esc(g.ledgerId)}" style="display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:10px;background:#141418;box-shadow:inset 0 0 0 1.5px rgba(227,162,155,0.8)">
+        <div style="font-size:11.5px;color:${GHOST}">A ghost</div>
+        <div data-content style="font-size:15px;line-height:1.45;color:${C.ink}">“${esc(g.quote)}”</div>
+        <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
+          <span style="flex:1 1 200px;font-size:12px;line-height:1.45;color:${C.ink45}">Found but not cleared, or not found yet. It sits in the film, visibly, and can’t go out until it’s settled.</span>
+          ${g.url ? `<a href="${esc(g.url)}" target="_blank" rel="noopener noreferrer" style="${btn}">Open at ${t(g.inS)}</a>` : ""}
+          <form method="post" action="/p/${esc(d.projectId)}/footage/finds/${esc(encodeURIComponent(g.ledgerId))}/out?back=cut" style="margin:0;flex:none"><button type="submit" style="${btn}">Take it out</button></form>
+        </div>
+      </div>`,
+    )
+    .join("")}</div>`;
+}
 export function outsideFootage(d: Pick<CutData, "projectId" | "finds">): string {
   const finds = d.finds ?? [];
   const head = `<div id="outside" style="margin-top:34px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span style="font-size:17px;font-weight:600;color:${C.ink}">From outside your footage</span><span style="font-size:12.5px;color:rgba(236,236,241,0.5)">Scout finds other people making the same point. Linked, never downloaded.</span></div>`;
@@ -3074,7 +3115,7 @@ export function renderCut(d: CutData): string {
           : `display:flex;flex-direction:column;gap:1px`
       }">
         ${list.join("")}
-      </div>${view === "script" ? wordsLegend() : ""}`
+      </div>${view === "script" ? wordsLegend() : view === "blocks" ? ghostRows(d) : ""}`
       }
     </div>
 

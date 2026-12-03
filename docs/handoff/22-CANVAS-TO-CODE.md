@@ -316,10 +316,14 @@ with its own "still to do" above; 8 waits on the owner, as said.
     its moment, and Put it in / Take it out — a mission row opened or
     dropped, so the find is in the cut as a ghost until its file is brought.
     The board's Open at and Attach, which were buttons with no handler, do
-    the same. *Still to do:* the ghost drawn in the Cut lens as a block
-    (12-DEFERRED.md), and then the canvas's one other proposal, Scout's —
-    offered once the first is answered: a find on one of your threads, put
-    in with a yes.
+    the same. A find in the cut is a ghost under the Cut lens's blocks —
+    outlined in rose, with its link and Take it out — and the cut's notes say
+    the canvas's "1 clip from outside isn’t cleared — “…”. It can’t go out as
+    it is.", which is also what a render is told: it is refused, rather than
+    going out without the ghost and without a word. *Still to do:* the ghost
+    in its place in the cut (12-DEFERRED.md), and the canvas's one other
+    proposal, Scout's — offered once the first is answered: a find on one of
+    your threads, put in with a yes.
 12. The Manual and the landing copy (row 12). *Done for the landing*
     (src/ui/pages/landing.ts, src/landing-film.ts): the canvas's page, section
     by section and in its words — the hero's sample film developing shot by
