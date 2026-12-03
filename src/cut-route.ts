@@ -15,7 +15,8 @@
  *
  * THE MODEL PICKS; THE PATTERNS MAKE THE RULE. The answer is a list of rule
  * choices in a closed schema — a kind, a tag from the four the moments
- * actually carry, an order from the three there are, a length in seconds —
+ * actually carry, an order from the three there are, a length from a short
+ * list of named ones —
  * never a moment, never a time in the footage, never words to say to the
  * person (invariant 2). Each choice is turned back into the sentence the
  * patterns already answer ("lose the hedging", "keep it under 90 seconds",
@@ -44,16 +45,35 @@ import { assistantText } from "./grounding.ts";
 import { jsonIn } from "./sketch-draw.ts";
 import { parseRules, type Parsed } from "./rule-parse.ts";
 
-export const CUT_ROUTE_VERSION = "cut-route-1";
+export const CUT_ROUTE_VERSION = "cut-route-2";
 
 /** The tags a moment can carry (src/moment-tags.ts), and nothing else. */
 export const TAGS = ["housekeeping", "hedge", "strong", "core"] as const;
 export const ORDERS = ["time", "strand", "open"] as const;
 export const KINDS = ["keep", "drop", "order", "cap"] as const;
 
-/** A length rule this conversation will make: ten seconds to an hour. */
-export const CAP_MIN_S = 10;
-export const CAP_MAX_S = 3600;
+/**
+ * THE LENGTHS IT MAY CHOOSE, by name, and no number of its own. A model that
+ * writes a number of seconds is a model writing a time (invariant 2 — the
+ * `times` fidelity rule says so), and an exact length is something the
+ * patterns already read off the sentence: "under 90 seconds" never gets
+ * here. What does get here is "shorter", "keep it brief", "reel length" —
+ * which mean one of a handful of lengths, so it picks one.
+ */
+export const LENGTHS = [
+  ["half a minute", 30],
+  ["45 seconds", 45],
+  ["a minute", 60],
+  ["90 seconds", 90],
+  ["2 minutes", 120],
+  ["3 minutes", 180],
+  ["5 minutes", 300],
+  ["10 minutes", 600],
+  ["15 minutes", 900],
+  ["20 minutes", 1200],
+  ["30 minutes", 1800],
+] as const;
+export const lengthLabel = (secs: number): string | null => LENGTHS.find(([, s]) => s === secs)?.[0] ?? null;
 
 export interface Choice {
   kind: (typeof KINDS)[number];
@@ -76,12 +96,12 @@ export const CUT_ROUTE_SCHEMA = {
         items: {
           type: "object",
           additionalProperties: false,
-          required: ["kind", "tag", "order", "seconds"],
+          required: ["kind", "tag", "order", "length"],
           properties: {
             kind: { type: "string", enum: [...KINDS] },
             tag: { type: ["string", "null"], enum: [...TAGS, null] },
             order: { type: ["string", "null"], enum: [...ORDERS, null] },
-            seconds: { type: ["integer", "null"] },
+            length: { type: ["string", "null"], enum: [...LENGTHS.map(([l]) => l), null] },
           },
         },
       },
@@ -99,10 +119,10 @@ export function cutRouteSystem(): string {
     "  strong: the hard lines, the best bits, the strongest and most quotable moments.",
     "  core: the substance, where they are working something out.",
     "- order: how the cut runs. order is one of time (as it happened, chronological), strand (one thread or topic at a time, grouped), open (start on the sharpest line, lead with the best).",
-    "- cap: a length limit. seconds is the most the cut should run, in whole seconds. \"Tighter\", \"shorter\" or \"too long\" with no number is 180.",
+    `- cap: a length limit. length is the most the cut should run, one of: ${LENGTHS.map(([l]) => l).join(", ")}. "Tighter", "shorter", "brief" or "too long" with no length is 3 minutes.`,
     "A message can ask for more than one rule. A message that asks for none of these — a question, a remark, a request for something else, a stray word — is an empty list.",
-    "Use tag only with keep and drop, order only with order, seconds only with cap; otherwise null.",
-    'Answer with JSON only: {"rules": [{"kind": ..., "tag": ..., "order": ..., "seconds": ...}]}.',
+    "Use tag only with keep and drop, order only with order, length only with cap; otherwise null.",
+    'Answer with JSON only: {"rules": [{"kind": ..., "tag": ..., "order": ..., "length": ...}]}.',
   ].join("\n");
 }
 
@@ -126,7 +146,10 @@ export function readChoices(response: unknown): Choice[] | null {
     const kind = String(r.kind);
     if ((kind === "keep" || kind === "drop") && (TAGS as readonly string[]).includes(String(r.tag))) out.push({ kind, tag: r.tag as Choice["tag"] });
     else if (kind === "order" && (ORDERS as readonly string[]).includes(String(r.order))) out.push({ kind, order: r.order as Choice["order"] });
-    else if (kind === "cap" && Number.isInteger(r.seconds) && (r.seconds as number) >= CAP_MIN_S && (r.seconds as number) <= CAP_MAX_S) out.push({ kind, seconds: r.seconds as number });
+    else if (kind === "cap") {
+      const len = LENGTHS.find(([l]) => l === r.length);
+      if (len) out.push({ kind, seconds: len[1] });
+    }
   }
   /* Four at most, counted after what didn't fit is gone. */
   return out.slice(0, 4);

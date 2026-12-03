@@ -10,23 +10,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { canonical, CUT_ROUTE_SCHEMA, cutRouteSystem, ORDERS, readChoices, rulesFrom, TAGS, type Choice } from "../src/cut-route.ts";
+import { canonical, CUT_ROUTE_SCHEMA, cutRouteSystem, LENGTHS, lengthLabel, ORDERS, readChoices, rulesFrom, TAGS, type Choice } from "../src/cut-route.ts";
 import { parseRules } from "../src/rule-parse.ts";
 import { CAPABILITIES, resolveFor } from "../src/models.ts";
 
 const wrap = (o: unknown) => ({ response: o });
 
 test("the reader is closed: what fits its kind is kept, anything else is dropped, a wrong shape is nothing", () => {
-  assert.deepEqual(readChoices(wrap({ rules: [{ kind: "drop", tag: "hedge", order: null, seconds: null }] })), [{ kind: "drop", tag: "hedge" }]);
-  assert.deepEqual(readChoices(JSON.stringify({ rules: [{ kind: "cap", tag: null, order: null, seconds: 90 }] })), [{ kind: "cap", seconds: 90 }], "as text, too");
+  assert.deepEqual(readChoices(wrap({ rules: [{ kind: "drop", tag: "hedge", order: null, length: null }] })), [{ kind: "drop", tag: "hedge" }]);
+  assert.deepEqual(readChoices(JSON.stringify({ rules: [{ kind: "cap", tag: null, order: null, length: "90 seconds" }] })), [{ kind: "cap", seconds: 90 }], "as text, too");
   assert.deepEqual(
     readChoices(wrap({ rules: [
       { kind: "drop", tag: "politics" },
       { kind: "keep", tag: null },
       { kind: "order", order: "random" },
-      { kind: "cap", seconds: 5 },
-      { kind: "cap", seconds: 99999 },
-      { kind: "cap", seconds: 12.5 },
+      { kind: "cap", length: "7 minutes" },
+      { kind: "cap", seconds: 90 },
+      { kind: "cap", length: 90 },
       { kind: "move", tag: "hedge" },
       { kind: "order", order: "strand" },
     ] })),
@@ -69,6 +69,8 @@ test("the schema and the prompt name the same four tags and three orders the rea
   const items = CUT_ROUTE_SCHEMA.schema.properties.rules.items.properties;
   assert.deepEqual(items.tag.enum.filter(Boolean), [...TAGS]);
   assert.deepEqual(items.order.enum.filter(Boolean), [...ORDERS]);
+  assert.deepEqual(items.length.enum.filter(Boolean), LENGTHS.map(([l]) => l), "a length by name; no field takes a number");
+  assert.ok(!JSON.stringify(CUT_ROUTE_SCHEMA).includes('"integer"') && !JSON.stringify(CUT_ROUTE_SCHEMA).includes('"number"'));
   for (const t of [...TAGS, ...ORDERS]) assert.ok(cutRouteSystem().includes(t), t);
   /* The same sentence, the same rule: temperature zero, which also lets the call cache keep the answer. */
   assert.equal(CAPABILITIES.rules.temperature, 0);
@@ -82,7 +84,7 @@ test("the eval set: sentences the patterns miss, each with an answer the reader 
   assert.ok(rows.length >= 30);
   for (const r of rows) {
     assert.deepEqual(parseRules(r.said).rules, [], `the patterns already answer “${r.said}”, so it measures nothing here`);
-    const read = readChoices(wrap({ rules: r.rules.map((c) => ({ tag: null, order: null, seconds: null, ...c })) }));
+    const read = readChoices(wrap({ rules: r.rules.map((c) => ({ kind: c.kind, tag: c.tag ?? null, order: c.order ?? null, length: c.seconds ? lengthLabel(c.seconds) : null })) }));
     assert.deepEqual(read, r.rules, `“${r.said}” has an answer the reader would drop`);
     assert.equal(rulesFrom(r.rules).length, r.rules.length);
   }
