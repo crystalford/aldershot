@@ -19,7 +19,7 @@
  */
 
 import type { ThreadHead } from "../../cut-threads.ts";
-import { cutOpening } from "../../cut-opening.ts";
+import { cutOpening, scoutProposal } from "../../cut-opening.ts";
 import { ghostRefusal, type CutFind } from "../../scout-external.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -2191,7 +2191,23 @@ function assistant(d: CutData, player: string): string {
         </div>
       </div>`
     : "";
-  const opened = op ? `<div class="opening" style="display:flex;flex-direction:column;gap:12px">${said(op.about)}${said(op.read)}${proposal}</div>` : "";
+  /*
+   * SCOUT'S PROPOSAL, the canvas's second (src/cut-opening.ts scoutProposal):
+   * hidden while the first is waiting, as the canvas offers it only once the
+   * first is answered; the page's script shows it when that one is put away.
+   * Yes is the form Footage's Put it in posts, back to the cut.
+   */
+  const sp = scoutProposal(d.finds ?? []);
+  const scoutProp = sp
+    ? `<div class="scout-prop" data-find="${esc(sp.findId)}"${op?.propose ? " hidden" : ""} style="max-width:92%;display:flex;flex-direction:column;gap:8px">
+        ${said(sp.text)}
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <form method="post" action="/p/${esc(d.projectId)}/footage/finds/${esc(encodeURIComponent(sp.findId))}/in?back=cut" style="margin:0"><button type="submit" style="font-size:${SIZE.meta};font-weight:600;padding:5px 10px;border-radius:${RADIUS.button};background:${C.ink};color:#131316;border:none;cursor:pointer;font-family:${FONT.ui}">Put it in (Recommended)</button></form>
+          <button type="button" class="scout-no" style="font-size:${SIZE.meta};font-weight:600;padding:5px 10px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};border:none;cursor:pointer;font-family:${FONT.ui}">Not now</button>
+        </div>
+      </div>`
+    : "";
+  const opened = op || sp ? `<div class="opening" style="display:flex;flex-direction:column;gap:12px">${op ? said(op.about) + said(op.read) + proposal : ""}${scoutProp}</div>` : "";
   /* Nothing said yet. The verbs below say what this can do far better than a
      sentence could — that was the mistake this replaces. */
   const talk =

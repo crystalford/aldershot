@@ -320,10 +320,14 @@ with its own "still to do" above; 8 waits on the owner, as said.
     outlined in rose, with its link and Take it out — and the cut's notes say
     the canvas's "1 clip from outside isn’t cleared — “…”. It can’t go out as
     it is.", which is also what a render is told: it is refused, rather than
-    going out without the ghost and without a word. *Still to do:* the ghost
-    in its place in the cut (12-DEFERRED.md), and the canvas's one other
-    proposal, Scout's — offered once the first is answered: a find on one of
-    your threads, put in with a yes.
+    going out without the ghost and without a word. And the conversation
+    has the canvas's second proposal, Scout's (scoutProposal): the first
+    find not in the cut, named by what Scout was looking for, offered once
+    the first proposal is answered or when there is none, "Put it in
+    (Recommended)" making it a ghost and "Not now" remembered for that find.
+    Its sentence ends on what yes makes it, a ghost until you bring the file,
+    where the canvas's find is cleared and plays from its own link. *Still to
+    do:* the ghost in its place in the cut (12-DEFERRED.md).
 12. The Manual and the landing copy (row 12). *Done for the landing*
     (src/ui/pages/landing.ts, src/landing-film.ts): the canvas's page, section
     by section and in its words — the hero's sample film developing shot by

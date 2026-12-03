@@ -200,3 +200,26 @@ export function cutOpening(f: OpeningFacts): Opening | null {
 
   return { about, read, propose };
 }
+
+/**
+ * SCOUT'S PROPOSAL — the canvas's second (`SCOUT_LINE`), offered once the
+ * first is answered: "Scout found someone else making your trade, on “what
+ * it costs”: The Backseat Show, March 2024 — “Nobody tells you the rent is
+ * the cheap part.”" and a recommended Put it in.
+ *
+ * The canvas's find is cleared and plays from its own link. Here a find is
+ * neither until its file is brought, so the sentence's last clause says what
+ * yes makes it — a ghost — rather than the canvas's "cleared to use with a
+ * credit". `about` is what Scout was looking for, its beat's name, where the
+ * canvas names your thread: a find here has no thread of yours.
+ *
+ * The first find not in the cut, in the order Scout found them.
+ */
+export function scoutProposal(finds: Array<{ id: string; quote: string; where: string; state: string; about?: string }>): { findId: string; text: string } | null {
+  const f = finds.find((x) => x.state === "linked");
+  if (!f) return null;
+  return {
+    findId: f.id,
+    text: `Scout found someone else making the same point${f.about ? `, on “${f.about}”` : ""}: ${f.where} — “${opening(f.quote, 14)}” It’s found, not cleared, so in the cut it would be a ghost until you bring the file.`,
+  };
+}

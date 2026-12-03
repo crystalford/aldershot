@@ -277,6 +277,8 @@ export interface CutFind {
   /** The source at that moment — the one thing invariant 9 lets Scout hand over. */
   url: string | null;
   state: FindState;
+  /** What Scout was looking for when it found this — its beat's name. */
+  about?: string;
 }
 
 /**
@@ -314,6 +316,7 @@ export async function findsForCut(db: D1Database, projectId: string, limit = 40)
     .prepare(
       `SELECT l.id AS id, l.quote_exact AS quote_exact, l.t_start_s AS t_start_s,
               s.title AS title, s.channel AS channel, s.adapter AS adapter, s.url AS url, s.published_at AS published_at,
+              (SELECT b.name FROM scout_beats b WHERE b.id = l.beat_id) AS about,
               (SELECT m.state FROM scout_missions m WHERE m.ledger_id = l.id AND m.project_id = ?) AS mission_state
          FROM scout_ledger l
          JOIN scout_runs r ON r.id = l.run_id
@@ -333,6 +336,7 @@ export async function findsForCut(db: D1Database, projectId: string, limit = 40)
       adapter: string | null;
       url: string | null;
       published_at: number | null;
+      about: string | null;
       mission_state: string | null;
     }>();
   return (results ?? []).map((r) => ({
@@ -344,6 +348,7 @@ export async function findsForCut(db: D1Database, projectId: string, limit = 40)
     inS: Number(r.t_start_s),
     url: r.url ? deepLink(r.url, Number(r.t_start_s)) : null,
     state: findState(r.mission_state),
+    ...(r.about ? { about: r.about } : {}),
   }));
 }
 

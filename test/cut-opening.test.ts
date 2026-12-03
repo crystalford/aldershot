@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cutOpening, lengthChange, pickProposal, type OpeningFacts, type OpeningMoment } from "../src/cut-opening.ts";
+import { cutOpening, lengthChange, pickProposal, scoutProposal, type OpeningFacts, type OpeningMoment } from "../src/cut-opening.ts";
 import { renderCut, type CutData } from "../src/ui/pages/cut.ts";
 
 const m = (id: string, src: string, thread: string | null, inCut: boolean, extra: Partial<OpeningMoment> = {}): OpeningMoment => ({ id, quote: `quote ${id}`, source_title: `Video ${src}`, in: inCut, thread, sourceId: src, startMs: 0, durMs: 10000, ...extra });
@@ -139,4 +139,48 @@ test("the server sends what the proposal is chosen from, and the client's yes is
   assert.match(no, /localStorage\.setItem\(key, "1"\)/);
   assert.doesNotMatch(no, /fetch\(/, "Not now posts nothing");
   assert.match(h, /if \(key && localStorage\.getItem\(key\)\) box\.hidden = true;/, "and isn't asked again in this browser");
+});
+
+/* ── Scout's proposal, the canvas's second ─────────────────────────────── */
+
+test("Scout's proposal: the first find not in the cut, said as what yes would make it", () => {
+  const find = (id: string, state: string, extra: Record<string, string> = {}) => ({ id, quote: "Nobody tells you the rent is the cheap part.", where: "The Backseat Show, Mar 2024", state, ...extra });
+  assert.equal(scoutProposal([]), null);
+  assert.equal(scoutProposal([find("a", "ghost"), find("b", "in hand")]), null, "nothing left out: nothing to propose");
+  const p = scoutProposal([find("a", "ghost"), find("b", "linked", { about: "what it costs" }), find("c", "linked")])!;
+  assert.equal(p.findId, "b");
+  assert.equal(p.text, "Scout found someone else making the same point, on “what it costs”: The Backseat Show, Mar 2024 — “Nobody tells you the rent is the cheap part.” It’s found, not cleared, so in the cut it would be a ghost until you bring the file.");
+  assert.match(scoutProposal([find("c", "linked")])!.text, /^Scout found someone else making the same point: The Backseat Show/);
+  assert.match(scoutProposal([find("c", "linked", { quote: "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen" })])!.text, /“one two three four five six seven eight nine ten eleven twelve thirteen fourteen…”/);
+});
+
+test("on the page: hidden while the first waits, shown when there is no first; yes is Footage's form, back to the cut", () => {
+  const finds = [{ id: "led-1", quote: "q.", where: "W", inS: 1, url: null, state: "linked" as const }];
+  const moments = [
+    { id: "1", quote: "a kept line", source_title: "V", in: true, note: "", thread: "t", sourceId: "A" },
+    { id: "2", quote: "the line", source_title: "V", in: false, note: "", thread: "t", sourceId: "A", strong: true, free: true, durMs: 9000 },
+  ];
+  const passes: unknown[] = [];
+  const both = renderCut({ ...base, moments, passes, finds } as unknown as CutData);
+  assert.match(both, /<div class="scout-prop" data-find="led-1" hidden/);
+  assert.ok(both.indexOf("scout-prop") > both.indexOf("open-prop"), "after the first");
+  assert.match(both, /action="\/p\/p1\/footage\/finds\/led-1\/in\?back=cut"[^>]*><button type="submit"[^>]*>Put it in \(Recommended\)</);
+  assert.match(both, /class="scout-no"[^>]*>Not now</);
+  const alone = renderCut({ ...base, moments: [moments[0]], passes, finds } as unknown as CutData);
+  assert.match(alone, /<div class="scout-prop" data-find="led-1" style=/, "no first proposal: shown");
+  /* With no moments at all there is no opening — but a find is still proposed. */
+  assert.match(renderCut({ ...base, moments: [], passes, finds } as unknown as CutData), /class="opening"[\s\S]*class="scout-prop"/);
+  assert.doesNotMatch(renderCut({ ...base, moments, passes, finds: [{ ...finds[0], state: "ghost" as const }] } as unknown as CutData), /scout-prop/);
+});
+
+test("the client shows it once the first is put away, and remembers its own Not now per find", () => {
+  const client = readFileSync("src/ui/client.ts", "utf8");
+  const h = client.slice(client.indexOf('document.querySelectorAll(".scout-prop")'), client.indexOf('document.querySelectorAll(".judge-hand")'));
+  assert.ok(client.indexOf('document.querySelectorAll(".scout-prop")') > client.indexOf('document.querySelectorAll(".open-prop")'), "after the first has hidden itself");
+  assert.match(h, /"aldershot:scout-no:" \+ project\.getAttribute\("data-project"\) \+ ":" \+ box\.getAttribute\("data-find"\)/);
+  assert.match(h, /else if \(!first \|\| first\.hidden\) show\(\);/);
+  assert.match(h, /firstNo\.addEventListener\("click", show\)/);
+  const no = h.slice(h.indexOf('querySelector(".scout-no")'));
+  assert.match(no, /localStorage\.setItem\(key, "1"\)/);
+  assert.doesNotMatch(no, /fetch\(/, "Not now posts nothing");
 });
