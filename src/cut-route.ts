@@ -45,7 +45,20 @@ import { assistantText } from "./grounding.ts";
 import { jsonIn } from "./sketch-draw.ts";
 import { parseRules, type Parsed } from "./rule-parse.ts";
 
-export const CUT_ROUTE_VERSION = "cut-route-2";
+export const CUT_ROUTE_VERSION = "cut-route-3";
+
+/**
+ * WHERE THE SENTENCE WAS SAID. `edit` is the cut's conversation: everything
+ * in the sentence is about the cut. `brief` is the first sentence on the home
+ * screen, which is mostly what the video is about — "the highlights from my
+ * Lisbon trip" — and the subject is the search's job (src/assemble.ts
+ * findMaterial), never a rule. Measured on its own set
+ * (eval/brief-route.jsonl), half of it sentences that name only a subject,
+ * several with a rule's word in the subject: "my rambling walk", "saying
+ * goodbye to the old apartment", "my best friend's visit".
+ */
+export type Said = "edit" | "brief";
+export const BRIEF_ROUTE_VERSION = "brief-route-1";
 
 /** The tags a moment can carry (src/moment-tags.ts), and nothing else. */
 export const TAGS = ["housekeeping", "hedge", "strong", "core"] as const;
@@ -109,9 +122,16 @@ export const CUT_ROUTE_SCHEMA = {
   },
 } as const;
 
-export function cutRouteSystem(): string {
+export function cutRouteSystem(said: Said = "edit"): string {
+  const opening =
+    said === "brief"
+      ? [
+          "You read the first message a person types to ask for a video made of moments from their footage, and say which of the editor's rules it asks for. You never answer the person and never edit anything yourself.",
+          "Most of the message names what the video is about: a subject, a trip, a person, a topic. That is found by a search, and it is never a rule — even when it uses a word below (\"my rambling walk\" is a walk, \"saying goodbye to the flat\" is a farewell, \"my best friend\" is a person). Only what it asks of the editing is a rule. A message that names only a subject is an empty list.",
+        ]
+      : ["You read one message from a person editing a video made of moments from their footage, and say which of the editor's rules it asks for. You never answer the person and never edit anything yourself."];
   return [
-    "You read one message from a person editing a video made of moments from their footage, and say which of the editor's rules it asks for. You never answer the person and never edit anything yourself.",
+    ...opening,
     "Rules:",
     "- keep or drop a kind of moment. tag is one of:",
     "  housekeeping: hellos, goodbyes, mic checks, sponsor reads, intros, sign-offs, admin.",
@@ -119,7 +139,7 @@ export function cutRouteSystem(): string {
     "  strong: the hard lines, the best bits, the strongest and most quotable moments.",
     "  core: the substance, where they are working something out.",
     "- order: how the cut runs. order is one of time (as it happened, chronological), strand (one thread or topic at a time, grouped), open (start on the sharpest line, lead with the best).",
-    `- cap: a length limit. length is the most the cut should run, one of: ${LENGTHS.map(([l]) => l).join(", ")}. "Tighter", "shorter", "brief" or "too long" with no length is 3 minutes.`,
+    `- cap: a length limit. length is the most the cut should run, one of: ${LENGTHS.map(([l]) => l).join(", ")}. "Tighter", "shorter", "short", "quick", "brief" or "too long" with no length is 3 minutes.`,
     "A message can ask for more than one rule. A message that asks for none of these — a question, a remark, a request for something else, a stray word — is an empty list.",
     "Use tag only with keep and drop, order only with order, length only with cap; otherwise null.",
     'Answer with JSON only: {"rules": [{"kind": ..., "tag": ..., "order": ..., "length": ...}]}.',
@@ -208,15 +228,15 @@ import type { Env } from "./env.ts";
  * none or the model can't say — unreachable, cut off, outside the schema —
  * and the conversation answers as it did before there was a model.
  */
-export async function routeCut(env: Env, userId: string, text: string): Promise<Parsed["rules"]> {
+export async function routeCut(env: Env, userId: string, text: string, said: Said = "edit"): Promise<Parsed["rules"]> {
   try {
     const model = resolveFor("rules", env);
     const out = await callRouted(
       env,
       "rules",
       model,
-      { system: cutRouteSystem(), user: cutRouteUser(text), maxTokens: 2000, schema: CUT_ROUTE_SCHEMA as unknown as Record<string, unknown> },
-      { promptVersion: CUT_ROUTE_VERSION, where: "cut-route" },
+      { system: cutRouteSystem(said), user: cutRouteUser(text), maxTokens: 2000, schema: CUT_ROUTE_SCHEMA as unknown as Record<string, unknown> },
+      said === "brief" ? { promptVersion: BRIEF_ROUTE_VERSION, where: "brief-route" } : { promptVersion: CUT_ROUTE_VERSION, where: "cut-route" },
     );
     const used = usageTokens(out.raw);
     await meter(env.DB, { user_id: userId, job_type: "route", tokens_in: used.tokensIn, tokens_out: used.tokensOut, provider: model.provider === "anthropic" ? "anthropic" : "workers-ai", outcome: "found" }).catch(() => undefined);

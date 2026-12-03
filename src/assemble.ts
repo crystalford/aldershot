@@ -31,6 +31,7 @@ import { bm25, tokens } from "./bm25.ts";
 import { applyRule, compute, describe, ruleKey, toFootageSet, type Rule } from "./rules.ts";
 import { momentTags } from "./moment-tags.ts";
 import { honestReply, parseRules } from "./rule-parse.ts";
+import { routeCut } from "./cut-route.ts";
 import { saveRules } from "./rule-store.ts";
 import { createProject, getBeats, putBeats, type Beat } from "./projects.ts";
 import { recordPass } from "./passes.ts";
@@ -545,7 +546,18 @@ export async function assembleFromLibrary(
    * and switch-off-able the moment the pane exists to show them.
    */
   const set = toFootageSet(pool, momentTags);
-  const asked = parseRules(opts.brief);
+  const target = targetFromBrief(opts.brief);
+  /*
+   * WHAT THE SENTENCE ASKED OF THE EDITING, beyond its subject. The patterns
+   * first; a model only when they found nothing, in the brief's own mode —
+   * the subject is the search's, never a rule (src/cut-route.ts). A length
+   * the sentence states in figures is read exactly by targetFromBrief below,
+   * so a cap the model picked from its named list gives way to it.
+   */
+  const parsed = parseRules(opts.brief);
+  const asked = parsed.rules.length
+    ? parsed.rules
+    : (await routeCut(env, opts.userId, opts.brief, "brief")).filter((r) => !(target.said && r.kind === "cap"));
 
   /*
    * FOLDED IN WITH applyRule, NOT APPENDED — and the difference is a bug I
@@ -565,7 +577,7 @@ export async function assembleFromLibrary(
   ];
   /* Named by what they are, never by position — see ruleKey. */
   let rules: Rule[] = seed.map((r) => ({ ...r, id: ruleKey(r) }));
-  asked.rules.forEach((r) => {
+  asked.forEach((r) => {
     /*
      * SAYING WHAT THE DEFAULT ALREADY DOES ADDS NOTHING.
      *
@@ -589,7 +601,6 @@ export async function assembleFromLibrary(
    * number buried in a selector, so it shows up in the pane with everything
    * else and can be switched off like everything else.
    */
-  const target = targetFromBrief(opts.brief);
   if (!rules.some((r) => r.kind === "cap")) {
     rules = applyRule(rules, {
       id: ruleKey({ kind: "cap", on: true }),
@@ -687,7 +698,7 @@ export async function assembleFromLibrary(
       (how === "meaning" ? "" : how === "words" ? " · matched on words" : " · your most recent") +
       /* A sentence that carried no rule says so, rather than appearing to
          have been understood. 04-RULE-ENGINE.md: never a silent no-op. */
-      (honestReply(asked.unparsed) ? ` — ${honestReply(asked.unparsed)}` : ""),
+      (!asked.length && honestReply(parsed.unparsed) ? ` — ${honestReply(parsed.unparsed)}` : ""),
     firstChange: `b:${beats[0].id}`,
   }).catch(() => {
     /* The edit exists and is usable; a missing opening line is not worth

@@ -15,6 +15,9 @@
  * sentence that asked for something and got nothing, which only costs the
  * person a retype.
  *
+ * PROBE_SET=brief measures the home screen's first sentence instead
+ * (eval/brief-route.jsonl, the prompt's brief mode); both run by default.
+ *
  * Run with .github/workflows/probe-cut-route.yml (a probe-cut-route/**
  * branch, or by hand). Prints nothing from production: the set is the repo's.
  */
@@ -22,7 +25,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { callRouted } from "../src/breaker.ts";
 import { resolveFor, type Effort, type Resolved } from "../src/models.ts";
-import { CUT_ROUTE_SCHEMA, CUT_ROUTE_VERSION, cutRouteSystem, cutRouteUser, readChoices, rulesFrom, type Choice } from "../src/cut-route.ts";
+import { BRIEF_ROUTE_VERSION, CUT_ROUTE_SCHEMA, CUT_ROUTE_VERSION, cutRouteSystem, cutRouteUser, readChoices, rulesFrom, type Choice, type Said } from "../src/cut-route.ts";
 import { fakeD1 } from "../test/helpers/fake-d1.ts";
 
 const ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID, TOKEN = process.env.CLOUDFLARE_API_TOKEN;
@@ -49,7 +52,8 @@ const freshDb = () => {
 };
 
 type Row = { said: string; rules: Choice[] };
-const SET: Row[] = readFileSync(new URL("../eval/cut-route.jsonl", import.meta.url), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+const setOf = (said: Said): Row[] => readFileSync(new URL(`../eval/${said === "brief" ? "brief" : "cut"}-route.jsonl`, import.meta.url), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+const MODES = (process.env.PROBE_SET ?? "edit,brief").split(",") as Said[];
 
 /* A rule as one comparable string, after the product's own clean-up. */
 const keyOf = (r: { kind: string; tag?: string; order?: string; secs?: number }) => `${r.kind}:${r.tag ?? r.order ?? r.secs ?? ""}`;
@@ -58,7 +62,8 @@ const want = (row: Row) => rulesFrom(row.rules).map(keyOf).sort().join(" ");
 const shipping = resolveFor("rules", {});
 const SETTINGS = (process.env.PROBE_MODELS ?? `${shipping.id}:low,@cf/zai-org/glm-5.3:low`).split(",");
 
-for (const setting of SETTINGS) {
+for (const mode of MODES) for (const setting of SETTINGS) {
+  const SET = setOf(mode);
   const [id, effort] = setting.split(":");
   const model: Resolved = { ...shipping, id, ...(effort && effort !== "default" ? { effort: effort as Effort } : { effort: undefined }) };
   const env = { AI, DB: freshDb() } as never;
@@ -69,7 +74,7 @@ for (const setting of SETTINGS) {
     const t0 = Date.now();
     let got: string | null = null;
     try {
-      const out = await callRouted(env, "rules", model, { system: cutRouteSystem(), user: cutRouteUser(row.said), maxTokens: 2000, schema: CUT_ROUTE_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: CUT_ROUTE_VERSION, where: "probe-cut-route" });
+      const out = await callRouted(env, "rules", model, { system: cutRouteSystem(mode), user: cutRouteUser(row.said), maxTokens: 2000, schema: CUT_ROUTE_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: mode === "brief" ? BRIEF_ROUTE_VERSION : CUT_ROUTE_VERSION, where: "probe-cut-route" });
       const choices = readChoices(out.raw);
       if (choices) got = rulesFrom(choices).map(keyOf).sort().join(" ");
     } catch (e) {
@@ -85,6 +90,6 @@ for (const setting of SETTINGS) {
     wrong.push(`${row.said} → [${got || "nothing"}] (meant [${w || "nothing"}])`);
   }
   secs.sort((a, b) => a - b);
-  console.log(`\n== ${setting}: RIGHT ${right} of ${SET.length} · WRONG RULE ${extra} · missed ${missed} · outside the schema ${outside} · median ${secs[Math.floor(secs.length / 2)]?.toFixed(1)}s · 90th ${secs[Math.floor(secs.length * 0.9)]?.toFixed(1)}s`);
+  console.log(`\n== ${mode} · ${setting}: RIGHT ${right} of ${SET.length} · WRONG RULE ${extra} · missed ${missed} · outside the schema ${outside} · median ${secs[Math.floor(secs.length / 2)]?.toFixed(1)}s · 90th ${secs[Math.floor(secs.length * 0.9)]?.toFixed(1)}s`);
   for (const w of wrong) console.log(`     ${w}`);
 }
