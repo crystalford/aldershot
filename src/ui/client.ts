@@ -4559,6 +4559,36 @@ document.querySelectorAll(".open-prop").forEach((box) => {
     });
 });
 
+/* SCOUT'S PROPOSAL, offered once the first is put away (src/cut-opening.ts
+   scoutProposal). Shown here when the first is gone or answered Not now;
+   its own Not now is remembered per find, so a new find can still be
+   offered. Its yes is a form and needs nothing from here. */
+document.querySelectorAll(".scout-prop").forEach((box) => {
+  const project = box.closest("[data-project]");
+  const key = project ? "aldershot:scout-no:" + project.getAttribute("data-project") + ":" + box.getAttribute("data-find") : "";
+  let answered = false;
+  try {
+    answered = Boolean(key && localStorage.getItem(key));
+  } catch {}
+  const show = () => {
+    if (!answered) box.hidden = false;
+  };
+  const first = document.querySelector(".open-prop");
+  if (answered) box.hidden = true;
+  else if (!first || first.hidden) show();
+  const firstNo = first ? first.querySelector(".open-no") : null;
+  if (firstNo) firstNo.addEventListener("click", show);
+  const no = box.querySelector(".scout-no");
+  if (no)
+    no.addEventListener("click", () => {
+      try {
+        if (key) localStorage.setItem(key, "1");
+      } catch {}
+      answered = true;
+      box.hidden = true;
+    });
+});
+
 document.querySelectorAll(".judge-hand").forEach((btn) => {
   btn.addEventListener("click", async (e) => {
     e.stopPropagation();

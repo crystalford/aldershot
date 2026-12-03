@@ -803,6 +803,7 @@ async function main() {
     ["and opens on what it read and what the rules made", /class="opening"[\s\S]{0,1200}I read both once — 8 moments, 2 threads\. Your 4 rules make a 1:16 cut, with 2 spaces to camera\./],
     ["with one thing it would change, a moment nothing kept", /class="open-yes" data-moment="fix-clip-van-2"/],
     ["and what saying yes would make the cut, before it is said", /class="open-would"[^>]*>Would be 1:19</],
+    ["and Scout's find waits behind it, as the canvas's second", /class="scout-prop" data-find="fix-led-1" hidden[\s\S]{0,600}Scout found someone else making the same point, on “The kettle in the wrong box”: /],
     ["every take is kept, and you can see them", /EVERY TAKE IS KEPT/],
     ["and the one in the cut is not just the newest", /take 2[\s\S]{0,400}in the cut/],
     ["an older take can be chosen", /class="take-pick"/],

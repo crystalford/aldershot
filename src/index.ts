@@ -2784,9 +2784,9 @@ app.get("/p/:id/:stagePath", async (c) => {
         /* A heading over each thread, when the cut runs one thread at a time
            (src/cut-threads.ts). Only the Cut lens draws them. */
         threadHeads: view === "blocks" ? await cutThreadHeads(c.env.DB, project, user.id, blocks) : {},
-        /* Scout's finds for this cut, for Footage's "From outside your
-           footage" — read only where they are drawn. */
-        finds: view === "footage" ? await findsForCut(c.env.DB, project.id) : [],
+        /* Scout's finds for this cut: Footage's "From outside your
+           footage", and the conversation's second proposal on every lens. */
+        finds: await findsForCut(c.env.DB, project.id),
         /* The ghosts in this cut — put in from Footage or the board, no file
            yet — drawn under the cut and said in its notes. */
         ghosts: view === "blocks" || view === "script" ? (await openGhosts(c.env.DB, project.id)).map((g) => ({ ledgerId: g.ledgerId, quote: g.quote, inS: g.inS, url: g.url })) : [],

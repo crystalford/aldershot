@@ -22,19 +22,21 @@ function db() {
   const d = new DatabaseSync(":memory:");
   d.exec(`
     CREATE TABLE scout_runs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, created_at INTEGER);
+    CREATE TABLE scout_beats (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+    INSERT INTO scout_beats VALUES ('run-a:0', 'What it costs');
     CREATE TABLE scout_sources (id TEXT PRIMARY KEY, adapter TEXT, url TEXT, title TEXT, channel TEXT, published_at INTEGER, expires_at INTEGER);
-    CREATE TABLE scout_ledger (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, source_id TEXT, quote_exact TEXT, t_start_s REAL, t_end_s REAL, verify TEXT, created_at INTEGER);
+    CREATE TABLE scout_ledger (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, source_id TEXT, quote_exact TEXT, t_start_s REAL, t_end_s REAL, verify TEXT, created_at INTEGER, beat_id TEXT);
     CREATE TABLE scout_missions (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, ledger_id TEXT NOT NULL, in_s REAL, out_s REAL, quote TEXT, url_at_in TEXT,
       state TEXT NOT NULL DEFAULT 'scouted', created_at INTEGER, expires_at INTEGER, UNIQUE(project_id, ledger_id));
     INSERT INTO scout_runs VALUES ('run-a', 'cut', 1), ('run-b', 'other', 2);
     INSERT INTO scout_sources VALUES ('s1', 'youtube', 'https://www.youtube.com/watch?v=abc', 'Nobody tells you', 'The Backseat Show', ${Date.UTC(2024, 2, 9)}, NULL),
                                      ('s2', 'archive', 'https://archive.org/details/x', NULL, NULL, NULL, NULL);
     INSERT INTO scout_ledger VALUES
-      ('v1', 'run-a', 's1', 'Nobody tells you the rent is the cheap part.', 2642.6, 2650, 'verified', 1),
-      ('p1', 'run-a', 's1', 'the rent was cheap, kind of', 10, 12, 'paraphrase', 2),
-      ('v2', 'run-a', 's2', 'We carried it all down four flights.', 61, 66, 'verified', 3),
-      ('o1', 'run-b', 's1', 'From another cut, attached here.', 5, 9, 'verified', 4),
-      ('o2', 'run-b', 's1', 'From another cut, never attached.', 5, 9, 'verified', 5);
+      ('v1', 'run-a', 's1', 'Nobody tells you the rent is the cheap part.', 2642.6, 2650, 'verified', 1, 'run-a:0'),
+      ('p1', 'run-a', 's1', 'the rent was cheap, kind of', 10, 12, 'paraphrase', 2, NULL),
+      ('v2', 'run-a', 's2', 'We carried it all down four flights.', 61, 66, 'verified', 3, NULL),
+      ('o1', 'run-b', 's1', 'From another cut, attached here.', 5, 9, 'verified', 4, NULL),
+      ('o2', 'run-b', 's1', 'From another cut, never attached.', 5, 9, 'verified', 5, NULL);
   `);
   return { d, D: fakeD1(d) as unknown as D1Database };
 }
@@ -56,6 +58,8 @@ test("this cut's finds: Scout's verified rows for it, and any attached from else
   assert.equal(f[1].where, "archive", "no title, no channel: the platform");
   assert.equal(f[0].url, "https://www.youtube.com/watch?v=abc&t=2642s", "the link is at the moment");
   assert.equal(f[0].inS, 2642.6);
+  assert.equal(f[0].about, "What it costs", "what Scout was looking for when it found it");
+  assert.equal(f[1].about, undefined);
   /* Another cut's mission is not this cut's ghost. */
   await openMissions(D, "other", ["v1"]);
   assert.equal((await findsForCut(D, "cut"))[0].state, "linked");
@@ -110,7 +114,7 @@ test("the route: the id joined back to this user before anything moves, in is th
   assert.match(r, /if \(move !== "in" && move !== "out"\) return c\.notFound\(\);/);
   assert.match(r, /if \(move === "in"\) await openMissions\(c\.env\.DB, project\.id, \[id\]\);\s*else await dropMission\(c\.env\.DB, project\.id, id\);/);
   assert.match(r, /c\.req\.query\("back"\) === "scout" \? `\/p\/\$\{project\.id\}\/scout` : c\.req\.query\("back"\) === "cut" \? `\/p\/\$\{project\.id\}\/cut#ghosts` : `\/p\/\$\{project\.id\}\/footage#f-/, "back where it was pressed");
-  assert.match(index, /finds: view === "footage" \? await findsForCut\(c\.env\.DB, project\.id\) : \[\],/);
+  assert.match(index, /finds: await findsForCut\(c\.env\.DB, project\.id\),/, "on every lens: the conversation proposes one");
   const cut = readFileSync("src/ui/pages/cut.ts", "utf8");
   assert.match(cut, /: addToCut\(d\) \+ momentsThroughRules\(d\) \+ outsideFootage\(d\)\)/, "under the moments, as the canvas has it");
 });
