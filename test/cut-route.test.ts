@@ -10,9 +10,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { canonical, CUT_ROUTE_SCHEMA, cutRouteSystem, LENGTHS, lengthLabel, ORDERS, readChoices, rulesFrom, TAGS, type Choice } from "../src/cut-route.ts";
+import { BRIEF_ROUTE_VERSION, canonical, CUT_ROUTE_SCHEMA, CUT_ROUTE_VERSION, cutRouteSystem, routeCut, LENGTHS, lengthLabel, ORDERS, readChoices, rulesFrom, TAGS, type Choice } from "../src/cut-route.ts";
 import { parseRules } from "../src/rule-parse.ts";
 import { CAPABILITIES, resolveFor } from "../src/models.ts";
+import { targetFromBrief } from "../src/assemble.ts";
+import { DatabaseSync } from "node:sqlite";
+import { fakeD1 } from "./helpers/fake-d1.ts";
 
 const wrap = (o: unknown) => ({ response: o });
 
@@ -100,4 +103,61 @@ test("asked only when the patterns change nothing, and a failure is no rule", ()
   assert.match(call, /resolveFor\("rules", env\)/);
   assert.match(call, /callRouted\(\s*env,\s*"rules",/);
   assert.match(call, /promptVersion: CUT_ROUTE_VERSION/, "kept in the call cache under the sentence");
+});
+
+test("the home screen's sentence: its own set, half of it subject only, and none the patterns or the length reader already answer", () => {
+  const rows = readFileSync("eval/brief-route.jsonl", "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { said: string; rules: Choice[] });
+  assert.ok(rows.length >= 30);
+  for (const r of rows) {
+    assert.deepEqual(parseRules(r.said).rules, [], `the patterns already answer “${r.said}”`);
+    assert.equal(targetFromBrief(r.said).said, false, `“${r.said}” states a length, which is read exactly and never asked`);
+    const read = readChoices(wrap({ rules: r.rules.map((c) => ({ kind: c.kind, tag: c.tag ?? null, order: c.order ?? null, length: c.seconds ? lengthLabel(c.seconds) : null })) }));
+    assert.deepEqual(read, r.rules, `“${r.said}” has an answer the reader would drop`);
+  }
+  const subjectOnly = rows.filter((r) => !r.rules.length);
+  assert.ok(subjectOnly.length * 2 >= rows.length - 4, "a sentence that names a subject and asks nothing is most of what is typed here");
+  /* And a rule's own word inside a subject, which is the trap. */
+  const words = /rambl|goodbye|hello|best|strong|core|thread|opening|long|timeline|intro|uncertain/i;
+  assert.ok(subjectOnly.filter((r) => words.test(r.said)).length >= 8);
+});
+
+test("the brief's prompt says the subject is never a rule, and is kept apart in the cache", () => {
+  const brief = cutRouteSystem("brief"), edit = cutRouteSystem("edit");
+  assert.match(brief, /never a rule/);
+  assert.doesNotMatch(edit, /never a rule/);
+  assert.notEqual(BRIEF_ROUTE_VERSION, CUT_ROUTE_VERSION);
+  for (const t of [...TAGS, ...ORDERS]) assert.ok(brief.includes(t), t);
+  const src = readFileSync("src/cut-route.ts", "utf8");
+  assert.match(src, /said === "brief" \? \{ promptVersion: BRIEF_ROUTE_VERSION, where: "brief-route" \} : \{ promptVersion: CUT_ROUTE_VERSION, where: "cut-route" \}/);
+});
+
+test("the assembly asks only when the patterns found nothing, and a length in figures beats a named one", () => {
+  const src = readFileSync("src/assemble.ts", "utf8");
+  const fn = src.slice(src.indexOf("export async function assembleFromLibrary("));
+  assert.match(fn, /const parsed = parseRules\(opts\.brief\);\s*const asked = parsed\.rules\.length\s*\? parsed\.rules\s*: \(await routeCut\(env, opts\.userId, opts\.brief, "brief"\)\)\.filter\(\(r\) => !\(target\.said && r\.kind === "cap"\)\);/);
+  assert.ok(fn.indexOf("const target = targetFromBrief(opts.brief);") < fn.indexOf("const asked ="), "the length is read first");
+  assert.match(fn, /asked\.forEach\(\(r\) =>/, "what the model read is folded in like what the patterns read");
+  assert.match(fn, /!asked\.length && honestReply\(parsed\.unparsed\)/, "the honest reply only when nothing was read");
+});
+
+test("the call itself: the brief's prompt goes out for a brief, what comes back is rules, and a failure is none", async () => {
+  const SQL = readFileSync("migrations/schema.sql", "utf8");
+  const db = () => {
+    const d = new DatabaseSync(":memory:");
+    for (const t of ["pool_health", "call_cache", "usage_events"]) {
+      const ddl = SQL.split(";").find((x) => new RegExp(`create table if not exists ${t}\\s*\\(`, "i").test(x));
+      if (ddl) d.exec(ddl + ";");
+    }
+    return fakeD1(d);
+  };
+  const sent: string[] = [];
+  const answer = { rules: [{ kind: "keep", tag: "strong", order: null, length: null }] };
+  const env = (run: () => unknown) => ({ DB: db(), AI: { run: async (_m: string, input: { messages?: Array<{ role: string; content: string }> }) => (sent.push(input.messages?.[0]?.content ?? ""), run()) } }) as never;
+  const got = await routeCut(env(() => ({ response: answer })), "u1", "the highlights from my Lisbon trip", "brief");
+  assert.deepEqual(got.map((r) => [r.kind, r.tag]), [["keep", "strong"]]);
+  assert.match(sent.at(-1)!, /never a rule/, "the brief's own prompt");
+  await routeCut(env(() => ({ response: answer })), "u1", "keep the highlights", "edit");
+  assert.doesNotMatch(sent.at(-1)!, /never a rule/, "and the cut's, in the cut");
+  assert.deepEqual(await routeCut(env(() => { throw new Error("down"); }), "u1", "the best bits", "brief"), []);
+  assert.deepEqual(await routeCut(env(() => ({ response: { intent: "keep" } })), "u1", "the best bits", "brief"), []);
 });

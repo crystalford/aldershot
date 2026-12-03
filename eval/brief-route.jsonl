@@ -38,3 +38,12 @@
 {"said": "the core workout series", "rules": []}
 {"said": "strong opinions about coffee", "rules": []}
 {"said": "the intro to my channel", "rules": []}
+{"said": "the standout moments from the festival", "rules": [{"kind": "keep", "tag": "strong"}]}
+{"said": "my road trip, beginning to end", "rules": [{"kind": "order", "order": "time"}]}
+{"said": "the greatest hits of this year's streams", "rules": [{"kind": "keep", "tag": "strong"}]}
+{"said": "the hike, as it went", "rules": [{"kind": "order", "order": "time"}]}
+{"said": "a brisk little edit of the market day", "rules": [{"kind": "cap", "seconds": 180}]}
+{"said": "my top moments with the team", "rules": [{"kind": "keep", "tag": "strong"}]}
+{"said": "the strongest coffee in town", "rules": []}
+{"said": "the order of operations, explained", "rules": []}
+{"said": "the long weekend at the cottage", "rules": []}

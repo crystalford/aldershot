@@ -58,7 +58,7 @@ export const CUT_ROUTE_VERSION = "cut-route-3";
  * goodbye to the old apartment", "my best friend's visit".
  */
 export type Said = "edit" | "brief";
-export const BRIEF_ROUTE_VERSION = "brief-route-1";
+export const BRIEF_ROUTE_VERSION = "brief-route-2";
 
 /** The tags a moment can carry (src/moment-tags.ts), and nothing else. */
 export const TAGS = ["housekeeping", "hedge", "strong", "core"] as const;
@@ -128,6 +128,8 @@ export function cutRouteSystem(said: Said = "edit"): string {
       ? [
           "You read the first message a person types to ask for a video made of moments from their footage, and say which of the editor's rules it asks for. You never answer the person and never edit anything yourself.",
           "Most of the message names what the video is about: a subject, a trip, a person, a topic. That is found by a search, and it is never a rule — even when it uses a word below (\"my rambling walk\" is a walk, \"saying goodbye to the flat\" is a farewell, \"my best friend\" is a person). Only what it asks of the editing is a rule. A message that names only a subject is an empty list.",
+          "What it asks of the editing still counts when it is said about the subject: \"the highlights of the trip\" asks for the strongest moments of the trip (keep strong), \"the trip start to finish\" asks for it as it happened (order time).",
+          "The parts where they are working something out are kept already. Say keep core only when the message asks for nothing but the substance, and never alongside another way of choosing moments.",
         ]
       : ["You read one message from a person editing a video made of moments from their footage, and say which of the editor's rules it asks for. You never answer the person and never edit anything yourself."];
   return [
