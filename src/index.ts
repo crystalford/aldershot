@@ -3100,6 +3100,11 @@ app.get("/p/:id/:stagePath", async (c) => {
                */
               byRule: m.in && m.byId !== null && !isHand(m.byId) ? String(m.byId) : null,
               dropRule: !m.in && m.dropId !== null && !isHand(m.dropId) ? String(m.dropId) : null,
+              /* For the conversation's opening (src/cut-opening.ts): one of the
+                 strong ones, and out because nothing kept it rather than
+                 because something took it out. */
+              strong: m.tags.includes("strong"),
+              free: !m.in && m.dropId === null,
               /* Which recording, where in it, how long, and what thread —
                  the row's identity. The engine's Moment carries ts/dur as
                  text; the POOL has the milliseconds these are formatted

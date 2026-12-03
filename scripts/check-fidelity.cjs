@@ -104,7 +104,9 @@ const CANVAS_SCENES = fs.readFileSync(path.join(ROOT, 'design/canvas/Scenes.dc.h
 const CANVAS_LANDING = fs.readFileSync(path.join(ROOT, 'design/canvas/Landing.dc.html'), 'utf8');
 /* And the canvas's Manual, which /manual ports (src/ui/pages/manual.ts). */
 const CANVAS_MANUAL = fs.readFileSync(path.join(ROOT, 'design/canvas/Manual.dc.html'), 'utf8');
-const PROTO = [APP_PROTO, LANDING_PROTO, LANDING_NOW, SETTINGS_PROTO, ONE_TAKE_PROTO, CANVAS_STUDIO, CANVAS_SCENES, CANVAS_LANDING, CANVAS_MANUAL].join('\n');
+/* The Studio's Cut lens and its conversation (22-CANVAS-TO-CODE.md row 11) are ported from this file. */
+const CANVAS_CUT = fs.readFileSync(path.join(ROOT, 'design/canvas/Cut.dc.html'), 'utf8');
+const PROTO = [APP_PROTO, LANDING_PROTO, LANDING_NOW, SETTINGS_PROTO, ONE_TAKE_PROTO, CANVAS_STUDIO, CANVAS_SCENES, CANVAS_LANDING, CANVAS_MANUAL, CANVAS_CUT].join('\n');
 const TOKENS = fs.readFileSync(path.join(ROOT, 'src/ui/tokens.ts'), 'utf8');
 
 let findings = 0;

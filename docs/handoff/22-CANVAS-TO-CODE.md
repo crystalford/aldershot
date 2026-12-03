@@ -300,8 +300,14 @@ with its own "still to do" above; 8 waits on the owner, as said.
     microphone (recordBand). The canvas's "twelve seconds each, saying what a
     thread adds up to" is left out: here a space to camera is whatever line
     you wrote. The picture per moment was already there, as each block's
-    frame. *Still to do:* the conversation's opening and its proposals, undo
-    in the conversation.
+    frame. The conversation opens as the canvas's does (src/cut-opening.ts):
+    what the footage is about, what was read and what the rules made of it,
+    and one thing it would change — a strong moment left out because nothing
+    kept it, with "Put it in (Recommended)" keeping it by hand and "Not now"
+    deciding nothing. Every number is counted; none is a model call. Undo was
+    already there, on every turn. *Still to do:* the canvas's other
+    proposals (Scout's, the length), and the diff a proposal would make,
+    shown before you say yes.
 12. The Manual and the landing copy (row 12). *Done for the landing*
     (src/ui/pages/landing.ts, src/landing-film.ts): the canvas's page, section
     by section and in its words — the hero's sample film developing shot by

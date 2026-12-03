@@ -4517,6 +4517,48 @@ document.querySelectorAll(".take-pick").forEach((btn) => {
   });
 });
 
+/*
+ * THE OPENING'S ONE PROPOSAL (src/cut-opening.ts). Yes keeps the moment by
+ * hand, the same decision Footage's "click to keep" posts, so it is undone
+ * the same way. Not now is remembered in this browser for this project, so
+ * it is not asked again on every visit; it decides nothing.
+ */
+document.querySelectorAll(".open-prop").forEach((box) => {
+  const project = box.closest("[data-project]");
+  const key = project ? "aldershot:open-no:" + project.getAttribute("data-project") : "";
+  try {
+    if (key && localStorage.getItem(key)) box.hidden = true;
+  } catch {}
+  const no = box.querySelector(".open-no");
+  if (no)
+    no.addEventListener("click", () => {
+      try {
+        if (key) localStorage.setItem(key, "1");
+      } catch {}
+      box.hidden = true;
+    });
+  const yes = box.querySelector(".open-yes");
+  if (yes)
+    yes.addEventListener("click", async () => {
+      if (!project || yes.disabled) return;
+      yes.disabled = true;
+      yes.style.opacity = ".5";
+      try {
+        const res = await fetch("/api/projects/" + project.getAttribute("data-project") + "/moments/" + yes.getAttribute("data-moment"), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ keep: true }),
+        });
+        if (!res.ok) throw new Error(((await res.json().catch(() => ({}))).error) || "That didn't change.");
+        location.reload();
+      } catch (err) {
+        window.toast((err && err.message) || "That didn't change.");
+        yes.disabled = false;
+        yes.style.opacity = "";
+      }
+    });
+});
+
 document.querySelectorAll(".judge-hand").forEach((btn) => {
   btn.addEventListener("click", async (e) => {
     e.stopPropagation();
