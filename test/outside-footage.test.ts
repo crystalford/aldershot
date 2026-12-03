@@ -109,7 +109,7 @@ test("the route: the id joined back to this user before anything moves, in is th
   assert.ok(owns > 0 && owns < r.indexOf("openMissions(") && owns < r.indexOf("dropMission("), "checked first");
   assert.match(r, /if \(move !== "in" && move !== "out"\) return c\.notFound\(\);/);
   assert.match(r, /if \(move === "in"\) await openMissions\(c\.env\.DB, project\.id, \[id\]\);\s*else await dropMission\(c\.env\.DB, project\.id, id\);/);
-  assert.match(r, /c\.req\.query\("back"\) === "scout" \? `\/p\/\$\{project\.id\}\/scout` : `\/p\/\$\{project\.id\}\/footage#f-/, "back where it was pressed");
+  assert.match(r, /c\.req\.query\("back"\) === "scout" \? `\/p\/\$\{project\.id\}\/scout` : c\.req\.query\("back"\) === "cut" \? `\/p\/\$\{project\.id\}\/cut#ghosts` : `\/p\/\$\{project\.id\}\/footage#f-/, "back where it was pressed");
   assert.match(index, /finds: view === "footage" \? await findsForCut\(c\.env\.DB, project\.id\) : \[\],/);
   const cut = readFileSync("src/ui/pages/cut.ts", "utf8");
   assert.match(cut, /: addToCut\(d\) \+ momentsThroughRules\(d\) \+ outsideFootage\(d\)\)/, "under the moments, as the canvas has it");

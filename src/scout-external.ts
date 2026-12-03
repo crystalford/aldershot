@@ -359,3 +359,30 @@ export async function dropMission(db: D1Database, projectId: string, ledgerId: s
     .run();
   return (r.meta?.changes ?? 0) > 0;
 }
+
+/* ── A ghost in the cut, said before it goes out ────────────────────────── */
+
+/** The canvas's stub: the first fifty characters, cut back to a whole word. */
+const stub = (t: string, n = 50) => (t.length > n ? `${t.slice(0, n).replace(/\s+\S*$/, "").replace(/[.,;:—–-]+$/, "")}…` : t);
+
+/**
+ * WHAT STOPS A CUT GOING OUT WITH A GHOST IN IT — the canvas's export check,
+ * in its words: "1 clip from outside isn’t cleared — “…”. It can’t go out as
+ * it is." Null when there is none.
+ *
+ * A ghost has no file (invariant 9: we linked it), so a render would either
+ * leave it out without a word — a silent partial result, which invariant 7
+ * calls a P1 — or put something else where it goes. Neither; the render is
+ * refused with this sentence, and Take it out or bringing the file is the
+ * way past it.
+ */
+export function ghostRefusal(ghosts: Array<{ quote: string }>): string | null {
+  if (!ghosts.length) return null;
+  const n = ghosts.length;
+  return `${n === 1 ? "1 clip from outside isn’t" : `${n} clips from outside aren’t`} cleared — “${stub(ghosts[0].quote)}”. It can’t go out as it is.`;
+}
+
+/** The ghosts a render would have to leave out: in the cut, and no file brought. */
+export async function openGhosts(db: D1Database, projectId: string) {
+  return (await ghostsFor(db, projectId)).filter((g) => g.state !== "matched");
+}

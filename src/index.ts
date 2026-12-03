@@ -158,7 +158,7 @@ import { assembleFromLibrary, CANDIDATE_POOL, inScope, recomputeFromRules } from
 import { momentsShown, renderRoom, type RoomTab, type Who } from "./ui/pages/room.ts";
 import { readPref, resolvePress, writePref } from "./outside.ts";
 import { announces, applies, readMode, resolvePress as resolveModePress, writeMode } from "./decide.ts";
-import { externalMoments, countExternal, dropMission, findsForCut, minesOwn, openMissions } from "./scout-external.ts";
+import { externalMoments, countExternal, dropMission, findsForCut, ghostRefusal, minesOwn, openGhosts, openMissions } from "./scout-external.ts";
 import { shouldAlign, timingForProject } from "./align-source.ts";
 import { JUDGE_VERSION } from "./judge.ts";
 import { candidatesFor } from "./beat-find.ts";
@@ -2703,7 +2703,10 @@ app.post("/p/:id/footage/finds/:ledgerId/:move", async (c) => {
   if (move === "in") await openMissions(c.env.DB, project.id, [id]);
   else await dropMission(c.env.DB, project.id, id);
   /* The board's Attach comes back to the board. */
-  return c.redirect(c.req.query("back") === "scout" ? `/p/${project.id}/scout` : `/p/${project.id}/footage#f-${encodeURIComponent(id)}`, 303);
+  return c.redirect(
+    c.req.query("back") === "scout" ? `/p/${project.id}/scout` : c.req.query("back") === "cut" ? `/p/${project.id}/cut#ghosts` : `/p/${project.id}/footage#f-${encodeURIComponent(id)}`,
+    303,
+  );
 });
 
 app.get("/p/:id/:stagePath", async (c) => {
@@ -2784,6 +2787,9 @@ app.get("/p/:id/:stagePath", async (c) => {
         /* Scout's finds for this cut, for Footage's "From outside your
            footage" — read only where they are drawn. */
         finds: view === "footage" ? await findsForCut(c.env.DB, project.id) : [],
+        /* The ghosts in this cut — put in from Footage or the board, no file
+           yet — drawn under the cut and said in its notes. */
+        ghosts: view === "blocks" || view === "script" ? (await openGhosts(c.env.DB, project.id)).map((g) => ({ ledgerId: g.ledgerId, quote: g.quote, inS: g.inS, url: g.url })) : [],
         /* Every project, for the switcher beside the title — the caret the
            prototype puts there, which the build had no control for. */
         projects: (await listProjects(c.env.DB, user.id)).map((p) => ({
@@ -3761,6 +3767,11 @@ app.post("/api/renders", async (c) => {
 
   const project = await getProject(c.env.DB, b.projectId, user.id);
   if (!project) return c.json({ error: "not found" }, 404);
+
+  /* A ghost in the cut has no file. It is said, and the render waits for it
+     to be brought or taken out (src/scout-external.ts, ghostRefusal). */
+  const ghostSays = ghostRefusal(await openGhosts(c.env.DB, project.id));
+  if (ghostSays) return c.json({ error: ghostSays }, 409);
 
   /*
    * Validate, and enforce the plan.
