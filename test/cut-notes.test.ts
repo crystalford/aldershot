@@ -180,8 +180,10 @@ test("the recording note says how many are left AND which one is next", () => {
    * "2 of 4 recorded" on its own is a number nobody can act on. The
    * prototype names the line you still owe.
    */
-  const html = cut({ beats: [voiceBeat({ media_r2_key: "r2/a.webm" }), voiceBeat()] } as Partial<CutData>);
+  const html = cut({ view: "script", beats: [voiceBeat({ media_r2_key: "r2/a.webm" }), voiceBeat()] } as Partial<CutData>);
   assert.match(html, /1 of 2 recorded — next: What why-leave adds up to/);
+  /* On the Cut lens the band under the line says it instead (test/record-band.test.ts). */
+  assert.doesNotMatch(cut({ beats: [voiceBeat({ media_r2_key: "r2/a.webm" }), voiceBeat()] } as Partial<CutData>), /recorded — next/);
 });
 
 test("all recorded says so instead, in green", () => {

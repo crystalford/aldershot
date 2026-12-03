@@ -293,9 +293,15 @@ with its own "still to do" above; 8 waits on the owner, as said.
     one thread at a time — "Thread 1  Why leave  2 moments · 0:00 to 1:27" —
     over the thread's first block, on the page and in every slice a long cut
     loads (src/cut-threads.ts). A cut of one video can't show them yet: its
-    order rule doesn't reorder it (12-DEFERRED.md). *Still to do:* a picture
-    per moment, the spaces to camera with Record, the conversation's opening
-    and its proposals, undo in the conversation.
+    order rule doesn't reorder it (12-DEFERRED.md). What is left to record is
+    the canvas's band under the cut's line — "2 spaces to camera left. About
+    2 minutes, sitting down." and a red Record — whose button goes to the
+    first of them and puts you on its own Record rather than starting the
+    microphone (recordBand). The canvas's "twelve seconds each, saying what a
+    thread adds up to" is left out: here a space to camera is whatever line
+    you wrote. The picture per moment was already there, as each block's
+    frame. *Still to do:* the conversation's opening and its proposals, undo
+    in the conversation.
 12. The Manual and the landing copy (row 12). *Done for the landing*
     (src/ui/pages/landing.ts, src/landing-film.ts): the canvas's page, section
     by section and in its words — the hero's sample film developing shot by

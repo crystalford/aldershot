@@ -782,7 +782,7 @@ async function main() {
     ],
     ["with both answers a press away", /class="judge-hand"[^>]*data-keep="0"/],
     ["the cut counts the judgement calls", /2 judgement calls/],
-    ["a beat is still to record", /1 of 2 recorded/],
+    ["a beat is still to record, and the band takes you to it", /1 space to camera left\.[\s\S]{0,800}class="rec-next" data-block="b:fix-beat-vo"/],
     ["the conversation has turns", /class="turn"/],
     ["every take is kept, and you can see them", /EVERY TAKE IS KEPT/],
     ["and the one in the cut is not just the newest", /take 2[\s\S]{0,400}in the cut/],

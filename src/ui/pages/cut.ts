@@ -164,7 +164,7 @@ export interface CutData {
    * recorded" without it is a number nobody can act on, and the prototype's
    * line names the line you still owe.
    */
-  beats: Array<{ kind: string; media_r2_key: string | null; clip_id: string | null; struck?: unknown; text?: string | null }>;
+  beats: Array<{ id?: string; kind: string; media_r2_key: string | null; clip_id: string | null; struck?: unknown; text?: string | null }>;
   /**
    * EVERY TAKE ON A BEAT, newest first, keyed by beat id.
    *
@@ -371,7 +371,48 @@ export interface CutData {
  * is not rendered at all. That is the prototype's own rule — every push is
  * inside an `if`.
  */
-function cutNotes(d: CutData): string {
+/**
+ * WHAT IS LEFT TO RECORD, as the canvas says it (design/canvas/Cut.dc.html,
+ * `head.recLine`): a band under the cut's one line, "2 spaces to camera left
+ * … About 2 minutes, sitting down", and a red Record that takes you to the
+ * first of them.
+ *
+ * The build said this as a gold phrase at the end of the cut's line — "1 of 2
+ * recorded — next: What the eleven days…" — in eleven pixels, beside the
+ * loudness note. The canvas makes it the one thing in the head you can act on,
+ * because it is the one thing in the cut only you can make.
+ *
+ * Red because it is the record control (ACCENT.red: "record, error,
+ * destructive"), as the canvas's #EF5B4F is. The minutes are the canvas's
+ * reckoning, forty seconds a space for sitting down, reading it and a second
+ * go. The canvas's "twelve seconds each, saying what a thread adds up to"
+ * is left out: here a space to camera is whatever line you wrote, and it may
+ * be neither.
+ *
+ * The button does not start the microphone. It goes to the line
+ * (window.goToBlock, which loads a long cut as far as it) and puts you on
+ * its Record — reading to camera is the one thing you cannot undo by
+ * pressing something, so the line is in front of you before you start.
+ */
+export function recordBand(d: CutData): string {
+  const live = (b: CutData["beats"][number]) => (b.kind === "vo" || b.kind === "react") && !(Boolean(b.struck) && b.struck !== "0");
+  const left = d.beats.filter((b) => live(b) && !b.media_r2_key);
+  if (!left.length) return "";
+  const first = left.map((b) => d.blocks.findIndex((x) => x.id === `b:${b.id}`)).filter((i) => i >= 0).sort((a, b) => a - b)[0];
+  const n = left.length;
+  const mins = Math.ceil((n * 40) / 60);
+  const line = `${n} ${n === 1 ? "space" : "spaces"} to camera left. About ${mins} ${mins === 1 ? "minute" : "minutes"}, sitting down.`;
+  const btn =
+    first === undefined
+      ? ""
+      : `<button type="button" class="rec-next" data-block="${esc(d.blocks[first].id)}" data-index="${first}"
+          style="flex:none;display:flex;align-items:center;gap:8px;font-size:${SIZE.meta};font-weight:600;padding:7px 13px;border-radius:${RADIUS.button};background:${ACCENT.red};color:#FFFFFF;border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap"><span style="width:7px;height:7px;border-radius:50%;background:#FFFFFF"></span><span data-content>${n === 1 ? "Record it" : `Record the ${n}`}</span></button>`;
+  return `<div class="rec-band" style="margin:0 0 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 14px;border-radius:10px;background:#16161B;box-shadow:inset 0 0 0 1px ${accentBg(ACCENT.red)}">
+    <div data-content style="flex:1 1 240px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">${esc(line)}</div>${btn}
+  </div>`;
+}
+
+function cutNotes(d: CutData, view: CutView = "blocks"): string {
   const note = (text: string, color: string, dot: string) =>
     `<span title="${esc(text)}" style="flex:none;display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:${color};white-space:nowrap"><span style="width:5px;height:5px;border-radius:50%;background:${dot}"></span><span data-content>${esc(text)}</span></span>`;
 
@@ -390,9 +431,12 @@ function cutNotes(d: CutData): string {
     if (done >= voice.length) {
       out.push(note(`All ${voice.length} recorded — ready to render`, ACCENT.green, ACCENT.green));
     } else {
+      /* On the Cut lens the band under this line says it, with its button. */
+      if (view !== "blocks") {
       const next = voice.find((b) => !b.media_r2_key);
       const line = (next?.text ?? "").slice(0, 38);
       out.push(note(`${done} of ${voice.length} recorded — next: ${line}…`, ACCENT.gold, ACCENT.gold));
+      }
     }
   }
 
@@ -2903,8 +2947,8 @@ export function renderCut(d: CutData): string {
                      is the sentence that tells you what you are looking at. */
                   view === "script" ? "The cut, as words" : "The cut"
                 }</span>
-                <span data-content style="flex:1 1 auto;min-width:0;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45}">${esc(d.cutLine)}</span>${cutNotes(d)}
-              </div>`
+                <span data-content style="flex:1 1 auto;min-width:0;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45}">${esc(d.cutLine)}</span>${cutNotes(d, view)}
+              </div>${view === "blocks" ? recordBand(d) : ""}`
             }${findBar(d.projectId)}
       <div id="blocks" data-project="${esc(d.projectId)}" data-source="${esc(d.sourceId ?? "")}" data-view="${view}" style="${
         view === "script"
