@@ -558,6 +558,20 @@ async function main() {
    * that quietly did nothing.
    */
   const HAND_CLIP = "fix-clip-10";
+  /*
+   * FROM CLEAN, every time. Every write here is INSERT OR REPLACE, which
+   * resets what the fixture made and leaves what a live test added: a hand
+   * decision pressed in a browser left its rule, its clip beat and its turn
+   * behind, and the next seed failed two checks about a page nobody had
+   * changed. The project's rules, beats, takes and turns are the fixture's
+   * alone, so they go first.
+   */
+  sql.push(
+    `DELETE FROM takes WHERE beat_id IN (SELECT id FROM beats WHERE project_id=${q(PROJECT_ID)});`,
+    `DELETE FROM beats WHERE project_id=${q(PROJECT_ID)};`,
+    `DELETE FROM rules WHERE project_id=${q(PROJECT_ID)};`,
+    `DELETE FROM passes WHERE project_id=${q(PROJECT_ID)};`,
+  );
   sql.push(
     `INSERT OR REPLACE INTO rules (id,project_id,key,idx,kind,on_,text,tag,clip_ids,ord,secs,params,hand,wins,created_at)
      VALUES (${q("fix-rule-hand")},${q(PROJECT_ID)},${q("r-drop-hand-" + HAND_CLIP)},${RULES.length},
@@ -784,6 +798,8 @@ async function main() {
     ["the cut counts the judgement calls", /2 judgement calls/],
     ["a beat is still to record, and the band takes you to it", /1 space to camera left\.[\s\S]{0,800}class="rec-next" data-block="b:fix-beat-vo"/],
     ["the conversation has turns", /class="turn"/],
+    ["and opens on what it read and what the rules made", /class="opening"[\s\S]{0,1200}I read both once — 8 moments, 2 threads\. Your 4 rules make a 1:16 cut, with 2 spaces to camera\./],
+    ["with one thing it would change, a moment nothing kept", /class="open-yes" data-moment="fix-clip-van-2"/],
     ["every take is kept, and you can see them", /EVERY TAKE IS KEPT/],
     ["and the one in the cut is not just the newest", /take 2[\s\S]{0,400}in the cut/],
     ["an older take can be chosen", /class="take-pick"/],

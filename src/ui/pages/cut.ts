@@ -19,6 +19,7 @@
  */
 
 import type { ThreadHead } from "../../cut-threads.ts";
+import { cutOpening } from "../../cut-opening.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { iconArrowDown, iconArrowUp, iconPause, iconPlay, iconPlus, iconSearch } from "../icons.ts";
@@ -237,6 +238,9 @@ export interface CutData {
     durMs?: number;
     /** The thread it was filed under, for the chips above the list. */
     thread?: string | null;
+    /** Tagged strong, and out with nothing taking it out — the conversation's opening proposes these. */
+    strong?: boolean;
+    free?: boolean;
   }>;
   /**
    * Videos this cut is NOT drawing on, and could.
@@ -2149,11 +2153,39 @@ function assistant(d: CutData, player: string): string {
     </div>`;
   };
 
+  /*
+   * HOW IT OPENS (src/cut-opening.ts): what the footage is about, what was
+   * read and what the rules made of it, and one thing it would change. Before
+   * every turn, as the canvas has them, because they are what it had done
+   * before you said anything.
+   */
+  const op = cutOpening({
+    sources: d.sources ?? [],
+    ownSource: d.sourceId,
+    moments: d.moments,
+    rules: d.rules,
+    runtimeMs: d.runtimeMs,
+    voice: d.beats.filter((b) => (b.kind === "vo" || b.kind === "react") && !(Boolean(b.struck) && b.struck !== "0")).length,
+  });
+  const said = (t: string) =>
+    t ? `<div data-content class="said" style="max-width:92%;font-size:${SIZE.secondary};line-height:1.55;color:rgba(236,236,241,0.85)">${esc(t)}</div>` : "";
+  const proposal = op?.propose
+    ? `<div class="open-prop" data-moment="${esc(op.propose.momentId)}" style="max-width:92%;display:flex;flex-direction:column;gap:8px">
+        ${said(op.propose.text)}
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="open-yes" data-moment="${esc(op.propose.momentId)}" style="font-size:${SIZE.meta};font-weight:600;padding:5px 10px;border-radius:${RADIUS.button};background:${C.ink};color:#131316;border:none;cursor:pointer;font-family:${FONT.ui}">Put it in (Recommended)</button>
+          <button type="button" class="open-no" data-moment="${esc(op.propose.momentId)}" style="font-size:${SIZE.meta};font-weight:600;padding:5px 10px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};border:none;cursor:pointer;font-family:${FONT.ui}">Not now</button>
+        </div>
+      </div>`
+    : "";
+  const opened = op ? `<div class="opening" style="display:flex;flex-direction:column;gap:12px">${said(op.about)}${said(op.read)}${proposal}</div>` : "";
   /* Nothing said yet. The verbs below say what this can do far better than a
      sentence could — that was the mistake this replaces. */
-  const talk = d.passes.length
-    ? d.passes.map(turn).join("")
-    : `<div style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">Press one, or say it in your own words.</div>`;
+  const talk =
+    opened +
+    (d.passes.length
+      ? d.passes.map(turn).join("")
+      : `<div style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">Press one, or say it in your own words.</div>`);
 
   /*
    * THE RULES, at the top of direction. They are the standing answer to
