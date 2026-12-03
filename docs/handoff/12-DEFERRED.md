@@ -211,6 +211,18 @@ nobody can check.
   compositor the render container does not have; the teleprompter and the
   countdown are client work on top of the bar that exists.
 
+- **An order rule over a cut of one video.** Found building the Cut lens's
+  thread headings (src/cut-threads.ts). A cut of one recording is that
+  recording's transcript segments, in recorded order, moved only by hand
+  (`project.block_order`); the rules strike and keep, but nothing reorders
+  segments. So the kitchen fixture's "Run it one thread at a time" is on, the
+  Rules lens says it runs one thread at a time, and the cut plays the kettle,
+  then whether to go back, then the kettle again. The headings refuse to
+  number a thread twice, so they show nothing there rather than agree with
+  the rule. The fix is the engine's order applied to segments — invariant 1
+  says the cut is re-produced from rules — and it needs deciding how a hand
+  move and an order rule share one list.
+
 - **What the Manual doesn't say yet.** `/manual` (src/ui/pages/manual.ts)
   ports design/canvas/Manual.dc.html with its two live examples, and says
   less than the canvas where the build does less: no prices or budgets for
