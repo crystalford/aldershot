@@ -53,10 +53,22 @@ class Stmt {
 export function fakeD1(db: DatabaseSync) {
   return {
     prepare: (sql: string) => new Stmt(db, sql),
-    /* D1 runs a batch in order; sequential is the honest simulation. */
+    /*
+     * D1 runs a batch in order, as ONE transaction: if a statement fails the
+     * whole batch rolls back. It ran them one by one here, which made a batch
+     * that half-failed look like one that half-worked — and a deferred
+     * foreign key (src/projects.ts, putBeats) means nothing outside one.
+     */
     batch: async (statements: Stmt[]) => {
       const out: unknown[] = [];
-      for (const st of statements) out.push(await st.run());
+      db.exec("BEGIN");
+      try {
+        for (const st of statements) out.push(await st.run());
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
       return out;
     },
   };

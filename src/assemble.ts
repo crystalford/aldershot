@@ -32,7 +32,7 @@ import { applyRule, compute, describe, ruleKey, toFootageSet, type Rule } from "
 import { momentTags } from "./moment-tags.ts";
 import { honestReply, parseRules } from "./rule-parse.ts";
 import { saveRules } from "./rule-store.ts";
-import { createProject, putBeats } from "./projects.ts";
+import { createProject, getBeats, putBeats, type Beat } from "./projects.ts";
 import { recordPass } from "./passes.ts";
 import { titleFromBrief } from "./projects.ts";
 import { ulid } from "./id.ts";
@@ -354,7 +354,79 @@ export async function recomputeFromRules(
 ): Promise<{ kept: number; secs: number; moments: Moment[] } | null> {
   const out = await previewFromRules(env, opts);
   if (!out) return null;
-  await putBeats(env.DB, opts.projectId, beatsFor(out.moments));
+  const [old, taken] = await Promise.all([
+    getBeats(env.DB, opts.projectId),
+    env.DB.prepare(`SELECT DISTINCT t.beat_id AS id FROM takes t JOIN beats b ON b.id = t.beat_id WHERE b.project_id=?`)
+      .bind(opts.projectId)
+      .all<{ id: string }>()
+      .then((r) => new Set((r.results ?? []).map((x) => x.id)))
+      .catch(() => new Set<string>()),
+  ]);
+  await putBeats(env.DB, opts.projectId, mergeRecomputed(old, beatsFor(out.moments), taken));
+  return out;
+}
+
+/**
+ * THE RULES' CLIPS, WITH WHAT YOU MADE KEPT AROUND THEM.
+ *
+ * The rules decide which moments are in and in what order; they are the
+ * clip beats. They do not decide the lines you wrote and recorded to camera,
+ * a reaction, or a picture you chose — and the cut used to be rewritten as
+ * the rules' clips and nothing else, so the first rule you switched after
+ * recording a line deleted it (invariant 6: nothing is deleted). It only
+ * stopped happening silently when takes got a foreign key, and then it
+ * stopped the rule change instead, with a 500.
+ *
+ *   - A clip the rules still keep keeps its row: the same id, so a take
+ *     talked over it stays attached and a hand move that names it still
+ *     finds it; and its strike, its take and its label, which are yours.
+ *   - Everything that isn't a clip stays, after the clip it followed — the
+ *     nearest one before it that the rules still keep — or at the top if
+ *     none is.
+ *   - A clip the rules no longer keep goes, unless a take hangs off it: then
+ *     it stays where it was, struck. Struck is how this product says "cut,
+ *     and waiting", and the recording is not something a rule can re-make.
+ */
+export function mergeRecomputed<B extends Partial<Beat> & { kind: string; clip_id: string | null }>(
+  old: B[],
+  fresh: Array<ReturnType<typeof beatsFor>[number]>,
+  taken: Set<string>,
+): Array<Omit<Beat, "id" | "project_id" | "idx"> & { id?: string }> {
+  const wanted = new Set(fresh.map((f) => f.clip_id));
+  const reuse = new Map<string, B[]>();
+  for (const b of old) if (b.kind === "clip" && b.clip_id && wanted.has(b.clip_id)) reuse.set(b.clip_id, [...(reuse.get(b.clip_id) ?? []), b]);
+
+  /* What stays that the rules didn't make, keyed by the clip it follows ("" for the top). */
+  const after = new Map<string, B[]>();
+  let anchor = "";
+  for (const b of old) {
+    if (b.kind === "clip" && b.clip_id && wanted.has(b.clip_id)) {
+      anchor = b.clip_id;
+      continue;
+    }
+    /* A take in the takes table, or one from before there was a table: the beat's own key. */
+    const stays = b.kind !== "clip" || (b.id !== undefined && taken.has(b.id)) || !!b.media_r2_key;
+    if (!stays) continue;
+    const kept = b.kind === "clip" ? { ...b, struck: "1" } : b;
+    after.set(anchor, [...(after.get(anchor) ?? []), kept]);
+  }
+
+  const strip = (b: B) => {
+    const { project_id: _p, idx: _i, ...rest } = b as B & { project_id?: string; idx?: number };
+    return rest as unknown as Omit<Beat, "id" | "project_id" | "idx"> & { id?: string };
+  };
+  const out: Array<Omit<Beat, "id" | "project_id" | "idx"> & { id?: string }> = [];
+  for (const b of after.get("") ?? []) out.push(strip(b));
+  const placed = new Set<string>();
+  for (const f of fresh) {
+    const was = reuse.get(f.clip_id)?.shift();
+    out.push(was ? { ...strip(was), text: f.text, dur_ms: f.dur_ms } : f);
+    /* A clip that appears twice carries what followed it once. */
+    if (!placed.has(f.clip_id)) {
+      placed.add(f.clip_id);
+      for (const b of after.get(f.clip_id) ?? []) out.push(strip(b));
+    }
+  }
   return out;
 }
 
