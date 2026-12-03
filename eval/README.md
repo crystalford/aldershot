@@ -27,6 +27,19 @@ who watched it.
   a person's own transcript, and whether that belongs in a repository is
   their decision rather than this file's.
 
+- `cut-route.jsonl` — sentences said to a cut that its patterns
+  (src/rule-parse.ts) don't catch, each with the rules it means, or none.
+  It measures `src/cut-route.ts`, the model the cut's conversation asks
+  when the patterns change nothing. Run from CI by
+  `.github/workflows/probe-cut-route.yml` (scripts/probe-cut-route.ts),
+  through the product's own call and reader. A test holds every sentence in
+  it to one the patterns miss, so a pattern added later pushes the sentence
+  out of the set rather than inflating the score. WRONG RULE is the number
+  that decides: a rule nobody asked for changes somebody's cut, where a
+  missed one costs a retype. 3 Dec 2026: glm-5.3 at low effort, 36 of 36
+  on two runs, no wrong rule; inkling-2-small 34 of 36 with two wrong
+  rules, one of them keeping what "less rambling" asked to lose.
+
 ## What the numbers mean
 
 **recall@5** — did retrieval put a backing moment in the top five? Claims

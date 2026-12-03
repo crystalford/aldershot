@@ -284,7 +284,10 @@ export function targetFromBrief(brief: string): { ms: number; said: boolean } {
   const unit = /(\d+(?:\.\d+)?|[a-z]+)\s*(?:-|\s)?\s*(minutes?|mins?|m|seconds?|secs?|s)\b/g;
   for (const m of q.matchAll(unit)) {
     const raw = m[1];
-    const n = /^\d/.test(raw) ? Number(raw) : (SPOKEN[raw] ?? (raw === "a" || raw === "an" ? 1 : NaN));
+    /* "Half a minute" is thirty seconds. It read as "a minute", which made a
+       sixty-second cap out of somebody asking for half that. */
+    const halfOf = (raw === "a" || raw === "an") && /\bhalf\s*$/.test(q.slice(0, m.index ?? 0));
+    const n = /^\d/.test(raw) ? Number(raw) : (SPOKEN[raw] ?? (raw === "a" || raw === "an" ? (halfOf ? 0.5 : 1) : NaN));
     if (!Number.isFinite(n) || n <= 0) continue;
 
     const minutes = m[2].startsWith("m");

@@ -1,0 +1,36 @@
+{"said": "trim all the um-ing and ah-ing", "rules": [{"kind": "drop", "tag": "hedge"}]}
+{"said": "less rambling please", "rules": [{"kind": "drop", "tag": "hedge"}]}
+{"said": "I go round in circles too much, cut that", "rules": [{"kind": "drop", "tag": "hedge"}]}
+{"said": "ditch the bits where I'm not sure what I think", "rules": [{"kind": "drop", "tag": "hedge"}]}
+{"said": "skip the part where I say hi", "rules": [{"kind": "drop", "tag": "housekeeping"}]}
+{"said": "nobody needs to hear me checking the mic", "rules": [{"kind": "drop", "tag": "housekeeping"}]}
+{"said": "lose the goodbye at the end", "rules": [{"kind": "drop", "tag": "housekeeping"}]}
+{"said": "the umms and errs have to go", "rules": [{"kind": "drop", "tag": "hedge"}]}
+{"said": "get straight to the point at the start", "rules": [{"kind": "order", "order": "open"}]}
+{"said": "make it shorter", "rules": [{"kind": "cap", "seconds": 180}]}
+{"said": "this is way too drawn out", "rules": [{"kind": "cap", "seconds": 180}]}
+{"said": "short enough for a reel, like thirty-ish seconds", "rules": [{"kind": "cap", "seconds": 30}]}
+{"said": "tell it in the order it happened", "rules": [{"kind": "order", "order": "time"}]}
+{"said": "go through it from the beginning to the end like it unfolded", "rules": [{"kind": "order", "order": "time"}]}
+{"said": "do one topic and then the next", "rules": [{"kind": "order", "order": "strand"}]}
+{"said": "it jumps between subjects, keep each one together", "rules": [{"kind": "order", "order": "strand"}]}
+{"said": "put the best stuff first", "rules": [{"kind": "order", "order": "open"}]}
+{"said": "open with a bang", "rules": [{"kind": "order", "order": "open"}]}
+{"said": "it takes forever to get interesting", "rules": [{"kind": "order", "order": "open"}]}
+{"said": "only the really good moments", "rules": [{"kind": "keep", "tag": "strong"}]}
+{"said": "make sure the quotable lines stay", "rules": [{"kind": "keep", "tag": "strong"}]}
+{"said": "hang on to the parts where I'm actually figuring it out", "rules": [{"kind": "keep", "tag": "core"}]}
+{"said": "stick to the substance", "rules": [{"kind": "keep", "tag": "core"}]}
+{"said": "leave my uncertain bits in, they're honest", "rules": [{"kind": "keep", "tag": "hedge"}]}
+{"said": "fewer tangents and get it down to sixty", "rules": [{"kind": "drop", "tag": "hedge"}, {"kind": "cap", "seconds": 60}]}
+{"said": "nobody wants the welcome bit, put the punchiest moment up front", "rules": [{"kind": "drop", "tag": "housekeeping"}, {"kind": "order", "order": "open"}]}
+{"said": "follow the timeline and keep it brief", "rules": [{"kind": "order", "order": "time"}, {"kind": "cap", "seconds": 180}]}
+{"said": "what did I say about the house", "rules": []}
+{"said": "who is the guy in the second video", "rules": []}
+{"said": "this is looking good", "rules": []}
+{"said": "remember to check the music later", "rules": []}
+{"said": "make it look like an old film", "rules": []}
+{"said": "add some music", "rules": []}
+{"said": "asdf", "rules": []}
+{"said": "???", "rules": []}
+{"said": "thanks", "rules": []}

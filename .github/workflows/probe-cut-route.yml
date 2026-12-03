@@ -1,0 +1,28 @@
+name: Probe the cut's sentence reader
+
+# The cut's conversation, for sentences its patterns don't catch
+# (src/cut-route.ts), over eval/cut-route.jsonl on the live models
+# (scripts/probe-cut-route.ts). Runs when a branch named probe-cut-route/**
+# is pushed, or by hand. Spends cents. Prints nothing from production: the
+# set is in the repo.
+
+on:
+  push:
+    branches: ["probe-cut-route/**"]
+  workflow_dispatch: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Read the set
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node --experimental-strip-types scripts/probe-cut-route.ts

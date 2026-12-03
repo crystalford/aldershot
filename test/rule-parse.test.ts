@@ -149,3 +149,14 @@ test("a length that is not whole minutes stays in seconds", () => {
   /* And nothing ever reads "under 0 seconds", which is not a rule. */
   assert.equal(capText(0), "Keep it under 1 second.");
 });
+
+test("half a minute is thirty seconds, and skipping or ditching something is taking it out", () => {
+  /* Both found by writing the model's eval set (eval/cut-route.jsonl): a
+     sentence the patterns already answered — wrongly, or by half. */
+  assert.deepEqual(parseRules("half a minute max").rules.map((r) => [r.kind, r.secs]), [["cap", 30]]);
+  assert.deepEqual(parseRules("a minute, tops").rules.map((r) => [r.kind, r.secs]), [["cap", 60]], "a minute is still a minute");
+  const both = parseRules("skip the intro and lead with the best bit").rules.map((r) => [r.kind, r.tag ?? r.order]);
+  assert.deepEqual(both, [["order", "open"], ["drop", "housekeeping"]]);
+  assert.deepEqual(parseRules("ditch the hedging").rules.map((r) => [r.kind, r.tag]), [["drop", "hedge"]]);
+  assert.deepEqual(parseRules("leave out the sponsor read").rules.map((r) => [r.kind, r.tag]), [["drop", "housekeeping"]]);
+});

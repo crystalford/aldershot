@@ -252,7 +252,7 @@ export const ANTHROPIC_REASON = ANTHROPIC_BEST;
  * `loadBearing` is the word that decides. It does not mean important; it
  * means an invariant depends on the answer being right.
  */
-export type Capability = "judge" | "classify" | "direct" | "read" | "name" | "arrange" | "draw" | "route";
+export type Capability = "judge" | "classify" | "direct" | "read" | "name" | "arrange" | "draw" | "route" | "rules";
 
 /**
  * HOW HARD THE MODEL THINKS, which is a second axis and was not being used.
@@ -433,6 +433,29 @@ export const CAPABILITIES: Record<Capability, CapabilitySpec> = {
        fastest of the models that answer in the schema. */
     effort: "low",
     /* The same sentence should mean the same thing twice. */
+    temperature: 0,
+  },
+  rules: {
+    why: "Reads a sentence said to the cut, when the patterns don't, into the cut's own rules. A wrong answer is a cut that changes under somebody, so it is the model that measured no wrong rules.",
+    loadBearing: false,
+    longContext: false,
+    /*
+     * MEASURED, 3 DEC 2026 (scripts/probe-cut-route.ts over
+     * eval/cut-route.jsonl, 36 sentences the patterns miss, from CI against
+     * the live models, low effort; glm-5.3 measured again, twice, after
+     * lengths became a list of names — 36 of 36 both times):
+     *
+     *   glm-5.3          36 of 36 · no wrong rule · median 0.8s · 90th 5.8s
+     *   inkling-2-small  34 of 36 · 2 wrong rules · median 1.0s · 90th 2.1s
+     *
+     * inkling-2-small is the film's router and read "less rambling please"
+     * as KEEP the hedging — the cut inverted. A rule nobody asked for is the
+     * one mistake here that changes somebody's cut, so this does not share
+     * the film's model; it takes the default branch of resolveFor, which is
+     * glm-5.3.
+     */
+    effort: "low",
+    /* The same sentence must make the same rule (src/rule-parse.ts). */
     temperature: 0,
   },
 };

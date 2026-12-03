@@ -172,7 +172,9 @@ export function parseRules(sentence: string): Parsed {
    * because "keep the hard lines but take out the hellos" is one sentence
    * carrying both.
    */
-  const DROP_VERB = /\b(take out|lose|drop|cut|remove|bin|get rid of|no more|without)\b/i;
+  /* "Skip the intro" made no rule while "lead with the best bit" beside it
+     did, so the sentence half-worked and nothing said which half. */
+  const DROP_VERB = /\b(take out|lose|drop|cut|remove|bin|get rid of|no more|without|skip|ditch|scrap|leave out)\b/i;
   const KEEP_VERB = /\b(keep|leave in|stay on|hold on to|end on|land on)\b/i;
 
   for (const clause of text.split(/\b(?:but|and then|,|;|\.)\s*/i)) {

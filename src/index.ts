@@ -73,6 +73,7 @@ import { renderShot } from "./ui/pages/film-shot.ts";
 import { filmStamp, filmWaiting, RENDER_WAIT_MS } from "./film-live.ts";
 import { livePage } from "./ui/pages/film-live.ts";
 import { routeFilm } from "./film-route.ts";
+import { routeCut } from "./cut-route.ts";
 import { claimsOf, readReceipt, receiptFromFind } from "./film-claims.ts";
 import { voiceInFilm, filmChecks, filmPackage, slug, zip } from "./film-export.ts";
 import { renderFilmExport } from "./ui/pages/film-export.ts";
@@ -6565,7 +6566,15 @@ app.post("/api/projects/:id/passes", async (c) => {
    * from them, and re-producing it is arithmetic.
    */
   if (!project.source_id) {
-    const asked = parseRules(instruction);
+    /*
+     * THE PATTERNS FIRST, THEN A MODEL — and only for a sentence that would
+     * otherwise change nothing (src/cut-route.ts). What comes back is rules
+     * the patterns made from their own words, so from here on a rule read by
+     * a model goes exactly where a typed one goes: Ask shows it before it is
+     * applied, Auto applies it and records the way back.
+     */
+    const parsed = parseRules(instruction);
+    const asked = parsed.rules.length ? parsed : { rules: await routeCut(c.env, user.id, instruction), unparsed: [instruction] };
     if (asked.rules.length) {
       const before = await loadRules(c.env.DB, project.id);
       let next = before;
