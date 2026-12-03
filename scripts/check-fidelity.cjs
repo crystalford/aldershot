@@ -647,6 +647,25 @@ const protoRaw = normalise(PROTO);
  */
 const SIGNED_OFF = new Map([
   /*
+   * FROM OUTSIDE YOUR FOOTAGE, where the canvas and the build part.
+   *
+   * The canvas's section always has its three sample finds, so it never
+   * draws one with nothing in it; a cut Scout hasn't looked for has nothing,
+   * and a heading over nothing says less than one line saying where to start.
+   * And the canvas has no missions: its finds are cleared or not, where here
+   * one is in hand when the file a person brought has the scouted words in
+   * it, which is what the second line says and all it says.
+   */
+  ...[
+    "Nothing yet. Send Scout from the conversation and what it finds will be here.",
+    "In hand: the file you brought has the words in it.",
+  ].map((t) => [
+    t,
+    "Footage's \"From outside your footage\" (src/ui/pages/cut.ts outsideFootage). The canvas " +
+      "draws the section only with its sample's finds, and has no state for a find whose file " +
+      "was brought and matched (scout_missions, 'matched'). Every other line in the section is the canvas's.",
+  ]),
+  /*
    * THE SIGN-IN PAGE, which is a page now rather than a jump.
    *
    * The header's "Sign in" used to scroll to the signup form, under a button

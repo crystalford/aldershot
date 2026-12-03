@@ -310,9 +310,16 @@ with its own "still to do" above; 8 waits on the owner, as said.
     measured by running the engine with the hand rule added and nothing
     saved. A moment of the cut's own video is never proposed: its blocks
     already have it, and a yes there would change nothing you could see.
-    *Still to do:* the canvas's one other proposal, Scout's — offered once
-    the first is answered: a cleared find on one of your threads, played from
-    its own link.
+    Footage has the canvas's "From outside your footage" under the moments
+    (outsideFootage): every find Scout checked for this cut, and every one
+    attached to it from the room, with the canvas's line on each, the link at
+    its moment, and Put it in / Take it out — a mission row opened or
+    dropped, so the find is in the cut as a ghost until its file is brought.
+    The board's Open at and Attach, which were buttons with no handler, do
+    the same. *Still to do:* the ghost drawn in the Cut lens as a block
+    (12-DEFERRED.md), and then the canvas's one other proposal, Scout's —
+    offered once the first is answered: a find on one of your threads, put
+    in with a yes.
 12. The Manual and the landing copy (row 12). *Done for the landing*
     (src/ui/pages/landing.ts, src/landing-film.ts): the canvas's page, section
     by section and in its words — the hero's sample film developing shot by

@@ -320,6 +320,8 @@ read the reason and disagree with it, which is the whole point of invariant 3.
 - **Standing queries and the night shift**: saved beats run on a schedule against new uploads, clips (timed to VOD expiry) and episodes; a morning briefing that also reports "nothing found"; a hard nightly budget per user. "She contradicted her March statement today — here's the clip."
 - **Expiry rescue**: "a moment matching your thread is in a VOD expiring in 3 days."
 - A shared index of public-source pointers (quote hashes → original) as the network effect; never briefs, conclusions or which entity a user is investigating.
+- **A mission from a row nobody could read** (3 Dec 2026). The board's "Make it a mission", on a crowd row, is still a button that does nothing. A mission is opened from a checked quote (`openMissions` takes verified rows only, and match-back looks for those words in the file brought), and a crowd row has only a place fans point at. It needs a mission whose words are found after the file comes back, which is a different match. Open at and Attach on the same board work (they post to the cut's own in/out route).
+- **A ghost in the Cut lens.** A find put in a cut is a mission row, shown under Footage's "From outside your footage" and on the board. The Cut lens doesn't draw it yet. The canvas puts it in the cut as a block outlined in rose, which needs a beat that points at a ledger row and a player that shows a ghost (the link and the words) where a clip would play.
 
 ## The Dossier, further
 

@@ -38,6 +38,8 @@ const row = (over: Partial<BoardRow> = {}): BoardRow => ({
   sourceName: "Your capture",
   host: "You",
   credit: "no credit needed — your own capture",
+  ledgerId: "led-1",
+  url: "https://www.youtube.com/watch?v=abc&t=13275s",
   ...over,
 });
 
@@ -53,6 +55,7 @@ const beat = (over: Partial<BoardBeat> = {}): BoardBeat => ({
 });
 
 const board = (over: Partial<BoardData> = {}): BoardData => ({
+  projectId: "p1",
   verifiedMoments: 8,
   crowdRows: 4,
   beats: [beat()],
@@ -445,6 +448,21 @@ test("a crowd row offers a mission, not an attach", () => {
 
   const verified = renderBoard(board());
   assert.match(verified, />Attach</);
+});
+
+test("Open at opens the source at the moment, and Attach puts the find in this cut, coming back here", () => {
+  /* Both were buttons with no handler. */
+  const html = renderBoard(board());
+  assert.match(html, /<a href="https:\/\/www\.youtube\.com\/watch\?v=abc&amp;t=13275s" target="_blank" rel="noopener noreferrer"[^>]*>Open at 3:41:15<\/a>/);
+  assert.match(html, /<form method="post" action="\/p\/p1\/footage\/finds\/led-1\/in\?back=scout"[^>]*><button type="submit"[^>]*>Attach<\/button><\/form>/);
+  /* Attached: said, not offered again. */
+  const on = renderBoard(board({ beats: [beat({ rows: [row({ attached: true })] })] }));
+  assert.match(on, /Attached ✓/);
+  assert.doesNotMatch(on, /footage\/finds/);
+  /* No link: the time, and nothing to press. */
+  assert.doesNotMatch(renderBoard(board({ beats: [beat({ rows: [row({ url: null })] })] })), /Open at/);
+  /* A crowd row has nothing checked to attach. */
+  assert.doesNotMatch(renderBoard(board({ beats: [beat({ rows: [row({ kind: "crowd", acq: "scouted", route: "mission" })] })] })), /footage\/finds/);
 });
 
 test("a deep link says the time it opens at", () => {

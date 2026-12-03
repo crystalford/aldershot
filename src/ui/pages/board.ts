@@ -124,6 +124,10 @@ export interface BoardRow {
   /** How many crowd timestamps point at this source. */
   crowdSignals?: number;
   attached?: boolean;
+  /** The ledger row, for Attach to post. */
+  ledgerId?: string;
+  /** The source at the moment — what Open at opens. */
+  url?: string | null;
 }
 
 export interface BoardBeat {
@@ -394,7 +398,16 @@ function renderGaps(gaps: Gap[]): string {
   );
 }
 
-function renderRow(r: BoardRow): string {
+/**
+ * OPEN AT AND ATTACH DO SOMETHING. Both were buttons with no handler: the
+ * one move invariant 9 leaves Scout — hand a person the place and the time —
+ * went nowhere, and Attach promised a cut it never touched. Open at is the
+ * link at the moment now, and Attach posts to the cut's own in/out route
+ * (src/index.ts), coming back here. Make it a mission, on a row nobody could
+ * read, still does nothing: a mission is opened from a checked quote, and
+ * this row has none (12-DEFERRED.md).
+ */
+function renderRow(r: BoardRow, projectId?: string): string {
   const isVerified = r.kind === "verified";
   const kindChip = r.kind === "verified" ? ACQ_CHIP[r.acq] : CROWD_CHIP[r.kind];
   const route = ROUTE_CHIP[r.route];
@@ -423,12 +436,18 @@ function renderRow(r: BoardRow): string {
     `<div data-content style="font:400 ${SIZE.meta} ${FONT.mono};color:${C.ink32};margin-top:4px">${esc(r.credit)}</div>` +
     `</div>` +
     `<div style="display:flex;gap:6px;flex:none;align-items:flex-start">` +
-    `<button type="button" style="padding:4px 9px;border:0;border-radius:${RADIUS.pill};background:${C.pill};` +
-    `color:${C.ink70};font:500 ${SIZE.meta} ${FONT.ui};cursor:pointer">Open at ${atTime(r.tS)}</button>` +
+    (r.url
+      ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" style="padding:4px 9px;border-radius:${RADIUS.pill};background:${C.pill};` +
+        `color:${C.ink70};font:500 ${SIZE.meta} ${FONT.ui};text-decoration:none;white-space:nowrap">Open at ${atTime(r.tS)}</a>`
+      : `<span style="padding:4px 9px;color:${C.ink32};font:500 ${SIZE.meta} ${FONT.ui};white-space:nowrap">at ${atTime(r.tS)}</span>`) +
     (isVerified
-      ? `<button type="button" style="padding:4px 9px;border:0;border-radius:${RADIUS.pill};` +
-        `background:${r.attached ? "transparent" : C.ink};color:${r.attached ? ACCENT.green : C.canvas};` +
-        `font:500 ${SIZE.meta} ${FONT.ui};cursor:pointer">${r.attached ? "Attached ✓" : "Attach"}</button>`
+      ? r.attached
+        ? `<span style="padding:4px 9px;color:${ACCENT.green};font:500 ${SIZE.meta} ${FONT.ui};white-space:nowrap">Attached ✓</span>`
+        : projectId && r.ledgerId
+        ? `<form method="post" action="/p/${esc(projectId)}/footage/finds/${esc(encodeURIComponent(r.ledgerId))}/in?back=scout" style="margin:0">` +
+          `<button type="submit" style="padding:4px 9px;border:0;border-radius:${RADIUS.pill};background:${C.ink};color:${C.canvas};` +
+          `font:500 ${SIZE.meta} ${FONT.ui};cursor:pointer">Attach</button></form>`
+        : ""
       : `<button type="button" style="padding:4px 9px;border:0;border-radius:${RADIUS.pill};background:${C.pill};` +
         `color:${C.ink70};font:500 ${SIZE.meta} ${FONT.ui};cursor:pointer">Make it a mission</button>`) +
     `</div></div>`
@@ -449,7 +468,7 @@ function renderBeat(b: BoardBeat, d: BoardData, gap: Gap | undefined): string {
     `overflow:hidden;text-overflow:ellipsis;white-space:nowrap" data-content>${esc(b.behaviour)}</span>` +
     `<span data-content style="font:500 ${SIZE.meta} ${FONT.mono};color:${status.color};flex:none">${esc(status.text)}</span>` +
     `</div>` +
-    b.rows.map(renderRow).join("") +
+    b.rows.map((r) => renderRow(r, d.projectId)).join("") +
     /* The gap again, under its own beat. The block at the top is the list of
        what to do next; this is the explanation where the evidence is thin, and
        a reader scrolling the beats should not have to go back up for it. */

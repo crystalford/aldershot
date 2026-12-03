@@ -571,6 +571,8 @@ async function main() {
     `DELETE FROM beats WHERE project_id=${q(PROJECT_ID)};`,
     `DELETE FROM rules WHERE project_id=${q(PROJECT_ID)};`,
     `DELETE FROM passes WHERE project_id=${q(PROJECT_ID)};`,
+    /* A find put in and taken out by the walk below leaves its mission row; it is the fixture's. */
+    `DELETE FROM scout_missions WHERE project_id=${q(PROJECT_ID)};`,
   );
   sql.push(
     `INSERT OR REPLACE INTO rules (id,project_id,key,idx,kind,on_,text,tag,clip_ids,ord,secs,params,hand,wins,created_at)
@@ -879,6 +881,11 @@ async function main() {
     ["a moment nothing keeps still offers the hand", /no rule keeps it · click to keep/],
     ["the moments say where in the recording", /font-family:'IBM Plex Mono',monospace;color:[^"]*">0:\d\d</],
     ["the threads are chips with counts", />the kettle 4</],
+    /* From outside your footage: Scout's checked find, and only that one —
+       the paraphrase and the rejection are the board's to show, not material
+       to cut. */
+    ["Scout's checked find is under From outside your footage, with Put it in", /From outside your footage[\s\S]*?class="find" id="f-fix-led-1" data-state="linked"[\s\S]*?the kettle was in the box marked books[\s\S]*?\/footage\/finds\/fix-led-1\/in/],
+    ["and the paraphrase and the rejection aren't", /^(?![\s\S]*id="f-fix-led-[23]")/],
   ];
   let bad = 0;
   for (const [name, re] of want) {
@@ -907,9 +914,34 @@ async function main() {
     console.log((ok ? "  ✓ " : "  ✗ ") + name);
   }
 
+  /*
+   * PUT IT IN, TAKE IT OUT — through the forms, as a person would. In is the
+   * ghost (a mission row, open); out leaves the row, dropped, and the find
+   * says it isn't in this cut again.
+   */
+  {
+    const move = (m) => fetch(BASE + "/p/" + PROJECT_ID + "/footage/finds/fix-led-1/" + m, { method: "POST", redirect: "manual" });
+    const stateNow = async () => ((await (await fetch(BASE + "/p/" + PROJECT_ID + "/footage")).text()).match(/id="f-fix-led-1" data-state="([^"]+)"/) || [])[1];
+    const inRes = await move("in");
+    const afterIn = await stateNow();
+    const outRes = await move("out");
+    const afterOut = await stateNow();
+    const somebodys = await fetch(BASE + "/p/" + PROJECT_ID + "/footage/finds/not-a-ledger-id/in", { method: "POST", redirect: "manual" });
+    for (const [name, ok] of [
+      ["putting a find in makes it a ghost in this cut", inRes.status === 303 && afterIn === "ghost"],
+      ["and taking it out leaves it linked again", outRes.status === 303 && afterOut === "linked"],
+      ["a ledger id that isn't yours is not found", somebodys.status === 404],
+    ]) {
+      if (!ok) bad += 1;
+      console.log((ok ? "  ✓ " : "  ✗ ") + name);
+    }
+  }
+
   const board = await (await fetch(BASE + "/p/" + PROJECT_ID + "/scout")).text();
   for (const [name, re] of [
     ["the Scout board has rows", /the box marked books/],
+    ["and its Open at opens the source at the moment", /<a href="https:\/\/www\.youtube\.com\/watch\?v=vid_moving_1&amp;t=412s"[^>]*>Open at 6:52</],
+    ["and its Attach posts to the cut", /action="\/p\/fix-project-kitchen\/footage\/finds\/fix-led-1\/in\?back=scout"/],
     ["and shows the gap it did not fill", /gap|Gap/],
   ]) {
     const ok = re.test(board);
