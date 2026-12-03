@@ -1289,6 +1289,21 @@ if (blocksEl) {
   };
 
   /*
+   * RECORD, FROM THE BAND OVER THE CUT. It goes to the first line still to
+   * record and puts you on that line's own Record; it does not start the
+   * microphone, because the line has to be in front of you before you say it.
+   */
+  document.addEventListener("click", async (e) => {
+    const go = e.target.closest && e.target.closest(".rec-next");
+    if (!go) return;
+    const id = go.getAttribute("data-block");
+    const ok = await window.goToBlock(id, Number(go.getAttribute("data-index")));
+    const row = ok && blocksEl.querySelector('[data-block="' + id + '"]');
+    const btn = row && row.querySelector(".blk-record");
+    if (btn) btn.focus({ preventScroll: true });
+  });
+
+  /*
    * WHERE YOU ARE.
    *
    * The editor has never had a notion of a current block, which is why the +
