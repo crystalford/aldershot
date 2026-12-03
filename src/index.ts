@@ -3759,6 +3759,18 @@ app.post("/api/projects/:id/cuts", async (c) => {
  * Render the cut. Every render is a NEW row — re-rendering after an edit never
  * loses the previous version (06-BUILD-PLAN.md §Phase 3).
  */
+/**
+ * THE CUT CAN'T GO OUT WITH A GHOST IN IT — not as a render, and not as a
+ * timeline for another editor. Every way out of the cut asks this first, so
+ * none of them leaves a ghost behind without a word (invariant 7): the
+ * render, the .otio, the XML and the markers EDL. The sentence is the
+ * canvas's, and the same one the cut's notes say.
+ */
+async function ghostStop(c: Ctx, projectId: string): Promise<Response | null> {
+  const says = ghostRefusal(await openGhosts(c.env.DB, projectId));
+  return says ? c.json({ error: says }, 409) : null;
+}
+
 app.post("/api/renders", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -3770,8 +3782,8 @@ app.post("/api/renders", async (c) => {
 
   /* A ghost in the cut has no file. It is said, and the render waits for it
      to be brought or taken out (src/scout-external.ts, ghostRefusal). */
-  const ghostSays = ghostRefusal(await openGhosts(c.env.DB, project.id));
-  if (ghostSays) return c.json({ error: ghostSays }, 409);
+  const ghost = await ghostStop(c, project.id);
+  if (ghost) return ghost;
 
   /*
    * Validate, and enforce the plan.
@@ -5072,6 +5084,8 @@ app.get("/api/projects/:id/timeline.otio", async (c) => {
   const user = await requireUser(c);
   const project = await getProject(c.env.DB, c.req.param("id"), user.id);
   if (!project) return c.json({ error: "not found" }, 404);
+  const ghost = await ghostStop(c, project.id);
+  if (ghost) return ghost;
 
   const built = await edlForProject(c.env, project, user.id);
   if (!built || !built.edl.cuts.length) {
@@ -5124,6 +5138,8 @@ async function xmemlInputs(c: Ctx) {
   const user = await requireUser(c);
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return { error: c.json({ error: "not found" }, 404) } as const;
+  const ghost = await ghostStop(c, project.id);
+  if (ghost) return { error: ghost } as const;
   const built = await edlForProject(c.env, project, user.id);
   if (!built || !built.edl.cuts.length) return { error: c.json({ error: "there is nothing in this cut to export yet" }, 422) } as const;
   const sources = await listSources(c.env.DB, user.id, "newest");

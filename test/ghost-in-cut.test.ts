@@ -66,13 +66,19 @@ test("on the Cut lens: drawn after the blocks, said in the notes, and the cut no
   assert.doesNotMatch(words, /id="ghosts"/);
 });
 
-test("the render is refused with the same sentence, before anything is made; the page is given its ghosts", () => {
+test("every way out is refused with the same sentence, before anything is made; the page is given its ghosts", () => {
   const index = readFileSync("src/index.ts", "utf8");
+  const stop = index.slice(index.indexOf("async function ghostStop("), index.indexOf('app.post("/api/renders"'));
+  assert.match(stop, /const says = ghostRefusal\(await openGhosts\(c\.env\.DB, projectId\)\);\s*return says \? c\.json\(\{ error: says \}, 409\) : null;/);
+  /* The render: before a render row exists. */
   const r = index.slice(index.indexOf('app.post("/api/renders"'), index.indexOf('app.post("/api/renders/:id/stop"'));
-  const refuse = r.indexOf("if (ghostSays) return c.json({ error: ghostSays }, 409);");
-  assert.ok(refuse > 0, "refused");
-  assert.ok(refuse < r.indexOf("createRender("), "before a render row exists");
-  assert.match(r, /ghostRefusal\(await openGhosts\(c\.env\.DB, project\.id\)\)/);
+  const refuse = r.indexOf("const ghost = await ghostStop(c, project.id);\n  if (ghost) return ghost;");
+  assert.ok(refuse > 0 && refuse < r.indexOf("createRender("), "the render, before a render row exists");
+  /* The timelines for another editor: before the cut is built into one. */
+  const otio = index.slice(index.indexOf('app.get("/api/projects/:id/timeline.otio"'));
+  assert.ok(otio.indexOf("if (ghost) return ghost;") > 0 && otio.indexOf("if (ghost) return ghost;") < otio.indexOf("edlForProject("), "the .otio");
+  const xml = index.slice(index.indexOf("async function xmemlInputs("));
+  assert.ok(xml.indexOf("if (ghost) return { error: ghost } as const;") > 0 && xml.indexOf("if (ghost) return { error: ghost } as const;") < xml.indexOf("edlForProject("), "the XML and the markers EDL, which share their inputs");
   assert.match(index, /ghosts: view === "blocks" \|\| view === "script" \? \(await openGhosts\(c\.env\.DB, project\.id\)\)/);
   assert.match(index, /c\.req\.query\("back"\) === "cut" \? `\/p\/\$\{project\.id\}\/cut#ghosts`/);
 });
