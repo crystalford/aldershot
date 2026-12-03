@@ -31,6 +31,23 @@
  * doesn't have. Here the yes keeps that one moment by hand, which is a rule
  * (invariant 1) and the same decision Footage's "click to keep" makes, so it
  * is undone the same way.
+ *
+ * WHAT THE YES WOULD DO, BEFORE IT IS PRESSED. The canvas puts "Would be
+ * 6:13" beside its two buttons (`wouldBe`): the engine run with the change
+ * made, measured, and nothing saved. Here the server does the same —
+ * compute() with the hand rule added, against the same footage set — and
+ * `lengthChange` turns the moments that came in and went out into the
+ * milliseconds the cut's clips would gain or lose. A hand keep can push a
+ * length rule into dropping something else, which is why it is measured
+ * rather than added up.
+ *
+ * NEVER A MOMENT OF THE CUT'S OWN VIDEO. A cut made from a video's own
+ * transcript already has every moment of that video as a block, and a clip
+ * beat from the same video is not drawn (src/projects.ts, pulledClips) — so
+ * "isn't in the cut" is not true of it, and keeping it by hand changes nothing
+ * you could see. A proposal whose yes does nothing is worse than none. A
+ * moment from another video attached to the same cut is drawn, as its own
+ * block, so that one can still be proposed.
  */
 import { archiveSentence } from "./archive.ts";
 import { fmt, ORDERS, type Order } from "./rules.ts";
@@ -47,6 +64,8 @@ export interface OpeningMoment {
   sourceId?: string | null;
   startMs?: number;
   durMs?: number;
+  /** The cut's length if this one were kept by hand — measured by the server, for the proposal only. */
+  wouldMs?: number;
 }
 
 export interface OpeningFacts {
@@ -70,7 +89,41 @@ export interface Opening {
   /** What the footage is about; "" when it runs through no thread. */
   about: string;
   read: string;
-  propose: { momentId: string; text: string } | null;
+  propose: { momentId: string; text: string; would: string } | null;
+}
+
+/**
+ * THE ONE MOMENT IT WOULD PUT IN: out, and by nothing (`free`); strong; and
+ * of those, the longest. Exported because the server measures what keeping
+ * it would do, and it must measure the one the page proposes.
+ */
+export function pickProposal<T extends Pick<OpeningMoment, "in" | "free" | "strong" | "durMs" | "sourceId">>(
+  moments: T[],
+  ownSource: string | null,
+): T | undefined {
+  return moments
+    .filter((m) => !m.in && m.free && m.strong && !(ownSource && m.sourceId === ownSource))
+    .sort((a, b) => (b.durMs ?? 0) - (a.durMs ?? 0))[0];
+}
+
+/**
+ * How much longer the cut's clips get, in milliseconds, going from one
+ * judgement of the moments to another: what came in, less what went out.
+ * The same durations the clip beats are written with (end − start), so it is
+ * the change a recompute would make to them. A moment whose length is
+ * unknown makes the whole change unknown — null, rather than part of a sum.
+ */
+export function lengthChange(
+  before: Array<{ id: string | number; in: boolean }>,
+  after: Array<{ id: string | number; in: boolean }>,
+  durOf: (id: string) => number | undefined,
+): number | null {
+  const was = new Set(before.filter((m) => m.in).map((m) => String(m.id)));
+  const now = new Set(after.filter((m) => m.in).map((m) => String(m.id)));
+  let ms = 0;
+  for (const id of now) if (!was.has(id)) { const d = durOf(id); if (d === undefined) return null; ms += d; }
+  for (const id of was) if (!now.has(id)) { const d = durOf(id); if (d === undefined) return null; ms -= d; }
+  return ms;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -136,13 +189,12 @@ export function cutOpening(f: OpeningFacts): Opening | null {
     : `Kept by hand, they make ${made}`;
   const read = `I read ${all} once — ${what}. ${did}`;
 
-  const pick = f.moments
-    .filter((m) => !m.in && m.free && m.strong)
-    .sort((a, b) => (b.durMs ?? 0) - (a.durMs ?? 0))[0];
+  const pick = pickProposal(f.moments, f.ownSource);
   const propose = pick
     ? {
         momentId: pick.id,
         text: `One thing I’d change. ${[pick.source_title, pick.startMs !== undefined ? `at ${at(pick.startMs)}` : ""].filter(Boolean).join(" ")} — “${opening(pick.quote)}” — isn’t in the cut. No rule keeps it, and it’s one of the strong ones.`,
+        would: pick.wouldMs !== undefined ? `Would be ${len(pick.wouldMs / 1000)}` : "",
       }
     : null;
 

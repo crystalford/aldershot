@@ -305,9 +305,14 @@ with its own "still to do" above; 8 waits on the owner, as said.
     and one thing it would change — a strong moment left out because nothing
     kept it, with "Put it in (Recommended)" keeping it by hand and "Not now"
     deciding nothing. Every number is counted; none is a model call. Undo was
-    already there, on every turn. *Still to do:* the canvas's other
-    proposals (Scout's, the length), and the diff a proposal would make,
-    shown before you say yes.
+    already there, on every turn. Beside the two buttons, as the canvas's
+    `wouldBe` has it, is what yes would make the cut — "Would be 1:19" —
+    measured by running the engine with the hand rule added and nothing
+    saved. A moment of the cut's own video is never proposed: its blocks
+    already have it, and a yes there would change nothing you could see.
+    *Still to do:* the canvas's one other proposal, Scout's — offered once
+    the first is answered: a cleared find on one of your threads, played from
+    its own link.
 12. The Manual and the landing copy (row 12). *Done for the landing*
     (src/ui/pages/landing.ts, src/landing-film.ts): the canvas's page, section
     by section and in its words — the hero's sample film developing shot by

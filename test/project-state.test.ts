@@ -295,7 +295,13 @@ test("the route computes the pane and the tab from one call", () => {
      ONE such call contains the word itself, and counting raw text made this
      fail on code that was correct. */
   const upto = block.slice(0, block.indexOf("})()),")).replace(/\/\*[\s\S]*?\*\//g, "");
-  assert.equal((upto.match(/compute\(/g) ?? []).length, 1, "one compute, feeding both");
+  /* The one other call is the conversation's proposal measured before it is
+     asked — the rules WITH a hand keep added, a different question, whose
+     answer is a length and never what the pane or the tab shows. So: one
+     compute of the rules as they stand, and any other is of a rule list that
+     is visibly not them. */
+  assert.equal((upto.match(/compute\(stored,/g) ?? []).length, 1, "one compute, feeding both");
+  assert.equal((upto.match(/compute\(/g) ?? []).length - (upto.match(/compute\(\[\.\.\.stored, /g) ?? []).length, 1, "and no second compute of the same rules");
   assert.match(upto, /stored\.filter\(\(r\) => !r\.hand\)/, "and the same hand split the pane uses");
 });
 

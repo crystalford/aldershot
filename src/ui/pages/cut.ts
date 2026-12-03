@@ -241,6 +241,8 @@ export interface CutData {
     /** Tagged strong, and out with nothing taking it out — the conversation's opening proposes these. */
     strong?: boolean;
     free?: boolean;
+    /** On the one the opening proposes: the cut's length if it were kept. */
+    wouldMs?: number;
   }>;
   /**
    * Videos this cut is NOT drawing on, and could.
@@ -2175,6 +2177,7 @@ function assistant(d: CutData, player: string): string {
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button type="button" class="open-yes" data-moment="${esc(op.propose.momentId)}" style="font-size:${SIZE.meta};font-weight:600;padding:5px 10px;border-radius:${RADIUS.button};background:${C.ink};color:#131316;border:none;cursor:pointer;font-family:${FONT.ui}">Put it in (Recommended)</button>
           <button type="button" class="open-no" data-moment="${esc(op.propose.momentId)}" style="font-size:${SIZE.meta};font-weight:600;padding:5px 10px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};border:none;cursor:pointer;font-family:${FONT.ui}">Not now</button>
+          ${op.propose.would ? `<span style="flex:1"></span><span class="open-would" style="align-self:center;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${esc(op.propose.would)}</span>` : ""}
         </div>
       </div>`
     : "";
