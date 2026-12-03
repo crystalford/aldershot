@@ -121,14 +121,15 @@ export function readChoices(response: unknown): Choice[] | null {
   const o = (text.trim() ? jsonIn(text) : given) as Record<string, unknown> | null;
   if (!o || !Array.isArray(o.rules)) return null;
   const out: Choice[] = [];
-  for (const r of o.rules.slice(0, 4) as Array<Record<string, unknown>>) {
+  for (const r of o.rules as Array<Record<string, unknown>>) {
     if (!r || typeof r !== "object") continue;
     const kind = String(r.kind);
     if ((kind === "keep" || kind === "drop") && (TAGS as readonly string[]).includes(String(r.tag))) out.push({ kind, tag: r.tag as Choice["tag"] });
     else if (kind === "order" && (ORDERS as readonly string[]).includes(String(r.order))) out.push({ kind, order: r.order as Choice["order"] });
     else if (kind === "cap" && Number.isInteger(r.seconds) && (r.seconds as number) >= CAP_MIN_S && (r.seconds as number) <= CAP_MAX_S) out.push({ kind, seconds: r.seconds as number });
   }
-  return out;
+  /* Four at most, counted after what didn't fit is gone. */
+  return out.slice(0, 4);
 }
 
 /** The words the patterns already answer, one per choice. */
@@ -186,10 +187,10 @@ import type { Env } from "./env.ts";
  */
 export async function routeCut(env: Env, userId: string, text: string): Promise<Parsed["rules"]> {
   try {
-    const model = resolveFor("route", env);
+    const model = resolveFor("rules", env);
     const out = await callRouted(
       env,
-      "route",
+      "rules",
       model,
       { system: cutRouteSystem(), user: cutRouteUser(text), maxTokens: 2000, schema: CUT_ROUTE_SCHEMA as unknown as Record<string, unknown> },
       { promptVersion: CUT_ROUTE_VERSION, where: "cut-route" },

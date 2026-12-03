@@ -55,7 +55,7 @@ const SET: Row[] = readFileSync(new URL("../eval/cut-route.jsonl", import.meta.u
 const keyOf = (r: { kind: string; tag?: string; order?: string; secs?: number }) => `${r.kind}:${r.tag ?? r.order ?? r.secs ?? ""}`;
 const want = (row: Row) => rulesFrom(row.rules).map(keyOf).sort().join(" ");
 
-const shipping = resolveFor("route", {});
+const shipping = resolveFor("rules", {});
 const SETTINGS = (process.env.PROBE_MODELS ?? `${shipping.id}:low,@cf/zai-org/glm-5.3:low`).split(",");
 
 for (const setting of SETTINGS) {
@@ -69,7 +69,7 @@ for (const setting of SETTINGS) {
     const t0 = Date.now();
     let got: string | null = null;
     try {
-      const out = await callRouted(env, "route", model, { system: cutRouteSystem(), user: cutRouteUser(row.said), maxTokens: 2000, schema: CUT_ROUTE_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: CUT_ROUTE_VERSION, where: "probe-cut-route" });
+      const out = await callRouted(env, "rules", model, { system: cutRouteSystem(), user: cutRouteUser(row.said), maxTokens: 2000, schema: CUT_ROUTE_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: CUT_ROUTE_VERSION, where: "probe-cut-route" });
       const choices = readChoices(out.raw);
       if (choices) got = rulesFrom(choices).map(keyOf).sort().join(" ");
     } catch (e) {
