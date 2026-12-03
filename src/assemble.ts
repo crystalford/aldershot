@@ -554,10 +554,27 @@ export async function assembleFromLibrary(
    * the sentence states in figures is read exactly by targetFromBrief below,
    * so a cap the model picked from its named list gives way to it.
    */
+  /* The three rules every assembly starts from, named in the comment above. */
+  const seed: Array<Omit<Rule, "id">> = [
+    { kind: "keep", tag: "core", on: true, text: "Keep the parts where you're working something out." },
+    { kind: "drop", tag: "housekeeping", on: true, text: "Take out the hellos and the mic checks." },
+    { kind: "order", order: "strand", on: true, text: "Run it one thread at a time." },
+  ];
   const parsed = parseRules(opts.brief);
   const asked = parsed.rules.length
     ? parsed.rules
-    : (await routeCut(env, opts.userId, opts.brief, "brief")).filter((r) => !(target.said && r.kind === "cap"));
+    : (await routeCut(env, opts.userId, opts.brief, "brief")).filter(
+        (r) =>
+          !(target.said && r.kind === "cap") &&
+          /*
+           * A MODEL ADDS TO THE DEFAULTS; ONLY THE PERSON'S WORDS REVERSE ONE.
+           * Measured: "a supercut of every time the cat appears" came back
+           * once as keep the hellos, which would have put every hello back
+           * on the strength of a cat. "Keep the hellos", typed, still does —
+           * the patterns read it before any of this.
+           */
+          !seed.some((d) => d.tag && d.tag === r.tag && d.kind !== r.kind),
+      );
 
   /*
    * FOLDED IN WITH applyRule, NOT APPENDED — and the difference is a bug I
@@ -570,11 +587,6 @@ export async function assembleFromLibrary(
    * rules did. applyRule is what the editor uses and it exists precisely
    * because orders and caps are single-valued: a second one REPLACES.
    */
-  const seed: Array<Omit<Rule, "id">> = [
-    { kind: "keep", tag: "core", on: true, text: "Keep the parts where you're working something out." },
-    { kind: "drop", tag: "housekeeping", on: true, text: "Take out the hellos and the mic checks." },
-    { kind: "order", order: "strand", on: true, text: "Run it one thread at a time." },
-  ];
   /* Named by what they are, never by position — see ruleKey. */
   let rules: Rule[] = seed.map((r) => ({ ...r, id: ruleKey(r) }));
   asked.forEach((r) => {

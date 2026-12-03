@@ -40,6 +40,22 @@ who watched it.
   on two runs, no wrong rule; inkling-2-small 34 of 36 with two wrong
   rules, one of them keeping what "less rambling" asked to lose.
 
+- `brief-route.jsonl` — the first sentence typed on the home screen, read
+  by the same call in its brief mode (`cutRouteSystem("brief")`). Most of
+  such a sentence is what the video is about, which the search handles and
+  which is never a rule, so over two in five rows name only a subject — many
+  with a rule's own word inside it ("my rambling walk", "my best friend's
+  visit", "the long drive"). The last nine rows were written after the
+  prompt's two worked examples, in words the prompt does not use, to check
+  it had not learned the set. A test holds every row to one the patterns and
+  the length reader both miss. Run by the same probe (`PROBE_SET=brief`).
+  3 Dec 2026, brief-route-3 on glm-5.3 at low effort: 46 and 47 of 49, no
+  sentence missed, every held-out row right. The wrong rules were "keep the
+  core" and "one thread at a time" (both already defaults, so nothing
+  changes), "keep the hard lines" beside "lead with the strongest thing",
+  and once "keep the hellos" for a supercut of a cat — which is why the
+  assembly lets a model add to its defaults and never reverse one.
+
 ## What the numbers mean
 
 **recall@5** — did retrieval put a backing moment in the top five? Claims

@@ -131,10 +131,15 @@ test("the brief's prompt says the subject is never a rule, and is kept apart in 
   assert.match(src, /said === "brief" \? \{ promptVersion: BRIEF_ROUTE_VERSION, where: "brief-route" \} : \{ promptVersion: CUT_ROUTE_VERSION, where: "cut-route" \}/);
 });
 
-test("the assembly asks only when the patterns found nothing, and a length in figures beats a named one", () => {
+test("the assembly asks only when the patterns found nothing, a length in figures beats a named one, and no default is reversed by a model", () => {
   const src = readFileSync("src/assemble.ts", "utf8");
   const fn = src.slice(src.indexOf("export async function assembleFromLibrary("));
-  assert.match(fn, /const parsed = parseRules\(opts\.brief\);\s*const asked = parsed\.rules\.length\s*\? parsed\.rules\s*: \(await routeCut\(env, opts\.userId, opts\.brief, "brief"\)\)\.filter\(\(r\) => !\(target\.said && r\.kind === "cap"\)\);/);
+  assert.match(fn, /const parsed = parseRules\(opts\.brief\);\s*const asked = parsed\.rules\.length\s*\? parsed\.rules\s*: \(await routeCut\(env, opts\.userId, opts\.brief, "brief"\)\)\.filter\(/);
+  const filter = fn.slice(fn.indexOf("const asked ="), fn.indexOf("let rules: Rule[]"));
+  assert.match(filter, /!\(target\.said && r\.kind === "cap"\) &&/, "a length in figures beats a named one");
+  /* A model adds to the defaults and never reverses one: measured, a cat came back as keep the hellos. */
+  assert.match(filter, /!seed\.some\(\(d\) => d\.tag && d\.tag === r\.tag && d\.kind !== r\.kind\)/);
+  assert.ok(fn.indexOf("const seed:") < fn.indexOf("const asked ="), "the defaults are known before what was asked is read");
   assert.ok(fn.indexOf("const target = targetFromBrief(opts.brief);") < fn.indexOf("const asked ="), "the length is read first");
   assert.match(fn, /asked\.forEach\(\(r\) =>/, "what the model read is folded in like what the patterns read");
   assert.match(fn, /!asked\.length && honestReply\(parsed\.unparsed\)/, "the honest reply only when nothing was read");
