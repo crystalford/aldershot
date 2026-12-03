@@ -18,6 +18,7 @@
  * and export. The video sits beside it and any block plays itself.
  */
 
+import type { ThreadHead } from "../../cut-threads.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { iconArrowDown, iconArrowUp, iconPause, iconPlay, iconPlus, iconSearch } from "../icons.ts";
@@ -110,6 +111,11 @@ export interface CutData {
    * this project's own source, the same rule mediaKey follows.
    */
   blockSource?: Record<string, string>;
+  /**
+   * The heading over each block that starts a thread, by the block's index
+   * in the cut (src/cut-threads.ts). Empty unless the cut runs by thread.
+   */
+  threadHeads?: Record<number, ThreadHead>;
   /**
    * How much the assistant decides — the composer's dial (src/decide.ts).
    *
@@ -1490,6 +1496,18 @@ function briefBox(projectId: string): string {
   </form>`;
 }
 
+/**
+ * A THREAD'S HEADING, as the canvas's Cut lens draws one over its group:
+ * "Thread 1", the thread's name, and on the right how many moments and
+ * where in the cut. It goes BEFORE the seam above the thread's first block,
+ * so a block's neighbours are still its seams (the client finds the seams
+ * either side of the block you are on by sibling).
+ */
+function threadHead(h: ThreadHead | undefined, view: CutView): string {
+  if (!h || view !== "blocks") return "";
+  return `<div class="thread-head" style="display:flex;align-items:baseline;gap:10px;padding:22px 2px 6px">${h.kicker ? `<span data-content style="font-size:${SIZE.secondary};color:${C.ink45}">${esc(h.kicker)}</span>` : ""}<span data-content style="font-size:17px;font-weight:600;letter-spacing:-0.01em">${esc(h.name)}</span><span data-content style="margin-left:auto;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45};white-space:nowrap">${esc(h.meta)}</span></div>`;
+}
+
 function seam(projectId: string, at: number, view: CutView = "blocks"): string {
   const opt = (kind: string, label: string) =>
     `<button class="blk-insert" data-project="${esc(projectId)}" data-at="${at}" data-kind="${kind}"
@@ -2236,10 +2254,12 @@ export function renderBlockSlice(
   from: number,
   to: number,
   view: CutView = "blocks",
+  heads: Record<number, ThreadHead> = {},
 ): string {
   const out: string[] = [];
   for (let i = from; i < Math.min(to, blocks.length); i++) {
     out.push(blockRow(blocks[i], cuts, i, blocks.length, view));
+    out.push(threadHead(heads[i + 1], view));
     out.push(seam(projectId, i + 1, view));
   }
   return out.join("");
@@ -2816,7 +2836,8 @@ export function renderCut(d: CutData): string {
   });
 
   const shown = d.blocks.slice(0, d.windowSize);
-  const list: string[] = [seam(d.projectId, 0, view)];
+  const heads = d.threadHeads ?? {};
+  const list: string[] = [threadHead(heads[0], view), seam(d.projectId, 0, view)];
   shown.forEach((b, i) => {
     list.push(
       blockRow(
@@ -2833,6 +2854,7 @@ export function renderCut(d: CutData): string {
         (d.takes ?? {})[b.id.slice(2)] ?? [],
       ),
     );
+    list.push(threadHead(heads[i + 1], view));
     list.push(seam(d.projectId, i + 1, view));
   });
   if (d.blocks.length > shown.length) {

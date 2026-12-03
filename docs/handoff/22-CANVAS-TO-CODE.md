@@ -289,9 +289,13 @@ with its own "still to do" above; 8 waits on the owner, as said.
     canvas's — Cut, Words, Footage, Shorts, Rules — and the rules have left
     the left column for the Rules lens (`/p/:id/rules`), so that column is the
     conversation, with the one decision among the rules (two disagreeing) at
-    its top on every lens. *Still to do:* the Cut lens as the canvas draws it
-    (threads, a picture per moment, the spaces to camera with Record), the
-    conversation's opening and its proposals, undo in the conversation.
+    its top on every lens. The Cut lens names its threads when the cut runs
+    one thread at a time — "Thread 1  Why leave  2 moments · 0:00 to 1:27" —
+    over the thread's first block, on the page and in every slice a long cut
+    loads (src/cut-threads.ts). A cut of one video can't show them yet: its
+    order rule doesn't reorder it (12-DEFERRED.md). *Still to do:* a picture
+    per moment, the spaces to camera with Record, the conversation's opening
+    and its proposals, undo in the conversation.
 12. The Manual and the landing copy (row 12). *Done for the landing*
     (src/ui/pages/landing.ts, src/landing-film.ts): the canvas's page, section
     by section and in its words — the hero's sample film developing shot by

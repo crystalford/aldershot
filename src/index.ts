@@ -108,6 +108,7 @@ import { proxyFirst, backfillProxies } from "./proxy.ts";
 import { backfillClipIndex, reapClipIndex } from "./embeddings.ts";
 import { rethread, staleThreadUsers } from "./threads.ts";
 import { loadRules, saveRules } from "./rule-store.ts";
+import { momentsOfBlocks, threadHeads, type ThreadHead } from "./cut-threads.ts";
 import { honestReply, parseRules } from "./rule-parse.ts";
 import { compileBrief, shortlistDiff } from "./brief.ts";
 import { UNSURE, classify } from "./classify.ts";
@@ -2749,6 +2750,9 @@ app.get("/p/:id/:stagePath", async (c) => {
         /* Which video each block is from, for the strip under the player —
            the same ordered list the chips colour by, so the two agree. */
         blockSource: await blockSources(c.env.DB, project.id),
+        /* A heading over each thread, when the cut runs one thread at a time
+           (src/cut-threads.ts). Only the Cut lens draws them. */
+        threadHeads: view === "blocks" ? await cutThreadHeads(c.env.DB, project, user.id, blocks) : {},
         /* Every project, for the switcher beside the title — the caret the
            prototype puts there, which the build had no control for. */
         projects: (await listProjects(c.env.DB, user.id)).map((p) => ({
@@ -3351,6 +3355,26 @@ const BLOCK_SPAN = 600;
  * Rendered by the same renderCut markup the first page used, so the client
  * appends HTML rather than building a block — one definition, no drift.
  */
+/**
+ * THE HEADINGS OVER A CUT'S THREADS (src/cut-threads.ts), for the page and
+ * for every slice of it. The order is the engine's (the first order rule
+ * that is on); nothing to load when it isn't by thread.
+ */
+async function cutThreadHeads(
+  db: D1Database,
+  project: Parameters<typeof scopeOf>[0] & { id: string; source_id: string | null },
+  userId: string,
+  blocks: Array<{ id: string; origin: string; start_ms: number; end_ms: number; struck: boolean }>,
+): Promise<Record<number, ThreadHead>> {
+  const stored = await loadRules(db, project.id);
+  const ord = stored.filter((r) => r.on).find((r) => r.kind === "order")?.order ?? "time";
+  if (ord !== "strand" && ord !== "open") return {};
+  const pool = inScope(await listMoments(db, userId, CANDIDATE_POOL), scopeOf(project));
+  const beatClip: Record<string, string> = {};
+  for (const b of await getBeats(db, project.id)) if (b.clip_id) beatClip[`b:${b.id}`] = String(b.clip_id);
+  return threadHeads(blocks, momentsOfBlocks(blocks, pool, beatClip, project.source_id), ord);
+}
+
 app.get("/api/projects/:id/blocks", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -3377,7 +3401,10 @@ app.get("/api/projects/:id/blocks", async (c) => {
     /* The slice has to match the reading it is being appended into, or a long
        transcript turns into cards halfway down. */
     html: renderBlockSlice(project.id, blocks, cuts, from, to,
-      c.req.query("view") === "script" ? "script" : "blocks"),
+      c.req.query("view") === "script" ? "script" : "blocks",
+      /* The same headings the page drew, so a thread that starts further
+         down a long cut is named where it starts. */
+      c.req.query("view") === "script" ? {} : await cutThreadHeads(c.env.DB, project, user.id, blocks)),
     from,
     to: Math.min(to, blocks.length),
     total: blocks.length,
