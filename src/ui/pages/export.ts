@@ -131,6 +131,14 @@ export function exportPanel(projectId: string, plan: string): string {
       <span style="flex:1 1 200px;min-width:0;font-size:${SIZE.meta};color:${C.ink32}">Everything in here that came from somebody else — where from, how much of it, and what the credit said. Written as you cut, not when somebody asks.</span>
     </div>
     <!--
+      THE LEDGER, in the canvas's words (the Manual's package list). The same
+      facts as the record below, written to be read.
+    -->
+    <div style="margin-top:10px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
+      <a href="/api/projects/${esc(projectId)}/ledger" style="flex:none;font-size:${SIZE.meta};font-weight:600;color:${ACCENT.gold};text-decoration:none">The ledger &nearr;</a>
+      <span style="flex:1 1 200px;min-width:0;font-size:${SIZE.meta};color:${C.ink32}">What was left out, and the rule that left it out.</span>
+    </div>
+    <!--
       THE MANIFEST. The only one of the four written for a machine as much as
       a person, which is why it is last: a platform ingesting it, a lawyer's
       tooling diffing two cuts, a later version of this reading it back. It

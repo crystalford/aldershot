@@ -64,8 +64,12 @@ exact failure.
 The Manual also carries two things the handoff does not weight the same way:
 the conversation answering questions about your footage with timed lines, and
 Scout as central rather than a later phase ("Scout is how the video gets
-better than your footage alone"). Neither is built. Both are in the second
-paragraph of what the product is.
+better than your footage alone"). Both are in the second paragraph of what
+the product is, and neither was built when this was first written. Both are
+now: the conversation answers from your footage with timed lines
+(`src/ask.ts`, `src/film-talk.ts`), and Scout finds, proposes his finds in
+the cut and fills shots (`src/scout-*.ts`). What is left of each is in
+`12-DEFERRED.md`.
 
 ## Invariants (never break these)
 
@@ -144,6 +148,13 @@ its claim — fix the test, not the breakage.
   never reach the guards in `consume`. Only `proxy`, `transcribe` and
   `short-render` throw straight out — those are the ones a test of that path
   has to use.
+- A call into a container with no deadline is a machine that never sleeps.
+  Every `fetch("http://container/…")` carries `signal: AbortSignal.timeout(…)`;
+  `test/audio.test.ts` reads every file in `src` and counts the call sites, so
+  a new one has to be added to its count.
+- Loudness from `src/sound.ts` is only comparable within one video. The level
+  depends on what it was read from (a mono original reads 3 dB lower from its
+  stereo editing copy).
 - A fidelity rule whose haystack includes the file it is checking is a rule
   that matches its own declarations. `reachable`'s route check did exactly
   that and never fired once; `test/gate-reachable.test.ts` pins the fix.

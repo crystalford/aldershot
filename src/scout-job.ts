@@ -116,8 +116,7 @@ export async function runScoutPhase(env: Env, job: ScoutJob): Promise<ScoutJob |
    * from either. The only way this run could stop was coverage.
    *
    * Every one of them is a count over rows already written — see runCounters
-   * and searchCurve, which is also where the one genuine gap is recorded:
-   * spend is SEARCH spend, because no row attributes a model call to a run.
+   * and searchCurve. Spend is the searches and the run's model calls.
    */
   const [counters, seen] = await Promise.all([runCounters(env.DB, job.runId), recaptureCounts(env.DB, job.runId)]);
   const stop = {

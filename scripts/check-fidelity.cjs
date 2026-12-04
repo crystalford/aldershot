@@ -1666,6 +1666,14 @@ const SIGNED_OFF = new Map([
       "screen.",
   ],
   [
+    "The ledger &nearr;",
+    "The canvas's package lists 'The ledger' ('What was left out, and the " +
+      "rule that left it out', Manual.dc.html) as a file in a zip. The cut's " +
+      "export here is a panel of links, each ending in the same arrow, so " +
+      "the ledger is one more link with the canvas's name and its sentence " +
+      "beside it. The arrow is the only part that isn't the canvas's.",
+  ],
+  [
     "The whole record &nearr;",
     "The provenance manifest, last of the four export documents because it " +
       "is the only one written for a machine as much as for a person.\n\n" +

@@ -151,13 +151,6 @@ nobody can check.
   - **The per-source measurement the item above asks for is this one**: each
     second's level is now on file. The gain staging is still unbuilt.
 
-- **Model spend, per run.** `runCounters` sums `scout_searches.cost_usd`, so
-  the $1.50 budget now fires on real search spend. The model calls — decompose,
-  expand, scan, reduce — compute their token counts and no row attributes them
-  to a run, so they are not in the figure. The cap therefore fires later than
-  it should rather than never. To wire it: give `usage_events` the run id it
-  already has a `job_id` column for, and add that sum here.
-
 - **Archiving a rule.** The prototype's rules pane offers "Does nothing now —
   archive it" on a rule that is on and matching nothing, and archiving there
   removes it from the list. Invariant 6 is that nothing is deleted and rules

@@ -146,6 +146,7 @@ import {
   removeDocument,
 } from "./documents.ts";
 import { buildManifest, manifestJson, type LeftOut, type ManifestSource } from "./manifest.ts";
+import { cutLedger } from "./ledger.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
 import { publishedReceipt, receiptsHtml } from "./receipts.ts";
@@ -5561,6 +5562,32 @@ app.get("/api/projects/:id/before-post", async (c) => {
  * disagree about which rule removed what. Computing it any other way would
  * make this a second opinion about the cut rather than a record of it.
  */
+/**
+ * THE LEDGER: every moment in or out, and the rule that decided, as a page
+ * of Markdown a person reads (src/ledger.ts). Judged from the same rules
+ * over the same scoped pool as the Footage lens and the manifest, so the
+ * three cannot disagree.
+ */
+app.get("/api/projects/:id/ledger", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id"), user.id);
+  if (!project) return c.json({ error: "not found" }, 404);
+  const rules = await loadRules(c.env.DB, project.id);
+  const pool = inScope(await listMoments(c.env.DB, user.id, CANDIDATE_POOL), scopeOf(project));
+  const judged = rules.length ? compute(rules, { set: toFootageSet(pool, momentTags) }).st : [];
+  const at = new Map(pool.map((m) => [String(m.id), `${m.source_title ?? "a video"} ${hms(m.start_ms / 1000)}`]));
+  const body = cutLedger(
+    project.title || "Untitled",
+    rules,
+    judged.map((m) => ({ in: m.in, byId: m.byId, dropId: m.dropId, contest: m.contest, text: m.text, where: at.get(String(m.id)) ?? "a video" })),
+  );
+  const name = (project.title || "ledger").replace(/[^\w.\- ]/g, "_");
+  return new Response(body, {
+    headers: { "content-type": "text/markdown; charset=utf-8", "content-disposition": `attachment; filename="${name} ledger.md"` },
+  });
+});
+
 app.get("/api/projects/:id/manifest", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);

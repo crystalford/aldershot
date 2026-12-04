@@ -74,6 +74,8 @@ function db() {
        invariant's own question. */
     "jobs",
     "job_items",
+    /* A run's model calls count toward what it spent. */
+    "model_calls",
   ];
   for (const name of want) {
     const ddl = SCHEMA.split(";").find((s) =>
@@ -207,6 +209,59 @@ test("search spend is summed, and the cap stops the run", async () => {
     DEFAULT_BUDGET,
   );
   assert.equal(out.reason, "budget_spend");
+});
+
+test("a run's model calls count toward its ceiling, and nobody else's do", async () => {
+  const raw = db();
+  const d1 = fakeD1(raw) as never;
+  const runId = await createRun(d1, { projectId: "p1", trigger: "ask" }, NOW);
+  const other = await createRun(d1, { projectId: "p1", trigger: "ask" }, NOW);
+  const { createJob } = await import("../src/jobs.ts");
+  const { recordCall, forAccount, callCost } = await import("../src/call-ledger.ts");
+
+  /* A run is worked by more than one job: every phase message after the first is the same job, and a re-run is another. */
+  const mine = await createJob(d1, { user_id: "u1", type: "scout", ref_id: runId });
+  const mineAgain = await createJob(d1, { user_id: "u1", type: "scout", ref_id: runId });
+  const theirs = await createJob(d1, { user_id: "u1", type: "scout", ref_id: other });
+  /* A job of another kind whose ref happens to be the same id: a run id is not a draw's project. */
+  const draw = await createJob(d1, { user_id: "u1", type: "draw", ref_id: runId });
+
+  /* The call is recorded the way src/llm.ts records it: under the job the env carries. */
+  const call = (jobId: string | null, paid_by: "us" | "user", tokensOut: number) =>
+    recordCall(forAccount({ DB: d1 }, "u1", jobId), {
+      work: "scan", model: "claude-sonnet-4-5", provider: "anthropic", paid_by,
+      raw: { usage: { input_tokens: 100_000, output_tokens: tokensOut } },
+    });
+  const one = callCost({ provider: "anthropic", model: "claude-sonnet-4-5", tokens_in: 100_000, tokens_out: 10_000, cache_read: 0, cache_write: 0, neurons: null });
+  assert.ok(one > 0.2, `a 100k-token call should cost dimes, and was priced at ${one}`);
+
+  assert.equal((await runCounters(d1, runId)).spendUsd, 0);
+  await call(mine.id, "us", 10_000);
+  assert.ok(Math.abs((await runCounters(d1, runId)).spendUsd - one) < 1e-9, "the run's own call isn't in what it spent");
+
+  /* Calls of another run, of another kind of job, and of no job at all are not this run's. */
+  await call(theirs.id, "us", 10_000);
+  await call(draw.id, "us", 10_000);
+  await call(null, "us", 10_000);
+  assert.ok(Math.abs((await runCounters(d1, runId)).spendUsd - one) < 1e-9, "a call that wasn't this run's was counted");
+  assert.ok(Math.abs((await runCounters(d1, other)).spendUsd - one) < 1e-9);
+
+  /* A second job of the same run, and a call the account's own key paid for, both count: the ceiling is what the run costs. */
+  await call(mineAgain.id, "user", 10_000);
+  assert.ok(Math.abs((await runCounters(d1, runId)).spendUsd - 2 * one) < 1e-9);
+
+  /* And they add to the searches, and together reach the cap that neither reaches alone. */
+  await writeSearches(d1, [{ runId, beatId: null, family: "direct" as const, adapter: "youtube" as const, query: "a", hyde: null, resultsN: 1, quotaUnits: 100, costUsd: 1.5 - 2 * one - 0.01, outcome: "ok" as const, failReason: null }], NOW);
+  const under = await runCounters(d1, runId);
+  assert.ok(under.spendUsd < DEFAULT_BUDGET.maxSpendUsd);
+  const state = (c: typeof under) => ({
+    ...c, rounds: 0, queriesIssued: 1, curve: [{ queries: 0, verified: 0 }],
+    coverage: coverageOf([{ id: "B1", role: "subject", needMin: 2 }], new Map(), new Map()),
+    recapture: recapture(0, 0, 0, 0),
+  });
+  assert.notEqual(decideStop(state(under), DEFAULT_BUDGET).reason, "budget_spend");
+  await call(mine.id, "us", 10_000);
+  assert.equal(decideStop(state(await runCounters(d1, runId)), DEFAULT_BUDGET).reason, "budget_spend");
 });
 
 /* ── The curve ──────────────────────────────────────────────────────────── */
