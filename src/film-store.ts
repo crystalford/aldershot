@@ -8,7 +8,7 @@
  * film from this every time.
  */
 
-import { MAX_SHOT_S, MIN_BLOCK_S, TINS, applyShotRules, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule, type ShotOwn, type Tin } from "./film-plan.ts";
+import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, TINS, applyShotRules, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type Move, type PictureKind, type Receipt, type SectionRule, type ShotOwn, type Tin } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
@@ -287,6 +287,9 @@ export function stillTrue(parts: Parts): Required<Parts> {
 export const SHOT_KINDS = ["sketch", "wanted", "you", "card", "hold", "gen"] as const;
 export type ShotKind = (typeof SHOT_KINDS)[number];
 
+/** What a rule says the camera does, to finish "the camera …". */
+export const MOVE_SAYS: Record<Move, string> = { in: "pushes in slowly", left: "drifts left", right: "drifts right", punch: "punches in to a detail", still: "holds still" };
+
 /** What the shot page asks of a shot's own choices: each as it was shown, and as it was left. */
 export interface OwnAsk {
   credit?: { to: boolean; was: boolean };
@@ -305,7 +308,7 @@ export async function editShot(
   projectId: string,
   plan: FilmPlan,
   ref: BlockRef,
-  to: { kind?: string; what?: string; line?: string; device?: string; secs?: number; secsWas?: number; own?: OwnAsk },
+  to: { kind?: string; what?: string; line?: string; device?: string; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number } },
   now = Date.now(),
 ): Promise<number> {
   const sec = plan.sections.find((s) => s.id === ref.section);
@@ -331,6 +334,18 @@ export async function editShot(
   if (device && b.sound.mode === "vo" && device !== (b.device ?? "held")) {
     await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, device, text: `${name}: ${device === "kinetic" ? "told with words that move" : "held, as planned"}.` }, plan.acts.length, now + n);
     n += 1;
+  }
+  /* The camera on its still: a generated shot's, and only a change is
+     written. A punch carries the point it lands on; any other move has none. */
+  const move = (MOVES as readonly string[]).includes(to.move ?? "") ? (to.move as Move) : null;
+  if (move && (kind ?? b.picture.kind) === "gen") {
+    const was = { move: b.camera?.move ?? "in", x: b.camera?.focus?.x ?? 0.5, y: b.camera?.focus?.y ?? 0.5 };
+    const part = (v: number | undefined, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000 : d);
+    const x = part(to.focus?.x, was.x), y = part(to.focus?.y, was.y);
+    if (move !== was.move || (move === "punch" && (x !== was.x || y !== was.y))) {
+      await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, camera: move === "punch" ? { move, focus: { x, y } } : { move }, text: `${name}: the camera ${MOVE_SAYS[move]}.` }, plan.acts.length, now + n);
+      n += 1;
+    }
   }
   /* How long: only a change from what the page showed is written. The page
      shows the shot as the film has it — fitted to a take, or resized by new

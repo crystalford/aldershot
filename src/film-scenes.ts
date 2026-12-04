@@ -247,6 +247,7 @@ export function roughShots(shots: PlayShot[]): PlayShot[] {
       /* Day one has nothing generated: the shot is a sketch of what goes there. */
       image: null,
       made: null,
+      camera: null,
       find: null,
       credit: null,
       sound: { ...s.sound, take: null, says: s.sound.mode === "vo" ? "Your voice, not recorded yet" : s.sound.says },

@@ -31,7 +31,7 @@ import { C, FONT, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
 import { drawingEngine, drawingSvg, emptyFrameSvg, stillAt, youSvg } from "../../sketch.ts";
-import { kineticAt, playTotal, pushAt, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S } from "../../film-player.ts";
+import { kineticAt, playTotal, stillMove, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S } from "../../film-player.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
 import { atMoment } from "./look.ts";
 
@@ -112,7 +112,7 @@ const __name = (f) => f;
 const E = (${drawingEngine.toString()})();
 const shotAt = ${shotAt.toString()};
 const kineticAt = ${kineticAt.toString()};
-const pushAt = ${pushAt.toString()};
+const stillMove = ${stillMove.toString()};
 const fmt = ${fmt.toString()};
 const FONT = ${JSON.stringify(FONT.ui)};
 const CAPS_WPS = ${WORDS_PER_S}, CAPS_WORDS = ${CAPS_WORDS}, DISSOLVE_S = ${DISSOLVE_S}, DISSOLVE_DEPTH = ${DISSOLVE_DEPTH};
@@ -181,8 +181,11 @@ function mount(root, dataEl, drive) {
        the way the walk-through does; playing, it draws itself in. */
     const at = !playing && lt < 0.05 ? Math.max(sh.dur, 6) - 0.01 : lt;
     if (sh.look === "drawing" && sh.drawing && g()) g().innerHTML = E.marks(sh.drawing.design, sh.drawing.words, at, sh.dur, FONT);
-    /* The camera on a still: a slow push, as far in as the clock says. Words that move push the whole picture themselves. */
-    if (sh.look === "picture") el.img.style.transform = sh.kinetic ? "" : "scale(" + pushAt(lt, sh.dur).toFixed(4) + ")";
+    /* The camera on a still: where its move has it at this moment. Words that move push the whole picture themselves. */
+    if (sh.look === "picture") {
+      const c = sh.camera || { move: "in", x: 0.5, y: 0.5 }, m = stillMove(c.move, c.x, c.y, lt, sh.dur);
+      el.img.style.transform = sh.kinetic ? "" : "translate(" + (m.x * 100).toFixed(3) + "%," + (m.y * 100).toFixed(3) + "%) scale(" + m.k.toFixed(4) + ")";
+    }
     if (sh.look === "you") for (const m of el.you.children) m.setAttribute("stroke-dashoffset", String(playing ? 1 - ease(lt / 1.4) : 0));
     /* A cut is a cut. The first shot of a section dissolves in when the rule
        says so: black over the picture, clearing as the canvas clears it. */

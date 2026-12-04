@@ -26,14 +26,14 @@ import { PICTURES, parseFilmPlan } from "../src/film-plan.ts";
 import { editShot, filmFrom, filmNow, getFilmPlan, openSampleFilm, sampleFilmPlan, SHOT_KINDS, setClaim, shotBack } from "../src/film-store.ts";
 import { filmDrawings, pictureKey, pictureOf, pictureOffer, pictureSrc, runFilmDraw, startDrawings, type FilmDrawing, type GenDeps } from "../src/film-drawings.ts";
 import { pictureNeed, planFill, whoFills } from "../src/film-needs.ts";
-import { MADE_LABEL, playerShots, pushAt, shotsNow, type PlayShot } from "../src/film-player.ts";
+import { MADE_LABEL, playerShots, shotsNow, stillMove, type PlayShot } from "../src/film-player.ts";
 import { DEPICTION_LABEL } from "../src/pictures.ts";
 import { cloudflareCost, PictureError, type PictureMade } from "../src/picture-makers.ts";
 import { NO_MAKER, type PictureMaker } from "../src/maker-keys.ts";
 import { CHARGE_MULTIPLE, LIMITED_JOBS } from "../src/spend.ts";
 import { computeCost, PRICES } from "../src/usage.ts";
 import { ownsByPrefix } from "../src/media-auth.ts";
-import { filmRenderPlan, frameParts, pictureUri, PUSH_FPS, shotFrame } from "../src/film-render.ts";
+import { filmRenderPlan, frameParts, pictureUri, pushText, PUSH_FPS, shotFrame } from "../src/film-render.ts";
 import { filmChecks, filmPackage } from "../src/film-export.ts";
 import { WIDE_DEFAULT } from "../src/film-wide.ts";
 import { renderShot, WAY_TEXT } from "../src/ui/pages/film-shot.ts";
@@ -306,25 +306,27 @@ test("ACCEPTANCE: over a line marked as a claim it is a depiction and says so, w
 // ── the camera on the still ────────────────────────────────────────────
 
 test("the camera on a still: the canvas's slow push — a tenth closer by the shot's end, at an even pace", () => {
-  /* The canvas's `moveTf`, for its default move "in". */
+  /* The canvas's `moveTf`, for its default move "in". Its other moves are in test/film-camera.test.ts. */
   assert.ok(studio.includes('u = Math.max(0, Math.min(1, lt / Math.max(1, dur)))'));
   assert.ok(studio.includes('"scale(" + (1 + 0.1 * u).toFixed(3) + ")"'));
-  assert.equal(pushAt(0, 6), 1);
-  assert.ok(Math.abs(pushAt(6, 6) - 1.1) < 1e-9);
-  assert.ok(Math.abs(pushAt(3, 6) - 1.05) < 1e-9, "even: halfway in at halfway through");
-  assert.equal(pushAt(-2, 6), 1);
-  assert.ok(Math.abs(pushAt(99, 6) - 1.1) < 1e-9, "it stops at the shot's end");
+  const k = (lt: number, d: number) => stillMove("in", 0.5, 0.5, lt, d);
+  assert.deepEqual(k(0, 6), { k: 1, x: 0, y: 0 });
+  assert.ok(Math.abs(k(6, 6).k - 1.1) < 1e-9);
+  assert.ok(Math.abs(k(3, 6).k - 1.05) < 1e-9, "even: halfway in at halfway through");
+  assert.equal(k(-2, 6).k, 1);
+  assert.ok(Math.abs(k(99, 6).k - 1.1) < 1e-9, "it stops at the shot's end");
   /* A shot under a second is treated as a second, as the canvas does. */
-  assert.ok(Math.abs(pushAt(0.5, 0.5) - 1.05) < 1e-9);
+  assert.ok(Math.abs(k(0.5, 0.5).k - 1.05) < 1e-9);
   /* The page is sent the function itself, and moves the picture by it. */
   const script = playerScript();
-  assert.ok(script.includes(`const pushAt = ${pushAt.toString()};`));
-  assert.ok(script.includes('el.img.style.transform = sh.kinetic ? "" : "scale(" + pushAt(lt, sh.dur).toFixed(4) + ")"'));
+  assert.ok(script.includes(`const stillMove = ${stillMove.toString()};`));
+  assert.ok(script.includes('m = stillMove(c.move, c.x, c.y, lt, sh.dur);'));
+  assert.ok(script.includes('el.img.style.transform = sh.kinetic ? "" : "translate(" + (m.x * 100).toFixed(3) + "%," + (m.y * 100).toFixed(3) + "%) scale(" + m.k.toFixed(4) + ")";'));
 });
 
 const PIC: PlayShot = {
   section: "s3", sceneTitle: "One", sceneN: 3, shot: 2, shots: 3, startS: 20, dur: 6, look: "picture", what: "A lighthouse at dusk", label: MADE_LABEL, faint: false, drawing: null,
-  image: "/media/u/u1/films/p/pictures/x.jpg", made: { maker: "cloudflare", model: "@cf/black-forest-labs/flux-2-dev" }, find: null, tin: "cut", credit: null, by: null, captions: false, kinetic: false,
+  image: "/media/u/u1/films/p/pictures/x.jpg", made: { maker: "cloudflare", model: "@cf/black-forest-labs/flux-2-dev" }, camera: { move: "in", x: 0.5, y: 0.5 }, find: null, tin: "cut", credit: null, by: null, captions: false, kinetic: false,
   sound: { mode: "vo", says: "Your voice, not recorded yet", text: "A line.", take: null },
 };
 const URI = "data:image/jpeg;base64,/9j/4AAQ";
@@ -341,26 +343,26 @@ test("the player: the picture is on the page from the media route, under its lab
 test("ACCEPTANCE: the render draws the picture itself, moves it as the player does, and keeps the label still on top", () => {
   const parts = frameParts(PIC, PICS);
   assert.equal(parts.push, true);
-  /* The frame comes in two halves around one number: how far in the camera is. */
-  assert.ok(parts.prefix.includes(`<image href="${URI}" x="0" y="0" width="960" height="540" preserveAspectRatio="xMidYMid slice" transform="translate(480 270) scale(`));
-  assert.ok(parts.suffix.startsWith(") translate(-480 -270)\"/>"));
+  /* The frame comes in two halves around the picture's transform: where the camera has it. */
+  assert.ok(parts.prefix.endsWith(`<image href="${URI}" x="0" y="0" width="960" height="540" preserveAspectRatio="xMidYMid slice" transform="`));
+  assert.ok(parts.suffix.startsWith("\"/>"));
   /* The label is after the picture, outside what moves, on its plate. */
   assert.match(parts.suffix, /<rect x="24" y="22" width="\d+" height="32" rx="6" fill="rgba\(0,0,0,0\.6\)"\/><text x="36" y="44"[^>]*fill="#ECECF1">Made with AI<\/text>/);
   assert.ok(!parts.prefix.includes(">Made with AI<"));
   /* Held still, it is the picture as the shot opens on it. */
-  assert.equal(shotFrame(PIC, PICS), parts.prefix + "1.0000" + parts.suffix);
+  assert.equal(pushText(PIC.camera!, 0, 6), "translate(480.000 270.000) scale(1.0000) translate(-480 -270)");
+  assert.equal(shotFrame(PIC, PICS), parts.prefix + pushText(PIC.camera!, 0, 6) + parts.suffix);
 
   const plan = filmRenderPlan([PIC, { ...PIC, shot: 3, startS: 26, look: "framed", image: null, made: null, label: "Wanted, 6 seconds" }], PICS);
-  assert.deepEqual(plan.cuts[0].push, { prefix: parts.prefix, suffix: parts.suffix, dur: 6 });
+  assert.deepEqual(plan.cuts[0].push, { prefix: parts.prefix, suffix: parts.suffix, dur: 6, move: "in", x: 0.5, y: 0.5 });
   assert.equal(plan.cuts[1].push, undefined, "only a generated picture is pushed");
   assert.equal(plan.cuts[0].motion, undefined);
   assert.equal(plan.pushFps, PUSH_FPS);
   assert.equal(PUSH_FPS, 30, "every frame of the file");
   /* The camera's source runs with nothing in scope but the bundler's pass-through, and answers as the player's does. */
   const fn = new Function("__name", `return (${plan.push})`)((x: unknown) => x) as (m: { dur: number }, lt: number) => string;
-  for (const lt of [0, 1.5, 3, 6]) assert.equal(fn(plan.cuts[0].push!, lt), pushAt(lt, 6).toFixed(4));
-  assert.equal(fn(plan.cuts[0].push!, 0), "1.0000");
-  assert.equal(fn(plan.cuts[0].push!, 6), "1.1000");
+  for (const lt of [0, 1.5, 3, 6]) assert.equal(fn(plan.cuts[0].push!, lt), pushText(PIC.camera!, lt, 6));
+  assert.equal(fn(plan.cuts[0].push!, 6), "translate(480.000 270.000) scale(1.1000) translate(-480 -270)");
   /* The encoder takes it the way it is sent: called with the cut and the moment, its answer set between the halves. */
   const enc = readFileSync(join(import.meta.dirname, "..", "container", "render.mjs"), "utf8");
   assert.ok(enc.includes('pushFn = new Function("__name", "return (" + plan.push + ")")((f) => f);'));
