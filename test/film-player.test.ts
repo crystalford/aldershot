@@ -114,7 +114,7 @@ function stage(search = "", list: PlayShot[] = shots) {
     };
     return el;
   };
-  const names = ["now-pic", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next", "now-roll", "now-credit", "now-caps", "now-black", "now-edit", "now-kin"];
+  const names = ["now-pic", "now-img", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next", "now-roll", "now-credit", "now-caps", "now-black", "now-edit", "now-kin"];
   const els = Object.fromEntries(names.map((n) => [n, mk(n)]));
   (els["now-caps"] as Record<string, unknown>).firstElementChild = mk("caps-words");
   (els["now-kin"] as Record<string, unknown>).firstElementChild = mk("kin-words");
@@ -451,7 +451,7 @@ test("two players sharing a pair play, pause and step together; one unpaired goe
       fire(k: string, e: unknown = {}) { (fns[k] ?? []).forEach((f) => f(e)); },
     };
   };
-  const names = ["now-pic", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next", "now-roll", "now-credit", "now-caps", "now-black", "now-edit", "now-kin"];
+  const names = ["now-pic", "now-img", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next", "now-roll", "now-credit", "now-caps", "now-black", "now-edit", "now-kin"];
   const sceneList = shots.filter((s) => s.section === "s3").map((s) => ({ ...s, startS: s.startS - shots.find((x) => x.section === "s3")!.startS }));
   const player = (pair: string | null) => {
     const els = Object.fromEntries(names.map((n) => [n, mk(n)]));

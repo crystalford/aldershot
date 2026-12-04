@@ -43,18 +43,20 @@ export function pictureNeed(b: Pick<ComputedBlock, "picture">): PictureNeed {
 }
 
 /** Who would fill an empty picture. */
-export type Filler = "scout" | "sketch" | "mood" | "you";
+export type Filler = "scout" | "sketch" | "mood" | "you" | "gen";
 
 /**
  * The real thing is Scout's (found, wanted, archive); a shot of the person
  * is theirs and nobody else can make it; a drawing under silence or a
- * breath is a mood, which can be drawn or generated; everything else is
+ * breath is a mood, which can be drawn or generated; a shot the person has
+ * chosen to generate is a picture maker's, at a price; everything else is
  * Sketch's, in code.
  */
 export function whoFills(b: Pick<ComputedBlock, "picture" | "sound">): Filler {
   const k = b.picture.kind;
   if (k === "you") return "you";
   if (k === "found" || k === "wanted" || k === "archive") return "scout";
+  if (k === "gen") return "gen";
   /* Only a drawing can be a mood, as in the canvas: a title card under a
      breath is still a card, and Sketch sets its words. */
   if (k === "sketch" && (b.sound.mode === "breathe" || b.sound.mode === "silence")) return "mood";
@@ -137,6 +139,8 @@ export interface FillPlan {
   draw: BlockRef[];
   /** Moments made to be felt: drawn for free, or generated at a price. */
   moods: BlockRef[];
+  /** Shots the person chose to generate: one still each, made by a picture maker. */
+  gen: BlockRef[];
   /** Only the person can film these. Listed, never sent anywhere. */
   yours: BlockRef[];
   /** Already back. They go first in the walk-through. */
@@ -145,14 +149,14 @@ export interface FillPlan {
 
 /** One plan for every empty shot in the film, or in one section of it. */
 export function planFill(film: ComputedFilm, sectionId?: string | null, busy: ReadonlySet<string> = NONE): FillPlan {
-  const p: FillPlan = { scout: [], draw: [], moods: [], yours: [], waiting: [] };
+  const p: FillPlan = { scout: [], draw: [], moods: [], gen: [], yours: [], waiting: [] };
   for (const { b, ref } of refs(film, sectionId)) {
     const need = pictureNeed(b);
     if (need === "waiting") p.waiting.push(ref);
     /* A shot the crew is already out for isn't planned twice. */
     if (need !== "empty" || busy.has(`${ref.section}:${ref.i}`)) continue;
     const who = whoFills(b);
-    (who === "scout" ? p.scout : who === "you" ? p.yours : who === "mood" ? p.moods : p.draw).push(ref);
+    (who === "scout" ? p.scout : who === "you" ? p.yours : who === "mood" ? p.moods : who === "gen" ? p.gen : p.draw).push(ref);
   }
   return p;
 }

@@ -184,12 +184,13 @@ export const CHARGE_MULTIPLE = 3;
 
 /**
  * THE JOBS THE LIMIT COUNTS, and only these. Today that is a generated voice
- * (text to speech), the one thing this product generates; generated pictures
- * join when generation lands (doc 22, row 8). Reading footage, Scout, the
+ * (text to speech) and a generated picture made on our account
+ * (src/film-drawings.ts) — one made on the person's own key is metered at
+ * nothing, so it never counts. Reading footage, Scout, the
  * render — the things "editing is free" covers — never count, which is the
  * canvas's promise in so many words.
  */
-export const LIMITED_JOBS = ["tts"] as const;
+export const LIMITED_JOBS = ["tts", "picture"] as const;
 
 export const limitOrDefault = (usd: number | null | undefined): number =>
   usd === null || usd === undefined || !Number.isFinite(usd) ? DEFAULT_LIMIT_USD : Math.max(0, usd);

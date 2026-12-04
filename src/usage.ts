@@ -183,6 +183,9 @@ export type JobType =
   /* Sketch drawing a film's shots: one small model call a shot, and none for
      a card. Free to the person, as the canvas prices it. */
   | "draw"
+  /* One generated picture (src/picture-makers.ts). Priced in dollars the
+     maker's own way — `usd` — and nothing when the person's own key paid. */
+  | "picture"
   /* The film's conversation reading what was meant, when its patterns
      don't (src/film-route.ts): one small model call, a few hundred tokens. */
   | "route";
@@ -227,6 +230,12 @@ export interface UsageInput {
   outcome?: "found" | "empty" | "failed";
   /** Set when the diarization upgrade was used, which costs ~10x. */
   diarized?: boolean;
+  /**
+   * What the work cost in dollars, when the provider's price is not one of
+   * the meters above: a generated picture, priced per picture by its maker.
+   * Added to whatever the meters come to.
+   */
+  usd?: number;
 }
 
 /**
@@ -306,7 +315,8 @@ export function computeCost(u: UsageInput, p: Prices): number {
     (u.stream_minutes_stored ?? 0) * p.usd_per_stream_min_stored +
     (u.stream_minutes_delivered ?? 0) * p.usd_per_stream_min_delivered;
 
-  return aiCost + cpuCost + storeCost + deliverCost + streamCost;
+  const stated = Number.isFinite(u.usd) ? Math.max(0, u.usd as number) : 0;
+  return aiCost + cpuCost + storeCost + deliverCost + streamCost + stated;
 }
 
 /**

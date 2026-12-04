@@ -120,7 +120,7 @@ export function shotCard(s: ComputedSection, i: number, busy: ReadonlySet<string
   } else if (check) {
     acts = [
       { label: "Use it", kind: "post", act: "use", primary: true },
-      { label: found ? "Find another" : "Draw it again", kind: "post", act: "another", primary: false },
+      { label: found ? "Find another" : b.picture.kind === "gen" ? "Generate another" : "Draw it again", kind: "post", act: "another", primary: false },
     ];
     why = found ? "Linked at its source, credited on screen." : "";
   } else if (!pic) {
@@ -134,6 +134,10 @@ export function shotCard(s: ComputedSection, i: number, busy: ReadonlySet<string
         { label: "Paste a link", kind: "go", href: "link", primary: false },
       ];
       why = "Something real goes here.";
+    } else if (who === "gen") {
+      /* The canvas's route for it (`ROUTE.gen`), name and line. */
+      acts = [{ label: "Generate it", kind: "go", href: "fill", primary: true }];
+      why = "Drawn style, never photoreal, and labelled as generated wherever it plays.";
     } else {
       acts = [{ label: "Keep it drawn", kind: "go", href: "fill", primary: true }];
       why = "Drawn in code from a design and a few words.";
@@ -156,7 +160,7 @@ export function shotCard(s: ComputedSection, i: number, busy: ReadonlySet<string
     lineYours: b.sound.mode === "vo",
     lineRecorded: b.sound.mode === "vo" && b.sound.status === "rec",
     dot: pic && !voNeed ? "done" : out || check ? "work" : "open",
-    busy: out ? (whoFills(b) === "scout" ? "Scout is looking" : "Sketch is drawing") : null,
+    busy: out ? (whoFills(b) === "scout" ? "Scout is looking" : whoFills(b) === "gen" ? "Generating" : "Sketch is drawing") : null,
     acts,
     why,
   };
@@ -240,6 +244,9 @@ export function roughShots(shots: PlayShot[]): PlayShot[] {
       look: drawn ? "drawing" : "ghost",
       label: drawn ? "Drawn in code" : "A sketch of what goes here",
       faint: !drawn,
+      /* Day one has nothing generated: the shot is a sketch of what goes there. */
+      image: null,
+      made: null,
       find: null,
       credit: null,
       sound: { ...s.sound, take: null, says: s.sound.mode === "vo" ? "Your voice, not recorded yet" : s.sound.says },

@@ -17,7 +17,7 @@
 import { verifiedSays, type ClaimReceipt, type Receipt, type ReceiptsPage } from "./receipts.ts";
 import { claimsOf, type Claim } from "./film-claims.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
-import { playerShots, type PlayShot } from "./film-player.ts";
+import { shotsNow, type PlayShot } from "./film-player.ts";
 import type { Find } from "./film-crew.ts";
 
 const clock = (s: number): string => {
@@ -82,7 +82,7 @@ export async function filmReceiptFor(db: D1Database, projectId: string, title: s
     title,
     claim: plan.claim && plan.claim !== title ? plan.claim : null,
     /* Credits on, whatever the rule: who each shot is credited to is the point here. */
-    shots: playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes }, now.wide),
+    shots: shotsNow(now),
     finds: now.finds,
     claims: now.wide.facts ? claimsOf(now.film, now.rules) : [],
   });

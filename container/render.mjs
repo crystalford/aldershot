@@ -474,27 +474,58 @@ function render(plan, res) {
       }
       const FPS = Math.max(1, Math.min(30, Number(plan.fps) || 12));
 
+      /*
+       * THE CAMERA ON A STILL (src/film-render.ts, pushSource), sent as its
+       * own source the same way: given a pushed cut and a moment, the text
+       * that goes between its frame's two halves — how far in the picture is
+       * drawn, by the function the player moves it with. If it will not
+       * load, or does not answer a trial cut with text, the picture goes out
+       * held still.
+       */
+      let pushFn = null;
+      if (typeof plan.push === "string" && plan.push) {
+        try {
+          pushFn = new Function("__name", "return (" + plan.push + ")")((f) => f);
+          const trial = typeof pushFn === "function" ? pushFn({ dur: 6 }, 1) : null;
+          if (typeof trial !== "string" || !trial) pushFn = null;
+        } catch (e) {
+          console.log("[render] the camera move would not load, so generated pictures go out still: " + (e && e.message));
+          pushFn = null;
+        }
+      }
+      const PUSH_FPS = Math.max(1, Math.min(30, Number(plan.pushFps) || 30));
+
       const encode = async (cut, i) => {
         const out = `${dir}/part-${String(i).padStart(4, "0")}.mp4`;
         const vf = fillFor(cut.url);
 
-        if (cut.motion && engine) {
-          // A DRAWING THAT MOVES: every moment of the shot drawn as SVG,
-          // `lt` seconds in, as the player draws it — the frame's two halves
-          // around the marks — and ffmpeg's own rasteriser reads them as a
-          // sequence at the film's size. Held for the shot, with the take
-          // under it or silence, exactly as a held frame is.
-          const m = cut.motion;
+        if ((cut.motion && engine) || (cut.push && pushFn)) {
+          // A SHOT THAT MOVES: every moment of it drawn as SVG, `lt` seconds
+          // in, as the player draws it — the frame's two halves around what
+          // moves — and ffmpeg's own rasteriser reads them as a sequence at
+          // the film's size. Held for the shot, with the take under it or
+          // silence, exactly as a held frame is.
+          //
+          // A drawing's marks come from the engine (cut.motion). A generated
+          // picture's one moving part is how far in the camera is (cut.push):
+          // text from pushFn, at every frame of the file rather than twelve
+          // a second, because an even, slow move shows its steps.
+          const drawn = cut.motion && engine ? cut.motion : null;
+          const m = drawn || cut.push;
+          const fps = drawn ? FPS : PUSH_FPS;
+          const between = drawn
+            ? (lt) => engine.marks(m.design, m.words, lt, m.dur, plan.font || "sans-serif")
+            : (lt) => String(pushFn(m, lt));
           const holdS = Math.max(0.1, cut.end_s - cut.start_s);
           const frames = `${dir}/moves-${String(i).padStart(4, "0")}`;
           mkdirSync(frames, { recursive: true });
-          const n = Math.max(1, Math.ceil(holdS * FPS));
+          const n = Math.max(1, Math.ceil(holdS * fps));
           for (let k = 0; k < n; k++) {
-            writeFileSync(`${frames}/f${String(k).padStart(5, "0")}.svg`, m.prefix + engine.marks(m.design, m.words, k / FPS, m.dur, plan.font || "sans-serif") + m.suffix);
+            writeFileSync(`${frames}/f${String(k).padStart(5, "0")}.svg`, m.prefix + between(k / fps) + m.suffix);
           }
           await runFfmpeg([
             "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
-            "-framerate", String(FPS), "-width", String(w), "-height", String(h), "-i", `${frames}/f%05d.svg`,
+            "-framerate", String(fps), "-width", String(w), "-height", String(h), "-i", `${frames}/f%05d.svg`,
             ...(cut.voiceUrl
               ? ["-i", at(cut.voiceUrl), "-filter_complex", "[1:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "0:v", "-map", "[a]"]
               : ["-f", "lavfi", "-t", holdS.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-map", "0:v", "-map", "1:a"]),

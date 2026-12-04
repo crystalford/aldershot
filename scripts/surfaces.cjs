@@ -267,11 +267,17 @@ async function expand(opts) {
          /api/films; the fixture presses the sample film so there is one. */
       /* And its Rules lens: the same route with the middle column changed
          (src/ui/pages/film.ts), so its words are read like any page's. */
-      add(route, filmId ? [`/p/${filmId}/film`, `/p/${filmId}/film?lens=todo`, `/p/${filmId}/film?lens=script`, `/p/${filmId}/film?lens=argument`, `/p/${filmId}/film?lens=rules`] : [], filmId ? null : "no film in this account");
+      /* And opened part-way in (`?play=`), on the fixture's generated shot:
+         the player only runs the code that shows and moves a picture when
+         the clock is on one, and at the film's start it never is. The sample
+         film's fifth scene starts at 4:00 and its second shot, the one the
+         fixture generates, runs from 4:30 for twenty seconds. */
+      add(route, filmId ? [`/p/${filmId}/film`, `/p/${filmId}/film?lens=todo`, `/p/${filmId}/film?lens=script`, `/p/${filmId}/film?lens=argument`, `/p/${filmId}/film?lens=rules`, `/p/${filmId}/film?play=275`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/shot") {
       /* One shot, edited (src/ui/pages/film-shot.ts): a line of yours, and
-         someone else's words, which the page shows without a box. */
-      add(route, filmId ? [`/p/${filmId}/film/shot?at=s1%3A2`, `/p/${filmId}/film/shot?at=s1%3A0`] : [], filmId ? null : "no film in this account");
+         someone else's words, which the page shows without a box. And the
+         fixture's generated shot (s5:1), with its picture under its label. */
+      add(route, filmId ? [`/p/${filmId}/film/shot?at=s1%3A2`, `/p/${filmId}/film/shot?at=s1%3A0`, `/p/${filmId}/film/shot?at=s5%3A1`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/export") {
       /* The check before it goes out, and the package (src/film-export.ts). Looking at it makes nothing. */
       add(route, filmId ? [`/p/${filmId}/film/export`] : [], filmId ? null : "no film in this account");
@@ -292,8 +298,9 @@ async function expand(opts) {
          the next shot, or the line that says nothing is waiting. Both the
          whole film's and one scene's: the fixture leaves a drawing waiting
          in "What he meant" (s3), so that page runs the drawing code as
-         shipped, and the whole film's opens on a find. */
-      add(route, filmId ? [`/p/${filmId}/film/look`, `/p/${filmId}/film/look?scene=s3`] : [], filmId ? null : "no film in this account");
+         shipped, and the whole film's opens on a find. And a generated
+         picture waiting in "Fiction first" (s5). */
+      add(route, filmId ? [`/p/${filmId}/film/look`, `/p/${filmId}/film/look?scene=s3`, `/p/${filmId}/film/look?scene=s5`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/scout") {
       /* The Scout board. It answered at /api/projects/:id/scout/board until
          28 Oct, which is why no crawl had ever reached it. */

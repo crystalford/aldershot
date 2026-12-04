@@ -12,7 +12,7 @@
 
 import { accountEnv, ownKey, removeOwnKey, saveOwnKey } from "./own-key.ts";
 import { makerKeySays, makerKeys, pictureMakerSays, removeMakerKey, saveMakerKey } from "./maker-keys.ts";
-import { isKeyed } from "./picture-makers.ts";
+import { isKeyed, MAKERS, MAKER_TEXT, type Maker } from "./picture-makers.ts";
 import { Hono, type Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { Env } from "./env.ts";
@@ -79,7 +79,7 @@ import { routeCut } from "./cut-route.ts";
 import { claimsOf, readReceipt, receiptFromFind } from "./film-claims.ts";
 import { voiceInFilm, filmChecks, filmPackage, slug, zip } from "./film-export.ts";
 import { renderFilmExport } from "./ui/pages/film-export.ts";
-import { playerShots, playTotal } from "./film-player.ts";
+import { playTotal, shotsNow } from "./film-player.ts";
 import { latestFilmRender } from "./film-render.ts";
 import type { Receipt } from "./film-plan.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
@@ -90,7 +90,7 @@ import { addFilmTake, boothLine, filmTakes, lineKey, nextUnrecorded, readLine } 
 import { fillBeats, isReal, readLink } from "./film-crew.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
 import type { ComputedFilm, FilmPlan } from "./film-plan.ts";
-import { startDrawings } from "./film-drawings.ts";
+import { pictureOffer, startDrawings } from "./film-drawings.ts";
 import { talkBack, talkHref } from "./film-talk.ts";
 import { askFilm } from "./film-ask.ts";
 import { answerOffer, filmNotes, filmTalk, sayToFilm } from "./film-talk-store.ts";
@@ -2082,7 +2082,7 @@ app.get("/p/:id/film/look", async (c) => {
   return c.html(
     page(
       { title: `Looking through — ${project.title}`, view: "room", screenLabel: "Look through", email: user.email },
-      livePage(project.id, await liveOf(c.env.DB, project.id, now), renderLook({ projectId: project.id, film: now.film, state, undo, finds: now.finds, drawings: now.drawings })),
+      livePage(project.id, await liveOf(c.env.DB, project.id, now), renderLook({ projectId: project.id, film: now.film, state, undo, finds: now.finds, drawings: now.drawings, claimed: new Set(claimsOf(now.film, now.rules).map((x) => `${x.ref.section}:${x.ref.i}`)) })),
     ),
   );
 });
@@ -2115,7 +2115,7 @@ app.get("/p/:id/film/scenes", async (c) => {
         /* Today, in the person's own day (Cloudflare's time zone for the request): what they did to the film. */
         const since = dayStart(Date.now(), (c.req.raw as { cf?: { timezone?: string } }).cf?.timezone);
         return todayCard(doneSince(now, await watchedSince(c.env.DB, project.id, since), since));
-      })(), shots: playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes }, now.wide) })),
+      })(), shots: shotsNow(now) })),
     ),
   );
 });
@@ -2218,16 +2218,19 @@ app.get("/p/:id/film/fill", async (c) => {
   const sec = sceneId ? now.film.sections.find((s) => s.id === sceneId) : undefined;
   const inScope = now.film.sections.filter((s) => !sec || s.id === sec.id);
   const busy = inScope.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i }))).filter((x) => now.busy.has(`${x.s.id}:${x.i}`) && pictureNeed(x.b) === "empty").length;
+  const fillPlan = planFill(now.film, sec?.id ?? null, now.busy);
   return c.html(
     page(
       { title: `Fill — ${project.title}`, view: "room", screenLabel: "Fill", email: user.email },
       livePage(project.id, await liveOf(c.env.DB, project.id, now), renderFill({
         projectId: project.id,
         scene: sec ? { id: sec.id, title: sec.title } : null,
-        plan: planFill(now.film, sec?.id ?? null, now.busy),
+        plan: fillPlan,
         busy,
         total: inScope.reduce((n, s) => n + s.blocks.length, 0),
         ceilingUsd: DEFAULT_BUDGET.maxSpendUsd,
+        /* The shots chosen to be generated: who would make them and the price, said before the press. */
+        gen: fillPlan.gen.length ? await pictureOffer(c.env, user.id, user.plan) : null,
       })),
     ),
   );
@@ -2296,9 +2299,13 @@ app.post("/p/:id/film/fill", async (c) => {
   const sceneId = c.req.query("scene") ?? null;
   const scene = sceneId && now.film.sections.some((s) => s.id === sceneId) ? sceneId : null;
   const fill = planFill(now.film, scene, now.busy);
-  /* The moments made to be felt are drawn as well: generation isn't built,
-     and drawing them is the canvas's free default (src/ui/pages/fill.ts). */
-  await sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, fill.scout, [...fill.draw, ...fill.moods]);
+  /* The moments made to be felt are drawn as well: drawing them is the
+     canvas's free default (src/ui/pages/fill.ts). A shot the person chose to
+     generate is sent when a picture can be made for this account right now
+     — the page said who makes it and the price; when none can, it said why,
+     and the shot is left as it is. */
+  const gen = fill.gen.length && (await pictureOffer(c.env, user.id, user.plan)).can ? fill.gen : [];
+  await sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, fill.scout, [...fill.draw, ...fill.moods, ...gen]);
   return c.redirect(`/p/${project.id}/film`, 303);
 });
 
@@ -2411,6 +2418,10 @@ app.get("/p/:id/film/shot", async (c) => {
   /* While the film checks its facts: this line's claim, and Scout's finds in the scene that could back it. */
   const stands = now.wide.facts ? claimsOf(now.film, now.rules).find((x) => x.ref.section === ref.section && x.ref.i === ref.i) : undefined;
   const why = c.req.query("why");
+  const shotB = section.blocks[ref.i];
+  const shotKey = `${ref.section}:${ref.i}`;
+  /* A generated shot with no picture yet: who would make one and its price, whether one is being made, and why the last try didn't. */
+  const offer = shotB.picture.kind === "gen" && pictureNeed(shotB) === "empty" ? await pictureOffer(c.env, user.id, user.plan) : null;
   const claim = now.wide.facts
     ? {
         on: !!stands,
@@ -2425,6 +2436,10 @@ app.get("/p/:id/film/shot", async (c) => {
       { title: project.title, view: "room", screenLabel: "Shot", email: user.email },
       renderShot({
         projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, claim, wide: now.wide,
+        claimed: claimsOf(now.film, now.rules).some((x) => x.ref.section === ref.section && x.ref.i === ref.i),
+        gen: offer
+          ? { can: offer.can, says: offer.says, price: offer.price.replace(/ each$/, ""), busy: now.busy.has(shotKey), why: now.drawFailed.find((x) => x.ref.section === ref.section && x.ref.i === ref.i)?.why ?? null }
+          : undefined,
         /* Something real: the find it has now, and the box to paste a link of your own (the canvas's "Paste a link"). */
         link: isReal(section.blocks[ref.i].picture.kind)
           ? {
@@ -2465,6 +2480,31 @@ app.post("/p/:id/film/shot", async (c) => {
 });
 
 /**
+ * GENERATE IT — the one shot, from its own page. The same crew as Fill
+ * (`sendCrew`), sent for this shot alone: its row is written first, so the
+ * page it goes back to says it is being made. Only for a shot the person
+ * chose to generate that has no picture and isn't already being made, and
+ * only when a picture can be made for this account right now.
+ */
+app.post("/p/:id/film/shot/make", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const ref = shotRef(typeof f.at === "string" ? f.at : undefined);
+  if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const b = now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
+  const at = `${ref.section}:${ref.i}`;
+  if (b && b.picture.kind === "gen" && pictureNeed(b) === "empty" && !now.busy.has(at) && (await pictureOffer(c.env, user.id, user.plan)).can) {
+    await sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, [], [ref]);
+  }
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(at)}#gen`, 303);
+});
+
+/**
  * THE FILM, TAKEN AWAY (src/film-export.ts): the check before it goes out
  * and the package, each file by name, and all of it as one .zip. Everything
  * is computed from the film as it stands when it is asked for; nothing is
@@ -2481,7 +2521,7 @@ async function filmExport(c: Context<{ Bindings: Env }>) {
   const parts = {
     claims: now.wide.facts ? claimsOf(now.film, now.rules) : [],
     wide: now.wide,
-    shots: playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes }, now.wide),
+    shots: shotsNow(now),
     voice: voiceInFilm(now.takes),
     /* How loud the newest finished render came out: the check's Sound line. */
     sound: await latestFilmRender(c.env.DB, project.id, { ready: true }).then((r) => (r ? { lufs: r.lufs, truePeak: r.truePeak } : null)),
@@ -2501,7 +2541,7 @@ app.get("/p/:id/film/export", async (c) => {
       livePage(
         x.project.id,
         await liveOf(c.env.DB, x.project.id, x.now),
-        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), files: x.files, zipName: `${slug(x.project.title)}.zip`, render, renderLength: fmtSecs(Math.floor(playTotal(playerShots(x.now.film, { drawings: x.now.drawings, finds: x.now.finds, takes: x.now.takes }, x.now.wide)))), now: Date.now() }),
+        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), files: x.files, zipName: `${slug(x.project.title)}.zip`, render, renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
       ),
     ),
   );
@@ -2574,15 +2614,20 @@ app.post("/p/:id/film/claim", async (c) => {
   return back();
 });
 
+const isMaker = (v: string): v is Maker => (MAKERS as readonly string[]).includes(v);
+
 /** A shot's takes and drawings, as the shot page lists them: oldest first, numbered by when each was made, the one in the film marked. */
 function shotChoices(now: Awaited<ReturnType<typeof filmNow>>, ref: { section: string; i: number }, kind: string) {
   const mine = <T extends { ref: { section: string; i: number } }>(xs: T[]) => xs.filter((x) => x.ref.section === ref.section && x.ref.i === ref.i);
   const takes = mine(now.takes);
   const order = [...takes].sort((a, b) => a.at - b.at);
-  const drawings = mine(now.drawings).filter((d) => d.state === "done" && d.drawing);
+  /* What was made for the shot as it is now: pictures for a generated shot, drawings for a drawn one. */
+  const drawings = mine(now.drawings).filter((d) => d.state === "done" && (kind === "gen" ? d.picture : d.drawing));
+  const nameOf = (d: (typeof drawings)[number]) =>
+    d.picture ? `Generated · ${isMaker(d.picture.maker) ? MAKER_TEXT[d.picture.maker].modelName : "a picture"}` : `${kind === "card" ? "Card" : "Drawn"} · ${DESIGNS[d.drawing!.design].name}`;
   return {
     takes: order.map((t) => ({ id: t.id, n: order.indexOf(t) + 1, secs: t.measuredMs ? t.measuredMs / 1000 : t.durMs ? t.durMs / 1000 : null, at: t.at, src: `/media/${t.r2Key}`, inFilm: takes.at(-1)?.id === t.id })),
-    versions: [...drawings].sort((a, b) => a.at - b.at).map((d) => ({ id: d.id, name: `${kind === "card" ? "Card" : "Drawn"} · ${DESIGNS[d.drawing!.design].name}`, at: d.at, inFilm: drawings.at(-1)?.id === d.id })),
+    versions: [...drawings].sort((a, b) => a.at - b.at).map((d) => ({ id: d.id, name: nameOf(d), at: d.at, inFilm: drawings.at(-1)?.id === d.id })),
   };
 }
 

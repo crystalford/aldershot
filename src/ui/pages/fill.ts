@@ -14,6 +14,12 @@
  * Sketch, like the rest." A choice for something the product cannot do would
  * be a promise it can't keep.
  *
+ * A SHOT CHOSEN TO BE GENERATED is a row of its own: who makes this
+ * account's pictures, where the month's limit stands, and the price of each
+ * — or, when none can be made (no paid plan and no key, or the limit
+ * reached), the sentence that says so, and those shots are not sent. The
+ * button carries what the pictures come to, as the canvas's does.
+ *
  * THE PRICE IS SCOUT'S CEILING, not a guess. A run stops by itself at its
  * spending budget (src/scout-stop.ts, spec 18 section 1: "shown before Run"),
  * so the number on the button is the most the press can cost.
@@ -21,6 +27,7 @@
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { FillPlan } from "../../film-needs.ts";
+import type { PictureOffer } from "../../film-drawings.ts";
 
 export interface FillPageData {
   projectId: string;
@@ -33,17 +40,24 @@ export interface FillPageData {
   total: number;
   /** Most one run can spend, in dollars. */
   ceilingUsd: number;
+  /**
+   * For the shots chosen to be generated: who would make them, whether one
+   * can be made right now, and the price of each (src/film-drawings.ts,
+   * `pictureOffer`). Null when the plan has none.
+   */
+  gen?: PictureOffer | null;
 }
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
-function row(dot: string, name: string, line: string, price: string): string {
+/** `mine` marks the line as the account's own words (who makes their pictures, where their limit stands) rather than the product's. */
+function row(dot: string, name: string, line: string, price: string, mine = false): string {
   return `<div style="display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid ${C.hairline}">
     <span style="flex:none;width:7px;height:7px;margin-top:7px;border-radius:50%;background:${dot}"></span>
     <div style="flex:1;min-width:0">
       <div data-content style="font-size:${SIZE.body};font-weight:600">${esc(name)}</div>
-      ${line ? `<div style="margin-top:3px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${esc(line)}</div>` : ""}
+      ${line ? `<div${mine ? " data-content" : ""} style="margin-top:3px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${esc(line)}</div>` : ""}
     </div>
     ${price ? `<span data-content style="flex:none;font-size:${SIZE.secondary};color:${C.ink70}">${esc(price)}</span>` : ""}
   </div>`;
@@ -51,8 +65,11 @@ function row(dot: string, name: string, line: string, price: string): string {
 
 export function renderFill(d: FillPageData): string {
   const P = d.plan;
-  const empty = P.scout.length + P.draw.length + P.moods.length + P.yours.length;
-  const sendN = P.scout.length + P.draw.length + P.moods.length;
+  const empty = P.scout.length + P.draw.length + P.moods.length + P.gen.length + P.yours.length;
+  /* A generated shot is sent only when one can be made for this account right now; its row says why when it can't. */
+  const genN = d.gen?.can ? P.gen.length : 0;
+  const genUsd = genN * (d.gen?.eachUsd ?? 0);
+  const sendN = P.scout.length + P.draw.length + P.moods.length + genN;
   const q = d.scene ? `?scene=${encodeURIComponent(d.scene.id)}` : "";
 
   const rows = [
@@ -61,6 +78,8 @@ export function renderFill(d: FillPageData): string {
        isn't built, so the line stops where it is true. */
     P.draw.length ? row(C.ink70, `Sketch draws ${P.draw.length}`, "Diagrams, maps and words on screen, in code.", "free") : "",
     P.moods.length ? row(ACCENT.violet, `${P.moods.length} ${plural(P.moods.length, "moment", "moments")} made to be felt`, "Drawn by Sketch, like the rest.", "free") : "",
+    /* The canvas's name for them (its fill sheet's "Generated stills"). Who makes them and the price are the account's. */
+    P.gen.length ? row("#6F8CFF", P.gen.length === 1 ? "1 generated still" : `${P.gen.length} generated stills`, d.gen?.says ?? "", d.gen?.price ?? "", true) : "",
     P.yours.length ? row(ACCENT.red, `${P.yours.length} ${plural(P.yours.length, "shot only you can film", "shots only you can film")}`, "Left for you.", "") : "",
     d.busy ? row(C.ink45, d.busy === 1 ? "The crew is on one shot." : `The crew is on ${d.busy} shots.`, "", "") : "",
     P.waiting.length ? row(ACCENT.green, `${P.waiting.length} already back, waiting for your eye`, "They’ll be first when we look through.", "") : "",
@@ -68,7 +87,7 @@ export function renderFill(d: FillPageData): string {
 
   const go = sendN
     ? `<form method="post" action="/p/${esc(d.projectId)}/film/fill${esc(q)}" style="margin:0">
-        <button type="submit" style="font-family:inherit;font-size:${SIZE.body};font-weight:600;padding:10px 18px;border-radius:${RADIUS.card};border:none;background:${C.ink};color:${C.canvas};cursor:pointer">${sendN === 1 ? "Fill it" : "Fill them"}</button>
+        <button type="submit" style="font-family:inherit;font-size:${SIZE.body};font-weight:600;padding:10px 18px;border-radius:${RADIUS.card};border:none;background:${C.ink};color:${C.canvas};cursor:pointer">${sendN === 1 ? "Fill it" : "Fill them"}${genUsd ? ` <span data-content>· ${usd(genUsd)}</span>` : ""}</button>
       </form>`
     : P.waiting.length
       ? `<a href="/p/${esc(d.projectId)}/film/look${esc(q)}" style="display:inline-block;font-size:${SIZE.body};font-weight:600;padding:10px 18px;border-radius:${RADIUS.card};background:${C.ink};color:${C.canvas};text-decoration:none">Look through them</a>`
@@ -82,7 +101,7 @@ export function renderFill(d: FillPageData): string {
     ${
       P.scout.length
         ? `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">Nothing is spent until you press it. Scout stops by himself at <span data-content>${usd(d.ceilingUsd)}</span> and says what he couldn’t find.</div>`
-        : sendN
+        : sendN && !genUsd
           ? `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">Nothing here costs anything.</div>`
           : ""
     }

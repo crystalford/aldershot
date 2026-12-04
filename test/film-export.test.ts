@@ -64,7 +64,8 @@ test("captions: split at sentence ends, then at 42 characters, each timed by its
 
 test("before it goes out: each line a sentence, with the fix that matters first; a claim with nothing behind it stops", () => {
   const checks = filmChecks(film, parts());
-  assert.deepEqual(checks.map((c) => [c.name, c.state]), [["Pictures", "look"], ["Your voice", "look"], ["Claims", "stop"], ["Other people’s footage", "ok"], ["Captions", "ok"], ["Sound", "ok"], ["Receipts", "ok"]]);
+  assert.deepEqual(checks.map((c) => [c.name, c.state]), [["Pictures", "look"], ["Your voice", "look"], ["Claims", "stop"], ["Other people’s footage", "ok"], ["Generated pictures", "ok"], ["Captions", "ok"], ["Sound", "ok"], ["Receipts", "ok"]]);
+  assert.equal(checks.find((c) => c.name === "Generated pictures")!.line, "Nothing generated, so nothing to label.");
   const by = Object.fromEntries(checks.map((c) => [c.name, c]));
   assert.match(by.Pictures.line, /^\d+ of \d+ shots are still placeholders\. They go out labelled, so nobody mistakes them for the finished film\.$/);
   assert.equal(by.Pictures.fix!.label, "Show me the first");
@@ -106,6 +107,7 @@ test("before it goes out: each line a sentence, with the fix that matters first;
     ["ok", "Every line is in your voice.", null],
     ["ok", "No line is marked as a claim.", null],
     ["ok", "Nothing in it is someone else’s.", null],
+    ["ok", "Nothing generated, so nothing to label.", null],
     ["ok", "A subtitle file goes with it, timed to your lines.", null],
     ["ok", "Brought to −14 LUFS with peaks under −1 dB, and measured on the render itself once the film is rendered.", null],
     ["ok", "Every source goes in the manifest and on a receipts page viewers can open.", { label: "Receipts for viewers", to: "receipts" }],
@@ -114,7 +116,7 @@ test("before it goes out: each line a sentence, with the fix that matters first;
 
 test("the package: the script, the captions, the credits, the receipts and the record — each from the film as it stands", () => {
   const files = filmPackage("NASA as a medium", plan.claim, film, parts(), MADE);
-  assert.deepEqual(files.map((f) => f.name), ["script.md", "edit.xml", "markers.edl", "edit-list.edl", "captions.srt", "credits.md", "receipts.md", "manifest.json", "README.txt"]);
+  assert.deepEqual(files.map((f) => f.name), ["script.md", "edit.xml", "markers.edl", "edit-list.edl", "captions.srt", "credits.md", "cue-sheet.csv", "receipts.md", "manifest.json", "README.txt"]);
   /* The script: every line of the film, in order, with its time, by act and scene. */
   const script = file("script.md").data;
   assert.ok(script.startsWith("# NASA as a medium\n\n"));

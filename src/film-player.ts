@@ -40,12 +40,15 @@
 import type { ComputedFilm, PictureState } from "./film-plan.ts";
 import { findFrom, type Find } from "./film-crew.ts";
 import type { FilmTake } from "./film-takes.ts";
-import { drawingOf, type FilmDrawing } from "./film-drawings.ts";
+import { drawingOf, pictureOf, pictureSrc, type FilmDrawing } from "./film-drawings.ts";
 import { cardDrawing, type Drawing } from "./sketch.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
+import { DEPICTION_LABEL } from "./pictures.ts";
+import { claimsOf } from "./film-claims.ts";
+import type { SectionRule } from "./film-plan.ts";
 
-export type ShotLook = "drawing" | "ghost" | "framed" | "you" | "hold" | "credits";
+export type ShotLook = "drawing" | "picture" | "ghost" | "framed" | "you" | "hold" | "credits";
 
 export interface PlayShot {
   section: string;
@@ -65,6 +68,9 @@ export interface PlayShot {
   faint: boolean;
   /** For a drawing or a card: what to draw. */
   drawing: Drawing | null;
+  /** For a generated picture: where the page reads it from, and who made it with what. */
+  image: string | null;
+  made: { maker: string; model: string } | null;
   /** For a framed shot with a find: where it is. */
   find: { url: string; source: string; atS: number } | null;
   /** How it comes in: the first shot of a section dissolves when the rule is on. */
@@ -91,10 +97,20 @@ export interface PlayShot {
 
 const SOUND_NAME = { vo: "Your voice", sync: "In their words", breathe: "Breathe", silence: "Silence" } as const;
 
+/**
+ * THE LABEL ON A GENERATED PICTURE — invariant 8, and the canvas's two
+ * (Studio.dc.html, `pk === "gen"`): over a line marked as a claim it is a
+ * depiction and says so; anywhere else it says what made it. It is on the
+ * picture wherever the picture plays, the render included, and nothing
+ * switches it off.
+ */
+export const MADE_LABEL = "Made with AI";
+
 /** The canvas's label for a picture, by its kind and where it stands (`LBL`). */
-function labelFor(kind: string, status: PictureState, dur: number, ghost: boolean): string {
+function labelFor(kind: string, status: PictureState, dur: number, ghost: boolean, claimed = false): string {
   if (ghost) return "A ghost — not made yet";
   switch (kind) {
+    case "gen": return claimed ? DEPICTION_LABEL : MADE_LABEL;
     case "sketch": return status === "drafted" ? "Sketch, just drafted" : "Drawn by Sketch";
     case "card": return "Text card";
     case "found": return status === "have" || status === "approved" ? "Checked" : "Scout’s find, preview";
@@ -122,7 +138,23 @@ function creditOf(what: string, f: Find | undefined): string {
   return `Credit: ${f?.channel || f?.title || what.split(/ — |, /)[0]}`;
 }
 
-export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[] } = {}, wide: Wide = WIDE_DEFAULT): PlayShot[] {
+/**
+ * THE CAMERA ON A STILL, `lt` seconds into a shot `d` seconds long — the
+ * canvas's `moveTf` for its default move, "in": a slow push, a tenth closer
+ * by the shot's end, at an even pace. How far in the picture is drawn, as a
+ * scale from its centre. Sent to the page as its own source and read by the
+ * render, so a still moves the same way in both.
+ */
+export function pushAt(lt: number, d: number): number {
+  const u = Math.max(0, Math.min(1, lt / Math.max(1, d)));
+  return 1 + 0.1 * u;
+}
+
+/**
+ * `claimed` is the shots whose line is marked as a claim, as "section:i"
+ * (src/film-claims.ts) — what makes a generated picture over one a depiction.
+ */
+export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; claimed?: ReadonlySet<string> } = {}, wide: Wide = WIDE_DEFAULT): PlayShot[] {
   /* Every credit, and the ones that were on a picture somewhere: what isn't rolls at the end. */
   const credits: string[] = [];
   const shown = new Set<string>();
@@ -139,8 +171,10 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* A card can always be drawn: its words are its own. A sketch is drawn
          only once Sketch has drawn it. */
       const drawing = drawn ?? (kind === "card" ? cardDrawing(b.picture.what) : null);
+      /* A generated shot is its picture once one is made; until then it is a ghost, like a drawing not drawn. */
+      const picture = kind === "gen" ? pictureOf(parts.drawings ?? [], ref) : null;
       const ghost = empty && kind !== "you" && kind !== "wanted";
-      const look: ShotLook = drawing ? "drawing" : kind === "you" ? "you" : kind === "hold" ? "hold" : ghost && kind === "sketch" ? "ghost" : "framed";
+      const look: ShotLook = drawing ? "drawing" : picture && !ghost ? "picture" : kind === "you" ? "you" : kind === "hold" ? "hold" : ghost && (kind === "sketch" || kind === "gen") ? "ghost" : "framed";
       const f = kind === "found" || kind === "wanted" || kind === "archive" ? (parts.finds ?? []).find((x) => x.ref.section === s.id && x.ref.i === i) : undefined;
       const take = b.sound.mode === "vo" && b.sound.status === "rec" ? newestTake.get(`${s.id}:${i}`) : undefined;
       const mode = b.sound.mode;
@@ -164,9 +198,11 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         look,
         what: b.picture.what,
         /* A link of yours is a preview like Scout's find, and says whose it is. */
-        label: f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost),
+        label: f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
         faint: ghost || kind === "hold",
         drawing,
+        image: look === "picture" && picture ? pictureSrc(picture) : null,
+        made: look === "picture" && picture ? { maker: picture.maker, model: picture.model } : null,
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         tin: own.tin ?? (i === 0 && wide.dissolve ? "dissolve" : "cut"),
         credit: creditOn ? credit : null,
@@ -204,6 +240,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       label: "",
       faint: false,
       drawing: null,
+      image: null,
+      made: null,
       find: null,
       tin: wide.dissolve ? "dissolve" : "cut",
       credit: null,
@@ -215,6 +253,18 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
     });
   }
   return out;
+}
+
+/**
+ * THE PLAYER'S SHOTS OF THE FILM AS IT STANDS — the one way to ask for them
+ * from the film's state, so no page, export or render can leave out the
+ * claims that make a generated picture a depiction. A line marked as a claim
+ * is one whether or not the film is checking its facts just now: the label
+ * errs toward saying more.
+ */
+export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; wide?: Wide }): PlayShot[] {
+  const claimed = new Set(claimsOf(now.film, now.rules).map((c) => `${c.ref.section}:${c.ref.i}`));
+  return playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, claimed }, now.wide ?? WIDE_DEFAULT);
 }
 
 /** How long the player's film runs: to the end of its last shot, the credits included. */

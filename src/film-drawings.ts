@@ -18,6 +18,16 @@
  * sends Sketch, so a shot being drawn is a fact; it ends 'done' or 'failed'
  * with a sentence. A row still 'drawing' after `STALE_MS` belongs to a job
  * that died without saying so, and it is read as failed and said that way.
+ *
+ * A GENERATED PICTURE IS A ROW HERE TOO (the canvas's `gen` kind). A shot a
+ * person has chosen to generate is a ghost until its picture is made, comes
+ * back waiting for their eye, is kept or made again, and every one made is
+ * kept — the same life as a drawing, so it is the same row: `picture` is
+ * where its bytes are, in place of `drawing`. What differs is who makes it
+ * (src/picture-makers.ts), that it can cost money — ours counts against the
+ * monthly limit and is refused past it, the person's own key costs us
+ * nothing (src/maker-keys.ts) — and that it is a file, kept in storage under
+ * the person's own prefix.
  */
 
 import { ulid } from "./id.ts";
@@ -26,6 +36,10 @@ import type { BlockRef } from "./film-needs.ts";
 import { cardDrawing, parseDrawing, type Drawing } from "./sketch.ts";
 import { chooseDrawing, type ShotBrief } from "./sketch-draw.ts";
 import type { Env } from "./env.ts";
+import { cloudflareCost, makePicture, PictureError, type Maker, type PictureMade, type PictureMime } from "./picture-makers.ts";
+import { pictureMakerFor, pictureMakerSays, type PictureMaker } from "./maker-keys.ts";
+import { CHARGE_MULTIPLE, underLimit } from "./spend.ts";
+import { meter } from "./usage.ts";
 
 export type DrawState = "drawing" | "done" | "failed";
 
@@ -34,8 +48,18 @@ export interface FilmDrawing {
   ref: BlockRef;
   state: DrawState;
   drawing: Drawing | null;
+  /** A generated picture: where its bytes are kept, what they are and who made them. Absent on a drawing. */
+  picture?: ShotPicture | null;
   why: string | null;
   at: number;
+}
+
+export interface ShotPicture {
+  /** Its key in storage, under the person's own prefix. */
+  key: string;
+  mime: string;
+  maker: string;
+  model: string;
 }
 
 /** Longer than Sketch ever takes for one Fill. Past it, a row nobody finished is a failure. */
@@ -44,14 +68,20 @@ export const STALE_MS = 15 * 60 * 1000;
 /** A drawn kind: what Sketch makes, and what is a ghost until he has. */
 export const isDrawnKind = (kind: string): boolean => kind === "sketch" || kind === "card";
 
+/** A generated kind: a picture a maker makes, and a ghost until it has. */
+export const isGenKind = (kind: string): boolean => kind === "gen";
+
+/** Made here, on the crew's side: drawn or generated. Described and not made until its row is done. */
+export const isMadeKind = (kind: string): boolean => isDrawnKind(kind) || isGenKind(kind);
+
 const key = (r: BlockRef) => `${r.section}:${r.i}`;
 
 /** Every drawing of every shot, oldest first. */
 export async function filmDrawings(db: D1Database, projectId: string): Promise<FilmDrawing[]> {
   const { results } = await db
-    .prepare("SELECT id, section, block, state, drawing, why, created_at FROM film_drawings WHERE project_id = ? ORDER BY created_at, rowid")
+    .prepare("SELECT id, section, block, state, drawing, why, model, picture, mime, maker, created_at FROM film_drawings WHERE project_id = ? ORDER BY created_at, rowid")
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; state: string; drawing: string | null; why: string | null; created_at: number }>();
+    .all<{ id: string; section: string; block: number; state: string; drawing: string | null; why: string | null; model: string | null; picture: string | null; mime: string | null; maker: string | null; created_at: number }>();
   return (results ?? []).map((r) => {
     let drawing: Drawing | null = null;
     try {
@@ -60,9 +90,11 @@ export async function filmDrawings(db: D1Database, projectId: string): Promise<F
       /* A stored drawing that no longer parses is read as not there, and its
          row as failed, rather than drawn wrong. */
     }
-    const state: DrawState = r.state === "done" && drawing ? "done" : r.state === "drawing" ? "drawing" : "failed";
+    /* A picture is its key and what it is; a row that says done with neither a drawing nor those is not done. */
+    const picture: ShotPicture | null = r.picture && r.mime ? { key: r.picture, mime: r.mime, maker: r.maker ?? "", model: r.model ?? "" } : null;
+    const state: DrawState = r.state === "done" && (drawing || picture) ? "done" : r.state === "drawing" ? "drawing" : "failed";
     const why = state === "failed" ? (r.why ?? "Sketch's drawing couldn't be read back.") : null;
-    return { id: r.id, ref: { section: r.section, i: r.block }, state, drawing: state === "done" ? drawing : null, why, at: r.created_at };
+    return { id: r.id, ref: { section: r.section, i: r.block }, state, drawing: state === "done" ? drawing : null, picture: state === "done" ? picture : null, why, at: r.created_at };
   });
 }
 
@@ -99,12 +131,22 @@ export function drawFailures(drawings: FilmDrawing[], now = Date.now()): Array<{
   return [...newestPerShot(drawings).values()].map((d) => settled(d, now)).filter((d) => d.state === "failed").map((d) => ({ ref: d.ref, why: d.why ?? "" }));
 }
 
-/** The drawing in use on a shot: its newest finished one. */
+/** The drawing in use on a shot: its newest finished one. A generated picture of the shot is not a drawing of it. */
 export function drawingOf(drawings: FilmDrawing[], ref: BlockRef): FilmDrawing | null {
   let out: FilmDrawing | null = null;
-  for (const d of drawings) if (d.state === "done" && d.ref.section === ref.section && d.ref.i === ref.i) out = d;
+  for (const d of drawings) if (d.state === "done" && d.drawing && d.ref.section === ref.section && d.ref.i === ref.i) out = d;
   return out;
 }
+
+/** The generated picture in use on a shot: its newest finished one. */
+export function pictureOf(drawings: FilmDrawing[], ref: BlockRef): ShotPicture | null {
+  let out: ShotPicture | null = null;
+  for (const d of drawings) if (d.state === "done" && d.picture && d.ref.section === ref.section && d.ref.i === ref.i) out = d.picture;
+  return out;
+}
+
+/** Where a generated picture is read from by the page: the media route, which checks whose it is. */
+export const pictureSrc = (p: ShotPicture): string => `/media/${p.key}`;
 
 /**
  * What the drawings make true, as rules. Every drawn shot is a ghost until it
@@ -116,12 +158,18 @@ export function drawingRules(plan: FilmPlan, drawings: FilmDrawing[]): SectionRu
   const out: SectionRule[] = [];
   for (const s of plan.sections) {
     s.blocks.forEach((b, i) => {
-      if (!isDrawnKind(b.picture.kind)) return;
+      if (!isMadeKind(b.picture.kind)) return;
       out.push({ id: `ghost:${s.id}:${i}`, on: true, kind: "picture", section: s.id, block: i, status: "ghost", at: 0 });
     });
   }
+  /* What was made counts for the shot as it is now: a drawing for a drawn
+     shot, a picture for a generated one. A shot put back as planned keeps
+     the rows made while it was the other kind, and they are not its picture. */
+  const kindOf = new Map<string, string>(plan.sections.flatMap((s) => s.blocks.map((b, i) => [`${s.id}:${i}`, b.picture.kind] as [string, string])));
   for (const d of drawings) {
     if (d.state !== "done") continue;
+    const kind = kindOf.get(key(d.ref));
+    if (kind === undefined || (isGenKind(kind) ? !d.picture : !d.drawing)) continue;
     out.push({ id: `drawn:${d.id}`, on: true, kind: "picture", section: d.ref.section, block: d.ref.i, status: "drafted", at: d.at });
   }
   return out;
@@ -140,8 +188,94 @@ export function briefFor(film: ComputedFilm, ref: BlockRef, drawings: FilmDrawin
 export type Choose = (env: Env, s: ShotBrief) => Promise<{ drawing: Drawing; model: string } | { why: string; model: string }>;
 
 /**
+ * WHAT A GENERATED PICTURE WOULD TAKE, said before anything is made (Fill,
+ * and the shot's own page): who makes them for this account, whether one can
+ * be made right now, and its price. Ours is priced the way the limit counts
+ * it — what it costs to run, times `CHARGE_MULTIPLE` — and is refused, with
+ * the limit's own sentence, once the month's limit is reached. On the
+ * person's own key it costs us nothing, and says whose key.
+ */
+export interface PictureOffer {
+  can: boolean;
+  says: string;
+  /** "$0.07 each", "on your key", or nothing when none can be made. */
+  price: string;
+  /** What one costs against the limit, in dollars; 0 on the person's own key. */
+  eachUsd: number;
+}
+
+export async function pictureOffer(env: Env, userId: string, plan: string | null | undefined): Promise<PictureOffer> {
+  const who = await pictureMakerSays(env, userId, plan);
+  if (!who.maker) return { can: false, says: who.says, price: "", eachUsd: 0 };
+  if (who.maker !== "cloudflare") return { can: true, says: who.says, price: "on your key", eachUsd: 0 };
+  const v = await underLimit(env.DB, userId);
+  if (!v.allowed) return { can: false, says: v.says, price: "", eachUsd: 0 };
+  const eachUsd = cloudflareCost() * CHARGE_MULTIPLE;
+  return { can: true, says: `${who.says} ${v.says}`, price: `$${eachUsd.toFixed(2)} each`, eachUsd };
+}
+
+/** Who makes a generated picture and the call that makes it, passed in so a test can stand in for both. */
+export interface GenDeps {
+  makerFor: (env: Env, userId: string) => Promise<PictureMaker>;
+  make: (env: Env, maker: Maker, what: string, opts: { key?: string }) => Promise<PictureMade>;
+}
+
+const GEN: GenDeps = {
+  makerFor: async (env, userId) => {
+    const row = await env.DB.prepare("SELECT plan FROM v2_users WHERE id = ?").bind(userId).first<{ plan: string | null }>();
+    return pictureMakerFor(env, userId, row?.plan);
+  },
+  make: (env, maker, what, opts) => makePicture(env, maker, what, opts),
+};
+
+const EXT: Record<PictureMime, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+
+/** Where a generated picture is kept: under the person's own prefix, which is what lets them — and nobody else — read it (src/media-auth.ts). */
+export const pictureKey = (userId: string, projectId: string, id: string, mime: PictureMime): string => `u/${userId}/films/${projectId}/pictures/${id}.${EXT[mime]}`;
+
+/**
+ * ONE GENERATED PICTURE for one shot: who makes it for this account, the
+ * limit when it is ours to pay for, the maker, and the file kept. Every way
+ * it can not happen comes back as a sentence for the shot's row — nobody
+ * makes them for this account, the month's limit is reached, the maker
+ * refused or didn't answer — and never as the maker's own words, which can
+ * quote a key (src/picture-makers.ts).
+ *
+ * OURS IS CHECKED AGAINST THE LIMIT BEFORE EACH ONE, and metered as soon as
+ * it is made, so a Fill of forty pictures stops at the one that reaches the
+ * limit rather than after all forty. A picture on the person's own key is
+ * metered at nothing: it is counted, and it costs us nothing.
+ */
+async function generate(env: Pick<Env, "DB"> & Partial<Env>, userId: string, projectId: string, id: string, what: string, deps: GenDeps): Promise<{ picture: ShotPicture } | { why: string; model: string }> {
+  const who = await deps.makerFor(env as Env, userId);
+  if (!who.maker) return { why: who.says, model: "" };
+  if (who.maker === "cloudflare") {
+    const v = await underLimit(env.DB, userId);
+    if (!v.allowed) return { why: v.says, model: "" };
+  }
+  let made: PictureMade;
+  try {
+    made = await deps.make(env as Env, who.maker, what, "key" in who ? { key: who.key } : {});
+  } catch (e) {
+    await meter(env.DB, { user_id: userId, job_type: "picture", outcome: "failed" }).catch(() => undefined);
+    return { why: e instanceof PictureError ? e.says : "The picture couldn’t be made. Try again in a minute.", model: "" };
+  }
+  /* Paid for the moment it exists, whether or not it can then be kept. */
+  await meter(env.DB, { user_id: userId, job_type: "picture", usd: made.paidBy === "us" ? made.costUsd ?? 0 : 0, bytes_stored: made.bytes.length, outcome: "found" }).catch(() => undefined);
+  const key = pictureKey(userId, projectId, id, made.mime);
+  try {
+    if (!env.MEDIA) throw new Error("no storage");
+    await env.MEDIA.put(key, made.bytes, { httpMetadata: { contentType: made.mime } });
+  } catch {
+    return { why: "The picture was made, and couldn’t be kept. Make it again.", model: made.model };
+  }
+  return { picture: { key, mime: made.mime, maker: made.maker, model: made.model } };
+}
+
+/**
  * THE JOB: draw every shot whose row is waiting, one at a time, and leave
- * each row 'done' or 'failed'. A card's words are its own and need no model.
+ * each row 'done' or 'failed'. A card's words are its own and need no model;
+ * a generated shot's picture is made by a picture maker (`generate`).
  * One shot failing — a refusal, a provider that is down — is that shot's
  * failure, said on its row; the others are still drawn.
  */
@@ -152,6 +286,7 @@ export async function runFilmDraw(
   ids: string[],
   film: ComputedFilm,
   choose: Choose = chooseDrawing,
+  gen: GenDeps = GEN,
 ): Promise<{ drawn: number; failed: number }> {
   const owned = await env.DB.prepare("SELECT id FROM v2_projects WHERE id = ? AND user_id = ? AND deleted_at IS NULL").bind(projectId, userId).first();
   if (!owned) throw new Error("that film isn't here any more");
@@ -161,9 +296,16 @@ export async function runFilmDraw(
     const row = all.find((d) => d.id === id);
     if (!row || row.state !== "drawing") continue;
     const b = film.sections.find((s) => s.id === row.ref.section)?.blocks[row.ref.i];
-    let out: { drawing: Drawing; model: string } | { why: string; model: string };
-    if (!b || !isDrawnKind(b.picture.kind)) out = { why: "That shot isn't a drawing any more.", model: "" };
-    else if (b.picture.kind === "card") out = { drawing: cardDrawing(b.picture.what), model: "" };
+    let out: { drawing: Drawing; model: string } | { picture: ShotPicture } | { why: string; model: string };
+    if (!b || !isMadeKind(b.picture.kind)) out = { why: "That shot isn't a drawing any more.", model: "" };
+    else if (isGenKind(b.picture.kind)) {
+      try {
+        out = await generate(env, userId, projectId, id, b.picture.what, gen);
+      } catch {
+        /* Anything not already a sentence: said plainly, with nothing of the maker's in it. */
+        out = { why: "The picture couldn’t be made. Try again in a minute.", model: "" };
+      }
+    } else if (b.picture.kind === "card") out = { drawing: cardDrawing(b.picture.what), model: "" };
     else {
       const brief = briefFor(film, row.ref, all)!;
       try {
@@ -172,7 +314,11 @@ export async function runFilmDraw(
         out = { why: `Sketch couldn't be reached: ${e instanceof Error ? e.message : String(e)}`, model: "" };
       }
     }
-    if ("drawing" in out) {
+    if ("picture" in out) {
+      const p = out.picture;
+      await env.DB.prepare("UPDATE film_drawings SET state = 'done', picture = ?, mime = ?, maker = ?, model = ? WHERE id = ?").bind(p.key, p.mime, p.maker || null, p.model || null, id).run();
+      drawn += 1;
+    } else if ("drawing" in out) {
       await env.DB.prepare("UPDATE film_drawings SET state = 'done', drawing = ?, model = ? WHERE id = ?").bind(JSON.stringify(out.drawing), out.model || null, id).run();
       drawn += 1;
     } else {

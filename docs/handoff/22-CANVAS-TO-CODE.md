@@ -260,11 +260,33 @@ being decided a step at a time. One PR per line, top to bottom.
    Forest Labs, connected in Settings under Generated pictures, checked
    with the maker before saving and sealed. One call, `makePicture`, which
    sends every maker the house look and takes back a picture by its bytes
-   or a sentence. Stills only. *Still to do:* a shot whose picture is
-   generated — the way on the shot page and in Fill, the job, where the
-   picture is kept, the label on it, the walk-through, the player and the
-   render; the spending limit counting it; then the budget card and the
-   look rule. What follows was the position before the owner chose:
+   or a sentence. Stills only.
+   *The generated shot, built* (3 Dec, src/film-drawings.ts): `gen` is a
+   picture kind, the canvas's. A person chooses "Generated still" on the
+   shot's page and nothing else makes a shot one. It is a ghost until made;
+   Fill has a row for them (who makes this account's pictures, where the
+   month's limit stands, the price of each) and the shot's own page has
+   Generate it. A picture is a row in `film_drawings` beside Sketch's
+   drawings, so waiting for your eye, Keep, Generate another, versions and
+   picks are the ones a drawing has; its file is kept under the person's own
+   prefix. Ours is checked against the limit before each one and metered in
+   the maker's dollars (job type `picture`, which the limit now counts); on
+   the person's own key it is metered at nothing. Every way it can not
+   happen is a sentence on the shot's row, never the maker's words. It
+   plays under "Made with AI", or "Depiction · made with AI" over a line
+   marked as a claim, on a dark plate so it reads over any picture; the
+   export check counts them, and the package has the canvas's cue sheet.
+   **The camera on the still** is the canvas's `moveTf` for "in": a tenth
+   closer by the shot's end (`pushAt`), sent to the page and to the encoder
+   as its own source, so the rendered file moves the picture the way the
+   player does, at every frame, with the label still on top.
+   *Still to do:* the canvas's other moves (left, right, punch in, still)
+   as a shot's choice; the Strict switch ("nothing generated over a claim");
+   the moods in Fill offered as generated stills; a direction that asks for
+   generated pictures; depth (parallax, rack focus), layers, a generated
+   texture on a code-drawn shape, and image to video on your own key; then
+   the budget card and the look rule. What follows was the position before
+   the owner chose:
    *Not started, and waiting on the owner:* it needs a provider chosen and
    prices checked (the canvas's are list prices from November 2026), it
    spends money, and nothing about it can be tried from the sandbox the rest

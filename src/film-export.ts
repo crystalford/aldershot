@@ -33,6 +33,8 @@ import type { ComputedFilm } from "./film-plan.ts";
 import { pictureNeed, type BlockRef } from "./film-needs.ts";
 import { claimStat, receiptSays, type Claim } from "./film-claims.ts";
 import type { PlayShot } from "./film-player.ts";
+import { DEPICTION_LABEL } from "./pictures.ts";
+import { MAKERS, MAKER_TEXT, type Maker } from "./picture-makers.ts";
 import type { Wide } from "./film-wide.ts";
 import { scriptLine } from "./film-todo.ts";
 import { fmt } from "./rules.ts";
@@ -142,6 +144,20 @@ export function filmChecks(film: ComputedFilm, p: ExportParts): Check[] {
       : "Nothing in it is someone else’s.",
     fix: found.length ? { label: p.wide.credits ? "Credit them at the end instead" : "Credit each on screen", to: "rules" } : null,
   });
+  /* The canvas's line for them, as far as it can be checked here: that each
+     is labelled is this code's doing; that none looks like a photograph is
+     what every maker is asked for (src/picture-makers.ts, PICTURE_LOOK) and
+     nothing here can see, so it isn't claimed. */
+  const gen = p.shots.filter((s) => s.look === "picture");
+  const dep = gen.filter((s) => s.label === DEPICTION_LABEL).length;
+  out.push({
+    name: "Generated pictures",
+    state: "ok",
+    line: gen.length
+      ? `${gen.length} generated, each labelled on screen and in the cue sheet.${dep ? ` ${dep} ${dep === 1 ? "sits" : "sit"} over a claim, labelled “Depiction”. A depiction backs nothing: the claim still stands on its own receipt.` : ""}`
+      : "Nothing generated, so nothing to label.",
+    fix: null,
+  });
   out.push({ name: "Captions", state: "ok", line: "A subtitle file goes with it, timed to your lines.", fix: null });
   /* The canvas's Sound line, "measured on the render itself" — so it says so only once there is one. */
   if (p.sound) {
@@ -186,6 +202,13 @@ export function voiceInFilm(takes: Array<{ id: string; ref: BlockRef; at: number
 
 export interface PackageFile { name: string; what: string; data: string }
 
+/** One row of a .csv: a cell with a comma, a quote or a line break is quoted, and its quotes doubled. */
+const csvRow = (cells: string[]): string => cells.map((c) => (/[",\n\r]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(",");
+
+/** Who made a generated picture, as the cue sheet says it: the maker's model by name, or what was stored. */
+const madeWith = (m: { maker: string; model: string } | null): string =>
+  m && (MAKERS as readonly string[]).includes(m.maker) ? `still image, ${MAKER_TEXT[m.maker as Maker].modelName}` : `still image${m?.model ? `, ${m.model}` : ""}`;
+
 export function filmPackage(title: string, claim: string, film: ComputedFilm, p: ExportParts, made: Date): PackageFile[] {
   const list = filmCues(film);
   const credited = p.shots.filter((s) => s.by);
@@ -201,6 +224,9 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
     .join("\n")}`;
   const tl = filmTimeline(title, film, { claims: p.wide.facts ? p.claims : [], credits: creditOf, voice: p.voice ?? new Map() });
   const voiced = film.sections.flatMap((s) => s.blocks).filter((b) => b.sound.mode === "vo" && b.sound.status === "rec").length;
+  /* The generated pictures as the film plays them: the canvas's cue sheet, column for column. */
+  const gen = p.shots.filter((s) => s.look === "picture");
+  const genOf = new Map(gen.map((s) => [`${s.section}:${s.shot - 1}`, s]));
   const files: PackageFile[] = [
     { name: "script.md", what: `The whole film as words: ${film.sections.length} ${film.sections.length === 1 ? "scene" : "scenes"}, every line with its time.`, data: script },
     /* The canvas's three, in its words (design/canvas/Studio.dc.html, the package). */
@@ -214,6 +240,11 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
       data: `# Credits — ${title}\n\n${credited.length ? credited.map((s) => `- ${fmt(Math.floor(s.startS))} — ${s.by!.replace(/^Credit: /, "")}  \n  ${s.what}${s.find ? `  \n  ${s.find.url}` : ""}`).join("\n") : "Nothing in this film is someone else’s."}\n`,
     },
   ];
+  files.push({
+    name: "cue-sheet.csv",
+    what: gen.length ? `${gen.length} generated ${gen.length === 1 ? "picture" : "pictures"}: what, how and when.` : "Generated pictures — none in this film.",
+    data: `${[["at", "length", "what", "made with", "label on screen"], ...gen.map((s) => [fmt(Math.floor(s.startS)), `${s.dur}s`, s.what, madeWith(s.made), s.label])].map(csvRow).join("\n")}\n`,
+  });
   if (p.wide.facts) {
     files.push({
       name: "receipts.md",
@@ -246,6 +277,8 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
               line: b.sound.text,
               voice: b.sound.mode === "vo" ? (b.sound.status === "rec" ? "recorded" : "not recorded") : null,
               credit: creditOf.get(k) ?? null,
+              /* A generated picture: that it is one, what made it, and the label it plays under. */
+              generated: genOf.has(k) ? { madeWith: madeWith(genOf.get(k)!.made), label: genOf.get(k)!.label } : null,
               claim: c ? (c.receipt ? { backed: true, says: c.receipt.says, from: c.receipt.from, url: c.receipt.url, checkedBy: c.receipt.find ? "Scout" : "nobody here" } : { backed: false }) : null,
             };
           }),

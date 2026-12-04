@@ -239,7 +239,10 @@ CREATE TABLE IF NOT EXISTS film_drawings (
     drawing TEXT,
     why TEXT,
     model TEXT,
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    picture TEXT,
+    mime TEXT,
+    maker TEXT
   );
 
 CREATE INDEX IF NOT EXISTS film_drawings_by_shot ON film_drawings(project_id, section, block, created_at);
@@ -832,6 +835,9 @@ ALTER TABLE film_takes ADD COLUMN reason TEXT;
 ALTER TABLE film_takes ADD COLUMN words TEXT;
 ALTER TABLE film_takes ADD COLUMN measured_ms INTEGER;
 ALTER TABLE film_talk ADD COLUMN answer TEXT;
+ALTER TABLE film_drawings ADD COLUMN picture TEXT;
+ALTER TABLE film_drawings ADD COLUMN mime TEXT;
+ALTER TABLE film_drawings ADD COLUMN maker TEXT;
 
 -- Indexes over those columns (ADDED_INDEXES; created after the ALTERs).
 CREATE INDEX IF NOT EXISTS scout_ledger_unverified ON scout_ledger(run_id, verified_at);

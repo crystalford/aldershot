@@ -31,7 +31,10 @@ import { esc } from "../shell.ts";
 import type { ComputedFilm } from "../../film-plan.ts";
 import type { BlockRef } from "../../film-needs.ts";
 import { findFrom, type Find } from "../../film-crew.ts";
-import { drawingOf, type FilmDrawing } from "../../film-drawings.ts";
+import { drawingOf, pictureOf, pictureSrc, type FilmDrawing } from "../../film-drawings.ts";
+import { MADE_LABEL } from "../../film-player.ts";
+import { DEPICTION_LABEL } from "../../pictures.ts";
+import { MAKERS, MAKER_TEXT, type Maker } from "../../picture-makers.ts";
 import { DESIGNS, drawingMotion, drawingMotionData, drawingSvg, stillAt } from "../../sketch.ts";
 import { lookPosition, lookQuery, lookQueue, lookSummary, type LookState } from "../../film-look.ts";
 import { fmt } from "../../rules.ts";
@@ -46,6 +49,8 @@ export interface LookPageData {
   finds?: Find[];
   /** Sketch's drawings, so a drawing is shown rather than described. */
   drawings?: FilmDrawing[];
+  /** The shots whose line is marked as a claim, as "section:i": a generated picture over one is a depiction. */
+  claimed?: ReadonlySet<string>;
 }
 
 /**
@@ -91,8 +96,12 @@ function shot(d: LookPageData, ref: BlockRef): string {
   const b = sec.blocks[ref.i];
   const found = b.picture.status === "found";
   const find = found ? d.finds?.find((f) => f.ref.section === ref.section && f.ref.i === ref.i) : undefined;
-  const who = find?.yours ? "You linked this for" : found ? "Scout found this for" : "Sketch drew this for";
-  const drawn = found ? null : drawingOf(d.drawings ?? [], ref)?.drawing ?? null;
+  /* A generated shot's picture, under the label it carries wherever it plays. */
+  const made = !found && b.picture.kind === "gen" ? pictureOf(d.drawings ?? [], ref) : null;
+  const madeLabel = (b.sound.mode === "vo" || b.sound.mode === "sync") && d.claimed?.has(`${ref.section}:${ref.i}`) ? DEPICTION_LABEL : MADE_LABEL;
+  const madeBy = made && (MAKERS as readonly string[]).includes(made.maker) ? MAKER_TEXT[made.maker as Maker].modelName : "";
+  const who = find?.yours ? "You linked this for" : found ? "Scout found this for" : made ? "Generated for" : "Sketch drew this for";
+  const drawn = found || made ? null : drawingOf(d.drawings ?? [], ref)?.drawing ?? null;
   const { at, of } = lookPosition(d.film, d.state);
   const segs = Array.from({ length: of }, (_, k) =>
     `<span style="flex:1;height:3px;border-radius:2px;background:${k < at - 1 ? ACCENT.green : k === at - 1 ? C.ink : C.pill}"></span>`,
@@ -107,7 +116,16 @@ function shot(d: LookPageData, ref: BlockRef): string {
     <div style="margin-top:10px;display:flex;gap:3px">${segs}</div>
 
     ${
-      drawn
+      made
+        ? `<div style="margin-top:18px;position:relative;aspect-ratio:16/9;container-type:inline-size;border-radius:${RADIUS.card};overflow:hidden;background:${C.surface};box-shadow:inset 0 0 0 1px ${C.hairline}">
+        <img class="look-made" src="${esc(pictureSrc(made))}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
+        <div style="position:absolute;left:4%;top:5%;font-size:2.4cqw;color:#ECECF1;background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw">${madeLabel}</div>
+      </div>
+      <div style="margin-top:8px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
+        <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">${esc(madeBy)}</span>
+        <span data-content style="flex:1;min-width:0;font-size:${SIZE.meta};color:${C.ink32}">${esc(b.picture.what)}</span>
+      </div>`
+        : drawn
         ? `<div class="film-drawing" data-drawing="${drawingMotionData(drawn, b.dur)}" style="margin-top:18px;border-radius:${RADIUS.card};overflow:hidden;box-shadow:inset 0 0 0 1px ${C.hairline}">${drawingSvg(drawn, stillAt(b.dur), b.dur)}</div>${drawingMotion()}
       <div style="margin-top:8px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
         <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">${esc(DESIGNS[drawn.design].name)}</span>
@@ -123,14 +141,14 @@ function shot(d: LookPageData, ref: BlockRef): string {
       <span data-content style="flex:1;min-width:0;font-size:${SIZE.body};line-height:1.6;text-wrap:pretty">${esc(b.sound.text)}</span>
       <span data-content style="flex:none;font-size:${SIZE.meta};color:${C.ink45};font-variant-numeric:tabular-nums">${fmt(b.dur)}</span>
     </div>
-    <div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${who} <span data-content>“${esc(sec.title)}”</span>.${find ? " It stays linked where it came from." : ""}</div>
+    <div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${who} <span data-content>“${esc(sec.title)}”</span>.${find ? " It stays linked where it came from." : made ? " It’s labelled as made with AI wherever it plays." : ""}</div>
     ${find ? source(find) : ""}
 
     <form method="post" action="/p/${esc(d.projectId)}/film/look" style="margin:16px 0 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       ${hidden("section", ref.section)}${hidden("block", ref.i)}
       ${hidden("scene", d.state.scene)}${hidden("skip", d.state.skip.join(","))}${hidden("kept", d.state.kept || null)}${hidden("again", d.state.again || null)}
       <button type="submit" name="do" value="keep" style="${button(true)}">Keep it</button>
-      <button type="submit" name="do" value="again" style="${button(false)}">${found ? "Find another" : "Draw another"}</button>
+      <button type="submit" name="do" value="again" style="${button(false)}">${found ? "Find another" : made ? "Generate another" : "Draw another"}</button>
       <button type="submit" name="do" value="skip" style="font-family:inherit;font-size:${SIZE.secondary};padding:10px 12px;border:none;background:transparent;color:${C.ink45};cursor:pointer">Skip</button>
     </form>`;
 }
