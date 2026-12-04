@@ -30,7 +30,8 @@ import type { ComputedBlock, ComputedFilm, ComputedSection, PictureKind } from "
 import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, SHAPES, STRICT_SAYS, WORDS_PER_S, aimed, type Move, type Shape, type StrictWhy, type Tin } from "../../film-plan.ts";
 import { globeCanvas, globeStillScript } from "./globe-still.ts";
 import type { Wide } from "../../film-wide.ts";
-import type { FilmDrawing } from "../../film-drawings.ts";
+import type { FilmDrawing, ShotPicture } from "../../film-drawings.ts";
+import { LOOK_DEFAULT, LOOK_NAME, LOOKS, type Look } from "../../picture-look.ts";
 import { depthOfShot, drawingOf, pictureOf, pictureSrc } from "../../film-drawings.ts";
 import type { DepthNow } from "../../film-depth.ts";
 import { needsDepth } from "../../depth-move.ts";
@@ -105,6 +106,8 @@ export interface ShotPageData {
   oldTake: boolean;
   /** The edit just made, said once. */
   saved?: number | null;
+  /** The look the film's generated pictures are made in: what this shot's is, until it has its own. */
+  look?: Look;
   /**
    * The film checks its facts: whether this line is marked as a claim, what
    * backs it, and Scout's finds in this scene that could (src/film-claims.ts).
@@ -316,9 +319,10 @@ function onTop(d: ShotPageData, head: string): string {
  * never touches the rest of the shot. When nobody can make it (no paid plan
  * and no key, or the month's limit reached) it says which, and has no button.
  */
-function genForm(projectId: string, at: string, dur: number, g: NonNullable<ShotPageData["gen"]>, button: string): string {
+function genForm(projectId: string, at: string, dur: number, g: NonNullable<ShotPageData["gen"]>, button: string, look: Look): string {
   if (g.busy) {
-    return `<div id="gen" role="status" style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Generating in drawn style, <span data-content>${dur}</span> seconds. It will be labelled as generated wherever it plays.</div>`;
+    /* The canvas's line names the style it is being made in; Drawn is its own word for the first. */
+    return `<div id="gen" role="status" style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Generating in <span data-content>${look}</span> style, <span data-content>${dur}</span> seconds. It will be labelled as generated wherever it plays.</div>`;
   }
   return `<form id="gen" method="post" action="/p/${esc(projectId)}/film/shot/make" style="margin:12px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;scroll-margin-top:96px">
     <input type="hidden" name="at" value="${esc(at)}">
@@ -343,6 +347,23 @@ function shapeForm(b: ComputedBlock, head: string): string {
         <span style="min-width:0"><span style="display:block;font-size:13px;font-weight:600">${SHAPE_TEXT[id].name}</span><span style="display:block;margin-top:2px;font-size:12px;line-height:1.5;color:${C.ink45}">${SHAPE_TEXT[id].line}</span></span>
       </label>`,
       ).join("")}</div>`;
+}
+
+/**
+ * ITS LOOK — the canvas's "Style — never photoreal" on a generated shot, its
+ * five (src/picture-look.ts). The one marked is the shot's own, or the
+ * film's until it has one; saving a different one makes it the shot's own.
+ * A picture already made keeps the look it was made in, and the page says
+ * so when that isn't the look the next one will be made in.
+ */
+function lookForm(b: ComputedBlock, film: Look, made: ShotPicture | null, head: string): string {
+  const now = b.look ?? film, was = made ? made.look ?? LOOK_DEFAULT : null;
+  const chip = (id: Look) =>
+    `<label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;padding:5px 10px;border-radius:99px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);cursor:pointer"><input type="radio" name="look" value="${id}"${id === now ? " checked" : ""} style="margin:0;accent-color:${C.ink}">${LOOK_NAME[id]}</label>`;
+  return `<div id="look" style="${head}"><span style="font-size:13px;font-weight:600">Style — never photoreal</span></div>
+      <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${LOOKS.map(chip).join("")}</div>
+      <input type="hidden" name="look_was" value="${film}">
+      ${was && was !== now ? `<div data-content style="margin-top:6px;font-size:11.5px;color:${C.ink45}">This picture is ${LOOK_NAME[was]}. The next one made for this shot will be ${LOOK_NAME[now]}.</div>` : ""}`;
 }
 
 function cameraForm(b: ComputedBlock, made: boolean, head: string, projectId: string, depth: DepthNow | null, quiet: string): string {
@@ -457,7 +478,7 @@ export function renderShot(d: ShotPageData): string {
       }
     </div>
 
-    ${d.gen ? genForm(d.projectId, at, b.dur, d.gen, button) : ""}
+    ${d.gen ? genForm(d.projectId, at, b.dur, d.gen, button, b.look ?? d.look ?? LOOK_DEFAULT) : ""}
     ${
       /* The canvas's note on the shot panel, where it is true: a generated picture over a line marked as a claim. */
       b.picture.kind === "gen" && d.claimed && (b.sound.mode === "vo" || b.sound.mode === "sync")
@@ -486,6 +507,7 @@ export function renderShot(d: ShotPageData): string {
               .join("")}</div>`
           : ""
       }
+      ${b.picture.kind === "gen" ? lookForm(b, d.look ?? LOOK_DEFAULT, made, head) : ""}
       ${b.picture.kind === "gen" ? shapeForm(b, head) : ""}
       ${
         /* The camera moves a picture. A globe turns by itself. */

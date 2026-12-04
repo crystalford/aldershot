@@ -30,6 +30,7 @@ import type { ComputedFilm } from "./film-plan.ts";
 import type { TalkOffer } from "./film-talk.ts";
 import { settleOffer } from "./film-talk-store.ts";
 import { getWide, setWide, type WideRule } from "./film-wide.ts";
+import { getLook, setLook, type Look } from "./picture-look.ts";
 
 export interface StartedStep {
   kind: StepKind;
@@ -41,6 +42,8 @@ export interface StartedStep {
   drawingIds?: string[];
   /** The film-wide rule a rule step switched. Switched when Go was pressed, so it is finished from the start. */
   rule?: { rule: WideRule; on: boolean };
+  /** The look a rule step set for the film, or a generated step gave its own shots. */
+  look?: Look;
 }
 
 export interface FilmDirection {
@@ -199,7 +202,7 @@ export async function clearDirection(db: D1Database, projectId: string, id: stri
  * sends them with the drawings. The ids come back in the order sent — the
  * drawings', then the generated shots'.
  */
-export type SendCrew = (scout: BlockRef[], draw: BlockRef[], gen: BlockRef[]) => Promise<{ runId: string | null; drawingIds: string[] }>;
+export type SendCrew = (scout: BlockRef[], draw: BlockRef[], gen: BlockRef[], genLook?: Look) => Promise<{ runId: string | null; drawingIds: string[] }>;
 
 /**
  * GO. Send the crew for what in the plan is still waiting, keep the
@@ -217,15 +220,19 @@ export async function goDirection(
   send: SendCrew,
   now = Date.now(),
 ): Promise<string | null> {
-  const steps = stillToDo(plan, film, busy, await getWide(db, projectId));
+  const steps = stillToDo(plan, film, busy, await getWide(db, projectId), await getLook(db, projectId));
   if (!steps.length) {
     await settleOffer(db, projectId, talkId, "Nothing in that plan is still waiting — it’s been done since.");
     return null;
   }
   /* Rules are switched here and now; the crew is sent only when a step has shots for it. */
-  for (const x of steps) if (x.kind === "rule" && x.rule) await setWide(db, projectId, x.rule.rule, x.rule.on, now);
-  const scout = steps.find((x) => x.kind === "scout")?.refs ?? [], sketch = steps.find((x) => x.kind === "sketch")?.refs ?? [], gen = steps.find((x) => x.kind === "gen")?.refs ?? [];
-  const sent = scout.length || sketch.length || gen.length ? await send(scout, sketch, gen) : { runId: null, drawingIds: [] };
+  for (const x of steps) {
+    if (x.kind === "rule" && x.rule) await setWide(db, projectId, x.rule.rule, x.rule.on, now);
+    /* The film's look, before anything is sent: what this Go generates is made in it. */
+    if (x.kind === "rule" && x.look) await setLook(db, projectId, x.look, now);
+  }
+  const scout = steps.find((x) => x.kind === "scout")?.refs ?? [], sketch = steps.find((x) => x.kind === "sketch")?.refs ?? [], genStep = steps.find((x) => x.kind === "gen"), gen = genStep?.refs ?? [];
+  const sent = scout.length || sketch.length || gen.length ? await send(scout, sketch, gen, genStep?.look) : { runId: null, drawingIds: [] };
   /* The rows come back in the order sent: Sketch's first, then the generated shots'. Each step follows its own. */
   const started: StartedStep[] = steps.map((x) =>
     x.kind === "rule" ? x : x.kind === "scout" ? { ...x, runId: sent.runId ?? undefined } : x.kind === "sketch" ? { ...x, drawingIds: sent.drawingIds.slice(0, sketch.length) } : { ...x, drawingIds: sent.drawingIds.slice(sketch.length) },

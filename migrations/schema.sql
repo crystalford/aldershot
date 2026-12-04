@@ -245,7 +245,8 @@ CREATE TABLE IF NOT EXISTS film_drawings (
     maker TEXT,
     depth TEXT,
     depth_why TEXT,
-    depth_at INTEGER
+    depth_at INTEGER,
+    look TEXT
   );
 
 CREATE INDEX IF NOT EXISTS film_drawings_by_shot ON film_drawings(project_id, section, block, created_at);
@@ -283,7 +284,8 @@ CREATE TABLE IF NOT EXISTS film_wide_rules (
     project_id TEXT NOT NULL REFERENCES v2_projects(id),
     rule TEXT NOT NULL,
     on_ INTEGER NOT NULL,
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    value TEXT
   );
 
 CREATE INDEX IF NOT EXISTS film_wide_rules_by_film ON film_wide_rules(project_id, created_at);
@@ -844,6 +846,8 @@ ALTER TABLE film_drawings ADD COLUMN maker TEXT;
 ALTER TABLE film_drawings ADD COLUMN depth TEXT;
 ALTER TABLE film_drawings ADD COLUMN depth_why TEXT;
 ALTER TABLE film_drawings ADD COLUMN depth_at INTEGER;
+ALTER TABLE film_wide_rules ADD COLUMN value TEXT;
+ALTER TABLE film_drawings ADD COLUMN look TEXT;
 
 -- Indexes over those columns (ADDED_INDEXES; created after the ALTERs).
 CREATE INDEX IF NOT EXISTS scout_ledger_unverified ON scout_ledger(run_id, verified_at);

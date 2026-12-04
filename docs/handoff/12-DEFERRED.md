@@ -232,9 +232,18 @@ nobody can check.
   Fill offers the moments made to be felt as generated stills, and a
   direction that asks for generated pictures plans them. Not built, in the
   canvas: generated clips (Fill's third choice, and a direction's video),
-  a direction's look ("painted") reaching the picture — every picture is
-  made to the one house look, and the look it asked for is still named as
-  left out — and a section named in a direction by its title. Known limits, said here so nobody finds them by surprise:
+  and a section named in a direction by its title. Known limits, said here so nobody finds them by surprise:
+  - **A look is a sentence, and nothing checks what comes back.** Each of
+    the five looks is one sentence to the maker (src/picture-makers.ts).
+    Ours was asked for each once, from CI, and the pictures looked at by
+    hand. Whether a keyed maker draws "clay" as an illustration or as a
+    photograph of clay is unproven. Changing the film's look doesn't remake
+    pictures already made: they keep theirs, the shot's page says which,
+    and Generate another is how one is seen in the new look. A look said
+    inside a scene with nothing there to generate changes nothing, and the
+    conversation says so. One word is read more narrowly than the canvas:
+    "paper" alone is not a look, because a film about the news says it all
+    the time.
   - **Nothing here can see whether a globe's picture is a surface.** The
     maker is asked for the whole surface laid flat, edge to edge. If it
     draws a ball, or a scene, that is what gets wrapped, and it will look
@@ -252,7 +261,9 @@ nobody can check.
   - **Parallax shows nothing behind a near thing.** The picture is one
     layer. The slide is small and the background beside a near thing
     stretches; on a busy background that can be seen. Layers — the near
-    thing and what is behind it as two pictures — are not built.
+    thing and what is behind it as two pictures — are not built, and
+    cutting them from the depth alone was tried and was worse (decision
+    48).
   - **Depth has never been read on the live machine.** The engine is
     tested, the real encoder has rendered both moves on a laptop, and CI
     reads a real still inside the built image. The live container has not

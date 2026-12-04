@@ -24,6 +24,9 @@ import type { Env } from "./env.ts";
 import { encoderFor } from "./encode.ts";
 import { meter } from "./usage.ts";
 
+/** The model that reads depth (container/depth.py), as the cue sheet names it. */
+export const DEPTH_MODEL_NAME = "Depth Anything V2";
+
 /** Longer than a reading ever takes, a cold machine included. Past it, a reading nobody finished is a failure. */
 export const DEPTH_STALE_MS = 10 * 60 * 1000;
 
