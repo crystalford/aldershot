@@ -151,6 +151,9 @@ const SECOND_DURATION_S = Math.ceil(
 
 const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 
+/* A generated picture for the film fixture: a 64 by 36 JPEG, a gradient. See "AND ONE OF ITS SHOTS GENERATED". */
+const FIXTURE_PICTURE = "/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYwLjMxLjEwMgD/2wBDAAgYGBwYHCEhISEhISckJygoKCcnJycoKCgrKyszMzMrKysoKCsrMDAzMzc5NzQ0MzQ5OTw8PEhIRUVUVFdnZ3z/xABdAAADAAMBAQEAAAAAAAAAAAAABgUDAQIECAcBAQEAAwEBAAAAAAAAAAAAAAAEBQMCAQYQAQEBAQEAAAAAAAAAAAAAAAACARExEQEBAAAAAAAAAAAAAAAAAAAAAf/AABEIACQAQAMBEgACEgADEgD/2gAMAwEAAhEDEQA/AMFysXLHypJVVbqRblYuWZlSyoK3UjXKxcszKklQ1upaZ6zjIuImdMAdjkAAAAAAAfv9y9r4eVpfQV2UrlYuWUlSyo630i3KzcszKklQVupFuVi5ZmVLKhrdSducULllk8qNsqY2pGoaAAAAPo0PgR9GMVOt8dQeBfvHVrY8ievaXLx1bIR5E1e0t3ju18Imr2l2m7XQiYrzBsHIAAP/2Q==";
+
 function d1(sql) {
   const file = join(tmpdir(), "aldershot-seed-" + process.pid + ".sql");
   writeFileSync(file, sql);
@@ -1063,6 +1066,51 @@ async function main() {
   const drawnOk = /data-drawing=/.test(lookPage) && /<script type="module">/.test(lookPage);
   if (!drawnOk) bad += 1;
   console.log((drawnOk ? "  ✓ " : "  ✗ ") + "and its walk-through opens on a drawing that plays");
+
+  /*
+   * AND ONE OF ITS SHOTS GENERATED, with its picture made — so the shot's
+   * page, the walk-through and the player are crawled with a generated
+   * picture on them (src/film-drawings.ts), and the player's script runs,
+   * bundled, with one to move.
+   *
+   * The choice is made the way a person makes it: "Generated still" on the
+   * shot's page (the post writes nothing when the shot already is one). The
+   * picture itself can't be: making one is a paid call to a picture maker,
+   * and a fixture that needed one would be a fixture nobody runs. So a tiny
+   * picture — 64 by 36, a few hundred bytes, held below — is put in local
+   * storage under the account's own prefix and its row inserted, the two
+   * things the job does when a maker answers. `--local` only, like every
+   * write here. "The Earth from the Moon" in "Fiction first", under a
+   * breath: a scene the drawing above isn't in, so the walk-through there
+   * opens on it.
+   */
+  if (sampleId) {
+    const key = "u/" + userId + "/films/" + sampleId + "/pictures/fixture-picture.jpg";
+    await fetch(BASE + "/p/" + sampleId + "/film/shot", {
+      method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ at: "s5:1", kind: "gen", what: "The Earth from the Moon, small and blue over a grey horizon" }).toString(),
+    });
+    const file = join(tmpdir(), "aldershot-seed-" + process.pid + ".jpg");
+    writeFileSync(file, Buffer.from(FIXTURE_PICTURE, "base64"));
+    execFileSync("npx", ["wrangler", "r2", "object", "put", "aldershot-media/" + key, "--local", "--file=" + file, "--content-type=image/jpeg"], {
+      cwd: join(__dirname, ".."), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+    });
+    d1(
+      `INSERT OR REPLACE INTO film_drawings (id, project_id, section, block, state, drawing, why, model, created_at, picture, mime, maker)
+       VALUES (${q("fixture-picture-" + sampleId)}, ${q(sampleId)}, 's5', 1, 'done', NULL, NULL, '@cf/black-forest-labs/flux-2-dev', ${Date.now()}, ${q(key)}, 'image/jpeg', 'cloudflare');`,
+    );
+    const shotPage = await (await fetch(BASE + "/p/" + sampleId + "/film/shot?at=" + encodeURIComponent("s5:1"))).text();
+    const picture = await fetch(BASE + "/media/" + key);
+    const lookGen = await (await fetch(BASE + "/p/" + sampleId + "/film/look?scene=s5")).text();
+    for (const [name, ok] of [
+      ["and one of its shots is a generated picture, shown under its label", shotPage.includes('<img class="shot-made" src="/media/' + key + '"') && />Made with AI<\/div>/.test(shotPage)],
+      ["whose file is served to its owner as a picture", picture.status === 200 && picture.headers.get("content-type") === "image/jpeg"],
+      ["and waits in the walk-through with Generate another", lookGen.includes('<img class="look-made"') && />Generate another<\/button>/.test(lookGen)],
+    ]) {
+      if (!ok) bad += 1;
+      console.log((ok ? "  ✓ " : "  ✗ ") + name);
+    }
+  }
 
   if (bad) {
     console.log("\n    " + bad + " of the worked-on fixture did not reach the page.");

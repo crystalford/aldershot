@@ -224,6 +224,35 @@ nobody can check.
   marked Planned (only a held shot and words that move are built). Each
   comes back into the Manual's copy when the thing it describes is real.
 
+- **A generated shot: what it doesn't do yet, and what nothing checks.**
+  (src/film-drawings.ts, doc 22 item 8.) Built: a still, chosen by a person
+  on the shot's page, made by the account's maker, with a slow push in.
+  Not built, each in the canvas: the other camera moves on a still (left,
+  right, punch in on a point, none) as the shot's choice; Strict, the
+  film-wide switch that keeps anything generated off a claim (today a
+  generated picture over a marked claim is always a labelled depiction);
+  Fill offering the moments made to be felt as generated stills; a
+  direction that asks for generated pictures (it is still named as left
+  out). Known limits, said here so nobody finds them by surprise:
+  - **Nothing here can see whether a picture looks like a photograph.**
+    Every maker is sent the house look, which asks for a flat illustration
+    and says it must not look like one. Whether the maker obeyed is the
+    person's eye in the walk-through. The export check therefore does not
+    repeat the canvas's "none photoreal".
+  - **The limit counts a picture when it is made.** The canvas says
+    generated pictures are "only charged if they're still in the film when
+    you export". That is a billing rule with nothing behind it yet, so Fill
+    doesn't say it.
+  - **A WebP picture in the render is unproven.** The encoder's SVG
+    rasteriser draws PNG and JPEG set into a frame; whether the container's
+    build reads WebP hasn't been tried. No maker sends WebP today — ours
+    sends JPEG — and `sniff` would accept one if a maker started to.
+  - **The acceptance render (`scripts/check-film-render.cjs`) has no
+    generated shot in it.** The push was run through the real encoder by
+    hand — a test card, 6 seconds, the first and last frames compared — and
+    the plan it is given is pinned by test/film-generated.test.ts. A
+    generated shot in that script needs a picture in local storage first.
+
 - **Recipes — a rule set that starts next week's video.** The current design
   promises them three times: in the rules section ("The same rules, saved as
   a recipe, cut next week's video the way you cut this one"), in the Free

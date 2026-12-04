@@ -30,7 +30,9 @@ import type { ComputedBlock, ComputedFilm, ComputedSection, PictureKind } from "
 import { MAX_SHOT_S, MIN_BLOCK_S, WORDS_PER_S, type Tin } from "../../film-plan.ts";
 import type { Wide } from "../../film-wide.ts";
 import type { FilmDrawing } from "../../film-drawings.ts";
-import { drawingOf } from "../../film-drawings.ts";
+import { drawingOf, pictureOf, pictureSrc } from "../../film-drawings.ts";
+import { MADE_LABEL } from "../../film-player.ts";
+import { DEPICTION_LABEL } from "../../pictures.ts";
 import { cardDrawing, drawingSvg, stillAt } from "../../sketch.ts";
 import { SHOT_KINDS, type ShotKind } from "../../film-store.ts";
 import { pictureNeed } from "../../film-needs.ts";
@@ -45,6 +47,8 @@ export const WAY_TEXT: Record<ShotKind, { name: string; line: string }> = {
   you: { name: "On camera", line: "You, talking to the lens." },
   card: { name: "Title card", line: "Words on screen, and who said them." },
   hold: { name: "Hold the last frame", line: "The picture before this one stays, still." },
+  /* The canvas's "gstill". Its other generated ways — video, animating a still, restyling a clip — aren't made here. */
+  gen: { name: "Generated still", line: "One picture, drawn or painted, moving gently." },
 };
 
 /** The two ways of telling a shot that are built, in the canvas's words (`DEVICES`). */
@@ -97,6 +101,14 @@ export interface ShotPageData {
   now?: number;
   /** Where the film-wide rules stand: what this shot does unless it has chosen for itself. */
   wide?: Wide;
+  /** This shot's line is marked as a claim: a generated picture over it is a depiction. */
+  claimed?: boolean;
+  /**
+   * A generated shot with no picture yet: who would make it for this account
+   * and at what price (src/film-drawings.ts, `pictureOffer`), and whether it
+   * is being made right now. Absent for any other shot.
+   */
+  gen?: { can: boolean; says: string; price: string; busy: boolean; why?: string | null };
 }
 
 /** The canvas's "5 min ago". */
@@ -269,6 +281,24 @@ function onTop(d: ShotPageData, head: string): string {
       <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="width:72px;font-size:12px;color:rgba(236,236,241,0.55)">Coming in</span>${way("cut", "Cut")}${way("dissolve", "Dissolve")}<input type="hidden" name="tin_was" value="${tin}">${own.tin !== undefined ? `<span style="font-size:11.5px;color:${C.ink45}">${mine}</span>` : ""}</div>`;
 }
 
+/**
+ * A GENERATED SHOT NOT MADE YET: who would make it and what it costs, and
+ * the one button — the canvas's "Generate it". While it is being made, the
+ * canvas's own sentence for that. A form of its own, so making the picture
+ * never touches the rest of the shot. When nobody can make it (no paid plan
+ * and no key, or the month's limit reached) it says which, and has no button.
+ */
+function genForm(projectId: string, at: string, dur: number, g: NonNullable<ShotPageData["gen"]>, button: string): string {
+  if (g.busy) {
+    return `<div id="gen" role="status" style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Generating in drawn style, <span data-content>${dur}</span> seconds. It will be labelled as generated wherever it plays.</div>`;
+  }
+  return `<form id="gen" method="post" action="/p/${esc(projectId)}/film/shot/make" style="margin:12px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;scroll-margin-top:96px">
+    <input type="hidden" name="at" value="${esc(at)}">
+    ${g.can ? `<button type="submit" style="${button};background:${C.ink};color:${C.canvas}">Generate it${g.price ? ` <span data-content>· ${esc(g.price)}</span>` : ""}</button>` : ""}
+    <span data-content style="flex:1;min-width:200px;font-size:12.5px;line-height:1.5;color:${C.ink70}">${esc(g.why ?? g.says)}</span>
+  </form>`;
+}
+
 /** The canvas's note beside Length: how long the film is, and how that stands against what was asked for. */
 export function lengthNote(film: Pick<ComputedFilm, "totalS" | "overS">): string {
   const target = film.totalS - film.overS;
@@ -280,6 +310,9 @@ export function renderShot(d: ShotPageData): string {
   const at = `${d.section.id}:${d.i}`;
   const way = wayOf(b.picture.kind);
   const drawn = b.picture.kind === "sketch" || b.picture.kind === "card" ? drawingOf(d.drawings, { section: d.section.id, i: d.i })?.drawing ?? (b.picture.kind === "card" ? cardDrawing(b.picture.what) : null) : null;
+  /* A generated shot's picture, once one is made, under the label it carries wherever it plays. */
+  const made = b.picture.kind === "gen" && pictureNeed(b) !== "empty" ? pictureOf(d.drawings, { section: d.section.id, i: d.i }) : null;
+  const madeLabel = d.claimed && (b.sound.mode === "vo" || b.sound.mode === "sync") ? DEPICTION_LABEL : MADE_LABEL;
   const field = `width:100%;box-sizing:border-box;font-family:${FONT.ui};font-size:${SIZE.body};line-height:1.5;color:${C.ink};background:#141418;border:none;border-radius:8px;padding:10px 12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1)`;
   const head = `margin-top:22px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap`;
   const button = `font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};border:none;cursor:pointer`;
@@ -313,12 +346,22 @@ export function renderShot(d: ShotPageData): string {
     ${d.saved ? `<div data-content role="status" style="margin-top:12px;font-size:${SIZE.secondary};color:${C.ink70}">${d.saved === 1 ? "Changed. It’s a rule now, so the shot can be put back as planned." : "Changed. They’re rules now, so the shot can be put back as planned."}</div>` : ""}
     <div style="margin-top:14px;position:relative;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border-radius:10px;background:#0B0B0E;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08)">
       ${
-        drawn
+        made
+          ? `<img class="shot-made" src="${esc(pictureSrc(made))}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
+            <div style="position:absolute;left:4%;top:5%;font-size:2.4cqw;color:#ECECF1;background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw">${madeLabel}</div>`
+          : drawn
           ? `<div style="position:absolute;inset:0;opacity:${pictureNeed(b) === "empty" ? 0.4 : 1}">${drawingSvg(drawn, stillAt(b.dur), b.dur)}</div>`
           : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 12%;text-align:center"><span data-content style="font-size:3.2cqw;line-height:1.4;color:rgba(236,236,241,0.6)">${esc(b.picture.what)}</span></div>`
       }
     </div>
 
+    ${d.gen ? genForm(d.projectId, at, b.dur, d.gen, button) : ""}
+    ${
+      /* The canvas's note on the shot panel, where it is true: a generated picture over a line marked as a claim. */
+      b.picture.kind === "gen" && d.claimed && (b.sound.mode === "vo" || b.sound.mode === "sync")
+        ? `<div style="margin-top:12px;font-size:12.5px;line-height:1.5;color:${C.ink70}">Over a claim, a generated picture is a depiction: it says “Depiction” on screen, and the claim keeps its receipt.</div>`
+        : ""
+    }
     <form method="post" action="/p/${esc(d.projectId)}/film/shot" style="margin:0">
       <input type="hidden" name="at" value="${esc(at)}">
       <div style="${head}"><span style="font-size:13px;font-weight:600">Picture</span><span data-content style="font-size:11.5px;color:rgba(236,236,241,0.5)">${esc(wayNow(b))}</span></div>

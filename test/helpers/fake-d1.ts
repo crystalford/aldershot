@@ -190,7 +190,8 @@ export function schema(db: DatabaseSync): void {
       block INTEGER NOT NULL, r2_key TEXT NOT NULL, dur_ms INTEGER, created_at INTEGER NOT NULL,
       verdict TEXT, reason TEXT, words TEXT, measured_ms INTEGER);
     CREATE TABLE film_drawings (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL,
-      block INTEGER NOT NULL, state TEXT NOT NULL, drawing TEXT, why TEXT, model TEXT, created_at INTEGER NOT NULL);
+      block INTEGER NOT NULL, state TEXT NOT NULL, drawing TEXT, why TEXT, model TEXT, created_at INTEGER NOT NULL,
+      picture TEXT, mime TEXT, maker TEXT);
     CREATE TABLE film_talk (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, who TEXT NOT NULL, text TEXT NOT NULL,
       scene TEXT, pinned INTEGER NOT NULL DEFAULT 0, offer TEXT, done TEXT, created_at INTEGER NOT NULL, answer TEXT);
     CREATE TABLE film_directions (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, talk_id TEXT, text TEXT NOT NULL, where_name TEXT NOT NULL,

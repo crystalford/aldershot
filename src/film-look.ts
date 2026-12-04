@@ -86,7 +86,7 @@ export const skipKey = key;
 export function lookSummary(film: ComputedFilm, s: LookState): string {
   const parts = [s.kept ? `kept ${s.kept}` : "", s.skip.length ? `${s.skip.length} skipped for now` : ""].filter(Boolean);
   const f = planFill(film);
-  const left = f.scout.length + f.draw.length + f.moods.length;
+  const left = f.scout.length + f.draw.length + f.moods.length + f.gen.length;
   const said = [
     /* "You kept 3, 2 skipped for now." — and with nothing kept, just the skips:
        the canvas's "You 2 skipped for now" isn't a sentence. */

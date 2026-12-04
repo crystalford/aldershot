@@ -284,7 +284,7 @@ export function stillTrue(parts: Parts): Required<Parts> {
 }
 
 /** The ways a shot's picture can be changed to from the shot page. */
-export const SHOT_KINDS = ["sketch", "wanted", "you", "card", "hold"] as const;
+export const SHOT_KINDS = ["sketch", "wanted", "you", "card", "hold", "gen"] as const;
 export type ShotKind = (typeof SHOT_KINDS)[number];
 
 /** What the shot page asks of a shot's own choices: each as it was shown, and as it was left. */

@@ -15,6 +15,11 @@
  *   - a drawing, moving: the frame is sent in two halves and the drawing
  *     engine's own source with it, and the encoder draws every moment
  *     between them with the code the player draws it with (`frameParts`);
+ *   - a generated picture, moving: the file itself, read from storage and
+ *     set into the frame, pushed in slowly by the same `pushAt` the player
+ *     moves it with — the encoder is sent that function's source and draws
+ *     every moment — under the label it carries wherever it plays, which
+ *     stays still on top (invariant 8: labelled so);
  *   - a title card, from its own words;
  *   - a shot nobody has made yet, faint, with what it will show, and said to
  *     be a ghost on the picture — the export check promises "they go out
@@ -34,7 +39,7 @@
 import type { Env } from "./env.ts";
 import { DESIGNS, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Drawing } from "./sketch.ts";
 import { cues } from "./film-export.ts";
-import { DISSOLVE_DEPTH, DISSOLVE_S, playerShots, playTotal, type PlayShot } from "./film-player.ts";
+import { DISSOLVE_DEPTH, DISSOLVE_S, playTotal, pushAt, shotsNow, type PlayShot } from "./film-player.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { presignGet } from "./r2sign.ts";
 import { advance, failJob, finishJob, startJob } from "./jobs.ts";
@@ -62,6 +67,8 @@ const FAINT = "rgba(236,236,241,0.32)";
 /** The labels that go out on the picture: a shot that isn't the finished thing says what it is. */
 function labelShown(s: PlayShot): boolean {
   if (s.look === "credits" || s.look === "hold") return false;
+  /* A generated picture says so on the picture, always. */
+  if (s.look === "picture") return true;
   /* A drawing is the finished picture — unless it is a ghost, drawn from its words before Sketch has made it. */
   if (s.look === "drawing") return s.faint;
   /* Someone else's shot, kept: its credit says whose it is. */
@@ -69,33 +76,58 @@ function labelShown(s: PlayShot): boolean {
   return Boolean(s.label);
 }
 
-/** Where a drawing's marks go in its frame: the encoder puts each moment's there. */
+/** Where a drawing's marks go in its frame: the encoder puts each moment's there. For a generated picture, where its scale goes. */
 const MARKS = "\u0000marks\u0000";
 
 /**
- * A FRAME IN TWO HALVES, either side of where a drawing's marks go: the same
- * frame for every moment of the shot but the marks, which move. For a shot
- * that isn't a drawing the second half is empty and nothing moves.
+ * The generated pictures a film's shots use, each as a data URI by the path
+ * the shot names it with (`PlayShot.image`): the render job reads them from
+ * storage, because the encoder turns a frame into pixels and fetches nothing.
  */
-export function frameParts(s: PlayShot): { prefix: string; suffix: string; drawing: Drawing | null } {
-  const [prefix, suffix = ""] = frameWith(s).split(MARKS);
-  return { prefix, suffix, drawing: s.look === "drawing" && s.drawing ? s.drawing : null };
+export type Pictures = Readonly<Record<string, string>>;
+
+/**
+ * A FRAME IN TWO HALVES, either side of what moves: the same frame for every
+ * moment of the shot but the part between them. For a drawing that is its
+ * marks; for a generated picture it is one number, how far in the camera is
+ * (`push`); for any other shot the second half is empty and nothing moves.
+ */
+export function frameParts(s: PlayShot, pictures: Pictures = {}): { prefix: string; suffix: string; drawing: Drawing | null; push: boolean } {
+  const [prefix, suffix = ""] = frameWith(s, pictures).split(MARKS);
+  return { prefix, suffix, drawing: s.look === "drawing" && s.drawing ? s.drawing : null, push: s.look === "picture" && Boolean(s.image && pictures[s.image]) };
 }
+
+/** How far in a still's camera is, as the frame takes it. */
+const scaleText = (lt: number, dur: number): string => pushAt(lt, dur).toFixed(4);
+
+/**
+ * THE CAMERA, AS THE ENCODER IS SENT IT: one function of a pushed cut and a
+ * moment, answering with the text that goes between the frame's two halves.
+ * It is the player's `pushAt`, its own source inside, so the two can't
+ * drift; it takes the whole cut so that what a cut says about its move can
+ * grow (another move, a point to land on) without the encoder changing.
+ */
+export const pushSource = (): string => `(function () { var pushAt = ${pushAt.toString()}; return function (m, lt) { return pushAt(lt, m.dur).toFixed(4); }; })()`;
 
 /**
  * ONE SHOT AS ONE FRAME, at the drawing's own size (960 × 540); the encoder
  * scales it to the film's. A drawing as it stands at the shot's end, when
  * everything has arrived. Pure: the same shot always draws the same frame.
  */
-export function shotFrame(s: PlayShot): string {
-  const { prefix, suffix, drawing } = frameParts(s);
-  return drawing ? prefix + drawingMarks(drawing, stillAt(s.dur), s.dur) + suffix : prefix;
+export function shotFrame(s: PlayShot, pictures: Pictures = {}): string {
+  const { prefix, suffix, drawing, push } = frameParts(s, pictures);
+  /* A generated picture held still is the picture as the shot opens on it. */
+  return drawing ? prefix + drawingMarks(drawing, stillAt(s.dur), s.dur) + suffix : push ? prefix + scaleText(0, s.dur) + suffix : prefix;
 }
 
-function frameWith(s: PlayShot): string {
+function frameWith(s: PlayShot, pictures: Pictures): string {
   const cx = FW / 2;
   const parts: string[] = [];
-  if (s.look === "drawing" && s.drawing) {
+  const picture = s.look === "picture" && s.image ? pictures[s.image] : undefined;
+  if (picture) {
+    /* The picture, filling the frame, scaled from its centre by the number the encoder puts in. */
+    parts.push(`<image href="${esc(picture)}" x="0" y="0" width="${FW}" height="${FH}" preserveAspectRatio="xMidYMid slice" transform="translate(${cx} ${FH / 2}) scale(${MARKS}) translate(${-cx} ${-FH / 2})"/>`);
+  } else if (s.look === "drawing" && s.drawing) {
     /* The drawing's own picture, the size of the frame, its marks where the encoder puts them. */
     const inside = `<svg x="0" y="0" width="${FW}" height="${FH}" viewBox="0 0 ${FW} ${FH}"><rect width="${FW}" height="${FH}" fill="#0E0E11"/><g>${MARKS}</g></svg>`;
     parts.push(s.faint ? `<g opacity="0.45">${inside}</g>` : inside);
@@ -121,7 +153,11 @@ function frameWith(s: PlayShot): string {
     parts.push(`<rect width="${FW}" height="${FH}" fill="#0E0E11" opacity="0.6"/>`);
     parts.push(lines(wrap(s.sound.text, 30).slice(0, 4), cx, FH / 2, 40, "#ECECF1", ` font-weight="600"`));
   }
-  if (labelShown(s)) parts.push(`<text x="36" y="44" font-family="${esc(FONT.ui)}" font-size="16" fill="${DIM}">${esc(s.label)}</text>`);
+  if (labelShown(s)) {
+    /* Over a generated picture the label sits on a dark plate: it has to be read whatever the picture is. */
+    if (picture) parts.push(`<rect x="24" y="22" width="${Math.round(s.label.length * 8.6) + 24}" height="32" rx="6" fill="rgba(0,0,0,0.6)"/>`);
+    parts.push(`<text x="36" y="44" font-family="${esc(FONT.ui)}" font-size="16" fill="${picture ? "#ECECF1" : DIM}">${esc(s.label)}</text>`);
+  }
   if (s.credit) parts.push(`<text x="36" y="${FH - 30}" font-family="${esc(FONT.ui)}" font-size="16" fill="${DIM}">${esc(s.credit)}</text>`);
   const name = s.drawing ? DESIGNS[s.drawing.design].name : s.label || s.what;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" width="${FW}" height="${FH}" role="img" aria-label="${esc(name)}"><rect width="${FW}" height="${FH}" fill="#0E0E11"/>${parts.join("")}</svg>`;
@@ -133,6 +169,12 @@ export interface FilmCut {
   svg: string;
   /** A drawing that moves: the frame's two halves, and what the engine draws between them each moment. */
   motion?: { prefix: string; suffix: string; design: string; words: Record<string, string>; dur: number };
+  /**
+   * A generated picture that moves: the frame's two halves, and between them
+   * each moment what the plan's `push` function answers for this cut at that
+   * moment — today one number, how far in the camera is.
+   */
+  push?: { prefix: string; suffix: string; dur: number };
   start_s: number;
   end_s: number;
   /** The take's key in storage; the job signs it into a URL the encoder can read. */
@@ -165,27 +207,43 @@ export interface FilmRenderPlan {
   /** The face the engine sets words in, and how many moments a second it draws. */
   font?: string;
   fps?: number;
+  /**
+   * The camera on a still, as its own source (`pushSource`): the encoder
+   * calls it with a pushed cut and a moment, for every frame of a generated
+   * picture, so the file moves as the player does. Absent when no shot is a
+   * generated picture.
+   */
+  push?: string;
+  /** How many moments a second a pushed still is drawn at. */
+  pushFps?: number;
 }
 
 /** Moments a second of a moving drawing. The player draws about thirty; twelve reads as motion and keeps a twenty-minute film to a few thousand frames. */
 export const MOTION_FPS = 12;
 
-/** The player's film as the encoder's plan. */
-export function filmRenderPlan(shots: PlayShot[]): FilmRenderPlan {
+/** Moments a second of a still being pushed in: every frame of the file, because a slow, even move drawn at twelve a second stutters where a drawing's marks don't. */
+export const PUSH_FPS = 30;
+
+/** The player's film as the encoder's plan. `pictures` is every generated picture the shots use (`Pictures`). */
+export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): FilmRenderPlan {
   const cuts: FilmCut[] = shots.map((s) => {
     const voiceKey = s.sound.take ? s.sound.take.replace(/^\/media\//, "") : null;
-    const f = frameParts(s);
+    const f = frameParts(s, pictures);
+    /* Words that move push the whole picture themselves in the player, and the render holds theirs still; so does this. */
     const motion = f.drawing ? { prefix: f.prefix, suffix: f.suffix, design: f.drawing.design, words: f.drawing.words, dur: s.dur } : null;
+    const push = f.push && !s.kinetic ? { prefix: f.prefix, suffix: f.suffix, dur: s.dur } : null;
     return {
-      svg: shotFrame(s),
+      svg: shotFrame(s, pictures),
       start_s: 0,
       end_s: s.dur,
       ...(motion ? { motion } : {}),
+      ...(push ? { push } : {}),
       ...(voiceKey ? { voiceKey } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
     };
   });
   const moves = cuts.some((c) => c.motion);
+  const pushes = cuts.some((c) => c.push);
   const captions = shots
     .filter((s) => s.captions && s.sound.text.trim())
     .flatMap((s) => cues(s.sound.text, s.startS, s.startS + s.dur))
@@ -197,8 +255,21 @@ export function filmRenderPlan(shots: PlayShot[]): FilmRenderPlan {
     durationS: playTotal(shots),
     enhance: true,
     ...(moves ? { engine: drawingEngine.toString(), font: FONT.ui, fps: MOTION_FPS } : {}),
+    ...(pushes ? { push: pushSource(), pushFps: PUSH_FPS } : {}),
     ...(captions.length ? { captions, captionStyle: "Clean" as const } : {}),
   };
+}
+
+/** A generated picture as a data URI, from the path a shot names it with; null when it isn't there or isn't a picture. */
+export async function pictureUri(env: Pick<Env, "MEDIA">, path: string): Promise<string | null> {
+  const object = await env.MEDIA.get(path.replace(/^\/media\//, "")).catch(() => null);
+  if (!object) return null;
+  const mime = object.httpMetadata?.contentType ?? "";
+  if (!/^image\/(png|jpeg|webp)$/.test(mime)) return null;
+  const bytes = new Uint8Array(await object.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:${mime};base64,${btoa(bin)}`;
 }
 
 /** A film's newest render, for its export page. */
@@ -254,9 +325,16 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     await env.DB.prepare(`UPDATE renders SET state='running' WHERE id=?`).bind(renderId).run();
 
     const now = await filmNow(env.DB, opts.projectId, plan);
-    const shots = playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes }, now.wide);
+    const shots = shotsNow(now);
     if (!shots.length) return void (await fail("There's nothing in the film to render yet."));
-    const built = filmRenderPlan(shots);
+    /* Every generated picture in the film, read once and set into its frames. One that can't be read stops the render: a film that plays a picture mustn't go out without it. */
+    const pictures: Record<string, string> = {};
+    for (const path of new Set(shots.map((s) => s.image).filter((p): p is string => Boolean(p)))) {
+      const uri = await pictureUri(env, path);
+      if (!uri) return void (await fail("Couldn't read one of the film's generated pictures."));
+      pictures[path] = uri;
+    }
+    const built = filmRenderPlan(shots, pictures);
 
     const sign = async (key: string) => (await presignGet(env, key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
     const voiceUrls = await Promise.all(built.cuts.map((c) => (c.voiceKey ? sign(c.voiceKey) : null)));

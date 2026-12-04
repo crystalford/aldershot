@@ -59,7 +59,7 @@ import { playerScript, renderNow } from "./film-player.ts";
 import { argumentLens, scriptLens, todoLens } from "./film-lenses.ts";
 import { claimsOf, unbacked } from "../../film-claims.ts";
 import { liveMarker, liveScript } from "./film-live.ts";
-import { playerShots } from "../../film-player.ts";
+import { shotsNow } from "../../film-player.ts";
 import { fmt } from "../../rules.ts";
 import { WIDE_DEFAULT, WIDE_RULES, WIDE_TEXT, type Wide } from "../../film-wide.ts";
 
@@ -243,7 +243,7 @@ export function renderFilm(d: FilmPageData): string {
   const busy = d.busy ?? new Set<string>();
   const fill = planFill(film, null, busy);
   /* Where Fill has something to send: Scout's shots and Sketch's. */
-  const sendable = [...fill.scout, ...fill.draw, ...fill.moods];
+  const sendable = [...fill.scout, ...fill.draw, ...fill.moods, ...fill.gen];
   const fillIn = new Set(sendable.map((r) => r.section));
   const all = film.sections.flatMap((s) => s.blocks);
   const dev = developedS(all), wait = waitingS(all);
@@ -287,7 +287,7 @@ export function renderFilm(d: FilmPageData): string {
       <a href="/p/${esc(d.projectId)}/film/export" style="flex:none;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:5px;background:${C.ink};color:${C.canvas};text-decoration:none;white-space:nowrap">Export</a>
     </div>
     ${d.live ? liveMarker(d.projectId, d.live.stamp, d.live.waiting) : ""}`;
-  const now = renderNow(d.projectId, playerShots(film, { drawings: d.drawings, finds: d.finds, takes: d.takes }, wide), film.totalS);
+  const now = renderNow(d.projectId, shotsNow({ film, rules: d.rules, drawings: d.drawings, finds: d.finds, takes: d.takes, wide }), film.totalS);
   if (lens !== "film") {
     return `<div class="film-room">
   ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide })}

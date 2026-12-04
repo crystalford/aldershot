@@ -341,7 +341,10 @@ const STATEMENTS: string[] = [
      drawing TEXT,
      why TEXT,
      model TEXT,
-     created_at INTEGER NOT NULL
+     created_at INTEGER NOT NULL,
+     picture TEXT,
+     mime TEXT,
+     maker TEXT
    )`,
   `CREATE INDEX IF NOT EXISTS film_drawings_by_shot ON film_drawings(project_id, section, block, created_at)`,
 
@@ -1689,6 +1692,15 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
      lines, each with its receipt, as JSON on the reply that leads them.
      film_talk shipped before questions were answered, so it arrives here. */
   { table: "film_talk", column: "answer", ddl: "ALTER TABLE film_talk ADD COLUMN answer TEXT" },
+
+  /*
+   * A generated picture is a row beside Sketch's drawings (src/film-drawings.ts):
+   * where its bytes are kept, what they are, and who made them. In the CREATE
+   * above as well; here for every database that already has the table.
+   */
+  { table: "film_drawings", column: "picture", ddl: "ALTER TABLE film_drawings ADD COLUMN picture TEXT" },
+  { table: "film_drawings", column: "mime", ddl: "ALTER TABLE film_drawings ADD COLUMN mime TEXT" },
+  { table: "film_drawings", column: "maker", ddl: "ALTER TABLE film_drawings ADD COLUMN maker TEXT" },
 ];
 
 /**

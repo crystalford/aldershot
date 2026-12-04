@@ -191,8 +191,10 @@ test("ACCEPTANCE: only generated work counts, at what the person is charged", as
   ins.run("e3", "u1", "tts", 2, now);
   ins.run("e4", "u1", "tts", 5, Date.UTC(2026, 9, 30));
   ins.run("e5", "u2", "tts", 5, now);
-  assert.deepEqual([...LIMITED_JOBS], ["tts"]);
-  assert.equal(await chargedThisMonth(db, "u1", now), 2 * CHARGE_MULTIPLE);
+  /* A generated picture made on our account counts the same way (src/film-drawings.ts). */
+  ins.run("e6", "u1", "picture", 0.5, now);
+  assert.deepEqual([...LIMITED_JOBS], ["tts", "picture"]);
+  assert.equal(await chargedThisMonth(db, "u1", now), 2.5 * CHARGE_MULTIPLE);
   assert.equal(CHARGE_MULTIPLE, 3, "decision 38's three times");
 });
 
