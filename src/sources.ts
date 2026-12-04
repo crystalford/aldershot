@@ -53,6 +53,8 @@ export interface Source {
    * falls back to r2_key. See src/proxy.ts.
    */
   proxy_r2_key: string | null;
+  /** Where its measured sound is kept (src/sound.ts); null until measured. */
+  sound_r2_key?: string | null;
   created_at: number;
   deleted_at: number | null;
 }

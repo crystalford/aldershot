@@ -4118,7 +4118,10 @@ app.post("/api/renders/:id/stop", async (c) => {
       const encoder = encoderFor(c.env, render.clip_id ? `short-${render.clip_id}` : `render-${id}`);
       if (!encoder) return;
       await encoder
-        .fetch("http://container/render", { method: "DELETE" })
+        .fetch("http://container/render", {
+          method: "DELETE",
+          signal: AbortSignal.timeout(30_000),
+        })
         .catch(() => undefined);
     })(),
   );

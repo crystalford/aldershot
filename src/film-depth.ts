@@ -112,6 +112,8 @@ const READ: ReadDepth = async (env, name, picture) => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ picture: `data:${picture.mime};base64,${b64(picture.bytes)}` }),
+      /* A reading takes seconds. A machine that never answers is never let go, and is read as stopped after DEPTH_STALE_MS anyway. */
+      signal: AbortSignal.timeout(DEPTH_STALE_MS / 2),
     });
     if (!res.ok) throw new Error(`the render machine answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
     return new Uint8Array(await res.arrayBuffer());

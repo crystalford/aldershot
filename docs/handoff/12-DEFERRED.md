@@ -134,6 +134,23 @@ nobody can check.
   the sentence cost a line; invariant 4 cuts both ways, and a status line is a
   claim like any other.
 
+- **A video's sound is measured and nothing reads it yet** (4 Dec 2026,
+  decision 49). The pass that makes the editing copy now also keeps the
+  video's loudness, pitch and audio fingerprint (`src/sound.ts`), and
+  `spanSound` reads any span's loudness and pitch range off them. What is not
+  built: matching fingerprints into "the same moment in several videos", the
+  rule that uses one copy of each, and the calm-to-heated order. Three things
+  to know before building on it:
+  - **Footage read before 4 Dec has no sound measured**, and nothing asks for
+    it. `measureSound` measures such a video from its editing copy and is
+    called by nothing; whatever first needs a library's sound has to ask, and
+    has to say what it costs, because each one starts a machine.
+  - **It has never run on the live machine.** CI builds the image and has it
+    measure two tones (`scripts/check-sound.cjs`); real speech was measured
+    only on a laptop, on synthetic voices.
+  - **The per-source measurement the item above asks for is this one**: each
+    second's level is now on file. The gain staging is still unbuilt.
+
 - **Model spend, per run.** `runCounters` sums `scout_searches.cost_usd`, so
   the $1.50 budget now fires on real search spend. The model calls — decompose,
   expand, scan, reduce — compute their token counts and no row attributes them

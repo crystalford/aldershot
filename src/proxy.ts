@@ -29,6 +29,7 @@ import { dispatch } from "./queue.ts";
 import { encoderFor } from "./encode.ts";
 import { presignGet } from "./r2sign.ts";
 import { putFromResponse } from "./r2stream.ts";
+import { keepSound } from "./sound.ts";
 
 /**
  * Derived from the source key rather than stored, so it is idempotent: a retry
@@ -51,6 +52,8 @@ export interface ProxyResult {
   height: number;
   /** Where the poster landed, when this pass made one. */
   posterKey?: string;
+  /** What the machine measured of the sound in the same pass, as it sent it: unchecked. See src/sound.ts. */
+  sound?: unknown;
 }
 
 /** Where a source's poster lives. Derived, so a retry overwrites rather than
@@ -160,7 +163,26 @@ export async function makeProxy(
       }
     }
 
-    return { key, bytes: head.size, width, height, ...(posterKey ? { posterKey } : {}) };
+    /*
+     * AND THE SOUND, MEASURED IN THE SAME PASS (src/sound.ts, decision 49).
+     * Collected the way the poster is, from the same instance while it is
+     * awake. Not having it is not a failure of the editing copy either.
+     */
+    const soundId = res.headers.get("x-sound");
+    let sound: unknown;
+    if (soundId) {
+      try {
+        const got = await container.fetch(`http://container/sound?id=${encodeURIComponent(soundId)}`, {
+          signal: AbortSignal.timeout(60_000),
+        });
+        if (got.ok) sound = await got.json();
+        else await got.body?.cancel().catch(() => {});
+      } catch (err) {
+        console.log(`[proxy] sound ${sourceKey}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    return { key, bytes: head.size, width, height, ...(posterKey ? { posterKey } : {}), ...(sound !== undefined ? { sound } : {}) };
   } finally {
     await container.release?.();
   }
@@ -199,6 +221,13 @@ export async function attachProxy(
         .prepare(`UPDATE sources SET poster_r2_key=COALESCE(poster_r2_key, ?) WHERE id=?`)
         .bind(made.posterKey, source.id)
         .run();
+    }
+    /* Checked before it is kept; a sound that doesn't read is logged and the
+       video goes without, with its editing copy already written down. */
+    if (made.sound !== undefined) {
+      await keepSound(env, source, made.sound).catch((err) =>
+        console.log(`[proxy] sound ${source.id}: ${err instanceof Error ? err.message : String(err)}`),
+      );
     }
     /* What it cost, so the caller can meter it. A 480p transcode of the whole
        video on four vCPUs is the newest recurring cost in this product and it

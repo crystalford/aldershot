@@ -820,6 +820,7 @@ ALTER TABLE v2_projects ADD COLUMN block_order TEXT;
 ALTER TABLE sources ADD COLUMN cut_title TEXT;
 ALTER TABLE sources ADD COLUMN brief TEXT;
 ALTER TABLE sources ADD COLUMN proxy_r2_key TEXT;
+ALTER TABLE sources ADD COLUMN sound_r2_key TEXT;
 ALTER TABLE renders ADD COLUMN enhance INTEGER DEFAULT 0;
 ALTER TABLE passes ADD COLUMN undo TEXT;
 ALTER TABLE passes ADD COLUMN undone_at INTEGER;

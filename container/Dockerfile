@@ -102,6 +102,7 @@ RUN /opt/venv/bin/pip install --no-cache-dir fonttools brotli \
 COPY align.py .
 COPY depth.py .
 COPY align.mjs .
+COPY sound.mjs .
 COPY render.mjs .
 EXPOSE 8080
 CMD ["node", "render.mjs"]
