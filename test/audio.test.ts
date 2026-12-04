@@ -133,13 +133,17 @@ test("every call into a container can time out", async () => {
    * over every call site at once, so the next one added inherits the rule
    * instead of repeating the bug.
    */
-  const { readFileSync } = await import("node:fs");
+  const { readFileSync, readdirSync } = await import("node:fs");
   const { join } = await import("node:path");
   const root = join(import.meta.dirname, "..", "src");
 
   const unbounded: string[] = [];
   let sites = 0;
-  for (const file of ["audio.ts", "proxy.ts", "encode.ts"]) {
+  /* Every file in src, found rather than listed. The list was three names
+     long and four call sites were written outside it: aligning, reading a
+     picture's depth, stopping a render, measuring a sound. Two of the four
+     had no deadline. */
+  for (const file of readdirSync(root).filter((f) => f.endsWith(".ts")).sort()) {
     const src = readFileSync(join(root, file), "utf8");
     const lines = src.split("\n");
     lines.forEach((line, i) => {
@@ -151,7 +155,7 @@ test("every call into a container can time out", async () => {
       let body = "";
       for (let j = i; j < lines.length; j++) {
         body += lines[j] + "\n";
-        if (/^\s*\}\);\s*$/.test(lines[j])) break;
+        if (/^\s*\}\)(;|\s*$)/.test(lines[j])) break;
       }
       if (!/signal:/.test(body)) unbounded.push(`${file}:${i + 1}`);
     });
@@ -159,12 +163,14 @@ test("every call into a container can time out", async () => {
 
   /* The check that keeps the check honest: an empty list must mean "all
      bounded", never "found nothing to look at". */
-  /* Six: render start, status poll, collect the file, proxy, extract-full, and
-     collecting the poster the proxy pass leaves behind. The count is asserted
+  /* Eleven: render start, status poll, collect the file, stop a render; the
+     editing copy, and collecting the poster and the sound its pass leaves
+     behind; extract-full; align; a picture's depth; a sound measured on its
+     own. The count is asserted
      so that a new call site has to be looked at rather than silently inheriting
      an empty result — which is how this check was caught passing vacuously the
      first time it was written. */
-  assert.equal(sites, 6, "expected 6 container call sites; the matcher has drifted");
+  assert.equal(sites, 11, "expected 11 container call sites; the matcher has drifted");
 
   assert.deepEqual(unbounded, [], "a container call with no deadline never lets its instance sleep");
 });

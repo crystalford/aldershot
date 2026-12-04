@@ -1534,6 +1534,9 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
    * master.
    */
   { table: "sources", column: "proxy_r2_key", ddl: "ALTER TABLE sources ADD COLUMN proxy_r2_key TEXT" },
+  /* Where the video's measured sound is kept: loudness, pitch and an audio
+     fingerprint, read once with the editing copy. See src/sound.ts. */
+  { table: "sources", column: "sound_r2_key", ddl: "ALTER TABLE sources ADD COLUMN sound_r2_key TEXT" },
 
   /*
    * Whether this export asked for its sound cleaned up — denoise, de-click, a

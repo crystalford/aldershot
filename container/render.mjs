@@ -3,6 +3,8 @@
 //
 //   POST /align          { url, windows } -> { results }  (forced alignment; see align.mjs)
 //   POST /depth          { picture } -> a grey PNG       (how deep a generated still is; see depth.py)
+//   POST /sound          { url } -> { seconds, loud, pitch, print }  (the sound of a video; see sound.mjs)
+//   GET  /sound?id=      the sound /proxy measured from the copy it made
 //   POST /extract-full   { url }       -> audio/mpeg (the whole track, 32kbps mono 16kHz)
 //   POST /proxy          { url }       -> video/mp4  (480p editing copy, + x-width/x-height)
 //   POST /render         { plan }      -> { id }     (starts a cut, per the EDL)
@@ -29,8 +31,9 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
-import { rename, rm, stat, unlink } from "node:fs/promises";
+import { readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { alignHandler } from "./align.mjs";
+import { soundMeter, RATE as SOUND_RATE } from "./sound.mjs";
 
 /**
  * Captions, burned in.
@@ -1163,10 +1166,82 @@ setInterval(() => {
  * null, and never updated anywhere — which is why vertical footage is drawn
  * into a landscape box and stretched.
  */
+/**
+ * THE SOUND OF A VIDEO (sound.mjs has the why): its loudness a second, its
+ * pitch a tenth of a second, and its audio fingerprint, from one pass over
+ * the audio. `input` is a file here or a url.
+ *
+ * One ffmpeg, two outputs: the audio as 8 kHz mono down a pipe, which the
+ * meter is poured from as it arrives, and Chromaprint's fingerprint into a
+ * file. The fingerprint is ffmpeg's own muxer, in every Debian build; raw
+ * means the 32-bit values themselves, about eight a second, which is what
+ * two videos are compared by (src/sound.ts).
+ *
+ * A video with no audio fails here, and that is its answer: it has no sound
+ * to measure.
+ */
+function measureSound(input) {
+  const fp = `/tmp/print-${randomUUID()}.fp`;
+  return new Promise((resolve, reject) => {
+    const ff = spawn("ffmpeg", [
+      "-hide_banner", "-loglevel", "error", "-nostdin", "-threads", String(FF_THREADS),
+      "-i", input,
+      "-map", "0:a:0", "-vn", "-ac", "1", "-ar", String(SOUND_RATE), "-f", "s16le", "pipe:1",
+      "-map", "0:a:0", "-vn", "-f", "chromaprint", "-fp_format", "raw", "-y", fp,
+    ], { stdio: ["ignore", "pipe", "pipe"] });
+    const meter = soundMeter();
+    /* A sample is two bytes and a chunk can end on the first of them. */
+    let odd = null, err = "";
+    ff.stdout.on("data", (chunk) => {
+      const buf = odd ? Buffer.concat([odd, chunk]) : chunk;
+      const n = buf.length >> 1;
+      odd = buf.length & 1 ? buf.subarray(buf.length - 1) : null;
+      /* Copied out, so the samples sit on a two-byte boundary whatever the chunk's offset was. */
+      const samples = new Int16Array(n);
+      for (let i = 0; i < n; i++) samples[i] = buf.readInt16LE(i * 2);
+      meter.push(samples);
+    });
+    ff.stderr.on("data", (d) => (err += d));
+    ff.on("error", (e) => reject(e));
+    ff.on("close", async (code) => {
+      try {
+        if (code !== 0) throw new Error(err.slice(-400) || "ffmpeg could not read the audio");
+        const print = await readFile(fp);
+        const m = meter.done();
+        resolve({
+          v: 1,
+          seconds: Math.round(m.seconds * 1000) / 1000,
+          loud: Buffer.from(m.loud).toString("base64"),
+          pitch: Buffer.from(m.pitch).toString("base64"),
+          /* Whole 32-bit values only: a file cut short mid-value loses the half. */
+          print: print.subarray(0, print.length - (print.length % 4)).toString("base64"),
+        });
+      } catch (e) {
+        reject(e);
+      } finally {
+        await unlink(fp).catch(() => {});
+      }
+    });
+  });
+}
+
+/** POST /sound { url } — the sound of a video that already has its editing copy: measured from that copy, answered as JSON. */
+async function sound(url, res) {
+  const t0 = Date.now();
+  try {
+    const m = await measureSound(url);
+    console.log(`sound: ${m.seconds}s of audio in ${Date.now() - t0}ms`);
+    json(res, 200, m);
+  } catch (e) {
+    jsonError(res, 500, { error: "couldn't measure the sound: " + String((e && e.message) || e).slice(0, 400) });
+  }
+}
+
 function proxy(url, res) {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const outPath = `/tmp/proxy-${id}.mp4`;
   const posterPath = `/tmp/poster-${id}.jpg`;
+  const soundPath = `/tmp/sound-${id}.json`;
 
   const probe = () =>
     new Promise((resolve) => {
@@ -1228,6 +1303,24 @@ function proxy(url, res) {
         await unlink(outPath).catch(() => {});
         return jsonError(res, 500, { error: err.slice(-1500) || "ffmpeg failed" });
       }
+      /*
+       * AND ITS SOUND, FROM THE COPY JUST MADE. A second pass, over a file
+       * on this machine's own disk, of the audio only: a few seconds for an
+       * hour of video, on a machine that is already awake. From the copy and
+       * not the source, so every video's fingerprint is taken from the same
+       * kind of audio — including the ones measured later from their copies.
+       *
+       * Its failure is not the copy's: a video with no audio has no sound to
+       * measure and still has a copy. Collected like the poster, on this
+       * instance, by the header's id.
+       */
+      let heard = false;
+      try {
+        await writeFile(soundPath, JSON.stringify(await measureSound(outPath)));
+        heard = true;
+      } catch (e) {
+        console.log("proxy: no sound measured: " + String((e && e.message) || e).slice(0, 200));
+      }
       try {
         const st = await stat(outPath);
         console.log(`proxy: ${st.size} bytes, ${shape.width}x${shape.height}, ${Date.now() - t0}ms`);
@@ -1241,6 +1334,7 @@ function proxy(url, res) {
              JPEG will not fit in a header. The caller fetches /poster on THIS
              instance, which is still awake, so it costs no new container. */
           ...(await stat(posterPath).then(() => ({ "x-poster": id })).catch(() => ({}))),
+          ...(heard ? { "x-sound": id } : {}),
         });
         const rs = createReadStream(outPath);
         rs.pipe(res);
@@ -1405,6 +1499,20 @@ createServer(async (req, res) => {
       }
       return;
     }
+    /* The sound the proxy pass measured, collected on the same instance and removed on the way out, like the poster. */
+    if (path === "/sound") {
+      const soundPath = `/tmp/sound-${id.replace(/[^a-z0-9.-]/gi, "")}.json`;
+      try {
+        const body = await readFile(soundPath);
+        res.writeHead(200, { "content-type": "application/json", "content-length": String(body.length) });
+        res.end(body);
+      } catch {
+        jsonError(res, 404, { error: "no sound for that id" });
+      } finally {
+        await unlink(soundPath).catch(() => {});
+      }
+      return;
+    }
     res.writeHead(404).end();
     return;
   }
@@ -1434,6 +1542,7 @@ createServer(async (req, res) => {
   if (!body.url) return jsonError(res, 400, { error: "missing url" });
   if (path === "/extract-full") return extractFull(body.url, res);
   if (path === "/proxy") return proxy(body.url, res);
+  if (path === "/sound") return sound(body.url, res);
 
   res.writeHead(404).end();
 /* 8080 is what the Container binding expects (defaultPort in src/render.ts).

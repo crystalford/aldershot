@@ -462,6 +462,24 @@ jobs:
           DEPTH_URL=http://127.0.0.1:8080/depth npm run --silent check:depth || { echo "the container said:"; docker logs depth | tail -40; exit 1; }
           docker rm -f depth
 
+      # And it measures a video's sound. The fingerprint is ffmpeg's own
+      # Chromaprint muxer, which a build of ffmpeg either has or hasn't, and
+      # this image's ffmpeg is the one that runs. The clips are tones made by
+      # that ffmpeg inside the container and named by path: nothing is
+      # fetched, and nothing of anyone's is used.
+      - name: It measures a clip's sound
+        run: |
+          set -euo pipefail
+          docker run -d --name sound -p 8080:8080 aldershot-render
+          for _ in $(seq 1 60); do
+            curl -s -o /dev/null http://127.0.0.1:8080/render/status?id=boot && break
+            sleep 1
+          done
+          docker exec sound ffmpeg -loglevel error -f lavfi -i "testsrc=d=8:s=320x180:r=25" -f lavfi -i "aevalsrc='if(lt(t,3),0.25*sin(2*PI*220*t),if(lt(t,5),0,0.25*sin(2*PI*110*t)))':d=8:s=44100" -c:v libx264 -c:a aac -b:a 128k -movflags +faststart -y /tmp/sound-check.mp4
+          docker exec sound ffmpeg -loglevel error -f lavfi -i "testsrc=d=2:s=320x180:r=25" -c:v libx264 -y /tmp/sound-check-mute.mp4
+          SOUND_URL=http://127.0.0.1:8080 SOUND_CLIP=/tmp/sound-check.mp4 SOUND_MUTE=/tmp/sound-check-mute.mp4 npm run --silent check:sound || { echo "the container said:"; docker logs sound | tail -40; exit 1; }
+          docker rm -f sound
+
       # The fonts, asserted from outside the build as well. The Dockerfile's
       # own grep is inside a RUN and would be skipped on a cache hit.
       - name: The approved faces are in it
