@@ -21,6 +21,7 @@
 import type { ThreadHead } from "../../cut-threads.ts";
 import { cutOpening, scoutProposal } from "../../cut-opening.ts";
 import { ghostRefusal, type CutFind } from "../../scout-external.ts";
+import type { GhostPlace } from "../../ghost-place.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { iconArrowDown, iconArrowUp, iconPause, iconPlay, iconPlus, iconSearch } from "../icons.ts";
@@ -248,7 +249,7 @@ export interface CutData {
   /** Scout's finds for this cut — Footage's "From outside your footage". */
   finds?: CutFind[];
   /** Finds put in this cut with no file brought yet: ghosts. */
-  ghosts?: Array<{ ledgerId: string; quote: string; inS: number; url: string | null }>;
+  ghosts?: CutGhost[];
   /**
    * Videos this cut is NOT drawing on, and could.
    *
@@ -1559,9 +1560,9 @@ function briefBox(projectId: string): string {
 /**
  * A THREAD'S HEADING, as the canvas's Cut lens draws one over its group:
  * "Thread 1", the thread's name, and on the right how many moments and
- * where in the cut. It goes BEFORE the seam above the thread's first block,
- * so a block's neighbours are still its seams (the client finds the seams
- * either side of the block you are on by sibling).
+ * where in the cut. It goes before the seam above the thread's first block;
+ * the client steps over it (and over a ghost) when it looks for the seams
+ * either side of the block you are on.
  */
 function threadHead(h: ThreadHead | undefined, view: CutView): string {
   if (!h || view !== "blocks") return "";
@@ -2360,10 +2361,12 @@ export function renderBlockSlice(
   to: number,
   view: CutView = "blocks",
   heads: Record<number, ThreadHead> = {},
+  ghosts: CutGhost[] = [],
 ): string {
   const out: string[] = [];
   for (let i = from; i < Math.min(to, blocks.length); i++) {
     out.push(blockRow(blocks[i], cuts, i, blocks.length, view));
+    out.push(ghostsAt(projectId, ghosts, i, view));
     out.push(threadHead(heads[i + 1], view));
     out.push(seam(projectId, i + 1, view));
   }
@@ -2562,17 +2565,33 @@ function footageSurface(d: CutData): string {
 const GHOST = "#E3A29B";
 
 /**
- * THE GHOSTS IN THIS CUT, under its blocks: a find put in with no file
- * brought. The canvas draws one in its thread, outlined in rose; here a find
- * has no thread of yours and no frame (invariant 9), so the ghosts stand
- * together after the cut, said as what they are, with the link at the moment
- * and the way out. They aren't played and aren't in the cut's length, and the
- * render is refused while one is here — the note above the cut says so in the
- * canvas's words.
+ * A GHOST IN THE CUT: a find put in with no file brought. The canvas draws
+ * one in its thread, outlined in rose, and so does this, wherever the cut
+ * gives it a place (src/ghost-place.ts): after the last line of the thread
+ * that says what it says, with the words the two share as the reason it is
+ * there. A ghost nothing places stands after the cut with the others. Either
+ * way it is said as what it is, with the link at the moment and the way out.
+ * It has no frame (invariant 9), isn't played and isn't in the cut's length,
+ * and the render is refused while one is here — the note above the cut says
+ * so in the canvas's words.
+ *
+ * One row, drawn the same in both places and in every slice a long cut
+ * loads. Put it in comes back to it by its id, so it keeps clear of the bars
+ * that stay at the top of the page (101px wide, 173px on a phone, measured). It is not a .blk and not a .seam: the page's script steps over it
+ * when it looks for the seams beside a block.
  */
-export function ghostRows(d: Pick<CutData, "projectId" | "ghosts">): string {
-  const ghosts = d.ghosts ?? [];
-  if (!ghosts.length) return "";
+export interface CutGhost {
+  ledgerId: string;
+  quote: string;
+  inS: number;
+  url: string | null;
+  /** Where the cut puts it; absent when nothing does, and it stands after the cut. */
+  place?: GhostPlace;
+}
+
+const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+function ghostRow(projectId: string, g: CutGhost): string {
   const t = (s: number) => {
     const x = Math.max(0, Math.floor(s));
     const h = Math.floor(x / 3600);
@@ -2580,19 +2599,35 @@ export function ghostRows(d: Pick<CutData, "projectId" | "ghosts">): string {
     return h ? `${h}:${String(m).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}` : `${m}:${String(x % 60).padStart(2, "0")}`;
   };
   const btn = `font-size:12px;font-weight:600;padding:4px 10px;border-radius:5px;border:none;background:${C.pill};color:${C.ink70};cursor:pointer;white-space:nowrap;font-family:${FONT.ui};text-decoration:none`;
-  return `<div id="ghosts" style="margin-top:14px;display:flex;flex-direction:column;gap:8px">${ghosts
-    .map(
-      (g) => `<div id="g-${esc(g.ledgerId)}" style="display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:10px;background:#141418;box-shadow:inset 0 0 0 1.5px rgba(227,162,155,0.8)">
-        <div style="font-size:11.5px;color:${GHOST}">A ghost</div>
+  const name = g.place ? g.place.thread.charAt(0).toUpperCase() + g.place.thread.slice(1) : "";
+  const why = g.place
+    ? `<span data-content style="font-size:11.5px;color:${C.ink45}">It’s with “${esc(name)}” because both say ${esc(andList(g.place.says.map((w) => `“${w}”`)))}.</span>`
+    : "";
+  return `<div class="ghost" id="g-${esc(g.ledgerId)}"${g.place ? ` data-thread="${esc(g.place.thread)}"` : ""} style="display:flex;flex-direction:column;gap:6px;scroll-margin-top:184px;${g.place ? "margin:8px 0;" : ""}padding:12px 14px;border-radius:10px;background:#141418;box-shadow:inset 0 0 0 1.5px rgba(227,162,155,0.8)">
+        <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:11.5px;color:${GHOST}">A ghost</span>${why}</div>
         <div data-content style="font-size:15px;line-height:1.45;color:${C.ink}">“${esc(g.quote)}”</div>
         <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
           <span style="flex:1 1 200px;font-size:12px;line-height:1.45;color:${C.ink45}">Found but not cleared, or not found yet. It sits in the film, visibly, and can’t go out until it’s settled.</span>
           ${g.url ? `<a href="${esc(g.url)}" target="_blank" rel="noopener noreferrer" style="${btn}">Open at ${t(g.inS)}</a>` : ""}
-          <form method="post" action="/p/${esc(d.projectId)}/footage/finds/${esc(encodeURIComponent(g.ledgerId))}/out?back=cut" style="margin:0;flex:none"><button type="submit" style="${btn}">Take it out</button></form>
+          <form method="post" action="/p/${esc(projectId)}/footage/finds/${esc(encodeURIComponent(g.ledgerId))}/out?back=cut" style="margin:0;flex:none"><button type="submit" style="${btn}">Take it out</button></form>
         </div>
-      </div>`,
-    )
-    .join("")}</div>`;
+      </div>`;
+}
+
+/** The ghosts the cut places after block `i`, in the order they were put in. */
+export function ghostsAt(projectId: string, ghosts: CutGhost[] | undefined, i: number, view: CutView = "blocks"): string {
+  if (view !== "blocks" || !ghosts?.length) return "";
+  return ghosts
+    .filter((g) => g.place?.after === i)
+    .map((g) => ghostRow(projectId, g))
+    .join("");
+}
+
+/** The ghosts nothing places, together after the cut. */
+export function ghostRows(d: Pick<CutData, "projectId" | "ghosts">): string {
+  const ghosts = (d.ghosts ?? []).filter((g) => !g.place);
+  if (!ghosts.length) return "";
+  return `<div id="ghosts" style="margin-top:14px;display:flex;flex-direction:column;gap:8px">${ghosts.map((g) => ghostRow(d.projectId, g)).join("")}</div>`;
 }
 export function outsideFootage(d: Pick<CutData, "projectId" | "finds">): string {
   const finds = d.finds ?? [];
@@ -3062,6 +3097,7 @@ export function renderCut(d: CutData): string {
         (d.takes ?? {})[b.id.slice(2)] ?? [],
       ),
     );
+    list.push(ghostsAt(d.projectId, d.ghosts, i, view));
     list.push(threadHead(heads[i + 1], view));
     list.push(seam(d.projectId, i + 1, view));
   });

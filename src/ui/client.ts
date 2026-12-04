@@ -1320,8 +1320,13 @@ if (blocksEl) {
     blocksEl.querySelectorAll('.seam[data-here="1"]').forEach((sm) => sm.removeAttribute("data-here"));
     if (!blk) return;
     blk.setAttribute("data-here", "1");
-    /* The seams that touch this block: the one before it and the one after. */
-    for (const sm of [blk.previousElementSibling, blk.nextElementSibling]) {
+    /* The seams that touch this block: the one before it and the one after.
+       A thread's heading or a ghost can stand between a block and its seam,
+       so the walk steps over anything that is neither, and stops at the
+       next block. */
+    for (const step of ["previousElementSibling", "nextElementSibling"]) {
+      let sm = blk[step];
+      while (sm && !sm.classList.contains("seam") && !sm.classList.contains("blk")) sm = sm[step];
       if (sm && sm.classList.contains("seam")) sm.setAttribute("data-here", "1");
     }
   };

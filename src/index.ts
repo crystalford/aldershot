@@ -35,7 +35,7 @@ import { applyEvent, billingReady, checkoutUrl, portalUrl, switchPlan, verifyWeb
 import { mayReadMedia } from "./media-auth.ts";
 import { quickSearch } from "./search.ts";
 import { moveBlock, parseOrder, runtimeMs, serialiseOrder, type Block } from "./blocks.ts";
-import { buildSummary, renderBlockSlice, renderCut, type CutView, type ProjFootTab } from "./ui/pages/cut.ts";
+import { buildSummary, renderBlockSlice, renderCut, type CutGhost, type CutView, type ProjFootTab } from "./ui/pages/cut.ts";
 import { previewFromRules } from "./assemble.ts";
 import { FONT_FILES } from "./ui/fontbytes.ts";
 import { checkStorage, storedBytes } from "./storage.ts";
@@ -110,6 +110,7 @@ import { backfillClipIndex, reapClipIndex } from "./embeddings.ts";
 import { rethread, staleThreadUsers } from "./threads.ts";
 import { loadRules, saveRules } from "./rule-store.ts";
 import { momentsOfBlocks, threadHeads, type ThreadHead } from "./cut-threads.ts";
+import { placeGhosts } from "./ghost-place.ts";
 import { honestReply, parseRules } from "./rule-parse.ts";
 import { compileBrief, shortlistDiff } from "./brief.ts";
 import { UNSURE, classify } from "./classify.ts";
@@ -2705,7 +2706,7 @@ app.post("/p/:id/footage/finds/:ledgerId/:move", async (c) => {
   else await dropMission(c.env.DB, project.id, id);
   /* The board's Attach comes back to the board. */
   return c.redirect(
-    c.req.query("back") === "scout" ? `/p/${project.id}/scout` : c.req.query("back") === "cut" ? `/p/${project.id}/cut#ghosts` : `/p/${project.id}/footage#f-${encodeURIComponent(id)}`,
+    c.req.query("back") === "scout" ? `/p/${project.id}/scout` : c.req.query("back") === "cut" ? `/p/${project.id}/cut${move === "in" ? `#g-${encodeURIComponent(id)}` : ""}` : `/p/${project.id}/footage#f-${encodeURIComponent(id)}`,
     303,
   );
 });
@@ -2770,6 +2771,16 @@ app.get("/p/:id/:stagePath", async (c) => {
 
   const renders = await listRenders(c.env.DB, project.id, user.id);
 
+  /* The ghosts in this cut — put in from Footage, the board or the
+     conversation, no file yet — said in its notes on the Cut and Words
+     lenses, and on the Cut lens drawn in their threads, with the headings
+     that name those threads (src/cut-threads.ts, src/ghost-place.ts). */
+  const openNow =
+    view === "blocks" || view === "script"
+      ? (await openGhosts(c.env.DB, project.id)).map((g) => ({ ledgerId: g.ledgerId, quote: g.quote, inS: g.inS, url: g.url }))
+      : [];
+  const byThread = view === "blocks" ? await cutThreadHeads(c.env.DB, project, user.id, blocks, openNow) : { heads: {}, ghosts: openNow };
+
   return c.html(
     page(
       { title: `${project.title} — Aldershot`, view: "cut", screenLabel: "Cutting room", email: user.email },
@@ -2784,13 +2795,13 @@ app.get("/p/:id/:stagePath", async (c) => {
         blockSource: await blockSources(c.env.DB, project.id),
         /* A heading over each thread, when the cut runs one thread at a time
            (src/cut-threads.ts). Only the Cut lens draws them. */
-        threadHeads: view === "blocks" ? await cutThreadHeads(c.env.DB, project, user.id, blocks) : {},
+        threadHeads: byThread.heads,
         /* Scout's finds for this cut: Footage's "From outside your
            footage", and the conversation's second proposal on every lens. */
         finds: await findsForCut(c.env.DB, project.id),
-        /* The ghosts in this cut — put in from Footage or the board, no file
-           yet — drawn under the cut and said in its notes. */
-        ghosts: view === "blocks" || view === "script" ? (await openGhosts(c.env.DB, project.id)).map((g) => ({ ledgerId: g.ledgerId, quote: g.quote, inS: g.inS, url: g.url })) : [],
+        /* The ghosts in this cut, each in its thread where the cut gives it
+           one, and after the cut where it doesn't. */
+        ghosts: byThread.ghosts,
         /* Every project, for the switcher beside the title — the caret the
            prototype puts there, which the build had no control for. */
         projects: (await listProjects(c.env.DB, user.id)).map((p) => ({
@@ -3426,15 +3437,24 @@ async function cutThreadHeads(
   db: D1Database,
   project: Parameters<typeof scopeOf>[0] & { id: string; source_id: string | null },
   userId: string,
-  blocks: Array<{ id: string; origin: string; start_ms: number; end_ms: number; struck: boolean }>,
-): Promise<Record<number, ThreadHead>> {
+  blocks: Array<{ id: string; origin: string; start_ms: number; end_ms: number; struck: boolean; text: string }>,
+  /** The ghosts in the cut, each given its place among the threads where the cut has one. */
+  ghosts: Array<{ ledgerId: string; quote: string; inS: number; url: string | null }> = [],
+): Promise<{ heads: Record<number, ThreadHead>; ghosts: CutGhost[] }> {
   const stored = await loadRules(db, project.id);
   const ord = stored.filter((r) => r.on).find((r) => r.kind === "order")?.order ?? "time";
-  if (ord !== "strand" && ord !== "open") return {};
+  if (ord !== "strand" && ord !== "open") return { heads: {}, ghosts };
   const pool = inScope(await listMoments(db, userId, CANDIDATE_POOL), scopeOf(project));
   const beatClip: Record<string, string> = {};
   for (const b of await getBeats(db, project.id)) if (b.clip_id) beatClip[`b:${b.id}`] = String(b.clip_id);
-  return threadHeads(blocks, momentsOfBlocks(blocks, pool, beatClip, project.source_id), ord);
+  /* One reading of which moment each block carries, for the headings and for
+     where a ghost sits (src/ghost-place.ts), so the two can't disagree. */
+  const momentOf = momentsOfBlocks(blocks, pool, beatClip, project.source_id);
+  const place = placeGhosts(blocks, momentOf, ghosts, ord);
+  return {
+    heads: threadHeads(blocks, momentOf, ord),
+    ghosts: ghosts.map((g) => (place[g.ledgerId] ? { ...g, place: place[g.ledgerId] } : g)),
+  };
 }
 
 app.get("/api/projects/:id/blocks", async (c) => {
@@ -3459,14 +3479,22 @@ app.get("/api/projects/:id/blocks", async (c) => {
    */
   const asked = Number(c.req.query("to")) || 0;
   const to = Math.min(Math.max(asked, from + BLOCK_WINDOW), from + BLOCK_SPAN);
+  /* The same headings and the same ghosts the page drew, so a thread that
+     starts further down a long cut is named where it starts and a ghost in
+     it is there when its line loads. */
+  const byThread =
+    c.req.query("view") === "script"
+      ? { heads: {}, ghosts: [] }
+      : await cutThreadHeads(
+          c.env.DB, project, user.id, blocks,
+          (await openGhosts(c.env.DB, project.id)).map((g) => ({ ledgerId: g.ledgerId, quote: g.quote, inS: g.inS, url: g.url })),
+        );
   return c.json({
     /* The slice has to match the reading it is being appended into, or a long
        transcript turns into cards halfway down. */
     html: renderBlockSlice(project.id, blocks, cuts, from, to,
       c.req.query("view") === "script" ? "script" : "blocks",
-      /* The same headings the page drew, so a thread that starts further
-         down a long cut is named where it starts. */
-      c.req.query("view") === "script" ? {} : await cutThreadHeads(c.env.DB, project, user.id, blocks)),
+      byThread.heads, byThread.ghosts),
     from,
     to: Math.min(to, blocks.length),
     total: blocks.length,
