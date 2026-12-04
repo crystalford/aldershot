@@ -19,28 +19,21 @@ Every stored asset carries licence, source URL and credit beside its file. Searc
 
 ## Built, measured, and not wired (28 Oct 2026)
 
-Two of Scout's stopping inputs are computed by code that works and fed
-numbers that are not the truth. Both are written here rather than estimated,
+Two of Scout's stopping inputs were computed by code that works and fed
+numbers that are not the truth; the first is wired now. Both are written here rather than estimated,
 because an estimate in a stopping rule is a run that stops for a reason
 nobody can check.
 
-- **Capture–recapture.** `recapture()` in `src/scout-stop.ts` compares what
-  the `direct` query family found against what the `crowd` family found and
-  reads the overlap as how much is still out there. It is called with
-  `(0, 0, 0, 0)`, because nothing records which family found a given source:
-  `scout_sources` has no family column, and `writeSources` uses
-  `INSERT OR IGNORE` on `UNIQUE(run_id, adapter, external_id)` — so a source
-  BOTH families found is stored once and the second find, which is precisely
-  the overlap the estimate needs, is discarded on the way in.
-  `scout_ledger.found_by_family` exists for this and is written by nothing,
-  for the same reason: the scan cannot know what it was never told.
-  To wire it: carry the family from `runSearches`' per-request candidate lists
-  (`found: SourceCandidate[][]`, which already knows) into a
-  `(run, source, family)` row, and read n1/n2/m off it.
-  **The zeroes are the safe direction**, which is why this is a deferral and
-  not a bug: `decideStop` only ever reads `moreOutThere` to REFUSE a stop, so
-  an absent estimate makes a run stop at the knee instead of looking longer.
-  It cannot stop a run early for a reason that is not true.
+- **Capture–recapture.** *Wired, 3 Dec 2026.* `recapture()` was called with
+  `(0, 0, 0, 0)` because nothing recorded which family of queries found a
+  source: a source both families found was stored once and the second find,
+  which is the overlap, was dropped. `scout_source_families` keeps one row
+  per (source, family), written beside the sources on every search round,
+  and `recaptureCounts` reads n1, n2 and m off it in verified moments. It
+  still only ever refuses a stop, below the budget, so a run can look longer
+  and never past its ceiling. `scout_ledger.found_by_family` is still
+  written by nothing: the count joins through the source, so the column has
+  no reader. Not yet seen on a live run.
 
 - **Reframe, and the vision dependency behind it.** The prototype's Shorts
   workbench offers "Follow the speaker", "Centered" and "Split screen".

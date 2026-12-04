@@ -63,6 +63,7 @@ function db() {
     "scout_beats",
     "scout_searches",
     "scout_sources",
+    "scout_source_families",
     "scout_ledger",
     "scout_seeds",
     /* writeBeats also writes the plan's beats, so the tables it references

@@ -51,7 +51,9 @@ import { sourcesToScan,
   writeRunRow,
   writeSearches,
   writeSeeds,
+  writeSourceFamilies,
   writeSources,
+  recaptureCounts,
 } from "./scout-store.ts";
 import { snowball } from "./scout-snowball.ts";
 
@@ -117,7 +119,7 @@ export async function runScoutPhase(env: Env, job: ScoutJob): Promise<ScoutJob |
    * and searchCurve, which is also where the one genuine gap is recorded:
    * spend is SEARCH spend, because no row attributes a model call to a run.
    */
-  const counters = await runCounters(env.DB, job.runId);
+  const [counters, seen] = await Promise.all([runCounters(env.DB, job.runId), recaptureCounts(env.DB, job.runId)]);
   const stop = {
     rounds: counters.rounds,
     sourcesScanned: counters.sourcesScanned,
@@ -130,26 +132,19 @@ export async function runScoutPhase(env: Env, job: ScoutJob): Promise<ScoutJob |
       triedByBeat,
     ),
     /*
-     * NOT WIRED, AND IT CANNOT BE FROM THESE ROWS. Written down rather than
-     * estimated — see 12-DEFERRED.md.
+     * THE CROSS-CHECK, from the rows (src/scout-store.ts recaptureCounts):
+     * how many verified moments sit in sources the direct queries found, in
+     * sources the crowd queries found, and in sources both did. Until 3 Dec
+     * this was recapture(0, 0, 0, 0), because nothing recorded which family
+     * found a source; scout_source_families does now, written beside the
+     * sources on every search round.
      *
-     * recapture compares what the `direct` family found against what the
-     * `crowd` family found and reads the OVERLAP as how much is still out
-     * there. That needs to know which family found each source, and nothing
-     * records it: `scout_sources` has no family column, and `writeSources`
-     * uses INSERT OR IGNORE on UNIQUE(run_id, adapter, external_id) — so a
-     * source both families found is stored once and the second family's find,
-     * which IS the overlap, is discarded on the way in.
-     * `scout_ledger.found_by_family` exists for this and is written by nothing
-     * for the same reason: the scan cannot know what it was never told.
-     *
-     * Zeroes are the SAFE direction here, and that is why this is a deferral
-     * rather than a bug. recapture only ever PREVENTS a stop — decideStop's
-     * `if (state.recapture.moreOutThere) return { stop: false }` — so an
-     * absent estimate makes a run stop at the knee instead of looking longer.
-     * It never causes a run to stop early for a reason that is not true.
+     * It only ever PREVENTS a stop — decideStop's
+     * `if (state.recapture.moreOutThere) return { stop: false }`, which sits
+     * below the budget — so a real estimate can make a run look longer,
+     * never stop sooner, and never past what the budget allows.
      */
-    recapture: recapture(0, 0, 0, 0),
+    recapture: recapture(seen.n1, seen.n2, seen.m, seen.found),
   };
 
   const snap: RunSnapshot = await snapshot(env.DB, job.runId, {
@@ -211,6 +206,7 @@ export async function runScoutPhase(env: Env, job: ScoutJob): Promise<ScoutJob |
         })),
       );
       await writeSources(env.DB, job.runId, out.candidates);
+      await writeSourceFamilies(env.DB, job.runId, out.families);
       return { ...job, queriesPending: [] };
     }
 

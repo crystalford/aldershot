@@ -230,6 +230,8 @@ export function schema(db: DatabaseSync): void {
       crowd_signals_n INTEGER NOT NULL DEFAULT 0, original_of TEXT,
       is_compilation_only INTEGER NOT NULL DEFAULT 0, model_version TEXT,
       verified_at INTEGER, created_at INTEGER NOT NULL);
+    CREATE TABLE scout_source_families (run_id TEXT NOT NULL, adapter TEXT NOT NULL, external_id TEXT NOT NULL,
+      family TEXT NOT NULL, first_at INTEGER NOT NULL, PRIMARY KEY (run_id, adapter, external_id, family));
     CREATE TABLE scout_sources (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, adapter TEXT NOT NULL,
       external_id TEXT NOT NULL, url TEXT NOT NULL, title TEXT, channel TEXT,
       published_at INTEGER, duration_s INTEGER, kind TEXT,

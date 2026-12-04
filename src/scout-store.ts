@@ -653,6 +653,46 @@ export async function diligence(db: D1Database, runId: string): Promise<Diligenc
  * rather than never, and the gap is written down in 12-DEFERRED.md rather
  * than papered over with an estimate.
  */
+/** Which family found which source, kept once per pair: the second family's find of a source is the overlap, not a duplicate. */
+export async function writeSourceFamilies(
+  db: D1Database,
+  runId: string,
+  rows: Array<{ adapter: string; externalId: string; family: string }>,
+  now = Date.now(),
+): Promise<void> {
+  if (!rows.length) return;
+  await db.batch(
+    rows.map((r) =>
+      db
+        .prepare("INSERT OR IGNORE INTO scout_source_families (run_id, adapter, external_id, family, first_at) VALUES (?, ?, ?, ?, ?)")
+        .bind(runId, r.adapter, r.externalId, r.family, now),
+    ),
+  );
+}
+
+/**
+ * THE CROSS-CHECK'S FOUR NUMBERS, counted in verified moments: how many sit
+ * in a source the direct queries found (n1), in one the crowd queries found
+ * (n2), in one both found (m), and how many there are (found). A moment in a
+ * source neither of those two families found — a snowballed one — counts in
+ * `found` only. Read from the rows each time, as every other input to the
+ * stop is.
+ */
+export async function recaptureCounts(db: D1Database, runId: string): Promise<{ n1: number; n2: number; m: number; found: number }> {
+  const by = (family: string) =>
+    `EXISTS (SELECT 1 FROM scout_source_families f WHERE f.run_id = s.run_id AND f.adapter = s.adapter AND f.external_id = s.external_id AND f.family = '${family}')`;
+  const r = await db
+    .prepare(
+      `SELECT COALESCE(SUM(d), 0) AS n1, COALESCE(SUM(c), 0) AS n2, COALESCE(SUM(d AND c), 0) AS m, COUNT(*) AS found
+         FROM (SELECT ${by("direct")} AS d, ${by("crowd")} AS c
+                 FROM scout_ledger l JOIN scout_sources s ON s.id = l.source_id
+                WHERE l.run_id = ? AND l.verify = 'verified')`,
+    )
+    .bind(runId)
+    .first<{ n1: number; n2: number; m: number; found: number }>();
+  return { n1: Number(r?.n1 ?? 0), n2: Number(r?.n2 ?? 0), m: Number(r?.m ?? 0), found: Number(r?.found ?? 0) };
+}
+
 export async function runCounters(
   db: D1Database,
   runId: string,
