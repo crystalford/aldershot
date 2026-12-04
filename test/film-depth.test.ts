@@ -24,7 +24,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEPTH, DEPTH_MOVES, DEPTH_PAGE, depthEngine, needsDepth, type DepthPicture } from "../src/depth-move.ts";
-import { askDepth, depthKey, depthNow, depthSrc, DEPTH_STALE_MS, DEPTH_STOPPED, greyPngSize, NO_MACHINE, NOT_READ, runDepth, type ReadDepth } from "../src/film-depth.ts";
+import { askDepth, depthKey, depthNow, depthSrc, DEPTH_MODEL_NAME, DEPTH_STALE_MS, DEPTH_STOPPED, greyPngSize, NO_MACHINE, NOT_READ, runDepth, type ReadDepth } from "../src/film-depth.ts";
 import { aimed, applyShotRules, MOVES, parseSectionRule, PlanShapeError, type SectionRule } from "../src/film-plan.ts";
 import { depthWaiting, editShot, filmFrom, filmNow, getFilmPlan, getFilmRules, MOVE_SAYS, openSampleFilm, sampleFilmPlan } from "../src/film-store.ts";
 import { depthOfShot, depthToRead, filmDrawings, madeOf, pictureKey, runFilmDraw, startDrawings, type FilmDrawing, type GenDeps } from "../src/film-drawings.ts";
@@ -34,6 +34,8 @@ import { DEPTH_LINE, DEPTH_UNTIL, MOVE_TEXT, renderShot } from "../src/ui/pages/
 import { playerScript, renderNow } from "../src/ui/pages/film-player.ts";
 import { MADE_LABEL } from "../src/film-player.ts";
 import type { PictureMade } from "../src/picture-makers.ts";
+import { filmPackage } from "../src/film-export.ts";
+import { WIDE_DEFAULT } from "../src/film-wide.ts";
 import { RUNS_ON } from "../src/usage.ts";
 import type { Env } from "../src/env.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
@@ -550,6 +552,20 @@ test("ACCEPTANCE: until its depth is read a shot that asks for parallax plays as
 
   /* A drift on a picture whose depth happens to be read carries none. */
   assert.equal(playerShots(filmFrom(sampleFilmPlan(), {}), {}).some((s) => s.depth), false);
+});
+
+test("the cue sheet names the model that read a still's depth, and only for a still that plays with it", () => {
+  const f = filmFrom(sampleFilmPlan());
+  const sheet = (shot: PlayShot) => filmPackage("T", "c", f, { claims: [], wide: WIDE_DEFAULT, shots: [{ ...shot, startS: 0, made: { maker: "cloudflare", model: "@cf/black-forest-labs/flux-2-dev" } }] }, new Date(0)).find((x) => x.name === "cue-sheet.csv")!.data;
+  const head = "at,length,what,made with,label on screen\n";
+  assert.equal(sheet({ ...PIC, camera: { move: "rack", x: 0.3, y: 0.6 }, depth: "/media/x.depth.png" }), `${head}0:00,6s,A lighthouse at dusk,"still image, FLUX.2 [dev], moved in code with its depth read by Depth Anything V2",Made with AI\n`);
+  /* A push, or a move whose depth isn't read and so plays as a push: one model made it and none read it. */
+  assert.equal(sheet(PIC), `${head}0:00,6s,A lighthouse at dusk,"still image, FLUX.2 [dev]",Made with AI\n`);
+  assert.equal(DEPTH_MODEL_NAME, "Depth Anything V2");
+  /* The name the sheet gives is the model the reader runs. */
+  const reader = readFileSync(join(import.meta.dirname, "..", "container", "depth.py"), "utf8");
+  assert.ok(reader.includes("THE MODEL is Depth Anything V2, the small one"));
+  assert.ok(readFileSync(join(import.meta.dirname, "..", "container", "Dockerfile"), "utf8").includes("huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model.onnx"));
 });
 
 test("the render job reads each still's depth from storage as loudly as its picture, and the encoder draws every frame with the engine", () => {

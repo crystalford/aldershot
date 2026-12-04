@@ -347,7 +347,8 @@ const STATEMENTS: string[] = [
      maker TEXT,
      depth TEXT,
      depth_why TEXT,
-     depth_at INTEGER
+     depth_at INTEGER,
+     look TEXT
    )`,
   `CREATE INDEX IF NOT EXISTS film_drawings_by_shot ON film_drawings(project_id, section, block, created_at)`,
 
@@ -405,7 +406,8 @@ const STATEMENTS: string[] = [
      project_id TEXT NOT NULL REFERENCES v2_projects(id),
      rule TEXT NOT NULL,
      on_ INTEGER NOT NULL,
-     created_at INTEGER NOT NULL
+     created_at INTEGER NOT NULL,
+     value TEXT
    )`,
   `CREATE INDEX IF NOT EXISTS film_wide_rules_by_film ON film_wide_rules(project_id, created_at)`,
 
@@ -1712,6 +1714,13 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "film_drawings", column: "depth", ddl: "ALTER TABLE film_drawings ADD COLUMN depth TEXT" },
   { table: "film_drawings", column: "depth_why", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_why TEXT" },
   { table: "film_drawings", column: "depth_at", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_at INTEGER" },
+  /*
+   * A film-wide rule that is a choice among several, not a switch: how
+   * anything generated looks (src/picture-look.ts). The row carries which.
+   * And the look each generated picture was made in, on its own row.
+   */
+  { table: "film_wide_rules", column: "value", ddl: "ALTER TABLE film_wide_rules ADD COLUMN value TEXT" },
+  { table: "film_drawings", column: "look", ddl: "ALTER TABLE film_drawings ADD COLUMN look TEXT" },
 ];
 
 /**

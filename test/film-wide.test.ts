@@ -194,7 +194,8 @@ test("the Rules lens: each rule with its switch, a form that says where it shoul
     const on = id === "credits";
     assert.deepEqual([form![1], form![2], form![3]], on ? ["0", "true", "On — switch off"] : ["1", "false", "Off — switch on"], id);
   }
-  assert.equal((main.match(/<form /g) ?? []).length, WIDE_RULES.length, "three rules, and no switch for one that does nothing yet");
+  /* And one more form: how anything generated looks, a choice of five (test/picture-look.test.ts). */
+  assert.equal((main.match(/<form /g) ?? []).length, WIDE_RULES.length + 1, "the film-wide rules, the look, and no switch for one that does nothing yet");
   /* The lens bar says which is open, and the film's scenes are not under Rules. */
   assert.match(main, /<a href="\/p\/p1\/film\?lens=rules"[^>]*aria-current="page"[^>]*>Rules<\/a>/);
   assert.doesNotMatch(main, /<details/);

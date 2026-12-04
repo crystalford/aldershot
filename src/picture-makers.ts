@@ -38,6 +38,7 @@
 
 import type { Env } from "./env.ts";
 import { PRICES } from "./usage.ts";
+import { LOOK_DEFAULT, type Look } from "./picture-look.ts";
 
 export const MAKERS = ["cloudflare", "openai", "google", "bfl"] as const;
 export type Maker = (typeof MAKERS)[number];
@@ -71,23 +72,43 @@ export function cloudflareCost(width = PICTURE_W, height = PICTURE_H, steps = CF
 
 /* ── the prompt ─────────────────────────────────────────────────────────── */
 
-/** The house look, and what a generated picture may never hold. One place, sent to every maker. */
-export const PICTURE_LOOK =
-  "Style: a flat, stylised editorial illustration — bold simple shapes, a limited palette, visible texture like a screen print or cut paper. " +
+/**
+ * THE FIVE LOOKS (src/picture-look.ts), each as the one sentence a maker is
+ * sent for it. Drawn is the look every picture had before there was a
+ * choice, word for word, so a film nobody has changed makes what it made.
+ * Each is a way of drawing; none is a way of being a photograph, and the
+ * sentence after it says so whichever is chosen.
+ */
+export const LOOK_STYLE: Record<Look, string> = {
+  drawn: "a flat, stylised editorial illustration — bold simple shapes, a limited palette, visible texture like a screen print or cut paper.",
+  painted: "a painting — visible brush strokes in thick gouache or oil paint, soft edges, and a rich but limited palette.",
+  clay: "modelled in clay — rounded, handmade plasticine shapes with thumb marks and soft even light, like a stop-motion set seen as an illustration.",
+  paper: "cut paper — layered sheets of coloured paper with crisp cut edges and a thin shadow under each layer, like a paper collage.",
+  abstract: "abstract — the idea shown as simple geometric shapes, lines and fields of colour, with nothing drawn literally.",
+};
+
+/** A look, and what a generated picture may never hold whatever its look. One place, sent to every maker. */
+export const pictureLook = (look: Look = LOOK_DEFAULT): string =>
+  `Style: ${LOOK_STYLE[look]} ` +
   "It must not look like a photograph or a film still. " +
   "No words, letters, numbers, captions, logos or watermarks anywhere in the picture. " +
   "No recognisable real person: any figure is a simplified, anonymous shape. " +
   "Wide 16:9 composition with one clear subject.";
+
+/** The house look: what a picture is made to when nobody has chosen. */
+export const PICTURE_LOOK = pictureLook();
 
 /**
  * The same look for a picture that is to be wrapped on a ball (src/globe.ts):
  * everything the house look says, except how it is composed — it isn't a
  * scene with a subject, it is a surface.
  */
-export const SURFACE_LOOK = PICTURE_LOOK.replace(
-  "Wide 16:9 composition with one clear subject.",
-  "The surface fills the whole rectangular frame, corner to corner: not an oval, not a circle, no border, no horizon, no sky, no stars, and the ball itself is not drawn.",
-);
+export const surfaceLook = (look: Look = LOOK_DEFAULT): string =>
+  pictureLook(look).replace(
+    "Wide 16:9 composition with one clear subject.",
+    "The surface fills the whole rectangular frame, corner to corner: not an oval, not a circle, no border, no horizon, no sky, no stars, and the ball itself is not drawn.",
+  );
+export const SURFACE_LOOK = surfaceLook();
 
 /** What a picture is for: a picture to look at, or the surface of a globe. */
 export type PictureShape = "flat" | "globe";
@@ -105,13 +126,13 @@ export type PictureShape = "flat" | "globe";
  * surface is this body's own and not the Earth's unless the Earth is what
  * was asked for, and it says the rectangle is filled corner to corner.
  */
-export function picturePrompt(what: string, shape: PictureShape = "flat"): string {
+export function picturePrompt(what: string, shape: PictureShape = "flat", look: Look = LOOK_DEFAULT): string {
   /* One line: a form sent as multipart rewrites line ends, and a prompt should arrive as it was written. */
   const shows = what.replace(/\s+/g, " ").trim().slice(0, 600).replace(/[.\s]+$/, "");
   if (shape === "globe") {
-    return `A flat surface texture of the whole of this, in equirectangular projection: ${shows}. Left to right is once all the way round it; top to bottom is from its north pole to its south pole. Draw only its own surface as described — the Earth's continents and coastlines appear only if the Earth is what is described. ${SURFACE_LOOK}`;
+    return `A flat surface texture of the whole of this, in equirectangular projection: ${shows}. Left to right is once all the way round it; top to bottom is from its north pole to its south pole. Draw only its own surface as described — the Earth's continents and coastlines appear only if the Earth is what is described. ${surfaceLook(look)}`;
   }
-  return `${shows}. ${PICTURE_LOOK}`;
+  return `${shows}. ${pictureLook(look)}`;
 }
 
 /* ── what comes back ────────────────────────────────────────────────────── */
@@ -286,9 +307,9 @@ export async function makePicture(
   env: Pick<Env, "AI">,
   maker: Maker,
   what: string,
-  opts: { key?: string; fetchFn?: typeof fetch; wait?: (ms: number) => Promise<void>; shape?: PictureShape } = {},
+  opts: { key?: string; fetchFn?: typeof fetch; wait?: (ms: number) => Promise<void>; shape?: PictureShape; look?: Look } = {},
 ): Promise<PictureMade> {
-  const prompt = picturePrompt(what, opts.shape ?? "flat");
+  const prompt = picturePrompt(what, opts.shape ?? "flat", opts.look ?? LOOK_DEFAULT);
   if (!what.trim()) throw new PictureError("A picture needs to say what it shows.");
   if (maker === "cloudflare") return viaCloudflare(env, prompt);
   const key = (opts.key ?? "").trim();

@@ -93,6 +93,7 @@ import { strictShots, type ComputedFilm, type FilmPlan } from "./film-plan.ts";
 import type { GenRoom } from "./film-direction.ts";
 import { offerFits, pictureOffer, startDrawings } from "./film-drawings.ts";
 import { askDepth } from "./film-depth.ts";
+import { getLook, isLook, setLook } from "./picture-look.ts";
 import { talkBack, talkHref } from "./film-talk.ts";
 import { askFilm } from "./film-ask.ts";
 import { answerOffer, filmNotes, filmTalk, sayToFilm } from "./film-talk-store.ts";
@@ -1943,7 +1944,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, lens, sitting, watched: now.watched }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, lens, sitting, watched: now.watched }),
     ),
   );
 });
@@ -2023,8 +2024,8 @@ app.post("/p/:id/film/talk/:mid/:answer", async (c) => {
     if (plan) {
       const now = await filmNow(c.env.DB, project.id, plan);
       /* The shots it asked to have generated become generated shots by their own rules first, then go with the drawings. */
-      await goDirection(c.env.DB, project.id, out.direction.talkId, out.direction.plan, now.film, now.busy, async (scout, draw, gen) =>
-        sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, scout, [...draw, ...(gen.length ? await generateShots(c.env.DB, project.id, plan, gen) : [])]),
+      await goDirection(c.env.DB, project.id, out.direction.talkId, out.direction.plan, now.film, now.busy, async (scout, draw, gen, genLook) =>
+        sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, scout, [...draw, ...(gen.length ? await generateShots(c.env.DB, project.id, plan, gen, Date.now(), genLook) : [])]),
       );
     }
     return c.redirect(talkBack(project.id, out.scope), 303);
@@ -2046,6 +2047,20 @@ app.post("/p/:id/film/wide/:rule", async (c) => {
   const f = await c.req.parseBody();
   await setWide(c.env.DB, project.id, rule, f.on === "1");
   return c.redirect(`/p/${project.id}/film?lens=rules`, 303);
+});
+
+/**
+ * How anything generated looks, chosen in the Rules lens (src/picture-look.ts):
+ * one of the five, for pictures made from now on. Anything else is no look.
+ */
+app.post("/p/:id/film/look", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  if (isLook(f.look)) await setLook(c.env.DB, project.id, f.look);
+  return c.redirect(`/p/${project.id}/film?lens=rules#look-rule`, 303);
 });
 
 /** Hide a direction's list. It keeps working; nothing is deleted. */
@@ -2250,6 +2265,7 @@ async function genRoom(env: Env, user: { id: string; plan?: string | null }, pro
     offer: await pictureOffer(env, user.id, user.plan),
     off: new Set(planned ? strictShots(planned, now.rules).keys() : []),
     claimed: new Set(claimsOf(now.film, now.rules).map((x) => `${x.ref.section}:${x.ref.i}`)),
+    look: await getLook(env.DB, projectId),
   };
 }
 
@@ -2462,6 +2478,7 @@ app.get("/p/:id/film/shot", async (c) => {
         projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, claim, wide: now.wide,
         claimed: claimsOf(now.film, now.rules).some((x) => x.ref.section === ref.section && x.ref.i === ref.i),
         strict: await strictFor(c.env.DB, project.id, now.wide, now.rules, ref),
+        look: await getLook(c.env.DB, project.id),
         gen: offer
           ? { can: offer.can, says: offer.says, price: offer.price.replace(/ each$/, ""), busy: now.busy.has(shotKey), why: now.drawFailed.find((x) => x.ref.section === ref.section && x.ref.i === ref.i)?.why ?? null }
           : undefined,
@@ -2507,6 +2524,9 @@ app.post("/p/:id/film/shot", async (c) => {
     /* The camera on a generated shot's still, and the point a punch lands on when the picture was clicked. */
     move: text("move"),
     shape: text("shape"),
+    /* Its own look, against the film's that the page showed. */
+    look: text("look"),
+    lookWas: text("look_was"),
     focus: /^(0(\.\d+)?|1(\.0+)?)$/.test(text("focus_x") ?? "") && /^(0(\.\d+)?|1(\.0+)?)$/.test(text("focus_y") ?? "") ? { x: Number(text("focus_x")), y: Number(text("focus_y")) } : undefined,
   });
   /* A camera that needs the picture's depth: read now, if the shot has a picture whose depth isn't read or being read. */

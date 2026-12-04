@@ -222,5 +222,5 @@ test("the worker gives the conversation what it needs, and makes the shots gener
   assert.ok(index.includes("gen: await genRoom(c.env, user, project.id, now),"));
   assert.ok(index.includes("offer: await pictureOffer(env, user.id, user.plan),"));
   assert.ok(index.includes("off: new Set(planned ? strictShots(planned, now.rules).keys() : []),"));
-  assert.ok(index.includes("sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, scout, [...draw, ...(gen.length ? await generateShots(c.env.DB, project.id, plan, gen) : [])]),"));
+  assert.ok(index.includes("sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, scout, [...draw, ...(gen.length ? await generateShots(c.env.DB, project.id, plan, gen, Date.now(), genLook) : [])]),"));
 });

@@ -141,7 +141,7 @@ test("ACCEPTANCE: ours makes it, it is kept under the person's own prefix, count
 
   /* The row: done, a picture, with who made it. */
   const rows = await filmDrawings(f.db, f.id);
-  assert.deepEqual(rows.map((d) => [d.state, d.drawing, d.picture]), [["done", null, { key, mime: "image/jpeg", maker: "cloudflare", model: "@cf/black-forest-labs/flux-2-dev" }]]);
+  assert.deepEqual(rows.map((d) => [d.state, d.drawing, d.picture]), [["done", null, { key, mime: "image/jpeg", maker: "cloudflare", model: "@cf/black-forest-labs/flux-2-dev", look: "drawn" }]]);
 
   /* Metered as a picture, in the maker's dollars — which is what the limit counts, times three. */
   const use = f.raw.prepare("SELECT job_type, cost_usd, outcome FROM usage_events").all() as Array<{ job_type: string; cost_usd: number; outcome: string }>;
@@ -442,7 +442,8 @@ test("the shot's page: the way is offered, what one would take is said with one 
   assert.ok(html.includes("OpenAI wouldn’t make that picture.") && html.includes(">Generate it</button>"));
   /* Being made: the canvas's sentence, and nothing to press. */
   html = page({ gen: { can: true, says: "x", price: "$0.07", busy: true } });
-  assert.match(html, /Generating in drawn style, <span data-content>30<\/span> seconds\. It will be labelled as generated wherever it plays\./);
+  /* The style it names is the look it is being made in (test/picture-look.test.ts): Drawn, here. */
+  assert.match(html, /Generating in <span data-content>drawn<\/span> style, <span data-content>30<\/span> seconds\. It will be labelled as generated wherever it plays\./);
   assert.ok(!html.includes("film/shot/make"));
   assert.ok(studio.includes('"Generating in drawn style, " + dur + " seconds. It will be labelled as generated wherever it plays."'));
 

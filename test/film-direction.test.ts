@@ -79,8 +79,9 @@ test("the plan: where, the steps the crew can do with their shots, what it costs
 
   /* What isn't made here is said, and never answered with a stand-in. */
   const painted = planDirection(film, "make it painted", null, NONE, CEIL);
-  assert.deepEqual([painted.steps, painted.leftOut], [[], ["a painted look"]]);
-  assert.equal(planSays(painted), "I couldn’t turn that into steps for the whole film: it asks for a painted look, and that isn’t made here yet.");
+  /* A look for the whole film is the film's rule from now on (test/picture-look.test.ts): one step, and nothing left out. */
+  assert.deepEqual([painted.steps, painted.leftOut], [[{ kind: "rule", refs: [], look: "painted", label: "Anything generated is painted from now on" }], []]);
+  assert.equal(planSays(painted), "Here’s how I’d do that for the whole film — 1 step. You can keep working while it runs.");
   assert.deepEqual(planDirection(film, "Give it more energy — montage where it fits, with captions", null, NONE, CEIL).leftOut, ["telling scenes another way, like a montage"], "captions are a rule now, a step and not left out");
   assert.deepEqual(planDirection(film, "show what Kepler dreamed, generated", null, NONE, CEIL).leftOut, ["generated pictures"]);
 
@@ -103,7 +104,8 @@ test("in the conversation: a plan with Go; nothing to send is kept as a note", (
   assert.ok(!isDirection("make it painted"), "said like a note, it's a note — as in the canvas");
   const painted = answer(film, plan.targetS, "make it look like a painting", "s3", NONE, CEIL);
   assert.deepEqual([painted.offer, painted.pin, painted.about], [null, true, "s3"]);
-  assert.equal(painted.says, "I couldn’t turn that into steps for “What he meant”: it asks for a painted look, and that isn’t made here yet. It’s pinned on the scene.");
+  /* Inside a scene a look goes with what is generated there; with nothing to generate it says so, and where the film's look is set. */
+  assert.equal(painted.says, "I couldn’t turn that into steps for “What he meant”. Nothing in “What he meant” is waiting to be generated, so there is nothing to make painted. For every generated picture from now on, set the look under Rules. It’s pinned on the scene.");
 });
 
 /** The worker's sending, as the press does it: drawing rows, and a Scout run with the shots as its beats. */

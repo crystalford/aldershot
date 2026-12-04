@@ -323,8 +323,10 @@ being decided a step at a time. One PR per line, top to bottom.
    draws both moves from the still and its depth: in the player, and frame
    by frame in the encoder. A rack focus is aimed by clicking the picture,
    as a punch is.
-   *Still to do:* layers, and image to video on your own key; then the
-   budget card and the look rule. What follows was the position before
+   *Still to do:* layers (which need a model to cut the subject out and
+   one to fill behind it: decision 48, tried from depth alone and not
+   shipped), and image to video on your own key; then the budget card and
+   the look rule. What follows was the position before
    the owner chose:
    *Not started, and waiting on the owner:* it needs a provider chosen and
    prices checked (the canvas's are list prices from November 2026), it

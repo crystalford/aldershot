@@ -62,6 +62,7 @@ import { liveMarker, liveScript } from "./film-live.ts";
 import { shotsNow } from "../../film-player.ts";
 import { fmt } from "../../rules.ts";
 import { STRICT_CHOICES, WIDE_DEFAULT, WIDE_RULES, WIDE_TEXT, type Wide } from "../../film-wide.ts";
+import { LOOK_DEFAULT, LOOK_NAME, LOOK_RULE, LOOKS, type Look } from "../../picture-look.ts";
 
 /**
  * One mark per shot: in, back and waiting for the person's eye, or still a
@@ -190,6 +191,8 @@ export interface FilmPageData {
   direction?: DirectionShown | null;
   /** Where the film-wide rules stand (src/film-wide.ts). */
   wide?: Wide;
+  /** The look the film's generated pictures are made in (src/picture-look.ts). */
+  look?: Look;
   /** The film's stamp as drawn, and whether anything is under way: the page keeps itself up to date (src/film-live.ts). */
   live?: { stamp: string; waiting: boolean };
   /** Which lens the middle column shows. */
@@ -219,17 +222,25 @@ function lensBar(projectId: string, open: Lens, facts: boolean): string {
  * The Rules lens: each film-wide rule in the canvas's words, with its switch.
  * The switch is a form that posts where the rule should stand next.
  */
-function rulesLens(projectId: string, wide: Wide): string {
+function rulesLens(projectId: string, wide: Wide, look: Look): string {
   const rows = WIDE_RULES.map((id) => {
     const on = wide[id];
     /* "Generated pictures and the facts" is a choice of two in the canvas, not something that is on or off: two buttons, the one it stands on marked. */
     if (id === "strict") {
       const pick = (strict: boolean) =>
         `<button type="submit" name="on" value="${strict ? "1" : "0"}" aria-pressed="${on === strict}" style="font-family:inherit;font-size:12px;font-weight:600;padding:6px 12px;border-radius:99px;border:none;cursor:pointer;background:${on === strict ? C.ink : "transparent"};color:${on === strict ? C.canvas : C.ink70};box-shadow:${on === strict ? "none" : "inset 0 0 0 1px rgba(236,236,241,0.2)"}">${STRICT_CHOICES[strict ? 1 : 0]}</button>`;
+      /* And under it the canvas's next rule, which is a choice of five: how anything generated looks (src/picture-look.ts). */
+      const style = (l: Look) =>
+        `<button type="submit" name="look" value="${l}" aria-pressed="${look === l}" style="font-family:inherit;font-size:12px;font-weight:600;padding:6px 12px;border-radius:99px;border:none;cursor:pointer;background:${look === l ? C.ink : "transparent"};color:${look === l ? C.canvas : C.ink70};box-shadow:${look === l ? "none" : "inset 0 0 0 1px rgba(236,236,241,0.2)"}">${LOOK_NAME[l]}</button>`;
       return `<div style="padding:13px 14px;border-radius:10px;background:#141418">
         <div style="font-size:13.5px;font-weight:600;color:${C.ink}">${WIDE_TEXT[id].name}</div>
         <div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${WIDE_TEXT[id].line}</div>
         <form method="post" action="/p/${esc(projectId)}/film/wide/${id}" style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap">${pick(false)}${pick(true)}</form>
+      </div>
+      <div id="look-rule" style="padding:13px 14px;border-radius:10px;background:#141418">
+        <div style="font-size:13.5px;font-weight:600;color:${C.ink}">${LOOK_RULE.name}</div>
+        <div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${LOOK_RULE.line}</div>
+        <form method="post" action="/p/${esc(projectId)}/film/look" style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap">${LOOKS.map(style).join("")}</form>
       </div>`;
     }
     return `<div style="display:flex;gap:12px;align-items:flex-start;padding:13px 14px;border-radius:10px;background:#141418">
@@ -304,7 +315,7 @@ export function renderFilm(d: FilmPageData): string {
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }) : lens === "argument" ? argumentLens(d.projectId, claims) : scriptLens(d.projectId, film)}
+    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }) : lens === "argument" ? argumentLens(d.projectId, claims) : scriptLens(d.projectId, film)}
   </div>
   </div>
   ${TALK_SCRIPT}

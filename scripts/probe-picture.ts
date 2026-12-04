@@ -18,6 +18,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { MAKER_TEXT, cloudflareCost, cloudflareForm, picturePrompt, readCloudflare, sniff } from "../src/picture-makers.ts";
 import { sampleFilmPlan } from "../src/film-store.ts";
+import { LOOK_DEFAULT, type Look } from "../src/picture-look.ts";
 
 const ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID, TOKEN = process.env.CLOUDFLARE_API_TOKEN;
 if (!ACCOUNT || !TOKEN) { console.log("no Cloudflare credentials in this run"); process.exit(1); }
@@ -37,11 +38,13 @@ function size(b: Uint8Array): string {
 
 const plan = sampleFilmPlan();
 /* Shots a picture could be generated for: drawn ones, which carry no claim's proof. */
-const asks: Array<{ what: string; shape: "flat" | "globe" }> = [
+const asks: Array<{ what: string; shape: "flat" | "globe"; look?: Look }> = [
   ...plan.sections.flatMap((s) => s.blocks.filter((b) => b.picture.kind === "sketch").map((b) => b.picture.what)).slice(0, 3).map((what) => ({ what, shape: "flat" as const })),
   /* A globe's picture is its surface: asked for as the product asks, and named so it can be told apart in the artifact. */
   { what: "The Earth: blue oceans, green and tan continents, white ice at the poles", shape: "globe" },
   { what: "Mars: rust plains, dark basins, pale polar caps", shape: "globe" },
+  /* One picture in each of the other four looks (src/picture-look.ts), the same subject each time, so what a look changes can be seen side by side — and whether any of them comes back looking like a photograph, which nothing in the build can tell. */
+  ...(["painted", "clay", "paper", "abstract"] as const).map((look) => ({ what: "A lighthouse on a rocky headland at dusk, its beam crossing the sea", shape: "flat" as const, look })),
 ];
 const shots = asks.map((a) => a.what);
 mkdirSync("probe-pictures", { recursive: true });
@@ -51,7 +54,7 @@ for (const [i, what] of shots.entries()) {
   const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/ai/run/${MAKER_TEXT.cloudflare.model}`, {
     method: "POST",
     headers: { authorization: `Bearer ${TOKEN}` },
-    body: cloudflareForm(picturePrompt(what, asks[i].shape)),
+    body: cloudflareForm(picturePrompt(what, asks[i].shape, asks[i].look ?? LOOK_DEFAULT)),
   });
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   const j = (await res.json().catch(() => null)) as { result?: unknown; errors?: unknown } | null;
@@ -60,7 +63,7 @@ for (const [i, what] of shots.entries()) {
     const bytes = readCloudflare(j);
     const mime = sniff(bytes);
     if (!mime) { console.log(`\n== ${i + 1}. came back, and is not a picture (${bytes.length} bytes) after ${secs}s\n   ${what}`); continue; }
-    const name = `probe-pictures/${asks[i].shape === "globe" ? "surface-" : ""}${i + 1}.${mime === "image/png" ? "png" : mime === "image/jpeg" ? "jpg" : "webp"}`;
+    const name = `probe-pictures/${asks[i].shape === "globe" ? "surface-" : asks[i].look ? `look-${asks[i].look}-` : ""}${i + 1}.${mime === "image/png" ? "png" : mime === "image/jpeg" ? "jpg" : "webp"}`;
     writeFileSync(name, bytes);
     ok += 1;
     console.log(`\n== ${i + 1}. ${mime} ${size(bytes)} · ${Math.round(bytes.length / 1024)} KB · ${secs}s · $${cloudflareCost().toFixed(4)} by our sum · ${name}\n   ${what}`);

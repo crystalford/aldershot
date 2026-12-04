@@ -29,6 +29,7 @@
  */
 
 import { fmt } from "./rules.ts";
+import { LOOKS, type Look } from "./picture-look.ts";
 
 /* "gen" is the canvas's kind for a picture that is generated (Studio.dc.html,
    `pk === "gen"`): a still made by a picture maker (src/picture-makers.ts),
@@ -114,6 +115,8 @@ export interface PlanBlock {
   device?: Device;
   /** How the camera moves on the shot's still, when a shot rule has said. Absent means the slow push in. */
   camera?: Camera;
+  /** The look this shot's generated picture is made in, when a shot rule has given it its own. Absent means the film's. */
+  look?: Look;
   /** Where this shot keeps its own choice against a film-wide rule. Absent means it follows them all. */
   own?: ShotOwn;
   /** Whole seconds. A target the solver fits, never a place on a timeline. */
@@ -181,6 +184,8 @@ export interface SectionRule {
   device?: Device;
   /** shot: how the camera moves on its still. "in" puts it back to the slow push. */
   camera?: Camera;
+  /** shot: the look its generated picture is made in, when it isn't the film's (src/picture-look.ts). */
+  look?: Look;
   /** shot: what its generated picture is for. "flat" puts it back to a picture to look at. */
   shape?: Shape;
   /** shot: its own choice against a film-wide rule — only the keys it sets. */
@@ -329,7 +334,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     drop: ["kind", "section", "text"],
     picture: ["kind", "section", "block", "status", "text"],
     sound: ["kind", "section", "block", "sound", "secs", "text"],
-    shot: ["kind", "section", "block", "picture", "line", "device", "secs", "own", "camera", "shape", "text"],
+    shot: ["kind", "section", "block", "picture", "line", "device", "secs", "own", "camera", "shape", "look", "text"],
     claim: ["kind", "section", "block", "receipt", "text"],
     link: ["kind", "section", "block", "link", "text"],
     pick: ["kind", "section", "block", "take", "drawing", "text"],
@@ -374,7 +379,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     r.link = { url, ...(l.atS !== undefined ? { atS: l.atS as number } : {}) };
   }
   if (kind === "shot") {
-    if (o.picture === undefined && o.line === undefined && o.device === undefined && o.secs === undefined && o.own === undefined && o.camera === undefined && o.shape === undefined) fail("rule", "a shot rule changes the picture, the line, how the shot is told, how long it is or what it does against a film-wide rule, and this one changes none of them");
+    if (o.picture === undefined && o.line === undefined && o.device === undefined && o.secs === undefined && o.own === undefined && o.camera === undefined && o.shape === undefined && o.look === undefined) fail("rule", "a shot rule changes the picture, the line, how the shot is told, how long it is or what it does against a film-wide rule, and this one changes none of them");
     if (o.own !== undefined) {
       const w = o.own as Record<string, unknown>;
       if (typeof w !== "object" || w === null || Array.isArray(w)) fail("rule.own", "expected an object");
@@ -394,6 +399,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     }
     if (o.device !== undefined) r.device = oneOf(o.device, "rule.device", DEVICES);
     if (o.shape !== undefined) r.shape = oneOf(o.shape, "rule.shape", SHAPES);
+    if (o.look !== undefined) r.look = oneOf(o.look, "rule.look", LOOKS);
     if (o.camera !== undefined) {
       const c = o.camera as Record<string, unknown>;
       if (typeof c !== "object" || c === null || Array.isArray(c)) fail("rule.camera", "expected an object");
@@ -482,6 +488,8 @@ export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
       const { shape: _was, ...rest } = next;
       next = r.shape === "globe" ? { ...rest, shape: "globe" } : rest;
     }
+    /* Its own look. */
+    if (r.look) next = { ...next, look: r.look };
     /* The camera: the slow push in is what a still does anyway, so choosing it leaves nothing on the shot. */
     if (r.camera) {
       const { camera: _was, ...rest } = next;

@@ -41,6 +41,7 @@ import { pictureMakerFor, pictureMakerSays, type PictureMaker } from "./maker-ke
 import { CHARGE_MULTIPLE, underLimit } from "./spend.ts";
 import { askDepth, depthNow, runDepth, type DepthNow, type DepthRow } from "./film-depth.ts";
 import { needsDepth } from "./depth-move.ts";
+import { getLook, isLook, LOOK_DEFAULT, type Look } from "./picture-look.ts";
 import { meter } from "./usage.ts";
 
 export type DrawState = "drawing" | "done" | "failed";
@@ -64,6 +65,8 @@ export interface ShotPicture {
   mime: string;
   maker: string;
   model: string;
+  /** The look it was made in (src/picture-look.ts). Absent on a picture made before there was a choice, which was Drawn. */
+  look?: Look;
 }
 
 /** Longer than Sketch ever takes for one Fill. Past it, a row nobody finished is a failure. */
@@ -83,9 +86,9 @@ const key = (r: BlockRef) => `${r.section}:${r.i}`;
 /** Every drawing of every shot, oldest first. */
 export async function filmDrawings(db: D1Database, projectId: string): Promise<FilmDrawing[]> {
   const { results } = await db
-    .prepare("SELECT id, section, block, state, drawing, why, model, picture, mime, maker, depth, depth_why, depth_at, created_at FROM film_drawings WHERE project_id = ? ORDER BY created_at, rowid")
+    .prepare("SELECT id, section, block, state, drawing, why, model, picture, mime, maker, depth, depth_why, depth_at, look, created_at FROM film_drawings WHERE project_id = ? ORDER BY created_at, rowid")
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; state: string; drawing: string | null; why: string | null; model: string | null; picture: string | null; mime: string | null; maker: string | null; depth: string | null; depth_why: string | null; depth_at: number | null; created_at: number }>();
+    .all<{ id: string; section: string; block: number; state: string; drawing: string | null; why: string | null; model: string | null; picture: string | null; mime: string | null; maker: string | null; depth: string | null; depth_why: string | null; depth_at: number | null; look: string | null; created_at: number }>();
   return (results ?? []).map((r) => {
     let drawing: Drawing | null = null;
     try {
@@ -95,7 +98,7 @@ export async function filmDrawings(db: D1Database, projectId: string): Promise<F
          row as failed, rather than drawn wrong. */
     }
     /* A picture is its key and what it is; a row that says done with neither a drawing nor those is not done. */
-    const picture: ShotPicture | null = r.picture && r.mime ? { key: r.picture, mime: r.mime, maker: r.maker ?? "", model: r.model ?? "" } : null;
+    const picture: ShotPicture | null = r.picture && r.mime ? { key: r.picture, mime: r.mime, maker: r.maker ?? "", model: r.model ?? "", ...(isLook(r.look) ? { look: r.look } : {}) } : null;
     const state: DrawState = r.state === "done" && (drawing || picture) ? "done" : r.state === "drawing" ? "drawing" : "failed";
     const why = state === "failed" ? (r.why ?? "Sketch's drawing couldn't be read back.") : null;
     return {
@@ -254,7 +257,7 @@ export async function pictureOffer(env: Env, userId: string, plan: string | null
 /** Who makes a generated picture and the call that makes it, passed in so a test can stand in for both. */
 export interface GenDeps {
   makerFor: (env: Env, userId: string) => Promise<PictureMaker>;
-  make: (env: Env, maker: Maker, what: string, opts: { key?: string; shape?: PictureShape }) => Promise<PictureMade>;
+  make: (env: Env, maker: Maker, what: string, opts: { key?: string; shape?: PictureShape; look?: Look }) => Promise<PictureMade>;
   /** Read a finished picture's depth (src/film-depth.ts): asked for, then read, here in the job that made the picture. */
   depth?: (env: Pick<Env, "DB"> & Partial<Env>, userId: string, projectId: string, id: string) => Promise<boolean>;
 }
@@ -286,7 +289,7 @@ export const pictureKey = (userId: string, projectId: string, id: string, mime: 
  * limit rather than after all forty. A picture on the person's own key is
  * metered at nothing: it is counted, and it costs us nothing.
  */
-async function generate(env: Pick<Env, "DB"> & Partial<Env>, userId: string, projectId: string, id: string, what: string, shape: PictureShape, deps: GenDeps): Promise<{ picture: ShotPicture } | { why: string; model: string }> {
+async function generate(env: Pick<Env, "DB"> & Partial<Env>, userId: string, projectId: string, id: string, what: string, shape: PictureShape, look: Look, deps: GenDeps): Promise<{ picture: ShotPicture } | { why: string; model: string }> {
   const who = await deps.makerFor(env as Env, userId);
   if (!who.maker) return { why: who.says, model: "" };
   if (who.maker === "cloudflare") {
@@ -296,7 +299,8 @@ async function generate(env: Pick<Env, "DB"> & Partial<Env>, userId: string, pro
   let made: PictureMade;
   try {
     /* What the picture is for goes with what it shows: a globe's maker is asked for a surface (src/picture-makers.ts). */
-    made = await deps.make(env as Env, who.maker, what, { ...("key" in who ? { key: who.key } : {}), ...(shape === "globe" ? { shape } : {}) });
+    /* And the look: the film's, or the shot's own. Drawn is what a maker is sent when nothing is said, so it isn't said. */
+    made = await deps.make(env as Env, who.maker, what, { ...("key" in who ? { key: who.key } : {}), ...(shape === "globe" ? { shape } : {}), ...(look !== LOOK_DEFAULT ? { look } : {}) });
   } catch (e) {
     await meter(env.DB, { user_id: userId, job_type: "picture", outcome: "failed" }).catch(() => undefined);
     return { why: e instanceof PictureError ? e.says : "The picture couldn’t be made. Try again in a minute.", model: "" };
@@ -310,7 +314,7 @@ async function generate(env: Pick<Env, "DB"> & Partial<Env>, userId: string, pro
   } catch {
     return { why: "The picture was made, and couldn’t be kept. Make it again.", model: made.model };
   }
-  return { picture: { key, mime: made.mime, maker: made.maker, model: made.model } };
+  return { picture: { key, mime: made.mime, maker: made.maker, model: made.model, look } };
 }
 
 /**
@@ -332,6 +336,8 @@ export async function runFilmDraw(
   const owned = await env.DB.prepare("SELECT id FROM v2_projects WHERE id = ? AND user_id = ? AND deleted_at IS NULL").bind(projectId, userId).first();
   if (!owned) throw new Error("that film isn't here any more");
   const all = await filmDrawings(env.DB, projectId);
+  /* The look the film's generated pictures are made in, read once; a shot with its own is made in that. */
+  const filmLook = await getLook(env.DB, projectId);
   let drawn = 0, failed = 0;
   for (const id of ids) {
     const row = all.find((d) => d.id === id);
@@ -341,7 +347,7 @@ export async function runFilmDraw(
     if (!b || !isMadeKind(b.picture.kind)) out = { why: "That shot isn't a drawing any more.", model: "" };
     else if (isGenKind(b.picture.kind)) {
       try {
-        out = await generate(env, userId, projectId, id, b.picture.what, b.shape === "globe" ? "globe" : "flat", gen);
+        out = await generate(env, userId, projectId, id, b.picture.what, b.shape === "globe" ? "globe" : "flat", b.look ?? filmLook, gen);
       } catch {
         /* Anything not already a sentence: said plainly, with nothing of the maker's in it. */
         out = { why: "The picture couldn’t be made. Try again in a minute.", model: "" };
@@ -357,7 +363,7 @@ export async function runFilmDraw(
     }
     if ("picture" in out) {
       const p = out.picture;
-      await env.DB.prepare("UPDATE film_drawings SET state = 'done', picture = ?, mime = ?, maker = ?, model = ? WHERE id = ?").bind(p.key, p.mime, p.maker || null, p.model || null, id).run();
+      await env.DB.prepare("UPDATE film_drawings SET state = 'done', picture = ?, mime = ?, maker = ?, model = ?, look = ? WHERE id = ?").bind(p.key, p.mime, p.maker || null, p.model || null, p.look ?? null, id).run();
       drawn += 1;
       /* A shot whose camera already needs the picture's depth has it read now, in the same job: the new picture is a
          different picture, and the old one's depth isn't its. A reading that fails is said on the row and is not the

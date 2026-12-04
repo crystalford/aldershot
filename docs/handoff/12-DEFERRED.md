@@ -252,7 +252,9 @@ nobody can check.
   - **Parallax shows nothing behind a near thing.** The picture is one
     layer. The slide is small and the background beside a near thing
     stretches; on a busy background that can be seen. Layers — the near
-    thing and what is behind it as two pictures — are not built.
+    thing and what is behind it as two pictures — are not built, and
+    cutting them from the depth alone was tried and was worse (decision
+    48).
   - **Depth has never been read on the live machine.** The engine is
     tested, the real encoder has rendered both moves on a laptop, and CI
     reads a real still inside the built image. The live container has not

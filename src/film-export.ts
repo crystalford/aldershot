@@ -33,6 +33,7 @@ import type { ComputedFilm } from "./film-plan.ts";
 import { pictureNeed, type BlockRef } from "./film-needs.ts";
 import { claimStat, receiptSays, type Claim } from "./film-claims.ts";
 import { isGenerated, type PlayShot } from "./film-player.ts";
+import { DEPTH_MODEL_NAME } from "./film-depth.ts";
 import { DEPICTION_LABEL } from "./pictures.ts";
 import { MAKERS, MAKER_TEXT, type Maker } from "./picture-makers.ts";
 import type { Wide } from "./film-wide.ts";
@@ -206,10 +207,12 @@ export interface PackageFile { name: string; what: string; data: string }
 const csvRow = (cells: string[]): string => cells.map((c) => (/[",\n\r]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(",");
 
 /** Who made a generated picture, as the cue sheet says it: the maker's model by name, or what was stored. */
-const madeWith = (m: { maker: string; model: string } | null, globe = false): string => {
+const madeWith = (m: { maker: string; model: string } | null, s: Pick<PlayShot, "look" | "depth">): string => {
   /* A globe is one still too: the picture is its surface, and the turning is code. */
-  const what = globe ? "still image wrapped on a globe" : "still image";
-  return m && (MAKERS as readonly string[]).includes(m.maker) ? `${what}, ${MAKER_TEXT[m.maker as Maker].modelName}` : `${what}${m?.model ? `, ${m.model}` : ""}`;
+  const what = s.look === "globe" ? "still image wrapped on a globe" : "still image";
+  const by = m && (MAKERS as readonly string[]).includes(m.maker) ? `${what}, ${MAKER_TEXT[m.maker as Maker].modelName}` : `${what}${m?.model ? `, ${m.model}` : ""}`;
+  /* A still moved with its depth had a second model look at it: named, because a form that asks what AI touched a film is asking about this too. The moving itself is code. */
+  return s.depth ? `${by}, moved in code with its depth read by ${DEPTH_MODEL_NAME}` : by;
 };
 
 export function filmPackage(title: string, claim: string, film: ComputedFilm, p: ExportParts, made: Date): PackageFile[] {
@@ -246,7 +249,7 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
   files.push({
     name: "cue-sheet.csv",
     what: gen.length ? `${gen.length} generated ${gen.length === 1 ? "picture" : "pictures"}: what, how and when.` : "Generated pictures — none in this film.",
-    data: `${[["at", "length", "what", "made with", "label on screen"], ...gen.map((s) => [fmt(Math.floor(s.startS)), `${s.dur}s`, s.what, madeWith(s.made, s.look === "globe"), s.label])].map(csvRow).join("\n")}\n`,
+    data: `${[["at", "length", "what", "made with", "label on screen"], ...gen.map((s) => [fmt(Math.floor(s.startS)), `${s.dur}s`, s.what, madeWith(s.made, s), s.label])].map(csvRow).join("\n")}\n`,
   });
   if (p.wide.facts) {
     files.push({
@@ -281,7 +284,7 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
               voice: b.sound.mode === "vo" ? (b.sound.status === "rec" ? "recorded" : "not recorded") : null,
               credit: creditOf.get(k) ?? null,
               /* A generated picture: that it is one, what made it, and the label it plays under. */
-              generated: genOf.has(k) ? { madeWith: madeWith(genOf.get(k)!.made, genOf.get(k)!.look === "globe"), label: genOf.get(k)!.label } : null,
+              generated: genOf.has(k) ? { madeWith: madeWith(genOf.get(k)!.made, genOf.get(k)!), label: genOf.get(k)!.label } : null,
               claim: c ? (c.receipt ? { backed: true, says: c.receipt.says, from: c.receipt.from, url: c.receipt.url, checkedBy: c.receipt.find ? "Scout" : "nobody here" } : { backed: false }) : null,
             };
           }),
