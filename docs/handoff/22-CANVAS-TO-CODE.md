@@ -314,9 +314,17 @@ being decided a step at a time. One PR per line, top to bottom.
    fed the frames as raw video with the shot's label laid over them.
    Changing the shape is an edit to the picture, so what was made for the
    other shape isn't used.
-   *Still to do:* depth (parallax, rack focus), layers, a generated
-   texture on a code-drawn shape, and image to video on your own key; then
-   the budget card and the look rule. What follows was the position before
+   **Depth** (decision 47, not the canvas's): two more camera moves on a
+   generated shot, Parallax and Rack focus. Choosing one sends the picture
+   to the render machine to have its depth read, once
+   (container/depth.py, src/film-depth.ts); the shot's page says it is
+   being read, and if it couldn't be, why, with Read it again. Until it is
+   read the shot plays as the slow push in. One engine (src/depth-move.ts)
+   draws both moves from the still and its depth: in the player, and frame
+   by frame in the encoder. A rack focus is aimed by clicking the picture,
+   as a punch is.
+   *Still to do:* layers, and image to video on your own key; then the
+   budget card and the look rule. What follows was the position before
    the owner chose:
    *Not started, and waiting on the owner:* it needs a provider chosen and
    prices checked (the canvas's are list prices from November 2026), it

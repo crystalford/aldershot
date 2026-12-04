@@ -67,7 +67,7 @@ import { isLens, renderFilm, type Lens } from "./ui/pages/film.ts";
 import { getWide, isWideRule, setWide } from "./film-wide.ts";
 import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { checkLink } from "./link-check.ts";
-import { addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -92,6 +92,7 @@ import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
 import { strictShots, type ComputedFilm, type FilmPlan } from "./film-plan.ts";
 import type { GenRoom } from "./film-direction.ts";
 import { offerFits, pictureOffer, startDrawings } from "./film-drawings.ts";
+import { askDepth } from "./film-depth.ts";
 import { talkBack, talkHref } from "./film-talk.ts";
 import { askFilm } from "./film-ask.ts";
 import { answerOffer, filmNotes, filmTalk, sayToFilm } from "./film-talk-store.ts";
@@ -2508,7 +2509,39 @@ app.post("/p/:id/film/shot", async (c) => {
     shape: text("shape"),
     focus: /^(0(\.\d+)?|1(\.0+)?)$/.test(text("focus_x") ?? "") && /^(0(\.\d+)?|1(\.0+)?)$/.test(text("focus_y") ?? "") ? { x: Number(text("focus_x")), y: Number(text("focus_y")) } : undefined,
   });
+  /* A camera that needs the picture's depth: read now, if the shot has a picture whose depth isn't read or being read. */
+  if (n) await sendDepth(c.env, c.executionCtx, user.id, project.id, ref);
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${n ? `&saved=${n}` : ""}`, 303);
+});
+
+/**
+ * READ A PICTURE'S DEPTH (src/film-depth.ts) for the shot that is waiting on
+ * it — one whose camera is parallax or a rack focus, whose picture is made
+ * and whose depth isn't read or being read (`depthToRead`). The row says a
+ * reading was asked for before the job is sent, so the page it goes back to
+ * says so. Asked for a shot with nothing to read, it does nothing.
+ */
+async function sendDepth(env: Env, ctx: ExecutionContext, userId: string, projectId: string, ref: BlockRef): Promise<boolean> {
+  /* As the film stands now, the edit just made included (`depthWaiting` reads the plan again). */
+  const id = await depthWaiting(env.DB, projectId, ref);
+  if (!id || !(await askDepth(env.DB, id))) return false;
+  const job = await createJob(env.DB, { user_id: userId, type: "depth", ref_id: id });
+  await dispatch(env, ctx, { type: "film-depth", jobId: job.id, userId, projectId, id });
+  return true;
+}
+
+/** "Read it again" on the shot's page: the same reading, asked for by hand after one that failed. */
+app.post("/p/:id/film/shot/depth", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const ref = shotRef(typeof f.at === "string" ? f.at : undefined);
+  if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  await sendDepth(c.env, c.executionCtx, user.id, project.id, ref);
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#camera`, 303);
 });
 
 /**

@@ -8,11 +8,11 @@
  * film from this every time.
  */
 
-import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, SHAPES, TINS, applyShotRules, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type Move, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
+import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, aimed, SHAPES, TINS, applyShotRules, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type Move, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
-import { drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
+import { depthToRead, drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
 import { ulid } from "./id.ts";
 import type { LinkCheck } from "./link-check.ts";
 import { scriptToPlan, type ScriptIn } from "./film-script.ts";
@@ -348,7 +348,7 @@ export const SHOT_KINDS = ["sketch", "wanted", "you", "card", "hold", "gen"] as 
 export type ShotKind = (typeof SHOT_KINDS)[number];
 
 /** What a rule says the camera does, to finish "the camera …". */
-export const MOVE_SAYS: Record<Move, string> = { in: "pushes in slowly", left: "drifts left", right: "drifts right", punch: "punches in to a detail", still: "holds still" };
+export const MOVE_SAYS: Record<Move, string> = { in: "pushes in slowly", left: "drifts left", right: "drifts right", punch: "punches in to a detail", still: "holds still", parallax: "slides past, near things moving more than far ones", rack: "pulls focus" };
 
 /** What the shot page asks of a shot's own choices: each as it was shown, and as it was left. */
 export interface OwnAsk {
@@ -406,14 +406,14 @@ export async function editShot(
     n += 1;
   }
   /* The camera on its still: a generated shot's, and only a change is
-     written. A punch carries the point it lands on; any other move has none. */
+     written. A punch and a rack focus carry the point they are aimed at; any other move has none. */
   const move = (MOVES as readonly string[]).includes(to.move ?? "") ? (to.move as Move) : null;
   if (move && (kind ?? b.picture.kind) === "gen") {
     const was = { move: b.camera?.move ?? "in", x: b.camera?.focus?.x ?? 0.5, y: b.camera?.focus?.y ?? 0.5 };
     const part = (v: number | undefined, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000 : d);
     const x = part(to.focus?.x, was.x), y = part(to.focus?.y, was.y);
-    if (move !== was.move || (move === "punch" && (x !== was.x || y !== was.y))) {
-      await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, camera: move === "punch" ? { move, focus: { x, y } } : { move }, text: `${name}: the camera ${MOVE_SAYS[move]}.` }, plan.acts.length, now + n);
+    if (move !== was.move || (aimed(move) && (x !== was.x || y !== was.y))) {
+      await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, camera: aimed(move) ? { move, focus: { x, y } } : { move }, text: `${name}: the camera ${MOVE_SAYS[move]}.` }, plan.acts.length, now + n);
       n += 1;
     }
   }
@@ -576,6 +576,19 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan)
   const now = stillTrue({ rules, finds, takes, drawings });
   const busy = new Set([...busyShots(runs), ...drawingNow(now.drawings)]);
   return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: now.takes, drawings: now.drawings, drawFailed: drawFailures(now.drawings), wide, watched };
+}
+
+/**
+ * THE PICTURE WHOSE DEPTH A SHOT IS WAITING ON, as the film stands this
+ * moment (src/film-drawings.ts, `depthToRead`). It reads the plan again
+ * rather than taking one: the press that chooses parallax is the press that
+ * asks, and a plan read before that press doesn't have the move on it yet.
+ */
+export async function depthWaiting(db: D1Database, projectId: string, ref: BlockRef, now = Date.now()): Promise<string | null> {
+  const plan = await getFilmPlan(db, projectId);
+  if (!plan) return null;
+  const at = await filmNow(db, projectId, plan);
+  return depthToRead(at.film, at.drawings, ref, now);
 }
 
 // ── scenes watched through ───────────────────────────────────────────────

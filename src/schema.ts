@@ -344,7 +344,10 @@ const STATEMENTS: string[] = [
      created_at INTEGER NOT NULL,
      picture TEXT,
      mime TEXT,
-     maker TEXT
+     maker TEXT,
+     depth TEXT,
+     depth_why TEXT,
+     depth_at INTEGER
    )`,
   `CREATE INDEX IF NOT EXISTS film_drawings_by_shot ON film_drawings(project_id, section, block, created_at)`,
 
@@ -1701,6 +1704,14 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "film_drawings", column: "picture", ddl: "ALTER TABLE film_drawings ADD COLUMN picture TEXT" },
   { table: "film_drawings", column: "mime", ddl: "ALTER TABLE film_drawings ADD COLUMN mime TEXT" },
   { table: "film_drawings", column: "maker", ddl: "ALTER TABLE film_drawings ADD COLUMN maker TEXT" },
+  /*
+   * A generated picture's depth (src/film-depth.ts): where the grey picture
+   * of how near each part is has been kept, or why there isn't one, and when
+   * the reading was asked for.
+   */
+  { table: "film_drawings", column: "depth", ddl: "ALTER TABLE film_drawings ADD COLUMN depth TEXT" },
+  { table: "film_drawings", column: "depth_why", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_why TEXT" },
+  { table: "film_drawings", column: "depth_at", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_at INTEGER" },
 ];
 
 /**

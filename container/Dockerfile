@@ -1,6 +1,7 @@
 # Aldershot render container — ffmpeg cutter for the Transcript Editor export,
 # plus audio extraction (transcription), audio enhancement ("Enhance audio")
-# and forced alignment (container/align.py).
+# forced alignment (container/align.py) and reading how deep a generated
+# still is (container/depth.py).
 # Wired to a Cloudflare Container binding; the Worker hands it {url} and reads
 # the result back into R2.
 FROM debian:bookworm-slim
@@ -43,6 +44,25 @@ RUN python3 -m venv /opt/venv \
 # request time to align anything at all.
 ENV TORCH_HOME=/opt/torch
 RUN /opt/venv/bin/python -c "import torchaudio; torchaudio.pipelines.MMS_FA.get_model()"
+# ── How deep a generated still is ─────────────────────────────
+#
+# container/depth.py reads which parts of a generated still are near and
+# which are far, so code can move it with parallax and pull its focus
+# (decision 47). Depth Anything V2, THE SMALL ONE: it is Apache-2.0, and the
+# base and large ones are CC-BY-NC, which a paid product cannot ship.
+#
+# ONNX, not torch: onnxruntime is a 15 MB wheel next to the torch already
+# here, and the model is one 99 MB file with no Python package that has to
+# agree with it. Pillow reads the picture, whatever a picture maker sent.
+#
+# PINNED TO A REVISION AND CHECKED. A model fetched by name is whatever that
+# name points at on the day the image is built; this is one file, at one
+# commit, and the build fails if its bytes are not the ones that were tried.
+RUN /opt/venv/bin/pip install --no-cache-dir onnxruntime pillow \
+  && mkdir -p /opt/depth \
+  && curl -fsSL -o /opt/depth/model.onnx \
+     https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model.onnx \
+  && echo "afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c  /opt/depth/model.onnx" | sha256sum -c -
 # RNNoise model for the arnndn denoise filter (enhance-audio) — a general-
 # purpose model, not fine-tuned per-user; bundled at build time so no network
 # fetch happens per request. See https://github.com/richardpl/arnndn-models.
@@ -80,6 +100,7 @@ RUN /opt/venv/bin/pip install --no-cache-dir fonttools brotli \
   && fc-list | grep -qi "IBM Plex Mono"
 
 COPY align.py .
+COPY depth.py .
 COPY align.mjs .
 COPY render.mjs .
 EXPOSE 8080

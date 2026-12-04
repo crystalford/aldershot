@@ -149,6 +149,7 @@ export const RUNS_ON: Partial<Record<JobType, keyof typeof INSTANCE>> = {
      exactly the same number of CPU-seconds of billing. */
   align: "standard-4",
   take: "standard-4",
+  depth: "standard-4",
 };
 
 export type Prices = typeof PRICES;
@@ -186,6 +187,9 @@ export type JobType =
   /* One generated picture (src/picture-makers.ts). Priced in dollars the
      maker's own way — `usd` — and nothing when the person's own key paid. */
   | "picture"
+  /* Reading how deep one generated still is (src/film-depth.ts): a few
+     container seconds on the machine with the model, once a picture. */
+  | "depth"
   /* The film's conversation reading what was meant, when its patterns
      don't (src/film-route.ts): one small model call, a few hundred tokens. */
   | "route";

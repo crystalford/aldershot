@@ -41,6 +41,7 @@ import { DESIGNS, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Drawi
 import { cues } from "./film-export.ts";
 import { DISSOLVE_DEPTH, DISSOLVE_S, isGenerated, playTotal, stillMove, shotsNow, type PlayShot, type ShotCamera } from "./film-player.ts";
 import { globeEngine } from "./globe.ts";
+import { depthEngine, needsDepth } from "./depth-move.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { presignGet } from "./r2sign.ts";
 import { advance, failJob, finishJob, startJob } from "./jobs.ts";
@@ -133,8 +134,9 @@ export function shotFrame(s: PlayShot, pictures: Pictures = {}): string {
 /**
  * `over` is the frame with nothing behind it and nothing in the middle:
  * only what sits on top of a shot's picture — its label, a credit, words.
- * A globe is drawn by the encoder frame by frame (src/globe.ts), and this
- * is what is laid over each one.
+ * A globe is drawn by the encoder frame by frame (src/globe.ts), and so is
+ * a still moved with its depth (src/depth-move.ts); this is what is laid
+ * over each frame.
  */
 function frameWith(s: PlayShot, pictures: Pictures, over = false): string {
   const cx = FW / 2;
@@ -197,6 +199,14 @@ export interface FilmCut {
    */
   globe?: { tex: string; over: string; dur: number };
   /**
+   * A generated picture moved with its depth — parallax or a rack focus
+   * (src/depth-move.ts): the picture and the grey picture of how deep it is,
+   * each as a data URI, for the plan's `deep` engine to draw every frame
+   * from; what sits on top (`over`); the shot's length; and the move, with
+   * the point a rack focus ends up sharp on.
+   */
+  deep?: { tex: string; depth: string; over: string; dur: number; move: string; x: number; y: number };
+  /**
    * A generated picture that moves: the frame's two halves, and between them
    * each moment what the plan's `push` function answers for this cut at that
    * moment — the picture's transform, from its move and, for a punch, the
@@ -251,6 +261,13 @@ export interface FilmRenderPlan {
    */
   globe?: string;
   globeFps?: number;
+  /**
+   * The engine that moves a still with its depth, as its own source
+   * (src/depth-move.ts, `depthEngine`), sent the same way. Absent when no
+   * shot's camera needs depth.
+   */
+  deep?: string;
+  deepFps?: number;
 }
 
 /** Moments a second of a moving drawing. The player draws about thirty; twelve reads as motion and keeps a twenty-minute film to a few thousand frames. */
@@ -274,7 +291,11 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
     const globe = tex && !s.kinetic ? { tex, over: frameWith(s, pictures, true), dur: s.dur } : null;
     /* A still that doesn't move is one held frame, like any other. */
     const cam = s.camera ?? IN;
-    const push = f.push && !s.kinetic && cam.move !== "still" ? { prefix: f.prefix, suffix: f.suffix, dur: s.dur, move: cam.move, x: cam.x, y: cam.y } : null;
+    /* A still moved with its depth: the picture, its depth and what sits on top. Both pictures have to be here; a shot whose depth isn't goes out with the slow push, as it plays. Words that move hold it still. */
+    const still = s.look === "picture" && s.image ? pictures[s.image] : undefined, far = s.depth ? pictures[s.depth] : undefined;
+    const deep = still && far && !s.kinetic && needsDepth(cam.move) ? { tex: still, depth: far, over: frameWith(s, pictures, true), dur: s.dur, move: cam.move, x: cam.x, y: cam.y } : null;
+    const flat: ShotCamera = needsDepth(cam.move) ? IN : cam;
+    const push = f.push && !deep && !s.kinetic && flat.move !== "still" ? { prefix: f.prefix, suffix: f.suffix, dur: s.dur, move: flat.move, x: flat.x, y: flat.y } : null;
     return {
       svg: shotFrame(s, pictures),
       start_s: 0,
@@ -282,6 +303,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
       ...(motion ? { motion } : {}),
       ...(push ? { push } : {}),
       ...(globe ? { globe } : {}),
+      ...(deep ? { deep } : {}),
       ...(voiceKey ? { voiceKey } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
     };
@@ -289,6 +311,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
   const moves = cuts.some((c) => c.motion);
   const pushes = cuts.some((c) => c.push);
   const globes = cuts.some((c) => c.globe);
+  const deeps = cuts.some((c) => c.deep);
   const captions = shots
     .filter((s) => s.captions && s.sound.text.trim())
     .flatMap((s) => cues(s.sound.text, s.startS, s.startS + s.dur))
@@ -302,6 +325,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
     ...(moves ? { engine: drawingEngine.toString(), font: FONT.ui, fps: MOTION_FPS } : {}),
     ...(pushes ? { push: pushSource(), pushFps: PUSH_FPS } : {}),
     ...(globes ? { globe: globeEngine.toString(), globeFps: PUSH_FPS } : {}),
+    ...(deeps ? { deep: depthEngine.toString(), deepFps: PUSH_FPS } : {}),
     ...(captions.length ? { captions, captionStyle: "Clean" as const } : {}),
   };
 }
@@ -378,6 +402,12 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     for (const path of new Set(shots.map((s) => s.image).filter((p): p is string => Boolean(p)))) {
       const uri = await pictureUri(env, path);
       if (!uri) return void (await fail("Couldn't read one of the film's generated pictures."));
+      pictures[path] = uri;
+    }
+    /* And the depth of every still whose camera needs it, the same way and as loudly: a shot that plays with parallax mustn't go out pushed in because a file went missing. */
+    for (const path of new Set(shots.map((s) => s.depth).filter((p): p is string => Boolean(p)))) {
+      const uri = await pictureUri(env, path);
+      if (!uri) return void (await fail("Couldn't read the depth of one of the film's generated pictures."));
       pictures[path] = uri;
     }
     const built = filmRenderPlan(shots, pictures);

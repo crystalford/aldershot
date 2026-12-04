@@ -40,7 +40,9 @@
 import type { ComputedFilm, PictureState } from "./film-plan.ts";
 import { findFrom, type Find } from "./film-crew.ts";
 import type { FilmTake } from "./film-takes.ts";
-import { drawingOf, pictureOf, pictureSrc, type FilmDrawing } from "./film-drawings.ts";
+import { depthOfShot, drawingOf, pictureOf, pictureSrc, type FilmDrawing } from "./film-drawings.ts";
+import { depthSrc } from "./film-depth.ts";
+import { needsDepth } from "./depth-move.ts";
 import { cardDrawing, type Drawing } from "./sketch.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
@@ -72,8 +74,15 @@ export interface PlayShot {
   /** For a generated picture: where the page reads it from, and who made it with what. */
   image: string | null;
   made: { maker: string; model: string } | null;
-  /** For a generated picture: how the camera moves on it. */
+  /**
+   * For a generated picture: how the camera moves on it. A move that needs
+   * the picture's depth (parallax, a rack focus) is carried only when the
+   * depth has been read; until then the shot's camera is the slow push in,
+   * which is what plays, here and in the render.
+   */
   camera: ShotCamera | null;
+  /** For a generated picture whose camera needs its depth: where the page reads the depth picture from. */
+  depth?: string | null;
   /** For a framed shot with a find: where it is. */
   find: { url: string; source: string; atS: number } | null;
   /** How it comes in: the first shot of a section dissolves when the rule is on. */
@@ -152,6 +161,10 @@ function creditOf(what: string, f: Find | undefined): string {
  *          first and settling, to 1.7 times, the point holding its place;
  *   still  no move.
  *
+ * Parallax and a rack focus are not here: they are drawn from the picture's
+ * depth by their own engine (src/depth-move.ts), and a shot that asks for
+ * one before its depth is read is given the slow push in instead.
+ *
  * It answers with how the picture is drawn: `k` times its size from its
  * centre, then moved by `x` and `y` of the frame's width and height. The
  * canvas writes a drift as a scale and then a move inside it; here that is
@@ -202,6 +215,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const drawing = drawn ?? (kind === "card" ? cardDrawing(b.picture.what) : null);
       /* A generated shot is its picture once one is made; until then it is a ghost, like a drawing not drawn. */
       const picture = kind === "gen" ? pictureOf(parts.drawings ?? [], ref) : null;
+      /* Its depth, when the camera needs it and it has been read. Read or not doesn't depend on the clock, so none is passed. */
+      const deep = kind === "gen" && needsDepth(b.camera?.move ?? "in") ? depthOfShot(parts.drawings ?? [], ref, 0) : null;
+      const depth = deep?.state === "read" ? depthSrc(deep.key) : null;
       const ghost = empty && kind !== "you" && kind !== "wanted";
       const look: ShotLook = drawing ? "drawing" : picture && !ghost ? (b.shape === "globe" ? "globe" : "picture") : kind === "you" ? "you" : kind === "hold" ? "hold" : ghost && (kind === "sketch" || kind === "gen") ? "ghost" : "framed";
       const f = kind === "found" || kind === "wanted" || kind === "archive" ? (parts.finds ?? []).find((x) => x.ref.section === s.id && x.ref.i === i) : undefined;
@@ -232,7 +248,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         drawing,
         image: (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,
         made: (look === "picture" || look === "globe") && picture ? { maker: picture.maker, model: picture.model } : null,
-        camera: look === "picture" ? cameraOf(b.camera) : null,
+        camera: look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
+        depth: look === "picture" ? depth : null,
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         tin: own.tin ?? (i === 0 && wide.dissolve ? "dissolve" : "cut"),
         credit: creditOn ? credit : null,

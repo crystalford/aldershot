@@ -443,6 +443,25 @@ jobs:
           done
           echo "it built and never answered:"; docker logs render; exit 1
 
+      # And it reads how deep a picture is. The model is fetched and checked
+      # when the image is built, and nothing else in CI has it or the runtime
+      # that runs it: the main job drives render.mjs as a plain node process,
+      # which has no /opt/depth. So this is the only place the real reader
+      # meets a real still — one made by the product's own picture maker, in
+      # test/fixtures — and it asks what a person would see go wrong: the
+      # wrong shape, far as white, a blank, or an error dressed as a picture.
+      # The still is public sample data; nothing of anyone's is posted.
+      - name: It reads a real still's depth
+        run: |
+          set -euo pipefail
+          docker run -d --name depth -p 8080:8080 aldershot-render
+          for _ in $(seq 1 60); do
+            curl -s -o /dev/null http://127.0.0.1:8080/render/status?id=boot && break
+            sleep 1
+          done
+          DEPTH_URL=http://127.0.0.1:8080/depth npm run --silent check:depth || { echo "the container said:"; docker logs depth | tail -40; exit 1; }
+          docker rm -f depth
+
       # The fonts, asserted from outside the build as well. The Dockerfile's
       # own grep is inside a RUN and would be skipped on a cache hit.
       - name: The approved faces are in it

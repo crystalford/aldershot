@@ -27,11 +27,13 @@ import type { Receipt } from "../../film-plan.ts";
 import { receiptSays } from "../../film-claims.ts";
 import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection, PictureKind } from "../../film-plan.ts";
-import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, SHAPES, STRICT_SAYS, WORDS_PER_S, type Move, type Shape, type StrictWhy, type Tin } from "../../film-plan.ts";
+import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, SHAPES, STRICT_SAYS, WORDS_PER_S, aimed, type Move, type Shape, type StrictWhy, type Tin } from "../../film-plan.ts";
 import { globeCanvas, globeStillScript } from "./globe-still.ts";
 import type { Wide } from "../../film-wide.ts";
 import type { FilmDrawing } from "../../film-drawings.ts";
-import { drawingOf, pictureOf, pictureSrc } from "../../film-drawings.ts";
+import { depthOfShot, drawingOf, pictureOf, pictureSrc } from "../../film-drawings.ts";
+import type { DepthNow } from "../../film-depth.ts";
+import { needsDepth } from "../../depth-move.ts";
 import { MADE_LABEL } from "../../film-player.ts";
 import { DEPICTION_LABEL } from "../../pictures.ts";
 import { cardDrawing, drawingSvg, stillAt } from "../../sketch.ts";
@@ -62,8 +64,18 @@ export const SHAPE_TEXT: Record<Shape, { name: string; line: string }> = {
   globe: { name: "A globe", line: "Wrapped on a ball that turns slowly. For a planet, a moon, anything round: say what its surface is." },
 };
 
-/** The camera's moves on a still, in the canvas's words (`moves`), in its order. */
-export const MOVE_TEXT: Record<Move, string> = { in: "Slow push in", left: "Drift left", right: "Drift right", punch: "Punch in to a detail", still: "Still" };
+/**
+ * The camera's moves on a still, in the canvas's words (`moves`), in its
+ * order — and then the two that move a still with its depth
+ * (src/depth-move.ts), which the canvas doesn't draw and are named as people
+ * who shoot name them.
+ */
+export const MOVE_TEXT: Record<Move, string> = { in: "Slow push in", left: "Drift left", right: "Drift right", punch: "Punch in to a detail", still: "Still", parallax: "Parallax", rack: "Rack focus" };
+
+/** What the two depth moves ask for, said once under the moves. */
+export const DEPTH_LINE = "Parallax and rack focus read how deep the picture is first. That takes a few seconds, once.";
+/** What a shot does while its picture's depth isn't there to move it with. */
+export const DEPTH_UNTIL = "Until then the camera pushes in slowly.";
 
 /** The two ways of telling a shot that are built, in the canvas's words (`DEVICES`). */
 export const DEVICE_TEXT = {
@@ -111,7 +123,7 @@ export interface ShotPageData {
   versions?: Array<{ id: string; name: string; at: number; inFilm: boolean }>;
   /** What was just picked, said once: the take's number, or that a drawing is back. */
   picked?: { take: number } | { drawing: true } | null;
-  /** When the page is drawn, for "5 min ago". */
+  /** When the page is drawn, for "5 min ago" — and what decides whether a depth being read has taken too long. */
   now?: number;
   /** Where the film-wide rules stand: what this shot does unless it has chosen for itself. */
   wide?: Wide;
@@ -333,17 +345,32 @@ function shapeForm(b: ComputedBlock, head: string): string {
       ).join("")}</div>`;
 }
 
-function cameraForm(b: ComputedBlock, made: boolean, head: string): string {
+function cameraForm(b: ComputedBlock, made: boolean, head: string, projectId: string, depth: DepthNow | null, quiet: string): string {
   const now = b.camera?.move ?? "in";
+  /* Where the picture's depth stands, said only when the shot's camera needs it: being read, or not read and why, with the way to ask again. Read is said by the shot moving. */
+  const again = (label: string) => `<button type="submit" formaction="/p/${esc(projectId)}/film/shot/depth" formnovalidate style="${quiet};padding:6px 12px">${label}</button>`;
+  const state = !made || !depth || !needsDepth(now) || depth.state === "read"
+    ? ""
+    : depth.state === "reading"
+    ? `<div id="depth-reading" role="status" style="margin-top:10px;font-size:12.5px;line-height:1.5;color:${C.ink70}">Reading how deep the picture is. ${DEPTH_UNTIL}</div>`
+    : `<div id="depth-not" role="status" style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12.5px;line-height:1.5;color:${C.ink70}"><span data-content style="flex:1;min-width:200px">${esc(depth.state === "failed" ? depth.why : "The picture’s depth hasn’t been read.")} ${DEPTH_UNTIL}</span>${again(depth.state === "failed" ? "Read it again" : "Read its depth")}</div>`;
   const chip = (id: Move) =>
     `<label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;padding:5px 10px;border-radius:99px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);cursor:pointer"><input type="radio" name="move" value="${id}"${id === now ? " checked" : ""} style="margin:0;accent-color:${C.ink}">${MOVE_TEXT[id]}</label>`;
   return `<div id="camera" style="${head}"><span style="font-size:13px;font-weight:600">Camera</span></div>
       <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${MOVES.map(chip).join("")}</div>
       <input type="hidden" id="shot-fx" name="focus_x" value="${b.camera?.focus ? b.camera.focus.x : ""}"><input type="hidden" id="shot-fy" name="focus_y" value="${b.camera?.focus ? b.camera.focus.y : ""}">
-      ${made ? `<div style="margin-top:6px;font-size:11.5px;color:${C.ink45}">Click the picture where the punch-in should land.</div>` : ""}`;
+      ${made ? `<div style="margin-top:6px;font-size:11.5px;color:${C.ink45}">Click the picture where the punch-in should land. <span>A rack focus ends up sharp there too.</span></div>` : ""}
+      <div style="margin-top:4px;font-size:11.5px;color:${C.ink45}">${DEPTH_LINE}</div>
+      ${state}`;
 }
 
-/** The page's one piece of script: a click on the made picture is where a punch lands. No backticks, nothing interpolated. */
+/**
+ * The page's one piece of script: a click on the made picture is where a
+ * punch lands — or, when rack focus is the move chosen, where the focus ends
+ * up. And while the picture's depth is being read the page asks again every
+ * few seconds, unless something on it has been typed or chosen, which a
+ * reload would throw away. No backticks, nothing interpolated.
+ */
 const FOCUS_SCRIPT = `<script>
 (function () {
   var img = document.querySelector(".shot-made"), fx = document.getElementById("shot-fx"), fy = document.getElementById("shot-fy"), dot = document.getElementById("shot-dot");
@@ -353,10 +380,18 @@ const FOCUS_SCRIPT = `<script>
     var r = img.getBoundingClientRect();
     var x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
     fx.value = x.toFixed(3); fy.value = y.toFixed(3);
+    var rack = document.querySelector('input[name="move"][value="rack"]');
     var punch = document.querySelector('input[name="move"][value="punch"]');
-    if (punch) punch.checked = true;
+    if (!(rack && rack.checked) && punch) punch.checked = true;
     dot.hidden = false; dot.style.left = (x * 100) + "%"; dot.style.top = (y * 100) + "%";
   });
+})();
+(function () {
+  if (!document.getElementById("depth-reading")) return;
+  var touched = false;
+  document.addEventListener("input", function () { touched = true; });
+  document.addEventListener("change", function () { touched = true; });
+  setTimeout(function () { if (!touched) location.reload(); }, 4000);
 })();
 </script>`;
 
@@ -414,7 +449,7 @@ export function renderShot(d: ShotPageData): string {
             <div style="position:absolute;left:4%;top:5%;font-size:2.4cqw;color:#ECECF1;background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw">${madeLabel}</div>`
           : made
           ? `<img class="shot-made" src="${esc(pictureSrc(made))}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
-            <div id="shot-dot"${b.camera?.move === "punch" ? "" : " hidden"} style="position:absolute;left:${((b.camera?.focus?.x ?? 0.5) * 100).toFixed(1)}%;top:${((b.camera?.focus?.y ?? 0.5) * 100).toFixed(1)}%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;box-shadow:0 0 0 2px #ECECF1, 0 0 0 4px rgba(0,0,0,0.6);pointer-events:none"></div>
+            <div id="shot-dot"${aimed(b.camera?.move ?? "in") ? "" : " hidden"} style="position:absolute;left:${((b.camera?.focus?.x ?? 0.5) * 100).toFixed(1)}%;top:${((b.camera?.focus?.y ?? 0.5) * 100).toFixed(1)}%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;box-shadow:0 0 0 2px #ECECF1, 0 0 0 4px rgba(0,0,0,0.6);pointer-events:none"></div>
             <div style="position:absolute;left:4%;top:5%;font-size:2.4cqw;color:#ECECF1;background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw">${madeLabel}</div>`
           : drawn
           ? `<div style="position:absolute;inset:0;opacity:${pictureNeed(b) === "empty" ? 0.4 : 1}">${drawingSvg(drawn, stillAt(b.dur), b.dur)}</div>`
@@ -454,7 +489,7 @@ export function renderShot(d: ShotPageData): string {
       ${b.picture.kind === "gen" ? shapeForm(b, head) : ""}
       ${
         /* The camera moves a picture. A globe turns by itself. */
-        b.picture.kind === "gen" && b.shape !== "globe" ? cameraForm(b, Boolean(made), head) : ""
+        b.picture.kind === "gen" && b.shape !== "globe" ? cameraForm(b, Boolean(made), head, d.projectId, made ? depthOfShot(d.drawings, { section: d.section.id, i: d.i }, d.now ?? Date.now()) : null, quiet) : ""
       }
       ${onTop(d, head)}
       ${

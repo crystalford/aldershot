@@ -273,14 +273,17 @@ async function expand(opts) {
          film's fifth scene starts at 4:00 and its second shot, the one the
          fixture generates, runs from 4:30 for twenty seconds. And on its
          globe, the second shot of "Already landed", from 13:45 for fifteen:
-         the player wraps the picture on the ball only when the clock is there. */
-      add(route, filmId ? [`/p/${filmId}/film`, `/p/${filmId}/film?lens=todo`, `/p/${filmId}/film?lens=script`, `/p/${filmId}/film?lens=argument`, `/p/${filmId}/film?lens=rules`, `/p/${filmId}/film?play=275`, `/p/${filmId}/film?play=830`] : [], filmId ? null : "no film in this account");
+         the player wraps the picture on the ball only when the clock is there.
+         And on its rack focus, the one shot of "Lost in translation", from
+         12:45 for thirty: the player draws a still from its depth only there. */
+      add(route, filmId ? [`/p/${filmId}/film`, `/p/${filmId}/film?lens=todo`, `/p/${filmId}/film?lens=script`, `/p/${filmId}/film?lens=argument`, `/p/${filmId}/film?lens=rules`, `/p/${filmId}/film?play=275`, `/p/${filmId}/film?play=830`, `/p/${filmId}/film?play=770`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/shot") {
       /* One shot, edited (src/ui/pages/film-shot.ts): a line of yours, and
          someone else's words, which the page shows without a box. And the
          fixture's generated shot (s5:1), with its picture under its label,
-         and its globe (s14:1), which the page draws with the engine. */
-      add(route, filmId ? [`/p/${filmId}/film/shot?at=s1%3A2`, `/p/${filmId}/film/shot?at=s1%3A0`, `/p/${filmId}/film/shot?at=s5%3A1`, `/p/${filmId}/film/shot?at=s14%3A1`] : [], filmId ? null : "no film in this account");
+         and its globe (s14:1), which the page draws with the engine, and
+         its rack focus (s13:0), with the move chosen and its depth read. */
+      add(route, filmId ? [`/p/${filmId}/film/shot?at=s1%3A2`, `/p/${filmId}/film/shot?at=s1%3A0`, `/p/${filmId}/film/shot?at=s5%3A1`, `/p/${filmId}/film/shot?at=s14%3A1`, `/p/${filmId}/film/shot?at=s13%3A0`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/export") {
       /* The check before it goes out, and the package (src/film-export.ts). Looking at it makes nothing. */
       add(route, filmId ? [`/p/${filmId}/film/export`] : [], filmId ? null : "no film in this account");

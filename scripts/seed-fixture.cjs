@@ -152,6 +152,8 @@ const SECOND_DURATION_S = Math.ceil(
 const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 
 /* A generated picture for the film fixture: a 64 by 36 JPEG, a gradient. See "AND ONE OF ITS SHOTS GENERATED". */
+/* The fixture's depth picture: 64 by 36, grey, far on the left rising to near on the right — what the render machine's /depth answers with, small. */
+const FIXTURE_DEPTH = "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAkCAAAAAAcZ2NOAAAAL0lEQVR42mNkYGNjZ2NjhxD4aAbsgImBQjBqwKgBowaMGjBqwKgBowaMGjD4DAAAWCoBR/wEkVIAAAAASUVORK5CYII=";
 const FIXTURE_PICTURE = "/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYwLjMxLjEwMgD/2wBDAAgYGBwYHCEhISEhISckJygoKCcnJycoKCgrKyszMzMrKysoKCsrMDAzMzc5NzQ0MzQ5OTw8PEhIRUVUVFdnZ3z/xABdAAADAAMBAQEAAAAAAAAAAAAABgUDAQIECAcBAQEAAwEBAAAAAAAAAAAAAAAEBQMCAQYQAQEBAQEAAAAAAAAAAAAAAAACARExEQEBAAAAAAAAAAAAAAAAAAAAAf/AABEIACQAQAMBEgACEgADEgD/2gAMAwEAAhEDEQA/AMFysXLHypJVVbqRblYuWZlSyoK3UjXKxcszKklQ1upaZ6zjIuImdMAdjkAAAAAAAfv9y9r4eVpfQV2UrlYuWUlSyo630i3KzcszKklQVupFuVi5ZmVLKhrdSducULllk8qNsqY2pGoaAAAAPo0PgR9GMVOt8dQeBfvHVrY8ievaXLx1bIR5E1e0t3ju18Imr2l2m7XQiYrzBsHIAAP/2Q==";
 
 function d1(sql) {
@@ -1121,7 +1123,38 @@ async function main() {
        VALUES (${q("fixture-globe-" + sampleId)}, ${q(sampleId)}, 's14', 1, 'done', NULL, NULL, '@cf/black-forest-labs/flux-2-dev', ${Date.now()}, ${q(gkey)}, 'image/jpeg', 'cloudflare');`,
     );
     const globePage = await (await fetch(BASE + "/p/" + sampleId + "/film/shot?at=" + encodeURIComponent("s14:1"))).text();
+    /*
+     * AND ONE MOVED WITH ITS DEPTH: "Lost in translation", its one shot, a
+     * rack focus aimed at a point. The same tiny picture, and a tiny depth
+     * picture beside it, named on its row the way the reading leaves it
+     * (src/film-depth.ts) — reading one is a container with a model in it,
+     * which a fixture can't start. So the crawl opens the shot's page with
+     * the move chosen and its depth read, and the player on it, where the
+     * engine (src/depth-move.ts) draws it in a browser.
+     */
+    const dkey = "u/" + userId + "/films/" + sampleId + "/pictures/fixture-deep.jpg";
+    const ddepth = "u/" + userId + "/films/" + sampleId + "/pictures/fixture-deep.depth.png";
+    await fetch(BASE + "/p/" + sampleId + "/film/shot", {
+      method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ at: "s13:0", kind: "gen", what: "A page of print seen through a magnifying glass", move: "rack", focus_x: "0.7", focus_y: "0.4" }).toString(),
+    });
+    const dfile = join(tmpdir(), "aldershot-seed-" + process.pid + ".png");
+    writeFileSync(dfile, Buffer.from(FIXTURE_DEPTH, "base64"));
+    for (const [k, path, type] of [[dkey, file, "image/jpeg"], [ddepth, dfile, "image/png"]]) {
+      execFileSync("npx", ["wrangler", "r2", "object", "put", "aldershot-media/" + k, "--local", "--file=" + path, "--content-type=" + type], {
+        cwd: join(__dirname, ".."), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+      });
+    }
+    d1(
+      `INSERT OR REPLACE INTO film_drawings (id, project_id, section, block, state, drawing, why, model, created_at, picture, mime, maker, depth, depth_why, depth_at)
+       VALUES (${q("fixture-deep-" + sampleId)}, ${q(sampleId)}, 's13', 0, 'done', NULL, NULL, '@cf/black-forest-labs/flux-2-dev', ${Date.now()}, ${q(dkey)}, 'image/jpeg', 'cloudflare', ${q(ddepth)}, NULL, ${Date.now()});`,
+    );
+    const deepPage = await (await fetch(BASE + "/p/" + sampleId + "/film/shot?at=" + encodeURIComponent("s13:0"))).text();
+    const deepFilm = await (await fetch(BASE + "/p/" + sampleId + "/film?play=770")).text();
+    const depthFile = await fetch(BASE + "/media/" + ddepth);
     for (const [name, ok] of [
+      ["and one has a rack focus, aimed where it was clicked, with its depth read and nothing to say about it", /name="move" value="rack" checked/.test(deepPage) && /<div id="shot-dot" style="position:absolute;left:70\.0%;top:40\.0%/.test(deepPage) && !deepPage.includes('id="depth-not"') && !deepPage.includes('id="depth-reading"')],
+      ["whose depth is served to its owner as a picture, and the player is told where it is", depthFile.status === 200 && depthFile.headers.get("content-type") === "image/png" && deepFilm.includes('"depth":"/media/' + ddepth + '"') && deepFilm.includes('"camera":{"move":"rack","x":0.7,"y":0.4}')],
       ["and one is shown as a globe, drawn on its page by the engine", globePage.includes('<canvas class="shot-globe" data-globe="/media/' + gkey + '"') && globePage.includes("G.frame(tex, c.width, c.height, 0.5, 1, im.data);")],
       ["and one of its shots is a generated picture, shown under its label", shotPage.includes('<img class="shot-made" src="/media/' + key + '"') && />Made with AI<\/div>/.test(shotPage)],
       ["whose file is served to its owner as a picture", picture.status === 200 && picture.headers.get("content-type") === "image/jpeg"],

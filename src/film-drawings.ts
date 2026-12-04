@@ -39,6 +39,8 @@ import type { Env } from "./env.ts";
 import { cloudflareCost, makePicture, PictureError, type Maker, type PictureMade, type PictureMime, type PictureShape } from "./picture-makers.ts";
 import { pictureMakerFor, pictureMakerSays, type PictureMaker } from "./maker-keys.ts";
 import { CHARGE_MULTIPLE, underLimit } from "./spend.ts";
+import { askDepth, depthNow, runDepth, type DepthNow, type DepthRow } from "./film-depth.ts";
+import { needsDepth } from "./depth-move.ts";
 import { meter } from "./usage.ts";
 
 export type DrawState = "drawing" | "done" | "failed";
@@ -50,6 +52,8 @@ export interface FilmDrawing {
   drawing: Drawing | null;
   /** A generated picture: where its bytes are kept, what they are and who made them. Absent on a drawing. */
   picture?: ShotPicture | null;
+  /** A generated picture's depth: whether it has been read, is being, or couldn't be (src/film-depth.ts). Absent on a drawing. */
+  depth?: DepthRow;
   why: string | null;
   at: number;
 }
@@ -79,9 +83,9 @@ const key = (r: BlockRef) => `${r.section}:${r.i}`;
 /** Every drawing of every shot, oldest first. */
 export async function filmDrawings(db: D1Database, projectId: string): Promise<FilmDrawing[]> {
   const { results } = await db
-    .prepare("SELECT id, section, block, state, drawing, why, model, picture, mime, maker, created_at FROM film_drawings WHERE project_id = ? ORDER BY created_at, rowid")
+    .prepare("SELECT id, section, block, state, drawing, why, model, picture, mime, maker, depth, depth_why, depth_at, created_at FROM film_drawings WHERE project_id = ? ORDER BY created_at, rowid")
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; state: string; drawing: string | null; why: string | null; model: string | null; picture: string | null; mime: string | null; maker: string | null; created_at: number }>();
+    .all<{ id: string; section: string; block: number; state: string; drawing: string | null; why: string | null; model: string | null; picture: string | null; mime: string | null; maker: string | null; depth: string | null; depth_why: string | null; depth_at: number | null; created_at: number }>();
   return (results ?? []).map((r) => {
     let drawing: Drawing | null = null;
     try {
@@ -94,7 +98,10 @@ export async function filmDrawings(db: D1Database, projectId: string): Promise<F
     const picture: ShotPicture | null = r.picture && r.mime ? { key: r.picture, mime: r.mime, maker: r.maker ?? "", model: r.model ?? "" } : null;
     const state: DrawState = r.state === "done" && (drawing || picture) ? "done" : r.state === "drawing" ? "drawing" : "failed";
     const why = state === "failed" ? (r.why ?? "Sketch's drawing couldn't be read back.") : null;
-    return { id: r.id, ref: { section: r.section, i: r.block }, state, drawing: state === "done" ? drawing : null, picture: state === "done" ? picture : null, why, at: r.created_at };
+    return {
+      id: r.id, ref: { section: r.section, i: r.block }, state, drawing: state === "done" ? drawing : null, picture: state === "done" ? picture : null, why, at: r.created_at,
+      ...(state === "done" && picture ? { depth: { depth: r.depth, depthWhy: r.depth_why, depthAt: r.depth_at } } : {}),
+    };
   });
 }
 
@@ -138,11 +145,36 @@ export function drawingOf(drawings: FilmDrawing[], ref: BlockRef): FilmDrawing |
   return out;
 }
 
-/** The generated picture in use on a shot: its newest finished one. */
-export function pictureOf(drawings: FilmDrawing[], ref: BlockRef): ShotPicture | null {
-  let out: ShotPicture | null = null;
-  for (const d of drawings) if (d.state === "done" && d.picture && d.ref.section === ref.section && d.ref.i === ref.i) out = d.picture;
+/** The row of the generated picture in use on a shot: its newest finished one. */
+export function madeOf(drawings: FilmDrawing[], ref: BlockRef): FilmDrawing | null {
+  let out: FilmDrawing | null = null;
+  for (const d of drawings) if (d.state === "done" && d.picture && d.ref.section === ref.section && d.ref.i === ref.i) out = d;
   return out;
+}
+
+/** The generated picture in use on a shot: its newest finished one. */
+export const pictureOf = (drawings: FilmDrawing[], ref: BlockRef): ShotPicture | null => madeOf(drawings, ref)?.picture ?? null;
+
+/** Where the depth of the picture in use on a shot stands: read, being read, failed with why, or never asked for. */
+export const depthOfShot = (drawings: FilmDrawing[], ref: BlockRef, now = Date.now()): DepthNow => {
+  const row = madeOf(drawings, ref);
+  return row?.depth ? depthNow(row.depth, now) : { state: "none" };
+};
+
+/**
+ * THE PICTURE WHOSE DEPTH A SHOT IS WAITING ON: the row of the picture in
+ * use, when the shot is a generated picture shown flat, its camera needs the
+ * picture's depth, and the depth isn't read or being read. Null otherwise —
+ * so asking twice, or asking for a shot that has no use for it, reads
+ * nothing.
+ */
+export function depthToRead(film: ComputedFilm, drawings: FilmDrawing[], ref: BlockRef, now = Date.now()): string | null {
+  const b = film.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
+  if (!b || !isGenKind(b.picture.kind) || b.shape === "globe" || !needsDepth(b.camera?.move ?? "in")) return null;
+  const row = madeOf(drawings, ref);
+  if (!row?.depth) return null;
+  const at = depthNow(row.depth, now).state;
+  return at === "read" || at === "reading" ? null : row.id;
 }
 
 /** Where a generated picture is read from by the page: the media route, which checks whose it is. */
@@ -223,6 +255,8 @@ export async function pictureOffer(env: Env, userId: string, plan: string | null
 export interface GenDeps {
   makerFor: (env: Env, userId: string) => Promise<PictureMaker>;
   make: (env: Env, maker: Maker, what: string, opts: { key?: string; shape?: PictureShape }) => Promise<PictureMade>;
+  /** Read a finished picture's depth (src/film-depth.ts): asked for, then read, here in the job that made the picture. */
+  depth?: (env: Pick<Env, "DB"> & Partial<Env>, userId: string, projectId: string, id: string) => Promise<boolean>;
 }
 
 const GEN: GenDeps = {
@@ -231,6 +265,7 @@ const GEN: GenDeps = {
     return pictureMakerFor(env, userId, row?.plan);
   },
   make: (env, maker, what, opts) => makePicture(env, maker, what, opts),
+  depth: async (env, userId, projectId, id) => ((await askDepth(env.DB, id)) ? runDepth(env, userId, projectId, id) : false),
 };
 
 const EXT: Record<PictureMime, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
@@ -324,6 +359,10 @@ export async function runFilmDraw(
       const p = out.picture;
       await env.DB.prepare("UPDATE film_drawings SET state = 'done', picture = ?, mime = ?, maker = ?, model = ? WHERE id = ?").bind(p.key, p.mime, p.maker || null, p.model || null, id).run();
       drawn += 1;
+      /* A shot whose camera already needs the picture's depth has it read now, in the same job: the new picture is a
+         different picture, and the old one's depth isn't its. A reading that fails is said on the row and is not the
+         picture's failure: the picture is made, and plays with the slow push until its depth is read. */
+      if (b && b.shape !== "globe" && needsDepth(b.camera?.move ?? "in")) await (gen.depth ?? GEN.depth!)(env, userId, projectId, id).catch(() => false);
     } else if ("drawing" in out) {
       await env.DB.prepare("UPDATE film_drawings SET state = 'done', drawing = ?, model = ? WHERE id = ?").bind(JSON.stringify(out.drawing), out.model || null, id).run();
       drawn += 1;
