@@ -30,6 +30,7 @@
  * spending budget (src/scout-stop.ts, spec 18 section 1: "shown before Run"),
  * so the number on the button is the most the press can cost.
  */
+import type { Budget } from "../../film-budget.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { FillPlan } from "../../film-needs.ts";
@@ -37,6 +38,8 @@ import { offerFits, type PictureOffer } from "../../film-drawings.ts";
 
 export interface FillPageData {
   projectId: string;
+  /** What the film's pictures may cost (src/film-budget.ts): which way for the moments made to be felt is recommended. Nothing, when it isn't said. */
+  budget?: Budget;
   /** The scene this is for, or null for the whole film. */
   scene: { id: string; title: string } | null;
   plan: FillPlan;
@@ -84,9 +87,12 @@ export function renderFill(d: FillPageData): string {
   const o = d.gen ?? null;
   const fits = o ? offerFits(o, P.moods.length + genN) : false;
   const stillsPrice = !o ? "" : !o.can ? "" : !fits ? "over your limit" : o.leftUsd === null ? o.price : usd(o.eachUsd * P.moods.length);
+  /* What Aldershot recommends for them at this film's budget (src/film-budget.ts): generated stills when the film has a little to spend and they fit, drawings otherwise. It is the one chosen to begin with, and carries the canvas's dot. */
+  const rec: "draw" | "still" = d.budget === "little" && fits ? "still" : "draw";
   const way = (id: "draw" | "still", name: string, price: string, can: boolean, why: string) =>
-    `<label style="display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-radius:8px;background:#141418;cursor:${can ? "pointer" : "default"}${can ? "" : ";opacity:.6"}">
-      <input type="radio" name="moods" value="${id}"${id === "draw" ? " checked" : ""}${can ? "" : " disabled"} style="margin:3px 0 0;accent-color:${C.ink}">
+    `<label style="position:relative;display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-radius:8px;background:#141418;cursor:${can ? "pointer" : "default"}${can ? "" : ";opacity:.6"}">
+      <input type="radio" name="moods" value="${id}"${id === rec ? " checked" : ""}${can ? "" : " disabled"} style="margin:3px 0 0;accent-color:${C.ink}">
+      ${id === rec ? `<span class="fill-rec" title="Aldershot recommends this for your budget" style="position:absolute;left:3px;top:4px;width:6px;height:6px;border-radius:50%;background:#6F8CFF"></span>` : ""}
       <span style="flex:1;min-width:0"><span style="display:block;font-size:13px;font-weight:600">${name}</span>${why ? `<span data-content style="display:block;margin-top:2px;font-size:12px;line-height:1.5;color:${C.ink45}">${esc(why)}</span>` : ""}</span>
       ${price ? `<span data-content style="flex:none;font-size:${SIZE.secondary};color:${C.ink70}">${esc(price)}</span>` : ""}
     </label>`;

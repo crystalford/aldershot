@@ -336,9 +336,24 @@ being decided a step at a time. One PR per line, top to bottom.
    word sets the film's rule ("Anything generated is painted from now
    on"), or, said inside one scene, goes with the shots that direction
    generates there.
+   **The budget card** (the canvas's `budget` and `recFor`,
+   src/film-budget.ts): at the top of Rules, "What the pictures can cost"
+   with the canvas's first two choices, Nothing and A little; under it the
+   shots still to make, what they come to at this budget, what Aldershot
+   would make each as, and the canvas's note. Money changes only the
+   moments made to be felt. With a little to spend, Fill starts on
+   generated stills for them (and marks the one it recommends with the
+   canvas's dot), and every shot's page says what Aldershot recommends and
+   why, in the canvas's sentences. When a picture can't be had for the
+   account, or the month's limit is reached, the recommendation is the
+   drawing again and says why. A direction that asks for a free film sets
+   it ("Pictures cost nothing — drawn, found and words only"). The canvas's
+   third choice, "Where it shows", is generated video and licensed stock:
+   neither is made here, so it isn't offered.
    *Still to do:* layers (which need a model to cut the subject out and
    one to fill behind it: decision 48, tried from depth alone and not
-   shipped), and image to video on your own key; then the budget card. What follows was the position before
+   shipped), and image to video on your own key, which is what "Where it
+   shows" waits for. What follows was the position before
    the owner chose:
    *Not started, and waiting on the owner:* it needs a provider chosen and
    prices checked (the canvas's are list prices from November 2026), it

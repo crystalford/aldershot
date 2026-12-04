@@ -2387,6 +2387,18 @@ const SIGNED_OFF = new Map([
     t,
     "The shot's page → Camera (src/ui/pages/film-shot.ts cameraForm), on a generated shot shown as a picture. The canvas's five moves come first, in its words; these two follow them and need the picture's depth, which the canvas has no version of. The click sentence before the last of these is the canvas's own, unchanged.",
   ]),
+  /*
+   * WHAT ALDERSHOT RECOMMENDS FOR A SHOT, signed off 4 Dec 2026. The
+   * canvas's own sentence on the shot panel — "Aldershot recommends
+   * {{ ed.recName }}. {{ ed.recWhy }}" — whose name and reason are filled
+   * in per shot, so the words before the name never appear in the prototype
+   * as text by themselves. The reasons are the canvas's `recFor`, sentence
+   * for sentence (test/film-budget.test.ts holds them to it).
+   */
+  [
+    "Aldershot recommends",
+    "The shot's page, over the ways (src/ui/pages/film-shot.ts): the canvas's \"Aldershot recommends {{ ed.recName }}.\" on its shot panel (design/canvas/Studio.dc.html). The way's name and the reason follow it as the shot's own.",
+  ],
   [
     "The link",
     "The canvas's Paste a link (design/canvas/Studio.dc.html, the To do group \"Wanted, Scout’s looking\"), built as a box on the shot (src/film-crew.ts, linkFinds). The canvas opens its edit panel for the link and draws no fields of its own; these name the two the build takes.",

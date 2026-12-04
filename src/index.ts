@@ -94,6 +94,8 @@ import type { GenRoom } from "./film-direction.ts";
 import { offerFits, pictureOffer, startDrawings } from "./film-drawings.ts";
 import { askDepth } from "./film-depth.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
+import { budgetView, getBudget, isBudget, recFor, setBudget, stillPrice, type RecWay } from "./film-budget.ts";
+import type { BudgetCard } from "./ui/pages/film.ts";
 import { talkBack, talkHref } from "./film-talk.ts";
 import { askFilm } from "./film-ask.ts";
 import { answerOffer, filmNotes, filmTalk, sayToFilm } from "./film-talk-store.ts";
@@ -1944,7 +1946,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, lens, sitting, watched: now.watched }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, watched: now.watched }),
     ),
   );
 });
@@ -2047,6 +2049,43 @@ app.post("/p/:id/film/wide/:rule", async (c) => {
   const f = await c.req.parseBody();
   await setWide(c.env.DB, project.id, rule, f.on === "1");
   return c.redirect(`/p/${project.id}/film?lens=rules`, 303);
+});
+
+/**
+ * What Aldershot recommends for one shot at the film's budget, and why
+ * (src/film-budget.ts, `recFor`): from the shot as the plan first had it,
+ * whether its line is marked as a claim, and — only where it bears on the
+ * answer, a moment made to be felt in a film with a little to spend — what
+ * a generated picture would take for this account right now.
+ */
+async function recOf(env: Env, user: { id: string; plan?: string | null }, projectId: string, now: Awaited<ReturnType<typeof filmNow>>, ref: BlockRef): Promise<{ way: RecWay; why: string } | undefined> {
+  const planned = await getPlannedFilm(env.DB, projectId);
+  const was = planned?.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
+  if (!was) return undefined;
+  const budget = await getBudget(env.DB, projectId);
+  const mood = was.picture.kind === "sketch" && (was.sound.mode === "breathe" || was.sound.mode === "silence");
+  const offer = budget === "little" && mood ? await pictureOffer(env, user.id, user.plan) : null;
+  return recFor(was, budget, offer, claimsOf(now.film, now.rules).some((x) => x.ref.section === ref.section && x.ref.i === ref.i));
+}
+
+/** The card at the top of Rules (src/film-budget.ts): where the budget stands, the sum under it, and what one still costs here. */
+async function moneyOf(env: Env, user: { id: string; plan?: string | null }, projectId: string, now: Awaited<ReturnType<typeof filmNow>>): Promise<BudgetCard | undefined> {
+  const planned = await getPlannedFilm(env.DB, projectId);
+  if (!planned) return undefined;
+  const budget = await getBudget(env.DB, projectId), offer = await pictureOffer(env, user.id, user.plan);
+  const claimed = new Set(claimsOf(now.film, now.rules).map((x) => `${x.ref.section}:${x.ref.i}`));
+  return { budget, view: budgetView(now.film, planned, budget, offer, now.wide.strict, claimed), price: offer.can ? stillPrice(offer) : null };
+}
+
+/** What the pictures can cost, chosen on the card at the top of Rules. Anything that isn't one of the choices is no choice. */
+app.post("/p/:id/film/budget", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  if (isBudget(f.budget)) await setBudget(c.env.DB, project.id, f.budget);
+  return c.redirect(`/p/${project.id}/film?lens=rules#budget`, 303);
 });
 
 /**
@@ -2249,6 +2288,8 @@ app.get("/p/:id/film/fill", async (c) => {
         ceilingUsd: DEFAULT_BUDGET.maxSpendUsd,
         /* The shots chosen to be generated: who would make them and the price, said before the press. */
         gen: fillPlan.gen.length || fillPlan.moods.length ? await pictureOffer(c.env, user.id, user.plan) : null,
+        /* What the film's pictures may cost: which way for the moments made to be felt is the one recommended. */
+        budget: await getBudget(c.env.DB, project.id),
       })),
     ),
   );
@@ -2266,6 +2307,7 @@ async function genRoom(env: Env, user: { id: string; plan?: string | null }, pro
     off: new Set(planned ? strictShots(planned, now.rules).keys() : []),
     claimed: new Set(claimsOf(now.film, now.rules).map((x) => `${x.ref.section}:${x.ref.i}`)),
     look: await getLook(env.DB, projectId),
+    budget: await getBudget(env.DB, projectId),
   };
 }
 
@@ -2479,6 +2521,7 @@ app.get("/p/:id/film/shot", async (c) => {
         claimed: claimsOf(now.film, now.rules).some((x) => x.ref.section === ref.section && x.ref.i === ref.i),
         strict: await strictFor(c.env.DB, project.id, now.wide, now.rules, ref),
         look: await getLook(c.env.DB, project.id),
+        rec: await recOf(c.env, user, project.id, now, ref),
         gen: offer
           ? { can: offer.can, says: offer.says, price: offer.price.replace(/ each$/, ""), busy: now.busy.has(shotKey), why: now.drawFailed.find((x) => x.ref.section === ref.section && x.ref.i === ref.i)?.why ?? null }
           : undefined,

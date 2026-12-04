@@ -63,6 +63,7 @@ import { shotsNow } from "../../film-player.ts";
 import { fmt } from "../../rules.ts";
 import { STRICT_CHOICES, WIDE_DEFAULT, WIDE_RULES, WIDE_TEXT, type Wide } from "../../film-wide.ts";
 import { LOOK_DEFAULT, LOOK_NAME, LOOK_RULE, LOOKS, type Look } from "../../picture-look.ts";
+import { BUDGET_HEAD, BUDGET_TEXT, BUDGETS, type Budget, type BudgetView } from "../../film-budget.ts";
 
 /**
  * One mark per shot: in, back and waiting for the person's eye, or still a
@@ -193,6 +194,8 @@ export interface FilmPageData {
   wide?: Wide;
   /** The look the film's generated pictures are made in (src/picture-look.ts). */
   look?: Look;
+  /** What the pictures can cost, for the card at the top of Rules (src/film-budget.ts). */
+  money?: BudgetCard;
   /** The film's stamp as drawn, and whether anything is under way: the page keeps itself up to date (src/film-live.ts). */
   live?: { stamp: string; waiting: boolean };
   /** Which lens the middle column shows. */
@@ -222,7 +225,31 @@ function lensBar(projectId: string, open: Lens, facts: boolean): string {
  * The Rules lens: each film-wide rule in the canvas's words, with its switch.
  * The switch is a form that posts where the rule should stand next.
  */
-function rulesLens(projectId: string, wide: Wide, look: Look): string {
+/**
+ * WHAT THE PICTURES CAN COST — the canvas's card at the top of Rules
+ * (src/film-budget.ts): the choices, each a press; under them the shots
+ * still to make and what they come to at this budget, what Aldershot would
+ * make each as, and the canvas's note on what money changes.
+ */
+export interface BudgetCard { budget: Budget; view: BudgetView; /** What one generated still costs for this account ("7¢", "on your key"), or null when none can be had. */ price: string | null }
+function budgetCard(projectId: string, m: BudgetCard): string {
+  const pick = (id: Budget) => {
+    const on = m.budget === id;
+    return `<button type="submit" name="budget" value="${id}" aria-pressed="${on}" style="display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;font-family:inherit;color:inherit;padding:10px 12px;border-radius:9px;border:none;cursor:pointer;background:${on ? "rgba(236,236,241,0.06)" : "transparent"};box-shadow:${on ? "inset 0 0 0 1.5px #ECECF1" : "none"}">
+      <span style="flex:none;margin-top:3px;width:12px;height:12px;border-radius:50%;box-shadow:${on ? "inset 0 0 0 4px #ECECF1" : "inset 0 0 0 1.5px rgba(236,236,241,0.35)"}"></span>
+      <span style="flex:1;min-width:0"><span style="display:block;font-size:13.5px;font-weight:600">${BUDGET_TEXT[id].name}</span><span style="display:block;margin-top:2px;font-size:12.5px;line-height:1.5;color:rgba(236,236,241,0.6)">${BUDGET_TEXT[id].line}${id === "little" ? (m.price ? ` <span data-content>— ${esc(m.price)}${m.price === "on your key" ? "" : " each"}.</span>` : ".") : ""}</span></span>
+    </button>`;
+  };
+  return `<div id="budget" style="margin-top:22px;padding:14px;border-radius:10px;background:#141418">
+      <div style="font-size:14.5px;font-weight:600">${BUDGET_HEAD}</div>
+      <form method="post" action="/p/${esc(projectId)}/film/budget" style="margin:10px 0 0;display:flex;flex-direction:column;gap:6px">${BUDGETS.map(pick).join("")}</form>
+      <div data-content style="margin-top:14px;font-size:13px;line-height:1.6;color:rgba(236,236,241,0.8)">${esc(m.view.sum)}</div>
+      <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">${m.view.mix.map((x) => `<span data-content style="font-size:12px;padding:4px 10px;border-radius:99px;background:#1C1C22;color:rgba(236,236,241,0.8)">${esc(x)}</span>`).join("")}</div>
+      <div data-content style="margin-top:10px;font-size:12px;line-height:1.5;color:rgba(236,236,241,0.45)">${esc(m.view.note)}</div>
+    </div>`;
+}
+
+function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard | null): string {
   const rows = WIDE_RULES.map((id) => {
     const on = wide[id];
     /* "Generated pictures and the facts" is a choice of two in the canvas, not something that is on or off: two buttons, the one it stands on marked. */
@@ -256,6 +283,7 @@ function rulesLens(projectId: string, wide: Wide, look: Look): string {
   }).join("");
   return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">Rules</div>
     <div style="margin-top:6px;max-width:620px;font-size:13px;line-height:1.55;color:${C.ink45}">How this film is made. Change one and the film changes with it.</div>
+    ${money ? budgetCard(projectId, money) : ""}
     <div style="margin-top:22px;display:flex;flex-direction:column;gap:2px">${rows}</div>`;
 }
 
@@ -315,7 +343,7 @@ export function renderFilm(d: FilmPageData): string {
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }) : lens === "argument" ? argumentLens(d.projectId, claims) : scriptLens(d.projectId, film)}
+    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }) : lens === "argument" ? argumentLens(d.projectId, claims) : scriptLens(d.projectId, film)}
   </div>
   </div>
   ${TALK_SCRIPT}

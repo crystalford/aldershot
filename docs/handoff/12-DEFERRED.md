@@ -233,6 +233,17 @@ nobody can check.
   direction that asks for generated pictures plans them. Not built, in the
   canvas: generated clips (Fill's third choice, and a direction's video),
   and a section named in a direction by its title. Known limits, said here so nobody finds them by surprise:
+  - **The budget recommends; it never spends.** "A little" changes which
+    of Fill's two ways is chosen to begin with and what a shot's page
+    recommends. Nothing is made until Fill is pressed, and the limit is
+    checked again then. The sum under the card prices stills at what one
+    costs the account now; on the person's own key it says they are on
+    that key and counts nothing. The canvas's "12¢" is its list price and
+    is nowhere in the build. Its note's second half ("and where a licensed
+    copy of something real is sharper") is left off, because licensed
+    stock isn't built; "Where it shows" isn't offered for the same reason.
+    The canvas's "Show me" beside the recommendation isn't built: the ways
+    are listed right under it.
   - **A look is a sentence, and nothing checks what comes back.** Each of
     the five looks is one sentence to the maker (src/picture-makers.ts).
     Ours was asked for each once, from CI, and the pictures looked at by
