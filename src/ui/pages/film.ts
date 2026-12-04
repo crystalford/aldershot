@@ -61,7 +61,7 @@ import { claimsOf, unbacked } from "../../film-claims.ts";
 import { liveMarker, liveScript } from "./film-live.ts";
 import { shotsNow } from "../../film-player.ts";
 import { fmt } from "../../rules.ts";
-import { WIDE_DEFAULT, WIDE_RULES, WIDE_TEXT, type Wide } from "../../film-wide.ts";
+import { STRICT_CHOICES, WIDE_DEFAULT, WIDE_RULES, WIDE_TEXT, type Wide } from "../../film-wide.ts";
 
 /**
  * One mark per shot: in, back and waiting for the person's eye, or still a
@@ -222,6 +222,16 @@ function lensBar(projectId: string, open: Lens, facts: boolean): string {
 function rulesLens(projectId: string, wide: Wide): string {
   const rows = WIDE_RULES.map((id) => {
     const on = wide[id];
+    /* "Generated pictures and the facts" is a choice of two in the canvas, not something that is on or off: two buttons, the one it stands on marked. */
+    if (id === "strict") {
+      const pick = (strict: boolean) =>
+        `<button type="submit" name="on" value="${strict ? "1" : "0"}" aria-pressed="${on === strict}" style="font-family:inherit;font-size:12px;font-weight:600;padding:6px 12px;border-radius:99px;border:none;cursor:pointer;background:${on === strict ? C.ink : "transparent"};color:${on === strict ? C.canvas : C.ink70};box-shadow:${on === strict ? "none" : "inset 0 0 0 1px rgba(236,236,241,0.2)"}">${STRICT_CHOICES[strict ? 1 : 0]}</button>`;
+      return `<div style="padding:13px 14px;border-radius:10px;background:#141418">
+        <div style="font-size:13.5px;font-weight:600;color:${C.ink}">${WIDE_TEXT[id].name}</div>
+        <div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${WIDE_TEXT[id].line}</div>
+        <form method="post" action="/p/${esc(projectId)}/film/wide/${id}" style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap">${pick(false)}${pick(true)}</form>
+      </div>`;
+    }
     return `<div style="display:flex;gap:12px;align-items:flex-start;padding:13px 14px;border-radius:10px;background:#141418">
       <div style="flex:1;min-width:0">
         <div style="font-size:13.5px;font-weight:600;color:${on ? C.ink : C.ink45}">${WIDE_TEXT[id].name}</div>

@@ -8,7 +8,7 @@
  * film from this every time.
  */
 
-import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, TINS, applyShotRules, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type Move, type PictureKind, type Receipt, type SectionRule, type ShotOwn, type Tin } from "./film-plan.ts";
+import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, TINS, applyShotRules, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type Move, type PictureKind, type Receipt, type SectionRule, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
@@ -173,13 +173,35 @@ export async function addFilmRule(db: D1Database, projectId: string, rule: RuleB
   return id;
 }
 
-/** Every rule the film has had, in the order they were said, on and off. */
+/**
+ * Every rule the film has had, in the order they were said, on and off — as
+ * the film obeys them: in a film set to Strict, a rule that would put a
+ * generated picture over a claim or a real shot is held, which reads as off
+ * (src/film-plan.ts, `heldByStrict`). Everything reads the rules through
+ * here, so the plan, the film, the player and the export all see the same.
+ */
 export async function getFilmRules(db: D1Database, projectId: string, actCount: number): Promise<SectionRule[]> {
   const { results } = await db
     .prepare("SELECT id, rule, active, created_at FROM film_rules WHERE project_id = ? ORDER BY created_at, rowid")
     .bind(projectId)
     .all<{ id: string; rule: string; active: number; created_at: number }>();
-  return (results ?? []).map((r) => ({ ...parseSectionRule(JSON.parse(r.rule), r.id, r.active === 1, actCount), at: r.created_at }));
+  const rules = (results ?? []).map((r) => ({ ...parseSectionRule(JSON.parse(r.rule), r.id, r.active === 1, actCount), at: r.created_at }));
+  /* Only a film with a rule that makes a shot generated has anything to hold. */
+  if (!rules.some((r) => r.on && r.kind === "shot" && r.picture?.kind === "gen")) return rules;
+  if (!(await getWide(db, projectId)).strict) return rules;
+  const planned = await getPlannedFilm(db, projectId);
+  return planned ? heldByStrict(planned, rules) : rules;
+}
+
+/**
+ * Why a strict film keeps a generated picture off this shot, or null — the
+ * film isn't set to Strict, or nothing does (src/film-plan.ts, `strictShots`).
+ * `rules` is the film's rules as `getFilmRules` gives them.
+ */
+export async function strictFor(db: D1Database, projectId: string, wide: Wide, rules: SectionRule[], ref: BlockRef): Promise<StrictWhy | null> {
+  if (!wide.strict) return null;
+  const planned = await getPlannedFilm(db, projectId);
+  return planned ? strictShots(planned, rules).get(`${ref.section}:${ref.i}`) ?? null : null;
 }
 
 /** Switch a rule off or back on. Never a delete (invariant 6). False when there's no such rule on this film. */
@@ -308,7 +330,7 @@ export async function editShot(
   projectId: string,
   plan: FilmPlan,
   ref: BlockRef,
-  to: { kind?: string; what?: string; line?: string; device?: string; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number } },
+  to: { kind?: string; what?: string; line?: string; device?: string; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number }; noGen?: boolean },
   now = Date.now(),
 ): Promise<number> {
   const sec = plan.sections.find((s) => s.id === ref.section);
@@ -317,7 +339,8 @@ export async function editShot(
   const name = `“${sec.title}”, shot ${ref.i + 1}`;
   let n = 0;
   const what = (to.what ?? "").trim().slice(0, 400);
-  const kind = (SHOT_KINDS as readonly string[]).includes(to.kind ?? "") ? (to.kind as PictureKind) : null;
+  /* A strict film keeps a generated picture off this shot (`strictFor`): the way isn't taken, and the page says why. */
+  const kind = (SHOT_KINDS as readonly string[]).includes(to.kind ?? "") && !(to.kind === "gen" && to.noGen) ? (to.kind as PictureKind) : null;
   /* Something real that Scout has found, or is still out for, is the same kind as "wanted". */
   const same = (a: PictureKind, c: PictureKind) => a === c || (c === "wanted" && (a === "found" || a === "archive"));
   if (kind && what && (!same(b.picture.kind, kind) || what !== b.picture.what)) {

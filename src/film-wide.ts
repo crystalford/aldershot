@@ -3,7 +3,7 @@
  * "RULES: how this film is made — every choice visible, every one
  * switchable").
  *
- * Four of the canvas's seven are here. Three are what the player obeys:
+ * Five of the canvas's seven are here. Three are what the player obeys:
  *
  *   - credit every found shot on screen (on) — off, they are credited
  *     together at the end;
@@ -14,9 +14,14 @@
  * to a source, the Argument lens lists them, and a scene with a claim that
  * has nothing behind it isn't done (src/film-claims.ts).
  *
- * The other three wait for what they act on: "a breath after every claim",
- * the look and "Generated pictures and the facts". A switch that changes
- * nothing is not shown.
+ * And "Generated pictures and the facts" (Depict): set to Strict, nothing
+ * generated goes over a claim, or over a shot meant to show something real
+ * — a shot chosen as generated there is back as it was planned, and comes
+ * back generated if the film is set to Depict again (src/film-plan.ts,
+ * `heldByStrict`).
+ *
+ * The other two wait for what they act on: "a breath after every claim" and
+ * the look. A switch that changes nothing is not shown.
  *
  * THEY ARE RULES (invariant 1). Nothing about how a shot plays is stored on
  * the shot: the player's film is worked out from the plan, the section rules
@@ -34,12 +39,12 @@
 
 import { ulid } from "./id.ts";
 
-export const WIDE_RULES = ["facts", "credits", "dissolve", "captions"] as const;
+export const WIDE_RULES = ["facts", "credits", "dissolve", "captions", "strict"] as const;
 export type WideRule = (typeof WIDE_RULES)[number];
 export type Wide = Record<WideRule, boolean>;
 
 /** The canvas's defaults (`rule(id)`). */
-export const WIDE_DEFAULT: Wide = { facts: false, credits: true, dissolve: true, captions: false };
+export const WIDE_DEFAULT: Wide = { facts: false, credits: true, dissolve: true, captions: false, strict: false };
 
 /** Each rule in the canvas's words (`RL`). */
 export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
@@ -64,7 +69,15 @@ export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
        A film has no export yet, so that half waits for it. */
     line: "Burned into the picture as they’re said. Off by default.",
   },
+  strict: {
+    /* The canvas's `genfacts`, its name and its line. It is a choice of two, not a switch (`STRICT_CHOICES`). */
+    name: "Generated pictures and the facts",
+    line: "Depict: a generated picture can show what’s being talked about, even over a claim — it’s labelled “Depiction” on screen, and the claim keeps its receipt. Strict: nothing generated goes over a claim, for work that is all evidence.",
+  },
 };
+
+/** The two ways "Generated pictures and the facts" can stand, in the canvas's words: [not strict, strict]. */
+export const STRICT_CHOICES = ["Depict it, labelled", "Strict"] as const;
 
 export const isWideRule = (v: unknown): v is WideRule => typeof v === "string" && (WIDE_RULES as readonly string[]).includes(v);
 
@@ -96,6 +109,10 @@ export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
     return null;
   }
   if (/\bdissolv/.test(t)) return { rule: "dissolve", on: !OFF.test(t) };
+  /* "Make it strict", "nothing generated over a claim" — and "depict it", "allow depictions". */
+  if (/\bstrict\b/.test(t)) return { rule: "strict", on: !/\b(not|isn'?t|un)\s*strict\b/.test(t) && !/\b(off|drop|stop|lose|no more)\b.{0,12}\bstrict\b/.test(t) };
+  if (/\b(nothing|no|never)\b.{0,20}\bgenerated\b.{0,24}\b(claims?|facts?)\b/.test(t)) return { rule: "strict", on: true };
+  if (/\b(allow|let|use)\b.{0,24}\bdepictions?\b/.test(t) || /^depict\b/.test(t)) return { rule: "strict", on: false };
   if (/\b(hard cuts?|cut everywhere|cuts everywhere|straight cuts?)\b/.test(t)) return { rule: "dissolve", on: false };
   return null;
 }
@@ -105,6 +122,7 @@ const STANDS: Record<WideRule, [on: string, off: string]> = {
   captions: ["Captions are on for every spoken line.", "Captions are off."],
   credits: ["Every found shot is credited on screen.", "Found shots are credited together at the end."],
   dissolve: ["The film dissolves into each new section and cuts within it.", "The film cuts everywhere, with no dissolves."],
+  strict: ["The film is Strict: nothing generated goes over a claim.", "A generated picture can sit over a claim, labelled “Depiction”, and the claim keeps its receipt."],
 };
 
 /** What the conversation says once a rule is switched, or when it already stood that way. */
