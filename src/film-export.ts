@@ -154,8 +154,8 @@ export function filmChecks(film: ComputedFilm, p: ExportParts): Check[] {
     name: "Generated pictures",
     state: "ok",
     line: gen.length
-      ? `${gen.length} generated, each labelled on screen and in the cue sheet.${dep ? ` ${dep} ${dep === 1 ? "sits" : "sit"} over a claim, labelled “Depiction”. A depiction backs nothing: the claim still stands on its own receipt.` : ""}`
-      : "Nothing generated, so nothing to label.",
+      ? `${gen.length} generated, each labelled on screen and in the cue sheet.${dep ? ` ${dep} ${dep === 1 ? "sits" : "sit"} over a claim, labelled “Depiction”. A depiction backs nothing: the claim still stands on its own receipt.` : ""}${p.wide.strict ? " The film is set to Strict, so none sits over a claim." : ""}`
+      : `Nothing generated, so nothing to label.${p.wide.strict ? " The film is set to Strict: nothing generated goes over a claim." : ""}`,
     fix: null,
   });
   out.push({ name: "Captions", state: "ok", line: "A subtitle file goes with it, timed to your lines.", fix: null });

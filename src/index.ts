@@ -64,10 +64,10 @@ import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlan
 import { DEFAULT_LIMIT_USD, setLimit, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { isLens, renderFilm, type Lens } from "./ui/pages/film.ts";
-import { isWideRule, setWide } from "./film-wide.ts";
+import { getWide, isWideRule, setWide } from "./film-wide.ts";
 import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { checkLink } from "./link-check.ts";
-import { addFilmRule, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { addFilmRule, getFilmRules, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -2437,6 +2437,7 @@ app.get("/p/:id/film/shot", async (c) => {
       renderShot({
         projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, claim, wide: now.wide,
         claimed: claimsOf(now.film, now.rules).some((x) => x.ref.section === ref.section && x.ref.i === ref.i),
+        strict: await strictFor(c.env.DB, project.id, now.wide, now.rules, ref),
         gen: offer
           ? { can: offer.can, says: offer.says, price: offer.price.replace(/ each$/, ""), busy: now.busy.has(shotKey), why: now.drawFailed.find((x) => x.ref.section === ref.section && x.ref.i === ref.i)?.why ?? null }
           : undefined,
@@ -2472,7 +2473,11 @@ app.post("/p/:id/film/shot", async (c) => {
      comes with what the page showed: absent `_was` means it wasn't offered. */
   const ticked = (k: string) => (text(`${k}_was`) === undefined ? undefined : { to: text(k) === "1", was: text(`${k}_was`) === "1" });
   const tin = text("tin") && text("tin_was") ? { to: text("tin") as string, was: text("tin_was") as string } : undefined;
+  /* In a strict film a generated picture can't be chosen over a claim or a real shot: the page disables the way, and this holds if it is posted anyway. */
+  const wide = await getWide(c.env.DB, project.id);
+  const noGen = text("kind") === "gen" && Boolean(await strictFor(c.env.DB, project.id, wide, wide.strict ? await getFilmRules(c.env.DB, project.id, plan.acts.length) : [], ref));
   const n = await editShot(c.env.DB, project.id, plan, ref, {
+    noGen,
     kind: text("kind"), what: text("what"), line: text("line"), device: text("device"), secs: whole("secs"), secsWas: whole("secs_was"),
     own: { credit: ticked("credit"), captions: ticked("captions"), tin },
     /* The camera on a generated shot's still, and the point a punch lands on when the picture was clicked. */

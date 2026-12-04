@@ -27,7 +27,7 @@ import type { Receipt } from "../../film-plan.ts";
 import { receiptSays } from "../../film-claims.ts";
 import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection, PictureKind } from "../../film-plan.ts";
-import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, WORDS_PER_S, type Move, type Tin } from "../../film-plan.ts";
+import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, STRICT_SAYS, WORDS_PER_S, type Move, type StrictWhy, type Tin } from "../../film-plan.ts";
 import type { Wide } from "../../film-wide.ts";
 import type { FilmDrawing } from "../../film-drawings.ts";
 import { drawingOf, pictureOf, pictureSrc } from "../../film-drawings.ts";
@@ -106,6 +106,8 @@ export interface ShotPageData {
   wide?: Wide;
   /** This shot's line is marked as a claim: a generated picture over it is a depiction. */
   claimed?: boolean;
+  /** The film is set to Strict and keeps a generated picture off this shot: why. Absent when it doesn't. */
+  strict?: StrictWhy | null;
   /**
    * A generated shot with no picture yet: who would make it for this account
    * and at what price (src/film-drawings.ts, `pictureOffer`), and whether it
@@ -359,12 +361,14 @@ export function renderShot(d: ShotPageData): string {
   const shotHref = (x: string) => `/p/${esc(d.projectId)}/film/shot?at=${encodeURIComponent(x)}`;
   const words = b.sound.text.split(/\s+/).filter(Boolean).length;
 
-  const ways = SHOT_KINDS.map(
-    (id) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-radius:8px;background:#141418;cursor:pointer">
-      <input type="radio" name="kind" value="${id}"${id === way ? " checked" : ""} style="margin:3px 0 0;accent-color:${C.ink}">
-      <span style="min-width:0"><span style="display:block;font-size:13px;font-weight:600">${WAY_TEXT[id].name}</span><span style="display:block;margin-top:2px;font-size:12px;line-height:1.5;color:${C.ink45}">${WAY_TEXT[id].line}</span></span>
-    </label>`,
-  ).join("");
+  /* In a strict film, a generated picture can't go over a claim or a real shot: that way is shown, can't be chosen, and says why in the canvas's sentence. */
+  const ways = SHOT_KINDS.map((id) => {
+    const off = id === "gen" && d.strict ? STRICT_SAYS[d.strict] : "";
+    return `<label style="display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-radius:8px;background:#141418;cursor:${off ? "default" : "pointer"}${off ? ";opacity:.7" : ""}">
+      <input type="radio" name="kind" value="${id}"${id === way ? " checked" : ""}${off ? " disabled" : ""} style="margin:3px 0 0;accent-color:${C.ink}">
+      <span style="min-width:0"><span style="display:block;font-size:13px;font-weight:600">${WAY_TEXT[id].name}</span><span style="display:block;margin-top:2px;font-size:12px;line-height:1.5;color:${C.ink45}">${WAY_TEXT[id].line}</span>${off ? `<span style="display:block;margin-top:4px;font-size:12px;line-height:1.5;color:${C.ink}">${off}</span>` : ""}</span>
+    </label>`;
+  }).join("");
 
   const sound =
     b.sound.mode === "vo"

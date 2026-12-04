@@ -163,6 +163,12 @@ export interface SectionRule {
   camera?: Camera;
   /** shot: its own choice against a film-wide rule — only the keys it sets. */
   own?: ShotOwn;
+  /**
+   * Not stored, and never parsed: set when a rule that is on is not being
+   * obeyed because of where a film-wide rule stands (`heldByStrict`). A held
+   * rule reads as off everywhere, and says why.
+   */
+  held?: "strict";
   /** claim: what backs the line. Absent means nothing does yet — which is a thing a claim can say. */
   receipt?: Receipt;
   /**
@@ -456,6 +462,57 @@ export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
     sec.blocks[i] = next;
   }
   return { ...plan, sections };
+}
+
+// ── Strict ───────────────────────────────────────────────────────────────
+
+/** Why Strict keeps a generated picture off a shot: its line is marked as a claim, or it is meant to show something real. */
+export type StrictWhy = "claim" | "real";
+
+/** The canvas's sentence for each (Studio.dc.html, `routesFor`). */
+export const STRICT_SAYS: Record<StrictWhy, string> = {
+  claim: "This film is set to Strict: nothing generated goes over a claim. Switch it to Depict in Rules to allow a labelled depiction.",
+  real: "This shot is meant to show something real, and the film is set to Strict.",
+};
+
+const REAL_KINDS: readonly PictureKind[] = ["archive", "found", "wanted", "you"];
+
+/**
+ * Where Strict keeps a generated picture off, by shot ("section:i"), and why
+ * — worked out from the stored plan and the rules, with every rule that
+ * would make a shot generated left out: a shot's line marked as a claim (the
+ * newest claim rule that is on, on a shot with words), or a shot that is
+ * otherwise something real. The canvas's two cases, and its order: a claim
+ * is said first.
+ */
+export function strictShots(plan: FilmPlan, rules: SectionRule[]): Map<string, StrictWhy> {
+  const base = applyShotRules(plan, rules.filter((r) => !(r.kind === "shot" && r.picture?.kind === "gen")));
+  const claimed = new Set(rules.filter((r) => r.on && r.kind === "claim" && r.block !== undefined).map((r) => key(r.section, r.block as number)));
+  const out = new Map<string, StrictWhy>();
+  for (const s of base.sections) {
+    s.blocks.forEach((b, i) => {
+      const k = key(s.id, i);
+      if (claimed.has(k) && (b.sound.mode === "vo" || b.sound.mode === "sync")) out.set(k, "claim");
+      else if (REAL_KINDS.includes(b.picture.kind)) out.set(k, "real");
+    });
+  }
+  return out;
+}
+
+/**
+ * THE RULES AS A STRICT FILM OBEYS THEM. A shot rule that makes a shot
+ * generated where Strict keeps generated pictures off is held: it reads as
+ * off — so the shot is what it was before, everywhere, with nothing more to
+ * check downstream — and carries why (`held`). Nothing is switched off in
+ * storage and nothing is deleted: set the film to Depict, or say the line
+ * isn't a claim, and the rule is obeyed again with whatever was made for it
+ * (invariants 1 and 6).
+ */
+export function heldByStrict(plan: FilmPlan, rules: SectionRule[]): SectionRule[] {
+  const off = strictShots(plan, rules);
+  const holds = (r: SectionRule) => r.on && r.kind === "shot" && r.picture?.kind === "gen" && r.block !== undefined && off.has(key(r.section, r.block));
+  /* Nothing to hold: the list itself, untouched. */
+  return rules.some(holds) ? rules.map((r) => (holds(r) ? { ...r, on: false, held: "strict" as const } : r)) : rules;
 }
 
 /**

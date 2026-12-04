@@ -284,7 +284,17 @@ being decided a step at a time. One PR per line, top to bottom.
    sent to the page and to the encoder as its own source, so the rendered
    file moves the picture the way the player does, at every frame, with the
    label still on top.
-   *Still to do:* the Strict switch ("nothing generated over a claim");
+   **Strict** is the canvas's "Generated pictures and the facts", a choice
+   of two in the Rules lens (Depict unless the person says) and in the
+   conversation. In a strict film "Generated still" can't be chosen for a
+   shot whose line is a claim or that is meant to show something real, and
+   the page says why in the canvas's sentence. A shot already generated
+   there is back as planned: the rule that made it generated is held
+   (`heldByStrict`), which reads as off to everything that reads the film's
+   rules — the plan, the player, Fill, the export, the render. Nothing is
+   switched off in storage: Depict again, or "not a claim", and it is
+   generated again with the picture that was made.
+   *Still to do:*
    the moods in Fill offered as generated stills; a direction that asks for
    generated pictures; depth (parallax, rack focus), layers, a generated
    texture on a code-drawn shape, and image to video on your own key; then

@@ -227,10 +227,8 @@ nobody can check.
 - **A generated shot: what it doesn't do yet, and what nothing checks.**
   (src/film-drawings.ts, doc 22 item 8.) Built: a still, chosen by a person
   on the shot's page, made by the account's maker, moved by the camera's
-  five moves. Not built, each in the canvas: Strict, the film-wide switch
-  that keeps anything generated off a claim (today a generated picture
-  over a marked claim is always a labelled depiction);
-  Fill offering the moments made to be felt as generated stills; a
+  five moves, and kept off claims and real shots in a film set to Strict.
+  Not built, each in the canvas: Fill offering the moments made to be felt as generated stills; a
   direction that asks for generated pictures (it is still named as left
   out). Known limits, said here so nobody finds them by surprise:
   - **Nothing here can see whether a picture looks like a photograph.**
