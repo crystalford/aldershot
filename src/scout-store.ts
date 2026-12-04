@@ -646,12 +646,13 @@ export async function diligence(db: D1Database, runId: string): Promise<Diligenc
  * fire, and neither could the knee. Every one of them is a count over rows
  * already written, which is why this is a read rather than a new column.
  *
- * SPEND IS SEARCH SPEND, AND ONLY THAT. `scout_searches.cost_usd` is the one
- * per-call cost this run records; the model calls (decompose, expand, scan,
- * reduce) compute their token counts and no row attributes them to a run, so
- * they are not in this figure. That makes the cap fire later than it should
- * rather than never, and the gap is written down in 12-DEFERRED.md rather
- * than papered over with an estimate.
+ * SPEND IS THE SEARCHES AND THE MODEL CALLS. `scout_searches.cost_usd` is
+ * what each search cost. The model calls (decompose, expand, scan, reduce)
+ * are each a row in `model_calls` with the job that made them
+ * (src/call-ledger.ts), and a Scout job names its run in `jobs.ref_id`, so
+ * a run's calls are a join. Until 4 Dec only the searches were summed and
+ * the cap fired late. Calls an account's own key paid for count too: the
+ * ceiling is what the run costs, whoever is paying.
  */
 /** Which family found which source, kept once per pair: the second family's find of a source is the overlap, not a duplicate. */
 export async function writeSourceFamilies(
@@ -697,7 +698,7 @@ export async function runCounters(
   db: D1Database,
   runId: string,
 ): Promise<{ rounds: number; sourcesScanned: number; spendUsd: number }> {
-  const [run, scanned, spend] = await Promise.all([
+  const [run, scanned, spend, calls] = await Promise.all([
     db.prepare("SELECT rounds FROM scout_runs WHERE id = ?").bind(runId).first<{ rounds: number }>(),
     db
       .prepare("SELECT COUNT(*) AS n FROM scout_sources WHERE run_id = ? AND scanned = 1")
@@ -707,11 +708,15 @@ export async function runCounters(
       .prepare("SELECT COALESCE(SUM(cost_usd), 0) AS n FROM scout_searches WHERE run_id = ?")
       .bind(runId)
       .first<{ n: number }>(),
+    db
+      .prepare("SELECT COALESCE(SUM(m.cost_usd), 0) AS n FROM model_calls m JOIN jobs j ON j.id = m.job_id WHERE j.ref_id = ? AND j.type = 'scout'")
+      .bind(runId)
+      .first<{ n: number }>(),
   ]);
   return {
     rounds: Number(run?.rounds ?? 0),
     sourcesScanned: Number(scanned?.n ?? 0),
-    spendUsd: Number(spend?.n ?? 0),
+    spendUsd: Number(spend?.n ?? 0) + Number(calls?.n ?? 0),
   };
 }
 
