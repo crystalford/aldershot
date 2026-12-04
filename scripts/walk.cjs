@@ -96,13 +96,50 @@ const HEIGHT = Number(process.env.HEIGHT || 900);
     errors.push(`${page.url()} :: CONSOLE ${t}`);
   });
 
+  const location_ = (p) => { try { const u = new URL(p.url()); return u.pathname + u.search; } catch { return p.url(); } };
   const go = async (path) => {
     await page.goto(BASE + path, { waitUntil: 'load', timeout: 25000 });
     await page.waitForTimeout(350);
   };
 
+  /*
+   * A CONTROL THAT CAN'T FIND ITS CUT DOES NOTHING, AND SAYS NOTHING.
+   *
+   * Thirteen handlers in src/ui/client.ts read which cut they are for from
+   * an ancestor: btn.closest("[data-project]"), and return when there isn't
+   * one. So a button drawn outside such an element looks right and is dead.
+   * On 4 Dec that was every control on the Footage lens: keeping or cutting
+   * a moment by hand, Add footage, and Only this. Nothing failed, because
+   * nothing here pressed them.
+   *
+   * The classes are read from the client itself, so a fourteenth handler
+   * written the same way is covered the day it is written.
+   */
+  const NEEDS_CUT = (() => {
+    const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'ui', 'client.ts'), 'utf8');
+    const out = new Set();
+    const at = /closest\("\[data-project\]"\)/g;
+    for (let m; (m = at.exec(src)); ) {
+      const before = src.slice(Math.max(0, m.index - 600), m.index);
+      const all = [...before.matchAll(/querySelectorAll\("\.([a-z0-9-]+)"\)/g)];
+      if (all.length) out.add(all[all.length - 1][1]);
+    }
+    return [...out];
+  })();
+  if (NEEDS_CUT.length < 10) {
+    console.log('walk: found only ' + NEEDS_CUT.length + ' handlers that read their cut from an ancestor; the matcher has drifted');
+    process.exit(1);
+  }
+
   /** What a surface actually offers: its heading, and every control on it. */
   const survey = async (label) => {
+    const lost = await page.evaluate((classes) => classes
+      .map((c) => [c, [...document.querySelectorAll('.' + c)].filter((el) => !el.closest('[data-project]')).length])
+      .filter(([, n]) => n > 0), NEEDS_CUT);
+    for (const [c, n] of lost) {
+      console.log(`   ⚠ ${n} .${c} with no cut to act on: pressing does nothing`);
+      errors.push(`${location_(page)} :: ${n} .${c} control${n === 1 ? '' : 's'} outside any [data-project], so pressing does nothing`);
+    }
     const d = await page.evaluate(() => {
       const txt = (el) => (el.textContent || '').replace(/\s+/g, ' ').trim();
       const vis = (el) => {

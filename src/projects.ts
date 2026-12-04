@@ -120,8 +120,11 @@ export function titleFromBrief(brief: string, fallback: string): string {
  * be read is the same as no scope, which is the behaviour every project made
  * before the column existed already has.
  *
- * This is the ATTACHED set and it only grows. `scopeOf` is what the engine
- * reads, and that narrows this by `only_source_id` when one is set.
+ * This is the ATTACHED set. It grows by attach and loses one video at a
+ * time by detach, each said by a person about a named video and each
+ * recorded as a pass that can be undone; nothing narrows it silently.
+ * `scopeOf` is what the engine reads, and that narrows this by
+ * `only_source_id` when one is set.
  */
 export function attachedScope(project: { scope?: string | null }): string[] | null {
   if (!project.scope) return null;

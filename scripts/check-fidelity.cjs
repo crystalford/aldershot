@@ -1681,6 +1681,15 @@ const SIGNED_OFF = new Map([
       "that says nothing is a save that looks like it worked.",
   ],
   [
+    "Take it out",
+    "On each video of a cut that names more than one, in Footage's Videos " +
+      "tab. No prototype has a way to take a video out of a cut: attaching " +
+      "only adds, in all of them. The video stays in the library, is " +
+      "offered again under 'Add footage', and the pass that took it out can " +
+      "be undone, so nothing is deleted (invariant 6). 'Remove' would read " +
+      "as deleting the video.",
+  ],
+  [
     "The ledger &nearr;",
     "The canvas's package lists 'The ledger' ('What was left out, and the " +
       "rule that left it out', Manual.dc.html) as a file in a zip. The cut's " +
