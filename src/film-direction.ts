@@ -38,6 +38,7 @@
 import type { ComputedFilm, ComputedSection } from "./film-plan.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
 import { LOOK_DEFAULT, lookAsked, lookSays, type Look } from "./picture-look.ts";
+import { asksFree, BUDGET_DEFAULT, BUDGET_FREE_SAYS, type Budget } from "./film-budget.ts";
 import { offerFits, type PictureOffer } from "./film-drawings.ts";
 import { WIDE_DEFAULT, type Wide, type WideRule } from "./film-wide.ts";
 
@@ -56,6 +57,8 @@ export interface GenRoom {
   claimed: ReadonlySet<string>;
   /** The look the film's generated pictures are made in (src/picture-look.ts). Drawn when it isn't said. */
   look?: Look;
+  /** What the film's pictures may cost (src/film-budget.ts). Nothing when it isn't said. */
+  budget?: Budget;
 }
 
 /** The most shots one direction sends to be generated, as the canvas has it. */
@@ -74,6 +77,8 @@ export interface DirectionStep {
    * each by its own rule — what a look asked for inside one scene means.
    */
   look?: Look;
+  /** For a rule step: what the film's pictures may cost from now on (src/film-budget.ts). */
+  budget?: Budget;
   /** For a generated step: what its pictures come to against the month's limit, in dollars. */
   usd?: number;
 }
@@ -140,6 +145,8 @@ export function planDirection(film: ComputedFilm, text: string, scope: string | 
   /* A LOOK, when it names one (the canvas's patterns, src/picture-look.ts). For the whole film it is the film's rule from now on, a step of its own. Inside one scene the film's rule is left alone and the look goes with the shots this direction generates there. */
   const look = lookAsked(t), filmLook = gen?.look ?? LOOK_DEFAULT;
   if (look && look !== filmLook && !inScene) steps.push({ kind: "rule", refs: [], look, label: lookSays(look) });
+  /* A film that spends nothing on pictures, asked for in the canvas's words for it, when it is spending now. */
+  if (asksFree(t) && (gen?.budget ?? BUDGET_DEFAULT) !== "free" && !inScene) steps.push({ kind: "rule", refs: [], budget: "free", label: BUDGET_FREE_SAYS });
   if (/(captions? on|add captions|with captions)/.test(t) && !wide.captions) steps.push({ kind: "rule", refs: [], rule: { rule: "captions", on: true }, label: "Captions on every spoken line" });
 
   const docLook = /(old|vintage|archiv|1960|1970|60s|70s|documentary|newsreel|film grain|period)/.test(t);
@@ -234,7 +241,7 @@ export function planHead(p: DirectionPlan): string {
  * still waiting for it — not filled since, and not already being worked on —
  * and a step with none left is dropped. Go never sends the crew twice.
  */
-export function stillToDo(p: DirectionPlan, film: ComputedFilm, busy: ReadonlySet<string>, wide: Wide = WIDE_DEFAULT, look: Look = LOOK_DEFAULT): DirectionStep[] {
+export function stillToDo(p: DirectionPlan, film: ComputedFilm, busy: ReadonlySet<string>, wide: Wide = WIDE_DEFAULT, look: Look = LOOK_DEFAULT, budget: Budget = BUDGET_DEFAULT): DirectionStep[] {
   const fill = planFill(film, null, busy);
   const key = (r: BlockRef) => `${r.section}:${r.i}`;
   /* A generated step's shots are still its to do while each is a drawing, or generated and not made, and not with the crew. */
@@ -245,5 +252,5 @@ export function stillToDo(p: DirectionPlan, film: ComputedFilm, busy: ReadonlySe
   return p.steps
     .map((s) => (s.kind === "rule" ? s : { ...s, refs: s.refs.filter((r) => open[s.kind as "scout" | "sketch" | "gen"].has(key(r))) }))
     /* A rule step is still to do while the rule isn't where it would put it. */
-    .filter((s) => (s.kind === "rule" ? (s.rule ? wide[s.rule.rule] !== s.rule.on : !!s.look && s.look !== look) : s.refs.length > 0));
+    .filter((s) => (s.kind === "rule" ? (s.rule ? wide[s.rule.rule] !== s.rule.on : s.look ? s.look !== look : !!s.budget && s.budget !== budget) : s.refs.length > 0));
 }

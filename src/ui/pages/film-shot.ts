@@ -32,6 +32,7 @@ import { globeCanvas, globeStillScript } from "./globe-still.ts";
 import type { Wide } from "../../film-wide.ts";
 import type { FilmDrawing, ShotPicture } from "../../film-drawings.ts";
 import { LOOK_DEFAULT, LOOK_NAME, LOOKS, type Look } from "../../picture-look.ts";
+import type { RecWay } from "../../film-budget.ts";
 import { depthOfShot, drawingOf, pictureOf, pictureSrc } from "../../film-drawings.ts";
 import type { DepthNow } from "../../film-depth.ts";
 import { needsDepth } from "../../depth-move.ts";
@@ -73,6 +74,9 @@ export const SHAPE_TEXT: Record<Shape, { name: string; line: string }> = {
  */
 export const MOVE_TEXT: Record<Move, string> = { in: "Slow push in", left: "Drift left", right: "Drift right", punch: "Punch in to a detail", still: "Still", parallax: "Parallax", rack: "Rack focus" };
 
+/** Each way as it reads after "Aldershot recommends". */
+export const REC_SAYS: Record<RecWay, string> = { you: "you, on camera", wanted: "something real, found by Scout", card: "a title card", hold: "holding the last frame", sketch: "a motion graphic", gen: "a generated still" };
+
 /** What the two depth moves ask for, said once under the moves. */
 export const DEPTH_LINE = "Parallax and rack focus read how deep the picture is first. That takes a few seconds, once.";
 /** What a shot does while its picture's depth isn't there to move it with. */
@@ -108,6 +112,8 @@ export interface ShotPageData {
   saved?: number | null;
   /** The look the film's generated pictures are made in: what this shot's is, until it has its own. */
   look?: Look;
+  /** What Aldershot recommends for this shot at the film's budget, and why (src/film-budget.ts). */
+  rec?: { way: RecWay; why: string };
   /**
    * The film checks its facts: whether this line is marked as a claim, what
    * backs it, and Scout's finds in this scene that could (src/film-claims.ts).
@@ -488,6 +494,10 @@ export function renderShot(d: ShotPageData): string {
     <form method="post" action="/p/${esc(d.projectId)}/film/shot" style="margin:0">
       <input type="hidden" name="at" value="${esc(at)}">
       <div style="${head}"><span style="font-size:13px;font-weight:600">Picture</span><span data-content style="font-size:11.5px;color:rgba(236,236,241,0.5)">${esc(wayNow(b))}</span></div>
+      ${
+        /* The canvas's line over the ways: what Aldershot recommends for this shot at the film's budget, and why (src/film-budget.ts, `recFor`). */
+        d.rec ? `<div id="rec" style="margin-top:10px;padding:10px 12px;border-radius:9px;background:#141418;font-size:12.5px;line-height:1.5;color:rgba(236,236,241,0.75)"><span style="color:#6F8CFF;font-weight:600">Aldershot recommends <span data-content>${REC_SAYS[d.rec.way]}</span>.</span> <span data-content>${esc(d.rec.why)}</span></div>` : ""
+      }
       <div style="margin-top:8px;font-size:12.5px;color:${C.ink70}">Every shot starts as a sketch. Make it…</div>
       <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">${ways}</div>
       <label for="shot-what" style="display:block;margin:14px 0 6px;font-size:12.5px;color:${C.ink70}">What it shows — for a title card, the words on it</label>

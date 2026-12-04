@@ -31,6 +31,7 @@ import type { TalkOffer } from "./film-talk.ts";
 import { settleOffer } from "./film-talk-store.ts";
 import { getWide, setWide, type WideRule } from "./film-wide.ts";
 import { getLook, setLook, type Look } from "./picture-look.ts";
+import { getBudget, setBudget, type Budget } from "./film-budget.ts";
 
 export interface StartedStep {
   kind: StepKind;
@@ -44,6 +45,8 @@ export interface StartedStep {
   rule?: { rule: WideRule; on: boolean };
   /** The look a rule step set for the film, or a generated step gave its own shots. */
   look?: Look;
+  /** What a rule step said the film's pictures may cost. */
+  budget?: Budget;
 }
 
 export interface FilmDirection {
@@ -220,7 +223,7 @@ export async function goDirection(
   send: SendCrew,
   now = Date.now(),
 ): Promise<string | null> {
-  const steps = stillToDo(plan, film, busy, await getWide(db, projectId), await getLook(db, projectId));
+  const steps = stillToDo(plan, film, busy, await getWide(db, projectId), await getLook(db, projectId), await getBudget(db, projectId));
   if (!steps.length) {
     await settleOffer(db, projectId, talkId, "Nothing in that plan is still waiting — it’s been done since.");
     return null;
@@ -230,6 +233,7 @@ export async function goDirection(
     if (x.kind === "rule" && x.rule) await setWide(db, projectId, x.rule.rule, x.rule.on, now);
     /* The film's look, before anything is sent: what this Go generates is made in it. */
     if (x.kind === "rule" && x.look) await setLook(db, projectId, x.look, now);
+    if (x.kind === "rule" && x.budget) await setBudget(db, projectId, x.budget, now);
   }
   const scout = steps.find((x) => x.kind === "scout")?.refs ?? [], sketch = steps.find((x) => x.kind === "sketch")?.refs ?? [], genStep = steps.find((x) => x.kind === "gen"), gen = genStep?.refs ?? [];
   const sent = scout.length || sketch.length || gen.length ? await send(scout, sketch, gen, genStep?.look) : { runId: null, drawingIds: [] };
