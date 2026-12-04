@@ -278,6 +278,8 @@ export interface CutData {
    * to get, and a list built from what the cut uses can never say it.
    */
   cutSources?: ChipSource[];
+  /** Whether a video can be taken out of this cut: it names its videos, and has more than one. */
+  detachable?: boolean;
   /**
    * Narrowed to this one video, or null for all of them.
    *
@@ -2488,6 +2490,11 @@ function videosInCut(d: CutData): string {
         } style="flex:none;font-size:${SIZE.meta};padding:5px 11px;border-radius:${RADIUS.button};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap;background:${C.pill};color:${
           isOnly ? ACCENT.green : C.ink45
         }">${isOnly ? "Only this \u2713" : "Only this"}</button>
+        ${
+          d.detachable
+            ? `<button class="drop-source" type="button" data-source="${esc(src.id)}" style="flex:none;font-size:${SIZE.meta};padding:5px 11px;border-radius:${RADIUS.button};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap;background:${C.pill};color:${C.ink45}">Take it out</button>`
+            : ""
+        }
       </div>`;
     })
     .join("");
@@ -2533,14 +2540,22 @@ function projectsBeside(d: CutData): string {
 /** Footage inside a project: the tabs, then whichever one is open. */
 function footageSurface(d: CutData): string {
   const tab = d.footageTab ?? "moments";
-  return (
+  /*
+   * WRAPPED IN THE CUT IT IS FOR. Keeping or cutting a moment by hand, Add
+   * footage, Only this and Take it out all read which cut they act on from
+   * an ancestor (src/ui/client.ts, closest("[data-project]")) and do nothing
+   * without one. This lens had none, so all of them were dead buttons, and
+   * nothing failed. scripts/walk.cjs now fails on any such control drawn
+   * outside one.
+   */
+  return `<div class="footage-lens" data-project="${esc(d.projectId)}">${
     footageTabs(d, tab) +
     (tab === "videos"
       ? videosInCut(d)
       : tab === "made"
       ? projectsBeside(d)
       : addToCut(d) + momentsThroughRules(d) + outsideFootage(d))
-  );
+  }</div>`;
 }
 
 /**

@@ -4339,6 +4339,39 @@ document.querySelectorAll(".add-source").forEach((btn) => {
   });
 });
 
+/* ── The footage tab: take a video out of this cut ────────────────────
+   Attach's other half. The cut is re-produced from what is left and the
+   page reloads; the video is offered again under Add footage, and the pass
+   can be undone. A refusal is said in the server's own words. */
+document.querySelectorAll(".drop-source").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    if (btn.disabled) return;
+    const project = btn.closest("[data-project]");
+    if (!project) return;
+    btn.disabled = true;
+    btn.style.opacity = ".5";
+    try {
+      const res = await fetch("/api/projects/" + project.getAttribute("data-project") + "/detach", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sourceId: btn.getAttribute("data-source") }),
+      });
+      if (!res.ok) {
+        const { error } = await res.json().catch(() => ({}));
+        window.toast(error || "That didn't change.");
+        btn.disabled = false;
+        btn.style.opacity = "";
+        return;
+      }
+      location.reload();
+    } catch {
+      window.toast("That didn't change.");
+      btn.disabled = false;
+      btn.style.opacity = "";
+    }
+  });
+});
+
 /* ── The footage tab: keep or cut a moment by hand ────────────────────
    Every row's note promises this — "out · rule 02 · click to keep" — and it
    shipped once on a div with no handler, which is a sentence on screen

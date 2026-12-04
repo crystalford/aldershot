@@ -181,14 +181,26 @@ nobody can check.
   whether angle quality follows the same curve is the open question. One
   turn is built; the loop is not yet a loop.
 
-- **A video attached to a cut, detached again.** Footage's Videos tab now
-  lists every video a cut is made of and offers "Only this" on each, which is
-  reversible; what it does not offer is removing one. `scope` only ever grows
-  — attach appends, and nothing subtracts. The honest version is not a
-  delete: it is an `unattached_at` beside the scope, the video's moments
-  shown struck through in Highlights the way a switched-off rule's are, and
-  the chips dropping a letter rather than renumbering (invariant 6, and the
-  letters are how three surfaces refer to the same recording).
+- **A video taken out of a cut** (built 4 Dec, more simply than this note
+  used to ask). "Take it out" on each video in Footage's Videos tab, when
+  the cut names more than one. The video leaves `scope`, the cut is
+  re-produced from the rules over what is left, and the pass records the
+  scope it had so undoing it puts the video back. The video is offered again
+  under Add footage, and decisions made by hand about its moments stay as
+  rules and apply again if it comes back.
+  This note used to say the honest version was an `unattached_at` beside the
+  scope, the video's moments shown struck through in Highlights, and the
+  chips dropping a letter rather than renumbering. What was built doesn't do
+  the last two, and the argument for shipping it anyway: invariant 6 is about
+  not losing things, and nothing is lost here; a struck-through list of a
+  video someone has just said they don't want in this cut is the thing they
+  asked not to see. What it costs is real and is this: **the letters move.**
+  Take out A and B becomes A, on all three surfaces at once, so they still
+  agree with each other, but a note someone wrote saying "B 12:04" now
+  points at another video. If that bites, the fix is the letter stored per
+  video on the cut rather than derived from its place in the list.
+  A cut with no scope (made from the whole library) has no video to take
+  out, and says so.
 
 - **The frame on a video row.** The prototype's Videos rows carry a 16:9
   thumbnail; the build renders the lettered chip, the length and the counts.

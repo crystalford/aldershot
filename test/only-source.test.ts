@@ -200,3 +200,46 @@ test("the route and its client handler both exist, and nothing else writes the c
     "attach must use attachedScope, not scopeOf",
   );
 });
+
+// ── taking a video out ──────────────────────────────────────────────────
+
+test("a cut that names more than one video offers to take each out, and no other cut does", () => {
+  const html = renderCut(base({ detachable: true }));
+  const buttons = [...html.matchAll(/<button class="drop-source" type="button" data-source="([^"]+)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(buttons, [["a", "Take it out"], ["b", "Take it out"]]);
+  /* A cut of the whole library, or of one video, has nothing that can be taken out. */
+  assert.doesNotMatch(renderCut(base()), /drop-source/);
+  assert.doesNotMatch(renderCut(base({ detachable: false })), /drop-source/);
+});
+
+test("the detach route: this cut's own video, never the last, recomputed before it is written, and undoable", () => {
+  const index = readFileSync("src/index.ts", "utf8");
+  const client = readFileSync("src/ui/client.ts", "utf8");
+  const start = index.indexOf('app.post("/api/projects/:id/detach"');
+  assert.ok(start > 0, "no detach route");
+  const route = index.slice(start, index.indexOf('app.post("/api/projects/:id/only"'));
+  /* Whose cut it is. */
+  assert.match(route, /getProject\(c\.env\.DB, c\.req\.param\("id"\), user\.id\)/);
+  /* The attached set, not the narrowed one: narrowed, the narrowed list is one video and every other would be lost. */
+  assert.match(route, /const scope = attachedScope\(project\);/);
+  assert.doesNotMatch(route.slice(0, route.indexOf("const next =")), /scopeOf\(project\)/);
+  /* Only a video the cut is made from, and never its last. */
+  assert.match(route, /if \(!scope\.includes\(sourceId\)\) return c\.json\(\{ error: [^}]+\}, 422\);/);
+  assert.match(route, /if \(scope\.length < 2\) return c\.json\(\{ error: [^}]+\}, 422\);/);
+  assert.match(route, /const next = scope\.filter\(\(x\) => x !== sourceId\);/);
+  /* Recomputed over what is left before anything is written, and refused when nothing would be left. */
+  const recompute = route.indexOf("recomputeFromRules("), refuse = route.indexOf("if (!out) return c.json("), write = route.indexOf("UPDATE v2_projects SET scope=?, only_source_id=?");
+  assert.ok(recompute > 0 && refuse > recompute && write > refuse, "the scope is written before the cut is known to stand");
+  assert.match(route, /scope: scopeOf\(\{ scope: JSON\.stringify\(next\), only_source_id: only \}\)/);
+  /* Narrowed to the video taken out, the narrowing goes with it; narrowed to another, it stays. */
+  assert.match(route, /const only = project\.only_source_id === sourceId \? null : \(project\.only_source_id \?\? null\);/);
+  assert.match(route, /\.bind\(JSON\.stringify\(next\), only, Date\.now\(\), project\.id, user\.id\)/);
+  /* The pass puts back the scope as it was, and the narrowing when that went too. */
+  assert.match(route, /scope: JSON\.stringify\(scope\), \.\.\.\(only !== \(project\.only_source_id \?\? null\) \? \{ only: JSON\.stringify\(project\.only_source_id\) \} : \{\}\) \}/);
+  /* And the button reaches it. */
+  const handler = client.slice(client.indexOf('document.querySelectorAll(".drop-source")'));
+  assert.match(handler.slice(0, 1200), /"\/detach"/);
+  assert.match(handler.slice(0, 1200), /sourceId: btn\.getAttribute\("data-source"\)/);
+  /* The page knows a video can be taken out only when the cut names more than one. */
+  assert.match(index, /detachable: Boolean\(scope && scope\.length > 1\),/);
+});

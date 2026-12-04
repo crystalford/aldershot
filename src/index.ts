@@ -3324,6 +3324,8 @@ app.get("/p/:id/:stagePath", async (c) => {
                Videos arrives at Videos. */
             footageTab: footageTabFrom(c.req.query("tab")),
             cutSources,
+            /* A video can be taken out when the cut names its videos and has more than one. */
+            detachable: Boolean(scope && scope.length > 1),
             onlySourceId: project.only_source_id ?? null,
             blockRule,
             rules: stored.map((r) => ({
@@ -4429,6 +4431,74 @@ app.post("/api/projects/:id/attach", async (c) => {
        an "Added that video" pass and leave the video added — which is what
        the first version of this did, and driving it is how that was found. */
     undo: { cuts: null, order: null, rules: JSON.stringify(rules), scope: JSON.stringify(scope) },
+    firstChange: null,
+  }).catch(() => {});
+
+  return c.json({ ok: true, kept: out.kept, secs: out.secs });
+});
+
+/**
+ * TAKE A VIDEO OUT OF AN OPEN CUT.
+ *
+ * Attach's other half, and until 4 Dec there wasn't one: a cut's videos
+ * could only be added. The video leaves the scope and the cut is re-produced
+ * from the rules over what is left. If the videos left have no moments at
+ * all, it is refused and the cut stays as it is. If they have moments and
+ * the rules keep none of them, the cut is empty and says so: that is what
+ * was asked for, and the pass that did it can be undone.
+ *
+ * NOTHING IS DELETED BY IT (invariant 6). The video is still in the library
+ * and is offered again under Add footage. Decisions made by hand about its
+ * moments are rules, and rules stay: add the video back and they apply
+ * again. The pass it records puts the scope back when it is undone. What
+ * `attachedScope` guards against is a scope that shrinks without anyone
+ * saying so; this is someone saying so about one video, by name.
+ *
+ * The last video can't be taken out: a cut made of nothing isn't a cut, and
+ * a cut with no scope means the whole library, which is the opposite of what
+ * was asked.
+ */
+app.post("/api/projects/:id/detach", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id"), user.id);
+  if (!project) return c.json({ error: "not found" }, 404);
+
+  /* attachedScope, not scopeOf, as in attach: narrowed to one video, scopeOf is that one alone. */
+  const scope = attachedScope(project);
+  if (!scope) return c.json({ error: "this cut draws on everything you have, so there's no one video to take out" }, 422);
+
+  const b = await body<{ sourceId: string }>(c);
+  const sourceId = (b.sourceId || "").trim();
+  if (!scope.includes(sourceId)) return c.json({ error: "this cut isn't made from that video" }, 422);
+  if (scope.length < 2) return c.json({ error: "it's the only video in this cut. Add another first." }, 422);
+
+  const next = scope.filter((x) => x !== sourceId);
+  /* Narrowed to the video being taken out, the narrowing goes with it. */
+  const only = project.only_source_id === sourceId ? null : (project.only_source_id ?? null);
+  const rules = await loadRules(c.env.DB, project.id);
+  const out = await recomputeFromRules(c.env, {
+    userId: user.id,
+    projectId: project.id,
+    rules,
+    scope: scopeOf({ scope: JSON.stringify(next), only_source_id: only }),
+  });
+  if (!out) return c.json({ error: "the videos left have nothing in them to cut from" }, 422);
+
+  await c.env.DB
+    .prepare(`UPDATE v2_projects SET scope=?, only_source_id=?, updated_at=? WHERE id=? AND user_id=?`)
+    .bind(JSON.stringify(next), only, Date.now(), project.id, user.id)
+    .run();
+
+  /* Its title for the record, if it is still in the library; taken out either way. */
+  const src = await getSource(c.env.DB, sourceId, user.id);
+  await recordPass(c.env.DB, {
+    projectId: project.id,
+    sourceId: null,
+    instruction: `Took out ${src?.title ?? "a video"}`,
+    result: `${out.kept} moment${out.kept === 1 ? "" : "s"} · ${fmtSecs(out.secs)}`,
+    /* The scope and the rules both, as attach records them, so undoing it puts the video back; and the narrowing, when it went with the video. */
+    undo: { cuts: null, order: null, rules: JSON.stringify(rules), scope: JSON.stringify(scope), ...(only !== (project.only_source_id ?? null) ? { only: JSON.stringify(project.only_source_id) } : {}) },
     firstChange: null,
   }).catch(() => {});
 
