@@ -39,7 +39,7 @@
 import type { Env } from "./env.ts";
 import { DESIGNS, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Drawing } from "./sketch.ts";
 import { cues } from "./film-export.ts";
-import { DISSOLVE_DEPTH, DISSOLVE_S, playTotal, pushAt, shotsNow, type PlayShot } from "./film-player.ts";
+import { DISSOLVE_DEPTH, DISSOLVE_S, playTotal, stillMove, shotsNow, type PlayShot, type ShotCamera } from "./film-player.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { presignGet } from "./r2sign.ts";
 import { advance, failJob, finishJob, startJob } from "./jobs.ts";
@@ -76,7 +76,7 @@ function labelShown(s: PlayShot): boolean {
   return Boolean(s.label);
 }
 
-/** Where a drawing's marks go in its frame: the encoder puts each moment's there. For a generated picture, where its scale goes. */
+/** Where a drawing's marks go in its frame: the encoder puts each moment's there. For a generated picture, where its transform goes. */
 const MARKS = "\u0000marks\u0000";
 
 /**
@@ -89,25 +89,34 @@ export type Pictures = Readonly<Record<string, string>>;
 /**
  * A FRAME IN TWO HALVES, either side of what moves: the same frame for every
  * moment of the shot but the part between them. For a drawing that is its
- * marks; for a generated picture it is one number, how far in the camera is
- * (`push`); for any other shot the second half is empty and nothing moves.
+ * marks; for a generated picture it is where the camera has it (`push`,
+ * `pushText`); for any other shot the second half is empty and nothing moves.
  */
 export function frameParts(s: PlayShot, pictures: Pictures = {}): { prefix: string; suffix: string; drawing: Drawing | null; push: boolean } {
   const [prefix, suffix = ""] = frameWith(s, pictures).split(MARKS);
   return { prefix, suffix, drawing: s.look === "drawing" && s.drawing ? s.drawing : null, push: s.look === "picture" && Boolean(s.image && pictures[s.image]) };
 }
 
-/** How far in a still's camera is, as the frame takes it. */
-const scaleText = (lt: number, dur: number): string => pushAt(lt, dur).toFixed(4);
+/**
+ * Where a still's camera has the picture at a moment, as the frame takes it:
+ * the picture's transform, in the frame's own units — moved, then scaled
+ * from the centre.
+ */
+export function pushText(c: ShotCamera, lt: number, dur: number): string {
+  const t = stillMove(c.move, c.x, c.y, lt, dur);
+  return `translate(${(FW / 2 + t.x * FW).toFixed(3)} ${(FH / 2 + t.y * FH).toFixed(3)}) scale(${t.k.toFixed(4)}) translate(${-FW / 2} ${-FH / 2})`;
+}
 
 /**
  * THE CAMERA, AS THE ENCODER IS SENT IT: one function of a pushed cut and a
  * moment, answering with the text that goes between the frame's two halves.
- * It is the player's `pushAt`, its own source inside, so the two can't
- * drift; it takes the whole cut so that what a cut says about its move can
- * grow (another move, a point to land on) without the encoder changing.
+ * It is the player's `stillMove`, its own source inside, so the two can't
+ * drift, and it writes what `pushText` writes (a test holds the two
+ * together). It takes the whole cut — its move, the point a punch lands on,
+ * its length — so the encoder knows nothing about moves.
  */
-export const pushSource = (): string => `(function () { var pushAt = ${pushAt.toString()}; return function (m, lt) { return pushAt(lt, m.dur).toFixed(4); }; })()`;
+export const pushSource = (): string =>
+  `(function () { var stillMove = ${stillMove.toString()}; return function (m, lt) { var t = stillMove(m.move, m.x, m.y, lt, m.dur); return "translate(" + (${FW / 2} + t.x * ${FW}).toFixed(3) + " " + (${FH / 2} + t.y * ${FH}).toFixed(3) + ") scale(" + t.k.toFixed(4) + ") translate(${-FW / 2} ${-FH / 2})"; }; })()`;
 
 /**
  * ONE SHOT AS ONE FRAME, at the drawing's own size (960 × 540); the encoder
@@ -117,7 +126,7 @@ export const pushSource = (): string => `(function () { var pushAt = ${pushAt.to
 export function shotFrame(s: PlayShot, pictures: Pictures = {}): string {
   const { prefix, suffix, drawing, push } = frameParts(s, pictures);
   /* A generated picture held still is the picture as the shot opens on it. */
-  return drawing ? prefix + drawingMarks(drawing, stillAt(s.dur), s.dur) + suffix : push ? prefix + scaleText(0, s.dur) + suffix : prefix;
+  return drawing ? prefix + drawingMarks(drawing, stillAt(s.dur), s.dur) + suffix : push ? prefix + pushText(s.camera ?? IN, 0, s.dur) + suffix : prefix;
 }
 
 function frameWith(s: PlayShot, pictures: Pictures): string {
@@ -125,8 +134,8 @@ function frameWith(s: PlayShot, pictures: Pictures): string {
   const parts: string[] = [];
   const picture = s.look === "picture" && s.image ? pictures[s.image] : undefined;
   if (picture) {
-    /* The picture, filling the frame, scaled from its centre by the number the encoder puts in. */
-    parts.push(`<image href="${esc(picture)}" x="0" y="0" width="${FW}" height="${FH}" preserveAspectRatio="xMidYMid slice" transform="translate(${cx} ${FH / 2}) scale(${MARKS}) translate(${-cx} ${-FH / 2})"/>`);
+    /* The picture, filling the frame, drawn where the camera has it: the encoder puts each moment's transform in. */
+    parts.push(`<image href="${esc(picture)}" x="0" y="0" width="${FW}" height="${FH}" preserveAspectRatio="xMidYMid slice" transform="${MARKS}"/>`);
   } else if (s.look === "drawing" && s.drawing) {
     /* The drawing's own picture, the size of the frame, its marks where the encoder puts them. */
     const inside = `<svg x="0" y="0" width="${FW}" height="${FH}" viewBox="0 0 ${FW} ${FH}"><rect width="${FW}" height="${FH}" fill="#0E0E11"/><g>${MARKS}</g></svg>`;
@@ -172,9 +181,10 @@ export interface FilmCut {
   /**
    * A generated picture that moves: the frame's two halves, and between them
    * each moment what the plan's `push` function answers for this cut at that
-   * moment — today one number, how far in the camera is.
+   * moment — the picture's transform, from its move and, for a punch, the
+   * point it lands on.
    */
-  push?: { prefix: string; suffix: string; dur: number };
+  push?: { prefix: string; suffix: string; dur: number; move: string; x: number; y: number };
   start_s: number;
   end_s: number;
   /** The take's key in storage; the job signs it into a URL the encoder can read. */
@@ -221,6 +231,9 @@ export interface FilmRenderPlan {
 /** Moments a second of a moving drawing. The player draws about thirty; twelve reads as motion and keeps a twenty-minute film to a few thousand frames. */
 export const MOTION_FPS = 12;
 
+/** The camera a still has unless its shot says: the slow push in. */
+const IN: ShotCamera = { move: "in", x: 0.5, y: 0.5 };
+
 /** Moments a second of a still being pushed in: every frame of the file, because a slow, even move drawn at twelve a second stutters where a drawing's marks don't. */
 export const PUSH_FPS = 30;
 
@@ -231,7 +244,9 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
     const f = frameParts(s, pictures);
     /* Words that move push the whole picture themselves in the player, and the render holds theirs still; so does this. */
     const motion = f.drawing ? { prefix: f.prefix, suffix: f.suffix, design: f.drawing.design, words: f.drawing.words, dur: s.dur } : null;
-    const push = f.push && !s.kinetic ? { prefix: f.prefix, suffix: f.suffix, dur: s.dur } : null;
+    /* A still that doesn't move is one held frame, like any other. */
+    const cam = s.camera ?? IN;
+    const push = f.push && !s.kinetic && cam.move !== "still" ? { prefix: f.prefix, suffix: f.suffix, dur: s.dur, move: cam.move, x: cam.x, y: cam.y } : null;
     return {
       svg: shotFrame(s, pictures),
       start_s: 0,

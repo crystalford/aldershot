@@ -46,7 +46,7 @@ import { pictureNeed } from "./film-needs.ts";
 import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
 import { DEPICTION_LABEL } from "./pictures.ts";
 import { claimsOf } from "./film-claims.ts";
-import type { SectionRule } from "./film-plan.ts";
+import type { Camera, Move, SectionRule } from "./film-plan.ts";
 
 export type ShotLook = "drawing" | "picture" | "ghost" | "framed" | "you" | "hold" | "credits";
 
@@ -71,6 +71,8 @@ export interface PlayShot {
   /** For a generated picture: where the page reads it from, and who made it with what. */
   image: string | null;
   made: { maker: string; model: string } | null;
+  /** For a generated picture: how the camera moves on it. */
+  camera: ShotCamera | null;
   /** For a framed shot with a find: where it is. */
   find: { url: string; source: string; atS: number } | null;
   /** How it comes in: the first shot of a section dissolves when the rule is on. */
@@ -140,15 +142,38 @@ function creditOf(what: string, f: Find | undefined): string {
 
 /**
  * THE CAMERA ON A STILL, `lt` seconds into a shot `d` seconds long — the
- * canvas's `moveTf` for its default move, "in": a slow push, a tenth closer
- * by the shot's end, at an even pace. How far in the picture is drawn, as a
- * scale from its centre. Sent to the page as its own source and read by the
- * render, so a still moves the same way in both.
+ * canvas's `moveTf`, number for number, for its five moves:
+ *
+ *   in     a slow push: a tenth closer by the shot's end, at an even pace;
+ *   left   held an eighth closer, drifting from 4% right of centre to 4% left;
+ *   right  the same, the other way;
+ *   punch  in to a point (`fx`, `fy`, as fractions of the picture): fast at
+ *          first and settling, to 1.7 times, the point holding its place;
+ *   still  no move.
+ *
+ * It answers with how the picture is drawn: `k` times its size from its
+ * centre, then moved by `x` and `y` of the frame's width and height. The
+ * canvas writes a drift as a scale and then a move inside it; here that is
+ * the same picture said as a move of the frame (1.12 times as far).
+ *
+ * Sent to the page and to the encoder as its own source, so a still moves
+ * the same way in both — which is why it closes over nothing.
  */
-export function pushAt(lt: number, d: number): number {
+export function stillMove(move: string, fx: number, fy: number, lt: number, d: number): { k: number; x: number; y: number } {
   const u = Math.max(0, Math.min(1, lt / Math.max(1, d)));
-  return 1 + 0.1 * u;
+  if (move === "still") return { k: 1, x: 0, y: 0 };
+  if (move === "left") return { k: 1.12, x: 1.12 * (0.04 - 0.08 * u), y: 0 };
+  if (move === "right") return { k: 1.12, x: 1.12 * (-0.04 + 0.08 * u), y: 0 };
+  if (move === "punch") {
+    const e = 1 - Math.pow(1 - u, 2), k = 1 + 0.7 * e;
+    return { k, x: (fx - 0.5) * (1 - k), y: (fy - 0.5) * (1 - k) };
+  }
+  return { k: 1 + 0.1 * u, x: 0, y: 0 };
 }
+
+/** A shot's camera as the player carries it: the move, and the point a punch lands on (the middle unless the shot says). */
+export interface ShotCamera { move: Move; x: number; y: number }
+export const cameraOf = (c: Camera | undefined): ShotCamera => ({ move: c?.move ?? "in", x: c?.focus?.x ?? 0.5, y: c?.focus?.y ?? 0.5 });
 
 /**
  * `claimed` is the shots whose line is marked as a claim, as "section:i"
@@ -203,6 +228,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         drawing,
         image: look === "picture" && picture ? pictureSrc(picture) : null,
         made: look === "picture" && picture ? { maker: picture.maker, model: picture.model } : null,
+        camera: look === "picture" ? cameraOf(b.camera) : null,
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         tin: own.tin ?? (i === 0 && wide.dissolve ? "dissolve" : "cut"),
         credit: creditOn ? credit : null,
@@ -242,6 +268,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       drawing: null,
       image: null,
       made: null,
+      camera: null,
       find: null,
       tin: wide.dissolve ? "dissolve" : "cut",
       credit: null,

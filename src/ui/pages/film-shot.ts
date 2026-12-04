@@ -27,7 +27,7 @@ import type { Receipt } from "../../film-plan.ts";
 import { receiptSays } from "../../film-claims.ts";
 import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection, PictureKind } from "../../film-plan.ts";
-import { MAX_SHOT_S, MIN_BLOCK_S, WORDS_PER_S, type Tin } from "../../film-plan.ts";
+import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, WORDS_PER_S, type Move, type Tin } from "../../film-plan.ts";
 import type { Wide } from "../../film-wide.ts";
 import type { FilmDrawing } from "../../film-drawings.ts";
 import { drawingOf, pictureOf, pictureSrc } from "../../film-drawings.ts";
@@ -50,6 +50,9 @@ export const WAY_TEXT: Record<ShotKind, { name: string; line: string }> = {
   /* The canvas's "gstill". Its other generated ways — video, animating a still, restyling a clip — aren't made here. */
   gen: { name: "Generated still", line: "One picture, drawn or painted, moving gently." },
 };
+
+/** The camera's moves on a still, in the canvas's words (`moves`), in its order. */
+export const MOVE_TEXT: Record<Move, string> = { in: "Slow push in", left: "Drift left", right: "Drift right", punch: "Punch in to a detail", still: "Still" };
 
 /** The two ways of telling a shot that are built, in the canvas's words (`DEVICES`). */
 export const DEVICE_TEXT = {
@@ -299,6 +302,40 @@ function genForm(projectId: string, at: string, dur: number, g: NonNullable<Shot
   </form>`;
 }
 
+/**
+ * THE CAMERA — the canvas's five moves on a still, for a generated shot.
+ * Saved with the rest of the shot. A punch lands on a point: once the
+ * picture is made, clicking it sets the point (and chooses the punch), as in
+ * the canvas — "Click the picture where the punch-in should land." Without
+ * a click it lands on the middle.
+ */
+function cameraForm(b: ComputedBlock, made: boolean, head: string): string {
+  const now = b.camera?.move ?? "in";
+  const chip = (id: Move) =>
+    `<label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;padding:5px 10px;border-radius:99px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);cursor:pointer"><input type="radio" name="move" value="${id}"${id === now ? " checked" : ""} style="margin:0;accent-color:${C.ink}">${MOVE_TEXT[id]}</label>`;
+  return `<div id="camera" style="${head}"><span style="font-size:13px;font-weight:600">Camera</span></div>
+      <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${MOVES.map(chip).join("")}</div>
+      <input type="hidden" id="shot-fx" name="focus_x" value="${b.camera?.focus ? b.camera.focus.x : ""}"><input type="hidden" id="shot-fy" name="focus_y" value="${b.camera?.focus ? b.camera.focus.y : ""}">
+      ${made ? `<div style="margin-top:6px;font-size:11.5px;color:${C.ink45}">Click the picture where the punch-in should land.</div>` : ""}`;
+}
+
+/** The page's one piece of script: a click on the made picture is where a punch lands. No backticks, nothing interpolated. */
+const FOCUS_SCRIPT = `<script>
+(function () {
+  var img = document.querySelector(".shot-made"), fx = document.getElementById("shot-fx"), fy = document.getElementById("shot-fy"), dot = document.getElementById("shot-dot");
+  if (!img || !fx || !fy || !dot) return;
+  img.style.cursor = "crosshair";
+  img.addEventListener("click", function (e) {
+    var r = img.getBoundingClientRect();
+    var x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+    fx.value = x.toFixed(3); fy.value = y.toFixed(3);
+    var punch = document.querySelector('input[name="move"][value="punch"]');
+    if (punch) punch.checked = true;
+    dot.hidden = false; dot.style.left = (x * 100) + "%"; dot.style.top = (y * 100) + "%";
+  });
+})();
+</script>`;
+
 /** The canvas's note beside Length: how long the film is, and how that stands against what was asked for. */
 export function lengthNote(film: Pick<ComputedFilm, "totalS" | "overS">): string {
   const target = film.totalS - film.overS;
@@ -348,6 +385,7 @@ export function renderShot(d: ShotPageData): string {
       ${
         made
           ? `<img class="shot-made" src="${esc(pictureSrc(made))}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
+            <div id="shot-dot"${b.camera?.move === "punch" ? "" : " hidden"} style="position:absolute;left:${((b.camera?.focus?.x ?? 0.5) * 100).toFixed(1)}%;top:${((b.camera?.focus?.y ?? 0.5) * 100).toFixed(1)}%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;box-shadow:0 0 0 2px #ECECF1, 0 0 0 4px rgba(0,0,0,0.6);pointer-events:none"></div>
             <div style="position:absolute;left:4%;top:5%;font-size:2.4cqw;color:#ECECF1;background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw">${madeLabel}</div>`
           : drawn
           ? `<div style="position:absolute;inset:0;opacity:${pictureNeed(b) === "empty" ? 0.4 : 1}">${drawingSvg(drawn, stillAt(b.dur), b.dur)}</div>`
@@ -384,6 +422,7 @@ export function renderShot(d: ShotPageData): string {
               .join("")}</div>`
           : ""
       }
+      ${b.picture.kind === "gen" ? cameraForm(b, Boolean(made), head) : ""}
       ${onTop(d, head)}
       ${
         /* The canvas's Length (its − and + set a second at a time; here it is a number, saved with the rest). */
@@ -415,5 +454,6 @@ export function renderShot(d: ShotPageData): string {
     ${pickForm(d.projectId, at, d)}
     ${d.link && isReal(b.picture.kind) ? linkForm(d.projectId, at, d.link, field, button) : ""}
     ${d.claim && (b.sound.mode === "vo" || b.sound.mode === "sync") ? claimForm(d.projectId, at, d.claim, field, button) : ""}
+    ${made ? FOCUS_SCRIPT : ""}
   </div>`;
 }

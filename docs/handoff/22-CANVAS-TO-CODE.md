@@ -276,12 +276,15 @@ being decided a step at a time. One PR per line, top to bottom.
    plays under "Made with AI", or "Depiction · made with AI" over a line
    marked as a claim, on a dark plate so it reads over any picture; the
    export check counts them, and the package has the canvas's cue sheet.
-   **The camera on the still** is the canvas's `moveTf` for "in": a tenth
-   closer by the shot's end (`pushAt`), sent to the page and to the encoder
-   as its own source, so the rendered file moves the picture the way the
-   player does, at every frame, with the label still on top.
-   *Still to do:* the canvas's other moves (left, right, punch in, still)
-   as a shot's choice; the Strict switch ("nothing generated over a claim");
+   **The camera on the still** is the canvas's `moveTf`, all five moves
+   (`stillMove`, held to the prototype's own function by a test that runs
+   the two side by side): slow push in, drift left, drift right, punch in
+   to a detail, still. Camera on the shot's page sets it, as a shot rule;
+   for a punch you click the picture where it should land. The function is
+   sent to the page and to the encoder as its own source, so the rendered
+   file moves the picture the way the player does, at every frame, with the
+   label still on top.
+   *Still to do:* the Strict switch ("nothing generated over a claim");
    the moods in Fill offered as generated stills; a direction that asks for
    generated pictures; depth (parallax, rack focus), layers, a generated
    texture on a code-drawn shape, and image to video on your own key; then

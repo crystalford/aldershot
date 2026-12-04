@@ -72,10 +72,28 @@ export interface ShotOwn {
   tin?: Tin;
 }
 
+/**
+ * THE CAMERA ON A STILL — the canvas's five moves (Studio.dc.html, `moves`):
+ * a slow push in, a drift left or right, a punch in to a detail, or none.
+ * A punch lands on a point of the picture, as fractions of its width and
+ * height from the top left; the middle when none is given. Absent means the
+ * slow push in, which is what a still does unless a shot rule says. It
+ * moves a generated picture — the one kind of still a film has yet.
+ */
+export const MOVES = ["in", "left", "right", "punch", "still"] as const;
+export type Move = (typeof MOVES)[number];
+export interface Camera {
+  move: Move;
+  /** Where a punch lands: 0 to 1 across, 0 to 1 down. */
+  focus?: { x: number; y: number };
+}
+
 /** One row of the two-column script. */
 export interface PlanBlock {
   /** How the shot is told, when a shot rule has said. Absent means held. */
   device?: Device;
+  /** How the camera moves on the shot's still, when a shot rule has said. Absent means the slow push in. */
+  camera?: Camera;
   /** Where this shot keeps its own choice against a film-wide rule. Absent means it follows them all. */
   own?: ShotOwn;
   /** Whole seconds. A target the solver fits, never a place on a timeline. */
@@ -141,6 +159,8 @@ export interface SectionRule {
   line?: string;
   /** shot: how the shot is told. "held" puts it back to one picture under the words. */
   device?: Device;
+  /** shot: how the camera moves on its still. "in" puts it back to the slow push. */
+  camera?: Camera;
   /** shot: its own choice against a film-wide rule — only the keys it sets. */
   own?: ShotOwn;
   /** claim: what backs the line. Absent means nothing does yet — which is a thing a claim can say. */
@@ -281,7 +301,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     drop: ["kind", "section", "text"],
     picture: ["kind", "section", "block", "status", "text"],
     sound: ["kind", "section", "block", "sound", "secs", "text"],
-    shot: ["kind", "section", "block", "picture", "line", "device", "secs", "own", "text"],
+    shot: ["kind", "section", "block", "picture", "line", "device", "secs", "own", "camera", "text"],
     claim: ["kind", "section", "block", "receipt", "text"],
     link: ["kind", "section", "block", "link", "text"],
     pick: ["kind", "section", "block", "take", "drawing", "text"],
@@ -326,7 +346,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     r.link = { url, ...(l.atS !== undefined ? { atS: l.atS as number } : {}) };
   }
   if (kind === "shot") {
-    if (o.picture === undefined && o.line === undefined && o.device === undefined && o.secs === undefined && o.own === undefined) fail("rule", "a shot rule changes the picture, the line, how the shot is told, how long it is or what it does against a film-wide rule, and this one changes none of them");
+    if (o.picture === undefined && o.line === undefined && o.device === undefined && o.secs === undefined && o.own === undefined && o.camera === undefined) fail("rule", "a shot rule changes the picture, the line, how the shot is told, how long it is or what it does against a film-wide rule, and this one changes none of them");
     if (o.own !== undefined) {
       const w = o.own as Record<string, unknown>;
       if (typeof w !== "object" || w === null || Array.isArray(w)) fail("rule.own", "expected an object");
@@ -345,6 +365,20 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
       r.secs = o.secs as number;
     }
     if (o.device !== undefined) r.device = oneOf(o.device, "rule.device", DEVICES);
+    if (o.camera !== undefined) {
+      const c = o.camera as Record<string, unknown>;
+      if (typeof c !== "object" || c === null || Array.isArray(c)) fail("rule.camera", "expected an object");
+      for (const k of Object.keys(c)) if (!["move", "focus"].includes(k)) fail(`rule.camera.${k}`, "not part of a camera move");
+      const move = oneOf(c.move, "rule.camera.move", MOVES);
+      r.camera = { move };
+      if (c.focus !== undefined) {
+        /* A point to land on is a punch's; on any other move it would be a setting that does nothing. */
+        if (move !== "punch") fail("rule.camera.focus", "only a punch in lands on a point");
+        const f = exactKeys(c.focus, "rule.camera.focus", ["x", "y"]);
+        for (const k of ["x", "y"] as const) if (typeof f[k] !== "number" || !Number.isFinite(f[k]) || (f[k] as number) < 0 || (f[k] as number) > 1) fail(`rule.camera.focus.${k}`, "expected a number from 0 to 1");
+        r.camera.focus = { x: f.x as number, y: f.y as number };
+      }
+    }
     if (o.picture !== undefined) {
       const p = exactKeys(o.picture, "rule.picture", ["kind", "what"]);
       const what = str(p.what, "rule.picture.what").trim();
@@ -413,6 +447,11 @@ export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
     if (r.device) {
       const { device: _was, ...rest } = next;
       next = r.device === "kinetic" && next.sound.mode === "vo" ? { ...rest, device: "kinetic" } : rest;
+    }
+    /* The camera: the slow push in is what a still does anyway, so choosing it leaves nothing on the shot. */
+    if (r.camera) {
+      const { camera: _was, ...rest } = next;
+      next = r.camera.move === "in" ? rest : { ...rest, camera: r.camera };
     }
     sec.blocks[i] = next;
   }
