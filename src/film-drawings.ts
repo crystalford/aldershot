@@ -33,7 +33,7 @@
 import { ulid } from "./id.ts";
 import type { ComputedFilm, FilmPlan, SectionRule } from "./film-plan.ts";
 import type { BlockRef } from "./film-needs.ts";
-import { cardDrawing, parseDrawing, type Drawing } from "./sketch.ts";
+import { cardDrawing, DESIGNS, parseDrawing, type DesignField, type Drawing } from "./sketch.ts";
 import { chooseDrawing, type ShotBrief } from "./sketch-draw.ts";
 import type { Env } from "./env.ts";
 import { cloudflareCost, makePicture, PictureError, type Maker, type PictureMade, type PictureMime, type PictureShape } from "./picture-makers.ts";
@@ -146,6 +146,57 @@ export function drawingOf(drawings: FilmDrawing[], ref: BlockRef): FilmDrawing |
   let out: FilmDrawing | null = null;
   for (const d of drawings) if (d.state === "done" && d.drawing && d.ref.section === ref.section && d.ref.i === ref.i) out = d;
   return out;
+}
+
+/** Who a drawing's words are by when a person changed them: said where a model's name would be. */
+export const BY_HAND = "by hand";
+
+/**
+ * A DRAWING'S WORDS, CHANGED BY HAND (the canvas: drawn "in code, so they
+ * can change later"). The design stays; its words are what the person typed.
+ *
+ * Written as a new finished drawing of the shot, so it is the one in the
+ * film from now on and the one it replaces is kept among the shot's versions
+ * (invariant 6). `from` is the drawing the page showed: words posted against
+ * a drawing that isn't this shot's, or isn't finished, change nothing.
+ *
+ * What a person types isn't checked for numbers the script doesn't have, as
+ * Sketch's own words are: that check is there because a model invents, and
+ * these are the person's own words (invariant 10). It is still a drawing:
+ * each field keeps to its length, a one-line field stays one line, and a
+ * drawing with every word taken out is refused, since it would draw nothing.
+ *
+ * Answers the new drawing's id, "same" when nothing was changed, and null
+ * when it was refused.
+ */
+export async function rewordDrawing(db: D1Database, projectId: string, ref: BlockRef, from: string, typed: Record<string, string>, now = Date.now()): Promise<string | "same" | null> {
+  const row = await db
+    .prepare("SELECT drawing FROM film_drawings WHERE id = ? AND project_id = ? AND section = ? AND block = ? AND state = 'done' AND drawing IS NOT NULL")
+    .bind(from, projectId, ref.section, ref.i)
+    .first<{ drawing: string }>();
+  if (!row) return null;
+  let was: Drawing, next: Drawing;
+  try {
+    was = parseDrawing(JSON.parse(row.drawing));
+    const fields: readonly DesignField[] = DESIGNS[was.design].fields;
+    const words: Record<string, string> = { ...was.words };
+    for (const f of fields) {
+      const v = typed[f.id];
+      if (typeof v !== "string") continue;
+      words[f.id] = f.long ? v.replace(/\r\n?/g, "\n").trim() : v.replace(/\s+/g, " ").trim();
+    }
+    next = parseDrawing({ design: was.design, words });
+  } catch {
+    return null;
+  }
+  if (!Object.values(next.words).some((w) => w.trim())) return null;
+  if (Object.keys(next.words).every((k) => next.words[k] === was.words[k])) return "same";
+  const id = ulid();
+  await db
+    .prepare("INSERT INTO film_drawings (id, project_id, section, block, state, drawing, model, created_at) VALUES (?, ?, ?, ?, 'done', ?, ?, ?)")
+    .bind(id, projectId, ref.section, ref.i, JSON.stringify(next), BY_HAND, now)
+    .run();
+  return id;
 }
 
 /** The row of the generated picture in use on a shot: its newest finished one. */

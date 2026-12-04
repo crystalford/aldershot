@@ -38,7 +38,7 @@ import type { DepthNow } from "../../film-depth.ts";
 import { needsDepth } from "../../depth-move.ts";
 import { MADE_LABEL } from "../../film-player.ts";
 import { DEPICTION_LABEL } from "../../pictures.ts";
-import { cardDrawing, drawingSvg, stillAt } from "../../sketch.ts";
+import { cardDrawing, DESIGNS, drawingSvg, FIELD_MAX, LONG_FIELD_MAX, stillAt } from "../../sketch.ts";
 import { SHOT_KINDS, type ShotKind } from "../../film-store.ts";
 import { pictureNeed } from "../../film-needs.ts";
 import { fmt } from "../../rules.ts";
@@ -110,6 +110,8 @@ export interface ShotPageData {
   oldTake: boolean;
   /** The edit just made, said once. */
   saved?: number | null;
+  /** The drawing's words were just changed by hand, or the change was refused. */
+  reworded?: "yes" | "no" | null;
   /** The look the film's generated pictures are made in: what this shot's is, until it has its own. */
   look?: Look;
   /** What Aldershot recommends for this shot at the film's budget, and why (src/film-budget.ts). */
@@ -428,11 +430,41 @@ export function lengthNote(film: Pick<ComputedFilm, "totalS" | "overS">): string
   return `The film is ${fmt(film.totalS)}${film.overS > 0 ? `, ${fmt(film.overS)} over the ${fmt(target)} you asked for` : film.overS < 0 ? `, ${fmt(-film.overS)} under ${fmt(target)}` : ""}.`;
 }
 
+/** What the page says after a drawing's words were changed by hand, and when they couldn't be. */
+export const REWORDED = "The drawing has your words now. The one before is kept.";
+export const NOT_REWORDED = "A drawing needs at least one word, and each has to fit where it’s drawn. Nothing was changed.";
+
+/**
+ * THE DRAWING'S WORDS (the canvas's editor for a design: its name, then a
+ * box for each thing it draws, under the canvas's own labels). Shown on a
+ * drawn shot once Sketch has drawn it. Saved with the rest of the shot; the
+ * drawing it replaces is kept among the shot's versions
+ * (src/film-drawings.ts, `rewordDrawing`).
+ */
+function wordsForm(drawing: FilmDrawing, field: string, head: string): string {
+  const dz = DESIGNS[drawing.drawing!.design];
+  return `<div id="words" style="${head};scroll-margin-top:96px"><span style="font-size:11.5px;color:rgba(236,236,241,0.5)">Design</span><span data-content style="font-size:12.5px;font-weight:600">${esc(dz.name)}</span></div>
+    <input type="hidden" name="words_of" value="${esc(drawing.id)}">
+    <div style="margin-top:8px;display:flex;flex-direction:column;gap:9px">${dz.fields
+      .map((f) => {
+        const v = drawing.drawing!.words[f.id] ?? "";
+        return `<label style="display:block"><span style="display:block;font-size:11.5px;color:rgba(236,236,241,0.5);margin-bottom:4px">${esc(f.label)}</span>${
+          f.long
+            ? `<textarea name="w_${esc(f.id)}" rows="3" maxlength="${LONG_FIELD_MAX}" style="${field};resize:vertical">${esc(v)}</textarea>`
+            : `<input name="w_${esc(f.id)}" type="text" maxlength="${FIELD_MAX}" value="${esc(v)}" style="${field}">`
+        }</label>`;
+      })
+      .join("")}</div>
+    <div style="margin-top:8px;font-size:11.5px;color:rgba(236,236,241,0.45)">Drawn in code — redraws free, every time.</div>`;
+}
+
 export function renderShot(d: ShotPageData): string {
   const b = d.section.blocks[d.i];
   const at = `${d.section.id}:${d.i}`;
   const way = wayOf(b.picture.kind);
   const drawn = b.picture.kind === "sketch" || b.picture.kind === "card" ? drawingOf(d.drawings, { section: d.section.id, i: d.i })?.drawing ?? (b.picture.kind === "card" ? cardDrawing(b.picture.what) : null) : null;
+  /* Sketch's own drawing of a drawn shot: the one whose words can be changed. A card's words are the shot's, above. */
+  const inked = b.picture.kind === "sketch" && pictureNeed(b) !== "empty" ? drawingOf(d.drawings, { section: d.section.id, i: d.i }) : null;
   /* A generated shot's picture, once one is made, under the label it carries wherever it plays. */
   const made = b.picture.kind === "gen" && pictureNeed(b) !== "empty" ? pictureOf(d.drawings, { section: d.section.id, i: d.i }) : null;
   const madeLabel = d.claimed && (b.sound.mode === "vo" || b.sound.mode === "sync") ? DEPICTION_LABEL : MADE_LABEL;
@@ -468,6 +500,7 @@ export function renderShot(d: ShotPageData): string {
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.section.title)}</span>
       <span data-content style="font-size:${SIZE.secondary};color:${C.ink45};font-variant-numeric:tabular-nums">Shot ${d.i + 1} of ${d.section.blocks.length} · ${fmt(b.startS)} to ${fmt(b.endS)}</span>
     </div>
+    ${d.reworded ? `<div role="status" style="margin-top:12px;font-size:${SIZE.secondary};color:${d.reworded === "yes" ? C.ink70 : C.ink}">${d.reworded === "yes" ? REWORDED : NOT_REWORDED}</div>` : ""}
     ${d.saved ? `<div data-content role="status" style="margin-top:12px;font-size:${SIZE.secondary};color:${C.ink70}">${d.saved === 1 ? "Changed. It’s a rule now, so the shot can be put back as planned." : "Changed. They’re rules now, so the shot can be put back as planned."}</div>` : ""}
     <div style="margin-top:14px;position:relative;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border-radius:10px;background:#0B0B0E;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08)">
       ${
@@ -502,6 +535,7 @@ export function renderShot(d: ShotPageData): string {
       <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">${ways}</div>
       <label for="shot-what" style="display:block;margin:14px 0 6px;font-size:12.5px;color:${C.ink70}">What it shows — for a title card, the words on it</label>
       <input id="shot-what" name="what" type="text" required maxlength="400" value="${esc(b.picture.what)}" style="${field}">
+      ${inked ? wordsForm(inked, field, head) : ""}
       ${sound}
       ${
         /* How it's told: the canvas's devices, the two that are built — and only your own words can move. */
