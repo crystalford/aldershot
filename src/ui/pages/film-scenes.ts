@@ -22,7 +22,11 @@ function act(projectId: string, sid: string, card: ShotCard, a: ShotAct): string
     : `background:rgba(236,236,241,0.07);color:rgba(236,236,241,0.85)`;
   const look = `font:inherit;font-size:12.5px;font-weight:600;padding:6px 12px;border:0;border-radius:7px;cursor:pointer;text-decoration:none;display:inline-block;${style}`;
   if (a.kind === "post") {
-    return `<form method="post" action="/p/${esc(projectId)}/film/scenes" style="margin:0"><input type="hidden" name="scene" value="${esc(sid)}"><input type="hidden" name="section" value="${esc(card.ref.section)}"><input type="hidden" name="block" value="${card.ref.i}"><input type="hidden" name="do" value="${a.act}"><button type="submit" style="${look}">${a.label}</button></form>`;
+    return `<form method="post" action="/p/${esc(projectId)}/film/scenes" style="margin:0"><input type="hidden" name="scene" value="${esc(sid)}"><input type="hidden" name="section" value="${esc(card.ref.section)}"><input type="hidden" name="block" value="${card.ref.i}"><input type="hidden" name="do" value="${a.act}"><button type="submit"${a.title ? ` title="${esc(a.title)}"` : ""} style="${look}">${a.label}${a.price ? ` <span data-content>· ${esc(a.price)}</span>` : ""}</button></form>`;
+  }
+  /* Can't be had here: the canvas dims the button and says why under the pointer. This build shows no control that can't be pressed (the `conventions` check), so it is the sentence alone, where the button would be. */
+  if (a.kind === "off") {
+    return `<span class="scene-off" style="align-self:center;font-size:12px;color:rgba(236,236,241,0.5)">${esc(a.title)}.</span>`;
   }
   const p = `/p/${esc(projectId)}/film`;
   const href = a.href === "fill" ? `${p}/fill?scene=${encodeURIComponent(card.ref.section)}` : a.href === "booth" ? `${p}/booth?line=${at(card.ref)}` : a.href === "claim" ? `${p}/shot?at=${at(card.ref)}#claim` : `${p}/shot?at=${at(card.ref)}#link`;

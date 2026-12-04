@@ -2396,6 +2396,10 @@ const SIGNED_OFF = new Map([
    * for sentence (test/film-budget.test.ts holds them to it).
    */
   [
+    "Generate a depiction",
+    "Scene by scene, on a drawing still to make (src/film-scenes.ts): the canvas's button \"Generate a depiction · \" + its price (design/canvas/Scenes.dc.html). The price that follows is the account's own, so the words before it never appear in the prototype as text by themselves. Found by CI's crawl, whose account can make pictures; a laptop's can't, and never showed the button.",
+  ],
+  [
     "Aldershot recommends",
     "The shot's page, over the ways (src/ui/pages/film-shot.ts): the canvas's \"Aldershot recommends {{ ed.recName }}.\" on its shot panel (design/canvas/Studio.dc.html). The way's name and the reason follow it as the shot's own.",
   ],

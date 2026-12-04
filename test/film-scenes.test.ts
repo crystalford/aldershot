@@ -44,7 +44,7 @@ test("each shot's card: where it stands, and the one thing to press, in the canv
   const c = (id: string, i: number, o: { busy?: string[]; unbacked?: string[]; f?: typeof film } = {}) => shotCard((o.f ?? film).sections.find((s) => s.id === id)!, i, new Set(o.busy ?? []), new Set(o.unbacked ?? []));
   const found = c("s1", 0);
   assert.deepEqual([found.state, found.acts.map((a) => a.label), found.why, found.dot], ["Scout found it — is it right?", ["Use it", "Find another"], "Linked at its source, credited on screen.", "work"]);
-  assert.deepEqual(found.acts.map((a) => (a.kind === "post" ? a.act : a.href)), ["use", "another"]);
+  assert.deepEqual(found.acts.map((a) => (a.kind === "post" ? a.act : a.kind === "go" ? a.href : a.kind)), ["use", "another"]);
   const drawn = c("s3", 0);
   assert.deepEqual([drawn.state, drawn.acts.map((a) => a.label), drawn.dot], ["Still rough", ["Keep it drawn"], "open"]);
   const real = c("s5", 0);

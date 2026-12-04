@@ -10,10 +10,19 @@
  * it was watched through, which is a thing that happened rather than a thing
  * the film says (`film_watched`, src/film-store.ts).
  *
- * The canvas's words throughout. Its "Generate a depiction" and its record
- * button that records in place aren't here: generation isn't built (doc 22,
- * row 8), and a line is recorded in the booth, which the button opens at
+ * The canvas's words throughout. Its record button that records in place
+ * isn't here: a line is recorded in the booth, which the button opens at
  * that line.
+ *
+ * "GENERATE A DEPICTION" is, on a shot that is a drawing still to make: the
+ * canvas's third button beside Keep it drawn, with what one costs this
+ * account on it, because it is the one button on this page that spends.
+ * Pressed, the shot becomes a generated shot by its own rule and is sent to
+ * be made, as a direction's Go does it. In a film set to Strict, over a
+ * claim, the canvas dims it; here the card says why in the canvas's
+ * sentence in its place, because this build shows no button that can't be
+ * pressed. When no picture can be had for the account it isn't offered:
+ * the shot's own page says what would be needed.
  */
 
 import type { ComputedBlock, ComputedFilm, ComputedSection } from "./film-plan.ts";
@@ -51,7 +60,21 @@ export function touchedScenes(now: { rules: Array<{ section?: string }>; finds: 
 /** What a card's button does: a form that changes the shot here, or a page that does it. */
 export type ShotAct =
   | { label: string; kind: "go"; href: "fill" | "booth" | "claim" | "link"; primary: boolean }
-  | { label: string; kind: "post"; act: "use" | "another"; primary: boolean };
+  /* `price` is what the press costs this account, said on the button; `title` is the canvas's line under the pointer. */
+  | { label: string; kind: "post"; act: "use" | "another" | "generate"; primary: boolean; price?: string; title?: string }
+  /* What can't be had on this shot, and why (`title`): said where its button would be, never a button that can't be pressed. */
+  | { label: string; kind: "off"; primary: false; title: string };
+
+/**
+ * What Scene by scene needs to offer a generated picture on a drawing: what
+ * one costs this account ("7¢", "on your key") when one can be had, the
+ * shots a strict film keeps them off, and the film's look, which the
+ * canvas's line names.
+ */
+export interface SceneGen { price: string | null; off: ReadonlySet<string>; look: string }
+
+/** The canvas's sentence on the button a strict film won't let be pressed. */
+export const STRICT_OFF = "This film is Strict: nothing generated over a claim";
 
 export interface ShotCard {
   ref: BlockRef;
@@ -103,7 +126,7 @@ export interface SceneView {
 const REAL = new Set(["found", "wanted", "archive"]);
 
 /** One shot's card: where it stands and the one thing to press. */
-export function shotCard(s: ComputedSection, i: number, busy: ReadonlySet<string>, unbacked: ReadonlySet<string>): ShotCard {
+export function shotCard(s: ComputedSection, i: number, busy: ReadonlySet<string>, unbacked: ReadonlySet<string>, gen?: SceneGen | null): ShotCard {
   const b = s.blocks[i];
   const key = `${s.id}:${i}`;
   const need = pictureNeed(b);
@@ -141,6 +164,9 @@ export function shotCard(s: ComputedSection, i: number, busy: ReadonlySet<string
     } else {
       acts = [{ label: "Keep it drawn", kind: "go", href: "fill", primary: true }];
       why = "Drawn in code from a design and a few words.";
+      /* The canvas's third button on a drawing (its second, finding the real thing for a drawing, isn't offered: a drawing isn't Scout's). */
+      if (gen?.off.has(key)) acts.push({ label: "Generate", kind: "off", primary: false, title: STRICT_OFF });
+      else if (gen?.price) acts.push({ label: "Generate a depiction", kind: "post", act: "generate", primary: false, price: gen.price, title: `From the sketch, ${gen.look}, labelled` });
     }
   } else if (voNeed) {
     acts = [{ label: "Record this line", kind: "go", href: "booth", primary: true }];
@@ -169,13 +195,13 @@ export function shotCard(s: ComputedSection, i: number, busy: ReadonlySet<string
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The scene page, worked out from the film. `sid` that isn't a scene opens the first one not finished. */
-export function sceneView(film: ComputedFilm, sid: string | null, o: { touched: ReadonlySet<string>; watched: ReadonlySet<string>; busy: ReadonlySet<string>; unbacked: ReadonlySet<string>; facts: boolean }): SceneView | null {
+export function sceneView(film: ComputedFilm, sid: string | null, o: { touched: ReadonlySet<string>; watched: ReadonlySet<string>; busy: ReadonlySet<string>; unbacked: ReadonlySet<string>; facts: boolean; gen?: SceneGen | null }): SceneView | null {
   const F = film.sections;
   if (!F.length) return null;
   const s = F.find((x) => x.id === sid) ?? F.find((x) => !sceneDone(x)) ?? F[0];
   const k = F.indexOf(s);
   const doneN = F.filter(sceneDone).length;
-  const shots = s.blocks.map((_, i) => shotCard(s, i, o.busy, o.unbacked));
+  const shots = s.blocks.map((_, i) => shotCard(s, i, o.busy, o.unbacked, o.gen));
   const madeN = s.blocks.filter(made).length;
   const vo = s.blocks.filter((b) => b.sound.mode === "vo");
   const rec = vo.filter((b) => b.sound.status === "rec").length;

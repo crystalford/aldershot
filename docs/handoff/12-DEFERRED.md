@@ -244,6 +244,12 @@ nobody can check.
     stock isn't built; "Where it shows" isn't offered for the same reason.
     The canvas's "Show me" beside the recommendation isn't built: the ways
     are listed right under it.
+  - **Scene by scene offers a depiction on a drawing only.** The canvas
+    puts three buttons on every shot still to make: keep it drawn, find the
+    real thing, generate. Here a drawing gets the first and the third, and
+    a shot meant to show something real gets Find the real thing and Paste
+    a link, as before: a generated picture over a real shot can be chosen
+    on the shot's own page, where the note about depictions is.
   - **A look is a sentence, and nothing checks what comes back.** Each of
     the five looks is one sentence to the maker (src/picture-makers.ts).
     Ours was asked for each once, from CI, and the pictures looked at by
