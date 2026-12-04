@@ -180,10 +180,42 @@ jobs:
       # minutes, and there are three attempts — what was fetched before a
       # stall stays in apt's cache, so a second attempt starts where the
       # first stopped.
+      #
+      # AND A SLOW MIRROR IS NOT A STALLED ONE. On 3 Dec the runner's mirror
+      # (azure.archive.ubuntu.com) kept answering, a few kilobytes at a time:
+      # no read ever went twenty seconds silent, so nothing retried, and
+      # three attempts of two and a half minutes fetched thirteen of
+      # eighty-one packages between them. Three PRs in one evening failed
+      # here with "ALL CHECKS PASSED" above it in the same log.
+      #
+      # The runner's apt reads its mirrors from a list, the image's own
+      # first and Ubuntu's archive after it, and only moves down the list
+      # when a mirror FAILS. So after an attempt that did not finish, the
+      # image's mirror is taken off the list and the package lists are read
+      # again: the next attempt is made against Ubuntu's own archive. Only
+      # ever after a failed attempt, so a run where the first one works is
+      # exactly what it was. If the list isn't where it is expected, or
+      # isn't shaped as expected, nothing is touched and the next attempt is
+      # what it would have been.
+      #
+      # NOT PROVED ON A RUNNER YET: it runs only when an attempt fails, and
+      # none has failed since this was written. The first slow evening is
+      # its test; its lines in the log say what it did.
       - name: ffmpeg
         timeout-minutes: 9
         run: |
           set -euo pipefail
+          other_mirror() {
+            local list=/etc/apt/apt-mirrors.txt
+            if [ -f "$list" ] && grep -q 'azure\.archive\.ubuntu\.com' "$list" && grep -qv 'azure\.archive\.ubuntu\.com' "$list"; then
+              echo "taking the image's mirror off the list; the next attempt uses the next one down:"
+              sudo sed -i '/azure\.archive\.ubuntu\.com/d' "$list" || true
+              cat "$list" || true
+              sudo apt-get update $1 || true
+            else
+              echo "the mirror list isn't as expected; leaving it alone"
+            fi
+          }
           if command -v ffmpeg > /dev/null && command -v ffprobe > /dev/null; then
             echo "already on the image"
           else
@@ -194,6 +226,7 @@ jobs:
               if sudo timeout 150 apt-get install -y --no-install-recommends $APT ffmpeg; then break; fi
               echo "attempt $attempt did not finish"
               [ "$attempt" = 3 ] && exit 1
+              other_mirror "$APT"
             done
           fi
           command -v ffmpeg
@@ -209,6 +242,7 @@ jobs:
               if sudo timeout 150 apt-get install -y --no-install-recommends $APT librsvg2-bin; then break; fi
               echo "attempt $attempt did not finish"
               [ "$attempt" = 3 ] && exit 1
+              other_mirror "$APT"
             done
           fi
           rsvg-convert --version
