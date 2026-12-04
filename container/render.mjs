@@ -2,6 +2,7 @@
 // driven by the Worker:
 //
 //   POST /align          { url, windows } -> { results }  (forced alignment; see align.mjs)
+//   POST /depth          { picture } -> a grey PNG       (how deep a generated still is; see depth.py)
 //   POST /extract-full   { url }       -> audio/mpeg (the whole track, 32kbps mono 16kHz)
 //   POST /proxy          { url }       -> video/mp4  (480p editing copy, + x-width/x-height)
 //   POST /render         { plan }      -> { id }     (starts a cut, per the EDL)
@@ -25,6 +26,7 @@
 // WAV. Measured against the real Whisper endpoint — see
 // docs/decisions/transcription.md.
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { rename, rm, stat, unlink } from "node:fs/promises";
@@ -514,6 +516,24 @@ function render(plan, res) {
       }
       const GLOBE_FPS = Math.max(1, Math.min(30, Number(plan.globeFps) || 30));
 
+      /*
+       * A STILL WITH DEPTH (src/depth-move.ts): the same again. Given the
+       * still's pixels, the grey picture of how deep it is, a frame's size,
+       * a moment and the move, it answers with that frame's pixels. If it
+       * will not load, the shot goes out as its held frame.
+       */
+      let deep = null;
+      if (typeof plan.deep === "string" && plan.deep) {
+        try {
+          deep = new Function("__name", "return (" + plan.deep + ")()")((f) => f);
+          if (typeof deep?.frame !== "function") deep = null;
+        } catch (e) {
+          console.log("[render] the depth engine would not load, so stills with depth go out as their held frames: " + (e && e.message));
+          deep = null;
+        }
+      }
+      const DEEP_FPS = Math.max(1, Math.min(30, Number(plan.deepFps) || 30));
+
       /* ffmpeg, fed frames on its stdin: `feed` writes them, a frame at a time, and waits when the pipe is full. */
       const runFfmpegFed = (args, feed) =>
         new Promise((resolve, reject) => {
@@ -547,8 +567,60 @@ function render(plan, res) {
           ff.stdout.on("data", (d) => parts.push(d));
           ff.stderr.on("data", (d) => (err += d));
           ff.on("error", reject);
-          ff.on("close", (code) => (code === 0 ? resolve(Buffer.concat(parts)) : reject(new Error("couldn't read the globe's picture: " + err.slice(-300)))));
+          ff.on("close", (code) => (code === 0 ? resolve(Buffer.concat(parts)) : reject(new Error("couldn't read a picture: " + err.slice(-300)))));
         });
+
+      /* A picture sent as a data URI, as its pixels: written down, measured, read, and the file removed. `what` names it in an error. */
+      const pictureOf = async (uri, name, what) => {
+        const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(uri || ""));
+        if (!m) throw new Error(what + " isn't a picture");
+        const file = `${dir}/${name}.${m[1] === "jpeg" ? "jpg" : m[1]}`;
+        writeFileSync(file, Buffer.from(m[2], "base64"));
+        try {
+          const shape = await probeShape(file);
+          if (!shape) throw new Error(what + " couldn't be measured");
+          const raw = await pixelsOf(file);
+          if (raw.length !== shape.w * shape.h * 4) throw new Error(what + " came out the wrong size");
+          return { w: shape.w, h: shape.h, data: new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength) };
+        } finally {
+          await rm(file, { force: true }).catch(() => {});
+        }
+      };
+
+      /*
+       * A SHOT DRAWN FRAME BY FRAME IN CODE: `draw(lt, buf)` fills `buf`
+       * with the frame `lt` seconds in, `fw` by `fh`, and every frame is fed
+       * to ffmpeg as raw video — scaled to the film's size when it was drawn
+       * smaller. What sits on top of the picture (its label, a credit,
+       * words) is the shot's own overlay, drawn once as SVG with nothing
+       * behind it at the film's size, and laid over every frame. Held for
+       * the shot, with the take under it or silence, as every film shot is.
+       */
+      const drawnShot = async (cut, i, out, over, fw, fh, fps, draw) => {
+        const holdS = Math.max(0.1, cut.end_s - cut.start_s);
+        const overPath = await rasterise(over, i);
+        const n = Math.max(1, Math.ceil(holdS * fps));
+        const buf = new Uint8ClampedArray(fw * fh * 4);
+        const pic = fw === w && fh === h ? "[0:v]" : `[0:v]scale=${w}:${h}:flags=bicubic[p];[p]`;
+        await runFfmpegFed([
+          "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+          "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${fw}x${fh}`, "-framerate", String(fps), "-i", "pipe:0",
+          "-i", overPath,
+          ...(cut.voiceUrl
+            ? ["-i", at(cut.voiceUrl), "-filter_complex", pic + "[1:v]overlay=format=auto,format=yuv420p[v];[2:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
+            : ["-f", "lavfi", "-t", holdS.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-filter_complex", pic + "[1:v]overlay=format=auto,format=yuv420p[v]", "-map", "[v]", "-map", "2:a"]),
+          "-r", "30",
+          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+          "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+          "-t", holdS.toFixed(3), "-avoid_negative_ts", "make_zero", "-y", out,
+        ], async (write) => {
+          for (let k = 0; k < n; k++) {
+            draw(k / fps, buf);
+            /* A copy: the engine fills the same buffer for the next frame. */
+            if (!(await write(Buffer.from(buf)))) break;
+          }
+        });
+      };
 
       const encode = async (cut, i) => {
         const out = `${dir}/part-${String(i).padStart(4, "0")}.mp4`;
@@ -557,44 +629,26 @@ function render(plan, res) {
         if (cut.globe && globe) {
           // A GLOBE: the picture is its surface, and every frame of the shot
           // is drawn here by the engine the player draws it with — the
-          // picture's pixels in, the frame's pixels out — and fed to ffmpeg
-          // as raw video. What sits on top of the picture (its label, a
-          // credit, words) is the shot's own overlay, drawn once as SVG with
-          // nothing behind it, and laid over every frame. Held for the shot,
-          // with the take under it or silence, as every film shot is.
+          // picture's pixels in, the frame's pixels out (`drawnShot`).
           const g = cut.globe;
-          const holdS = Math.max(0.1, cut.end_s - cut.start_s);
-          const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(g.tex || ""));
-          if (!m) throw new Error("the globe's picture isn't a picture");
-          const texPath = `${dir}/globe-${String(i).padStart(4, "0")}.${m[1] === "jpeg" ? "jpg" : m[1]}`;
-          writeFileSync(texPath, Buffer.from(m[2], "base64"));
-          const shape = await probeShape(texPath);
-          if (!shape) throw new Error("the globe's picture couldn't be measured");
-          const raw = await pixelsOf(texPath);
-          if (raw.length !== shape.w * shape.h * 4) throw new Error("the globe's picture came out the wrong size");
-          const tex = { w: shape.w, h: shape.h, data: new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength) };
-          const overPath = await rasterise(g.over, i);
-          const n = Math.max(1, Math.ceil(holdS * GLOBE_FPS));
-          const buf = new Uint8ClampedArray(w * h * 4);
-          await runFfmpegFed([
-            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
-            "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${w}x${h}`, "-framerate", String(GLOBE_FPS), "-i", "pipe:0",
-            "-i", overPath,
-            ...(cut.voiceUrl
-              ? ["-i", at(cut.voiceUrl), "-filter_complex", "[0:v][1:v]overlay=format=auto,format=yuv420p[v];[2:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
-              : ["-f", "lavfi", "-t", holdS.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-filter_complex", "[0:v][1:v]overlay=format=auto,format=yuv420p[v]", "-map", "[v]", "-map", "2:a"]),
-            "-r", "30",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
-            "-t", holdS.toFixed(3), "-avoid_negative_ts", "make_zero", "-y", out,
-          ], async (write) => {
-            for (let k = 0; k < n; k++) {
-              globe.frame(tex, w, h, k / GLOBE_FPS, g.dur, buf);
-              /* A copy: the engine fills the same buffer for the next frame. */
-              if (!(await write(Buffer.from(buf)))) break;
-            }
-          });
-          await rm(texPath, { force: true }).catch(() => {});
+          const tex = await pictureOf(g.tex, `globe-${String(i).padStart(4, "0")}`, "the globe's picture");
+          await drawnShot(cut, i, out, g.over, w, h, GLOBE_FPS, (lt, buf) => globe.frame(tex, w, h, lt, g.dur, buf));
+        } else if (cut.deep && deep) {
+          // A STILL WITH DEPTH: parallax or a rack focus, every frame drawn
+          // by the engine the player draws it with, from the still and the
+          // grey picture of how deep it is.
+          //
+          // DRAWN NO LARGER THAN 1280 ACROSS and scaled to the film's size.
+          // A generated still is about a thousand pixels wide, so a frame
+          // drawn at 1920 holds nothing a frame at 1280 doesn't, and takes
+          // more than twice as long: a six-second shot is 180 frames.
+          const g = cut.deep;
+          const name = String(i).padStart(4, "0");
+          const tex = await pictureOf(g.tex, `deep-${name}`, "the still");
+          const dep = await pictureOf(g.depth, `depth-${name}`, "the still's depth");
+          const fw = Math.min(w, 1280), fh = Math.max(2, Math.round((fw * h) / w / 2) * 2);
+          const cam = { move: String(g.move), x: Number(g.x), y: Number(g.y) };
+          await drawnShot(cut, i, out, g.over, fw, fh, DEEP_FPS, (lt, buf) => deep.frame(tex, dep, fw, fh, lt, g.dur, cam, buf));
         } else if ((cut.motion && engine) || (cut.push && pushFn)) {
           // A SHOT THAT MOVES: every moment of it drawn as SVG, `lt` seconds
           // in, as the player draws it — the frame's two halves around what
@@ -1256,6 +1310,60 @@ function extractFull(url, res) {
   });
 }
 
+/*
+ * HOW DEEP A PICTURE IS — POST /depth { picture: "data:image/…;base64,…" }
+ * answers with a grey PNG the picture's shape, white where it is nearest
+ * (container/depth.py, which has the why).
+ *
+ * The picture arrives in the request and the answer leaves in the response:
+ * nothing is fetched and nothing is kept. Every way it can fail is said as
+ * JSON with a status that isn't 200, so the Worker never mistakes an error
+ * for a picture.
+ */
+async function depthOf(body, res) {
+  const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(body.picture || ""));
+  if (!m) return jsonError(res, 400, { error: "no picture to read" });
+  const id = randomUUID();
+  const src = `/tmp/depth-${id}.${m[1] === "jpeg" ? "jpg" : m[1]}`, out = `/tmp/depth-${id}.png`;
+  try {
+    writeFileSync(src, Buffer.from(m[2], "base64"));
+    const bin = process.env.DEPTH_PYTHON || "/opt/venv/bin/python";
+    const script = process.env.DEPTH_SCRIPT || "/app/depth.py";
+    const said = await new Promise((resolve) => {
+      const py = spawn(bin, [script, src, out], { stdio: ["ignore", "pipe", "pipe"] });
+      let so = "", se = "";
+      /* A reader that hangs is stopped: two seconds is usual, and a request held open for ever is a silent failure. */
+      const timer = setTimeout(() => { try { py.kill("SIGKILL"); } catch {} }, 120000);
+      py.stdout.on("data", (d) => (so += d));
+      py.stderr.on("data", (d) => (se += d));
+      py.on("error", (e) => { clearTimeout(timer); resolve({ ok: false, error: "the depth reader could not start: " + e.message }); });
+      py.on("close", (code, signal) => {
+        clearTimeout(timer);
+        try {
+          const line = so.trim().split("\n").pop() || "";
+          resolve(JSON.parse(line));
+        } catch {
+          resolve({ ok: false, error: `the depth reader stopped (code ${code}, signal ${signal}): ${se.slice(-300)}` });
+        }
+      });
+    });
+    if (!said || said.ok !== true || !existsSync(out)) return jsonError(res, 500, { error: String((said && said.error) || "the depth reader made nothing") });
+    const st = await stat(out);
+    res.writeHead(200, { "content-type": "image/png", "content-length": String(st.size), "x-depth-size": `${said.w}x${said.h}` });
+    await new Promise((done) => {
+      const rs = createReadStream(out);
+      rs.pipe(res);
+      rs.on("close", done);
+      rs.on("error", done);
+    });
+  } catch (e) {
+    if (!res.headersSent) jsonError(res, 500, { error: "the depth could not be read: " + (e && e.message) });
+  } finally {
+    await rm(src, { force: true }).catch(() => {});
+    await rm(out, { force: true }).catch(() => {});
+  }
+}
+
 createServer(async (req, res) => {
   const url = new URL(req.url || "/", "http://container");
   const path = url.pathname;
@@ -1307,7 +1415,7 @@ createServer(async (req, res) => {
 
   if (req.method !== "POST") { res.writeHead(405).end(); return; }
   const body = await readJson(req);
-  console.log(`container: ${req.method} ${path}`, body.url ? `url=${String(body.url).slice(0, 100)}` : `cuts=${body.cuts?.length ?? 0}`);
+  console.log(`container: ${req.method} ${path}`, body.url ? `url=${String(body.url).slice(0, 100)}` : path === "/depth" ? "a picture" : `cuts=${body.cuts?.length ?? 0}`);
 
   // /render takes a plan rather than a single url, so the url check only
   // applies to the endpoints that do take one.
@@ -1319,6 +1427,9 @@ createServer(async (req, res) => {
    * which is a more useful 400 than "missing url".
    */
   if (path === "/align") return alignHandler(body, res, json, jsonError);
+
+  /* /depth takes a picture, not a url: how deep a generated still is (depth.py). */
+  if (path === "/depth") return depthOf(body, res);
 
   if (!body.url) return jsonError(res, 400, { error: "missing url" });
   if (path === "/extract-full") return extractFull(body.url, res);

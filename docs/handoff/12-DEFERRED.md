@@ -227,7 +227,8 @@ nobody can check.
 - **A generated shot: what it doesn't do yet, and what nothing checks.**
   (src/film-drawings.ts, doc 22 item 8.) Built: a still, chosen by a person
   on the shot's page, made by the account's maker, moved by the camera's
-  five moves, and kept off claims and real shots in a film set to Strict.
+  five moves or, with its depth read, by parallax or a rack focus, and kept
+  off claims and real shots in a film set to Strict.
   Fill offers the moments made to be felt as generated stills, and a
   direction that asks for generated pictures plans them. Not built, in the
   canvas: generated clips (Fill's third choice, and a direction's video),
@@ -241,6 +242,25 @@ nobody can check.
     another the fix. One shape only: a ball. A ring, a cylinder, a tilted
     axis and a full turn (which needs a picture whose edges meet) are not
     built.
+  - **Nothing here can see whether a picture's depth was read right.** The
+    reader (container/depth.py) is checked against one real still, in CI,
+    inside the image: its shape, near as white, the Earth in front of the
+    moon. For any other picture the check is the person's eye when the shot
+    plays. A flat drawing with no depth in it reads as nearly flat, and then
+    parallax does little and a rack focus brings the whole picture into
+    focus at once.
+  - **Parallax shows nothing behind a near thing.** The picture is one
+    layer. The slide is small and the background beside a near thing
+    stretches; on a busy background that can be seen. Layers — the near
+    thing and what is behind it as two pictures — are not built.
+  - **Depth has never been read on the live machine.** The engine is
+    tested, the real encoder has rendered both moves on a laptop, and CI
+    reads a real still inside the built image. The live container has not
+    been asked. A reading that fails there says so on the shot's page.
+  - **The shot's page doesn't play the move.** It shows the still, the move
+    chosen and the point; the move is seen in the player. A direction can't
+    ask for parallax or a rack focus yet, and the cue sheet doesn't say
+    which move a generated shot has.
   - **Nothing here can see whether a picture looks like a photograph.**
     Every maker is sent the house look, which asks for a flat illustration
     and says it must not look like one. Whether the maker obeyed is the

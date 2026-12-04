@@ -250,9 +250,10 @@ test("ACCEPTANCE: the render is sent the picture, what sits on top of it, and th
   const enc = readFileSync(join(import.meta.dirname, "..", "container", "render.mjs"), "utf8");
   assert.ok(enc.includes('globe = new Function("__name", "return (" + plan.globe + ")()")((f) => f);'));
   assert.ok(enc.includes("if (cut.globe && globe) {"));
-  assert.ok(enc.includes("globe.frame(tex, w, h, k / GLOBE_FPS, g.dur, buf);"));
-  assert.ok(enc.includes("const overPath = await rasterise(g.over, i);"));
-  assert.ok(enc.includes('"[0:v][1:v]overlay=format=auto,format=yuv420p[v]"'));
+  assert.ok(enc.includes("await drawnShot(cut, i, out, g.over, w, h, GLOBE_FPS, (lt, buf) => globe.frame(tex, w, h, lt, g.dur, buf));"));
+  /* Every frame is drawn and fed, at the film's size, with what sits on top laid over it. */
+  assert.ok(enc.includes("draw(k / fps, buf);") && enc.includes("const overPath = await rasterise(over, i);"));
+  assert.ok(enc.includes('pic + "[1:v]overlay=format=auto,format=yuv420p[v]"') && enc.includes('const pic = fw === w && fh === h ? "[0:v]" :'));
 });
 
 test("a globe is a generated picture wherever one is counted, labelled or listed", () => {

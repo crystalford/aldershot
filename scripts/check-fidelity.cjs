@@ -2368,6 +2368,25 @@ const SIGNED_OFF = new Map([
     t,
     "The shot's page → Shown as (src/ui/pages/film-shot.ts shapeForm), on a generated shot. The canvas has no globe: it moves a still with the camera and makes video with a model. This is the owner's idea of 3 Dec 2026 — the picture as the surface of a ball that code turns — built as he described it.",
   ]),
+  /*
+   * PARALLAX AND RACK FOCUS, signed off 4 Dec 2026. New behaviour: the
+   * second step of the owner's idea of 3 Dec, moving a cheap generated
+   * still with compute (13-DECISIONS.md, 47). The render machine reads how
+   * deep the picture is, once, and code moves it (src/depth-move.ts). The
+   * canvas has five camera moves and neither of these. They are named as
+   * people who shoot name them, and "rack focus" is the owner's own word
+   * for the move he likes. The one line says what the two cost: a few
+   * seconds, once.
+   */
+  ...[
+    "Parallax",
+    "Rack focus",
+    "Parallax and rack focus read how deep the picture is first. That takes a few seconds, once.",
+    "A rack focus ends up sharp there too.",
+  ].map((t) => [
+    t,
+    "The shot's page → Camera (src/ui/pages/film-shot.ts cameraForm), on a generated shot shown as a picture. The canvas's five moves come first, in its words; these two follow them and need the picture's depth, which the canvas has no version of. The click sentence before the last of these is the canvas's own, unchanged.",
+  ]),
   [
     "The link",
     "The canvas's Paste a link (design/canvas/Studio.dc.html, the To do group \"Wanted, Scout’s looking\"), built as a box on the shot (src/film-crew.ts, linkFinds). The canvas opens its edit panel for the link and draws no fields of its own; these name the two the build takes.",

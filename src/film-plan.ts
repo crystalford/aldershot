@@ -79,12 +79,20 @@ export interface ShotOwn {
  * height from the top left; the middle when none is given. Absent means the
  * slow push in, which is what a still does unless a shot rule says. It
  * moves a generated picture — the one kind of still a film has yet.
+ *
+ * AND TWO THAT NEED THE PICTURE'S DEPTH READ (decision 47, src/depth-move.ts),
+ * which the canvas doesn't draw: parallax, where the camera slides and near
+ * things move more than far ones, and a rack focus, which pulls the focus to
+ * a point — the same kind of point a punch lands on. Until the depth has
+ * been read the shot plays as the slow push in (src/film-player.ts).
  */
-export const MOVES = ["in", "left", "right", "punch", "still"] as const;
+export const MOVES = ["in", "left", "right", "punch", "still", "parallax", "rack"] as const;
 export type Move = (typeof MOVES)[number];
+/** The moves that are aimed at a point of the picture. */
+export const aimed = (move: string): boolean => move === "punch" || move === "rack";
 export interface Camera {
   move: Move;
-  /** Where a punch lands: 0 to 1 across, 0 to 1 down. */
+  /** Where a punch lands, or a rack focus ends up sharp: 0 to 1 across, 0 to 1 down. */
   focus?: { x: number; y: number };
 }
 
@@ -393,8 +401,8 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
       const move = oneOf(c.move, "rule.camera.move", MOVES);
       r.camera = { move };
       if (c.focus !== undefined) {
-        /* A point to land on is a punch's; on any other move it would be a setting that does nothing. */
-        if (move !== "punch") fail("rule.camera.focus", "only a punch in lands on a point");
+        /* A point is a punch's, to land on, or a rack focus's, to end up sharp on; on any other move it would be a setting that does nothing. */
+        if (!aimed(move)) fail("rule.camera.focus", "only a punch in or a rack focus is aimed at a point");
         const f = exactKeys(c.focus, "rule.camera.focus", ["x", "y"]);
         for (const k of ["x", "y"] as const) if (typeof f[k] !== "number" || !Number.isFinite(f[k]) || (f[k] as number) < 0 || (f[k] as number) > 1) fail(`rule.camera.focus.${k}`, "expected a number from 0 to 1");
         r.camera.focus = { x: f.x as number, y: f.y as number };

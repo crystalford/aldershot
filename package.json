@@ -15,6 +15,7 @@
     "check:editor": "node scripts/check-editor.cjs",
     "check:frame": "node scripts/check-frame.cjs",
     "check:align": "node scripts/check-align.cjs",
+    "check:depth": "node scripts/check-depth.cjs",
     "check:otio": "node scripts/check-otio.cjs",
     "check:xmeml": "node scripts/check-xmeml.cjs",
     "eval": "node --experimental-strip-types scripts/eval-retrieval.ts",

@@ -32,6 +32,7 @@ import { runJudge } from "./judge-run.ts";
 import { runTake } from "./take-run.ts";
 import { runFilmTake } from "./film-take-run.ts";
 import { runFilmDraw } from "./film-drawings.ts";
+import { runDepth } from "./film-depth.ts";
 import { runFilmRender } from "./film-render.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { attachProxy } from "./proxy.ts";
@@ -158,6 +159,8 @@ export type JobMessage =
   /* Sketch drawing a film's shots. The rows already exist, one per shot, so a
      shot being drawn is stored before this is sent (src/film-drawings.ts). */
   | { type: "film-draw"; jobId: string; userId: string; projectId: string; ids: string[] }
+  /* Reading how deep one generated still is (src/film-depth.ts). The row says a reading was asked for before this is sent. */
+  | { type: "film-depth"; jobId: string; userId: string; projectId: string; id: string }
   /* The film, rendered (src/film-render.ts): a render row of kind 'film', made before this is sent. */
   | { type: "film-render"; jobId: string; userId: string; projectId: string; renderId: string }
   | { type: "reactions"; jobId: string; userId: string; projectId: string; about: string }
@@ -407,6 +410,14 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
          page; the job that tried is still a finished job. */
       await finishJob(env.DB, msg.jobId);
       if (out.failed) console.log(`[film-draw] ${msg.projectId}: ${out.drawn} drawn, ${out.failed} not`);
+      return;
+    }
+    case "film-depth": {
+      await startJob(env.DB, msg.jobId, "reading its depth");
+      await runDepth(env, msg.userId, msg.projectId, msg.id);
+      /* A depth that couldn't be read is said on the picture's own row and on
+         the shot's page; the job that tried is still a finished job. */
+      await finishJob(env.DB, msg.jobId);
       return;
     }
     case "reactions":

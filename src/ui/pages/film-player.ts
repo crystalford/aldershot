@@ -33,6 +33,7 @@ import { fmt } from "../../rules.ts";
 import { drawingEngine, drawingSvg, emptyFrameSvg, stillAt, youSvg } from "../../sketch.ts";
 import { isGenerated, kineticAt, playTotal, stillMove, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S } from "../../film-player.ts";
 import { GLOBE_PAGE, globeEngine } from "../../globe.ts";
+import { DEPTH_PAGE, depthEngine } from "../../depth-move.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
 import { atMoment } from "./look.ts";
 
@@ -76,6 +77,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
         <div class="now-draw"${first.look === "drawing" ? "" : " hidden"} style="position:absolute;inset:0">${poster}</div>
         <img class="now-img" alt=""${first.look === "picture" && first.image ? ` src="${esc(first.image)}"` : " hidden"} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:50% 50%">
         <canvas class="now-globe" width="${GLOBE_PAGE.w}" height="${GLOBE_PAGE.h}"${first.look === "globe" ? "" : " hidden"} style="position:absolute;inset:0;width:100%;height:100%"></canvas>
+        <canvas class="now-deep" width="${DEPTH_PAGE.w}" height="${DEPTH_PAGE.h}" hidden style="position:absolute;inset:0;width:100%;height:100%"></canvas>
         ${youSvg("now-you", first.look !== "you")}
         <div class="now-framed"${first.look === "framed" || first.look === "ghost" || first.look === "hold" ? "" : " hidden"} style="position:absolute;left:14%;top:12%;width:72%;aspect-ratio:16/9;border-radius:1cqw;background:${first.look === "framed" ? "#121216" : "transparent"};border:1.5px ${first.look === "framed" ? "solid" : "dashed"} rgba(236,236,241,0.5);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6%;text-align:center">${framed(first)}</div>
       </div>
@@ -117,7 +119,9 @@ const kineticAt = ${kineticAt.toString()};
 const stillMove = ${stillMove.toString()};
 const G = (${globeEngine.toString()})();
 const GLOBE_W = ${GLOBE_PAGE.w}, GLOBE_H = ${GLOBE_PAGE.h};
-/* A globe's surface, read out of its picture once: the pixels the engine wraps. Asked for again while it loads, it answers null; when it arrives, every player draws again. */
+const D = (${depthEngine.toString()})();
+const DEEP_W = ${DEPTH_PAGE.w}, DEEP_H = ${DEPTH_PAGE.h};
+/* A picture's pixels, read out of it once: a globe's surface for the engine to wrap, a still and its depth for the engine to move. Asked for again while it loads, it answers null; when it arrives, every player draws again. */
 const surfaces = new Map();
 const surface = (src, then) => {
   const have = surfaces.get(src);
@@ -132,7 +136,7 @@ const surface = (src, then) => {
       x.drawImage(img, 0, 0);
       surfaces.set(src, { w: c.width, h: c.height, data: x.getImageData(0, 0, c.width, c.height).data });
       then();
-    } catch (e) { console.error("the globe's picture couldn't be read", e); }
+    } catch (e) { console.error("a picture couldn't be read", e); }
   };
   img.src = src;
   return null;
@@ -146,7 +150,7 @@ const CAPS_WPS = ${WORDS_PER_S}, CAPS_WORDS = ${CAPS_WORDS}, DISSOLVE_S = ${DISS
 function mount(root, dataEl, drive) {
   let { shots, totalS, scenes: told } = JSON.parse(dataEl.textContent);
   const q = (c) => root.querySelector("." + c);
-  const el = { pic: q("now-pic"), img: q("now-img"), globe: q("now-globe"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit"), kin: q("now-kin") };
+  const el = { pic: q("now-pic"), img: q("now-img"), globe: q("now-globe"), deep: q("now-deep"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit"), kin: q("now-kin") };
   const g = () => el.draw.querySelector("g[data-marks]");
   const scenes = told || new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
   const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3));
@@ -188,6 +192,8 @@ function mount(root, dataEl, drive) {
     /* A generated picture: the file, from the media route. Set only when it changes, so a shot isn't fetched again each time it comes round. */
     el.img.hidden = sh.look !== "picture";
     el.globe.hidden = sh.look !== "globe";
+    /* A still moved with its depth is drawn into its own canvas, shown once its two pictures have arrived (below). */
+    el.deep.hidden = true;
     if (sh.look === "picture" && sh.image && el.img.getAttribute("src") !== sh.image) el.img.setAttribute("src", sh.image);
     el.you.hidden = sh.look !== "you";
     const isFramed = sh.look === "framed" || sh.look === "ghost" || sh.look === "hold";
@@ -208,7 +214,19 @@ function mount(root, dataEl, drive) {
     if (sh.look === "drawing" && sh.drawing && g()) g().innerHTML = E.marks(sh.drawing.design, sh.drawing.words, at, sh.dur, FONT);
     /* The camera on a still: where its move has it at this moment. Words that move push the whole picture themselves. */
     if (sh.look === "picture") {
-      const c = sh.camera || { move: "in", x: 0.5, y: 0.5 }, m = stillMove(c.move, c.x, c.y, lt, sh.dur);
+      const c = sh.camera || { move: "in", x: 0.5, y: 0.5 };
+      /* Parallax and a rack focus: this moment of the still, drawn by the engine from the picture and its depth — the code the render draws it with. Until both have arrived the picture pushes in, as it does when its depth was never read. */
+      const tex = sh.depth && sh.image && !sh.kinetic ? surface(sh.image, () => render()) : null;
+      const dep = tex ? surface(sh.depth, () => render()) : null;
+      if (tex && dep) {
+        const x = el.deep.getContext("2d"), im = x.createImageData(DEEP_W, DEEP_H);
+        D.frame(tex, dep, DEEP_W, DEEP_H, lt, sh.dur, c, im.data);
+        x.putImageData(im, 0, 0);
+      }
+      el.deep.hidden = !(tex && dep);
+      el.img.hidden = Boolean(tex && dep);
+      /* Under the canvas while the two arrive, the picture pushes in: a move stillMove doesn't know is the slow push. */
+      const m = stillMove(c.move, c.x, c.y, lt, sh.dur);
       el.img.style.transform = sh.kinetic ? "" : "translate(" + (m.x * 100).toFixed(3) + "%," + (m.y * 100).toFixed(3) + "%) scale(" + m.k.toFixed(4) + ")";
     }
     /* A globe: this moment of it, drawn by the engine from its picture — the code the render draws it with. */

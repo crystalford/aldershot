@@ -77,9 +77,10 @@ test("ACCEPTANCE: the five moves are the canvas's, number for number — the por
   }
   assert.ok(n > 500);
   /* And they are its five, in its order, in its words. */
-  assert.deepEqual([...MOVES], ["in", "left", "right", "punch", "still"]);
+  /* Its five come first; the two after them move a still with its depth and aren't the canvas's (test/film-depth.test.ts). */
+  assert.deepEqual([...MOVES], ["in", "left", "right", "punch", "still", "parallax", "rack"]);
   assert.ok(studio.includes('moves: [["in", "Slow push in"], ["left", "Drift left"], ["right", "Drift right"], ["punch", "Punch in to a detail"], ["still", "Still"]]'));
-  assert.deepEqual(MOVES.map((m) => MOVE_TEXT[m]), ["Slow push in", "Drift left", "Drift right", "Punch in to a detail", "Still"]);
+  assert.deepEqual(MOVES.slice(0, 5).map((m) => MOVE_TEXT[m]), ["Slow push in", "Drift left", "Drift right", "Punch in to a detail", "Still"]);
 });
 
 test("a move never shows the frame's edge, a punch's point holds its place, and still is still", () => {
@@ -171,7 +172,7 @@ test("ACCEPTANCE: the shot's page sets the move, only a change is written, and a
   assert.equal(await set({ move: "still", focus: { x: 0.5, y: 0.5 } }), 1);
   assert.deepEqual((await f.plan()).sections.find((s) => s.id === "s3")!.blocks[1].camera, { move: "still" });
   assert.equal((await f.rules()).at(-1)!.text, "“What he meant”, shot 2: the camera holds still.");
-  assert.deepEqual(MOVES.map((m) => MOVE_SAYS[m]), ["pushes in slowly", "drifts left", "drifts right", "punches in to a detail", "holds still"]);
+  assert.deepEqual(MOVES.map((m) => MOVE_SAYS[m]), ["pushes in slowly", "drifts left", "drifts right", "punches in to a detail", "holds still", "slides past, near things moving more than far ones", "pulls focus"]);
   /* Back to the slow push is a rule too, and leaves the shot as it started. */
   assert.equal(await set({ move: "in" }), 1);
   assert.equal((await f.plan()).sections.find((s) => s.id === "s3")!.blocks[1].camera, undefined);
@@ -249,7 +250,7 @@ test("the shot's page: Camera on a generated shot, the move it has checked; once
   };
   /* Made, the slow push: the five in the canvas's order, the hint, the script, and no dot. */
   let html = page(undefined, true);
-  assert.deepEqual([...html.matchAll(/<input type="radio" name="move" value="(\w+)"( checked)?/g)].map((m) => [m[1], Boolean(m[2])]), [["in", true], ["left", false], ["right", false], ["punch", false], ["still", false]]);
+  assert.deepEqual([...html.matchAll(/<input type="radio" name="move" value="(\w+)"( checked)?/g)].map((m) => [m[1], Boolean(m[2])]), [["in", true], ["left", false], ["right", false], ["punch", false], ["still", false], ["parallax", false], ["rack", false]]);
   for (const m of MOVES) assert.ok(html.includes(`>${MOVE_TEXT[m]}</label>`));
   assert.ok(html.includes("Click the picture where the punch-in should land."));
   assert.ok(studio.includes('"Click the picture where the punch-in should land."'));
@@ -275,7 +276,7 @@ test("the shot's page: Camera on a generated shot, the move it has checked; once
 });
 
 test("the moves are a closed list everywhere they are named", () => {
-  const all: Move[] = ["in", "left", "right", "punch", "still"];
+  const all: Move[] = ["in", "left", "right", "punch", "still", "parallax", "rack"];
   assert.deepEqual(Object.keys(MOVE_TEXT), all);
   assert.deepEqual(Object.keys(MOVE_SAYS), all);
 });
