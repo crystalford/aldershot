@@ -382,6 +382,16 @@ p,div{text-wrap:pretty}
   .asst{position:static;max-width:100%;height:auto}
   .asst-talk{max-height:340px}
 }
+/* A LINE OF THE CUT ON A PHONE. The row is picture, words, actions, and the
+   actions never shrink: at 390 wide they took 250px and the words got 60, so
+   every word of a line sat on a row of its own and one line of the cut was
+   300px tall (measured on the kitchen fixture, 3 Dec). Below 640 the actions
+   go under the words, on a row of their own that may wrap. The Words lens
+   positions its actions over the line's end, and is left alone. */
+@media (max-width: 640px){
+  .blk{flex-wrap:wrap}
+  .blk > .blk-actions:not([style*="position:absolute"]){flex:1 1 100%!important;flex-wrap:wrap;row-gap:6px}
+}
 /* A SHORT WINDOW, which is the same trap by the other axis.
    Pinned to the viewport a 720px-tall screen leaves the column 480px, and the
    verbs and the composer want 280 of it — the conversation measured 37px,

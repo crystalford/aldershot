@@ -819,6 +819,41 @@ async function main() {
     "the composer survives a narrow window",
   );
 
+  /*
+   * A LINE OF THE CUT IS STILL A LINE AT 390. The row is picture, words,
+   * actions, and the actions never shrink: they took 250px of 358 and left
+   * the words 60, so every word of a line sat on a row of its own (3 Dec —
+   * found by looking at a phone, and by nothing here). Measured on the page:
+   * the lines with six words or more, and the widest run of words among
+   * their rows. One word a row is the failure; a line that reads has rows of
+   * several. A page with no such line measures nothing, and says so.
+   */
+  await page.goto(BASE + "/p/" + project.id + "/cut", { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(600);
+  const lines390 = await $(() =>
+    [...document.querySelectorAll('#blocks[data-view="blocks"] .blk')]
+      .map((blk) => {
+        const rows = {};
+        blk.querySelectorAll(".w").forEach((w) => {
+          const top = Math.round(w.getBoundingClientRect().top);
+          rows[top] = (rows[top] || 0) + 1;
+        });
+        const counts = Object.values(rows);
+        return { words: counts.reduce((n, c) => n + c, 0), widest: Math.max(0, ...counts) };
+      })
+      .filter((l) => l.words >= 6),
+  );
+  say(lines390.length > 0, "there are lines of six words or more to measure at 390px");
+  say(
+    lines390.length > 0 && lines390.every((l) => l.widest >= 3),
+    "a line of the cut keeps several words to a row at 390px (narrowest: " +
+      (lines390.length ? Math.min(...lines390.map((l) => l.widest)) : "none") + ")",
+  );
+  say(
+    await $(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1),
+    "and the cut still spills nothing sideways with its actions under the words",
+  );
+
   for (const e of [...new Set(errs)]) bad.push(e);
 
   await browser.close();
