@@ -34,7 +34,7 @@ const STRAY: Find = { ...FIND, ref: { section: "s3", i: 1 }, ledgerId: "l2", url
 const page = () => {
   const plan = sampleFilmPlan();
   const film = filmFrom(plan, { rules: RULES, finds: [FIND, LINK, STRAY] });
-  const shots = playerShots(film, { finds: [FIND, LINK, STRAY] }, { ...WIDE_DEFAULT, credits: true });
+  const shots = playerShots(film, { finds: [FIND, LINK, STRAY] }, WIDE_DEFAULT);
   return { film, shots, page: filmReceipts({ title: "NASA as a medium", claim: plan.claim, shots, finds: [FIND, LINK, STRAY], claims: claimsOf(film, RULES) }) };
 };
 

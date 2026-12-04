@@ -27,7 +27,8 @@ import type { Receipt } from "../../film-plan.ts";
 import { receiptSays } from "../../film-claims.ts";
 import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection, PictureKind } from "../../film-plan.ts";
-import { WORDS_PER_S } from "../../film-plan.ts";
+import { MAX_SHOT_S, MIN_BLOCK_S, WORDS_PER_S, type Tin } from "../../film-plan.ts";
+import type { Wide } from "../../film-wide.ts";
 import type { FilmDrawing } from "../../film-drawings.ts";
 import { drawingOf } from "../../film-drawings.ts";
 import { cardDrawing, drawingSvg, stillAt } from "../../sketch.ts";
@@ -94,6 +95,8 @@ export interface ShotPageData {
   picked?: { take: number } | { drawing: true } | null;
   /** When the page is drawn, for "5 min ago". */
   now?: number;
+  /** Where the film-wide rules stand: what this shot does unless it has chosen for itself. */
+  wide?: Wide;
 }
 
 /** The canvas's "5 min ago". */
@@ -226,6 +229,52 @@ function claimForm(projectId: string, at: string, c: NonNullable<ShotPageData["c
   </form>`;
 }
 
+/**
+ * ON TOP, AND IN AND OUT — the canvas's panel of that name, the three of its
+ * choices the film-wide rules decide: the credit line, captions, and how
+ * the shot comes in. "Defaults come from Rules; change any of them here, for
+ * this shot." Each shows what the shot does now; change it and the shot
+ * keeps its own choice whatever the rule does afterwards.
+ *
+ * A box that isn't ticked isn't posted, so each comes with what the page
+ * showed (`_was`), and only a change is written. Not offered: the canvas's
+ * words on top, name strap and you in a corner (nothing draws them), fade up
+ * and dip to black, and going out (the player and the render only come in).
+ */
+function onTop(d: ShotPageData, head: string): string {
+  const wide = d.wide;
+  if (!wide) return "";
+  const b = d.section.blocks[d.i];
+  const own = b.own ?? {};
+  const found = b.picture.kind === "found" || b.picture.kind === "archive";
+  const mine = "this shot’s own choice";
+  const box = (name: string, label: string, on: boolean, from: string) =>
+    `<label style="display:flex;gap:10px;align-items:center;padding:8px 11px;border-radius:8px;background:#141418;cursor:pointer">
+      <input type="checkbox" name="${name}" value="1"${on ? " checked" : ""} style="margin:0;accent-color:${C.ink}"><input type="hidden" name="${name}_was" value="${on ? 1 : 0}">
+      <span style="font-size:13px">${label}</span><span data-content style="font-size:11.5px;color:${C.ink45}">${from}</span>
+    </label>`;
+  const credit = found
+    ? box("credit", "Credit line", own.credit ?? wide.credits, own.credit !== undefined ? mine : wide.credits ? "from a rule — every found shot is credited" : "the rule is off")
+    : `<div style="display:flex;gap:10px;align-items:center;padding:8px 11px;border-radius:8px;background:#141418;opacity:.55"><span style="font-size:13px">Credit line</span><span style="font-size:11.5px;color:${C.ink45}">only on found shots</span></div>`;
+  const captions =
+    b.sound.mode === "vo"
+      ? box("captions", "Captions", own.captions ?? wide.captions, own.captions !== undefined ? mine : wide.captions ? "from a rule — every spoken line" : "the spoken words, as they’re said")
+      : "";
+  const tin: Tin = own.tin ?? (d.i === 0 && wide.dissolve ? "dissolve" : "cut");
+  const way = (id: Tin, label: string) =>
+    `<label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;padding:5px 10px;border-radius:99px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);cursor:pointer"><input type="radio" name="tin" value="${id}"${id === tin ? " checked" : ""} style="margin:0;accent-color:${C.ink}">${label}</label>`;
+  return `<div id="on-top" style="${head}"><span style="font-size:13px;font-weight:600">On top, and in and out</span></div>
+      <div style="margin-top:6px;font-size:11.5px;color:${C.ink45}">Defaults come from Rules; change any of them here, for this shot.</div>
+      <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">${credit}${captions}</div>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="width:72px;font-size:12px;color:rgba(236,236,241,0.55)">Coming in</span>${way("cut", "Cut")}${way("dissolve", "Dissolve")}<input type="hidden" name="tin_was" value="${tin}">${own.tin !== undefined ? `<span style="font-size:11.5px;color:${C.ink45}">${mine}</span>` : ""}</div>`;
+}
+
+/** The canvas's note beside Length: how long the film is, and how that stands against what was asked for. */
+export function lengthNote(film: Pick<ComputedFilm, "totalS" | "overS">): string {
+  const target = film.totalS - film.overS;
+  return `The film is ${fmt(film.totalS)}${film.overS > 0 ? `, ${fmt(film.overS)} over the ${fmt(target)} you asked for` : film.overS < 0 ? `, ${fmt(-film.overS)} under ${fmt(target)}` : ""}.`;
+}
+
 export function renderShot(d: ShotPageData): string {
   const b = d.section.blocks[d.i];
   const at = `${d.section.id}:${d.i}`;
@@ -291,6 +340,15 @@ export function renderShot(d: ShotPageData): string {
               )
               .join("")}</div>`
           : ""
+      }
+      ${onTop(d, head)}
+      ${
+        /* The canvas's Length (its − and + set a second at a time; here it is a number, saved with the rest). */
+        `<div style="${head};align-items:center"><label for="shot-secs" style="font-size:13px;font-weight:600">Length</label>
+          <input id="shot-secs" name="secs" type="number" inputmode="numeric" min="${MIN_BLOCK_S}" max="${MAX_SHOT_S}" step="1" value="${b.dur}" style="${field};width:76px;text-align:center;font-variant-numeric:tabular-nums">
+          <input type="hidden" name="secs_was" value="${b.dur}">
+          <span style="font-size:13px;color:${C.ink70}">seconds</span>
+          <span data-content style="font-size:11.5px;color:${C.ink45}">${esc(lengthNote(d.film))}</span></div>`
       }
       ${
         d.oldTake

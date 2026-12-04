@@ -2422,7 +2422,7 @@ app.get("/p/:id/film/shot", async (c) => {
     page(
       { title: project.title, view: "room", screenLabel: "Shot", email: user.email },
       renderShot({
-        projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, claim,
+        projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, claim, wide: now.wide,
         /* Something real: the find it has now, and the box to paste a link of your own (the canvas's "Paste a link"). */
         link: isReal(section.blocks[ref.i].picture.kind)
           ? {
@@ -2450,7 +2450,15 @@ app.post("/p/:id/film/shot", async (c) => {
   const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : undefined);
   const ref = shotRef(text("at"));
   if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
-  const n = await editShot(c.env.DB, project.id, plan, ref, { kind: text("kind"), what: text("what"), line: text("line"), device: text("device") });
+  const whole = (k: string) => (/^\d{1,3}$/.test(text(k) ?? "") ? Number(text(k)) : undefined);
+  /* A box that isn't ticked isn't posted, so each of the shot's own choices
+     comes with what the page showed: absent `_was` means it wasn't offered. */
+  const ticked = (k: string) => (text(`${k}_was`) === undefined ? undefined : { to: text(k) === "1", was: text(`${k}_was`) === "1" });
+  const tin = text("tin") && text("tin_was") ? { to: text("tin") as string, was: text("tin_was") as string } : undefined;
+  const n = await editShot(c.env.DB, project.id, plan, ref, {
+    kind: text("kind"), what: text("what"), line: text("line"), device: text("device"), secs: whole("secs"), secsWas: whole("secs_was"),
+    own: { credit: ticked("credit"), captions: ticked("captions"), tin },
+  });
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${n ? `&saved=${n}` : ""}`, 303);
 });
 
@@ -2471,7 +2479,7 @@ async function filmExport(c: Context<{ Bindings: Env }>) {
   const parts = {
     claims: now.wide.facts ? claimsOf(now.film, now.rules) : [],
     wide: now.wide,
-    shots: playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes }, { ...now.wide, credits: true }),
+    shots: playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes }, now.wide),
     voice: voiceInFilm(now.takes),
     /* How loud the newest finished render came out: the check's Sound line. */
     sound: await latestFilmRender(c.env.DB, project.id, { ready: true }).then((r) => (r ? { lufs: r.lufs, truePeak: r.truePeak } : null)),

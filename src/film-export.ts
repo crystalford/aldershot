@@ -90,7 +90,7 @@ export interface Check {
 export interface ExportParts {
   claims: Claim[];
   wide: Wide;
-  /** The player's shots with credits on the picture, whatever the rule says: who each found shot is credited to. */
+  /** The player's shots as the film plays them: `by` is who each found shot is credited to, `credit` whether that is on its picture. */
   shots: PlayShot[];
   /** The take in the film for each recorded line, by "section:i" (for the timeline's voice track). */
   voice?: Map<string, { n: number; secs: number; ext: string }>;
@@ -106,7 +106,9 @@ export function filmChecks(film: ComputedFilm, p: ExportParts): Check[] {
   const vo = all.filter((x) => x.b.sound.mode === "vo");
   const unrec = vo.filter((x) => x.b.sound.status !== "rec");
   const unsrc = p.claims.filter((c) => !c.receipt);
-  const found = p.shots.filter((s) => s.credit);
+  const found = p.shots.filter((s) => s.by);
+  /* On its own picture, or in the roll at the end: the rule decides, unless a shot chose for itself. */
+  const onScreen = found.filter((s) => s.credit).length;
   const out: Check[] = [
     {
       name: "Pictures",
@@ -136,7 +138,7 @@ export function filmChecks(film: ComputedFilm, p: ExportParts): Check[] {
     name: "Other people’s footage",
     state: "ok",
     line: found.length
-      ? `${found.length} ${found.length === 1 ? "shot is" : "shots are"} someone else’s — ${p.wide.credits ? "each credited on screen" : "credited together at the end"}. They’re linked, never downloaded.`
+      ? `${found.length} ${found.length === 1 ? "shot is" : "shots are"} someone else’s — ${onScreen === found.length ? "each credited on screen" : onScreen === 0 ? "credited together at the end" : `${onScreen} credited on screen, ${found.length - onScreen} at the end`}. They’re linked, never downloaded.`
       : "Nothing in it is someone else’s.",
     fix: found.length ? { label: p.wide.credits ? "Credit them at the end instead" : "Credit each on screen", to: "rules" } : null,
   });
@@ -186,8 +188,8 @@ export interface PackageFile { name: string; what: string; data: string }
 
 export function filmPackage(title: string, claim: string, film: ComputedFilm, p: ExportParts, made: Date): PackageFile[] {
   const list = filmCues(film);
-  const credited = p.shots.filter((s) => s.credit);
-  const creditOf = new Map(credited.map((s) => [`${s.section}:${s.shot - 1}`, s.credit!.replace(/^Credit: /, "")]));
+  const credited = p.shots.filter((s) => s.by);
+  const creditOf = new Map(credited.map((s) => [`${s.section}:${s.shot - 1}`, s.by!.replace(/^Credit: /, "")]));
   const claimOf = new Map(p.claims.map((c) => [`${c.ref.section}:${c.ref.i}`, c]));
   let lastAct = -1;
   const script = `# ${title}\n\n${claim && claim !== title ? `${claim}\n\n` : ""}${film.sections
@@ -209,7 +211,7 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
     {
       name: "credits.md",
       what: credited.length ? `${credited.length} ${credited.length === 1 ? "credit" : "credits"} for other people’s footage, in order.` : "Nothing from outside to credit.",
-      data: `# Credits — ${title}\n\n${credited.length ? credited.map((s) => `- ${fmt(Math.floor(s.startS))} — ${s.credit!.replace(/^Credit: /, "")}  \n  ${s.what}${s.find ? `  \n  ${s.find.url}` : ""}`).join("\n") : "Nothing in this film is someone else’s."}\n`,
+      data: `# Credits — ${title}\n\n${credited.length ? credited.map((s) => `- ${fmt(Math.floor(s.startS))} — ${s.by!.replace(/^Credit: /, "")}  \n  ${s.what}${s.find ? `  \n  ${s.find.url}` : ""}`).join("\n") : "Nothing in this film is someone else’s."}\n`,
     },
   ];
   if (p.wide.facts) {
