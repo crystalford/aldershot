@@ -326,8 +326,21 @@ with its own "still to do" above; 8 waits on the owner, as said.
     the first proposal is answered or when there is none, "Put it in
     (Recommended)" making it a ghost and "Not now" remembered for that find.
     Its sentence ends on what yes makes it, a ghost until you bring the file,
-    where the canvas's find is cleared and plays from its own link. *Still to
-    do:* the ghost in its place in the cut (12-DEFERRED.md).
+    where the canvas's find is cleared and plays from its own link. *And*
+    (3 Dec) a ghost sits in its thread (src/ghost-place.ts), as the canvas's
+    clip from outside runs with its strand's moments: after the last line of
+    the thread, before the space to camera that closes it, outlined in rose,
+    with why it is there — "It's with “What it costs” because both say “rent”
+    and “flat”." The canvas's finds each name their strand; Scout's don't, so
+    the thread is the one in the cut that says the most of what the find
+    says, measured by the words retriever (src/bm25.ts) over the cut's
+    threads, each time the cut is read. Nothing is stored and a ghost is not
+    a beat: reshape the cut and it moves with its thread. Where nothing can
+    choose — no thread says any of it, two say it equally, or the cut isn't
+    by thread — the ghost stays after the cut, as before. Put it in comes
+    back to the ghost where it sits. *Still to do:* a cleared find that
+    plays from its own link, a ghost counted in its thread's length, and
+    placing by meaning (12-DEFERRED.md).
 12. The Manual and the landing copy (row 12). *Done for the landing*
     (src/ui/pages/landing.ts, src/landing-film.ts): the canvas's page, section
     by section and in its words — the hero's sample film developing shot by

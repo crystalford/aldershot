@@ -5,7 +5,8 @@
  * A find put in a cut is a mission row with no file. Before this, nothing in
  * the Cut lens showed it, the cut said "ready to render", and the render
  * would have gone out without it and without a word. Invariant 7 calls that a
- * P1. Held here: the ghost is drawn under the cut, the cut's notes say it in
+ * P1. Held here: the ghost is drawn under the cut (or in its thread, where
+ * the cut gives it one — test/ghost-place.test.ts), the cut's notes say it in
  * the canvas's words, the render is refused with the same sentence, and a
  * file in hand or a find taken out is no ghost.
  */
@@ -79,6 +80,6 @@ test("every way out is refused with the same sentence, before anything is made; 
   assert.ok(otio.indexOf("if (ghost) return ghost;") > 0 && otio.indexOf("if (ghost) return ghost;") < otio.indexOf("edlForProject("), "the .otio");
   const xml = index.slice(index.indexOf("async function xmemlInputs("));
   assert.ok(xml.indexOf("if (ghost) return { error: ghost } as const;") > 0 && xml.indexOf("if (ghost) return { error: ghost } as const;") < xml.indexOf("edlForProject("), "the XML and the markers EDL, which share their inputs");
-  assert.match(index, /ghosts: view === "blocks" \|\| view === "script" \? \(await openGhosts\(c\.env\.DB, project\.id\)\)/);
-  assert.match(index, /c\.req\.query\("back"\) === "cut" \? `\/p\/\$\{project\.id\}\/cut#ghosts`/);
+  assert.match(index, /const openNow =\s*view === "blocks" \|\| view === "script"\s*\? \(await openGhosts\(c\.env\.DB, project\.id\)\)/);
+  assert.match(index, /ghosts: byThread\.ghosts,/);
 });

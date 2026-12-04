@@ -76,7 +76,9 @@ test("on the page: before the seam above the thread's first block, on the Cut le
 test("renderCut draws the first window's headings, and none without them", async () => {
   const { readFileSync } = await import("node:fs");
   /* The page's own route passes them only on the Cut lens; the renderer keeps them to it too. */
-  assert.match(readFileSync("src/index.ts", "utf8"), /threadHeads: view === "blocks" \? await cutThreadHeads\(/);
+  const index = readFileSync("src/index.ts", "utf8");
+  assert.match(index, /const byThread = view === "blocks" \? await cutThreadHeads\(/);
+  assert.match(index, /threadHeads: byThread\.heads,/);
   const base = { projectId: "p1", title: "t", sourceId: null, sourceTitle: null, sourceKey: null, posterKey: null, cuts: [], runtimeMs: 0, keptCount: 0, plan: "", windowSize: 120, cleanups: { fillers: { found: 0, savedMs: 0 }, pauses: { found: 0, savedMs: 0 } }, beats: [], job: null, moments: [], addable: [], blockRule: {}, cutLine: "", passes: [], rules: [] } as unknown as CutData;
   const blocks = BLOCKS.map((b) => ({ ...b, text: `line ${b.id}`, words: [], score: null, why: null })) as never;
   const heads = threadHeads(BLOCKS, momentsOfBlocks(BLOCKS, POOL, CLIP, null), "strand");

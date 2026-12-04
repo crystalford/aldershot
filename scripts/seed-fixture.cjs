@@ -933,12 +933,21 @@ async function main() {
     const otio = await fetch(BASE + "/api/projects/" + PROJECT_ID + "/timeline.otio");
     const outFromCut = await fetch(BASE + "/p/" + PROJECT_ID + "/footage/finds/fix-led-1/out?back=cut", { method: "POST", redirect: "manual" });
     const cutAfter = await (await fetch(BASE + "/p/" + PROJECT_ID + "/cut")).text();
+    const inFromCut = await fetch(BASE + "/p/" + PROJECT_ID + "/footage/finds/fix-led-1/in?back=cut", { method: "POST", redirect: "manual" });
+    await move("out");
     for (const [name, ok] of [
-      ["a ghost is drawn under the cut, with its way out", /id="ghosts"[\s\S]*?id="g-fix-led-1"[\s\S]*?\/footage\/finds\/fix-led-1\/out\?back=cut/.test(cutWithGhost)],
+      /* IN ITS THREAD (src/ghost-place.ts). The fixture's line "The kettle
+         was in a box marked books" is one of the moments of "whether to go
+         back" (THREADS, by index), so that is the thread that says the most
+         of what the find says, and the ghost comes after that thread's last
+         line in the cut ("The passport turned up in a saucepan", s:10) and
+         before the line that follows it. */
+      ["a ghost is drawn in the cut, at the end of the thread that says what it says, with its way out", /id="blocks"[\s\S]*?class="blk" data-block="s:10"[\s\S]*?class="ghost" id="g-fix-led-1" data-thread="whether to go back"[\s\S]*?because both say “kettle”, “box” and “marked”\.[\s\S]*?\/footage\/finds\/fix-led-1\/out\?back=cut[\s\S]*?class="blk" data-block="s:11"/.test(cutWithGhost) && !/id="ghosts"/.test(cutWithGhost)],
       ["and the cut says it can't go out", /1 clip from outside isn’t cleared — “the kettle was in the box marked books, obviously”\. It can’t go out as it is\./.test(cutWithGhost)],
       ["and the render is refused, saying the same", render.status === 409 && renderSays.startsWith("1 clip from outside isn’t cleared")],
       ["and so are the timelines for another editor", xml.status === 409 && otio.status === 409],
-      ["taking it out from the cut comes back to the cut, with no ghost", outFromCut.status === 303 && (outFromCut.headers.get("location") || "").endsWith("/cut#ghosts") && !/id="ghosts"/.test(cutAfter)],
+      ["taking it out from the cut comes back to the cut, with no ghost", outFromCut.status === 303 && (outFromCut.headers.get("location") || "").endsWith("/cut") && !/id="g-fix-led-1"/.test(cutAfter)],
+      ["and putting it in from the cut comes back to the ghost where it sits", inFromCut.status === 303 && (inFromCut.headers.get("location") || "").endsWith("/cut#g-fix-led-1")],
     ]) {
       if (!ok) bad += 1;
       console.log((ok ? "  ✓ " : "  ✗ ") + name);
