@@ -115,9 +115,14 @@ interface Row {
   per_minute: number | null;
 }
 
+/* By provider: the same table holds the keys for the picture makers
+   (src/maker-keys.ts), and they are separate credentials. Before those
+   existed this read "the account's key", and would have sent an OpenAI key
+   to Anthropic and wiped both when one was taken off. */
+
 async function current(db: D1Database, userId: string): Promise<Row | null> {
   return db
-    .prepare("SELECT key_sealed, tail, per_minute FROM own_keys WHERE user_id = ? AND removed_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1")
+    .prepare("SELECT key_sealed, tail, per_minute FROM own_keys WHERE user_id = ? AND provider = 'anthropic' AND removed_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1")
     .bind(userId)
     .first<Row>();
 }
@@ -132,7 +137,7 @@ export async function ownKey(env: Env, userId: string): Promise<OwnKey | null> {
 /** Take the key off. The secret is wiped; the row says when. True when there was one. */
 export async function removeOwnKey(db: D1Database, userId: string, now = Date.now()): Promise<boolean> {
   const out = await db
-    .prepare("UPDATE own_keys SET key_sealed = '', removed_at = ? WHERE user_id = ? AND removed_at IS NULL")
+    .prepare("UPDATE own_keys SET key_sealed = '', removed_at = ? WHERE user_id = ? AND provider = 'anthropic' AND removed_at IS NULL")
     .bind(now, userId)
     .run();
   return (out.meta?.changes ?? 0) > 0;

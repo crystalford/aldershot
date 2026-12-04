@@ -10,6 +10,7 @@
  * with no events shows $0.00 rather than a plausible-looking figure.
  */
 
+import { KEYED, MAKER_TEXT, type KeyedMaker, type Maker } from "../../picture-makers.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { TrashRow } from "../../library-ops.ts";
@@ -47,6 +48,16 @@ export interface SettingsData {
   email: string;
   plan: string;
   isOwner: boolean;
+  /**
+   * Generated pictures: who makes them for this account now, the picture
+   * keys it has connected, and what the last save or removal said.
+   */
+  pictures?: {
+    maker: Maker | null;
+    says: string;
+    keys: Array<{ maker: KeyedMaker; tail: string; unreadable: boolean }>;
+    said?: { maker: KeyedMaker; ok: boolean; says: string } | null;
+  };
   /** This account's own model key, as src/own-key.ts shows it, or null. */
   ownKey?: { tail: string; perMinute: number | null; unreadable: boolean } | null;
   /** Buckets this account has connected. Empty is the normal case. */
@@ -534,6 +545,52 @@ function connectionsBlock(list: SettingsData["connections"]): string {
 export const OWN_KEY_WHAT =
   "Directing the cut and checking what your footage backs run on your key, on Claude Opus 5.5. Reading footage, rendering and the engine stay on ours. A key that fails never falls back to our bill.";
 
+/**
+ * GENERATED PICTURES — who makes them, and the keys for the makers that run
+ * on your own account (src/picture-makers.ts, src/maker-keys.ts). One row a
+ * maker: its name and model, whether a key is on, and the box to check and
+ * save one or the button to take it off. Plain forms: nothing here needs
+ * the page's script.
+ *
+ * The line at the top is the answer to "who would make a picture if I asked
+ * for one now", worked out by the same function the job uses, so the page
+ * and the job can't disagree.
+ */
+export const PICTURES_WHAT =
+  "A generated picture is always drawn, never made to look like a photograph, and always labelled. Your key is used for those pictures only, at the maker’s own rates. A key that fails never falls back to our bill.";
+
+function picturesBlock(p: SettingsData["pictures"]): string {
+  if (!p) return "";
+  const field = `flex:1 1 220px;min-width:0;font-size:${SIZE.secondary};font-family:${FONT.mono};padding:8px 10px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};border:none`;
+  const btn = `flex:none;font-size:${SIZE.meta};font-weight:600;padding:8px 13px;border-radius:${RADIUS.button};border:none;cursor:pointer;font-family:${FONT.ui}`;
+  const row = (maker: KeyedMaker) => {
+    const k = p.keys.find((x) => x.maker === maker);
+    const t = MAKER_TEXT[maker];
+    const said = p.said && p.said.maker === maker ? `<div data-content role="status" style="margin-top:8px;font-size:${SIZE.meta};line-height:1.5;color:${p.said.ok ? C.ink70 : ACCENT.red}">${esc(p.said.says)}</div>` : "";
+    const status = !k
+      ? `<span style="font-size:${SIZE.meta};font-weight:600;color:${C.ink45}">Off</span>`
+      : k.unreadable
+        ? `<span style="font-size:${SIZE.meta};font-weight:600;color:${ACCENT.red}">Can’t be read any more. Save it again</span>`
+        : `<span style="font-size:${SIZE.meta};font-weight:600;color:${ACCENT.green}">Connected &middot; ends ${esc(k.tail)}</span>`;
+    const form =
+      k && !k.unreadable
+        ? `<form method="post" action="/settings/picture-key/off" style="margin:10px 0 0"><input type="hidden" name="maker" value="${maker}"><button type="submit" style="${btn};background:${C.pill};color:${C.ink70}">Take it off</button></form>`
+        : `<form method="post" action="/settings/picture-key" style="margin:10px 0 0;display:flex;gap:6px;flex-wrap:wrap">
+            <input type="hidden" name="maker" value="${maker}">
+            <input name="key" type="password" autocomplete="off" required placeholder="Paste your key" aria-label="Your ${esc(t.name)} key" style="${field}">
+            <button type="submit" style="${btn};background:${C.ink};color:${C.canvas}">Check and save</button>
+          </form>`;
+    return `<div class="picture-key" id="pk-${maker}" data-on="${k && !k.unreadable ? "1" : "0"}" style="margin-top:8px;padding:14px 18px;border-radius:${RADIUS.card};background:${C.surface}">
+      <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:${SIZE.body};font-weight:600">${esc(t.name)}</span><span style="font-size:${SIZE.meta};color:${C.ink45}">${esc(t.modelName)}</span>${status}</div>
+      ${form}${said}
+    </div>`;
+  };
+  return `<div id="pictures" style="scroll-margin-top:96px">${sectionLabel("Generated pictures")}</div>
+  <div data-content style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70};max-width:620px">${p.maker ? `Made by ${esc(p.says)}` : esc(p.says.replace(/ Add a key in Settings\.$/, " Add one below."))}</div>
+  <div style="margin-top:6px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45};max-width:620px">${PICTURES_WHAT} With more than one key on, the one you connected last makes them.</div>
+  ${KEYED.map(row).join("")}`;
+}
+
 function ownKeyBlock(k: SettingsData["ownKey"]): string {
   const on = !!k;
   const status = !k
@@ -617,6 +674,7 @@ ${account(d.name, d.email)}
 ${planBlock(d.plan, d.meters, d.billingReady, d.meters.find((m) => m.label === "Footage read")?.used ?? 0, d.isOwner)}
 ${limitBlock(d.limit)}
 ${ownKeyBlock(d.ownKey)}
+${picturesBlock(d.pictures)}
 ${connectionsBlock(d.connections)}
 ${trashBlock(d.trash)}
 ${d.cost ? costPanel(d.cost) : ""}

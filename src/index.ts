@@ -11,6 +11,8 @@
  */
 
 import { accountEnv, ownKey, removeOwnKey, saveOwnKey } from "./own-key.ts";
+import { makerKeySays, makerKeys, pictureMakerSays, removeMakerKey, saveMakerKey } from "./maker-keys.ts";
+import { isKeyed } from "./picture-makers.ts";
 import { Hono, type Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { Env } from "./env.ts";
@@ -7282,6 +7284,33 @@ app.post("/api/own-key", async (c) => {
   return c.json({ tail: out.tail, says: out.says });
 });
 
+/*
+ * A KEY FOR A PICTURE MAKER (src/maker-keys.ts): checked with the maker
+ * before anything is written, one key a maker, and taking one off leaves the
+ * others. Plain forms that come back to Settings at the row, with what the
+ * check said carried as a short code — never the key, and never the maker's
+ * own words.
+ */
+app.post("/settings/picture-key", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const f = await c.req.parseBody();
+  const maker = f.maker;
+  if (!isKeyed(maker)) return c.redirect("/settings#pictures", 303);
+  const out = await saveMakerKey(c.env, user.id, maker, typeof f.key === "string" ? f.key : "");
+  return c.redirect(`/settings?pk=${maker}&said=${out.code}#pk-${maker}`, 303);
+});
+
+app.post("/settings/picture-key/off", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const f = await c.req.parseBody();
+  const maker = f.maker;
+  if (!isKeyed(maker)) return c.redirect("/settings#pictures", 303);
+  await removeMakerKey(c.env.DB, user.id, maker);
+  return c.redirect(`/settings?pk=${maker}&said=off#pk-${maker}`, 303);
+});
+
 app.delete("/api/own-key", async (c) => {
   const user = await requireUser(c);
   await removeOwnKey(c.env.DB, user.id);
@@ -7517,6 +7546,16 @@ app.get("/settings", async (c) => {
           last_import_at: x.last_import_at,
         })),
         ownKey: await ownKey(c.env, user.id),
+        /* Who makes this account's generated pictures, by the function the job asks (src/maker-keys.ts). */
+        pictures: {
+          ...(await pictureMakerSays(c.env, user.id, user.plan)),
+          keys: (await makerKeys(c.env, user.id)).map((k) => ({ maker: k.maker, tail: k.tail, unreadable: k.unreadable })),
+          said: (() => {
+            const maker = c.req.query("pk"), code = c.req.query("said") ?? "";
+            const says = isKeyed(maker) ? makerKeySays(maker, code) : null;
+            return isKeyed(maker) && says ? { maker, ok: code === "ok" || code === "off", says } : null;
+          })(),
+        },
         meters,
         limit: { usd: limit.capUsd, chargedUsd: limit.spentUsd },
         cost,

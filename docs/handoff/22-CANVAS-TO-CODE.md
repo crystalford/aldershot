@@ -254,6 +254,17 @@ being decided a step at a time. One PR per line, top to bottom.
    two numbers now live in `src/film-player.ts` and both read them. *Still to
    do:* someone else's words are on the picture rather than heard.
 8. **Generated pictures** (row 8) — with the budget card and the look rule.
+   *Begun* (3 Dec): who makes one is decided and built (decision 45,
+   src/picture-makers.ts, src/maker-keys.ts): ours is FLUX.2 [dev] on
+   Workers AI with any paid plan; on your own key, OpenAI, Google or Black
+   Forest Labs, connected in Settings under Generated pictures, checked
+   with the maker before saving and sealed. One call, `makePicture`, which
+   sends every maker the house look and takes back a picture by its bytes
+   or a sentence. Stills only. *Still to do:* a shot whose picture is
+   generated — the way on the shot page and in Fill, the job, where the
+   picture is kept, the label on it, the walk-through, the player and the
+   render; the spending limit counting it; then the budget card and the
+   look rule. What follows was the position before the owner chose:
    *Not started, and waiting on the owner:* it needs a provider chosen and
    prices checked (the canvas's are list prices from November 2026), it
    spends money, and nothing about it can be tried from the sandbox the rest

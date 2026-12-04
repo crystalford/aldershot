@@ -1,0 +1,33 @@
+name: Probe the picture model
+
+# Asks Workers AI's FLUX.2 [dev] for three pictures of the sample film, with
+# the product's own form and reader (scripts/probe-picture.ts), and keeps the
+# pictures as an artifact. Runs when a branch named probe-picture/** is
+# pushed, or by hand. Spends about seven cents. Reads nothing from production.
+
+on:
+  push:
+    branches: ["probe-picture/**"]
+  workflow_dispatch: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Ask for three pictures
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node --experimental-strip-types scripts/probe-picture.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-pictures
+          path: probe-pictures/
+          if-no-files-found: ignore
