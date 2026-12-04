@@ -142,7 +142,7 @@ test("the assembly asks only when the patterns found nothing, a length in figure
   assert.ok(fn.indexOf("const seed:") < fn.indexOf("const asked ="), "the defaults are known before what was asked is read");
   assert.ok(fn.indexOf("const target = targetFromBrief(opts.brief);") < fn.indexOf("const asked ="), "the length is read first");
   assert.match(fn, /asked\.forEach\(\(r\) =>/, "what the model read is folded in like what the patterns read");
-  assert.match(fn, /!asked\.length && honestReply\(parsed\.unparsed\)/, "the honest reply only when nothing was read");
+  assert.match(fn, /readBack\(took, !asked\.length \? honestReply\(parsed\.unparsed\) \?\? "" : ""\)/, "the honest reply only when nothing was read");
 });
 
 test("the call itself: the brief's prompt goes out for a brief, what comes back is rules, and a failure is none", async () => {
