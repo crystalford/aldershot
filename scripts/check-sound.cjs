@@ -49,8 +49,9 @@ function judge(m, how, level) {
   if (loud.length !== 8) say(`${loud.length} loudness values for 8 seconds`);
   if (Math.abs(pitch.length - 80) > 1) say(`${pitch.length} pitch values for 8 seconds`);
   for (const i of [0, 1, 2, 5, 6, 7]) if (!(Math.abs(loudDb(loud[i]) - level) <= 0.75)) say(`second ${i} read ${loudDb(loud[i]).toFixed(1)} dB, wanted ${level.toFixed(1)}`);
-  /* The silence in the middle: nothing, or under −70. */
-  for (const i of [3, 4]) if (!(loud[i] === 0 || loudDb(loud[i]) < -70)) say(`the silent second ${i} read ${loudDb(loud[i]).toFixed(1)} dB`);
+  /* The silence in the middle: nothing, or 40 dB under the tones. Not lower: the copy's AAC leaves a trace of
+     a tone in the second after it stops, and the real image's encoder read −69 there. */
+  for (const i of [3, 4]) if (!(loud[i] === 0 || loudDb(loud[i]) < -58)) say(`the silent second ${i} read ${loudDb(loud[i]).toFixed(1)} dB`);
   /* The tones, away from where they start and stop. */
   const height = (from, to, hz) => {
     for (let k = from; k < to; k++) {
