@@ -68,7 +68,7 @@ import { getWide, isWideRule, setWide } from "./film-wide.ts";
 import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { checkLink } from "./link-check.ts";
 import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
-import { dayStart, doneSince, sceneView, todayCard, touchedScenes } from "./film-scenes.ts";
+import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
 import { renderShot } from "./ui/pages/film-shot.ts";
@@ -2163,7 +2163,7 @@ app.get("/p/:id/film/scenes", async (c) => {
   const plan = await getFilmPlan(c.env.DB, project.id);
   if (!plan) return c.redirect(`/p/${project.id}/cut`, 302);
   const now = await filmNow(c.env.DB, project.id, plan);
-  const v = sceneView(now.film, c.req.query("scene") ?? null, { touched: touchedScenes(now), watched: now.watched, busy: now.busy, unbacked: unbackedNow(now), facts: now.wide.facts });
+  const v = sceneView(now.film, c.req.query("scene") ?? null, { touched: touchedScenes(now), watched: now.watched, busy: now.busy, unbacked: unbackedNow(now), facts: now.wide.facts, gen: await sceneGen(c.env, user, project.id, now) });
   if (!v) return c.redirect(`/p/${project.id}/film`, 303);
   return c.html(
     page(
@@ -2193,15 +2193,30 @@ app.post("/p/:id/film/scenes", async (c) => {
   const field = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
   const ref = { section: field("section"), i: Number(field("block")) };
   const act = field("do");
-  const { film } = await filmNow(c.env.DB, project.id, plan);
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const { film } = now;
   const sec = film.sections.find((s) => s.id === ref.section);
   const b = sec && Number.isInteger(ref.i) ? sec.blocks[ref.i] : undefined;
+  /* GENERATE A DEPICTION: the drawing becomes a generated shot by its own rule and is sent, as a direction's Go sends one. Asked again of everything the card was shown under: still a drawing with nothing made and nobody out for it, a picture can be had for this account, and the film doesn't keep one off this shot. */
+  if (sec && b && act === "generate" && b.picture.kind === "sketch" && pictureNeed(b) === "empty" && !now.busy.has(`${ref.section}:${ref.i}`)) {
+    const room = await genRoom(c.env, user, project.id, now);
+    if (room.offer.can && offerFits(room.offer, 1) && !room.off.has(`${ref.section}:${ref.i}`)) {
+      const refs = await generateShots(c.env.DB, project.id, plan, [ref]);
+      if (refs.length) await sendCrew(c.env, c.executionCtx, user.id, project.id, plan, film, [], refs);
+    }
+  }
   if (sec && b && pictureNeed(b) === "waiting" && (act === "use" || act === "another")) {
     const keep = act === "use";
     await addFilmRule(c.env.DB, project.id, { kind: "picture", section: ref.section, block: ref.i, status: keep ? "approved" : "wanted", text: `${keep ? "Keep the picture" : "Find another picture"} for shot ${ref.i + 1} of “${sec.title}”.` }, plan.acts.length);
   }
   return c.redirect(`/p/${project.id}/film/scenes?scene=${encodeURIComponent(field("scene") || ref.section)}`, 303);
 });
+
+/** What Scene by scene needs to offer a generated picture on a drawing (src/film-scenes.ts, `SceneGen`): the same room a direction is planned in, said the card's way. */
+async function sceneGen(env: Env, user: { id: string; plan?: string | null }, projectId: string, now: Awaited<ReturnType<typeof filmNow>>): Promise<SceneGen> {
+  const room = await genRoom(env, user, projectId, now);
+  return { price: room.offer.can && offerFits(room.offer, 1) ? stillPrice(room.offer) : null, off: room.off, look: room.look ?? "drawn" };
+}
 
 /** Watch it through: the fifth step, kept, and the scene played from its start in the film's own player. */
 app.post("/p/:id/film/scenes/watched", async (c) => {

@@ -350,6 +350,13 @@ being decided a step at a time. One PR per line, top to bottom.
    it ("Pictures cost nothing — drawn, found and words only"). The canvas's
    third choice, "Where it shows", is generated video and licensed stock:
    neither is made here, so it isn't offered.
+   **From Scene by scene** (the canvas's Scenes cards): a drawing still to
+   make has the canvas's "Generate a depiction" beside Keep it drawn, with
+   what one costs the account on the button. Pressed, the shot becomes a
+   generated shot by its own rule and is sent. In a strict film, over a
+   claim, the canvas dims the button; here the card says why in the
+   canvas's sentence instead, since no control that can't be pressed is
+   shown.
    *Still to do:* layers (which need a model to cut the subject out and
    one to fill behind it: decision 48, tried from depth alone and not
    shipped), and image to video on your own key, which is what "Where it
