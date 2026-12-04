@@ -883,6 +883,27 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS scout_searches_by_run ON scout_searches(run_id, issued_at)`,
 
   /*
+   * WHICH FAMILY OF QUERIES FOUND WHICH SOURCE — one row per (source, family).
+   *
+   * scout_sources keeps a source once however many searches return it, which
+   * is right for triage and wrong for one thing: the stopping rule's
+   * cross-check reads how much the direct and the crowd queries OVERLAP, and
+   * a second family's find of a source already stored is exactly that
+   * overlap. It was dropped on the way in, so the cross-check was fed
+   * zeroes (12-DEFERRED.md, 28 Oct). Keyed by what a search returns — the
+   * adapter and its own id — because that is all a search knows of a source
+   * before it is stored.
+   */
+  `CREATE TABLE IF NOT EXISTS scout_source_families (
+     run_id TEXT NOT NULL REFERENCES scout_runs(id),
+     adapter TEXT NOT NULL,
+     external_id TEXT NOT NULL,
+     family TEXT NOT NULL,
+     first_at INTEGER NOT NULL,
+     PRIMARY KEY (run_id, adapter, external_id, family)
+   )`,
+
+  /*
    * A source EXAMINED, not a source owned. Nothing audiovisual is stored
    * here: an id, a URL, metadata, and whether a transcript was readable.
    * Invariant 9.

@@ -576,6 +576,15 @@ CREATE TABLE IF NOT EXISTS scout_searches (
 
 CREATE INDEX IF NOT EXISTS scout_searches_by_run ON scout_searches(run_id, issued_at);
 
+CREATE TABLE IF NOT EXISTS scout_source_families (
+    run_id TEXT NOT NULL REFERENCES scout_runs(id),
+    adapter TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    family TEXT NOT NULL,
+    first_at INTEGER NOT NULL,
+    PRIMARY KEY (run_id, adapter, external_id, family)
+  );
+
 CREATE TABLE IF NOT EXISTS scout_sources (
     id TEXT PRIMARY KEY,
     run_id TEXT NOT NULL REFERENCES scout_runs(id),

@@ -228,6 +228,12 @@ export interface SearchRow {
 export interface SearchOutcome {
   rows: SearchRow[];
   candidates: SourceCandidate[];
+  /**
+   * Which family of queries returned which source, once per pair. The
+   * candidates are a flat list a store keeps one of each of; this is what
+   * that flattening loses, and what the stopping rule's cross-check counts.
+   */
+  families: Array<{ adapter: AdapterName; externalId: string; family: Family }>;
   /** Adapters that ran out mid-round. The run moves on; the board says so. */
   exhausted: AdapterName[];
 }
@@ -367,7 +373,17 @@ export async function runSearches(
     }),
   );
 
-  return { rows, candidates: found.flat(), exhausted: [...exhausted] };
+  const seen = new Set<string>();
+  const families: SearchOutcome["families"] = [];
+  found.forEach((got, i) => {
+    for (const c of got) {
+      const k = `${c.adapter}\u0000${c.externalId}\u0000${requests[i].family}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      families.push({ adapter: c.adapter, externalId: c.externalId, family: requests[i].family });
+    }
+  });
+  return { rows, candidates: found.flat(), families, exhausted: [...exhausted] };
 }
 
 /* ── The D1 store ───────────────────────────────────────────────────────── */
