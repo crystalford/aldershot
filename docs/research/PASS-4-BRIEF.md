@@ -4,6 +4,30 @@ Written 17 Oct 2026 after reading passes 1–3 and all eleven distillations in
 `docs/labs/`. Nothing here is research. It is the question Pass 4 should ask,
 and the reasons for narrowing it.
 
+> **Answered, 3 Dec 2026.** The research came back as
+> `raw/pass-4-choosing-and-composing.md`. Its short answers, in its own
+> handles:
+>
+> | | Handle |
+> |---|---|
+> | Q1 | Cover the kinds, climb by intensity, ask for the closer |
+> | Q2 | Cluster once, name with receipts, show three and an outlier |
+> | Q3 | Fingerprint the audio, keep the fullest, link the rest |
+> | Q4 | Lines sit under beats, read in sittings |
+> | Q5 | The person's angle first, two or three of a different kind beside it |
+> | Q6 | Keep rivals alive, mark what goes stale, write last |
+> | Q7 | Count the missions, say what may never come |
+> | Q8 | Budget by the clock, generate many, let code reject |
+> | Risk | Confirm every claim, sample only the pool, count what was confirmed |
+>
+> Its build order starts with what it calls ready now: duplicate detection
+> and audio features at read time (Q3), the risk tiers, the Q8 gates and the
+> Q7 cost sentences. The selector (Q1), the thread map (Q2), the slate (Q5)
+> and the loop (Q6) each want an experiment on a real library first, which
+> it specifies. It disagrees with this brief in five places, the first being
+> that "read once" has to allow one more pass over libraries already read.
+> Nothing in it is built, and it has not been distilled into `docs/labs/`.
+
 ## The scenario it has to answer
 
 > A thousand DSP clips are uploaded. "Make a documentary about his insane

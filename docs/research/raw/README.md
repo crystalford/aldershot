@@ -15,3 +15,4 @@ and what three of these passes already answered so it is not asked twice.
 - `compass_artifact_wf-8a745787-9daa-5aca-b722-a1cbe0430977_text_markdown.md`
 - `compass_artifact_wf-f45fd9bb-3c5e-5811-884e-e3bdf9ab47c2_text_markdown.md`
 - `compass_artifact_wf-f9ab800f-386c-56fc-9d88-06686ca1e015_text_markdown.md`
+- `pass-4-choosing-and-composing.md` — the answer to `PASS-4-BRIEF.md`, received 3 Dec 2026: the eight questions and the risk question, each with a mechanism, a rule, its cost and what is still unknown, then a build order and six experiments. Not yet distilled into `docs/labs/`.
