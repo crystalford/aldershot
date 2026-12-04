@@ -88,8 +88,20 @@ export interface Camera {
   focus?: { x: number; y: number };
 }
 
+/**
+ * WHAT A GENERATED PICTURE IS FOR: a picture to look at ("flat", which is
+ * what one is unless a shot rule says), or the surface of a globe that code
+ * turns (src/globe.ts). A different shape is a different picture — the
+ * maker is asked for something else — so changing it is an edit to the
+ * shot's picture: what was made for the old shape is left out.
+ */
+export const SHAPES = ["flat", "globe"] as const;
+export type Shape = (typeof SHAPES)[number];
+
 /** One row of the two-column script. */
 export interface PlanBlock {
+  /** A generated picture wrapped on a turning globe, when a shot rule has said. Absent means a picture to look at. */
+  shape?: "globe";
   /** How the shot is told, when a shot rule has said. Absent means held. */
   device?: Device;
   /** How the camera moves on the shot's still, when a shot rule has said. Absent means the slow push in. */
@@ -161,6 +173,8 @@ export interface SectionRule {
   device?: Device;
   /** shot: how the camera moves on its still. "in" puts it back to the slow push. */
   camera?: Camera;
+  /** shot: what its generated picture is for. "flat" puts it back to a picture to look at. */
+  shape?: Shape;
   /** shot: its own choice against a film-wide rule — only the keys it sets. */
   own?: ShotOwn;
   /**
@@ -307,7 +321,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     drop: ["kind", "section", "text"],
     picture: ["kind", "section", "block", "status", "text"],
     sound: ["kind", "section", "block", "sound", "secs", "text"],
-    shot: ["kind", "section", "block", "picture", "line", "device", "secs", "own", "camera", "text"],
+    shot: ["kind", "section", "block", "picture", "line", "device", "secs", "own", "camera", "shape", "text"],
     claim: ["kind", "section", "block", "receipt", "text"],
     link: ["kind", "section", "block", "link", "text"],
     pick: ["kind", "section", "block", "take", "drawing", "text"],
@@ -352,7 +366,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     r.link = { url, ...(l.atS !== undefined ? { atS: l.atS as number } : {}) };
   }
   if (kind === "shot") {
-    if (o.picture === undefined && o.line === undefined && o.device === undefined && o.secs === undefined && o.own === undefined && o.camera === undefined) fail("rule", "a shot rule changes the picture, the line, how the shot is told, how long it is or what it does against a film-wide rule, and this one changes none of them");
+    if (o.picture === undefined && o.line === undefined && o.device === undefined && o.secs === undefined && o.own === undefined && o.camera === undefined && o.shape === undefined) fail("rule", "a shot rule changes the picture, the line, how the shot is told, how long it is or what it does against a film-wide rule, and this one changes none of them");
     if (o.own !== undefined) {
       const w = o.own as Record<string, unknown>;
       if (typeof w !== "object" || w === null || Array.isArray(w)) fail("rule.own", "expected an object");
@@ -371,6 +385,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
       r.secs = o.secs as number;
     }
     if (o.device !== undefined) r.device = oneOf(o.device, "rule.device", DEVICES);
+    if (o.shape !== undefined) r.shape = oneOf(o.shape, "rule.shape", SHAPES);
     if (o.camera !== undefined) {
       const c = o.camera as Record<string, unknown>;
       if (typeof c !== "object" || c === null || Array.isArray(c)) fail("rule.camera", "expected an object");
@@ -454,6 +469,11 @@ export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
       const { device: _was, ...rest } = next;
       next = r.device === "kinetic" && next.sound.mode === "vo" ? { ...rest, device: "kinetic" } : rest;
     }
+    /* What its generated picture is for: a picture to look at is what one is anyway, so choosing it leaves nothing on the shot. */
+    if (r.shape) {
+      const { shape: _was, ...rest } = next;
+      next = r.shape === "globe" ? { ...rest, shape: "globe" } : rest;
+    }
     /* The camera: the slow push in is what a still does anyway, so choosing it leaves nothing on the shot. */
     if (r.camera) {
       const { camera: _was, ...rest } = next;
@@ -527,7 +547,8 @@ export function shotEditTimes(rules: SectionRule[]): { picture: Map<string, numb
   for (const r of rules) {
     if (!r.on || r.kind !== "shot" || r.block === undefined) continue;
     const k = key(r.section, r.block), at = r.at ?? 0;
-    if (r.picture) picture.set(k, Math.max(picture.get(k) ?? 0, at));
+    /* A different shape is a different picture: what was made before it was for the other one. */
+    if (r.picture || r.shape) picture.set(k, Math.max(picture.get(k) ?? 0, at));
     if (r.line) line.set(k, Math.max(line.get(k) ?? 0, at));
     if (r.secs !== undefined) length.set(k, Math.max(length.get(k) ?? 0, at));
   }

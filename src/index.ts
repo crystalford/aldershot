@@ -2505,6 +2505,7 @@ app.post("/p/:id/film/shot", async (c) => {
     own: { credit: ticked("credit"), captions: ticked("captions"), tin },
     /* The camera on a generated shot's still, and the point a punch lands on when the picture was clicked. */
     move: text("move"),
+    shape: text("shape"),
     focus: /^(0(\.\d+)?|1(\.0+)?)$/.test(text("focus_x") ?? "") && /^(0(\.\d+)?|1(\.0+)?)$/.test(text("focus_y") ?? "") ? { x: Number(text("focus_x")), y: Number(text("focus_y")) } : undefined,
   });
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${n ? `&saved=${n}` : ""}`, 303);

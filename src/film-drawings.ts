@@ -36,7 +36,7 @@ import type { BlockRef } from "./film-needs.ts";
 import { cardDrawing, parseDrawing, type Drawing } from "./sketch.ts";
 import { chooseDrawing, type ShotBrief } from "./sketch-draw.ts";
 import type { Env } from "./env.ts";
-import { cloudflareCost, makePicture, PictureError, type Maker, type PictureMade, type PictureMime } from "./picture-makers.ts";
+import { cloudflareCost, makePicture, PictureError, type Maker, type PictureMade, type PictureMime, type PictureShape } from "./picture-makers.ts";
 import { pictureMakerFor, pictureMakerSays, type PictureMaker } from "./maker-keys.ts";
 import { CHARGE_MULTIPLE, underLimit } from "./spend.ts";
 import { meter } from "./usage.ts";
@@ -222,7 +222,7 @@ export async function pictureOffer(env: Env, userId: string, plan: string | null
 /** Who makes a generated picture and the call that makes it, passed in so a test can stand in for both. */
 export interface GenDeps {
   makerFor: (env: Env, userId: string) => Promise<PictureMaker>;
-  make: (env: Env, maker: Maker, what: string, opts: { key?: string }) => Promise<PictureMade>;
+  make: (env: Env, maker: Maker, what: string, opts: { key?: string; shape?: PictureShape }) => Promise<PictureMade>;
 }
 
 const GEN: GenDeps = {
@@ -251,7 +251,7 @@ export const pictureKey = (userId: string, projectId: string, id: string, mime: 
  * limit rather than after all forty. A picture on the person's own key is
  * metered at nothing: it is counted, and it costs us nothing.
  */
-async function generate(env: Pick<Env, "DB"> & Partial<Env>, userId: string, projectId: string, id: string, what: string, deps: GenDeps): Promise<{ picture: ShotPicture } | { why: string; model: string }> {
+async function generate(env: Pick<Env, "DB"> & Partial<Env>, userId: string, projectId: string, id: string, what: string, shape: PictureShape, deps: GenDeps): Promise<{ picture: ShotPicture } | { why: string; model: string }> {
   const who = await deps.makerFor(env as Env, userId);
   if (!who.maker) return { why: who.says, model: "" };
   if (who.maker === "cloudflare") {
@@ -260,7 +260,8 @@ async function generate(env: Pick<Env, "DB"> & Partial<Env>, userId: string, pro
   }
   let made: PictureMade;
   try {
-    made = await deps.make(env as Env, who.maker, what, "key" in who ? { key: who.key } : {});
+    /* What the picture is for goes with what it shows: a globe's maker is asked for a surface (src/picture-makers.ts). */
+    made = await deps.make(env as Env, who.maker, what, { ...("key" in who ? { key: who.key } : {}), ...(shape === "globe" ? { shape } : {}) });
   } catch (e) {
     await meter(env.DB, { user_id: userId, job_type: "picture", outcome: "failed" }).catch(() => undefined);
     return { why: e instanceof PictureError ? e.says : "The picture couldn’t be made. Try again in a minute.", model: "" };
@@ -305,7 +306,7 @@ export async function runFilmDraw(
     if (!b || !isMadeKind(b.picture.kind)) out = { why: "That shot isn't a drawing any more.", model: "" };
     else if (isGenKind(b.picture.kind)) {
       try {
-        out = await generate(env, userId, projectId, id, b.picture.what, gen);
+        out = await generate(env, userId, projectId, id, b.picture.what, b.shape === "globe" ? "globe" : "flat", gen);
       } catch {
         /* Anything not already a sentence: said plainly, with nothing of the maker's in it. */
         out = { why: "The picture couldn’t be made. Try again in a minute.", model: "" };

@@ -495,11 +495,107 @@ function render(plan, res) {
       }
       const PUSH_FPS = Math.max(1, Math.min(30, Number(plan.pushFps) || 30));
 
+      /*
+       * A PICTURE WRAPPED ON A BALL (src/globe.ts), its engine sent as its
+       * own source like the two above: given the picture's pixels, a frame's
+       * size and a moment, it answers with that frame's pixels — the code the
+       * player draws the globe with. If it will not load, a globe goes out
+       * as its held frame, which says what it shows in words.
+       */
+      let globe = null;
+      if (typeof plan.globe === "string" && plan.globe) {
+        try {
+          globe = new Function("__name", "return (" + plan.globe + ")()")((f) => f);
+          if (typeof globe?.frame !== "function") globe = null;
+        } catch (e) {
+          console.log("[render] the globe engine would not load, so globes go out as their held frames: " + (e && e.message));
+          globe = null;
+        }
+      }
+      const GLOBE_FPS = Math.max(1, Math.min(30, Number(plan.globeFps) || 30));
+
+      /* ffmpeg, fed frames on its stdin: `feed` writes them, a frame at a time, and waits when the pipe is full. */
+      const runFfmpegFed = (args, feed) =>
+        new Promise((resolve, reject) => {
+          const ff = spawn("ffmpeg", args, { stdio: ["pipe", "ignore", "pipe"] });
+          job.running.add(ff);
+          let err = "", gone = false;
+          ff.stderr.on("data", (d) => (err += d));
+          ff.stdin.on("error", () => { gone = true; });
+          ff.on("error", (e) => { job.running.delete(ff); reject(e); });
+          ff.on("close", (code, signal) => {
+            job.running.delete(ff);
+            if (job.stopped) return reject(new Error("stopped"));
+            if (code === 0) return resolve();
+            reject(new Error(err.slice(-800) || `ffmpeg exited ${code === null ? "on " + signal : "with " + code} while being fed frames`));
+          });
+          const write = (buf) =>
+            new Promise((ok) => {
+              if (gone || job.stopped) return ok(false);
+              if (ff.stdin.write(buf)) return ok(true);
+              ff.stdin.once("drain", () => ok(true));
+            });
+          feed(write).then(() => { try { ff.stdin.end(); } catch {} }, (e) => { try { ff.stdin.end(); } catch {} reject(e); });
+        });
+
+      /* A picture's pixels, RGBA, by way of ffmpeg: whatever it is (PNG, JPEG, WebP), at its own size. */
+      const pixelsOf = (file) =>
+        new Promise((resolve, reject) => {
+          const ff = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-i", file, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"], { stdio: ["ignore", "pipe", "pipe"] });
+          const parts = [];
+          let err = "";
+          ff.stdout.on("data", (d) => parts.push(d));
+          ff.stderr.on("data", (d) => (err += d));
+          ff.on("error", reject);
+          ff.on("close", (code) => (code === 0 ? resolve(Buffer.concat(parts)) : reject(new Error("couldn't read the globe's picture: " + err.slice(-300)))));
+        });
+
       const encode = async (cut, i) => {
         const out = `${dir}/part-${String(i).padStart(4, "0")}.mp4`;
         const vf = fillFor(cut.url);
 
-        if ((cut.motion && engine) || (cut.push && pushFn)) {
+        if (cut.globe && globe) {
+          // A GLOBE: the picture is its surface, and every frame of the shot
+          // is drawn here by the engine the player draws it with — the
+          // picture's pixels in, the frame's pixels out — and fed to ffmpeg
+          // as raw video. What sits on top of the picture (its label, a
+          // credit, words) is the shot's own overlay, drawn once as SVG with
+          // nothing behind it, and laid over every frame. Held for the shot,
+          // with the take under it or silence, as every film shot is.
+          const g = cut.globe;
+          const holdS = Math.max(0.1, cut.end_s - cut.start_s);
+          const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(g.tex || ""));
+          if (!m) throw new Error("the globe's picture isn't a picture");
+          const texPath = `${dir}/globe-${String(i).padStart(4, "0")}.${m[1] === "jpeg" ? "jpg" : m[1]}`;
+          writeFileSync(texPath, Buffer.from(m[2], "base64"));
+          const shape = await probeShape(texPath);
+          if (!shape) throw new Error("the globe's picture couldn't be measured");
+          const raw = await pixelsOf(texPath);
+          if (raw.length !== shape.w * shape.h * 4) throw new Error("the globe's picture came out the wrong size");
+          const tex = { w: shape.w, h: shape.h, data: new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength) };
+          const overPath = await rasterise(g.over, i);
+          const n = Math.max(1, Math.ceil(holdS * GLOBE_FPS));
+          const buf = new Uint8ClampedArray(w * h * 4);
+          await runFfmpegFed([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+            "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${w}x${h}`, "-framerate", String(GLOBE_FPS), "-i", "pipe:0",
+            "-i", overPath,
+            ...(cut.voiceUrl
+              ? ["-i", at(cut.voiceUrl), "-filter_complex", "[0:v][1:v]overlay=format=auto,format=yuv420p[v];[2:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
+              : ["-f", "lavfi", "-t", holdS.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-filter_complex", "[0:v][1:v]overlay=format=auto,format=yuv420p[v]", "-map", "[v]", "-map", "2:a"]),
+            "-r", "30",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+            "-t", holdS.toFixed(3), "-avoid_negative_ts", "make_zero", "-y", out,
+          ], async (write) => {
+            for (let k = 0; k < n; k++) {
+              globe.frame(tex, w, h, k / GLOBE_FPS, g.dur, buf);
+              /* A copy: the engine fills the same buffer for the next frame. */
+              if (!(await write(Buffer.from(buf)))) break;
+            }
+          });
+          await rm(texPath, { force: true }).catch(() => {});
+        } else if ((cut.motion && engine) || (cut.push && pushFn)) {
           // A SHOT THAT MOVES: every moment of it drawn as SVG, `lt` seconds
           // in, as the player draws it — the frame's two halves around what
           // moves — and ffmpeg's own rasteriser reads them as a sequence at

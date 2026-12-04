@@ -1,9 +1,10 @@
 name: Probe the picture model
 
-# Asks Workers AI's FLUX.2 [dev] for three pictures of the sample film, with
-# the product's own form and reader (scripts/probe-picture.ts), and keeps the
-# pictures as an artifact. Runs when a branch named probe-picture/** is
-# pushed, or by hand. Spends about seven cents. Reads nothing from production.
+# Asks Workers AI's FLUX.2 [dev] for three pictures of the sample film and
+# two surfaces for a globe, with the product's own form and reader
+# (scripts/probe-picture.ts), and keeps the pictures as an artifact. Runs
+# when a branch named probe-picture/** is pushed, or by hand. Spends about
+# twelve cents. Reads nothing from production.
 
 on:
   push:
@@ -20,7 +21,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install
-      - name: Ask for three pictures
+      - name: Ask for the pictures
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

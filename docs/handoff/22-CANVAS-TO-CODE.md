@@ -306,6 +306,14 @@ being decided a step at a time. One PR per line, top to bottom.
    sends them; the list follows them. When they can't be had for the
    account the plan says why. A plain ask ("a depiction here") is a
    direction, which is one clause beyond the canvas's `isDirection`.
+   **A globe** (decision 46, not the canvas's): a generated shot is shown
+   as a picture or as a globe. As a globe the maker is asked for the whole
+   surface laid flat, and one engine (src/globe.ts) wraps it on a lit ball
+   and turns it forty degrees over the shot — on the shot's page, in the
+   walk-through, in the player, and frame by frame in the encoder, which is
+   fed the frames as raw video with the shot's label laid over them.
+   Changing the shape is an edit to the picture, so what was made for the
+   other shape isn't used.
    *Still to do:* depth (parallax, rack focus), layers, a generated
    texture on a code-drawn shape, and image to video on your own key; then
    the budget card and the look rule. What follows was the position before

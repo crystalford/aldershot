@@ -234,6 +234,13 @@ nobody can check.
   a direction's look ("painted") reaching the picture — every picture is
   made to the one house look, and the look it asked for is still named as
   left out — and a section named in a direction by its title. Known limits, said here so nobody finds them by surprise:
+  - **Nothing here can see whether a globe's picture is a surface.** The
+    maker is asked for the whole surface laid flat, edge to edge. If it
+    draws a ball, or a scene, that is what gets wrapped, and it will look
+    wrong; the person's eye in the walk-through is the check, and Generate
+    another the fix. One shape only: a ball. A ring, a cylinder, a tilted
+    axis and a full turn (which needs a picture whose edges meet) are not
+    built.
   - **Nothing here can see whether a picture looks like a photograph.**
     Every maker is sent the house look, which asks for a flat illustration
     and says it must not look like one. Whether the maker obeyed is the

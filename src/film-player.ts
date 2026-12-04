@@ -48,7 +48,8 @@ import { DEPICTION_LABEL } from "./pictures.ts";
 import { claimsOf } from "./film-claims.ts";
 import type { Camera, Move, SectionRule } from "./film-plan.ts";
 
-export type ShotLook = "drawing" | "picture" | "ghost" | "framed" | "you" | "hold" | "credits";
+/* "globe" is a generated picture wrapped on a ball that code turns (src/globe.ts): `image` is its surface. */
+export type ShotLook = "drawing" | "picture" | "globe" | "ghost" | "framed" | "you" | "hold" | "credits";
 
 export interface PlayShot {
   section: string;
@@ -171,6 +172,9 @@ export function stillMove(move: string, fx: number, fy: number, lt: number, d: n
   return { k: 1 + 0.1 * u, x: 0, y: 0 };
 }
 
+/** A shot that plays a generated picture: as a picture, or wrapped on a globe. Both are labelled, counted and listed as generated. */
+export const isGenerated = (s: { look: ShotLook }): boolean => s.look === "picture" || s.look === "globe";
+
 /** A shot's camera as the player carries it: the move, and the point a punch lands on (the middle unless the shot says). */
 export interface ShotCamera { move: Move; x: number; y: number }
 export const cameraOf = (c: Camera | undefined): ShotCamera => ({ move: c?.move ?? "in", x: c?.focus?.x ?? 0.5, y: c?.focus?.y ?? 0.5 });
@@ -199,7 +203,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* A generated shot is its picture once one is made; until then it is a ghost, like a drawing not drawn. */
       const picture = kind === "gen" ? pictureOf(parts.drawings ?? [], ref) : null;
       const ghost = empty && kind !== "you" && kind !== "wanted";
-      const look: ShotLook = drawing ? "drawing" : picture && !ghost ? "picture" : kind === "you" ? "you" : kind === "hold" ? "hold" : ghost && (kind === "sketch" || kind === "gen") ? "ghost" : "framed";
+      const look: ShotLook = drawing ? "drawing" : picture && !ghost ? (b.shape === "globe" ? "globe" : "picture") : kind === "you" ? "you" : kind === "hold" ? "hold" : ghost && (kind === "sketch" || kind === "gen") ? "ghost" : "framed";
       const f = kind === "found" || kind === "wanted" || kind === "archive" ? (parts.finds ?? []).find((x) => x.ref.section === s.id && x.ref.i === i) : undefined;
       const take = b.sound.mode === "vo" && b.sound.status === "rec" ? newestTake.get(`${s.id}:${i}`) : undefined;
       const mode = b.sound.mode;
@@ -226,8 +230,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         label: f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
         faint: ghost || kind === "hold",
         drawing,
-        image: look === "picture" && picture ? pictureSrc(picture) : null,
-        made: look === "picture" && picture ? { maker: picture.maker, model: picture.model } : null,
+        image: (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,
+        made: (look === "picture" || look === "globe") && picture ? { maker: picture.maker, model: picture.model } : null,
         camera: look === "picture" ? cameraOf(b.camera) : null,
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         tin: own.tin ?? (i === 0 && wide.dissolve ? "dissolve" : "cut"),

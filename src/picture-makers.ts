@@ -79,10 +79,38 @@ export const PICTURE_LOOK =
   "No recognisable real person: any figure is a simplified, anonymous shape. " +
   "Wide 16:9 composition with one clear subject.";
 
-/** What a maker is sent for a shot: what it shows, in the plan's words, inside the house look. */
-export function picturePrompt(what: string): string {
+/**
+ * The same look for a picture that is to be wrapped on a ball (src/globe.ts):
+ * everything the house look says, except how it is composed — it isn't a
+ * scene with a subject, it is a surface.
+ */
+export const SURFACE_LOOK = PICTURE_LOOK.replace(
+  "Wide 16:9 composition with one clear subject.",
+  "The surface fills the whole rectangular frame, corner to corner: not an oval, not a circle, no border, no horizon, no sky, no stars, and the ball itself is not drawn.",
+);
+
+/** What a picture is for: a picture to look at, or the surface of a globe. */
+export type PictureShape = "flat" | "globe";
+
+/**
+ * What a maker is sent for a shot: what it shows, in the plan's words,
+ * inside the house look. For a globe it is asked for the surface, not the
+ * thing: all of it, laid flat — once round from left to right, pole to pole
+ * from top to bottom — because that is what `globeEngine` wraps.
+ *
+ * ITS WORDS WERE CHANGED BY WHAT CAME BACK (3 Dec, the live probe). Asked
+ * for a surface "unwrapped like a world map", the model drew the world:
+ * Mars came back as the Earth's continents in rust. And the Earth came back
+ * as an oval on a white page. So it no longer says "world map", it says the
+ * surface is this body's own and not the Earth's unless the Earth is what
+ * was asked for, and it says the rectangle is filled corner to corner.
+ */
+export function picturePrompt(what: string, shape: PictureShape = "flat"): string {
   /* One line: a form sent as multipart rewrites line ends, and a prompt should arrive as it was written. */
   const shows = what.replace(/\s+/g, " ").trim().slice(0, 600).replace(/[.\s]+$/, "");
+  if (shape === "globe") {
+    return `A flat surface texture of the whole of this, in equirectangular projection: ${shows}. Left to right is once all the way round it; top to bottom is from its north pole to its south pole. Draw only its own surface as described — the Earth's continents and coastlines appear only if the Earth is what is described. ${SURFACE_LOOK}`;
+  }
   return `${shows}. ${PICTURE_LOOK}`;
 }
 
@@ -258,9 +286,9 @@ export async function makePicture(
   env: Pick<Env, "AI">,
   maker: Maker,
   what: string,
-  opts: { key?: string; fetchFn?: typeof fetch; wait?: (ms: number) => Promise<void> } = {},
+  opts: { key?: string; fetchFn?: typeof fetch; wait?: (ms: number) => Promise<void>; shape?: PictureShape } = {},
 ): Promise<PictureMade> {
-  const prompt = picturePrompt(what);
+  const prompt = picturePrompt(what, opts.shape ?? "flat");
   if (!what.trim()) throw new PictureError("A picture needs to say what it shows.");
   if (maker === "cloudflare") return viaCloudflare(env, prompt);
   const key = (opts.key ?? "").trim();

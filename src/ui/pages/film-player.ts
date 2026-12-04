@@ -31,7 +31,8 @@ import { C, FONT, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
 import { drawingEngine, drawingSvg, emptyFrameSvg, stillAt, youSvg } from "../../sketch.ts";
-import { kineticAt, playTotal, stillMove, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S } from "../../film-player.ts";
+import { isGenerated, kineticAt, playTotal, stillMove, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S } from "../../film-player.ts";
+import { GLOBE_PAGE, globeEngine } from "../../globe.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
 import { atMoment } from "./look.ts";
 
@@ -74,6 +75,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-pic" style="position:absolute;inset:0;opacity:${first.faint ? 0.4 : 1}">
         <div class="now-draw"${first.look === "drawing" ? "" : " hidden"} style="position:absolute;inset:0">${poster}</div>
         <img class="now-img" alt=""${first.look === "picture" && first.image ? ` src="${esc(first.image)}"` : " hidden"} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:50% 50%">
+        <canvas class="now-globe" width="${GLOBE_PAGE.w}" height="${GLOBE_PAGE.h}"${first.look === "globe" ? "" : " hidden"} style="position:absolute;inset:0;width:100%;height:100%"></canvas>
         ${youSvg("now-you", first.look !== "you")}
         <div class="now-framed"${first.look === "framed" || first.look === "ghost" || first.look === "hold" ? "" : " hidden"} style="position:absolute;left:14%;top:12%;width:72%;aspect-ratio:16/9;border-radius:1cqw;background:${first.look === "framed" ? "#121216" : "transparent"};border:1.5px ${first.look === "framed" ? "solid" : "dashed"} rgba(236,236,241,0.5);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6%;text-align:center">${framed(first)}</div>
       </div>
@@ -82,7 +84,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-caps"${first.captions ? "" : " hidden"} style="position:absolute;left:10%;right:10%;bottom:9%;text-align:center;pointer-events:none"><span data-content style="font-size:3.6cqw;font-weight:600;line-height:1.3;color:#FFFFFF;background:rgba(0,0,0,0.6);padding:0.3cqw 1cqw;box-decoration-break:clone;-webkit-box-decoration-break:clone">${esc(words.split(/\s+/).filter(Boolean)[0] ?? "")}</span></div>
       <div class="now-kin" hidden style="position:absolute;inset:0;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;padding:0 8%;text-align:center;pointer-events:none"><span data-content style="display:inline-block;font-size:8.1cqw;font-weight:700;line-height:1.1;color:#FFFFFF"></span></div>
       <div class="now-black" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none"></div>
-      <div class="now-label" data-content style="position:absolute;left:4%;top:5%;font-variant-numeric:tabular-nums;font-size:2.4cqw;color:${first.look === "picture" ? "#ECECF1" : "rgba(236,236,241,0.75)"};text-shadow:0 1px 3px rgba(0,0,0,0.6)${first.look === "picture" ? ";background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw" : ""}">${esc(first.label)}</div>
+      <div class="now-label" data-content style="position:absolute;left:4%;top:5%;font-variant-numeric:tabular-nums;font-size:2.4cqw;color:${isGenerated(first) ? "#ECECF1" : "rgba(236,236,241,0.75)"};text-shadow:0 1px 3px rgba(0,0,0,0.6)${isGenerated(first) ? ";background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw" : ""}">${esc(first.label)}</div>
       <button type="button" class="now-big" title="Play" aria-label="Play" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:14cqw;height:14cqw;border-radius:50%;border:none;background:rgba(236,236,241,0.92);color:#101013;display:flex;align-items:center;justify-content:center;font-size:5cqw;cursor:pointer;padding-left:0.6cqw">▶</button>
     </div>
     <div style="margin-top:12px;min-height:64px">
@@ -113,6 +115,28 @@ const E = (${drawingEngine.toString()})();
 const shotAt = ${shotAt.toString()};
 const kineticAt = ${kineticAt.toString()};
 const stillMove = ${stillMove.toString()};
+const G = (${globeEngine.toString()})();
+const GLOBE_W = ${GLOBE_PAGE.w}, GLOBE_H = ${GLOBE_PAGE.h};
+/* A globe's surface, read out of its picture once: the pixels the engine wraps. Asked for again while it loads, it answers null; when it arrives, every player draws again. */
+const surfaces = new Map();
+const surface = (src, then) => {
+  const have = surfaces.get(src);
+  if (have) return have.data ? have : null;
+  surfaces.set(src, { data: null });
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const x = c.getContext("2d");
+      x.drawImage(img, 0, 0);
+      surfaces.set(src, { w: c.width, h: c.height, data: x.getImageData(0, 0, c.width, c.height).data });
+      then();
+    } catch (e) { console.error("the globe's picture couldn't be read", e); }
+  };
+  img.src = src;
+  return null;
+};
 const fmt = ${fmt.toString()};
 const FONT = ${JSON.stringify(FONT.ui)};
 const CAPS_WPS = ${WORDS_PER_S}, CAPS_WORDS = ${CAPS_WORDS}, DISSOLVE_S = ${DISSOLVE_S}, DISSOLVE_DEPTH = ${DISSOLVE_DEPTH};
@@ -122,7 +146,7 @@ const CAPS_WPS = ${WORDS_PER_S}, CAPS_WORDS = ${CAPS_WORDS}, DISSOLVE_S = ${DISS
 function mount(root, dataEl, drive) {
   let { shots, totalS, scenes: told } = JSON.parse(dataEl.textContent);
   const q = (c) => root.querySelector("." + c);
-  const el = { pic: q("now-pic"), img: q("now-img"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit"), kin: q("now-kin") };
+  const el = { pic: q("now-pic"), img: q("now-img"), globe: q("now-globe"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit"), kin: q("now-kin") };
   const g = () => el.draw.querySelector("g[data-marks]");
   const scenes = told || new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
   const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3));
@@ -143,10 +167,10 @@ function mount(root, dataEl, drive) {
     el.where.textContent = sh.sceneTitle;
     el.label.textContent = sh.label;
     /* Over a generated picture the label sits on a dark plate: it has to be read whatever the picture is. */
-    el.label.style.background = sh.look === "picture" ? "rgba(0,0,0,0.6)" : "";
-    el.label.style.padding = sh.look === "picture" ? "0.4cqw 1.1cqw" : "";
-    el.label.style.borderRadius = sh.look === "picture" ? "0.8cqw" : "";
-    el.label.style.color = sh.look === "picture" ? "#ECECF1" : "rgba(236,236,241,0.75)";
+    el.label.style.background = (sh.look === "picture" || sh.look === "globe") ? "rgba(0,0,0,0.6)" : "";
+    el.label.style.padding = (sh.look === "picture" || sh.look === "globe") ? "0.4cqw 1.1cqw" : "";
+    el.label.style.borderRadius = (sh.look === "picture" || sh.look === "globe") ? "0.8cqw" : "";
+    el.label.style.color = (sh.look === "picture" || sh.look === "globe") ? "#ECECF1" : "rgba(236,236,241,0.75)";
     el.says.textContent = sh.sound.says;
     el.words.style.fontSize = sh.sound.mode === "vo" ? "17px" : "13.5px";
     el.pos.textContent = sh.look === "credits" ? "After the film" : "Section " + sh.sceneN + " of " + scenes + ", block " + sh.shot + " of " + sh.shots;
@@ -163,6 +187,7 @@ function mount(root, dataEl, drive) {
     el.draw.hidden = sh.look !== "drawing";
     /* A generated picture: the file, from the media route. Set only when it changes, so a shot isn't fetched again each time it comes round. */
     el.img.hidden = sh.look !== "picture";
+    el.globe.hidden = sh.look !== "globe";
     if (sh.look === "picture" && sh.image && el.img.getAttribute("src") !== sh.image) el.img.setAttribute("src", sh.image);
     el.you.hidden = sh.look !== "you";
     const isFramed = sh.look === "framed" || sh.look === "ghost" || sh.look === "hold";
@@ -185,6 +210,15 @@ function mount(root, dataEl, drive) {
     if (sh.look === "picture") {
       const c = sh.camera || { move: "in", x: 0.5, y: 0.5 }, m = stillMove(c.move, c.x, c.y, lt, sh.dur);
       el.img.style.transform = sh.kinetic ? "" : "translate(" + (m.x * 100).toFixed(3) + "%," + (m.y * 100).toFixed(3) + "%) scale(" + m.k.toFixed(4) + ")";
+    }
+    /* A globe: this moment of it, drawn by the engine from its picture — the code the render draws it with. */
+    if (sh.look === "globe" && sh.image) {
+      const tex = surface(sh.image, () => render());
+      if (tex) {
+        const x = el.globe.getContext("2d"), im = x.createImageData(GLOBE_W, GLOBE_H);
+        G.frame(tex, GLOBE_W, GLOBE_H, lt, sh.dur, im.data);
+        x.putImageData(im, 0, 0);
+      }
     }
     if (sh.look === "you") for (const m of el.you.children) m.setAttribute("stroke-dashoffset", String(playing ? 1 - ease(lt / 1.4) : 0));
     /* A cut is a cut. The first shot of a section dissolves in when the rule
