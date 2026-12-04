@@ -91,7 +91,7 @@ import { fillBeats, isReal, readLink } from "./film-crew.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
 import { strictShots, type ComputedFilm, type FilmPlan } from "./film-plan.ts";
 import type { GenRoom } from "./film-direction.ts";
-import { offerFits, pictureOffer, startDrawings } from "./film-drawings.ts";
+import { offerFits, pictureOffer, rewordDrawing, startDrawings } from "./film-drawings.ts";
 import { askDepth } from "./film-depth.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
 import { budgetView, getBudget, isBudget, recFor, setBudget, stillPrice, type RecWay } from "./film-budget.ts";
@@ -2513,6 +2513,7 @@ app.get("/p/:id/film/shot", async (c) => {
   const counted = new Set(now.takes.map((t) => t.id));
   const oldTake = all.some((t) => t.ref.section === ref.section && t.ref.i === ref.i && !counted.has(t.id));
   const saved = Number(c.req.query("saved")) || null;
+  const reworded = c.req.query("words") === "yes" ? "yes" : c.req.query("words") === "no" ? "no" : null;
   /* While the film checks its facts: this line's claim, and Scout's finds in the scene that could back it. */
   const stands = now.wide.facts ? claimsOf(now.film, now.rules).find((x) => x.ref.section === ref.section && x.ref.i === ref.i) : undefined;
   const why = c.req.query("why");
@@ -2533,7 +2534,7 @@ app.get("/p/:id/film/shot", async (c) => {
     page(
       { title: project.title, view: "room", screenLabel: "Shot", email: user.email },
       renderShot({
-        projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, claim, wide: now.wide,
+        projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, claim, wide: now.wide,
         claimed: claimsOf(now.film, now.rules).some((x) => x.ref.section === ref.section && x.ref.i === ref.i),
         strict: await strictFor(c.env.DB, project.id, now.wide, now.rules, ref),
         look: await getLook(c.env.DB, project.id),
@@ -2590,7 +2591,15 @@ app.post("/p/:id/film/shot", async (c) => {
   });
   /* A camera that needs the picture's depth: read now, if the shot has a picture whose depth isn't read or being read. */
   if (n) await sendDepth(c.env, c.executionCtx, user.id, project.id, ref);
-  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${n ? `&saved=${n}` : ""}`, 303);
+  /* The drawing's own words, when the page showed them (src/film-drawings.ts, `rewordDrawing`): only the boxes it posted. */
+  let words = "";
+  if (text("words_of")) {
+    const typed: Record<string, string> = {};
+    for (const [k, v] of Object.entries(f)) if (k.startsWith("w_") && typeof v === "string") typed[k.slice(2)] = v;
+    const did = await rewordDrawing(c.env.DB, project.id, ref, text("words_of") as string, typed);
+    words = did === "same" ? "" : did ? "&words=yes" : "&words=no";
+  }
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${n ? `&saved=${n}` : ""}${words}`, 303);
 });
 
 /**

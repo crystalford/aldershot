@@ -1666,6 +1666,21 @@ const SIGNED_OFF = new Map([
       "screen.",
   ],
   [
+    "The drawing has your words now. The one before is kept.",
+    "What the shot's page says after a drawing's words are changed by hand. " +
+      "The canvas saves as you type and says 'Changes save as you type'; " +
+      "here the boxes are saved with the rest of the shot by its one " +
+      "button, and the change is a new drawing with the old one kept among " +
+      "the shot's versions, which the canvas has no sentence for.",
+  ],
+  [
+    "A drawing needs at least one word, and each has to fit where it’s drawn. Nothing was changed.",
+    "Said when the boxes were saved with every word taken out, or with one " +
+      "longer than a drawing's line. The canvas's editor can't be emptied " +
+      "into a refusal because it has no server; this one has, and a refusal " +
+      "that says nothing is a save that looks like it worked.",
+  ],
+  [
     "The ledger &nearr;",
     "The canvas's package lists 'The ledger' ('What was left out, and the " +
       "rule that left it out', Manual.dc.html) as a file in a zip. The cut's " +
