@@ -323,10 +323,22 @@ being decided a step at a time. One PR per line, top to bottom.
    draws both moves from the still and its depth: in the player, and frame
    by frame in the encoder. A rack focus is aimed by clicking the picture,
    as a punch is.
+   **The look rule** (the canvas's `look`): under Rules, "How anything
+   generated looks" is a choice of five in the canvas's names — Drawn,
+   Painted, Clay, Paper cut, Abstract — and a film is Drawn until someone
+   chooses. A look is one sentence of what the maker is sent
+   (src/picture-makers.ts, `LOOK_STYLE`); the sentences that keep a picture
+   from being a photograph, from carrying words and from showing anyone
+   real are sent whatever the look. A generated shot can have its own
+   (the canvas's "Style — never photoreal" on the shot, a shot rule). A
+   picture keeps the look it was made in, on its row, and its page says
+   so when the next one would be made in another. In a direction a look
+   word sets the film's rule ("Anything generated is painted from now
+   on"), or, said inside one scene, goes with the shots that direction
+   generates there.
    *Still to do:* layers (which need a model to cut the subject out and
    one to fill behind it: decision 48, tried from depth alone and not
-   shipped), and image to video on your own key; then the budget card and
-   the look rule. What follows was the position before
+   shipped), and image to video on your own key; then the budget card. What follows was the position before
    the owner chose:
    *Not started, and waiting on the owner:* it needs a provider chosen and
    prices checked (the canvas's are list prices from November 2026), it
