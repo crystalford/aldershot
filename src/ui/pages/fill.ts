@@ -8,11 +8,17 @@
  *
  * WHAT IT SENDS. The real things go to Scout; drawings go to Sketch, in code
  * (src/film-drawings.ts); the shots only you can film are listed and left.
- * The moments made to be felt are drawn too: the canvas offers drawn,
- * generated stills or generated clips for them, and generation is not built,
- * so the one choice there is to make is the canvas's free default, "Drawn by
- * Sketch, like the rest." A choice for something the product cannot do would
- * be a promise it can't keep.
+ *
+ * THE MOMENTS MADE TO BE FELT are the one choice on the sheet, as in the
+ * canvas: "Draw them", free, which is what happens unless the person picks
+ * otherwise; or "Generated stills", at the price of that many pictures for
+ * this account. The canvas's third, generated clips, isn't made here, and a
+ * choice for something the product cannot do would be a promise it can't
+ * keep. Picking generated stills is the person choosing a generated picture
+ * for each of those shots — the press writes that as each shot's own rule,
+ * so each can be put back — and when it can't be had (no maker for this
+ * account, or more than the month's limit has left) the choice is shown,
+ * can't be picked, and says why.
  *
  * A SHOT CHOSEN TO BE GENERATED is a row of its own: who makes this
  * account's pictures, where the month's limit stands, and the price of each
@@ -27,7 +33,7 @@
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { FillPlan } from "../../film-needs.ts";
-import type { PictureOffer } from "../../film-drawings.ts";
+import { offerFits, type PictureOffer } from "../../film-drawings.ts";
 
 export interface FillPageData {
   projectId: string;
@@ -72,6 +78,26 @@ export function renderFill(d: FillPageData): string {
   const sendN = P.scout.length + P.draw.length + P.moods.length + genN;
   const q = d.scene ? `?scene=${encodeURIComponent(d.scene.id)}` : "";
 
+  /* The one choice: how the moments made to be felt are made. Generated stills
+     are priced for all of them together, on top of any shots already chosen
+     to be generated, and have to fit in what the limit has left. */
+  const o = d.gen ?? null;
+  const fits = o ? offerFits(o, P.moods.length + genN) : false;
+  const stillsPrice = !o ? "" : !o.can ? "" : !fits ? "over your limit" : o.leftUsd === null ? o.price : usd(o.eachUsd * P.moods.length);
+  const way = (id: "draw" | "still", name: string, price: string, can: boolean, why: string) =>
+    `<label style="display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-radius:8px;background:#141418;cursor:${can ? "pointer" : "default"}${can ? "" : ";opacity:.6"}">
+      <input type="radio" name="moods" value="${id}"${id === "draw" ? " checked" : ""}${can ? "" : " disabled"} style="margin:3px 0 0;accent-color:${C.ink}">
+      <span style="flex:1;min-width:0"><span style="display:block;font-size:13px;font-weight:600">${name}</span>${why ? `<span data-content style="display:block;margin-top:2px;font-size:12px;line-height:1.5;color:${C.ink45}">${esc(why)}</span>` : ""}</span>
+      ${price ? `<span data-content style="flex:none;font-size:${SIZE.secondary};color:${C.ink70}">${esc(price)}</span>` : ""}
+    </label>`;
+  const pick = P.moods.length
+    ? `<div style="margin-top:14px;font-size:13px;font-weight:600">The moments made to be felt</div>
+      <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">
+        ${way("draw", "Draw them", "free", true, "")}
+        ${way("still", "Generated stills", stillsPrice, fits, o ? o.says : "")}
+      </div>`
+    : "";
+
   const rows = [
     P.scout.length ? row(ACCENT.cyan, `Scout finds ${P.scout.length} real ${plural(P.scout.length, "thing", "things")}`, "Linked where they came from — nothing downloaded.", `up to ${usd(d.ceilingUsd)}`) : "",
     /* The canvas adds "so they can change later". Changing a drawing's words
@@ -85,13 +111,15 @@ export function renderFill(d: FillPageData): string {
     P.waiting.length ? row(ACCENT.green, `${P.waiting.length} already back, waiting for your eye`, "They’ll be first when we look through.", "") : "",
   ].join("");
 
+  const buttons = `margin-top:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap`;
+  const notNow = `<a href="/p/${esc(d.projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink45};text-decoration:none">Not now</a>`;
+  /* The press is a form, and the one choice on the sheet is part of it. */
   const go = sendN
     ? `<form method="post" action="/p/${esc(d.projectId)}/film/fill${esc(q)}" style="margin:0">
-        <button type="submit" style="font-family:inherit;font-size:${SIZE.body};font-weight:600;padding:10px 18px;border-radius:${RADIUS.card};border:none;background:${C.ink};color:${C.canvas};cursor:pointer">${sendN === 1 ? "Fill it" : "Fill them"}${genUsd ? ` <span data-content>· ${usd(genUsd)}</span>` : ""}</button>
+        ${pick}
+        <div style="${buttons}"><button type="submit" style="font-family:inherit;font-size:${SIZE.body};font-weight:600;padding:10px 18px;border-radius:${RADIUS.card};border:none;background:${C.ink};color:${C.canvas};cursor:pointer">${sendN === 1 ? "Fill it" : "Fill them"}${genUsd ? ` <span data-content>· ${usd(genUsd)}</span>` : ""}</button>${notNow}</div>
       </form>`
-    : P.waiting.length
-      ? `<a href="/p/${esc(d.projectId)}/film/look${esc(q)}" style="display:inline-block;font-size:${SIZE.body};font-weight:600;padding:10px 18px;border-radius:${RADIUS.card};background:${C.ink};color:${C.canvas};text-decoration:none">Look through them</a>`
-      : "";
+    : `<div style="${buttons}">${P.waiting.length ? `<a href="/p/${esc(d.projectId)}/film/look${esc(q)}" style="display:inline-block;font-size:${SIZE.body};font-weight:600;padding:10px 18px;border-radius:${RADIUS.card};background:${C.ink};color:${C.canvas};text-decoration:none">Look through them</a>` : ""}${notNow}</div>`;
 
   return `<div style="max-width:min(640px,100%)">
     <div style="margin-bottom:18px"><a href="/p/${esc(d.projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink45};text-decoration:none">‹ Back</a></div>
@@ -101,14 +129,11 @@ export function renderFill(d: FillPageData): string {
     ${
       P.scout.length
         ? `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">Nothing is spent until you press it. Scout stops by himself at <span data-content>${usd(d.ceilingUsd)}</span> and says what he couldn’t find.</div>`
-        : sendN && !genUsd
+        : sendN && !genUsd && !(P.moods.length && fits && o?.eachUsd)
           ? `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">Nothing here costs anything.</div>`
           : ""
     }
-    <div style="margin-top:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
-      ${go}
-      <a href="/p/${esc(d.projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink45};text-decoration:none">Not now</a>
-    </div>
+    ${go}
     ${sendN ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">Keep working while it runs; I’ll walk you through what comes back, one at a time.</div>` : ""}
   </div>`;
 }
