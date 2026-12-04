@@ -3153,7 +3153,7 @@ if (composer) {
     box.innerHTML =
       '<div style="width:min(520px,100%);max-height:76vh;overflow:auto;border-radius:11px;background:#141418;' +
       'box-shadow:inset 0 0 0 1px rgba(255,255,255,.08), 0 24px 60px rgba(0,0,0,.5);padding:16px 18px">' +
-      '<div style="font-size:12.5px;font-weight:600;color:rgba(236,236,241,.45);margin-bottom:10px">Which video?</div>' +
+      '<div id="pick-source-head" style="font-size:12.5px;font-weight:600;color:rgba(236,236,241,.45);margin-bottom:10px">Which video?</div>' +
       '<div id="pick-source-list" style="display:flex;flex-direction:column;gap:6px">Looking…</div></div>';
 
     const list = box.querySelector("#pick-source-list");
@@ -3201,6 +3201,17 @@ if (composer) {
         const row = e.target.closest("[data-source]");
         if (!row) return;
         row.disabled = true;
+        /* IT SAYS WHAT IT IS DOING. Out of everything, the sentence is read
+           and the library searched before there is a cut to go to — a second
+           or so, sometimes six — and the picker sat there unchanged, so a
+           second press started a second cut. The heading says what is
+           happening, the other rows stop taking presses, and a failure puts
+           both back. */
+        const head = box.querySelector("#pick-source-head");
+        const asked = head ? head.textContent : "";
+        if (head) head.textContent = row.getAttribute("data-source") ? "Opening it…" : "Reading what you asked for and pulling the moments that match…";
+        list.style.pointerEvents = "none";
+        list.querySelectorAll("[data-source]").forEach((other) => { if (other !== row) other.style.opacity = ".4"; });
         try {
           const res = await fetch("/api/begin", {
             method: "POST",
@@ -3212,6 +3223,9 @@ if (composer) {
           location.href = done.href || "/";
         } catch (err) {
           row.disabled = false;
+          if (head) head.textContent = asked;
+          list.style.pointerEvents = "";
+          list.querySelectorAll("[data-source]").forEach((other) => { other.style.opacity = ""; });
           toast((err && err.message) || "That didn't start");
         }
       });

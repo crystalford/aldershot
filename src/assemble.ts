@@ -498,6 +498,18 @@ function beatsFor(moments: Moment[]) {
   }));
 }
 
+
+/**
+ * The tail of an assembly's opening line: what the sentence was read as, or
+ * that nothing in it was a rule. Rules in the order they were taken, each in
+ * its own sentence as the Rules lens shows it.
+ */
+export function readBack(took: Array<Pick<Rule, "text">>, nothing: string): string {
+  const said = took.map((r) => (r.text ?? "").trim()).filter(Boolean);
+  if (said.length) return ` — From what you typed: ${said.join(" ")}`;
+  return nothing ? ` — ${nothing}` : "";
+}
+
 /**
  * One edit, made of clips from wherever they came from.
  *
@@ -589,6 +601,8 @@ export async function assembleFromLibrary(
    */
   /* Named by what they are, never by position — see ruleKey. */
   let rules: Rule[] = seed.map((r) => ({ ...r, id: ruleKey(r) }));
+  /* What the sentence added to the defaults, for the opening line to say. */
+  const took: Array<Pick<Rule, "text">> = [];
   asked.forEach((r) => {
     /*
      * SAYING WHAT THE DEFAULT ALREADY DOES ADDS NOTHING.
@@ -601,7 +615,10 @@ export async function assembleFromLibrary(
      * tag, already on, nothing to add.
      */
     const same = rules.some((x) => x.on && x.kind === r.kind && x.tag && x.tag === r.tag);
-    if (!same) rules = applyRule(rules, { ...r, id: ruleKey(r) });
+    if (!same) {
+      rules = applyRule(rules, { ...r, id: ruleKey(r) });
+      took.push(r);
+    }
   });
 
   /*
@@ -614,13 +631,17 @@ export async function assembleFromLibrary(
    * else and can be switched off like everything else.
    */
   if (!rules.some((r) => r.kind === "cap")) {
-    rules = applyRule(rules, {
+    const cap: Rule = {
       id: ruleKey({ kind: "cap", on: true }),
       kind: "cap",
       secs: Math.round(target.ms / 1000),
       on: true,
       text: `Keep it under ${Math.round(target.ms / 60_000)} minutes.`,
-    });
+    };
+    rules = applyRule(rules, cap);
+    /* A length the person wrote is theirs; the generous default is ours, and
+       isn't said back as something they asked for. */
+    if (target.said) took.push(cap);
   }
 
   const cut = compute(rules, { set });
@@ -708,9 +729,19 @@ export async function assembleFromLibrary(
       describe(cut, rules, why) +
       ` · from ${from} video${from === 1 ? "" : "s"}` +
       (how === "meaning" ? "" : how === "words" ? " · matched on words" : " · your most recent") +
-      /* A sentence that carried no rule says so, rather than appearing to
-         have been understood. 04-RULE-ENGINE.md: never a silent no-op. */
-      (!asked.length && honestReply(parsed.unparsed) ? ` — ${honestReply(parsed.unparsed)}` : ""),
+      /*
+       * HOW THE SENTENCE WAS READ, in the rules' own sentences — so a reading
+       * that is wrong ("highlights" taken as keep the strong moments, when
+       * it was the name of a show) is seen on the first line, before the
+       * Rules lens is ever opened. Only what the sentence ADDED: a rule the
+       * defaults already had isn't claimed as theirs, and nor is our own
+       * default length. A model's reading and a pattern's are said the same
+       * way, because the rule is the same rule.
+       *
+       * And a sentence that carried no rule says so, rather than appearing
+       * to have been understood. 04-RULE-ENGINE.md: never a silent no-op.
+       */
+      readBack(took, !asked.length ? honestReply(parsed.unparsed) ?? "" : ""),
     firstChange: `b:${beats[0].id}`,
   }).catch(() => {
     /* The edit exists and is usable; a missing opening line is not worth
