@@ -2336,6 +2336,20 @@ const SIGNED_OFF = new Map([
     "Shown here only as its last four characters once saved.",
     "The canvas's Connected row for your own key (design/canvas/Settings.dc.html, SERVICES \"byok\"), built (src/own-key.ts). The canvas holds it inside its own script, which this check does not read.",
   ],
+  /*
+   * GENERATED PICTURES IN SETTINGS, signed off 3 Dec 2026. New behaviour the
+   * owner asked for by name, on a surface the canvas has no version of. The
+   * paragraph's last sentence is the one rule a person needs and can't see:
+   * with two keys on, which one makes the picture.
+   */
+  ...[
+    "A generated picture is always drawn, never made to look like a photograph, and always labelled. Your key is used for those pictures only, at the maker's own rates. A key that fails never falls back to our bill. With more than one key on, the one you connected last makes them.",
+    "Nano Banana Pro",
+    "Black Forest Labs",
+  ].map((t) => [
+    t,
+    "Settings → Generated pictures (src/ui/pages/settings.ts picturesBlock), which no canvas draws: the canvas prices generated work and names no maker. The owner chose the makers on 3 Dec 2026 (13-DECISIONS.md, 45): ours on a paid plan, or a key of your own from one of three, each a row here in the shape of the canvas's own-key row beside it. The names are the makers' and their models' own.",
+  ]),
   [
     "The link",
     "The canvas's Paste a link (design/canvas/Studio.dc.html, the To do group \"Wanted, Scout’s looking\"), built as a box on the shot (src/film-crew.ts, linkFinds). The canvas opens its edit panel for the link and draws no fields of its own; these name the two the build takes.",
