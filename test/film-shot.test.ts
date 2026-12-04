@@ -53,7 +53,7 @@ test("a shot rule is closed like the rest: it changes a picture or a line, and s
     { kind: "shot", section: "s1", block: 0, picture: { kind: "painting", what: "x" } },
     { kind: "shot", section: "s1", block: 0, picture: { kind: "card", what: "x", status: "have" } },
     { kind: "shot", section: "s1", block: 0, line: "" },
-    { kind: "shot", section: "s1", block: 0, line: "x", secs: 4 },
+    { kind: "shot", section: "s1", block: 0, line: "x", after: "s2" },
     { kind: "shot", section: "s1", line: "x" },
   ]) assert.throws(() => parseSectionRule(bad, "r", true, 3), PlanShapeError, JSON.stringify(bad));
 });

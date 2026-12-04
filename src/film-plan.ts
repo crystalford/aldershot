@@ -99,7 +99,7 @@ export interface SectionRule {
   text?: string;
   /** The section it acts on — for `declare`, the id of the section it adds. */
   section: string;
-  /** len: the section's new length, whole seconds. sound: the shot's, once a take is measured. */
+  /** len: the section's new length, whole seconds. sound: the shot's, once a take is measured. shot: the shot's, set by hand. */
   secs?: number;
   /** order: to the front of the film … */
   first?: boolean;
@@ -174,6 +174,8 @@ export interface ComputedFilm {
 export const WORDS_PER_S = 2.5;
 /** The shortest a block that can move is allowed to get. */
 export const MIN_BLOCK_S = 2;
+/** The longest a shot can be set to by hand — the canvas's `setDur`, 2 to 120. */
+export const MAX_SHOT_S = 120;
 
 // ── the closed schema ────────────────────────────────────────────────────
 
@@ -255,7 +257,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     drop: ["kind", "section", "text"],
     picture: ["kind", "section", "block", "status", "text"],
     sound: ["kind", "section", "block", "sound", "secs", "text"],
-    shot: ["kind", "section", "block", "picture", "line", "device", "text"],
+    shot: ["kind", "section", "block", "picture", "line", "device", "secs", "text"],
     claim: ["kind", "section", "block", "receipt", "text"],
     link: ["kind", "section", "block", "link", "text"],
     pick: ["kind", "section", "block", "take", "drawing", "text"],
@@ -300,7 +302,11 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     r.link = { url, ...(l.atS !== undefined ? { atS: l.atS as number } : {}) };
   }
   if (kind === "shot") {
-    if (o.picture === undefined && o.line === undefined && o.device === undefined) fail("rule", "a shot rule changes the picture, the line or how the shot is told, and this one changes none of them");
+    if (o.picture === undefined && o.line === undefined && o.device === undefined && o.secs === undefined) fail("rule", "a shot rule changes the picture, the line, how the shot is told or how long it is, and this one changes none of them");
+    if (o.secs !== undefined) {
+      if (!Number.isInteger(o.secs) || (o.secs as number) < MIN_BLOCK_S || (o.secs as number) > MAX_SHOT_S) fail("rule.secs", `a shot is ${MIN_BLOCK_S} to ${MAX_SHOT_S} whole seconds`);
+      r.secs = o.secs as number;
+    }
     if (o.device !== undefined) r.device = oneOf(o.device, "rule.device", DEVICES);
     if (o.picture !== undefined) {
       const p = exactKeys(o.picture, "rule.picture", ["kind", "what"]);
@@ -337,6 +343,9 @@ const wordSecs = (text: string) => Math.round(text.split(/\s+/).filter(Boolean).
  *   - New words are not recorded yet, and the shot is as long as they take to
  *     say, with the room the shot was planned with after its words kept.
  *     Only your own line can be rewritten: someone else's words are theirs.
+ *   - A length set by hand (the canvas's Length, − and +) is the shot's
+ *     length until something later says otherwise: new words after it size
+ *     the shot again, and so does a take recorded after it (src/film-takes.ts).
  *
  * A rule for a shot the plan doesn't have changes nothing.
  */
@@ -359,6 +368,8 @@ export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
       const room = Math.max(0, b.dur - wordSecs(b.sound.text));
       next = { ...next, dur: Math.max(MIN_BLOCK_S, wordSecs(r.line) + room), sound: { mode: "vo", text: r.line, status: "draft" } };
     }
+    /* A length set by hand is the shot's length: the last thing this rule says about it. */
+    if (r.secs !== undefined) next = { ...next, dur: r.secs };
     /* How it's told: words that move need words of yours to move. */
     if (r.device) {
       const { device: _was, ...rest } = next;
@@ -376,15 +387,16 @@ export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
  * it, a take of the old words. src/film-store.ts leaves those out of the
  * film as it stands — and they come back if the rule is switched off.
  */
-export function shotEditTimes(rules: SectionRule[]): { picture: Map<string, number>; line: Map<string, number> } {
-  const picture = new Map<string, number>(), line = new Map<string, number>();
+export function shotEditTimes(rules: SectionRule[]): { picture: Map<string, number>; line: Map<string, number>; length: Map<string, number> } {
+  const picture = new Map<string, number>(), line = new Map<string, number>(), length = new Map<string, number>();
   for (const r of rules) {
     if (!r.on || r.kind !== "shot" || r.block === undefined) continue;
     const k = key(r.section, r.block), at = r.at ?? 0;
     if (r.picture) picture.set(k, Math.max(picture.get(k) ?? 0, at));
     if (r.line) line.set(k, Math.max(line.get(k) ?? 0, at));
+    if (r.secs !== undefined) length.set(k, Math.max(length.get(k) ?? 0, at));
   }
-  return { picture, line };
+  return { picture, line, length };
 }
 
 /**

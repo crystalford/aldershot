@@ -94,13 +94,19 @@ const measured = (t: FilmTake) => !!t.measuredMs && t.measuredMs > 0 && (t.verdi
  * and reads the line, the shot is fitted to it. A newest take not measured
  * yet, or one that reads something else, leaves the planned length: an
  * older take's fit is never carried onto a newer recording.
+ *
+ * `setAt` is when each shot's length was last set by hand (shotEditTimes).
+ * A length set after the take was recorded is the last word on the shot, so
+ * that take marks the line recorded and sizes nothing; a take recorded after
+ * it fits the shot again, keeping the room the hand length left.
  */
-export function takeRules(takes: FilmTake[], plan: FilmPlan): SectionRule[] {
+export function takeRules(takes: FilmTake[], plan: FilmPlan, setAt: Map<string, number> = new Map()): SectionRule[] {
   const newest = new Map<string, FilmTake>();
   for (const t of takes) newest.set(lineKey(t.ref), t);
   return [...newest.values()].map((t) => {
     const planned = plan.sections.find((s) => s.id === t.ref.section)?.blocks[t.ref.i];
-    const secs = planned && measured(t) ? fitSecs(planned.dur, (t.measuredMs as number) / 1000, planned.sound.text) : undefined;
+    const byHand = (setAt.get(`${t.ref.section}:${t.ref.i}`) ?? 0) > t.at;
+    const secs = planned && measured(t) && !byHand ? fitSecs(planned.dur, (t.measuredMs as number) / 1000, planned.sound.text) : undefined;
     return { id: `take:${t.id}`, on: true, kind: "sound", section: t.ref.section, block: t.ref.i, sound: "rec", at: t.at, ...(secs ? { secs } : {}) };
   });
 }

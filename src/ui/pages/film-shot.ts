@@ -27,7 +27,7 @@ import type { Receipt } from "../../film-plan.ts";
 import { receiptSays } from "../../film-claims.ts";
 import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection, PictureKind } from "../../film-plan.ts";
-import { WORDS_PER_S } from "../../film-plan.ts";
+import { MAX_SHOT_S, MIN_BLOCK_S, WORDS_PER_S } from "../../film-plan.ts";
 import type { FilmDrawing } from "../../film-drawings.ts";
 import { drawingOf } from "../../film-drawings.ts";
 import { cardDrawing, drawingSvg, stillAt } from "../../sketch.ts";
@@ -226,6 +226,12 @@ function claimForm(projectId: string, at: string, c: NonNullable<ShotPageData["c
   </form>`;
 }
 
+/** The canvas's note beside Length: how long the film is, and how that stands against what was asked for. */
+export function lengthNote(film: Pick<ComputedFilm, "totalS" | "overS">): string {
+  const target = film.totalS - film.overS;
+  return `The film is ${fmt(film.totalS)}${film.overS > 0 ? `, ${fmt(film.overS)} over the ${fmt(target)} you asked for` : film.overS < 0 ? `, ${fmt(-film.overS)} under ${fmt(target)}` : ""}.`;
+}
+
 export function renderShot(d: ShotPageData): string {
   const b = d.section.blocks[d.i];
   const at = `${d.section.id}:${d.i}`;
@@ -291,6 +297,14 @@ export function renderShot(d: ShotPageData): string {
               )
               .join("")}</div>`
           : ""
+      }
+      ${
+        /* The canvas's Length (its − and + set a second at a time; here it is a number, saved with the rest). */
+        `<div style="${head};align-items:center"><label for="shot-secs" style="font-size:13px;font-weight:600">Length</label>
+          <input id="shot-secs" name="secs" type="number" inputmode="numeric" min="${MIN_BLOCK_S}" max="${MAX_SHOT_S}" step="1" value="${b.dur}" style="${field};width:76px;text-align:center;font-variant-numeric:tabular-nums">
+          <input type="hidden" name="secs_was" value="${b.dur}">
+          <span style="font-size:13px;color:${C.ink70}">seconds</span>
+          <span data-content style="font-size:11.5px;color:${C.ink45}">${esc(lengthNote(d.film))}</span></div>`
       }
       ${
         d.oldTake

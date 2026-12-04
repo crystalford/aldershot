@@ -8,7 +8,7 @@
  * film from this every time.
  */
 
-import { applyShotRules, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule } from "./film-plan.ts";
+import { MAX_SHOT_S, MIN_BLOCK_S, applyShotRules, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
@@ -226,7 +226,7 @@ export interface FilmNow {
  */
 export function filmFrom(plan: FilmPlan, parts: { rules?: SectionRule[]; finds?: Find[]; takes?: FilmTake[]; drawings?: FilmDrawing[] } = {}): ComputedFilm {
   const p = stillTrue(parts);
-  return computeFilm(plan, withFinds([...drawingRules(plan, p.drawings), ...p.rules, ...pickKeeps(p.rules, p.drawings), ...takeRules(p.takes, plan)], p.finds));
+  return computeFilm(plan, withFinds([...drawingRules(plan, p.drawings), ...p.rules, ...pickKeeps(p.rules, p.drawings), ...takeRules(p.takes, plan, shotEditTimes(p.rules).length)], p.finds));
 }
 
 /** The pick that stands for each shot, of one kind: the newest that is on. */
@@ -298,7 +298,7 @@ export async function editShot(
   projectId: string,
   plan: FilmPlan,
   ref: BlockRef,
-  to: { kind?: string; what?: string; line?: string; device?: string },
+  to: { kind?: string; what?: string; line?: string; device?: string; secs?: number; secsWas?: number },
   now = Date.now(),
 ): Promise<number> {
   const sec = plan.sections.find((s) => s.id === ref.section);
@@ -323,6 +323,16 @@ export async function editShot(
   const device = to.device === "kinetic" || to.device === "held" ? to.device : null;
   if (device && b.sound.mode === "vo" && device !== (b.device ?? "held")) {
     await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, device, text: `${name}: ${device === "kinetic" ? "told with words that move" : "held, as planned"}.` }, plan.acts.length, now + n);
+    n += 1;
+  }
+  /* How long: only a change from what the page showed is written. The page
+     shows the shot as the film has it — fitted to a take, or resized by new
+     words — which the plan here doesn't know, so "changed" is against what
+     was shown (`secsWas`), never against the plan. Last, so it holds over
+     words rewritten in the same press. */
+  const secs = Number.isInteger(to.secs) ? Math.max(MIN_BLOCK_S, Math.min(MAX_SHOT_S, to.secs as number)) : null;
+  if (secs !== null && Number.isInteger(to.secsWas) && secs !== to.secsWas) {
+    await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, secs, text: `${name}: ${secs} seconds long.` }, plan.acts.length, now + n);
     n += 1;
   }
   return n;

@@ -96,10 +96,20 @@ being decided a step at a time. One PR per line, top to bottom.
    back." A choice is a `pick` rule; `picked` puts the one chosen where it
    would be had it been made when it was picked, so everything that reads
    "the newest" reads it, and anything made since is newer again. A
-   drawing picked is kept. *Still to do:* on top and in-and-out for one
-   shot, where a shot's own choice wins over a film-wide rule; a shot's
-   length by hand; the canvas's other ways (a photo, a document, stock,
-   anything generated).
+   drawing picked is kept. *Also built* (3 Dec): the canvas's Length — a
+   shot's length set by hand, 2 to 120 seconds, saved with the rest of the
+   shot as a `shot` rule with `secs`, and the canvas's note beside it ("The
+   film is 20:07, 0:07 over the 20:00 you asked for."). The last word on a
+   shot holds: new words after a length size the shot again and keep the
+   room the length left; a take recorded before the length sizes nothing,
+   and one recorded after it fits the shot again (`takeRules`, told when
+   each length was set). Only a change from what the page showed is
+   written, because the page shows the shot as the film has it — fitted to
+   a take — and the plan doesn't know that. A number where the canvas has −
+   and +, since the page is a form. *Still to do:* on top and in-and-out
+   for one shot, where a shot's own choice wins over a film-wide rule; the
+   canvas's "Lengthen the block to fit"; the canvas's other ways (a photo,
+   a document, stock, anything generated).
 3. **The To do and Script lenses.** *Built* (`src/film-todo.ts`,
    `src/ui/pages/film-lenses.ts`): To do is the canvas's "Everything else" —
    one thing per shot in its order (fill, record, check, approve), grouped
