@@ -82,7 +82,7 @@ export async function filmReceiptFor(db: D1Database, projectId: string, title: s
     title,
     claim: plan.claim && plan.claim !== title ? plan.claim : null,
     /* Credits on, whatever the rule: who each shot is credited to is the point here. */
-    shots: playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes }, { ...now.wide, credits: true }),
+    shots: playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes }, now.wide),
     finds: now.finds,
     claims: now.wide.facts ? claimsOf(now.film, now.rules) : [],
   });

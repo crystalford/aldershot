@@ -52,10 +52,28 @@ export type SoundState = (typeof SOUND_STATES)[number];
 export const DEVICES = ["held", "kinetic"] as const;
 export type Device = (typeof DEVICES)[number];
 
+/**
+ * A shot's own choice against a film-wide rule — the canvas's "On top, and
+ * in and out": "Defaults come from Rules; change any of them here, for this
+ * shot." Three are built, the three the film-wide rules decide: the credit
+ * line on a found shot, captions on a spoken line, and how the shot comes
+ * in. A key that is absent follows the rule. A stored plan never carries
+ * one — it is set by a shot rule.
+ */
+export const TINS = ["cut", "dissolve"] as const;
+export type Tin = (typeof TINS)[number];
+export interface ShotOwn {
+  credit?: boolean;
+  captions?: boolean;
+  tin?: Tin;
+}
+
 /** One row of the two-column script. */
 export interface PlanBlock {
   /** How the shot is told, when a shot rule has said. Absent means held. */
   device?: Device;
+  /** Where this shot keeps its own choice against a film-wide rule. Absent means it follows them all. */
+  own?: ShotOwn;
   /** Whole seconds. A target the solver fits, never a place on a timeline. */
   dur: number;
   picture: { kind: PictureKind; what: string; status: PictureState };
@@ -119,6 +137,8 @@ export interface SectionRule {
   line?: string;
   /** shot: how the shot is told. "held" puts it back to one picture under the words. */
   device?: Device;
+  /** shot: its own choice against a film-wide rule — only the keys it sets. */
+  own?: ShotOwn;
   /** claim: what backs the line. Absent means nothing does yet — which is a thing a claim can say. */
   receipt?: Receipt;
   /**
@@ -257,7 +277,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     drop: ["kind", "section", "text"],
     picture: ["kind", "section", "block", "status", "text"],
     sound: ["kind", "section", "block", "sound", "secs", "text"],
-    shot: ["kind", "section", "block", "picture", "line", "device", "secs", "text"],
+    shot: ["kind", "section", "block", "picture", "line", "device", "secs", "own", "text"],
     claim: ["kind", "section", "block", "receipt", "text"],
     link: ["kind", "section", "block", "link", "text"],
     pick: ["kind", "section", "block", "take", "drawing", "text"],
@@ -302,7 +322,20 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     r.link = { url, ...(l.atS !== undefined ? { atS: l.atS as number } : {}) };
   }
   if (kind === "shot") {
-    if (o.picture === undefined && o.line === undefined && o.device === undefined && o.secs === undefined) fail("rule", "a shot rule changes the picture, the line, how the shot is told or how long it is, and this one changes none of them");
+    if (o.picture === undefined && o.line === undefined && o.device === undefined && o.secs === undefined && o.own === undefined) fail("rule", "a shot rule changes the picture, the line, how the shot is told, how long it is or what it does against a film-wide rule, and this one changes none of them");
+    if (o.own !== undefined) {
+      const w = o.own as Record<string, unknown>;
+      if (typeof w !== "object" || w === null || Array.isArray(w)) fail("rule.own", "expected an object");
+      const keys = Object.keys(w);
+      if (!keys.length) fail("rule.own", "a shot's own choice has to choose something");
+      for (const k of keys) if (!["credit", "captions", "tin"].includes(k)) fail(`rule.own.${k}`, "not something a shot chooses for itself");
+      for (const k of ["credit", "captions"] as const) if (w[k] !== undefined && typeof w[k] !== "boolean") fail(`rule.own.${k}`, "expected true or false");
+      r.own = {
+        ...(w.credit !== undefined ? { credit: w.credit as boolean } : {}),
+        ...(w.captions !== undefined ? { captions: w.captions as boolean } : {}),
+        ...(w.tin !== undefined ? { tin: oneOf(w.tin, "rule.own.tin", TINS) } : {}),
+      };
+    }
     if (o.secs !== undefined) {
       if (!Number.isInteger(o.secs) || (o.secs as number) < MIN_BLOCK_S || (o.secs as number) > MAX_SHOT_S) fail("rule.secs", `a shot is ${MIN_BLOCK_S} to ${MAX_SHOT_S} whole seconds`);
       r.secs = o.secs as number;
@@ -368,6 +401,8 @@ export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
       const room = Math.max(0, b.dur - wordSecs(b.sound.text));
       next = { ...next, dur: Math.max(MIN_BLOCK_S, wordSecs(r.line) + room), sound: { mode: "vo", text: r.line, status: "draft" } };
     }
+    /* Its own choices add up, key by key: a later rule about captions leaves the credit as it was chosen. */
+    if (r.own) next = { ...next, own: { ...next.own, ...r.own } };
     /* A length set by hand is the shot's length: the last thing this rule says about it. */
     if (r.secs !== undefined) next = { ...next, dur: r.secs };
     /* How it's told: words that move need words of yours to move. */

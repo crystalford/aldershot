@@ -162,5 +162,5 @@ test("the route reads whole seconds only, and what the page showed", () => {
   const index = readFileSync("src/index.ts", "utf8");
   const r = index.slice(index.indexOf('app.post("/p/:id/film/shot"'), index.indexOf('app.post("/p/:id/film/shot/back"') > 0 ? index.indexOf('app.post("/p/:id/film/shot/back"') : undefined);
   assert.match(r, /const whole = \(k: string\) => \(\/\^\\d\{1,3\}\$\/\.test\(text\(k\) \?\? ""\) \? Number\(text\(k\)\) : undefined\);/);
-  assert.match(r, /secs: whole\("secs"\), secsWas: whole\("secs_was"\) \}\);/);
+  assert.match(r, /secs: whole\("secs"\), secsWas: whole\("secs_was"\),/);
 });

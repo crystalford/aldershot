@@ -69,8 +69,10 @@ export interface PlayShot {
   find: { url: string; source: string; atS: number } | null;
   /** How it comes in: the first shot of a section dissolves when the rule is on. */
   tin: "dissolve" | "cut";
-  /** The credit line on the picture, when found shots are credited on screen. */
+  /** The credit line on the picture, when this shot is credited on screen. */
   credit: string | null;
+  /** Who the shot is credited to, wherever the credit is shown: on the picture, or in the roll at the end. */
+  by: string | null;
   /** The spoken words are burned into the picture as they're said. */
   captions: boolean;
   /** Told with words that move: the line, big, a few words at a time, over the picture (the canvas's "kinetic"). */
@@ -121,7 +123,9 @@ function creditOf(what: string, f: Find | undefined): string {
 }
 
 export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[] } = {}, wide: Wide = WIDE_DEFAULT): PlayShot[] {
+  /* Every credit, and the ones that were on a picture somewhere: what isn't rolls at the end. */
   const credits: string[] = [];
+  const shown = new Set<string>();
   const newestTake = new Map<string, FilmTake>();
   for (const t of parts.takes ?? []) newestTake.set(`${t.ref.section}:${t.ref.i}`, t);
   const out: PlayShot[] = [];
@@ -144,6 +148,11 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
          from the start — and not while it is still a preview to check. */
       const credit = kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f) : null;
       if (credit && !credits.includes(credit)) credits.push(credit);
+      /* THE SHOT'S OWN CHOICE, where it has made one, and the film's rule
+         where it hasn't (the canvas's `topsOf`). */
+      const own = b.own ?? {};
+      const creditOn = own.credit ?? wide.credits;
+      if (credit && creditOn) shown.add(credit);
       out.push({
         section: s.id,
         sceneTitle: s.title,
@@ -159,10 +168,11 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         faint: ghost || kind === "hold",
         drawing,
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
-        tin: i === 0 && wide.dissolve ? "dissolve" : "cut",
-        credit: wide.credits ? credit : null,
+        tin: own.tin ?? (i === 0 && wide.dissolve ? "dissolve" : "cut"),
+        credit: creditOn ? credit : null,
+        by: credit,
         /* Words that move are the words on screen already: captions under them would say everything twice. */
-        captions: wide.captions && mode === "vo" && b.device !== "kinetic",
+        captions: (own.captions ?? wide.captions) && mode === "vo" && b.device !== "kinetic",
         kinetic: b.device === "kinetic" && mode === "vo",
         sound: {
           mode,
@@ -175,9 +185,11 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       });
     });
   }
-  /* Credits switched off the picture roll together at the end, after the
-     last shot — so switching the rule off never loses one. */
-  if (!wide.credits && credits.length && out.length) {
+  /* Credits not on any picture roll together at the end, after the last
+     shot — the rule switched off, or one shot's own credit taken off — so
+     no way of switching one off ever loses it. */
+  const roll = credits.filter((c) => !shown.has(c));
+  if (roll.length && out.length) {
     const end = out[out.length - 1];
     out.push({
       section: "",
@@ -186,7 +198,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       shot: 1,
       shots: 1,
       startS: end.startS + end.dur,
-      dur: rollSeconds(credits.length),
+      dur: rollSeconds(roll.length),
       look: "credits",
       what: "",
       label: "",
@@ -195,9 +207,10 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       find: null,
       tin: wide.dissolve ? "dissolve" : "cut",
       credit: null,
+      by: null,
       captions: false,
       kinetic: false,
-      roll: credits,
+      roll,
       sound: { mode: "silence", says: "Credits", text: "", take: null },
     });
   }

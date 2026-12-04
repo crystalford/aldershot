@@ -36,7 +36,7 @@ const R = { url: "https://example.org/letter", says: "purely rear-view mirror", 
 const CLAIMS: SectionRule[] = [{ id: "c1", on: true, kind: "claim", section: "s3", block: 1, receipt: R, at: 60 }, { id: "c2", on: true, kind: "claim", section: "s4", block: 0, at: 61 }];
 const rules = [KEEP, ...CLAIMS];
 const film = filmFrom(plan, { rules, finds: [FIND] });
-const parts = (wide = { ...WIDE_DEFAULT, facts: true }): ExportParts => ({ claims: wide.facts ? claimsOf(film, rules) : [], wide, shots: playerShots(film, { finds: [FIND] }, { ...wide, credits: true }) });
+const parts = (wide = { ...WIDE_DEFAULT, facts: true }): ExportParts => ({ claims: wide.facts ? claimsOf(film, rules) : [], wide, shots: playerShots(film, { finds: [FIND] }, wide) });
 const MADE = new Date("2026-12-01T05:00:00Z");
 const file = (name: string, p = parts()) => filmPackage("NASA as a medium", plan.claim, film, p, MADE).find((f) => f.name === name)!;
 

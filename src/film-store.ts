@@ -8,7 +8,7 @@
  * film from this every time.
  */
 
-import { MAX_SHOT_S, MIN_BLOCK_S, applyShotRules, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule } from "./film-plan.ts";
+import { MAX_SHOT_S, MIN_BLOCK_S, TINS, applyShotRules, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule, type ShotOwn, type Tin } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
@@ -287,6 +287,13 @@ export function stillTrue(parts: Parts): Required<Parts> {
 export const SHOT_KINDS = ["sketch", "wanted", "you", "card", "hold"] as const;
 export type ShotKind = (typeof SHOT_KINDS)[number];
 
+/** What the shot page asks of a shot's own choices: each as it was shown, and as it was left. */
+export interface OwnAsk {
+  credit?: { to: boolean; was: boolean };
+  captions?: { to: boolean; was: boolean };
+  tin?: { to: string; was: string };
+}
+
 /**
  * A shot edited: what its picture is, and the words of its line. Each is a
  * rule of its own, so the old words can be put back without undoing the
@@ -298,7 +305,7 @@ export async function editShot(
   projectId: string,
   plan: FilmPlan,
   ref: BlockRef,
-  to: { kind?: string; what?: string; line?: string; device?: string; secs?: number; secsWas?: number },
+  to: { kind?: string; what?: string; line?: string; device?: string; secs?: number; secsWas?: number; own?: OwnAsk },
   now = Date.now(),
 ): Promise<number> {
   const sec = plan.sections.find((s) => s.id === ref.section);
@@ -330,6 +337,23 @@ export async function editShot(
      words — which the plan here doesn't know, so "changed" is against what
      was shown (`secsWas`), never against the plan. Last, so it holds over
      words rewritten in the same press. */
+  /* Its own choice against a film-wide rule: only what was changed from what
+     the page showed, which is the rule's answer until the shot has its own.
+     A credit is a found shot's; captions are a spoken line of yours. */
+  const own: ShotOwn = {};
+  const ask = to.own ?? {};
+  if (ask.credit && ask.credit.to !== ask.credit.was && (b.picture.kind === "found" || b.picture.kind === "archive")) own.credit = ask.credit.to;
+  if (ask.captions && ask.captions.to !== ask.captions.was && b.sound.mode === "vo") own.captions = ask.captions.to;
+  if (ask.tin && ask.tin.to !== ask.tin.was && (TINS as readonly string[]).includes(ask.tin.to)) own.tin = ask.tin.to as Tin;
+  if (Object.keys(own).length) {
+    const says = [
+      own.credit === undefined ? "" : own.credit ? "credited on its picture" : "no credit on its picture",
+      own.captions === undefined ? "" : own.captions ? "captions on" : "captions off",
+      own.tin === undefined ? "" : own.tin === "dissolve" ? "dissolves in" : "cuts in",
+    ].filter(Boolean).join(", ");
+    await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, own, text: `${name}: its own choice — ${says}.` }, plan.acts.length, now + n);
+    n += 1;
+  }
   const secs = Number.isInteger(to.secs) ? Math.max(MIN_BLOCK_S, Math.min(MAX_SHOT_S, to.secs as number)) : null;
   if (secs !== null && Number.isInteger(to.secsWas) && secs !== to.secsWas) {
     await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, secs, text: `${name}: ${secs} seconds long.` }, plan.acts.length, now + n);
