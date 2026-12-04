@@ -202,16 +202,21 @@ export interface PictureOffer {
   price: string;
   /** What one costs against the limit, in dollars; 0 on the person's own key. */
   eachUsd: number;
+  /** What is left of the month's limit, in dollars, when the limit is what pays; null on the person's own key, which no limit of ours holds. */
+  leftUsd: number | null;
 }
+
+/** How many of `n` pictures the offer has room for: all of them on the person's own key, as many as the limit has left when it is ours. */
+export const offerFits = (o: PictureOffer, n: number): boolean => o.can && (o.leftUsd === null || o.eachUsd * n <= o.leftUsd + 1e-9);
 
 export async function pictureOffer(env: Env, userId: string, plan: string | null | undefined): Promise<PictureOffer> {
   const who = await pictureMakerSays(env, userId, plan);
-  if (!who.maker) return { can: false, says: who.says, price: "", eachUsd: 0 };
-  if (who.maker !== "cloudflare") return { can: true, says: who.says, price: "on your key", eachUsd: 0 };
+  if (!who.maker) return { can: false, says: who.says, price: "", eachUsd: 0, leftUsd: 0 };
+  if (who.maker !== "cloudflare") return { can: true, says: who.says, price: "on your key", eachUsd: 0, leftUsd: null };
   const v = await underLimit(env.DB, userId);
-  if (!v.allowed) return { can: false, says: v.says, price: "", eachUsd: 0 };
+  if (!v.allowed) return { can: false, says: v.says, price: "", eachUsd: 0, leftUsd: 0 };
   const eachUsd = cloudflareCost() * CHARGE_MULTIPLE;
-  return { can: true, says: `${who.says} ${v.says}`, price: `$${eachUsd.toFixed(2)} each`, eachUsd };
+  return { can: true, says: `${who.says} ${v.says}`, price: `$${eachUsd.toFixed(2)} each`, eachUsd, leftUsd: Math.max(0, v.capUsd - v.spentUsd) };
 }
 
 /** Who makes a generated picture and the call that makes it, passed in so a test can stand in for both. */

@@ -294,9 +294,11 @@ being decided a step at a time. One PR per line, top to bottom.
    rules — the plan, the player, Fill, the export, the render. Nothing is
    switched off in storage: Depict again, or "not a claim", and it is
    generated again with the picture that was made.
-   *Still to do:*
-   the moods in Fill offered as generated stills; a direction that asks for
-   generated pictures; depth (parallax, rack focus), layers, a generated
+   **Fill's one choice** is the canvas's: "The moments made to be felt" —
+   Draw them, free, or Generated stills at the price of that many for the
+   account, shown and not pickable when it can't be had. Picked, each
+   becomes a generated shot by its own rule and is sent to be made.
+   *Still to do:* a direction that asks for generated pictures; depth (parallax, rack focus), layers, a generated
    texture on a code-drawn shape, and image to video on your own key; then
    the budget card and the look rule. What follows was the position before
    the owner chose:

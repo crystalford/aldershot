@@ -194,6 +194,25 @@ export async function getFilmRules(db: D1Database, projectId: string, actCount: 
 }
 
 /**
+ * THE MOMENTS MADE TO BE FELT, CHOSEN AS GENERATED STILLS (Fill's one
+ * choice, src/ui/pages/fill.ts): each of those shots becomes a generated
+ * shot by a rule of its own, showing what it already showed — the same rule
+ * the shot's page writes, so each can be put back as planned on its own.
+ * Only a drawing under a breath or a silence is a mood; anything else in
+ * the list is left alone. Returns the shots that are now generated.
+ */
+export async function generateMoods(db: D1Database, projectId: string, plan: FilmPlan, refs: BlockRef[], now = Date.now()): Promise<BlockRef[]> {
+  const out: BlockRef[] = [];
+  for (const [k, ref] of refs.entries()) {
+    const b = plan.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
+    if (!b || b.picture.kind !== "sketch" || (b.sound.mode !== "breathe" && b.sound.mode !== "silence")) continue;
+    await editShot(db, projectId, plan, ref, { kind: "gen", what: b.picture.what }, now + k);
+    out.push(ref);
+  }
+  return out;
+}
+
+/**
  * Why a strict film keeps a generated picture off this shot, or null — the
  * film isn't set to Strict, or nothing does (src/film-plan.ts, `strictShots`).
  * `rules` is the film's rules as `getFilmRules` gives them.

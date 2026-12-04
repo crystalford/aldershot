@@ -67,7 +67,7 @@ import { isLens, renderFilm, type Lens } from "./ui/pages/film.ts";
 import { getWide, isWideRule, setWide } from "./film-wide.ts";
 import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { checkLink } from "./link-check.ts";
-import { addFilmRule, getFilmRules, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { addFilmRule, generateMoods, getFilmRules, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -90,7 +90,7 @@ import { addFilmTake, boothLine, filmTakes, lineKey, nextUnrecorded, readLine } 
 import { fillBeats, isReal, readLink } from "./film-crew.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
 import type { ComputedFilm, FilmPlan } from "./film-plan.ts";
-import { pictureOffer, startDrawings } from "./film-drawings.ts";
+import { offerFits, pictureOffer, startDrawings } from "./film-drawings.ts";
 import { talkBack, talkHref } from "./film-talk.ts";
 import { askFilm } from "./film-ask.ts";
 import { answerOffer, filmNotes, filmTalk, sayToFilm } from "./film-talk-store.ts";
@@ -2230,7 +2230,7 @@ app.get("/p/:id/film/fill", async (c) => {
         total: inScope.reduce((n, s) => n + s.blocks.length, 0),
         ceilingUsd: DEFAULT_BUDGET.maxSpendUsd,
         /* The shots chosen to be generated: who would make them and the price, said before the press. */
-        gen: fillPlan.gen.length ? await pictureOffer(c.env, user.id, user.plan) : null,
+        gen: fillPlan.gen.length || fillPlan.moods.length ? await pictureOffer(c.env, user.id, user.plan) : null,
       })),
     ),
   );
@@ -2299,13 +2299,20 @@ app.post("/p/:id/film/fill", async (c) => {
   const sceneId = c.req.query("scene") ?? null;
   const scene = sceneId && now.film.sections.some((s) => s.id === sceneId) ? sceneId : null;
   const fill = planFill(now.film, scene, now.busy);
-  /* The moments made to be felt are drawn as well: drawing them is the
-     canvas's free default (src/ui/pages/fill.ts). A shot the person chose to
-     generate is sent when a picture can be made for this account right now
-     — the page said who makes it and the price; when none can, it said why,
-     and the shot is left as it is. */
-  const gen = fill.gen.length && (await pictureOffer(c.env, user.id, user.plan)).can ? fill.gen : [];
-  await sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, fill.scout, [...fill.draw, ...fill.moods, ...gen]);
+  /* A shot the person chose to generate is sent when a picture can be made
+     for this account right now — the page said who makes it and the price;
+     when none can, it said why, and the shot is left as it is.
+     The moments made to be felt are drawn, the canvas's free default,
+     unless the sheet's one choice was "Generated stills" and that many
+     pictures can be had — then each becomes a generated shot by its own
+     rule, and is sent to be made (src/ui/pages/fill.ts). */
+  const f = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+  const offer = fill.gen.length || fill.moods.length ? await pictureOffer(c.env, user.id, user.plan) : null;
+  const chosen = offer?.can ? fill.gen : [];
+  const stills = f.moods === "still" && offer !== null && offerFits(offer, fill.moods.length + chosen.length) ? await generateMoods(c.env.DB, project.id, plan, fill.moods) : [];
+  const isStill = new Set(stills.map((r) => `${r.section}:${r.i}`));
+  const drawn = [...fill.draw, ...fill.moods.filter((r) => !isStill.has(`${r.section}:${r.i}`))];
+  await sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, fill.scout, [...drawn, ...chosen, ...stills]);
   return c.redirect(`/p/${project.id}/film`, 303);
 });
 

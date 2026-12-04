@@ -235,11 +235,11 @@ test("what one would take, said before anything is made: who makes it, whether i
   const f = await film();
   const env = f.env as Env;
   /* No paid plan and no key: the two ways to get one. */
-  assert.deepEqual(await pictureOffer(env, "u1", "free"), { can: false, says: NO_MAKER, price: "", eachUsd: 0 });
+  assert.deepEqual(await pictureOffer(env, "u1", "free"), { can: false, says: NO_MAKER, price: "", eachUsd: 0, leftUsd: 0 });
   /* A paid plan: ours, at what the limit counts — its running cost times three — and where the limit stands. */
   const ours = await pictureOffer(env, "u1", "creator");
   const each = cloudflareCost() * CHARGE_MULTIPLE;
-  assert.deepEqual(ours, { can: true, says: "FLUX.2 [dev], which comes with your plan. $0.00 of your $50.00 limit this month.", price: `$${each.toFixed(2)} each`, eachUsd: each });
+  assert.deepEqual(ours, { can: true, says: "FLUX.2 [dev], which comes with your plan. $0.00 of your $50.00 limit this month.", price: `$${each.toFixed(2)} each`, eachUsd: each, leftUsd: 50 });
   assert.equal(ours.price, "$0.07 each");
   /* At the limit: the limit's own sentence, and none can be made. */
   f.raw.prepare("UPDATE v2_users SET gen_limit_usd = 0 WHERE id = 'u1'").run();
@@ -466,19 +466,19 @@ test("Fill: generated stills are a row of their own with who makes them and the 
   const base = { projectId: f.id, scene: { id: "s3", title: "One" }, plan: P, busy: 0, total: 3, ceilingUsd: 2 };
   const each = cloudflareCost() * CHARGE_MULTIPLE;
   /* Only generated shots to send here would be a different film; s3 has cards too, which are free. */
-  let html = renderFill({ ...base, gen: { can: true, says: "FLUX.2 [dev], which comes with your plan. $0.00 of your $50.00 limit this month.", price: "$0.07 each", eachUsd: each } });
+  let html = renderFill({ ...base, gen: { can: true, says: "FLUX.2 [dev], which comes with your plan. $0.00 of your $50.00 limit this month.", price: "$0.07 each", eachUsd: each, leftUsd: 50 } });
   assert.match(html, /<div data-content[^>]*>1 generated still<\/div>/);
   assert.match(html, /<div data-content[^>]*>FLUX\.2 \[dev\], which comes with your plan\. \$0\.00 of your \$50\.00 limit this month\.<\/div>/);
   assert.match(html, />\$0\.07 each<\/span>/);
   assert.match(html, />Fill them <span data-content>· \$0\.07<\/span><\/button>/);
   assert.ok(!html.includes("Nothing here costs anything."), "it costs something, so it doesn't say otherwise");
   /* On the person's own key: said, and nothing of ours on the button. */
-  html = renderFill({ ...base, gen: { can: true, says: "OpenAI GPT Image 2.6, on your key.", price: "on your key", eachUsd: 0 } });
+  html = renderFill({ ...base, gen: { can: true, says: "OpenAI GPT Image 2.6, on your key.", price: "on your key", eachUsd: 0, leftUsd: null } });
   assert.match(html, />Fill them<\/button>/);
   assert.ok(html.includes("on your key") && html.includes("Nothing here costs anything."));
   /* None can be made: the sentence in its row, and the button counts only what will be sent. */
   const only = { ...P, draw: [], moods: [], scout: [] };
-  html = renderFill({ ...base, plan: only, gen: { can: false, says: NO_MAKER, price: "", eachUsd: 0 } });
+  html = renderFill({ ...base, plan: only, gen: { can: false, says: NO_MAKER, price: "", eachUsd: 0, leftUsd: 0 } });
   assert.ok(html.includes(NO_MAKER) && !html.includes("<button"), "nothing to send, so nothing to press");
   /* The whole film counts both. */
   assert.equal(planFill(s.now.film, null, s.now.busy).gen.length, 2);
