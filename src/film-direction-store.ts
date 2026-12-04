@@ -192,8 +192,14 @@ export async function clearDirection(db: D1Database, projectId: string, id: stri
   return (r.meta?.changes ?? 0) > 0;
 }
 
-/** Sending the crew: the worker's job (src/index.ts, sendCrew), passed in so a test can stand in for it. */
-export type SendCrew = (scout: BlockRef[], draw: BlockRef[]) => Promise<{ runId: string | null; drawingIds: string[] }>;
+/**
+ * Sending the crew: the worker's job (src/index.ts, sendCrew), passed in so
+ * a test can stand in for it. `gen` is the shots a direction asked to have
+ * generated: the worker makes each a generated shot by its own rule, then
+ * sends them with the drawings. The ids come back in the order sent — the
+ * drawings', then the generated shots'.
+ */
+export type SendCrew = (scout: BlockRef[], draw: BlockRef[], gen: BlockRef[]) => Promise<{ runId: string | null; drawingIds: string[] }>;
 
 /**
  * GO. Send the crew for what in the plan is still waiting, keep the
@@ -218,9 +224,12 @@ export async function goDirection(
   }
   /* Rules are switched here and now; the crew is sent only when a step has shots for it. */
   for (const x of steps) if (x.kind === "rule" && x.rule) await setWide(db, projectId, x.rule.rule, x.rule.on, now);
-  const scout = steps.find((x) => x.kind === "scout")?.refs ?? [], sketch = steps.find((x) => x.kind === "sketch")?.refs ?? [];
-  const sent = scout.length || sketch.length ? await send(scout, sketch) : { runId: null, drawingIds: [] };
-  const started: StartedStep[] = steps.map((x) => (x.kind === "rule" ? x : x.kind === "scout" ? { ...x, runId: sent.runId ?? undefined } : { ...x, drawingIds: sent.drawingIds }));
+  const scout = steps.find((x) => x.kind === "scout")?.refs ?? [], sketch = steps.find((x) => x.kind === "sketch")?.refs ?? [], gen = steps.find((x) => x.kind === "gen")?.refs ?? [];
+  const sent = scout.length || sketch.length || gen.length ? await send(scout, sketch, gen) : { runId: null, drawingIds: [] };
+  /* The rows come back in the order sent: Sketch's first, then the generated shots'. Each step follows its own. */
+  const started: StartedStep[] = steps.map((x) =>
+    x.kind === "rule" ? x : x.kind === "scout" ? { ...x, runId: sent.runId ?? undefined } : x.kind === "sketch" ? { ...x, drawingIds: sent.drawingIds.slice(0, sketch.length) } : { ...x, drawingIds: sent.drawingIds.slice(sketch.length) },
+  );
   const id = await saveDirection(db, projectId, talkId, plan, started, now);
   await settleOffer(db, projectId, talkId, "Going. You can keep working — the list below shows where it’s up to.");
   return id;
