@@ -67,7 +67,7 @@ import { isLens, renderFilm, type Lens } from "./ui/pages/film.ts";
 import { getWide, isWideRule, setWide } from "./film-wide.ts";
 import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { checkLink } from "./link-check.ts";
-import { addFilmRule, generateMoods, getFilmRules, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -89,7 +89,8 @@ import { renderBooth } from "./ui/pages/booth.ts";
 import { addFilmTake, boothLine, filmTakes, lineKey, nextUnrecorded, readLine } from "./film-takes.ts";
 import { fillBeats, isReal, readLink } from "./film-crew.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
-import type { ComputedFilm, FilmPlan } from "./film-plan.ts";
+import { strictShots, type ComputedFilm, type FilmPlan } from "./film-plan.ts";
+import type { GenRoom } from "./film-direction.ts";
 import { offerFits, pictureOffer, startDrawings } from "./film-drawings.ts";
 import { talkBack, talkHref } from "./film-talk.ts";
 import { askFilm } from "./film-ask.ts";
@@ -1994,7 +1995,7 @@ app.post("/p/:id/film/talk", async (c) => {
   const out = await sayToFilm(
     c.env.DB,
     project.id,
-    { film: now.film, targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, wide: now.wide, ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q), route: (t, sc) => routeFilm(c.env, user.id, now.film, t, sc) },
+    { film: now.film, targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, wide: now.wide, gen: await genRoom(c.env, user, project.id, now), ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q), route: (t, sc) => routeFilm(c.env, user.id, now.film, t, sc) },
     typeof f.text === "string" ? f.text : "",
     typeof f.scope === "string" && f.scope ? f.scope : null,
   );
@@ -2020,8 +2021,9 @@ app.post("/p/:id/film/talk/:mid/:answer", async (c) => {
     const plan = await getFilmPlan(c.env.DB, project.id);
     if (plan) {
       const now = await filmNow(c.env.DB, project.id, plan);
-      await goDirection(c.env.DB, project.id, out.direction.talkId, out.direction.plan, now.film, now.busy, (scout, draw) =>
-        sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, scout, draw),
+      /* The shots it asked to have generated become generated shots by their own rules first, then go with the drawings. */
+      await goDirection(c.env.DB, project.id, out.direction.talkId, out.direction.plan, now.film, now.busy, async (scout, draw, gen) =>
+        sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, scout, [...draw, ...(gen.length ? await generateShots(c.env.DB, project.id, plan, gen) : [])]),
       );
     }
     return c.redirect(talkBack(project.id, out.scope), 303);
@@ -2235,6 +2237,20 @@ app.get("/p/:id/film/fill", async (c) => {
     ),
   );
 });
+
+/**
+ * What a direction needs to plan generated pictures (src/film-direction.ts,
+ * `GenRoom`): what one would take for this account right now, the shots a
+ * strict film keeps them off, and the lines marked as claims.
+ */
+async function genRoom(env: Env, user: { id: string; plan?: string | null }, projectId: string, now: Awaited<ReturnType<typeof filmNow>>): Promise<GenRoom> {
+  const planned = now.wide.strict ? await getPlannedFilm(env.DB, projectId) : null;
+  return {
+    offer: await pictureOffer(env, user.id, user.plan),
+    off: new Set(planned ? strictShots(planned, now.rules).keys() : []),
+    claimed: new Set(claimsOf(now.film, now.rules).map((x) => `${x.ref.section}:${x.ref.i}`)),
+  };
+}
 
 /**
  * SEND THE CREW: one drawing job for the shots that are Sketch's, its rows

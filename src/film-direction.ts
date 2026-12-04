@@ -36,10 +36,27 @@
  */
 
 import type { ComputedFilm, ComputedSection } from "./film-plan.ts";
-import { planFill, type BlockRef } from "./film-needs.ts";
+import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
+import { offerFits, type PictureOffer } from "./film-drawings.ts";
 import { WIDE_DEFAULT, type Wide, type WideRule } from "./film-wide.ts";
 
-export type StepKind = "scout" | "sketch" | "rule";
+export type StepKind = "scout" | "sketch" | "gen" | "rule";
+
+/**
+ * What a direction needs to know to plan generated pictures: what one would
+ * take for this account (src/film-drawings.ts, `pictureOffer`), the shots a
+ * strict film keeps them off, and the shots whose line is marked as a claim
+ * — which are the last a direction reaches for. Absent, a direction doesn't
+ * plan them, and names them as left out.
+ */
+export interface GenRoom {
+  offer: PictureOffer;
+  off: ReadonlySet<string>;
+  claimed: ReadonlySet<string>;
+}
+
+/** The most shots one direction sends to be generated, as the canvas has it. */
+export const GEN_AT_ONCE = 3;
 
 export interface DirectionStep {
   kind: StepKind;
@@ -48,6 +65,8 @@ export interface DirectionStep {
   refs: BlockRef[];
   /** For a rule step: the film-wide rule, and where Go puts it. */
   rule?: { rule: WideRule; on: boolean };
+  /** For a generated step: what its pictures come to against the month's limit, in dollars. */
+  usd?: number;
 }
 
 export interface DirectionPlan {
@@ -57,8 +76,10 @@ export interface DirectionPlan {
   steps: DirectionStep[];
   /** What it asked for that isn't made here yet, as a phrase each. */
   leftOut: string[];
-  /** The most it can cost: Scout's ceiling when he is sent, else nothing. */
+  /** The most it can cost: Scout's ceiling when he is sent, and what its generated pictures come to. */
   costUsd: number;
+  /** What it asked for that can't be had right now, each as its own sentence: generated pictures with no maker for the account, or past the limit. */
+  cant?: string[];
 }
 
 const plain = (t: string) => t.toLowerCase().replace(/[’‘]/g, "'").trim();
@@ -69,7 +90,9 @@ export function isDirection(text: string): boolean {
   const t = plain(text);
   return (
     /(feel like|look like|in the style|style of|wherever|everywhere|whole film|every (shot|scene|section)|all the (shots|scenes)|\bact (one|two|three|1|2|3)\b|(first|second|third) act|old documentary|newsreel|vintage|more energy|more dynamic|liven|direct)/.test(t) ||
-    (/\b(make|give|turn|use|go)\b/.test(t) && /,| and /.test(t) && t.split(/\s+/).length > 7)
+    (/\b(make|give|turn|use|go)\b/.test(t) && /,| and /.test(t) && t.split(/\s+/).length > 7) ||
+    /* Beyond the canvas's test: asking for generated pictures in so many words is a direction, however short — "generate a picture for this", "a depiction here". Never a question. */
+    (/\b(generate|depict|depiction|depictions)\b/.test(t) && !/\?\s*$/.test(t) && !/^(what|why|how|when|where|who|which|is|are|does|do|did|can|could|should|would)\b/.test(t))
   );
 }
 
@@ -88,7 +111,7 @@ export function namedAct(text: string, film: ComputedFilm): number | null {
 /** "Act 2, “The bill”" — the canvas's way of naming an act. */
 const actName = (film: ComputedFilm, i: number) => `Act ${i + 1}, “${film.acts[i].name}”`;
 
-export function planDirection(film: ComputedFilm, text: string, scope: string | null, busy: ReadonlySet<string>, ceilingUsd: number, wide: Wide = WIDE_DEFAULT): DirectionPlan {
+export function planDirection(film: ComputedFilm, text: string, scope: string | null, busy: ReadonlySet<string>, ceilingUsd: number, wide: Wide = WIDE_DEFAULT, gen?: GenRoom | null): DirectionPlan {
   const t = plain(text);
   const act = namedAct(text, film);
   const scene = scope ? film.sections.find((s) => s.id === scope) ?? null : null;
@@ -115,18 +138,56 @@ export function planDirection(film: ComputedFilm, text: string, scope: string | 
     if (scout.length) steps.push({ kind: "scout", refs: scout, label: `Scout looks for ${plural(scout.length, "real shot", "real shots")} — NASA, the archives, the news` });
     if (docLook && !wide.dissolve) steps.push({ kind: "rule", refs: [], rule: { rule: "dissolve", on: true }, label: "Dissolve between sections, like a broadcast documentary" });
   }
-  if (/(generat|depict|imagin|dream|simulat|recreat|show what|picture what)/.test(t)) leftOut.push("generated pictures");
+  /*
+   * GENERATED PICTURES, when it asks for them — the canvas's step. Its
+   * shots: drawings in scope that aren't with the crew, and shots already
+   * chosen as generated and not made; never where a strict film keeps them
+   * off. The moments made to be felt first, lines marked as claims last,
+   * and at most three at once. As many as the month's limit has room for.
+   * Asking for them is the person choosing a generated picture for those
+   * shots: Go writes that as each shot's own rule.
+   */
+  const cant: string[] = [];
+  let genUsd = 0;
+  if (/(generat|depict|imagin|dream|simulat|recreat|show what|picture what)/.test(t)) {
+    if (!gen) leftOut.push("generated pictures");
+    else if (!gen.offer.can) cant.push(gen.offer.says);
+    else {
+      const rank = (b: ComputedSection["blocks"][number], k: string) => (b.sound.mode === "breathe" || b.sound.mode === "silence" ? 0 : 2) + (gen.claimed.has(k) ? 1 : 0);
+      const tg = sections
+        .flatMap((s) => s.blocks.map((b, i) => ({ b, ref: { section: s.id, i } as BlockRef, k: `${s.id}:${i}` })))
+        .filter((x) => !busy.has(x.k) && !gen.off.has(x.k) && (x.b.picture.kind === "sketch" || (x.b.picture.kind === "gen" && pictureNeed(x.b) === "empty")))
+        .map((x, n) => ({ ...x, n, r: rank(x.b, x.k) }))
+        .sort((a, b) => a.r - b.r || a.n - b.n)
+        .slice(0, GEN_AT_ONCE);
+      let n = tg.length;
+      while (n > 0 && !offerFits(gen.offer, n)) n -= 1;
+      if (tg.length && !n) cant.push(`Generated pictures would go over your limit. ${gen.offer.says}`);
+      if (n) {
+        genUsd = n * gen.offer.eachUsd;
+        steps.push({
+          kind: "gen",
+          refs: tg.slice(0, n).map((x) => x.ref),
+          usd: genUsd,
+          label: `Generate ${n === 1 ? "a drawn still" : `${n} drawn stills`} with a slow push in for ${inScene ? where : plural(n, "shot", "shots")}`,
+        });
+      }
+    }
+  }
   if (/(montage|energy|pace|faster|ways to tell|cut to music|dynamic|liven|less static|more visual)/.test(t)) leftOut.push("telling scenes another way, like a montage");
   /* Drawing when it's asked for, or — the canvas's fallback — when nothing in
      the direction names anything else. Not as a stand-in for something it
      asked for that isn't made here: "make it painted" isn't answered with
      line drawings, and neither is "real footage wherever it exists" in a
      film with nothing for Scout to look for. */
-  if (/(draw|diagram|graphic|chart|animate|motion)/.test(t) || (!steps.length && !leftOut.length && !real && !/(captions|free|budget)/.test(t))) {
-    if (drawn.length) steps.push({ kind: "sketch", refs: drawn, label: `Sketch draws ${plural(drawn.length, "shot", "shots")} still waiting for a picture` });
+  if (/(draw|diagram|graphic|chart|animate|motion)/.test(t) || (!steps.length && !leftOut.length && !cant.length && !real && !/(captions|free|budget)/.test(t))) {
+    /* A shot this plan sends to be generated isn't also Sketch's: it would be made twice, and paid for twice. */
+    const taken = new Set(steps.filter((s) => s.kind === "gen").flatMap((s) => s.refs.map((r) => `${r.section}:${r.i}`)));
+    const mine = drawn.filter((r) => !taken.has(`${r.section}:${r.i}`));
+    if (mine.length) steps.push({ kind: "sketch", refs: mine, label: `Sketch draws ${plural(mine.length, "shot", "shots")} still waiting for a picture` });
   }
 
-  return { text, where, steps, leftOut, costUsd: steps.some((s) => s.kind === "scout") ? ceilingUsd : 0 };
+  return { text, where, steps, leftOut, costUsd: (steps.some((s) => s.kind === "scout") ? ceilingUsd : 0) + genUsd, ...(cant.length ? { cant } : {}) };
 }
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
@@ -137,8 +198,10 @@ export const shotsIn = (p: DirectionPlan) => p.steps.reduce((n, s) => n + s.refs
 
 /** What the conversation says about a plan: the canvas's sentence, and what it left out. */
 export function planSays(p: DirectionPlan): string {
-  const out = p.leftOut.length ? ` Left out, because they aren’t made here yet: ${listed(p.leftOut)}.` : "";
+  const out = `${p.leftOut.length ? ` Left out, because they aren’t made here yet: ${listed(p.leftOut)}.` : ""}${p.cant?.length ? ` ${p.cant.join(" ")}` : ""}`;
   if (!p.steps.length) {
+    /* It asked only for what can't be had right now: that is the answer. */
+    if (p.cant?.length && !p.leftOut.length) return `I couldn’t turn that into steps for ${p.where}. ${p.cant.join(" ")}`;
     return p.leftOut.length
       ? `I couldn’t turn that into steps for ${p.where}: it asks for ${listed(p.leftOut)}, and ${p.leftOut.length === 1 ? "that isn’t" : "those aren’t"} made here yet.`
       : `I couldn’t turn that into steps for ${p.where} — nothing there is waiting on what you asked for. Try naming a source (“NASA wherever it exists”), asking for drawings, or naming a scene.`;
@@ -160,9 +223,13 @@ export function planHead(p: DirectionPlan): string {
 export function stillToDo(p: DirectionPlan, film: ComputedFilm, busy: ReadonlySet<string>, wide: Wide = WIDE_DEFAULT): DirectionStep[] {
   const fill = planFill(film, null, busy);
   const key = (r: BlockRef) => `${r.section}:${r.i}`;
-  const open = { scout: new Set(fill.scout.map(key)), sketch: new Set([...fill.draw, ...fill.moods].map(key)) };
+  /* A generated step's shots are still its to do while each is a drawing, or generated and not made, and not with the crew. */
+  const genOpen = new Set(
+    film.sections.flatMap((s) => s.blocks.map((b, i) => ({ b, k: `${s.id}:${i}` }))).filter((x) => !busy.has(x.k) && (x.b.picture.kind === "sketch" || (x.b.picture.kind === "gen" && pictureNeed(x.b) === "empty"))).map((x) => x.k),
+  );
+  const open = { scout: new Set(fill.scout.map(key)), sketch: new Set([...fill.draw, ...fill.moods].map(key)), gen: genOpen };
   return p.steps
-    .map((s) => (s.kind === "rule" ? s : { ...s, refs: s.refs.filter((r) => open[s.kind as "scout" | "sketch"].has(key(r))) }))
+    .map((s) => (s.kind === "rule" ? s : { ...s, refs: s.refs.filter((r) => open[s.kind as "scout" | "sketch" | "gen"].has(key(r))) }))
     /* A rule step is still to do while the rule isn't where it would put it. */
     .filter((s) => (s.kind === "rule" ? !!s.rule && wide[s.rule.rule] !== s.rule.on : s.refs.length > 0));
 }

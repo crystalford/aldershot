@@ -228,9 +228,12 @@ nobody can check.
   (src/film-drawings.ts, doc 22 item 8.) Built: a still, chosen by a person
   on the shot's page, made by the account's maker, moved by the camera's
   five moves, and kept off claims and real shots in a film set to Strict.
-  Fill offers the moments made to be felt as generated stills. Not built,
-  in the canvas: a direction that asks for generated pictures (it is still
-  named as left out), and generated clips as Fill's third choice. Known limits, said here so nobody finds them by surprise:
+  Fill offers the moments made to be felt as generated stills, and a
+  direction that asks for generated pictures plans them. Not built, in the
+  canvas: generated clips (Fill's third choice, and a direction's video),
+  a direction's look ("painted") reaching the picture — every picture is
+  made to the one house look, and the look it asked for is still named as
+  left out — and a section named in a direction by its title. Known limits, said here so nobody finds them by surprise:
   - **Nothing here can see whether a picture looks like a photograph.**
     Every maker is sent the house look, which asks for a flat illustration
     and says it must not look like one. Whether the maker obeyed is the

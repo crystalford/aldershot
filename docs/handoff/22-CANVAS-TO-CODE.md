@@ -298,7 +298,15 @@ being decided a step at a time. One PR per line, top to bottom.
    Draw them, free, or Generated stills at the price of that many for the
    account, shown and not pickable when it can't be had. Picked, each
    becomes a generated shot by its own rule and is sent to be made.
-   *Still to do:* a direction that asks for generated pictures; depth (parallax, rack focus), layers, a generated
+   **A direction that asks for them** ("a depiction for Kepler's dream")
+   plans the canvas's step: up to three drawings in scope, the moments made
+   to be felt first and lines marked as claims last, never where a strict
+   film keeps them off, never more than the limit has left, with what they
+   come to in the offer. Go makes each a generated shot by its own rule and
+   sends them; the list follows them. When they can't be had for the
+   account the plan says why. A plain ask ("a depiction here") is a
+   direction, which is one clause beyond the canvas's `isDirection`.
+   *Still to do:* depth (parallax, rack focus), layers, a generated
    texture on a code-drawn shape, and image to video on your own key; then
    the budget card and the look rule. What follows was the position before
    the owner chose:
