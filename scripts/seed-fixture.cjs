@@ -1102,7 +1102,27 @@ async function main() {
     const shotPage = await (await fetch(BASE + "/p/" + sampleId + "/film/shot?at=" + encodeURIComponent("s5:1"))).text();
     const picture = await fetch(BASE + "/media/" + key);
     const lookGen = await (await fetch(BASE + "/p/" + sampleId + "/film/look?scene=s5")).text();
+    /*
+     * AND ONE SHOWN AS A GLOBE: "Already landed", its second shot, under a
+     * breath. The same tiny picture as its surface. So the shot's page runs
+     * the engine that wraps it (src/globe.ts) in a browser, and the crawl
+     * opens the player on it.
+     */
+    const gkey = "u/" + userId + "/films/" + sampleId + "/pictures/fixture-globe.jpg";
+    await fetch(BASE + "/p/" + sampleId + "/film/shot", {
+      method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ at: "s14:1", kind: "gen", what: "The surface of Mars, rust plains and dark basins", shape: "globe" }).toString(),
+    });
+    execFileSync("npx", ["wrangler", "r2", "object", "put", "aldershot-media/" + gkey, "--local", "--file=" + file, "--content-type=image/jpeg"], {
+      cwd: join(__dirname, ".."), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+    });
+    d1(
+      `INSERT OR REPLACE INTO film_drawings (id, project_id, section, block, state, drawing, why, model, created_at, picture, mime, maker)
+       VALUES (${q("fixture-globe-" + sampleId)}, ${q(sampleId)}, 's14', 1, 'done', NULL, NULL, '@cf/black-forest-labs/flux-2-dev', ${Date.now()}, ${q(gkey)}, 'image/jpeg', 'cloudflare');`,
+    );
+    const globePage = await (await fetch(BASE + "/p/" + sampleId + "/film/shot?at=" + encodeURIComponent("s14:1"))).text();
     for (const [name, ok] of [
+      ["and one is shown as a globe, drawn on its page by the engine", globePage.includes('<canvas class="shot-globe" data-globe="/media/' + gkey + '"') && globePage.includes("G.frame(tex, c.width, c.height, 0.5, 1, im.data);")],
       ["and one of its shots is a generated picture, shown under its label", shotPage.includes('<img class="shot-made" src="/media/' + key + '"') && />Made with AI<\/div>/.test(shotPage)],
       ["whose file is served to its owner as a picture", picture.status === 200 && picture.headers.get("content-type") === "image/jpeg"],
       ["and waits in the walk-through with Generate another", lookGen.includes('<img class="look-made"') && />Generate another<\/button>/.test(lookGen)],

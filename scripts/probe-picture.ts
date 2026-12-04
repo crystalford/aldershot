@@ -4,14 +4,16 @@
  * the product reads with. The sandbox the code is written in cannot reach
  * Workers AI; GitHub's runners can, with the deploy token.
  *
- * Three shots of the sample film, which is in this repository. Prints for
- * each: whether a picture came back, what kind, how big, how long it took
- * and what it cost by the product's own sum. The pictures are kept as an
- * artifact of the run, to be looked at. Nothing from production is read or
- * printed.
+ * Three shots of the sample film, which is in this repository, and two
+ * surfaces for a globe (src/globe.ts) — the Earth and Mars — asked for the
+ * way a globe's shot asks. Prints for each: whether a picture came back,
+ * what kind, how big, how long it took and what it cost by the product's
+ * own sum. The pictures are kept as an artifact of the run, to be looked
+ * at: whether a surface came back as a surface is a thing only an eye can
+ * say. Nothing from production is read or printed.
  *
  * Run by pushing a branch named probe-picture/** (.github/workflows/
- * probe-picture.yml), or by hand from the Actions tab. About seven cents.
+ * probe-picture.yml), or by hand from the Actions tab. About twelve cents.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { MAKER_TEXT, cloudflareCost, cloudflareForm, picturePrompt, readCloudflare, sniff } from "../src/picture-makers.ts";
@@ -35,7 +37,13 @@ function size(b: Uint8Array): string {
 
 const plan = sampleFilmPlan();
 /* Shots a picture could be generated for: drawn ones, which carry no claim's proof. */
-const shots = plan.sections.flatMap((s) => s.blocks.filter((b) => b.picture.kind === "sketch").map((b) => b.picture.what)).slice(0, 3);
+const asks: Array<{ what: string; shape: "flat" | "globe" }> = [
+  ...plan.sections.flatMap((s) => s.blocks.filter((b) => b.picture.kind === "sketch").map((b) => b.picture.what)).slice(0, 3).map((what) => ({ what, shape: "flat" as const })),
+  /* A globe's picture is its surface: asked for as the product asks, and named so it can be told apart in the artifact. */
+  { what: "The Earth: blue oceans, green and tan continents, white ice at the poles", shape: "globe" },
+  { what: "Mars: rust plains, dark basins, pale polar caps", shape: "globe" },
+];
+const shots = asks.map((a) => a.what);
 mkdirSync("probe-pictures", { recursive: true });
 let ok = 0;
 for (const [i, what] of shots.entries()) {
@@ -43,7 +51,7 @@ for (const [i, what] of shots.entries()) {
   const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/ai/run/${MAKER_TEXT.cloudflare.model}`, {
     method: "POST",
     headers: { authorization: `Bearer ${TOKEN}` },
-    body: cloudflareForm(picturePrompt(what)),
+    body: cloudflareForm(picturePrompt(what, asks[i].shape)),
   });
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   const j = (await res.json().catch(() => null)) as { result?: unknown; errors?: unknown } | null;
@@ -52,7 +60,7 @@ for (const [i, what] of shots.entries()) {
     const bytes = readCloudflare(j);
     const mime = sniff(bytes);
     if (!mime) { console.log(`\n== ${i + 1}. came back, and is not a picture (${bytes.length} bytes) after ${secs}s\n   ${what}`); continue; }
-    const name = `probe-pictures/${i + 1}.${mime === "image/png" ? "png" : mime === "image/jpeg" ? "jpg" : "webp"}`;
+    const name = `probe-pictures/${asks[i].shape === "globe" ? "surface-" : ""}${i + 1}.${mime === "image/png" ? "png" : mime === "image/jpeg" ? "jpg" : "webp"}`;
     writeFileSync(name, bytes);
     ok += 1;
     console.log(`\n== ${i + 1}. ${mime} ${size(bytes)} · ${Math.round(bytes.length / 1024)} KB · ${secs}s · $${cloudflareCost().toFixed(4)} by our sum · ${name}\n   ${what}`);

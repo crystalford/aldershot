@@ -27,7 +27,8 @@ import type { Receipt } from "../../film-plan.ts";
 import { receiptSays } from "../../film-claims.ts";
 import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection, PictureKind } from "../../film-plan.ts";
-import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, STRICT_SAYS, WORDS_PER_S, type Move, type StrictWhy, type Tin } from "../../film-plan.ts";
+import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, SHAPES, STRICT_SAYS, WORDS_PER_S, type Move, type Shape, type StrictWhy, type Tin } from "../../film-plan.ts";
+import { globeCanvas, globeStillScript } from "./globe-still.ts";
 import type { Wide } from "../../film-wide.ts";
 import type { FilmDrawing } from "../../film-drawings.ts";
 import { drawingOf, pictureOf, pictureSrc } from "../../film-drawings.ts";
@@ -49,6 +50,16 @@ export const WAY_TEXT: Record<ShotKind, { name: string; line: string }> = {
   hold: { name: "Hold the last frame", line: "The picture before this one stays, still." },
   /* The canvas's "gstill". Its other generated ways — video, animating a still, restyling a clip — aren't made here. */
   gen: { name: "Generated still", line: "One picture, drawn or painted, moving gently." },
+};
+
+/**
+ * What a generated picture is shown as. Not the canvas's: the owner's idea
+ * of 3 Dec — a picture is cheap and code can move it, so the picture can be
+ * the surface of something round that code turns (src/globe.ts).
+ */
+export const SHAPE_TEXT: Record<Shape, { name: string; line: string }> = {
+  flat: { name: "A picture", line: "Fills the frame, with the camera moving on it." },
+  globe: { name: "A globe", line: "Wrapped on a ball that turns slowly. For a planet, a moon, anything round: say what its surface is." },
 };
 
 /** The camera's moves on a still, in the canvas's words (`moves`), in its order. */
@@ -311,6 +322,17 @@ function genForm(projectId: string, at: string, dur: number, g: NonNullable<Shot
  * the canvas — "Click the picture where the punch-in should land." Without
  * a click it lands on the middle.
  */
+function shapeForm(b: ComputedBlock, head: string): string {
+  const now: Shape = b.shape === "globe" ? "globe" : "flat";
+  return `<div id="shape" style="${head}"><span style="font-size:13px;font-weight:600">Shown as</span></div>
+      <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">${SHAPES.map(
+        (id) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-radius:8px;background:#141418;cursor:pointer">
+        <input type="radio" name="shape" value="${id}"${id === now ? " checked" : ""} style="margin:3px 0 0;accent-color:${C.ink}">
+        <span style="min-width:0"><span style="display:block;font-size:13px;font-weight:600">${SHAPE_TEXT[id].name}</span><span style="display:block;margin-top:2px;font-size:12px;line-height:1.5;color:${C.ink45}">${SHAPE_TEXT[id].line}</span></span>
+      </label>`,
+      ).join("")}</div>`;
+}
+
 function cameraForm(b: ComputedBlock, made: boolean, head: string): string {
   const now = b.camera?.move ?? "in";
   const chip = (id: Move) =>
@@ -387,7 +409,10 @@ export function renderShot(d: ShotPageData): string {
     ${d.saved ? `<div data-content role="status" style="margin-top:12px;font-size:${SIZE.secondary};color:${C.ink70}">${d.saved === 1 ? "Changed. It’s a rule now, so the shot can be put back as planned." : "Changed. They’re rules now, so the shot can be put back as planned."}</div>` : ""}
     <div style="margin-top:14px;position:relative;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border-radius:10px;background:#0B0B0E;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08)">
       ${
-        made
+        made && b.shape === "globe"
+          ? `${globeCanvas(pictureSrc(made), "shot-globe")}
+            <div style="position:absolute;left:4%;top:5%;font-size:2.4cqw;color:#ECECF1;background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw">${madeLabel}</div>`
+          : made
           ? `<img class="shot-made" src="${esc(pictureSrc(made))}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
             <div id="shot-dot"${b.camera?.move === "punch" ? "" : " hidden"} style="position:absolute;left:${((b.camera?.focus?.x ?? 0.5) * 100).toFixed(1)}%;top:${((b.camera?.focus?.y ?? 0.5) * 100).toFixed(1)}%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;box-shadow:0 0 0 2px #ECECF1, 0 0 0 4px rgba(0,0,0,0.6);pointer-events:none"></div>
             <div style="position:absolute;left:4%;top:5%;font-size:2.4cqw;color:#ECECF1;background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw">${madeLabel}</div>`
@@ -426,7 +451,11 @@ export function renderShot(d: ShotPageData): string {
               .join("")}</div>`
           : ""
       }
-      ${b.picture.kind === "gen" ? cameraForm(b, Boolean(made), head) : ""}
+      ${b.picture.kind === "gen" ? shapeForm(b, head) : ""}
+      ${
+        /* The camera moves a picture. A globe turns by itself. */
+        b.picture.kind === "gen" && b.shape !== "globe" ? cameraForm(b, Boolean(made), head) : ""
+      }
       ${onTop(d, head)}
       ${
         /* The canvas's Length (its − and + set a second at a time; here it is a number, saved with the rest). */
@@ -458,6 +487,6 @@ export function renderShot(d: ShotPageData): string {
     ${pickForm(d.projectId, at, d)}
     ${d.link && isReal(b.picture.kind) ? linkForm(d.projectId, at, d.link, field, button) : ""}
     ${d.claim && (b.sound.mode === "vo" || b.sound.mode === "sync") ? claimForm(d.projectId, at, d.claim, field, button) : ""}
-    ${made ? FOCUS_SCRIPT : ""}
+    ${made && b.shape === "globe" ? globeStillScript() : made ? FOCUS_SCRIPT : ""}
   </div>`;
 }

@@ -39,7 +39,8 @@
 import type { Env } from "./env.ts";
 import { DESIGNS, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Drawing } from "./sketch.ts";
 import { cues } from "./film-export.ts";
-import { DISSOLVE_DEPTH, DISSOLVE_S, playTotal, stillMove, shotsNow, type PlayShot, type ShotCamera } from "./film-player.ts";
+import { DISSOLVE_DEPTH, DISSOLVE_S, isGenerated, playTotal, stillMove, shotsNow, type PlayShot, type ShotCamera } from "./film-player.ts";
+import { globeEngine } from "./globe.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { presignGet } from "./r2sign.ts";
 import { advance, failJob, finishJob, startJob } from "./jobs.ts";
@@ -68,7 +69,7 @@ const FAINT = "rgba(236,236,241,0.32)";
 function labelShown(s: PlayShot): boolean {
   if (s.look === "credits" || s.look === "hold") return false;
   /* A generated picture says so on the picture, always. */
-  if (s.look === "picture") return true;
+  if (isGenerated(s)) return true;
   /* A drawing is the finished picture — unless it is a ghost, drawn from its words before Sketch has made it. */
   if (s.look === "drawing") return s.faint;
   /* Someone else's shot, kept: its credit says whose it is. */
@@ -129,11 +130,21 @@ export function shotFrame(s: PlayShot, pictures: Pictures = {}): string {
   return drawing ? prefix + drawingMarks(drawing, stillAt(s.dur), s.dur) + suffix : push ? prefix + pushText(s.camera ?? IN, 0, s.dur) + suffix : prefix;
 }
 
-function frameWith(s: PlayShot, pictures: Pictures): string {
+/**
+ * `over` is the frame with nothing behind it and nothing in the middle:
+ * only what sits on top of a shot's picture — its label, a credit, words.
+ * A globe is drawn by the encoder frame by frame (src/globe.ts), and this
+ * is what is laid over each one.
+ */
+function frameWith(s: PlayShot, pictures: Pictures, over = false): string {
   const cx = FW / 2;
   const parts: string[] = [];
   const picture = s.look === "picture" && s.image ? pictures[s.image] : undefined;
-  if (picture) {
+  /* A generated picture that is there to be drawn, as a picture or on a globe: its label goes on a plate. */
+  const plate = Boolean(picture) || (s.look === "globe" && Boolean(s.image && pictures[s.image]));
+  if (over) {
+    /* Nothing in the middle: the encoder draws it. */
+  } else if (picture) {
     /* The picture, filling the frame, drawn where the camera has it: the encoder puts each moment's transform in. */
     parts.push(`<image href="${esc(picture)}" x="0" y="0" width="${FW}" height="${FH}" preserveAspectRatio="xMidYMid slice" transform="${MARKS}"/>`);
   } else if (s.look === "drawing" && s.drawing) {
@@ -164,12 +175,12 @@ function frameWith(s: PlayShot, pictures: Pictures): string {
   }
   if (labelShown(s)) {
     /* Over a generated picture the label sits on a dark plate: it has to be read whatever the picture is. */
-    if (picture) parts.push(`<rect x="24" y="22" width="${Math.round(s.label.length * 8.6) + 24}" height="32" rx="6" fill="rgba(0,0,0,0.6)"/>`);
-    parts.push(`<text x="36" y="44" font-family="${esc(FONT.ui)}" font-size="16" fill="${picture ? "#ECECF1" : DIM}">${esc(s.label)}</text>`);
+    if (plate) parts.push(`<rect x="24" y="22" width="${Math.round(s.label.length * 8.6) + 24}" height="32" rx="6" fill="rgba(0,0,0,0.6)"/>`);
+    parts.push(`<text x="36" y="44" font-family="${esc(FONT.ui)}" font-size="16" fill="${plate ? "#ECECF1" : DIM}">${esc(s.label)}</text>`);
   }
   if (s.credit) parts.push(`<text x="36" y="${FH - 30}" font-family="${esc(FONT.ui)}" font-size="16" fill="${DIM}">${esc(s.credit)}</text>`);
   const name = s.drawing ? DESIGNS[s.drawing.design].name : s.label || s.what;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" width="${FW}" height="${FH}" role="img" aria-label="${esc(name)}"><rect width="${FW}" height="${FH}" fill="#0E0E11"/>${parts.join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" width="${FW}" height="${FH}" role="img" aria-label="${esc(name)}">${over ? "" : `<rect width="${FW}" height="${FH}" fill="#0E0E11"/>`}${parts.join("")}</svg>`;
 }
 
 /** One part for the encoder: a frame held for the shot, and the take under it when there is one. */
@@ -178,6 +189,13 @@ export interface FilmCut {
   svg: string;
   /** A drawing that moves: the frame's two halves, and what the engine draws between them each moment. */
   motion?: { prefix: string; suffix: string; design: string; words: Record<string, string>; dur: number };
+  /**
+   * A generated picture wrapped on a turning globe: the picture itself, as a
+   * data URI, for the plan's `globe` engine to wrap and turn; what sits on
+   * top of it (`over`, an SVG with nothing behind it); and the shot's
+   * length, which is how long the turn takes.
+   */
+  globe?: { tex: string; over: string; dur: number };
   /**
    * A generated picture that moves: the frame's two halves, and between them
    * each moment what the plan's `push` function answers for this cut at that
@@ -226,6 +244,13 @@ export interface FilmRenderPlan {
   push?: string;
   /** How many moments a second a pushed still is drawn at. */
   pushFps?: number;
+  /**
+   * The globe's engine, as its own source (src/globe.ts, `globeEngine`): the
+   * encoder draws every frame of a globe with the code the player draws it
+   * with. Absent when no shot is one.
+   */
+  globe?: string;
+  globeFps?: number;
 }
 
 /** Moments a second of a moving drawing. The player draws about thirty; twelve reads as motion and keeps a twenty-minute film to a few thousand frames. */
@@ -244,6 +269,9 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
     const f = frameParts(s, pictures);
     /* Words that move push the whole picture themselves in the player, and the render holds theirs still; so does this. */
     const motion = f.drawing ? { prefix: f.prefix, suffix: f.suffix, design: f.drawing.design, words: f.drawing.words, dur: s.dur } : null;
+    /* A globe: its picture and what sits on top of it. Words that move hold it still, as they hold a picture. */
+    const tex = s.look === "globe" && s.image ? pictures[s.image] : undefined;
+    const globe = tex && !s.kinetic ? { tex, over: frameWith(s, pictures, true), dur: s.dur } : null;
     /* A still that doesn't move is one held frame, like any other. */
     const cam = s.camera ?? IN;
     const push = f.push && !s.kinetic && cam.move !== "still" ? { prefix: f.prefix, suffix: f.suffix, dur: s.dur, move: cam.move, x: cam.x, y: cam.y } : null;
@@ -253,12 +281,14 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
       end_s: s.dur,
       ...(motion ? { motion } : {}),
       ...(push ? { push } : {}),
+      ...(globe ? { globe } : {}),
       ...(voiceKey ? { voiceKey } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
     };
   });
   const moves = cuts.some((c) => c.motion);
   const pushes = cuts.some((c) => c.push);
+  const globes = cuts.some((c) => c.globe);
   const captions = shots
     .filter((s) => s.captions && s.sound.text.trim())
     .flatMap((s) => cues(s.sound.text, s.startS, s.startS + s.dur))
@@ -271,6 +301,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
     enhance: true,
     ...(moves ? { engine: drawingEngine.toString(), font: FONT.ui, fps: MOTION_FPS } : {}),
     ...(pushes ? { push: pushSource(), pushFps: PUSH_FPS } : {}),
+    ...(globes ? { globe: globeEngine.toString(), globeFps: PUSH_FPS } : {}),
     ...(captions.length ? { captions, captionStyle: "Clean" as const } : {}),
   };
 }

@@ -33,6 +33,7 @@ import type { BlockRef } from "../../film-needs.ts";
 import { findFrom, type Find } from "../../film-crew.ts";
 import { drawingOf, pictureOf, pictureSrc, type FilmDrawing } from "../../film-drawings.ts";
 import { MADE_LABEL } from "../../film-player.ts";
+import { globeCanvas, globeStillScript } from "./globe-still.ts";
 import { DEPICTION_LABEL } from "../../pictures.ts";
 import { MAKERS, MAKER_TEXT, type Maker } from "../../picture-makers.ts";
 import { DESIGNS, drawingMotion, drawingMotionData, drawingSvg, stillAt } from "../../sketch.ts";
@@ -118,9 +119,9 @@ function shot(d: LookPageData, ref: BlockRef): string {
     ${
       made
         ? `<div style="margin-top:18px;position:relative;aspect-ratio:16/9;container-type:inline-size;border-radius:${RADIUS.card};overflow:hidden;background:${C.surface};box-shadow:inset 0 0 0 1px ${C.hairline}">
-        <img class="look-made" src="${esc(pictureSrc(made))}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
+        ${b.shape === "globe" ? globeCanvas(pictureSrc(made), "look-globe") : `<img class="look-made" src="${esc(pictureSrc(made))}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`}
         <div style="position:absolute;left:4%;top:5%;font-size:2.4cqw;color:#ECECF1;background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw">${madeLabel}</div>
-      </div>
+      </div>${b.shape === "globe" ? globeStillScript() : ""}
       <div style="margin-top:8px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
         <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">${esc(madeBy)}</span>
         <span data-content style="flex:1;min-width:0;font-size:${SIZE.meta};color:${C.ink32}">${esc(b.picture.what)}</span>

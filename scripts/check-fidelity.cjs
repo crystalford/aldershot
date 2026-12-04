@@ -2350,6 +2350,24 @@ const SIGNED_OFF = new Map([
     t,
     "Settings → Generated pictures (src/ui/pages/settings.ts picturesBlock), which no canvas draws: the canvas prices generated work and names no maker. The owner chose the makers on 3 Dec 2026 (13-DECISIONS.md, 45): ours on a paid plan, or a key of your own from one of three, each a row here in the shape of the canvas's own-key row beside it. The names are the makers' and their models' own.",
   ]),
+  /*
+   * A GENERATED PICTURE SHOWN AS A GLOBE, signed off 3 Dec 2026. New
+   * behaviour, and the owner's own idea that day: a generated picture is
+   * cheap and code can move it, so for something round the picture is the
+   * surface and code turns it (src/globe.ts). No canvas draws the choice.
+   * The globe's line is the one thing a person has to know to use it: the
+   * maker is asked for a surface, so say what the surface is.
+   */
+  ...[
+    "Shown as",
+    "A picture",
+    "Fills the frame, with the camera moving on it.",
+    "A globe",
+    "Wrapped on a ball that turns slowly. For a planet, a moon, anything round: say what its surface is.",
+  ].map((t) => [
+    t,
+    "The shot's page → Shown as (src/ui/pages/film-shot.ts shapeForm), on a generated shot. The canvas has no globe: it moves a still with the camera and makes video with a model. This is the owner's idea of 3 Dec 2026 — the picture as the surface of a ball that code turns — built as he described it.",
+  ]),
   [
     "The link",
     "The canvas's Paste a link (design/canvas/Studio.dc.html, the To do group \"Wanted, Scout’s looking\"), built as a box on the shot (src/film-crew.ts, linkFinds). The canvas opens its edit panel for the link and draws no fields of its own; these name the two the build takes.",

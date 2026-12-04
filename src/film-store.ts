@@ -8,7 +8,7 @@
  * film from this every time.
  */
 
-import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, TINS, applyShotRules, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type Move, type PictureKind, type Receipt, type SectionRule, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
+import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, SHAPES, TINS, applyShotRules, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type Move, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
@@ -368,7 +368,7 @@ export async function editShot(
   projectId: string,
   plan: FilmPlan,
   ref: BlockRef,
-  to: { kind?: string; what?: string; line?: string; device?: string; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number }; noGen?: boolean },
+  to: { kind?: string; what?: string; line?: string; device?: string; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number }; noGen?: boolean; shape?: string },
   now = Date.now(),
 ): Promise<number> {
   const sec = plan.sections.find((s) => s.id === ref.section);
@@ -394,6 +394,15 @@ export async function editShot(
   const device = to.device === "kinetic" || to.device === "held" ? to.device : null;
   if (device && b.sound.mode === "vo" && device !== (b.device ?? "held")) {
     await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, device, text: `${name}: ${device === "kinetic" ? "told with words that move" : "held, as planned"}.` }, plan.acts.length, now + n);
+    n += 1;
+  }
+  /* What its generated picture is for: a picture, or the surface of a globe.
+     A generated shot's, and only a change is written. It is an edit to the
+     picture — a different one is needed — so what was made for the other
+     shape is left out, like any picture made before its shot was changed. */
+  const shape = (SHAPES as readonly string[]).includes(to.shape ?? "") ? (to.shape as Shape) : null;
+  if (shape && (kind ?? b.picture.kind) === "gen" && shape !== (b.shape ?? "flat")) {
+    await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, shape, text: `${name}: its picture ${shape === "globe" ? "is wrapped on a globe that turns" : "is a picture to look at"}.` }, plan.acts.length, now + n);
     n += 1;
   }
   /* The camera on its still: a generated shot's, and only a change is
