@@ -463,6 +463,6 @@ test("a line that says something costs nothing backs a zero beside it, and only 
   /* "Nothing" backs a zero and no other number. */
   assert.deepEqual(unbackedNumbers({ design: "chart" as const, words: { items: "Rent: 400\nVan: 60\nPassport: 5", unit: "", caption: "" } }, shot), ["5"]);
   /* "None" and "nil" say it too; "no" and "not" don't. */
-  assert.deepEqual(unbackedNumbers({ design: "stat" as const, words: { number: "0", unit: "left" } }, { scene: "", what: "", line: "There are none left." }), []);
-  assert.deepEqual(unbackedNumbers({ design: "stat" as const, words: { number: "0", unit: "left" } }, { scene: "", what: "", line: "There is no way it is not left." }), ["0"]);
+  assert.deepEqual(unbackedNumbers({ design: "count" as const, words: { number: "0", unit: "left" } }, { scene: "", what: "", line: "There are none left." }), []);
+  assert.deepEqual(unbackedNumbers({ design: "count" as const, words: { number: "0", unit: "left" } }, { scene: "", what: "", line: "There is no way it is not left." }), ["0"]);
 });
