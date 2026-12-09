@@ -1836,6 +1836,19 @@ const SIGNED_OFF = new Map([
       "same choice made with the player's own playhead.",
   ],
   [
+    "Email me when new footage fits a film",
+    "A switch in Settings, off as it comes. The canvas has no library " +
+      "arriving behind a film and so nothing to send; here a film takes " +
+      "months and its maker isn't looking most days.",
+  ],
+  [
+    "When a video you add has a moment that fits an empty shot, you get one email naming the film. At most one a day, and only when something is new.",
+    "The line under that switch: what is sent, how often, and when.",
+  ],
+  ["It goes to", "The same line, before the person's own address."],
+  ["This copy of Aldershot isn't set up to send email, so nothing will arrive yet.", "Under the switch where no mailer is configured, so switching it on isn't a promise nothing keeps."],
+  ["Email", "The heading over that switch in Settings."],
+  [
     "End at",
     "Under 'Start at' on a shot's clip: where the clip stops, which is the " +
       "shot's length. The canvas trims by dragging on a timeline; this is " +

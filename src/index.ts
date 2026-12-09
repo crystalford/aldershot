@@ -12,6 +12,7 @@
 
 import { claimRefusals, refuseClaim } from "./film-claim-looks.ts";
 import { filmsToKeep, keepsWeekly, setKeepWeekly } from "./film-keep.ts";
+import { mailsArrivals, setMailArrivals } from "./arrival-mail.ts";
 import { clearArrived, fitChoices, meantChoices } from "./film-fits.ts";
 import { addFilmMusic, dropFilmMusic, filmMusic, MUSIC_MAX_BYTES, MUSIC_MIMES } from "./film-music.ts";
 import { accountEnv, ownKey, removeOwnKey, saveOwnKey } from "./own-key.ts";
@@ -7863,6 +7864,15 @@ app.post("/api/own-key", async (c) => {
  * check said carried as a short code — never the key, and never the maker's
  * own words.
  */
+/** The switch for the email about new footage (src/arrival-mail.ts). Off until pressed on. */
+app.post("/settings/arrivals", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const f = await c.req.parseBody();
+  await setMailArrivals(c.env.DB, user.id, f.on === "1");
+  return c.redirect("/settings#arrivals", 303);
+});
+
 app.post("/settings/picture-key", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -8118,6 +8128,7 @@ app.get("/settings", async (c) => {
           last_import_at: x.last_import_at,
         })),
         ownKey: await ownKey(c.env, user.id),
+        arrivals: { on: await mailsArrivals(c.env.DB, user.id), canSend: Boolean(c.env.EMAIL && c.env.MAIL_FROM && c.env.APP_ORIGIN) },
         /* Who makes this account's generated pictures, by the function the job asks (src/maker-keys.ts). */
         pictures: {
           ...(await pictureMakerSays(c.env, user.id, user.plan)),

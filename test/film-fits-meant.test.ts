@@ -232,5 +232,5 @@ test("a line that is no longer true is taken back; someone else's films aren't t
   assert.equal(CHECKED_FILMS, 12);
   /* And it is the read that calls it, without being able to fail the read. */
   const ingest = readFileSync("src/ingest.ts", "utf8");
-  assert.match(ingest, /await fillLibrary\(env\.DB, src\);\s+\/\*[^*]*\*\/\s+try \{\s+await checkFilms\(env, src\.user_id\);\s+\} catch \(err\) \{\s+console\.log\(/);
+  assert.match(ingest, /await fillLibrary\(env\.DB, src\);\s+\/\*[^*]*\*\/\s+try \{\s+const \{ fresh \} = await checkFilmsNew\(env, src\.user_id\);[\s\S]{0,420}\} catch \(err\) \{\s+console\.log\(`\[ingest\] read \$\{src\.id\}: the films were not checked/);
 });

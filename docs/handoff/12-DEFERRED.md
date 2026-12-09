@@ -280,10 +280,16 @@ nobody can check.
     lately worked on are looked at against it, and a film it fits says so
     on its row in the projects menu until that film's To do is opened. The
     line lives in `v2_projects.next_action`, which had been null on every
-    row. What the collector still lacks: nothing leaves the product, so a
-    person who doesn't open Aldershot isn't told (no email); the check has
-    run in tests and never at the end of a real read, which needs the
-    transcriber; and the word match looks through the newest 600 moments only.
+    row. **And by email, for someone who asks** (9 Dec,
+    `src/arrival-mail.ts`): a switch in Settings, off as it comes; one
+    email when a read finds something new, naming each film still waiting
+    with a link to its To do; at most one a day; the address never logged.
+    What the collector still lacks: the check and the email have run in
+    tests and never at the end of a real read, which needs the transcriber
+    and the live mailer; the email is plain text; a read inside the day's
+    window sends nothing and isn't queued (the next news lists everything
+    still waiting); and the word match looks through the newest 600
+    moments only.
   - **"Not this": built** (9 Dec). A fit in To do can be refused: that
     moment isn't offered for that shot again, the next best by words takes
     its place, and the read-time check doesn't announce it. For that shot
