@@ -1830,6 +1830,12 @@ const SIGNED_OFF = new Map([
   ],
   ["Set", "The button beside that box."],
   [
+    "Start here",
+    "Beside that box: take the start from where the clip is playing on " +
+      "the page. The canvas trims by dragging on a timeline; this is the " +
+      "same choice made with the player's own playhead.",
+  ],
+  [
     "Upload the file",
     "On the page of a found shot, or one asked of Scout. The canvas's " +
       "uploads are 'Upload a take' and 'Upload a clip', for footage that " +

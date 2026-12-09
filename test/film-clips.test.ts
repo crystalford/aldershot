@@ -17,7 +17,7 @@ import { pictureNeed } from "../src/film-needs.ts";
 import { CLIP_SOUND_NAME, FOUND_FILE_LABEL, shotsNow } from "../src/film-player.ts";
 import { addFilmTake } from "../src/film-takes.ts";
 import { filmRenderPlan } from "../src/film-render.ts";
-import { CLIP_START, clipSaysFrom, CLIP_FOUND_SAYS, CLIP_HEARD, CLIP_LIMIT, CLIP_QUIET, CLIP_SAYS, CLIP_SOUND_OFF, CLIP_SOUND_ON, renderShot } from "../src/ui/pages/film-shot.ts";
+import { CLIP_HERE, CLIP_START, clipSaysFrom, CLIP_FOUND_SAYS, CLIP_HEARD, CLIP_LIMIT, CLIP_QUIET, CLIP_SAYS, CLIP_SOUND_OFF, CLIP_SOUND_ON, renderShot } from "../src/ui/pages/film-shot.ts";
 import { renderNow } from "../src/ui/pages/film-player.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
@@ -181,7 +181,7 @@ test("the shot's page: the canvas's button for the kind, what a clip does, and o
 
   await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...clip() }, Date.now());
   html = renderShot((await base()) as never);
-  assert.match(html, /<video muted autoplay loop playsinline preload="metadata" src="\/media\/u\/u1\/films\/f\/clips\/a\.mp4"/);
+  assert.match(html, /<video playsinline preload="metadata" src="\/media\/u\/u1\/films\/f\/clips\/a\.mp4"/);
   assert.ok(html.includes(`action="/p/${w.id}/film/shot/clip/off"`) && html.includes(`name="at" value="${at}"`) && html.includes(">Take it off</button>"));
   assert.match(html, /Upload another<input class="clip-file"/);
 
@@ -612,4 +612,42 @@ test("the shot's page: the box with where it starts now, what the clip is said t
   const body = route.slice(0, route.indexOf("\n});"));
   assert.match(body, /if \(!project\) return c\.notFound\(\);/);
   assert.match(body, /const ms = clipStartMs\(typeof f\.start === "string" \? f\.start : ""\);\s+if \(ms !== null\) await setClipStart\(c\.env\.DB, project\.id, ref, ms\);/);
+});
+
+test("Start here: the clip has the one player's bar in its own wrapper, and a button that takes the start from where it is playing", async () => {
+  const w = await open();
+  await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...clip() }, Date.now());
+  const page = async () => {
+    const now = await w.now();
+    return renderShot({ projectId: w.id, film: now.film, section: now.film.sections.find((x) => x.id === w.you.section)!, i: w.you.i, drawings: now.drawings, wide: now.wide, clip: clipOf(now.clips, w.you) } as never);
+  };
+  let html = await page();
+  /* The video and its bar share a wrapper, which is how the client finds the bar's video (client.ts: "a bar belongs to the video nearest it"). */
+  assert.match(html, /<div class="clip-player"[^>]*>\s*<video playsinline preload="metadata" src="\/media\/[^"]*"[^>]*><\/video>\s*<div class="player"/);
+  for (const part of ["pl-play", "pl-now", "pl-track", "pl-played", "pl-knob", "pl-dur"]) assert.ok(html.includes(`class="${part}"`), part);
+  /* The bar's buttons mustn't send the form they sit near. */
+  assert.match(html, /<button type="button" class="pl-play"/);
+  /* The length it shows is the clip's. */
+  assert.match(html, /class="pl-dur"[^>]*>0:07</);
+  /* No controls of the browser's own: one player (the conventions check). */
+  assert.doesNotMatch(html, /<video[^>]*\scontrols/);
+  assert.equal(CLIP_HERE, "Start here");
+  assert.match(html, /<button type="button" class="clip-here"[^>]*>Start here<\/button>/);
+  /* The client: the wrapper's video, the box, the time written as the box reads it, and the box's own form sent. */
+  const client = readFileSync("src/ui/client.ts", "utf8");
+  const h = client.slice(client.indexOf('document.querySelectorAll(".clip-here")'));
+  const handler = h.slice(0, h.indexOf("\n});") + 5);
+  assert.ok(handler.includes('const box = document.getElementById("clip-start");') && handler.includes('const v = document.querySelector(".clip-player video");'));
+  assert.ok(handler.includes('box.value = Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60) + (t ? "." + t : "");'));
+  assert.ok(handler.includes("if (box.form) box.form.submit();"));
+  assert.ok(!handler.includes("`") && !handler.includes("${"));
+  /* What the script writes is what the server reads: run its arithmetic here for some times. */
+  for (const [secs, ms] of [[0, 0], [1.5, 1500], [3.04, 3000], [3.96, 4000], [83.5, 83_500], [59.96, 60_000]] as const) {
+    const tenths = Math.round(secs * 10), t = tenths % 10, sec = Math.floor(tenths / 10);
+    assert.equal(clipStartMs(Math.floor(sec / 60) + ":" + (sec % 60 < 10 ? "0" : "") + (sec % 60) + (t ? "." + t : "")), ms, String(secs));
+  }
+  /* A photo has no player, no button and no script. */
+  await addFilmClip(w.db, { projectId: w.id, ref: w.you, key: "u/u1/films/f/clips/p.jpg", mime: "image/jpeg", durMs: null }, Date.now() + 5000);
+  html = await page();
+  assert.doesNotMatch(html, /clip-player|clip-here/);
 });
