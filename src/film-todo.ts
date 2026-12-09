@@ -33,6 +33,8 @@ export interface TodoItem {
   where: string;
   /** For a shot your footage already fits: the moment, as "“its words” — Video · 0:12". */
   fit?: string;
+  /** That moment arrived since To do was last opened. */
+  fresh?: boolean;
 }
 
 export interface TodoGroup {
@@ -89,6 +91,7 @@ export function todo(
   busy: ReadonlySet<string> = new Set(),
   unbacked: ReadonlySet<string> = new Set(),
   fits: ReadonlyMap<string, { quote: string; source_title: string; start_ms: number }> = new Map(),
+  fresh: ReadonlySet<string> = new Set(),
 ): TodoGroup[] {
   const fitAt = new Set(fits.keys());
   const by = new Map<TodoKind, TodoItem[]>();
@@ -101,7 +104,7 @@ export function todo(
         startS: b.startS,
         text: kind === "record" || kind === "claim" ? `“${b.sound.text}”` : b.picture.what,
         where: `${s.title}, ${b.dur} ${b.dur === 1 ? "second" : "seconds"}`,
-        ...(kind === "fits" ? { fit: fitLine(fits.get(`${s.id}:${i}`)!) } : {}),
+        ...(kind === "fits" ? { fit: fitLine(fits.get(`${s.id}:${i}`)!), ...(fresh.has(`${s.id}:${i}`) ? { fresh: true } : {}) } : {}),
       };
       by.set(kind, [...(by.get(kind) ?? []), item]);
     });

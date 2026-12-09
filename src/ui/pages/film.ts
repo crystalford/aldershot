@@ -44,7 +44,7 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
-import type { ClipMoment, FilmClip } from "../../film-clips.ts";
+import { arrivedSays, type ClipMoment, type FilmClip } from "../../film-clips.ts";
 import { milestones, sittingView, type SitItem } from "../../film-sitting.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -165,6 +165,8 @@ export interface FilmPageData {
   sitting?: SitItem[] | null;
   /** Empty shots a moment already in the library fits, as "section:index" (src/film-clips.ts, footageFits). Worked out for the To do lens only. */
   fits?: ReadonlyMap<string, ClipMoment>;
+  /** Which of those arrived since To do was last opened (`newFits`). */
+  fresh?: ReadonlySet<string>;
   /** The scenes watched through (film_watched): the sitting's "Watch it through" ticks off from these. */
   watched?: ReadonlySet<string>;
   title: string;
@@ -340,7 +342,13 @@ export function renderFilm(d: FilmPageData): string {
       ${lensBar(d.projectId, lens, wide.facts)}
       <a href="/p/${esc(d.projectId)}/film/export" style="flex:none;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:5px;background:${C.ink};color:${C.canvas};text-decoration:none;white-space:nowrap">Export</a>
     </div>
-    ${d.live ? liveMarker(d.projectId, d.live.stamp, d.live.waiting) : ""}`;
+    ${d.live ? liveMarker(d.projectId, d.live.stamp, d.live.waiting) : ""}
+    ${
+      /* Footage arrived that fits: said on every lens but To do, which is where it is shown. Opening To do is what stops it being said. */
+      lens !== "todo" && d.fresh?.size
+        ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}"><span data-content>${arrivedSays(d.fresh.size)}</span> <a href="/p/${esc(d.projectId)}/film?lens=todo" style="font-weight:600;color:${C.ink};text-decoration:none">See them in To do</a></div>`
+        : ""
+    }`;
   const now = renderNow(d.projectId, shotsNow({ film, rules: d.rules, drawings: d.drawings, finds: d.finds, takes: d.takes, clips: d.clips, wide }), film.totalS);
   if (lens !== "film") {
     return `<div class="film-room">
@@ -348,7 +356,7 @@ export function renderFilm(d: FilmPageData): string {
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits) : lens === "argument" ? argumentLens(d.projectId, claims) : scriptLens(d.projectId, film)}
+    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh) : lens === "argument" ? argumentLens(d.projectId, claims) : scriptLens(d.projectId, film)}
   </div>
   </div>
   ${TALK_SCRIPT}

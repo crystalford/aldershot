@@ -452,6 +452,12 @@ const STATEMENTS: string[] = [
      created_at INTEGER NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS film_watched_by_film ON film_watched(project_id, section)`,
+  /* When a film's To do was last opened: what "new footage" is measured
+     from (src/film-clips.ts, footageFits). One row a film, moved forward. */
+  `CREATE TABLE IF NOT EXISTS film_fits_seen (
+     project_id TEXT PRIMARY KEY REFERENCES v2_projects(id),
+     at INTEGER NOT NULL
+   )`,
 
   /*
    * A PASTED LINK, CHECKED (src/link-check.ts): what the place it points at
