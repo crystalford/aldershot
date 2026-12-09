@@ -46,7 +46,7 @@ test("one thing per shot, the first that applies: fill, then record, then check,
   const yours = filmFrom(applyShotRules(plan, [{ id: "e", on: true, kind: "shot", section: "s1", block: 0, picture: { kind: "you", what: "Me, at the desk" }, at: 1 }]), {});
   assert.equal(todoFor(yours.sections[0].blocks[0], "s1:0", NONE), "film");
   const mine = todo(yours).find((g) => g.kind === "film")!;
-  assert.deepEqual([mine.name, mine.action, mine.items.map((it) => it.text)], ["Yours to film", null, ["Me, at the desk", "Your shot: the Space Station crossing the sky over Niagara"]]);
+  assert.deepEqual([mine.name, mine.action, mine.items.map((it) => it.text)], ["Yours to film", "Upload a take", ["Me, at the desk", "Your shot: the Space Station crossing the sky over Niagara"]]);
   /* The sample has three of the things to press somewhere in it, and the canvas's last shot is yours to film. */
   assert.deepEqual(todo(film).map((g) => g.kind), ["record", "check", "fill", "film"]);
 });
@@ -60,7 +60,7 @@ test("the list: the canvas's groups in its order, no shot twice, each item sayin
     /* "Yours to film" is this build's, and the one departure: the canvas files a shot only you can
        film under To fill, whose sheet offers "Upload a file, or shoot it on your phone". Nothing here
        uploads a shot yet, so it is listed with nothing to press rather than a button that can't. */
-    if (g.kind !== "film") assert.ok(studio.includes(`name: "${g.name}"`), `${g.name} is the canvas's group`);
+    if (g.kind !== "film" && g.kind !== "fits") assert.ok(studio.includes(`name: "${g.name}"`), `${g.name} is the canvas's group`);
     for (const it of g.items) {
       const x = all.find((y) => y.at === `${it.ref.section}:${it.ref.i}`)!;
       assert.equal(it.startS, x.b.startS);
@@ -70,7 +70,7 @@ test("the list: the canvas's groups in its order, no shot twice, each item sayin
     /* In film order within a group. */
     assert.deepEqual(g.items.map((it) => it.startS), [...g.items.map((it) => it.startS)].sort((a, b) => a - b));
   }
-  assert.deepEqual(groups.map((g) => g.action), ["Record", "Check it", "Fill", null]);
+  assert.deepEqual(groups.map((g) => g.action), ["Record", "Check it", "Fill", "Upload a take"]);
   /* A drawing back from Sketch on a line already recorded is to approve. */
   const ghost = all.find((x) => x.b.picture.status === "ghost" && x.b.sound.mode === "vo")!;
   const drawn = filmFrom(plan, { drawings: [{ id: "d", ref: { section: ghost.s.id, i: ghost.i }, state: "done", drawing: { design: "quote", words: { text: "x", who: "" } }, why: null, at: 5 }], takes: [take(ghost.s.id, ghost.i, 6)] });
@@ -96,7 +96,7 @@ test("the To do lens: each thing with its time, what it is, where, and the one b
     assert.ok(html.includes(g.name) && html.includes(g.why), g.name);
     for (const it of g.items) {
       const at = encodeURIComponent(`${it.ref.section}:${it.ref.i}`);
-      const href = g.kind === "record" ? `/p/p1/film/booth?line=${at}` : g.kind === "fill" ? `/p/p1/film/fill?scene=${it.ref.section}` : `/p/p1/film/look?scene=${it.ref.section}`;
+      const href = g.kind === "record" ? `/p/p1/film/booth?line=${at}` : g.kind === "fill" ? `/p/p1/film/fill?scene=${it.ref.section}` : g.kind === "film" ? `/p/p1/film/shot?at=${at}#clip` : `/p/p1/film/look?scene=${it.ref.section}`;
       if (g.action) assert.ok(html.includes(`<a href="${href}"`), `${g.name}: ${href}`);
       assert.ok(html.includes(`data-play-from="${it.startS}"`), "its time plays the film from there");
       assert.ok(html.includes(`href="/p/p1/film/shot?at=${at}"`), "and it opens its shot");

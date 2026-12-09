@@ -34,10 +34,12 @@ function actHref(projectId: string, g: TodoGroup, ref: { section: string; i: num
   if (g.kind === "fill") return `${p}/fill?scene=${encodeURIComponent(ref.section)}`;
   if (g.kind === "claim") return `${p}/shot?at=${at(ref)}#claim`;
   if (g.kind === "looking") return `${p}/shot?at=${at(ref)}#link`;
+  if (g.kind === "fits") return `${p}/shot?at=${at(ref)}#footage`;
+  if (g.kind === "film") return `${p}/shot?at=${at(ref)}#clip`;
   return `${p}/look?scene=${encodeURIComponent(ref.section)}`;
 }
 
-const GROUP_COLOR: Record<TodoGroup["kind"], string> = { record: ACCENT.red, check: ACCENT.cyan, fill: C.ink, approve: C.ink, looking: ACCENT.cyan, drawing: C.ink, film: C.ink, claim: C.ink };
+const GROUP_COLOR: Record<TodoGroup["kind"], string> = { fits: ACCENT.green, record: ACCENT.red, check: ACCENT.cyan, fill: C.ink, approve: C.ink, looking: ACCENT.cyan, drawing: C.ink, film: C.ink, claim: C.ink };
 
 /** Where a sitting's item goes when its button is pressed: the same places the rest of To do's go. */
 function sitHref(projectId: string, it: SitItem): string {
@@ -95,8 +97,15 @@ function sitBlock(projectId: string, v: SittingView): string {
   </div>`;
 }
 
-export function todoLens(projectId: string, film: ComputedFilm, busy: ReadonlySet<string>, unbacked: ReadonlySet<string> = new Set(), top?: { miles: Milestone[]; sitting: SittingView | null }): string {
-  const groups = todo(film, busy, unbacked);
+export function todoLens(
+  projectId: string,
+  film: ComputedFilm,
+  busy: ReadonlySet<string>,
+  unbacked: ReadonlySet<string> = new Set(),
+  top?: { miles: Milestone[]; sitting: SittingView | null },
+  fits: ReadonlyMap<string, { quote: string; source_title: string; start_ms: number }> = new Map(),
+): string {
+  const groups = todo(film, busy, unbacked, fits);
   const body = groups.length
     ? groups
         .map(
@@ -113,6 +122,7 @@ export function todoLens(projectId: string, film: ComputedFilm, busy: ReadonlySe
             <span style="flex:1;min-width:0">
               <a href="/p/${esc(projectId)}/film/shot?at=${at(it.ref)}" data-content style="display:block;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink};text-decoration:none;text-wrap:pretty">${esc(it.text)}</a>
               <span data-content style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">${esc(it.where)}</span>
+              ${it.fit ? `<span data-content style="display:block;margin-top:4px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70};text-wrap:pretty">${esc(it.fit)}</span>` : ""}
             </span>
             ${g.action ? `<a href="${actHref(projectId, g, it.ref)}" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:5px 11px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${g.action}</a>` : ""}
           </div>`,

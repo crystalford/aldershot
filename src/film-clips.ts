@@ -39,7 +39,7 @@
  *     the moment says where to come in.
  */
 import type { ComputedFilm, FilmPlan, SectionRule } from "./film-plan.ts";
-import type { BlockRef } from "./film-needs.ts";
+import { pictureNeed, type BlockRef } from "./film-needs.ts";
 import { ulid } from "./id.ts";
 
 /**
@@ -138,7 +138,7 @@ const wordsOf = (t: string): string[] => (t.toLowerCase().match(/[a-z0-9']+/g) ?
  * Ties go to the earlier video, then the earlier moment, so the list is the
  * same every time it is asked for.
  */
-export function matchMoments(moments: ClipMoment[], shotText: string, q = "", limit = 6): ClipMoment[] {
+export function matchMoments(moments: ClipMoment[], shotText: string, q = "", limit = 6, min = 1): ClipMoment[] {
   const want = new Set(wordsOf(shotText));
   const asked = wordsOf(q);
   const scored = moments.map((m) => {
@@ -149,10 +149,36 @@ export function matchMoments(moments: ClipMoment[], shotText: string, q = "", li
     return { m, shot, hit };
   });
   return scored
-    .filter((x) => (asked.length ? x.hit > 0 : x.shot > 0))
+    .filter((x) => (asked.length ? x.hit > 0 : x.shot >= Math.max(1, min)))
     .sort((a, b) => b.hit - a.hit || b.shot - a.shot || a.m.source_title.localeCompare(b.m.source_title) || a.m.start_ms - b.m.start_ms || a.m.id.localeCompare(b.m.id))
     .slice(0, limit)
     .map((x) => x.m);
+}
+
+/**
+ * WHAT THE LIBRARY ALREADY HAS FOR THE FILM'S EMPTY SHOTS — the first piece
+ * of the collector: footage keeps arriving, and each time the film is
+ * opened its open shots are looked at against everything read so far.
+ *
+ * A shot is looked at when a clip could be its picture, it has none, and
+ * the film is still asking for one. It has a fit when a moment says at
+ * least `FIT_WORDS` of the shot's own words: one shared word offers a
+ * moment on the shot's page, where the person went looking, but it isn't
+ * enough to tell them unasked. The best moment for each such shot, keyed
+ * "section:index". Counted, never scored for the person (invariant 3).
+ */
+export const FIT_WORDS = 2;
+export function footageFits(film: ComputedFilm, clips: FilmClip[], moments: ClipMoment[]): Map<string, ClipMoment> {
+  const out = new Map<string, ClipMoment>();
+  if (!moments.length) return out;
+  for (const s of film.sections)
+    s.blocks.forEach((b, i) => {
+      if (!CLIP_KINDS.includes(b.picture.kind) || pictureNeed(b) !== "empty") return;
+      if (clipOf(clips, { section: s.id, i })) return;
+      const best = matchMoments(moments, `${b.picture.what} ${b.sound.text ?? ""}`, "", 1, FIT_WORDS)[0];
+      if (best) out.set(`${s.id}:${i}`, best);
+    });
+  return out;
 }
 
 /** Minutes and seconds into a video: "12:04". */

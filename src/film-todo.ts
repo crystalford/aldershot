@@ -22,7 +22,7 @@
 import type { ComputedBlock, ComputedFilm } from "./film-plan.ts";
 import { pictureNeed, sectionNeed, whoFills, type BlockRef } from "./film-needs.ts";
 
-export type TodoKind = "record" | "check" | "fill" | "approve" | "looking" | "drawing" | "film" | "claim";
+export type TodoKind = "fits" | "record" | "check" | "fill" | "approve" | "looking" | "drawing" | "film" | "claim";
 
 export interface TodoItem {
   ref: BlockRef;
@@ -31,6 +31,8 @@ export interface TodoItem {
   text: string;
   /** "Scene, N seconds". */
   where: string;
+  /** For a shot your footage already fits: the moment, as "“its words” — Video · 0:12". */
+  fit?: string;
 }
 
 export interface TodoGroup {
@@ -38,12 +40,14 @@ export interface TodoGroup {
   name: string;
   why: string;
   /** The one thing to press on each item, or null when there is nothing to press. */
-  action: "Record" | "Check it" | "Fill" | "Approve" | "Back it" | "Paste a link" | null;
+  action: "Record" | "Check it" | "Fill" | "Approve" | "Back it" | "Paste a link" | "Look" | "Upload a take" | null;
   items: TodoItem[];
 }
 
 /** The canvas's groups, in its order (`groups`), then the two it folds into Fill that the crew can't do. */
 const GROUPS: Array<Omit<TodoGroup, "items">> = [
+  /* Not the canvas's: footage already read that says what an empty shot says (src/film-clips.ts, footageFits). First, because it is the one thing here that is already done and only needs a yes. */
+  { kind: "fits", name: "Already in your footage", why: "Empty shots, and a moment you already have that says the same thing. Look, and use it if it’s right.", action: "Look" },
   { kind: "record", name: "Yours to record", why: "Your lines, sized to their shot. Phone, mic or the car.", action: "Record" },
   { kind: "check", name: "Scout found, yours to check", why: "Previews until you check them; then the real thing comes in, credited.", action: "Check it" },
   { kind: "fill", name: "To fill", why: "Empty shots. Or let “Fill the film” do the lot.", action: "Fill" },
@@ -51,14 +55,16 @@ const GROUPS: Array<Omit<TodoGroup, "items">> = [
   /* The canvas's words and its button: a link of yours waits for your eye like any find (src/film-crew.ts, linkFinds). */
   { kind: "looking", name: "Wanted, Scout’s looking", why: "If you already know where one is, paste the link — it stays at its source.", action: "Paste a link" },
   { kind: "drawing", name: "Sketch is drawing", why: "These come back to approve.", action: null },
-  { kind: "film", name: "Yours to film", why: "Shots of you. Nobody else can make them.", action: null },
+  { kind: "film", name: "Yours to film", why: "Shots of you. Nobody else can make them.", action: "Upload a take" },
   { kind: "claim", name: "Claims with nothing behind them", why: "Lines you marked as claims. Give each its source, or say it isn’t one.", action: "Back it" },
 ];
 
 /** The one thing a shot needs, or null when it needs nothing. */
-export function todoFor(b: ComputedBlock, at: string, busy: ReadonlySet<string>, unbacked: ReadonlySet<string> = new Set()): TodoKind | null {
+export function todoFor(b: ComputedBlock, at: string, busy: ReadonlySet<string>, unbacked: ReadonlySet<string> = new Set(), fits: ReadonlySet<string> = new Set()): TodoKind | null {
   const need = pictureNeed(b);
   if (need === "empty") {
+    /* Footage already here comes before filming it again, sending Scout, or drawing it. Not while the crew is out for the shot: they're about to answer. */
+    if (fits.has(at) && !busy.has(at)) return "fits";
     const who = whoFills(b);
     if (who === "you") return "film";
     if (busy.has(at)) return who === "scout" ? "looking" : "drawing";
@@ -72,17 +78,30 @@ export function todoFor(b: ComputedBlock, at: string, busy: ReadonlySet<string>,
   return null;
 }
 
-export function todo(film: ComputedFilm, busy: ReadonlySet<string> = new Set(), unbacked: ReadonlySet<string> = new Set()): TodoGroup[] {
+/** A moment as the list names it under its shot. */
+export const fitLine = (m: { quote: string; source_title: string; start_ms: number }): string => {
+  const q = m.quote.trim();
+  return `“${q.length > 90 ? `${q.slice(0, 89).trimEnd()}…` : q}” — ${m.source_title} · ${Math.floor(m.start_ms / 60000)}:${String(Math.floor(m.start_ms / 1000) % 60).padStart(2, "0")}`;
+};
+
+export function todo(
+  film: ComputedFilm,
+  busy: ReadonlySet<string> = new Set(),
+  unbacked: ReadonlySet<string> = new Set(),
+  fits: ReadonlyMap<string, { quote: string; source_title: string; start_ms: number }> = new Map(),
+): TodoGroup[] {
+  const fitAt = new Set(fits.keys());
   const by = new Map<TodoKind, TodoItem[]>();
   for (const s of film.sections) {
     s.blocks.forEach((b, i) => {
-      const kind = todoFor(b, `${s.id}:${i}`, busy, unbacked);
+      const kind = todoFor(b, `${s.id}:${i}`, busy, unbacked, fitAt);
       if (!kind) return;
       const item: TodoItem = {
         ref: { section: s.id, i },
         startS: b.startS,
         text: kind === "record" || kind === "claim" ? `“${b.sound.text}”` : b.picture.what,
         where: `${s.title}, ${b.dur} ${b.dur === 1 ? "second" : "seconds"}`,
+        ...(kind === "fits" ? { fit: fitLine(fits.get(`${s.id}:${i}`)!) } : {}),
       };
       by.set(kind, [...(by.get(kind) ?? []), item]);
     });
