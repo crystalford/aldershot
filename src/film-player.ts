@@ -47,7 +47,7 @@ import { cardDrawing, type Drawing } from "./sketch.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
 import { DEPICTION_LABEL } from "./pictures.ts";
-import { CLIP_KINDS, clipOf, clipSrc, type FilmClip } from "./film-clips.ts";
+import { CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, type FilmClip } from "./film-clips.ts";
 import { claimsOf } from "./film-claims.ts";
 import type { Camera, Move, SectionRule } from "./film-plan.ts";
 
@@ -110,6 +110,8 @@ export interface PlayShot {
   };
 }
 
+/** The label on a found shot playing from a file the person brought: no longer a preview, and not something anyone here checked. */
+export const FOUND_FILE_LABEL = "Found footage, from your file";
 /** What the player says a shot heard in its clip's own sound is. */
 export const CLIP_SOUND_NAME = "The clip’s own sound";
 const SOUND_NAME = { vo: "Your voice", sync: "In their words", breathe: "Breathe", silence: "Silence" } as const;
@@ -232,7 +234,10 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const mode = b.sound.mode;
       /* A found shot is credited once it is in the film — kept, or there
          from the start — and not while it is still a preview to check. */
-      const credit = kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f) : null;
+      /* And a shot asked of Scout that plays from the person's own file is
+         credited to the find it has, when it has one: the footage is whose
+         it was. With no find there is nobody to name. */
+      const credit = kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f) : kind === "wanted" && clip && f ? creditOf(b.picture.what, f) : null;
       if (credit && !credits.includes(credit)) credits.push(credit);
       /* THE SHOT'S OWN CHOICE, where it has made one, and the film's rule
          where it hasn't (the canvas's `topsOf`). */
@@ -250,7 +255,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         look,
         what: b.picture.what,
         /* A link of yours is a preview like Scout's find, and says whose it is. */
-        label: f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
+        label: clip && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
         faint: ghost || kind === "hold",
         drawing,
         image: (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,

@@ -167,7 +167,18 @@ nobody can check.
     plan already calls archive, and shots of you, take a clip.
   - **95 MB a file**, in one request. A larger one is refused with where to
     put it instead.
-  - **A brought file of one of Scout's finds** still doesn't play in a film.
+  - **The file of footage from somewhere else: built** (9 Dec). A found
+    shot, or one asked of Scout, takes a file on its page ("Upload the
+    file") and plays it like any clip, labelled "Found footage, from your
+    file". A found shot keeps its credit; a shot asked of Scout is credited
+    to its find when it has one. Nothing is fetched (invariant 9): the
+    person brings the file, and the page says it rests on their being
+    allowed to use it. Three limits. Nothing checks the file is the footage
+    the find links to: no match-back of its words, the way the one-video cut
+    does for a brought capture. A shot asked of Scout with a file and no
+    find has no credit and nothing says it should have one. And the To do
+    list still sends such a shot to Scout or to the link box; it doesn't
+    offer the upload.
   - **The length is the browser's word** until the render, which plays what
     the file really is. A clip the browser can't time shows no length.
 

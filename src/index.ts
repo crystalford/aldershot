@@ -2448,7 +2448,7 @@ app.post("/api/films/:id/clips", async (c) => {
   const now = await filmNow(c.env.DB, project.id, plan);
   const b = ref ? now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i] : undefined;
   if (!ref || !b) return c.json({ error: "that isn't one of this film's shots" }, 422);
-  if (!CLIP_KINDS.includes(b.picture.kind)) return c.json({ error: "a clip goes on a shot of you, or one from your archive" }, 422);
+  if (!CLIP_KINDS.includes(b.picture.kind)) return c.json({ error: "a clip goes on a shot of you, one from your archive, or one of footage from somewhere else" }, 422);
   const mime = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase();
   if (!CLIP_MIMES.includes(mime)) return c.json({ error: "that isn't a video this can play: an MP4, a MOV or a WebM" }, 415);
   /* Said before the body is read when the browser says how big it is, and checked again on what arrived. */
