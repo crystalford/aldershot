@@ -166,6 +166,10 @@ export const CHECKED_FILMS = 12;
  * the others, and none of it can fail the read that called it.
  */
 export async function checkFilms(env: Env, userId: string, now = Date.now(), deps: MeantDeps = REAL): Promise<number> {
+  return (await checkFilmsNew(env, userId, now, deps)).said;
+}
+/** The same check, saying also how many films' lines CHANGED to say footage fits: what is news, as against what was already said (src/arrival-mail.ts sends only on news). */
+export async function checkFilmsNew(env: Env, userId: string, now = Date.now(), deps: MeantDeps = REAL): Promise<{ said: number; fresh: number }> {
   const { results } = await env.DB
     .prepare(
       `SELECT p.id, p.created_at, p.next_action FROM v2_projects p
@@ -175,9 +179,9 @@ export async function checkFilms(env: Env, userId: string, now = Date.now(), dep
     .bind(userId, CHECKED_FILMS)
     .all<{ id: string; created_at: number; next_action: string | null }>();
   const films = results ?? [];
-  if (!films.length) return 0;
+  if (!films.length) return { said: 0, fresh: 0 };
   const moments = await listMoments(env.DB, userId, CLIP_POOL);
-  let said = 0;
+  let said = 0, news = 0;
   for (const f of films) {
     try {
       const plan = await getFilmPlan(env.DB, f.id);
@@ -187,13 +191,16 @@ export async function checkFilms(env: Env, userId: string, now = Date.now(), dep
       const no = await fitRefusals(env.DB, f.id);
       const fresh = newFits(allFits(await meantFits(env, userId, f.id, at.film, at.clips, now, deps), footageFits(at.film, at.clips, moments, no), no), seen);
       const line = fresh.size ? arrivedSays(fresh.size) : null;
-      if (line !== (f.next_action ?? null)) await env.DB.prepare("UPDATE v2_projects SET next_action = ? WHERE id = ?").bind(line, f.id).run();
+      if (line !== (f.next_action ?? null)) {
+        await env.DB.prepare("UPDATE v2_projects SET next_action = ? WHERE id = ?").bind(line, f.id).run();
+        if (line) news += 1;
+      }
       if (line) said += 1;
     } catch (err) {
       console.log(`[fits] film ${f.id} wasn't checked against new footage: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
-  return said;
+  return { said, fresh: news };
 }
 
 /** To do has been opened: the film's row stops saying footage is waiting. */

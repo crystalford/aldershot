@@ -8,7 +8,8 @@
  * is worse than not having a cap.
  */
 
-import { checkFilms } from "./film-fits.ts";
+import { checkFilmsNew } from "./film-fits.ts";
+import { tellArrivals } from "./arrival-mail.ts";
 import { presignSource } from "./connections.ts";
 import type { Env } from "./env.ts";
 import { advance, createJob, failJob, finishJob, isTransient, startJob } from "./jobs.ts";
@@ -189,7 +190,13 @@ export async function readSource(env: Env, src: Source, opts: IngestOpts): Promi
 
     /* And every film this person is making is looked at against what was just read (src/film-fits.ts, checkFilms): a film that new footage fits says so on its row. Never the read's failure. */
     try {
-      await checkFilms(env, src.user_id);
+      const { fresh } = await checkFilmsNew(env, src.user_id);
+      /* And said outside the product, to someone who asked for that (src/arrival-mail.ts): only on news, at most once a day. Its own failure is its own. */
+      try {
+        await tellArrivals(env, src.user_id, fresh);
+      } catch (err) {
+        console.log(`[ingest] read ${src.id}: the email about new footage was not tried — ${err instanceof Error ? err.name : "error"}`);
+      }
     } catch (err) {
       console.log(`[ingest] read ${src.id}: the films were not checked — ${err instanceof Error ? err.message : String(err)}`);
     }

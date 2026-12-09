@@ -351,6 +351,13 @@ CREATE TABLE IF NOT EXISTS film_keep (
     at INTEGER NOT NULL
   );
 
+CREATE TABLE IF NOT EXISTS arrival_mail (
+    user_id TEXT PRIMARY KEY REFERENCES v2_users(id),
+    on_ INTEGER NOT NULL DEFAULT 0,
+    changed_at INTEGER NOT NULL,
+    sent_at INTEGER
+  );
+
 CREATE TABLE IF NOT EXISTS film_claim_no (
     project_id TEXT NOT NULL REFERENCES v2_projects(id),
     shot TEXT NOT NULL,

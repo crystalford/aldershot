@@ -483,6 +483,13 @@ const STATEMENTS: string[] = [
      keep INTEGER NOT NULL DEFAULT 0,
      at INTEGER NOT NULL
    )`,
+  /* Whether a person is emailed when newly read footage fits a film, and when they last were (src/arrival-mail.ts). No row: they aren't. */
+  `CREATE TABLE IF NOT EXISTS arrival_mail (
+     user_id TEXT PRIMARY KEY REFERENCES v2_users(id),
+     on_ INTEGER NOT NULL DEFAULT 0,
+     changed_at INTEGER NOT NULL,
+     sent_at INTEGER
+   )`,
   /* A line that looked like a claim and the person said isn't one, with the words it had then (src/film-claim-looks.ts). */
   `CREATE TABLE IF NOT EXISTS film_claim_no (
      project_id TEXT NOT NULL REFERENCES v2_projects(id),

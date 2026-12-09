@@ -43,6 +43,8 @@ export interface CostLine {
 }
 
 export interface SettingsData {
+  /** Emailed when newly read footage fits a film (src/arrival-mail.ts): whether it is on, and whether this deployment can send at all. */
+  arrivals?: { on: boolean; canSend: boolean };
   name: string | null;
   /** Which account this is. It was never shown anywhere. */
   email: string;
@@ -667,12 +669,34 @@ function limitBlock(lim: SettingsData["limit"]): string {
   </div>`;
 }
 
+export const ARRIVALS_NAME = "Email me when new footage fits a film";
+export const ARRIVALS_LINE = "When a video you add has a moment that fits an empty shot, you get one email naming the film. At most one a day, and only when something is new.";
+export const ARRIVALS_CANT = "This copy of Aldershot isn’t set up to send email, so nothing will arrive yet.";
+
+/** The one email this product sends unasked-for by a press: off until switched on here. */
+function arrivalsBlock(a: NonNullable<SettingsData["arrivals"]>, email: string): string {
+  return `${sectionLabel("Email")}
+  <div id="arrivals" style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};display:flex;gap:14px;align-items:flex-start;scroll-margin-top:96px">
+    <div style="flex:1;min-width:0">
+      <div style="font-size:${SIZE.body};font-weight:600;color:${a.on ? C.ink : C.ink70}">${ARRIVALS_NAME}</div>
+      <div style="margin-top:4px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};max-width:620px">${ARRIVALS_LINE}</div>
+      <div style="margin-top:2px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">It goes to <span data-content>${esc(email)}</span>.</div>
+      ${a.canSend ? "" : `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45};max-width:620px">${ARRIVALS_CANT}</div>`}
+    </div>
+    <form method="post" action="/settings/arrivals" style="flex:none;margin:0">
+      <input type="hidden" name="on" value="${a.on ? "0" : "1"}">
+      <button type="submit" role="switch" aria-checked="${a.on}" aria-label="${ARRIVALS_NAME}" title="${a.on ? "On. Switch off" : "Off. Switch on"}" style="display:block;width:36px;height:21px;border-radius:99px;border:none;padding:0;background:${a.on ? ACCENT.green : "rgba(236,236,241,0.18)"};position:relative;cursor:pointer"><span style="position:absolute;top:2.5px;left:${a.on ? "17.5px" : "2.5px"};width:16px;height:16px;border-radius:50%;background:#fff"></span></button>
+    </form>
+  </div>`;
+}
+
 export function renderSettings(d: SettingsData): string {
   return `<div style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Settings</div>
 <div style="font-size:${SIZE.body};color:rgba(236,236,241,0.42);margin-top:6px">Defaults, storage, and the deleted pile. Nothing here changes work you've already made.</div>
 ${account(d.name, d.email)}
 ${planBlock(d.plan, d.meters, d.billingReady, d.meters.find((m) => m.label === "Footage read")?.used ?? 0, d.isOwner)}
 ${limitBlock(d.limit)}
+${d.arrivals ? arrivalsBlock(d.arrivals, d.email) : ""}
 ${ownKeyBlock(d.ownKey)}
 ${picturesBlock(d.pictures)}
 ${connectionsBlock(d.connections)}
