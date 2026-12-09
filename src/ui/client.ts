@@ -805,15 +805,19 @@ function paintMoments(canvases, defaultSrc) {
        waited for loadedmetadata before it started observing at all; here each
        decoder carries its own wait, because a page can be drawing moments out
        of several different files. */
-    d = {
-      video: v,
-      ready: new Promise((resolve) => {
-        if (v.readyState >= 1) return resolve();
-        v.addEventListener("loadedmetadata", () => resolve(), { once: true });
-        v.addEventListener("error", () => resolve(), { once: true });
-        setTimeout(resolve, 8000);
-      }),
-    };
+    /* A file that never gives its metadata (it isn't there, or the browser
+       can't read it) is DEAD: none of its frames can be had, and each one
+       used to sit out its own four-second seek before giving up — so one
+       missing video held every picture after it on the page back by four
+       seconds a row. Its rows are passed over at once now. */
+    d = { video: v, dead: false, ready: null };
+    d.ready = new Promise((resolve) => {
+      if (v.readyState >= 1) return resolve();
+      const none = () => { if (v.readyState < 1) d.dead = true; resolve(); };
+      v.addEventListener("loadedmetadata", () => resolve(), { once: true });
+      v.addEventListener("error", none, { once: true });
+      setTimeout(none, 8000);
+    });
     v.load();
     decoders.set(src, d);
     return d;
@@ -834,6 +838,7 @@ function paintMoments(canvases, defaultSrc) {
       const at = Number(canvas.getAttribute("data-at") || 0) / 1000;
       const decoder = decoderFor(src);
       await decoder.ready;
+      if (decoder.dead) continue;
       const shot = decoder.video;
       try {
         await new Promise((resolve, reject) => {

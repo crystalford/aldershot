@@ -77,6 +77,8 @@ export interface RoomData {
     id: string;
     title: string;
     poster_r2_key: string | null;
+    /** The file a frame can be read from when there is no poster (its editing copy, or the original). */
+    media_key?: string | null;
     transcript_state: string;
     duration_s: number | null;
     clips: number;
@@ -94,6 +96,8 @@ export interface RoomData {
     id: string;
     quote: string;
     frame_r2_key: string;
+    /** For a moment of your own: the file its own frame is read from, at `at_s`. Never set on an external moment (invariant 9: nothing of theirs is fetched). */
+    media_key?: string | null;
     source_title: string;
     thread_name: string | null;
     /**
@@ -488,6 +492,12 @@ function extHref(st: RoomState, id: string): string {
   return roomHref(st, { ext: toggle(st.ext, id) });
 }
 
+/** How far into a video its row's frame is read from when it has no poster: a second in, past a black first frame. */
+export const FRAME_IN_MS = 1000;
+/** A frame the page paints by seeking the file (client.ts, paintMoments: one at a time, only when in view). Empty until then, so what is under it shows. */
+const frameCanvas = (mediaKey: string, atMs: number, w: number, h: number): string =>
+  `<canvas class="short-frame" data-media="${esc(mediaKey)}" data-at="${Math.max(0, Math.round(atMs))}" width="${w}" height="${h}" style="position:absolute;inset:0;width:100%;height:100%;display:block"></canvas>`;
+
 function videoRow(s: RoomData["sources"][number], st: RoomState): string {
   /* The four real states (src/sources.ts), not invented ones — an earlier
      version of this checked for "done" and "error", which the column never
@@ -520,10 +530,13 @@ function videoRow(s: RoomData["sources"][number], st: RoomState): string {
   const mins = s.duration_s ? `${Math.floor(s.duration_s / 60)}:${String(Math.round(s.duration_s % 60)).padStart(2, "0")}` : "";
   return `<span style="display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:${RADIUS.card};background:${C.surface}">
     <a href="/sources/${esc(s.id)}" style="display:flex;gap:12px;align-items:center;flex:1;min-width:0;text-decoration:none;color:inherit">
-      <span style="flex:none;width:72px;aspect-ratio:16/9;border-radius:4px;overflow:hidden;background:${C.canvas};display:block">${
+      <span style="flex:none;width:72px;aspect-ratio:16/9;border-radius:4px;overflow:hidden;background:${C.canvas};display:block;position:relative">${
         s.poster_r2_key
           ? `<img loading="lazy" src="/media/${esc(s.poster_r2_key)}" alt="" style="width:100%;height:100%;object-fit:cover"/>`
-          : ""
+          : /* No poster was kept for it: its own frame, a second in, painted by the page (client.ts, paintMoments). */
+            s.media_key
+            ? frameCanvas(s.media_key, FRAME_IN_MS, 144, 81)
+            : ""
       }</span>
       <span style="flex:1;min-width:0">
         <span data-content style="display:block;font-size:${SIZE.body};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.title)}</span>
@@ -651,8 +664,17 @@ function momentCard(m: RoomData["moments"][number], st: RoomState): string {
    * grid of your own footage. The host and the timecode go in its place,
    * which is the one picture of an external moment we are entitled to.
    */
+  /*
+   * ITS OWN FRAME. `frame_r2_key` is the video's poster, so every moment of
+   * one video wore the same picture, and a video with no poster gave its
+   * moments none. A moment of your own is painted from its own second of
+   * the file, over whatever is under it: the poster until the frame comes,
+   * or the words when there is neither. The Footage page has done this
+   * since its cards were rebuilt; this is the same painter.
+   */
+  const own = !isExt && m.media_key && m.at_s !== undefined ? frameCanvas(m.media_key, Math.round(m.at_s * 1000), 320, 180) : "";
   const picture = m.frame_r2_key
-    ? `<img loading="lazy" src="/media/${esc(m.frame_r2_key)}" alt="" style="width:100%;height:100%;object-fit:cover"/>`
+    ? `<img loading="lazy" src="/media/${esc(m.frame_r2_key)}" alt="" style="width:100%;height:100%;object-fit:cover"/>${own}`
     : /*
        * MARKED ON THE SPANS THAT HOLD THE DATA, not on the box around them.
        *
@@ -666,7 +688,7 @@ function momentCard(m: RoomData["moments"][number], st: RoomState): string {
       `<span style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-family:${FONT.mono};color:${C.ink32}">` +
       `<span data-content style="font-size:${SIZE.secondary}">${esc(m.host || (isExt ? "outside" : m.source_title))}</span>` +
       (m.at_s === undefined ? "" : `<span data-content style="font-size:${SIZE.meta}">at ${esc(clock(m.at_s))}</span>`) +
-      `</span>`;
+      `</span>` + own;
   return `<a data-moment="${esc(m.id)}" href="${esc(isExt ? extHref(st, m.id) : attachHref(st, m.id))}" title="${m.attached ? "Detach" : "Attach"}" style="display:flex;flex-direction:column;border-radius:${RADIUS.card};background:${C.surface};overflow:hidden;${ring}text-decoration:none;color:inherit">
     <span style="position:relative;aspect-ratio:16/9;background:${C.canvas};display:block">${picture}${
       /* Top right, 10px, as the prototype has it. It was top LEFT in the
