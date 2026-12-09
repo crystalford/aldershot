@@ -327,6 +327,15 @@ CREATE TABLE IF NOT EXISTS film_fits_seen (
     at INTEGER NOT NULL
   );
 
+CREATE TABLE IF NOT EXISTS film_fits_meant (
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    shot TEXT NOT NULL,
+    said TEXT NOT NULL,
+    clip_id TEXT,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (project_id, shot)
+  );
+
 CREATE TABLE IF NOT EXISTS film_music (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES v2_projects(id),

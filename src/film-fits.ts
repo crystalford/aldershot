@@ -1,0 +1,117 @@
+/**
+ * FOOTAGE THAT FITS AN EMPTY SHOT, BY MEANING.
+ *
+ * `footageFits` (src/film-clips.ts) counts the words a moment shares with a
+ * shot. That finds "the kettle was in a box marked books" for a shot about a
+ * kettle in a box, and misses the moment that says the same thing in other
+ * words. The library already has every moment in a vector index (src/
+ * embeddings.ts); this asks it, for each empty shot a clip could fill, for
+ * the moment nearest in meaning to what the shot shows and says.
+ *
+ * LOOKED UP ONCE, THEN KEPT. A lookup is a model call and an index query,
+ * and To do is opened often. So each shot's answer is kept (film_fits_meant)
+ * with the words it was asked with and when; it is asked again only when
+ * the shot's words have changed or footage has been laid down since. A shot
+ * with nothing near enough keeps that answer too. At most `MEANT_SHOTS` are
+ * asked in one opening; the rest wait for the next.
+ *
+ * NEAR ENOUGH is a number (`MEANT_NEAR`) that decides whether to say
+ * anything, and never reaches a person (invariant 3). It has not been set
+ * against a labelled set — there isn't one yet (12-DEFERRED) — so it is
+ * strict on purpose: a fit said unasked that is wrong costs more than one
+ * not said, and the shot's own page still offers its matches.
+ *
+ * WHEN THE MACHINES DON'T ANSWER — no index on this machine, the embedder
+ * down — nothing is kept and nothing is said: what was kept before is still
+ * shown, and words still match. Never an error on the page.
+ */
+import type { Env } from "./env.ts";
+import type { ComputedFilm } from "./film-plan.ts";
+import { CLIP_KINDS, clipOf, type ClipMoment, type FilmClip } from "./film-clips.ts";
+import { pictureNeed } from "./film-needs.ts";
+import { embed } from "./embeddings.ts";
+import { momentsByIds } from "./library.ts";
+
+/** Cosine nearness a moment needs before it is offered unasked. Not shown to anyone. */
+export const MEANT_NEAR = 0.68;
+/** Shots asked about in one opening of To do. */
+export const MEANT_SHOTS = 24;
+
+/** The film's empty shots a clip could fill, with the words each is looked for with. */
+export function openShots(film: ComputedFilm, clips: FilmClip[]): Array<{ at: string; said: string }> {
+  const out: Array<{ at: string; said: string }> = [];
+  for (const s of film.sections)
+    s.blocks.forEach((b, i) => {
+      if (!CLIP_KINDS.includes(b.picture.kind) || pictureNeed(b) !== "empty") return;
+      if (clipOf(clips, { section: s.id, i })) return;
+      out.push({ at: `${s.id}:${i}`, said: `${b.picture.what} ${b.sound.text ?? ""}`.replace(/\s+/g, " ").trim() });
+    });
+  return out;
+}
+
+export interface MeantDeps {
+  embed: (env: Env, texts: string[]) => Promise<number[][] | null>;
+  /** The nearest moment of this person's to a vector: its id and how near, or null when there is none. */
+  nearest: (env: Env, userId: string, vector: number[]) => Promise<{ id: string; score: number } | null>;
+}
+
+const REAL: MeantDeps = {
+  embed,
+  nearest: async (env, userId, vector) => {
+    if (!env.VECTORIZE) throw new Error("no index");
+    const got = await env.VECTORIZE.query(vector, { topK: 1, filter: { user_id: userId } });
+    const m = (got.matches ?? [])[0];
+    return m ? { id: m.id, score: Number(m.score) } : null;
+  },
+};
+
+/**
+ * The moment nearest in meaning to each of the film's empty shots, keyed
+ * "section:index". Asks only about shots whose kept answer is stale.
+ */
+export async function meantFits(env: Env, userId: string, projectId: string, film: ComputedFilm, clips: FilmClip[], now = Date.now(), deps: MeantDeps = REAL): Promise<Map<string, ClipMoment>> {
+  const open = openShots(film, clips);
+  const out = new Map<string, ClipMoment>();
+  if (!open.length) return out;
+  const { results } = await env.DB.prepare("SELECT shot, said, clip_id, at FROM film_fits_meant WHERE project_id = ?").bind(projectId).all<{ shot: string; said: string; clip_id: string | null; at: number }>();
+  const kept = new Map((results ?? []).map((r) => [r.shot, r]));
+  const newest = await env.DB.prepare("SELECT MAX(created_at) AS t FROM v2_clips WHERE user_id = ? AND deleted_at IS NULL").bind(userId).first<{ t: number | null }>();
+  const arrived = Number(newest?.t ?? 0);
+  const stale = open.filter((o) => { const k = kept.get(o.at); return !k || k.said !== o.said || arrived > Number(k.at); }).slice(0, MEANT_SHOTS);
+
+  if (stale.length && arrived > 0) {
+    try {
+      const vectors = await deps.embed(env, stale.map((o) => o.said));
+      if (vectors && vectors.length === stale.length) {
+        const found = await Promise.all(stale.map((_, i) => deps.nearest(env, userId, vectors[i])));
+        const put = env.DB.prepare("INSERT INTO film_fits_meant (project_id, shot, said, clip_id, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(project_id, shot) DO UPDATE SET said = excluded.said, clip_id = excluded.clip_id, at = excluded.at");
+        for (let i = 0; i < stale.length; i++) {
+          const near = found[i] && found[i]!.score >= MEANT_NEAR ? found[i]!.id : null;
+          await put.bind(projectId, stale[i].at, stale[i].said, near, now).run();
+          kept.set(stale[i].at, { shot: stale[i].at, said: stale[i].said, clip_id: near, at: now });
+        }
+      }
+    } catch (err) {
+      /* Logged, not shown: the page says less, and somebody can find out why. */
+      console.log(`[fits] ${projectId}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /* What is kept, for the shots still open and still asked in the same words. A moment since deleted isn't in the library's answer, and so isn't offered. */
+  const want = open.map((o) => ({ o, k: kept.get(o.at) })).filter((x) => x.k && x.k.clip_id && x.k.said === x.o.said);
+  if (!want.length) return out;
+  const moments = await momentsByIds(env.DB, userId, [...new Set(want.map((x) => x.k!.clip_id as string))]);
+  const byId = new Map(moments.map((m) => [m.id, m]));
+  for (const x of want) {
+    const m = byId.get(x.k!.clip_id as string);
+    if (m) out.set(x.o.at, { id: m.id, source_id: m.source_id, source_title: m.source_title, start_ms: m.start_ms, end_ms: m.end_ms, quote: m.quote, created_at: m.created_at });
+  }
+  return out;
+}
+
+/** Both kinds of fit as one: the moment nearest in meaning where there is one, the one that shares the shot's words where there isn't. */
+export function allFits(meant: ReadonlyMap<string, ClipMoment>, worded: ReadonlyMap<string, ClipMoment>): Map<string, ClipMoment> {
+  const out = new Map(worded);
+  for (const [at, m] of meant) out.set(at, m);
+  return out;
+}

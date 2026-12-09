@@ -459,6 +459,15 @@ const STATEMENTS: string[] = [
      at INTEGER NOT NULL
    )`,
 
+  /* The moment nearest in meaning to each of a film's empty shots, as last looked up (src/film-fits.ts). clip_id NULL: looked, and nothing was near enough. */
+  `CREATE TABLE IF NOT EXISTS film_fits_meant (
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     shot TEXT NOT NULL,
+     said TEXT NOT NULL,
+     clip_id TEXT,
+     at INTEGER NOT NULL,
+     PRIMARY KEY (project_id, shot)
+   )`,
   /* A film's music: the person's own track, newest not taken off (src/film-music.ts). */
   `CREATE TABLE IF NOT EXISTS film_music (
      id TEXT PRIMARY KEY,
