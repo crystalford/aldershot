@@ -1,0 +1,110 @@
+/**
+ * WHAT A PERSON IS TOLD WHEN A MACHINE FAILS (src/plain-why.ts).
+ *
+ * In the person's terms: a failure on the screen is a sentence someone
+ * wrote. The machine's own words — a path, an exit code, a stack — are never
+ * tacked on after a colon; they go to the log, where they can be found.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { isSentence, plainWhy, RENDER_FAILED } from "../src/plain-why.ts";
+import { EncodeError } from "../src/encode.ts";
+
+/* What machines have actually said in this codebase's rows and logs. */
+const MACHINE = [
+  "spawn /opt/venv/bin/python ENOENT",
+  "ffmpeg exited with code 1: [h264 @ 0x55d] error while decoding MB 12 4",
+  "the depth reader stopped (code 137, signal SIGKILL): Killed",
+  "TypeError: Cannot read properties of undefined (reading 'cuts')",
+  "D1_ERROR: no such column: own_sound",
+  "Couldn't put it together: Error opening input file /tmp/render-88/0004.mp4",
+  "The encoder stopped answering (502)",
+  '{"error":"internal error; reference = 4f2c9d0a8b7e6f51"}',
+  "fetch failed",
+  "request to https://api.example.com/v1/images failed, reason: socket hang up",
+  "internal error; reference = 9a1b2c3d4e5f60718293a4b5c6d7e8f9",
+  "",
+  "undefined",
+  "    at drawnShot (file:///app/render.mjs:702:19)",
+];
+/* And sentences of ours that are thrown as errors and are worth showing as they are. */
+const OURS = [
+  "The encoder restarted partway through. Try the export again.",
+  "The encoder didn't finish in time. It may be busy — try the export again.",
+  "The encoder didn't say what it was working on.",
+  "That film isn't there any more.",
+  "There's nothing in the film to render yet.",
+];
+
+test("ACCEPTANCE: a machine's words are replaced by ours and logged; a sentence of ours is shown as it is", () => {
+  const logged: string[] = [];
+  const was = console.log;
+  console.log = (...a: unknown[]) => void logged.push(a.join(" "));
+  try {
+    for (const m of MACHINE) {
+      assert.equal(isSentence(m), false, m);
+      assert.equal(plainWhy(new Error(m), RENDER_FAILED, "film render r1"), RENDER_FAILED, m);
+      assert.equal(plainWhy(new EncodeError(m), RENDER_FAILED, "film render r1"), RENDER_FAILED, m);
+      assert.equal(plainWhy(m, RENDER_FAILED, "film render r1"), RENDER_FAILED, m);
+    }
+    /* Every one of them went to the log, with where it came from and what it said. */
+    assert.equal(logged.length, MACHINE.length * 3);
+    assert.ok(logged.every((l) => l.startsWith("[why] film render r1: ")));
+    assert.ok(logged.some((l) => l.includes("spawn /opt/venv/bin/python ENOENT")));
+    logged.length = 0;
+    for (const s of OURS) {
+      assert.equal(isSentence(s), true, s);
+      assert.equal(plainWhy(new EncodeError(s), RENDER_FAILED, "x"), s);
+    }
+    /* A sentence shown as it is has nothing to log. */
+    assert.equal(logged.length, 0);
+    /* Something that isn't an error at all. */
+    assert.equal(plainWhy(null, RENDER_FAILED, "x"), RENDER_FAILED);
+    assert.equal(plainWhy({ code: 1 }, RENDER_FAILED, "x"), RENDER_FAILED);
+  } finally {
+    console.log = was;
+  }
+});
+
+test("what we say in their place is itself a sentence, with nothing of a machine's in it", () => {
+  assert.equal(isSentence(RENDER_FAILED), true);
+  /* Long, lower-case, or too short to be a sentence: not shown. */
+  assert.equal(isSentence("x".repeat(201)), false);
+  assert.equal(isSentence("something went wrong in the encoder"), false);
+  assert.equal(isSentence("No."), false);
+  /* A very long machine message is cut in the log, not dropped. */
+  const logged: string[] = [];
+  const was = console.log;
+  console.log = (...a: unknown[]) => void logged.push(a.join(" "));
+  try {
+    plainWhy(new Error("ENOENT " + "y".repeat(5000)), RENDER_FAILED, "x");
+  } finally {
+    console.log = was;
+  }
+  assert.equal(logged[0].length, "[why] x: ".length + 2000);
+});
+
+test("no row is written with an error's own message after a colon: every such place goes through plainWhy", () => {
+  const src = join(import.meta.dirname, "..", "src");
+  const bad: string[] = [];
+  for (const f of readdirSync(src).filter((n) => n.endsWith(".ts"))) {
+    const text = readFileSync(join(src, f), "utf8");
+    text.split("\n").forEach((line, i) => {
+      /* A sentence, a colon, then the error's message: the shape that put a machine's words on a row. Logs are where those words belong. */
+      if (/`[^`]*: \$\{(err|e|error) instanceof Error \? \1\.message : String\(\1\)\}`/.test(line) && !/console\.(log|error|warn)/.test(line) && !/^\s*(`|\/\/|\*)/.test(line)) bad.push(`${f}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(bad, []);
+  /* The renders, the short, the passes and Sketch: each names its own sentence. */
+  const at = (f: string) => readFileSync(join(src, f), "utf8");
+  assert.match(at("film-render.ts"), /if \(err instanceof EncodeError\) return void \(await fail\(plainWhy\(err, RENDER_FAILED, `film render \$\{renderId\}`\)\)\);/);
+  assert.match(at("film-render.ts"), /: plainWhy\(err, RENDER_FAILED, `film render \$\{renderId\}`\)\);/);
+  assert.match(at("render-job.ts"), /if \(err instanceof EncodeError\) return void \(await fail\(plainWhy\(err, RENDER_FAILED, `render \$\{renderId\}`\)\)\);/);
+  assert.match(at("render-job.ts"), /: plainWhy\(err, RENDER_FAILED, `render \$\{renderId\}`\),/);
+  assert.match(at("short-render.ts"), /await fail\(plainWhy\(err, SHORT_FAILED, "short render"\)\);/);
+  assert.match(at("pass-jobs.ts"), /plainWhy\(err, "Couldn't place the reactions\. Try again\.", "reactions pass"\),/);
+  assert.match(at("pass-jobs.ts"), /plainWhy\(err, "Couldn't draft the acts\. Try again\.", "acts pass"\),/);
+  assert.match(at("film-drawings.ts"), /out = \{ why: plainWhy\(e, SKETCH_UNREACHED, "Sketch"\), model: "" \};/);
+});

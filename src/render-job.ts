@@ -11,6 +11,7 @@
  * here: nothing is destroyed.
  */
 
+import { plainWhy, RENDER_FAILED } from "./plain-why.ts";
 import type { Env } from "./env.ts";
 import { FRAME_MS, frameAccurate } from "./align.ts";
 import { timingForProject } from "./align-source.ts";
@@ -680,12 +681,12 @@ export async function runRender(
     /* Stopped is not broken: the rows already say "You stopped this." and
        overwriting that with an encoder error would lose the true reason. */
     if (err instanceof Cancelled) return;
-    if (err instanceof EncodeError) return void (await fail(err.message));
+    if (err instanceof EncodeError) return void (await fail(plainWhy(err, RENDER_FAILED, `render ${renderId}`)));
     const timedOut = err instanceof Error && /timeout|abort/i.test(err.name + err.message);
     await fail(
       timedOut
         ? "The encoder didn't finish in time. It may be busy — try the export again."
-        : `Couldn't put it together: ${err instanceof Error ? err.message : String(err)}`,
+        : plainWhy(err, RENDER_FAILED, `render ${renderId}`),
     );
   }
 }

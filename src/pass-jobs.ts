@@ -13,6 +13,7 @@
  * pressed.
  */
 
+import { plainWhy } from "./plain-why.ts";
 import type { Env } from "./env.ts";
 import { ulid } from "./id.ts";
 import { failJob, finishJob, startJob } from "./jobs.ts";
@@ -106,7 +107,7 @@ export async function runReactions(env: Env, msg: ReactionsJob): Promise<void> {
     await failJob(
       env.DB,
       msg.jobId,
-      `Couldn't place the reactions: ${err instanceof Error ? err.message : String(err)}`,
+      plainWhy(err, "Couldn't place the reactions. Try again.", "reactions pass"),
     );
   }
 }
@@ -211,7 +212,7 @@ export async function runOutline(env: Env, msg: OutlineJob): Promise<void> {
     await failJob(
       env.DB,
       msg.jobId,
-      `Couldn't draft the acts: ${err instanceof Error ? err.message : String(err)}`,
+      plainWhy(err, "Couldn't draft the acts. Try again.", "acts pass"),
     );
   }
 }

@@ -61,7 +61,7 @@ test("a model that can't be reached isn't asked again; and one that breaks on th
   let asked = 0;
   assert.deepEqual(await runFilmDraw({ DB: down.db }, "u1", down.id, ["w1"], down.film, async () => { asked++; throw new Error("provider is busy"); }), { drawn: 0, failed: 1 });
   assert.equal(asked, 1);
-  assert.match(down.row().why!, /Sketch couldn't be reached: provider is busy/);
+  assert.equal(down.row().why, "Sketch couldn't be reached. Try again in a minute.");
 
   const half = await waiting();
   let n = 0;
