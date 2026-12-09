@@ -14,10 +14,10 @@ import { DatabaseSync } from "node:sqlite";
 import { editShot, filmNow, getFilmPlan, openSampleFilm } from "../src/film-store.ts";
 import { addFilmClip, CLIP_ASK, CLIP_KINDS, clipOf, clipRules, clipSoundAt, dropFilmClips, filmClips, setClipSound, withClipSound } from "../src/film-clips.ts";
 import { pictureNeed } from "../src/film-needs.ts";
-import { CLIP_SOUND_NAME, shotsNow } from "../src/film-player.ts";
+import { CLIP_SOUND_NAME, FOUND_FILE_LABEL, shotsNow } from "../src/film-player.ts";
 import { addFilmTake } from "../src/film-takes.ts";
 import { filmRenderPlan } from "../src/film-render.ts";
-import { CLIP_HEARD, CLIP_LIMIT, CLIP_QUIET, CLIP_SAYS, CLIP_SOUND_OFF, CLIP_SOUND_ON, renderShot } from "../src/ui/pages/film-shot.ts";
+import { CLIP_FOUND_SAYS, CLIP_HEARD, CLIP_LIMIT, CLIP_QUIET, CLIP_SAYS, CLIP_SOUND_OFF, CLIP_SOUND_ON, renderShot } from "../src/ui/pages/film-shot.ts";
 import { renderNow } from "../src/ui/pages/film-player.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
@@ -95,8 +95,8 @@ test("the newest clip is the one in the film; taking it off takes them all off a
 
 test("a clip fills only a shot a clip can be the picture of", async () => {
   const w = await open();
-  assert.deepEqual([...CLIP_KINDS], ["you", "archive"]);
-  assert.deepEqual(CLIP_ASK, { you: "Upload a take", archive: "Upload a clip" });
+  assert.deepEqual([...CLIP_KINDS], ["you", "archive", "found", "wanted"]);
+  assert.deepEqual(CLIP_ASK, { you: "Upload a take", archive: "Upload a clip", found: "Upload the file", wanted: "Upload the file" });
   /* Put on a drawn shot by a post that asked anyway: the row exists, and the shot is still a drawing to draw. */
   await addFilmClip(w.db, { projectId: w.id, ref: w.drawn, ...clip() }, Date.now());
   const now = await w.now();
@@ -447,4 +447,98 @@ test("the shot's page: what you hear, and the one button that changes it; the ro
   const body = route.slice(0, route.indexOf("\n});"));
   assert.match(body, /const user = await requireUser\(c\);\s+const project = await getProject\(c\.env\.DB, c\.req\.param\("id"\) \?\? "", user\.id\);\s+if \(!project\) return c\.notFound\(\);/);
   assert.match(body, /await setClipSound\(c\.env\.DB, project\.id, ref, f\.own === "1"\);/);
+});
+
+// ── a found shot's own file ──────────────────────────────────────────────
+
+test("ACCEPTANCE: the file of a found shot, brought by the person, plays in place of the preview and keeps the shot's credit", async () => {
+  const w = await open();
+  const ref = { section: "s6", i: 0 };
+  let now = await w.now();
+  const was = shotOf(shotsNow(now), now.film, ref);
+  assert.equal(now.film.sections.find((s) => s.id === "s6")!.blocks[0].picture.kind, "found");
+  assert.equal(was.look, "framed");
+  assert.equal(was.label, "Scout’s find, preview");
+  assert.equal(was.by, null, "a preview isn't credited until it is in the film");
+  assert.notEqual(pictureNeed(now.film.sections.find((s) => s.id === "s6")!.blocks[0]), "done");
+
+  await addFilmClip(w.db, { projectId: w.id, ref, ...clip({ key: "u/u1/films/f/clips/found.mp4" }) }, Date.now());
+  now = await w.now();
+  const b = now.film.sections.find((s) => s.id === "s6")!.blocks[0];
+  /* Still a found shot, and now one the film has. */
+  assert.equal(b.picture.kind, "found");
+  assert.equal(b.picture.status, "have");
+  assert.equal(pictureNeed(b), "done");
+  const sh = shotOf(shotsNow(now), now.film, ref);
+  assert.equal(sh.look, "clip");
+  assert.equal(sh.clip!.src, "/media/u/u1/films/f/clips/found.mp4");
+  /* Not "Checked": nobody here checked it. And not a preview any more. */
+  assert.equal(sh.label, FOUND_FILE_LABEL);
+  /* Said of a found shot only: a clip of you keeps its own name. */
+  await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...clip() }, Date.now());
+  const mine = await w.now();
+  assert.equal(shotOf(shotsNow(mine), mine.film, w.you).label, "You, on camera");
+  /* Credited, as a kept find is. */
+  assert.match(String(sh.by), /^Credit: \S/);
+  /* The render plays the file, and the credit is on it when credits are on the picture. */
+  const cut = filmRenderPlan(shotsNow(mine)).cuts.find((c) => c.clipKey === "u/u1/films/f/clips/found.mp4")!;
+  assert.ok(cut && cut.clip);
+  assert.equal(sh.credit, sh.by, "the sample film was meant to put credits on the picture");
+  assert.ok(cut.clip!.over.includes(String(sh.credit).replace(/&/g, "&amp;")), "the credit isn't on the rendered clip");
+
+  /* Taken off: a preview again, uncredited. */
+  await dropFilmClips(w.db, w.id, ref);
+  now = await w.now();
+  const back = shotOf(shotsNow(now), now.film, ref);
+  assert.equal(back.look, "framed");
+  assert.equal(back.label, "Scout’s find, preview");
+  assert.equal(back.by, null);
+});
+
+test("a found shot's page: Upload the file, what bringing it does and on whose say, and nothing of a take or an archive", async () => {
+  const w = await open();
+  const ref = { section: "s6", i: 0 };
+  const page = async () => {
+    const now = await w.now();
+    return renderShot({ projectId: w.id, film: now.film, section: now.film.sections.find((x) => x.id === "s6")!, i: 0, drawings: now.drawings, wide: now.wide, clip: clipOf(now.clips, ref) } as never);
+  };
+  let html = await page();
+  assert.ok(html.includes(`Upload the file<input class="clip-file" type="file" accept="video/mp4,video/quicktime,video/webm" data-project="${w.id}" data-at="s6:0" hidden>`));
+  assert.ok(html.includes(CLIP_FOUND_SAYS) && html.includes(CLIP_LIMIT));
+  assert.match(html, />The footage itself<\/div>/);
+  assert.doesNotMatch(html, /Upload a take|Upload a clip|>Your archive<|>You, on camera<\/div>/);
+  assert.match(CLIP_FOUND_SAYS, /you’re allowed to use/);
+  assert.match(CLIP_FOUND_SAYS, /Nothing is downloaded for you/);
+  await addFilmClip(w.db, { projectId: w.id, ref, ...clip() }, Date.now());
+  html = await page();
+  assert.ok(html.includes(CLIP_SAYS) && html.includes("Take it off") && !html.includes(CLIP_FOUND_SAYS));
+  /* The upload's refusal names all three. */
+  assert.match(readFileSync("src/index.ts", "utf8"), /if \(!CLIP_KINDS\.includes\(b\.picture\.kind\)\) return c\.json\(\{ error: "a clip goes on a shot of you, one from your archive, or one of footage from somewhere else" \}, 422\);/);
+});
+
+test("a shot asked of Scout takes the file too: credited to its find when it has one, to nobody when it hasn't", async () => {
+  const w = await open();
+  const ref = w.drawn;
+  await editShot(w.db, w.id, w.plan, ref, { kind: "wanted", what: "Luna 9’s first picture from the surface" });
+  const fresh = async () => filmNow(w.db, w.id, (await getFilmPlan(w.db, w.id))!);
+  let now = await fresh();
+  assert.equal(now.film.sections.find((s) => s.id === ref.section)!.blocks[ref.i].picture.kind, "wanted");
+  await addFilmClip(w.db, { projectId: w.id, ref, ...clip({ key: "u/u1/films/f/clips/luna.mp4" }) }, Date.now() + 5000);
+  now = await fresh();
+  const bare = shotOf(shotsNow(now), now.film, ref);
+  assert.equal(bare.look, "clip");
+  assert.equal(bare.label, FOUND_FILE_LABEL);
+  assert.equal(bare.by, null, "there is no find here, so nobody to credit");
+  /* With Scout's find on the shot, the footage is credited to where he found it. */
+  const find = { ref, ledgerId: "l1", at: 1, url: "https://example.org/luna", title: "Luna 9 panorama", channel: "Roscosmos archive", quote: "", startS: 0 };
+  const found = shotOf(shotsNow({ ...now, finds: [find] }), now.film, ref);
+  assert.equal(found.look, "clip");
+  assert.equal(found.by, "Credit: Roscosmos archive");
+  /* Without the file the same find is a preview, uncredited. */
+  await dropFilmClips(w.db, w.id, ref);
+  now = await fresh();
+  assert.equal(shotOf(shotsNow({ ...now, finds: [find] }), now.film, ref).by, null);
+  /* Its page asks for the file in the same words. */
+  const html = renderShot({ projectId: w.id, film: now.film, section: now.film.sections.find((x) => x.id === ref.section)!, i: ref.i, drawings: now.drawings, wide: now.wide, clip: null } as never);
+  assert.ok(html.includes("Upload the file<input") && html.includes(CLIP_FOUND_SAYS));
 });

@@ -42,10 +42,24 @@ import type { ComputedFilm, FilmPlan, SectionRule } from "./film-plan.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { ulid } from "./id.ts";
 
-/** The kinds of shot a clip of your own can be the picture of: you on camera, and your archive. */
-export const CLIP_KINDS: readonly string[] = ["you", "archive"];
-/** What the upload is called on each, in the canvas's words. */
-export const CLIP_ASK: Record<string, string> = { you: "Upload a take", archive: "Upload a clip" };
+/**
+ * The kinds of shot a file can be the picture of: you on camera, your
+ * archive — and a shot of SOMETHING REAL THAT LIVES SOMEWHERE ELSE, whether
+ * the plan called it found or the person asked Scout for it ("wanted").
+ *
+ * Such a shot is a link and a card until the file is here: nothing in this
+ * codebase fetches it (invariant 9). When the person has the file —
+ * downloaded from an archive that allows it, or licensed — they upload it to
+ * the shot and it plays like any clip. The shot is still what it was: where
+ * it has a credit (the plan's, or the find's) the credit stays on it, on the
+ * picture or in the roll. Bringing the file is the person's say that it is
+ * theirs to use; nothing here checks that, and the page says so.
+ */
+export const CLIP_KINDS: readonly string[] = ["you", "archive", "found", "wanted"];
+/** The two of those that are somebody else's footage. */
+export const CLIP_REAL: readonly string[] = ["found", "wanted"];
+/** What the upload is called on each: the canvas's words for the first two, ours for the others. */
+export const CLIP_ASK: Record<string, string> = { you: "Upload a take", archive: "Upload a clip", found: "Upload the file", wanted: "Upload the file" };
 
 /** The largest clip taken in one upload. A longer shot than this is footage to read, and goes in the library. */
 export const CLIP_MAX_BYTES = 95 * 1024 * 1024;

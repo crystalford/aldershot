@@ -1694,7 +1694,7 @@ const SIGNED_OFF = new Map([
       "way; a muted clip with no explanation reads as broken.",
   ],
   [
-    "You hear the clip’s own sound on this shot. Your line isn’t played here and doesn’t need recording.",
+    "You hear the clip's own sound on this shot. Your line isn't played here and doesn't need recording.",
     "The same place once the switch is on: what changed, including that " +
       "the line has stopped being something to record.",
   ],
@@ -1704,9 +1704,34 @@ const SIGNED_OFF = new Map([
       "toggle; here it is a button that says what pressing it does.",
   ],
   [
-    "The clip’s own sound",
+    "The clip's own sound",
     "What the player and the shot's page call that shot's sound, where " +
       "they would say 'Your voice' or 'In their words'. It is neither.",
+  ],
+  [
+    "Upload the file",
+    "On the page of a found shot, or one asked of Scout. The canvas's " +
+      "uploads are 'Upload a take' and 'Upload a clip', for footage that " +
+      "is yours; this is somebody else's footage that you have as a file, " +
+      "and neither of those names it.",
+  ],
+  [
+    "The footage itself",
+    "The heading over that upload, where a shot of you says 'You, on " +
+      "camera' and an archive shot says 'Your archive'.",
+  ],
+  [
+    "If you have this footage as a file you're allowed to use, upload it and it plays on this shot. Nothing is downloaded for you. Where the shot has a credit, the credit stays.",
+    "Under that heading before a file is there. The canvas links found " +
+      "footage and never plays it; here a file the person brings does " +
+      "play, so the page has to say that it is their file, on their say " +
+      "that they may use it, and that nothing fetches it for them.",
+  ],
+  [
+    "Found footage, from your file",
+    "The player's label on such a shot. 'Scout’s find, preview' is no " +
+      "longer true once the file plays, and 'Checked' would say someone " +
+      "here checked it.",
   ],
   [
     "From your footage",

@@ -22,7 +22,7 @@
  * A TAKE OF THE OLD WORDS is said to be one, in the canvas's sentence, with
  * its two ways out: record it again, or put the old words back.
  */
-import { CLIP_ASK, CLIP_KINDS, clipSrc, clipWhen, type ClipMoment, type FilmClip } from "../../film-clips.ts";
+import { CLIP_ASK, CLIP_KINDS, CLIP_REAL, clipSrc, clipWhen, type ClipMoment, type FilmClip } from "../../film-clips.ts";
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import type { Receipt } from "../../film-plan.ts";
 import { receiptSays } from "../../film-claims.ts";
@@ -471,6 +471,9 @@ export const CLIP_HEARD = "You hear the clip’s own sound on this shot. Your li
 export const CLIP_SOUND_ON = "Use its own sound";
 export const CLIP_SOUND_OFF = "Use my line instead";
 export const CLIP_LIMIT = "A video file, up to 95 MB.";
+/** On a shot of footage from somewhere else, before a file is there: what bringing one does, and whose say it rests on. */
+export const CLIP_FOUND_SAYS = "If you have this footage as a file you’re allowed to use, upload it and it plays on this shot. Nothing is downloaded for you. Where the shot has a credit, the credit stays.";
+const CLIP_HEAD: Record<string, string> = { you: "You, on camera", archive: "Your archive", found: "The footage itself", wanted: "The footage itself" };
 
 /**
  * A CLIP OF YOUR OWN ON THIS SHOT (src/film-clips.ts) — the canvas's way for
@@ -523,7 +526,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
   const pick = (label: string) =>
     `<label style="${quiet};display:inline-block;cursor:pointer">${label}<input class="clip-file" type="file" accept="video/mp4,video/quicktime,video/webm" data-project="${esc(projectId)}" data-at="${esc(at)}" hidden></label>`;
   return `<div id="clip" style="margin-top:22px;padding-top:18px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
-    <div style="font-size:13px;font-weight:600">${kind === "you" ? "You, on camera" : "Your archive"}</div>
+    <div style="font-size:13px;font-weight:600">${CLIP_HEAD[kind] ?? "Your archive"}</div>
     ${
       clip
         ? `${clip.note ? `<div data-content style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">From ${esc(clip.note)}</div>` : ""}<video muted autoplay loop playsinline preload="metadata" src="${esc(clipSrc(clip))}${clip.fromMs ? `#t=${(clip.fromMs / 1000).toFixed(1)}` : ""}" style="display:block;margin-top:10px;width:100%;max-width:420px;aspect-ratio:16/9;border-radius:8px;background:#000;object-fit:cover"></video>
@@ -534,7 +537,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
              <form method="post" action="/p/${esc(projectId)}/film/shot/clip/off" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><button type="submit" style="${quiet}">Take it off</button></form>
              <span class="clip-state" role="status" style="font-size:${SIZE.meta};color:${C.ink45}"></span>
            </div>`
-        : `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${CLIP_SAYS}</div>
+        : `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${CLIP_REAL.includes(kind) ? CLIP_FOUND_SAYS : CLIP_SAYS}</div>
            <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
              ${pick(ask)}
              <span class="clip-state" role="status" style="font-size:${SIZE.meta};color:${C.ink45}">${CLIP_LIMIT}</span>
