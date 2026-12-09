@@ -4339,12 +4339,12 @@ document.querySelectorAll(".add-source").forEach((btn) => {
   });
 });
 
-/* "Start here" on a shot's page (src/ui/pages/film-shot.ts): the clip's own playhead, as the start. Reads the video in
+/* "Start here" and "End here" on a shot's page (src/ui/pages/film-shot.ts): the clip's own playhead, as the start or the end (the button names its box). Reads the video in
    the clip's wrapper, writes the time into the Start at box the way the box shows one (minutes, seconds, a tenth), and
    sends the form the box is in, so it is the same save as typing it. */
 document.querySelectorAll(".clip-here").forEach((btn) => {
   btn.addEventListener("click", () => {
-    const box = document.getElementById("clip-start");
+    const box = document.getElementById(btn.dataset.box || "clip-start");
     const v = document.querySelector(".clip-player video");
     if (!box || !v) return;
     const tenths = Math.round((v.currentTime || 0) * 10), t = tenths % 10, s = Math.floor(tenths / 10);

@@ -316,6 +316,25 @@ export const clipStartText = (ms: number): string => {
 };
 
 /**
+ * WHERE THE CLIP STOPS. A clip has no out-point of its own: it plays for as
+ * long as its shot runs, so choosing where it stops is choosing the shot's
+ * length. Given where the clip starts and the moment picked to end on, this
+ * is that length in whole seconds (a shot is whole seconds long), inside
+ * what a shot can be. Null when the end isn't at least a second after the
+ * start: that isn't an end, it is a slip of the hand.
+ */
+export function clipEndSecs(fromMs: number, endMs: number, durMs: number | null = null, min = 2, max = 120): number | null {
+  if (!Number.isFinite(fromMs) || !Number.isFinite(endMs)) return null;
+  const end = durMs && durMs > 0 ? Math.min(endMs, durMs) : endMs;
+  if (end - fromMs < 1000) return null;
+  return Math.max(min, Math.min(max, Math.round((end - fromMs) / 1000)));
+}
+/** The clip is over before its shot is: by more than half a second, when its length is known. */
+export const clipRunsOut = (fromMs: number, shotS: number, durMs: number | null): boolean => !!durMs && durMs > 0 && fromMs + shotS * 1000 > durMs + 500;
+/** Where a clip stops, as the page shows it: its start and the shot's length. */
+export const clipEndText = (fromMs: number, shotS: number): string => clipStartText(fromMs + shotS * 1000);
+
+/**
  * Set where the shot's clip starts. Kept inside the clip when its length is
  * known: at least half a second of it is left to play. Answers the start it
  * was given, or null when there is no video clip on the shot to say it of.

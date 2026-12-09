@@ -93,7 +93,7 @@ import { renderBooth } from "./ui/pages/booth.ts";
 import { addFilmTake, boothLine, filmTakes, lineKey, nextUnrecorded, readLine } from "./film-takes.ts";
 import { fillBeats, isReal, readLink } from "./film-crew.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
-import { strictShots, type ComputedFilm, type FilmPlan } from "./film-plan.ts";
+import { MAX_SHOT_S, MIN_BLOCK_S, strictShots, type ComputedFilm, type FilmPlan } from "./film-plan.ts";
 import type { GenRoom } from "./film-direction.ts";
 import { offerFits, pictureOffer, rewordDrawing, startDrawings } from "./film-drawings.ts";
 import { askDepth } from "./film-depth.ts";
@@ -151,7 +151,7 @@ import {
 } from "./documents.ts";
 import { buildManifest, manifestJson, type LeftOut, type ManifestSource } from "./manifest.ts";
 import { cutLedger } from "./ledger.ts";
-import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, clipOf, clipWhen, dropFilmClips, clipStartMs, setClipStart, fitRefusals, fitsSeenAt, footageChoices, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
+import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, clipOf, clipWhen, dropFilmClips, clipStartMs, clipEndSecs, setClipStart, fitRefusals, fitsSeenAt, footageChoices, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
 import { setShortSkip, shortSkips } from "./short-skips.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
@@ -2639,6 +2639,28 @@ app.post("/p/:id/film/shot/clip/start", async (c) => {
   const ms = clipStartMs(typeof f.start === "string" ? f.start : "");
   if (ms !== null) await setClipStart(c.env.DB, project.id, ref, ms);
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
+});
+
+/** Where a shot's clip stops, which is the shot's length (src/film-clips.ts, clipEndSecs): the same save as the Length box. An end that isn't a time, or isn't after the start, changes nothing. */
+app.post("/p/:id/film/shot/clip/end", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  const ref = shotRef(typeof f.at === "string" ? f.at : undefined);
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const back = c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
+  const endMs = clipStartMs(typeof f.end === "string" ? f.end : "");
+  if (endMs === null) return back;
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const clip = clipOf(now.clips, ref);
+  const b = now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
+  if (!clip || isPhoto(clip) || !b) return back;
+  const secs = clipEndSecs(clip.fromMs, endMs, clip.durMs, MIN_BLOCK_S, MAX_SHOT_S);
+  if (secs !== null) await editShot(c.env.DB, project.id, plan, ref, { secs, secsWas: b.dur });
+  return back;
 });
 
 /**
