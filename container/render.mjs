@@ -1035,6 +1035,9 @@ function render(plan, res) {
           const here = from === to ? to.toFixed(3) : `${from.toFixed(3)}+(${(to - from).toFixed(3)})*min(1,max(0,(t-${spans[i].start.toFixed(3)})/${ramp.toFixed(3)}))`;
           curve = `if(lt(t,${spans[i].end.toFixed(3)}),${here},${curve})`;
         }
+        /* And out at the film's end: over its last `out` seconds the level falls to nothing, so the film ends and the track isn't cut off. */
+        const endS = Number(plan.music.end), outS = Number(plan.music.out);
+        if (Number.isFinite(endS) && Number.isFinite(outS) && outS > 0 && endS > 0) curve = `(${curve})*min(1,max(0,(${endS.toFixed(3)}-t)/${outS.toFixed(3)}))`;
         const mixed = `${dir}/out-music.mp4`;
         await runFfmpeg([
           "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES),

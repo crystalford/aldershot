@@ -196,8 +196,9 @@ nobody can check.
     moves over half a second. The player plays it on the film's clock and
     the encoder lays it under the finished timeline from the same levels;
     it comes round again if the film outlasts it. Limits. One track for
-    the whole film: no track per scene, no choosing where it starts, no
-    fade out at the end. It is mixed after the voice is brought to −14
+    the whole film: no track per scene, no choosing where it starts. It
+    fades out over the film's last two seconds, and the package's manifest
+    names the file. It is mixed after the voice is brought to −14
     LUFS, with a limiter, so the file's loudness with music is measured
     and shown but not brought back to the target. The low level is a fixed
     share of the track's own, not a duck keyed to the voice, so it stays
@@ -206,7 +207,7 @@ nobody can check.
     put back (`HEARS` in `src/film-plan.ts`); what it can't do is give a
     line to a shot the plan made music, or say how long the music holds
     before the next line. Nothing
-    cuts picture to the beat. The cue sheet doesn't list the track. And a
+    cuts picture to the beat. And a
     library to choose music from waits on a licence.
   - **A photo as a shot: built** (9 Dec). "Upload a photo" on the page of
     any shot a clip can go on. It is the shot's picture as a still, with

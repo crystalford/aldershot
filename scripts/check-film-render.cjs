@@ -254,8 +254,11 @@ async function main() {
     if (!(none < -58)) bad.push(`there is music in a shot planned as silence (${none.toFixed(1)} dB)`);
     if (Math.abs(tunedLen - length) > 0.1) bad.push(`with music the file is ${tunedLen.toFixed(3)}s and without it ${length.toFixed(3)}s`);
     /* The track is seven seconds and the film is longer: it has to have come round again. */
-    const late = meanDb(tuned, Math.max(8, total - 1.2), total - 0.2);
+    const late = meanDb(tuned, Math.max(8, total - 3.6), total - 2.2);
     if (!(late > -50)) bad.push(`the music stopped when the track ran out (${late.toFixed(1)} dB near the end)`);
+    /* And it fades out over the film's last two seconds: the last third of a second is well under where it was. */
+    const last = meanDb(tuned, tunedLen - 0.35, tunedLen - 0.05);
+    if (!(last < late - 10)) bad.push(`the music doesn't fade out at the film's end (${last.toFixed(1)} dB in its last moments, ${late.toFixed(1)} dB before)`);
     /* Two renders now: both kept, both listed on the export page with what the film was at each (src/film-render.ts, filmRenders). */
     const keptRows = d.prepare("SELECT made, shots, recorded, lines FROM renders WHERE project_id=? AND kind='film' AND state='ready' ORDER BY created_at DESC").all(id);
     if (keptRows.length !== 2) bad.push(`two renders finished and ${keptRows.length} are kept`);
@@ -264,7 +267,7 @@ async function main() {
     const listed = (exportPage.match(/>Watch<\/a>/g) || []).length;
     if (!exportPage.includes('The film so far') || listed !== 2) bad.push(`the export page lists ${listed} renders of the film so far, and there are 2`);
     else if (!new RegExp(`${keptRows[0].made} of ${shots.length} shots made`).test(exportPage)) bad.push("the export page doesn't say what the film was when it was rendered");
-    musicLine = `\n  with music: under a line ${low.toFixed(1)} dB, carrying a shot ${full.toFixed(1)} dB, in a silence ${none.toFixed(1)} dB, near the end ${late.toFixed(1)} dB; the file ${tunedLen.toFixed(3)}s`;
+    musicLine = `\n  with music: under a line ${low.toFixed(1)} dB, carrying a shot ${full.toFixed(1)} dB, in a silence ${none.toFixed(1)} dB, near the end ${late.toFixed(1)} dB, fading to ${last.toFixed(1)} dB; the file ${tunedLen.toFixed(3)}s`;
   }
 
   console.log(`\n  the clip played ${played.toFixed(2)}, then held ${frozen.toFixed(2)}, at ${bright.toFixed(0)} bright; heard at ${heard.toFixed(1)} dB, then ${quiet.toFixed(1)} dB`);
