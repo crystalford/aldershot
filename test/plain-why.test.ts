@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { isSentence, plainWhy, RENDER_FAILED } from "../src/plain-why.ts";
+import { HEARD_FAILED, isSentence, plainWhy, RENDER_FAILED, UPLOAD_FAILED, VOICE_FAILED } from "../src/plain-why.ts";
 import { EncodeError } from "../src/encode.ts";
 
 /* What machines have actually said in this codebase's rows and logs. */
@@ -107,4 +107,32 @@ test("no row is written with an error's own message after a colon: every such pl
   assert.match(at("pass-jobs.ts"), /plainWhy\(err, "Couldn't place the reactions\. Try again\.", "reactions pass"\),/);
   assert.match(at("pass-jobs.ts"), /plainWhy\(err, "Couldn't draft the acts\. Try again\.", "acts pass"\),/);
   assert.match(at("film-drawings.ts"), /out = \{ why: plainWhy\(e, SKETCH_UNREACHED, "Sketch"\), model: "" \};/);
+});
+
+test("three routes that answered with the machine's own words answer with a sentence: speech not heard, a voice not made, an upload that wouldn't close", () => {
+  assert.deepEqual(
+    [HEARD_FAILED, VOICE_FAILED, UPLOAD_FAILED],
+    ["I didn’t catch that. Try saying it again.", "Couldn’t make that voice. Try again; if it happens twice, it’s ours to fix.", "Couldn’t finish the upload. Try it again; nothing you already sent is lost."],
+  );
+  for (const ours of [HEARD_FAILED, VOICE_FAILED, UPLOAD_FAILED]) assert.equal(isSentence(ours), true, ours);
+  const index = readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8");
+  assert.match(index, /return c\.json\(\{ error: plainWhy\(err, HEARD_FAILED, "heard"\) \}, 502\);/);
+  assert.match(index, /return c\.json\(\{ error: plainWhy\(err, VOICE_FAILED, "voice"\) \}, 502\);/);
+  assert.match(index, /if \(!done\.ok\) return c\.json\(\{ error: plainWhy\(done\.error, UPLOAD_FAILED, "upload complete, direct"\) \}, 400\);/);
+  assert.match(index, /return c\.json\(\{ error: plainWhy\(err, UPLOAD_FAILED, "upload complete"\) \}, 400\);/);
+  /* No route answers with an error's own message, bare. */
+  const bare = index.split("\n").map((line, i) => ({ line, i })).filter((x) => /c\.json\(\{ error: (err|e|error) instanceof Error \? \1\.message/.test(x.line) || /c\.json\(\{ error: done\.error \}/.test(x.line));
+  assert.deepEqual(bare.map((x) => x.i + 1), []);
+  /* What storage and the speech machines have actually said is replaced; what we throw as a sentence is kept. */
+  const was = console.log;
+  console.log = () => {};
+  try {
+    assert.equal(plainWhy("storage credentials are not configured", UPLOAD_FAILED, "t"), UPLOAD_FAILED);
+    assert.equal(plainWhy("completion failed (400)", UPLOAD_FAILED, "t"), UPLOAD_FAILED);
+    assert.equal(plainWhy(new Error("InvalidPart: <Code>InvalidPart</Code>"), UPLOAD_FAILED, "t"), UPLOAD_FAILED);
+    assert.equal(plainWhy(new Error("5007: No such model @cf/whisper"), HEARD_FAILED, "t"), HEARD_FAILED);
+    assert.equal(plainWhy(new Error("That recording is too long to listen to in one go."), HEARD_FAILED, "t"), "That recording is too long to listen to in one go.");
+  } finally {
+    console.log = was;
+  }
 });
