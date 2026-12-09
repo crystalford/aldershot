@@ -1742,6 +1742,27 @@ const SIGNED_OFF = new Map([
       "is doing and where that choice is.",
   ],
   [
+    "Music",
+    "A card under the film-wide rules. The canvas's film has music in its " +
+      "plan ('Music up under the title') and in its Sound line ('music " +
+      "ducked under your voice') and no track anywhere; this is where the " +
+      "track is given.",
+  ],
+  [
+    "One track of your own, under the whole film. It carries the shots with no words, plays low under every line, and stops for a shot planned as silence.",
+    "That card before a track is there: what music will do, so the person " +
+      "knows before choosing a file.",
+  ],
+  [
+    "An audio file, up to 40 MB, that you're allowed to use.",
+    "Beside the upload. Nothing here licenses music; bringing the file is " +
+      "the person's say that it is theirs to use, and the page says so.",
+  ],
+  [
+    "Upload music",
+    "The card's one button before a track is there.",
+  ],
+  [
     "Upload the file",
     "On the page of a found shot, or one asked of Scout. The canvas's " +
       "uploads are 'Upload a take' and 'Upload a clip', for footage that " +

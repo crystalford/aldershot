@@ -211,13 +211,62 @@ async function main() {
   if (Math.abs(frames - total * 30) > shots.length + 3) bad.push(`the file has ${frames} frames of picture and ${total}s at 30 a second is ${total * 30}`);
   if (!(clipLen > CLIP_S + 0.8)) bad.push(`shot ${CLIP_AT + 1} is ${clipLen}s, too short to show a ${CLIP_S}s clip holding`);
 
+  /*
+   * 6. THE SAME FILM WITH MUSIC (src/film-music.ts). A track goes up through the film's own route; one shot is
+   * made a shot music carries and the next a planned silence, as a plan can have them; and it is rendered again.
+   * The track is a steady tone, so its level in the file is the level it was mixed at: low under a line, a good
+   * deal louder where it carries the shot, gone in the silence, and the film no longer or shorter for it.
+   */
+  const tone = execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=880:duration=7:sample_rate=48000', '-f', 'wav', '-'], { maxBuffer: 1 << 26 });
+  const sent = await fetch(`${BASE}/api/films/${id}/music`, { method: 'POST', headers: { 'content-type': 'audio/wav', 'x-file-name': encodeURIComponent('render check.wav'), 'x-duration-ms': '7000' }, body: tone });
+  if (!sent.ok) bad.push(`the film's music couldn't be uploaded (${sent.status})`);
+  /* The route kept it in storage; the encoder here is sent to this check's own file host, so the same bytes go there under the key the route chose. */
+  const tune = d.prepare('SELECT r2_key AS k FROM film_music WHERE project_id=? AND off=0 ORDER BY created_at DESC LIMIT 1').get(id);
+  if (!tune) throw new Error("the film's music route kept no row");
+  mkdirSync(path.join(ROOT, 'media', path.dirname(tune.k)), { recursive: true });
+  writeFileSync(path.join(ROOT, 'media', tune.k), tone);
+  const withModes = JSON.parse(d.prepare('SELECT plan FROM film_plans WHERE project_id=?').get(id).plan);
+  const flat = withModes.sections.flatMap((x) => x.blocks);
+  const FULL_AT = 2, NONE_AT = 3;
+  flat[FULL_AT].sound.mode = 'breathe';
+  flat[NONE_AT].sound.mode = 'silence';
+  d.prepare('UPDATE film_plans SET plan=? WHERE project_id=?').run(JSON.stringify(withModes), id);
+  process.stdout.write('rendering it again, with music… ');
+  await fetch(`${BASE}/p/${id}/film/render`, { method: 'POST', redirect: 'manual' });
+  let again;
+  for (let i = 0; i < 180; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    again = d.prepare("SELECT id, state, r2_key, error FROM renders WHERE project_id=? AND kind='film' ORDER BY created_at DESC LIMIT 1").get(id);
+    if (again && again.r2_key !== row.r2_key && again.state !== 'queued' && again.state !== 'running') break;
+  }
+  let musicLine = '';
+  if (!again || again.state !== 'ready' || again.r2_key === row.r2_key) bad.push('the film with music ' + ((again && again.error) || 'never finished rendering'));
+  else {
+    const tuned = path.join(ROOT, 'film-music.mp4');
+    writeFileSync(tuned, Buffer.from(await (await fetch(`${BASE}/media/${again.r2_key}`)).arrayBuffer()));
+    const startOf = (k) => shots.slice(0, k).reduce((a, b) => a + b, 0);
+    /* Past the half second a change of level takes, and short of the next one. */
+    const level = (k) => meanDb(tuned, startOf(k) + 0.9, startOf(k) + shots[k] - 0.2);
+    const low = level(1), full = level(FULL_AT), none = level(NONE_AT);
+    const tunedLen = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', tuned], { encoding: 'utf8' }));
+    if (!(low > -50 && low < -25)) bad.push(`music under a line should sit low and be there; it is at ${low.toFixed(1)} dB`);
+    if (!(full - low > 9)) bad.push(`music carrying a shot (${full.toFixed(1)} dB) isn't well above music under a line (${low.toFixed(1)} dB)`);
+    if (!(none < -58)) bad.push(`there is music in a shot planned as silence (${none.toFixed(1)} dB)`);
+    if (Math.abs(tunedLen - length) > 0.1) bad.push(`with music the file is ${tunedLen.toFixed(3)}s and without it ${length.toFixed(3)}s`);
+    /* The track is seven seconds and the film is longer: it has to have come round again. */
+    const late = meanDb(tuned, Math.max(8, total - 1.2), total - 0.2);
+    if (!(late > -50)) bad.push(`the music stopped when the track ran out (${late.toFixed(1)} dB near the end)`);
+    musicLine = `\n  with music: under a line ${low.toFixed(1)} dB, carrying a shot ${full.toFixed(1)} dB, in a silence ${none.toFixed(1)} dB, near the end ${late.toFixed(1)} dB; the file ${tunedLen.toFixed(3)}s`;
+  }
+
   console.log(`\n  the clip played ${played.toFixed(2)}, then held ${frozen.toFixed(2)}, at ${bright.toFixed(0)} bright; heard at ${heard.toFixed(1)} dB, then ${quiet.toFixed(1)} dB`);
   console.log(`\n  ${shots.length} shots, ${total}s; the file ${length.toFixed(3)}s; take ${under} dB, the next shot ${after} dB; the drawing moved ${moved.toFixed(2)}, the shot after ${held.toFixed(2)}; it dissolves in from ${dark.toFixed(1)} to ${clear.toFixed(1)}`);
+  if (musicLine) console.log(musicLine);
   if (bad.length) {
     console.log('\n✘ film render — ' + bad.join('; '));
     process.exitCode = 1;
   } else {
-    console.log('\n✔ film render — the file is the film: its length, its shots where they start, the take under its line, the drawing moving, the dissolve, a clip of your own playing and then holding, heard in its own sound');
+    console.log('\n✔ film render — the file is the film: its length, its shots where they start, the take under its line, the drawing moving, the dissolve, a clip of your own playing and then holding, heard in its own sound, and music under it at its three levels');
   }
 }
 

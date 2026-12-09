@@ -4339,6 +4339,47 @@ document.querySelectorAll(".add-source").forEach((btn) => {
   });
 });
 
+/* The film's music (src/film-music.ts): one audio file, sent as it is, with its name and its length for the page. */
+document.querySelectorAll(".music-file").forEach((input) => {
+  input.addEventListener("change", async () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const state = input.closest("#music") ? input.closest("#music").querySelector(".music-state") : null;
+    const say = (t) => { if (state) state.textContent = t; };
+    if (file.size > 40 * 1024 * 1024) { say("That file is over 40 MB. An MP3 or an M4A of it will be smaller."); input.value = ""; return; }
+    say("Reading the file…");
+    const ms = await new Promise((done) => {
+      const a = document.createElement("audio");
+      const url = URL.createObjectURL(file);
+      const end = (v) => { URL.revokeObjectURL(url); done(v); };
+      a.preload = "metadata";
+      a.onloadedmetadata = () => end(isFinite(a.duration) ? Math.round(a.duration * 1000) : 0);
+      a.onerror = () => end(0);
+      a.src = url;
+    });
+    say("Uploading…");
+    try {
+      const res = await fetch("/api/films/" + input.getAttribute("data-project") + "/music", {
+        method: "POST",
+        headers: Object.assign({ "content-type": file.type || "audio/mpeg", "x-file-name": encodeURIComponent(file.name || "") }, ms ? { "x-duration-ms": String(ms) } : {}),
+        body: file,
+      });
+      if (!res.ok) {
+        const said = await res.json().catch(() => ({}));
+        const why = said.error ? said.error.charAt(0).toUpperCase() + said.error.slice(1) : "That didn't upload";
+        say(/[.!?]$/.test(why) ? why : why + ".");
+        input.value = "";
+        return;
+      }
+      location.hash = "music";
+      location.reload();
+    } catch {
+      say("That didn't upload. Check the connection and choose the file again.");
+      input.value = "";
+    }
+  });
+});
+
 /* ── A film's shot: upload a clip of your own to it ───────────────────
    The file goes up as it is, with how long the browser says it runs, and
    the page reloads with the clip on the shot (src/film-clips.ts). What is

@@ -37,6 +37,7 @@
  */
 
 import { plainWhy, RENDER_FAILED } from "./plain-why.ts";
+import { filmMusic, MUSIC_RAMP_S, musicSpans } from "./film-music.ts";
 import type { Env } from "./env.ts";
 import { DESIGNS, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Drawing } from "./sketch.ts";
 import { cues } from "./film-export.ts";
@@ -250,6 +251,8 @@ export interface FilmRenderPlan {
   captionStyle?: "Clean";
   /** The final mix cleaned up and brought to −14 LUFS, peaks under −1 dB (container/render.mjs, ENHANCE_FILTERS): the canvas's Sound line. */
   enhance: true;
+  /** The film's music, when it has one (src/film-music.ts): where the encoder reads it, and how loud it is over each run of the film. */
+  music?: { url: string; spans: Array<{ start: number; end: number; level: number }>; ramp: number };
   /**
    * The drawing engine's own source, sent once, as the page is sent it
    * (src/sketch.ts, `drawingMotion`): the encoder draws each moment of a
@@ -434,7 +437,15 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     if (built.cuts.some((c, i) => c.voiceKey && !voiceUrls[i])) return void (await fail("Couldn't give the encoder a way to read your recording."));
     const clipUrls = await Promise.all(built.cuts.map((c) => (c.clipKey ? sign(c.clipKey) : null)));
     if (built.cuts.some((c, i) => c.clipKey && !clipUrls[i])) return void (await fail("Couldn't give the encoder a way to read one of your clips."));
-    const withUrls = { ...built, cuts: built.cuts.map((c, i) => ({ ...c, ...(voiceUrls[i] ? { voiceUrl: voiceUrls[i] as string } : {}), ...(clipUrls[i] ? { url: clipUrls[i] as string } : {}) })) };
+    /* The film's music, laid under the finished timeline by the encoder (src/film-music.ts). */
+    const track = await filmMusic(env.DB, opts.projectId);
+    const musicUrl = track ? await sign(track.key) : null;
+    if (track && !musicUrl) return void (await fail("Couldn't give the encoder a way to read the film's music."));
+    const withUrls = {
+      ...built,
+      cuts: built.cuts.map((c, i) => ({ ...c, ...(voiceUrls[i] ? { voiceUrl: voiceUrls[i] as string } : {}), ...(clipUrls[i] ? { url: clipUrls[i] as string } : {}) })),
+      ...(musicUrl ? { music: { url: musicUrl, spans: musicSpans(shots), ramp: MUSIC_RAMP_S } } : {}),
+    };
 
     await env.DB.prepare(`UPDATE renders SET duration_s=? WHERE id=?`).bind(Math.max(1, Math.round(built.durationS)), renderId).run();
     const encoder = encoderFor(env, `render-${renderId}`);

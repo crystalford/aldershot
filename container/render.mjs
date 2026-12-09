@@ -1010,6 +1010,47 @@ function render(plan, res) {
         ]);
       }
 
+      /*
+       * THE FILM'S MUSIC, laid under the finished timeline (src/film-music.ts).
+       *
+       * The Worker says how loud it is over each run of the film: full where
+       * a shot has no words, low under a line, nothing where the plan says
+       * silence. Here that becomes one volume curve, moving between levels
+       * over `ramp` seconds and never in a step. The track comes round again
+       * if the film outlasts it, and ends with the film. The picture is a
+       * stream copy; a limiter keeps the sum under the peak the sound was
+       * brought to. Done before the loudness below is measured, so the
+       * number the export page shows is the file's, music included.
+       */
+      if (plan.music && plan.music.url && Array.isArray(plan.music.spans) && plan.music.spans.length) {
+        job.stage = "laying the music under it";
+        const ramp = Math.max(0.05, Number(plan.music.ramp) || 0.5);
+        const spans = plan.music.spans
+          .map((x) => ({ start: Number(x.start), end: Number(x.end), level: Math.max(0, Math.min(1, Number(x.level))) }))
+          .filter((x) => Number.isFinite(x.start) && Number.isFinite(x.end) && Number.isFinite(x.level) && x.end > x.start);
+        let curve = "0";
+        for (let i = spans.length - 1; i >= 0; i--) {
+          const from = i ? spans[i - 1].level : 0;
+          const to = spans[i].level;
+          const here = from === to ? to.toFixed(3) : `${from.toFixed(3)}+(${(to - from).toFixed(3)})*min(1,max(0,(t-${spans[i].start.toFixed(3)})/${ramp.toFixed(3)}))`;
+          curve = `if(lt(t,${spans[i].end.toFixed(3)}),${here},${curve})`;
+        }
+        const mixed = `${dir}/out-music.mp4`;
+        await runFfmpeg([
+          "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES),
+          "-i", outPath,
+          "-stream_loop", "-1", "-i", plan.music.url,
+          "-filter_complex",
+          `[1:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume='${curve}':eval=frame[m];` +
+            "[0:a][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]",
+          "-map", "0:v", "-map", "[a]",
+          "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+          "-shortest", "-movflags", "+faststart", "-y", mixed,
+        ]);
+        await unlink(outPath).catch(() => {});
+        await rename(mixed, outPath);
+      }
+
       /* The source copies and the parts are dead weight now, and the disk is
          shared with whatever else this instance is asked to do. */
       await Promise.all(

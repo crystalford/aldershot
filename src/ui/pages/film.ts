@@ -45,6 +45,7 @@
  * no script — and the player beside it plays the film as the rules now stand.
  */
 import { arrivedSays, type ClipMoment, type FilmClip } from "../../film-clips.ts";
+import { musicSays, musicSrc, type FilmMusic } from "../../film-music.ts";
 import { milestones, sittingView, type SitItem } from "../../film-sitting.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -60,7 +61,7 @@ import { playerScript, renderNow } from "./film-player.ts";
 import { argumentLens, scriptLens, todoLens } from "./film-lenses.ts";
 import { claimsOf, unbacked } from "../../film-claims.ts";
 import { liveMarker, liveScript } from "./film-live.ts";
-import { shotsNow } from "../../film-player.ts";
+import { shotsNow, type PlayShot } from "../../film-player.ts";
 import { fmt } from "../../rules.ts";
 import { STRICT_CHOICES, WIDE_DEFAULT, WIDE_RULES, WIDE_TEXT, type Wide } from "../../film-wide.ts";
 import { LOOK_DEFAULT, LOOK_NAME, LOOK_RULE, LOOKS, type Look } from "../../picture-look.ts";
@@ -164,6 +165,8 @@ export interface FilmPageData {
   /** Today's sitting, as planned and kept (src/film-sitting.ts). Null or absent: no plan yet. */
   sitting?: SitItem[] | null;
   /** Empty shots a moment already in the library fits, as "section:index" (src/film-clips.ts, footageFits). Worked out for the To do lens only. */
+  /** The film's music, when it has one (src/film-music.ts). */
+  music?: FilmMusic | null;
   fits?: ReadonlyMap<string, ClipMoment>;
   /** Which of those arrived since To do was last opened (`newFits`). */
   fresh?: ReadonlySet<string>;
@@ -256,7 +259,41 @@ function budgetCard(projectId: string, m: BudgetCard): string {
     </div>`;
 }
 
-function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard | null): string {
+/** What the Rules page says before a film has music. */
+export const MUSIC_ASK = "Upload music";
+export const MUSIC_NONE = "One track of your own, under the whole film. It carries the shots with no words, plays low under every line, and stops for a shot planned as silence.";
+export const MUSIC_LIMIT = "An audio file, up to 40 MB, that you’re allowed to use.";
+const mmss = (ms: number): string => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+
+/**
+ * The film's music, on Rules: it is how the film is made, like the rules
+ * beside it. Not in the canvas, whose film has music in its plan and no
+ * track; the words are ours and say what the track will do before it is
+ * chosen, and what it is doing once it is there (src/film-music.ts).
+ */
+function musicCard(projectId: string, music: FilmMusic | null, shots: PlayShot[]): string {
+  const quiet = `font-family:inherit;font-size:12px;font-weight:600;padding:6px 12px;border-radius:99px;border:1px solid ${C.hairline};background:transparent;color:${C.ink};cursor:pointer`;
+  const pick = (label: string) =>
+    `<label style="${quiet};display:inline-block">${label}<input class="music-file" type="file" accept="audio/*" data-project="${esc(projectId)}" hidden></label>`;
+  const state = (t = "") => `<span class="music-state" role="status" style="font-size:${SIZE.meta};color:${C.ink45}">${t}</span>`;
+  return `<div id="music" style="margin-top:2px;padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:96px">
+    <div style="font-size:13.5px;font-weight:600;color:${music ? C.ink : C.ink45}">Music</div>
+    ${
+      music
+        ? `<div data-content style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink70}">${esc(music.name || "Your track")}${music.durMs ? ` · ${mmss(music.durMs)}` : ""}</div>
+           <div data-content style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${musicSays(shots)}</div>
+           <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+             ${pick("Upload another")}
+             <form method="post" action="/p/${esc(projectId)}/film/music/off" style="margin:0"><button type="submit" style="${quiet}">Take it off</button></form>
+             ${state()}
+           </div>`
+        : `<div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${MUSIC_NONE}</div>
+           <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">${pick(MUSIC_ASK)}${state(MUSIC_LIMIT)}</div>`
+    }
+  </div>`;
+}
+
+function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard | null, music = ""): string {
   const rows = WIDE_RULES.map((id) => {
     const on = wide[id];
     /* "Generated pictures and the facts" is a choice of two in the canvas, not something that is on or off: two buttons, the one it stands on marked. */
@@ -291,7 +328,7 @@ function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard 
   return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">Rules</div>
     <div style="margin-top:6px;max-width:620px;font-size:13px;line-height:1.55;color:${C.ink45}">How this film is made. Change one and the film changes with it.</div>
     ${money ? budgetCard(projectId, money) : ""}
-    <div style="margin-top:22px;display:flex;flex-direction:column;gap:2px">${rows}</div>`;
+    <div style="margin-top:22px;display:flex;flex-direction:column;gap:2px">${rows}${music}</div>`;
 }
 
 export function renderFilm(d: FilmPageData): string {
@@ -349,14 +386,15 @@ export function renderFilm(d: FilmPageData): string {
         ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}"><span data-content>${arrivedSays(d.fresh.size)}</span> <a href="/p/${esc(d.projectId)}/film?lens=todo" style="font-weight:600;color:${C.ink};text-decoration:none">See them in To do</a></div>`
         : ""
     }`;
-  const now = renderNow(d.projectId, shotsNow({ film, rules: d.rules, drawings: d.drawings, finds: d.finds, takes: d.takes, clips: d.clips, wide }), film.totalS);
+  const playing = shotsNow({ film, rules: d.rules, drawings: d.drawings, finds: d.finds, takes: d.takes, clips: d.clips, wide });
+  const now = renderNow(d.projectId, playing, film.totalS, { music: d.music ? musicSrc(d.music) : null });
   if (lens !== "film") {
     return `<div class="film-room">
   ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide })}
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh) : lens === "argument" ? argumentLens(d.projectId, claims) : scriptLens(d.projectId, film)}
+    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing)) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh) : lens === "argument" ? argumentLens(d.projectId, claims) : scriptLens(d.projectId, film)}
   </div>
   </div>
   ${TALK_SCRIPT}
