@@ -14,6 +14,8 @@
  *   - the take is heard under its line and nowhere else;
  *   - a drawing moves, drawn moment by moment by the player's own engine,
  *     and a shot that isn't a drawing holds still;
+ *   - a clip of the person's own on a shot plays, and holds its last frame
+ *     when it is shorter than the shot;
  *   - a section's first shot dissolves in, as the player does it: darker at
  *     its first frame than once it has cleared. (Every scene here is one
  *     shot, so every shot is a section's first.)
@@ -116,6 +118,16 @@ async function main() {
     `check-drawing-${id}`, id, 's2', 0, 'done', JSON.stringify({ design: 'chart', words: { items: '1960: 2\n1965: 9\n1970: 14', unit: ' probes', caption: 'Probes launched' } }), null, null, Date.now(),
   );
 
+  /* And a clip of the person's own on the sixth shot (src/film-clips.ts): the shot made one of you, as its
+     page does it, and most of a second of a moving test picture where the encoder will be sent for it.
+     Shorter than the shot, so the file has to play it and then hold its last frame. */
+  const CLIP_AT = 5, CLIP_S = 0.8;
+  await fetch(`${BASE}/p/${id}/film/shot`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ at: `s${CLIP_AT + 1}:0`, kind: 'you', what: 'You, saying it' }) });
+  const clipKey = `u/${user.id}/films/${id}/clips/render-check.mp4`;
+  mkdirSync(path.join(ROOT, 'media', path.dirname(clipKey)), { recursive: true });
+  execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25', '-t', String(CLIP_S), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(ROOT, 'media', clipKey)]);
+  d.prepare('INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at) VALUES (?,?,?,?,?,?,?,0,?)').run(`check-clip-${id}`, id, `s${CLIP_AT + 1}`, 0, clipKey, 'video/mp4', CLIP_S * 1000, Date.now() + 1000);
+
   /* 3. What the page says the film is: the export page's own length. */
   const page = await (await fetch(`${BASE}/p/${id}/film/export`)).text();
   const shown = /Render the film · (?:<span[^>]*>)?(\d+):(\d\d)/.exec(page);
@@ -175,12 +187,29 @@ async function main() {
   if (!(moved > 2)) bad.push(`the drawing in the second shot doesn't move (${moved.toFixed(2)})`);
   if (!(held < 0.5)) bad.push(`the third shot, which isn't a drawing, moves (${held.toFixed(2)})`);
 
+  /* The clip: it plays, then its last frame holds to the end of its shot, and the shot is still its own length. */
+  const clipStart = shots.slice(0, CLIP_AT).reduce((a, b) => a + b, 0), clipLen = shots[CLIP_AT];
+  const played = frameDiff(file, clipStart + 0.2, clipStart + CLIP_S - 0.2);
+  const frozen = clipLen > CLIP_S + 0.8 ? frameDiff(file, clipStart + CLIP_S + 0.3, clipStart + clipLen - 0.15) : 0;
+  const bright = brightness(file, clipStart + 0.5);
+  if (!(played > 1)) bad.push(`the clip on shot ${CLIP_AT + 1} doesn't play (${played.toFixed(2)})`);
+  if (!(frozen < 0.5)) bad.push(`the clip on shot ${CLIP_AT + 1} doesn't hold its last frame once it has run out (${frozen.toFixed(2)})`);
+  if (!(bright > 60)) bad.push(`shot ${CLIP_AT + 1} isn't the clip: it is as dark as a card (${bright.toFixed(1)})`);
+  /* And the picture is really there for the whole film: every thirtieth of a second has its frame. A clip that
+     ran out and wasn't held leaves the sound running over no picture, which a player hides by freezing and an
+     editor shows as a gap. */
+  const frames = Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'default=noprint_wrappers=1:nokey=1', file], { encoding: 'utf8' }).trim());
+  /* A part can end a frame over its shot, so a frame a shot is allowed; a clip not held is short by most of a second. */
+  if (Math.abs(frames - total * 30) > shots.length + 3) bad.push(`the file has ${frames} frames of picture and ${total}s at 30 a second is ${total * 30}`);
+  if (!(clipLen > CLIP_S + 0.8)) bad.push(`shot ${CLIP_AT + 1} is ${clipLen}s, too short to show a ${CLIP_S}s clip holding`);
+
+  console.log(`\n  the clip played ${played.toFixed(2)}, then held ${frozen.toFixed(2)}, at ${bright.toFixed(0)} bright`);
   console.log(`\n  ${shots.length} shots, ${total}s; the file ${length.toFixed(3)}s; take ${under} dB, the next shot ${after} dB; the drawing moved ${moved.toFixed(2)}, the shot after ${held.toFixed(2)}; it dissolves in from ${dark.toFixed(1)} to ${clear.toFixed(1)}`);
   if (bad.length) {
     console.log('\n✘ film render — ' + bad.join('; '));
     process.exitCode = 1;
   } else {
-    console.log('\n✔ film render — the file is the film: its length, its shots where they start, the take under its line, the drawing moving, the dissolve');
+    console.log('\n✔ film render — the file is the film: its length, its shots where they start, the take under its line, the drawing moving, the dissolve, a clip of your own playing and then holding');
   }
 }
 

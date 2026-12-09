@@ -629,7 +629,35 @@ function render(plan, res) {
         const out = `${dir}/part-${String(i).padStart(4, "0")}.mp4`;
         const vf = fillFor(cut.url);
 
-        if (cut.globe && globe) {
+        if (cut.clip && cut.url) {
+          // A CLIP OF THE PERSON'S OWN ON A FILM'S SHOT (src/film-clips.ts).
+          //
+          // Real footage as the shot's picture. It plays from its start for
+          // the shot's length: tpad holds its last frame when it is shorter,
+          // and -t ends it where the shot ends when it is longer, so the
+          // part is the shot's length whatever the file's is. The Worker's
+          // number for how long the clip runs is the browser's and is never
+          // used here.
+          //
+          // Its own sound isn't used: the take is heard under it, or
+          // silence, as under every other film shot. What sits on top (words
+          // that move, a credit) is the shot's overlay, laid over every frame.
+          const holdS = Math.max(0.1, cut.end_s - cut.start_s);
+          const overPath = await rasterise(cut.clip.over, i);
+          const pic = "[0:v]" + vf + ",fps=30,tpad=stop_mode=clone:stop_duration=" + holdS.toFixed(3) + "[p];[p][1:v]overlay=format=auto,format=yuv420p[v]";
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+            "-i", at(cut.url),
+            "-i", overPath,
+            ...(cut.voiceUrl
+              ? ["-i", at(cut.voiceUrl), "-filter_complex", pic + ";[2:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
+              : ["-f", "lavfi", "-t", holdS.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-filter_complex", pic, "-map", "[v]", "-map", "2:a"]),
+            "-r", "30",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+            "-t", holdS.toFixed(3), "-avoid_negative_ts", "make_zero", "-y", out,
+          ]);
+        } else if (cut.globe && globe) {
           // A GLOBE: the picture is its surface, and every frame of the shot
           // is drawn here by the engine the player draws it with — the
           // picture's pixels in, the frame's pixels out (`drawnShot`).

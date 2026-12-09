@@ -44,6 +44,7 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
+import type { FilmClip } from "../../film-clips.ts";
 import { milestones, sittingView, type SitItem } from "../../film-sitting.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -180,6 +181,8 @@ export interface FilmPageData {
   takes?: FilmTake[];
   /** Sketch's drawings: a drawn shot without one is a ghost. */
   drawings?: FilmDrawing[];
+  /** Clips of the person's own on shots: a shot with one plays it (src/film-clips.ts). */
+  clips?: FilmClip[];
   /** Shots whose newest drawing failed, and why. */
   drawFailed?: Array<{ ref: BlockRef; why: string }>;
   /** The conversation, newest last (src/film-talk-store.ts). */
@@ -336,7 +339,7 @@ export function renderFilm(d: FilmPageData): string {
       <a href="/p/${esc(d.projectId)}/film/export" style="flex:none;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:5px;background:${C.ink};color:${C.canvas};text-decoration:none;white-space:nowrap">Export</a>
     </div>
     ${d.live ? liveMarker(d.projectId, d.live.stamp, d.live.waiting) : ""}`;
-  const now = renderNow(d.projectId, shotsNow({ film, rules: d.rules, drawings: d.drawings, finds: d.finds, takes: d.takes, wide }), film.totalS);
+  const now = renderNow(d.projectId, shotsNow({ film, rules: d.rules, drawings: d.drawings, finds: d.finds, takes: d.takes, clips: d.clips, wide }), film.totalS);
   if (lens !== "film") {
     return `<div class="film-room">
   ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide })}

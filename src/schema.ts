@@ -310,6 +310,22 @@ const STATEMENTS: string[] = [
    * `dur_ms` is what the browser measured and is not trusted for timing:
    * nothing re-fits a shot to it until the take is aligned to its line.
    */
+  /* A clip of the person's own on a film's shot: real footage that plays as
+     the shot's picture (src/film-clips.ts). Every upload is kept; the newest
+     not taken off is the one in the film. */
+  `CREATE TABLE IF NOT EXISTS film_clips (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     section TEXT NOT NULL,
+     block INTEGER NOT NULL,
+     r2_key TEXT NOT NULL,
+     mime TEXT NOT NULL,
+     dur_ms INTEGER,
+     off INTEGER NOT NULL DEFAULT 0,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_clips_by_project ON film_clips(project_id, created_at)`,
+
   `CREATE TABLE IF NOT EXISTS film_takes (
      id TEXT PRIMARY KEY,
      project_id TEXT NOT NULL REFERENCES v2_projects(id),

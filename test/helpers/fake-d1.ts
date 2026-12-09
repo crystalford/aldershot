@@ -186,6 +186,8 @@ export function schema(db: DatabaseSync): void {
       created_at INTEGER NOT NULL);
     CREATE TABLE film_plans (project_id TEXT PRIMARY KEY, plan TEXT NOT NULL,
       sample INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
+    CREATE TABLE film_clips (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL, block INTEGER NOT NULL,
+      r2_key TEXT NOT NULL, mime TEXT NOT NULL, dur_ms INTEGER, off INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
     CREATE TABLE film_takes (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL,
       block INTEGER NOT NULL, r2_key TEXT NOT NULL, dur_ms INTEGER, created_at INTEGER NOT NULL,
       verdict TEXT, reason TEXT, words TEXT, measured_ms INTEGER);

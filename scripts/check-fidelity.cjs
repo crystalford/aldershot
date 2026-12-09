@@ -1681,6 +1681,26 @@ const SIGNED_OFF = new Map([
       "that says nothing is a save that looks like it worked.",
   ],
   [
+    "It plays as this shot’s picture, from its start, for as long as the shot runs. Its own sound isn’t used yet.",
+    "Under the canvas's 'Upload a take' and 'Upload a clip' on a shot's " +
+      "page. The canvas drops the file into the shot and plays it; it has " +
+      "no sentence for what an uploaded clip does, and it has a 'Use its " +
+      "own sound' switch that isn't built. So the page says what will " +
+      "happen and the one thing it doesn't do, before a file is chosen.",
+  ],
+  [
+    "A video file, up to 95 MB.",
+    "Beside the upload button. One request carries the file, and a bigger " +
+      "one is refused; saying the limit first saves choosing a file to find " +
+      "out. The canvas uploads nothing, so it has no limit to state.",
+  ],
+  [
+    "Upload another",
+    "On a shot that already has a clip: the same upload, named for what it " +
+      "does now. The canvas's button for this state is the same 'Upload a " +
+      "clip', which on a shot showing a clip reads as if none were there.",
+  ],
+  [
     "Take it out",
     "On each video of a cut that names more than one, in Footage's Videos " +
       "tab. No prototype has a way to take a video out of a cut: attaching " +
