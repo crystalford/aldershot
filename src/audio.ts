@@ -21,6 +21,7 @@
  * is the wiring.
  */
 
+import { encoderFor } from "./encode.ts";
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import type { Env } from "./env.ts";
 import { presignGet } from "./r2sign.ts";
@@ -119,7 +120,7 @@ export async function extractAudio(
   const existing = await env.MEDIA.head(key);
   if (existing) return { key, bytes: existing.size };
 
-  if (!env.RENDER) {
+  if (!env.RENDER && !env.RENDER_URL) {
     throw new Error("the audio extractor isn't running");
   }
 
@@ -140,11 +141,18 @@ export async function extractAudio(
    * and a Worker deployed before its container exists must still be able to
    * read a video rather than fail every upload.
    */
+  type Machine = { fetch(url: string, init?: RequestInit): Promise<Response>; sleepNow?(): Promise<void> };
+  /*
+   * RENDER_URL WINS, as it does for a render (src/encode.ts): in development
+   * the encoder is a plain process and the binding answers "Containers have
+   * not been enabled". Until 9 Dec this went to the binding regardless, so
+   * reading a video was the one step that could never be run outside
+   * production — and so never was, by any test (scripts/first-run.cjs).
+   */
   const ns = env.AUDIO ?? env.RENDER;
-  const container = ns.get(ns.idFromName(`audio-${sourceKey}`)) as unknown as {
-    fetch(url: string, init?: RequestInit): Promise<Response>;
-    sleepNow?(): Promise<void>;
-  };
+  const container: Machine = env.RENDER_URL
+    ? (encoderFor(env, `audio-${sourceKey}`) as Machine)
+    : (ns!.get(ns!.idFromName(`audio-${sourceKey}`)) as unknown as Machine);
 
   /* Released on EVERY path, failures included — an instance we walk away from
      bills its whole allocated memory until the Durable Object is evicted. See

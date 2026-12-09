@@ -23,6 +23,7 @@
  * attaching the same video to four projects aligns it once.
  */
 
+import { encoderFor } from "./encode.ts";
 import {
   indexWords,
   monotonic,
@@ -116,12 +117,9 @@ async function alignBatch(
   url: string,
   windows: AlignWindow[],
 ): Promise<ContainerResult[]> {
-  const ns = env.RENDER;
-  if (!ns) throw new Error("the aligner isn't running");
-  const container = ns.get(ns.idFromName(`align-${sourceKey}`)) as unknown as {
-    fetch(u: string, init?: RequestInit): Promise<Response>;
-    sleepNow?(): Promise<void>;
-  };
+  /* encoderFor, so RENDER_URL works in development as it does for a render and for reading a video. */
+  const container = encoderFor(env, `align-${sourceKey}`);
+  if (!container) throw new Error("the aligner isn't running");
 
   const res = await container.fetch("http://container/align", {
     method: "POST",

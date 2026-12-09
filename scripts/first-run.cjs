@@ -1,0 +1,439 @@
+#!/usr/bin/env node
+/**
+ * THE FIRST RUN, FOR REAL — what a new person does, start to finish, on the
+ * real models, with a file checked at the end of each half.
+ *
+ * WHY THIS EXISTS. Every model call in the product has been asked on its own
+ * from a test run (scripts/probe-*.ts), and every page is checked on sample
+ * data with the models switched off (`npm run check`, which boots the app
+ * with --local). Nothing ran the whole path: a video uploaded, read by the
+ * real speech model, its moments found and scored, a cut made from a
+ * sentence, and a file rendered; then a film from a script, its drawings
+ * drawn by the real model, a picture generated, a line recorded, and a file
+ * rendered. On 4 Dec the Footage lens's buttons were found to have done
+ * nothing for two days, by accident. This is the check that would find the
+ * next one on purpose, and the first that says whether the product works
+ * out of the box.
+ *
+ * WHAT IT NEEDS, and why it is not in `npm run check`:
+ *   - the dev server booted WITHOUT --local and with CLOUDFLARE_API_TOKEN and
+ *     CLOUDFLARE_ACCOUNT_ID set, so `env.AI` is the real one. It spends
+ *     cents a run. Everything else is local: the database, storage and the
+ *     queue are the emulator's and are thrown away with the runner;
+ *   - the encoder as a process (PORT=8080 node container/render.mjs), named
+ *     in .dev.vars as RENDER_URL, and MEDIA_PUBLIC_BASE pointing at the dev
+ *     server itself so the encoder can read what was uploaded;
+ *   - ffmpeg, ffprobe, rsvg-convert, a browser, and espeak-ng or flite to
+ *     speak the sample.
+ * .github/workflows/first-run.yml sets all of it up. Pushed as a branch named
+ * first-run/**, or run by hand from the Actions tab.
+ *
+ * THE SAMPLE IS MADE HERE: a minute of a synthetic voice saying a script
+ * written for this file, over colour bars. Nothing of anyone's is used and
+ * nothing is read from production, so everything it prints and keeps
+ * (first-run-out/) can be public.
+ *
+ * EVERY STEP IS REPORTED, and a step that fails doesn't stop the ones that
+ * don't depend on it: the point is the whole list of what works and what
+ * doesn't, in one run. Exits non-zero if any step failed.
+ */
+const { execFileSync, spawnSync } = require('node:child_process');
+const { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } = require('node:fs');
+const { DatabaseSync } = require('node:sqlite');
+const path = require('node:path');
+
+const BASE = process.env.BASE || 'http://localhost:8787';
+const OUT = path.resolve(process.env.FIRST_RUN_OUT || 'first-run-out');
+mkdirSync(OUT, { recursive: true });
+
+/* What the voice says. Written so there are parts where someone is working something out, which is what the sentence asks for. */
+const SAID = [
+  'I have been in this kitchen for eleven days.',
+  'The kettle was the last thing in the box, and I could not make myself pack it.',
+  'So here is what I am trying to work out.',
+  'If I leave on Friday, the passport has to arrive by Thursday, and it has not arrived.',
+  'If I stay, the lease runs another month, and that is four hundred pounds I do not have.',
+  'I keep saying I have decided. I have not decided.',
+  'What I have done is pack every box except the one with the kettle in it.',
+  'Maybe that is the answer. You do not pack the kettle until you are sure.',
+  'The weather tomorrow is rain, and the van is booked for nine.',
+  'Either way, somebody is carrying these boxes down four flights of stairs.',
+];
+const EXPECT = ['kettle', 'passport', 'eleven', 'boxes', 'friday', 'kitchen'];
+const SENTENCE = 'keep the parts where I am working something out';
+
+const FILM = [
+  '# The box',
+  '',
+  'Eleven days in one kitchen, and one box left to pack.',
+  '',
+  '# The sum',
+  '',
+  'A month of rent is four hundred pounds. A van is sixty. The passport costs nothing but time.',
+  '',
+  '# The kettle',
+  '',
+  'You do not pack the kettle until you are sure.',
+].join('\n');
+
+/*
+ * NOTHING SECRET IS WRITTEN DOWN. A model's error can carry the address it
+ * was asked at, and that address has the account id in it. GitHub masks a
+ * secret in a log; it does not mask one in an artifact, and this repository
+ * is public. So the account id, and anything shaped like one, is taken out
+ * of every line before it is printed or kept.
+ */
+const SECRETS = [process.env.CLOUDFLARE_ACCOUNT_ID, process.env.CLOUDFLARE_API_TOKEN].filter((x) => x && x.length > 6);
+function scrub(v) {
+  let s = String(v);
+  for (const x of SECRETS) s = s.split(x).join('…');
+  return s.replace(/\b[0-9a-f]{32}\b/gi, '…').replace(/accounts\/[^/\s"']+/g, 'accounts/…');
+}
+const write = (file, text) => writeFileSync(file, scrub(text));
+
+const results = [];
+const t0 = Date.now();
+const secs = (ms) => `${Math.round(ms / 100) / 10}s`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+class Stop extends Error {}
+
+/** One step: said as it finishes, with how long it took. A thrown Error is the step failing, in its own words. */
+async function step(name, fn) {
+  const at = Date.now();
+  try {
+    const said = scrub((await fn()) || '');
+    results.push({ name, ok: true, said, ms: Date.now() - at });
+    console.log(`✓ ${name}${said ? ' — ' + said : ''} (${secs(Date.now() - at)})`);
+    return true;
+  } catch (e) {
+    const why = scrub(e && e.message ? e.message : String(e));
+    results.push({ name, ok: false, said: why, ms: Date.now() - at });
+    console.log(`✗ ${name} — ${why} (${secs(Date.now() - at)})`);
+    return false;
+  }
+}
+/** A step that can't run because one it needs failed: said, and counted as not run. */
+function skip(name, why) {
+  results.push({ name, ok: null, said: why, ms: 0 });
+  console.log(`· ${name} — not run: ${why}`);
+}
+
+function db() {
+  const dir = '.wrangler/state/v3/d1/miniflare-D1DatabaseObject';
+  const files = readdirSync(dir).filter((f) => f.endsWith('.sqlite'));
+  if (!files.length) throw new Error('no local database: has the dev server been asked for a page yet?');
+  return new DatabaseSync(path.join(dir, files[0]), { readOnly: true });
+}
+/* The app is writing to the same file. A read that lands on a write is tried again, not reported as the product failing. */
+function reading(fn) {
+  for (let i = 0; ; i++) {
+    const d = db();
+    try { return fn(d); } catch (e) { if (i > 40 || !/locked|busy/i.test(String(e && e.message))) throw e; } finally { d.close(); }
+    execFileSync('sleep', ['0.25']);
+  }
+}
+const one = (sql, ...args) => reading((d) => d.prepare(sql).get(...args));
+const all = (sql, ...args) => reading((d) => d.prepare(sql).all(...args));
+
+/** Wait until `look` answers something, saying each change of `say` on the way. */
+async function until(look, { every = 2000, limit = 600000, say } = {}) {
+  const started = Date.now();
+  let last;
+  for (;;) {
+    const got = await look();
+    if (say) {
+      const now = say();
+      if (now && now !== last) { console.log(`    ${secs(Date.now() - started).padStart(7)}  ${scrub(now)}`); last = now; }
+    }
+    if (got) return got;
+    if (Date.now() - started > limit) throw new Error(`still waiting after ${Math.round(limit / 60000)} minutes${last ? `; it last said "${last}"` : ''}`);
+    await sleep(every);
+  }
+}
+
+const probe = (file, entries, stream) =>
+  execFileSync('ffprobe', ['-v', 'error', ...(stream ? ['-select_streams', stream] : []), '-show_entries', entries, '-of', 'default=noprint_wrappers=1:nokey=1', file], { encoding: 'utf8' }).trim();
+
+/** A rendered file, read back: it has a picture and sound, it is as long as was promised, and it isn't one frame held. Keeps four frames of it. */
+function readFile(file, name, promisedS) {
+  const dur = Number(probe(file, 'format=duration'));
+  const video = probe(file, 'stream=codec_name,width,height', 'v:0').split('\n').join(' ');
+  const audio = probe(file, 'stream=codec_name', 'a:0');
+  if (!video) throw new Error('the file has no picture in it');
+  if (!audio) throw new Error('the file has no sound in it');
+  if (!(dur > 1)) throw new Error(`the file is ${dur} seconds long`);
+  if (promisedS && Math.abs(dur - promisedS) > 1.5) throw new Error(`the file is ${dur.toFixed(1)}s and ${promisedS}s was promised`);
+  const frames = [];
+  for (let i = 0; i < 4; i++) {
+    const t = (dur * (i + 0.5)) / 4;
+    const png = path.join(OUT, `${name}-${i + 1}.png`);
+    execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', 'scale=960:-2', png]);
+    frames.push(execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', 'scale=96:54', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 24 }));
+  }
+  let moved = 0;
+  for (let i = 1; i < frames.length; i++) {
+    let sum = 0;
+    for (let k = 0; k < frames[i].length; k++) sum += Math.abs(frames[i][k] - frames[0][k]);
+    moved = Math.max(moved, sum / frames[i].length);
+  }
+  if (moved < 1) throw new Error('four frames across the file are the same picture');
+  const r = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' });
+  const mean = Number((/mean_volume: (-?[\d.]+) dB/.exec(r.stderr) || [])[1]);
+  if (!(mean > -60)) throw new Error(`the file's sound is silence (${mean} dB)`);
+  return `${dur.toFixed(1)}s, ${video}, ${audio}, sound at ${mean} dB`;
+}
+
+/** The sample: the voice over colour bars, as an mp4. */
+function makeSample() {
+  const wav = path.join(OUT, 'said.wav');
+  const text = SAID.join(' ');
+  const has = (bin) => spawnSync('which', [bin]).status === 0;
+  /* A recording to use in place of the synthetic voice, for a machine with no synthesiser: the words check then only holds if it says the same script. */
+  if (process.env.FIRST_RUN_WAV) execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-i', process.env.FIRST_RUN_WAV, wav]);
+  else if (has('espeak-ng')) execFileSync('espeak-ng', ['-v', 'en-gb', '-s', '150', '-w', wav, text]);
+  else if (has('flite')) execFileSync('flite', ['-t', text, '-o', wav]);
+  else throw new Error('neither espeak-ng nor flite is installed to speak the sample');
+  const mp4 = path.join(OUT, 'sample.mp4');
+  execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'smptebars=size=640x360:rate=25', '-i', wav, '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-movflags', '+faststart', mp4]);
+  return { mp4, wav, seconds: Number(probe(mp4, 'format=duration')) };
+}
+
+async function main() {
+  const { chromium } = require('playwright');
+  const { chromeOptions } = require('./chrome.cjs');
+
+  /* ── before anything: is this the real thing? ─────────────────────────── */
+  let sample;
+  const ready = await step('the app answers, and the sample is made', async () => {
+    const h = await fetch(`${BASE}/api/health`).then((r) => r.status).catch(() => 0);
+    if (h !== 200) throw new Error(`no dev server at ${BASE}`);
+    sample = makeSample();
+    return `${sample.seconds.toFixed(0)} seconds of speech over colour bars`;
+  });
+  if (!ready) throw new Stop();
+
+  const browser = await chromium.launch(chromeOptions());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const pageErrors = [];
+  page.on('pageerror', (e) => pageErrors.push(`${new URL(page.url()).pathname}: ${e.message}`));
+
+  /* ═══ THE CUT ROOM: a video in, a cut out ═══════════════════════════════ */
+  console.log('\n── a video in, a cut out');
+  let source;
+  const uploaded = await step('upload a video with a sentence, from the front door', async () => {
+    await page.goto(BASE + '/', { waitUntil: 'load' });
+    const file = page.locator('input[type="file"]').first();
+    if (!(await file.count())) throw new Error('the front door has nowhere to choose a file');
+    await file.setInputFiles(sample.mp4);
+    await page.waitForTimeout(1500);
+    const say = page.locator('textarea').first();
+    if (await say.count()) await say.fill(SENTENCE);
+    const run = page.locator('button:has-text("Run it")').first();
+    if (!(await run.count())) throw new Error('there is no "Run it" to press');
+    await run.click();
+    /* A video made by this run: a database that has been used before has other people's first tries in it. */
+    try {
+      source = await until(() => one('SELECT id, title, r2_key FROM sources WHERE created_at >= ? ORDER BY created_at DESC LIMIT 1', t0), { limit: 90000 });
+    } catch {
+      await page.screenshot({ path: path.join(OUT, 'upload-went-nowhere.png'), fullPage: true });
+      const said = (await page.locator('body').innerText()).split('\n').map((x) => x.trim()).filter((x) => x.length > 20).slice(0, 4).join(' / ');
+      throw new Error(`chose the file, pressed Run it, and no video was created. The page says: ${said.slice(0, 260)}`);
+    }
+    return `it is "${source.title}"`;
+  });
+
+  let read = false;
+  if (!uploaded) skip('the video is read', 'nothing was uploaded');
+  else {
+    read = await step('the video is read: speech to words, by the real model', async () => {
+      const state = () => one('SELECT transcript_state AS s FROM sources WHERE id=?', source.id).s;
+      const job = () => one("SELECT state, stage_label, error FROM jobs WHERE ref_id=? AND type='transcribe' ORDER BY created_at DESC LIMIT 1", source.id);
+      await until(() => ['ready', 'failed'].includes(state()) || (job() && job().state === 'failed'), {
+        limit: 12 * 60000,
+        say: () => { const j = job(); return j ? `${j.state}${j.stage_label ? ': ' + j.stage_label : ''}` : state(); },
+      });
+      if (state() !== 'ready') throw new Error(`it ended "${state()}": ${(job() && job().error) || 'no reason was written down'}`);
+      const segs = all('SELECT text, words FROM segments WHERE source_id=? ORDER BY idx', source.id);
+      const text = segs.map((s) => s.text).join(' ');
+      write(path.join(OUT, 'transcript.txt'), text + '\n');
+      if (segs.length < 3) throw new Error(`only ${segs.length} lines came back for a minute of speech`);
+      const heard = EXPECT.filter((w) => text.toLowerCase().includes(w));
+      if (heard.length < 3) throw new Error(`the words don't look like what was said: heard ${heard.length} of ${EXPECT.length} expected words. It begins "${text.slice(0, 120)}"`);
+      const timed = segs.filter((s) => { try { return JSON.parse(s.words || '[]').length > 0; } catch { return false; } }).length;
+      if (!timed) throw new Error('no line has word timings, and every cut is made from word timings');
+      return `${segs.length} lines, ${heard.length} of ${EXPECT.length} expected words heard, ${timed} lines with word timings`;
+    });
+  }
+
+  if (!read) for (const n of ['moments are found in it', 'the editing copy, the poster and the sound are made', 'a cut is made from the sentence', 'the cut renders to a file']) skip(n, 'the video was not read');
+  else {
+    await step('moments are found in it, and scored', async () => {
+      const n = () => one('SELECT COUNT(*) AS n FROM v2_clips WHERE source_id=?', source.id).n;
+      await until(() => n() > 0, { limit: 5 * 60000, say: () => `${n()} moments` });
+      const scoreJob = one("SELECT state, error FROM jobs WHERE ref_id=? AND type='score' ORDER BY created_at DESC LIMIT 1", source.id);
+      const cols = all('PRAGMA table_info(v2_clips)').map((c) => c.name);
+      const scored = cols.includes('score') ? one('SELECT COUNT(*) AS n FROM v2_clips WHERE source_id=? AND score IS NOT NULL', source.id).n : null;
+      if (scoreJob && scoreJob.state === 'failed') throw new Error(`${n()} moments, and scoring them failed: ${scoreJob.error}`);
+      return `${n()} moments${scored === null ? '' : `, ${scored} scored`}${scoreJob ? `, the scoring job is ${scoreJob.state}` : ', no scoring job was made'}`;
+    });
+
+    await step('the editing copy, the poster and the sound are made, on the render machine', async () => {
+      const row = () => one('SELECT proxy_r2_key AS copy, poster_r2_key AS poster, sound_r2_key AS sound FROM sources WHERE id=?', source.id);
+      const job = () => one("SELECT state, error FROM jobs WHERE ref_id=? AND type='proxy' ORDER BY created_at DESC LIMIT 1", source.id);
+      await until(() => row().copy || (job() && job().state === 'failed'), { limit: 6 * 60000, say: () => (job() ? `the job is ${job().state}` : 'no job yet') });
+      const r = row();
+      if (!r.copy) throw new Error(`no editing copy: ${(job() && job().error) || 'no reason was written down'}`);
+      const missing = [!r.poster && 'no poster', !r.sound && 'no sound measured'].filter(Boolean);
+      if (missing.length) throw new Error(`the editing copy is made, with ${missing.join(' and ')}`);
+      const sound = await fetch(`${BASE}/media/${r.sound}`).then((x) => x.json()).catch(() => null);
+      if (!sound || !(sound.seconds > 1)) throw new Error('the sound was named on the video and can\'t be read back');
+      return `copy, poster, and ${Math.round(sound.seconds)}s of loudness, pitch and fingerprint`;
+    });
+
+    let project;
+    const cut = await step('a cut is made from the sentence', async () => {
+      project = await until(() => one('SELECT id, title, runtime_s FROM v2_projects WHERE source_id=? ORDER BY created_at DESC LIMIT 1', source.id), { limit: 3 * 60000 });
+      const res = await page.goto(`${BASE}/p/${project.id}/cut`, { waitUntil: 'load' });
+      if (res.status() !== 200) throw new Error(`the cut's page answered ${res.status()}`);
+      const lines = await page.locator('.blk').count();
+      const rules = one('SELECT COUNT(*) AS n FROM rules WHERE project_id=?', project.id).n;
+      await page.screenshot({ path: path.join(OUT, 'cut.png') });
+      if (!lines) throw new Error('the cut has no lines in it');
+      if (!rules) throw new Error(`the cut has ${lines} lines and no rule: the sentence didn't become one`);
+      const kept = await page.locator('.blk').evaluateAll((els) => els.filter((e) => !/line-through/.test(e.innerHTML)).length);
+      return `"${project.title}": ${lines} lines, ${kept} of them in, ${rules} rule${rules === 1 ? '' : 's'}`;
+    });
+
+    if (!cut) skip('the cut renders to a file', 'there is no cut');
+    else {
+      await step('the cut renders to a file with picture and sound', async () => {
+        const res = await page.request.post(`${BASE}/api/renders`, { data: { projectId: project.id, format: 'mp4_720', aspect: '16:9' } });
+        if (res.status() >= 400) throw new Error(`asking for a render answered ${res.status()}: ${(await res.text()).slice(0, 200)}`);
+        const row = () => one('SELECT state, r2_key, duration_s, error FROM renders WHERE project_id=? ORDER BY created_at DESC LIMIT 1', project.id);
+        await until(() => row() && !['queued', 'running'].includes(row().state), { limit: 8 * 60000, say: () => (row() ? row().state : 'no render yet') });
+        if (row().state !== 'ready') throw new Error(`the render ended "${row().state}": ${row().error || 'no reason was written down'}`);
+        const file = path.join(OUT, 'cut.mp4');
+        writeFileSync(file, Buffer.from(await (await fetch(`${BASE}/media/${row().r2_key}`)).arrayBuffer()));
+        return readFile(file, 'cut', row().duration_s);
+      });
+    }
+  }
+
+  /* ═══ THE FILM ROOM: a script in, a film out ════════════════════════════ */
+  console.log('\n── a script in, a film out');
+  let film;
+  const started = await step('a film from a pasted script', async () => {
+    const made = await page.request.post(`${BASE}/film/new`, { form: { title: 'The kettle', claim: '', script: FILM }, maxRedirects: 0 });
+    film = (/\/p\/([^/]+)\/film/.exec(made.headers()['location'] || '') || [])[1];
+    if (!film) throw new Error(`the form answered ${made.status()} and went nowhere`);
+    const plan = JSON.parse(one('SELECT plan FROM film_plans WHERE project_id=?', film).plan);
+    const shots = plan.sections.flatMap((s) => s.blocks.map((b, i) => ({ at: `${s.id}:${i}`, kind: b.picture.kind, what: b.picture.what })));
+    film = { id: film, shots };
+    const kinds = {};
+    for (const s of shots) kinds[s.kind] = (kinds[s.kind] || 0) + 1;
+    return `${plan.sections.length} scenes, ${shots.length} shots (${Object.entries(kinds).map(([k, n]) => `${n} ${k}`).join(', ')})`;
+  });
+
+  if (!started) for (const n of ['a shot is made a generated picture', 'Fill the film', 'a line is recorded', 'the film renders to a file']) skip(n, 'no film was started');
+  else {
+    const last = film.shots[film.shots.length - 1];
+    await step('one shot is chosen to be a generated picture', async () => {
+      const res = await page.request.post(`${BASE}/p/${film.id}/film/shot`, { form: { at: last.at, kind: 'gen', what: 'A kettle alone in an empty kitchen, morning light' }, maxRedirects: 0 });
+      if (res.status() >= 400) throw new Error(`changing the shot answered ${res.status()}`);
+      const html = await (await page.request.get(`${BASE}/p/${film.id}/film/shot?at=${encodeURIComponent(last.at)}`)).text();
+      if (!/Generate it|Generating|being made/.test(html)) throw new Error('the shot\'s page doesn\'t offer to generate it: ' + ((/(A picture can[^<]{0,160}|needs a paid plan[^<]{0,120}|key in Settings[^<]{0,120})/.exec(html) || ['no reason found on the page'])[0]));
+      return 'its page offers to generate it';
+    });
+
+    await step('Fill the film: drawings by the real model, and the picture by the real maker', async () => {
+      const res = await page.request.post(`${BASE}/p/${film.id}/film/fill`, { form: {}, maxRedirects: 0 });
+      if (res.status() >= 400) throw new Error(`Fill answered ${res.status()}`);
+      const rows = () => all('SELECT section, block, state, why, model, picture FROM film_drawings WHERE project_id=? ORDER BY created_at', film.id);
+      const busy = () => rows().filter((r) => !['done', 'failed'].includes(r.state)).length;
+      await until(() => rows().length > 0 && busy() === 0, { limit: 8 * 60000, say: () => { const r = rows(); return `${r.filter((x) => x.state === 'done').length} done, ${r.filter((x) => x.state === 'failed').length} failed, ${busy()} under way`; } });
+      const r = rows();
+      const done = r.filter((x) => x.state === 'done'), failed = r.filter((x) => x.state === 'failed');
+      const pictures = done.filter((x) => x.picture);
+      for (const p of pictures.slice(0, 2)) {
+        const bytes = Buffer.from(await (await fetch(`${BASE}/media/${p.picture}`)).arrayBuffer());
+        writeFileSync(path.join(OUT, `picture-${p.section}-${p.block}.${p.picture.split('.').pop()}`), bytes);
+      }
+      await page.goto(`${BASE}/p/${film.id}/film`, { waitUntil: 'load' });
+      await page.screenshot({ path: path.join(OUT, 'film.png'), fullPage: true });
+      if (failed.length) throw new Error(`${done.length} made and ${failed.length} failed. The first said: "${failed[0].why}"`);
+      if (!pictures.length) throw new Error(`${done.length} drawings made, and no generated picture among them`);
+      return `${done.length - pictures.length} drawings (${[...new Set(done.map((x) => x.model).filter(Boolean))].join(', ')}), ${pictures.length} generated picture`;
+    });
+
+    await step('a line is recorded, and measured', async () => {
+      const wav = path.join(OUT, 'take.wav');
+      execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-i', sample.wav, '-t', '4', '-ar', '48000', wav]);
+      const first = film.shots[0].at;
+      const res = await fetch(`${BASE}/api/films/${film.id}/takes?line=${encodeURIComponent(first)}`, { method: 'POST', headers: { 'content-type': 'audio/wav', 'x-duration-ms': '4000' }, body: readFileSync(wav) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(`the booth answered ${res.status}: ${body.error || ''}`);
+      const job = () => one("SELECT state, error FROM jobs WHERE type='take' AND created_at >= ? ORDER BY created_at DESC LIMIT 1", t0);
+      await until(() => job() && !['queued', 'running'].includes(job().state), { limit: 3 * 60000, say: () => (job() ? `measuring: ${job().state}` : '') });
+      if (job().state === 'failed') throw new Error(`the take was kept, and measuring it failed: ${job().error}`);
+      return `kept, and its measuring is ${job().state}`;
+    });
+
+    await step('the film renders to a file with picture and sound', async () => {
+      const res = await page.request.post(`${BASE}/p/${film.id}/film/render`, { form: {}, maxRedirects: 0 });
+      if (res.status() >= 400) throw new Error(`Render the film answered ${res.status()}`);
+      const row = () => one("SELECT state, r2_key, duration_s, promised_s, error FROM renders WHERE project_id=? AND kind='film' ORDER BY created_at DESC LIMIT 1", film.id);
+      await until(() => row() && !['queued', 'running'].includes(row().state), { limit: 8 * 60000, say: () => (row() ? row().state : 'no render yet') });
+      if (row().state !== 'ready') throw new Error(`the render ended "${row().state}": ${row().error || 'no reason was written down'}`);
+      const file = path.join(OUT, 'film.mp4');
+      writeFileSync(file, Buffer.from(await (await fetch(`${BASE}/media/${row().r2_key}`)).arrayBuffer()));
+      return readFile(file, 'film', row().promised_s || row().duration_s);
+    });
+  }
+
+  /* ═══ and nothing broke quietly on the way ══════════════════════════════ */
+  console.log('\n── nothing failed quietly');
+  await step('no job failed, and none is still running', async () => {
+    const jobs = all('SELECT type, state, error FROM jobs WHERE created_at >= ? ORDER BY created_at', t0);
+    const failed = jobs.filter((j) => j.state === 'failed');
+    const stuck = jobs.filter((j) => ['queued', 'running'].includes(j.state));
+    const tally = {};
+    for (const j of jobs) tally[`${j.type} ${j.state}`] = (tally[`${j.type} ${j.state}`] || 0) + 1;
+    write(path.join(OUT, 'jobs.txt'), Object.entries(tally).map(([k, n]) => `${n}  ${k}`).join('\n') + '\n' + failed.map((j) => `FAILED ${j.type}: ${j.error}`).join('\n') + '\n');
+    if (failed.length) throw new Error(`${failed.length} failed: ${failed.slice(0, 3).map((j) => `${j.type} (${(j.error || '').slice(0, 100)})`).join('; ')}`);
+    if (stuck.length) throw new Error(`${stuck.length} still under way after everything else finished: ${[...new Set(stuck.map((j) => j.type))].join(', ')}`);
+    return `${jobs.length} jobs, every one finished`;
+  });
+  await step('no page threw an error', async () => {
+    if (pageErrors.length) throw new Error(pageErrors.slice(0, 3).join(' | '));
+    return '';
+  });
+  await step('what the run cost is on file', async () => {
+    const calls = all('SELECT work, model, COUNT(*) AS n, SUM(cost_usd) AS usd FROM model_calls WHERE at >= ? GROUP BY work, model ORDER BY usd DESC', t0);
+    write(path.join(OUT, 'model-calls.txt'), calls.map((c) => `${String(c.n).padStart(4)}  $${(c.usd || 0).toFixed(4)}  ${c.work}  ${c.model}`).join('\n') + '\n');
+    if (!calls.length) throw new Error('no model call was recorded, so either none was made or none was costed');
+    const usd = calls.reduce((n, c) => n + (c.usd || 0), 0);
+    return `${calls.reduce((n, c) => n + c.n, 0)} model calls, $${usd.toFixed(3)}`;
+  });
+
+  await browser.close();
+}
+
+main()
+  .catch((e) => { if (!(e instanceof Stop)) { console.log(`✗ the run itself broke — ${scrub(e && e.stack ? e.stack : e)}`); results.push({ name: 'the run itself', ok: false, said: scrub(e && e.message ? e.message : e), ms: 0 }); } })
+  .finally(() => {
+    const bad = results.filter((r) => r.ok === false), skipped = results.filter((r) => r.ok === null), good = results.filter((r) => r.ok === true);
+    const lines = [
+      `# The first run, for real`,
+      '',
+      `${good.length} steps worked, ${bad.length} failed, ${skipped.length} could not be run. ${secs(Date.now() - t0)} in all.`,
+      '',
+      '| | Step | What happened | Took |',
+      '| --- | --- | --- | --- |',
+      ...results.map((r) => `| ${r.ok === true ? '✓' : r.ok === false ? '✗' : '·'} | ${r.name} | ${String(r.said).replace(/\|/g, '/').replace(/\n/g, ' ')} | ${r.ms ? secs(r.ms) : ''} |`),
+      '',
+    ].join('\n');
+    write(path.join(OUT, 'report.md'), lines);
+    if (process.env.GITHUB_STEP_SUMMARY && existsSync(path.dirname(process.env.GITHUB_STEP_SUMMARY))) writeFileSync(process.env.GITHUB_STEP_SUMMARY, scrub(lines), { flag: 'a' });
+    console.log(`\n${bad.length ? '✘' : '✔'} first run — ${good.length} worked, ${bad.length} failed, ${skipped.length} not run`);
+    process.exit(bad.length ? 1 : 0);
+  });
