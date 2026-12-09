@@ -44,7 +44,7 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
-import type { FilmClip } from "../../film-clips.ts";
+import type { ClipMoment, FilmClip } from "../../film-clips.ts";
 import { milestones, sittingView, type SitItem } from "../../film-sitting.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -163,6 +163,8 @@ export interface FilmPageData {
   projectId: string;
   /** Today's sitting, as planned and kept (src/film-sitting.ts). Null or absent: no plan yet. */
   sitting?: SitItem[] | null;
+  /** Empty shots a moment already in the library fits, as "section:index" (src/film-clips.ts, footageFits). Worked out for the To do lens only. */
+  fits?: ReadonlyMap<string, ClipMoment>;
   /** The scenes watched through (film_watched): the sitting's "Watch it through" ticks off from these. */
   watched?: ReadonlySet<string>;
   title: string;
@@ -346,7 +348,7 @@ export function renderFilm(d: FilmPageData): string {
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }) : lens === "argument" ? argumentLens(d.projectId, claims) : scriptLens(d.projectId, film)}
+    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits) : lens === "argument" ? argumentLens(d.projectId, claims) : scriptLens(d.projectId, film)}
   </div>
   </div>
   ${TALK_SCRIPT}

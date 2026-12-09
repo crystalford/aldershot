@@ -179,6 +179,19 @@ nobody can check.
     find has no credit and nothing says it should have one. And the To do
     list still sends such a shot to Scout or to the link box; it doesn't
     offer the upload.
+  - **Footage that already fits an empty shot: built** (9 Dec), the first
+    piece of the collector. Each time To do is opened, the film's empty
+    shots that a clip could fill are looked at against the library's
+    moments, and a shot that a moment says at least two words of is listed
+    first, under "Already in your footage", with the moment and a "Look"
+    button to where it can be used. Nothing is put on a shot for the
+    person. And "Yours to film" now has "Upload a take", to the upload on
+    the shot's page. What the collector still lacks: it only looks when To
+    do is opened, so nothing tells the person footage arrived; it doesn't
+    say which fits are new since they last looked; it counts shared whole
+    words, where the library's meaning search would find a moment about
+    the same thing in other words; only the best moment per shot is shown;
+    and only the newest 600 moments are looked through.
   - **The length is the browser's word** until the render, which plays what
     the file really is. A clip the browser can't time shows no length.
 

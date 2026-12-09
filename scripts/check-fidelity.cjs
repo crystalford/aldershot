@@ -1709,6 +1709,22 @@ const SIGNED_OFF = new Map([
       "they would say 'Your voice' or 'In their words'. It is neither.",
   ],
   [
+    "Already in your footage",
+    "A group at the top of To do's 'Everything else': empty shots that a " +
+      "moment already in the library says the words of. The canvas's To do " +
+      "has no such group because its film has no library behind it; here " +
+      "footage keeps arriving, and this is where the film says it noticed.",
+  ],
+  [
+    "Empty shots, and a moment you already have that says the same thing. Look, and use it if it's right.",
+    "The line under that group's name, as every group has one.",
+  ],
+  [
+    "Look",
+    "That group's one button: to the shot's page, at its matching moments. " +
+      "It doesn't use the moment for the person, so it isn't called 'Use it'.",
+  ],
+  [
     "Upload the file",
     "On the page of a found shot, or one asked of Scout. The canvas's " +
       "uploads are 'Upload a take' and 'Upload a clip', for footage that " +
