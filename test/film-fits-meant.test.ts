@@ -163,7 +163,7 @@ test("both kinds of fit as one: meaning wins the shot it has, words keep the res
   const out = allFits(new Map([["s1:0", m("meant")]]), new Map([["s1:0", m("worded")], ["s2:1", m("only-words")]]));
   assert.deepEqual([...out.entries()].map(([k, v]) => [k, v.id]).sort(), [["s1:0", "meant"], ["s2:1", "only-words"]]);
   assert.equal(allFits(new Map(), new Map()).size, 0);
-  assert.match(readFileSync("src/index.ts", "utf8"), /const fits = looks \? allFits\(await meantFits\(c\.env, user\.id, project\.id, now\.film, now\.clips\), footageFits\(now\.film, now\.clips, await listMoments\(c\.env\.DB, user\.id, CLIP_POOL\), no\), no\) : undefined;/);
+  assert.match(readFileSync("src/index.ts", "utf8"), /const choices = looks \? fitChoices\(await meantChoices\(c\.env, user\.id, project\.id, now\.film, now\.clips\), footageChoices\(now\.film, now\.clips, await listMoments\(c\.env\.DB, user\.id, CLIP_POOL\), no\), no\) : undefined;/);
 });
 
 // ── when footage is read ─────────────────────────────────────────────────

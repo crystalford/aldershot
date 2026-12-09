@@ -12,7 +12,7 @@
 
 import { claimRefusals, refuseClaim } from "./film-claim-looks.ts";
 import { filmsToKeep, keepsWeekly, setKeepWeekly } from "./film-keep.ts";
-import { allFits, clearArrived, meantFits } from "./film-fits.ts";
+import { clearArrived, fitChoices, meantChoices } from "./film-fits.ts";
 import { addFilmMusic, dropFilmMusic, filmMusic, MUSIC_MAX_BYTES, MUSIC_MIMES } from "./film-music.ts";
 import { accountEnv, ownKey, removeOwnKey, saveOwnKey } from "./own-key.ts";
 import { makerKeySays, makerKeys, pictureMakerSays, removeMakerKey, saveMakerKey } from "./maker-keys.ts";
@@ -151,7 +151,7 @@ import {
 } from "./documents.ts";
 import { buildManifest, manifestJson, type LeftOut, type ManifestSource } from "./manifest.ts";
 import { cutLedger } from "./ledger.ts";
-import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, clipOf, clipWhen, dropFilmClips, clipStartMs, setClipStart, fitRefusals, fitsSeenAt, footageFits, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
+import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, clipOf, clipWhen, dropFilmClips, clipStartMs, setClipStart, fitRefusals, fitsSeenAt, footageChoices, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
 import { setShortSkip, shortSkips } from "./short-skips.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
@@ -1958,7 +1958,9 @@ app.get("/p/:id/film", async (c) => {
   const looks = lens === "todo" || (await footageSince(c.env.DB, user.id, seen));
   /* By shared words, and by meaning where the library's index answers (src/film-fits.ts): the nearer one wins the shot. */
   const no = looks ? await fitRefusals(c.env.DB, project.id) : new Map();
-  const fits = looks ? allFits(await meantFits(c.env, user.id, project.id, now.film, now.clips), footageFits(now.film, now.clips, await listMoments(c.env.DB, user.id, CLIP_POOL), no), no) : undefined;
+  /* Up to three for a shot, the nearest first: To do names the first and says how many more there are; the shot's page lists them. */
+  const choices = looks ? fitChoices(await meantChoices(c.env, user.id, project.id, now.film, now.clips), footageChoices(now.film, now.clips, await listMoments(c.env.DB, user.id, CLIP_POOL), no), no) : undefined;
+  const fits = choices ? new Map([...choices].map(([at, list]) => [at, { ...list[0], more: list.length - 1 }])) : undefined;
   const fresh = fits ? newFits(fits, seen) : undefined;
   if (lens === "todo") {
     await markFitsSeen(c.env.DB, project.id);
@@ -2753,7 +2755,14 @@ app.get("/p/:id/film/shot", async (c) => {
               const all = await listMoments(c.env.DB, user.id, CLIP_POOL);
               const q = (c.req.query("q") ?? "").trim().slice(0, 120);
               const b = section.blocks[ref.i];
-              return { list: matchMoments(all, `${b.picture.what} ${b.sound.text ?? ""}`, q), q, any: all.length > 0 };
+              const worded = matchMoments(all, `${b.picture.what} ${b.sound.text ?? ""}`, q);
+              if (q) return { list: worded, q, any: all.length > 0 };
+              /* Nothing searched for: the shot's own choices lead (the ones To do offered, by meaning and by words), then whatever else shares a word. So "Look" lands on the moment it named. */
+              const no = await fitRefusals(c.env.DB, project.id);
+              const at = `${ref.section}:${ref.i}`;
+              const lead = fitChoices(await meantChoices(c.env, user.id, project.id, now.film, now.clips), footageChoices(now.film, now.clips, all, no), no).get(at) ?? [];
+              const led = new Set(lead.map((m) => m.id));
+              return { list: [...lead, ...worded.filter((m) => !led.has(m.id))].slice(0, Math.max(6, lead.length)), q, any: all.length > 0, fits: lead.length };
             })()
           : undefined,
         claimed: claimsOf(now.film, now.rules).some((x) => x.ref.section === ref.section && x.ref.i === ref.i),

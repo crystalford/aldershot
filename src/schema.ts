@@ -459,13 +459,14 @@ const STATEMENTS: string[] = [
      at INTEGER NOT NULL
    )`,
 
-  /* The moment nearest in meaning to each of a film's empty shots, as last looked up (src/film-fits.ts). clip_id NULL: looked, and nothing was near enough. */
+  /* The moment nearest in meaning to each of a film's empty shots, as last looked up (src/film-fits.ts). clip_id NULL: looked, and nothing was near enough. `more`: the next nearest that were also near enough, a JSON list of ids. */
   `CREATE TABLE IF NOT EXISTS film_fits_meant (
      project_id TEXT NOT NULL REFERENCES v2_projects(id),
      shot TEXT NOT NULL,
      said TEXT NOT NULL,
      clip_id TEXT,
      at INTEGER NOT NULL,
+     more TEXT,
      PRIMARY KEY (project_id, shot)
    )`,
   /* A fit the person said is wrong: that moment isn't offered for that shot again (src/film-clips.ts, "Not this"). */
@@ -1382,6 +1383,7 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
    */
   { table: "renders", column: "promised_s", ddl: "ALTER TABLE renders ADD COLUMN promised_s INTEGER" },
   { table: "v2_clips", column: "start_word", ddl: "ALTER TABLE v2_clips ADD COLUMN start_word INTEGER" },
+  { table: "film_fits_meant", column: "more", ddl: "ALTER TABLE film_fits_meant ADD COLUMN more TEXT" },
   { table: "v2_clips", column: "end_word", ddl: "ALTER TABLE v2_clips ADD COLUMN end_word INTEGER" },
 
   /*

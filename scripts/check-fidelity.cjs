@@ -1836,6 +1836,12 @@ const SIGNED_OFF = new Map([
       "same choice made with the player's own playhead.",
   ],
   [
+    "Fits this shot",
+    "On the shot's page, on the moments at the head of 'From your footage' " +
+      "that To do offered for it, so the ones chosen for the shot are told " +
+      "from the ones that only share a word.",
+  ],
+  [
     "Might be claims",
     "A group at the foot of To do, only while the film checks its facts: " +
       "lines with a year, a figure, someone's words or a superlative that " +

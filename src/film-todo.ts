@@ -37,6 +37,8 @@ export interface TodoItem {
   fitId?: string;
   /** That moment arrived since To do was last opened. */
   fresh?: boolean;
+  /** How many other moments fit the same shot, when any do. */
+  more?: number;
 }
 
 export interface TodoGroup {
@@ -82,6 +84,9 @@ export function todoFor(b: ComputedBlock, at: string, busy: ReadonlySet<string>,
   return null;
 }
 
+/** Under a fit, when the shot has other moments to choose from. */
+export const moreSays = (n: number): string => `and ${n} more to choose from`;
+
 /** A moment as the list names it under its shot. */
 export const fitLine = (m: { quote: string; source_title: string; start_ms: number }): string => {
   const q = m.quote.trim();
@@ -92,7 +97,7 @@ export function todo(
   film: ComputedFilm,
   busy: ReadonlySet<string> = new Set(),
   unbacked: ReadonlySet<string> = new Set(),
-  fits: ReadonlyMap<string, { id?: string; quote: string; source_title: string; start_ms: number }> = new Map(),
+  fits: ReadonlyMap<string, { id?: string; quote: string; source_title: string; start_ms: number; more?: number }> = new Map(),
   fresh: ReadonlySet<string> = new Set(),
 ): TodoGroup[] {
   const fitAt = new Set(fits.keys());
@@ -106,7 +111,7 @@ export function todo(
         startS: b.startS,
         text: kind === "record" || kind === "claim" ? `“${b.sound.text}”` : b.picture.what,
         where: `${s.title}, ${b.dur} ${b.dur === 1 ? "second" : "seconds"}`,
-        ...(kind === "fits" ? { fit: fitLine(fits.get(`${s.id}:${i}`)!), ...(fits.get(`${s.id}:${i}`)!.id ? { fitId: fits.get(`${s.id}:${i}`)!.id } : {}), ...(fresh.has(`${s.id}:${i}`) ? { fresh: true } : {}) } : {}),
+        ...(kind === "fits" ? { fit: fitLine(fits.get(`${s.id}:${i}`)!), ...(fits.get(`${s.id}:${i}`)!.id ? { fitId: fits.get(`${s.id}:${i}`)!.id } : {}), ...(fresh.has(`${s.id}:${i}`) ? { fresh: true } : {}), ...((fits.get(`${s.id}:${i}`)!.more ?? 0) > 0 ? { more: fits.get(`${s.id}:${i}`)!.more } : {}) } : {}),
       };
       by.set(kind, [...(by.get(kind) ?? []), item]);
     });

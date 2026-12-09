@@ -110,7 +110,7 @@ test("a long moment is cut short with an ellipsis; the film page looks only when
   assert.equal(fitLine({ quote: "  Short one.  ", source_title: "T", start_ms: 605_000 }), "“Short one.” — T · 10:05");
   const src = readFileSync("src/index.ts", "utf8");
   assert.match(src, /const looks = lens === "todo" \|\| \(await footageSince\(c\.env\.DB, user\.id, seen\)\);/);
-  assert.match(src, /const fits = looks \? allFits\(await meantFits\(c\.env, user\.id, project\.id, now\.film, now\.clips\), footageFits\(now\.film, now\.clips, await listMoments\(c\.env\.DB, user\.id, CLIP_POOL\), no\), no\) : undefined;/);
+  assert.match(src, /const choices = looks \? fitChoices\(await meantChoices\(c\.env, user\.id, project\.id, now\.film, now\.clips\), footageChoices\(now\.film, now\.clips, await listMoments\(c\.env\.DB, user\.id, CLIP_POOL\), no\), no\) : undefined;/);
   assert.match(src, /sitting, fits, fresh, notClaims: [^\n]+?, music: await filmMusic\(c\.env\.DB, project\.id\), watched: now\.watched/);
   assert.match(readFileSync("src/ui/pages/film.ts", "utf8"), /sittingView\(d\.sitting, film, busy, open, wide\.facts, d\.watched\) : null \}, d\.fits, d\.fresh, wide\.facts \? maybeClaims\(film, d\.rules, d\.notClaims\) : \[\]\)/);
 });

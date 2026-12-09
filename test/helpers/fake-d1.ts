@@ -165,7 +165,7 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE film_claim_no (project_id TEXT NOT NULL, shot TEXT NOT NULL, said TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (project_id, shot, said));
     CREATE TABLE film_keep (project_id TEXT PRIMARY KEY, keep INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL);
     CREATE TABLE film_fit_no (project_id TEXT NOT NULL, shot TEXT NOT NULL, clip_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (project_id, shot, clip_id));
-    CREATE TABLE film_fits_meant (project_id TEXT NOT NULL, shot TEXT NOT NULL, said TEXT NOT NULL, clip_id TEXT, at INTEGER NOT NULL, PRIMARY KEY (project_id, shot));
+    CREATE TABLE film_fits_meant (project_id TEXT NOT NULL, shot TEXT NOT NULL, said TEXT NOT NULL, clip_id TEXT, at INTEGER NOT NULL, more TEXT, PRIMARY KEY (project_id, shot));
     CREATE TABLE film_music (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, r2_key TEXT NOT NULL, mime TEXT NOT NULL, name TEXT, dur_ms INTEGER, off INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
     CREATE TABLE trash (id TEXT PRIMARY KEY, user_id TEXT, entity TEXT, entity_id TEXT,
       label TEXT, payload TEXT, deleted_at INTEGER);

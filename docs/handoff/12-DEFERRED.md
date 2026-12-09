@@ -257,14 +257,21 @@ nobody can check.
     row. What the collector still lacks: nothing leaves the product, so a
     person who doesn't open Aldershot isn't told (no email); the check has
     run in tests and never at the end of a real read, which needs the
-    transcriber; only the best moment per shot is shown; and the word match looks
-    through the newest 600 moments only.
+    transcriber; and the word match looks through the newest 600 moments only.
   - **"Not this": built** (9 Dec). A fit in To do can be refused: that
     moment isn't offered for that shot again, the next best by words takes
     its place, and the read-time check doesn't announce it. For that shot
-    only. What it doesn't do: nothing undoes a refusal from the page; and
-    by meaning only the single nearest moment is kept, so refusing it
-    leaves the shot to the word match until footage arrives.
+    only. What it doesn't do: nothing undoes a refusal from the page.
+  - **Up to three moments for a shot: built** (9 Dec). A shot's choices
+    are the moments near in meaning first, then the ones that share its
+    words: three at most, each near enough by itself, none twice, none
+    refused. To do names the first and says "and N more to choose from";
+    the shot's page leads its footage with them, tagged "Fits this shot",
+    so "Look" lands on the moment it named (before, a fit by meaning was
+    often not on that page at all). Refusing the nearest by meaning now
+    leaves the next nearest. What it doesn't do: a moment can't be played
+    on the shot's page before it is used, so the choice is made on its
+    words; and the three by meaning have never come from a real index.
   - **Fits by meaning: built** (9 Dec, `src/film-fits.ts`). Each empty
     shot is also looked up in the library's vector index, and the moment
     nearest in meaning is offered when it is near enough; it wins the shot

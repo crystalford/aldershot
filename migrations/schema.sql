@@ -333,6 +333,7 @@ CREATE TABLE IF NOT EXISTS film_fits_meant (
     said TEXT NOT NULL,
     clip_id TEXT,
     at INTEGER NOT NULL,
+    more TEXT,
     PRIMARY KEY (project_id, shot)
   );
 
@@ -868,6 +869,7 @@ ALTER TABLE sources ADD COLUMN foreign_id TEXT;
 ALTER TABLE sources ADD COLUMN recorded_at INTEGER;
 ALTER TABLE renders ADD COLUMN promised_s INTEGER;
 ALTER TABLE v2_clips ADD COLUMN start_word INTEGER;
+ALTER TABLE film_fits_meant ADD COLUMN more TEXT;
 ALTER TABLE v2_clips ADD COLUMN end_word INTEGER;
 ALTER TABLE plan_beats ADD COLUMN backed INTEGER;
 ALTER TABLE plan_beats ADD COLUMN by_user INTEGER;
