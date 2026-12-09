@@ -237,10 +237,18 @@ nobody can check.
     what stops it being said. What the collector still lacks: the film
     only says so when the film is opened, so nothing reaches a person who
     isn't looking (no email, nothing on the home screen's row for the
-    film); it counts shared whole
-    words, where the library's meaning search would find a moment about
-    the same thing in other words; only the best moment per shot is shown;
-    and only the newest 600 moments are looked through.
+    film); only the best moment per shot is shown; and the word match looks
+    through the newest 600 moments only.
+  - **Fits by meaning: built** (9 Dec, `src/film-fits.ts`). Each empty
+    shot is also looked up in the library's vector index, and the moment
+    nearest in meaning is offered when it is near enough; it wins the shot
+    over a word match. The answer is kept per shot and asked again only
+    when the shot's words change or footage arrives, at most 24 shots an
+    opening. **Not measured:** how near is near enough (`MEANT_NEAR`,
+    0.68 cosine) was chosen, not set against labelled pairs, because there
+    is no labelled set yet; it is strict on purpose. It has only run
+    against faked machines: this session has no index to ask. The first
+    run on the live site should look at what it offers.
   - **The length is the browser's word** until the render, which plays what
     the file really is. A clip the browser can't time shows no length.
 

@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { allFits, meantFits } from "./film-fits.ts";
 import { addFilmMusic, dropFilmMusic, filmMusic, MUSIC_MAX_BYTES, MUSIC_MIMES } from "./film-music.ts";
 import { accountEnv, ownKey, removeOwnKey, saveOwnKey } from "./own-key.ts";
 import { makerKeySays, makerKeys, pictureMakerSays, removeMakerKey, saveMakerKey } from "./maker-keys.ts";
@@ -1952,7 +1953,8 @@ app.get("/p/:id/film", async (c) => {
      made — so it can say that footage arrived. Opening To do is what moves that mark. */
   const seen = (await fitsSeenAt(c.env.DB, project.id)) ?? project.created_at;
   const looks = lens === "todo" || (await footageSince(c.env.DB, user.id, seen));
-  const fits = looks ? footageFits(now.film, now.clips, await listMoments(c.env.DB, user.id, CLIP_POOL)) : undefined;
+  /* By shared words, and by meaning where the library's index answers (src/film-fits.ts): the nearer one wins the shot. */
+  const fits = looks ? allFits(await meantFits(c.env, user.id, project.id, now.film, now.clips), footageFits(now.film, now.clips, await listMoments(c.env.DB, user.id, CLIP_POOL))) : undefined;
   const fresh = fits ? newFits(fits, seen) : undefined;
   if (lens === "todo") await markFitsSeen(c.env.DB, project.id);
   return c.html(

@@ -269,6 +269,13 @@ export async function searchMeaning(
   return ids.map((id) => byId.get(id)).filter((m): m is Moment => Boolean(m));
 }
 
+/** These moments of this person's, by id; a deleted one, or someone else's, isn't among them. */
+export async function momentsByIds(db: D1Database, userId: string, ids: string[]): Promise<Moment[]> {
+  if (!ids.length) return [];
+  const { results } = await db.prepare(`${SELECT_MOMENTS} AND c.id IN (${ids.map(() => "?").join(",")})`).bind(userId, ...ids).all<Moment>();
+  return results ?? [];
+}
+
 export interface Thread {
   id: string;
   name: string;
