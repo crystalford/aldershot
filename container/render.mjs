@@ -647,6 +647,8 @@ function render(plan, res) {
           const pic = "[0:v]" + vf + ",fps=30,tpad=stop_mode=clone:stop_duration=" + holdS.toFixed(3) + "[p];[p][1:v]overlay=format=auto,format=yuv420p[v]";
           await runFfmpeg([
             "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+            // Where it comes in: before -i, so it is a seek and the part starts on that moment.
+            ...(Number(cut.clip.from) > 0 ? ["-ss", Number(cut.clip.from).toFixed(3)] : []),
             "-i", at(cut.url),
             "-i", overPath,
             ...(cut.voiceUrl

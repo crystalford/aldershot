@@ -143,10 +143,16 @@ nobody can check.
   its start for the shot's length, holding its last frame if it is shorter.
   The film reads the shot as filled. Taking it off deletes nothing. What
   isn't built, in the order it matters:
-  - **A moment from your library as a shot.** The clip is a file uploaded to
-    the shot; footage already read, with its words and moments, can't be
-    picked. The row needs a video and a place in it instead of a file, and
-    the page needs a way to find the moment (the search exists).
+  - **A moment from your library as a shot: built** (9 Dec). The shot's page
+    lists your moments that say the shot's words, with a search over their
+    words and their videos' titles, and "Use this" puts one on the shot. It
+    plays from where the moment starts, from the video's editing copy;
+    nothing is copied or read again. Three limits. The match counts shared
+    words, whole and exact, so "packed" doesn't find "pack" and a moment
+    about the same thing in other words isn't offered; the meaning search
+    the library already has would do better and isn't used here. Only the
+    newest 600 moments are looked through. And only moments are offered, so
+    a stretch of a video that wasn't laid down as a moment can't be picked.
   - **The clip's own sound.** It plays muted under your line or silence.
     The canvas has "Use its own sound".
   - **Where in the clip.** It always plays from its start. No in-point.

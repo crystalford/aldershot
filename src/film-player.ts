@@ -85,7 +85,7 @@ export interface PlayShot {
   /** For a generated picture whose camera needs its depth: where the page reads the depth picture from. */
   depth?: string | null;
   /** For a shot that plays a clip of the person's own (src/film-clips.ts): where the page reads it from, and how long the browser said it is. */
-  clip?: { src: string; durS: number | null } | null;
+  clip?: { src: string; durS: number | null; fromS: number } | null;
   /** For a framed shot with a find: where it is. */
   find: { url: string; source: string; atS: number } | null;
   /** How it comes in: the first shot of a section dissolves when the rule is on. */
@@ -255,7 +255,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         made: (look === "picture" || look === "globe") && picture ? { maker: picture.maker, model: picture.model } : null,
         camera: look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
         depth: look === "picture" ? depth : null,
-        clip: clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null } : null,
+        clip: clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000 } : null,
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         tin: own.tin ?? (i === 0 && wide.dissolve ? "dissolve" : "cut"),
         credit: creditOn ? credit : null,

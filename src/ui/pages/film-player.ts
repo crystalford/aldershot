@@ -251,7 +251,8 @@ function mount(root, dataEl, drive) {
        the moment the clock is at. */
     if (sh.look === "clip" && clipEl && sh.clip) {
       const end = sh.clip.durS ? Math.max(0, sh.clip.durS - 0.05) : Infinity;
-      const want = Math.min(lt, end);
+      /* From where it comes in: the start of an upload, the moment's start in a video from the library. */
+      const want = (sh.clip.fromS || 0) + Math.min(lt, end);
       const off = Math.abs((clipEl.currentTime || 0) - want);
       if (playing && lt < end) {
         if (off > 0.35) { try { clipEl.currentTime = want; } catch (e) {} }

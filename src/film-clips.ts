@@ -21,10 +21,17 @@
  * The newest that hasn't been taken off is the one in the film. "Take it
  * off" marks the row; the file stays.
  *
- * A clip is not read: no words are taken from it and it isn't charged as
- * footage. It is a picture that moves. Footage that is read lives in the
- * library; a moment from the library as a shot is the next step, and will
- * be a row here that points at a video and a place in it instead of a file.
+ * TWO WAYS A CLIP GETS ON A SHOT.
+ *
+ *   - A FILE UPLOADED TO THE SHOT. It is not read: no words are taken from
+ *     it and it isn't charged as footage. It plays from its start.
+ *   - A MOMENT FROM THE LIBRARY. Footage already read, picked on the shot's
+ *     page from the moments whose words match the shot's. The row names the
+ *     video and where in it the moment starts; the file is the video's own
+ *     (its editing copy when it has one), so nothing is copied and nothing
+ *     is charged again (invariant 5). It plays from the moment's start for
+ *     the shot's length, and on past the moment's end if the shot is longer:
+ *     the moment says where to come in.
  */
 import type { ComputedFilm, SectionRule } from "./film-plan.ts";
 import type { BlockRef } from "./film-needs.ts";
@@ -46,29 +53,89 @@ export interface FilmClip {
   /** Where the file is kept. */
   key: string;
   mime: string;
-  /** How long the browser says it is. Used to show it; the render holds or trims by what the file really is. */
+  /** How long it runs from where it starts: the browser's word for an upload, the rest of the video for a moment. Used to show it; the render holds or trims by what the file really is. */
   durMs: number | null;
   at: number;
+  /** Where in the file the shot starts playing. 0 for an upload. */
+  fromMs: number;
+  /** For a moment from the library: the video it is in, and what the page calls it ("Tuesday · 12:04"). */
+  sourceId: string | null;
+  note: string | null;
 }
 
 /** Every clip still on a shot, oldest first: the last of a shot's is the one in the film. */
 export async function filmClips(db: D1Database, projectId: string): Promise<FilmClip[]> {
   const { results } = await db
-    .prepare("SELECT id, section, block, r2_key, mime, dur_ms, created_at FROM film_clips WHERE project_id = ? AND off = 0 ORDER BY created_at, rowid")
+    .prepare("SELECT id, section, block, r2_key, mime, dur_ms, created_at, source_id, start_ms, note FROM film_clips WHERE project_id = ? AND off = 0 ORDER BY created_at, rowid")
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number }>();
-  return (results ?? []).map((r) => ({ id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at }));
+    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null }>();
+  return (results ?? []).map((r) => ({ id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null }));
 }
 
 /** A clip, put on a shot: the file is already stored when this is written, so a row never points at nothing. */
-export async function addFilmClip(db: D1Database, c: { projectId: string; ref: BlockRef; key: string; mime: string; durMs: number | null }, now = Date.now()): Promise<string> {
+export async function addFilmClip(
+  db: D1Database,
+  c: { projectId: string; ref: BlockRef; key: string; mime: string; durMs: number | null; from?: { sourceId: string; startMs: number; note: string } },
+  now = Date.now(),
+): Promise<string> {
   const id = ulid(now);
   await db
-    .prepare("INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)")
-    .bind(id, c.projectId, c.ref.section, c.ref.i, c.key, c.mime, c.durMs, now)
+    .prepare("INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)")
+    .bind(id, c.projectId, c.ref.section, c.ref.i, c.key, c.mime, c.durMs, now, c.from?.sourceId ?? null, Math.max(0, Math.round(c.from?.startMs ?? 0)), c.from?.note ?? null)
     .run();
   return id;
 }
+
+// ── a moment from the library ───────────────────────────────────────────
+
+/** How many of the library's moments are looked through for a shot, newest first. */
+export const CLIP_POOL = 600;
+
+/** A moment as the shot's page lists it. */
+export interface ClipMoment {
+  id: string;
+  source_id: string;
+  source_title: string;
+  start_ms: number;
+  end_ms: number;
+  quote: string;
+}
+
+/* Words that say nothing about what a shot is of. */
+const SMALL = new Set("the and that this with from have has had was were are for not but you your they them their his her its our out into over under about what when where which who why how then than there here just like very been being will would could should can did does doing done all any some more most much many one two too also only even still said says say get got going goes went come came make made take took know think thing things way really".split(" "));
+const wordsOf = (t: string): string[] => (t.toLowerCase().match(/[a-z0-9']+/g) ?? []).filter((w) => w.length > 2 && !SMALL.has(w));
+
+/**
+ * THE MOMENTS TO OFFER FOR A SHOT, best first, at most `limit`.
+ *
+ * Counting words, not asking a model (deterministic first): a moment is
+ * offered for how many of the shot's own words it says. With `q`, what the
+ * person typed is what is looked for, in the moment's words and its video's
+ * title, and the shot's words only break ties. A moment that shares nothing
+ * isn't offered; when nothing shares anything the list is empty and the page
+ * says so, rather than showing six moments that have nothing to do with it.
+ * Ties go to the earlier video, then the earlier moment, so the list is the
+ * same every time it is asked for.
+ */
+export function matchMoments(moments: ClipMoment[], shotText: string, q = "", limit = 6): ClipMoment[] {
+  const want = new Set(wordsOf(shotText));
+  const asked = wordsOf(q);
+  const scored = moments.map((m) => {
+    const said = new Set(wordsOf(m.quote));
+    const titled = new Set(wordsOf(m.source_title));
+    const shot = [...want].filter((w) => said.has(w)).length;
+    const hit = asked.filter((w) => said.has(w) || titled.has(w)).length;
+    return { m, shot, hit };
+  });
+  return scored
+    .filter((x) => (asked.length ? x.hit > 0 : x.shot > 0))
+    .sort((a, b) => b.hit - a.hit || b.shot - a.shot || a.m.source_title.localeCompare(b.m.source_title) || a.m.start_ms - b.m.start_ms || a.m.id.localeCompare(b.m.id))
+    .slice(0, limit)
+    .map((x) => x.m);
+}
+
+/** Minutes and seconds into a video: "12:04". */
+export const clipWhen = (ms: number): string => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
 /** Take a shot's clips off it: every one still on, so an older one doesn't come back in its place. Answers how many. */
 export async function dropFilmClips(db: D1Database, projectId: string, ref: BlockRef): Promise<number> {

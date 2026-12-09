@@ -1689,6 +1689,34 @@ const SIGNED_OFF = new Map([
       "happen and the one thing it doesn't do, before a file is chosen.",
   ],
   [
+    "From your footage",
+    "The heading over the moments offered for a shot of you or of your " +
+      "archive. The canvas fills such a shot from 'Your archive' without " +
+      "showing how one is chosen; here the person chooses, from footage " +
+      "they have already had read, so the list needs a name.",
+  ],
+  [
+    "Search your footage",
+    "The box over that list, and its label. The list starts with the " +
+      "moments that say the shot's own words; the box finds anything else.",
+  ],
+  [
+    "Use this",
+    "On each moment offered: puts it on the shot. 'Use this one' is " +
+      "already signed off for a take; a moment isn't one of several of the " +
+      "same thing, so it drops the 'one'.",
+  ],
+  [
+    "Nothing in your footage yet. Add a video from the front door and its moments can be used here.",
+    "Where the list would be when the library is empty: what would make " +
+      "it not empty, and where. A heading over nothing is a dead end.",
+  ],
+  [
+    "Nothing in your footage says that. Try other words.",
+    "When a search, or the shot's own words, match no moment. Said rather " +
+      "than showing moments that have nothing to do with the shot.",
+  ],
+  [
     "A video file, up to 95 MB.",
     "Beside the upload button. One request carries the file, and a bigger " +
       "one is refused; saying the limit first saves choosing a file to find " +

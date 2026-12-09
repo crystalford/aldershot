@@ -57,7 +57,7 @@ test("ACCEPTANCE: a clip on a shot of you is that shot's picture, and the film s
   /* The player plays it, from the media route, and knows how long it is. */
   const shot = shotOf(shotsNow(now), now.film, w.you);
   assert.equal(shot.look, "clip");
-  assert.deepEqual(shot.clip, { src: "/media/u/u1/films/f/clips/a.mp4", durS: 7.4 });
+  assert.deepEqual(shot.clip, { src: "/media/u/u1/films/f/clips/a.mp4", durS: 7.4, fromS: 0 });
   assert.equal(shot.faint, false);
   /* Its length is still the solver's: a clip never moves another shot. */
   assert.equal(b.dur, b0.dur);
@@ -74,7 +74,7 @@ test("the newest clip is the one in the film; taking it off takes them all off a
   let now = await w.now();
   assert.equal(clipOf(now.clips, w.you)!.key, "u/u1/films/f/clips/new.mp4");
   /* A clip the browser couldn't time is still a clip. */
-  assert.deepEqual(shotOf(shotsNow(now), now.film, w.you).clip, { src: "/media/u/u1/films/f/clips/new.mp4", durS: null });
+  assert.deepEqual(shotOf(shotsNow(now), now.film, w.you).clip, { src: "/media/u/u1/films/f/clips/new.mp4", durS: null, fromS: 0 });
 
   assert.equal(await dropFilmClips(w.db, w.id, w.you), 2);
   now = await w.now();
@@ -104,7 +104,7 @@ test("a clip fills only a shot a clip can be the picture of", async () => {
   assert.equal(s.clip, null);
   assert.deepEqual(clipRules(now.film, now.clips), []);
   /* On a shot the film doesn't have: nothing. */
-  assert.deepEqual(clipRules(now.film, [{ id: "x", ref: { section: "nope", i: 0 }, key: "k", mime: "video/mp4", durMs: 1, at: 1 }]), []);
+  assert.deepEqual(clipRules(now.film, [{ id: "x", ref: { section: "nope", i: 0 }, key: "k", mime: "video/mp4", durMs: 1, at: 1, fromMs: 0, sourceId: null, note: null }]), []);
 });
 
 test("a clip put on a shot before its picture was changed isn't the new picture's", async () => {
@@ -155,13 +155,13 @@ test("the player's page: a video for the clip, muted, in step with the film's cl
   const now = await w.now();
   const html = renderNow(w.id, shotsNow(now), now.film.totalS);
   assert.match(html, /<video class="now-clip" muted playsinline preload="metadata"/);
-  assert.ok(html.includes('"look":"clip"') && html.includes('"clip":{"src":"/media/u/u1/films/f/clips/a.mp4","durS":7.4}'));
+  assert.ok(html.includes('"look":"clip"') && html.includes('"clip":{"src":"/media/u/u1/films/f/clips/a.mp4","durS":7.4,"fromS":0}'));
   const page = readFileSync("src/ui/pages/film-player.ts", "utf8");
   /* Shown on its shot, stopped off it and when the film pauses, and put back where the clock says when it drifts. */
   assert.match(page, /clipEl\.hidden = sh\.look !== "clip";/);
   assert.match(page, /if \(sh\.look !== "clip"\) clipEl\.pause\(\);/);
   assert.match(page, /const stopAudio = \(\) => \{ if \(audio\) \{ audio\.pause\(\); audio = null; \} if \(clipEl\) clipEl\.pause\(\); \};/);
-  assert.match(page, /const want = Math\.min\(lt, end\);/);
+  assert.match(page, /const want = \(sh\.clip\.fromS \|\| 0\) \+ Math\.min\(lt, end\);/);
   assert.match(page, /if \(off > 0\.35\) \{ try \{ clipEl\.currentTime = want; \} catch \(e\) \{\} \}/);
 });
 
@@ -208,4 +208,113 @@ test("the routes: whose film it is, a shot a clip can go on, a video of a size o
   const h = client.slice(client.indexOf('document.querySelectorAll(".clip-file")'));
   assert.match(h.slice(0, 2600), /"\/api\/films\/" \+ input\.getAttribute\("data-project"\) \+ "\/clips\?at=" \+ encodeURIComponent\(input\.getAttribute\("data-at"\)\)/);
   assert.match(h.slice(0, 2600), /body: file,/);
+});
+
+// ── a moment from the library as a shot ─────────────────────────────────
+
+import { clipWhen, matchMoments, type ClipMoment } from "../src/film-clips.ts";
+import { NO_FOOTAGE, NO_MATCH } from "../src/ui/pages/film-shot.ts";
+
+const lib = (id: string, title: string, startS: number, quote: string): ClipMoment => ({ id, source_id: "src-" + title, source_title: title, start_ms: startS * 1000, end_ms: (startS + 30) * 1000, quote });
+const LIBRARY = [
+  lib("m1", "Tuesday", 724, "The kettle was the last thing in the box, and I could not make myself pack it."),
+  lib("m2", "Tuesday", 61, "If I leave on Friday the passport has to arrive by Thursday."),
+  lib("m3", "Friday", 5, "Is this on? Okay. So the van is booked for nine."),
+  lib("m4", "Friday", 300, "I packed the kettle, and then I unpacked the kettle, and the box is still open."),
+  lib("m5", "Sunday", 12, "Somebody is carrying these boxes down four flights of stairs."),
+];
+
+test("the moments offered for a shot are the ones that say its words, most first, the same order every time", () => {
+  const shot = "Me at the kitchen table. You do not pack the kettle until you are sure.";
+  /* m1 and m4 both say kettle and pack/box words; m4 says "kettle" and "packed" isn't "pack": words are matched whole. */
+  assert.deepEqual(matchMoments(LIBRARY, shot).map((m) => m.id), ["m1", "m4"]);
+  assert.deepEqual(matchMoments([...LIBRARY].reverse(), shot).map((m) => m.id), ["m1", "m4"]);
+  /* Small words match nothing: a shot that shares only "the" and "is" with a moment isn't offered it. */
+  assert.deepEqual(matchMoments(LIBRARY, "This is the one that you have"), []);
+  /* Nothing in common: nothing offered, rather than six moments that have nothing to do with it. */
+  assert.deepEqual(matchMoments(LIBRARY, "A rocket leaves the pad"), []);
+  /* At most the limit. */
+  assert.equal(matchMoments(LIBRARY, "kettle passport van boxes", "", 3).length, 3);
+});
+
+test("searching looks for what was typed, in a moment's words and its video's title; the shot's words only break ties", () => {
+  const shot = "You do not pack the kettle until you are sure.";
+  assert.deepEqual(matchMoments(LIBRARY, shot, "passport").map((m) => m.id), ["m2"]);
+  /* By the video's title as well as the words: both of Friday's moments and the one that says "Friday". The one that says more of the shot's words first, then by video, then by when. */
+  assert.deepEqual(matchMoments(LIBRARY, shot, "friday").map((m) => m.id), ["m4", "m3", "m2"]);
+  /* More of what was typed comes before less. */
+  assert.deepEqual(matchMoments(LIBRARY, shot, "van booked nine friday").map((m) => m.id)[0], "m3");
+  /* Typed words that are nowhere: nothing, even though the shot's own words match. */
+  assert.deepEqual(matchMoments(LIBRARY, shot, "volcano"), []);
+  assert.equal(clipWhen(724_000), "12:04");
+  assert.equal(clipWhen(5_000), "0:05");
+});
+
+test("ACCEPTANCE: a moment from the library on a shot plays from where the moment starts, in the player and in the render", async () => {
+  const w = await open();
+  await addFilmClip(w.db, { projectId: w.id, ref: w.you, key: "u/u1/sources/s9/original.edit.mp4", mime: "video/mp4", durMs: 1_076_000, from: { sourceId: "s9", startMs: 724_000, note: "Tuesday · 12:04" } }, Date.now());
+  const now = await w.now();
+  const c = clipOf(now.clips, w.you)!;
+  assert.deepEqual({ fromMs: c.fromMs, sourceId: c.sourceId, note: c.note }, { fromMs: 724_000, sourceId: "s9", note: "Tuesday · 12:04" });
+  const shots = shotsNow(now);
+  const shot = shotOf(shots, now.film, w.you);
+  assert.deepEqual(shot.clip, { src: "/media/u/u1/sources/s9/original.edit.mp4", durS: 1076, fromS: 724 });
+  /* The render sends where to come in; the encoder seeks there before reading. */
+  const cut = filmRenderPlan(shots).cuts[shots.indexOf(shot)];
+  assert.equal(cut.clip!.from, 724);
+  assert.equal(cut.clipKey, "u/u1/sources/s9/original.edit.mp4");
+  const encoder = readFileSync("container/render.mjs", "utf8");
+  const branch = encoder.slice(encoder.indexOf("if (cut.clip && cut.url) {"), encoder.indexOf("} else if (cut.globe && globe) {"));
+  assert.match(branch, /\.\.\.\(Number\(cut\.clip\.from\) > 0 \? \["-ss", Number\(cut\.clip\.from\)\.toFixed\(3\)\] : \[\]\),\s*"-i", at\(cut\.url\),/);
+  /* The player's clock adds where it comes in. */
+  assert.match(readFileSync("src/ui/pages/film-player.ts", "utf8"), /const want = \(sh\.clip\.fromS \|\| 0\) \+ Math\.min\(lt, end\);/);
+  /* An upload still comes in at its start. */
+  await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...clip() }, Date.now() + 5);
+  const up = await w.now();
+  assert.equal(shotOf(shotsNow(up), up.film, w.you).clip!.fromS, 0);
+  assert.equal(filmRenderPlan(shotsNow(up)).cuts[shots.indexOf(shot)].clip!.from, 0);
+});
+
+test("the shot's page: your matching moments with Use this, a search, and what it says when there is nothing", async () => {
+  const w = await open();
+  const now = await w.now();
+  const section = now.film.sections.find((s) => s.id === w.you.section)!;
+  const base = { projectId: w.id, film: now.film, section, i: w.you.i, drawings: now.drawings, wide: now.wide, clip: null };
+  const at = `${w.you.section}:${w.you.i}`;
+  const html = renderShot({ ...base, moments: { list: [LIBRARY[0], LIBRARY[3]], q: "", any: true } } as never);
+  assert.match(html, />From your footage</);
+  /* Each a form that names the shot and the moment, with when, the words and the video. */
+  const forms = [...html.matchAll(/action="\/p\/[^"]+\/film\/shot\/clip\/moment"[\s\S]*?<\/form>/g)].map((m) => m[0]);
+  assert.equal(forms.length, 2);
+  assert.ok(forms[0].includes(`name="at" value="${at}"`) && forms[0].includes('name="moment" value="m1"'));
+  assert.ok(forms[0].includes(">12:04<") && forms[0].includes("The kettle was the last thing in the box") && forms[0].includes(">Tuesday<") && forms[0].includes(">Use this</button>"));
+  /* The search keeps the shot and what was typed. */
+  const typed = renderShot({ ...base, moments: { list: [], q: 'the "van"', any: true } } as never);
+  assert.match(typed, /<input name="q" type="search" value="the &quot;van&quot;"/);
+  assert.ok(typed.includes(`<input type="hidden" name="at" value="${at}">`));
+  assert.ok(typed.includes(NO_MATCH) && !typed.includes(NO_FOOTAGE));
+  /* No footage at all: said, with where to add some, and no search over nothing. */
+  const none = renderShot({ ...base, moments: { list: [], q: "", any: false } } as never);
+  assert.ok(none.includes(NO_FOOTAGE) && !none.includes('name="q"') && !none.includes(NO_MATCH));
+  /* On the shot once it is used: where it is from. */
+  const used = renderShot({ ...base, clip: { id: "c", ref: w.you, key: "u/u1/sources/s9/original.edit.mp4", mime: "video/mp4", durMs: 1000, at: 1, fromMs: 724_000, sourceId: "s9", note: "Tuesday · 12:04" }, moments: { list: [], q: "", any: true } } as never);
+  assert.match(used, />From Tuesday · 12:04</);
+  assert.match(used, /src="\/media\/u\/u1\/sources\/s9\/original\.edit\.mp4#t=724\.0"/);
+  /* A long quote is cut short on the page. */
+  const long = renderShot({ ...base, moments: { list: [lib("m9", "Monday", 1, "word ".repeat(80))], q: "", any: true } } as never);
+  assert.match(long, /word word…</);
+});
+
+test("the route: the person's own moment, its video still there, the editing copy when there is one; the page is fed their library", () => {
+  const index = readFileSync("src/index.ts", "utf8");
+  const r = index.slice(index.indexOf('app.post("/p/:id/film/shot/clip/moment"'), index.indexOf('app.post("/p/:id/film/shot/clip/off"'));
+  assert.match(r, /getProject\(c\.env\.DB, c\.req\.param\("id"\) \?\? "", user\.id\)/);
+  assert.match(r, /if \(!b \|\| !CLIP_KINDS\.includes\(b\.picture\.kind\)\) return c\.redirect\(back, 303\);/);
+  assert.match(r, /FROM v2_clips WHERE id = \? AND user_id = \? AND deleted_at IS NULL/);
+  assert.match(r, /const src = m \? await getSource\(c\.env\.DB, m\.source_id, user\.id\) : null;/);
+  assert.match(r, /if \(!m \|\| !src\) return c\.redirect\(back, 303\);/);
+  assert.match(r, /const key = src\.proxy_r2_key \|\| src\.r2_key;/);
+  assert.match(r, /from: \{ sourceId: src\.id, startMs: m\.start_ms, note: `\$\{src\.title\} · \$\{clipWhen\(m\.start_ms\)\}` \}/);
+  assert.match(index, /const all = await listMoments\(c\.env\.DB, user\.id, CLIP_POOL\);/);
+  assert.match(index, /matchMoments\(all, `\$\{b\.picture\.what\} \$\{b\.sound\.text \?\? ""\}`, q\)/);
 });

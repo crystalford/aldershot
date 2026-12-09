@@ -147,7 +147,7 @@ import {
 } from "./documents.ts";
 import { buildManifest, manifestJson, type LeftOut, type ManifestSource } from "./manifest.ts";
 import { cutLedger } from "./ledger.ts";
-import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, clipOf, dropFilmClips } from "./film-clips.ts";
+import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, clipOf, clipWhen, dropFilmClips, matchMoments } from "./film-clips.ts";
 import { setShortSkip, shortSkips } from "./short-skips.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
@@ -2465,6 +2465,39 @@ app.post("/api/films/:id/clips", async (c) => {
   return c.json({ ok: true });
 });
 
+/**
+ * A MOMENT FROM THE LIBRARY, PUT ON A SHOT (src/film-clips.ts). The moment
+ * has to be the person's own and its video still there. The row names the
+ * video and where the moment starts; the file it plays is the video's
+ * editing copy when it has one, and the original when it hasn't. Nothing is
+ * copied and nothing is read again.
+ */
+app.post("/p/:id/film/shot/clip/moment", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const ref = shotRef(typeof f.at === "string" ? f.at : undefined);
+  if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  const back = `/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`;
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const b = now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
+  if (!b || !CLIP_KINDS.includes(b.picture.kind)) return c.redirect(back, 303);
+  const m = await c.env.DB
+    .prepare("SELECT id, source_id, start_ms FROM v2_clips WHERE id = ? AND user_id = ? AND deleted_at IS NULL")
+    .bind(typeof f.moment === "string" ? f.moment : "", user.id)
+    .first<{ id: string; source_id: string; start_ms: number }>();
+  const src = m ? await getSource(c.env.DB, m.source_id, user.id) : null;
+  if (!m || !src) return c.redirect(back, 303);
+  const key = src.proxy_r2_key || src.r2_key;
+  /* How much of the video is left from where the moment starts: the shot holds on the last frame past that. */
+  const left = src.duration_s ? Math.max(0, Math.round(src.duration_s * 1000) - m.start_ms) : null;
+  await addFilmClip(c.env.DB, { projectId: project.id, ref, key, mime: "video/mp4", durMs: left, from: { sourceId: src.id, startMs: m.start_ms, note: `${src.title} · ${clipWhen(m.start_ms)}` } });
+  return c.redirect(back, 303);
+});
+
 /** Take a shot's clip off it. The file and its row stay (invariant 6); the shot is what it was without one. */
 app.post("/p/:id/film/shot/clip/off", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -2586,6 +2619,15 @@ app.get("/p/:id/film/shot", async (c) => {
       renderShot({
         projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, claim, wide: now.wide,
         clip: clipOf(now.clips, ref),
+        /* Moments of footage already read, offered for a shot a clip can be the picture of: the ones that say the shot's words, or what was searched for. */
+        moments: CLIP_KINDS.includes(section.blocks[ref.i].picture.kind)
+          ? await (async () => {
+              const all = await listMoments(c.env.DB, user.id, CLIP_POOL);
+              const q = (c.req.query("q") ?? "").trim().slice(0, 120);
+              const b = section.blocks[ref.i];
+              return { list: matchMoments(all, `${b.picture.what} ${b.sound.text ?? ""}`, q), q, any: all.length > 0 };
+            })()
+          : undefined,
         claimed: claimsOf(now.film, now.rules).some((x) => x.ref.section === ref.section && x.ref.i === ref.i),
         strict: await strictFor(c.env.DB, project.id, now.wide, now.rules, ref),
         look: await getLook(c.env.DB, project.id),
