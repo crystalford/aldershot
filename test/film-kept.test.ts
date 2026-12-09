@@ -90,5 +90,5 @@ test("the export page: the list once there is more than one, each with its day, 
   assert.equal(keptStood(k("x", 1, 1, { made: 2, shots: 5, recorded: 0, lines: 0 })), "2 of 5 shots made");
   assert.equal(keptDay(Date.UTC(2027, 0, 1)), "1 Jan 2027");
   /* The route gives the page the list. */
-  assert.match(readFileSync("src/index.ts", "utf8"), /render, kept: await filmRenders\(c\.env\.DB, x\.project\.id\), renderLength:/);
+  assert.match(readFileSync("src/index.ts", "utf8"), /render, kept: await filmRenders\(c\.env\.DB, x\.project\.id\), keeps: await keepsWeekly\(c\.env\.DB, x\.project\.id\), renderLength:/);
 });

@@ -1811,6 +1811,18 @@ const SIGNED_OFF = new Map([
       "Read it needs a point as a punch does, and nothing else says so.",
   ],
   [
+    "Keep a copy each week",
+    "A switch on a film's export page, over the list of its renders. The " +
+      "canvas renders a film once, at the end; a film made over months is " +
+      "worth seeing as it was each week, and its maker won't press Render " +
+      "every week.",
+  ],
+  [
+    "Once a week, if the film has changed since it was last rendered, it is rendered by itself and kept here. A week with no changes makes no copy.",
+    "Under that switch: what turning it on will do, and the one case " +
+      "where it does nothing.",
+  ],
+  [
     "Upload the file",
     "On the page of a found shot, or one asked of Scout. The canvas's " +
       "uploads are 'Upload a take' and 'Upload a clip', for footage that " +

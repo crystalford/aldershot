@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { filmsToKeep, keepsWeekly, setKeepWeekly } from "./film-keep.ts";
 import { allFits, clearArrived, meantFits } from "./film-fits.ts";
 import { addFilmMusic, dropFilmMusic, filmMusic, MUSIC_MAX_BYTES, MUSIC_MIMES } from "./film-music.ts";
 import { accountEnv, ownKey, removeOwnKey, saveOwnKey } from "./own-key.ts";
@@ -2531,6 +2532,18 @@ app.post("/p/:id/film/shot/clip/off", async (c) => {
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
 });
 
+/** Keep a copy of the film each week, or stop (src/film-keep.ts). */
+app.post("/p/:id/film/keep", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  if (!(await getFilmPlan(c.env.DB, project.id))) return c.redirect(`/p/${project.id}`, 303);
+  const f = await c.req.parseBody();
+  await setKeepWeekly(c.env.DB, project.id, f.on === "1");
+  return c.redirect(`/p/${project.id}/film/export#keep`, 303);
+});
+
 /** "Not this": a moment To do offered for a shot isn't that shot's. It isn't offered there again (src/film-clips.ts). */
 app.post("/p/:id/film/fit/no", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -2874,7 +2887,7 @@ app.get("/p/:id/film/export", async (c) => {
       livePage(
         x.project.id,
         await liveOf(c.env.DB, x.project.id, x.now),
-        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), files: x.files, zipName: `${slug(x.project.title)}.zip`, render, kept: await filmRenders(c.env.DB, x.project.id), renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
+        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), files: x.files, zipName: `${slug(x.project.title)}.zip`, render, kept: await filmRenders(c.env.DB, x.project.id), keeps: await keepsWeekly(c.env.DB, x.project.id), renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
       ),
     ),
   );
@@ -8766,6 +8779,18 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
     }
   } catch (err) {
     console.error(`[canary] the check itself threw: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  /* A kept copy each week, for the films whose makers switched it on and that have changed since their last render (src/film-keep.ts): one film a sweep. */
+  try {
+    for (const f of await filmsToKeep(env.DB)) {
+      const render = await createRender(env.DB, { user_id: f.userId, project_id: f.projectId, format: "mp4_1080", aspect: "16:9", kind: "film" });
+      const job = await createJob(env.DB, { user_id: f.userId, type: "render", ref_id: render.id });
+      await dispatch(env, ctx, { type: "film-render", jobId: job.id, userId: f.userId, projectId: f.projectId, renderId: render.id });
+      console.log(`[sweep] keeping this week's copy of film ${f.projectId}`);
+    }
+  } catch (err) {
+    console.log(`[sweep] weekly copies: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   /* Footage read before naming existed still shows its filename. Bounded, and

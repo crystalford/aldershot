@@ -111,7 +111,25 @@ function keptList(kept: KeptRender[]): string {
   </div>`;
 }
 
-export function renderFilmExport(d: { projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string; render?: FilmRender | null; renderLength?: string; now?: number; kept?: KeptRender[] }): string {
+/** What the weekly copy does, said beside its switch. */
+export const KEEP_NAME = "Keep a copy each week";
+export const KEEP_SAYS = "Once a week, if the film has changed since it was last rendered, it is rendered by itself and kept here. A week with no changes makes no copy.";
+
+/** The switch for a kept copy each week (src/film-keep.ts): off until the person turns it on. */
+function keepSwitch(projectId: string, on: boolean): string {
+  return `<div id="keep" style="margin-top:14px;display:flex;gap:12px;align-items:flex-start;padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:96px">
+    <div style="flex:1;min-width:0">
+      <div style="font-size:13.5px;font-weight:600;color:${on ? C.ink : C.ink45}">${KEEP_NAME}</div>
+      <div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${KEEP_SAYS}</div>
+    </div>
+    <form method="post" action="/p/${esc(projectId)}/film/keep" style="flex:none;margin:0">
+      <input type="hidden" name="on" value="${on ? "0" : "1"}">
+      <button type="submit" role="switch" aria-checked="${on}" aria-label="${KEEP_NAME}" title="${on ? "On — switch off" : "Off — switch on"}" style="display:block;width:36px;height:21px;border-radius:99px;border:none;padding:0;background:${on ? ACCENT.green : "rgba(255,255,255,0.16)"};position:relative;cursor:pointer"><span style="position:absolute;top:2.5px;left:${on ? "17.5px" : "2.5px"};width:16px;height:16px;border-radius:50%;background:#ECECF1"></span></button>
+    </form>
+  </div>`;
+}
+
+export function renderFilmExport(d: { projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string; render?: FilmRender | null; renderLength?: string; now?: number; kept?: KeptRender[]; keeps?: boolean }): string {
   const p = `/p/${esc(d.projectId)}/film`;
   const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
   const href = (c: Check) => {
@@ -128,6 +146,7 @@ export function renderFilmExport(d: { projectId: string; title: string; length: 
       <span data-content style="font-size:${SIZE.secondary};color:${C.ink45};font-variant-numeric:tabular-nums">${esc(d.length)}</span>
     </div>
     ${filmBlock(d)}
+    ${keepSwitch(d.projectId, d.keeps === true)}
     ${keptList(d.kept ?? [])}
 
     <div style="margin-top:26px;font-size:15px;font-weight:600">Before it goes out</div>
