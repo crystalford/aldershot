@@ -134,6 +134,30 @@ nobody can check.
   the sentence cost a line; invariant 4 cuts both ways, and a status line is a
   claim like any other.
 
+- **Footage in a film: a clip you upload plays; the rest doesn't yet**
+  (9 Dec 2026, `src/film-clips.ts`). Until this a film had no moving footage
+  in it: a shot of you was a line-drawn figure and a shot from your archive
+  was a card. Now a video uploaded on the page of a shot of you ("Upload a
+  take") or of your archive ("Upload a clip") is that shot's picture: it
+  plays in the player in step with the clock, and in the rendered file from
+  its start for the shot's length, holding its last frame if it is shorter.
+  The film reads the shot as filled. Taking it off deletes nothing. What
+  isn't built, in the order it matters:
+  - **A moment from your library as a shot.** The clip is a file uploaded to
+    the shot; footage already read, with its words and moments, can't be
+    picked. The row needs a video and a place in it instead of a file, and
+    the page needs a way to find the moment (the search exists).
+  - **The clip's own sound.** It plays muted under your line or silence.
+    The canvas has "Use its own sound".
+  - **Where in the clip.** It always plays from its start. No in-point.
+  - **A shot can't be made "your archive" from its page.** Only shots the
+    plan already calls archive, and shots of you, take a clip.
+  - **95 MB a file**, in one request. A larger one is refused with where to
+    put it instead.
+  - **A brought file of one of Scout's finds** still doesn't play in a film.
+  - **The length is the browser's word** until the render, which plays what
+    the file really is. A clip the browser can't time shows no length.
+
 - **A moment in the library has no reason after a pass over its video**
   (found by the first real run, 9 Dec 2026, `scripts/first-run.cjs`). A
   video is read and its moments are laid down by rule, with no score and no

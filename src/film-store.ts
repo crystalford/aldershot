@@ -12,6 +12,7 @@ import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, aimed, SHAPES, TINS, applyShotRules, he
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
+import { clipRules, filmClips, type FilmClip } from "./film-clips.ts";
 import { isLook, LOOK_NAME, type Look } from "./picture-look.ts";
 import { depthToRead, drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
 import { ulid } from "./id.ts";
@@ -272,6 +273,8 @@ export interface FilmNow {
   takes: FilmTake[];
   /** Every drawing Sketch has made or is making, oldest first. */
   drawings: FilmDrawing[];
+  /** Every clip of the person's own still on a shot, oldest first (src/film-clips.ts). */
+  clips: FilmClip[];
   /** Shots whose newest drawing failed, and why. */
   drawFailed: Array<{ ref: BlockRef; why: string }>;
   /** Where the film-wide rules stand: credits, dissolves, captions. */
@@ -286,9 +289,12 @@ export interface FilmNow {
  * things in a different order. Sketch's ghosts first, then the drawings, the
  * person's rules, the takes and the crew's finds, by time.
  */
-export function filmFrom(plan: FilmPlan, parts: { rules?: SectionRule[]; finds?: Find[]; takes?: FilmTake[]; drawings?: FilmDrawing[] } = {}): ComputedFilm {
+export function filmFrom(plan: FilmPlan, parts: { rules?: SectionRule[]; finds?: Find[]; takes?: FilmTake[]; drawings?: FilmDrawing[]; clips?: FilmClip[] } = {}): ComputedFilm {
   const p = stillTrue(parts);
-  return computeFilm(plan, withFinds([...drawingRules(plan, p.drawings), ...p.rules, ...pickKeeps(p.rules, p.drawings), ...takeRules(p.takes, plan, shotEditTimes(p.rules).length)], p.finds));
+  const rules = [...drawingRules(plan, p.drawings), ...p.rules, ...pickKeeps(p.rules, p.drawings), ...takeRules(p.takes, plan, shotEditTimes(p.rules).length)];
+  /* A clip fills the shot it is on, where that shot is still one a clip can fill: worked out on the film as it stands without clips (src/film-clips.ts, `clipRules`). */
+  if (!p.clips.length) return computeFilm(plan, withFinds(rules, p.finds));
+  return computeFilm(plan, withFinds([...rules, ...clipRules(computeFilm(plan, withFinds(rules, p.finds)), p.clips)], p.finds));
 }
 
 /** The pick that stands for each shot, of one kind: the newest that is on. */
@@ -322,7 +328,7 @@ function pickKeeps(rules: SectionRule[], drawings: FilmDrawing[]): SectionRule[]
     .map((r) => ({ id: `pick:${r.id}`, on: true, kind: "picture" as const, section: r.section, block: r.block, status: "approved" as const, at: r.at }));
 }
 
-type Parts = { rules?: SectionRule[]; finds?: Find[]; takes?: FilmTake[]; drawings?: FilmDrawing[] };
+type Parts = { rules?: SectionRule[]; finds?: Find[]; takes?: FilmTake[]; drawings?: FilmDrawing[]; clips?: FilmClip[] };
 
 /**
  * What is still true of the film once its shots have been edited. A drawing,
@@ -342,6 +348,8 @@ export function stillTrue(parts: Parts): Required<Parts> {
     /* What is still true, with the one picked put first (`picked`). */
     drawings: picked((parts.drawings ?? []).filter((d) => after(t.picture, d.ref, d.at)), rules, "drawing"),
     takes: picked((parts.takes ?? []).filter((x) => after(t.line, x.ref, x.at)), rules, "take"),
+    /* A clip put on a shot before its picture was changed was put on another picture. */
+    clips: (parts.clips ?? []).filter((c) => after(t.picture, c.ref, c.at)),
   };
 }
 
@@ -567,7 +575,7 @@ export async function shotBack(db: D1Database, projectId: string, ref: BlockRef,
 
 /** Everything a film page draws from, worked out from what is stored. One place, so the three pages can't disagree. */
 export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan): Promise<FilmNow> {
-  const [rules, scouted, runs, takes, drawings, wide, checks, watched] = await Promise.all([
+  const [rules, scouted, runs, takes, drawings, wide, checks, watched, clips] = await Promise.all([
     getFilmRules(db, projectId, plan.acts.length),
     crewFinds(db, projectId),
     fillRuns(db, projectId),
@@ -576,17 +584,18 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan)
     getWide(db, projectId),
     linkChecks(db, projectId),
     watchedScenes(db, projectId),
+    filmClips(db, projectId),
   ]);
   /* Scout's finds and the links the person pasted, one a shot, the newest — a link with what checking it found (src/link-check.ts). */
   const finds = newestFinds([...scouted, ...linkFinds(rules).map((f) => (checks.has(f.url) ? { ...f, check: checks.get(f.url)! } : f))]);
   /* The person's rules, the crew's finds, the takes and Sketch's drawings, in
      the order they happened. */
-  const film = filmFrom(plan, { rules, finds, takes, drawings });
+  const film = filmFrom(plan, { rules, finds, takes, drawings, clips });
   /* What every page is handed is what is still true: nothing made for a shot
      before it was edited (`stillTrue`). The rules are all of them, on and off. */
-  const now = stillTrue({ rules, finds, takes, drawings });
+  const now = stillTrue({ rules, finds, takes, drawings, clips });
   const busy = new Set([...busyShots(runs), ...drawingNow(now.drawings)]);
-  return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: now.takes, drawings: now.drawings, drawFailed: drawFailures(now.drawings), wide, watched };
+  return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: drawFailures(now.drawings), wide, watched };
 }
 
 /**

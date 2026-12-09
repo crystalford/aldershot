@@ -68,7 +68,8 @@ const FAINT = "rgba(236,236,241,0.32)";
 
 /** The labels that go out on the picture: a shot that isn't the finished thing says what it is. */
 function labelShown(s: PlayShot): boolean {
-  if (s.look === "credits" || s.look === "hold") return false;
+  /* A clip of the person's own is their footage: nothing is written over it. */
+  if (s.look === "credits" || s.look === "hold" || s.look === "clip") return false;
   /* A generated picture says so on the picture, always. */
   if (isGenerated(s)) return true;
   /* A drawing is the finished picture — unless it is a ghost, drawn from its words before Sketch has made it. */
@@ -218,6 +219,15 @@ export interface FilmCut {
   /** The take's key in storage; the job signs it into a URL the encoder can read. */
   voiceKey?: string;
   /**
+   * A clip of the person's own as the shot's picture (src/film-clips.ts):
+   * its key in storage, which the job signs into `url`, and what sits on top
+   * of it (`over`, an SVG with nothing behind it). The encoder plays it from
+   * its start for the shot's length, holding its last frame if it is shorter.
+   */
+  clipKey?: string;
+  clip?: { over: string };
+  url?: string;
+  /**
    * The first shot of a section when the dissolve rule is on: black over the
    * picture, clearing as the player clears it — from `depth` dark, eased out
    * over `seconds`.
@@ -283,6 +293,7 @@ export const PUSH_FPS = 30;
 export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): FilmRenderPlan {
   const cuts: FilmCut[] = shots.map((s) => {
     const voiceKey = s.sound.take ? s.sound.take.replace(/^\/media\//, "") : null;
+    const clipKey = s.look === "clip" && s.clip ? s.clip.src.replace(/^\/media\//, "") : null;
     const f = frameParts(s, pictures);
     /* Words that move push the whole picture themselves in the player, and the render holds theirs still; so does this. */
     const motion = f.drawing ? { prefix: f.prefix, suffix: f.suffix, design: f.drawing.design, words: f.drawing.words, dur: s.dur } : null;
@@ -305,6 +316,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
       ...(globe ? { globe } : {}),
       ...(deep ? { deep } : {}),
       ...(voiceKey ? { voiceKey } : {}),
+      ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true) } } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
     };
   });
@@ -415,7 +427,9 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     const sign = async (key: string) => (await presignGet(env, key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
     const voiceUrls = await Promise.all(built.cuts.map((c) => (c.voiceKey ? sign(c.voiceKey) : null)));
     if (built.cuts.some((c, i) => c.voiceKey && !voiceUrls[i])) return void (await fail("Couldn't give the encoder a way to read your recording."));
-    const withUrls = { ...built, cuts: built.cuts.map((c, i) => ({ ...c, ...(voiceUrls[i] ? { voiceUrl: voiceUrls[i] as string } : {}) })) };
+    const clipUrls = await Promise.all(built.cuts.map((c) => (c.clipKey ? sign(c.clipKey) : null)));
+    if (built.cuts.some((c, i) => c.clipKey && !clipUrls[i])) return void (await fail("Couldn't give the encoder a way to read one of your clips."));
+    const withUrls = { ...built, cuts: built.cuts.map((c, i) => ({ ...c, ...(voiceUrls[i] ? { voiceUrl: voiceUrls[i] as string } : {}), ...(clipUrls[i] ? { url: clipUrls[i] as string } : {}) })) };
 
     await env.DB.prepare(`UPDATE renders SET duration_s=? WHERE id=?`).bind(Math.max(1, Math.round(built.durationS)), renderId).run();
     const encoder = encoderFor(env, `render-${renderId}`);

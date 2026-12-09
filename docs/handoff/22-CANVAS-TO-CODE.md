@@ -383,8 +383,10 @@ being decided a step at a time. One PR per line, top to bottom.
    CLAIMS seeded as claim rules, with its verdicts (confirmed, attributed,
    secondary only) — they wait on the verdicts, which nothing here has yet;
    and the shot only you can film (s21:1) sits in "Yours to film" with no
-   button, where the canvas files it under To fill with an upload, because
-   nothing uploads a shot yet.
+   button, where the canvas files it under To fill with an upload. The
+   upload itself is built (9 Dec, `src/film-clips.ts`): "Upload a take" on
+   that shot's page puts a video on it, and the shot plays it in the player
+   and in the rendered file. The To do list doesn't link to it yet.
 
 *Where this list stood on 2 Dec 2026:* 1 to 7 and 9 built and merged, each
 with its own "still to do" above; 8 waits on the owner, as said.

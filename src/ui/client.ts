@@ -4339,6 +4339,54 @@ document.querySelectorAll(".add-source").forEach((btn) => {
   });
 });
 
+/* ── A film's shot: upload a clip of your own to it ───────────────────
+   The file goes up as it is, with how long the browser says it runs, and
+   the page reloads with the clip on the shot (src/film-clips.ts). What is
+   happening is said beside the button, and a refusal is said in the
+   server's own words. */
+document.querySelectorAll(".clip-file").forEach((input) => {
+  input.addEventListener("change", async () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const wrap = input.closest("#clip");
+    const state = wrap && wrap.querySelector(".clip-state");
+    const say = (t) => { if (state) state.textContent = t; };
+    if (file.size > 95 * 1024 * 1024) { say("That file is over 95 MB. A longer video is footage to read: add it from the front door."); input.value = ""; return; }
+    say("Reading the file…");
+    /* How long it runs, as the browser reads it. Left out when it can't say. */
+    const ms = await new Promise((done) => {
+      const v = document.createElement("video");
+      const url = URL.createObjectURL(file);
+      const end = (n) => { URL.revokeObjectURL(url); done(n); };
+      v.preload = "metadata";
+      v.onloadedmetadata = () => end(Number.isFinite(v.duration) ? Math.round(v.duration * 1000) : 0);
+      v.onerror = () => end(0);
+      setTimeout(() => end(0), 8000);
+      v.src = url;
+    });
+    say("Uploading…");
+    try {
+      const res = await fetch("/api/films/" + input.getAttribute("data-project") + "/clips?at=" + encodeURIComponent(input.getAttribute("data-at")), {
+        method: "POST",
+        headers: Object.assign({ "content-type": file.type || "video/mp4" }, ms ? { "x-duration-ms": String(ms) } : {}),
+        body: file,
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        const why = body.error ? body.error.charAt(0).toUpperCase() + body.error.slice(1) : "That didn't upload";
+        say(/[.!?]$/.test(why) ? why : why + ".");
+        input.value = "";
+        return;
+      }
+      location.hash = "clip";
+      location.reload();
+    } catch {
+      say("That didn't upload. Check the connection and choose the file again.");
+      input.value = "";
+    }
+  });
+});
+
 /* ── The footage tab: take a video out of this cut ────────────────────
    Attach's other half. The cut is re-produced from what is left and the
    page reloads; the video is offered again under Add footage, and the pass

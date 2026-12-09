@@ -22,6 +22,7 @@
  * A TAKE OF THE OLD WORDS is said to be one, in the canvas's sentence, with
  * its two ways out: record it again, or put the old words back.
  */
+import { CLIP_ASK, CLIP_KINDS, clipSrc, type FilmClip } from "../../film-clips.ts";
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import type { Receipt } from "../../film-plan.ts";
 import { receiptSays } from "../../film-claims.ts";
@@ -110,6 +111,8 @@ export interface ShotPageData {
   oldTake: boolean;
   /** The edit just made, said once. */
   saved?: number | null;
+  /** The clip of the person's own on this shot, when it has one (src/film-clips.ts). */
+  clip?: FilmClip | null;
   /** The drawing's words were just changed by hand, or the change was refused. */
   reworded?: "yes" | "no" | null;
   /** The look the film's generated pictures are made in: what this shot's is, until it has its own. */
@@ -458,6 +461,41 @@ function wordsForm(drawing: FilmDrawing, field: string, head: string): string {
     <div style="margin-top:8px;font-size:11.5px;color:rgba(236,236,241,0.45)">Drawn in code — redraws free, every time.</div>`;
 }
 
+/** What the page says about a clip, before one is there and once it is. */
+export const CLIP_SAYS = "It plays as this shot’s picture, from its start, for as long as the shot runs. Its own sound isn’t used yet.";
+export const CLIP_LIMIT = "A video file, up to 95 MB.";
+
+/**
+ * A CLIP OF YOUR OWN ON THIS SHOT (src/film-clips.ts) — the canvas's way for
+ * a shot of you ("Upload a take") and a shot from your archive ("Upload a
+ * clip"). Before there is one: the button and what it will do. Once there
+ * is: the clip itself, a way to put another in its place, and a way to take
+ * it off. The upload is the page's script (src/ui/client.ts, ".clip-file").
+ */
+function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | null, quiet: string): string {
+  const ask = CLIP_ASK[kind] ?? "Upload a clip";
+  const pick = (label: string) =>
+    `<label style="${quiet};display:inline-block;cursor:pointer">${label}<input class="clip-file" type="file" accept="video/mp4,video/quicktime,video/webm" data-project="${esc(projectId)}" data-at="${esc(at)}" hidden></label>`;
+  return `<div id="clip" style="margin-top:22px;padding-top:18px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
+    <div style="font-size:13px;font-weight:600">${kind === "you" ? "You, on camera" : "Your archive"}</div>
+    ${
+      clip
+        ? `<video muted autoplay loop playsinline preload="metadata" src="${esc(clipSrc(clip))}" style="display:block;margin-top:10px;width:100%;max-width:420px;aspect-ratio:16/9;border-radius:8px;background:#000;object-fit:cover"></video>
+           <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${CLIP_SAYS}</div>
+           <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+             ${pick("Upload another")}
+             <form method="post" action="/p/${esc(projectId)}/film/shot/clip/off" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><button type="submit" style="${quiet}">Take it off</button></form>
+             <span class="clip-state" role="status" style="font-size:${SIZE.meta};color:${C.ink45}"></span>
+           </div>`
+        : `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${CLIP_SAYS}</div>
+           <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+             ${pick(ask)}
+             <span class="clip-state" role="status" style="font-size:${SIZE.meta};color:${C.ink45}">${CLIP_LIMIT}</span>
+           </div>`
+    }
+  </div>`;
+}
+
 export function renderShot(d: ShotPageData): string {
   const b = d.section.blocks[d.i];
   const at = `${d.section.id}:${d.i}`;
@@ -585,6 +623,7 @@ export function renderShot(d: ShotPageData): string {
       </div>
     </form>
     <div style="margin-top:16px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Edits are saved as changes to the plan, never over it.</div>
+    ${CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet) : ""}
     ${pickForm(d.projectId, at, d)}
     ${d.link && isReal(b.picture.kind) ? linkForm(d.projectId, at, d.link, field, button) : ""}
     ${d.claim && (b.sound.mode === "vo" || b.sound.mode === "sync") ? claimForm(d.projectId, at, d.claim, field, button) : ""}

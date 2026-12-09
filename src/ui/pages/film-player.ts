@@ -78,6 +78,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
         <img class="now-img" alt=""${first.look === "picture" && first.image ? ` src="${esc(first.image)}"` : " hidden"} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:50% 50%">
         <canvas class="now-globe" width="${GLOBE_PAGE.w}" height="${GLOBE_PAGE.h}"${first.look === "globe" ? "" : " hidden"} style="position:absolute;inset:0;width:100%;height:100%"></canvas>
         <canvas class="now-deep" width="${DEPTH_PAGE.w}" height="${DEPTH_PAGE.h}" hidden style="position:absolute;inset:0;width:100%;height:100%"></canvas>
+        <video class="now-clip" muted playsinline preload="metadata"${first.look === "clip" && first.clip ? ` src="${esc(first.clip.src)}"` : " hidden"} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>
         ${youSvg("now-you", first.look !== "you")}
         <div class="now-framed"${first.look === "framed" || first.look === "ghost" || first.look === "hold" ? "" : " hidden"} style="position:absolute;left:14%;top:12%;width:72%;aspect-ratio:16/9;border-radius:1cqw;background:${first.look === "framed" ? "#121216" : "transparent"};border:1.5px ${first.look === "framed" ? "solid" : "dashed"} rgba(236,236,241,0.5);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6%;text-align:center">${framed(first)}</div>
       </div>
@@ -157,7 +158,8 @@ function mount(root, dataEl, drive) {
   const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   let T = 0, playing = false, t0 = 0, T0 = 0, last = -1, audio = null;
   const audios = new Map();
-  const stopAudio = () => { if (audio) { audio.pause(); audio = null; } };
+  const clipEl = q("now-clip");
+  const stopAudio = () => { if (audio) { audio.pause(); audio = null; } if (clipEl) clipEl.pause(); };
   const startAudio = (sh, lt) => {
     stopAudio();
     if (!sh.sound.take) return;
@@ -196,6 +198,12 @@ function mount(root, dataEl, drive) {
     el.deep.hidden = true;
     if (sh.look === "picture" && sh.image && el.img.getAttribute("src") !== sh.image) el.img.setAttribute("src", sh.image);
     el.you.hidden = sh.look !== "you";
+    /* A clip of the person's own: the file, from the media route, set when it changes. Leaving the shot stops it. */
+    if (clipEl) {
+      clipEl.hidden = sh.look !== "clip";
+      if (sh.look === "clip" && sh.clip && clipEl.getAttribute("src") !== sh.clip.src) clipEl.setAttribute("src", sh.clip.src);
+      if (sh.look !== "clip") clipEl.pause();
+    }
     const isFramed = sh.look === "framed" || sh.look === "ghost" || sh.look === "hold";
     el.framed.hidden = !isFramed;
     if (isFramed) {
@@ -236,6 +244,21 @@ function mount(root, dataEl, drive) {
         const x = el.globe.getContext("2d"), im = x.createImageData(GLOBE_W, GLOBE_H);
         G.frame(tex, GLOBE_W, GLOBE_H, lt, sh.dur, im.data);
         x.putImageData(im, 0, 0);
+      }
+    }
+    /* A clip plays from its start for the shot's length, in step with the film's clock: put back where the clock
+       says when it has drifted, and left on its last frame when it is shorter than the shot. Paused, it stands on
+       the moment the clock is at. */
+    if (sh.look === "clip" && clipEl && sh.clip) {
+      const end = sh.clip.durS ? Math.max(0, sh.clip.durS - 0.05) : Infinity;
+      const want = Math.min(lt, end);
+      const off = Math.abs((clipEl.currentTime || 0) - want);
+      if (playing && lt < end) {
+        if (off > 0.35) { try { clipEl.currentTime = want; } catch (e) {} }
+        if (clipEl.paused) clipEl.play().catch(() => {});
+      } else {
+        if (!clipEl.paused) clipEl.pause();
+        if (off > 0.05) { try { clipEl.currentTime = want; } catch (e) {} }
       }
     }
     if (sh.look === "you") for (const m of el.you.children) m.setAttribute("stroke-dashoffset", String(playing ? 1 - ease(lt / 1.4) : 0));

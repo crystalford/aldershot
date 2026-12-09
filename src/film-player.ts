@@ -47,11 +47,12 @@ import { cardDrawing, type Drawing } from "./sketch.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
 import { DEPICTION_LABEL } from "./pictures.ts";
+import { CLIP_KINDS, clipOf, clipSrc, type FilmClip } from "./film-clips.ts";
 import { claimsOf } from "./film-claims.ts";
 import type { Camera, Move, SectionRule } from "./film-plan.ts";
 
 /* "globe" is a generated picture wrapped on a ball that code turns (src/globe.ts): `image` is its surface. */
-export type ShotLook = "drawing" | "picture" | "globe" | "ghost" | "framed" | "you" | "hold" | "credits";
+export type ShotLook = "drawing" | "picture" | "globe" | "clip" | "ghost" | "framed" | "you" | "hold" | "credits";
 
 export interface PlayShot {
   section: string;
@@ -83,6 +84,8 @@ export interface PlayShot {
   camera: ShotCamera | null;
   /** For a generated picture whose camera needs its depth: where the page reads the depth picture from. */
   depth?: string | null;
+  /** For a shot that plays a clip of the person's own (src/film-clips.ts): where the page reads it from, and how long the browser said it is. */
+  clip?: { src: string; durS: number | null } | null;
   /** For a framed shot with a find: where it is. */
   find: { url: string; source: string; atS: number } | null;
   /** How it comes in: the first shot of a section dissolves when the rule is on. */
@@ -196,7 +199,7 @@ export const cameraOf = (c: Camera | undefined): ShotCamera => ({ move: c?.move 
  * `claimed` is the shots whose line is marked as a claim, as "section:i"
  * (src/film-claims.ts) — what makes a generated picture over one a depiction.
  */
-export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; claimed?: ReadonlySet<string> } = {}, wide: Wide = WIDE_DEFAULT): PlayShot[] {
+export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; claimed?: ReadonlySet<string> } = {}, wide: Wide = WIDE_DEFAULT): PlayShot[] {
   /* Every credit, and the ones that were on a picture somewhere: what isn't rolls at the end. */
   const credits: string[] = [];
   const shown = new Set<string>();
@@ -219,7 +222,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const deep = kind === "gen" && needsDepth(b.camera?.move ?? "in") ? depthOfShot(parts.drawings ?? [], ref, 0) : null;
       const depth = deep?.state === "read" ? depthSrc(deep.key) : null;
       const ghost = empty && kind !== "you" && kind !== "wanted";
-      const look: ShotLook = drawing ? "drawing" : picture && !ghost ? (b.shape === "globe" ? "globe" : "picture") : kind === "you" ? "you" : kind === "hold" ? "hold" : ghost && (kind === "sketch" || kind === "gen") ? "ghost" : "framed";
+      /* A clip of the person's own is the picture of a shot of them or of their archive: it plays. */
+      const clip = CLIP_KINDS.includes(kind) ? clipOf(parts.clips ?? [], ref) : null;
+      const look: ShotLook = clip ? "clip" : drawing ? "drawing" : picture && !ghost ? (b.shape === "globe" ? "globe" : "picture") : kind === "you" ? "you" : kind === "hold" ? "hold" : ghost && (kind === "sketch" || kind === "gen") ? "ghost" : "framed";
       const f = kind === "found" || kind === "wanted" || kind === "archive" ? (parts.finds ?? []).find((x) => x.ref.section === s.id && x.ref.i === i) : undefined;
       const take = b.sound.mode === "vo" && b.sound.status === "rec" ? newestTake.get(`${s.id}:${i}`) : undefined;
       const mode = b.sound.mode;
@@ -250,6 +255,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         made: (look === "picture" || look === "globe") && picture ? { maker: picture.maker, model: picture.model } : null,
         camera: look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
         depth: look === "picture" ? depth : null,
+        clip: clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null } : null,
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         tin: own.tin ?? (i === 0 && wide.dissolve ? "dissolve" : "cut"),
         credit: creditOn ? credit : null,
@@ -310,9 +316,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
  * is one whether or not the film is checking its facts just now: the label
  * errs toward saying more.
  */
-export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; wide?: Wide }): PlayShot[] {
+export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide }): PlayShot[] {
   const claimed = new Set(claimsOf(now.film, now.rules).map((c) => `${c.ref.section}:${c.ref.i}`));
-  return playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, claimed }, now.wide ?? WIDE_DEFAULT);
+  return playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed }, now.wide ?? WIDE_DEFAULT);
 }
 
 /** How long the player's film runs: to the end of its last shot, the credits included. */

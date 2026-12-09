@@ -147,6 +147,7 @@ import {
 } from "./documents.ts";
 import { buildManifest, manifestJson, type LeftOut, type ManifestSource } from "./manifest.ts";
 import { cutLedger } from "./ledger.ts";
+import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, clipOf, dropFilmClips } from "./film-clips.ts";
 import { setShortSkip, shortSkips } from "./short-skips.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
@@ -1948,7 +1949,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, watched: now.watched }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, watched: now.watched }),
     ),
   );
 });
@@ -2430,6 +2431,54 @@ app.get("/p/:id/film/booth", async (c) => {
 });
 
 /**
+ * A CLIP OF THE PERSON'S OWN, PUT ON A SHOT (src/film-clips.ts): the file as
+ * the browser sent it, stored, then its row. Only on a shot a clip can be
+ * the picture of — one of you, or one from your archive — and only a video
+ * of a size one request can carry. It isn't read and isn't charged as
+ * footage: it is a picture that moves.
+ */
+app.post("/api/films/:id/clips", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.json({ error: "not found" }, 404);
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.json({ error: "this project has no film" }, 404);
+  const ref = shotRef(c.req.query("at"));
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const b = ref ? now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i] : undefined;
+  if (!ref || !b) return c.json({ error: "that isn't one of this film's shots" }, 422);
+  if (!CLIP_KINDS.includes(b.picture.kind)) return c.json({ error: "a clip goes on a shot of you, or one from your archive" }, 422);
+  const mime = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  if (!CLIP_MIMES.includes(mime)) return c.json({ error: "that isn't a video this can play: an MP4, a MOV or a WebM" }, 415);
+  /* Said before the body is read when the browser says how big it is, and checked again on what arrived. */
+  if (Number(c.req.header("content-length")) > CLIP_MAX_BYTES) return c.json({ error: "that file is over 95 MB. A longer video is footage to read: add it from the front door." }, 413);
+  const bytes = await c.req.arrayBuffer();
+  if (!bytes.byteLength) return c.json({ error: "the file was empty" }, 400);
+  if (bytes.byteLength > CLIP_MAX_BYTES) return c.json({ error: "that file is over 95 MB. A longer video is footage to read: add it from the front door." }, 413);
+
+  const ext = mime === "video/quicktime" ? "mov" : mime === "video/webm" ? "webm" : "mp4";
+  const key = `u/${user.id}/films/${project.id}/clips/${ref.section}-${ref.i}-${Date.now()}.${ext}`;
+  await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mime } });
+  const ms = Number(c.req.header("x-duration-ms"));
+  await addFilmClip(c.env.DB, { projectId: project.id, ref, key, mime, durMs: Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null });
+  return c.json({ ok: true });
+});
+
+/** Take a shot's clip off it. The file and its row stay (invariant 6); the shot is what it was without one. */
+app.post("/p/:id/film/shot/clip/off", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  const ref = shotRef(typeof f.at === "string" ? f.at : undefined);
+  if (!ref) return c.redirect(`/p/${project.id}/film`, 303);
+  await dropFilmClips(c.env.DB, project.id, ref);
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
+});
+
+/**
  * A take of one line, as the browser recorded it. Stored, then its row, so a
  * row never points at nothing; every take is kept. Answers with where to go
  * next — the next line not yet recorded — so the booth moves on by itself.
@@ -2536,6 +2585,7 @@ app.get("/p/:id/film/shot", async (c) => {
       { title: project.title, view: "room", screenLabel: "Shot", email: user.email },
       renderShot({
         projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, claim, wide: now.wide,
+        clip: clipOf(now.clips, ref),
         claimed: claimsOf(now.film, now.rules).some((x) => x.ref.section === ref.section && x.ref.i === ref.i),
         strict: await strictFor(c.env.DB, project.id, now.wide, now.rules, ref),
         look: await getLook(c.env.DB, project.id),
