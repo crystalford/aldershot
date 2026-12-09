@@ -5089,17 +5089,39 @@ pickOne("short-caption");
 /* Skipping is a decision about the shortlist, not a deletion: nothing is
    removed, the card says it was skipped, and it can be taken back. */
 document.querySelectorAll(".short-skip").forEach((btn) => {
-  btn.addEventListener("click", () => {
+  /* What the card shows for a line that is, or isn't, skipped. */
+  const show = (skipped) => {
     const panel = btn.closest(".short-focus");
-    if (!panel) return;
-    const badge = panel.querySelector("[data-short-state]");
-    const skipped = btn.getAttribute("data-skipped") === "1";
-    btn.setAttribute("data-skipped", skipped ? "0" : "1");
-    btn.textContent = skipped ? "Skip it" : "Keep it";
+    const badge = panel && panel.querySelector("[data-short-state]");
+    btn.setAttribute("data-skipped", skipped ? "1" : "0");
+    btn.textContent = skipped ? "Keep it" : "Skip it";
     if (badge) {
-      badge.textContent = skipped ? "KEEPING" : "SKIPPED";
-      badge.style.color = skipped ? "#5EC98F" : "rgba(236,236,241,0.45)";
-      badge.style.background = skipped ? "rgba(94,201,143,0.14)" : "rgba(236,236,241,0.08)";
+      badge.textContent = skipped ? "SKIPPED" : "KEEPING";
+      badge.style.color = skipped ? "rgba(236,236,241,0.45)" : "#5EC98F";
+      badge.style.background = skipped ? "rgba(236,236,241,0.08)" : "rgba(94,201,143,0.14)";
+    }
+  };
+  btn.addEventListener("click", async () => {
+    if (btn.disabled) return;
+    const was = btn.getAttribute("data-skipped") === "1";
+    /* Shown at once, saved behind it, and put back if the save didn't
+       happen: a skip that only the browser knows is gone on the next load,
+       which is what this used to be. */
+    show(!was);
+    btn.disabled = true;
+    try {
+      const res = await fetch("/api/projects/" + btn.getAttribute("data-project") + "/short-skip", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ block: btn.getAttribute("data-short"), skipped: !was }),
+      });
+      if (!res.ok) throw new Error("not saved");
+      /* The list under the card: its row, and what there is to post. */
+      location.reload();
+    } catch {
+      show(was);
+      btn.disabled = false;
+      window.toast("That didn't save.");
     }
   });
 });
