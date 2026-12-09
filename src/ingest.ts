@@ -8,6 +8,7 @@
  * is worse than not having a cap.
  */
 
+import { checkFilms } from "./film-fits.ts";
 import { presignSource } from "./connections.ts";
 import type { Env } from "./env.ts";
 import { advance, createJob, failJob, finishJob, isTransient, startJob } from "./jobs.ts";
@@ -185,6 +186,13 @@ export async function readSource(env: Env, src: Source, opts: IngestOpts): Promi
      * the defect this replaces.
      */
     await fillLibrary(env.DB, src);
+
+    /* And every film this person is making is looked at against what was just read (src/film-fits.ts, checkFilms): a film that new footage fits says so on its row. Never the read's failure. */
+    try {
+      await checkFilms(env, src.user_id);
+    } catch (err) {
+      console.log(`[ingest] read ${src.id}: the films were not checked — ${err instanceof Error ? err.message : String(err)}`);
+    }
 
     /*
      * AND THE GHOSTS THIS UPLOAD MAY HAVE JUST FILLED.

@@ -10,7 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
-import { allFits, meantFits } from "./film-fits.ts";
+import { allFits, clearArrived, meantFits } from "./film-fits.ts";
 import { addFilmMusic, dropFilmMusic, filmMusic, MUSIC_MAX_BYTES, MUSIC_MIMES } from "./film-music.ts";
 import { accountEnv, ownKey, removeOwnKey, saveOwnKey } from "./own-key.ts";
 import { makerKeySays, makerKeys, pictureMakerSays, removeMakerKey, saveMakerKey } from "./maker-keys.ts";
@@ -1130,6 +1130,7 @@ const roomHandler = async (c: Ctx) => {
           runtime_s: p.runtime_s,
           poster_r2_key: p.poster_r2_key,
           updated_at: p.updated_at,
+          next_action: p.next_action,
         })),
         counts: {
           /*
@@ -1956,7 +1957,10 @@ app.get("/p/:id/film", async (c) => {
   /* By shared words, and by meaning where the library's index answers (src/film-fits.ts): the nearer one wins the shot. */
   const fits = looks ? allFits(await meantFits(c.env, user.id, project.id, now.film, now.clips), footageFits(now.film, now.clips, await listMoments(c.env.DB, user.id, CLIP_POOL))) : undefined;
   const fresh = fits ? newFits(fits, seen) : undefined;
-  if (lens === "todo") await markFitsSeen(c.env.DB, project.id);
+  if (lens === "todo") {
+    await markFitsSeen(c.env.DB, project.id);
+    await clearArrived(c.env.DB, project.id);
+  }
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
@@ -3179,6 +3183,7 @@ app.get("/p/:id/:stagePath", async (c) => {
           runtime_s: p.runtime_s,
           poster_r2_key: p.poster_r2_key,
           updated_at: p.updated_at,
+          next_action: p.next_action,
         })),
         askMode: await readMode(c.env.DB, user.id),
         /* Which short the workbench is showing. A URL rather than client
