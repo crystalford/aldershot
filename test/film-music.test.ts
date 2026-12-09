@@ -11,7 +11,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { filmNow, getFilmPlan, openSampleFilm } from "../src/film-store.ts";
-import { addFilmMusic, dropFilmMusic, filmMusic, MUSIC_FULL, MUSIC_MAX_BYTES, MUSIC_MIMES, MUSIC_RAMP_S, MUSIC_UNDER, musicLevel, musicSays, musicSpans, musicSrc } from "../src/film-music.ts";
+import { addFilmMusic, dropFilmMusic, filmMusic, MUSIC_FULL, MUSIC_MAX_BYTES, MUSIC_MIMES, MUSIC_OUT_S, MUSIC_RAMP_S, MUSIC_UNDER, musicLevel, musicOut, musicSays, musicSpans, musicSrc } from "../src/film-music.ts";
+import { filmPackage } from "../src/film-export.ts";
 import { shotsNow, type PlayShot } from "../src/film-player.ts";
 import { MUSIC_ASK, MUSIC_LIMIT, MUSIC_NONE, renderFilm } from "../src/ui/pages/film.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
@@ -96,7 +97,8 @@ test("the player is given the track and each shot's level; without music it is g
   const js = readFileSync("src/ui/pages/film-player.ts", "utf8");
   assert.match(js, /const tune = music \? new Audio\(music\.src\) : null;/);
   assert.match(js, /if \(tune\) \{ tune\.preload = "auto"; tune\.loop = true; tune\.volume = 0; \}/);
-  assert.match(js, /const want = music\.levels\[k\] \|\| 0;/);
+  assert.match(js, /const want = \(music\.levels\[k\] \|\| 0\) \* Math\.max\(0, Math\.min\(1, \(totalS - T\) \/ \(music\.out \|\| 2\)\)\);/);
+  assert.equal(d.music.out, MUSIC_OUT_S);
   assert.match(js, /tune\.volume = Math\.max\(0, Math\.min\(1, v < want \? Math\.min\(want, v \+ step\) : Math\.max\(want, v - step\)\)\);/);
   assert.match(js, /if \(tune\) \{ tuneTo\(T\); tuneAt = t0; tune\.volume = 0; tune\.play\(\)\.catch\(\(\) => \{\}\); \}/);
   /* It stops when the film is paused or ends, and not when one shot's sound gives way to the next: that would stop it at every cut. */
@@ -152,7 +154,7 @@ test("the routes: whose film, what kind of file and how big before the body is r
   assert.match(off.slice(0, 600), /if \(!project\) return c\.notFound\(\);\s+await dropFilmMusic\(c\.env\.DB, project\.id\);/);
   const job = readFileSync("src/film-render.ts", "utf8");
   assert.match(job, /const track = await filmMusic\(env\.DB, opts\.projectId\);\s+const musicUrl = track \? await sign\(track\.key\) : null;\s+if \(track && !musicUrl\) return void \(await fail\("Couldn't give the encoder a way to read the film's music\."\)\);/);
-  assert.match(job, /\.\.\.\(musicUrl \? \{ music: \{ url: musicUrl, spans: musicSpans\(shots\), ramp: MUSIC_RAMP_S \} \} : \{\}\),/);
+  assert.match(job, /\.\.\.\(musicUrl \? \{ music: \{ url: musicUrl, spans: musicSpans\(shots\), ramp: MUSIC_RAMP_S, end: built\.durationS, out: MUSIC_OUT_S \} \} : \{\}\),/);
   /* The encoder: a curve from the spans, the track looped, ending with the film, the picture untouched, before loudness is measured. */
   const enc = readFileSync("container/render.mjs", "utf8");
   const mix = enc.slice(enc.indexOf("THE FILM'S MUSIC, laid under"), enc.indexOf("The source copies and the parts are dead weight"));
@@ -169,4 +171,26 @@ test("the routes: whose film, what kind of file and how big before the body is r
   assert.match(h, /"\/api\/films\/" \+ input\.getAttribute\("data-project"\) \+ "\/music"/);
   assert.match(h, /"x-file-name": encodeURIComponent\(file\.name \|\| ""\)/);
   assert.ok(!h.includes("`") && !h.includes("${"));
+});
+
+test("the music fades out over the film's last two seconds, and the package's manifest names the track", async () => {
+  assert.equal(MUSIC_OUT_S, 2);
+  assert.equal(musicOut(0, 60), 1);
+  assert.equal(musicOut(58, 60), 1);
+  assert.equal(musicOut(59, 60), 0.5);
+  assert.equal(musicOut(60, 60), 0);
+  assert.equal(musicOut(61, 60), 0);
+  /* A film shorter than the fade starts part-way down, and never above full. */
+  assert.equal(musicOut(0, 1), 0.5);
+  const enc = readFileSync("container/render.mjs", "utf8");
+  assert.match(enc, /if \(Number\.isFinite\(endS\) && Number\.isFinite\(outS\) && outS > 0 && endS > 0\) curve = `\(\$\{curve\}\)\*min\(1,max\(0,\(\$\{endS\.toFixed\(3\)\}-t\)\/\$\{outS\.toFixed\(3\)\}\)\)`;/);
+  /* The manifest. */
+  const w = await open();
+  const parts = { claims: [], wide: w.now.wide, shots: w.shots };
+  const manifest = (music?: { name: string; durMs: number | null } | null) => JSON.parse(String(filmPackage("t", "", w.now.film, { ...parts, music } as never, new Date(0)).find((f) => f.name === "manifest.json")!.data));
+  assert.equal(manifest(null).music, undefined);
+  assert.equal(manifest().music, undefined);
+  assert.deepEqual(manifest({ name: "Night drive.mp3", durMs: 192_000 }).music, { file: "Night drive.mp3", length: "3:12", from: "uploaded by the maker" });
+  assert.deepEqual(manifest({ name: "", durMs: null }).music, { file: "a track with no name", from: "uploaded by the maker" });
+  assert.match(readFileSync("src/index.ts", "utf8"), /music: await filmMusic\(c\.env\.DB, project\.id\)\.then\(\(m\) => \(m \? \{ name: m\.name, durMs: m\.durMs \} : null\)\),/);
 });

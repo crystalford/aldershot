@@ -99,6 +99,8 @@ export interface ExportParts {
   voice?: Map<string, { n: number; secs: number; ext: string }>;
   /** How loud the newest finished render came out (src/film-render.ts); null before there is one. */
   sound?: { lufs: number | null; truePeak: number | null } | null;
+  /** The film's music, when it has one (src/film-music.ts): what the file was called and how long it is. */
+  music?: { name: string; durMs: number | null } | null;
 }
 
 const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
@@ -269,6 +271,8 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
         length: fmt(Math.floor(film.totalS)),
         made: made.toISOString(),
         rendered: false,
+        /* The track under the film, by the name of the file the person brought: whoever clears the film's rights has to know there is one. */
+        ...(p.music ? { music: { file: p.music.name || "a track with no name", ...(p.music.durMs ? { length: fmt(Math.floor(p.music.durMs / 1000)) } : {}), from: "uploaded by the maker" } } : {}),
         shots: film.sections.flatMap((s) =>
           s.blocks.map((b, i) => {
             const k = `${s.id}:${i}`, c = claimOf.get(k);

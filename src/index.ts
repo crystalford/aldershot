@@ -2843,6 +2843,7 @@ async function filmExport(c: Context<{ Bindings: Env }>) {
     voice: voiceInFilm(now.takes),
     /* How loud the newest finished render came out: the check's Sound line. */
     sound: await latestFilmRender(c.env.DB, project.id, { ready: true }).then((r) => (r ? { lufs: r.lufs, truePeak: r.truePeak } : null)),
+    music: await filmMusic(c.env.DB, project.id).then((m) => (m ? { name: m.name, durMs: m.durMs } : null)),
   };
   return { project, film: now.film, now, parts, files: filmPackage(project.title, plan.claim, now.film, parts, new Date()) };
 }

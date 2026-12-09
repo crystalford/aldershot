@@ -18,7 +18,8 @@
  *   - a "silence" shot: not at all. Silence in the plan is a choice.
  * It runs with the film's clock from the film's start and comes round again
  * if the film is longer than it is. The level moves over `MUSIC_RAMP_S`,
- * never in a step. The player and the encoder are both given the same
+ * never in a step, and over the film's last `MUSIC_OUT_S` it fades to
+ * nothing, so the film ends rather than the track being cut. The player and the encoder are both given the same
  * levels, so what is heard in the room is what is rendered.
  *
  * KEPT, NEVER DELETED (invariant 6): taking the music off marks the row.
@@ -32,6 +33,10 @@ export const MUSIC_FULL = 0.6;
 export const MUSIC_UNDER = 0.12;
 /** Seconds a change of level takes. */
 export const MUSIC_RAMP_S = 0.5;
+/** Seconds the music takes to fade out at the film's end, so the film ends and the track isn't cut off. */
+export const MUSIC_OUT_S = 2;
+/** How much of its level the music has at a moment of the film, for that fade: 1 until the last `MUSIC_OUT_S`, then down to 0 at the end. */
+export const musicOut = (t: number, totalS: number): number => Math.max(0, Math.min(1, (totalS - t) / MUSIC_OUT_S));
 
 export interface FilmMusic {
   id: string;

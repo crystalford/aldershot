@@ -27,7 +27,7 @@
  * section. Within a section a shot cuts in. The server says which shots get
  * which (src/film-player.ts); the script only draws them.
  */
-import { MUSIC_RAMP_S, musicLevel } from "../../film-music.ts";
+import { MUSIC_OUT_S, MUSIC_RAMP_S, musicLevel } from "../../film-music.ts";
 import { C, FONT, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
@@ -103,7 +103,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
     <div class="now-pos" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">Section ${first.sceneN} of ${scenes}, block ${first.shot} of ${first.shots}</div>
       <a class="now-edit" href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}" style="margin-left:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7);text-decoration:none">Edit this block</a>
     </div>
-    <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S } } : {}) }).replace(/</g, "\\u003c")}</script>
+    <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S, out: MUSIC_OUT_S } } : {}) }).replace(/</g, "\\u003c")}</script>
   </aside>`;
 }
 
@@ -168,7 +168,7 @@ function mount(root, dataEl, drive) {
   const tuneTo = (t) => { if (!tune) return; const d = tune.duration; try { tune.currentTime = d && isFinite(d) ? t % d : t; } catch (e) {} };
   const tuneStep = (k, now) => {
     if (!tune) return;
-    const want = music.levels[k] || 0;
+    const want = (music.levels[k] || 0) * Math.max(0, Math.min(1, (totalS - T) / (music.out || 2)));
     const dt = Math.max(0, (now - tuneAt) / 1000); tuneAt = now;
     const step = dt / (music.ramp || 0.5);
     const v = tune.volume;
