@@ -12,12 +12,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { editShot, filmNow, getFilmPlan, openSampleFilm } from "../src/film-store.ts";
-import { addFilmClip, CLIP_ASK, CLIP_KINDS, clipOf, clipRules, clipSoundAt, dropFilmClips, filmClips, setClipSound, withClipSound } from "../src/film-clips.ts";
+import { addFilmClip, CLIP_ASK, CLIP_KINDS, clipOf, clipRules, clipSoundAt, clipStartMs, clipStartText, dropFilmClips, filmClips, setClipSound, setClipStart, withClipSound } from "../src/film-clips.ts";
 import { pictureNeed } from "../src/film-needs.ts";
 import { CLIP_SOUND_NAME, FOUND_FILE_LABEL, shotsNow } from "../src/film-player.ts";
 import { addFilmTake } from "../src/film-takes.ts";
 import { filmRenderPlan } from "../src/film-render.ts";
-import { CLIP_FOUND_SAYS, CLIP_HEARD, CLIP_LIMIT, CLIP_QUIET, CLIP_SAYS, CLIP_SOUND_OFF, CLIP_SOUND_ON, renderShot } from "../src/ui/pages/film-shot.ts";
+import { CLIP_START, clipSaysFrom, CLIP_FOUND_SAYS, CLIP_HEARD, CLIP_LIMIT, CLIP_QUIET, CLIP_SAYS, CLIP_SOUND_OFF, CLIP_SOUND_ON, renderShot } from "../src/ui/pages/film-shot.ts";
 import { renderNow } from "../src/ui/pages/film-player.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
@@ -544,4 +544,72 @@ test("a shot asked of Scout takes the file too: credited to its find when it has
   /* Its page asks for the file in the same words. */
   const html = renderShot({ projectId: w.id, film: now.film, section: now.film.sections.find((x) => x.id === ref.section)!, i: ref.i, drawings: now.drawings, wide: now.wide, clip: null } as never);
   assert.ok(html.includes("Upload the file<input") && html.includes(CLIP_FOUND_SAYS));
+});
+
+// ── where in the clip ────────────────────────────────────────────────────
+
+test("ACCEPTANCE: Start at — a clip can start part-way in, and the player, the render and the page all start there", async () => {
+  const w = await open();
+  /* No clip to say it of. */
+  assert.equal(await setClipStart(w.db, w.id, w.you, 3000), null);
+  await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...clip() }, Date.now());
+  let now = await w.now();
+  assert.equal(clipOf(now.clips, w.you)!.fromMs, 0);
+  assert.equal(await setClipStart(w.db, w.id, w.you, 2500), 2500);
+  now = await w.now();
+  assert.equal(clipOf(now.clips, w.you)!.fromMs, 2500);
+  const sh = shotOf(shotsNow(now), now.film, w.you);
+  assert.equal(sh.clip!.fromS, 2.5);
+  assert.equal(filmRenderPlan(shotsNow(now)).cuts.find((c) => c.clipKey)!.clip!.from, 2.5);
+  /* Kept inside the clip: at least half a second of it is left (the clip here is 7.4s long). */
+  assert.equal(await setClipStart(w.db, w.id, w.you, 60_000), 6900);
+  assert.equal(await setClipStart(w.db, w.id, w.you, -5), 0);
+  assert.equal(await setClipStart(w.db, w.id, w.you, Number.NaN), null);
+  /* A clip whose length nobody knows takes what it is given. */
+  await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...clip({ key: "u/u1/films/f/clips/nolen.mp4", durMs: null }) }, Date.now() + 1000);
+  assert.equal(await setClipStart(w.db, w.id, w.you, 60_000), 60_000);
+  /* And it is that clip's: the older one on the shot keeps its own start. */
+  assert.deepEqual((w.raw.prepare("SELECT start_ms AS s FROM film_clips ORDER BY created_at").all() as Array<{ s: number }>).map((r) => r.s), [0, 60_000]);
+});
+
+test("what can be typed: seconds, tenths, or minutes and seconds; anything else is not a time", () => {
+  for (const [text, ms] of [["0", 0], ["83", 83_000], ["83.5", 83_500], ["83,5", 83_500], ["1:23", 83_000], ["1:23.5", 83_500], ["0:05", 5000], [" 12 ", 12_000], ["10:00", 600_000]] as const) assert.equal(clipStartMs(text), ms, text);
+  /* What the box shows is what it reads back: nothing is lost by pressing Set twice. */
+  for (const ms of [0, 1500, 3000, 3500, 83_500, 600_000, 59_900]) assert.equal(clipStartMs(clipStartText(ms)), ms, String(ms));
+  assert.deepEqual([clipStartText(0), clipStartText(1500), clipStartText(83_000), clipStartText(83_540)], ["0:00", "0:01.5", "1:23", "1:23.5"]);
+  for (const text of ["", "abc", "1:75", "-3", "1:2:3", "1.25", "12s", "1:", ":30", "1e3"]) assert.equal(clipStartMs(text), null, text);
+});
+
+test("the shot's page: the box with where it starts now, what the clip is said to do, and a photo has no such box; the route reads what was typed", async () => {
+  const w = await open();
+  await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...clip() }, Date.now());
+  const page = async () => {
+    const now = await w.now();
+    return renderShot({ projectId: w.id, film: now.film, section: now.film.sections.find((x) => x.id === w.you.section)!, i: w.you.i, drawings: now.drawings, wide: now.wide, clip: clipOf(now.clips, w.you) } as never);
+  };
+  let html = await page();
+  assert.equal(CLIP_START, "Start at");
+  assert.match(html, new RegExp(`<form method="post" action="/p/${w.id}/film/shot/clip/start"[^>]*>\\s*<input type="hidden" name="at" value="${w.you.section}:${w.you.i}">`));
+  assert.match(html, /id="clip-start" name="start" inputmode="decimal" autocomplete="off" value="0:00"/);
+  assert.ok(html.includes("of 0:07. Seconds, or minutes and seconds."));
+  assert.ok(html.includes(CLIP_SAYS));
+  await setClipStart(w.db, w.id, w.you, 1500);
+  assert.match(await page(), /name="start" inputmode="decimal" autocomplete="off" value="0:01\.5"/);
+  await setClipStart(w.db, w.id, w.you, 3000);
+  html = await page();
+  assert.match(html, /name="start" inputmode="decimal" autocomplete="off" value="0:03"/);
+  assert.equal(clipSaysFrom(3000), "It plays as this shot’s picture, from 0:03 in, for as long as the shot runs.");
+  assert.equal(clipSaysFrom(0), CLIP_SAYS);
+  assert.ok(html.includes(clipSaysFrom(3000)) && !html.includes(CLIP_SAYS));
+  /* The preview starts there too. */
+  assert.match(html, /<video[^>]*src="\/media\/[^"#]*#t=3\.0"/);
+  /* A photo doesn't start anywhere. */
+  await addFilmClip(w.db, { projectId: w.id, ref: w.you, key: "u/u1/films/f/clips/p.jpg", mime: "image/jpeg", durMs: null }, Date.now() + 5000);
+  assert.doesNotMatch(await page(), /clip\/start/);
+  assert.equal(await setClipStart(w.db, w.id, w.you, 1000), null);
+  const src = readFileSync("src/index.ts", "utf8");
+  const route = src.slice(src.indexOf('app.post("/p/:id/film/shot/clip/start"'));
+  const body = route.slice(0, route.indexOf("\n});"));
+  assert.match(body, /if \(!project\) return c\.notFound\(\);/);
+  assert.match(body, /const ms = clipStartMs\(typeof f\.start === "string" \? f\.start : ""\);\s+if \(ms !== null\) await setClipStart\(c\.env\.DB, project\.id, ref, ms\);/);
 });

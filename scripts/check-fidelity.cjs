@@ -1823,6 +1823,13 @@ const SIGNED_OFF = new Map([
       "where it does nothing.",
   ],
   [
+    "Start at",
+    "The label on a box under a clip on a shot's page: where in the clip " +
+      "the shot starts. The canvas's clip editor trims on a timeline; this " +
+      "is that as one typed time.",
+  ],
+  ["Set", "The button beside that box."],
+  [
     "Upload the file",
     "On the page of a found shot, or one asked of Scout. The canvas's " +
       "uploads are 'Upload a take' and 'Upload a clip', for footage that " +
