@@ -1800,6 +1800,17 @@ const SIGNED_OFF = new Map([
       "the list every day.",
   ],
   [
+    "Read it",
+    "A sixth choice under Camera on a shot with a photo. The canvas has a " +
+      "way of telling a scene called 'Read it on screen'; this is that for " +
+      "one shot: a page or a screenshot, with the lines to read picked out.",
+  ],
+  [
+    "For a page or a screenshot, choose Read it and click the lines to read: the rest is dimmed.",
+    "Under those choices, after the canvas's line about the punch-in. " +
+      "Read it needs a point as a punch does, and nothing else says so.",
+  ],
+  [
     "Upload the file",
     "On the page of a found shot, or one asked of Scout. The canvas's " +
       "uploads are 'Upload a take' and 'Upload a clip', for footage that " +

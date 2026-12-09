@@ -43,7 +43,7 @@ import { filmMusic, MUSIC_OUT_S, MUSIC_RAMP_S, musicSpans } from "./film-music.t
 import type { Env } from "./env.ts";
 import { DESIGNS, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Drawing } from "./sketch.ts";
 import { cues } from "./film-export.ts";
-import { DISSOLVE_DEPTH, DISSOLVE_S, isGenerated, playTotal, stillMove, shotsNow, type PlayShot, type ShotCamera } from "./film-player.ts";
+import { DISSOLVE_DEPTH, DISSOLVE_S, isGenerated, playTotal, READ_DIM, readBand, stillMove, shotsNow, type PlayShot, type ShotCamera } from "./film-player.ts";
 import { globeEngine } from "./globe.ts";
 import { depthEngine, needsDepth } from "./depth-move.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
@@ -156,6 +156,11 @@ function frameWith(s: PlayShot, pictures: Pictures, over = false): string {
   } else if (picture) {
     /* The picture, filling the frame, drawn where the camera has it: the encoder puts each moment's transform in. */
     parts.push(`<image href="${esc(picture)}" x="0" y="0" width="${FW}" height="${FH}" preserveAspectRatio="xMidYMid slice" transform="${MARKS}"/>`);
+    /* Read it: everything but a band across the passage is dimmed, over the picture and under whatever is written on it (src/film-player.ts, readBand). */
+    if (s.camera?.move === "read" && !s.kinetic) {
+      const band = readBand(s.camera.y);
+      parts.push(`<rect x="0" y="0" width="${FW}" height="${(band.top * FH).toFixed(1)}" fill="#000" opacity="${READ_DIM}"/><rect x="0" y="${(band.bottom * FH).toFixed(1)}" width="${FW}" height="${((1 - band.bottom) * FH).toFixed(1)}" fill="#000" opacity="${READ_DIM}"/>`);
+    }
   } else if (s.look === "drawing" && s.drawing) {
     /* The drawing's own picture, the size of the frame, its marks where the encoder puts them. */
     const inside = `<svg x="0" y="0" width="${FW}" height="${FH}" viewBox="0 0 ${FW} ${FH}"><rect width="${FW}" height="${FH}" fill="#0E0E11"/><g>${MARKS}</g></svg>`;

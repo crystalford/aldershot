@@ -32,7 +32,7 @@ import { C, FONT, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
 import { drawingEngine, drawingSvg, emptyFrameSvg, stillAt, youSvg } from "../../sketch.ts";
-import { isGenerated, kineticAt, playTotal, stillMove, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S } from "../../film-player.ts";
+import { isGenerated, kineticAt, playTotal, READ_BAND, READ_DIM, stillMove, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S } from "../../film-player.ts";
 import { GLOBE_PAGE, globeEngine } from "../../globe.ts";
 import { DEPTH_PAGE, depthEngine } from "../../depth-move.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
@@ -87,6 +87,8 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-credit" data-content${first.credit ? "" : " hidden"} style="position:absolute;right:3%;bottom:4%;max-width:60%;font-size:2.2cqw;color:rgba(236,236,241,0.8);text-shadow:0 1px 3px rgba(0,0,0,0.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">${esc(first.credit ?? "")}</div>
       <div class="now-caps"${first.captions ? "" : " hidden"} style="position:absolute;left:10%;right:10%;bottom:9%;text-align:center;pointer-events:none"><span data-content style="font-size:3.6cqw;font-weight:600;line-height:1.3;color:#FFFFFF;background:rgba(0,0,0,0.6);padding:0.3cqw 1cqw;box-decoration-break:clone;-webkit-box-decoration-break:clone">${esc(words.split(/\s+/).filter(Boolean)[0] ?? "")}</span></div>
       <div class="now-kin" hidden style="position:absolute;inset:0;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;padding:0 8%;text-align:center;pointer-events:none"><span data-content style="display:inline-block;font-size:8.1cqw;font-weight:700;line-height:1.1;color:#FFFFFF"></span></div>
+      <div class="now-read-a" hidden style="position:absolute;left:0;right:0;top:0;background:rgba(0,0,0,${READ_DIM});pointer-events:none"></div>
+      <div class="now-read-b" hidden style="position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,${READ_DIM});pointer-events:none"></div>
       <div class="now-black" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none"></div>
       <div class="now-label" data-content style="position:absolute;left:4%;top:5%;font-variant-numeric:tabular-nums;font-size:2.4cqw;color:${isGenerated(first) ? "#ECECF1" : "rgba(236,236,241,0.75)"};text-shadow:0 1px 3px rgba(0,0,0,0.6)${isGenerated(first) ? ";background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw" : ""}">${esc(first.label)}</div>
       <button type="button" class="now-big" title="Play" aria-label="Play" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:14cqw;height:14cqw;border-radius:50%;border:none;background:rgba(236,236,241,0.92);color:#101013;display:flex;align-items:center;justify-content:center;font-size:5cqw;cursor:pointer;padding-left:0.6cqw">▶</button>
@@ -119,6 +121,7 @@ const E = (${drawingEngine.toString()})();
 const shotAt = ${shotAt.toString()};
 const kineticAt = ${kineticAt.toString()};
 const stillMove = ${stillMove.toString()};
+const READ_BAND = ${READ_BAND};
 const G = (${globeEngine.toString()})();
 const GLOBE_W = ${GLOBE_PAGE.w}, GLOBE_H = ${GLOBE_PAGE.h};
 const D = (${depthEngine.toString()})();
@@ -160,6 +163,7 @@ function mount(root, dataEl, drive) {
   let T = 0, playing = false, t0 = 0, T0 = 0, last = -1, audio = null;
   const audios = new Map();
   const clipEl = q("now-clip");
+  const readA = q("now-read-a"), readB = q("now-read-b");
   /* The film's music (src/film-music.ts): one track on the film's clock, coming round again if the film outlasts it,
      at the level each shot was given, moved toward and never stepped to. */
   const tune = music ? new Audio(music.src) : null;
@@ -255,6 +259,14 @@ function mount(root, dataEl, drive) {
       /* Under the canvas while the two arrive, the picture pushes in: a move stillMove doesn't know is the slow push. */
       const m = stillMove(c.move, c.x, c.y, lt, sh.dur);
       el.img.style.transform = sh.kinetic ? "" : "translate(" + (m.x * 100).toFixed(3) + "%," + (m.y * 100).toFixed(3) + "%) scale(" + m.k.toFixed(4) + ")";
+    }
+    /* Read it: the band over the passage, as the render dims it (src/film-player.ts, readBand). */
+    const reading = sh.look === "picture" && sh.camera && sh.camera.move === "read" && !sh.kinetic;
+    if (readA && readB) readA.hidden = readB.hidden = !reading;
+    if (reading && readA && readB) {
+      const top = Math.max(0, Math.min(1 - READ_BAND, sh.camera.y - READ_BAND / 2));
+      readA.style.height = (top * 100).toFixed(2) + "%";
+      readB.style.height = ((1 - top - READ_BAND) * 100).toFixed(2) + "%";
     }
     /* A globe: this moment of it, drawn by the engine from its picture — the code the render draws it with. */
     if (sh.look === "globe" && sh.image) {

@@ -221,8 +221,13 @@ nobody can check.
     offered: they need the picture's depth, and depth is only read for a
     generated picture. A photo that isn't 16:9 is cropped to fill the
     frame, from its middle, with no way to say where. A document (a page,
-    a screenshot to read) is the same upload and gets no treatment of its
-    own: no highlight, no "read it on screen". HEIC opens only where the
+    a screenshot to read) is the same upload, and has **"Read it"** under
+    Camera (9 Dec): click the lines to read, the camera moves in on them a
+    little and everything above and below a band across them is dimmed, in
+    the player and the render. The band is one fixed height (a sixth of
+    the frame) and runs the full width: it can't be made taller for a
+    paragraph, or narrowed to a phrase. Nothing reads the page's words, so
+    it has no captions and backs no claim by itself. HEIC opens only where the
     browser can open it. And stock isn't a source.
   - **Footage that already fits an empty shot: built** (9 Dec), the first
     piece of the collector. Each time To do is opened, the film's empty

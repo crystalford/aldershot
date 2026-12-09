@@ -636,7 +636,7 @@ test("ACCEPTANCE: the shot's page — the two moves among the others; reading sa
   assert.ok(!html.includes('id="depth-reading"') && !html.includes('id="depth-not"'));
   /* A rack focus shows where it is aimed, and a click keeps it a rack focus. */
   assert.match(html, /<div id="shot-dot" style="position:absolute;left:30\.0%;top:60\.0%/);
-  assert.ok(html.includes("if (!(rack && rack.checked) && punch) punch.checked = true;"));
+  assert.ok(html.includes("if (!(rack && rack.checked) && !(read && read.checked) && punch) punch.checked = true;"));
   assert.ok(html.includes("Click the picture where the punch-in should land. <span>A rack focus ends up sharp there too.</span>"));
   /* Parallax has no point to show. */
   assert.match(page({ move: "parallax" }, NONE), /<div id="shot-dot" hidden/);
