@@ -408,6 +408,21 @@ export async function runFilmDraw(
       const brief = briefFor(film, row.ref, all)!;
       try {
         out = await choose(env as Env, brief);
+        /*
+         * ASKED ONCE MORE when what came back can't be used. On the real
+         * models about one shot in eight comes back with no words in it, or
+         * with a number of the model's own (scripts/first-run.cjs, 9 Dec
+         * 2026), and a second asking usually draws it. Without this the film
+         * is left with an empty shot until the person presses Draw another,
+         * for a fault that isn't theirs. Once, so a shot that can't be drawn
+         * costs two calls and then says why; the reason kept is the first.
+         * A model that can't be reached isn't asked again here: that is an
+         * outage, and the next shot would meet it too.
+         */
+        if ("why" in out) {
+          const again = await choose(env as Env, brief).catch(() => null);
+          if (again && "drawing" in again) out = again;
+        }
       } catch (e) {
         out = { why: `Sketch couldn't be reached: ${e instanceof Error ? e.message : String(e)}`, model: "" };
       }
