@@ -379,8 +379,11 @@ function lookForm(b: ComputedBlock, film: Look, made: ShotPicture | null, head: 
       ${was && was !== now ? `<div data-content style="margin-top:6px;font-size:11.5px;color:${C.ink45}">This picture is ${LOOK_NAME[was]}. The next one made for this shot will be ${LOOK_NAME[now]}.</div>` : ""}`;
 }
 
-function cameraForm(b: ComputedBlock, made: boolean, head: string, projectId: string, depth: DepthNow | null, quiet: string): string {
-  const now = b.camera?.move ?? "in";
+function cameraForm(b: ComputedBlock, made: boolean, head: string, projectId: string, depth: DepthNow | null, quiet: string, flat = false): string {
+  /* A photo of the person's own (`flat`) has no depth read, so it is offered the moves that need none; one left over from another picture reads as the slow push the shot does. */
+  const set = b.camera?.move ?? "in";
+  const now = flat && needsDepth(set) ? "in" : set;
+  const moves = flat ? MOVES.filter((m) => !needsDepth(m)) : MOVES;
   /* Where the picture's depth stands, said only when the shot's camera needs it: being read, or not read and why, with the way to ask again. Read is said by the shot moving. */
   const again = (label: string) => `<button type="submit" formaction="/p/${esc(projectId)}/film/shot/depth" formnovalidate style="${quiet};padding:6px 12px">${label}</button>`;
   const state = !made || !depth || !needsDepth(now) || depth.state === "read"
@@ -391,10 +394,10 @@ function cameraForm(b: ComputedBlock, made: boolean, head: string, projectId: st
   const chip = (id: Move) =>
     `<label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;padding:5px 10px;border-radius:99px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);cursor:pointer"><input type="radio" name="move" value="${id}"${id === now ? " checked" : ""} style="margin:0;accent-color:${C.ink}">${MOVE_TEXT[id]}</label>`;
   return `<div id="camera" style="${head}"><span style="font-size:13px;font-weight:600">Camera</span></div>
-      <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${MOVES.map(chip).join("")}</div>
+      <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${moves.map(chip).join("")}</div>
       <input type="hidden" id="shot-fx" name="focus_x" value="${b.camera?.focus ? b.camera.focus.x : ""}"><input type="hidden" id="shot-fy" name="focus_y" value="${b.camera?.focus ? b.camera.focus.y : ""}">
-      ${made ? `<div style="margin-top:6px;font-size:11.5px;color:${C.ink45}">Click the picture where the punch-in should land. <span>A rack focus ends up sharp there too.</span></div>` : ""}
-      <div style="margin-top:4px;font-size:11.5px;color:${C.ink45}">${DEPTH_LINE}</div>
+      ${made ? `<div style="margin-top:6px;font-size:11.5px;color:${C.ink45}">Click the picture where the punch-in should land.${flat ? "" : " <span>A rack focus ends up sharp there too.</span>"}</div>` : ""}
+      ${flat ? "" : `<div style="margin-top:4px;font-size:11.5px;color:${C.ink45}">${DEPTH_LINE}</div>`}
       ${state}`;
 }
 
@@ -472,7 +475,7 @@ export const CLIP_SOUND_ON = "Use its own sound";
 export const CLIP_SOUND_OFF = "Use my line instead";
 export const CLIP_LIMIT = "A video file, up to 95 MB, or a photo.";
 /** What the page says about a photo on a shot. */
-export const PHOTO_SAYS = "It’s this shot’s picture, held with a slow push in, for as long as the shot runs.";
+export const PHOTO_SAYS = "It’s this shot’s picture for as long as the shot runs. How it moves is under Camera.";
 /** On a shot of footage from somewhere else, before a file is there: what bringing one does, and whose say it rests on. */
 export const CLIP_FOUND_SAYS = "If you have this footage as a file you’re allowed to use, upload it and it plays on this shot. Nothing is downloaded for you. Where the shot has a credit, the credit stays.";
 const CLIP_HEAD: Record<string, string> = { you: "You, on camera", archive: "Your archive", found: "The footage itself", wanted: "The footage itself" };
@@ -577,6 +580,8 @@ export function renderShot(d: ShotPageData): string {
   const inked = b.picture.kind === "sketch" && pictureNeed(b) !== "empty" ? drawingOf(d.drawings, { section: d.section.id, i: d.i }) : null;
   /* A generated shot's picture, once one is made, under the label it carries wherever it plays. */
   const made = b.picture.kind === "gen" && pictureNeed(b) !== "empty" ? pictureOf(d.drawings, { section: d.section.id, i: d.i }) : null;
+  /* A photo of the person's own on the shot (src/film-clips.ts): the page shows it where it shows a made picture, to aim the camera on. */
+  const photoOn = d.clip && isPhoto(d.clip) && CLIP_KINDS.includes(b.picture.kind) ? d.clip : null;
   const madeLabel = d.claimed && (b.sound.mode === "vo" || b.sound.mode === "sync") ? DEPICTION_LABEL : MADE_LABEL;
   const field = `width:100%;box-sizing:border-box;font-family:${FONT.ui};font-size:${SIZE.body};line-height:1.5;color:${C.ink};background:#141418;border:none;border-radius:8px;padding:10px 12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1)`;
   const head = `margin-top:22px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap`;
@@ -621,6 +626,9 @@ export function renderShot(d: ShotPageData): string {
           ? `<img class="shot-made" src="${esc(pictureSrc(made))}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
             <div id="shot-dot"${aimed(b.camera?.move ?? "in") ? "" : " hidden"} style="position:absolute;left:${((b.camera?.focus?.x ?? 0.5) * 100).toFixed(1)}%;top:${((b.camera?.focus?.y ?? 0.5) * 100).toFixed(1)}%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;box-shadow:0 0 0 2px #ECECF1, 0 0 0 4px rgba(0,0,0,0.6);pointer-events:none"></div>
             <div style="position:absolute;left:4%;top:5%;font-size:2.4cqw;color:#ECECF1;background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw">${madeLabel}</div>`
+          : photoOn
+          ? `<img class="shot-made" src="${esc(clipSrc(photoOn))}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
+            <div id="shot-dot"${aimed(b.camera?.move ?? "in") && !needsDepth(b.camera?.move ?? "in") ? "" : " hidden"} style="position:absolute;left:${((b.camera?.focus?.x ?? 0.5) * 100).toFixed(1)}%;top:${((b.camera?.focus?.y ?? 0.5) * 100).toFixed(1)}%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;box-shadow:0 0 0 2px #ECECF1, 0 0 0 4px rgba(0,0,0,0.5);pointer-events:none"></div>`
           : drawn
           ? `<div style="position:absolute;inset:0;opacity:${pictureNeed(b) === "empty" ? 0.4 : 1}">${drawingSvg(drawn, stillAt(b.dur), b.dur)}</div>`
           : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 12%;text-align:center"><span data-content style="font-size:3.2cqw;line-height:1.4;color:rgba(236,236,241,0.6)">${esc(b.picture.what)}</span></div>`
@@ -665,7 +673,12 @@ export function renderShot(d: ShotPageData): string {
       ${b.picture.kind === "gen" ? shapeForm(b, head) : ""}
       ${
         /* The camera moves a picture. A globe turns by itself. */
-        b.picture.kind === "gen" && b.shape !== "globe" ? cameraForm(b, Boolean(made), head, d.projectId, made ? depthOfShot(d.drawings, { section: d.section.id, i: d.i }, d.now ?? Date.now()) : null, quiet) : ""
+        b.picture.kind === "gen" && b.shape !== "globe"
+          ? cameraForm(b, Boolean(made), head, d.projectId, made ? depthOfShot(d.drawings, { section: d.section.id, i: d.i }, d.now ?? Date.now()) : null, quiet)
+          : photoOn
+            ? /* And a photo of the person's own: the canvas's "photo (with how it moves)". */
+              cameraForm(b, true, head, d.projectId, null, quiet, true)
+            : ""
       }
       ${onTop(d, head)}
       ${
@@ -699,6 +712,6 @@ export function renderShot(d: ShotPageData): string {
     ${pickForm(d.projectId, at, d)}
     ${d.link && isReal(b.picture.kind) ? linkForm(d.projectId, at, d.link, field, button) : ""}
     ${d.claim && (b.sound.mode === "vo" || b.sound.mode === "sync") ? claimForm(d.projectId, at, d.claim, field, button) : ""}
-    ${made && b.shape === "globe" ? globeStillScript() : made ? FOCUS_SCRIPT : ""}
+    ${made && b.shape === "globe" ? globeStillScript() : made || photoOn ? FOCUS_SCRIPT : ""}
   </div>`;
 }

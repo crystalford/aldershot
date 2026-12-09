@@ -185,9 +185,11 @@ nobody can check.
     render; it is the person's own, so it carries no "Made with AI" label
     and the rule about generated pictures over claims doesn't touch it.
     The page uploads a copy no more than 1920 across, because the render
-    sets a still into every frame. Limits. How it moves can't be chosen:
-    the Camera choices (drift, punch in, still, parallax) are only offered
-    on a generated shot. A photo that isn't 16:9 is cropped to fill the
+    sets a still into every frame. How it moves is chosen under Camera on
+    the shot's page: slow push in, drift left or right, punch in to a point
+    clicked on the photo, or still. Limits. Parallax and rack focus aren't
+    offered: they need the picture's depth, and depth is only read for a
+    generated picture. A photo that isn't 16:9 is cropped to fill the
     frame, from its middle, with no way to say where. A document (a page,
     a screenshot to read) is the same upload and gets no treatment of its
     own: no highlight, no "read it on screen". HEIC opens only where the
