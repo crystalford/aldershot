@@ -1725,6 +1725,17 @@ const SIGNED_OFF = new Map([
       "It doesn't use the moment for the person, so it isn't called 'Use it'.",
   ],
   [
+    "See them in To do",
+    "The link after 'New footage fits N empty shots', on every lens of a " +
+      "film but To do. The canvas has no library arriving behind a film, " +
+      "so it has nothing to announce.",
+  ],
+  [
+    "New",
+    "Beside a fit in To do whose moment arrived since To do was last " +
+      "opened. Green, as the group's name is: it is footage the person has.",
+  ],
+  [
     "Upload the file",
     "On the page of a found shot, or one asked of Scout. The canvas's " +
       "uploads are 'Upload a take' and 'Upload a clip', for footage that " +

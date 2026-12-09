@@ -120,6 +120,8 @@ export interface ClipMoment {
   start_ms: number;
   end_ms: number;
   quote: string;
+  /** When it was laid down. Absent on a moment built by hand in a test; such a moment is never new. */
+  created_at?: number;
 }
 
 /* Words that say nothing about what a shot is of. */
@@ -180,6 +182,41 @@ export function footageFits(film: ComputedFilm, clips: FilmClip[], moments: Clip
     });
   return out;
 }
+
+/**
+ * WHICH FITS ARE NEW: the ones whose moment was laid down after `since` —
+ * the last time this film's To do was opened, or when the film was made if
+ * it never has been. So a film says "footage arrived that fits" about
+ * footage the person hasn't been shown against it yet, and says it once.
+ */
+export function newFits(fits: ReadonlyMap<string, ClipMoment>, since: number): Set<string> {
+  const out = new Set<string>();
+  for (const [at, m] of fits) if ((m.created_at ?? 0) > since) out.add(at);
+  return out;
+}
+
+/** When the film's To do was last opened, or null if it never has been. */
+export async function fitsSeenAt(db: D1Database, projectId: string): Promise<number | null> {
+  const row = await db.prepare("SELECT at FROM film_fits_seen WHERE project_id = ?").bind(projectId).first<{ at: number }>();
+  return row ? Number(row.at) : null;
+}
+
+/** To do has been opened: what arrives after this is new. Only ever moved forward. */
+export async function markFitsSeen(db: D1Database, projectId: string, now = Date.now()): Promise<void> {
+  await db
+    .prepare("INSERT INTO film_fits_seen (project_id, at) VALUES (?, ?) ON CONFLICT(project_id) DO UPDATE SET at = MAX(at, excluded.at)")
+    .bind(projectId, now)
+    .run();
+}
+
+/** Whether any footage of the person's has been laid down since `since`: one cheap question, so a film page doesn't read the library when nothing has arrived. */
+export async function footageSince(db: D1Database, userId: string, since: number): Promise<boolean> {
+  const row = await db.prepare("SELECT 1 AS one FROM v2_clips WHERE user_id = ? AND created_at > ? AND deleted_at IS NULL LIMIT 1").bind(userId, since).first<{ one: number }>();
+  return !!row;
+}
+
+/** What a film says when footage that arrived fits its empty shots: counted in shots. */
+export const arrivedSays = (n: number): string => `New footage fits ${n} empty ${n === 1 ? "shot" : "shots"}.`;
 
 /** Minutes and seconds into a video: "12:04". */
 export const clipWhen = (ms: number): string => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;

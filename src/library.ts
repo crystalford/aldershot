@@ -14,6 +14,8 @@ import type { Env } from "./env.ts";
 
 export interface Moment {
   id: string;
+  /** When it was laid down: when its video was read, or when it was added by hand. */
+  created_at: number;
   start_ms: number;
   end_ms: number;
   quote: string;
@@ -35,7 +37,7 @@ export interface Moment {
 
 const SELECT_MOMENTS = `
   SELECT c.id, c.start_ms, c.end_ms, c.quote, c.why, c.origin, c.frame_r2_key,
-         c.source_id, c.kept,
+         c.source_id, c.kept, c.created_at,
          /* HOW MANY EDITS USE THIS MOMENT, derived rather than counted up.
             v2_clips.used_count exists, defaults to 0, and was never once
             incremented — so the card's "used in N edits" line could not

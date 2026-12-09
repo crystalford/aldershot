@@ -11,7 +11,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { filmFrom, sampleFilmPlan } from "../src/film-store.ts";
-import { FIT_WORDS, footageFits, matchMoments, type ClipMoment, type FilmClip } from "../src/film-clips.ts";
+import { DatabaseSync } from "node:sqlite";
+import { arrivedSays, FIT_WORDS, fitsSeenAt, footageFits, footageSince, markFitsSeen, matchMoments, newFits, type ClipMoment, type FilmClip } from "../src/film-clips.ts";
+import { renderFilm } from "../src/ui/pages/film.ts";
+import { fakeD1, schema } from "./helpers/fake-d1.ts";
 import { pictureNeed, whoFills } from "../src/film-needs.ts";
 import { fitLine, todo, todoFor, todoStat } from "../src/film-todo.ts";
 import { todoLens } from "../src/ui/pages/film-lenses.ts";
@@ -105,7 +108,80 @@ test("a long moment is cut short with an ellipsis; the film page looks only when
   assert.match(long, /^“(word ){17}word…” — T · 0:05$/);
   assert.equal(fitLine({ quote: "  Short one.  ", source_title: "T", start_ms: 605_000 }), "“Short one.” — T · 10:05");
   const src = readFileSync("src/index.ts", "utf8");
-  assert.match(src, /const fits = lens === "todo" \? footageFits\(now\.film, now\.clips, await listMoments\(c\.env\.DB, user\.id, CLIP_POOL\)\) : undefined;/);
-  assert.match(src, /sitting, fits, watched: now\.watched/);
-  assert.match(readFileSync("src/ui/pages/film.ts", "utf8"), /sittingView\(d\.sitting, film, busy, open, wide\.facts, d\.watched\) : null \}, d\.fits\)/);
+  assert.match(src, /const looks = lens === "todo" \|\| \(await footageSince\(c\.env\.DB, user\.id, seen\)\);/);
+  assert.match(src, /const fits = looks \? footageFits\(now\.film, now\.clips, await listMoments\(c\.env\.DB, user\.id, CLIP_POOL\)\) : undefined;/);
+  assert.match(src, /sitting, fits, fresh, watched: now\.watched/);
+  assert.match(readFileSync("src/ui/pages/film.ts", "utf8"), /sittingView\(d\.sitting, film, busy, open, wide\.facts, d\.watched\) : null \}, d\.fits, d\.fresh\)/);
+});
+
+// ── footage that arrived ─────────────────────────────────────────────────
+
+test("ACCEPTANCE: a fit is new when its moment was laid down after To do was last opened, and stops being new once To do is opened", async () => {
+  const raw = new DatabaseSync(":memory:");
+  schema(raw);
+  const db = fakeD1(raw) as unknown as D1Database;
+  const T = 1_800_000_000_000;
+  /* Never opened: nothing to measure from but the film's own making. */
+  assert.equal(await fitsSeenAt(db, "p1"), null);
+  const old = footageFits(film, [], [{ ...SAYS, created_at: T - 5000 }]);
+  const arrived = footageFits(film, [], [{ ...SAYS, created_at: T + 5000 }]);
+  assert.deepEqual([...newFits(old, T)], []);
+  assert.deepEqual([...newFits(arrived, T)], [yours.at]);
+  /* A moment with no date is never called new, and one laid down at the very moment isn't either. */
+  assert.deepEqual([...newFits(footageFits(film, [], [SAYS]), 0)], []);
+  assert.deepEqual([...newFits(footageFits(film, [], [{ ...SAYS, created_at: T }]), T)], []);
+  /* To do is opened: the mark moves, and the same footage is no longer new. */
+  await markFitsSeen(db, "p1", T + 10_000);
+  assert.equal(await fitsSeenAt(db, "p1"), T + 10_000);
+  assert.deepEqual([...newFits(arrived, (await fitsSeenAt(db, "p1"))!)], []);
+  /* It only moves forward, and it is this film's. */
+  await markFitsSeen(db, "p1", T);
+  assert.equal(await fitsSeenAt(db, "p1"), T + 10_000);
+  assert.equal(await fitsSeenAt(db, "p2"), null);
+  assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM film_fits_seen").get() as { n: number }).n, 1);
+});
+
+test("the cheap question first: has any of this person's footage been laid down since, deleted ones and other people's aside", async () => {
+  const raw = new DatabaseSync(":memory:");
+  schema(raw);
+  const db = fakeD1(raw) as unknown as D1Database;
+  const add = (id: string, user: string, at: number, deleted: number | null = null) => raw.prepare("INSERT INTO v2_clips (id, user_id, source_id, start_ms, end_ms, quote, kept, origin, created_at, deleted_at) VALUES (?,?,?,?,?,?,1,'read',?,?)").run(id, user, "s", 0, 1000, "q", at, deleted);
+  assert.equal(await footageSince(db, "u1", 0), false);
+  add("a", "u1", 100);
+  assert.equal(await footageSince(db, "u1", 50), true);
+  assert.equal(await footageSince(db, "u1", 100), false);
+  add("b", "u2", 500);
+  assert.equal(await footageSince(db, "u1", 100), false);
+  add("c", "u1", 600, 700);
+  assert.equal(await footageSince(db, "u1", 100), false);
+  const src = readFileSync("src/index.ts", "utf8");
+  /* Measured from when To do was last opened, or from when the film was made; and only To do moves the mark. */
+  assert.match(src, /const seen = \(await fitsSeenAt\(c\.env\.DB, project\.id\)\) \?\? project\.created_at;/);
+  assert.match(src, /const fresh = fits \? newFits\(fits, seen\) : undefined;\n  if \(lens === "todo"\) await markFitsSeen\(c\.env\.DB, project\.id\);/);
+});
+
+test("where it is said: New beside the fit in To do; one line with a way to To do on the other lenses; nothing when nothing arrived", () => {
+  const fits = footageFits(film, [], [{ ...SAYS, created_at: 10 }]);
+  const fresh = newFits(fits, 5);
+  const it = todo(film, new Set(), new Set(), fits, fresh)[0].items[0];
+  assert.equal(it.fresh, true);
+  assert.equal(todo(film, new Set(), new Set(), fits)[0].items[0].fresh, undefined);
+  const lens = todoLens("p1", film, new Set(), new Set(), undefined, fits, fresh);
+  assert.match(lens, /<span style="font-weight:600;color:#5EC98F">New<\/span> <span data-content>“There it is/);
+  assert.doesNotMatch(todoLens("p1", film, new Set(), new Set(), undefined, fits), />New<\/span>/);
+  /* The film page. */
+  assert.equal(arrivedSays(1), "New footage fits 1 empty shot.");
+  assert.equal(arrivedSays(3), "New footage fits 3 empty shots.");
+  const page = (lens: "film" | "todo" | "script", f?: ReadonlySet<string>) => renderFilm({ projectId: "p1", title: "t", plan, rules: [], lens, fits, fresh: f });
+  for (const l of ["film", "script"] as const) {
+    const html = page(l, fresh);
+    assert.ok(html.includes(`<span data-content>New footage fits 1 empty shot.</span> <a href="/p/p1/film?lens=todo"`), l);
+    assert.match(html, />See them in To do<\/a>/);
+  }
+  /* To do shows them, so it doesn't also announce them. */
+  assert.doesNotMatch(page("todo", fresh), /New footage fits/);
+  assert.match(page("todo", fresh), />New<\/span>/);
+  /* Nothing new, or nothing looked for: nothing said. */
+  assert.doesNotMatch(page("film", new Set()), /New footage fits/);
+  assert.doesNotMatch(page("film"), /New footage fits/);
 });

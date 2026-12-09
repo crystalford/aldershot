@@ -186,9 +186,14 @@ nobody can check.
     first, under "Already in your footage", with the moment and a "Look"
     button to where it can be used. Nothing is put on a shot for the
     person. And "Yours to film" now has "Upload a take", to the upload on
-    the shot's page. What the collector still lacks: it only looks when To
-    do is opened, so nothing tells the person footage arrived; it doesn't
-    say which fits are new since they last looked; it counts shared whole
+    the shot's page. **And the film says when footage arrived** (9 Dec):
+    a fit whose moment was laid down since To do was last opened (or since
+    the film was made) is marked "New" in To do, and every other lens says
+    "New footage fits N empty shots" with a way there. Opening To do is
+    what stops it being said. What the collector still lacks: the film
+    only says so when the film is opened, so nothing reaches a person who
+    isn't looking (no email, nothing on the home screen's row for the
+    film); it counts shared whole
     words, where the library's meaning search would find a moment about
     the same thing in other words; only the best moment per shot is shown;
     and only the newest 600 moments are looked through.
