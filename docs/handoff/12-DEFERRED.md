@@ -408,15 +408,18 @@ nobody can check.
   A cut with no scope (made from the whole library) has no video to take
   out, and says so.
 
-- **The frame on a video row.** The prototype's Videos rows carry a 16:9
-  thumbnail; the build renders the lettered chip, the length and the counts.
-  Same missing media as the moment rows below — `frame_r2_key` served per
-  source — and the same reason it is absent rather than a grey box.
-
-- **The frame on a moment row.** The prototype's rows carry a 78px thumbnail.
-  The build renders the letter, the position and the duration instead, which
-  is the identity; the picture needs `frame_r2_key` served per moment and is
-  the same media the walk already reports absent in the fixture.
+- **The frame on a video row, and on a moment: built** (9 Dec). A moment
+  in the room's Highlights is painted from its own second of the video
+  (`paintMoments` in the client, the painter the Footage page already
+  used): before, every moment of a video wore the video's poster, or
+  nothing. A video's row shows its poster, and a frame of itself a second
+  in when it has none. An external moment is never painted: there is no
+  file of it to read, and there must not be (invariant 9). The painter
+  also passes over a file it can't read at once, where each of its rows
+  used to wait four seconds and hold back every picture after it. What it
+  doesn't do: the frames are read in the browser each time the page
+  opens, one at a time, and nothing is kept; a stored still per moment
+  would be faster and is the encoder's job at read time, not built.
 
 - **The recorder's camera half, and every take kept.** `getUserMedia({ audio:
   true })` is what the build records with, and the beat now says so beside the
