@@ -468,6 +468,14 @@ const STATEMENTS: string[] = [
      at INTEGER NOT NULL,
      PRIMARY KEY (project_id, shot)
    )`,
+  /* A fit the person said is wrong: that moment isn't offered for that shot again (src/film-clips.ts, "Not this"). */
+  `CREATE TABLE IF NOT EXISTS film_fit_no (
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     shot TEXT NOT NULL,
+     clip_id TEXT NOT NULL,
+     at INTEGER NOT NULL,
+     PRIMARY KEY (project_id, shot, clip_id)
+   )`,
   /* A film's music: the person's own track, newest not taken off (src/film-music.ts). */
   `CREATE TABLE IF NOT EXISTS film_music (
      id TEXT PRIMARY KEY,

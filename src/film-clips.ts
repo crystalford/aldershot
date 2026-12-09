@@ -191,14 +191,35 @@ export function matchMoments(moments: ClipMoment[], shotText: string, q = "", li
  * "section:index". Counted, never scored for the person (invariant 3).
  */
 export const FIT_WORDS = 2;
-export function footageFits(film: ComputedFilm, clips: FilmClip[], moments: ClipMoment[]): Map<string, ClipMoment> {
+
+/**
+ * "NOT THIS": a fit the person looked at and said is wrong. A shared word
+ * or a near meaning is a guess, and a wrong guess left at the top of To do
+ * every day teaches a person to stop reading the list. So one press says a
+ * moment isn't a shot's, and it isn't offered for that shot again — for
+ * that shot only: the same moment can still fit another. Kept as rows,
+ * never deleted, keyed by the shot's place ("section:index").
+ */
+export type Refused = ReadonlyMap<string, ReadonlySet<string>>;
+export async function fitRefusals(db: D1Database, projectId: string): Promise<Map<string, Set<string>>> {
+  const { results } = await db.prepare("SELECT shot, clip_id FROM film_fit_no WHERE project_id = ?").bind(projectId).all<{ shot: string; clip_id: string }>();
+  const out = new Map<string, Set<string>>();
+  for (const r of results ?? []) (out.get(r.shot) ?? out.set(r.shot, new Set()).get(r.shot)!).add(r.clip_id);
+  return out;
+}
+export async function refuseFit(db: D1Database, projectId: string, shot: string, clipId: string, now = Date.now()): Promise<void> {
+  await db.prepare("INSERT OR IGNORE INTO film_fit_no (project_id, shot, clip_id, at) VALUES (?, ?, ?, ?)").bind(projectId, shot, clipId, now).run();
+}
+export function footageFits(film: ComputedFilm, clips: FilmClip[], moments: ClipMoment[], refused: Refused = new Map()): Map<string, ClipMoment> {
   const out = new Map<string, ClipMoment>();
   if (!moments.length) return out;
   for (const s of film.sections)
     s.blocks.forEach((b, i) => {
       if (!CLIP_KINDS.includes(b.picture.kind) || pictureNeed(b) !== "empty") return;
       if (clipOf(clips, { section: s.id, i })) return;
-      const best = matchMoments(moments, `${b.picture.what} ${b.sound.text ?? ""}`, "", 1, FIT_WORDS)[0];
+      /* A moment the person said isn't this shot's is not offered for it again; the next best is. */
+      const no = refused.get(`${s.id}:${i}`);
+      const best = matchMoments(no ? moments.filter((m) => !no.has(m.id)) : moments, `${b.picture.what} ${b.sound.text ?? ""}`, "", 1, FIT_WORDS)[0];
       if (best) out.set(`${s.id}:${i}`, best);
     });
   return out;

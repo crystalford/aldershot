@@ -245,6 +245,12 @@ nobody can check.
     run in tests and never at the end of a real read, which needs the
     transcriber; only the best moment per shot is shown; and the word match looks
     through the newest 600 moments only.
+  - **"Not this": built** (9 Dec). A fit in To do can be refused: that
+    moment isn't offered for that shot again, the next best by words takes
+    its place, and the read-time check doesn't announce it. For that shot
+    only. What it doesn't do: nothing undoes a refusal from the page; and
+    by meaning only the single nearest moment is kept, so refusing it
+    leaves the shot to the word match until footage arrives.
   - **Fits by meaning: built** (9 Dec, `src/film-fits.ts`). Each empty
     shot is also looked up in the library's vector index, and the moment
     nearest in meaning is offered when it is near enough; it wins the shot

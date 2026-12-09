@@ -12,7 +12,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { filmFrom, sampleFilmPlan } from "../src/film-store.ts";
 import { DatabaseSync } from "node:sqlite";
-import { arrivedSays, FIT_WORDS, fitsSeenAt, footageFits, footageSince, markFitsSeen, matchMoments, newFits, type ClipMoment, type FilmClip } from "../src/film-clips.ts";
+import { arrivedSays, FIT_WORDS, fitRefusals, fitsSeenAt, footageFits, footageSince, markFitsSeen, matchMoments, newFits, refuseFit, type ClipMoment, type FilmClip } from "../src/film-clips.ts";
+import { allFits } from "../src/film-fits.ts";
 import { renderFilm } from "../src/ui/pages/film.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 import { pictureNeed, whoFills } from "../src/film-needs.ts";
@@ -109,7 +110,7 @@ test("a long moment is cut short with an ellipsis; the film page looks only when
   assert.equal(fitLine({ quote: "  Short one.  ", source_title: "T", start_ms: 605_000 }), "“Short one.” — T · 10:05");
   const src = readFileSync("src/index.ts", "utf8");
   assert.match(src, /const looks = lens === "todo" \|\| \(await footageSince\(c\.env\.DB, user\.id, seen\)\);/);
-  assert.match(src, /const fits = looks \? allFits\(await meantFits\(c\.env, user\.id, project\.id, now\.film, now\.clips\), footageFits\(now\.film, now\.clips, await listMoments\(c\.env\.DB, user\.id, CLIP_POOL\)\)\) : undefined;/);
+  assert.match(src, /const fits = looks \? allFits\(await meantFits\(c\.env, user\.id, project\.id, now\.film, now\.clips\), footageFits\(now\.film, now\.clips, await listMoments\(c\.env\.DB, user\.id, CLIP_POOL\), no\), no\) : undefined;/);
   assert.match(src, /sitting, fits, fresh, music: await filmMusic\(c\.env\.DB, project\.id\), watched: now\.watched/);
   assert.match(readFileSync("src/ui/pages/film.ts", "utf8"), /sittingView\(d\.sitting, film, busy, open, wide\.facts, d\.watched\) : null \}, d\.fits, d\.fresh\)/);
 });
@@ -184,4 +185,57 @@ test("where it is said: New beside the fit in To do; one line with a way to To d
   /* Nothing new, or nothing looked for: nothing said. */
   assert.doesNotMatch(page("film", new Set()), /New footage fits/);
   assert.doesNotMatch(page("film"), /New footage fits/);
+});
+
+// ── "Not this" ───────────────────────────────────────────────────────────
+
+test("ACCEPTANCE: Not this — a moment refused for a shot isn't offered there again, the next best is, and another shot can still have it", async () => {
+  const raw = new DatabaseSync(":memory:");
+  schema(raw);
+  const db = fakeD1(raw) as unknown as D1Database;
+  const more = m("more", "The space station crossing the sky over Niagara, right on the minute");
+  assert.equal(footageFits(film, [], [SAYS, more]).get(yours.at)!.id, "more");
+  assert.equal((await fitRefusals(db, "p1")).size, 0);
+  await refuseFit(db, "p1", yours.at, "more", 1000);
+  /* Said twice is said once. */
+  await refuseFit(db, "p1", yours.at, "more", 2000);
+  assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM film_fit_no").get() as { n: number }).n, 1);
+  let no = await fitRefusals(db, "p1");
+  assert.deepEqual([...no.get(yours.at)!], ["more"]);
+  /* The next best takes its place. */
+  assert.equal(footageFits(film, [], [SAYS, more], no).get(yours.at)!.id, "fit");
+  /* Both refused: the shot has no fit, and goes back to being yours to film. */
+  await refuseFit(db, "p1", yours.at, "fit", 3000);
+  no = await fitRefusals(db, "p1");
+  assert.equal(footageFits(film, [], [SAYS, more], no).has(yours.at), false);
+  assert.equal(todo(film, new Set(), new Set(), footageFits(film, [], [SAYS, more], no)).some((g) => g.kind === "fits"), false);
+  /* It is that shot's refusal and that film's: the same moment elsewhere is untouched. */
+  assert.equal(footageFits(film, [], [SAYS, more], new Map([["s99:0", new Set(["more"])]])).get(yours.at)!.id, "more");
+  assert.equal((await fitRefusals(db, "p2")).size, 0);
+  /* And a refused moment doesn't win the shot by meaning either; the word match keeps it. */
+  const only = new Map([[yours.at, new Set(["more"])]]);
+  assert.equal(allFits(new Map([[yours.at, more]]), new Map([[yours.at, SAYS]]), only).get(yours.at)!.id, "fit");
+  assert.equal(allFits(new Map([[yours.at, more]]), new Map(), only).has(yours.at), false);
+  assert.equal(allFits(new Map([[yours.at, more]]), new Map([[yours.at, SAYS]])).get(yours.at)!.id, "more");
+});
+
+test("the list carries the moment's id and the lens has the button; the route says it of the person's own film and goes back to To do", () => {
+  const fits = footageFits(film, [], [SAYS]);
+  const it = todo(film, new Set(), new Set(), fits)[0].items[0];
+  assert.equal(it.fitId, "fit");
+  const html = todoLens("p1", film, new Set(), new Set(), undefined, fits);
+  assert.ok(html.includes(`<form method="post" action="/p/p1/film/fit/no" style="flex:none;margin:0"><input type="hidden" name="at" value="${yours.at}"><input type="hidden" name="clip" value="fit">`));
+  assert.match(html, />Not this<\/button>/);
+  /* Only on a fit. */
+  assert.equal((html.match(/film\/fit\/no/g) || []).length, 1);
+  assert.doesNotMatch(todoLens("p1", film, new Set()), /film\/fit\/no/);
+  const src = readFileSync("src/index.ts", "utf8");
+  const route = src.slice(src.indexOf('app.post("/p/:id/film/fit/no"'));
+  const body = route.slice(0, route.indexOf("\n});"));
+  assert.match(body, /const project = await getProject\(c\.env\.DB, c\.req\.param\("id"\) \?\? "", user\.id\);\s+if \(!project\) return c\.notFound\(\);/);
+  assert.match(body, /if \(ref && clip && clip\.length <= 80\) await refuseFit\(c\.env\.DB, project\.id, `\$\{ref\.section\}:\$\{ref\.i\}`, clip\);/);
+  assert.match(body, /return c\.redirect\(`\/p\/\$\{project\.id\}\/film\?lens=todo`, 303\);/);
+  assert.match(src, /const no = looks \? await fitRefusals\(c\.env\.DB, project\.id\) : new Map\(\);/);
+  /* And the check that runs when footage is read doesn't announce a refused fit. */
+  assert.match(readFileSync("src/film-fits.ts", "utf8"), /const no = await fitRefusals\(env\.DB, f\.id\);\s+const fresh = newFits\(allFits\(await meantFits\([^;]*footageFits\(at\.film, at\.clips, moments, no\), no\), seen\);/);
 });

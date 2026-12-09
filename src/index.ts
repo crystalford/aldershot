@@ -149,7 +149,7 @@ import {
 } from "./documents.ts";
 import { buildManifest, manifestJson, type LeftOut, type ManifestSource } from "./manifest.ts";
 import { cutLedger } from "./ledger.ts";
-import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, clipOf, clipWhen, dropFilmClips, fitsSeenAt, footageFits, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
+import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, clipOf, clipWhen, dropFilmClips, fitRefusals, fitsSeenAt, footageFits, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
 import { setShortSkip, shortSkips } from "./short-skips.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
@@ -1955,7 +1955,8 @@ app.get("/p/:id/film", async (c) => {
   const seen = (await fitsSeenAt(c.env.DB, project.id)) ?? project.created_at;
   const looks = lens === "todo" || (await footageSince(c.env.DB, user.id, seen));
   /* By shared words, and by meaning where the library's index answers (src/film-fits.ts): the nearer one wins the shot. */
-  const fits = looks ? allFits(await meantFits(c.env, user.id, project.id, now.film, now.clips), footageFits(now.film, now.clips, await listMoments(c.env.DB, user.id, CLIP_POOL))) : undefined;
+  const no = looks ? await fitRefusals(c.env.DB, project.id) : new Map();
+  const fits = looks ? allFits(await meantFits(c.env, user.id, project.id, now.film, now.clips), footageFits(now.film, now.clips, await listMoments(c.env.DB, user.id, CLIP_POOL), no), no) : undefined;
   const fresh = fits ? newFits(fits, seen) : undefined;
   if (lens === "todo") {
     await markFitsSeen(c.env.DB, project.id);
@@ -2528,6 +2529,19 @@ app.post("/p/:id/film/shot/clip/off", async (c) => {
   if (!ref) return c.redirect(`/p/${project.id}/film`, 303);
   await dropFilmClips(c.env.DB, project.id, ref);
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
+});
+
+/** "Not this": a moment To do offered for a shot isn't that shot's. It isn't offered there again (src/film-clips.ts). */
+app.post("/p/:id/film/fit/no", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  const ref = shotRef(typeof f.at === "string" ? f.at : undefined);
+  const clip = typeof f.clip === "string" ? f.clip.trim() : "";
+  if (ref && clip && clip.length <= 80) await refuseFit(c.env.DB, project.id, `${ref.section}:${ref.i}`, clip);
+  return c.redirect(`/p/${project.id}/film?lens=todo`, 303);
 });
 
 /**
