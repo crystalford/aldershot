@@ -277,6 +277,8 @@ test("the shot's page: Camera on a generated shot, the move it has checked; once
 
 test("the moves are a closed list everywhere they are named", () => {
   const all: Move[] = ["in", "left", "right", "punch", "still", "parallax", "rack"];
-  assert.deepEqual(Object.keys(MOVE_TEXT), all);
-  assert.deepEqual(Object.keys(MOVE_SAYS), all);
+  /* The canvas's seven, and after them the one that is ours: "read", for a page the person brought (test/film-read.test.ts). */
+  assert.deepEqual([...MOVES], all);
+  assert.deepEqual(Object.keys(MOVE_TEXT), [...all, "read"]);
+  assert.deepEqual(Object.keys(MOVE_SAYS), [...all, "read"]);
 });

@@ -49,7 +49,7 @@ import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
 import { DEPICTION_LABEL } from "./pictures.ts";
 import { CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, isPhoto, type FilmClip } from "./film-clips.ts";
 import { claimsOf } from "./film-claims.ts";
-import type { Camera, Move, SectionRule } from "./film-plan.ts";
+import type { Camera, CameraMove, SectionRule } from "./film-plan.ts";
 
 /* "globe" is a generated picture wrapped on a ball that code turns (src/globe.ts): `image` is its surface. */
 export type ShotLook = "drawing" | "picture" | "globe" | "clip" | "ghost" | "framed" | "you" | "hold" | "credits";
@@ -169,6 +169,7 @@ function creditOf(what: string, f: Find | undefined): string {
  *   punch  in to a point (`fx`, `fy`, as fractions of the picture): fast at
  *          first and settling, to 1.7 times, the point holding its place;
  *   still  no move.
+ *   read   a small move in on a passage, with a band over it (READ_BAND).
  *
  * Parallax and a rack focus are not here: they are drawn from the picture's
  * depth by their own engine (src/depth-move.ts), and a shot that asks for
@@ -191,14 +192,36 @@ export function stillMove(move: string, fx: number, fy: number, lt: number, d: n
     const e = 1 - Math.pow(1 - u, 2), k = 1 + 0.7 * e;
     return { k, x: (fx - 0.5) * (1 - k), y: (fy - 0.5) * (1 - k) };
   }
+  /* Read it: a small, early move in on the passage's line. The line stays at its height on the screen (it is the move's fixed point up and down), so the band over it (READ_BAND) never slides off the words; side to side the page stays centred, and the move is small enough that a page's margins keep its lines whole. */
+  if (move === "read") {
+    const e = 1 - Math.pow(1 - Math.min(1, u * 2.5), 2), k = 1 + 0.1 * e;
+    return { k, x: 0, y: (fy - 0.5) * (1 - k) };
+  }
   return { k: 1 + 0.1 * u, x: 0, y: 0 };
+}
+
+/**
+ * READ IT — a document as a shot. A page or a screenshot is a photo with
+ * something to read on it, and a viewer has to be shown where. The person
+ * clicks the passage; the camera moves in on it a little and everything
+ * above and below a band across it is dimmed, for the whole shot. The band
+ * is `READ_BAND` of the frame's height, kept inside the frame; the height
+ * clicked is the fixed point of the move, so the band stays on the words.
+ * Returned as fractions of the frame's height: where the dimming above
+ * ends and where the dimming below begins.
+ */
+export const READ_BAND = 0.16;
+export const READ_DIM = 0.6;
+export function readBand(fy: number): { top: number; bottom: number } {
+  const top = Math.max(0, Math.min(1 - READ_BAND, fy - READ_BAND / 2));
+  return { top: Math.round(top * 1000) / 1000, bottom: Math.round((top + READ_BAND) * 1000) / 1000 };
 }
 
 /** A shot that plays a generated picture: as a picture, or wrapped on a globe. Both are labelled, counted and listed as generated. */
 export const isGenerated = (s: { look: ShotLook; photo?: boolean }): boolean => (s.look === "picture" || s.look === "globe") && !s.photo;
 
 /** A shot's camera as the player carries it: the move, and the point a punch lands on (the middle unless the shot says). */
-export interface ShotCamera { move: Move; x: number; y: number }
+export interface ShotCamera { move: CameraMove; x: number; y: number }
 export const cameraOf = (c: Camera | undefined): ShotCamera => ({ move: c?.move ?? "in", x: c?.focus?.x ?? 0.5, y: c?.focus?.y ?? 0.5 });
 
 /**

@@ -28,7 +28,7 @@ import type { Receipt } from "../../film-plan.ts";
 import { receiptSays } from "../../film-claims.ts";
 import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection, PictureKind } from "../../film-plan.ts";
-import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, SHAPES, STRICT_SAYS, WORDS_PER_S, aimed, type Move, type Shape, type StrictWhy, type Tin } from "../../film-plan.ts";
+import { CAMERA_MOVES, MAX_SHOT_S, MIN_BLOCK_S, MOVES, SHAPES, STRICT_SAYS, WORDS_PER_S, aimed, type CameraMove, type Shape, type StrictWhy, type Tin } from "../../film-plan.ts";
 import { globeCanvas, globeStillScript } from "./globe-still.ts";
 import type { Wide } from "../../film-wide.ts";
 import type { FilmDrawing, ShotPicture } from "../../film-drawings.ts";
@@ -73,11 +73,13 @@ export const SHAPE_TEXT: Record<Shape, { name: string; line: string }> = {
  * (src/depth-move.ts), which the canvas doesn't draw and are named as people
  * who shoot name them.
  */
-export const MOVE_TEXT: Record<Move, string> = { in: "Slow push in", left: "Drift left", right: "Drift right", punch: "Punch in to a detail", still: "Still", parallax: "Parallax", rack: "Rack focus" };
+export const MOVE_TEXT: Record<CameraMove, string> = { in: "Slow push in", left: "Drift left", right: "Drift right", punch: "Punch in to a detail", still: "Still", parallax: "Parallax", rack: "Rack focus", read: "Read it" };
 
 /** Each way as it reads after "Aldershot recommends". */
 export const REC_SAYS: Record<RecWay, string> = { you: "you, on camera", wanted: "something real, found by Scout", card: "a title card", hold: "holding the last frame", sketch: "a motion graphic", gen: "a generated still" };
 
+/** Under a photo's moves: what "Read it" does with the point clicked. */
+export const READ_HINT = "For a page or a screenshot, choose Read it and click the lines to read: the rest is dimmed.";
 /** What the two depth moves ask for, said once under the moves. */
 export const DEPTH_LINE = "Parallax and rack focus read how deep the picture is first. That takes a few seconds, once.";
 /** What a shot does while its picture's depth isn't there to move it with. */
@@ -383,7 +385,8 @@ function cameraForm(b: ComputedBlock, made: boolean, head: string, projectId: st
   /* A photo of the person's own (`flat`) has no depth read, so it is offered the moves that need none; one left over from another picture reads as the slow push the shot does. */
   const set = b.camera?.move ?? "in";
   const now = flat && needsDepth(set) ? "in" : set;
-  const moves = flat ? MOVES.filter((m) => !needsDepth(m)) : MOVES;
+  /* "Read it" is a photo's: a page or a screenshot the person brought (src/film-player.ts, READ_BAND). */
+  const moves: readonly CameraMove[] = flat ? CAMERA_MOVES.filter((m) => !needsDepth(m)) : MOVES;
   /* Where the picture's depth stands, said only when the shot's camera needs it: being read, or not read and why, with the way to ask again. Read is said by the shot moving. */
   const again = (label: string) => `<button type="submit" formaction="/p/${esc(projectId)}/film/shot/depth" formnovalidate style="${quiet};padding:6px 12px">${label}</button>`;
   const state = !made || !depth || !needsDepth(now) || depth.state === "read"
@@ -391,12 +394,12 @@ function cameraForm(b: ComputedBlock, made: boolean, head: string, projectId: st
     : depth.state === "reading"
     ? `<div id="depth-reading" role="status" style="margin-top:10px;font-size:12.5px;line-height:1.5;color:${C.ink70}">Reading how deep the picture is. ${DEPTH_UNTIL}</div>`
     : `<div id="depth-not" role="status" style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12.5px;line-height:1.5;color:${C.ink70}"><span data-content style="flex:1;min-width:200px">${esc(depth.state === "failed" ? depth.why : "The picture’s depth hasn’t been read.")} ${DEPTH_UNTIL}</span>${again(depth.state === "failed" ? "Read it again" : "Read its depth")}</div>`;
-  const chip = (id: Move) =>
+  const chip = (id: CameraMove) =>
     `<label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;padding:5px 10px;border-radius:99px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);cursor:pointer"><input type="radio" name="move" value="${id}"${id === now ? " checked" : ""} style="margin:0;accent-color:${C.ink}">${MOVE_TEXT[id]}</label>`;
   return `<div id="camera" style="${head}"><span style="font-size:13px;font-weight:600">Camera</span></div>
       <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${moves.map(chip).join("")}</div>
       <input type="hidden" id="shot-fx" name="focus_x" value="${b.camera?.focus ? b.camera.focus.x : ""}"><input type="hidden" id="shot-fy" name="focus_y" value="${b.camera?.focus ? b.camera.focus.y : ""}">
-      ${made ? `<div style="margin-top:6px;font-size:11.5px;color:${C.ink45}">Click the picture where the punch-in should land.${flat ? "" : " <span>A rack focus ends up sharp there too.</span>"}</div>` : ""}
+      ${made ? `<div style="margin-top:6px;font-size:11.5px;color:${C.ink45}">Click the picture where the punch-in should land.${flat ? ` <span>${READ_HINT}</span>` : " <span>A rack focus ends up sharp there too.</span>"}</div>` : ""}
       ${flat ? "" : `<div style="margin-top:4px;font-size:11.5px;color:${C.ink45}">${DEPTH_LINE}</div>`}
       ${state}`;
 }
@@ -418,8 +421,9 @@ const FOCUS_SCRIPT = `<script>
     var x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
     fx.value = x.toFixed(3); fy.value = y.toFixed(3);
     var rack = document.querySelector('input[name="move"][value="rack"]');
+    var read = document.querySelector('input[name="move"][value="read"]');
     var punch = document.querySelector('input[name="move"][value="punch"]');
-    if (!(rack && rack.checked) && punch) punch.checked = true;
+    if (!(rack && rack.checked) && !(read && read.checked) && punch) punch.checked = true;
     dot.hidden = false; dot.style.left = (x * 100) + "%"; dot.style.top = (y * 100) + "%";
   });
 })();

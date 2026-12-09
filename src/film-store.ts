@@ -8,7 +8,7 @@
  * film from this every time.
  */
 
-import { HEARS, type Hear, MAX_SHOT_S, MIN_BLOCK_S, MOVES, aimed, SHAPES, TINS, applyShotRules, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type Move, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
+import { type CameraMove, CAMERA_MOVES, HEARS, type Hear, MAX_SHOT_S, MIN_BLOCK_S, aimed, SHAPES, TINS, applyShotRules, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
@@ -363,7 +363,7 @@ export const SHOT_KINDS = ["sketch", "wanted", "you", "card", "hold", "gen"] as 
 export type ShotKind = (typeof SHOT_KINDS)[number];
 
 /** What a rule says the camera does, to finish "the camera …". */
-export const MOVE_SAYS: Record<Move, string> = { in: "pushes in slowly", left: "drifts left", right: "drifts right", punch: "punches in to a detail", still: "holds still", parallax: "slides past, near things moving more than far ones", rack: "pulls focus" };
+export const MOVE_SAYS: Record<CameraMove, string> = { in: "pushes in slowly", left: "drifts left", right: "drifts right", punch: "punches in to a detail", still: "holds still", parallax: "slides past, near things moving more than far ones", rack: "pulls focus", read: "moves in on a passage to read" };
 
 /** What the shot page asks of a shot's own choices: each as it was shown, and as it was left. */
 export interface OwnAsk {
@@ -443,8 +443,9 @@ export async function editShot(
      point they are aimed at; any other move has none. A photo has no depth
      read, so the two moves that need it aren't taken for one — and a photo
      on a shot whose picture is being changed in the same save was the other picture's. */
-  const move = (MOVES as readonly string[]).includes(to.move ?? "") ? (to.move as Move) : null;
-  if (move && ((kind ?? b.picture.kind) === "gen" || (to.still === true && !repictured && !needsDepth(move)))) {
+  const move = (CAMERA_MOVES as readonly string[]).includes(to.move ?? "") ? (to.move as CameraMove) : null;
+  /* "Read it" is for a page or a screenshot the person brought, so it is taken for a photo and not for a generated picture. */
+  if (move && (((kind ?? b.picture.kind) === "gen" && move !== "read") || (to.still === true && !repictured && !needsDepth(move)))) {
     const was = { move: b.camera?.move ?? "in", x: b.camera?.focus?.x ?? 0.5, y: b.camera?.focus?.y ?? 0.5 };
     const part = (v: number | undefined, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000 : d);
     const x = part(to.focus?.x, was.x), y = part(to.focus?.y, was.y);

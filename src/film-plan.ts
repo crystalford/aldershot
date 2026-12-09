@@ -101,10 +101,18 @@ export interface ShotOwn {
  */
 export const MOVES = ["in", "left", "right", "punch", "still", "parallax", "rack"] as const;
 export type Move = (typeof MOVES)[number];
+/**
+ * And one that isn't the canvas's: "read", for a page or a screenshot the
+ * person brought (src/film-player.ts, READ_BAND). Kept beside the canvas's
+ * seven rather than among them, so the list that is checked against the
+ * prototype stays the prototype's.
+ */
+export const CAMERA_MOVES = [...MOVES, "read"] as const;
+export type CameraMove = (typeof CAMERA_MOVES)[number];
 /** The moves that are aimed at a point of the picture. */
-export const aimed = (move: string): boolean => move === "punch" || move === "rack";
+export const aimed = (move: string): boolean => move === "punch" || move === "rack" || move === "read";
 export interface Camera {
-  move: Move;
+  move: CameraMove;
   /** Where a punch lands, or a rack focus ends up sharp: 0 to 1 across, 0 to 1 down. */
   focus?: { x: number; y: number };
 }
@@ -421,11 +429,11 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
       const c = o.camera as Record<string, unknown>;
       if (typeof c !== "object" || c === null || Array.isArray(c)) fail("rule.camera", "expected an object");
       for (const k of Object.keys(c)) if (!["move", "focus"].includes(k)) fail(`rule.camera.${k}`, "not part of a camera move");
-      const move = oneOf(c.move, "rule.camera.move", MOVES);
+      const move = oneOf(c.move, "rule.camera.move", CAMERA_MOVES);
       r.camera = { move };
       if (c.focus !== undefined) {
         /* A point is a punch's, to land on, or a rack focus's, to end up sharp on; on any other move it would be a setting that does nothing. */
-        if (!aimed(move)) fail("rule.camera.focus", "only a punch in or a rack focus is aimed at a point");
+        if (!aimed(move)) fail("rule.camera.focus", "only a punch in, a rack focus or a passage to read is aimed at a point");
         const f = exactKeys(c.focus, "rule.camera.focus", ["x", "y"]);
         for (const k of ["x", "y"] as const) if (typeof f[k] !== "number" || !Number.isFinite(f[k]) || (f[k] as number) < 0 || (f[k] as number) > 1) fail(`rule.camera.focus.${k}`, "expected a number from 0 to 1");
         r.camera.focus = { x: f.x as number, y: f.y as number };
