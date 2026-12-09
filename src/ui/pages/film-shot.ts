@@ -27,6 +27,7 @@ import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import type { Receipt } from "../../film-plan.ts";
 import { receiptSays } from "../../film-claims.ts";
 import { esc } from "../shell.ts";
+import { iconPause, iconPlay } from "../icons.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection, PictureKind } from "../../film-plan.ts";
 import { CAMERA_MOVES, MAX_SHOT_S, MIN_BLOCK_S, MOVES, SHAPES, STRICT_SAYS, WORDS_PER_S, aimed, type CameraMove, type Shape, type StrictWhy, type Tin } from "../../film-plan.ts";
 import { globeCanvas, globeStillScript } from "./globe-still.ts";
@@ -474,6 +475,8 @@ function wordsForm(drawing: FilmDrawing, field: string, head: string): string {
 export const CLIP_SAYS = "It plays as this shot’s picture, from its start, for as long as the shot runs.";
 /** The same, for a clip that starts part-way in. */
 export const clipSaysFrom = (fromMs: number): string => (fromMs > 0 ? `It plays as this shot’s picture, from ${clipStartText(fromMs)} in, for as long as the shot runs.` : CLIP_SAYS);
+/** The button that takes the start from where the clip is playing. */
+export const CLIP_HERE = "Start here";
 /** The label on the box where the start is typed. */
 export const CLIP_START = "Start at";
 /** Whose sound the shot has while a clip is on it, and the button that changes it (the canvas's "Use its own sound"). */
@@ -540,6 +543,28 @@ function momentList(projectId: string, at: string, m: { list: ClipMoment[]; q: s
   </div>`;
 }
 
+/**
+ * The one player's bar (client.ts, wirePlayer) under a shot's clip: play,
+ * the time, a track to drag, as on a source's page. In the clip's own
+ * wrapper, so the bar is wired to this video and no other on the page.
+ */
+function clipBar(length: string): string {
+  return `<div class="player" style="margin-top:8px;display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:${RADIUS.card};background:${C.surface}">
+    <button type="button" class="pl-play" aria-label="Play" style="flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:${RADIUS.button};background:transparent;border:none;cursor:pointer">
+      <span class="pl-i-play" style="display:grid">${iconPlay(12, C.ink)}</span>
+      <span class="pl-i-pause" hidden>${iconPause(12, C.ink)}</span>
+    </button>
+    <span class="pl-now" data-content style="flex:none;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45};font-variant-numeric:tabular-nums">0:00</span>
+    <div class="pl-track" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="position:relative;flex:1 1 60px;min-width:min(50px,100%);height:16px;cursor:pointer;touch-action:none">
+      <div style="position:absolute;left:0;right:0;top:7px;height:2px;background:rgba(255,255,255,0.10)"></div>
+      <div class="pl-buffer" style="position:absolute;left:0;top:7px;width:0;height:2px;background:rgba(255,255,255,0.18)"></div>
+      <div class="pl-played" style="position:absolute;left:0;top:7px;width:0;height:2px;background:${C.ink}"></div>
+      <div class="pl-knob" style="position:absolute;left:0;top:4px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:${C.ink}"></div>
+    </div>
+    <span class="pl-dur" data-content style="flex:none;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45};font-variant-numeric:tabular-nums">${esc(length)}</span>
+  </div>`;
+}
+
 function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | null, quiet: string, moments = ""): string {
   const ask = CLIP_ASK[kind] ?? "Upload a clip";
   const pick = (label: string) =>
@@ -565,13 +590,17 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
              ${state()}
            </div>`
         : clip
-          ? `${note}<video muted autoplay loop playsinline preload="metadata" src="${esc(clipSrc(clip))}${clip.fromMs ? `#t=${(clip.fromMs / 1000).toFixed(1)}` : ""}" style="${frame}"></video>
+          ? `${note}<div class="clip-player" style="max-width:420px">
+             <video playsinline preload="metadata" src="${esc(clipSrc(clip))}${clip.fromMs ? `#t=${(clip.fromMs / 1000).toFixed(1)}` : ""}" style="${frame}"></video>
+             ${clipBar(clip.durMs ? clipWhen(clip.durMs) : "0:00")}
+           </div>
            <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}"><span data-content>${clipSaysFrom(clip.fromMs)}</span> ${clip.ownSound ? CLIP_HEARD : CLIP_QUIET}</div>
            <form method="post" action="/p/${esc(projectId)}/film/shot/clip/start" style="margin:10px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
              <input type="hidden" name="at" value="${esc(at)}">
              <label for="clip-start" style="font-size:${SIZE.meta};color:${C.ink70}">${CLIP_START}</label>
              <input data-content id="clip-start" name="start" inputmode="decimal" autocomplete="off" value="${clipStartText(clip.fromMs)}" style="width:72px;font-family:inherit;font-size:13px;padding:5px 8px;border-radius:7px;border:1px solid ${C.hairline};background:transparent;color:${C.ink};font-variant-numeric:tabular-nums">
              <button type="submit" style="${quiet}">Set</button>
+             <button type="button" class="clip-here" title="Play or drag the clip to the moment, then press this" style="${quiet}">${CLIP_HERE}</button>
              <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">${clip.durMs ? `of ${clipWhen(clip.durMs)}. ` : ""}Seconds, or minutes and seconds.</span>
            </form>
            <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">

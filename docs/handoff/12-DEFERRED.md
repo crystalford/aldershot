@@ -164,9 +164,10 @@ nobody can check.
     the way a recorded take fits its shot.
   - **Where in the clip: built** (9 Dec). "Start at" on the shot's page
     takes seconds, or minutes and seconds, and the player, the render and
-    the page's preview start there. Typed, because the page's preview has
-    no playhead to take a time from: scrubbing the clip to choose the
-    moment by eye is what it still lacks. There is no out-point either:
+    the page's preview start there. The clip on the page has the one
+    player's bar, and "Start here" takes the start from where it is
+    playing, so the moment is chosen by eye; the box is for typing it.
+    There is no out-point:
     the shot's length is where the clip stops.
   - **A shot can't be made "your archive" from its page.** Only shots the
     plan already calls archive, and shots of you, take a clip.
