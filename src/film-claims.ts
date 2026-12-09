@@ -5,8 +5,12 @@
  *
  * A CLAIM IS A LINE SOMEBODY MARKED AS ONE. Nothing here decides what a
  * claim is: the person says "this line claims something" on its shot, and
- * that is a rule. Finding claims in a script is a model's job (Judge), and
- * isn't built; marking them needs none.
+ * that is a rule. What CAN be done without deciding is pointing: a line
+ * with a year, a figure, someone's words or a "first" in it is worth the
+ * look, and `src/film-claim-looks.ts` offers those in To do with the reason
+ * it offered them. Patterns, so it costs nothing and says why. It misses a
+ * claim made in plain words ("the river used to run clear"), and that part
+ * is still a model's job (Judge) and still isn't built.
  *
  * WHAT BACKS IT is a receipt: a link, the words in it that back the line,
  * and who or what it is. Two kinds, and the page says which:

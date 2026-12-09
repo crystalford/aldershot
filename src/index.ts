@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { claimRefusals, refuseClaim } from "./film-claim-looks.ts";
 import { filmsToKeep, keepsWeekly, setKeepWeekly } from "./film-keep.ts";
 import { allFits, clearArrived, meantFits } from "./film-fits.ts";
 import { addFilmMusic, dropFilmMusic, filmMusic, MUSIC_MAX_BYTES, MUSIC_MIMES } from "./film-music.ts";
@@ -1966,7 +1967,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
     ),
   );
 });
@@ -2530,6 +2531,21 @@ app.post("/p/:id/film/shot/clip/off", async (c) => {
   if (!ref) return c.redirect(`/p/${project.id}/film`, 303);
   await dropFilmClips(c.env.DB, project.id, ref);
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
+});
+
+/** "Not a claim": a line To do said looks like a claim isn't one. Kept with the line's words, so a rewritten line is looked at again (src/film-claim-looks.ts). */
+app.post("/p/:id/film/claim/no", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const ref = shotRef(typeof f.at === "string" ? f.at : undefined);
+  /* The words are the film's, read here: the page isn't trusted to say what the line was. */
+  const line = ref && plan ? (await filmNow(c.env.DB, project.id, plan)).film.sections.find((s) => s.id === ref.section)?.blocks[ref.i]?.sound.text : undefined;
+  if (ref && line) await refuseClaim(c.env.DB, project.id, `${ref.section}:${ref.i}`, line);
+  return c.redirect(`/p/${project.id}/film?lens=todo#maybe`, 303);
 });
 
 /** Keep a copy of the film each week, or stop (src/film-keep.ts). */

@@ -550,6 +550,18 @@ nobody can check.
   URL — closest to the existing `/r/:token` receipts page, which is already
   the one surface shown to the public.
 
+- **Finding the claims in a script: pointed at, not decided** (9 Dec).
+  `src/film-claims.ts` said finding claims is a model's job and left it
+  unbuilt. The counter-argument: most of what a script claims shows on its
+  face. A year, a figure, someone's words, a "first", "only", "most" or
+  "never" can be read with a pattern, for free, and the pattern can say why
+  it pointed. So while a film checks its facts, To do lists those lines
+  under "Might be claims" with the reason, "Mark it" and "Not a claim"
+  (`src/film-claim-looks.ts`). It marks nothing by itself, and a refusal
+  holds for the line in those words. What it cannot see is a claim in plain
+  words ("the river used to run clear"); that half is still Judge's and
+  still not built. Nor does it read a clip's own sound, which has no words.
+
 ## The two model numbers nothing re-measures (15 Nov 2026)
 
 Found by the invariant 2 audit and left deliberately, because the fix is a

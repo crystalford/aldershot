@@ -14,6 +14,7 @@
  *
  * No script of their own: the times are the player's `data-play-from` links.
  */
+import type { MaybeClaim } from "../../film-claim-looks.ts";
 import type { Milestone, SitItem, SittingView } from "../../film-sitting.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -105,6 +106,7 @@ export function todoLens(
   top?: { miles: Milestone[]; sitting: SittingView | null },
   fits: ReadonlyMap<string, { id?: string; quote: string; source_title: string; start_ms: number }> = new Map(),
   fresh: ReadonlySet<string> = new Set(),
+  maybes: MaybeClaim[] = [],
 ): string {
   const groups = todo(film, busy, unbacked, fits, fresh);
   const body = groups.length
@@ -137,7 +139,41 @@ export function todoLens(
   return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">To do</div>
     <div data-content style="margin-top:6px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${esc(todoStat(film, groups, busy, unbacked))}</div>
     ${top ? `${milesBlock(projectId, top.miles)}${top.sitting ? sitBlock(projectId, top.sitting) : ""}<div style="margin-top:30px;font-size:15px;font-weight:600">Everything else</div>` : ""}
-    ${body}`;
+    ${body}
+    ${maybeBlock(projectId, maybes)}`;
+}
+
+/** What the suggestions are, said over them. */
+export const MAYBE_NAME = "Might be claims";
+export const MAYBE_WHY = "Lines with a year, a figure, a “first” or someone’s words in them, which nobody has marked. Mark the ones that claim something, so the film can show what backs them.";
+
+/**
+ * Lines that look like claims (src/film-claim-looks.ts), under everything
+ * that is waiting: suggestions, so they are not counted among the things
+ * between the person and the film. Each says why it is here, goes to the
+ * shot's claim box, and can be told it isn't one.
+ */
+function maybeBlock(projectId: string, maybes: MaybeClaim[]): string {
+  if (!maybes.length) return "";
+  return `<div id="maybe" style="margin-top:30px;scroll-margin-top:96px">
+    <div style="display:flex;gap:8px;align-items:baseline">
+      <span style="font-size:14px;font-weight:600;color:${C.ink70}">${MAYBE_NAME}</span>
+      <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">${maybes.length}</span>
+    </div>
+    <div style="margin-top:3px;max-width:620px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${MAYBE_WHY}</div>
+    <div style="margin-top:8px">${maybes
+      .map(
+        (m) => `<div style="display:flex;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid ${C.hairline}">
+        <span style="flex:1;min-width:0">
+          <a href="/p/${esc(projectId)}/film/shot?at=${at(m.ref)}#claim" data-content style="display:block;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink};text-decoration:none;text-wrap:pretty">“${esc(m.line)}”</a>
+          <span data-content style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">${esc(m.scene)} · ${esc(m.why)}</span>
+        </span>
+        <form method="post" action="/p/${esc(projectId)}/film/claim/no" style="flex:none;margin:0"><input type="hidden" name="at" value="${esc(`${m.ref.section}:${m.ref.i}`)}"><button type="submit" style="font-family:inherit;font-size:${SIZE.meta};font-weight:600;padding:5px 9px;border-radius:${RADIUS.button};border:none;background:transparent;color:${C.ink45};cursor:pointer">Not a claim</button></form>
+        <a href="/p/${esc(projectId)}/film/shot?at=${at(m.ref)}#claim" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:5px 11px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">Mark it</a>
+      </div>`,
+      )
+      .join("")}</div>
+  </div>`;
 }
 
 /**

@@ -350,6 +350,14 @@ CREATE TABLE IF NOT EXISTS film_keep (
     at INTEGER NOT NULL
   );
 
+CREATE TABLE IF NOT EXISTS film_claim_no (
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    shot TEXT NOT NULL,
+    said TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (project_id, shot, said)
+  );
+
 CREATE TABLE IF NOT EXISTS film_music (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES v2_projects(id),
