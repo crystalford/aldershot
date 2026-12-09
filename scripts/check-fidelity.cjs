@@ -1793,6 +1793,13 @@ const SIGNED_OFF = new Map([
   ["Watch", "Each row's link to that render's file."],
   ["Download", "Each row's link to save that render's file."],
   [
+    "Not this",
+    "Beside 'Look' on a fit in To do: the moment offered isn't this shot's, " +
+      "and shouldn't be offered here again. A match by words or by meaning " +
+      "is a guess; without a way to say no, a wrong one sits at the top of " +
+      "the list every day.",
+  ],
+  [
     "Upload the file",
     "On the page of a found shot, or one asked of Scout. The canvas's " +
       "uploads are 'Upload a take' and 'Upload a clip', for footage that " +

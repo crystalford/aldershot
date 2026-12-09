@@ -27,7 +27,7 @@
  */
 import type { Env } from "./env.ts";
 import type { ComputedFilm } from "./film-plan.ts";
-import { arrivedSays, CLIP_KINDS, CLIP_POOL, clipOf, fitsSeenAt, footageFits, newFits, type ClipMoment, type FilmClip } from "./film-clips.ts";
+import { arrivedSays, CLIP_KINDS, CLIP_POOL, clipOf, fitRefusals, fitsSeenAt, footageFits, newFits, type ClipMoment, type FilmClip, type Refused } from "./film-clips.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { embed } from "./embeddings.ts";
 import { listMoments, momentsByIds } from "./library.ts";
@@ -111,9 +111,10 @@ export async function meantFits(env: Env, userId: string, projectId: string, fil
 }
 
 /** Both kinds of fit as one: the moment nearest in meaning where there is one, the one that shares the shot's words where there isn't. */
-export function allFits(meant: ReadonlyMap<string, ClipMoment>, worded: ReadonlyMap<string, ClipMoment>): Map<string, ClipMoment> {
+export function allFits(meant: ReadonlyMap<string, ClipMoment>, worded: ReadonlyMap<string, ClipMoment>, refused: Refused = new Map()): Map<string, ClipMoment> {
   const out = new Map(worded);
-  for (const [at, m] of meant) out.set(at, m);
+  /* A moment the person said isn't the shot's doesn't win it by meaning either (src/film-clips.ts, "Not this"). */
+  for (const [at, m] of meant) if (!refused.get(at)?.has(m.id)) out.set(at, m);
   return out;
 }
 
@@ -151,7 +152,8 @@ export async function checkFilms(env: Env, userId: string, now = Date.now(), dep
       if (!plan) continue;
       const at = await filmNow(env.DB, f.id, plan);
       const seen = (await fitsSeenAt(env.DB, f.id)) ?? Number(f.created_at);
-      const fresh = newFits(allFits(await meantFits(env, userId, f.id, at.film, at.clips, now, deps), footageFits(at.film, at.clips, moments)), seen);
+      const no = await fitRefusals(env.DB, f.id);
+      const fresh = newFits(allFits(await meantFits(env, userId, f.id, at.film, at.clips, now, deps), footageFits(at.film, at.clips, moments, no), no), seen);
       const line = fresh.size ? arrivedSays(fresh.size) : null;
       if (line !== (f.next_action ?? null)) await env.DB.prepare("UPDATE v2_projects SET next_action = ? WHERE id = ?").bind(line, f.id).run();
       if (line) said += 1;
