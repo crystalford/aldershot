@@ -452,3 +452,17 @@ test("a number the shot says in words backs the same number in digits", async ()
   /* And an invented number is still refused. */
   assert.deepEqual(unbackedNumbers({ design: "figures", words: { items: "1966: 4.5%\n1970: 2.1%" } } as never, shot), ["1970", "2.1"]);
 });
+
+test("a line that says something costs nothing backs a zero beside it, and only that", () => {
+  /* The first real run's shot, and the chart the live model drew for it. */
+  const shot = { scene: "The sum", what: "A drawing of the sum", line: "A month of rent is four hundred pounds. A van is sixty. The passport costs nothing but time." };
+  const chart = { design: "chart" as const, words: { items: "Rent: 400\nVan: 60\nPassport: 0", unit: " pounds", caption: "What it costs" } };
+  assert.deepEqual(unbackedNumbers(chart, shot), []);
+  /* The same chart over a line that never says nothing: the zero is the model's own. */
+  assert.deepEqual(unbackedNumbers(chart, { ...shot, line: "A month of rent is four hundred pounds. A van is sixty. The passport is in the post." }), ["0"]);
+  /* "Nothing" backs a zero and no other number. */
+  assert.deepEqual(unbackedNumbers({ design: "chart" as const, words: { items: "Rent: 400\nVan: 60\nPassport: 5", unit: "", caption: "" } }, shot), ["5"]);
+  /* "None" and "nil" say it too; "no" and "not" don't. */
+  assert.deepEqual(unbackedNumbers({ design: "stat" as const, words: { number: "0", unit: "left" } }, { scene: "", what: "", line: "There are none left." }), []);
+  assert.deepEqual(unbackedNumbers({ design: "stat" as const, words: { number: "0", unit: "left" } }, { scene: "", what: "", line: "There is no way it is not left." }), ["0"]);
+});

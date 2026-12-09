@@ -124,6 +124,10 @@ export function unbackedNumbers(dr: Drawing, s: ShotBrief): string[] {
      on the live models, 1 Dec 2026: every model drew that shot correctly and
      the guard refused all of them. */
   const have = new Set([s.what, s.line, s.scene].flatMap((t) => [...digits(t), ...wordNumbers(t)]).flatMap((n) => [norm(n), ...norm(n).split(":")]));
+  /* "The passport costs nothing" backs a 0 beside it in a chart. Found on
+     the first real run, 9 Dec 2026: the model drew rent 400, a van 60 and
+     the passport 0, every number the line's own, and the guard refused it. */
+  if ([s.what, s.line, s.scene].some((t) => /\b(nothing|none|nil)\b/i.test(t))) have.add("0");
   /* `stretch` on a print-out is how much too wide the picture is drawn, a
      setting of the drawing rather than a fact on screen. */
   const said = Object.entries(dr.words).filter(([k]) => k !== "stretch").flatMap(([, v]) => digits(v));

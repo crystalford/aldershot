@@ -267,14 +267,19 @@ async function main() {
 
   if (!read) for (const n of ['moments are found in it', 'the editing copy, the poster and the sound are made', 'a cut is made from the sentence', 'the cut renders to a file']) skip(n, 'the video was not read');
   else {
-    await step('moments are found in it, and scored', async () => {
+    await step('moments are found in it, by the real model, each with its reason', async () => {
       const n = () => one('SELECT COUNT(*) AS n FROM v2_clips WHERE source_id=?', source.id).n;
-      await until(() => n() > 0, { limit: 5 * 60000, say: () => `${n()} moments` });
-      const scoreJob = one("SELECT state, error FROM jobs WHERE ref_id=? AND type='score' ORDER BY created_at DESC LIMIT 1", source.id);
-      const cols = all('PRAGMA table_info(v2_clips)').map((c) => c.name);
-      const scored = cols.includes('score') ? one('SELECT COUNT(*) AS n FROM v2_clips WHERE source_id=? AND score IS NOT NULL', source.id).n : null;
-      if (scoreJob && scoreJob.state === 'failed') throw new Error(`${n()} moments, and scoring them failed: ${scoreJob.error}`);
-      return `${n()} moments${scored === null ? '' : `, ${scored} scored`}${scoreJob ? `, the scoring job is ${scoreJob.state}` : ', no scoring job was made'}`;
+      /* The job that reads the transcript for moments: one a run, whatever it is filed under. */
+      const job = () => one("SELECT state, error FROM jobs WHERE type='score' AND created_at >= ? ORDER BY created_at DESC LIMIT 1", t0);
+      await until(() => n() > 0 || (job() && job().state === 'failed'), { limit: 5 * 60000, say: () => `${n()} moments${job() ? `, the job is ${job().state}` : ''}` });
+      if (job() && job().state === 'failed') throw new Error(`finding them failed: ${job().error}`);
+      const rows = all('SELECT quote, why, score FROM v2_clips WHERE source_id=? ORDER BY start_ms', source.id);
+      write(path.join(OUT, 'moments.txt'), rows.map((r) => `${r.score === null ? '-' : r.score}  ${r.quote}\n     ${r.why || '(no reason)'}`).join('\n') + '\n');
+      const reasoned = rows.filter((r) => (r.why || '').trim()).length;
+      if (!reasoned) throw new Error(`${rows.length} moments and none says why it is one (invariant 3: reasons, not scores)`);
+      const call = one("SELECT COUNT(*) AS n FROM model_calls WHERE work='score' AND at >= ?", t0).n;
+      if (!call) throw new Error(`${rows.length} moments, and no model call was recorded for finding them`);
+      return `${rows.length} moments, ${reasoned} with a reason`;
     });
 
     await step('the editing copy, the poster and the sound are made, on the render machine', async () => {
@@ -295,13 +300,22 @@ async function main() {
       project = await until(() => one('SELECT id, title, runtime_s FROM v2_projects WHERE source_id=? ORDER BY created_at DESC LIMIT 1', source.id), { limit: 3 * 60000 });
       const res = await page.goto(`${BASE}/p/${project.id}/cut`, { waitUntil: 'load' });
       if (res.status() !== 200) throw new Error(`the cut's page answered ${res.status()}`);
+      /* The sentence is carried out as a pass, and the pass is what says it happened. A cut of one
+         video keeps its decisions as cut lines; a cut from the library keeps them as rules. Either is the sentence having done something. */
+      const pass = await until(() => one('SELECT instruction, result FROM passes WHERE project_id=? ORDER BY created_at DESC LIMIT 1', project.id), { limit: 4 * 60000 }).catch(() => null);
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForTimeout(800);
       const lines = await page.locator('.blk').count();
       const rules = one('SELECT COUNT(*) AS n FROM rules WHERE project_id=?', project.id).n;
       await page.screenshot({ path: path.join(OUT, 'cut.png') });
       if (!lines) throw new Error('the cut has no lines in it');
-      if (!rules) throw new Error(`the cut has ${lines} lines and no rule: the sentence didn't become one`);
-      const kept = await page.locator('.blk').evaluateAll((els) => els.filter((e) => !/line-through/.test(e.innerHTML)).length);
-      return `"${project.title}": ${lines} lines, ${kept} of them in, ${rules} rule${rules === 1 ? '' : 's'}`;
+      if (!pass) throw new Error(`the cut has ${lines} lines and nothing was done with the sentence: no pass was recorded`);
+      const text = await page.locator('body').innerText();
+      const runtime = (/The cut\s+(\d+:\d\d)/.exec(text) || [])[1];
+      const whole = Math.round(sample.seconds);
+      const cutS = runtime ? Number(runtime.split(':')[0]) * 60 + Number(runtime.split(':')[1]) : null;
+      if (cutS !== null && cutS >= whole - 1 && !rules) throw new Error(`the pass says "${pass.result}" and the cut is still the whole video (${runtime})`);
+      return `"${project.title}": the pass says "${pass.result}"; ${lines} lines on the page, ${runtime || 'no length shown'} of ${whole}s${rules ? `, ${rules} rule${rules === 1 ? '' : 's'}` : ''}`;
     });
 
     if (!cut) skip('the cut renders to a file', 'there is no cut');
