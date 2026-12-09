@@ -161,7 +161,7 @@ test("the player's page: a video for the clip, muted, in step with the film's cl
   /* Shown on its shot, stopped off it and when the film pauses, and put back where the clock says when it drifts. */
   assert.match(page, /clipEl\.hidden = sh\.look !== "clip";/);
   assert.match(page, /if \(sh\.look !== "clip"\) clipEl\.pause\(\);/);
-  assert.match(page, /const stopAudio = \(\) => \{ if \(audio\) \{ audio\.pause\(\); audio = null; \} if \(clipEl\) clipEl\.pause\(\); \};/);
+  assert.match(page, /const stopAudio = \(\) => \{ if \(audio\) \{ audio\.pause\(\); audio = null; \} if \(clipEl\) clipEl\.pause\(\); stopEmbed\(\); \};/);
   assert.match(page, /const want = \(sh\.clip\.fromS \|\| 0\) \+ Math\.min\(lt, end\);/);
   assert.match(page, /if \(off > 0\.35\) \{ try \{ clipEl\.currentTime = want; \} catch \(e\) \{\} \}/);
 });

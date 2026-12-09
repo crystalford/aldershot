@@ -169,6 +169,25 @@ nobody can check.
     playing, so the moment is chosen by eye; the box is for typing it.
     There is no out-point:
     the shot's length is where the clip stops.
+  - **A cleared find plays in the cut: built** (9 Dec, `src/find-embed.ts`).
+    A found shot that has been cleared, with no file of the person's on
+    it, plays in YouTube's own player while the film plays: from the
+    find's moment, for the shot's length, muted unless the shot's sound is
+    the find's own words. Nothing is downloaded (invariant 9); the player
+    header used to say nothing is played from a find, and now says why
+    showing it in the platform's player is a different thing from taking
+    it. The player is made only while the film is playing on that shot, on
+    the no-cookie host, and sits above everything on the stage so nothing
+    of ours is drawn in front of it. What it doesn't do: YouTube only (an
+    Internet Archive or Vimeo link stays a card with a link); the film's
+    clock doesn't wait for the player to load, so the first second of the
+    shot can be black; a video whose owner switched embedding off shows
+    YouTube's own message; the made film can't contain it, so the shot
+    still needs a file to render; and it has been driven in a browser
+    against a stand-in for YouTube, never the real player, which this
+    session can't reach. Whether it should wait for the lawyer's read is
+    the owner's call: it embeds, which YouTube's terms allow, and stores
+    nothing.
   - **A shot can't be made "your archive" from its page.** Only shots the
     plan already calls archive, and shots of you, take a clip.
   - **95 MB a file**, in one request. A larger one is refused with where to

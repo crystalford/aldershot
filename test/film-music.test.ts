@@ -102,7 +102,7 @@ test("the player is given the track and each shot's level; without music it is g
   assert.match(js, /tune\.volume = Math\.max\(0, Math\.min\(1, v < want \? Math\.min\(want, v \+ step\) : Math\.max\(want, v - step\)\)\);/);
   assert.match(js, /if \(tune\) \{ tuneTo\(T\); tuneAt = t0; tune\.volume = 0; tune\.play\(\)\.catch\(\(\) => \{\}\); \}/);
   /* It stops when the film is paused or ends, and not when one shot's sound gives way to the next: that would stop it at every cut. */
-  assert.match(js, /const stopAudio = \(\) => \{ if \(audio\) \{ audio\.pause\(\); audio = null; \} if \(clipEl\) clipEl\.pause\(\); \};/);
+  assert.match(js, /const stopAudio = \(\) => \{ if \(audio\) \{ audio\.pause\(\); audio = null; \} if \(clipEl\) clipEl\.pause\(\); stopEmbed\(\); \};/);
   assert.match(js, /const pause = \(\) => \{ playing = false; stopAudio\(\); stopTune\(\); render\(\); \};/);
   assert.match(js, /if \(T >= totalS\) \{ T = totalS - 0\.01; playing = false; stopAudio\(\); stopTune\(\); \}/);
   assert.match(js, /if \(playing\) \{ T0 = T; t0 = performance\.now\(\); tuneTo\(T\); \}/);

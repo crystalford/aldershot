@@ -92,6 +92,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-black" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none"></div>
       <div class="now-label" data-content style="position:absolute;left:4%;top:5%;font-variant-numeric:tabular-nums;font-size:2.4cqw;color:${isGenerated(first) ? "#ECECF1" : "rgba(236,236,241,0.75)"};text-shadow:0 1px 3px rgba(0,0,0,0.6)${isGenerated(first) ? ";background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw" : ""}">${esc(first.label)}</div>
       <button type="button" class="now-big" title="Play" aria-label="Play" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:14cqw;height:14cqw;border-radius:50%;border:none;background:rgba(236,236,241,0.92);color:#101013;display:flex;align-items:center;justify-content:center;font-size:5cqw;cursor:pointer;padding-left:0.6cqw">▶</button>
+      <div class="now-embed" hidden style="position:absolute;inset:0;z-index:5;background:#000"></div>
     </div>
     <div style="margin-top:12px;min-height:64px">
       <div class="now-says" data-content style="font-size:${SIZE.meta};font-weight:600;color:rgba(236,236,241,0.7)">${esc(first.sound.says)}</div>
@@ -180,7 +181,25 @@ function mount(root, dataEl, drive) {
   };
   /* The music stops when the film stops, and not when a shot's own sound does: a new shot ends the last one's take, and the track runs on under both. */
   const stopTune = () => { if (tune) tune.pause(); };
-  const stopAudio = () => { if (audio) { audio.pause(); audio = null; } if (clipEl) clipEl.pause(); };
+  /* A cleared find, in the platform's own player (src/find-embed.ts): made when its shot comes up while the film plays, and
+     taken away when the shot ends or the film stops, so a paused page asks the platform for nothing. Above everything on the
+     stage: nothing of ours is drawn in front of somebody else's player. */
+  const embedEl = q("now-embed");
+  let embedFor = -1;
+  const stopEmbed = () => { if (embedEl && embedFor !== -1) { embedEl.innerHTML = ""; embedEl.hidden = true; embedFor = -1; } };
+  const startEmbed = (k, sh, lt) => {
+    stopEmbed();
+    if (!embedEl || !sh.embed || !sh.find) return;
+    const from = Math.max(0, Math.floor(sh.find.atS + Math.max(0, lt)));
+    const f = document.createElement("iframe");
+    f.src = sh.embed + "&start=" + from + "&end=" + Math.ceil(sh.find.atS + sh.dur);
+    f.allow = "autoplay; encrypted-media; picture-in-picture";
+    f.referrerPolicy = "strict-origin-when-cross-origin";
+    f.title = sh.find.source;
+    f.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0";
+    embedEl.appendChild(f); embedEl.hidden = false; embedFor = k;
+  };
+  const stopAudio = () => { if (audio) { audio.pause(); audio = null; } if (clipEl) clipEl.pause(); stopEmbed(); };
   const startAudio = (sh, lt) => {
     stopAudio();
     if (!sh.sound.take) return;
@@ -238,7 +257,7 @@ function mount(root, dataEl, drive) {
   };
   const render = () => {
     const k = shotAt(shots, T), sh = shots[k], lt = T - sh.startS;
-    if (k !== last) { show(k, sh); if (playing) startAudio(sh, lt); last = k; }
+    if (k !== last) { show(k, sh); if (playing) { startAudio(sh, lt); startEmbed(k, sh, lt); } else stopEmbed(); last = k; }
     /* Paused at a shot's start, it shows the shot as it stands at its end,
        the way the walk-through does; playing, it draws itself in. */
     const at = !playing && lt < 0.05 ? Math.max(sh.dur, 6) - 0.01 : lt;

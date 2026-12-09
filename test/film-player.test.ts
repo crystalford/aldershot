@@ -8,7 +8,8 @@
  * with your take under your line, and the words of a line not yet recorded
  * arriving as they'd be said. Underneath: the player plays the film the page
  * beside it computes, draws with the server's own drawing code, and nothing
- * plays from a find (invariant 9).
+ * is taken from a find (invariant 9; how a cleared one plays is in
+ * test/find-embed.test.ts).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
