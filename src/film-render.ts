@@ -37,6 +37,8 @@
  */
 
 import { plainWhy, RENDER_FAILED } from "./plain-why.ts";
+import type { ComputedFilm } from "./film-plan.ts";
+import { pictureNeed } from "./film-needs.ts";
 import { filmMusic, MUSIC_RAMP_S, musicSpans } from "./film-music.ts";
 import type { Env } from "./env.ts";
 import { DESIGNS, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Drawing } from "./sketch.ts";
@@ -379,6 +381,43 @@ export interface FilmRender {
   truePeak: number | null;
 }
 
+/** How far along a film is: shots that have their picture, and lines of yours that are recorded. */
+export function filmStands(film: ComputedFilm): { made: number; shots: number; recorded: number; lines: number } {
+  const blocks = film.sections.flatMap((s) => s.blocks);
+  const vo = blocks.filter((b) => b.sound.mode === "vo");
+  return { made: blocks.filter((b) => pictureNeed(b) === "done").length, shots: blocks.length, recorded: vo.filter((b) => b.sound.status === "rec").length, lines: vo.length };
+}
+
+/** One finished render of a film, as the list of them shows it. */
+export interface KeptRender {
+  id: string;
+  r2Key: string;
+  durationS: number | null;
+  createdAt: number;
+  /** What the film was then; null on a render made before this was counted. */
+  stood: { made: number; shots: number; recorded: number; lines: number } | null;
+}
+
+/**
+ * EVERY FINISHED RENDER OF A FILM, newest first. A film made over months
+ * is rendered many times, and each file is kept: this is the film as it was
+ * at each of them, so the person can watch it fill in. Nothing here makes a
+ * render; it lists what the button made.
+ */
+export async function filmRenders(db: D1Database, projectId: string, limit = 60): Promise<KeptRender[]> {
+  const { results } = await db
+    .prepare(`SELECT id, r2_key, duration_s, created_at, made, shots, recorded, lines FROM renders WHERE project_id = ? AND kind = 'film' AND state = 'ready' AND r2_key IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT ?`)
+    .bind(projectId, limit)
+    .all<{ id: string; r2_key: string; duration_s: number | null; created_at: number; made: number | null; shots: number | null; recorded: number | null; lines: number | null }>();
+  return (results ?? []).map((r) => ({
+    id: r.id,
+    r2Key: r.r2_key,
+    durationS: r.duration_s ?? null,
+    createdAt: Number(r.created_at),
+    stood: r.shots != null && r.made != null ? { made: r.made, shots: r.shots, recorded: r.recorded ?? 0, lines: r.lines ?? 0 } : null,
+  }));
+}
+
 /** A film's newest render — or, with `ready`, its newest finished one. */
 export async function latestFilmRender(db: D1Database, projectId: string, opts: { ready?: boolean } = {}): Promise<FilmRender | null> {
   const r = await db
@@ -417,6 +456,9 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     const now = await filmNow(env.DB, opts.projectId, plan);
     const shots = shotsNow(now);
     if (!shots.length) return void (await fail("There's nothing in the film to render yet."));
+    /* What the film is at this moment, kept on the render: the film moves on, and the list of renders says what each one was (filmRenders). */
+    const stood = filmStands(now.film);
+    await env.DB.prepare(`UPDATE renders SET made=?, shots=?, recorded=?, lines=? WHERE id=?`).bind(stood.made, stood.shots, stood.recorded, stood.lines, renderId).run();
     /* Every generated picture in the film, read once and set into its frames. One that can't be read stops the render: a film that plays a picture mustn't go out without it. */
     const pictures: Record<string, string> = {};
     for (const path of new Set(shots.map((s) => s.image).filter((p): p is string => Boolean(p)))) {

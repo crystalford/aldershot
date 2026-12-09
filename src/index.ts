@@ -81,7 +81,7 @@ import { claimsOf, readReceipt, receiptFromFind } from "./film-claims.ts";
 import { voiceInFilm, filmChecks, filmPackage, slug, zip } from "./film-export.ts";
 import { renderFilmExport } from "./ui/pages/film-export.ts";
 import { playTotal, shotsNow } from "./film-player.ts";
-import { latestFilmRender } from "./film-render.ts";
+import { latestFilmRender, filmRenders } from "./film-render.ts";
 import type { Receipt } from "./film-plan.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { renderFilmNew } from "./ui/pages/film-new.ts";
@@ -2853,7 +2853,7 @@ app.get("/p/:id/film/export", async (c) => {
       livePage(
         x.project.id,
         await liveOf(c.env.DB, x.project.id, x.now),
-        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), files: x.files, zipName: `${slug(x.project.title)}.zip`, render, renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
+        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), files: x.files, zipName: `${slug(x.project.title)}.zip`, render, kept: await filmRenders(c.env.DB, x.project.id), renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
       ),
     ),
   );

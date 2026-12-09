@@ -179,6 +179,16 @@ nobody can check.
     find has no credit and nothing says it should have one. And the To do
     list still sends such a shot to Scout or to the link box; it doesn't
     offer the upload.
+  - **The film so far: built** (9 Dec). Every finished render of a film
+    was already kept; the export page now lists them, newest first, each
+    with its day, its length and what the film was when it was rendered
+    (shots made, lines recorded: counted then and kept on the row). What it
+    doesn't do: render by itself. A film is kept when the person presses
+    Render; a copy made each week without asking would spend the encoder
+    on films nobody is watching, so it wants a switch and a decision about
+    who pays for it. Two renders can't be played side by side. And a
+    render's file is never cleared, so storage for a long film grows with
+    every render.
   - **Music under a film: built** (9 Dec, `src/film-music.ts`). One track
     of the person's own, uploaded under Rules. It is heard where the plan
     says: full on a shot with no words ("breathe") and over the credits,

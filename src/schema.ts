@@ -1665,6 +1665,11 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
    */
   { table: "renders", column: "lufs", ddl: "ALTER TABLE renders ADD COLUMN lufs REAL" },
   { table: "renders", column: "true_peak", ddl: "ALTER TABLE renders ADD COLUMN true_peak REAL" },
+  /* What a film was when it was rendered: how many of its shots had their picture, and how many of its lines were recorded (src/film-render.ts, filmRenders). Counted then, because the film moves on. */
+  { table: "renders", column: "made", ddl: "ALTER TABLE renders ADD COLUMN made INTEGER" },
+  { table: "renders", column: "shots", ddl: "ALTER TABLE renders ADD COLUMN shots INTEGER" },
+  { table: "renders", column: "recorded", ddl: "ALTER TABLE renders ADD COLUMN recorded INTEGER" },
+  { table: "renders", column: "lines", ddl: "ALTER TABLE renders ADD COLUMN lines INTEGER" },
 
   /* The spend cap. See the v2_users table above; here as well because there
      is no migration runner and every existing account already has a row. */

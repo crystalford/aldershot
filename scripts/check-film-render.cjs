@@ -256,6 +256,14 @@ async function main() {
     /* The track is seven seconds and the film is longer: it has to have come round again. */
     const late = meanDb(tuned, Math.max(8, total - 1.2), total - 0.2);
     if (!(late > -50)) bad.push(`the music stopped when the track ran out (${late.toFixed(1)} dB near the end)`);
+    /* Two renders now: both kept, both listed on the export page with what the film was at each (src/film-render.ts, filmRenders). */
+    const keptRows = d.prepare("SELECT made, shots, recorded, lines FROM renders WHERE project_id=? AND kind='film' AND state='ready' ORDER BY created_at DESC").all(id);
+    if (keptRows.length !== 2) bad.push(`two renders finished and ${keptRows.length} are kept`);
+    else if (keptRows.some((k) => k.shots !== shots.length || k.made == null || k.made < 1 || k.made > k.shots)) bad.push(`a kept render doesn't say what the film was: ${JSON.stringify(keptRows)}`);
+    const exportPage = await (await fetch(`${BASE}/p/${id}/film/export`)).text();
+    const listed = (exportPage.match(/>Watch<\/a>/g) || []).length;
+    if (!exportPage.includes('The film so far') || listed !== 2) bad.push(`the export page lists ${listed} renders of the film so far, and there are 2`);
+    else if (!new RegExp(`${keptRows[0].made} of ${shots.length} shots made`).test(exportPage)) bad.push("the export page doesn't say what the film was when it was rendered");
     musicLine = `\n  with music: under a line ${low.toFixed(1)} dB, carrying a shot ${full.toFixed(1)} dB, in a silence ${none.toFixed(1)} dB, near the end ${late.toFixed(1)} dB; the file ${tunedLen.toFixed(3)}s`;
   }
 
@@ -266,7 +274,7 @@ async function main() {
     console.log('\n✘ film render — ' + bad.join('; '));
     process.exitCode = 1;
   } else {
-    console.log('\n✔ film render — the file is the film: its length, its shots where they start, the take under its line, the drawing moving, the dissolve, a clip of your own playing and then holding, heard in its own sound, and music under it at its three levels');
+    console.log('\n✔ film render — the file is the film: its length, its shots where they start, the take under its line, the drawing moving, the dissolve, a clip of your own playing and then holding, heard in its own sound, music under it at its three levels, and both renders kept and listed');
   }
 }
 

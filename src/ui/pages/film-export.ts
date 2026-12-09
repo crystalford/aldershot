@@ -13,7 +13,7 @@ import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { iconPause, iconPlay } from "../icons.ts";
 import { esc } from "../shell.ts";
 import type { Check, PackageFile } from "../../film-export.ts";
-import type { FilmRender } from "../../film-render.ts";
+import type { FilmRender, KeptRender } from "../../film-render.ts";
 
 const WORK = "#6F8CFF";
 
@@ -75,7 +75,43 @@ function filmBlock(d: { projectId: string; render?: FilmRender | null; renderLen
     </div>`;
 }
 
-export function renderFilmExport(d: { projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string; render?: FilmRender | null; renderLength?: string; now?: number }): string {
+/** What the list of a film's renders says above it. */
+export const KEPT_SAYS = "Every render is kept. This is the film as it stood each time.";
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** A day as a person writes it: "9 Dec 2026". In UTC: the page has no clock of the person's to ask. */
+export const keptDay = (ms: number): string => {
+  const d = new Date(ms);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+};
+const mmss = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
+/** What one render was: "41 of 64 shots made, 12 of 30 lines recorded". Nothing for a render made before that was counted. */
+export const keptStood = (k: KeptRender): string =>
+  k.stood ? `${k.stood.made} of ${k.stood.shots} ${k.stood.shots === 1 ? "shot" : "shots"} made${k.stood.lines ? `, ${k.stood.recorded} of ${k.stood.lines} ${k.stood.lines === 1 ? "line" : "lines"} recorded` : ""}` : "";
+
+/**
+ * The film so far: every finished render, newest first, once there is more
+ * than one. One render is the card above; a list of one would say it twice.
+ */
+function keptList(kept: KeptRender[]): string {
+  if (kept.length < 2) return "";
+  return `<div id="kept" style="margin-top:26px;scroll-margin-top:96px">
+    <div style="font-size:15px;font-weight:600">The film so far</div>
+    <div style="margin-top:4px;font-size:${SIZE.secondary};color:${C.ink70}">${KEPT_SAYS}</div>
+    <div style="margin-top:12px;display:flex;flex-direction:column;gap:2px">${kept
+      .map(
+        (k, i) => `<div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:9px 12px;border-radius:8px;background:#141418">
+        <span data-content style="flex:none;min-width:92px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums">${keptDay(k.createdAt)}</span>
+        <span data-content style="flex:none;font-size:12.5px;color:${C.ink70};font-variant-numeric:tabular-nums">${k.durationS ? mmss(k.durationS) : ""}</span>
+        <span data-content style="flex:1;min-width:160px;font-size:12.5px;color:${C.ink45}">${keptStood(k)}${i === 0 ? `${k.stood ? " · " : ""}the newest` : ""}</span>
+        <a href="/media/${esc(k.r2Key)}" target="_blank" rel="noopener" style="flex:none;font-size:12.5px;font-weight:600;color:${C.ink};text-decoration:none">Watch</a>
+        <a href="/media/${esc(k.r2Key)}?download=1" style="flex:none;font-size:12.5px;font-weight:600;color:${C.ink70};text-decoration:none">Download</a>
+      </div>`,
+      )
+      .join("")}</div>
+  </div>`;
+}
+
+export function renderFilmExport(d: { projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string; render?: FilmRender | null; renderLength?: string; now?: number; kept?: KeptRender[] }): string {
   const p = `/p/${esc(d.projectId)}/film`;
   const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
   const href = (c: Check) => {
@@ -92,6 +128,7 @@ export function renderFilmExport(d: { projectId: string; title: string; length: 
       <span data-content style="font-size:${SIZE.secondary};color:${C.ink45};font-variant-numeric:tabular-nums">${esc(d.length)}</span>
     </div>
     ${filmBlock(d)}
+    ${keptList(d.kept ?? [])}
 
     <div style="margin-top:26px;font-size:15px;font-weight:600">Before it goes out</div>
     <div data-content style="margin-top:4px;font-size:${SIZE.secondary};color:${C.ink70}">${verdict}</div>

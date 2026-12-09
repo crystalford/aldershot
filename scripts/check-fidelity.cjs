@@ -1781,6 +1781,18 @@ const SIGNED_OFF = new Map([
       "'silence' to mean no voice with the music still running.",
   ],
   [
+    "The film so far",
+    "On a film's export page, over the list of every finished render. The " +
+      "canvas renders a film once; a film made over months is rendered " +
+      "many times, and the list is how its maker sees it fill in.",
+  ],
+  [
+    "Every render is kept. This is the film as it stood each time.",
+    "The line under that heading.",
+  ],
+  ["Watch", "Each row's link to that render's file."],
+  ["Download", "Each row's link to save that render's file."],
+  [
     "Upload the file",
     "On the page of a found shot, or one asked of Scout. The canvas's " +
       "uploads are 'Upload a take' and 'Upload a clip', for footage that " +
