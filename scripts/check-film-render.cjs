@@ -125,8 +125,12 @@ async function main() {
   await fetch(`${BASE}/p/${id}/film/shot`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ at: `s${CLIP_AT + 1}:0`, kind: 'you', what: 'You, saying it' }) });
   const clipKey = `u/${user.id}/films/${id}/clips/render-check.mp4`;
   mkdirSync(path.join(ROOT, 'media', path.dirname(clipKey)), { recursive: true });
-  execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25', '-t', String(CLIP_S), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(ROOT, 'media', clipKey)]);
+  execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', String(CLIP_S), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', path.join(ROOT, 'media', clipKey)]);
   d.prepare('INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at) VALUES (?,?,?,?,?,?,?,0,?)').run(`check-clip-${id}`, id, `s${CLIP_AT + 1}`, 0, clipKey, 'video/mp4', CLIP_S * 1000, Date.now() + 1000);
+  /* And the clip is heard: "Use its own sound", as the shot's page asks for it. The clip has a tone in it, so the
+     file has to carry the tone while the clip plays and nothing once it has run out. */
+  await fetch(`${BASE}/p/${id}/film/shot/clip/sound`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ at: `s${CLIP_AT + 1}:0`, own: '1' }) });
+  if (d.prepare('SELECT own_sound AS o FROM film_clips WHERE id = ?').get(`check-clip-${id}`).o !== 1) throw new Error("the shot's page couldn't switch the clip's own sound on");
 
   /* 3. What the page says the film is: the export page's own length. */
   const page = await (await fetch(`${BASE}/p/${id}/film/export`)).text();
@@ -194,6 +198,10 @@ async function main() {
   const bright = brightness(file, clipStart + 0.5);
   if (!(played > 1)) bad.push(`the clip on shot ${CLIP_AT + 1} doesn't play (${played.toFixed(2)})`);
   if (!(frozen < 0.5)) bad.push(`the clip on shot ${CLIP_AT + 1} doesn't hold its last frame once it has run out (${frozen.toFixed(2)})`);
+  const heard = meanDb(file, clipStart + 0.1, clipStart + CLIP_S - 0.1);
+  const quiet = clipLen > CLIP_S + 0.8 ? meanDb(file, clipStart + CLIP_S + 0.3, clipStart + clipLen - 0.15) : -91;
+  if (!(heard > -40)) bad.push(`the clip on shot ${CLIP_AT + 1} is set to its own sound and isn't heard (${heard.toFixed(1)} dB)`);
+  if (!(quiet < -58)) bad.push(`there is sound on shot ${CLIP_AT + 1} after its clip has run out (${quiet.toFixed(1)} dB)`);
   if (!(bright > 60)) bad.push(`shot ${CLIP_AT + 1} isn't the clip: it is as dark as a card (${bright.toFixed(1)})`);
   /* And the picture is really there for the whole film: every thirtieth of a second has its frame. A clip that
      ran out and wasn't held leaves the sound running over no picture, which a player hides by freezing and an
@@ -203,13 +211,13 @@ async function main() {
   if (Math.abs(frames - total * 30) > shots.length + 3) bad.push(`the file has ${frames} frames of picture and ${total}s at 30 a second is ${total * 30}`);
   if (!(clipLen > CLIP_S + 0.8)) bad.push(`shot ${CLIP_AT + 1} is ${clipLen}s, too short to show a ${CLIP_S}s clip holding`);
 
-  console.log(`\n  the clip played ${played.toFixed(2)}, then held ${frozen.toFixed(2)}, at ${bright.toFixed(0)} bright`);
+  console.log(`\n  the clip played ${played.toFixed(2)}, then held ${frozen.toFixed(2)}, at ${bright.toFixed(0)} bright; heard at ${heard.toFixed(1)} dB, then ${quiet.toFixed(1)} dB`);
   console.log(`\n  ${shots.length} shots, ${total}s; the file ${length.toFixed(3)}s; take ${under} dB, the next shot ${after} dB; the drawing moved ${moved.toFixed(2)}, the shot after ${held.toFixed(2)}; it dissolves in from ${dark.toFixed(1)} to ${clear.toFixed(1)}`);
   if (bad.length) {
     console.log('\n✘ film render — ' + bad.join('; '));
     process.exitCode = 1;
   } else {
-    console.log('\n✔ film render — the file is the film: its length, its shots where they start, the take under its line, the drawing moving, the dissolve, a clip of your own playing and then holding');
+    console.log('\n✔ film render — the file is the film: its length, its shots where they start, the take under its line, the drawing moving, the dissolve, a clip of your own playing and then holding, heard in its own sound');
   }
 }
 

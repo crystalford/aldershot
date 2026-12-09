@@ -203,6 +203,8 @@ function mount(root, dataEl, drive) {
       clipEl.hidden = sh.look !== "clip";
       if (sh.look === "clip" && sh.clip && clipEl.getAttribute("src") !== sh.clip.src) clipEl.setAttribute("src", sh.clip.src);
       if (sh.look !== "clip") clipEl.pause();
+      /* Heard only where the shot's sound is the clip's own ("Use its own sound"). */
+      clipEl.muted = !(sh.look === "clip" && sh.clip && sh.clip.sound);
     }
     const isFramed = sh.look === "framed" || sh.look === "ghost" || sh.look === "hold";
     el.framed.hidden = !isFramed;

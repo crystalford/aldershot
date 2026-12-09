@@ -236,6 +236,17 @@ function probeDuration(url) {
   });
 }
 
+/** Whether a file has sound in it at all. A clip asked to be heard that has none is silence, not a failed film. */
+function probeHasAudio(url) {
+  return new Promise((resolve) => {
+    const pr = spawn("ffprobe", ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index", "-of", "csv=p=0", url]);
+    let out = "";
+    pr.stdout.on("data", (d) => { out += d; });
+    pr.on("close", () => resolve(out.trim().length > 0));
+    pr.on("error", () => resolve(false));
+  });
+}
+
 /**
  * The shape of a file's picture, for deciding whether to crop or letterbox.
  *
@@ -639,11 +650,15 @@ function render(plan, res) {
           // number for how long the clip runs is the browser's and is never
           // used here.
           //
-          // Its own sound isn't used: the take is heard under it, or
-          // silence, as under every other film shot. What sits on top (words
-          // that move, a credit) is the shot's overlay, laid over every frame.
+          // Its own sound is heard when the shot says so (clip.sound, "Use its
+          // own sound") and the file has any: from where the clip comes in,
+          // padded with silence to the shot's end when the clip is shorter.
+          // Otherwise the take is heard under it, or silence, as under every
+          // other film shot. What sits on top (words that move, a credit) is
+          // the shot's overlay, laid over every frame.
           const holdS = Math.max(0.1, cut.end_s - cut.start_s);
           const overPath = await rasterise(cut.clip.over, i);
+          const own = cut.clip.sound === true && (await probeHasAudio(at(cut.url)));
           const pic = "[0:v]" + vf + ",fps=30,tpad=stop_mode=clone:stop_duration=" + holdS.toFixed(3) + "[p];[p][1:v]overlay=format=auto,format=yuv420p[v]";
           await runFfmpeg([
             "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
@@ -651,7 +666,9 @@ function render(plan, res) {
             ...(Number(cut.clip.from) > 0 ? ["-ss", Number(cut.clip.from).toFixed(3)] : []),
             "-i", at(cut.url),
             "-i", overPath,
-            ...(cut.voiceUrl
+            ...(own
+              ? ["-filter_complex", pic + ";[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
+              : cut.voiceUrl
               ? ["-i", at(cut.voiceUrl), "-filter_complex", pic + ";[2:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
               : ["-f", "lavfi", "-t", holdS.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-filter_complex", pic, "-map", "[v]", "-map", "2:a"]),
             "-r", "30",

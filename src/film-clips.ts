@@ -13,9 +13,14 @@
  * longer the shot ends where the shot ends. The shot's length is still the
  * solver's (invariant 2): a clip never moves another shot.
  *
- * ITS SOUND ISN'T USED YET. The picture plays under your recorded line, or
- * under silence, as every other picture does. The canvas has "Use its own
- * sound" for a clip; that is a rule about the shot's sound and is not built.
+ * ITS OWN SOUND, WHEN YOU SAY SO. The picture plays under your recorded
+ * line, or under silence, as every other picture does — until "Use its own
+ * sound" is chosen on the shot's page (the canvas's words for it). Then the
+ * shot's sound is the clip's: the film reads the shot as one heard in its
+ * own words (`withClipSound`), so nothing asks for the line to be recorded,
+ * a take of the line isn't played over it, and the shot keeps its length.
+ * The choice is on the clip's row: a new clip on the shot starts without it.
+ * Switching it back puts the line where it was; nothing was changed to lose.
  *
  * KEPT, NEVER DELETED (invariant 6). Every clip uploaded to a shot is a row.
  * The newest that hasn't been taken off is the one in the film. "Take it
@@ -33,7 +38,7 @@
  *     the shot's length, and on past the moment's end if the shot is longer:
  *     the moment says where to come in.
  */
-import type { ComputedFilm, SectionRule } from "./film-plan.ts";
+import type { ComputedFilm, FilmPlan, SectionRule } from "./film-plan.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { ulid } from "./id.ts";
 
@@ -61,15 +66,17 @@ export interface FilmClip {
   /** For a moment from the library: the video it is in, and what the page calls it ("Tuesday · 12:04"). */
   sourceId: string | null;
   note: string | null;
+  /** Its own sound is the shot's sound ("Use its own sound"). */
+  ownSound: boolean;
 }
 
 /** Every clip still on a shot, oldest first: the last of a shot's is the one in the film. */
 export async function filmClips(db: D1Database, projectId: string): Promise<FilmClip[]> {
   const { results } = await db
-    .prepare("SELECT id, section, block, r2_key, mime, dur_ms, created_at, source_id, start_ms, note FROM film_clips WHERE project_id = ? AND off = 0 ORDER BY created_at, rowid")
+    .prepare("SELECT id, section, block, r2_key, mime, dur_ms, created_at, source_id, start_ms, note, own_sound FROM film_clips WHERE project_id = ? AND off = 0 ORDER BY created_at, rowid")
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null }>();
-  return (results ?? []).map((r) => ({ id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null }));
+    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null }>();
+  return (results ?? []).map((r) => ({ id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound }));
 }
 
 /** A clip, put on a shot: the file is already stored when this is written, so a row never points at nothing. */
@@ -143,6 +150,14 @@ export async function dropFilmClips(db: D1Database, projectId: string, ref: Bloc
   return Number(out.meta?.changes ?? 0);
 }
 
+/** Say whose sound the shot's clip in the film has: its own, or the film's. Answers whether there was a clip to say it of. */
+export async function setClipSound(db: D1Database, projectId: string, ref: BlockRef, own: boolean): Promise<boolean> {
+  const clip = clipOf(await filmClips(db, projectId), ref);
+  if (!clip) return false;
+  await db.prepare("UPDATE film_clips SET own_sound = ? WHERE id = ? AND project_id = ?").bind(own ? 1 : 0, clip.id, projectId).run();
+  return true;
+}
+
 /** The clip in the film on a shot: its newest. */
 export function clipOf(clips: FilmClip[], ref: BlockRef): FilmClip | null {
   let out: FilmClip | null = null;
@@ -172,5 +187,34 @@ export function clipRules(film: ComputedFilm, clips: FilmClip[]): SectionRule[] 
   return [...out.values()];
 }
 
+/** The shots whose sound is their clip's own, as "section:index": the clip in the film says so, and the shot is still one a clip can fill. */
+export function clipSoundAt(plan: FilmPlan, clips: FilmClip[]): Set<string> {
+  const out = new Set<string>();
+  for (const s of plan.sections)
+    s.blocks.forEach((b, i) => {
+      if (CLIP_KINDS.includes(b.picture.kind) && clipOf(clips, { section: s.id, i })?.ownSound) out.add(`${s.id}:${i}`);
+    });
+  return out;
+}
 
-
+/**
+ * THE PLAN, WITH THOSE SHOTS HEARD IN THEIR CLIP'S OWN SOUND. Such a shot
+ * is "sync" — sound that comes with its picture — and has it. So everything
+ * that asks about the film's voice (what is left to record, how much of it
+ * is recorded, the booth) leaves the shot alone, and a re-fit keeps its
+ * length, without any of them knowing what a clip is. The line's words go
+ * with the line: the words heard are the clip's, and nobody has read them.
+ * Worked out each time from the clips (invariant 1), so taking the clip off
+ * or switching its sound back is the plan as it was.
+ */
+export function withClipSound(plan: FilmPlan, clips: FilmClip[]): FilmPlan {
+  const at = clipSoundAt(plan, clips);
+  if (!at.size) return plan;
+  return {
+    ...plan,
+    sections: plan.sections.map((s) => ({
+      ...s,
+      blocks: s.blocks.map((b, i) => (at.has(`${s.id}:${i}`) ? { ...b, sound: { mode: "sync" as const, text: "", status: "have" as const } } : b)),
+    })),
+  };
+}

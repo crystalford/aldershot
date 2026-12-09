@@ -227,7 +227,7 @@ export interface FilmCut {
    * frame if the file runs out first.
    */
   clipKey?: string;
-  clip?: { over: string; from: number };
+  clip?: { over: string; from: number; sound: boolean };
   url?: string;
   /**
    * The first shot of a section when the dissolve rule is on: black over the
@@ -318,7 +318,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
       ...(globe ? { globe } : {}),
       ...(deep ? { deep } : {}),
       ...(voiceKey ? { voiceKey } : {}),
-      ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true), from: s.clip!.fromS } } : {}),
+      ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true), from: s.clip!.fromS, sound: s.clip!.sound } } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
     };
   });

@@ -153,8 +153,15 @@ nobody can check.
     the library already has would do better and isn't used here. Only the
     newest 600 moments are looked through. And only moments are offered, so
     a stretch of a video that wasn't laid down as a moment can't be picked.
-  - **The clip's own sound.** It plays muted under your line or silence.
-    The canvas has "Use its own sound".
+  - **The clip's own sound: built** (9 Dec). "Use its own sound" on the
+    shot's page: the clip is heard in the player and in the rendered file,
+    the shot's line isn't played there and nothing asks for it to be
+    recorded, and "Use my line instead" puts the line back as it was. Three
+    limits. Its level is whatever the file's is: nothing brings it to the
+    level of your recorded lines. What is said in it hasn't been read, so
+    it has no captions and no claim can be checked against it. And the shot
+    keeps its planned length: it isn't fitted to how long the clip talks,
+    the way a recorded take fits its shot.
   - **Where in the clip.** It always plays from its start. No in-point.
   - **A shot can't be made "your archive" from its page.** Only shots the
     plan already calls archive, and shots of you, take a clip.

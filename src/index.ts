@@ -147,7 +147,7 @@ import {
 } from "./documents.ts";
 import { buildManifest, manifestJson, type LeftOut, type ManifestSource } from "./manifest.ts";
 import { cutLedger } from "./ledger.ts";
-import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, clipOf, clipWhen, dropFilmClips, matchMoments } from "./film-clips.ts";
+import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, clipOf, clipWhen, dropFilmClips, setClipSound, matchMoments } from "./film-clips.ts";
 import { setShortSkip, shortSkips } from "./short-skips.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
@@ -2508,6 +2508,19 @@ app.post("/p/:id/film/shot/clip/off", async (c) => {
   const ref = shotRef(typeof f.at === "string" ? f.at : undefined);
   if (!ref) return c.redirect(`/p/${project.id}/film`, 303);
   await dropFilmClips(c.env.DB, project.id, ref);
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
+});
+
+/** Whose sound a shot's clip has: its own ("Use its own sound"), or the film's — your line, or silence. */
+app.post("/p/:id/film/shot/clip/sound", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  const ref = shotRef(typeof f.at === "string" ? f.at : undefined);
+  if (!ref) return c.redirect(`/p/${project.id}/film`, 303);
+  await setClipSound(c.env.DB, project.id, ref, f.own === "1");
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
 });
 

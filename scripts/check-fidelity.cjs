@@ -1681,12 +1681,32 @@ const SIGNED_OFF = new Map([
       "that says nothing is a save that looks like it worked.",
   ],
   [
-    "It plays as this shot’s picture, from its start, for as long as the shot runs. Its own sound isn’t used yet.",
+    "It plays as this shot’s picture, from its start, for as long as the shot runs.",
     "Under the canvas's 'Upload a take' and 'Upload a clip' on a shot's " +
       "page. The canvas drops the file into the shot and plays it; it has " +
-      "no sentence for what an uploaded clip does, and it has a 'Use its " +
-      "own sound' switch that isn't built. So the page says what will " +
-      "happen and the one thing it doesn't do, before a file is chosen.",
+      "no sentence for what an uploaded clip does. So the page says what " +
+      "will happen before a file is chosen.",
+  ],
+  [
+    "Its own sound is off: your line plays over it, or silence.",
+    "Under a clip on a shot, beside the canvas's 'Use its own sound'. The " +
+      "canvas shows the switch and not what the shot sounds like either " +
+      "way; a muted clip with no explanation reads as broken.",
+  ],
+  [
+    "You hear the clip’s own sound on this shot. Your line isn’t played here and doesn’t need recording.",
+    "The same place once the switch is on: what changed, including that " +
+      "the line has stopped being something to record.",
+  ],
+  [
+    "Use my line instead",
+    "The way back from 'Use its own sound'. The canvas's switch is one " +
+      "toggle; here it is a button that says what pressing it does.",
+  ],
+  [
+    "The clip’s own sound",
+    "What the player and the shot's page call that shot's sound, where " +
+      "they would say 'Your voice' or 'In their words'. It is neither.",
   ],
   [
     "From your footage",
