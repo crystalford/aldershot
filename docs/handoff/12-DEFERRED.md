@@ -320,11 +320,20 @@ nobody can check.
 - **A machine's own words on a row** (found by the first real run, 9 Dec
   2026): fixed for renders, shorts, the two passes and Sketch
   (`src/plain-why.ts`). What is shown is a sentence someone wrote; the
-  machine's account goes to the log as `[why] <where>: …`. Not gone
-  through: the API routes that answer `{ error: err.message }` to the page
-  (`src/index.ts`, three of them), a video's read failing (`src/ingest.ts`,
-  `src/begin.ts`), and Scout's adapters. Each needs its own sentence, and
-  the test in `test/plain-why.test.ts` only catches the one shape.
+  machine's account goes to the log as `[why] <where>: …`. **And the
+  three routes that answered `{ error: err.message }` to the page** (9
+  Dec): speech not heard, a voice not made, an upload that wouldn't close;
+  a test fails if a route answers that way again. Not gone through, and
+  why it isn't a one-line change: a job's failure (`src/queue.ts`,
+  `src/ingest.ts`, `src/begin.ts`) is written to `jobs.error` as "ours:
+  the machine's", and that stored text is READ: `requeueTransientReads`
+  puts a failed read back on the queue when its stored reason is a busy
+  machine's, and a test pins that the last delivery records the real
+  reason. So the row has to keep the machine's words and the page has to
+  stop showing them: the fix is where `job.error` is rendered and
+  answered (the cut page, `/api/jobs`, the Footage rows), one function at
+  those places, not at the write. Scout's adapters write `fail_reason`,
+  which no page shows.
 
 - **A moment in the library has no reason after a pass over its video**
   (found by the first real run, 9 Dec 2026, `scripts/first-run.cjs`). A

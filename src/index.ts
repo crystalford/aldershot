@@ -13,6 +13,7 @@
 import { claimRefusals, refuseClaim } from "./film-claim-looks.ts";
 import { filmsToKeep, keepsWeekly, setKeepWeekly } from "./film-keep.ts";
 import { mailsArrivals, setMailArrivals } from "./arrival-mail.ts";
+import { HEARD_FAILED, plainWhy, UPLOAD_FAILED, VOICE_FAILED } from "./plain-why.ts";
 import { clearArrived, fitChoices, meantChoices } from "./film-fits.ts";
 import { addFilmMusic, dropFilmMusic, filmMusic, MUSIC_MAX_BYTES, MUSIC_MIMES } from "./film-music.ts";
 import { accountEnv, ownKey, removeOwnKey, saveOwnKey } from "./own-key.ts";
@@ -6719,7 +6720,7 @@ app.post("/api/dictate", async (c) => {
     }).catch(() => {});
     return c.json({ text });
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : "I didn't catch that" }, 502);
+    return c.json({ error: plainWhy(err, HEARD_FAILED, "heard") }, 502);
   }
 });
 
@@ -6904,7 +6905,7 @@ app.post("/api/beats/:id/tts", async (c) => {
 
     return c.json({ ok: true, key });
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : "couldn't generate that" }, 502);
+    return c.json({ error: plainWhy(err, VOICE_FAILED, "voice") }, 502);
   }
 });
 
@@ -8493,12 +8494,13 @@ app.post("/api/uploads/:sourceId/complete", async (c) => {
 
   if (up?.mode === "direct") {
     const done = await completeMultipart(c.env, src.r2_key, uploadId, parts);
-    if (!done.ok) return c.json({ error: done.error }, 400);
+    /* Storage's own account of it ("The specified upload does not exist", an XML tag's contents) goes to the log; the person gets a sentence. */
+    if (!done.ok) return c.json({ error: plainWhy(done.error, UPLOAD_FAILED, "upload complete, direct") }, 400);
   } else {
     try {
       await completeUpload(c.env.MEDIA, src.r2_key, uploadId, parts);
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : "couldn't finish the upload" }, 400);
+      return c.json({ error: plainWhy(err, UPLOAD_FAILED, "upload complete") }, 400);
     }
   }
 

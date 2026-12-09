@@ -44,3 +44,13 @@ export function plainWhy(err: unknown, ours: string, where: string): string {
 
 /** What a render that broke says when the machine's own account of it isn't something to show. */
 export const RENDER_FAILED = "Couldn't put it together. Try again; if it happens twice, it's ours to fix.";
+
+/**
+ * What three routes answer when the machine behind them fails, in place of
+ * its own words: speech that wasn't heard, a voice that wasn't made, an
+ * upload that wouldn't close. Each is answered straight to the page, which
+ * shows it as it comes.
+ */
+export const HEARD_FAILED = "I didn’t catch that. Try saying it again.";
+export const VOICE_FAILED = "Couldn’t make that voice. Try again; if it happens twice, it’s ours to fix.";
+export const UPLOAD_FAILED = "Couldn’t finish the upload. Try it again; nothing you already sent is lost.";
