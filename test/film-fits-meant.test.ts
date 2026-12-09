@@ -11,7 +11,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { addFilmClip } from "../src/film-clips.ts";
-import { allFits, MEANT_NEAR, MEANT_SHOTS, meantFits, openShots, type MeantDeps } from "../src/film-fits.ts";
+import { allFits, CHECKED_FILMS, checkFilms, clearArrived, MEANT_NEAR, MEANT_SHOTS, meantFits, openShots, type MeantDeps } from "../src/film-fits.ts";
+import { markFitsSeen } from "../src/film-clips.ts";
+import { switcher } from "../src/ui/switcher.ts";
 import { editShot, filmNow, getFilmPlan, openSampleFilm } from "../src/film-store.ts";
 import type { Env } from "../src/env.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
@@ -162,4 +164,73 @@ test("both kinds of fit as one: meaning wins the shot it has, words keep the res
   assert.deepEqual([...out.entries()].map(([k, v]) => [k, v.id]).sort(), [["s1:0", "meant"], ["s2:1", "only-words"]]);
   assert.equal(allFits(new Map(), new Map()).size, 0);
   assert.match(readFileSync("src/index.ts", "utf8"), /const fits = looks \? allFits\(await meantFits\(c\.env, user\.id, project\.id, now\.film, now\.clips\), footageFits\(now\.film, now\.clips, await listMoments\(c\.env\.DB, user\.id, CLIP_POOL\)\)\) : undefined;/);
+});
+
+// ── when footage is read ─────────────────────────────────────────────────
+
+test("ACCEPTANCE: footage is read, every film is looked at, and a film it fits says so on its row until its To do is opened", async () => {
+  const w = await open();
+  const line = () => (w.raw.prepare("SELECT next_action AS n FROM v2_projects WHERE id = ?").get(w.id) as { n: string | null }).n;
+  const made = (w.raw.prepare("SELECT created_at AS t FROM v2_projects WHERE id = ?").get(w.id) as { t: number }).t;
+  /* Nothing has arrived: nothing is said. */
+  assert.equal(await checkFilms(w.env, "u1", made + 1, w.deps), 0);
+  assert.equal(line(), null);
+  /* Footage older than the film isn't news, whatever it fits. */
+  const [a, b] = w.shots;
+  w.moment("old", "Something from before", made - 5000);
+  w.near.set(a.said, { id: "old", score: 0.9 });
+  assert.equal(await checkFilms(w.env, "u1", made + 2, w.deps), 0);
+  assert.equal(line(), null);
+  /* A video is read after the film was made, and two of its moments fit two shots. */
+  w.moment("n1", "New, and it fits the first", made + 5000);
+  w.moment("n2", "New, and it fits the second", made + 5000);
+  w.near.set(a.said, { id: "n1", score: 0.9 });
+  w.near.set(b.said, { id: "n2", score: 0.9 });
+  assert.equal(await checkFilms(w.env, "u1", made + 6000, w.deps), 1);
+  assert.equal(line(), "New footage fits 2 empty shots.");
+  /* Its row in the projects menu says it, as text. */
+  const menu = switcher("Your footage", [{ id: w.id, title: "The film", runtime_s: null, poster_r2_key: null, updated_at: made, next_action: line() }, { id: "p2", title: "Another", runtime_s: 60, poster_r2_key: null, updated_at: made }], null);
+  assert.equal((menu.match(/New footage fits 2 empty shots\./g) || []).length, 1);
+  assert.doesNotMatch(switcher("x", [{ id: "p", title: "t", runtime_s: null, poster_r2_key: null, updated_at: 1, next_action: "<b>hi</b>" }], null), /<b>hi<\/b>/);
+  /* To do is opened: the mark moves and the row stops saying it; the next read with nothing new leaves it quiet. */
+  await markFitsSeen(w.db, w.id, made + 7000);
+  await clearArrived(w.db, w.id);
+  assert.equal(line(), null);
+  assert.equal(await checkFilms(w.env, "u1", made + 8000, w.deps), 0);
+  assert.equal(line(), null);
+});
+
+test("a line that is no longer true is taken back; someone else's films aren't touched; one film failing doesn't stop the rest", async () => {
+  const w = await open();
+  const made = (w.raw.prepare("SELECT created_at AS t FROM v2_projects WHERE id = ?").get(w.id) as { t: number }).t;
+  const line = (id: string) => (w.raw.prepare("SELECT next_action AS n FROM v2_projects WHERE id = ?").get(id) as { n: string | null }).n;
+  const [a] = w.shots;
+  w.moment("n1", "New", made + 5000);
+  w.near.set(a.said, { id: "n1", score: 0.9 });
+  await checkFilms(w.env, "u1", made + 6000, w.deps);
+  assert.equal(line(w.id), "New footage fits 1 empty shot.");
+  /* The moment goes to the bin; the next read finds nothing new for the film. */
+  w.raw.prepare("UPDATE v2_clips SET deleted_at = 1 WHERE id = 'n1'").run();
+  w.moment("n3", "Unrelated", made + 9000);
+  assert.equal(await checkFilms(w.env, "u1", made + 10_000, w.deps), 0);
+  assert.equal(line(w.id), null);
+  /* Another person's film, with a stale line of its own, is left as it is. */
+  w.raw.prepare("INSERT INTO v2_projects (id,user_id,title,kind,created_at,updated_at,next_action) VALUES ('theirs','u2','Theirs','film',1,1,'Left alone')").run();
+  w.raw.prepare("INSERT INTO film_plans (project_id, plan, updated_at) SELECT 'theirs', plan, 1 FROM film_plans WHERE project_id = ?").run(w.id);
+  await checkFilms(w.env, "u1", made + 11_000, w.deps);
+  assert.equal(line("theirs"), "Left alone");
+  /* A film of this person's whose plan can't be read is logged and skipped; the good one is still done. */
+  w.raw.prepare("INSERT INTO v2_projects (id,user_id,title,kind,created_at,updated_at) VALUES ('broken','u1','Broken','film',1,?)").run(made + 99_000);
+  w.raw.prepare("INSERT INTO film_plans (project_id, plan, updated_at) VALUES ('broken', '{not json', 1)").run();
+  w.raw.prepare("UPDATE v2_clips SET deleted_at = NULL WHERE id = 'n1'").run();
+  const logged: string[] = [];
+  const was = console.log;
+  console.log = (...x: unknown[]) => void logged.push(x.join(" "));
+  try { assert.equal(await checkFilms(w.env, "u1", made + 12_000, w.deps), 1); } finally { console.log = was; }
+  assert.equal(line(w.id), "New footage fits 1 empty shot.");
+  assert.ok(logged.some((l) => l.includes("film broken wasn't checked")));
+  assert.equal(CHECKED_FILMS, 12);
+  /* And it is the read that calls it, without being able to fail the read. */
+  const ingest = readFileSync("src/ingest.ts", "utf8");
+  assert.match(ingest, /await fillLibrary\(env\.DB, src\);\s+\/\*[^*]*\*\/\s+try \{\s+await checkFilms\(env, src\.user_id\);\s+\} catch \(err\) \{\s+console\.log\(/);
 });

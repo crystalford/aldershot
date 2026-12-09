@@ -26,6 +26,8 @@ export interface SwitchItem {
   runtime_s: number | null;
   poster_r2_key: string | null;
   updated_at: number;
+  /** What is waiting in it, as a sentence, when something is: today, footage that arrived and fits a film's empty shots (src/film-fits.ts, checkFilms). Stored on the project's row, so it costs this list nothing. */
+  next_action?: string | null;
 }
 
 /** m:ss, the one format this product shows a runtime in. */
@@ -83,6 +85,7 @@ export function switcher(label: string, items: SwitchItem[], openId: string | nu
       <span style="flex:1;min-width:0">
         <span data-content style="display:block;font-size:${SIZE.secondary};font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(it.title)}</span>
         <span data-content style="display:block;margin-top:1px;font-size:${SIZE.pill};font-family:${FONT.mono};color:${C.ink45};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(meta(it))}</span>
+        ${it.next_action ? `<span data-content style="display:block;margin-top:2px;font-size:${SIZE.pill};color:${ACCENT.green};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(it.next_action)}</span>` : ""}
       </span>
       <span style="flex:none;font-size:${SIZE.meta};color:${ACCENT.green}">${here ? "open" : ""}</span>
     </a>`;

@@ -27,10 +27,11 @@
  */
 import type { Env } from "./env.ts";
 import type { ComputedFilm } from "./film-plan.ts";
-import { CLIP_KINDS, clipOf, type ClipMoment, type FilmClip } from "./film-clips.ts";
+import { arrivedSays, CLIP_KINDS, CLIP_POOL, clipOf, fitsSeenAt, footageFits, newFits, type ClipMoment, type FilmClip } from "./film-clips.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { embed } from "./embeddings.ts";
-import { momentsByIds } from "./library.ts";
+import { listMoments, momentsByIds } from "./library.ts";
+import { filmNow, getFilmPlan } from "./film-store.ts";
 
 /** Cosine nearness a moment needs before it is offered unasked. Not shown to anyone. */
 export const MEANT_NEAR = 0.68;
@@ -114,4 +115,54 @@ export function allFits(meant: ReadonlyMap<string, ClipMoment>, worded: Readonly
   const out = new Map(worded);
   for (const [at, m] of meant) out.set(at, m);
   return out;
+}
+
+/** Films looked at each time footage is read: the ones most lately worked on. */
+export const CHECKED_FILMS = 12;
+
+/**
+ * FOOTAGE HAS JUST BEEN READ: LOOK AT IT AGAINST EVERY FILM. The collector's
+ * other half. `meantFits` and `footageFits` answer when a film's To do is
+ * opened; this runs when a video finishes being read, for the person's
+ * films, and writes what it found where a person who isn't in the film will
+ * see it: the film's row in the projects menu ("New footage fits 2 empty
+ * shots.", the film page's own sentence). A film it has nothing new for has
+ * its line cleared. Opening that film's To do clears it too.
+ *
+ * Says how many films it wrote a line on. One film failing doesn't stop
+ * the others, and none of it can fail the read that called it.
+ */
+export async function checkFilms(env: Env, userId: string, now = Date.now(), deps: MeantDeps = REAL): Promise<number> {
+  const { results } = await env.DB
+    .prepare(
+      `SELECT p.id, p.created_at, p.next_action FROM v2_projects p
+        WHERE p.user_id = ? AND p.deleted_at IS NULL AND EXISTS (SELECT 1 FROM film_plans f WHERE f.project_id = p.id)
+        ORDER BY p.updated_at DESC LIMIT ?`,
+    )
+    .bind(userId, CHECKED_FILMS)
+    .all<{ id: string; created_at: number; next_action: string | null }>();
+  const films = results ?? [];
+  if (!films.length) return 0;
+  const moments = await listMoments(env.DB, userId, CLIP_POOL);
+  let said = 0;
+  for (const f of films) {
+    try {
+      const plan = await getFilmPlan(env.DB, f.id);
+      if (!plan) continue;
+      const at = await filmNow(env.DB, f.id, plan);
+      const seen = (await fitsSeenAt(env.DB, f.id)) ?? Number(f.created_at);
+      const fresh = newFits(allFits(await meantFits(env, userId, f.id, at.film, at.clips, now, deps), footageFits(at.film, at.clips, moments)), seen);
+      const line = fresh.size ? arrivedSays(fresh.size) : null;
+      if (line !== (f.next_action ?? null)) await env.DB.prepare("UPDATE v2_projects SET next_action = ? WHERE id = ?").bind(line, f.id).run();
+      if (line) said += 1;
+    } catch (err) {
+      console.log(`[fits] film ${f.id} wasn't checked against new footage: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return said;
+}
+
+/** To do has been opened: the film's row stops saying footage is waiting. */
+export async function clearArrived(db: D1Database, projectId: string): Promise<void> {
+  await db.prepare("UPDATE v2_projects SET next_action = NULL WHERE id = ? AND next_action IS NOT NULL").bind(projectId).run();
 }

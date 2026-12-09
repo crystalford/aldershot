@@ -234,10 +234,15 @@ nobody can check.
     a fit whose moment was laid down since To do was last opened (or since
     the film was made) is marked "New" in To do, and every other lens says
     "New footage fits N empty shots" with a way there. Opening To do is
-    what stops it being said. What the collector still lacks: the film
-    only says so when the film is opened, so nothing reaches a person who
-    isn't looking (no email, nothing on the home screen's row for the
-    film); only the best moment per shot is shown; and the word match looks
+    what stops it being said. **And when footage is read, every film is checked**
+    (9 Dec, `checkFilms` in `src/film-fits.ts`): the twelve films most
+    lately worked on are looked at against it, and a film it fits says so
+    on its row in the projects menu until that film's To do is opened. The
+    line lives in `v2_projects.next_action`, which had been null on every
+    row. What the collector still lacks: nothing leaves the product, so a
+    person who doesn't open Aldershot isn't told (no email); the check has
+    run in tests and never at the end of a real read, which needs the
+    transcriber; only the best moment per shot is shown; and the word match looks
     through the newest 600 moments only.
   - **Fits by meaning: built** (9 Dec, `src/film-fits.ts`). Each empty
     shot is also looked up in the library's vector index, and the moment

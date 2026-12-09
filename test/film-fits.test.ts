@@ -157,7 +157,7 @@ test("the cheap question first: has any of this person's footage been laid down 
   const src = readFileSync("src/index.ts", "utf8");
   /* Measured from when To do was last opened, or from when the film was made; and only To do moves the mark. */
   assert.match(src, /const seen = \(await fitsSeenAt\(c\.env\.DB, project\.id\)\) \?\? project\.created_at;/);
-  assert.match(src, /const fresh = fits \? newFits\(fits, seen\) : undefined;\n  if \(lens === "todo"\) await markFitsSeen\(c\.env\.DB, project\.id\);/);
+  assert.match(src, /const fresh = fits \? newFits\(fits, seen\) : undefined;\n  if \(lens === "todo"\) \{\n    await markFitsSeen\(c\.env\.DB, project\.id\);\n    await clearArrived\(c\.env\.DB, project\.id\);\n  \}/);
 });
 
 test("where it is said: New beside the fit in To do; one line with a way to To do on the other lenses; nothing when nothing arrived", () => {
