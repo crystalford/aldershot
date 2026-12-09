@@ -278,6 +278,42 @@ export async function setClipSound(db: D1Database, projectId: string, ref: Block
   return true;
 }
 
+/**
+ * WHERE IN THE CLIP THE SHOT STARTS. A clip plays from its start unless the
+ * person says otherwise; a moment picked from the library starts where the
+ * moment does. Either can be moved: what is typed is seconds ("83", "83.5")
+ * or minutes and seconds ("1:23"), read here and nowhere else. Null for
+ * anything that isn't a time.
+ */
+export function clipStartMs(text: string): number | null {
+  const t = text.trim();
+  const m = /^(?:(\d{1,3}):)?(\d{1,5})(?:[.,](\d))?$/.exec(t);
+  if (!m) return null;
+  const mins = m[1] ? Number(m[1]) : 0, secs = Number(m[2]);
+  if (m[1] && secs > 59) return null;
+  return (mins * 60 + secs) * 1000 + (m[3] ? Number(m[3]) * 100 : 0);
+}
+
+/** A start as the box shows it, and as `clipStartMs` reads it back: "0:03", or "0:03.5" when it isn't on the second. */
+export const clipStartText = (ms: number): string => {
+  const tenths = Math.round(ms / 100), t = tenths % 10, s = Math.floor(tenths / 10);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}${t ? `.${t}` : ""}`;
+};
+
+/**
+ * Set where the shot's clip starts. Kept inside the clip when its length is
+ * known: at least half a second of it is left to play. Answers the start it
+ * was given, or null when there is no video clip on the shot to say it of.
+ */
+export async function setClipStart(db: D1Database, projectId: string, ref: BlockRef, startMs: number): Promise<number | null> {
+  const clip = clipOf(await filmClips(db, projectId), ref);
+  if (!clip || isPhoto(clip) || !Number.isFinite(startMs)) return null;
+  const top = clip.durMs && clip.durMs > 500 ? clip.durMs - 500 : Number.MAX_SAFE_INTEGER;
+  const at = Math.max(0, Math.min(top, Math.round(startMs)));
+  await db.prepare("UPDATE film_clips SET start_ms = ? WHERE id = ? AND project_id = ?").bind(at, clip.id, projectId).run();
+  return at;
+}
+
 /** The clip in the film on a shot: its newest. */
 export function clipOf(clips: FilmClip[], ref: BlockRef): FilmClip | null {
   let out: FilmClip | null = null;

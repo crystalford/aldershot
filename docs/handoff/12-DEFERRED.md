@@ -162,7 +162,12 @@ nobody can check.
     it has no captions and no claim can be checked against it. And the shot
     keeps its planned length: it isn't fitted to how long the clip talks,
     the way a recorded take fits its shot.
-  - **Where in the clip.** It always plays from its start. No in-point.
+  - **Where in the clip: built** (9 Dec). "Start at" on the shot's page
+    takes seconds, or minutes and seconds, and the player, the render and
+    the page's preview start there. Typed, because the page's preview has
+    no playhead to take a time from: scrubbing the clip to choose the
+    moment by eye is what it still lacks. There is no out-point either:
+    the shot's length is where the clip stops.
   - **A shot can't be made "your archive" from its page.** Only shots the
     plan already calls archive, and shots of you, take a clip.
   - **95 MB a file**, in one request. A larger one is refused with where to
