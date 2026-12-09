@@ -179,6 +179,22 @@ nobody can check.
     find has no credit and nothing says it should have one. And the To do
     list still sends such a shot to Scout or to the link box; it doesn't
     offer the upload.
+  - **Music under a film: built** (9 Dec, `src/film-music.ts`). One track
+    of the person's own, uploaded under Rules. It is heard where the plan
+    says: full on a shot with no words ("breathe") and over the credits,
+    low under any line, not at all in a shot planned as silence; the level
+    moves over half a second. The player plays it on the film's clock and
+    the encoder lays it under the finished timeline from the same levels;
+    it comes round again if the film outlasts it. Limits. One track for
+    the whole film: no track per scene, no choosing where it starts, no
+    fade out at the end. It is mixed after the voice is brought to −14
+    LUFS, with a limiter, so the file's loudness with music is measured
+    and shown but not brought back to the target. The low level is a fixed
+    share of the track's own, not a duck keyed to the voice, so it stays
+    low through a pause in a line. A shot's page can't make a shot one
+    that music carries: that is the plan's word, or a direction's. Nothing
+    cuts picture to the beat. The cue sheet doesn't list the track. And a
+    library to choose music from waits on a licence.
   - **A photo as a shot: built** (9 Dec). "Upload a photo" on the page of
     any shot a clip can go on. It is the shot's picture as a still, with
     the slow push in a generated still gets, in the player and in the

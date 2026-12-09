@@ -27,6 +27,7 @@
  * section. Within a section a shot cuts in. The server says which shots get
  * which (src/film-player.ts); the script only draws them.
  */
+import { MUSIC_RAMP_S, musicLevel } from "../../film-music.ts";
 import { C, FONT, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
@@ -54,7 +55,7 @@ const CAPS_WORDS = 7;
  * scene puts two side by side, named for what they show and sharing a
  * `pair`, so they play in step (src/ui/pages/film-scenes.ts).
  */
-export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number } = {}): string {
+export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null } = {}): string {
   const id = o.id === undefined ? "now" : o.id;
   /* How many scenes the film has, for "Section N of M": the shots' own, unless a player shows only some of them. */
   const scenes = o.scenes ?? new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
@@ -102,7 +103,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
     <div class="now-pos" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">Section ${first.sceneN} of ${scenes}, block ${first.shot} of ${first.shots}</div>
       <a class="now-edit" href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}" style="margin-left:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7);text-decoration:none">Edit this block</a>
     </div>
-    <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS, scenes }).replace(/</g, "\\u003c")}</script>
+    <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S } } : {}) }).replace(/</g, "\\u003c")}</script>
   </aside>`;
 }
 
@@ -149,7 +150,7 @@ const CAPS_WPS = ${WORDS_PER_S}, CAPS_WORDS = ${CAPS_WORDS}, DISSOLVE_S = ${DISS
    in step, the rough and the film as it stands, which share a data-pair and
    play, pause and seek together. */
 function mount(root, dataEl, drive) {
-  let { shots, totalS, scenes: told } = JSON.parse(dataEl.textContent);
+  let { shots, totalS, scenes: told, music } = JSON.parse(dataEl.textContent);
   const q = (c) => root.querySelector("." + c);
   const el = { pic: q("now-pic"), img: q("now-img"), globe: q("now-globe"), deep: q("now-deep"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit"), kin: q("now-kin") };
   const g = () => el.draw.querySelector("g[data-marks]");
@@ -159,6 +160,22 @@ function mount(root, dataEl, drive) {
   let T = 0, playing = false, t0 = 0, T0 = 0, last = -1, audio = null;
   const audios = new Map();
   const clipEl = q("now-clip");
+  /* The film's music (src/film-music.ts): one track on the film's clock, coming round again if the film outlasts it,
+     at the level each shot was given, moved toward and never stepped to. */
+  const tune = music ? new Audio(music.src) : null;
+  let tuneAt = 0;
+  if (tune) { tune.preload = "auto"; tune.loop = true; tune.volume = 0; }
+  const tuneTo = (t) => { if (!tune) return; const d = tune.duration; try { tune.currentTime = d && isFinite(d) ? t % d : t; } catch (e) {} };
+  const tuneStep = (k, now) => {
+    if (!tune) return;
+    const want = music.levels[k] || 0;
+    const dt = Math.max(0, (now - tuneAt) / 1000); tuneAt = now;
+    const step = dt / (music.ramp || 0.5);
+    const v = tune.volume;
+    tune.volume = Math.max(0, Math.min(1, v < want ? Math.min(want, v + step) : Math.max(want, v - step)));
+  };
+  /* The music stops when the film stops, and not when a shot's own sound does: a new shot ends the last one's take, and the track runs on under both. */
+  const stopTune = () => { if (tune) tune.pause(); };
   const stopAudio = () => { if (audio) { audio.pause(); audio = null; } if (clipEl) clipEl.pause(); };
   const startAudio = (sh, lt) => {
     stopAudio();
@@ -296,18 +313,20 @@ function mount(root, dataEl, drive) {
   const tick = (now) => {
     if (playing) {
       T = T0 + (now - t0) / 1000;
-      if (T >= totalS) { T = totalS - 0.01; playing = false; stopAudio(); }
+      if (T >= totalS) { T = totalS - 0.01; playing = false; stopAudio(); stopTune(); }
     }
     render();
+    if (playing) tuneStep(shotAt(shots, T), now);
     if (playing) requestAnimationFrame(tick);
   };
   const play = () => {
     if (T >= totalS - 0.05) T = 0;
     playing = true; T0 = T; t0 = performance.now(); last = -1;
+    if (tune) { tuneTo(T); tuneAt = t0; tune.volume = 0; tune.play().catch(() => {}); }
     requestAnimationFrame(tick);
   };
-  const pause = () => { playing = false; stopAudio(); render(); };
-  const seek = (t) => { T = Math.max(0, Math.min(totalS - 0.01, t)); last = -1; if (playing) { T0 = T; t0 = performance.now(); } render(); };
+  const pause = () => { playing = false; stopAudio(); stopTune(); render(); };
+  const seek = (t) => { T = Math.max(0, Math.min(totalS - 0.01, t)); last = -1; if (playing) { T0 = T; t0 = performance.now(); tuneTo(T); } render(); };
   /* The film changed under the player (the conversation switched a rule, a
      shot was edited): the page puts the new shots in #film-play and says so,
      and the player carries on from where it is, without a reload. */
@@ -315,6 +334,7 @@ function mount(root, dataEl, drive) {
     try {
       const next = JSON.parse(dataEl.textContent);
       shots = next.shots; totalS = next.totalS; last = -1;
+      if (music && next.music) music.levels = next.music.levels;
       T = Math.min(T, Math.max(0, totalS - 0.01));
       render();
     } catch (e) {}

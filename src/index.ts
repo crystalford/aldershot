@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { addFilmMusic, dropFilmMusic, filmMusic, MUSIC_MAX_BYTES, MUSIC_MIMES } from "./film-music.ts";
 import { accountEnv, ownKey, removeOwnKey, saveOwnKey } from "./own-key.ts";
 import { makerKeySays, makerKeys, pictureMakerSays, removeMakerKey, saveMakerKey } from "./maker-keys.ts";
 import { isKeyed, MAKERS, MAKER_TEXT, type Maker } from "./picture-makers.ts";
@@ -1957,7 +1958,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, watched: now.watched }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
     ),
   );
 });
@@ -2521,6 +2522,45 @@ app.post("/p/:id/film/shot/clip/off", async (c) => {
   if (!ref) return c.redirect(`/p/${project.id}/film`, 303);
   await dropFilmClips(c.env.DB, project.id, ref);
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
+});
+
+/**
+ * The film's music: one track of the person's own, under the whole film
+ * (src/film-music.ts). The bytes as the request body, as a clip's are; the
+ * file's name and length ride in headers, for the page.
+ */
+app.post("/api/films/:id/music", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.json({ error: "no such film" }, 404);
+  if (!(await getFilmPlan(c.env.DB, project.id))) return c.json({ error: "no such film" }, 404);
+  const mime = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  if (!MUSIC_MIMES.includes(mime)) return c.json({ error: "that isn't an audio file this can play: an MP3, an M4A, a WAV, an OGG or a FLAC" }, 415);
+  const over = "that file is over 40 MB. An MP3 or an M4A of it will be smaller.";
+  if (Number(c.req.header("content-length")) > MUSIC_MAX_BYTES) return c.json({ error: over }, 413);
+  const bytes = await c.req.arrayBuffer();
+  if (!bytes.byteLength) return c.json({ error: "the file was empty" }, 400);
+  if (bytes.byteLength > MUSIC_MAX_BYTES) return c.json({ error: over }, 413);
+  const ext = mime === "audio/mpeg" ? "mp3" : mime === "audio/wav" || mime === "audio/x-wav" ? "wav" : mime === "audio/ogg" ? "ogg" : mime === "audio/flac" ? "flac" : mime === "audio/aac" ? "aac" : "m4a";
+  const key = `u/${user.id}/films/${project.id}/music/${crypto.randomUUID()}.${ext}`;
+  await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mime } });
+  const ms = Number(c.req.header("x-duration-ms"));
+  /* A file's name is the person's words for it: kept as text, shown as text, and never part of a path. */
+  let name = "";
+  try { name = decodeURIComponent(c.req.header("x-file-name") ?? ""); } catch { name = ""; }
+  await addFilmMusic(c.env.DB, { projectId: project.id, key, mime, name: name.replace(/[\u0000-\u001f]/g, " ").trim(), durMs: Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null });
+  return c.json({ ok: true });
+});
+
+/** Take the film's music off. Kept, like everything else (invariant 6). */
+app.post("/p/:id/film/music/off", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  await dropFilmMusic(c.env.DB, project.id);
+  return c.redirect(`/p/${project.id}/film?lens=rules#music`, 303);
 });
 
 /** Whose sound a shot's clip has: its own ("Use its own sound"), or the film's — your line, or silence. */
