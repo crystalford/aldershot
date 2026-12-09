@@ -85,7 +85,7 @@ export interface PlayShot {
   /** For a generated picture whose camera needs its depth: where the page reads the depth picture from. */
   depth?: string | null;
   /** For a shot that plays a clip of the person's own (src/film-clips.ts): where the page reads it from, and how long the browser said it is. */
-  clip?: { src: string; durS: number | null; fromS: number } | null;
+  clip?: { src: string; durS: number | null; fromS: number; sound: boolean } | null;
   /** For a framed shot with a find: where it is. */
   find: { url: string; source: string; atS: number } | null;
   /** How it comes in: the first shot of a section dissolves when the rule is on. */
@@ -110,6 +110,8 @@ export interface PlayShot {
   };
 }
 
+/** What the player says a shot heard in its clip's own sound is. */
+export const CLIP_SOUND_NAME = "The clip’s own sound";
 const SOUND_NAME = { vo: "Your voice", sync: "In their words", breathe: "Breathe", silence: "Silence" } as const;
 
 /**
@@ -255,7 +257,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         made: (look === "picture" || look === "globe") && picture ? { maker: picture.maker, model: picture.model } : null,
         camera: look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
         depth: look === "picture" ? depth : null,
-        clip: clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000 } : null,
+        clip: clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, sound: clip.ownSound && mode === "sync" } : null,
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         tin: own.tin ?? (i === 0 && wide.dissolve ? "dissolve" : "cut"),
         credit: creditOn ? credit : null,
@@ -267,7 +269,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
           mode,
           /* A line the plan calls recorded with no take behind it (the sample
              film's are) says so, rather than "recorded" over silence. */
-          says: SOUND_NAME[mode] + (mode === "vo" ? (take ? ", recorded" : b.sound.status === "rec" ? ", marked recorded — no take here to play" : ", not recorded yet") : ""),
+          says: clip?.ownSound && mode === "sync" ? CLIP_SOUND_NAME : SOUND_NAME[mode] + (mode === "vo" ? (take ? ", recorded" : b.sound.status === "rec" ? ", marked recorded — no take here to play" : ", not recorded yet") : ""),
           text: b.sound.text,
           take: take ? `/media/${take.r2Key}` : null,
         },

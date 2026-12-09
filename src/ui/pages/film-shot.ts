@@ -37,7 +37,7 @@ import type { RecWay } from "../../film-budget.ts";
 import { depthOfShot, drawingOf, pictureOf, pictureSrc } from "../../film-drawings.ts";
 import type { DepthNow } from "../../film-depth.ts";
 import { needsDepth } from "../../depth-move.ts";
-import { MADE_LABEL } from "../../film-player.ts";
+import { CLIP_SOUND_NAME, MADE_LABEL } from "../../film-player.ts";
 import { DEPICTION_LABEL } from "../../pictures.ts";
 import { cardDrawing, DESIGNS, drawingSvg, FIELD_MAX, LONG_FIELD_MAX, stillAt } from "../../sketch.ts";
 import { SHOT_KINDS, type ShotKind } from "../../film-store.ts";
@@ -464,7 +464,12 @@ function wordsForm(drawing: FilmDrawing, field: string, head: string): string {
 }
 
 /** What the page says about a clip, before one is there and once it is. */
-export const CLIP_SAYS = "It plays as this shot’s picture, from its start, for as long as the shot runs. Its own sound isn’t used yet.";
+export const CLIP_SAYS = "It plays as this shot’s picture, from its start, for as long as the shot runs.";
+/** Whose sound the shot has while a clip is on it, and the button that changes it (the canvas's "Use its own sound"). */
+export const CLIP_QUIET = "Its own sound is off: your line plays over it, or silence.";
+export const CLIP_HEARD = "You hear the clip’s own sound on this shot. Your line isn’t played here and doesn’t need recording.";
+export const CLIP_SOUND_ON = "Use its own sound";
+export const CLIP_SOUND_OFF = "Use my line instead";
 export const CLIP_LIMIT = "A video file, up to 95 MB.";
 
 /**
@@ -522,8 +527,9 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
     ${
       clip
         ? `${clip.note ? `<div data-content style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">From ${esc(clip.note)}</div>` : ""}<video muted autoplay loop playsinline preload="metadata" src="${esc(clipSrc(clip))}${clip.fromMs ? `#t=${(clip.fromMs / 1000).toFixed(1)}` : ""}" style="display:block;margin-top:10px;width:100%;max-width:420px;aspect-ratio:16/9;border-radius:8px;background:#000;object-fit:cover"></video>
-           <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${CLIP_SAYS}</div>
+           <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${CLIP_SAYS} ${clip.ownSound ? CLIP_HEARD : CLIP_QUIET}</div>
            <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+             <form method="post" action="/p/${esc(projectId)}/film/shot/clip/sound" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="own" value="${clip.ownSound ? "0" : "1"}"><button type="submit" style="${quiet}">${clip.ownSound ? CLIP_SOUND_OFF : CLIP_SOUND_ON}</button></form>
              ${pick("Upload another")}
              <form method="post" action="/p/${esc(projectId)}/film/shot/clip/off" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><button type="submit" style="${quiet}">Take it off</button></form>
              <span class="clip-state" role="status" style="font-size:${SIZE.meta};color:${C.ink45}"></span>
@@ -571,7 +577,7 @@ export function renderShot(d: ShotPageData): string {
       ? `<label for="shot-line" style="${head};font-size:13px;font-weight:600">Words</label>
         <textarea data-content id="shot-line" name="line" rows="4" maxlength="2000" style="${field};margin-top:8px;resize:vertical">${esc(b.sound.text)}</textarea>
         <div data-content style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">${words} ${words === 1 ? "word" : "words"}, about ${Math.max(1, Math.round(words / WORDS_PER_S))}s to say. The shot runs ${fmt(b.dur)}.</div>`
-      : `<div style="${head}"><span style="font-size:13px;font-weight:600">Sound</span><span style="font-size:11.5px;color:rgba(236,236,241,0.5)">${b.sound.mode === "sync" ? "In their words" : b.sound.mode === "breathe" ? "Breathe" : "Silence"}</span></div>
+      : `<div style="${head}"><span style="font-size:13px;font-weight:600">Sound</span><span style="font-size:11.5px;color:rgba(236,236,241,0.5)">${b.sound.mode === "sync" ? (d.clip?.ownSound ? CLIP_SOUND_NAME : "In their words") : b.sound.mode === "breathe" ? "Breathe" : "Silence"}</span></div>
         <div data-content style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${esc(b.sound.text)}</div>`;
 
   return `<div style="max-width:720px;margin:0 auto">

@@ -1746,6 +1746,7 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "film_clips", column: "source_id", ddl: "ALTER TABLE film_clips ADD COLUMN source_id TEXT" },
   { table: "film_clips", column: "start_ms", ddl: "ALTER TABLE film_clips ADD COLUMN start_ms INTEGER NOT NULL DEFAULT 0" },
   { table: "film_clips", column: "note", ddl: "ALTER TABLE film_clips ADD COLUMN note TEXT" },
+  { table: "film_clips", column: "own_sound", ddl: "ALTER TABLE film_clips ADD COLUMN own_sound INTEGER NOT NULL DEFAULT 0" },
   { table: "film_drawings", column: "depth_why", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_why TEXT" },
   { table: "film_drawings", column: "depth_at", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_at INTEGER" },
   /*

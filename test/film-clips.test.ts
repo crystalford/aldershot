@@ -12,11 +12,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { editShot, filmNow, getFilmPlan, openSampleFilm } from "../src/film-store.ts";
-import { addFilmClip, CLIP_ASK, CLIP_KINDS, clipOf, clipRules, dropFilmClips, filmClips } from "../src/film-clips.ts";
+import { addFilmClip, CLIP_ASK, CLIP_KINDS, clipOf, clipRules, clipSoundAt, dropFilmClips, filmClips, setClipSound, withClipSound } from "../src/film-clips.ts";
 import { pictureNeed } from "../src/film-needs.ts";
-import { shotsNow } from "../src/film-player.ts";
+import { CLIP_SOUND_NAME, shotsNow } from "../src/film-player.ts";
+import { addFilmTake } from "../src/film-takes.ts";
 import { filmRenderPlan } from "../src/film-render.ts";
-import { CLIP_LIMIT, CLIP_SAYS, renderShot } from "../src/ui/pages/film-shot.ts";
+import { CLIP_HEARD, CLIP_LIMIT, CLIP_QUIET, CLIP_SAYS, CLIP_SOUND_OFF, CLIP_SOUND_ON, renderShot } from "../src/ui/pages/film-shot.ts";
 import { renderNow } from "../src/ui/pages/film-player.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
@@ -57,7 +58,7 @@ test("ACCEPTANCE: a clip on a shot of you is that shot's picture, and the film s
   /* The player plays it, from the media route, and knows how long it is. */
   const shot = shotOf(shotsNow(now), now.film, w.you);
   assert.equal(shot.look, "clip");
-  assert.deepEqual(shot.clip, { src: "/media/u/u1/films/f/clips/a.mp4", durS: 7.4, fromS: 0 });
+  assert.deepEqual(shot.clip, { src: "/media/u/u1/films/f/clips/a.mp4", durS: 7.4, fromS: 0, sound: false });
   assert.equal(shot.faint, false);
   /* Its length is still the solver's: a clip never moves another shot. */
   assert.equal(b.dur, b0.dur);
@@ -74,7 +75,7 @@ test("the newest clip is the one in the film; taking it off takes them all off a
   let now = await w.now();
   assert.equal(clipOf(now.clips, w.you)!.key, "u/u1/films/f/clips/new.mp4");
   /* A clip the browser couldn't time is still a clip. */
-  assert.deepEqual(shotOf(shotsNow(now), now.film, w.you).clip, { src: "/media/u/u1/films/f/clips/new.mp4", durS: null, fromS: 0 });
+  assert.deepEqual(shotOf(shotsNow(now), now.film, w.you).clip, { src: "/media/u/u1/films/f/clips/new.mp4", durS: null, fromS: 0, sound: false });
 
   assert.equal(await dropFilmClips(w.db, w.id, w.you), 2);
   now = await w.now();
@@ -104,7 +105,7 @@ test("a clip fills only a shot a clip can be the picture of", async () => {
   assert.equal(s.clip, null);
   assert.deepEqual(clipRules(now.film, now.clips), []);
   /* On a shot the film doesn't have: nothing. */
-  assert.deepEqual(clipRules(now.film, [{ id: "x", ref: { section: "nope", i: 0 }, key: "k", mime: "video/mp4", durMs: 1, at: 1, fromMs: 0, sourceId: null, note: null }]), []);
+  assert.deepEqual(clipRules(now.film, [{ id: "x", ref: { section: "nope", i: 0 }, key: "k", mime: "video/mp4", durMs: 1, at: 1, fromMs: 0, sourceId: null, note: null, ownSound: false }]), []);
 });
 
 test("a clip put on a shot before its picture was changed isn't the new picture's", async () => {
@@ -155,7 +156,7 @@ test("the player's page: a video for the clip, muted, in step with the film's cl
   const now = await w.now();
   const html = renderNow(w.id, shotsNow(now), now.film.totalS);
   assert.match(html, /<video class="now-clip" muted playsinline preload="metadata"/);
-  assert.ok(html.includes('"look":"clip"') && html.includes('"clip":{"src":"/media/u/u1/films/f/clips/a.mp4","durS":7.4,"fromS":0}'));
+  assert.ok(html.includes('"look":"clip"') && html.includes('"clip":{"src":"/media/u/u1/films/f/clips/a.mp4","durS":7.4,"fromS":0,"sound":false}'));
   const page = readFileSync("src/ui/pages/film-player.ts", "utf8");
   /* Shown on its shot, stopped off it and when the film pauses, and put back where the clock says when it drifts. */
   assert.match(page, /clipEl\.hidden = sh\.look !== "clip";/);
@@ -258,7 +259,7 @@ test("ACCEPTANCE: a moment from the library on a shot plays from where the momen
   assert.deepEqual({ fromMs: c.fromMs, sourceId: c.sourceId, note: c.note }, { fromMs: 724_000, sourceId: "s9", note: "Tuesday · 12:04" });
   const shots = shotsNow(now);
   const shot = shotOf(shots, now.film, w.you);
-  assert.deepEqual(shot.clip, { src: "/media/u/u1/sources/s9/original.edit.mp4", durS: 1076, fromS: 724 });
+  assert.deepEqual(shot.clip, { src: "/media/u/u1/sources/s9/original.edit.mp4", durS: 1076, fromS: 724, sound: false });
   /* The render sends where to come in; the encoder seeks there before reading. */
   const cut = filmRenderPlan(shots).cuts[shots.indexOf(shot)];
   assert.equal(cut.clip!.from, 724);
@@ -317,4 +318,133 @@ test("the route: the person's own moment, its video still there, the editing cop
   assert.match(r, /from: \{ sourceId: src\.id, startMs: m\.start_ms, note: `\$\{src\.title\} · \$\{clipWhen\(m\.start_ms\)\}` \}/);
   assert.match(index, /const all = await listMoments\(c\.env\.DB, user\.id, CLIP_POOL\);/);
   assert.match(index, /matchMoments\(all, `\$\{b\.picture\.what\} \$\{b\.sound\.text \?\? ""\}`, q\)/);
+});
+
+// ── its own sound ────────────────────────────────────────────────────────
+
+test("ACCEPTANCE: Use its own sound — the shot is heard in the clip's sound, nothing asks for its line, and switching back is the film as it was", async () => {
+  const w = await open();
+  const before = await w.now();
+  const was = before.film.sections.find((s) => s.id === w.you.section)!.blocks[w.you.i];
+  assert.equal(was.sound.mode, "vo");
+  assert.notEqual(was.sound.status, "rec", "the sample's shot was meant to have a line still to record");
+  /* No clip to say it of: nothing happens. */
+  assert.equal(await setClipSound(w.db, w.id, w.you, true), false);
+  await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...clip() }, Date.now());
+  /* A clip starts with the film's sound, not its own. */
+  let now = await w.now();
+  assert.equal(clipOf(now.clips, w.you)!.ownSound, false);
+  let sh = shotOf(shotsNow(now), now.film, w.you);
+  assert.equal(sh.clip!.sound, false);
+  assert.equal(sh.sound.mode, "vo");
+  assert.equal(now.film.voice.totalS, before.film.voice.totalS);
+
+  /* Another shot has a clip too: what is said of this one isn't said of that. */
+  await addFilmClip(w.db, { projectId: w.id, ref: { section: "s9", i: 0 }, ...clip({ key: "u/u1/films/f/clips/other.mp4" }) }, Date.now());
+  const voiceWas = (await w.now()).film.voice.totalS;
+  assert.equal(await setClipSound(w.db, w.id, w.you, true), true);
+  now = await w.now();
+  assert.equal(clipOf(now.clips, { section: "s9", i: 0 })!.ownSound, false);
+  const b = now.film.sections.find((s) => s.id === w.you.section)!.blocks[w.you.i];
+  assert.deepEqual(b.sound, { mode: "sync", text: "", status: "have" });
+  /* The shot is the length it was, and so is the film. */
+  assert.equal(b.dur, was.dur);
+  assert.equal(now.film.totalS, before.film.totalS);
+  /* Its line is no longer one of the film's to record. */
+  assert.equal(now.film.voice.totalS, voiceWas - was.dur);
+  assert.equal(now.film.voice.recordedS, before.film.voice.recordedS);
+  sh = shotOf(shotsNow(now), now.film, w.you);
+  assert.equal(sh.clip!.sound, true);
+  assert.equal(sh.sound.says, CLIP_SOUND_NAME);
+  assert.equal(sh.sound.take, null);
+  assert.equal(sh.captions, false);
+  /* Only that shot. */
+  assert.deepEqual(shotsNow(now).filter((x) => x.clip?.sound).length, 1);
+  assert.deepEqual([...clipSoundAt(w.plan, now.clips)], [`${w.you.section}:${w.you.i}`]);
+
+  /* Back: the line, as it was. */
+  assert.equal(await setClipSound(w.db, w.id, w.you, false), true);
+  now = await w.now();
+  assert.deepEqual(now.film.sections.find((s) => s.id === w.you.section)!.blocks[w.you.i].sound, was.sound);
+  assert.equal(now.film.voice.totalS, before.film.voice.totalS);
+});
+
+test("a clip's own sound goes with that clip: a new clip on the shot starts without it, and taking the clip off gives the line back", async () => {
+  const w = await open();
+  await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...clip() }, Date.now() - 5000);
+  await setClipSound(w.db, w.id, w.you, true);
+  await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...clip({ key: "u/u1/films/f/clips/b.mp4" }) }, Date.now());
+  let now = await w.now();
+  assert.equal(clipOf(now.clips, w.you)!.ownSound, false);
+  assert.equal(now.film.sections.find((s) => s.id === w.you.section)!.blocks[w.you.i].sound.mode, "vo");
+  /* Said of the one in the film, not the older one. */
+  await setClipSound(w.db, w.id, w.you, true);
+  now = await w.now();
+  assert.equal(clipOf(now.clips, w.you)!.key, "u/u1/films/f/clips/b.mp4");
+  assert.equal(now.film.sections.find((s) => s.id === w.you.section)!.blocks[w.you.i].sound.mode, "sync");
+  await dropFilmClips(w.db, w.id, w.you);
+  now = await w.now();
+  assert.equal(now.film.sections.find((s) => s.id === w.you.section)!.blocks[w.you.i].sound.mode, "vo");
+  /* And a clip that says so on a shot that is no longer one a clip fills changes nothing. */
+  assert.equal(withClipSound(w.plan, [{ id: "x", ref: w.drawn, key: "k", mime: "video/mp4", durMs: 1, at: 1, fromMs: 0, sourceId: null, note: null, ownSound: true }]), w.plan);
+});
+
+test("a take of the line isn't played over a clip's own sound, and doesn't resize the shot", async () => {
+  const w = await open();
+  const before = (await w.now()).film.sections.find((s) => s.id === w.you.section)!.blocks[w.you.i];
+  await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...clip() }, Date.now() - 5000);
+  const take = await addFilmTake(w.db, { projectId: w.id, ref: w.you, r2Key: "u/u1/films/f/takes/t.webm", durMs: 9000 });
+  w.raw.prepare("UPDATE film_takes SET measured_ms = 9000, verdict = 'matches' WHERE id = ?").run(take);
+  let now = await w.now();
+  let sh = shotOf(shotsNow(now), now.film, w.you);
+  assert.ok(sh.sound.take, "the take should play under the clip while the clip's sound is off");
+  assert.notEqual(sh.dur, before.dur, "the take was meant to fit the shot, so that the next line shows it not doing so");
+  await setClipSound(w.db, w.id, w.you, true);
+  now = await w.now();
+  sh = shotOf(shotsNow(now), now.film, w.you);
+  assert.equal(sh.sound.take, null);
+  assert.equal(sh.dur, before.dur);
+  assert.equal(filmRenderPlan(shotsNow(now)).cuts.find((c) => c.clipKey)!.voiceKey, undefined);
+});
+
+test("the render and the player's page: the encoder is told the clip is heard, and the page unmutes it on that shot only", async () => {
+  const w = await open();
+  await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...clip() }, Date.now());
+  let now = await w.now();
+  assert.equal(filmRenderPlan(shotsNow(now)).cuts.find((c) => c.clipKey)!.clip!.sound, false);
+  await setClipSound(w.db, w.id, w.you, true);
+  now = await w.now();
+  assert.equal(filmRenderPlan(shotsNow(now)).cuts.find((c) => c.clipKey)!.clip!.sound, true);
+  const page = readFileSync("src/ui/pages/film-player.ts", "utf8");
+  assert.match(page, /clipEl\.muted = !\(sh\.look === "clip" && sh\.clip && sh\.clip\.sound\);/);
+  /* The encoder: heard only when asked and the file has sound; its sound padded to the shot's end, from where the clip comes in. */
+  const enc = readFileSync("container/render.mjs", "utf8");
+  assert.match(enc, /const own = cut\.clip\.sound === true && \(await probeHasAudio\(at\(cut\.url\)\)\);/);
+  assert.match(enc, /\.\.\.\(own\s+\? \["-filter_complex", pic \+ ";\[0:a\]aformat=[^"]*,apad,atrim=0:" \+ holdS\.toFixed\(3\) \+ "\[a\]", "-map", "\[v\]", "-map", "\[a\]"\]/);
+});
+
+test("the shot's page: what you hear, and the one button that changes it; the route says it of the person's own film", async () => {
+  const w = await open();
+  await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...clip() }, Date.now());
+  const at = `${w.you.section}:${w.you.i}`;
+  const page = async () => {
+    const now = await w.now();
+    return renderShot({ projectId: w.id, film: now.film, section: now.film.sections.find((x) => x.id === w.you.section)!, i: w.you.i, drawings: now.drawings, wide: now.wide, clip: clipOf(now.clips, w.you) } as never);
+  };
+  let html = await page();
+  assert.ok(html.includes(CLIP_QUIET) && !html.includes(CLIP_HEARD));
+  assert.match(html, new RegExp(`action="/p/${w.id}/film/shot/clip/sound"[^>]*><input type="hidden" name="at" value="${at}"><input type="hidden" name="own" value="1"><button[^>]*>${CLIP_SOUND_ON}</button>`));
+  await setClipSound(w.db, w.id, w.you, true);
+  html = await page();
+  assert.ok(html.includes(CLIP_HEARD) && !html.includes(CLIP_QUIET));
+  assert.match(html, new RegExp(`name="own" value="0"><button[^>]*>${CLIP_SOUND_OFF}</button>`));
+  /* And its sound is named for what it is: the clip's, and nobody else's words. */
+  assert.match(html, new RegExp(`>Sound</span><span[^>]*>${CLIP_SOUND_NAME}</span>`));
+  assert.doesNotMatch(html, /In their words/);
+  assert.ok(html.includes(CLIP_SAYS));
+  const src = readFileSync("src/index.ts", "utf8");
+  const route = src.slice(src.indexOf('app.post("/p/:id/film/shot/clip/sound"'));
+  const body = route.slice(0, route.indexOf("\n});"));
+  assert.match(body, /const user = await requireUser\(c\);\s+const project = await getProject\(c\.env\.DB, c\.req\.param\("id"\) \?\? "", user\.id\);\s+if \(!project\) return c\.notFound\(\);/);
+  assert.match(body, /await setClipSound\(c\.env\.DB, project\.id, ref, f\.own === "1"\);/);
 });
