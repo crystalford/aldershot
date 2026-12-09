@@ -330,6 +330,8 @@ export interface CutData {
    * short is a link to one short, and a crawl can reach the workbench at all.
    */
   shortId?: string | null;
+  /** The lines skipped as shorts, by block id (src/short-skips.ts). */
+  shortSkips?: string[];
   /** The length band and the count, from ?len= and ?count=. */
   shortLen?: string | null;
   shortCount?: number | null;
@@ -1213,7 +1215,12 @@ function shortsList(d: CutData): string {
   const notShorts = graded.filter((x) =>
     x.g.problems.some((pr) => pr.kind === "too-short" || pr.kind === "too-long"),
   );
-  const eligible = graded.filter((x) => !notShorts.includes(x));
+  /* Skipped lines stay in the list, after the ones still to decide, in the order they had. */
+  const skips = new Set(d.shortSkips ?? []);
+  const eligible = (() => {
+    const all = graded.filter((x) => !notShorts.includes(x));
+    return [...all.filter((x) => !skips.has(x.b.id)), ...all.filter((x) => skips.has(x.b.id))];
+  })();
 
   const chosenLen = LENGTHS.find(([name]) => name === d.shortLen);
   const chosenCount = COUNTS.includes(Number(d.shortCount)) ? Number(d.shortCount) : null;
@@ -1250,10 +1257,13 @@ function shortsList(d: CutData): string {
 
   /* What it adds up to. Minutes to post is the one number a person planning a
      week actually wants, and it is a sum of what is on screen. */
-  const totalMs = shown.reduce((n, x) => n + (x.b.end_ms - x.b.start_ms), 0);
+  /* What there is to post is what hasn't been skipped. */
+  const posting = shown.filter((x) => !skips.has(x.b.id));
+  const skippedN = shown.length - posting.length;
+  const totalMs = posting.reduce((n, x) => n + (x.b.end_ms - x.b.start_ms), 0);
   const stats = `<div data-content style="margin-bottom:10px;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45}">${
-    shown.length
-  } short${shown.length === 1 ? "" : "s"} · ${hms(totalMs / 1000)} to post${
+    posting.length
+  } short${posting.length === 1 ? "" : "s"} · ${hms(totalMs / 1000)} to post${skippedN ? ` · ${skippedN} skipped` : ""}${
     notShorts.length ? ` · ${notShorts.length} not shorts` : ""
   }</div>`;
 
@@ -1289,7 +1299,9 @@ function shortsList(d: CutData): string {
          /shorts-from-line takes. A block that is not a segment cannot
          become a short from a line, so it carries no index and no button. */
       const seg = b.id.startsWith("s:") ? b.id.slice(2) : "";
-      return `<div style="display:flex;gap:12px;align-items:baseline;padding:11px 13px;border-radius:${RADIUS.card};background:${C.surface}">
+      const skipped = skips.has(b.id);
+      return `<div data-short-row="${esc(b.id)}" style="display:flex;gap:12px;align-items:baseline;padding:11px 13px;border-radius:${RADIUS.card};background:${C.surface}${skipped ? ";opacity:.5" : ""}">
+        ${skipped ? `<span style="flex:none;font-size:10px;font-weight:600;letter-spacing:.06em;padding:2px 6px;border-radius:3px;background:${C.pill};color:${C.ink45};white-space:nowrap">SKIPPED</span>` : ""}
         <span data-content style="flex:none;font-size:10px;font-weight:600;letter-spacing:.06em;padding:2px 6px;border-radius:3px;background:${accentBg(accent)};color:${accent};white-space:nowrap">${esc(GRADE_NAME[g.grade].toUpperCase())}</span>
         <span style="flex:1 1 220px;min-width:min(200px,100%)">
           <span data-content style="display:block;font-size:${SIZE.body};line-height:1.5">${esc(b.text)}</span>
@@ -1343,7 +1355,7 @@ function shortsList(d: CutData): string {
     </div>
     ${said}
     ${briefBox(d.projectId)}
-    ${focused ? focusedShort(d, focused, eligible.length, eligible.indexOf(focused) + 1, order) : ""}
+    ${focused ? focusedShort(d, focused, eligible.length, eligible.indexOf(focused) + 1, order, skips.has(focused.b.id)) : ""}
     ${filters}
     ${stats}
     <div style="display:flex;flex-direction:column;gap:6px">${rows}</div>
@@ -1376,6 +1388,7 @@ function focusedShort(
   total: number,
   position: number,
   order: Map<string, number>,
+  skipped = false,
 ): string {
   const b = item.b;
   const ms = b.end_ms - b.start_ms;
@@ -1502,9 +1515,9 @@ function focusedShort(
       ${preview}
       <div style="flex:1 1 320px;min-width:min(320px,100%)">
         <div style="display:flex;gap:9px;align-items:baseline;flex-wrap:wrap">
-          <span data-short-state data-content style="flex:none;font-size:10px;font-weight:600;letter-spacing:.06em;padding:2px 6px;border-radius:3px;background:${accentBg(
-            ACCENT.green,
-          )};color:${ACCENT.green}">KEEPING</span>
+          <span data-short-state data-content style="flex:none;font-size:10px;font-weight:600;letter-spacing:.06em;padding:2px 6px;border-radius:3px;background:${
+            skipped ? C.pill : accentBg(ACCENT.green)
+          };color:${skipped ? C.ink45 : ACCENT.green}">${skipped ? "SKIPPED" : "KEEPING"}</span>
           <span data-content style="font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45}">${position} of ${total} shortlisted</span>
         </div>
         <div data-content style="margin-top:8px;font-size:${SIZE.quote};font-weight:600;line-height:1.35;text-wrap:pretty">${esc(b.text)}</div>
@@ -1528,8 +1541,8 @@ function focusedShort(
         </div>
 
         <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="short-skip" data-short="${esc(b.id)}"
-            style="font-size:${SIZE.meta};font-weight:600;padding:6px 13px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};border:none;cursor:pointer;font-family:inherit">Skip it</button>
+          <button type="button" class="short-skip" data-project="${esc(d.projectId)}" data-short="${esc(b.id)}" data-skipped="${skipped ? "1" : "0"}"
+            style="font-size:${SIZE.meta};font-weight:600;padding:6px 13px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};border:none;cursor:pointer;font-family:inherit">${skipped ? "Keep it" : "Skip it"}</button>
           <button type="button" class="short-make" data-project="${esc(d.projectId)}" data-block="${esc(b.id)}"
             style="font-size:${SIZE.meta};font-weight:600;padding:6px 13px;border-radius:${RADIUS.button};background:${C.active};color:${C.ink};border:none;cursor:pointer;font-family:inherit">Make the short</button>
         </div>

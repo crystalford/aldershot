@@ -626,6 +626,15 @@ const STATEMENTS: string[] = [
      error TEXT, created_at INTEGER NOT NULL
    )`,
 
+  /* A short somebody skipped, per cut: a decision about the shortlist, kept
+     so the list is as they left it. The row stays and its flag flips when
+     the skip is taken back (invariant 6). See src/short-skips.ts. */
+  `CREATE TABLE IF NOT EXISTS short_skips (
+     project_id TEXT NOT NULL REFERENCES v2_projects(id), block_id TEXT NOT NULL,
+     skipped INTEGER NOT NULL DEFAULT 1, at INTEGER NOT NULL,
+     PRIMARY KEY (project_id, block_id)
+   )`,
+
   `CREATE TABLE IF NOT EXISTS passes (
      id TEXT PRIMARY KEY, project_id TEXT REFERENCES v2_projects(id), source_id TEXT,
      n INTEGER NOT NULL, instruction TEXT NOT NULL,

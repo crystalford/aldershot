@@ -147,6 +147,7 @@ import {
 } from "./documents.ts";
 import { buildManifest, manifestJson, type LeftOut, type ManifestSource } from "./manifest.ts";
 import { cutLedger } from "./ledger.ts";
+import { setShortSkip, shortSkips } from "./short-skips.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
 import { publishedReceipt, receiptsHtml } from "./receipts.ts";
@@ -3024,6 +3025,7 @@ app.get("/p/:id/:stagePath", async (c) => {
            state: the back button works, a link to one short is a link to one
            short, and the crawl can reach it. */
         shortId: c.req.query("short") ?? null,
+        shortSkips: [...(await shortSkips(c.env.DB, project.id))],
         shortLen: c.req.query("len") ?? null,
         shortCount: Number(c.req.query("count")) || null,
         title: project.title,
@@ -6727,6 +6729,23 @@ app.post("/api/clips/:id/keep", async (c) => {
  * score, and the library shows it beside the scored ones without pretending a
  * model picked it.
  */
+/**
+ * SKIP A LINE AS A SHORT, or take the skip back (src/short-skips.ts). The
+ * line stays in the cut and in the shortlist; this is only what the person
+ * decided about posting it.
+ */
+app.post("/api/projects/:id/short-skip", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id"), user.id);
+  if (!project) return c.json({ error: "not found" }, 404);
+  const b = await body<{ block: string; skipped: boolean }>(c);
+  const block = typeof b.block === "string" ? b.block.trim() : "";
+  if (!block || block.length > 200 || typeof b.skipped !== "boolean") return c.json({ error: "which line, and skipped or not" }, 400);
+  await setShortSkip(c.env.DB, project.id, block, b.skipped);
+  return c.json({ ok: true, skipped: b.skipped });
+});
+
 app.post("/api/projects/:id/shorts-from-line", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);

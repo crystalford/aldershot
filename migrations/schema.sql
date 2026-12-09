@@ -417,6 +417,12 @@ CREATE TABLE IF NOT EXISTS renders (
     error TEXT, created_at INTEGER NOT NULL
   );
 
+CREATE TABLE IF NOT EXISTS short_skips (
+    project_id TEXT NOT NULL REFERENCES v2_projects(id), block_id TEXT NOT NULL,
+    skipped INTEGER NOT NULL DEFAULT 1, at INTEGER NOT NULL,
+    PRIMARY KEY (project_id, block_id)
+  );
+
 CREATE TABLE IF NOT EXISTS passes (
     id TEXT PRIMARY KEY, project_id TEXT REFERENCES v2_projects(id), source_id TEXT,
     n INTEGER NOT NULL, instruction TEXT NOT NULL,
