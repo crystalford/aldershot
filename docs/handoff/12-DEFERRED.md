@@ -134,6 +134,26 @@ nobody can check.
   the sentence cost a line; invariant 4 cuts both ways, and a status line is a
   claim like any other.
 
+- **A moment in the library has no reason after a pass over its video**
+  (found by the first real run, 9 Dec 2026, `scripts/first-run.cjs`). A
+  video is read and its moments are laid down by rule, with no score and no
+  reason (`src/moments.ts`), on the understanding that a scoring pass fills
+  them in (`saveClips`, "the pass annotates the span"). The real run uploaded
+  a video with a sentence: the pass found two moments, cut four lines, and
+  the cut's own lines carry the band and the reason ("Strong: both sides of
+  the decision laid out"). The library's two moments for that video still
+  had neither. A pass over one video writes to the cut's lines and never
+  reaches `saveClips`, so Highlights and a later cut from the library see
+  moments with nothing said about them. It belongs with "what a cut of one
+  video is": if that cut becomes moments in the engine's order, this goes
+  with it. The run lists it as known, and fails the day it starts working
+  so the line gets taken off.
+  A second thing the same run showed: the two moments laid down by rule were
+  20 and 25 seconds, five and six sentences each, for a 45-second video.
+  That is the whole video in two halves. The spans are sized off the
+  prototype's sample (29 to 47 seconds a moment); on short footage that
+  makes a moment out of everything.
+
 - **A video's sound is measured and nothing reads it yet** (4 Dec 2026,
   decision 49). The pass that makes the editing copy now also keeps the
   video's loudness, pitch and audio fingerprint (`src/sound.ts`), and

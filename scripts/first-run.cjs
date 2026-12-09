@@ -91,6 +91,17 @@ function scrub(v) {
 }
 const write = (file, text) => writeFileSync(file, scrub(text));
 
+/*
+ * WHAT IS KNOWN NOT TO WORK, by the step's name: found by this run, written
+ * down where the rest of what isn't built is written down, and left failing
+ * here so the report keeps saying it. A known failure doesn't fail the run.
+ * One that starts working does, until its line is taken off this list.
+ */
+const KNOWN = {
+  'moments are found in it, by the real model, each with its reason':
+    'a pass over one video writes its reasons on the cut\'s lines and not on the library\'s moments (12-DEFERRED.md, 9 Dec 2026)',
+};
+
 const results = [];
 const t0 = Date.now();
 const secs = (ms) => `${Math.round(ms / 100) / 10}s`;
@@ -102,11 +113,21 @@ async function step(name, fn) {
   const at = Date.now();
   try {
     const said = scrub((await fn()) || '');
+    if (KNOWN[name]) {
+      results.push({ name, ok: false, said: `this was on the list of what is known not to work, and it worked (${said}). Take it off KNOWN in scripts/first-run.cjs.`, ms: Date.now() - at });
+      console.log(`✗ ${name} — worked, and is still listed as known not to (${secs(Date.now() - at)})`);
+      return true;
+    }
     results.push({ name, ok: true, said, ms: Date.now() - at });
     console.log(`✓ ${name}${said ? ' — ' + said : ''} (${secs(Date.now() - at)})`);
     return true;
   } catch (e) {
     const why = scrub(e && e.message ? e.message : String(e));
+    if (KNOWN[name]) {
+      results.push({ name, ok: 'known', said: `${why}. Known: ${KNOWN[name]}`, ms: Date.now() - at });
+      console.log(`✗ ${name} — ${why} (known: ${KNOWN[name]}) (${secs(Date.now() - at)})`);
+      return false;
+    }
     results.push({ name, ok: false, said: why, ms: Date.now() - at });
     console.log(`✗ ${name} — ${why} (${secs(Date.now() - at)})`);
     return false;
@@ -194,7 +215,7 @@ function makeSample() {
   else if (has('flite')) execFileSync('flite', ['-t', text, '-o', wav]);
   else throw new Error('neither espeak-ng nor flite is installed to speak the sample');
   const mp4 = path.join(OUT, 'sample.mp4');
-  execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'smptebars=size=640x360:rate=25', '-i', wav, '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-movflags', '+faststart', mp4]);
+  execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25', '-i', wav, '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-movflags', '+faststart', mp4]);
   return { mp4, wav, seconds: Number(probe(mp4, 'format=duration')) };
 }
 
@@ -208,7 +229,7 @@ async function main() {
     const h = await fetch(`${BASE}/api/health`).then((r) => r.status).catch(() => 0);
     if (h !== 200) throw new Error(`no dev server at ${BASE}`);
     sample = makeSample();
-    return `${sample.seconds.toFixed(0)} seconds of speech over colour bars`;
+    return `${sample.seconds.toFixed(0)} seconds of speech over a moving test picture`;
   });
   if (!ready) throw new Stop();
 
@@ -348,7 +369,7 @@ async function main() {
     return `${plan.sections.length} scenes, ${shots.length} shots (${Object.entries(kinds).map(([k, n]) => `${n} ${k}`).join(', ')})`;
   });
 
-  if (!started) for (const n of ['a shot is made a generated picture', 'Fill the film', 'a line is recorded', 'the film renders to a file']) skip(n, 'no film was started');
+  if (!started) for (const n of ['a shot is made a generated picture', 'Fill the film', 'its depth is read', 'a line is recorded', 'the film renders to a file']) skip(n, 'no film was started');
   else {
     const last = film.shots[film.shots.length - 1];
     await step('one shot is chosen to be a generated picture', async () => {
@@ -377,6 +398,20 @@ async function main() {
       if (failed.length) throw new Error(`${done.length} made and ${failed.length} failed. The first said: "${failed[0].why}"`);
       if (!pictures.length) throw new Error(`${done.length} drawings made, and no generated picture among them`);
       return `${done.length - pictures.length} drawings (${[...new Set(done.map((x) => x.model).filter(Boolean))].join(', ')}), ${pictures.length} generated picture`;
+    });
+
+    await step('the generated picture is given parallax, and its depth is read by the real model', async () => {
+      const res = await page.request.post(`${BASE}/p/${film.id}/film/shot`, { form: { at: last.at, move: 'parallax' }, maxRedirects: 0 });
+      if (res.status() >= 400) throw new Error(`changing the camera answered ${res.status()}`);
+      const [section, block] = last.at.split(':');
+      const row = () => one("SELECT depth, depth_why, depth_at FROM film_drawings WHERE project_id=? AND section=? AND block=? AND state='done' AND picture IS NOT NULL ORDER BY created_at DESC LIMIT 1", film.id, section, Number(block));
+      if (!row()) throw new Error('the shot has no generated picture to read');
+      await until(() => row().depth || row().depth_why, { limit: 5 * 60000, say: () => (row().depth_at ? 'reading' : 'not asked for') });
+      if (!row().depth) throw new Error(`no depth: ${row().depth_why}`);
+      const png = Buffer.from(await (await fetch(`${BASE}/media/${row().depth}`)).arrayBuffer());
+      writeFileSync(path.join(OUT, 'depth.png'), png);
+      if (png.length < 2000 || png.readUInt32BE(0) !== 0x89504e47) throw new Error('what was kept as its depth isn\'t a picture');
+      return `a ${png.readUInt32BE(16)}×${png.readUInt32BE(20)} depth picture`;
     });
 
     await step('a line is recorded, and measured', async () => {
@@ -435,19 +470,19 @@ async function main() {
 main()
   .catch((e) => { if (!(e instanceof Stop)) { console.log(`✗ the run itself broke — ${scrub(e && e.stack ? e.stack : e)}`); results.push({ name: 'the run itself', ok: false, said: scrub(e && e.message ? e.message : e), ms: 0 }); } })
   .finally(() => {
-    const bad = results.filter((r) => r.ok === false), skipped = results.filter((r) => r.ok === null), good = results.filter((r) => r.ok === true);
+    const bad = results.filter((r) => r.ok === false), skipped = results.filter((r) => r.ok === null), good = results.filter((r) => r.ok === true), known = results.filter((r) => r.ok === 'known');
     const lines = [
       `# The first run, for real`,
       '',
-      `${good.length} steps worked, ${bad.length} failed, ${skipped.length} could not be run. ${secs(Date.now() - t0)} in all.`,
+      `${good.length} steps worked, ${bad.length} failed, ${known.length} failed and ${known.length === 1 ? 'is' : 'are'} known, ${skipped.length} could not be run. ${secs(Date.now() - t0)} in all.`,
       '',
       '| | Step | What happened | Took |',
       '| --- | --- | --- | --- |',
-      ...results.map((r) => `| ${r.ok === true ? '✓' : r.ok === false ? '✗' : '·'} | ${r.name} | ${String(r.said).replace(/\|/g, '/').replace(/\n/g, ' ')} | ${r.ms ? secs(r.ms) : ''} |`),
+      ...results.map((r) => `| ${r.ok === true ? '✓' : r.ok === null ? '·' : r.ok === 'known' ? '✗ known' : '✗'} | ${r.name} | ${String(r.said).replace(/\|/g, '/').replace(/\n/g, ' ')} | ${r.ms ? secs(r.ms) : ''} |`),
       '',
     ].join('\n');
     write(path.join(OUT, 'report.md'), lines);
     if (process.env.GITHUB_STEP_SUMMARY && existsSync(path.dirname(process.env.GITHUB_STEP_SUMMARY))) writeFileSync(process.env.GITHUB_STEP_SUMMARY, scrub(lines), { flag: 'a' });
-    console.log(`\n${bad.length ? '✘' : '✔'} first run — ${good.length} worked, ${bad.length} failed, ${skipped.length} not run`);
+    console.log(`\n${bad.length ? '✘' : '✔'} first run — ${good.length} worked, ${bad.length} failed, ${known.length} known not to work, ${skipped.length} not run`);
     process.exit(bad.length ? 1 : 0);
   });

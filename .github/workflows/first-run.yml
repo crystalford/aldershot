@@ -93,6 +93,12 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/first-run.cjs
 
+      # Every time, because a run can pass over an error nobody waited for.
+      - name: Errors the dev server logged
+        if: always()
+        run: |
+          grep -n "ERROR\|Uncaught\|\[ingest\]\|\[film-\|\[proxy\]\|\[sound\]" /tmp/dev.log | tail -60 || echo "none"
+
       - name: What the dev server and the render machine said
         if: failure()
         run: |
