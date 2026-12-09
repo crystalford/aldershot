@@ -215,6 +215,15 @@ nobody can check.
   - **The length is the browser's word** until the render, which plays what
     the file really is. A clip the browser can't time shows no length.
 
+- **A machine's own words on a row** (found by the first real run, 9 Dec
+  2026): fixed for renders, shorts, the two passes and Sketch
+  (`src/plain-why.ts`). What is shown is a sentence someone wrote; the
+  machine's account goes to the log as `[why] <where>: …`. Not gone
+  through: the API routes that answer `{ error: err.message }` to the page
+  (`src/index.ts`, three of them), a video's read failing (`src/ingest.ts`,
+  `src/begin.ts`), and Scout's adapters. Each needs its own sentence, and
+  the test in `test/plain-why.test.ts` only catches the one shape.
+
 - **A moment in the library has no reason after a pass over its video**
   (found by the first real run, 9 Dec 2026, `scripts/first-run.cjs`). A
   video is read and its moments are laid down by rule, with no score and no

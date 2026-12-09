@@ -331,10 +331,12 @@ test("ACCEPTANCE: Fill sends Sketch, what comes back waits for your eye as a dra
   }
   /* The one he couldn't draw is said, with why, on the film page. */
   assert.equal(now.drawFailed.length, 1);
-  assert.match(now.drawFailed[0].why, /Sketch couldn't be reached: provider is busy/);
+  assert.equal(now.drawFailed[0].why, "Sketch couldn't be reached. Try again in a minute.");
   const page = renderFilm({ projectId: id, title: "t", plan, rules: now.rules, drawings: now.drawings, drawFailed: now.drawFailed });
   assert.match(page, /Sketch couldn’t draw one shot\./);
-  assert.match(page, /provider is busy/);
+  /* The page says Sketch couldn't be reached, in our words; what the provider said is in the log, not on the page (src/plain-why.ts). */
+  assert.match(page, /Sketch couldn&#39;t be reached\. Try again in a minute\.|Sketch couldn't be reached\. Try again in a minute\./);
+  assert.doesNotMatch(page, /provider is busy/);
 
   /* The walk-through shows the drawing itself, not a description of one. */
   const first = lookQueue(now.film, readLook({})).find((r) => refs.some((x) => x.section === r.section && x.i === r.i) && at(now.film, r).picture.kind === "sketch")!;

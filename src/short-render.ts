@@ -17,6 +17,7 @@
  * product's stated rule is that nothing renders until you say so.
  */
 
+import { plainWhy } from "./plain-why.ts";
 import type { Env } from "./env.ts";
 import { lengthVerdict } from "./length.ts";
 import { advance, failJob, finishJob, startJob } from "./jobs.ts";
@@ -27,6 +28,9 @@ import { presignGet } from "./r2sign.ts";
 import { getSegments } from "./sources.ts";
 import { ulid } from "./id.ts";
 import { meter } from "./usage.ts";
+
+/** What a short that broke says when the machine's own account of it isn't something to show (src/plain-why.ts). */
+export const SHORT_FAILED = "Couldn't make that short. Try again; if it happens twice, it's ours to fix.";
 
 export interface ShortRenderOpts {
   userId: string;
@@ -180,8 +184,8 @@ export async function runShortRender(env: Env, opts: ShortRenderOpts): Promise<v
     /* Stopped is not broken — the rows already carry the true reason. */
     if (err instanceof Cancelled) return;
     /* Already a sentence a person can act on. */
-    if (err instanceof EncodeError) return void (await fail(err.message));
-    await fail(`Couldn't make that short: ${err instanceof Error ? err.message : String(err)}`);
+    if (err instanceof EncodeError) return void (await fail(plainWhy(err, SHORT_FAILED, "short render")));
+    await fail(plainWhy(err, SHORT_FAILED, "short render"));
   }
 }
 

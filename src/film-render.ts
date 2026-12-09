@@ -36,6 +36,7 @@
  * because their sound is theirs and isn't fetched.
  */
 
+import { plainWhy, RENDER_FAILED } from "./plain-why.ts";
 import type { Env } from "./env.ts";
 import { DESIGNS, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Drawing } from "./sketch.ts";
 import { cues } from "./film-export.ts";
@@ -463,8 +464,8 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     await finishJob(env.DB, jobId);
   } catch (err) {
     if (err instanceof Cancelled) return;
-    if (err instanceof EncodeError) return void (await fail(err.message));
+    if (err instanceof EncodeError) return void (await fail(plainWhy(err, RENDER_FAILED, `film render ${renderId}`)));
     const timedOut = err instanceof Error && /timeout|abort/i.test(err.name + err.message);
-    await fail(timedOut ? "The encoder didn't finish in time. It may be busy — try again." : `Couldn't put it together: ${err instanceof Error ? err.message : String(err)}`);
+    await fail(timedOut ? "The encoder didn't finish in time. It may be busy — try again." : plainWhy(err, RENDER_FAILED, `film render ${renderId}`));
   }
 }

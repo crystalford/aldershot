@@ -30,6 +30,7 @@
  * the person's own prefix.
  */
 
+import { plainWhy } from "./plain-why.ts";
 import { ulid } from "./id.ts";
 import type { ComputedFilm, FilmPlan, SectionRule } from "./film-plan.ts";
 import type { BlockRef } from "./film-needs.ts";
@@ -43,6 +44,9 @@ import { askDepth, depthNow, runDepth, type DepthNow, type DepthRow } from "./fi
 import { needsDepth } from "./depth-move.ts";
 import { getLook, isLook, LOOK_DEFAULT, type Look } from "./picture-look.ts";
 import { meter } from "./usage.ts";
+
+/** What a shot says when Sketch couldn't be asked at all (src/plain-why.ts). */
+export const SKETCH_UNREACHED = "Sketch couldn't be reached. Try again in a minute.";
 
 export type DrawState = "drawing" | "done" | "failed";
 
@@ -424,7 +428,7 @@ export async function runFilmDraw(
           if (again && "drawing" in again) out = again;
         }
       } catch (e) {
-        out = { why: `Sketch couldn't be reached: ${e instanceof Error ? e.message : String(e)}`, model: "" };
+        out = { why: plainWhy(e, SKETCH_UNREACHED, "Sketch"), model: "" };
       }
     }
     if ("picture" in out) {
