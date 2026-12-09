@@ -1736,10 +1736,10 @@ const SIGNED_OFF = new Map([
       "opened. Green, as the group's name is: it is footage the person has.",
   ],
   [
-    "It's this shot's picture, held with a slow push in, for as long as the shot runs.",
+    "It's this shot's picture for as long as the shot runs. How it moves is under Camera.",
     "Under a photo on a shot's page. The canvas's 'Upload a photo' drops " +
-      "the photo in and offers how it moves; here it gets the slow push a " +
-      "still gets, and the page says so.",
+      "the photo in and offers how it moves; the page says what the photo " +
+      "is doing and where that choice is.",
   ],
   [
     "Upload the file",

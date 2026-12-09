@@ -147,7 +147,7 @@ import {
 } from "./documents.ts";
 import { buildManifest, manifestJson, type LeftOut, type ManifestSource } from "./manifest.ts";
 import { cutLedger } from "./ledger.ts";
-import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, clipOf, clipWhen, dropFilmClips, fitsSeenAt, footageFits, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
+import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, clipOf, clipWhen, dropFilmClips, fitsSeenAt, footageFits, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
 import { setShortSkip, shortSkips } from "./short-skips.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
@@ -2699,8 +2699,9 @@ app.post("/p/:id/film/shot", async (c) => {
     noGen,
     kind: text("kind"), what: text("what"), line: text("line"), device: text("device"), secs: whole("secs"), secsWas: whole("secs_was"),
     own: { credit: ticked("credit"), captions: ticked("captions"), tin },
-    /* The camera on a generated shot's still, and the point a punch lands on when the picture was clicked. */
+    /* The camera on a generated shot's still, or on a photo of the person's own, and the point a punch lands on when the picture was clicked. */
     move: text("move"),
+    still: text("move") ? Boolean(((x) => x && isPhoto(x))(clipOf((await filmNow(c.env.DB, project.id, plan)).clips, ref))) : false,
     shape: text("shape"),
     /* Its own look, against the film's that the page showed. */
     look: text("look"),

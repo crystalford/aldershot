@@ -12,6 +12,7 @@ import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, aimed, SHAPES, TINS, applyShotRules, he
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
+import { needsDepth } from "./depth-move.ts";
 import { clipRules, clipSoundAt, filmClips, withClipSound, type FilmClip } from "./film-clips.ts";
 import { isLook, LOOK_NAME, type Look } from "./picture-look.ts";
 import { depthToRead, drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
@@ -382,7 +383,7 @@ export async function editShot(
   projectId: string,
   plan: FilmPlan,
   ref: BlockRef,
-  to: { kind?: string; what?: string; line?: string; device?: string; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number }; noGen?: boolean; shape?: string; look?: string; lookWas?: string },
+  to: { kind?: string; what?: string; line?: string; device?: string; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number }; noGen?: boolean; /** The shot has a photo of the person's own on it (src/film-clips.ts). */ still?: boolean; shape?: string; look?: string; lookWas?: string },
   now = Date.now(),
 ): Promise<number> {
   const sec = plan.sections.find((s) => s.id === ref.section);
@@ -395,7 +396,8 @@ export async function editShot(
   const kind = (SHOT_KINDS as readonly string[]).includes(to.kind ?? "") && !(to.kind === "gen" && to.noGen) ? (to.kind as PictureKind) : null;
   /* Something real that Scout has found, or is still out for, is the same kind as "wanted". */
   const same = (a: PictureKind, c: PictureKind) => a === c || (c === "wanted" && (a === "found" || a === "archive"));
-  if (kind && what && (!same(b.picture.kind, kind) || what !== b.picture.what)) {
+  const repictured = Boolean(kind && what && (!same(b.picture.kind, kind as PictureKind) || what !== b.picture.what));
+  if (kind && repictured) {
     await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, picture: { kind, what }, text: `${name}: the picture is now “${what}”.` }, plan.acts.length, now);
     n += 1;
   }
@@ -428,10 +430,13 @@ export async function editShot(
     await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, look: to.look, text: `${name}: its generated picture is ${LOOK_NAME[to.look].toLowerCase()}.` }, plan.acts.length, now + n);
     n += 1;
   }
-  /* The camera on its still: a generated shot's, and only a change is
-     written. A punch and a rack focus carry the point they are aimed at; any other move has none. */
+  /* The camera on its still: a generated shot's, or a photo of the person's
+     own, and only a change is written. A punch and a rack focus carry the
+     point they are aimed at; any other move has none. A photo has no depth
+     read, so the two moves that need it aren't taken for one — and a photo
+     on a shot whose picture is being changed in the same save was the other picture's. */
   const move = (MOVES as readonly string[]).includes(to.move ?? "") ? (to.move as Move) : null;
-  if (move && (kind ?? b.picture.kind) === "gen") {
+  if (move && ((kind ?? b.picture.kind) === "gen" || (to.still === true && !repictured && !needsDepth(move)))) {
     const was = { move: b.camera?.move ?? "in", x: b.camera?.focus?.x ?? 0.5, y: b.camera?.focus?.y ?? 0.5 };
     const part = (v: number | undefined, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000 : d);
     const x = part(to.focus?.x, was.x), y = part(to.focus?.y, was.y);
