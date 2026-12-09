@@ -1836,6 +1836,14 @@ const SIGNED_OFF = new Map([
       "same choice made with the player's own playhead.",
   ],
   [
+    "End at",
+    "Under 'Start at' on a shot's clip: where the clip stops, which is the " +
+      "shot's length. The canvas trims by dragging on a timeline; this is " +
+      "the same choice as a time.",
+  ],
+  ["End here", "Beside that box: take the end from where the clip is playing on the page."],
+  ["This sets the shot's length, to the nearest second.", "The line beside 'End here': a clip has no out-point of its own, so ending it is setting how long the shot runs."],
+  [
     "Fits this shot",
     "On the shot's page, on the moments at the head of 'From your footage' " +
       "that To do offered for it, so the ones chosen for the shot are told " +

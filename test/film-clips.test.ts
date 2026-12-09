@@ -637,7 +637,7 @@ test("Start here: the clip has the one player's bar in its own wrapper, and a bu
   const client = readFileSync("src/ui/client.ts", "utf8");
   const h = client.slice(client.indexOf('document.querySelectorAll(".clip-here")'));
   const handler = h.slice(0, h.indexOf("\n});") + 5);
-  assert.ok(handler.includes('const box = document.getElementById("clip-start");') && handler.includes('const v = document.querySelector(".clip-player video");'));
+  assert.ok(handler.includes('const box = document.getElementById(btn.dataset.box || "clip-start");') && handler.includes('const v = document.querySelector(".clip-player video");'));
   assert.ok(handler.includes('box.value = Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60) + (t ? "." + t : "");'));
   assert.ok(handler.includes("if (box.form) box.form.submit();"));
   assert.ok(!handler.includes("`") && !handler.includes("${"));
@@ -650,4 +650,84 @@ test("Start here: the clip has the one player's bar in its own wrapper, and a bu
   await addFilmClip(w.db, { projectId: w.id, ref: w.you, key: "u/u1/films/f/clips/p.jpg", mime: "image/jpeg", durMs: null }, Date.now() + 5000);
   html = await page();
   assert.doesNotMatch(html, /clip-player|clip-here/);
+});
+
+/* ── where the clip stops ─────────────────────────────────────────────── */
+import { clipEndSecs, clipEndText, clipRunsOut } from "../src/film-clips.ts";
+import { CLIP_END, CLIP_END_HERE, CLIP_END_SAYS, clipShortSays } from "../src/ui/pages/film-shot.ts";
+import { MAX_SHOT_S, MIN_BLOCK_S } from "../src/film-plan.ts";
+
+test("where a clip stops is the shot's length: whole seconds from its start, inside what a shot can be; not an end unless a second after the start", () => {
+  assert.equal(clipEndSecs(12_000, 19_000), 7);
+  assert.equal(clipEndSecs(12_000, 19_400), 7);
+  assert.equal(clipEndSecs(12_000, 19_500), 8);
+  assert.equal(clipEndSecs(1500, 9000), 8, "7.5 seconds from a start part-way through a second");
+  /* Not an end: at the start, before it, or under a second after. */
+  for (const end of [12_000, 11_000, 0, 12_900]) assert.equal(clipEndSecs(12_000, end), null, String(end));
+  assert.equal(clipEndSecs(12_000, 13_000), MIN_BLOCK_S, "a second is an end, and the shortest shot there is");
+  assert.equal(clipEndSecs(0, 500_000), MAX_SHOT_S);
+  assert.deepEqual([MIN_BLOCK_S, MAX_SHOT_S], [2, 120], "the function's own defaults are the plan's");
+  assert.equal(clipEndSecs(0, 500_000, null, 2, 30), 30);
+  assert.equal(clipEndSecs(0, 1200, null, 5, 30), 5);
+  /* Past the end of a clip whose length is known is the clip's end. */
+  assert.equal(clipEndSecs(2000, 60_000, 7400), 5);
+  assert.equal(clipEndSecs(7000, 60_000, 7400), null, "under a second of it is left");
+  assert.equal(clipEndSecs(2000, 60_000, null), 58);
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY]) { assert.equal(clipEndSecs(0, bad), null); assert.equal(clipEndSecs(bad, 5000), null); }
+  /* What the page shows for it reads back as the same length. */
+  assert.equal(clipEndText(12_000, 7), "0:19");
+  assert.equal(clipEndText(1500, 8), "0:09.5");
+  for (const [from, secs] of [[0, 2], [1500, 8], [59_900, 30], [83_000, 120]] as const) assert.equal(clipEndSecs(from, clipStartMs(clipEndText(from, secs))!), secs);
+});
+
+test("the shot's page: End at shows where the clip stops now, End here names its box, and a photo has neither", async () => {
+  const w = await open();
+  await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...clip() }, Date.now());
+  const page = async () => {
+    /* The plan as it stands: a length set by hand is in it (getFilmPlan applies the shot's rules). */
+    const now = await filmNow(w.db, w.id, (await getFilmPlan(w.db, w.id))!);
+    const section = now.film.sections.find((x) => x.id === w.you.section)!;
+    return { html: renderShot({ projectId: w.id, film: now.film, section, i: w.you.i, drawings: now.drawings, wide: now.wide, clip: clipOf(now.clips, w.you) } as never), dur: section.blocks[w.you.i].dur };
+  };
+  let { html, dur } = await page();
+  assert.deepEqual([CLIP_END, CLIP_END_HERE, CLIP_END_SAYS], ["End at", "End here", "This sets the shot’s length, to the nearest second."]);
+  assert.match(html, new RegExp(`<form method="post" action="/p/${w.id}/film/shot/clip/end"[^>]*>\\s*<input type="hidden" name="at" value="${w.you.section}:${w.you.i}">`));
+  assert.ok(html.includes(`id="clip-end" name="end" inputmode="decimal" autocomplete="off" value="${clipEndText(0, dur)}"`), "the start and the shot's length");
+  assert.match(html, /<button type="button" class="clip-here" data-box="clip-end"[^>]*>End here<\/button>/);
+  assert.ok(html.includes(CLIP_END_SAYS));
+  /* Start here still names no box, so it is the start's. */
+  assert.match(html, /<button type="button" class="clip-here" title="[^"]*" style="[^"]*">Start here<\/button>/);
+  /* It moves with the start, and with the shot's length. */
+  await setClipStart(w.db, w.id, w.you, 3000);
+  ({ html, dur } = await page());
+  assert.ok(html.includes(`name="end" inputmode="decimal" autocomplete="off" value="${clipEndText(3000, dur)}"`));
+  await editShot(w.db, w.id, w.plan, w.you, { secs: dur + 3, secsWas: dur });
+  const after = await page();
+  assert.equal(after.dur, dur + 3);
+  assert.ok(after.html.includes(`name="end" inputmode="decimal" autocomplete="off" value="${clipEndText(3000, dur + 3)}"`));
+  /* The shot here is far longer than the 7.4 seconds of clip: the page says the clip runs out, and where. */
+  assert.equal(clipShortSays(7400), "The clip ends at 0:07, before the shot does. Its last frame holds until the cut.");
+  assert.ok(after.html.includes(clipShortSays(7400)));
+  assert.deepEqual([clipRunsOut(0, 7, 7400), clipRunsOut(0, 8, 7400), clipRunsOut(3000, 5, 7400), clipRunsOut(3000, 4, 7400), clipRunsOut(0, 500, null), clipRunsOut(0, 500, 0)], [false, true, true, false, false, false]);
+  /* Ended inside the clip, it says nothing of the kind. */
+  await editShot(w.db, w.id, (await getFilmPlan(w.db, w.id))!, w.you, { secs: clipEndSecs(3000, 7000, 7400)!, secsWas: after.dur });
+  const inside = await page();
+  assert.equal(inside.dur, 4);
+  assert.doesNotMatch(inside.html, /clip-short|before the shot does/);
+  /* A photo doesn't stop anywhere. */
+  await addFilmClip(w.db, { projectId: w.id, ref: w.you, key: "u/u1/films/f/clips/p.jpg", mime: "image/jpeg", durMs: null }, Date.now() + 5000);
+  assert.doesNotMatch((await page()).html, /clip\/end|clip-end|clip-short/);
+});
+
+test("the route: the end as typed, against the clip's start and length, saved the way the Length box saves", () => {
+  const src = readFileSync("src/index.ts", "utf8");
+  const route = src.slice(src.indexOf('app.post("/p/:id/film/shot/clip/end"'));
+  const body = route.slice(0, route.indexOf("\n});"));
+  assert.match(body, /if \(!project\) return c\.notFound\(\);/);
+  assert.match(body, /const endMs = clipStartMs\(typeof f\.end === "string" \? f\.end : ""\);\s+if \(endMs === null\) return back;/);
+  assert.match(body, /if \(!clip \|\| isPhoto\(clip\) \|\| !b\) return back;/);
+  assert.match(body, /const secs = clipEndSecs\(clip\.fromMs, endMs, clip\.durMs, MIN_BLOCK_S, MAX_SHOT_S\);\s+if \(secs !== null\) await editShot\(c\.env\.DB, project\.id, plan, ref, \{ secs, secsWas: b\.dur \}\);/);
+  /* The client's one handler serves both buttons: the button names its box, and Start here names none. */
+  const client = readFileSync("src/ui/client.ts", "utf8");
+  assert.equal(client.split('document.querySelectorAll(".clip-here")').length, 2);
 });

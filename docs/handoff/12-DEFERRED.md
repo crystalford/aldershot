@@ -167,8 +167,15 @@ nobody can check.
     the page's preview start there. The clip on the page has the one
     player's bar, and "Start here" takes the start from where it is
     playing, so the moment is chosen by eye; the box is for typing it.
-    There is no out-point:
-    the shot's length is where the clip stops.
+    **Where it stops: built** (9 Dec). "End at" and "End here" set where
+    the clip stops, which is the shot's length: the time picked, less the
+    start, to the nearest second, saved as the same rule the Length box
+    writes. An end that isn't a second after the start changes nothing.
+    When the shot is longer than what is left of the clip the page says
+    so, and that its last frame holds. What it doesn't do: a shot is whole
+    seconds, so the end can be half a second off the frame picked; and on
+    a shot with a recorded line, a take recorded afterwards fits the shot
+    to the voice again, as it does after any length set by hand.
   - **A cleared find plays in the cut: built** (9 Dec, `src/find-embed.ts`).
     A found shot that has been cleared, with no file of the person's on
     it, plays in YouTube's own player while the film plays: from the
