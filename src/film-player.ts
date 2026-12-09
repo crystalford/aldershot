@@ -19,8 +19,12 @@
  *     to be not made yet ("A ghost — not made yet");
  *   - something real — a find, the archive, a shot still wanted — is framed
  *     with what it shows. A find Scout verified carries its source and its
- *     moment, linked there: nothing is downloaded or played from it here
- *     (invariant 9);
+ *     moment, linked there: nothing is downloaded from it (invariant 9).
+ *     Once it is cleared and the film is playing, it plays in the
+ *     platform's own player, from its moment, for the shot's length
+ *     (src/find-embed.ts). This used to say nothing is played from a find
+ *     here. The rule that mattered was never "don't show it": it is "don't
+ *     take it", and the platform's embed shows it without taking it;
  *   - you, on camera, is the canvas's line-drawn figure until you film it.
  *
  * WHAT IS HEARD: your take, where the line is recorded — the newest, as the
@@ -37,6 +41,7 @@
  * PURE. The data only; src/ui/pages/film-player.ts draws it and plays it.
  */
 
+import { findEmbed } from "./find-embed.ts";
 import type { ComputedFilm, PictureState } from "./film-plan.ts";
 import { findFrom, type Find } from "./film-crew.ts";
 import type { FilmTake } from "./film-takes.ts";
@@ -90,6 +95,8 @@ export interface PlayShot {
   photo?: boolean;
   /** For a framed shot with a find: where it is. */
   find: { url: string; source: string; atS: number } | null;
+  /** For a cleared find with no file behind it: the platform's own player for it (src/find-embed.ts). Shown only while the film plays. */
+  embed?: string | null;
   /** How it comes in: the first shot of a section dissolves when the rule is on. */
   tin: "dissolve" | "cut";
   /** The credit line on the picture, when this shot is credited on screen. */
@@ -293,6 +300,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         depth: look === "picture" ? depth : null,
         clip: clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, sound: clip.ownSound && mode === "sync" } : null,
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
+        /* Cleared, and nothing of the person's to play instead: it plays from where it is. Heard only where the shot's sound is the find's own words. */
+        embed: f && kind === "found" && (status === "have" || status === "approved") && !file ? findEmbed(f.url, mode === "sync") : null,
         tin: own.tin ?? (i === 0 && wide.dissolve ? "dissolve" : "cut"),
         credit: creditOn ? credit : null,
         by: credit,
