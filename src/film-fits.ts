@@ -27,7 +27,7 @@
  */
 import type { Env } from "./env.ts";
 import type { ComputedFilm } from "./film-plan.ts";
-import { arrivedSays, CLIP_KINDS, CLIP_POOL, clipOf, fitRefusals, fitsSeenAt, footageFits, newFits, type ClipMoment, type FilmClip, type Refused } from "./film-clips.ts";
+import { arrivedSays, CLIP_KINDS, CLIP_POOL, clipOf, FIT_CHOICES, firstOf, fitRefusals, fitsSeenAt, footageFits, newFits, type ClipMoment, type FilmClip, type Refused } from "./film-clips.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { embed } from "./embeddings.ts";
 import { listMoments, momentsByIds } from "./library.ts";
@@ -50,31 +50,33 @@ export function openShots(film: ComputedFilm, clips: FilmClip[]): Array<{ at: st
   return out;
 }
 
+interface Near { id: string; score: number }
 export interface MeantDeps {
   embed: (env: Env, texts: string[]) => Promise<number[][] | null>;
-  /** The nearest moment of this person's to a vector: its id and how near, or null when there is none. */
-  nearest: (env: Env, userId: string, vector: number[]) => Promise<{ id: string; score: number } | null>;
+  /** The nearest moments of this person's to a vector, nearest first: each one's id and how near. One, a list, or null when there is none. */
+  nearest: (env: Env, userId: string, vector: number[]) => Promise<Near | Near[] | null>;
 }
 
 const REAL: MeantDeps = {
   embed,
   nearest: async (env, userId, vector) => {
     if (!env.VECTORIZE) throw new Error("no index");
-    const got = await env.VECTORIZE.query(vector, { topK: 1, filter: { user_id: userId } });
-    const m = (got.matches ?? [])[0];
-    return m ? { id: m.id, score: Number(m.score) } : null;
+    const got = await env.VECTORIZE.query(vector, { topK: FIT_CHOICES, filter: { user_id: userId } });
+    return (got.matches ?? []).map((m) => ({ id: m.id, score: Number(m.score) }));
   },
 };
 
 /**
- * The moment nearest in meaning to each of the film's empty shots, keyed
- * "section:index". Asks only about shots whose kept answer is stale.
+ * The moments nearest in meaning to each of the film's empty shots, nearest
+ * first, keyed "section:index": up to `FIT_CHOICES`, every one of them near
+ * enough by itself. Asks only about shots whose kept answer is stale.
  */
-export async function meantFits(env: Env, userId: string, projectId: string, film: ComputedFilm, clips: FilmClip[], now = Date.now(), deps: MeantDeps = REAL): Promise<Map<string, ClipMoment>> {
+export async function meantChoices(env: Env, userId: string, projectId: string, film: ComputedFilm, clips: FilmClip[], now = Date.now(), deps: MeantDeps = REAL): Promise<Map<string, ClipMoment[]>> {
   const open = openShots(film, clips);
-  const out = new Map<string, ClipMoment>();
+  const out = new Map<string, ClipMoment[]>();
   if (!open.length) return out;
-  const { results } = await env.DB.prepare("SELECT shot, said, clip_id, at FROM film_fits_meant WHERE project_id = ?").bind(projectId).all<{ shot: string; said: string; clip_id: string | null; at: number }>();
+  type Kept = { shot: string; said: string; clip_id: string | null; more: string | null; at: number };
+  const { results } = await env.DB.prepare("SELECT shot, said, clip_id, more, at FROM film_fits_meant WHERE project_id = ?").bind(projectId).all<Kept>();
   const kept = new Map((results ?? []).map((r) => [r.shot, r]));
   const newest = await env.DB.prepare("SELECT MAX(created_at) AS t FROM v2_clips WHERE user_id = ? AND deleted_at IS NULL").bind(userId).first<{ t: number | null }>();
   const arrived = Number(newest?.t ?? 0);
@@ -85,11 +87,14 @@ export async function meantFits(env: Env, userId: string, projectId: string, fil
       const vectors = await deps.embed(env, stale.map((o) => o.said));
       if (vectors && vectors.length === stale.length) {
         const found = await Promise.all(stale.map((_, i) => deps.nearest(env, userId, vectors[i])));
-        const put = env.DB.prepare("INSERT INTO film_fits_meant (project_id, shot, said, clip_id, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(project_id, shot) DO UPDATE SET said = excluded.said, clip_id = excluded.clip_id, at = excluded.at");
+        const put = env.DB.prepare("INSERT INTO film_fits_meant (project_id, shot, said, clip_id, more, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(project_id, shot) DO UPDATE SET said = excluded.said, clip_id = excluded.clip_id, more = excluded.more, at = excluded.at");
         for (let i = 0; i < stale.length; i++) {
-          const near = found[i] && found[i]!.score >= MEANT_NEAR ? found[i]!.id : null;
-          await put.bind(projectId, stale[i].at, stale[i].said, near, now).run();
-          kept.set(stale[i].at, { shot: stale[i].at, said: stale[i].said, clip_id: near, at: now });
+          const got = found[i];
+          /* Each one has to be near enough by itself: the second nearest thing in a library is not a second choice unless it is also near. */
+          const near = (Array.isArray(got) ? got : got ? [got] : []).filter((x) => x.score >= MEANT_NEAR).sort((a, b) => b.score - a.score).slice(0, FIT_CHOICES).map((x) => x.id);
+          const more = near.length > 1 ? JSON.stringify(near.slice(1)) : null;
+          await put.bind(projectId, stale[i].at, stale[i].said, near[0] ?? null, more, now).run();
+          kept.set(stale[i].at, { shot: stale[i].at, said: stale[i].said, clip_id: near[0] ?? null, more, at: now });
         }
       }
     } catch (err) {
@@ -99,13 +104,40 @@ export async function meantFits(env: Env, userId: string, projectId: string, fil
   }
 
   /* What is kept, for the shots still open and still asked in the same words. A moment since deleted isn't in the library's answer, and so isn't offered. */
+  const idsOf = (k: Kept): string[] => {
+    if (!k.clip_id) return [];
+    let more: unknown = [];
+    try { more = k.more ? JSON.parse(k.more) : []; } catch { more = []; }
+    return [k.clip_id, ...(Array.isArray(more) ? more.filter((x): x is string => typeof x === "string") : [])];
+  };
   const want = open.map((o) => ({ o, k: kept.get(o.at) })).filter((x) => x.k && x.k.clip_id && x.k.said === x.o.said);
   if (!want.length) return out;
-  const moments = await momentsByIds(env.DB, userId, [...new Set(want.map((x) => x.k!.clip_id as string))]);
+  const moments = await momentsByIds(env.DB, userId, [...new Set(want.flatMap((x) => idsOf(x.k!)))]);
   const byId = new Map(moments.map((m) => [m.id, m]));
   for (const x of want) {
-    const m = byId.get(x.k!.clip_id as string);
-    if (m) out.set(x.o.at, { id: m.id, source_id: m.source_id, source_title: m.source_title, start_ms: m.start_ms, end_ms: m.end_ms, quote: m.quote, created_at: m.created_at });
+    const list = idsOf(x.k!).map((id) => byId.get(id)).filter((m): m is NonNullable<typeof m> => !!m)
+      .map((m) => ({ id: m.id, source_id: m.source_id, source_title: m.source_title, start_ms: m.start_ms, end_ms: m.end_ms, quote: m.quote, created_at: m.created_at }));
+    if (list.length) out.set(x.o.at, list);
+  }
+  return out;
+}
+/** The nearest one for each shot. */
+export async function meantFits(env: Env, userId: string, projectId: string, film: ComputedFilm, clips: FilmClip[], now = Date.now(), deps: MeantDeps = REAL): Promise<Map<string, ClipMoment>> {
+  return firstOf(await meantChoices(env, userId, projectId, film, clips, now, deps));
+}
+
+/**
+ * A shot's choices, both kinds as one list: the moments near in meaning
+ * first, then the ones that share its words, no moment twice, none the
+ * person refused for that shot, `FIT_CHOICES` at most.
+ */
+export function fitChoices(meant: ReadonlyMap<string, ClipMoment[]>, worded: ReadonlyMap<string, ClipMoment[]>, refused: Refused = new Map(), n = FIT_CHOICES): Map<string, ClipMoment[]> {
+  const out = new Map<string, ClipMoment[]>();
+  for (const at of new Set([...meant.keys(), ...worded.keys()])) {
+    const no = refused.get(at);
+    const seen = new Set<string>();
+    const list = [...(meant.get(at) ?? []), ...(worded.get(at) ?? [])].filter((m) => !no?.has(m.id) && !seen.has(m.id) && !!seen.add(m.id)).slice(0, n);
+    if (list.length) out.set(at, list);
   }
   return out;
 }

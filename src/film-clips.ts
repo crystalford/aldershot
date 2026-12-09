@@ -210,8 +210,14 @@ export async function fitRefusals(db: D1Database, projectId: string): Promise<Ma
 export async function refuseFit(db: D1Database, projectId: string, shot: string, clipId: string, now = Date.now()): Promise<void> {
   await db.prepare("INSERT OR IGNORE INTO film_fit_no (project_id, shot, clip_id, at) VALUES (?, ?, ?, ?)").bind(projectId, shot, clipId, now).run();
 }
-export function footageFits(film: ComputedFilm, clips: FilmClip[], moments: ClipMoment[], refused: Refused = new Map()): Map<string, ClipMoment> {
-  const out = new Map<string, ClipMoment>();
+/**
+ * MORE THAN ONE: a shot is offered up to `FIT_CHOICES` moments, best first.
+ * One guess is a yes or a no; two or three is a choice, and the second-best
+ * by a count of words is often the one a person would pick by eye.
+ */
+export const FIT_CHOICES = 3;
+export function footageChoices(film: ComputedFilm, clips: FilmClip[], moments: ClipMoment[], refused: Refused = new Map(), n = FIT_CHOICES): Map<string, ClipMoment[]> {
+  const out = new Map<string, ClipMoment[]>();
   if (!moments.length) return out;
   for (const s of film.sections)
     s.blocks.forEach((b, i) => {
@@ -219,10 +225,19 @@ export function footageFits(film: ComputedFilm, clips: FilmClip[], moments: Clip
       if (clipOf(clips, { section: s.id, i })) return;
       /* A moment the person said isn't this shot's is not offered for it again; the next best is. */
       const no = refused.get(`${s.id}:${i}`);
-      const best = matchMoments(no ? moments.filter((m) => !no.has(m.id)) : moments, `${b.picture.what} ${b.sound.text ?? ""}`, "", 1, FIT_WORDS)[0];
-      if (best) out.set(`${s.id}:${i}`, best);
+      const best = matchMoments(no ? moments.filter((m) => !no.has(m.id)) : moments, `${b.picture.what} ${b.sound.text ?? ""}`, "", n, FIT_WORDS);
+      if (best.length) out.set(`${s.id}:${i}`, best);
     });
   return out;
+}
+/** The best moment for each shot: the first of its choices. */
+export function firstOf(choices: ReadonlyMap<string, ClipMoment[]>): Map<string, ClipMoment> {
+  const out = new Map<string, ClipMoment>();
+  for (const [at, list] of choices) if (list[0]) out.set(at, list[0]);
+  return out;
+}
+export function footageFits(film: ComputedFilm, clips: FilmClip[], moments: ClipMoment[], refused: Refused = new Map()): Map<string, ClipMoment> {
+  return firstOf(footageChoices(film, clips, moments, refused, 1));
 }
 
 /**

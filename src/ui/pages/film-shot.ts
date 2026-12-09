@@ -117,7 +117,8 @@ export interface ShotPageData {
   /** The clip of the person's own on this shot, when it has one (src/film-clips.ts). */
   clip?: FilmClip | null;
   /** Moments from the person's library to offer for this shot: the matches, what was searched for, and whether there is any footage at all. */
-  moments?: { list: ClipMoment[]; q: string; any: boolean };
+  /** `fits`: how many at the head of the list are the shot's own choices (the ones To do offered), the rest sharing a word with it. */
+  moments?: { list: ClipMoment[]; q: string; any: boolean; fits?: number };
   /** The drawing's words were just changed by hand, or the change was refused. */
   reworded?: "yes" | "no" | null;
   /** The look the film's generated pictures are made in: what this shot's is, until it has its own. */
@@ -511,18 +512,20 @@ export const NO_MATCH = "Nothing in your footage says that. Try other words.";
 /**
  * FROM YOUR FOOTAGE: moments of footage already read, offered for this shot
  * (src/film-clips.ts, `matchMoments`). The ones whose words match the shot's
- * come first; the box looks for anything else. "Use this" puts the moment on
+ * come first, the shot's own choices at their head and tagged (the ones To
+ * do offered, by meaning and by words); the box looks for anything else. "Use this" puts the moment on
  * the shot, playing from where the moment starts.
  */
-function momentList(projectId: string, at: string, m: { list: ClipMoment[]; q: string; any: boolean }, field: string, quiet: string): string {
+export const FITS_TAG = "Fits this shot";
+function momentList(projectId: string, at: string, m: { list: ClipMoment[]; q: string; any: boolean; fits?: number }, field: string, quiet: string): string {
   const rows = m.list
     .map(
-      (x) => `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/moment" style="margin:0;display:flex;gap:12px;align-items:baseline;padding:9px 11px;border-radius:8px;background:${C.surface}">
+      (x, n) => `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/moment" style="margin:0;display:flex;gap:12px;align-items:baseline;padding:9px 11px;border-radius:8px;background:${C.surface}">
         <input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="moment" value="${esc(x.id)}">
         <span data-content style="flex:none;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45};white-space:nowrap">${esc(clipWhen(x.start_ms))}</span>
         <span style="flex:1 1 200px;min-width:0">
           <span data-content style="display:block;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${esc(x.quote.length > 180 ? x.quote.slice(0, 177).replace(/\s+\S*$/, "") + "…" : x.quote)}</span>
-          <span data-content style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">${esc(x.source_title)}</span>
+          <span style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">${n < (m.fits ?? 0) ? `<span style="font-weight:600;color:${ACCENT.green}">${FITS_TAG}</span> ` : ""}<span data-content>${esc(x.source_title)}</span></span>
         </span>
         <button type="submit" style="${quiet};flex:none">Use this</button>
       </form>`,

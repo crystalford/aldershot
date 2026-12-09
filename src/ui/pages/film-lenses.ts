@@ -19,7 +19,7 @@ import type { Milestone, SitItem, SittingView } from "../../film-sitting.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { ComputedFilm } from "../../film-plan.ts";
-import { scriptLine, scriptRec, todo, todoStat, type TodoGroup } from "../../film-todo.ts";
+import { moreSays, scriptLine, scriptRec, todo, todoStat, type TodoGroup } from "../../film-todo.ts";
 import { fmt } from "../../rules.ts";
 import { claimStat, receiptSays, type Claim } from "../../film-claims.ts";
 
@@ -104,7 +104,7 @@ export function todoLens(
   busy: ReadonlySet<string>,
   unbacked: ReadonlySet<string> = new Set(),
   top?: { miles: Milestone[]; sitting: SittingView | null },
-  fits: ReadonlyMap<string, { id?: string; quote: string; source_title: string; start_ms: number }> = new Map(),
+  fits: ReadonlyMap<string, { id?: string; quote: string; source_title: string; start_ms: number; more?: number }> = new Map(),
   fresh: ReadonlySet<string> = new Set(),
   maybes: MaybeClaim[] = [],
 ): string {
@@ -125,7 +125,7 @@ export function todoLens(
             <span style="flex:1;min-width:0">
               <a href="/p/${esc(projectId)}/film/shot?at=${at(it.ref)}" data-content style="display:block;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink};text-decoration:none;text-wrap:pretty">${esc(it.text)}</a>
               <span data-content style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">${esc(it.where)}</span>
-              ${it.fit ? `<span style="display:block;margin-top:4px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70};text-wrap:pretty">${it.fresh ? `<span style="font-weight:600;color:${ACCENT.green}">New</span> ` : ""}<span data-content>${esc(it.fit)}</span></span>` : ""}
+              ${it.fit ? `<span style="display:block;margin-top:4px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70};text-wrap:pretty">${it.fresh ? `<span style="font-weight:600;color:${ACCENT.green}">New</span> ` : ""}<span data-content>${esc(it.fit)}</span>${it.more ? ` <span style="color:${C.ink45};white-space:nowrap">${moreSays(it.more)}</span>` : ""}</span>` : ""}
             </span>
             ${it.fitId ? `<form method="post" action="/p/${esc(projectId)}/film/fit/no" style="flex:none;margin:0"><input type="hidden" name="at" value="${esc(`${it.ref.section}:${it.ref.i}`)}"><input type="hidden" name="clip" value="${esc(it.fitId)}"><button type="submit" title="This moment isn’t this shot. Don’t offer it here again." style="font-family:inherit;font-size:${SIZE.meta};font-weight:600;padding:5px 9px;border-radius:${RADIUS.button};border:none;background:transparent;color:${C.ink45};cursor:pointer">Not this</button></form>` : ""}
             ${g.action ? `<a href="${actHref(projectId, g, it.ref)}" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:5px 11px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${g.action}</a>` : ""}

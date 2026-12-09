@@ -168,7 +168,7 @@ export interface FilmPageData {
   /** Empty shots a moment already in the library fits, as "section:index" (src/film-clips.ts, footageFits). Worked out for the To do lens only. */
   /** The film's music, when it has one (src/film-music.ts). */
   music?: FilmMusic | null;
-  fits?: ReadonlyMap<string, ClipMoment>;
+  fits?: ReadonlyMap<string, ClipMoment & { more?: number }>;
   /** Which of those arrived since To do was last opened (`newFits`). */
   fresh?: ReadonlySet<string>;
   /** Lines the person said aren't claims, by shot (src/film-claim-looks.ts). */
