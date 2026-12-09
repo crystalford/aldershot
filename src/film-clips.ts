@@ -61,6 +61,27 @@ export const CLIP_REAL: readonly string[] = ["found", "wanted"];
 /** What the upload is called on each: the canvas's words for the first two, ours for the others. */
 export const CLIP_ASK: Record<string, string> = { you: "Upload a take", archive: "Upload a clip", found: "Upload the file", wanted: "Upload the file" };
 
+/**
+ * A PHOTO IS A CLIP THAT DOESN'T MOVE. Uploaded to the same shots, kept in
+ * the same rows, taken off the same way; what differs is how it plays. It
+ * is the shot's picture as a still, with the camera a still gets (a slow
+ * push in unless the shot says otherwise), exactly as a generated picture
+ * plays — and it is not one: it carries no "Made with AI" label and the
+ * rule about generated pictures over claims doesn't apply to it. It has no
+ * sound of its own.
+ *
+ * SMALL, ON PURPOSE. The render sets a still into every frame it draws, so
+ * a phone's twelve megapixels would be decoded thirty times a second. The
+ * page makes a copy no more than `PHOTO_EDGE` across before it uploads, and
+ * the route refuses anything over `PHOTO_MAX_BYTES` that got past that.
+ */
+export const PHOTO_MIMES: readonly string[] = ["image/jpeg", "image/png", "image/webp"];
+export const PHOTO_MAX_BYTES = 3 * 1024 * 1024;
+export const PHOTO_EDGE = 1920;
+/** What the upload is called: the canvas's words. */
+export const PHOTO_ASK = "Upload a photo";
+export const isPhoto = (c: Pick<FilmClip, "mime">): boolean => c.mime.startsWith("image/");
+
 /** The largest clip taken in one upload. A longer shot than this is footage to read, and goes in the library. */
 export const CLIP_MAX_BYTES = 95 * 1024 * 1024;
 /** What a clip can be. */
@@ -230,7 +251,8 @@ export async function dropFilmClips(db: D1Database, projectId: string, ref: Bloc
 /** Say whose sound the shot's clip in the film has: its own, or the film's. Answers whether there was a clip to say it of. */
 export async function setClipSound(db: D1Database, projectId: string, ref: BlockRef, own: boolean): Promise<boolean> {
   const clip = clipOf(await filmClips(db, projectId), ref);
-  if (!clip) return false;
+  /* A photo has no sound to use. */
+  if (!clip || isPhoto(clip)) return false;
   await db.prepare("UPDATE film_clips SET own_sound = ? WHERE id = ? AND project_id = ?").bind(own ? 1 : 0, clip.id, projectId).run();
   return true;
 }
@@ -269,7 +291,8 @@ export function clipSoundAt(plan: FilmPlan, clips: FilmClip[]): Set<string> {
   const out = new Set<string>();
   for (const s of plan.sections)
     s.blocks.forEach((b, i) => {
-      if (CLIP_KINDS.includes(b.picture.kind) && clipOf(clips, { section: s.id, i })?.ownSound) out.add(`${s.id}:${i}`);
+      const c = CLIP_KINDS.includes(b.picture.kind) ? clipOf(clips, { section: s.id, i }) : null;
+      if (c?.ownSound && !isPhoto(c)) out.add(`${s.id}:${i}`);
     });
   return out;
 }

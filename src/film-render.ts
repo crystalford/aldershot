@@ -70,6 +70,8 @@ const FAINT = "rgba(236,236,241,0.32)";
 function labelShown(s: PlayShot): boolean {
   /* A clip of the person's own is their footage: nothing is written over it. */
   if (s.look === "credits" || s.look === "hold" || s.look === "clip") return false;
+  /* Nor over a photo of theirs. */
+  if (s.photo) return false;
   /* A generated picture says so on the picture, always. */
   if (isGenerated(s)) return true;
   /* A drawing is the finished picture — unless it is a ghost, drawn from its words before Sketch has made it. */
@@ -415,7 +417,7 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     const pictures: Record<string, string> = {};
     for (const path of new Set(shots.map((s) => s.image).filter((p): p is string => Boolean(p)))) {
       const uri = await pictureUri(env, path);
-      if (!uri) return void (await fail("Couldn't read one of the film's generated pictures."));
+      if (!uri) return void (await fail("Couldn't read one of the film's pictures."));
       pictures[path] = uri;
     }
     /* And the depth of every still whose camera needs it, the same way and as loudly: a shot that plays with parallax mustn't go out pushed in because a file went missing. */

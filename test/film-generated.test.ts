@@ -389,7 +389,7 @@ test("the render reads a picture from storage as a data URI, and says when it ca
   assert.equal(await pictureUri(env, "/media/u/u1/films/p/pictures/y.bin"), null, "only a picture is set into a frame");
   /* The job stops rather than render a film without its picture. */
   const src = readFileSync(join(import.meta.dirname, "..", "src", "film-render.ts"), "utf8");
-  assert.match(src, /if \(!uri\) return void \(await fail\("Couldn't read one of the film's generated pictures\."\)\);/);
+  assert.match(src, /if \(!uri\) return void \(await fail\("Couldn't read one of the film's pictures\."\)\);/);
 });
 
 // ── going out ──────────────────────────────────────────────────────────

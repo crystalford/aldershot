@@ -1736,6 +1736,12 @@ const SIGNED_OFF = new Map([
       "opened. Green, as the group's name is: it is footage the person has.",
   ],
   [
+    "It's this shot's picture, held with a slow push in, for as long as the shot runs.",
+    "Under a photo on a shot's page. The canvas's 'Upload a photo' drops " +
+      "the photo in and offers how it moves; here it gets the slow push a " +
+      "still gets, and the page says so.",
+  ],
+  [
     "Upload the file",
     "On the page of a found shot, or one asked of Scout. The canvas's " +
       "uploads are 'Upload a take' and 'Upload a clip', for footage that " +
@@ -1789,7 +1795,7 @@ const SIGNED_OFF = new Map([
       "than showing moments that have nothing to do with the shot.",
   ],
   [
-    "A video file, up to 95 MB.",
+    "A video file, up to 95 MB, or a photo.",
     "Beside the upload button. One request carries the file, and a bigger " +
       "one is refused; saying the limit first saves choosing a file to find " +
       "out. The canvas uploads nothing, so it has no limit to state.",
