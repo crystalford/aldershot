@@ -2737,7 +2737,7 @@ app.post("/p/:id/film/shot", async (c) => {
   const noGen = text("kind") === "gen" && Boolean(await strictFor(c.env.DB, project.id, wide, wide.strict ? await getFilmRules(c.env.DB, project.id, plan.acts.length) : [], ref));
   const n = await editShot(c.env.DB, project.id, plan, ref, {
     noGen,
-    kind: text("kind"), what: text("what"), line: text("line"), device: text("device"), secs: whole("secs"), secsWas: whole("secs_was"),
+    kind: text("kind"), what: text("what"), line: text("line"), hear: text("hear"), device: text("device"), secs: whole("secs"), secsWas: whole("secs_was"),
     own: { credit: ticked("credit"), captions: ticked("captions"), tin },
     /* The camera on a generated shot's still, or on a photo of the person's own, and the point a punch lands on when the picture was clicked. */
     move: text("move"),

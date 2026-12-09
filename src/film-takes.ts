@@ -103,7 +103,12 @@ const measured = (t: FilmTake) => !!t.measuredMs && t.measuredMs > 0 && (t.verdi
 export function takeRules(takes: FilmTake[], plan: FilmPlan, setAt: Map<string, number> = new Map()): SectionRule[] {
   const newest = new Map<string, FilmTake>();
   for (const t of takes) newest.set(lineKey(t.ref), t);
-  return [...newest.values()].map((t) => {
+  /* A take is of a line. A shot that has been made music or silence since (src/film-plan.ts, HEARS) has no line for it to be of: the take waits, and is the line's again if the line comes back. */
+  const said = (t: FilmTake) => {
+    const b = plan.sections.find((s) => s.id === t.ref.section)?.blocks[t.ref.i];
+    return !b || b.sound.mode === "vo" || b.sound.mode === "sync";
+  };
+  return [...newest.values()].filter(said).map((t) => {
     const planned = plan.sections.find((s) => s.id === t.ref.section)?.blocks[t.ref.i];
     const byHand = (setAt.get(`${t.ref.section}:${t.ref.i}`) ?? 0) > t.at;
     const secs = planned && measured(t) && !byHand ? fitSecs(planned.dur, (t.measuredMs as number) / 1000, planned.sound.text) : undefined;
