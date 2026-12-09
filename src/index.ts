@@ -147,7 +147,7 @@ import {
 } from "./documents.ts";
 import { buildManifest, manifestJson, type LeftOut, type ManifestSource } from "./manifest.ts";
 import { cutLedger } from "./ledger.ts";
-import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, clipOf, clipWhen, dropFilmClips, fitsSeenAt, footageFits, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
+import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, clipOf, clipWhen, dropFilmClips, fitsSeenAt, footageFits, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
 import { setShortSkip, shortSkips } from "./short-skips.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
@@ -2458,18 +2458,22 @@ app.post("/api/films/:id/clips", async (c) => {
   if (!ref || !b) return c.json({ error: "that isn't one of this film's shots" }, 422);
   if (!CLIP_KINDS.includes(b.picture.kind)) return c.json({ error: "a clip goes on a shot of you, one from your archive, or one of footage from somewhere else" }, 422);
   const mime = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase();
-  if (!CLIP_MIMES.includes(mime)) return c.json({ error: "that isn't a video this can play: an MP4, a MOV or a WebM" }, 415);
+  /* A photo is a clip that doesn't move (src/film-clips.ts): the same shots and the same rows, a much smaller file. */
+  const photo = PHOTO_MIMES.includes(mime);
+  if (!photo && !CLIP_MIMES.includes(mime)) return c.json({ error: "that isn't a video or a photo this can play: an MP4, a MOV or a WebM, or a JPEG, a PNG or a WebP" }, 415);
+  const cap = photo ? PHOTO_MAX_BYTES : CLIP_MAX_BYTES;
+  const over = photo ? "that photo is over 3 MB. Save a smaller copy of it and upload that." : "that file is over 95 MB. A longer video is footage to read: add it from the front door.";
   /* Said before the body is read when the browser says how big it is, and checked again on what arrived. */
-  if (Number(c.req.header("content-length")) > CLIP_MAX_BYTES) return c.json({ error: "that file is over 95 MB. A longer video is footage to read: add it from the front door." }, 413);
+  if (Number(c.req.header("content-length")) > cap) return c.json({ error: over }, 413);
   const bytes = await c.req.arrayBuffer();
   if (!bytes.byteLength) return c.json({ error: "the file was empty" }, 400);
-  if (bytes.byteLength > CLIP_MAX_BYTES) return c.json({ error: "that file is over 95 MB. A longer video is footage to read: add it from the front door." }, 413);
+  if (bytes.byteLength > cap) return c.json({ error: over }, 413);
 
-  const ext = mime === "video/quicktime" ? "mov" : mime === "video/webm" ? "webm" : "mp4";
+  const ext = mime === "image/jpeg" ? "jpg" : mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : mime === "video/quicktime" ? "mov" : mime === "video/webm" ? "webm" : "mp4";
   const key = `u/${user.id}/films/${project.id}/clips/${ref.section}-${ref.i}-${Date.now()}.${ext}`;
   await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mime } });
   const ms = Number(c.req.header("x-duration-ms"));
-  await addFilmClip(c.env.DB, { projectId: project.id, ref, key, mime, durMs: Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null });
+  await addFilmClip(c.env.DB, { projectId: project.id, ref, key, mime, durMs: !photo && Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null });
   return c.json({ ok: true });
 });
 

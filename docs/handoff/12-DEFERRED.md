@@ -179,6 +179,19 @@ nobody can check.
     find has no credit and nothing says it should have one. And the To do
     list still sends such a shot to Scout or to the link box; it doesn't
     offer the upload.
+  - **A photo as a shot: built** (9 Dec). "Upload a photo" on the page of
+    any shot a clip can go on. It is the shot's picture as a still, with
+    the slow push in a generated still gets, in the player and in the
+    render; it is the person's own, so it carries no "Made with AI" label
+    and the rule about generated pictures over claims doesn't touch it.
+    The page uploads a copy no more than 1920 across, because the render
+    sets a still into every frame. Limits. How it moves can't be chosen:
+    the Camera choices (drift, punch in, still, parallax) are only offered
+    on a generated shot. A photo that isn't 16:9 is cropped to fill the
+    frame, from its middle, with no way to say where. A document (a page,
+    a screenshot to read) is the same upload and gets no treatment of its
+    own: no highlight, no "read it on screen". HEIC opens only where the
+    browser can open it. And stock isn't a source.
   - **Footage that already fits an empty shot: built** (9 Dec), the first
     piece of the collector. Each time To do is opened, the film's empty
     shots that a clip could fill are looked at against the library's

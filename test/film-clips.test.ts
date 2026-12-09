@@ -196,8 +196,9 @@ test("the routes: whose film it is, a shot a clip can go on, a video of a size o
   const up = index.slice(index.indexOf('app.post("/api/films/:id/clips"'), index.indexOf('app.post("/p/:id/film/shot/clip/off"'));
   assert.match(up, /getProject\(c\.env\.DB, c\.req\.param\("id"\) \?\? "", user\.id\)/);
   assert.match(up, /if \(!CLIP_KINDS\.includes\(b\.picture\.kind\)\) return c\.json\(\{ error: [^}]+\}, 422\);/);
-  assert.match(up, /if \(!CLIP_MIMES\.includes\(mime\)\) return c\.json\(\{ error: [^}]+\}, 415\);/);
-  assert.match(up, /if \(bytes\.byteLength > CLIP_MAX_BYTES\) return c\.json\(\{ error: [^}]+\}, 413\);/);
+  assert.match(up, /if \(!photo && !CLIP_MIMES\.includes\(mime\)\) return c\.json\(\{ error: [^}]+\}, 415\);/);
+  assert.match(up, /const cap = photo \? PHOTO_MAX_BYTES : CLIP_MAX_BYTES;/);
+  assert.match(up, /if \(bytes\.byteLength > cap\) return c\.json\(\{ error: over \}, 413\);/);
   assert.match(up, /if \(!bytes\.byteLength\) return c\.json\(\{ error: "the file was empty" \}, 400\);/);
   assert.ok(up.indexOf("c.env.MEDIA.put(key") > 0 && up.indexOf("c.env.MEDIA.put(key") < up.indexOf("addFilmClip("), "a row could point at a file that was never stored");
   assert.match(up, /const key = `u\/\$\{user\.id\}\/films\/\$\{project\.id\}\/clips\//, "kept under the person's own prefix, where the media route checks whose it is");
@@ -207,8 +208,10 @@ test("the routes: whose film it is, a shot a clip can go on, a video of a size o
   /* And the button reaches the route. */
   const client = readFileSync("src/ui/client.ts", "utf8");
   const h = client.slice(client.indexOf('document.querySelectorAll(".clip-file")'));
-  assert.match(h.slice(0, 2600), /"\/api\/films\/" \+ input\.getAttribute\("data-project"\) \+ "\/clips\?at=" \+ encodeURIComponent\(input\.getAttribute\("data-at"\)\)/);
-  assert.match(h.slice(0, 2600), /body: file,/);
+  const handler = h.slice(0, h.indexOf("\n});") + 5);
+  assert.match(handler, /"\/api\/films\/" \+ input\.getAttribute\("data-project"\) \+ "\/clips\?at=" \+ encodeURIComponent\(input\.getAttribute\("data-at"\)\)/);
+  assert.match(handler, /await send\(file, file\.type \|\| "video\/mp4", ms\);/);
+  assert.match(handler, /body: body,/);
 });
 
 // ── a moment from the library as a shot ─────────────────────────────────

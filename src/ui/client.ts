@@ -4351,6 +4351,51 @@ document.querySelectorAll(".clip-file").forEach((input) => {
     const wrap = input.closest("#clip");
     const state = wrap && wrap.querySelector(".clip-state");
     const say = (t) => { if (state) state.textContent = t; };
+    const send = async (body, type, ms) => {
+      say("Uploading…");
+      try {
+        const res = await fetch("/api/films/" + input.getAttribute("data-project") + "/clips?at=" + encodeURIComponent(input.getAttribute("data-at")), {
+          method: "POST",
+          headers: Object.assign({ "content-type": type }, ms ? { "x-duration-ms": String(ms) } : {}),
+          body: body,
+        });
+        if (!res.ok) {
+          const said = await res.json().catch(() => ({}));
+          const why = said.error ? said.error.charAt(0).toUpperCase() + said.error.slice(1) : "That didn't upload";
+          say(/[.!?]$/.test(why) ? why : why + ".");
+          input.value = "";
+          return;
+        }
+        location.hash = "clip";
+        location.reload();
+      } catch {
+        say("That didn't upload. Check the connection and choose the file again.");
+        input.value = "";
+      }
+    };
+    /* A photo (src/film-clips.ts): a copy no more than 1920 across is what goes up, because the render sets the
+       still into every frame it draws. A picture this browser can't open is said to be one, and nothing is sent. */
+    if (input.hasAttribute("data-photo")) {
+      say("Reading the photo…");
+      const copy = await new Promise((done) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          const k = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight));
+          const cv = document.createElement("canvas");
+          cv.width = Math.max(1, Math.round(img.naturalWidth * k));
+          cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+          cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+          URL.revokeObjectURL(url);
+          cv.toBlob((b) => done(b), "image/jpeg", 0.88);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); done(null); };
+        img.src = url;
+      });
+      if (!copy) { say("That photo couldn't be opened here. Try a JPEG or a PNG."); input.value = ""; return; }
+      await send(copy, "image/jpeg", 0);
+      return;
+    }
     if (file.size > 95 * 1024 * 1024) { say("That file is over 95 MB. A longer video is footage to read: add it from the front door."); input.value = ""; return; }
     say("Reading the file…");
     /* How long it runs, as the browser reads it. Left out when it can't say. */
@@ -4364,26 +4409,7 @@ document.querySelectorAll(".clip-file").forEach((input) => {
       setTimeout(() => end(0), 8000);
       v.src = url;
     });
-    say("Uploading…");
-    try {
-      const res = await fetch("/api/films/" + input.getAttribute("data-project") + "/clips?at=" + encodeURIComponent(input.getAttribute("data-at")), {
-        method: "POST",
-        headers: Object.assign({ "content-type": file.type || "video/mp4" }, ms ? { "x-duration-ms": String(ms) } : {}),
-        body: file,
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        const why = body.error ? body.error.charAt(0).toUpperCase() + body.error.slice(1) : "That didn't upload";
-        say(/[.!?]$/.test(why) ? why : why + ".");
-        input.value = "";
-        return;
-      }
-      location.hash = "clip";
-      location.reload();
-    } catch {
-      say("That didn't upload. Check the connection and choose the file again.");
-      input.value = "";
-    }
+    await send(file, file.type || "video/mp4", ms);
   });
 });
 

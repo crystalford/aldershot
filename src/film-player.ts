@@ -47,7 +47,7 @@ import { cardDrawing, type Drawing } from "./sketch.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
 import { DEPICTION_LABEL } from "./pictures.ts";
-import { CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, type FilmClip } from "./film-clips.ts";
+import { CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, isPhoto, type FilmClip } from "./film-clips.ts";
 import { claimsOf } from "./film-claims.ts";
 import type { Camera, Move, SectionRule } from "./film-plan.ts";
 
@@ -86,6 +86,8 @@ export interface PlayShot {
   depth?: string | null;
   /** For a shot that plays a clip of the person's own (src/film-clips.ts): where the page reads it from, and how long the browser said it is. */
   clip?: { src: string; durS: number | null; fromS: number; sound: boolean } | null;
+  /** The still is a photo the person uploaded (src/film-clips.ts), not a generated picture: it plays the same way and is labelled as nothing. */
+  photo?: boolean;
   /** For a framed shot with a find: where it is. */
   find: { url: string; source: string; atS: number } | null;
   /** How it comes in: the first shot of a section dissolves when the rule is on. */
@@ -193,7 +195,7 @@ export function stillMove(move: string, fx: number, fy: number, lt: number, d: n
 }
 
 /** A shot that plays a generated picture: as a picture, or wrapped on a globe. Both are labelled, counted and listed as generated. */
-export const isGenerated = (s: { look: ShotLook }): boolean => s.look === "picture" || s.look === "globe";
+export const isGenerated = (s: { look: ShotLook; photo?: boolean }): boolean => (s.look === "picture" || s.look === "globe") && !s.photo;
 
 /** A shot's camera as the player carries it: the move, and the point a punch lands on (the middle unless the shot says). */
 export interface ShotCamera { move: Move; x: number; y: number }
@@ -227,8 +229,11 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const depth = deep?.state === "read" ? depthSrc(deep.key) : null;
       const ghost = empty && kind !== "you" && kind !== "wanted";
       /* A clip of the person's own is the picture of a shot of them or of their archive: it plays. */
-      const clip = CLIP_KINDS.includes(kind) ? clipOf(parts.clips ?? [], ref) : null;
-      const look: ShotLook = clip ? "clip" : drawing ? "drawing" : picture && !ghost ? (b.shape === "globe" ? "globe" : "picture") : kind === "you" ? "you" : kind === "hold" ? "hold" : ghost && (kind === "sketch" || kind === "gen") ? "ghost" : "framed";
+      const file = CLIP_KINDS.includes(kind) ? clipOf(parts.clips ?? [], ref) : null;
+      /* A photo of theirs is the shot's picture as a still, with a still's camera; a video plays. */
+      const photo = file && isPhoto(file) ? file : null;
+      const clip = file && !photo ? file : null;
+      const look: ShotLook = clip ? "clip" : photo ? "picture" : drawing ? "drawing" : picture && !ghost ? (b.shape === "globe" ? "globe" : "picture") : kind === "you" ? "you" : kind === "hold" ? "hold" : ghost && (kind === "sketch" || kind === "gen") ? "ghost" : "framed";
       const f = kind === "found" || kind === "wanted" || kind === "archive" ? (parts.finds ?? []).find((x) => x.ref.section === s.id && x.ref.i === i) : undefined;
       const take = b.sound.mode === "vo" && b.sound.status === "rec" ? newestTake.get(`${s.id}:${i}`) : undefined;
       const mode = b.sound.mode;
@@ -237,7 +242,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* And a shot asked of Scout that plays from the person's own file is
          credited to the find it has, when it has one: the footage is whose
          it was. With no find there is nobody to name. */
-      const credit = kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f) : kind === "wanted" && clip && f ? creditOf(b.picture.what, f) : null;
+      const credit = kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f) : kind === "wanted" && file && f ? creditOf(b.picture.what, f) : null;
       if (credit && !credits.includes(credit)) credits.push(credit);
       /* THE SHOT'S OWN CHOICE, where it has made one, and the film's rule
          where it hasn't (the canvas's `topsOf`). */
@@ -255,10 +260,11 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         look,
         what: b.picture.what,
         /* A link of yours is a preview like Scout's find, and says whose it is. */
-        label: clip && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
+        label: file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
         faint: ghost || kind === "hold",
         drawing,
-        image: (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,
+        image: photo ? clipSrc(photo) : (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,
+        photo: Boolean(photo),
         made: (look === "picture" || look === "globe") && picture ? { maker: picture.maker, model: picture.model } : null,
         camera: look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
         depth: look === "picture" ? depth : null,
