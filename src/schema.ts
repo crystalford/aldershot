@@ -476,6 +476,12 @@ const STATEMENTS: string[] = [
      at INTEGER NOT NULL,
      PRIMARY KEY (project_id, shot, clip_id)
    )`,
+  /* Whether a film is rendered and kept once a week by the sweep (src/film-keep.ts). No row: it isn't. */
+  `CREATE TABLE IF NOT EXISTS film_keep (
+     project_id TEXT PRIMARY KEY REFERENCES v2_projects(id),
+     keep INTEGER NOT NULL DEFAULT 0,
+     at INTEGER NOT NULL
+   )`,
   /* A film's music: the person's own track, newest not taken off (src/film-music.ts). */
   `CREATE TABLE IF NOT EXISTS film_music (
      id TEXT PRIMARY KEY,

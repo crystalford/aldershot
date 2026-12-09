@@ -182,11 +182,14 @@ nobody can check.
   - **The film so far: built** (9 Dec). Every finished render of a film
     was already kept; the export page now lists them, newest first, each
     with its day, its length and what the film was when it was rendered
-    (shots made, lines recorded: counted then and kept on the row). What it
-    doesn't do: render by itself. A film is kept when the person presses
-    Render; a copy made each week without asking would spend the encoder
-    on films nobody is watching, so it wants a switch and a decision about
-    who pays for it. Two renders can't be played side by side. And a
+    (shots made, lines recorded: counted then and kept on the row). **And a
+    kept copy each week** (9 Dec, `src/film-keep.ts`): a switch on the
+    export page, off until turned on. The hourly sweep renders a film with
+    it on when a week has passed since its last render AND something in it
+    has changed since, one film a sweep. An untouched film is never
+    rendered again. Not decided: whether this belongs to a paid plan; today
+    anyone can switch it on, and each copy is an encoder run we pay for.
+    The sweep's part has not run on the live site. Two renders can't be played side by side. And a
     render's file is never cleared, so storage for a long film grows with
     every render.
   - **Music under a film: built** (9 Dec, `src/film-music.ts`). One track
