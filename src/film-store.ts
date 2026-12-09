@@ -8,7 +8,7 @@
  * film from this every time.
  */
 
-import { MAX_SHOT_S, MIN_BLOCK_S, MOVES, aimed, SHAPES, TINS, applyShotRules, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type Move, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
+import { HEARS, type Hear, MAX_SHOT_S, MIN_BLOCK_S, MOVES, aimed, SHAPES, TINS, applyShotRules, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type Move, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
@@ -383,7 +383,7 @@ export async function editShot(
   projectId: string,
   plan: FilmPlan,
   ref: BlockRef,
-  to: { kind?: string; what?: string; line?: string; device?: string; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number }; noGen?: boolean; /** The shot has a photo of the person's own on it (src/film-clips.ts). */ still?: boolean; shape?: string; look?: string; lookWas?: string },
+  to: { kind?: string; what?: string; line?: string; device?: string; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number }; noGen?: boolean; /** What is heard on it: "line", "music" or "silence". */ hear?: string; /** The shot has a photo of the person's own on it (src/film-clips.ts). */ still?: boolean; shape?: string; look?: string; lookWas?: string },
   now = Date.now(),
 ): Promise<number> {
   const sec = plan.sections.find((s) => s.id === ref.section);
@@ -404,6 +404,14 @@ export async function editShot(
   const line = (to.line ?? "").replace(/\s+/g, " ").trim().slice(0, 2000);
   if (line && b.sound.mode === "vo" && line !== b.sound.text) {
     await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, line, text: `${name}: the line is rewritten.` }, plan.acts.length, now + n);
+    n += 1;
+  }
+  /* What is heard on it (src/film-plan.ts, HEARS): only a change is written, and the line can only be put back where there is one to put back. */
+  const hear = (HEARS as readonly string[]).includes(to.hear ?? "") ? (to.hear as Hear) : null;
+  const hearNow: Hear = b.sound.mode === "breathe" ? "music" : b.sound.mode === "silence" ? "silence" : "line";
+  if (hear && b.sound.mode !== "sync" && hear !== hearNow && (hear !== "line" || b.heard)) {
+    const says = hear === "music" ? "the music carries it" : hear === "silence" ? "silence" : "its line is back";
+    await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, hear, text: `${name}: ${says}.` }, plan.acts.length, now + n);
     n += 1;
   }
   /* How it's told: only your own line can move, and only a change is written. */

@@ -474,6 +474,12 @@ export const CLIP_HEARD = "You hear the clip’s own sound on this shot. Your li
 export const CLIP_SOUND_ON = "Use its own sound";
 export const CLIP_SOUND_OFF = "Use my line instead";
 export const CLIP_LIMIT = "A video file, up to 95 MB, or a photo.";
+/** What a shot can be heard as, and what the page says under the two that aren't a line. */
+export const HEAR_TEXT = { line: "Your line", music: "Music", silence: "Silence" } as const;
+export const HEAR_SAYS = {
+  music: "The film’s music carries this shot. The track is under Rules.",
+  silence: "Nothing is heard on this shot, music included.",
+} as const;
 /** What the page says about a photo on a shot. */
 export const PHOTO_SAYS = "It’s this shot’s picture for as long as the shot runs. How it moves is under Camera.";
 /** On a shot of footage from somewhere else, before a file is there: what bringing one does, and whose say it rests on. */
@@ -601,13 +607,24 @@ export function renderShot(d: ShotPageData): string {
     </label>`;
   }).join("");
 
+  /* What is heard on the shot, as a choice (src/film-plan.ts, HEARS). "Your line" is offered where there is a line: on a shot with one, and on a shot a person made music or silence. Someone else's words aren't a choice. */
+  const hearNow = b.sound.mode === "breathe" ? "music" : b.sound.mode === "silence" ? "silence" : "line";
+  const hearChip = (id: "line" | "music" | "silence") =>
+    `<label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;padding:5px 10px;border-radius:99px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);cursor:pointer"><input type="radio" name="hear" value="${id}"${id === hearNow ? " checked" : ""} style="margin:0;accent-color:${C.ink}">${HEAR_TEXT[id]}</label>`;
+  const hears =
+    b.sound.mode === "sync"
+      ? ""
+      : `<div id="hear" style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${(b.sound.mode === "vo" || b.heard ? (["line", "music", "silence"] as const) : (["music", "silence"] as const)).map(hearChip).join("")}</div>
+         ${hearNow === "line" ? "" : `<div style="margin-top:6px;font-size:11.5px;color:${C.ink45}">${HEAR_SAYS[hearNow]}</div>`}`;
   const sound =
     b.sound.mode === "vo"
       ? `<label for="shot-line" style="${head};font-size:13px;font-weight:600">Words</label>
         <textarea data-content id="shot-line" name="line" rows="4" maxlength="2000" style="${field};margin-top:8px;resize:vertical">${esc(b.sound.text)}</textarea>
-        <div data-content style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">${words} ${words === 1 ? "word" : "words"}, about ${Math.max(1, Math.round(words / WORDS_PER_S))}s to say. The shot runs ${fmt(b.dur)}.</div>`
+        <div data-content style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">${words} ${words === 1 ? "word" : "words"}, about ${Math.max(1, Math.round(words / WORDS_PER_S))}s to say. The shot runs ${fmt(b.dur)}.</div>
+        ${hears}`
       : `<div style="${head}"><span style="font-size:13px;font-weight:600">Sound</span><span style="font-size:11.5px;color:rgba(236,236,241,0.5)">${b.sound.mode === "sync" ? (d.clip?.ownSound ? CLIP_SOUND_NAME : "In their words") : b.sound.mode === "breathe" ? "Breathe" : "Silence"}</span></div>
-        <div data-content style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${esc(b.sound.text)}</div>`;
+        <div data-content style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${esc(b.sound.text)}</div>
+        ${hears}`;
 
   return `<div style="max-width:720px;margin:0 auto">
     <a href="/p/${esc(d.projectId)}/film?scene=${encodeURIComponent(d.section.id)}" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back</a>

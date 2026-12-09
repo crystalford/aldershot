@@ -41,6 +41,18 @@ export const PICTURES = ["you", "archive", "sketch", "found", "wanted", "card", 
    derives it for every sketch and card Sketch hasn't drawn. */
 export const PICTURE_STATES = ["have", "found", "wanted", "figures", "drafted", "approved", "ghost"] as const;
 export const SOUNDS = ["vo", "sync", "breathe", "silence"] as const;
+/**
+ * WHAT A PERSON CAN SAY A SHOT IS HEARD AS, from its page. A plan gives each
+ * shot a sound; this is the person changing it: "music" makes it a shot the
+ * film's music carries (a plan's "breathe"), "silence" a planned silence,
+ * and "line" puts back the line it had. Someone else's words ("sync") are
+ * not something to choose: they come with a picture.
+ */
+export const HEARS = ["line", "music", "silence"] as const;
+export type Hear = (typeof HEARS)[number];
+/** What a shot made a music shot says its sound is, as a plan's own music shots do. */
+export const MUSIC_TEXT = "Music";
+
 export const SOUND_STATES = ["rec", "draft", "have", "found", "wanted", ""] as const;
 export const QUESTIONS = ["raises", "answers"] as const;
 
@@ -123,6 +135,8 @@ export interface PlanBlock {
   dur: number;
   picture: { kind: PictureKind; what: string; status: PictureState };
   sound: { mode: SoundMode; text: string; status: SoundState };
+  /** Set by a shot rule, never stored: a person made this shot music or silence, and it has a line to go back to (HEARS). */
+  heard?: "music" | "silence";
 }
 
 export interface PlanSection {
@@ -190,6 +204,8 @@ export interface SectionRule {
   shape?: Shape;
   /** shot: its own choice against a film-wide rule — only the keys it sets. */
   own?: ShotOwn;
+  /** shot: what is heard on it — music carrying it, silence, or ("line") its line back (HEARS). */
+  hear?: Hear;
   /**
    * Not stored, and never parsed: set when a rule that is on is not being
    * obeyed because of where a film-wide rule stands (`heldByStrict`). A held
@@ -334,7 +350,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     drop: ["kind", "section", "text"],
     picture: ["kind", "section", "block", "status", "text"],
     sound: ["kind", "section", "block", "sound", "secs", "text"],
-    shot: ["kind", "section", "block", "picture", "line", "device", "secs", "own", "camera", "shape", "look", "text"],
+    shot: ["kind", "section", "block", "picture", "line", "device", "secs", "own", "camera", "shape", "look", "hear", "text"],
     claim: ["kind", "section", "block", "receipt", "text"],
     link: ["kind", "section", "block", "link", "text"],
     pick: ["kind", "section", "block", "take", "drawing", "text"],
@@ -379,7 +395,8 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     r.link = { url, ...(l.atS !== undefined ? { atS: l.atS as number } : {}) };
   }
   if (kind === "shot") {
-    if (o.picture === undefined && o.line === undefined && o.device === undefined && o.secs === undefined && o.own === undefined && o.camera === undefined && o.shape === undefined && o.look === undefined) fail("rule", "a shot rule changes the picture, the line, how the shot is told, how long it is or what it does against a film-wide rule, and this one changes none of them");
+    if (o.picture === undefined && o.line === undefined && o.device === undefined && o.secs === undefined && o.own === undefined && o.camera === undefined && o.shape === undefined && o.look === undefined && o.hear === undefined) fail("rule", "a shot rule changes the picture, the line, how the shot is told, how long it is or what it does against a film-wide rule, and this one changes none of them");
+    if (o.hear !== undefined) r.hear = oneOf(o.hear, "rule.hear", HEARS);
     if (o.own !== undefined) {
       const w = o.own as Record<string, unknown>;
       if (typeof w !== "object" || w === null || Array.isArray(w)) fail("rule.own", "expected an object");
@@ -459,6 +476,8 @@ export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
   const on = rules.filter((r) => r.on && r.kind === "shot").map((r, k) => ({ r, k })).sort((a, b) => (a.r.at ?? 0) - (b.r.at ?? 0) || a.k - b.k).map((x) => x.r);
   if (!on.length) return plan;
   const sections = plan.sections.map((s) => ({ ...s, blocks: s.blocks.map((b) => ({ ...b })) }));
+  /* The line a shot had when it was made a music shot or a silence, so "line" can put it back as it was then — a rewrite included. */
+  const lines = new Map<string, PlanBlock["sound"]>();
   for (const r of on) {
     const sec = sections.find((s) => s.id === r.section);
     const i = r.block ?? -1;
@@ -490,6 +509,30 @@ export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
     }
     /* Its own look. */
     if (r.look) next = { ...next, look: r.look };
+    /*
+     * What is heard on it. Music or silence takes the line's place and
+     * keeps the shot's length; the line is remembered, and "line" puts it
+     * back. A shot of someone else's words isn't changed: the words came
+     * with the picture. Words that move need words, so that way of telling
+     * the shot goes with the line. `heard` marks the shot as one a person
+     * changed, so its page can offer the line back.
+     */
+    if (r.hear && next.sound.mode !== "sync") {
+      const at = `${r.section}:${i}`;
+      if (r.hear === "line") {
+        const was = lines.get(at);
+        if (was) {
+          const { heard: _h, ...rest } = next;
+          next = { ...rest, sound: was };
+          lines.delete(at);
+        }
+      } else {
+        if (next.sound.mode === "vo") lines.set(at, next.sound);
+        const { device: _d, ...rest } = next;
+        const had = lines.has(at);
+        next = { ...rest, sound: r.hear === "music" ? { mode: "breathe", text: MUSIC_TEXT, status: "" } : { mode: "silence", text: "", status: "" }, ...(had ? { heard: r.hear } : {}) };
+      }
+    }
     /* The camera: the slow push in is what a still does anyway, so choosing it leaves nothing on the shot. */
     if (r.camera) {
       const { camera: _was, ...rest } = next;

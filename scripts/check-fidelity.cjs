@@ -1763,6 +1763,24 @@ const SIGNED_OFF = new Map([
     "The card's one button before a track is there.",
   ],
   [
+    "Your line",
+    "One of three choices under a shot's words: what is heard on it. The " +
+      "canvas's shots have a sound the plan gave them and no way to change " +
+      "it from the shot; with a track under the film, a person needs to " +
+      "say where it carries a shot and where there is silence.",
+  ],
+  ["Silence", "The third of those choices."],
+  [
+    "The film's music carries this shot. The track is under Rules.",
+    "Under the choices when Music is chosen: what it means, and where the " +
+      "track is given, since this page has no track on it.",
+  ],
+  [
+    "Nothing is heard on this shot, music included.",
+    "Under the choices when Silence is chosen. A person could take " +
+      "'silence' to mean no voice with the music still running.",
+  ],
+  [
     "Upload the file",
     "On the page of a found shot, or one asked of Scout. The canvas's " +
       "uploads are 'Upload a take' and 'Upload a clip', for footage that " +

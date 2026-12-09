@@ -191,8 +191,11 @@ nobody can check.
     LUFS, with a limiter, so the file's loudness with music is measured
     and shown but not brought back to the target. The low level is a fixed
     share of the track's own, not a duck keyed to the voice, so it stays
-    low through a pause in a line. A shot's page can't make a shot one
-    that music carries: that is the plan's word, or a direction's. Nothing
+    low through a pause in a line. A shot's page can now say what is heard on it —
+    "Your line", "Music" or "Silence" — as a rule, with the line kept to
+    put back (`HEARS` in `src/film-plan.ts`); what it can't do is give a
+    line to a shot the plan made music, or say how long the music holds
+    before the next line. Nothing
     cuts picture to the beat. The cue sheet doesn't list the track. And a
     library to choose music from waits on a licence.
   - **A photo as a shot: built** (9 Dec). "Upload a photo" on the page of
