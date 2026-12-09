@@ -1836,6 +1836,24 @@ const SIGNED_OFF = new Map([
       "same choice made with the player's own playhead.",
   ],
   [
+    "Might be claims",
+    "A group at the foot of To do, only while the film checks its facts: " +
+      "lines with a year, a figure, someone's words or a superlative that " +
+      "nobody has marked. The canvas marks claims by hand; this points at " +
+      "the lines worth the look and decides nothing.",
+  ],
+  [
+    "Lines with a year, a figure, a “first” or someone's words in them, which nobody has marked. Mark the ones that claim something, so the film can show what backs them.",
+    "The line under that heading: what put a line on the list, and what " +
+      "marking one gets you.",
+  ],
+  ["Mark it", "Beside a line that might be a claim: opens its shot at the claim box."],
+  ["Not a claim", "Beside the same line: the suggestion goes and stays gone while the line keeps these words."],
+  ["It has a year in it.", "Why a line was offered as a possible claim."],
+  ["It has a figure in it.", "Why a line was offered as a possible claim."],
+  ["It says what someone said.", "Why a line was offered as a possible claim."],
+  ["It says first, only, most or never.", "Why a line was offered as a possible claim."],
+  [
     "Upload the file",
     "On the page of a found shot, or one asked of Scout. The canvas's " +
       "uploads are 'Upload a take' and 'Upload a clip', for footage that " +
