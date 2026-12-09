@@ -222,10 +222,12 @@ export interface FilmCut {
    * A clip of the person's own as the shot's picture (src/film-clips.ts):
    * its key in storage, which the job signs into `url`, and what sits on top
    * of it (`over`, an SVG with nothing behind it). The encoder plays it from
-   * its start for the shot's length, holding its last frame if it is shorter.
+   * `from` seconds in — 0 for a file uploaded to the shot, the moment's start
+   * for a moment from the library — for the shot's length, holding its last
+   * frame if the file runs out first.
    */
   clipKey?: string;
-  clip?: { over: string };
+  clip?: { over: string; from: number };
   url?: string;
   /**
    * The first shot of a section when the dissolve rule is on: black over the
@@ -316,7 +318,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
       ...(globe ? { globe } : {}),
       ...(deep ? { deep } : {}),
       ...(voiceKey ? { voiceKey } : {}),
-      ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true) } } : {}),
+      ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true), from: s.clip!.fromS } } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
     };
   });
