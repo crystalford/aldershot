@@ -44,6 +44,18 @@ export const SHOT_S = 18;
 
 export class ScriptError extends Error {}
 
+/**
+ * A FACT STILL TO BE FOUND. A drafted script (src/film-draft.ts) writes
+ * [check: what is needed] where its argument needs a figure, a date or
+ * somebody's words, because the writer doesn't know them. One left in is a
+ * line that would be recorded and rendered saying "check", so a script
+ * with any cannot be laid out. A person's own script can use the same mark
+ * for the same reason.
+ */
+const CHECK = /\[check:[^\]]*\]/gi;
+/** The places a script still says [check: …], as written. */
+export const uncheckedIn = (script: string): string[] => script.match(CHECK) ?? [];
+
 const words = (t: string) => t.split(/\s+/).filter(Boolean);
 const secsFor = (t: string) => Math.max(MIN_BLOCK_S, Math.round(words(t).length / WORDS_PER_S));
 
@@ -154,6 +166,14 @@ export function scriptToPlan(input: ScriptIn): FilmPlan {
   const title = input.title.trim();
   if (!title) throw new ScriptError("Give the film a name.");
   if (input.script.length > SCRIPT_MAX) throw new ScriptError("That’s longer than one film takes — about three hours of speech. Paste a shorter script.");
+  const open0 = uncheckedIn(input.script);
+  if (open0.length) {
+    throw new ScriptError(
+      open0.length === 1
+        ? `One place still says ${open0[0]}. Fill it in or take it out, then lay it out.`
+        : `${open0.length} places still say [check: …], starting with ${open0[0]}. Fill each in or take it out, then lay it out.`,
+    );
+  }
   const lines = read(input.script);
   if (!lines.some((l) => l.kind === "para")) throw new ScriptError("There’s nothing to lay out yet. Paste the words you’ll say.");
 

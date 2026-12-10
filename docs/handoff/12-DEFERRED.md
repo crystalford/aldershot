@@ -681,6 +681,20 @@ nobody can check.
   words ("the river used to run clear"); that half is still Judge's and
   still not built. Nor does it read a clip's own sound, which has no words.
 
+- **A film from a sentence shipped without its eval set** (10 Dec). Doc 22
+  said a plan from a sentence "needs its contract and eval set first". The
+  contract is there (`src/film-draft.ts`). The counter-argument on the eval
+  set: an eval gates a model whose answer is acted on. This answer isn't.
+  It lands in a text box as a draft the person reads and rewrites, no
+  project exists until they press "Lay it out", the layout is the same
+  rule-only code a pasted script goes through, and a fact the writer
+  didn't have is a [check: …] the layout refuses. A bad draft costs a
+  read. What an eval would still buy, and is owed before the draft is
+  ever turned into a film without that read: whether drafts keep to the
+  no-facts rule (a figure stated plainly, with no mark, is the failure
+  nothing here catches), and which model writes them best. Also not done:
+  never run against the real model; the writing gates are not run over a
+  draft's lines; a sentence typed on Home doesn't go here yet.
 - **The writing gates: five of eight, and one place they are used** (10 Dec).
   The research's Q8 mechanism is built for a space to camera
   (`src/line-gates.ts`, `src/thread-line.ts`): a word budget from the space

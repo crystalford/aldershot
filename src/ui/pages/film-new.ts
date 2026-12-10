@@ -23,6 +23,12 @@ export interface FilmNewData {
   script?: string;
   /** Why the last try couldn't be laid out, as a sentence. */
   problem?: string | null;
+  /** The sentence a draft was asked for from, kept in its box. */
+  topic?: string;
+  /** Why a draft couldn't be written. */
+  topicProblem?: string | null;
+  /** What is said above a draft that has just been put in the script box (src/film-draft.ts). */
+  drafted?: string | null;
 }
 
 export function renderFilmNew(d: FilmNewData = {}): string {
@@ -31,6 +37,16 @@ export function renderFilmNew(d: FilmNewData = {}): string {
   return `<div style="max-width:720px;margin:0 auto">
     <div style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Start from your script</div>
     <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Paste the words you’ll say. They’re laid out as scenes and shots, each timed by how long it takes to say, and nothing in them is changed.</div>
+    <form method="post" action="/film/draft" style="margin:18px 0 0;padding:14px 16px;border-radius:10px;background:#141418">
+      <label for="film-topic" style="display:block;font-size:${SIZE.secondary};font-weight:600">Or start from a sentence</label>
+      <div style="margin-top:4px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Say what the film is about and a first draft of the script is written into the box below, for you to read and change. Nothing becomes a film until you lay it out.</div>
+      ${d.topicProblem ? `<div data-content role="alert" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">${esc(d.topicProblem)}</div>` : ""}
+      <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <input id="film-topic" name="topic" type="text" required maxlength="600" value="${esc(d.topic ?? "")}" style="${field};flex:1 1 280px;width:auto;background:${C.canvas}">
+        <button type="submit" style="flex:none;font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};border:none;background:${C.pill};color:${C.ink};cursor:pointer">Draft a script</button>
+      </div>
+    </form>
+    ${d.drafted ? `<div class="film-drafted" data-content role="status" style="margin-top:14px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">${esc(d.drafted)}</div>` : ""}
     ${d.problem ? `<div data-content role="alert" style="margin-top:14px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">${esc(d.problem)}</div>` : ""}
     <form method="post" action="/film/new" style="margin:0">
       <label for="film-title" style="${name}">What it’s called</label>
