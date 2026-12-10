@@ -45,6 +45,7 @@
  * no script — and the player beside it plays the film as the rules now stand.
  */
 import { maybeClaims } from "../../film-claim-looks.ts";
+import type { ClaimSearch } from "../../claim-scout.ts";
 import { arrivedSays, type ClipMoment, type FilmClip } from "../../film-clips.ts";
 import { musicSays, musicSrc, type FilmMusic } from "../../film-music.ts";
 import { milestones, sittingView, type SitItem } from "../../film-sitting.ts";
@@ -173,6 +174,8 @@ export interface FilmPageData {
   fresh?: ReadonlySet<string>;
   /** Lines the person said aren't claims, by shot (src/film-claim-looks.ts). */
   notClaims?: ReadonlyMap<string, ReadonlySet<string>>;
+  /** Where sending Scout to source each claim stands, by "section:index" (src/claim-scout.ts). Loaded for the Argument lens. */
+  searches?: ReadonlyMap<string, ClaimSearch>;
   /** The scenes watched through (film_watched): the sitting's "Watch it through" ticks off from these. */
   watched?: ReadonlySet<string>;
   title: string;
@@ -397,7 +400,7 @@ export function renderFilm(d: FilmPageData): string {
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing)) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims) : []) : lens === "argument" ? argumentLens(d.projectId, claims) : scriptLens(d.projectId, film)}
+    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing)) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims) : []) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches) : scriptLens(d.projectId, film)}
   </div>
   </div>
   ${TALK_SCRIPT}

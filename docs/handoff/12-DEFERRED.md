@@ -763,6 +763,19 @@ nobody can check.
     threads is a look, not a measurement, and no other model was tried;
   - the gates are not yet run over lines written anywhere else (a film's
     script, a plan's beats).
+- **Scout sent to source a claim: built; what he finds is offered, not
+  judged** (10 Dec, `src/claim-scout.ts`). An unbacked claim on the
+  Argument tab has "Send Scout", with the run's ceiling on the button. One
+  run of its own kind for one line; what he verifies is listed in that
+  line's claim box to pick from. Not done:
+  - **nobody says whether a find backs the line.** He verifies that the
+    words are in the source. Whether they support the claim is the
+    judge's, and here it is the person reading them;
+  - **one line a run.** Sending him for every unbacked claim at once is
+    not offered, since each run may spend up to its ceiling;
+  - **never run for real.** Pressed locally, where the run queues and
+    nothing answers it; no claim has been sourced on the live site;
+  - the film's To do list doesn't mention a search that came back.
 - **How a source stands: said, not judged** (10 Dec). Doc 22 said the
   canvas's verdicts "wait on the verdicts, which nothing here has yet", and
   meant a judge. The counter-argument: the canvas's three words describe

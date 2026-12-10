@@ -32,7 +32,7 @@ import type { ItemStatus } from "./items.ts";
 
 /* ── The run ────────────────────────────────────────────────────────────── */
 
-export type RunTrigger = "plan" | "ask" | "react" | "standing" | "fill" | "revision";
+export type RunTrigger = "plan" | "ask" | "react" | "standing" | "fill" | "revision" | "claim";
 
 export async function createRun(
   db: D1Database,
