@@ -23,6 +23,7 @@
  * stale copy of a project the user has since edited.
  */
 
+import { tellRenderFinished } from "./webhook.ts";
 import { accountEnv } from "./own-key.ts";
 import type { Env } from "./env.ts";
 import type { Plan } from "./plans.ts";
@@ -226,20 +227,25 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
         jobId: msg.jobId,
         upgrade: msg.upgrade,
       });
+    /* Each render, when it has run, is announced to the person's webhook if it came out ready (src/webhook.ts). The announcing can't fail the render: it catches its own. */
     case "short-render":
-      return await runShortRender(env, {
+      await runShortRender(env, {
         userId: msg.userId,
         clipId: msg.clipId,
         renderId: msg.renderId,
         jobId: msg.jobId,
       });
+      await tellRenderFinished(env, msg.userId, msg.renderId, env.APP_ORIGIN);
+      return;
     case "render":
-      return await runRender(env, {
+      await runRender(env, {
         userId: msg.userId,
         projectId: msg.projectId,
         renderId: msg.renderId,
         jobId: msg.jobId,
       });
+      await tellRenderFinished(env, msg.userId, msg.renderId, env.APP_ORIGIN);
+      return;
     case "proxy": {
       const src = await getSource(env.DB, msg.sourceId, msg.userId);
       if (!src) return void (await failJob(env.DB, msg.jobId, "That video is no longer here."));
@@ -399,7 +405,9 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       return;
     }
     case "film-render":
-      return await runFilmRender(env, { userId: msg.userId, projectId: msg.projectId, renderId: msg.renderId, jobId: msg.jobId });
+      await runFilmRender(env, { userId: msg.userId, projectId: msg.projectId, renderId: msg.renderId, jobId: msg.jobId });
+      await tellRenderFinished(env, msg.userId, msg.renderId, env.APP_ORIGIN);
+      return;
     case "film-draw": {
       await startJob(env.DB, msg.jobId, "drawing");
       const plan = await getFilmPlan(env.DB, msg.projectId);

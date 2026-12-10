@@ -363,6 +363,17 @@ CREATE TABLE IF NOT EXISTS recipes (
 
 CREATE INDEX IF NOT EXISTS recipes_by_user ON recipes(user_id, updated_at);
 
+CREATE TABLE IF NOT EXISTS webhooks (
+    user_id TEXT PRIMARY KEY REFERENCES v2_users(id),
+    url TEXT NOT NULL,
+    secret TEXT NOT NULL,
+    on_ INTEGER NOT NULL DEFAULT 1,
+    changed_at INTEGER NOT NULL,
+    last_at INTEGER,
+    last_ok INTEGER,
+    last_says TEXT
+  );
+
 CREATE TABLE IF NOT EXISTS arrival_mail (
     user_id TEXT PRIMARY KEY REFERENCES v2_users(id),
     on_ INTEGER NOT NULL DEFAULT 0,
