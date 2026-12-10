@@ -446,6 +446,16 @@ test("a crowd row offers a mission, not an attach", () => {
   assert.match(crowdOnly, /Make it a mission/);
   assert.ok(!/>Attach</.test(crowdOnly), "a crowd row must not offer Attach");
 
+  /* A row that was checked and isn't in the source offers neither: there is nothing to capture. It is still on the board, saying what it is. */
+  const unbacked = renderBoard(
+    board({ beats: [beat({ rows: [row({ kind: "unbacked", acq: "scouted", route: "mission" })] })] }),
+  );
+  assert.ok(!/Make it a mission/.test(unbacked), "a quote that isn't in the source must not be offered as a mission");
+  assert.ok(!/>Attach</.test(unbacked));
+  assert.match(unbacked, /NOT IN THE SOURCE/);
+  /* A trace row, like a crowd row, still does. */
+  assert.match(renderBoard(board({ beats: [beat({ rows: [row({ kind: "trace", acq: "scouted", route: "mission" })] })] })), /Make it a mission/);
+
   const verified = renderBoard(board());
   assert.match(verified, />Attach</);
 });
