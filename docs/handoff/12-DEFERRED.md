@@ -689,13 +689,16 @@ nobody can check.
   neither has a surface of its own: no date band down a Story, no count on
   screen for a Supercut, both of which the landing page's own cards promise.
 
-- **"Open the sample cut".** The design's hero has two controls and the build
-  renders one, because there is no sample cut: no route serves a public,
-  signed-out cut and no seeded source backs one. A second control that goes
-  nowhere is the defect the `strings` promise rule exists to catch, so it is
-  absent rather than dead. To build it: a published, read-only cut at a fixed
-  URL — closest to the existing `/r/:token` receipts page, which is already
-  the one surface shown to the public.
+- **A public sample cut: it is in the Manual, and the landing page links
+  there** (looked at again 10 Dec). This note was written against an older
+  hero that had "Open the sample cut". The canvas's landing page (v77) has
+  no such control: its hero is the sample film, and it ends on a link to
+  the Manual. The Manual is public, and its "Rules make the cut" section
+  is the sample cut made live by the product's own engine: three vlogs,
+  four rules, a switch on each, sixteen cuts. So a signed-out visitor can
+  already try a real cut, one link from the landing page. Putting that
+  demo on the landing page itself would add a section the owner's canvas
+  doesn't have, which is his to decide and not a port.
 
 - **Finding the claims in a script: pointed at, not decided** (9 Dec).
   `src/film-claims.ts` said finding claims is a model's job and left it
@@ -720,9 +723,15 @@ nobody can check.
   read. What an eval would still buy, and is owed before the draft is
   ever turned into a film without that read: whether drafts keep to the
   no-facts rule (a figure stated plainly, with no mark, is the failure
-  nothing here catches), and which model writes them best. Also not done:
-  never run against the real model; the writing gates are not run over a
-  draft's lines; a sentence typed on Home doesn't go here yet.
+  nothing here catches), and which model writes them best. A first look,
+  10 Dec (`scripts/probe-writers.ts`, three sentences on glm-5.3): at 8000
+  tokens one draft in three came back cut off, so it is 16000 now; with
+  room, three of three came back in the shape, 570 to 860 words in seven
+  or eight scenes, each with three to five [check: …] marks, and none
+  stated a figure or a quotation without one. A draft takes 35 to 45
+  seconds. Three sentences is a look. Also not done: the writing gates
+  are not run over a draft's lines; a sentence typed on Home doesn't go
+  here yet.
 - **The writing gates: five of eight, and one place they are used** (10 Dec).
   The research's Q8 mechanism is built for a space to camera
   (`src/line-gates.ts`, `src/thread-line.ts`): a word budget from the space
@@ -739,10 +748,15 @@ nobody can check.
     here;
   - **the shortening pass after a take** (the research's step 6), and each
     gate's pass rate being kept;
-  - **never run against the real model.** The loop is tested with a stand-in
-    and the route was pressed locally, where the writer is away. Which model
-    writes it is whatever "direct" resolves to; nobody measured that choice
-    for this job;
+  - **run against the real model once** (10 Dec, `scripts/probe-writers.ts`,
+    the sample vlogs' five threads on glm-5.3). The first run found the
+    feature didn't work at all: the model spent its whole 2000-token budget
+    thinking and every answer came back cut off, which a person would have
+    seen as "the writer couldn't be reached". With room (now 16000): four
+    threads of five got a line on the first go, 24 of the 25 candidates
+    seen passed the gates, and the one failure was length. One thread was
+    still cut off at 8000. It is slow: 21 to 72 seconds a press. Five
+    threads is a look, not a measurement, and no other model was tried;
   - the gates are not yet run over lines written anywhere else (a film's
     script, a plan's beats).
 - **How a source stands: said, not judged** (10 Dec). Doc 22 said the
