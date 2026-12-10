@@ -162,6 +162,8 @@ import { judge } from "./judge.ts";
 import { publishedReceipt, receiptsHtml } from "./receipts.ts";
 import { sharedCard, sharedSound } from "./same-sound-store.ts";
 import { COPY_TAG, copyRead, copySays, copyTagger } from "./copies.ts";
+import { doubtProblem, readDoubt } from "./film-doubts.ts";
+import { listDoubts, saveDoubt, seedSampleDoubts, setDoubtOn } from "./film-doubts-store.ts";
 import { cantSend, claimBeat, claimSearches } from "./claim-scout.ts";
 import { NEEDS_YOU, NOTHING_TO_GO_ON, spaceFor, WRITER_AWAY, writeThreadLine } from "./thread-line.ts";
 import { DRAFT_PROBLEMS, draftFilm, draftNote, TOPIC_MAX } from "./film-draft.ts";
@@ -2040,10 +2042,12 @@ app.get("/p/:id/film", async (c) => {
     await markFitsSeen(c.env.DB, project.id);
     await clearArrived(c.env.DB, project.id);
   }
+  /* The sample's Argument arrives with the canvas's eight doubts, once (src/film-doubts-store.ts). */
+  if (lens === "argument") await seedSampleDoubts(c.env.DB, project.id);
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, searches: lens === "argument" ? await claimSearches(c.env.DB, project.id) : undefined, music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, searches: lens === "argument" ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
     ),
   );
 });
@@ -3216,6 +3220,32 @@ app.post("/p/:id/film/claim", async (c) => {
     receipt = read ? read.receipt : null;
   }
   await setClaim(c.env.DB, project.id, plan, ref, { claim: true, receipt });
+  return back();
+});
+
+/**
+ * A DOUBT, written or changed (src/film-doubts.ts): what someone who doesn't
+ * believe the film would say, the claims the person says answer it, and how
+ * they say it stands. `aside` sets one aside or brings it back; nothing is
+ * deleted. A plain form, so the answer is the Argument tab again.
+ */
+app.post("/p/:id/film/doubt", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody({ all: true });
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const many = (k: string) => (Array.isArray(f[k]) ? (f[k] as unknown[]) : [f[k]]).filter((v): v is string => typeof v === "string");
+  const back = (q = "") => c.redirect(`/p/${project.id}/film?lens=argument${q}#doubts`, 303);
+  const id = text("id") || null;
+  if (id && (text("aside") === "1" || text("aside") === "0")) {
+    await setDoubtOn(c.env.DB, project.id, id, text("aside") === "0");
+    return back();
+  }
+  const read = readDoubt({ text: text("text"), stands: text("stands"), claims: many("claim") });
+  if ("why" in read) return back(`&why=${read.why}`);
+  await saveDoubt(c.env.DB, project.id, read.doubt, id);
   return back();
 });
 

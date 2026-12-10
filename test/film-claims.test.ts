@@ -168,11 +168,11 @@ test("on the film page: Argument is on the bar only while the film checks its fa
   const rules = [claim(1, "s3", 1)];
   const off = renderFilm({ projectId: "p1", title: "t", plan, rules });
   assert.doesNotMatch(off, />Argument<\/a>/);
-  assert.ok(renderFilm({ projectId: "p1", title: "t", plan, rules, lens: "argument" }).includes("<details"), "asked for with the rule off, it is the film");
+  assert.ok(renderFilm({ projectId: "p1", title: "t", plan, rules, lens: "argument" }).includes("<details data-scene"), "asked for with the rule off, it is the film");
   const on = renderFilm({ projectId: "p1", title: "t", plan, rules, wide: FACTS });
   assert.match(on, /<a href="\/p\/p1\/film\?lens=argument"[^>]*>Argument<\/a>/);
   const arg = renderFilm({ projectId: "p1", title: "t", plan, rules, wide: FACTS, lens: "argument" });
-  assert.ok(arg.includes("1 claim · 0 sourced · 1 unsourced") && !arg.split('<div class="film-main">')[1].includes("<details"));
+  assert.ok(arg.includes("1 claim · 0 sourced · 1 unsourced") && !arg.split('<div class="film-main">')[1].includes("<details data-scene"));
   /* A scene with everything in and a claim unbacked: "Back it", to the claim on its shot. With the rule off, it is done. */
   const one = scriptToPlan({ title: "t", script: "A line that claims." });
   const done: SectionRule[] = [{ id: "k", on: true, kind: "picture", section: "s1", block: 0, status: "approved", at: 9 }, claim(10, "s1", 0)];

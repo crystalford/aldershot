@@ -22,7 +22,8 @@ import type { ComputedFilm } from "../../film-plan.ts";
 import { moreSays, scriptLine, scriptRec, todo, todoStat, type TodoGroup } from "../../film-todo.ts";
 import { fmt } from "../../rules.ts";
 import { claimStat, receiptSays, STANDING_SAYS, type Claim } from "../../film-claims.ts";
-import type { ArgCheck } from "../../film-argument.ts";
+import { shortLine, type ArgCheck } from "../../film-argument.ts";
+import { DOUBT_MAX, doubtRows, doubtStat, STANDS, STANDS_ASKS, STANDS_SAYS, type Doubt, type DoubtRow } from "../../film-doubts.ts";
 import { searchSays, SEND_SCOUT, SEND_SCOUT_AGAIN, type ClaimSearch } from "../../claim-scout.ts";
 
 const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
@@ -214,7 +215,102 @@ function checksBlock(projectId: string, checks: ArgCheck[]): string {
     .join("")}</div>`;
 }
 
-export function argumentLens(projectId: string, claims: Claim[], searches: ReadonlyMap<string, ClaimSearch> = new Map(), checks: ArgCheck[] = []): string {
+/** How a doubt stands, in the canvas's inks: the doubt that holds is the loud one. */
+const STANDS_INK = { holds: C.ink, turns: C.ink45, open: C.ink70 } as const;
+
+const DOUBT_FIELD = `display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:8px 10px;border-radius:7px;border:none;background:${C.canvas};color:${C.ink};font:inherit;font-size:13px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08)`;
+const DOUBT_SMALL = `display:block;margin-top:12px;font-size:12px;color:${C.ink45}`;
+const DOUBT_BTN = `font-family:inherit;font-size:12.5px;font-weight:600;padding:6px 13px;border-radius:7px;border:none;cursor:pointer`;
+
+/** The form a doubt is written or changed in. `d` null: a new one. Ids are per form, so every label finds its own field. */
+function doubtForm(projectId: string, claims: Claim[], d: Doubt | null): string {
+  const k = d ? esc(d.id) : "new";
+  const named = new Set(d?.claims ?? []);
+  return `<form method="post" action="/p/${esc(projectId)}/film/doubt" style="margin:0">
+    ${d ? `<input type="hidden" name="id" value="${esc(d.id)}">` : ""}
+    <label for="doubt-text-${k}" style="${DOUBT_SMALL};margin-top:0">The doubt, as someone who doesn’t believe the film would say it</label>
+    <input id="doubt-text-${k}" name="text" type="text" required maxlength="${DOUBT_MAX}" value="${esc(d?.text ?? "")}" style="${DOUBT_FIELD}">
+    <label for="doubt-stands-${k}" style="${DOUBT_SMALL}">How it stands</label>
+    <select id="doubt-stands-${k}" name="stands" required style="${DOUBT_FIELD}">
+      ${d ? "" : `<option value="" selected>Choose one</option>`}
+      ${STANDS.map((s) => `<option value="${s}"${d?.stands === s ? " selected" : ""}>${STANDS_ASKS[s]}</option>`).join("")}
+    </select>
+    ${
+      claims.length
+        ? `<div style="${DOUBT_SMALL}">The claims that answer it</div>
+    <div style="margin-top:5px;max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:1px;border-radius:7px;background:${C.canvas};padding:4px 0">${
+      /* The ones it names first, each group in film order: a list that opens on what is ticked. */
+      [...claims.filter((c) => named.has(`${c.ref.section}:${c.ref.i}`)), ...claims.filter((c) => !named.has(`${c.ref.section}:${c.ref.i}`))]
+      .map((c) => {
+        const key = `${c.ref.section}:${c.ref.i}`;
+        return `<label style="display:flex;gap:9px;align-items:baseline;padding:5px 10px;cursor:pointer;font-size:12.5px;line-height:1.45;color:${C.ink70}"><input type="checkbox" name="claim" value="${esc(key)}"${named.has(key) ? " checked" : ""} style="flex:none;margin:0;accent-color:${C.ink};transform:translateY(1px)"><span data-content style="min-width:0">${esc(shortLine(c.line))}</span></label>`;
+      })
+      .join("")}</div>`
+        : ""
+    }
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+      <button type="submit" style="${DOUBT_BTN};background:${C.ink};color:${C.canvas}">${d ? "Save the doubt" : "Add the doubt"}</button>
+      ${d ? `<button type="submit" name="aside" value="1" formnovalidate style="${DOUBT_BTN};background:${C.pill};color:${C.ink70}">Set it aside</button>` : ""}
+    </div>
+  </form>`;
+}
+
+function doubtRow(projectId: string, claims: Claim[], r: DoubtRow): string {
+  const d = r.doubt;
+  return `<details data-doubt="${esc(d.id)}" data-stands="${d.stands}"${r.bare ? " data-bare" : ""} style="border-top:1px solid ${C.hairline}">
+    <summary style="display:flex;gap:12px;align-items:baseline;padding:10px 2px;cursor:pointer;list-style:none;flex-wrap:wrap">
+      <span data-content style="flex:1 1 240px;min-width:0;font-size:13.5px;line-height:1.45;color:${C.ink}">${esc(d.text)}</span>
+      <span data-content style="flex:none;font-size:${SIZE.meta};color:${r.bare ? ACCENT.red : C.ink45}">${esc(r.says)}</span>
+      <span data-stand style="flex:none;font-size:${SIZE.meta};font-weight:600;color:${STANDS_INK[d.stands]}">${STANDS_SAYS[d.stands]}</span>
+    </summary>
+    <div style="padding:2px 2px 16px">
+      ${
+        r.answers.length
+          ? `<div style="margin-bottom:12px;display:flex;flex-direction:column;gap:2px">${r.answers
+              .map(
+                (c) =>
+                  `<div style="display:flex;gap:10px;align-items:baseline">${playFrom(projectId, "argument", c.startS)}<a data-content href="/p/${esc(projectId)}/film/shot?at=${at(c.ref)}#claim" style="flex:1;min-width:0;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70};text-decoration:none">${esc(shortLine(c.line))}</a>${c.receipt ? "" : `<span data-note style="flex:none;font-size:${SIZE.meta};color:${ACCENT.red};white-space:nowrap">Nothing yet</span>`}</div>`,
+              )
+              .join("")}</div>`
+          : ""
+      }
+      <div style="padding:14px;border-radius:10px;background:#141418">${doubtForm(projectId, claims, d)}</div>
+    </div>
+  </details>`;
+}
+
+/**
+ * The doubter's patterns (src/film-doubts.ts): each doubt a row that opens
+ * onto the claims that answer it and the form that changes it; then a new
+ * one; then the ones set aside, each with its way back.
+ */
+function doubtsBlock(projectId: string, claims: Claim[], doubts: { all: Doubt[]; why: string | null }): string {
+  const rows = doubtRows(doubts.all, claims);
+  const aside = doubts.all.filter((d) => !d.on);
+  return `<div id="doubts" style="margin-top:28px;scroll-margin-top:96px">
+    <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span style="font-size:12px;font-weight:600;color:${C.ink70}">The doubter’s patterns</span>${rows.length ? `<span data-content style="font-size:11.5px;font-variant-numeric:tabular-nums;color:${C.ink45}">${esc(doubtStat(rows))}</span>` : ""}</div>
+    <div style="margin-top:4px;font-size:12.5px;line-height:1.55;color:${C.ink45};text-wrap:pretty">What someone who doesn’t believe the film would say. You say which claims answer each one and how it stands; nothing here judges it.</div>
+    ${doubts.why ? `<div role="alert" data-content style="margin-top:10px;font-size:12.5px;color:${ACCENT.red}">${esc(doubts.why)}</div>` : ""}
+    ${rows.length ? `<div style="margin-top:10px;border-bottom:1px solid ${C.hairline}">${rows.map((r) => doubtRow(projectId, claims, r)).join("")}</div>` : ""}
+    <details data-doubt-new${doubts.why ? " open" : ""} style="margin-top:12px">
+      <summary style="cursor:pointer;list-style:none;display:inline-block;font-size:12.5px;font-weight:600;padding:6px 13px;border-radius:7px;background:${C.pill};color:${C.ink}">Add a doubt</summary>
+      <div style="margin-top:10px;padding:14px;border-radius:10px;background:#141418">${doubtForm(projectId, claims, null)}</div>
+    </details>
+    ${
+      aside.length
+        ? `<details data-doubt-aside style="margin-top:10px"><summary style="cursor:pointer;list-style:none;font-size:12px;color:${C.ink45}"><span data-content>Set aside · ${aside.length}</span></summary>
+      <div style="margin-top:6px;display:flex;flex-direction:column;gap:4px">${aside
+        .map(
+          (d) =>
+            `<form method="post" action="/p/${esc(projectId)}/film/doubt" style="margin:0;display:flex;gap:10px;align-items:baseline"><input type="hidden" name="id" value="${esc(d.id)}"><span data-content style="flex:1;min-width:0;font-size:12.5px;color:${C.ink45}">${esc(d.text)}</span><button type="submit" name="aside" value="0" style="flex:none;font-family:inherit;font-size:12px;color:${C.ink70};background:none;border:none;padding:0;cursor:pointer;text-decoration:underline">Bring it back</button></form>`,
+        )
+        .join("")}</div></details>`
+        : ""
+    }
+  </div>`;
+}
+
+export function argumentLens(projectId: string, claims: Claim[], searches: ReadonlyMap<string, ClaimSearch> = new Map(), checks: ArgCheck[] = [], doubts?: { all: Doubt[]; why: string | null }): string {
   const rows = claims
     .map((c) => {
       const r = c.receipt;
@@ -247,6 +343,7 @@ export function argumentLens(projectId: string, claims: Claim[], searches: Reado
   return `<div style="margin-top:22px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">The argument</span><span data-content style="font-size:11.5px;font-variant-numeric:tabular-nums;color:${C.ink45}">${esc(claimStat(claims))}</span></div>
     <div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:${C.ink45}">What the film stands on.</div>
     ${checksBlock(projectId, checks)}
+    ${doubts ? doubtsBlock(projectId, claims, doubts) : ""}
     ${claims.length ? `<div style="margin-top:14px">${rows}</div>` : `<div style="margin-top:22px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">No line is marked as a claim yet. Open a shot and say its line claims something.</div>`}`;
 }
 

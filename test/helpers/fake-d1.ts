@@ -161,6 +161,7 @@ export function schema(db: DatabaseSync): void {
       unit_prices TEXT NOT NULL, cost_usd REAL NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE film_link_checks (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, url TEXT NOT NULL, state TEXT NOT NULL, result TEXT NOT NULL, created_at INTEGER NOT NULL);
     CREATE TABLE film_watched (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL, created_at INTEGER NOT NULL);
+    CREATE TABLE film_doubts (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, text TEXT NOT NULL, stands TEXT NOT NULL, claims TEXT NOT NULL DEFAULT '[]', on_ INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
     CREATE TABLE film_fits_seen (project_id TEXT PRIMARY KEY, at INTEGER NOT NULL);
     CREATE TABLE film_claim_no (project_id TEXT NOT NULL, shot TEXT NOT NULL, said TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (project_id, shot, said));
     CREATE TABLE film_keep (project_id TEXT PRIMARY KEY, keep INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL);
