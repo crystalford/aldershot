@@ -35,6 +35,7 @@
 import { ulid } from "./id.ts";
 import { getPlan } from "./plan-store.ts";
 import type { Rule } from "./rules.ts";
+import { SCOUT_CEILING } from "./scout-stop.ts";
 
 /** The plan's keep rule, as POST /api/plans/:id/cut writes it. */
 export const PLAN_KEEP_RULE = "r-keep-plan";
@@ -142,6 +143,9 @@ export async function setRevisionRun(db: D1Database, id: string, runId: string):
 }
 
 /** What a person is told when a proposal can't be taken. */
+/** The proposal's button. Taking a claim sends Scout, so it says the most that run may spend before the press. */
+export const TAKE_AND_SEND = `Take this claim and send Scout again · up to ${SCOUT_CEILING}`;
+
 export const NOT_TAKEN = {
   gone: "That proposal isn't here any more. Ask again what the finds argue.",
   taken: "That one has already been taken.",

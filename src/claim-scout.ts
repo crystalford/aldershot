@@ -26,7 +26,7 @@ import { beatIdFor, refFromBeatRow, RUN_STALE_MS, type Find } from "./film-crew.
 import type { BlockRef } from "./film-needs.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import type { ScoutBeat } from "./scout-decompose.ts";
-import { DEFAULT_BUDGET } from "./scout-stop.ts";
+import { SCOUT_CEILING, SCOUT_STOPS } from "./scout-stop.ts";
 
 /** Scout's beat for a claim: the line itself, as something a person could be found saying or showing. */
 export function claimBeat(film: ComputedFilm, ref: BlockRef, line: string): ScoutBeat {
@@ -86,8 +86,7 @@ export async function claimSearches(db: D1Database, projectId: string, now = Dat
   return out;
 }
 
-/** The most a run may spend, as the button says it before the press (doc 18, §1: "shown before Run"). */
-export const SCOUT_CEILING = `$${DEFAULT_BUDGET.maxSpendUsd.toFixed(2)}`;
+export { SCOUT_CEILING, SCOUT_STOPS };
 export const SEND_SCOUT = `Send Scout · up to ${SCOUT_CEILING}`;
 export const SEND_SCOUT_AGAIN = `Send Scout again · up to ${SCOUT_CEILING}`;
 
