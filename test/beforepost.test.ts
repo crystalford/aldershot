@@ -96,7 +96,7 @@ test("your own uploads are taken at your word, and the line says so", () => {
   const l = line(checked(), "footage");
   assert.equal(l.state, "ok");
   assert.match(l.detail.join(" "), /taken at your word/);
-  assert.match(l.detail.join(" "), /nothing here fingerprints it/);
+  assert.match(l.detail.join(" "), /nothing here checks it against anyone else’s/);
   assert.match(l.detail.join(" "), /cannot tell you what is fair use/);
 });
 

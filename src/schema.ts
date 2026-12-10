@@ -505,6 +505,18 @@ const STATEMENTS: string[] = [
      last_ok INTEGER,
      last_says TEXT
    )`,
+  /* Where two of a person's videos have the same sound (src/same-sound-store.ts). One row a shared stretch; the two videos in id order, so a pair is written one way round. */
+  `CREATE TABLE IF NOT EXISTS same_sound (
+     a_source TEXT NOT NULL REFERENCES sources(id),
+     b_source TEXT NOT NULL REFERENCES sources(id),
+     a_ms INTEGER NOT NULL,
+     b_ms INTEGER NOT NULL,
+     dur_ms INTEGER NOT NULL,
+     user_id TEXT NOT NULL,
+     found_at INTEGER NOT NULL,
+     PRIMARY KEY (a_source, b_source, a_ms)
+   )`,
+  `CREATE INDEX IF NOT EXISTS same_sound_by_user ON same_sound(user_id)`,
   /* Whether a person is emailed when newly read footage fits a film, and when they last were (src/arrival-mail.ts). No row: they aren't. */
   `CREATE TABLE IF NOT EXISTS arrival_mail (
      user_id TEXT PRIMARY KEY REFERENCES v2_users(id),

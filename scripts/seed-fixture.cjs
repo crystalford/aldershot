@@ -331,6 +331,17 @@ async function main() {
   }
 
   /*
+   * THE TWO VIDEOS SHARE TWELVE SECONDS OF SOUND (src/same-sound-store.ts).
+   * Written as the row a read would write: the fixture's videos have no
+   * audio, so nothing here could measure it. It is here so the crawl reads
+   * what a card says about a shared stretch.
+   */
+  sql.push(
+    `INSERT OR REPLACE INTO same_sound (a_source,b_source,a_ms,b_ms,dur_ms,user_id,found_at)
+     VALUES (${q(SOURCE_ID)},${q(SECOND_ID)},40000,5000,12000,${q(userId)},${now});`,
+  );
+
+  /*
    * SCOPE: BOTH VIDEOS, written down.
    *
    * The project had no scope at all, which means "the whole library" — true,
