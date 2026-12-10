@@ -261,6 +261,11 @@ export interface CutData {
   addable: Array<{ id: string; title: string }>;
   /** What carrying the rules to another video answered when it couldn't (src/recipe.ts). */
   rulesSaid?: string | null;
+  /** The name the Save the recipe box starts with (the cut's title), and the name of the recipe just saved, when one was. */
+  recipeName?: string | null;
+  recipeSaved?: string | null;
+  /** The person's saved recipes, listed under the save box so one can be taken off the list. */
+  recipes?: Array<{ id: string; name: string; rules: number }>;
   /**
    * WHICH OF FOOTAGE'S THREE TABS IS OPEN.
    *
@@ -1960,7 +1965,49 @@ function rulesDecision(rules: CutData["rules"], moments: CutData["moments"] = []
  * in the centre where the work is, rather than above the conversation.
  */
 function rulesLens(d: CutData): string {
-  return `<div class="rules-lens" data-project="${esc(d.projectId)}">${rulesPanel(d.rules, d.moments)}${useRulesForm(d)}${copyRules(d)}</div>`;
+  return `<div class="rules-lens" data-project="${esc(d.projectId)}">${rulesPanel(d.rules, d.moments)}${saveRecipeForm(d)}${useRulesForm(d)}${copyRules(d)}</div>`;
+}
+
+/** The canvas's words for saving a cut's rules under a name (Editor.dc.html, the recipe panel). */
+export const SAVE_RECIPE = "Save the recipe";
+export const SAVE_RECIPE_SAYS = "Save these rules under a name and any new video can start from them. It becomes a starting point on Home.";
+export const recipeSavedSays = (name: string): string => `Saved. “${name}” is now a starting point on Home.`;
+
+/**
+ * "SAVE THE RECIPE" (src/recipe.ts): this cut's rules, under a name. A
+ * plain form. Offered when the cut has a rule that would travel. The name
+ * it starts with is the cut's own title, which is what a weekly show's
+ * recipe is usually called; saving under a name already used replaces what
+ * that name held.
+ */
+function saveRecipeForm(d: CutData): string {
+  if (!d.rules.some((r) => !r.hand)) return "";
+  return `<form id="save-recipe" method="post" action="/p/${esc(d.projectId)}/rules/save" style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.05);scroll-margin-top:96px">
+    <label for="save-recipe-name" style="display:block;font-size:${SIZE.secondary};font-weight:600;color:${C.ink70}">${SAVE_RECIPE}</label>
+    <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <input data-content id="save-recipe-name" name="name" type="text" required maxlength="60" value="${esc(d.recipeName ?? "")}" autocomplete="off" style="flex:1 1 200px;min-width:0;font-family:inherit;font-size:${SIZE.secondary};padding:7px 9px;border-radius:${RADIUS.button};border:1px solid ${C.hairline};background:${C.surface};color:${C.ink}">
+      <button type="submit" style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:7px 13px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap">${SAVE_RECIPE}</button>
+    </div>
+    <div style="margin-top:6px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${SAVE_RECIPE_SAYS}</div>
+    ${d.recipeSaved ? `<div data-content class="recipe-saved" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.5;color:${ACCENT.green}">${esc(recipeSavedSays(d.recipeSaved))}</div>` : ""}
+  </form>${savedRecipes(d)}`;
+}
+
+export const RECIPE_REMOVE = "Take it off the list";
+/** The recipes already saved, each with how many rules it holds and a way off the list. Outside the save form: each row is a form of its own. */
+function savedRecipes(d: CutData): string {
+  const list = d.recipes ?? [];
+  if (!list.length) return "";
+  return `<div class="recipes-saved" style="margin-top:10px;display:flex;flex-direction:column;gap:2px">${list
+    .map(
+      (r) => `<form method="post" action="/recipes/${esc(encodeURIComponent(r.id))}/off" style="margin:0;display:flex;gap:10px;align-items:baseline;padding:5px 0">
+        <input type="hidden" name="back" value="${esc(d.projectId)}">
+        <span data-content style="flex:1;min-width:0;font-size:${SIZE.secondary};color:${C.ink70};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name)}</span>
+        <span data-content style="flex:none;font-size:${SIZE.meta};color:${C.ink45};font-variant-numeric:tabular-nums">${r.rules} ${r.rules === 1 ? "rule" : "rules"}</span>
+        <button type="submit" style="flex:none;font-size:${SIZE.meta};color:${C.ink45};background:none;border:none;padding:0;cursor:pointer;font-family:${FONT.ui};white-space:nowrap">${RECIPE_REMOVE}</button>
+      </form>`,
+    )
+    .join("")}</div>`;
 }
 
 /** The rules as plain text, numbered as the pane numbers them: what "Copy as text" puts on the clipboard (the canvas's own, Editor.dc.html). Fixes by hand aren't rules of the cut and aren't in it; a rule that is off says so. */

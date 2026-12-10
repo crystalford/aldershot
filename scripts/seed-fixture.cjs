@@ -196,6 +196,27 @@ function devEmail() {
   return m ? m[1].trim().replace(/^(['"])(.*)\1$/, "$2") : null;
 }
 
+/*
+ * A PAGE READ IS TRIED ONCE MORE WHEN THE CONNECTION IT WENT OUT ON HAD
+ * ALREADY BEEN CLOSED. This walk stops between requests to run wrangler
+ * (a file into local storage, a row into the local database), which takes
+ * seconds; Node keeps the connection to the dev server open across that
+ * gap and the server does not, so the next request can be written to a
+ * socket the other side has shut ("fetch failed: other side closed"). It
+ * cost the whole walk, on a page that was there. Reads only: a POST that
+ * failed is not sent again, since it may have landed.
+ */
+const fetchOnce = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  try {
+    return await fetchOnce(url, init);
+  } catch (e) {
+    const reading = !init || !init.method || String(init.method).toUpperCase() === "GET";
+    if (!reading || !(e instanceof TypeError)) throw e;
+    return fetchOnce(url, init);
+  }
+};
+
 async function main() {
   if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(BASE)) {
     console.log("✘ refusing to seed against " + BASE + " — localhost only.");

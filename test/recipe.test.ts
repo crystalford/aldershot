@@ -10,7 +10,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { carryRules, NO_MOMENTS, NO_RULES, NOTHING_KEPT, useRulesOn } from "../src/recipe.ts";
+import { carryRules, dropRecipe, NO_MOMENTS, NO_RULES, NOTHING_KEPT, RECIPE_NAME_MAX, recipeName, recipeOf, recipesOf, saveRecipe, useRulesOn } from "../src/recipe.ts";
+import { recipeLine, RECIPES_LABEL, renderRoom, type RoomData } from "../src/ui/pages/room.ts";
+import { RECIPE_REMOVE, recipeSavedSays, SAVE_RECIPE, SAVE_RECIPE_SAYS } from "../src/ui/pages/cut.ts";
 import { loadRules, saveRules } from "../src/rule-store.ts";
 import type { Rule } from "../src/rules.ts";
 import type { Env } from "../src/env.ts";
@@ -97,7 +99,7 @@ test("nothing to cut from, nothing kept, or nothing that travels: no project is 
 test("the page and the route: the form on the Rules lens when there is a rule to carry and a video to carry it to; the video is the person's own", () => {
   assert.deepEqual([USE_RULES, USE_RULES_GO, USE_RULES_SAYS], ["Use these rules on another video", "Open with these rules", "It opens with these rules applied. Nothing about this cut changes."]);
   const cut = readFileSync("src/ui/pages/cut.ts", "utf8");
-  assert.match(cut, /\$\{rulesPanel\(d\.rules, d\.moments\)\}\$\{useRulesForm\(d\)\}/);
+  assert.match(cut, /\$\{saveRecipeForm\(d\)\}\$\{useRulesForm\(d\)\}/);
   assert.match(cut, /const travel = d\.rules\.filter\(\(r\) => !r\.hand\)\.length;\s*if \(!travel \|\| !d\.addable\.length\) return "";/);
   assert.match(cut, /<form id="use-rules" method="post" action="\/p\/\$\{esc\(d\.projectId\)\}\/rules\/use"/);
   assert.match(cut, /\$\{d\.addable\.map\(\(s\) => `<option data-content value="\$\{esc\(s\.id\)\}">\$\{esc\(s\.title\)\}<\/option>`\)\.join\(""\)\}/);
@@ -134,4 +136,104 @@ test("Copy as text: the rules as the pane numbers them, a rule that is off sayin
   assert.ok(handler.includes('window.toast("Copied the rules as plain text.");'));
   assert.ok(handler.includes("} catch {") && handler.includes("Couldn't reach the clipboard."));
   assert.ok(!handler.includes("`") && !handler.includes("${"));
+});
+
+/* ── saved under a name ───────────────────────────────────────────────── */
+
+test("ACCEPTANCE: a cut's rules saved under a name are a recipe; only what travels is in it; the same name again replaces it", async () => {
+  const w = open();
+  assert.equal(recipeName("  My   vlog\n cut  "), "My vlog cut");
+  assert.equal(recipeName("x".repeat(200)).length, RECIPE_NAME_MAX);
+  assert.equal(recipeName("   "), "");
+  const a = await saveRecipe(w.db, "u1", "  My   vlog cut ", RULES, 100);
+  assert.ok(a);
+  assert.equal(a!.name, "My vlog cut");
+  assert.deepEqual(a!.rules.map((r) => r.id), ["r-keep", "r-order", "r-drop", "r-off"]);
+  /* Nothing to call it, or nothing that travels: nothing saved. */
+  assert.equal(await saveRecipe(w.db, "u1", "   ", RULES, 110), null);
+  assert.equal(await saveRecipe(w.db, "u1", "Fixes", [RULES[4], RULES[5]], 110), null);
+  /* A second recipe, then the first name again in other capitals: two recipes, the first one's rules replaced, most lately saved first. */
+  await saveRecipe(w.db, "u1", "Interviews", [RULES[1]], 200);
+  const again = await saveRecipe(w.db, "u1", "my VLOG cut", [RULES[0], RULES[1]], 300);
+  assert.equal(again!.id, a!.id);
+  const list = await recipesOf(w.db, "u1");
+  assert.deepEqual(list.map((r) => [r.name, r.rules.length]), [["my VLOG cut", 2], ["Interviews", 1]]);
+  /* Each person's own: someone else saving under the same name makes theirs, and leaves this one as it was. */
+  assert.deepEqual(await recipesOf(w.db, "u2"), []);
+  const theirs = await saveRecipe(w.db, "u2", "My vlog cut", [RULES[1]], 400);
+  assert.notEqual(theirs!.id, a!.id);
+  assert.equal((await recipeOf(w.db, "u1", a!.id))!.rules.length, 2);
+  assert.deepEqual((await recipesOf(w.db, "u2")).map((r) => r.rules.length), [1]);
+  w.raw.prepare("DELETE FROM recipes WHERE user_id = 'u2'").run();
+  assert.equal(await recipeOf(w.db, "u2", a!.id), null);
+  assert.equal((await recipeOf(w.db, "u1", a!.id))!.name, "my VLOG cut");
+  /* Changing the rules it was saved from afterwards doesn't change it. */
+  RULES[0].on = false;
+  assert.equal((await recipeOf(w.db, "u1", a!.id))!.rules[0].on, true);
+  RULES[0].on = true;
+});
+
+test("a recipe opens a cut of what is attached; off the list it opens nothing and the row stays", async () => {
+  const w = open();
+  const r = (await saveRecipe(w.db, "u1", "The journey", RULES, 100))!;
+  const got = (await recipeOf(w.db, "u1", r.id))!;
+  /* Two videos attached: the cut draws on both, and is named after the recipe by the route. */
+  const made = await useRulesOn(w.env, { userId: "u1", kind: "cut", rules: got.rules, source: { id: "next", title: "The journey" }, also: ["ads", "next"] });
+  assert.ok("projectId" in made);
+  if (!("projectId" in made)) return;
+  assert.equal((w.raw.prepare("SELECT scope FROM v2_projects WHERE id = ?").get(made.projectId) as { scope: string }).scope, '["next","ads"]');
+  assert.equal(made.kept, 2, "the adverts video's one moment is a sponsor read, and the rules take it out");
+  /* Off the list. */
+  assert.equal(await dropRecipe(w.db, "u2", r.id, 500), false, "not someone else's to take off");
+  assert.equal(await dropRecipe(w.db, "u1", r.id, 500), true);
+  assert.equal(await dropRecipe(w.db, "u1", r.id, 600), false);
+  assert.equal(await recipeOf(w.db, "u1", r.id), null);
+  assert.deepEqual(await recipesOf(w.db, "u1"), []);
+  assert.equal((w.raw.prepare("SELECT COUNT(*) AS n FROM recipes").get() as { n: number }).n, 1, "nothing is deleted");
+  /* The name is free again: saving under it makes a new recipe. */
+  assert.notEqual((await saveRecipe(w.db, "u1", "The journey", RULES, 700))!.id, r.id);
+  /* A stored recipe that can't be read, or holds a rule that names moments, is not handed on. */
+  w.raw.prepare("INSERT INTO recipes (id, user_id, name, rules, created_at, updated_at) VALUES ('bad','u1','Broken','not json',1,1)").run();
+  w.raw.prepare("INSERT INTO recipes (id, user_id, name, rules, created_at, updated_at) VALUES ('hand','u1','Only fixes',?,1,1)").run(JSON.stringify([RULES[4]]));
+  assert.deepEqual((await recipesOf(w.db, "u1")).map((x) => x.name), ["The journey"]);
+  assert.equal(await recipeOf(w.db, "u1", "bad"), null);
+  assert.equal(await recipeOf(w.db, "u1", "hand"), null);
+});
+
+test("Home lists the recipes under what to make, each a form that sends what is attached; the cut's Rules has the box to save one", () => {
+  const base = { tab: "videos", outsidePref: "ask", askMode: "rec", attached: [], threads: [], mode: "meaning", who: "all", ext: [], q: "", meaningUnavailable: false, working: [], finished: [], sources: [], moments: [], projects: [], switch: [], counts: { sources: 0, moments: 0, external: 0 } } as unknown as RoomData;
+  assert.doesNotMatch(renderRoom(base), /YOUR RECIPES|id="recipes"/);
+  assert.equal(RECIPES_LABEL, "YOUR RECIPES");
+  assert.deepEqual([recipeLine(1, 0), recipeLine(4, 2)], ["1 rule · attach a video on the right first", "4 rules · opens a cut of what’s attached"]);
+  const html = renderRoom({ ...base, attached: ["s1", "s2"], recipes: [{ id: "rcp_1", name: "My <vlog> cut", rules: 4 }], recipeSaid: "Attach a video on the right first, then press the recipe." });
+  assert.match(html, /<form method="post" action="\/recipes\/rcp_1\/use" style="margin:0">\s*<input type="hidden" name="attach" value="s1,s2">/);
+  assert.ok(html.includes("My &lt;vlog&gt; cut") && html.includes("4 rules · opens a cut of what’s attached"));
+  assert.match(html, /class="recipe-said"[^>]*>Attach a video on the right first, then press the recipe\.</);
+  /* Before the sample film, after the verbs. */
+  assert.ok(html.indexOf("YOUR RECIPES") > html.indexOf("AS YOUR ARCHIVE GROWS") && html.indexOf("YOUR RECIPES") < html.indexOf("THE SAMPLE FILM"));
+  assert.deepEqual([SAVE_RECIPE, RECIPE_REMOVE], ["Save the recipe", "Take it off the list"]);
+  assert.equal(recipeSavedSays("My vlog cut"), "Saved. “My vlog cut” is now a starting point on Home.");
+  assert.ok(SAVE_RECIPE_SAYS.includes("starting point on Home"));
+  const cut = readFileSync("src/ui/pages/cut.ts", "utf8");
+  assert.match(cut, /\$\{rulesPanel\(d\.rules, d\.moments\)\}\$\{saveRecipeForm\(d\)\}\$\{useRulesForm\(d\)\}/);
+  assert.match(cut, /if \(!d\.rules\.some\(\(r\) => !r\.hand\)\) return "";\s*return `<form id="save-recipe" method="post" action="\/p\/\$\{esc\(d\.projectId\)\}\/rules\/save"/);
+  assert.match(cut, /<form method="post" action="\/recipes\/\$\{esc\(encodeURIComponent\(r\.id\)\)\}\/off"/);
+});
+
+test("the routes: saved for the person who pressed, named from the row and never the address; a recipe opens only their own videos", () => {
+  const index = readFileSync("src/index.ts", "utf8");
+  const part = (start: string) => { const r = index.slice(index.indexOf(start)); return r.slice(0, r.indexOf("\n});")); };
+  const save = part('app.post("/p/:id/rules/save"');
+  assert.match(save, /if \(!project\) return c\.notFound\(\);/);
+  assert.match(save, /await saveRecipe\(c\.env\.DB, user\.id, typeof f\.name === "string" \? f\.name : "", await loadRules\(c\.env\.DB, project\.id\)\);/);
+  assert.match(index, /recipeSaved: c\.req\.query\("saved"\) \? \(\(await recipeOf\(c\.env\.DB, user\.id, c\.req\.query\("saved"\) as string\)\)\?\.name \?\? null\) : null,/);
+  const use = part('app.post("/recipes/:rid/use"');
+  assert.match(use, /const recipe = await recipeOf\(c\.env\.DB, user\.id, c\.req\.param\("rid"\) \?\? ""\);\s*if \(!recipe\) return back\("gone"\);/);
+  assert.match(use, /ids\.map\(\(id\) => getSource\(c\.env\.DB, id, user\.id\)\)/);
+  assert.match(use, /if \(!sources\.length\) return back\("attach"\);/);
+  assert.match(use, /title: sources\.length === 1 \? sources\[0\]\.title : recipe\.name/);
+  assert.match(index, /recipeSaid: RECIPE_SAID\[c\.req\.query\("recipe"\) \?\? ""\] \?\? null,/);
+  const off = part('app.post("/recipes/:rid/off"');
+  assert.match(off, /await dropRecipe\(c\.env\.DB, user\.id, c\.req\.param\("rid"\) \?\? ""\);/);
+  assert.match(off, /await getProject\(c\.env\.DB, f\.back, user\.id\) : null;/);
 });
