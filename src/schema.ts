@@ -494,6 +494,17 @@ const STATEMENTS: string[] = [
      deleted_at INTEGER
    )`,
   `CREATE INDEX IF NOT EXISTS recipes_by_user ON recipes(user_id, updated_at)`,
+  /* Where a person's finished renders are announced (src/webhook.ts). One address each. `secret` is sealed (src/secretbox.ts). last_*: what the last send came to, in a sentence of ours. */
+  `CREATE TABLE IF NOT EXISTS webhooks (
+     user_id TEXT PRIMARY KEY REFERENCES v2_users(id),
+     url TEXT NOT NULL,
+     secret TEXT NOT NULL,
+     on_ INTEGER NOT NULL DEFAULT 1,
+     changed_at INTEGER NOT NULL,
+     last_at INTEGER,
+     last_ok INTEGER,
+     last_says TEXT
+   )`,
   /* Whether a person is emailed when newly read footage fits a film, and when they last were (src/arrival-mail.ts). No row: they aren't. */
   `CREATE TABLE IF NOT EXISTS arrival_mail (
      user_id TEXT PRIMARY KEY REFERENCES v2_users(id),

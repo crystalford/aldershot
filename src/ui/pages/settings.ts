@@ -43,6 +43,8 @@ export interface CostLine {
 }
 
 export interface SettingsData {
+  /** The person's webhook (src/webhook.ts), what saving one answered, and the secret when they asked to see it. Absent: the block isn't drawn. */
+  webhook?: { row: { url: string; on: boolean; lastAt: number | null; lastOk: boolean | null; lastSays: string | null } | null; said?: string | null; secret?: string | null };
   /** Emailed when newly read footage fits a film (src/arrival-mail.ts): whether it is on, and whether this deployment can send at all. */
   arrivals?: { on: boolean; canSend: boolean };
   name: string | null;
@@ -669,6 +671,50 @@ function limitBlock(lim: SettingsData["limit"]): string {
   </div>`;
 }
 
+export const WEBHOOK_NAME = "Webhook";
+export const WEBHOOK_LINE = "When a render of yours finishes, Aldershot sends a short signed message to an address you choose, so something of yours can pick it up: Zapier, Make, n8n, or your own server. It says what finished and where its page is. It doesn’t carry the file.";
+export const WEBHOOK_SIGNED = "Each message is signed with your secret: the header x-aldershot-signature is sha256= and the HMAC-SHA256 of the timestamp header, a full stop, and the body.";
+export const WEBHOOK_NEVER = "Nothing has been sent yet.";
+
+/** The webhook, as Settings has it: the address, and once there is one its switch, a test, the last thing that happened, and the secret on request. */
+function webhookBlock(w: NonNullable<SettingsData["webhook"]>, now = Date.now()): string {
+  const row = w.row;
+  const field = `flex:1 1 260px;min-width:0;font-family:${FONT.mono};font-size:${SIZE.secondary};padding:8px 10px;border-radius:${RADIUS.button};border:1px solid ${C.hairline};background:transparent;color:${C.ink}`;
+  const quiet = `font-size:${SIZE.secondary};font-weight:600;padding:7px 13px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap`;
+  const ago = (t: number) => { const m = Math.max(0, Math.round((now - t) / 60000)); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+  return `${sectionLabel(WEBHOOK_NAME)}
+  <div id="webhook" style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};scroll-margin-top:96px">
+    <div style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};max-width:620px">${WEBHOOK_LINE}</div>
+    <form method="post" action="/settings/webhook" style="margin:12px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <input data-content name="url" type="url" inputmode="url" required maxlength="400" placeholder="https://" aria-label="The address to send to" value="${esc(row?.url ?? "")}" autocomplete="off" style="${field}">
+      <button type="submit" style="${quiet}">Save</button>
+    </form>
+    ${w.said ? `<div data-content class="webhook-said" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.5;color:${ACCENT.red}">${esc(w.said)}</div>` : ""}
+    ${
+      row
+        ? `<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <form method="post" action="/settings/webhook/on" style="margin:0;display:flex;gap:9px;align-items:center">
+              <input type="hidden" name="on" value="${row.on ? "0" : "1"}">
+              <button type="submit" role="switch" aria-checked="${row.on}" aria-label="${WEBHOOK_NAME}" title="${row.on ? "On. Switch off" : "Off. Switch on"}" style="display:block;width:36px;height:21px;border-radius:99px;border:none;padding:0;background:${row.on ? ACCENT.green : "rgba(236,236,241,0.18)"};position:relative;cursor:pointer"><span style="position:absolute;top:2.5px;left:${row.on ? "17.5px" : "2.5px"};width:16px;height:16px;border-radius:50%;background:#fff"></span></button>
+              <span style="font-size:${SIZE.secondary};color:${row.on ? C.ink : C.ink45}">${row.on ? "On" : "Off"}</span>
+            </form>
+            <form method="post" action="/settings/webhook/test" style="margin:0"><button type="submit" style="${quiet}">Send a test</button></form>
+            <span data-content class="webhook-last" style="flex:1 1 200px;min-width:0;font-size:${SIZE.meta};line-height:1.5;color:${row.lastOk === false ? ACCENT.red : C.ink45}">${esc(row.lastAt === null ? WEBHOOK_NEVER : `${row.lastSays ?? ""} ${ago(row.lastAt)}`.trim())}</span>
+          </div>
+          <div style="margin-top:12px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45};max-width:620px">${WEBHOOK_SIGNED}</div>
+          <div style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            ${
+              w.secret
+                ? `<code data-content class="webhook-secret" style="flex:1 1 260px;min-width:0;font-family:${FONT.mono};font-size:${SIZE.meta};padding:7px 9px;border-radius:${RADIUS.button};background:${C.canvas};color:${C.ink70};overflow-wrap:anywhere">${esc(w.secret)}</code>`
+                : `<a href="/settings?secret=show#webhook" style="font-size:${SIZE.secondary};color:${C.ink70}">Show the secret</a>`
+            }
+            <form method="post" action="/settings/webhook/secret" style="margin:0"><button type="submit" style="font-size:${SIZE.secondary};color:${C.ink45};background:none;border:none;padding:0;cursor:pointer;font-family:${FONT.ui}">Make a new secret</button></form>
+          </div>`
+        : ""
+    }
+  </div>`;
+}
+
 export const ARRIVALS_NAME = "Email me when new footage fits a film";
 export const ARRIVALS_LINE = "When a video you add has a moment that fits an empty shot, you get one email naming the film. At most one a day, and only when something is new.";
 export const ARRIVALS_CANT = "This copy of Aldershot isn’t set up to send email, so nothing will arrive yet.";
@@ -697,6 +743,7 @@ ${account(d.name, d.email)}
 ${planBlock(d.plan, d.meters, d.billingReady, d.meters.find((m) => m.label === "Footage read")?.used ?? 0, d.isOwner)}
 ${limitBlock(d.limit)}
 ${d.arrivals ? arrivalsBlock(d.arrivals, d.email) : ""}
+${d.webhook ? webhookBlock(d.webhook) : ""}
 ${ownKeyBlock(d.ownKey)}
 ${picturesBlock(d.pictures)}
 ${connectionsBlock(d.connections)}

@@ -588,13 +588,24 @@ nobody can check.
   page's three mentions of recipes are still cut, so nothing public
   promises this yet. That is the owner's to put back.
 
-- **Webhook handoff.** The design's FAQ answers "Can it post for me?" with
-  "set a webhook and every finished piece POSTs to it — Zapier, Make, n8n,
-  or your own endpoint". The only webhook in this codebase is Stripe's,
-  inbound. The answer now says what is true: you download the file, or
-  export the edit. To build it: an endpoint column per user, a signature,
-  and a POST from the render job's terminal state — with the retry and
-  dead-letter rules every other queue here already follows.
+- **Webhook handoff: built** (10 Dec, `src/webhook.ts`). One address per
+  person, set in Settings. When a render of theirs comes out ready (a cut,
+  a film, a short), a short JSON message is POSTed there: what finished,
+  which project, how long it runs, where its page is. It is signed
+  (HMAC-SHA256 over the timestamp and the body, under a secret made here
+  and kept sealed), sent only to a public https site by name, and
+  redirects aren't followed. Settings has a switch, "Send a test", the
+  last thing that happened, and the secret on request. What it doesn't do:
+  it says a piece is done and does not carry the file, and the page it
+  links to asks who is asking, so "it posts for me" still needs a download
+  the receiver can fetch; two tries and no queue of its own, so a receiver
+  down for both misses that event (the DEFERRED note before this asked for
+  the queue's retry and dead-letter rules, and that is still the stronger
+  thing); one address, one kind of event; and no real receiver has had one
+  yet, only a stand-in in tests and a name that doesn't exist in a
+  browser. The landing page's FAQ still says you download the file. The
+  `claims` check would now let it say "webhook" again; that is the
+  owner's to put back.
 
 - **The overnight queue.** Sold as a Studio feature by both the landing page
   and Settings, and never built: no caller sets a job's `overnight` flag,

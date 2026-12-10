@@ -1861,6 +1861,13 @@ const SIGNED_OFF = new Map([
   ["Take it off the list", "Beside a saved recipe on a cut's Rules. The canvas has no way to remove one; a list that only grows needs one, and nothing is deleted by it."],
   ["YOUR RECIPES", "The heading on Home over the person's saved recipes, in the column's own lettering. The canvas says a saved recipe is 'a starting point on Home' and draws none there."],
   ["RECIPE", "The chip on a recipe's row on Home, where the other rows say CUT, SHORTS, ESSAY."],
+  ["Webhook", "A heading in Settings. The design's FAQ promises one ('set a webhook and every finished piece POSTs to it'); this is where it is set."],
+  ["When a render of yours finishes, Aldershot sends a short signed message to an address you choose, so something of yours can pick it up: Zapier, Make, n8n, or your own server. It says what finished and where its page is. It doesn't carry the file.", "The line under that heading: what is sent, when, and what isn't. The services are the design's own list."],
+  ["Each message is signed with your secret: the header x-aldershot-signature is sha256= and the HMAC-SHA256 of the timestamp header, a full stop, and the body.", "Under the webhook's switch: how the receiving end checks a message is ours. It has to be exact to be any use."],
+  ["Nothing has been sent yet.", "Beside 'Send a test', before anything has gone to the address."],
+  ["Send a test", "A button on the webhook: one message now, so the address can be checked before a render depends on it."],
+  ["Show the secret", "A link on the webhook: the secret is the person's own and is only put on the page when they ask."],
+  ["Make a new secret", "Beside it: a new secret for the same address, for when the old one has been somewhere it shouldn't."],
   [
     "End at",
     "Under 'Start at' on a shot's clip: where the clip stops, which is the " +

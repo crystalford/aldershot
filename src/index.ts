@@ -12,6 +12,7 @@
 
 import { claimRefusals, refuseClaim } from "./film-claim-looks.ts";
 import { filmsToKeep, keepsWeekly, setKeepWeekly } from "./film-keep.ts";
+import { deliverWebhook, newWebhookSecret, saveWebhook, setWebhookOn, webhookOf, webhookSecret } from "./webhook.ts";
 import { mailsArrivals, setMailArrivals } from "./arrival-mail.ts";
 import { HEARD_FAILED, plainWhy, shownWhy, UPLOAD_FAILED, VOICE_FAILED } from "./plain-why.ts";
 import { dropRecipe, NO_MOMENTS, NO_RULES, NOTHING_KEPT, recipeOf, recipesOf, saveRecipe, useRulesOn } from "./recipe.ts";
@@ -7992,6 +7993,41 @@ app.post("/api/own-key", async (c) => {
  * check said carried as a short code — never the key, and never the maker's
  * own words.
  */
+/** What Settings says for each way an address can be refused. A code in the address, our sentence on the page. */
+const WEBHOOK_SAID: Record<string, string> = { url: "That isn’t an address Aldershot will send to. It has to start with https:// and be a public site’s name, with no port and no password in it.", none: "Save an address first." };
+
+/** Save the webhook's address (src/webhook.ts). A new address gets a new secret, which Settings shows on request. */
+app.post("/settings/webhook", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const f = await c.req.parseBody();
+  const saved = await saveWebhook(c.env, user.id, typeof f.url === "string" ? f.url : "");
+  return c.redirect(saved.ok ? (saved.secret ? "/settings?secret=show#webhook" : "/settings#webhook") : "/settings?webhook=url#webhook", 303);
+});
+
+app.post("/settings/webhook/on", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const f = await c.req.parseBody();
+  await setWebhookOn(c.env.DB, user.id, f.on === "1");
+  return c.redirect("/settings#webhook", 303);
+});
+
+/** Send a test now. What came of it is written on the row, and Settings shows that. */
+app.post("/settings/webhook/test", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const out = await deliverWebhook(c.env, user.id, { event: "test" });
+  return c.redirect(out === "none" ? "/settings?webhook=none#webhook" : "/settings#webhook", 303);
+});
+
+app.post("/settings/webhook/secret", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const made = await newWebhookSecret(c.env, user.id);
+  return c.redirect(made ? "/settings?secret=show#webhook" : "/settings?webhook=none#webhook", 303);
+});
+
 /** The switch for the email about new footage (src/arrival-mail.ts). Off until pressed on. */
 app.post("/settings/arrivals", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -8256,6 +8292,7 @@ app.get("/settings", async (c) => {
           last_import_at: x.last_import_at,
         })),
         ownKey: await ownKey(c.env, user.id),
+        webhook: { row: await webhookOf(c.env.DB, user.id), said: WEBHOOK_SAID[c.req.query("webhook") ?? ""] ?? null, secret: c.req.query("secret") === "show" ? await webhookSecret(c.env, user.id) : null },
         arrivals: { on: await mailsArrivals(c.env.DB, user.id), canSend: Boolean(c.env.EMAIL && c.env.MAIL_FROM && c.env.APP_ORIGIN) },
         /* Who makes this account's generated pictures, by the function the job asks (src/maker-keys.ts). */
         pictures: {
