@@ -43,6 +43,26 @@ export const MIN_MS = 20_000;
 export const MAX_MS = 60_000;
 
 /**
+ * SHORT FOOTAGE HAS SHORTER MOMENTS. The first real run (9 Dec 2026) read a
+ * 45-second video and laid down two moments of 20 and 25 seconds: the whole
+ * video in two halves, five and six sentences each. The sizes above are a
+ * long recording's; on something under three minutes they make a moment out
+ * of everything, and a moment that is half the video chooses nothing.
+ *
+ * So under `SHORT_MS` the least a moment runs is an eighth of the footage,
+ * never under `SHORT_MIN_MS` (a sentence or two), and the most is three
+ * times that, the same ratio as the long sizes. At three minutes an eighth
+ * is over twenty seconds and the long sizes take over, so there is no step.
+ */
+export const SHORT_MS = 180_000;
+export const SHORT_MIN_MS = 6_000;
+export function momentSizes(totalMs: number): { min: number; max: number } {
+  if (!(totalMs > 0) || totalMs >= SHORT_MS) return { min: MIN_MS, max: MAX_MS };
+  const min = Math.min(MIN_MS, Math.max(SHORT_MIN_MS, Math.round(totalMs / 8)));
+  return { min, max: min * 3 };
+}
+
+/**
  * Does this segment finish a sentence?
  *
  * The break we prefer, because a moment that ends mid-clause reads as a
@@ -61,11 +81,14 @@ const ENDS_SENTENCE = /[.!?…]["'”’)\]]?\s*$/;
  * not" — and a span the transcript drew is nearer to hand-picked than to
  * model-picked.
  */
-export function momentSpans(segments: Segment[]): ScoredClip[] {
+export function momentSpans(segments: Segment[], sizes?: { min: number; max: number }): ScoredClip[] {
   const out: ScoredClip[] = [];
   let run: Segment[] = [];
 
   const spanOf = (rows: Segment[]) => rows[rows.length - 1].end_ms - rows[0].start_ms;
+  /* How long the footage runs, as far as what was said in it: the first word to the last. */
+  const said = segments.filter((x) => x.text.trim());
+  const { min: MIN, max: MAX } = sizes ?? momentSizes(said.length ? said[said.length - 1].end_ms - said[0].start_ms : 0);
 
   const close = (final: boolean) => {
     if (!run.length) return;
@@ -84,7 +107,7 @@ export function momentSpans(segments: Segment[]): ScoredClip[] {
      * moment before them are just the rest of the thought. Pushing that
      * moment over MAX_MS is the better of the two prices.
      */
-    if (final && end - start < MIN_MS && out.length) {
+    if (final && end - start < MIN && out.length) {
       const last = out[out.length - 1];
       last.end_ms = end;
       last.quote = `${last.quote} ${quote}`.trim();
@@ -99,12 +122,12 @@ export function momentSpans(segments: Segment[]): ScoredClip[] {
     run.push(s);
     const span = spanOf(run);
     /* Long enough to be two points: break here whatever the words are doing. */
-    if (span >= MAX_MS) {
+    if (span >= MAX) {
       close(false);
       continue;
     }
     /* Long enough to be one point, and the sentence is over. */
-    if (span >= MIN_MS && ENDS_SENTENCE.test(s.text)) close(false);
+    if (span >= MIN && ENDS_SENTENCE.test(s.text)) close(false);
   }
   close(true);
 
