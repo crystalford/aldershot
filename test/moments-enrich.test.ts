@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { fakeD1 } from "./helpers/fake-d1.ts";
 import { saveClips, listClipsForSource } from "../src/projects.ts";
-import { momentSpans } from "../src/moments.ts";
+import { momentSpans, MIN_MS, MAX_MS } from "../src/moments.ts";
 import type { Segment } from "../src/sources.ts";
 
 let n = 0;
@@ -45,7 +45,7 @@ function world() {
 }
 
 const readIn = (db: never) =>
-  saveClips(db, { user_id: "u1", source_id: "src1", origin: "read", posterKey: null }, momentSpans(TRANSCRIPT));
+  saveClips(db, { user_id: "u1", source_id: "src1", origin: "read", posterKey: null }, /* The long recording's sizes, named: these tests are about a pass annotating a read moment, on two moments of 22 seconds. */ momentSpans(TRANSCRIPT, { min: MIN_MS, max: MAX_MS }));
 
 test("the read lays down a moment for every point in the transcript", async () => {
   const db = world();
@@ -218,12 +218,12 @@ test("ACCEPTANCE: a re-read writes nothing at all when nothing has changed", () 
   } as never;
 
   return (async () => {
-    await saveClips(counting, { user_id: "u1", source_id: "src1", origin: "read", posterKey: null }, momentSpans(TRANSCRIPT));
+    await saveClips(counting, { user_id: "u1", source_id: "src1", origin: "read", posterKey: null }, /* The long recording's sizes, named: these tests are about a pass annotating a read moment, on two moments of 22 seconds. */ momentSpans(TRANSCRIPT, { min: MIN_MS, max: MAX_MS }));
     const afterFirst = writes;
     assert.ok(afterFirst > 0, "the first read wrote nothing, so this test cannot see anything");
 
     writes = 0;
-    await saveClips(counting, { user_id: "u1", source_id: "src1", origin: "read", posterKey: null }, momentSpans(TRANSCRIPT));
+    await saveClips(counting, { user_id: "u1", source_id: "src1", origin: "read", posterKey: null }, /* The long recording's sizes, named: these tests are about a pass annotating a read moment, on two moments of 22 seconds. */ momentSpans(TRANSCRIPT, { min: MIN_MS, max: MAX_MS }));
     assert.equal(writes, 0, "a re-read rewrote rows that had not changed");
   })();
 });

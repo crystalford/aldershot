@@ -49,13 +49,14 @@ test("ACCEPTANCE: reading a source with no brief fills the library", async () =>
   await saveSegments(db, "src1", spoken(4));
 
   const made = await fillLibrary(db, SRC);
-  assert.equal(made, 2, "44s of four sentences is two moments");
+  /* 44 seconds is short footage (src/moments.ts, momentSizes): each eleven-second sentence is its own moment. It was two halves. */
+  assert.equal(made, 4, "44s of four sentences is four moments");
 
   const rows = await listClipsForSource(db, "src1", "u1");
-  assert.equal(rows.length, 2);
-  assert.deepEqual(rows.map((r) => r.origin), ["read", "read"]);
-  assert.deepEqual(rows.map((r) => r.score), [null, null]);
-  assert.deepEqual(rows.map((r) => r.frame_r2_key), ["poster.jpg", "poster.jpg"]);
+  assert.equal(rows.length, 4);
+  assert.deepEqual(rows.map((r) => r.origin), ["read", "read", "read", "read"]);
+  assert.deepEqual(rows.map((r) => r.score), [null, null, null, null]);
+  assert.deepEqual(rows.map((r) => r.frame_r2_key), ["poster.jpg", "poster.jpg", "poster.jpg", "poster.jpg"]);
 });
 
 test("ACCEPTANCE: a hallucinated segment cannot become a moment", async () => {
@@ -86,8 +87,8 @@ test("ACCEPTANCE: a hallucinated segment cannot become a moment", async () => {
 
   await fillLibrary(db, SRC);
   const after = await listClipsForSource(db, "src1", "u1");
-  assert.equal(after.length, 1);
-  assert.ok(!after[0].quote.includes("Thank you for watching"), "a hallucination reached the library");
+  assert.equal(after.length, 2);
+  assert.ok(!after.some((m) => m.quote.includes("Thank you for watching")), "a hallucination reached the library");
 });
 
 test("a source nobody said anything in gets no moments, and does not throw", async () => {
@@ -122,7 +123,7 @@ test("reading the same source twice does not double the library", async () => {
   await saveSegments(db, "src1", spoken(4));
   await fillLibrary(db, SRC);
   await fillLibrary(db, SRC);
-  assert.equal((await listClipsForSource(db, "src1", "u1")).length, 2);
+  assert.equal((await listClipsForSource(db, "src1", "u1")).length, 4);
 });
 
 test("the read step is wired into the read, not only exported", () => {

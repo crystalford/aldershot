@@ -348,9 +348,13 @@ nobody can check.
   so the line gets taken off.
   A second thing the same run showed: the two moments laid down by rule were
   20 and 25 seconds, five and six sentences each, for a 45-second video.
-  That is the whole video in two halves. The spans are sized off the
+  That is the whole video in two halves. The spans were sized off the
   prototype's sample (29 to 47 seconds a moment); on short footage that
-  makes a moment out of everything.
+  made a moment out of everything. **Fixed 9 Dec** (`momentSizes` in
+  `src/moments.ts`): under three minutes of talk the least a moment runs
+  is an eighth of it, never under six seconds, and the most is three
+  times that; the same 45 seconds is five moments. Footage already read
+  keeps the moments it has until it is read again.
 
 - **A video's sound is measured and nothing reads it yet** (4 Dec 2026,
   decision 49). The pass that makes the editing copy now also keeps the
