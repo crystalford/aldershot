@@ -215,9 +215,20 @@ being decided a step at a time. One PR per line, top to bottom.
    The third, "Claims with no section", cannot happen here: the canvas
    keeps claims in a table beside the film, and here a claim is a line on
    a shot, so it always has a scene.
+   *The doubter's patterns, said and not judged* (10 Dec,
+   `src/film-doubts.ts`): under the checks, what someone who doesn't
+   believe the film would say, the claims the person ticks as answering
+   it, and how they say it stands, in the canvas's three: Holds up, Turns
+   around, Can't be settled. The row counts what that comes to: how many
+   claims answer it, whether any has nothing behind it, and in red when a
+   doubt is said to hold up or turn around with no claim shown for it. A
+   doubt is set aside, never deleted. The sample gets the canvas's eight
+   the first time its Argument is opened; "Everything comes from the same
+   old stock" arrives answered by nothing, because its one row (22) is on
+   no line of the film.
    *Still to do:* finding the claims in a script (Judge); a verdict the
-   build works out itself; the doubter's patterns; a breath after every
-   claim.
+   build works out itself; a doubter that writes the doubts and reads the
+   claims against them (Judge); a breath after every claim.
 7. **Export the film.** *Built, everything but the video*
    (`src/film-export.ts`, `/p/:id/film/export`): the canvas's check before it
    goes out — pictures, your voice, claims (while the film checks its facts;

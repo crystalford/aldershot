@@ -63,6 +63,7 @@ import { playerScript, renderNow } from "./film-player.ts";
 import { argumentLens, scriptLens, todoLens } from "./film-lenses.ts";
 import { claimsOf, unbacked } from "../../film-claims.ts";
 import { argumentChecks } from "../../film-argument.ts";
+import type { Doubt } from "../../film-doubts.ts";
 import { liveMarker, liveScript } from "./film-live.ts";
 import { shotsNow, type PlayShot } from "../../film-player.ts";
 import { fmt } from "../../rules.ts";
@@ -177,6 +178,10 @@ export interface FilmPageData {
   notClaims?: ReadonlyMap<string, ReadonlySet<string>>;
   /** Where sending Scout to source each claim stands, by "section:index" (src/claim-scout.ts). Loaded for the Argument lens. */
   searches?: ReadonlyMap<string, ClaimSearch>;
+  /** The film's doubts, on and set aside (src/film-doubts.ts). Loaded for the Argument lens. */
+  doubts?: Doubt[];
+  /** Why the doubt form came back, as a sentence, when it did. */
+  doubtWhy?: string | null;
   /** The scenes watched through (film_watched): the sitting's "Watch it through" ticks off from these. */
   watched?: ReadonlySet<string>;
   title: string;
@@ -401,7 +406,7 @@ export function renderFilm(d: FilmPageData): string {
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing)) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims) : []) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims)) : scriptLens(d.projectId, film)}
+    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing)) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims) : []) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : scriptLens(d.projectId, film)}
   </div>
   </div>
   ${TALK_SCRIPT}

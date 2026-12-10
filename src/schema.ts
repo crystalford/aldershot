@@ -452,6 +452,23 @@ const STATEMENTS: string[] = [
      created_at INTEGER NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS film_watched_by_film ON film_watched(project_id, section)`,
+  /*
+   * A FILM'S DOUBTS (src/film-doubts.ts): what someone who doesn't believe
+   * the film would say, the claims the person says answer it (as JSON,
+   * "section:shot" each) and how they say it stands. Set aside with on_,
+   * never deleted.
+   */
+  `CREATE TABLE IF NOT EXISTS film_doubts (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     text TEXT NOT NULL,
+     stands TEXT NOT NULL,
+     claims TEXT NOT NULL DEFAULT '[]',
+     on_ INTEGER NOT NULL DEFAULT 1,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_doubts_by_film ON film_doubts(project_id, created_at)`,
   /* When a film's To do was last opened: what "new footage" is measured
      from (src/film-clips.ts, footageFits). One row a film, moved forward. */
   `CREATE TABLE IF NOT EXISTS film_fits_seen (

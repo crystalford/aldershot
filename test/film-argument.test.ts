@@ -126,5 +126,5 @@ test("on the page: each check with its dot, its count and its rows, every row a 
 
 test("the film page computes the checks from the film and claims it is showing", () => {
   const src = readFileSync(join(import.meta.dirname, "..", "src", "ui", "pages", "film.ts"), "utf8");
-  assert.ok(src.includes("argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims))"));
+  assert.ok(src.includes("argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null })"));
 });
