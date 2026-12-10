@@ -386,3 +386,14 @@ export function decideStop(state: RunState, budget: Budget = DEFAULT_BUDGET): De
     knee,
   };
 }
+
+/**
+ * The most a run may spend, as a button says it before the press (doc 18,
+ * §1: "max spend (default $1.50, shown before Run)"). One string, read from
+ * the budget the run is actually held to, so a button cannot promise a
+ * ceiling the runner does not keep.
+ */
+export const SCOUT_CEILING = `$${DEFAULT_BUDGET.maxSpendUsd.toFixed(2)}`;
+
+/** What "up to" means, for the place that explains the press: all three limits, and that the run says which one ended it. */
+export const SCOUT_STOPS = `A run stops at ${SCOUT_CEILING}, ${DEFAULT_BUDGET.maxRounds} rounds or ${DEFAULT_BUDGET.maxSources} sources, whichever comes first, and says which.`;

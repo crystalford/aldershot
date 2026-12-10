@@ -778,6 +778,14 @@ nobody can check.
   - **never run for real.** Pressed locally, where the run queues and
     nothing answers it; no claim has been sourced on the live site;
   - the film's To do list doesn't mention a search that came back.
+- **Scout's ceiling is on every button that sends him** (10 Dec, doc 18
+  §1: "max spend (default $1.50, shown before Run)"). The cut's Send Scout,
+  the Argument's, and "Take this claim and send Scout again" all read one
+  string off the budget the runner is held to (`SCOUT_CEILING` in
+  `src/scout-stop.ts`). Not done: it is the ceiling, not an estimate. What
+  a run is likely to cost, from what earlier runs on this library did
+  cost, is not said anywhere; and a direction on a film already says its
+  own cost, by its own route.
 - **How a source stands: said, not judged** (10 Dec). Doc 22 said the
   canvas's verdicts "wait on the verdicts, which nothing here has yet", and
   meant a judge. The counter-argument: the canvas's three words describe

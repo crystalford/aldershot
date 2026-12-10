@@ -188,7 +188,7 @@ import { JUDGE_VERSION } from "./judge.ts";
 import { candidatesFor } from "./beat-find.ts";
 import { draftAngles, parseAngles, priceAngles } from "./angles.ts";
 import { priceRevision, proposeRevision, takesByPlanBeat, unplacedLine } from "./revise.ts";
-import { saveProposal, setRevisionRun, takeProposal, tookSays } from "./revise-store.ts";
+import { TAKE_AND_SEND, saveProposal, setRevisionRun, takeProposal, tookSays } from "./revise-store.ts";
 import { otioJson } from "./otio.ts";
 import { asRate, resolveMarkers, xmemlTimeline } from "./xmeml.ts";
 import { renderPlan } from "./ui/pages/plan.ts";
@@ -1836,6 +1836,8 @@ app.post("/api/projects/:id/revise", async (c) => {
   return c.json({
     revision: {
       id: proposalId,
+      /* The button's words, from here: the client is one template and cannot read the budget. */
+      take: TAKE_AND_SEND,
       claim: revision.claim,
       why: revision.why,
       /* Resolved OUR side, from the rows we sent. The model named ids; the

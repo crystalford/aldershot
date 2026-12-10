@@ -124,5 +124,5 @@ test("what the board says afterwards, by the word the route came back with; and 
   assert.match(propose, /ORDER BY created_at DESC, id DESC LIMIT 1/);
   const client = readFileSync(join(import.meta.dirname, "..", "src", "ui", "client.ts"), "utf8");
   assert.ok(client.includes('take.action = "/api/projects/" + btn.getAttribute("data-project") + "/revise/" + body.revision.id + "/accept";'));
-  assert.ok(client.includes('go.textContent = "Take this claim and send Scout again";'));
+  assert.ok(client.includes("go.textContent = body.revision.take;"));
 });

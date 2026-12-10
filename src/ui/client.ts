@@ -4210,7 +4210,7 @@ document.querySelectorAll(".scout-revise").forEach((btn) => {
           go.type = "submit";
           go.className = "revise-take";
           go.style.cssText = "font-family:inherit;font-size:12px;font-weight:600;padding:6px 12px;border-radius:6px;border:none;background:#ECECF1;color:#131316;cursor:pointer";
-          go.textContent = "Take this claim and send Scout again";
+          go.textContent = body.revision.take;
           take.appendChild(go);
           card.appendChild(take);
         }

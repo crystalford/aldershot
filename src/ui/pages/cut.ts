@@ -32,6 +32,7 @@ import { itemMenu } from "../item-menu.ts";
 import { wordStruck, type Block } from "../../blocks.ts";
 import { ORDERS, type Order } from "../../rules.ts";
 import { copyOfferSays, ONE_COPY_ASK } from "../../copies.ts";
+import { SCOUT_STOPS, SEND_SCOUT } from "../../claim-scout.ts";
 import { wordEndMs, wordStartMs, type Cut } from "../../cuts.ts";
 import {
   DIMENSION_NAME,
@@ -1750,13 +1751,14 @@ function scoutPanel(projectId: string): string {
   const why =
     "Scout finds clips that aren't yours yet — links, never downloads. " +
     "He turns the brief into things a viewer could point to on camera, " +
-    "and searches for each and for its opposite.";
+    "and searches for each and for its opposite. " +
+    SCOUT_STOPS;
   return (
     `<section title="${esc(why)}" style="margin-top:12px;padding:8px 11px;border-radius:${RADIUS.card};background:${C.surface};display:flex;align-items:center;gap:9px;flex-wrap:wrap">` +
     `<div style="flex:1 1 120px;min-width:0;font:600 ${SIZE.secondary} ${FONT.ui};color:${C.ink};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Look outside this project</div>` +
     `<form method="post" action="/api/projects/${esc(projectId)}/scout/runs" style="margin:0;flex:none">` +
     `<button type="submit" style="padding:5px 11px;border:0;border-radius:${RADIUS.button};background:${C.ink};` +
-    `color:${C.canvas};font:600 ${SIZE.meta} ${FONT.ui};cursor:pointer">Send Scout</button></form>` +
+    `color:${C.canvas};font:600 ${SIZE.meta} ${FONT.ui};cursor:pointer;white-space:nowrap">${esc(SEND_SCOUT)}</button></form>` +
     `<a href="/p/${esc(projectId)}/scout" style="flex:none;padding:5px 11px;border-radius:${RADIUS.button};` +
     `background:${C.pill};color:${C.ink70};font:600 ${SIZE.meta} ${FONT.ui};text-decoration:none">The board</a>` +
     `</section>`
