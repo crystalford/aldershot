@@ -4198,6 +4198,23 @@ document.querySelectorAll(".scout-revise").forEach((btn) => {
         cost.textContent = body.unplaced ? body.cost + " " + body.unplaced : body.cost;
         card.appendChild(cost);
 
+        /* Taking it: a plain form, so the answer is a page. It makes a new
+           plan with this claim, takes the dropped beats' moments out of the
+           cut, and sends Scout again (src/revise-store.ts). */
+        if (body.revision.id) {
+          const take = document.createElement("form");
+          take.method = "post";
+          take.action = "/api/projects/" + btn.getAttribute("data-project") + "/revise/" + body.revision.id + "/accept";
+          take.style.cssText = "margin:6px 0 0";
+          const go = document.createElement("button");
+          go.type = "submit";
+          go.className = "revise-take";
+          go.style.cssText = "font-family:inherit;font-size:12px;font-weight:600;padding:6px 12px;border-radius:6px;border:none;background:#ECECF1;color:#131316;cursor:pointer";
+          go.textContent = "Take this claim and send Scout again";
+          take.appendChild(go);
+          card.appendChild(take);
+        }
+
         out.appendChild(card);
       }
       out.hidden = false;
