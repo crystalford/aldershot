@@ -730,8 +730,12 @@ nobody can check.
   or eight scenes, each with three to five [check: …] marks, and none
   stated a figure or a quotation without one. A draft takes 35 to 45
   seconds. Three sentences is a look. Also not done: the writing gates
-  are not run over a draft's lines; a sentence typed on Home doesn't go
-  here yet.
+  are not run over a draft's lines. *Home, 10 Dec:* an essay sentence
+  typed on Home with nothing attached and no footage in the library is
+  sent to this page with the sentence in the box, because a plan's beats
+  would have nothing to find. With footage, an essay sentence still makes
+  a plan from the library first, which is where the build and the canvas
+  differ: the canvas's Home answers every essay with the film.
 - **The writing gates: five of eight, and one place they are used** (10 Dec).
   The research's Q8 mechanism is built for a space to camera
   (`src/line-gates.ts`, `src/thread-line.ts`): a word budget from the space

@@ -3280,7 +3280,9 @@ app.post("/p/:id/film/shot/back", async (c) => {
 app.get("/film/new", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
-  return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew()));
+  /* A sentence sent here from Home (POST /api/begin, an essay with no footage to plan from) arrives in the box it would have been typed in. */
+  const topic = (c.req.query("topic") ?? "").slice(0, TOPIC_MAX);
+  return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew(topic ? { topic, fromHome: true } : {})));
 });
 
 app.post("/film/new", async (c) => {
@@ -8962,7 +8964,21 @@ app.post("/api/begin", async (c) => {
      * sentence gets the assembly it would have had, instead of a refusal for
      * work the user did not ask for by name.
      */
+    /*
+     * WITH NO FOOTAGE AT ALL, AN ESSAY IS A FILM YOU WRITE. The plan below
+     * is made of beats that each go looking in the library; in an empty
+     * library every one of them comes back with nothing, after a model
+     * call, and the person is left at a plan that can't be cut. The
+     * canvas's Home answers an essay sentence with the film — "I'll lay
+     * it out as a plan that plays from the first minute" — which is the
+     * script-first Studio. So the sentence goes there, into the box that
+     * drafts a script from it (src/film-draft.ts). Nothing is drafted by
+     * arriving: that is a press, on a page that says what it does.
+     */
     if (readIntent(brief) === "essay") {
+      if (!scope && !(await listMoments(c.env.DB, user.id, 1)).length) {
+        return c.json({ intent: "essay", projectId: null, jobId: null, href: `/film/new?topic=${encodeURIComponent(brief.slice(0, TOPIC_MAX))}` });
+      }
       const draft = await draftPlan(c.env, brief);
       if (draft.beats.length) {
         const planId = await createPlan(c.env.DB, {
