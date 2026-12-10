@@ -133,3 +133,21 @@ test("on the page: a sentence and Draft a script, above the script box; the draf
   assert.doesNotMatch(route, /createFilmFromScript|createProject|saveFilmPlan|\.run\(\)/, "a draft is not a film");
   assert.match(route, /renderFilmNew\(\{ topic, \.\.\.d \}\)/);
 });
+
+test("an essay sentence typed on Home, with no footage in the library, arrives in the sentence box with why", () => {
+  const sent = renderFilmNew({ topic: "why rent outran wages", fromHome: true });
+  assert.ok(sent.includes('name="topic" type="text" required maxlength="600" value="why rent outran wages"'));
+  assert.match(sent, /class="film-from-home" role="status"[^>]*>There’s no footage in your library yet, so this starts as a film you write\. Press Draft a script, or paste your own below\.</);
+  assert.ok(!renderFilmNew({ topic: "typed here" }).includes("film-from-home"), "typed on this page, there is nothing to explain");
+  const src = readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8");
+  /* Home: only an essay, only with nothing attached, only an empty library; before the plan's model call; and it drafts nothing by itself. */
+  const begin = src.slice(src.indexOf('if (readIntent(brief) === "essay") {'), src.indexOf("const made = await assembleFromLibrary(c.env, { userId: user.id, brief, scope });"));
+  assert.match(begin, /if \(!scope && !\(await listMoments\(c\.env\.DB, user\.id, 1\)\)\.length\) \{\s+return c\.json\(\{ intent: "essay", projectId: null, jobId: null, href: `\/film\/new\?topic=\$\{encodeURIComponent\(brief\.slice\(0, TOPIC_MAX\)\)\}` \}\);/);
+  assert.ok(begin.indexOf("/film/new?topic=") < begin.indexOf("draftPlan(c.env, brief)"), "before a plan is paid for");
+  assert.ok(!begin.slice(0, begin.indexOf("draftPlan(")).includes("draftFilm("));
+  /* The page reads the sentence from the address, held to the most taken. */
+  const get = src.slice(src.indexOf('app.get("/film/new"'), src.indexOf('app.post("/film/new"'));
+  assert.match(get, /const topic = \(c\.req\.query\("topic"\) \?\? ""\)\.slice\(0, TOPIC_MAX\);/);
+  assert.match(get, /renderFilmNew\(topic \? \{ topic, fromHome: true \} : \{\}\)/);
+  assert.doesNotMatch(get, /draftFilm\(|underLimit/, "arriving is not a press");
+});

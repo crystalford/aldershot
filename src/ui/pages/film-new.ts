@@ -27,6 +27,8 @@ export interface FilmNewData {
   topic?: string;
   /** Why a draft couldn't be written. */
   topicProblem?: string | null;
+  /** The sentence came from Home, where there was no footage to plan an essay from: say why they are here. */
+  fromHome?: boolean;
   /** What is said above a draft that has just been put in the script box (src/film-draft.ts). */
   drafted?: string | null;
 }
@@ -40,6 +42,7 @@ export function renderFilmNew(d: FilmNewData = {}): string {
     <form method="post" action="/film/draft" style="margin:18px 0 0;padding:14px 16px;border-radius:10px;background:#141418">
       <label for="film-topic" style="display:block;font-size:${SIZE.secondary};font-weight:600">Or start from a sentence</label>
       <div style="margin-top:4px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Say what the film is about and a first draft of the script is written into the box below, for you to read and change. Nothing becomes a film until you lay it out.</div>
+      ${d.fromHome ? `<div class="film-from-home" role="status" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">There’s no footage in your library yet, so this starts as a film you write. Press Draft a script, or paste your own below.</div>` : ""}
       ${d.topicProblem ? `<div data-content role="alert" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">${esc(d.topicProblem)}</div>` : ""}
       <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <input id="film-topic" name="topic" type="text" required maxlength="600" value="${esc(d.topic ?? "")}" style="${field};flex:1 1 280px;width:auto;background:${C.canvas}">
