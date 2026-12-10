@@ -4195,11 +4195,7 @@ document.querySelectorAll(".scout-revise").forEach((btn) => {
         const cost = document.createElement("div");
         cost.setAttribute("data-content", "");
         cost.style.cssText = "font-size:11.5px;line-height:1.45;color:#D9B36A;margin-top:2px";
-        cost.textContent =
-          body.recorded
-            ? body.cost + " You have " + body.recorded + " recorded take" +
-              (body.recorded === 1 ? "" : "s") + " in this cut; which of them a change would strand is not tracked yet."
-            : body.cost;
+        cost.textContent = body.unplaced ? body.cost + " " + body.unplaced : body.cost;
         card.appendChild(cost);
 
         out.appendChild(card);

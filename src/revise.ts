@@ -304,6 +304,50 @@ export function priceRevision(
   return { kept, dropped, orphanedTakes, says: costLine(kept, dropped, orphanedTakes) };
 }
 
+/**
+ * WHICH PLAN BEAT A RECORDED TAKE BELONGS TO, read off the cut.
+ *
+ * 12-DEFERRED asked for a `plan_beat_id` column on the cut's beats, written
+ * when a plan is cut. The cut's beats are re-produced from rules
+ * (invariant 1), so a column on them is a thing to keep in step on every
+ * recompute, and it would be wrong the first time one wasn't. What a plan
+ * beat owns is already written down and doesn't move: the moments it found
+ * (`plan_beats.found`). So this derives it each time it is asked:
+ *
+ *   - a moment in the cut belongs to the plan beat that found it (the first
+ *     such beat, where two found the same moment);
+ *   - a line of the person's own (no moment) belongs with the moment before
+ *     it: it is what they said about that;
+ *   - a moment no plan beat found was put in by hand. It and what follows
+ *     it belong to no beat, and a change of claim doesn't decide them.
+ *
+ * `takes` is how many takes hang off each cut beat. Returns the takes per
+ * plan beat, and how many belong to none.
+ */
+export function takesByPlanBeat(
+  planBeats: Array<{ ref: string; found: string[] }>,
+  cutBeats: Array<{ id: string; idx: number; clip_id: string | null }>,
+  takes: ReadonlyMap<string, number>,
+): { by: Map<string, number>; unplaced: number } {
+  const by = new Map<string, number>();
+  let unplaced = 0;
+  let owner: string | null = null;
+  for (const b of [...cutBeats].sort((x, y) => x.idx - y.idx)) {
+    if (b.clip_id) owner = planBeats.find((p) => p.found.includes(b.clip_id!))?.ref ?? null;
+    const n = takes.get(b.id) ?? 0;
+    if (!n) continue;
+    if (owner) by.set(owner, (by.get(owner) ?? 0) + n);
+    else unplaced += n;
+  }
+  return { by, unplaced };
+}
+
+/** What is said of takes a change of claim doesn't decide, or "" when there are none. */
+export function unplacedLine(n: number): string {
+  if (!n) return "";
+  return `${n} other take${n === 1 ? "" : "s"} in this cut ${n === 1 ? "is" : "are"} on lines the plan didn’t ask for, so a change of claim doesn’t decide ${n === 1 ? "it" : "them"}.`;
+}
+
 /** The cost as a person reads it. Takes first, because takes are the cost. */
 export function costLine(kept: number, dropped: number, orphanedTakes: number): string {
   if (!dropped) return "Every beat you have survives this — nothing you have recorded is affected.";

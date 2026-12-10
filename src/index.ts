@@ -186,7 +186,7 @@ import { shouldAlign, timingForProject } from "./align-source.ts";
 import { JUDGE_VERSION } from "./judge.ts";
 import { candidatesFor } from "./beat-find.ts";
 import { draftAngles, parseAngles, priceAngles } from "./angles.ts";
-import { priceRevision, proposeRevision } from "./revise.ts";
+import { priceRevision, proposeRevision, takesByPlanBeat, unplacedLine } from "./revise.ts";
 import { otioJson } from "./otio.ts";
 import { asRate, resolveMarkers, xmemlTimeline } from "./xmeml.ts";
 import { renderPlan } from "./ui/pages/plan.ts";
@@ -1753,14 +1753,13 @@ const scoutBoard = async (c: Ctx) => {
  * plan rather than editing this one, so changing your mind costs nothing
  * you had already decided (invariant 6).
  *
- * WHAT IT CANNOT YET SAY, and says so rather than guessing. The cost of a
- * revision is the recorded takes hanging off beats the new claim does not
- * want, because a performance is the one thing the engine cannot re-make.
- * `beats` has no `plan_beat_id`, so a dropped PLAN beat cannot be mapped to
- * the recording it produced — the number of takes genuinely at risk is not
- * derivable today. Reporting one would be precision this does not have, so
- * it reports zero and says the recordings exist. 12-DEFERRED carries what
- * would close it.
+ * WHAT IT COSTS. The cost of a revision is the recorded takes hanging off
+ * beats the new claim does not want, because a performance is the one thing
+ * the engine cannot re-make. Which takes those are is read off the cut each
+ * time (`takesByPlanBeat`, src/revise.ts): a moment belongs to the plan
+ * beat that found it, and a line of the person's own goes with the moment
+ * before it. Takes on lines the plan never asked for are said separately:
+ * a change of claim doesn't decide them.
  */
 app.post("/api/projects/:id/revise", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -1796,7 +1795,7 @@ app.post("/api/projects/:id/revise", async (c) => {
     quote: r.quoteExact,
     source: r.sourceTitle ?? null,
   }));
-  const beatRefs = full.beats.map((b, i) => ({ ref: `b${i + 1}`, name: b.name, need: b.need }));
+  const beatRefs = full.beats.map((b, i) => ({ ref: `b${i + 1}`, name: b.name, need: b.need, found: b.found }));
 
   const { revision } = await proposeRevision(c.env, {
     claim: full.claim,
@@ -1807,21 +1806,20 @@ app.post("/api/projects/:id/revise", async (c) => {
     return c.json({ revision: null, says: "What Scout found still argues the claim you have." });
   }
 
+  /* Which takes hang off which plan beat, read off the cut as it stands (takesByPlanBeat, src/revise.ts). */
+  const [{ results: cutBeats }, { results: takeRows }] = await Promise.all([
+    c.env.DB.prepare("SELECT id, idx, clip_id FROM beats WHERE project_id = ? ORDER BY idx").bind(project.id).all<{ id: string; idx: number; clip_id: string | null }>(),
+    c.env.DB.prepare("SELECT t.beat_id, COUNT(*) AS n FROM takes t JOIN beats b ON b.id = t.beat_id WHERE b.project_id = ? GROUP BY t.beat_id").bind(project.id).all<{ beat_id: string; n: number }>(),
+  ]);
+  const placed = takesByPlanBeat(beatRefs, cutBeats ?? [], new Map((takeRows ?? []).map((t) => [t.beat_id, t.n])));
+  const recorded = (takeRows ?? []).reduce((n, t) => n + t.n, 0);
+
   const keeps = new Set(revision.keeps);
   const cost = priceRevision(
     beatRefs.map((b) => ({ id: b.ref, need: b.need })),
     (need) => keeps.has(beatRefs.find((b) => b.need === need)?.ref ?? ""),
-    /* Zero, honestly: see this route's header. The recordings are reported
-       beside the cost rather than counted into it. */
-    () => 0,
+    (ref) => placed.by.get(ref) ?? 0,
   );
-
-  const recorded = (
-    await c.env.DB
-      .prepare("SELECT COUNT(*) AS n FROM takes t JOIN beats b ON b.id = t.beat_id WHERE b.project_id = ?")
-      .bind(project.id)
-      .first<{ n: number }>()
-  )?.n ?? 0;
 
   return c.json({
     revision: {
@@ -1836,6 +1834,8 @@ app.post("/api/projects/:id/revise", async (c) => {
     },
     cost: cost.says,
     recorded,
+    /* Takes on lines the plan didn't ask for, said beside the cost: a change of claim doesn't decide them. */
+    unplaced: unplacedLine(placed.unplaced),
   });
 });
 
