@@ -14,7 +14,7 @@ import { claimRefusals, refuseClaim } from "./film-claim-looks.ts";
 import { filmsToKeep, keepsWeekly, setKeepWeekly } from "./film-keep.ts";
 import { mailsArrivals, setMailArrivals } from "./arrival-mail.ts";
 import { HEARD_FAILED, plainWhy, shownWhy, UPLOAD_FAILED, VOICE_FAILED } from "./plain-why.ts";
-import { NO_MOMENTS, NO_RULES, NOTHING_KEPT, useRulesOn } from "./recipe.ts";
+import { dropRecipe, NO_MOMENTS, NO_RULES, NOTHING_KEPT, recipeOf, recipesOf, saveRecipe, useRulesOn } from "./recipe.ts";
 import { clearArrived, fitChoices, meantChoices } from "./film-fits.ts";
 import { addFilmMusic, dropFilmMusic, filmMusic, MUSIC_MAX_BYTES, MUSIC_MIMES } from "./film-music.ts";
 import { accountEnv, ownKey, removeOwnKey, saveOwnKey } from "./own-key.ts";
@@ -1103,6 +1103,8 @@ const roomHandler = async (c: Ctx) => {
     page(
       { title: "Your footage — Aldershot", view: "room", screenLabel: "The room", email: user.email },
       renderRoom({
+        recipes: (await recipesOf(c.env.DB, user.id)).map((r) => ({ id: r.id, name: r.name, rules: r.rules.length })),
+        recipeSaid: RECIPE_SAID[c.req.query("recipe") ?? ""] ?? null,
         tab,
         outsidePref,
         askMode,
@@ -2555,6 +2557,53 @@ app.post("/p/:id/film/claim/no", async (c) => {
   return c.redirect(`/p/${project.id}/film?lens=todo#maybe`, 303);
 });
 
+/** "Save the recipe" on a cut's Rules (src/recipe.ts): this cut's rules, under the name typed. A name with nothing in it, or a cut with no rule that travels, saves nothing. */
+app.post("/p/:id/rules/save", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  const saved = await saveRecipe(c.env.DB, user.id, typeof f.name === "string" ? f.name : "", await loadRules(c.env.DB, project.id));
+  return c.redirect(`/p/${project.id}/cut?view=rules${saved ? `&saved=${encodeURIComponent(saved.id)}` : ""}#save-recipe`, 303);
+});
+
+/** What Home says for each way a recipe can make no cut. */
+const RECIPE_SAID: Record<string, string> = { attach: "Attach a video on the right first, then press the recipe.", none: NO_MOMENTS, nothing: NOTHING_KEPT, gone: "That recipe isn’t on your list any more." };
+
+/**
+ * A RECIPE, OPENED ON WHAT IS ATTACHED (src/recipe.ts). Home sends the ids
+ * it has attached; each is the person's own video or it is dropped
+ * (getSource asks with their id). One video names the cut after itself;
+ * several name it after the recipe.
+ */
+app.post("/recipes/:rid/use", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const f = await c.req.parseBody();
+  const ids = [...new Set((typeof f.attach === "string" ? f.attach : "").split(",").map((x) => x.trim()).filter(Boolean))].slice(0, 24);
+  const keep = ids.length ? `&attach=${ids.map(encodeURIComponent).join(",")}` : "";
+  const back = (code: string) => c.redirect(`/?recipe=${code}${keep}#recipes`, 303);
+  const recipe = await recipeOf(c.env.DB, user.id, c.req.param("rid") ?? "");
+  if (!recipe) return back("gone");
+  const sources = (await Promise.all(ids.map((id) => getSource(c.env.DB, id, user.id)))).filter((x): x is NonNullable<typeof x> => !!x);
+  if (!sources.length) return back("attach");
+  const made = await useRulesOn(c.env, { userId: user.id, kind: "cut", rules: recipe.rules, source: { id: sources[0].id, title: sources.length === 1 ? sources[0].title : recipe.name }, also: sources.slice(1).map((x) => x.id) });
+  if ("error" in made) return back(made.error === NO_MOMENTS ? "none" : "nothing");
+  await recordPass(c.env.DB, { projectId: made.projectId, sourceId: null, instruction: `Opened from the recipe “${recipe.name}”`, result: `${made.rules} rule${made.rules === 1 ? "" : "s"} · ${made.kept} moment${made.kept === 1 ? "" : "s"}`, firstChange: null }).catch(() => {});
+  return c.redirect(`/p/${made.projectId}/cut?view=rules`, 303);
+});
+
+/** Take a recipe off the list (the row stays). Back to the cut the press came from, when it is the person's own. */
+app.post("/recipes/:rid/off", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  await dropRecipe(c.env.DB, user.id, c.req.param("rid") ?? "");
+  const f = await c.req.parseBody();
+  const project = typeof f.back === "string" && f.back ? await getProject(c.env.DB, f.back, user.id) : null;
+  return c.redirect(project ? `/p/${project.id}/cut?view=rules#save-recipe` : "/", 303);
+});
+
 /** What the page says for each way "Use these rules on another video" can make no cut. */
 const RULES_SAID: Record<string, string> = { none: NO_MOMENTS, norules: NO_RULES, nothing: NOTHING_KEPT, gone: "That video isn’t in your footage." };
 
@@ -3299,6 +3348,10 @@ app.get("/p/:id/:stagePath", async (c) => {
         projectId: project.id,
         /* What "Use these rules on another video" answered when it made no cut (src/recipe.ts): a code in the address, our sentence on the page. */
         rulesSaid: RULES_SAID[c.req.query("rules") ?? ""] ?? null,
+        /* Save the recipe: the box starts with the cut's own title; the one just saved is named from its row, never from the address. */
+        recipeName: project.title,
+        recipes: view === "rules" ? (await recipesOf(c.env.DB, user.id)).map((r) => ({ id: r.id, name: r.name, rules: r.rules.length })) : [],
+        recipeSaved: c.req.query("saved") ? ((await recipeOf(c.env.DB, user.id, c.req.query("saved") as string))?.name ?? null) : null,
         /* The videos this cut is made of, for the lettered chips beside the
            title. A cut of one recording is that recording; an assembled one
            is whatever its beats pull from, in the order it uses them. */

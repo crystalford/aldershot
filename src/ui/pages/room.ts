@@ -39,6 +39,9 @@ export type Provenance = "mine" | "external";
 export type Acq = "linked" | "mission" | "verified";
 
 export interface RoomData {
+  /** The person's saved recipes (src/recipe.ts), for the group under MAKE. And what opening one answered when it made no cut. */
+  recipes?: Array<{ id: string; name: string; rules: number }>;
+  recipeSaid?: string | null;
   /**
    * Whether Scout may go outside, for the row at the foot of MAKE.
    *
@@ -335,13 +338,47 @@ function scoutRow(pref: OutsidePref): string {
   </div>`;
 }
 
-function direction(attached: string[], ghosts: string[], pref: OutsidePref, mode: AskMode): string {
+/** The heading over the person's recipes on Home, and what a row says under its name. */
+export const RECIPES_LABEL = "YOUR RECIPES";
+export const recipeLine = (rules: number, attached: number): string =>
+  `${rules} ${rules === 1 ? "rule" : "rules"} · ${attached ? "opens a cut of what’s attached" : "attach a video on the right first"}`;
+
+/**
+ * YOUR RECIPES: sets of rules saved from a cut (the canvas: "Saved — it is
+ * now a starting point on Home"). A row is a form, like the sample film's:
+ * it opens a project. What it opens a cut OF is the footage attached on the
+ * right, sent with it; with nothing attached the row says so and the route
+ * answers the same. Absent when there are none, so the column is as the
+ * canvas draws it until a recipe is saved.
+ */
+function recipesGroup(recipes: NonNullable<RoomData["recipes"]>, attached: string[], said: string | null): string {
+  if (!recipes.length) return "";
+  return `<div id="recipes" style="margin-top:8px;scroll-margin-top:96px">${label(RECIPES_LABEL)}</div>
+    <div style="display:flex;flex-direction:column;gap:5px">${recipes
+      .map(
+        (r) => `<form method="post" action="/recipes/${esc(encodeURIComponent(r.id))}/use" style="margin:0">
+        <input type="hidden" name="attach" value="${esc(attached.join(","))}">
+        <button type="submit" style="display:flex;gap:10px;align-items:center;padding:9px 11px;border-radius:8px;background:#121216;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05);border:none;cursor:pointer;width:100%;text-align:left;font-family:inherit;color:inherit">
+          <span style="flex:none;width:66px;font-size:10px;font-weight:600;letter-spacing:.06em;padding:2px 6px;border-radius:3px;background:rgba(236,236,241,0.08);color:rgba(236,236,241,0.7);text-align:center;white-space:nowrap">RECIPE</span>
+          <span style="flex:1;min-width:0">
+            <span data-content style="display:block;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name)}</span>
+            <span data-content style="display:block;margin-top:1px;font-size:11px;color:${C.ink45};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(recipeLine(r.rules, attached.length))}</span>
+          </span>
+        </button>
+      </form>`,
+      )
+      .join("")}</div>
+    ${said ? `<div data-content class="recipe-said" style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.5;color:${ACCENT.red}">${esc(said)}</div>` : ""}`;
+}
+
+function direction(attached: string[], ghosts: string[], pref: OutsidePref, mode: AskMode, recipes: NonNullable<RoomData["recipes"]> = [], recipeSaid: string | null = null): string {
   return `<div style="flex:0 0 360px;max-width:100%;display:flex;flex-direction:column;gap:8px">
     <div style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Pick what to make, or attach footage on the right and say it. Either way this becomes the project — its read, its rules, every change with Undo.</div>
     <div style="margin-top:6px">${label("MAKE")}</div>
     <div style="display:flex;flex-direction:column;gap:5px">${VERBS.map((v) => verbCard(v, v.accent)).join("")}</div>
     <div style="margin-top:8px">${label("AS YOUR ARCHIVE GROWS")}</div>
     <div style="display:flex;flex-direction:column;gap:5px">${GROW.map((v) => verbCard(v)).join("")}</div>
+    ${recipesGroup(recipes, attached, recipeSaid)}
     ${sampleFilm()}
     ${scoutRow(pref)}
     ${composer(attached, { room: true, ghosts, mode })}
@@ -788,7 +825,7 @@ export function renderRoom(d: RoomData): string {
        One Take's bar has no bell. -->
   ${d.working.length || d.finished.length ? workingRow(d.working, d.finished) : ""}
   <div style="display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap;margin-top:20px">
-    ${direction(d.attached, d.ext, d.outsidePref, d.askMode)}
+    ${direction(d.attached, d.ext, d.outsidePref, d.askMode, d.recipes ?? [], d.recipeSaid ?? null)}
     ${footage(d)}
   </div>`;
 }

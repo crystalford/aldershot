@@ -483,6 +483,17 @@ const STATEMENTS: string[] = [
      keep INTEGER NOT NULL DEFAULT 0,
      at INTEGER NOT NULL
    )`,
+  /* A set of rules saved under a name, to start another cut from (src/recipe.ts). `rules` is the rules that travel, as JSON. Taken off the list by deleted_at; never removed. */
+  `CREATE TABLE IF NOT EXISTS recipes (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES v2_users(id),
+     name TEXT NOT NULL,
+     rules TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL,
+     deleted_at INTEGER
+   )`,
+  `CREATE INDEX IF NOT EXISTS recipes_by_user ON recipes(user_id, updated_at)`,
   /* Whether a person is emailed when newly read footage fits a film, and when they last were (src/arrival-mail.ts). No row: they aren't. */
   `CREATE TABLE IF NOT EXISTS arrival_mail (
      user_id TEXT PRIMARY KEY REFERENCES v2_users(id),

@@ -1857,6 +1857,10 @@ const SIGNED_OFF = new Map([
   ],
   ["Drawn now from the shot's own words, free. Change the words after.", "Under those buttons: what pressing one does."],
   ["It opens with these rules applied. Nothing about this cut changes.", "Under 'Use these rules on another video' on a cut's Rules. The canvas's line counts the rules ('all N rules'); a rule made by hand about this video's moments doesn't travel, so the count would be wrong and the line doesn't give one."],
+  ["Save these rules under a name and any new video can start from them. It becomes a starting point on Home.", "Under 'Save the recipe' on a cut's Rules: the canvas's two sentences about what saving does, without its count of rules (fixes by hand don't travel) and without 'anything built from it can re-render', which nothing does."],
+  ["Take it off the list", "Beside a saved recipe on a cut's Rules. The canvas has no way to remove one; a list that only grows needs one, and nothing is deleted by it."],
+  ["YOUR RECIPES", "The heading on Home over the person's saved recipes, in the column's own lettering. The canvas says a saved recipe is 'a starting point on Home' and draws none there."],
+  ["RECIPE", "The chip on a recipe's row on Home, where the other rows say CUT, SHORTS, ESSAY."],
   [
     "End at",
     "Under 'Start at' on a shot's clip: where the clip stops, which is the " +

@@ -573,18 +573,20 @@ nobody can check.
     the plan it is given is pinned by test/film-generated.test.ts. A
     generated shot in that script needs a picture in local storage first.
 
-- **Recipes — a rule set that starts next week's video.** Half built (9
-  Dec, `src/recipe.ts`): on a cut's Rules, "Use these rules on another
-  video" opens a new cut of the chosen video, produced from this cut's
-  rules. Fixes by hand and rules that name moments don't travel; a video
-  with nothing to cut from, or of which the rules keep nothing, makes no
-  project and says which. The other half is not built: saving a set under
-  a name so it is a starting point on Home ("Save the recipe"), and
-  "Change a rule later and anything built from it can re-render". The
-  design's three mentions of recipes stay cut from the build, and `claims`
-  still fails on the word, until a set can be saved by name. The form is
-  offered only on a cut made from chosen videos, since a cut of the whole
-  library has no other video to go to.
+- **Recipes: built** (9 and 10 Dec, `src/recipe.ts`). On a cut's Rules,
+  "Save the recipe" keeps the rules that travel under a name, and "Use
+  these rules on another video" takes them straight to one. A saved recipe
+  is a row on Home under what to make; pressing it opens a new cut of
+  whatever footage is attached, produced from those rules. Fixes by hand
+  and rules that name moments don't travel; a video with nothing to cut
+  from, or of which the rules keep nothing, makes no project and says
+  which. Saving under a name already used replaces what it held, and a
+  recipe can be taken off the list (the row stays). What it doesn't do:
+  the canvas's "Change a rule later and anything built from it can
+  re-render" (a cut made from a recipe is its own from then on); a recipe
+  can't be renamed or looked into, only saved again; and the landing
+  page's three mentions of recipes are still cut, so nothing public
+  promises this yet. That is the owner's to put back.
 
 - **Webhook handoff.** The design's FAQ answers "Can it post for me?" with
   "set a webhook and every finished piece POSTs to it — Zapier, Make, n8n,
