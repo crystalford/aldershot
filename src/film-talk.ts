@@ -68,6 +68,8 @@ export interface TalkOffer {
   diff: string;
   /** For a direction: the plan Go carries out (src/film-direction.ts). */
   plan?: DirectionPlan;
+  /** The shots a finished direction brought back, as "section:index": what "Watch what it did" plays (src/film-player.ts). */
+  reel?: string[];
 }
 
 /** Where an answer takes the person, when it is a page. */

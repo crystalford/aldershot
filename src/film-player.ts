@@ -397,6 +397,38 @@ export function kineticAt(text: string, lt: number, d: number): { chunk: string;
 }
 
 /** The shot playing at `t` seconds into the film: the last that has started. */
+/**
+ * THE REEL — the canvas's "Watch what it did": after a direction, the shots
+ * that came back played one after another, up to eight seconds of each, and
+ * then the player stops. These three are pure and are written into the
+ * player's script as they stand (src/ui/pages/film-player.ts), so what is
+ * tested here is what runs in the page.
+ */
+export const REEL_MOST_S = 8;
+
+/** A reel's shots as stretches of the film, in the film's order. A shot the film no longer has is left out, and a shot named twice plays once. */
+export function reelItems(shots: Array<{ section: string; shot: number; startS: number; dur: number }>, keys: string[], most: number): Array<{ from: number; until: number }> {
+  const out: Array<{ from: number; until: number }> = [];
+  for (const k of keys) {
+    const cut = k.lastIndexOf(":");
+    const section = k.slice(0, cut), i = Number(k.slice(cut + 1));
+    const sh = shots.find((s) => s.section === section && s.shot - 1 === i);
+    if (sh && !out.some((o) => o.from === sh.startS)) out.push({ from: sh.startS, until: sh.startS + Math.min(most, sh.dur) });
+  }
+  return out.sort((a, b) => a.from - b.from);
+}
+
+/** How long a reel runs, in whole seconds. */
+export function reelSeconds(items: Array<{ from: number; until: number }>): number {
+  return Math.round(items.reduce((n, it) => n + (it.until - it.from), 0));
+}
+
+/** With the playhead at T in item `idx`: null to carry on, the next item's number to jump to, or "end". */
+export function reelNext(items: Array<{ from: number; until: number }>, idx: number, T: number): number | "end" | null {
+  if (T < items[idx].until) return null;
+  return idx + 1 < items.length ? idx + 1 : "end";
+}
+
 export function shotAt(shots: PlayShot[], t: number): number {
   let k = 0;
   for (let i = 0; i < shots.length; i++) if (shots[i].startS <= t + 1e-6) k = i;
