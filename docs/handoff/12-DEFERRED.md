@@ -382,13 +382,30 @@ nobody can check.
   times that; the same 45 seconds is five moments. Footage already read
   keeps the moments it has until it is read again.
 
-- **A video's sound is measured and nothing reads it yet** (4 Dec 2026,
-  decision 49). The pass that makes the editing copy now also keeps the
-  video's loudness, pitch and audio fingerprint (`src/sound.ts`), and
-  `spanSound` reads any span's loudness and pitch range off them. What is not
-  built: matching fingerprints into "the same moment in several videos", the
-  rule that uses one copy of each, and the calm-to-heated order. Three things
-  to know before building on it:
+- **A video's sound is measured; its fingerprint is now read, the rest
+  isn't** (4 Dec 2026, decision 49; matching 10 Dec). The pass that makes the
+  editing copy also keeps the video's loudness, pitch and audio fingerprint
+  (`src/sound.ts`), and `spanSound` reads any span's loudness and pitch range
+  off them. *Built 10 Dec:* when a video's sound is kept it is compared with
+  the same person's other videos (`src/same-sound.ts`,
+  `src/same-sound-store.ts`), each shared stretch of five seconds or more is
+  a row, and a video's card on Footage says "Shares 0:38 with …". What is
+  not built:
+  - **the rule that uses one copy of each moment**, the one with the most
+    lead-in. The rows say where two videos are the same; nothing in a cut
+    reads them yet. Next;
+  - **the fallback for a clip with someone talking over it**: word shingles
+    over the transcripts (the research's step 2). Audio alone misses those;
+  - **an index.** A read is compared with the 300 newest other videos, one
+    small file each. Past that it needs the fingerprints indexed;
+  - **the thresholds are choices.** Set on made-up sound. The research's
+    Experiment 3 (200 hand-labelled pairs) sets them and hasn't been run,
+    and the matcher has never seen a real re-encode;
+  - **the same sound is not the same picture**: two cameras on one moment
+    match, and so does one song under two videos. The research's "keep both
+    when the video differs" needs a picture hash at read time;
+  - the calm-to-heated order.
+  Three things to know before building on it:
   - **Footage read before 4 Dec has no sound measured**, and nothing asks for
     it. `measureSound` measures such a video from its editing copy and is
     called by nothing; whatever first needs a library's sound has to ask, and

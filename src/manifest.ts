@@ -112,7 +112,7 @@ export interface Manifest {
 export const NOT_COVERED = [
   "No per-claim evidence ledger: the evidence table in doc 03 is not built. Where this cut came from a plan, the claim and the moments found for each beat are below.",
   "Provenance written into the source files by a camera or another editor (C2PA and the like) is not read, so it is neither carried through nor reported here.",
-  "Nothing fingerprints uploaded footage. A source listed as yours is listed as yours because that is how it arrived.",
+  "Nothing checks uploaded footage against anyone else’s. A source listed as yours is listed as yours because that is how it arrived.",
 ];
 
 /**

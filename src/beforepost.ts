@@ -82,12 +82,15 @@ function footageLine(c: Checked): Line {
    * THE LIMIT GOES IN EVERY TIME, not only when something is found.
    *
    * Doc 09 asks for a fingerprint match against sources marked as someone
-   * else's. There is no fingerprinting here: what this knows about is clips
+   * else's. That isn't here. A video's sound is fingerprinted when it is read
+   * (src/sound.ts), and compared only with the same person's other videos
+   * (src/same-sound-store.ts) — never with anybody else's, so it says nothing
+   * about whose a video is. What this knows about is clips
    * Scout found and linked, which it knows about because it put them there.
    * Footage somebody uploaded is taken at their word, and a person reading a
    * clear line has to be told that is what "clear" means.
    */
-  detail.push("Footage you uploaded is taken at your word — nothing here fingerprints it.");
+  detail.push("Footage you uploaded is taken at your word — nothing here checks it against anyone else’s.");
   detail.push("It cannot tell you what is fair use.");
 
   if (!c.external.length) {

@@ -33,6 +33,8 @@ export interface SourceRow {
   /** What has come out of this video, and what is being made from it. */
   clip_count?: number;
   edit_count?: number;
+  /** The most of its sound that is also in another video: how long, which, from where there, and how many others share some (src/same-sound-store.ts). */
+  shared?: { other: string; length: string; title: string; from: string; more: number } | null;
 }
 
 /**
@@ -291,6 +293,15 @@ function sourceCard(s: SourceRow): string {
       <div data-content style="font-size:${SIZE.meta};color:${C.ink45};margin-top:2px;font-family:${FONT.mono}">${esc(meta)}</div>
     </div>`;
 
+  /* The same sound in another video, said under the card and outside its
+     link: the other video is somewhere to go. Where it starts over there is
+     on the hover, because a card is narrow. */
+  const shared = s.shared
+    ? `<div class="same-sound" title="${esc(`From ${s.shared.from} in “${s.shared.title}”`)}" style="font-size:${SIZE.meta};color:${C.ink70};overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><span>Shares</span> <span data-content style="font-family:${FONT.mono}">${esc(s.shared.length)}</span> <span>with</span> <a data-content href="/sources/${esc(s.shared.other)}" style="color:${C.ink};text-decoration:underline">${esc(s.shared.title)}</a>${
+        s.shared.more ? ` <span>and</span> <span data-content>${s.shared.more}</span> <span>more</span>` : ""
+      }</div>`
+    : "";
+
   return `<div data-item-row style="position:relative;display:flex;flex-direction:column;gap:9px">
     ${selectBox("sources", s.id)}
     ${
@@ -311,6 +322,7 @@ function sourceCard(s: SourceRow): string {
           }" style="display:block;color:${C.ink}"><div style="${cardStyle}">${poster}${stamp}</div>${label}</a>`
         : art + label
     }
+    ${shared}
     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
       ${
         ready

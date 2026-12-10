@@ -30,6 +30,7 @@ import { encoderFor } from "./encode.ts";
 import { presignGet } from "./r2sign.ts";
 import { putFromResponse } from "./r2stream.ts";
 import { keepSound } from "./sound.ts";
+import { matchLibrary } from "./same-sound-store.ts";
 
 /**
  * Derived from the source key rather than stored, so it is idempotent: a retry
@@ -225,9 +226,14 @@ export async function attachProxy(
     /* Checked before it is kept; a sound that doesn't read is logged and the
        video goes without, with its editing copy already written down. */
     if (made.sound !== undefined) {
-      await keepSound(env, source, made.sound).catch((err) =>
-        console.log(`[proxy] sound ${source.id}: ${err instanceof Error ? err.message : String(err)}`),
-      );
+      const kept = await keepSound(env, source, made.sound).catch((err) => {
+        console.log(`[proxy] sound ${source.id}: ${err instanceof Error ? err.message : String(err)}`);
+        return null;
+      });
+      /* And with its sound kept, which of the person's other videos it shares sound with (src/same-sound-store.ts). A comparison that fails is logged; the video is read either way. */
+      if (kept) {
+        await matchLibrary(env, source.id).catch((err) => console.log(`[proxy] same sound ${source.id}: ${err instanceof Error ? err.message : String(err)}`));
+      }
     }
     /* What it cost, so the caller can meter it. A 480p transcode of the whole
        video on four vCPUs is the newest recurring cost in this product and it

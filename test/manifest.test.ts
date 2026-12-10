@@ -123,7 +123,7 @@ test("ACCEPTANCE: what the record does not cover is part of the record", () => {
   const text = m.notCovered.join(" ");
   assert.match(text, /evidence table in doc 03 is not built/);
   assert.match(text, /C2PA/);
-  assert.match(text, /Nothing fingerprints uploaded footage/);
+  assert.match(text, /Nothing checks uploaded footage against anyone else’s/);
 });
 
 test("it is JSON a person can open when something has gone wrong", () => {

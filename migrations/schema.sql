@@ -374,6 +374,19 @@ CREATE TABLE IF NOT EXISTS webhooks (
     last_says TEXT
   );
 
+CREATE TABLE IF NOT EXISTS same_sound (
+    a_source TEXT NOT NULL REFERENCES sources(id),
+    b_source TEXT NOT NULL REFERENCES sources(id),
+    a_ms INTEGER NOT NULL,
+    b_ms INTEGER NOT NULL,
+    dur_ms INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
+    found_at INTEGER NOT NULL,
+    PRIMARY KEY (a_source, b_source, a_ms)
+  );
+
+CREATE INDEX IF NOT EXISTS same_sound_by_user ON same_sound(user_id);
+
 CREATE TABLE IF NOT EXISTS arrival_mail (
     user_id TEXT PRIMARY KEY REFERENCES v2_users(id),
     on_ INTEGER NOT NULL DEFAULT 0,

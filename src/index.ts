@@ -160,6 +160,7 @@ import { setShortSkip, shortSkips } from "./short-skips.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
 import { publishedReceipt, receiptsHtml } from "./receipts.ts";
+import { sharedCard, sharedSound } from "./same-sound-store.ts";
 import { refusalsDocument } from "./refusals.ts";
 import { lengthChange, pickProposal } from "./cut-opening.ts";
 import { applyRule, compute, effectLine, fmt as fmtSecs, isOrder, orderText, ruleKey, toFootageSet, type Order, type Rule } from "./rules.ts";
@@ -1283,6 +1284,8 @@ app.get("/footage", async (c) => {
      the tab bar shows the number and a count that disagrees with its list is
      worse than no count. */
   const edits = await editRows(c.env.DB, user.id);
+  /* Which videos share sound with another, for their cards. */
+  const sharedBy = await sharedSound(c.env.DB, user.id);
   /* Same rule again: the count on whatever tab you are on, the list only
      where it is shown. */
   const docs = await listDocuments(c.env.DB, user.id);
@@ -1323,6 +1326,7 @@ app.get("/footage", async (c) => {
           pct: pctFor.get(s.id),
           clip_count: clipsPer.get(s.id) ?? 0,
           edit_count: editsPer.get(s.id) ?? 0,
+          shared: sharedCard(sharedBy.get(s.id)),
         })),
         moments, momentCount, threads, mode, q: query, meaningUnavailable, canMean, thread, sort,
       }),
