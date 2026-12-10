@@ -436,17 +436,19 @@ nobody can check.
   route); and an explanation of why a moment is where it is doesn't name
   retired rules, since a rule that is off decided nothing.
 
-- **Which recorded takes a revision would strand.** `src/revise.ts` prices a
-  change of claim, and the only cost that cannot be undone by pressing
-  something is a recorded take — invariant 6 calls a performance "the one
-  thing in this product you cannot re-make". `priceRevision` counts them and
-  the route passes it zero, because it cannot honestly pass anything else:
-  `beats` has no `plan_beat_id`, so a dropped PLAN beat cannot be mapped to
-  the recording it produced. The board says the recordings exist and says
-  plainly that which of them a change would strand is not tracked.
-  What would close it: `plan_beat_id` on `beats`, written when a plan is
-  cut, and the route's `takesFor` reading through it. Small, and it turns a
-  stated unknown into the number the person actually needs.
+- **Which recorded takes a revision would strand: counted, by deriving it**
+  (10 Dec). This note asked for a `plan_beat_id` column on the cut's beats,
+  written when a plan is cut. The counter-argument, and what was built
+  instead: the cut's beats are re-produced from rules, so a column on them
+  has to be kept in step on every recompute and is wrong the first time it
+  isn't. What a plan beat owns is already stored and doesn't move — the
+  moments it found. `takesByPlanBeat` (src/revise.ts) reads the cut as it
+  stands: a moment belongs to the beat that found it, a line of the
+  person's own goes with the moment before it, and a moment put in by hand
+  belongs to none. The revise route now passes the real number to
+  `priceRevision`, and takes on lines the plan didn't ask for are said
+  beside the cost. Not done: a moment two beats both found is counted to
+  the first; and nothing shows *which* takes, only how many.
 
 - **The loop's second turn.** A revision proposes a claim; nothing re-runs
   Scout against it. PASS-4's Q6 is where the stopping rule for that lives —

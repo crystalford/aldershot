@@ -12,7 +12,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { costLine, parseRevision, priceRevision, type Evidence } from "../src/revise.ts";
+import { costLine, parseRevision, priceRevision, takesByPlanBeat, unplacedLine, type Evidence } from "../src/revise.ts";
+import { join } from "node:path";
 
 const CURRENT = "the account came first and the engineering was fitted to it";
 
@@ -210,4 +211,53 @@ test("A BEAT IT FORGOT IS DROPPED, WHICH OVER-REPORTS THE COST", () => {
   );
   assert.equal(cost.dropped, 2);
   assert.equal(cost.orphanedTakes, 2);
+});
+
+/* ── which takes a change of claim would strand ──────────────────────── */
+
+test("a take belongs to the plan beat that found the moment it is on; a line of your own goes with the moment before it", () => {
+  const plan = [{ ref: "b1", found: ["k1", "k2"] }, { ref: "b2", found: ["k3", "k2"] }, { ref: "b3", found: [] }];
+  const cut = [
+    { id: "x0", idx: 0, clip_id: null },   // a line before any moment
+    { id: "x1", idx: 1, clip_id: "k1" },
+    { id: "x2", idx: 2, clip_id: null },   // said about k1
+    { id: "x3", idx: 3, clip_id: "k3" },
+    { id: "x4", idx: 4, clip_id: "k2" },   // found by b1 and b2: the first
+    { id: "x5", idx: 5, clip_id: "hand" }, // put in by hand
+    { id: "x6", idx: 6, clip_id: null },   // said about that
+  ];
+  const takes = new Map([["x0", 1], ["x1", 2], ["x2", 1], ["x3", 1], ["x4", 1], ["x5", 1], ["x6", 3], ["gone", 9]]);
+  const { by, unplaced } = takesByPlanBeat(plan, cut, takes);
+  assert.deepEqual([...by.entries()].sort(), [["b1", 4], ["b2", 1]]);
+  assert.equal(unplaced, 5, "the line before any moment, the moment put in by hand, and what was said about it");
+  /* The cut's order is what counts, however the rows came. */
+  assert.deepEqual([...takesByPlanBeat(plan, [...cut].reverse(), takes).by.entries()].sort(), [["b1", 4], ["b2", 1]]);
+  assert.deepEqual(takesByPlanBeat(plan, cut, new Map()), { by: new Map(), unplaced: 0 });
+});
+
+test("the price of a revision counts the takes on the beats it drops, and only those", () => {
+  const plan = [{ ref: "b1", found: ["k1"] }, { ref: "b2", found: ["k2"] }];
+  const cut = [{ id: "x1", idx: 0, clip_id: "k1" }, { id: "x2", idx: 1, clip_id: "k2" }, { id: "x3", idx: 2, clip_id: null }];
+  const { by } = takesByPlanBeat(plan, cut, new Map([["x1", 2], ["x2", 1], ["x3", 2]]));
+  const price = (keeps: string[]) => priceRevision([{ id: "b1", need: "one" }, { id: "b2", need: "two" }], (need) => keeps.includes(need), (ref) => by.get(ref) ?? 0);
+  assert.equal(price(["one"]).orphanedTakes, 3);
+  assert.match(price(["one"]).says, /^3 takes you recorded are for 1 beat this drops\. They are kept and still playable/);
+  assert.equal(price(["two"]).orphanedTakes, 2);
+  assert.equal(price(["one", "two"]).orphanedTakes, 0);
+  assert.equal(price(["one", "two"]).says, "Every beat you have survives this — nothing you have recorded is affected.");
+});
+
+test("takes a change of claim doesn't decide are said as that, and not at all when there are none", () => {
+  assert.equal(unplacedLine(0), "");
+  assert.equal(unplacedLine(1), "1 other take in this cut is on lines the plan didn’t ask for, so a change of claim doesn’t decide it.");
+  assert.equal(unplacedLine(4), "4 other takes in this cut are on lines the plan didn’t ask for, so a change of claim doesn’t decide them.");
+  /* The route passes the real number, and the page no longer says it can't tell. */
+  const src = readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8");
+  const route = src.slice(src.indexOf('app.post("/api/projects/:id/revise"'), src.indexOf('app.get("/p/:id/scout", scoutBoard)'));
+  assert.match(route, /\(ref\) => placed\.by\.get\(ref\) \?\? 0,/);
+  assert.doesNotMatch(route, /\(\) => 0,/);
+  assert.match(route, /unplaced: unplacedLine\(placed\.unplaced\)/);
+  const client = readFileSync(join(import.meta.dirname, "..", "src", "ui", "client.ts"), "utf8");
+  assert.ok(!client.includes("is not tracked yet"));
+  assert.ok(client.includes('cost.textContent = body.unplaced ? body.cost + " " + body.unplaced : body.cost;'));
 });
