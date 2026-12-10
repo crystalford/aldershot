@@ -40,8 +40,8 @@ import { pickLine, wordBudget, whatFailed, type GateContext } from "./line-gates
 
 export const THREAD_LINE_VERSION = "thread-line-1";
 export const CANDIDATES = 5;
-/** Room for the answer, and for a model that thinks first. */
-export const THREAD_LINE_TOKENS = 8000;
+/** Room for the answer, and for a model that thinks first: at 8000, one thread in five was still cut off (scripts/probe-writers.ts, 10 Dec). */
+export const THREAD_LINE_TOKENS = 16000;
 
 export const THREAD_LINE_SCHEMA = {
   name: "thread_lines",
@@ -178,7 +178,7 @@ export async function writeThreadLine(env: Env, userId: string, input: ThreadLin
     const model = resolveFor("direct", env);
     return await writeThreadLineWith(async (system, user) => {
       /*
-       * 8000, NOT 2000. Asked for real for the first time (scripts/probe-writers.ts,
+       * ROOM TO THINK, NOT 2000. Asked for real for the first time (scripts/probe-writers.ts,
        * 10 Dec), the model spent all 2000 on thinking and every answer came back
        * cut off: five threads, five times "the writer couldn't be reached". The
        * answer is five short lines; the room is for a model that reasons before

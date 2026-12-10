@@ -196,10 +196,10 @@ test("on the page: a space to camera can be written for, and footage can't; the 
 });
 
 test("both writers are given room for a model that thinks before it writes", async () => {
-  /* Measured on the live model, 10 Dec: at 2000 every line came back cut off, and at 8000 one film draft in three did. */
+  /* Measured on the live model, 10 Dec: at 2000 every line came back cut off, at 8000 one thread in five and one film draft in three still did. */
   const { THREAD_LINE_TOKENS } = await import("../src/thread-line.ts");
   const { FILM_DRAFT_TOKENS } = await import("../src/film-draft.ts");
-  assert.ok(THREAD_LINE_TOKENS >= 8000, String(THREAD_LINE_TOKENS));
+  assert.ok(THREAD_LINE_TOKENS >= 16000, String(THREAD_LINE_TOKENS));
   assert.ok(FILM_DRAFT_TOKENS >= 16000, String(FILM_DRAFT_TOKENS));
   const line = readFileSync(join(import.meta.dirname, "..", "src", "thread-line.ts"), "utf8");
   const draft = readFileSync(join(import.meta.dirname, "..", "src", "film-draft.ts"), "utf8");
