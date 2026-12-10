@@ -1651,6 +1651,53 @@ if (blocksEl) {
 
     /* Or have it spoken, so the cut can be watched end to end before you
        commit to recording anything. */
+    /*
+     * WRITE A LINE FOR THIS SPACE. The server writes five and keeps the first
+     * that fits; it comes back as words for the box, with the reason it may
+     * stand. The box is marked saved with them, because the server already
+     * saved them. When nothing fitted, what kept failing is said under the
+     * buttons and the box is left as it was.
+     */
+    const write = e.target.closest(".blk-write");
+    if (write) {
+      if (write.dataset.busy === "1") return;
+      write.dataset.busy = "1";
+      const was = write.textContent;
+      const recBox = write.closest(".blk-rec");
+      const why = recBox.querySelector(".blk-wrote");
+      write.textContent = "Writing…";
+      try {
+        const res = await fetch("/api/beats/" + recBox.getAttribute("data-beat") + "/write", { method: "POST" });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (why && out.failed && out.failed.length) {
+            why.textContent = out.error + " What kept failing: " + out.failed.join("; ") + ".";
+            why.hidden = false;
+            write.dataset.busy = "0";
+            write.textContent = was;
+            return;
+          }
+          throw new Error(out.error || "That didn't work");
+        }
+        const field = write.closest(".blk").querySelector(".blk-text");
+        if (field) {
+          field.value = out.text;
+          field.dataset.saved = out.text;
+        }
+        if (why) {
+          why.textContent = out.reason;
+          why.hidden = false;
+        }
+        write.dataset.busy = "0";
+        write.textContent = "Write another";
+      } catch (err) {
+        write.dataset.busy = "0";
+        write.textContent = was;
+        toast((err && err.message) || "That didn't work");
+      }
+      return;
+    }
+
     if (tts) {
       if (tts.dataset.busy === "1") return;
       tts.dataset.busy = "1";

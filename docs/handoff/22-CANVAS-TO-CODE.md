@@ -437,8 +437,11 @@ with its own "still to do" above; 8 waits on the owner, as said.
     2 minutes, sitting down." and a red Record — whose button goes to the
     first of them and puts you on its own Record rather than starting the
     microphone (recordBand). The canvas's "twelve seconds each, saying what a
-    thread adds up to" is left out: here a space to camera is whatever line
-    you wrote. The picture per moment was already there, as each block's
+    thread adds up to" was left out, a space to camera being whatever line
+    you wrote. Since 10 Dec a space has "Write it for me"
+    (src/thread-line.ts): five lines about the moments since the last
+    space, the ones that don't fit turned down by code (src/line-gates.ts),
+    the first that does put in the box with the reason it may stand. The picture per moment was already there, as each block's
     frame. The conversation opens as the canvas's does (src/cut-opening.ts):
     what the footage is about, what was read and what the rules made of it,
     and one thing it would change — a strong moment left out because nothing

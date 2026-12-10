@@ -18,6 +18,7 @@
  * and export. The video sits beside it and any block plays itself.
  */
 
+import { saidIn } from "../../thread-line.ts";
 import { shownWhy } from "../../plain-why.ts";
 import type { ThreadHead } from "../../cut-threads.ts";
 import { cutOpening, scoutProposal } from "../../cut-opening.ts";
@@ -866,6 +867,12 @@ function blockRow(
     <div class="rec-idle" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
       <button class="blk-record" style="font-size:${SIZE.meta};font-weight:600;padding:5px 12px;border-radius:${RADIUS.button};background:${ACCENT.gold};color:#131316;border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap">${voice ? "Another take" : overBRoll ? "Talk over it" : "Record it"}</button>
       <button class="blk-tts" style="font-size:${SIZE.meta};font-weight:500;padding:5px 12px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap">Generate it</button>
+      ${
+        /* A space to camera can be written for (src/thread-line.ts): five lines, the ones that don't fit turned down by code, the first that does put in the box above. Only where the words are the person's own to say — not over footage, which already has its words. */
+        b.origin === "voice" && !overBRoll
+          ? `<button class="blk-write" style="font-size:${SIZE.meta};font-weight:500;padding:5px 12px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap">${saidIn(b.text) ? "Write another" : "Write it for me"}</button>`
+          : ""
+      }
       <span style="flex:none;font-size:${SIZE.meta};color:${C.ink32};white-space:nowrap">Sound only &mdash; no camera yet</span>
       ${
         voice
@@ -873,6 +880,9 @@ function blockRow(
           : ""
       }
     </div>
+
+    <!-- Why a written line may stand, or what kept one from being written. Filled by the client. -->
+    <div class="blk-wrote" data-content hidden style="margin-top:7px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}"></div>
 
     <!-- Recording. The bars are driven from the microphone itself. -->
     <div class="rec-live" hidden style="padding:11px 13px;border-radius:8px;background:#0E0E11;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
