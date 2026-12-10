@@ -1856,6 +1856,7 @@ const SIGNED_OFF = new Map([
       "here they sit with the drawing, because each is a drawing.",
   ],
   ["Drawn now from the shot's own words, free. Change the words after.", "Under those buttons: what pressing one does."],
+  ["It opens with these rules applied. Nothing about this cut changes.", "Under 'Use these rules on another video' on a cut's Rules. The canvas's line counts the rules ('all N rules'); a rule made by hand about this video's moments doesn't travel, so the count would be wrong and the line doesn't give one."],
   [
     "End at",
     "Under 'Start at' on a shot's clip: where the clip stops, which is the " +

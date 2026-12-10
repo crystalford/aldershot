@@ -259,6 +259,8 @@ export interface CutData {
    * do anything.
    */
   addable: Array<{ id: string; title: string }>;
+  /** What carrying the rules to another video answered when it couldn't (src/recipe.ts). */
+  rulesSaid?: string | null;
   /**
    * WHICH OF FOOTAGE'S THREE TABS IS OPEN.
    *
@@ -1958,7 +1960,50 @@ function rulesDecision(rules: CutData["rules"], moments: CutData["moments"] = []
  * in the centre where the work is, rather than above the conversation.
  */
 function rulesLens(d: CutData): string {
-  return `<div class="rules-lens" data-project="${esc(d.projectId)}">${rulesPanel(d.rules, d.moments)}</div>`;
+  return `<div class="rules-lens" data-project="${esc(d.projectId)}">${rulesPanel(d.rules, d.moments)}${useRulesForm(d)}${copyRules(d)}</div>`;
+}
+
+/** The rules as plain text, numbered as the pane numbers them: what "Copy as text" puts on the clipboard (the canvas's own, Editor.dc.html). Fixes by hand aren't rules of the cut and aren't in it; a rule that is off says so. */
+export function rulesAsText(rules: CutData["rules"]): string {
+  return rules
+    .filter((r) => !r.hand)
+    .map((r, i) => `${String(i + 1).padStart(2, "0")} ${r.text}${r.on ? "" : " (off)"}`)
+    .join("\n");
+}
+export const COPY_RULES = "Copy as text";
+
+function copyRules(d: CutData): string {
+  const text = rulesAsText(d.rules);
+  if (!text) return "";
+  return `<div style="margin-top:12px"><button type="button" class="rules-copy" data-content data-text="${esc(text)}" style="font-size:${SIZE.meta};color:${C.ink45};background:none;border:none;padding:0;cursor:pointer;font-family:${FONT.ui}">${COPY_RULES}</button></div>`;
+}
+
+/** The canvas's words for carrying a cut's rules to another video (Editor.dc.html, the recipe picker). */
+export const USE_RULES = "Use these rules on another video";
+export const USE_RULES_GO = "Open with these rules";
+export const USE_RULES_SAYS = "It opens with these rules applied. Nothing about this cut changes.";
+
+/**
+ * "USE THESE RULES ON ANOTHER VIDEO" (src/recipe.ts): pick a video that
+ * isn't in this cut, and a new cut of it opens with these rules. A plain
+ * form: it leaves this page for the new cut. Offered when there is a rule
+ * that travels and a video to take them to; what the route answers when it
+ * can't comes back here as `said`.
+ */
+function useRulesForm(d: CutData): string {
+  const travel = d.rules.filter((r) => !r.hand).length;
+  if (!travel || !d.addable.length) return "";
+  return `<form id="use-rules" method="post" action="/p/${esc(d.projectId)}/rules/use" style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.05);scroll-margin-top:96px">
+    <label for="use-rules-source" style="display:block;font-size:${SIZE.secondary};font-weight:600;color:${C.ink70}">${USE_RULES}</label>
+    <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <select id="use-rules-source" name="source" required style="flex:1 1 200px;min-width:0;font-family:inherit;font-size:${SIZE.secondary};padding:7px 9px;border-radius:${RADIUS.button};border:1px solid ${C.hairline};background:${C.surface};color:${C.ink}">
+        ${d.addable.map((s) => `<option data-content value="${esc(s.id)}">${esc(s.title)}</option>`).join("")}
+      </select>
+      <button type="submit" style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:7px 13px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap">${USE_RULES_GO}</button>
+    </div>
+    <div style="margin-top:6px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${USE_RULES_SAYS}</div>
+    ${d.rulesSaid ? `<div data-content class="use-rules-said" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.5;color:${ACCENT.red}">${esc(d.rulesSaid)}</div>` : ""}
+  </form>`;
 }
 
 /** On a rule that is on and touches nothing: retire it. */
