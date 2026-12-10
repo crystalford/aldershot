@@ -63,8 +63,24 @@ export interface Spanned {
 
 const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
 
+/** Why a moment is the lesser copy: the video that has it fuller, and how much more that video has before it. */
+export interface CopyWhy {
+  source: string;
+  moreMs: number;
+}
+
 /** The ids of the pool's moments that are the lesser copy of something else in the pool. */
 export function lesserCopies(pool: Spanned[], stretches: SharedStretch[]): Set<string> {
+  return new Set(copyReasons(pool, stretches).keys());
+}
+
+/**
+ * The lesser copies, each with the reason it is one. The reason is the
+ * fuller video with the most lead-in over this one, so a moment that is in
+ * three videos names the one the rule actually prefers.
+ */
+export function copyReasons(pool: Spanned[], stretches: SharedStretch[]): Map<string, CopyWhy> {
+  const why = new Map<string, CopyWhy>();
   const bySource = new Map<string, Spanned[]>();
   for (const m of pool) bySource.set(m.source_id, [...(bySource.get(m.source_id) ?? []), m]);
   /* Each candidate, and the moments in the fuller video that hold the same sound. */
@@ -86,6 +102,8 @@ export function lesserCopies(pool: Spanned[], stretches: SharedStretch[]): Set<s
       const set = covers.get(m.id) ?? new Set<string>();
       for (const k of holding) set.add(k.id);
       covers.set(m.id, set);
+      const had = why.get(m.id);
+      if (!had || fAt - lAt > had.moreMs) why.set(m.id, { source: fuller, moreMs: fAt - lAt });
     }
   }
   /* A lesser copy stands behind something that stays: an untagged moment, or a tagged one that itself does. */
@@ -104,8 +122,29 @@ export function lesserCopies(pool: Spanned[], stretches: SharedStretch[]): Set<s
   for (const id of [...covers.keys()].filter((k) => !out.has(k)).sort().reverse()) {
     if ([...covers.get(id)!].some((k) => !out.has(k))) out.add(id);
   }
-  return out;
+  return new Map([...out].sort().map((id) => [id, why.get(id)!]));
 }
+
+/**
+ * The reason, as the sentence on the moment's row. Seconds, because the
+ * lead-in is what the rule weighs and a person can check it against the two
+ * videos; inside a second the two are level and the earlier upload won.
+ */
+export function copySays(title: string, moreMs: number): string {
+  const who = title.trim() ? "“" + title.trim() + "”" : "Another video here";
+  if (moreMs < TIE_MS) return who + " has the same moment and was uploaded first.";
+  const s = Math.round(moreMs / 1000);
+  const more = s < 60 ? s + (s === 1 ? " second" : " seconds") : Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  return who + " has " + more + " more before this.";
+}
+
+/** What the offer says when a cut's footage has copies and no rule about them. */
+export function copyOfferSays(n: number): string {
+  return n === 1 ? "1 moment here is also in another of this cut’s videos." : n + " moments here are also in another of this cut’s videos.";
+}
+
+/** The sentence the offer's button types. `parseRules` reads it as ONE_COPY_RULE. */
+export const ONE_COPY_ASK = "Use one copy of each moment";
 
 /**
  * The tags for a cut's footage: what a moment's own words give it
@@ -115,14 +154,23 @@ export function lesserCopies(pool: Spanned[], stretches: SharedStretch[]): Set<s
  * moments are copies.
  */
 export async function copyTagger(db: D1Database, userId: string, pool: Spanned[]): Promise<(m: { id: string; quote: string; heat?: number | null }) => string[]> {
+  return (await copyRead(db, userId, pool)).tags;
+}
+
+/** The tagger, and the reason behind each `copy` tag it gives. */
+export async function copyRead(
+  db: D1Database,
+  userId: string,
+  pool: Spanned[],
+): Promise<{ tags: (m: { id: string; quote: string; heat?: number | null }) => string[]; why: Map<string, CopyWhy> }> {
   const sources = new Set(pool.map((m) => m.source_id));
   /* A cut of one video has nothing to be a copy of. */
-  if (sources.size < 2) return momentTags;
+  if (sources.size < 2) return { tags: momentTags, why: new Map() };
   const { results } = await db
     .prepare("SELECT a_source, b_source, a_ms, b_ms, dur_ms FROM same_sound WHERE user_id = ? ORDER BY a_source, b_source, a_ms")
     .bind(userId)
     .all<SharedStretch>();
-  const lesser = lesserCopies(pool, (results ?? []).filter((s) => sources.has(s.a_source) && sources.has(s.b_source)));
-  if (!lesser.size) return momentTags;
-  return (m) => (lesser.has(m.id) ? [...momentTags(m), COPY_TAG] : momentTags(m));
+  const why = copyReasons(pool, (results ?? []).filter((s) => sources.has(s.a_source) && sources.has(s.b_source)));
+  if (!why.size) return { tags: momentTags, why };
+  return { tags: (m) => (why.has(m.id) ? [...momentTags(m), COPY_TAG] : momentTags(m)), why };
 }

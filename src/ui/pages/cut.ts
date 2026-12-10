@@ -31,6 +31,7 @@ import { hms, tc } from "./footage.ts";
 import { itemMenu } from "../item-menu.ts";
 import { wordStruck, type Block } from "../../blocks.ts";
 import { ORDERS, type Order } from "../../rules.ts";
+import { copyOfferSays, ONE_COPY_ASK } from "../../copies.ts";
 import { wordEndMs, wordStartMs, type Cut } from "../../cuts.ts";
 import {
   DIMENSION_NAME,
@@ -245,6 +246,8 @@ export interface CutData {
     /** Tagged strong, and out with nothing taking it out — the conversation's opening proposes these. */
     strong?: boolean;
     free?: boolean;
+    /** Why this moment is out as a copy (src/copies.ts `copySays`); empty when it isn't. */
+    copy?: string;
     /** On the one the opening proposes: the cut's length if it were kept. */
     wouldMs?: number;
   }>;
@@ -260,6 +263,8 @@ export interface CutData {
    * do anything.
    */
   addable: Array<{ id: string; title: string }>;
+  /** How many moments are a copy of one in another of the cut's videos, while no rule speaks about copies. */
+  copyOffer?: number;
   /** What carrying the rules to another video answered when it couldn't (src/recipe.ts). */
   rulesSaid?: string | null;
   /** The name the Save the recipe box starts with (the cut's title), and the name of the recipe just saved, when one was. */
@@ -1960,6 +1965,22 @@ function rulesPanel(rules: CutData["rules"], moments: CutData["moments"] = []): 
  * left column is where Aldershot proposes things). The rules themselves are
  * the Rules lens (rulesLens).
  */
+/**
+ * COPIES NOBODY HAS RULED ON. A cut that started with no copies has no copy
+ * rule (src/assemble.ts adds one only when it finds them), so a video
+ * attached later can bring some in. This says so and offers the rule. The
+ * button is a verb-ask: it types the sentence, and the sentence becomes the
+ * rule on the path every typed rule takes, with its undo.
+ */
+function copyOffer(d: CutData): string {
+  const n = d.copyOffer ?? 0;
+  if (!n) return "";
+  return `<div class="copy-offer" style="margin-top:10px;padding:12px 13px;border-radius:9px;background:${C.surface};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">
+    <div data-content style="font-size:12.5px;line-height:1.5;color:${C.ink70};text-wrap:pretty">${esc(copyOfferSays(n))}</div>
+    <div style="margin-top:9px"><button class="verb-ask" type="button" data-ask="${esc(ONE_COPY_ASK)}" style="font-size:11.5px;font-weight:500;padding:5px 12px;border-radius:5px;background:${C.active};color:${C.ink};border:none;cursor:pointer;font-family:inherit;white-space:nowrap">Use one copy of each</button></div>
+  </div>`;
+}
+
 function rulesDecision(rules: CutData["rules"], moments: CutData["moments"] = []): string {
   const main = rules.filter((r) => !r.hand);
   const number = (r: CutData["rules"][number]) => {
@@ -2382,7 +2403,7 @@ function assistant(d: CutData, player: string): string {
    */
   return `<div class="asst" data-project="${esc(d.projectId)}">
     <div class="asst-scroll">
-      <div class="asst-top">${player}${d.view === "rules" ? "" : rulesDecision(d.rules, d.moments)}</div>
+      <div class="asst-top">${player}${d.view === "rules" ? "" : rulesDecision(d.rules, d.moments)}${copyOffer(d)}</div>
       <div class="asst-scout">${scoutPanel(d.projectId)}</div>
       <div class="asst-talk" style="display:flex;flex-direction:column;gap:16px;padding:14px 2px">
         ${talk}
@@ -2906,7 +2927,9 @@ function momentsThroughRules(d: CutData): string {
             ? `<span data-content style="flex:none;min-width:52px;font-size:${SIZE.meta};font-family:${FONT.mono};color:${colour}">${esc(at)}</span>`
             : ""
         }
-        <span data-content style="flex:1 1 200px;min-width:min(180px,100%);font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${esc(m.quote.slice(0, 120))}</span>
+        <span style="flex:1 1 200px;min-width:min(180px,100%);font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}"><span data-content>${esc(m.quote.slice(0, 120))}</span>${
+          m.copy ? `<span class="moment-copy" data-content style="display:block;margin-top:3px;font-size:${SIZE.meta};color:${C.ink45}">${esc(m.copy)}</span>` : ""
+        }</span>
         ${
           dur
             ? `<span data-content style="flex:none;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink32}">${esc(dur)}</span>`
