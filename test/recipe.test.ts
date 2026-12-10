@@ -14,7 +14,7 @@ import { carryRules, NO_MOMENTS, NO_RULES, NOTHING_KEPT, useRulesOn } from "../s
 import { loadRules, saveRules } from "../src/rule-store.ts";
 import type { Rule } from "../src/rules.ts";
 import type { Env } from "../src/env.ts";
-import { renderCut, USE_RULES, USE_RULES_GO, USE_RULES_SAYS } from "../src/ui/pages/cut.ts";
+import { COPY_RULES, renderCut, rulesAsText, USE_RULES, USE_RULES_GO, USE_RULES_SAYS } from "../src/ui/pages/cut.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
 const RULES: Rule[] = [
@@ -112,4 +112,26 @@ test("the page and the route: the form on the Rules lens when there is a rule to
   /* What it answers comes back as a code, and the page says our sentence for it: nothing typed into an address reaches the page. */
   assert.match(index, /rulesSaid: RULES_SAID\[c\.req\.query\("rules"\) \?\? ""\] \?\? null,/);
   void renderCut;
+});
+
+test("Copy as text: the rules as the pane numbers them, a rule that is off saying so, and no fixes by hand", () => {
+  const rules = [
+    { id: "a", text: "Keep the working out.", on: true, hand: false, effect: "" },
+    { id: "h", text: "Keep this one.", on: true, hand: true, effect: "" },
+    { id: "b", text: "Take out the sponsor read.", on: false, hand: false, effect: "" },
+    { id: "c", text: "Run it as it happened.", on: true, hand: false, effect: "" },
+  ];
+  assert.equal(rulesAsText(rules), "01 Keep the working out.\n02 Take out the sponsor read. (off)\n03 Run it as it happened.");
+  assert.equal(rulesAsText([rules[1]]), "");
+  assert.equal(COPY_RULES, "Copy as text");
+  const cut = readFileSync("src/ui/pages/cut.ts", "utf8");
+  assert.match(cut, /\$\{useRulesForm\(d\)\}\$\{copyRules\(d\)\}/);
+  assert.match(cut, /if \(!text\) return "";\s*return `<div style="margin-top:12px"><button type="button" class="rules-copy" data-content data-text="\$\{esc\(text\)\}"/);
+  const client = readFileSync("src/ui/client.ts", "utf8");
+  const h = client.slice(client.indexOf('document.querySelectorAll(".rules-copy")'));
+  const handler = h.slice(0, h.indexOf("\n});") + 5);
+  assert.ok(handler.includes('await navigator.clipboard.writeText(btn.getAttribute("data-text") || "");'));
+  assert.ok(handler.includes('window.toast("Copied the rules as plain text.");'));
+  assert.ok(handler.includes("} catch {") && handler.includes("Couldn't reach the clipboard."));
+  assert.ok(!handler.includes("`") && !handler.includes("${"));
 });

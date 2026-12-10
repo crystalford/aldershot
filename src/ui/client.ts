@@ -5443,6 +5443,19 @@ document.querySelectorAll(".thread-chip").forEach((btn) => {
   });
 });
 
+/* "Copy as text" under a cut's rules (src/ui/pages/cut.ts, rulesAsText): the rules, numbered, to the clipboard. The text is on
+   the button, written by the page, so what is copied is what the page lists. */
+document.querySelectorAll(".rules-copy").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(btn.getAttribute("data-text") || "");
+      window.toast("Copied the rules as plain text.");
+    } catch {
+      window.toast("Couldn't reach the clipboard. Select the rules and copy them by hand.");
+    }
+  });
+});
+
 /* One press that switches a rule off: the bulk "bring back", and (with data-retire) retiring a rule that does nothing or bringing a retired one back (src/ui/pages/cut.ts). */
 document.querySelectorAll(".rule-off").forEach((btn) => {
   btn.addEventListener("click", async () => {

@@ -1960,7 +1960,22 @@ function rulesDecision(rules: CutData["rules"], moments: CutData["moments"] = []
  * in the centre where the work is, rather than above the conversation.
  */
 function rulesLens(d: CutData): string {
-  return `<div class="rules-lens" data-project="${esc(d.projectId)}">${rulesPanel(d.rules, d.moments)}${useRulesForm(d)}</div>`;
+  return `<div class="rules-lens" data-project="${esc(d.projectId)}">${rulesPanel(d.rules, d.moments)}${useRulesForm(d)}${copyRules(d)}</div>`;
+}
+
+/** The rules as plain text, numbered as the pane numbers them: what "Copy as text" puts on the clipboard (the canvas's own, Editor.dc.html). Fixes by hand aren't rules of the cut and aren't in it; a rule that is off says so. */
+export function rulesAsText(rules: CutData["rules"]): string {
+  return rules
+    .filter((r) => !r.hand)
+    .map((r, i) => `${String(i + 1).padStart(2, "0")} ${r.text}${r.on ? "" : " (off)"}`)
+    .join("\n");
+}
+export const COPY_RULES = "Copy as text";
+
+function copyRules(d: CutData): string {
+  const text = rulesAsText(d.rules);
+  if (!text) return "";
+  return `<div style="margin-top:12px"><button type="button" class="rules-copy" data-content data-text="${esc(text)}" style="font-size:${SIZE.meta};color:${C.ink45};background:none;border:none;padding:0;cursor:pointer;font-family:${FONT.ui}">${COPY_RULES}</button></div>`;
 }
 
 /** The canvas's words for carrying a cut's rules to another video (Editor.dc.html, the recipe picker). */
