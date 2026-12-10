@@ -34,7 +34,7 @@ import { plainWhy } from "./plain-why.ts";
 import { ulid } from "./id.ts";
 import type { ComputedFilm, FilmPlan, SectionRule } from "./film-plan.ts";
 import type { BlockRef } from "./film-needs.ts";
-import { cardDrawing, DESIGNS, parseDrawing, type DesignField, type Drawing } from "./sketch.ts";
+import { cardDrawing, DESIGNS, FIELD_MAX, LONG_FIELD_MAX, parseDrawing, type DesignField, type Drawing } from "./sketch.ts";
 import { chooseDrawing, type ShotBrief } from "./sketch-draw.ts";
 import type { Env } from "./env.ts";
 import { cloudflareCost, makePicture, PictureError, type Maker, type PictureMade, type PictureMime, type PictureShape } from "./picture-makers.ts";
@@ -201,6 +201,58 @@ export async function rewordDrawing(db: D1Database, projectId: string, ref: Bloc
     .bind(id, projectId, ref.section, ref.i, JSON.stringify(next), BY_HAND, now)
     .run();
   return id;
+}
+
+/**
+ * THREE DESIGNS A PERSON CHOOSES (the canvas's ways "Receipt", "Side by
+ * side" and "Just the words"). Sketch never picks them (src/sketch.ts,
+ * SKETCH_PICKS): a receipt says what backs a claim, which is not his to
+ * say, and the other two are a choice about how the shot is told. Each is
+ * drawn in code from what the shot already has, with no model asked, so it
+ * is there at once and free; the words can be changed afterwards like any
+ * drawing's.
+ */
+export const HAND_DESIGNS = ["receipt", "compare", "captions"] as const;
+export type HandDesign = (typeof HAND_DESIGNS)[number];
+export const isHandDesign = (v: unknown): v is HandDesign => typeof v === "string" && (HAND_DESIGNS as readonly string[]).includes(v);
+
+/** What backs a claim, as a receipt's verdict field reads it (src/sketch.ts draws "Checked", "One source", "Nothing backs this"). Scout checked a find's words; a source of the person's is one source, unchecked. */
+export const verdictOf = (receipt: { find?: string } | null): "Checked" | "Single" | "Unsourced" => (receipt ? (receipt.find ? "Checked" : "Single") : "Unsourced");
+
+const fit = (text: string, max: number): string => {
+  const t = text.replace(/\s+/g, " ").trim();
+  return t.length <= max ? t : t.slice(0, max - 1).replace(/\s+\S*$/, "") + "…";
+};
+
+/** The words a chosen design starts with: the shot's line where it has one, what it shows where it hasn't, and for a receipt what backs the line now. */
+export function seedWords(design: HandDesign, line: string, what: string, receipt: { from: string; find?: string } | null): Record<string, string> {
+  const said = line.trim() || what.trim();
+  if (design === "captions") return { text: fit(said, LONG_FIELD_MAX) };
+  if (design === "compare") return { left: "", right: "", caption: fit(said, FIELD_MAX) };
+  return { claim: fit(said, LONG_FIELD_MAX), source: fit(receipt?.from ?? "", FIELD_MAX), verdict: verdictOf(receipt) };
+}
+
+/** Draw a shot in a chosen design, now: a finished drawing by hand, the one before it kept. Null when the words don't make a drawing. */
+export async function designDrawing(db: D1Database, projectId: string, ref: BlockRef, design: HandDesign, words: Record<string, string>, now = Date.now()): Promise<string | null> {
+  let next: Drawing;
+  try { next = parseDrawing({ design, words }); } catch { return null; }
+  if (!Object.values(next.words).some((w) => w.trim())) return null;
+  const id = ulid();
+  await db
+    .prepare("INSERT INTO film_drawings (id, project_id, section, block, state, drawing, model, created_at) VALUES (?, ?, ?, ?, 'done', ?, ?, ?)")
+    .bind(id, projectId, ref.section, ref.i, JSON.stringify(next), BY_HAND, now)
+    .run();
+  return id;
+}
+
+/** A receipt on screen that no longer says what backs its claim: the verdict it was drawn with, when that isn't the claim's now. Null when it agrees, or isn't a receipt. */
+export function receiptStale(drawing: Drawing | null | undefined, receipt: { find?: string } | null): { says: string; now: string } | null {
+  if (!drawing || drawing.design !== "receipt") return null;
+  const says = String(drawing.words.verdict ?? "").trim().toLowerCase().split(" ")[0];
+  const now = verdictOf(receipt).toLowerCase();
+  /* "attributed" is a word only a person types, about who said it: it isn't measured here, so it isn't contradicted here. */
+  if (says === "attributed") return null;
+  return (says || "checked") === now ? null : { says: says || "checked", now };
 }
 
 /** The row of the generated picture in use on a shot: its newest finished one. */

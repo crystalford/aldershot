@@ -97,7 +97,7 @@ import { fillBeats, isReal, readLink } from "./film-crew.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
 import { MAX_SHOT_S, MIN_BLOCK_S, strictShots, type ComputedFilm, type FilmPlan } from "./film-plan.ts";
 import type { GenRoom } from "./film-direction.ts";
-import { offerFits, pictureOffer, rewordDrawing, startDrawings } from "./film-drawings.ts";
+import { designDrawing, isHandDesign, offerFits, pictureOffer, rewordDrawing, seedWords, startDrawings } from "./film-drawings.ts";
 import { askDepth } from "./film-depth.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
 import { budgetView, getBudget, isBudget, recFor, setBudget, stillPrice, type RecWay } from "./film-budget.ts";
@@ -2643,6 +2643,27 @@ app.post("/p/:id/film/shot/clip/start", async (c) => {
   const ms = clipStartMs(typeof f.start === "string" ? f.start : "");
   if (ms !== null) await setClipStart(c.env.DB, project.id, ref, ms);
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
+});
+
+/** "Or draw it as" on a drawn shot (src/film-drawings.ts, HAND_DESIGNS): the shot is drawn now in the chosen design, from its own line and, for a receipt, from what backs that line now. No model is asked. */
+app.post("/p/:id/film/shot/design", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  const ref = shotRef(typeof f.at === "string" ? f.at : undefined);
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const back = (said: string) => c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${said}#words`, 303);
+  if (!isHandDesign(f.design)) return back("");
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const b = now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
+  /* A drawn shot only: a design is how a drawing is drawn, and a shot that is footage or a generated picture has none. */
+  if (!b || b.picture.kind !== "sketch") return back("");
+  const claim = claimsOf(now.film, now.rules).find((x) => x.ref.section === ref.section && x.ref.i === ref.i);
+  const id = await designDrawing(c.env.DB, project.id, ref, f.design, seedWords(f.design, b.sound.mode === "vo" || b.sound.mode === "sync" ? b.sound.text : "", b.picture.what, claim?.receipt ?? null));
+  return back(id ? "&words=yes" : "&words=no");
 });
 
 /** Where a shot's clip stops, which is the shot's length (src/film-clips.ts, clipEndSecs): the same save as the Length box. An end that isn't a time, or isn't after the start, changes nothing. */

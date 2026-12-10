@@ -35,12 +35,12 @@ import type { Wide } from "../../film-wide.ts";
 import type { FilmDrawing, ShotPicture } from "../../film-drawings.ts";
 import { LOOK_DEFAULT, LOOK_NAME, LOOKS, type Look } from "../../picture-look.ts";
 import type { RecWay } from "../../film-budget.ts";
-import { depthOfShot, drawingOf, pictureOf, pictureSrc } from "../../film-drawings.ts";
+import { depthOfShot, drawingOf, HAND_DESIGNS, pictureOf, pictureSrc, receiptStale, type HandDesign } from "../../film-drawings.ts";
 import type { DepthNow } from "../../film-depth.ts";
 import { needsDepth } from "../../depth-move.ts";
 import { CLIP_SOUND_NAME, MADE_LABEL } from "../../film-player.ts";
 import { DEPICTION_LABEL } from "../../pictures.ts";
-import { cardDrawing, DESIGNS, drawingSvg, FIELD_MAX, LONG_FIELD_MAX, stillAt } from "../../sketch.ts";
+import { cardDrawing, DESIGNS, drawingSvg, FIELD_MAX, LONG_FIELD_MAX, stillAt, type Drawing } from "../../sketch.ts";
 import { SHOT_KINDS, type ShotKind } from "../../film-store.ts";
 import { pictureNeed } from "../../film-needs.ts";
 import { fmt } from "../../rules.ts";
@@ -455,6 +455,36 @@ export const NOT_REWORDED = "A drawing needs at least one word, and each has to 
  * drawing it replaces is kept among the shot's versions
  * (src/film-drawings.ts, `rewordDrawing`).
  */
+/** The three designs a person chooses for a drawn shot (src/film-drawings.ts, HAND_DESIGNS), in the canvas's names and lines. */
+export const DRAW_AS = "Or draw it as";
+export const DRAW_AS_SAYS = "Drawn now from the shot’s own words, free. Change the words after.";
+export const HAND_NAMES: Record<HandDesign, { name: string; line: string }> = {
+  receipt: { name: "Receipt", line: "The claim, its source and what backs it — on screen." },
+  compare: { name: "Side by side", line: "Two pictures next to each other." },
+  captions: { name: "Just the words", line: "The spoken words, big, on black, as they’re said. Nothing else." },
+};
+/** Said when a receipt on screen no longer says what backs its claim. */
+const VERDICT_SAYS: Record<string, string> = { checked: "Checked", single: "One source", unsourced: "Nothing backs this" };
+export const staleSays = (st: { says: string; now: string }): string =>
+  `The receipt on this shot says “${VERDICT_SAYS[st.says] ?? st.says}”. The claim now has “${VERDICT_SAYS[st.now] ?? st.now}”. Draw it as a receipt again to bring it up to date.`;
+
+/**
+ * "Or draw it as": three buttons that send the shot's form to the design
+ * route (they are in the shot's form, and a form can't hold a form), so
+ * the shot is drawn at once in that design. Under them, when the shot's
+ * receipt has gone out of date, the line that says so (invariant 4: what
+ * is on screen about a claim has to be what backs it).
+ */
+function drawAs(projectId: string, quiet: string, drawn: Drawing | null, receipt: Receipt | null, head: string): string {
+  const stale = receiptStale(drawn, receipt);
+  return `<div id="draw-as" style="${head};scroll-margin-top:96px"><span style="font-size:12.5px;color:${C.ink70}">${DRAW_AS}</span></div>
+    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${HAND_DESIGNS.map(
+      (id) => `<button type="submit" formmethod="post" formaction="/p/${esc(projectId)}/film/shot/design" formnovalidate name="design" value="${id}" title="${esc(HAND_NAMES[id].line)}" style="${quiet}${drawn?.design === id ? `;box-shadow:inset 0 0 0 1.5px ${C.ink}` : ""}">${HAND_NAMES[id].name}</button>`,
+    ).join("")}</div>
+    <div style="margin-top:6px;font-size:11.5px;color:rgba(236,236,241,0.45)">${DRAW_AS_SAYS}</div>
+    ${stale ? `<div data-content class="receipt-stale" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.55;color:${ACCENT.red}">${esc(staleSays(stale))}</div>` : ""}`;
+}
+
 function wordsForm(drawing: FilmDrawing, field: string, head: string): string {
   const dz = DESIGNS[drawing.drawing!.design];
   return `<div id="words" style="${head};scroll-margin-top:96px"><span style="font-size:11.5px;color:rgba(236,236,241,0.5)">Design</span><span data-content style="font-size:12.5px;font-weight:600">${esc(dz.name)}</span></div>
@@ -733,6 +763,7 @@ export function renderShot(d: ShotPageData): string {
       <label for="shot-what" style="display:block;margin:14px 0 6px;font-size:12.5px;color:${C.ink70}">What it shows — for a title card, the words on it</label>
       <input id="shot-what" name="what" type="text" required maxlength="400" value="${esc(b.picture.what)}" style="${field}">
       ${inked ? wordsForm(inked, field, head) : ""}
+      ${b.picture.kind === "sketch" ? drawAs(d.projectId, quiet, inked?.drawing ?? null, d.claim?.on ? d.claim.receipt : null, head) : ""}
       ${sound}
       ${
         /* How it's told: the canvas's devices, the two that are built — and only your own words can move. */
