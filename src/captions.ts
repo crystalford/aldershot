@@ -54,6 +54,8 @@ export interface Cue {
   start_ms: number;
   end_ms: number;
   text: string;
+  /** For captions shown a word at a time ("Word by word"): each word of the cue with when it is said, on the output timeline. Absent on a cue that is read as a line. */
+  words?: Array<{ w: string; start_ms: number; end_ms: number }>;
 }
 
 /** Characters a second, or null when there is no time to divide by. */
@@ -127,6 +129,40 @@ export function cuesFromWords(words: TimedWord[]): Cue[] {
       text: wrap(textOf(run)),
     }))
     .filter((c) => c.text.length > 0);
+}
+
+/**
+ * WORD BY WORD: a few words on screen at a time, each lighting as it is
+ * said (the look shorts are watched in, sound off). A group is at most
+ * `WORD_CUE_WORDS` words and never runs across a sentence's end or a pause
+ * of `WORD_PAUSE_MS`: the words on screen are the words being said, and a
+ * breath clears them. Each cue carries its words with their own times, so
+ * the encoder lights them from the timings and guesses nothing.
+ */
+export const WORD_CUE_WORDS = 4;
+export const WORD_PAUSE_MS = 500;
+const ENDS_SENTENCE = /[.!?…]["'”’)\]]?$/;
+
+export function wordCues(words: TimedWord[]): Cue[] {
+  const out: Cue[] = [];
+  let run: TimedWord[] = [];
+  const close = () => {
+    if (!run.length) return;
+    out.push({
+      start_ms: run[0].startMs,
+      end_ms: run[run.length - 1].endMs,
+      text: textOf(run),
+      words: run.map((w) => ({ w: w.w, start_ms: w.startMs, end_ms: w.endMs })),
+    });
+    run = [];
+  };
+  const said = words.filter((w) => w.w.trim() && w.endMs > w.startMs);
+  said.forEach((w, i) => {
+    run.push(w);
+    const next = said[i + 1];
+    if (run.length >= WORD_CUE_WORDS || ENDS_SENTENCE.test(w.w.trim()) || !next || next.startMs - w.endMs >= WORD_PAUSE_MS) close();
+  });
+  return out;
 }
 
 /**

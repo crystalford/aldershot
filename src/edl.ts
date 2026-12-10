@@ -12,7 +12,7 @@
  */
 
 import { type Cut, type StoredWord, wordStartMs, wordEndMs } from "./cuts.ts";
-import { cuesFromWords, stretch, wrap } from "./captions.ts";
+import { cuesFromWords, stretch, wordCues, wrap } from "./captions.ts";
 import { blockRanges, type Block } from "./blocks.ts";
 import type { Timing, TimingSource } from "./align.ts";
 
@@ -336,6 +336,8 @@ export interface CaptionCue {
   start_ms: number;
   end_ms: number;
   text: string;
+  /** Each word with its own time, for captions shown a word at a time (src/captions.ts, wordCues). */
+  words?: Array<{ w: string; start_ms: number; end_ms: number }>;
 }
 
 /**
@@ -368,7 +370,7 @@ export interface TimedText {
   words?: StoredWord[];
 }
 
-export function captionCues(edl: { cuts: TimedText[] }): CaptionCue[] {
+export function captionCues(edl: { cuts: TimedText[] }, by: "lines" | "words" = "lines"): CaptionCue[] {
   const cues: CaptionCue[] = [];
   let outMs = 0;
 
@@ -384,8 +386,9 @@ export function captionCues(edl: { cuts: TimedText[] }): CaptionCue[] {
        * ranges rather than leaving a hole in one).
        */
       const shift = outMs - cut.start_ms;
+      /* A word at a time when that is the style asked for; a cut with no word timings falls to the line below either way, since there is nothing to light a word by. */
       cues.push(
-        ...cuesFromWords(
+        ...(by === "words" ? wordCues : cuesFromWords)(
           cut.words.map((w) => ({
             w: w.w,
             startMs: wordStartMs(w) + shift,
@@ -475,7 +478,7 @@ export function buildRenderPlan(
 
   return {
     ...(enhance ? { enhance: true } : {}),
-    ...(wantsCaptions ? { captions: captionCues(edl), captionStyle: captionStyle as string } : {}),
+    ...(wantsCaptions ? { captions: captionCues(edl, captionStyle === "Word by word" ? "words" : "lines"), captionStyle: captionStyle as string } : {}),
     cuts: edl.cuts.map((c) => ({
       key: c.sourceKey,
       start_s: c.start_ms / 1000,

@@ -120,16 +120,20 @@ test("Shape offers what ASPECTS validates, and nothing else", () => {
   assert.match(html, /aria-pressed="true"[^>]*>?[\s\S]{0,80}9:16|data-value="9:16"[^>]*aria-pressed="true"/);
 });
 
-test("Captions keep the renderer's own names, not the prototype's", () => {
+test("Captions are named for what the renderer draws", () => {
   /*
    * container/render.mjs draws Bold and Clean from the same cues and differs
-   * only in size, weight and outline. Renaming them "Word by word" and "Two
-   * lines" would name a behaviour that does not exist — the exact defect
-   * every other refusal here is about.
+   * only in size, weight and outline, so they keep those names: calling
+   * them "Two lines" would name a behaviour that does not exist. "Word by
+   * word" was refused here on the same ground until 10 Dec 2026, when the
+   * encoder learned to light each word as it is said (src/captions.ts,
+   * wordCues; test/word-captions.test.ts). It is offered now because it is
+   * drawn now.
    */
   const html = shorts();
   for (const c of CAPTION_STYLES) assert.ok(html.includes(`data-value="${c}"`), `${c} is offered`);
-  assert.ok(!html.includes("Word by word"), "a karaoke caption nothing renders");
+  assert.ok(html.includes('data-value="Word by word"'));
+  assert.ok(!html.includes("Two lines"), "a name for a difference the renderer doesn't draw");
 });
 
 test("the post copy has no hashtags, and says why", () => {
