@@ -142,5 +142,5 @@ test("the routes: sent only for an unbacked claim he isn't out for, as a run of 
   /* The claim box lists what he was sent to find for this line, first; and a find picked there is found among them. */
   assert.match(src, /finds: \[\.\.\.\(\(await claimSearches\(c\.env\.DB, project\.id\)\)\.get\(shotKey\)\?\.finds \?\? \[\]\), \.\.\.now\.finds\.filter/);
   assert.match(src, /\(await claimSearches\(c\.env\.DB, project\.id\)\)\.get\(`\$\{ref\.section\}:\$\{ref\.i\}`\)\?\.finds\.find\(\(x\) => x\.ledgerId === text\("find"\)\)\)/);
-  assert.match(src, /searches: lens === "argument" \? await claimSearches\(c\.env\.DB, project\.id\) : undefined/);
+  assert.match(src, /searches: lens === "argument" \|\| \(lens === "todo" && now\.wide\.facts\) \? await claimSearches\(c\.env\.DB, project\.id\) : undefined/);
 });

@@ -406,7 +406,7 @@ export function renderFilm(d: FilmPageData): string {
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing)) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims) : []) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : scriptLens(d.projectId, film)}
+    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing)) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims) : [], d.searches) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : scriptLens(d.projectId, film)}
   </div>
   </div>
   ${TALK_SCRIPT}

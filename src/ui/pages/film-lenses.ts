@@ -19,7 +19,7 @@ import type { Milestone, SitItem, SittingView } from "../../film-sitting.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { ComputedFilm } from "../../film-plan.ts";
-import { moreSays, scriptLine, scriptRec, todo, todoStat, type TodoGroup } from "../../film-todo.ts";
+import { moreSays, READ_THEM, searchNews, scriptLine, scriptRec, todo, todoStat, type TodoGroup } from "../../film-todo.ts";
 import { fmt } from "../../rules.ts";
 import { claimStat, receiptSays, STANDING_SAYS, type Claim } from "../../film-claims.ts";
 import { shortLine, type ArgCheck } from "../../film-argument.ts";
@@ -110,8 +110,10 @@ export function todoLens(
   fits: ReadonlyMap<string, { id?: string; quote: string; source_title: string; start_ms: number; more?: number }> = new Map(),
   fresh: ReadonlySet<string> = new Set(),
   maybes: MaybeClaim[] = [],
+  searches: ReadonlyMap<string, ClaimSearch> = new Map(),
 ): string {
-  const groups = todo(film, busy, unbacked, fits, fresh);
+  const groups = todo(film, busy, unbacked, fits, fresh, searches);
+  const news = searchNews(unbacked, searches);
   const body = groups.length
     ? groups
         .map(
@@ -128,10 +130,11 @@ export function todoLens(
             <span style="flex:1;min-width:0">
               <a href="/p/${esc(projectId)}/film/shot?at=${at(it.ref)}" data-content style="display:block;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink};text-decoration:none;text-wrap:pretty">${esc(it.text)}</a>
               <span data-content style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">${esc(it.where)}</span>
+              ${it.search ? `<span data-content data-search style="display:block;margin-top:4px;font-size:${SIZE.meta};line-height:1.5;color:${it.read ? ACCENT.cyan : C.ink70}">${esc(it.search)}</span>` : ""}
               ${it.fit ? `<span style="display:block;margin-top:4px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70};text-wrap:pretty">${it.fresh ? `<span style="font-weight:600;color:${ACCENT.green}">New</span> ` : ""}<span data-content>${esc(it.fit)}</span>${it.more ? ` <span style="color:${C.ink45};white-space:nowrap">${moreSays(it.more)}</span>` : ""}</span>` : ""}
             </span>
             ${it.fitId ? `<form method="post" action="/p/${esc(projectId)}/film/fit/no" style="flex:none;margin:0"><input type="hidden" name="at" value="${esc(`${it.ref.section}:${it.ref.i}`)}"><input type="hidden" name="clip" value="${esc(it.fitId)}"><button type="submit" title="This moment isn’t this shot. Don’t offer it here again." style="font-family:inherit;font-size:${SIZE.meta};font-weight:600;padding:5px 9px;border-radius:${RADIUS.button};border:none;background:transparent;color:${C.ink45};cursor:pointer">Not this</button></form>` : ""}
-            ${g.action ? `<a href="${actHref(projectId, g, it.ref)}" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:5px 11px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${g.action}</a>` : ""}
+            ${g.action ? `<a href="${actHref(projectId, g, it.ref)}" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:5px 11px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${it.read ? READ_THEM : g.action}</a>` : ""}
           </div>`,
           )
           .join("")}</div>
@@ -141,6 +144,10 @@ export function todoLens(
     : `<div style="margin-top:24px;font-size:14px;color:${ACCENT.green}">Nothing is waiting on you.</div>`;
   return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">To do</div>
     <div data-content style="margin-top:6px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${esc(todoStat(film, groups, busy, unbacked))}</div>
+    ${
+      /* What Scout brought back for the film's claims, wherever their shots sit in the list (src/film-todo.ts, searchNews). */
+      news ? `<a data-search-news href="/p/${esc(projectId)}/film?lens=argument" style="display:block;margin-top:10px;padding:10px 13px;border-radius:9px;background:#141418;font-size:12.5px;line-height:1.5;color:${news.read ? C.ink : C.ink70};text-decoration:none"><span data-content>${esc(news.says)}</span> <span style="font-weight:600;color:${C.ink}">${news.read ? "Read them on Argument" : "See them on Argument"}</span></a>` : ""
+    }
     ${top ? `${milesBlock(projectId, top.miles)}${top.sitting ? sitBlock(projectId, top.sitting) : ""}<div style="margin-top:30px;font-size:15px;font-weight:600">Everything else</div>` : ""}
     ${body}
     ${maybeBlock(projectId, maybes)}`;

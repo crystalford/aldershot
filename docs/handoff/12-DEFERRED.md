@@ -777,7 +777,13 @@ nobody can check.
     not offered, since each run may spend up to its ceiling;
   - **never run for real.** Pressed locally, where the run queues and
     nothing answers it; no claim has been sourced on the live site;
-  - the film's To do list doesn't mention a search that came back.
+  - *Built 10 Dec:* To do says when he came back. Once at the top,
+    counted across the film ("Scout came back with something to read for
+    2 claims. He looked for 1 more and found nothing."), with the way to
+    the Argument; and on a claim's own row, where its button becomes
+    "Read them". The top line is there because a claim's row is in To do
+    only when its shot needs nothing else. Not seen with finds for real:
+    locally a run never answers, so only "found nothing" was looked at.
 - **Scout's ceiling is on every button that sends him** (10 Dec, doc 18
   §1: "max spend (default $1.50, shown before Run)"). The cut's Send Scout,
   the Argument's, and "Take this claim and send Scout again" all read one
