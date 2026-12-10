@@ -46,6 +46,7 @@ function packParams(r: Rule): string | null {
   if (typeof r.minSecs === "number") p.minSecs = r.minSecs;
   if (typeof r.maxSecs === "number") p.maxSecs = r.maxSecs;
   if (typeof r.n === "number") p.n = r.n;
+  if (r.retired) p.retired = true;
   return Object.keys(p).length ? JSON.stringify(p) : null;
 }
 
@@ -66,6 +67,7 @@ function unpackParams(rule: Rule, raw: string): void {
   if (typeof p.minSecs === "number") rule.minSecs = p.minSecs;
   if (typeof p.maxSecs === "number") rule.maxSecs = p.maxSecs;
   if (typeof p.n === "number") rule.n = p.n;
+  if (p.retired === true) rule.retired = true;
 }
 
 /**

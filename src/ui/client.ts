@@ -5443,6 +5443,7 @@ document.querySelectorAll(".thread-chip").forEach((btn) => {
   });
 });
 
+/* One press that switches a rule off: the bulk "bring back", and (with data-retire) retiring a rule that does nothing or bringing a retired one back (src/ui/pages/cut.ts). */
 document.querySelectorAll(".rule-off").forEach((btn) => {
   btn.addEventListener("click", async () => {
     if (btn.disabled) return;
@@ -5453,7 +5454,7 @@ document.querySelectorAll(".rule-off").forEach((btn) => {
     try {
       const res = await fetch(
         "/api/projects/" + project.getAttribute("data-project") + "/rules/" + btn.getAttribute("data-rule"),
-        { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on: false }) },
+        { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(btn.hasAttribute("data-retire") ? { retire: btn.getAttribute("data-retire") === "1" } : { on: false }) },
       );
       if (!res.ok) {
         const { error } = await res.json().catch(() => ({}));

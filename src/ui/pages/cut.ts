@@ -360,6 +360,8 @@ export interface CutData {
     on: boolean;
     effect: string;
     hand: boolean;
+    /** Switched off for good and listed under the others (src/rules.ts, Rule.retired). */
+    retired?: boolean;
     kind?: string;
     order?: Order;
     /**
@@ -1854,15 +1856,16 @@ function rulesPanel(rules: CutData["rules"], moments: CutData["moments"] = []): 
                    * THE PROTOTYPE SAYS "archive it" AND THIS SAYS "switch it
                    * off", because that is what the press does.
                    *
-                   * Invariant 6: nothing is deleted, rules switch off. There
-                   * is no archived state on a rule in this build and there
-                   * should not be one — a rule removed from the pane is a cut
-                   * with an unexplained shape. So the offer keeps the
-                   * prototype's sentence and its own verb tells the truth
-                   * about where the rule goes. Recorded in 12-DEFERRED.md.
+                   * Invariant 6: nothing is deleted, rules switch off. A
+                   * rule removed from the pane would be a cut with an
+                   * unexplained shape, so a retired rule is not removed: it
+                   * is off, keeps its number, and is listed under the
+                   * others ("Retired rules"), where it can be brought back.
+                   * This said "switch it off" until 9 Dec, when a retired
+                   * rule got somewhere to be listed. 12-DEFERRED.md.
                    */
-                  `<button class="rule-off" type="button" data-rule="${esc(r.id)}"
-                    style="flex:none;font-size:${SIZE.meta};font-weight:500;color:${ACCENT.gold};background:none;border:none;padding:0;cursor:pointer;font-family:${FONT.ui};white-space:nowrap">Does nothing now — switch it off</button>`
+                  `<button class="rule-off" type="button" data-rule="${esc(r.id)}" data-retire="1"
+                    style="flex:none;font-size:${SIZE.meta};font-weight:500;color:${ACCENT.gold};background:none;border:none;padding:0;cursor:pointer;font-family:${FONT.ui};white-space:nowrap">${RETIRE_IT}</button>`
                 : ""
             }
           </span>
@@ -1927,8 +1930,9 @@ function rulesPanel(rules: CutData["rules"], moments: CutData["moments"] = []): 
   return `<div style="padding-bottom:13px;border-bottom:1px solid rgba(255,255,255,0.05)">
     <div style="font-size:${SIZE.secondary};font-weight:600;color:${C.ink45}">THE RULES</div>
     ${conflictPanel(moments, main, number)}
-    <div style="margin-top:9px;display:flex;flex-direction:column;gap:6px">${rows(main)}</div>
+    <div style="margin-top:9px;display:flex;flex-direction:column;gap:6px">${rows(main.filter((r) => !r.retired))}</div>
     ${bulk ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:1px">${bulk}</div>` : ""}
+    ${retiredPanel(main.filter((r) => r.retired), number)}
     ${fixesPanel(byHand)}
   </div>`;
 }
@@ -1955,6 +1959,36 @@ function rulesDecision(rules: CutData["rules"], moments: CutData["moments"] = []
  */
 function rulesLens(d: CutData): string {
   return `<div class="rules-lens" data-project="${esc(d.projectId)}">${rulesPanel(d.rules, d.moments)}</div>`;
+}
+
+/** On a rule that is on and touches nothing: retire it. */
+export const RETIRE_IT = "Does nothing now — retire it";
+/** The heading over the retired rules, and the press that puts one back among the others. */
+export const retiredSays = (n: number): string => (n === 1 ? "1 retired rule" : `${n} retired rules`);
+export const BRING_BACK = "Bring it back";
+
+/**
+ * RETIRED RULES, listed under the others. Each keeps the number it had, so
+ * a note or a moment that names "rule 03" still names it; each is off, and
+ * says so by being here; and each can be brought back, which puts it among
+ * the others again, still off. Folded, because a rule that did nothing is
+ * not what the pane is for. The browser's own disclosure: nothing to wire.
+ */
+function retiredPanel(retired: CutData["rules"], number: (r: CutData["rules"][number]) => string): string {
+  if (!retired.length) return "";
+  const rows = retired
+    .map(
+      (r) => `<div style="display:flex;gap:11px;align-items:baseline;padding:8px 13px;border-radius:7px">
+        <span data-content style="flex:none;width:16px;font-size:${SIZE.pill};font-family:${FONT.mono};color:${C.ink32};white-space:nowrap">${number(r)}</span>
+        <span data-content style="flex:1;min-width:0;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink45};text-wrap:pretty">${esc(r.text)}</span>
+        <button class="rule-off" type="button" data-rule="${esc(r.id)}" data-retire="0" style="flex:none;font-size:${SIZE.meta};color:${C.ink70};background:none;border:none;padding:0;cursor:pointer;font-family:${FONT.ui};white-space:nowrap">${BRING_BACK}</button>
+      </div>`,
+    )
+    .join("");
+  return `<details class="rules-retired" style="margin-top:10px">
+    <summary data-content style="cursor:pointer;font-size:${SIZE.meta};color:${C.ink45};padding:4px 13px">${retiredSays(retired.length)}</summary>
+    <div style="margin-top:4px;display:flex;flex-direction:column;gap:1px">${rows}</div>
+  </details>`;
 }
 
 /**

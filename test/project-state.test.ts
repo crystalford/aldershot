@@ -727,7 +727,49 @@ test("a rule that is on and matching nothing offers to go off", () => {
   const cards = p.split('class="rule-card"').slice(1);
   assert.ok(!/rule-off/.test(cards[0]), "the rule that is working is not offered");
   assert.match(cards[1], /class="rule-off"[^>]*data-rule="r-dead"/, "the dead one is");
-  assert.match(cards[1], /Does nothing now — switch it off/);
+  assert.match(cards[1], /Does nothing now — retire it/);
+  /* And the press is a retirement, said to the same handler that switches a rule off. */
+  assert.match(cards[1], /class="rule-off"[^>]*data-rule="r-dead" data-retire="1"/);
+});
+
+test("ACCEPTANCE: a retired rule is listed under the others, keeps its number, and can be brought back", () => {
+  const p = pane({
+    rules: [
+      { id: "r-live", text: "Keep the working out.", on: true, hand: false, effect: "brings in 1", kind: "keep" },
+      { id: "r-gone", text: "Take out the sponsor read.", on: false, retired: true, hand: false, effect: "off", kind: "drop" },
+      { id: "r-third", text: "Nothing under ten seconds.", on: true, hand: false, effect: "takes out 1", kind: "drop" },
+    ],
+    moments: [mom({ id: "m1", in: true, byRule: "r-live", note: "in · rule 01" }), mom({ id: "m2", in: false, dropRule: "r-third", note: "out · rule 03" })],
+  });
+  /* Not among the others. */
+  const cards = p.split('class="rule-card"').slice(1);
+  assert.equal(cards.length, 2);
+  assert.ok(!p.slice(0, p.indexOf('<details class="rules-retired"')).includes("Take out the sponsor read."));
+  /* The third rule is still 03: a note that says "rule 03" still names it. */
+  assert.match(cards[1], />03<\/span>/);
+  /* Under them, folded, with its own number and the way back. */
+  const under = p.slice(p.indexOf('<details class="rules-retired"'));
+  assert.ok(p.indexOf('<details class="rules-retired"') > p.lastIndexOf('class="rule-card"'));
+  assert.match(under, /<summary[^>]*>1 retired rule<\/summary>/);
+  assert.match(under, />02<\/span>\s*<span[^>]*>Take out the sponsor read\.<\/span>\s*<button class="rule-off" type="button" data-rule="r-gone" data-retire="0"[^>]*>Bring it back<\/button>/);
+  /* No retired rules, no heading. */
+  assert.doesNotMatch(pane({ rules: [{ id: "r-live", text: "Keep it.", on: true, hand: false, effect: "x", kind: "keep" }], moments: [] }), /rules-retired/);
+  assert.match(pane({ rules: [{ id: "a", text: "A.", on: false, retired: true, hand: false, effect: "", kind: "drop" }, { id: "b", text: "B.", on: false, retired: true, hand: false, effect: "", kind: "drop" }], moments: [] }), />2 retired rules</);
+});
+
+test("retiring is stored with the rule, and the route switches it off, lists it apart, and brings it back off", () => {
+  const store = readFileSync("src/rule-store.ts", "utf8");
+  assert.match(store, /if \(r\.retired\) p\.retired = true;/);
+  assert.match(store, /if \(p\.retired === true\) rule\.retired = true;/);
+  const src = readFileSync("src/index.ts", "utf8");
+  const route = src.slice(src.indexOf('app.post("/api/projects/:id/rules/:ruleId"'));
+  const body = route.slice(0, route.indexOf("\n});"));
+  assert.match(body, /return retire \? \{ \.\.\.rest, on: false, retired: true \} : rest;/);
+  assert.match(body, /if \(retire && rule\.on\) \{\s*const redone = await recomputeFromRules\(/);
+  assert.match(body, /if \(on && rule\.retired\) return c\.json\(\{ error: "Bring that rule back first\." \}, 422\);/);
+  assert.match(src, /\.\.\.\(r\.retired \? \{ retired: true \} : \{\}\),/);
+  const client = readFileSync("src/ui/client.ts", "utf8");
+  assert.match(client, /body: JSON\.stringify\(btn\.hasAttribute\("data-retire"\) \? \{ retire: btn\.getAttribute\("data-retire"\) === "1" \} : \{ on: false \}\) \},/);
 });
 
 test("an order rule matching nothing is not called dead", () => {

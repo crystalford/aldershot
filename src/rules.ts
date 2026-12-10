@@ -40,6 +40,14 @@ export interface Rule {
   on: boolean;
   /** What it reads as in the rules pane. The rule IS this sentence. */
   text?: string;
+  /**
+   * RETIRED: switched off for good, and listed apart. A rule that does
+   * nothing can be retired with one press; it is off (so compute() walks
+   * past it like any rule that is off), it keeps its number, and the pane
+   * lists it under the others instead of among them. Nothing is deleted
+   * (invariant 6): it can be brought back.
+   */
+  retired?: boolean;
   /** What it matches: a tag, one moment, or a set of them. */
   tag?: string;
   cid?: number | string;
