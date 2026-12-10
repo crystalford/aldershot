@@ -14,7 +14,9 @@ import { computeFilm, parseSectionRule, PlanShapeError } from "../src/film-plan.
 import { sectionNeed } from "../src/film-needs.ts";
 import { addFilmRule, filmNow, getFilmPlan, openSampleFilm, sampleFilmPlan } from "../src/film-store.ts";
 import { addFilmTake, boothLine, filmTakes, lineKey, linesOf, nextUnrecorded, readLine, takeRules, takesOf } from "../src/film-takes.ts";
-import { renderBooth } from "../src/ui/pages/booth.ts";
+import { boothWords, COUNT_IN, renderBooth } from "../src/ui/pages/booth.ts";
+import { readFileSync } from "node:fs";
+import { WORDS_PER_S } from "../src/film-plan.ts";
 import { renderFilm } from "../src/ui/pages/film.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
@@ -123,8 +125,9 @@ test("the booth page: the line large, its neighbours, the count, and the recorde
   const lines = linesOf(f);
   const rec = lines.filter((x) => x.block.sound.status === "rec").length;
   assert.match(html, new RegExp(`>${rec} of ${lines.length} lines · `));
-  assert.ok(html.includes(l.block.sound.text.replace(/&/g, "&amp;")));
-  assert.match(html, new RegExp(`class="blk-rec film-rec" data-record-to="/api/films/p1/takes\\?line=${line.section}%3A${line.i}"`));
+  /* The line is on the page a word at a time, and reads as the line. */
+  assert.ok(html.includes(`<div class="booth-line"`) && html.includes(boothWords(l.block.sound.text)));
+  assert.match(html, new RegExp(`class="blk-rec film-rec" data-count-in="${COUNT_IN}" data-wps="${WORDS_PER_S}" data-record-to="/api/films/p1/takes\\?line=${line.section}%3A${line.i}"`));
   assert.match(html, /class="blk-record"[^>]*>Record it</);
   assert.match(html, /class="rec-stop"/);
   assert.match(html, /class="rec-cancel"/);
@@ -156,4 +159,32 @@ test("the film page counts a take: the voice line and the scene both move", () =
   const rec = f.voice.recordedS + f.sections.find((s) => s.id === line.section)!.blocks[line.i].dur;
   const m = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   assert.ok(html.includes(`Your voice: ${m(rec)} recorded of`), "the total moved");
+});
+
+test("the count-in and the words: three beats before the take, the line a word at a time, lit at the pace the film plans with", () => {
+  assert.equal(COUNT_IN, 3);
+  /* The words: one span each, the line's own words in order, escaped, a space between. */
+  const html = boothWords("  Eleven days,  in <one> kitchen & out. ");
+  const words = [...html.matchAll(/<span class="booth-word" data-content style="transition:opacity \.18s">([^<]*)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(words, ["Eleven", "days,", "in", "&lt;one&gt;", "kitchen", "&amp;", "out."]);
+  assert.equal(html.replace(/<[^>]+>/g, ""), "Eleven days, in &lt;one&gt; kitchen &amp; out.");
+  assert.equal(boothWords("   "), "");
+  /* The page: a place for the count, hidden until it counts. */
+  const f = computeFilm(sampleFilmPlan());
+  const page = renderBooth({ projectId: "p1", film: f, line: boothLine(f, null)!, takes: [], plan: sampleFilmPlan() });
+  assert.match(page, /<span class="rec-count" data-content hidden aria-live="assertive"/);
+  /* The recorder: the count before the take, the clock and the words from when the take starts, and a way out of the count. */
+  const client = readFileSync("src/ui/client.ts", "utf8");
+  const rec = client.slice(client.indexOf("async function record(button)"), client.indexOf("const COUNT_BEAT_MS = 700;") + 30);
+  assert.match(rec, /const countIn = Math\.max\(0, Math\.min\(5, Number\(panel\.getAttribute\("data-count-in"\) \|\| 0\)\)\);/);
+  assert.match(rec, /for \(let n = countIn; n >= 1 && !ended; n--\) \{\s*countEl\.textContent = String\(n\);\s*await new Promise\(\(resolve\) => setTimeout\(resolve, COUNT_BEAT_MS\)\);\s*\}/);
+  assert.match(rec, /counting = false;\s*if \(ended\) return;\s*started = Date\.now\(\);\s*recorder\.start\(\);/);
+  assert.match(rec, /if \(counting\) return;\s*const s2 = /, "the clock doesn't run during the count");
+  assert.match(rec, /if \(lineWords\.length\) lightWords\(Math\.floor\(\(\(Date\.now\(\) - started\) \/ 1000\) \* wps\) \+ 1\);/);
+  assert.match(rec, /const lightWords = \(n\) => \{ for \(let i = 0; i < lineWords\.length; i\+\+\) lineWords\[i\]\.style\.opacity = i < n \? "1" : "0\.38"; \};/);
+  assert.match(rec, /ended = true;\s*if \(countEl\) \{ countEl\.hidden = true; countEl\.textContent = ""; \}\s*for \(let i = 0; i < lineWords\.length; i\+\+\) lineWords\[i\]\.style\.opacity = "";/);
+  /* Only where the panel asks: a block in the cut has no count and no words. */
+  assert.match(rec, /const lineWords = wps > 0 \? \[\.\.\.document\.querySelectorAll\("\.booth-word"\)\] : \[\];/);
+  assert.match(rec, /let counting = countIn > 0;/);
+  assert.ok(!rec.includes("`") && !rec.includes("${"));
 });

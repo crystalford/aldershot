@@ -17,8 +17,11 @@
  * shot ("4.2s — the shot tightens to 9s around it."), and, when it isn't a
  * clean reading of the line, why.
  *
- * WHAT THE CANVAS DOES HERE THAT THIS DOESN'T YET: the count-in, and the
- * words lighting up as you read.
+ * THE COUNT-IN AND THE WORDS (the canvas's, built 9 Dec). Record counts
+ * three beats before the take starts, so the first word isn't clipped by
+ * the press. While the take runs, the line's words light up at the pace
+ * the film plans with (`WORDS_PER_S`), so there is something to read
+ * along to. It is a pace, shown; nothing listens for where the voice is.
  */
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -26,6 +29,10 @@ import type { ComputedFilm, FilmPlan } from "../../film-plan.ts";
 import type { BlockRef } from "../../film-needs.ts";
 import { fitSays, lineKey, linesOf, takesOf, type FilmTake } from "../../film-takes.ts";
 import { fmt } from "../../rules.ts";
+import { WORDS_PER_S } from "../../film-plan.ts";
+
+/** Beats counted before a take starts. */
+export const COUNT_IN = 3;
 
 export interface BoothPageData {
   projectId: string;
@@ -41,19 +48,30 @@ const href = (projectId: string, r: BlockRef) => `/p/${esc(projectId)}/film/boot
 
 function recorder(projectId: string, line: BlockRef, recorded: boolean): string {
   const bar = `<div class="rec-bar" style="width:3px;height:3px;border-radius:99px;background:rgba(236,236,241,0.5);flex:none"></div>`;
-  return `<div class="blk-rec film-rec" data-record-to="/api/films/${esc(projectId)}/takes?line=${encodeURIComponent(lineKey(line))}" style="margin-top:18px">
+  return `<div class="blk-rec film-rec" data-count-in="${COUNT_IN}" data-wps="${WORDS_PER_S}" data-record-to="/api/films/${esc(projectId)}/takes?line=${encodeURIComponent(lineKey(line))}" style="margin-top:18px">
     <div class="rec-idle" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <button class="blk-record" style="font-size:${SIZE.body};font-weight:600;padding:10px 18px;border-radius:${RADIUS.card};background:${recorded ? C.pill : C.ink};color:${recorded ? C.ink : C.canvas};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap">${recorded ? "Another take" : "Record it"}</button>
       <span style="font-size:${SIZE.meta};color:${C.ink32}">Sound only &mdash; no camera yet</span>
     </div>
     <div class="rec-live" hidden style="padding:11px 13px;border-radius:8px;background:${C.surface};display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <span style="width:8px;height:8px;border-radius:50%;background:${ACCENT.red};animation:blip 1.1s ease-in-out infinite;flex:none"></span>
+      <span class="rec-count" data-content hidden aria-live="assertive" style="flex:none;min-width:1ch;font-size:22px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;color:${C.ink}"></span>
       <div class="rec-wave" style="flex:1 1 120px;min-width:min(110px,100%);display:flex;gap:3px;align-items:center;height:18px;overflow:hidden">${bar.repeat(24)}</div>
       <span class="rec-clock" data-content style="flex:none;font-size:${SIZE.meta};color:${C.ink70};font-variant-numeric:tabular-nums">0:00</span>
       <button class="rec-stop" style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:6px 14px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap">Stop &amp; keep</button>
       <button class="rec-cancel" style="flex:none;font-size:${SIZE.secondary};color:${C.ink45};background:none;border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap">Cancel</button>
     </div>
   </div>`;
+}
+
+/** The line, a word at a time, so the page can light each as the take runs (client.ts, record). The words and the spaces are the line's own. */
+export function boothWords(text: string): string {
+  return text
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => `<span class="booth-word" data-content style="transition:opacity .18s">${esc(w)}</span>`)
+    .join(" ");
 }
 
 export function renderBooth(d: BoothPageData): string {
@@ -111,7 +129,7 @@ export function renderBooth(d: BoothPageData): string {
     </div>
 
     <div style="margin-top:14px">${near(at - 1, "‹")}</div>
-    <div data-content style="margin:14px 0;font-size:26px;line-height:1.45;font-weight:500;letter-spacing:-0.01em;text-wrap:pretty">${esc(line.block.sound.text)}</div>
+    <div class="booth-line" style="margin:14px 0;font-size:26px;line-height:1.45;font-weight:500;letter-spacing:-0.01em;text-wrap:pretty">${boothWords(line.block.sound.text)}</div>
     <div>${near(at + 1, "›")}</div>
 
     ${

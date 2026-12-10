@@ -317,6 +317,14 @@ nobody can check.
   - **The length is the browser's word** until the render, which plays what
     the file really is. A clip the browser can't time shows no length.
 
+- **The booth's count-in and its words: built** (9 Dec). Record counts
+  three beats before the take starts, and the line's words light up at
+  the pace the film plans with while it runs. What it doesn't do: the
+  words follow a pace, and nothing listens for where the voice has got
+  to (the canvas's follows the read); and the canvas's switch for shots
+  following your voice isn't on this page, though a measured take
+  already fits its shot (`src/film-take-run.ts`).
+
 - **A machine's own words on a row** (found by the first real run, 9 Dec
   2026): fixed for renders, shorts, the two passes and Sketch
   (`src/plain-why.ts`). What is shown is a sentence someone wrote; the
