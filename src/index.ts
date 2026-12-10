@@ -72,10 +72,10 @@ import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlan
 import { DEFAULT_LIMIT_USD, setLimit, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { isLens, renderFilm, type Lens } from "./ui/pages/film.ts";
-import { getWide, isWideRule, setWide } from "./film-wide.ts";
+import { getWide, isWideRule } from "./film-wide.ts";
 import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { checkLink } from "./link-check.ts";
-import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -84,7 +84,7 @@ import { filmStamp, filmWaiting, RENDER_WAIT_MS } from "./film-live.ts";
 import { livePage } from "./ui/pages/film-live.ts";
 import { routeFilm } from "./film-route.ts";
 import { routeCut } from "./cut-route.ts";
-import { claimsOf, readReceipt, receiptFromFind } from "./film-claims.ts";
+import { claimsOf, readReceipt, receiptFromFind, receiptProblem, RECEIPT_PROBLEMS } from "./film-claims.ts";
 import { voiceInFilm, filmChecks, filmPackage, slug, zip } from "./film-export.ts";
 import { renderFilmExport } from "./ui/pages/film-export.ts";
 import { playTotal, shotsNow } from "./film-player.ts";
@@ -2078,7 +2078,7 @@ app.post("/p/:id/film/wide/:rule", async (c) => {
   const rule = c.req.param("rule");
   if (!isWideRule(rule)) return c.notFound();
   const f = await c.req.parseBody();
-  await setWide(c.env.DB, project.id, rule, f.on === "1");
+  await switchWide(c.env.DB, project.id, rule, f.on === "1");
   return c.redirect(`/p/${project.id}/film?lens=rules`, 303);
 });
 
@@ -2861,7 +2861,7 @@ app.get("/p/:id/film/shot", async (c) => {
         receipt: stands?.receipt ?? null,
         /* Scout's, which carry the words he checked; a link of yours carries no words, so it can't back a line. */
         finds: now.finds.filter((f) => f.ref.section === ref.section && !f.yours).map((f) => ({ id: f.ledgerId, says: f.quote, from: [f.title, f.channel].filter(Boolean).join(" · ") || f.url })),
-        problem: why === "link" ? "A source needs its link, starting with http." : why === "words" ? "Say which words in the source back the line." : null,
+        problem: receiptProblem(why),
       }
     : undefined;
   return c.html(
@@ -3112,8 +3112,8 @@ app.post("/p/:id/film/claim", async (c) => {
   let receipt: Receipt | null = null;
   if (find) receipt = receiptFromFind(find, atMoment(find.url, find.startS));
   else {
-    const read = readReceipt({ url: text("url"), says: text("says"), from: text("from") });
-    if (read && "problem" in read) return back(`&why=${read.problem.startsWith("A source") ? "link" : "words"}`);
+    const read = readReceipt({ url: text("url"), says: text("says"), from: text("from"), standing: text("standing") });
+    if (read && "problem" in read) return back(`&why=${Object.entries(RECEIPT_PROBLEMS).find(([, says]) => says === read.problem)?.[0] ?? "words"}`);
     receipt = read ? read.receipt : null;
   }
   await setClaim(c.env.DB, project.id, plan, ref, { claim: true, receipt });

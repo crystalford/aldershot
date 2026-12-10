@@ -25,7 +25,9 @@
 import { CLIP_ASK, CLIP_KINDS, CLIP_REAL, isPhoto, PHOTO_ASK, clipEndText, clipRunsOut, clipSrc, clipStartText, clipWhen, type ClipMoment, type FilmClip } from "../../film-clips.ts";
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import type { Receipt } from "../../film-plan.ts";
-import { receiptSays } from "../../film-claims.ts";
+import { receiptSays, STANDING_ASKS, STANDING_SAYS } from "../../film-claims.ts";
+import { STANDING_INK } from "./film-lenses.ts";
+import { STANDINGS } from "../../film-plan.ts";
 import { esc } from "../shell.ts";
 import { iconPause, iconPlay } from "../icons.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection, PictureKind } from "../../film-plan.ts";
@@ -252,7 +254,7 @@ function linkForm(projectId: string, at: string, l: NonNullable<ShotPageData["li
  */
 function claimForm(projectId: string, at: string, c: NonNullable<ShotPageData["claim"]>, field: string, button: string): string {
   const r = c.receipt;
-  const mineUrl = r && !r.find ? r.url : "", mineSays = r && !r.find ? r.says : "", mineFrom = r && !r.find ? r.from : "";
+  const mineUrl = r && !r.find ? r.url : "", mineSays = r && !r.find ? r.says : "", mineFrom = r && !r.find ? r.from : "", mineStanding = r && !r.find ? r.standing : undefined;
   const small = `display:block;margin:10px 0 5px;font-size:12.5px;color:${C.ink70}`;
   return `<form id="claim" method="post" action="/p/${esc(projectId)}/film/claim" style="margin:26px 0 0;padding-top:20px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
     <input type="hidden" name="at" value="${esc(at)}">
@@ -261,7 +263,7 @@ function claimForm(projectId: string, at: string, c: NonNullable<ShotPageData["c
     ${
       c.on
         ? r
-          ? `<div style="margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.green};font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}"><span data-content>“${esc(r.says)}”</span><br><a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline"><span data-content>${esc(r.from || r.url)}</span> &nearr;</a><br><span style="font-size:${SIZE.meta};color:${C.ink45}">${receiptSays(r)}</span></div>`
+          ? `<div style="margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.green};font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}"><span data-content>“${esc(r.says)}”</span><br>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline"><span data-content>${esc(r.from || r.url)}</span> &nearr;</a>` : `<span data-content style="color:${C.ink}">${esc(r.from)}</span>`}<br>${r.standing ? `<span data-standing="${r.standing}" style="font-size:${SIZE.meta};font-weight:600;color:${STANDING_INK[r.standing]}">${STANDING_SAYS[r.standing]}</span><br>` : ""}<span style="font-size:${SIZE.meta};color:${C.ink45}">${receiptSays(r)}</span></div>`
           : `<div style="margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.red};font-size:${SIZE.secondary};color:${C.ink}">Nothing backs this yet.</div>`
         : ""
     }
@@ -279,12 +281,17 @@ function claimForm(projectId: string, at: string, c: NonNullable<ShotPageData["c
             <label style="display:flex;gap:10px;align-items:center;padding:9px 11px;border-radius:8px;background:#141418;cursor:pointer;font-size:13px"><input type="radio" name="find" value=""${r?.find ? "" : " checked"} style="accent-color:${C.ink}">A source of my own</label></div>`
         : ""
     }
-    <label for="claim-url" style="${small}">The source, as a link</label>
+    <label for="claim-url" style="${small}">The source, as a link if it has one</label>
     <input id="claim-url" name="url" type="url" maxlength="2000" value="${esc(mineUrl)}" style="${field}">
     <label for="claim-says" style="${small}">The words in it that back the line</label>
     <input id="claim-says" name="says" type="text" maxlength="600" value="${esc(mineSays)}" style="${field}">
     <label for="claim-from" style="${small}">Who or what it is</label>
     <input id="claim-from" name="from" type="text" maxlength="200" value="${esc(mineFrom)}" style="${field}">
+    <label for="claim-standing" style="${small}">What kind of source it is</label>
+    <select id="claim-standing" name="standing" style="${field}">
+      <option value=""${mineStanding ? "" : " selected"}>Not said</option>
+      ${STANDINGS.map((k) => `<option value="${k}"${mineStanding === k ? " selected" : ""}>${STANDING_ASKS[k]}</option>`).join("")}
+    </select>
     <div style="margin-top:14px"><button type="submit" style="${button};background:${C.ink};color:${C.canvas}">Save the claim</button></div>
   </form>`;
 }

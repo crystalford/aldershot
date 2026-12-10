@@ -194,9 +194,14 @@ being decided a step at a time. One PR per line, top to bottom.
    none says "Nothing backs this yet", is counted, and keeps its scene from
    being done ("One claim has nothing behind it" → Back it). The Argument
    lens, on the bar only while the rule is on, lists every claim with what
-   stands behind it. *Still to do:* finding the claims in a script (Judge);
-   Scout sent to source a claim; the canvas's verdicts (confirmed, secondary
-   only, attributed) and the doubter's patterns; a breath after every claim.
+   stands behind it. *Verdicts, said and not judged* (10 Dec): a receipt says how
+   its source stands in the canvas's three words — Confirmed, Secondary
+   only, Attributed — because the person said which when they gave it
+   ("What kind of source it is"), and the line under it still says nobody
+   here checked. A source can be a name with no link (a page of a book).
+   *Still to do:* finding the claims in a script (Judge); Scout sent to
+   source a claim; a verdict the build works out itself; the doubter's
+   patterns; a breath after every claim.
 7. **Export the film.** *Built, everything but the video*
    (`src/film-export.ts`, `/p/:id/film/export`): the canvas's check before it
    goes out — pictures, your voice, claims (while the film checks its facts;
@@ -379,10 +384,13 @@ being decided a step at a time. One PR per line, top to bottom.
    which is what that already means, so the schema didn't change. Twelve
    test files and the fixture were re-pointed to the canvas's shots by what
    each test needs ("a line of yours with a shot either side" is s3:1, "a
-   find with no words of yours" is s1:0). *Still to do:* the canvas's
-   CLAIMS seeded as claim rules, with its verdicts (confirmed, attributed,
-   secondary only) — they wait on the verdicts, which nothing here has yet;
-   and the shot only you can film (s21:1) sits in "Yours to film" with no
+   find with no words of yours" is s1:0). *The canvas's CLAIMS are seeded* (10 Dec,
+   `src/sample-claims.ts`): twenty-five of its thirty-four rows, each a
+   claim rule on the line that makes it, with the canvas's source by name
+   and its verdict. They arrive the first time the sample is told to check
+   its facts (`switchWide`), so a film that isn't checking its facts has no
+   rules about claims. Nine rows are not seeded because no one line makes
+   them; the file lists them and why. *Still to do:* the shot only you can film (s21:1) sits in "Yours to film" with no
    button, where the canvas files it under To fill with an upload. The
    upload itself is built (9 Dec, `src/film-clips.ts`): "Upload a take" on
    that shot's page puts a video on it, and the shot plays it in the player

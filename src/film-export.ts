@@ -31,7 +31,7 @@
 import { loudnessVerdict } from "./loudness.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import { pictureNeed, type BlockRef } from "./film-needs.ts";
-import { claimStat, receiptSays, type Claim } from "./film-claims.ts";
+import { claimStat, receiptSays, STANDING_SAYS, type Claim } from "./film-claims.ts";
 import { isGenerated, type PlayShot } from "./film-player.ts";
 import { DEPTH_MODEL_NAME } from "./film-depth.ts";
 import { DEPICTION_LABEL } from "./pictures.ts";
@@ -258,7 +258,7 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
       name: "receipts.md",
       what: `${p.claims.length} ${p.claims.length === 1 ? "claim" : "claims"}, each with what backs it — or that nothing does.`,
       data: `# Receipts — ${title}\n\nWhat each claim in the film stands on. ${claimStat(p.claims)}.\n\n${p.claims
-        .map((c, i) => `## ${i + 1}. ${c.line}\n\n${fmt(Math.floor(c.startS))}, “${c.scene}”\n\n${c.receipt ? `“${c.receipt.says}”  \n${c.receipt.from ? `${c.receipt.from}  \n` : ""}${c.receipt.url}  \n${receiptSays(c.receipt)}` : "Nothing backs this."}\n`)
+        .map((c, i) => `## ${i + 1}. ${c.line}\n\n${fmt(Math.floor(c.startS))}, “${c.scene}”\n\n${c.receipt ? `“${c.receipt.says}”  \n${c.receipt.from ? `${c.receipt.from}  \n` : ""}${c.receipt.url ? `${c.receipt.url}  \n` : ""}${c.receipt.standing ? `${STANDING_SAYS[c.receipt.standing]}. ` : ""}${receiptSays(c.receipt)}` : "Nothing backs this."}\n`)
         .join("\n")}`,
     });
   }
@@ -289,7 +289,7 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
               credit: creditOf.get(k) ?? null,
               /* A generated picture: that it is one, what made it, and the label it plays under. */
               generated: genOf.has(k) ? { madeWith: madeWith(genOf.get(k)!.made, genOf.get(k)!), label: genOf.get(k)!.label } : null,
-              claim: c ? (c.receipt ? { backed: true, says: c.receipt.says, from: c.receipt.from, url: c.receipt.url, checkedBy: c.receipt.find ? "Scout" : "nobody here" } : { backed: false }) : null,
+              claim: c ? (c.receipt ? { backed: true, says: c.receipt.says, from: c.receipt.from, url: c.receipt.url || null, standing: c.receipt.standing ?? null, checkedBy: c.receipt.find ? "Scout" : "nobody here" } : { backed: false }) : null,
             };
           }),
         ),

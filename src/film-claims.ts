@@ -17,8 +17,13 @@
  *
  *   - one of Scout's finds — he checked the words are there, at that moment
  *     (src/scout-*.ts); the receipt is the find's own quote and link;
- *   - a source of the person's — a link and the words, as they gave them.
- *     Aldershot has not opened it, and says so: "your source, not checked".
+ *   - a source of the person's — a link, or its name where it has none (a
+ *     page of a book), and the words, as they gave them. Aldershot has not
+ *     opened it, and says so: "your source, not checked".
+ *
+ * HOW A SOURCE STANDS is a third thing a receipt can say, in the canvas's
+ * words: Confirmed, Secondary only, Attributed. The person says which, so
+ * it never replaces the line about who checked.
  *
  * And a claim with nothing behind it says exactly that. It is listed, it is
  * counted, and while the film checks its facts its scene isn't done.
@@ -30,7 +35,7 @@
  * shot with no words, is not listed.
  */
 
-import type { ComputedFilm, Receipt, SectionRule } from "./film-plan.ts";
+import { STANDINGS, type ComputedFilm, type Receipt, type SectionRule, type Standing } from "./film-plan.ts";
 import type { BlockRef } from "./film-needs.ts";
 import type { Find } from "./film-crew.ts";
 
@@ -71,19 +76,50 @@ export function claimStat(claims: Claim[]): string {
   return `${n} ${n === 1 ? "claim" : "claims"} · ${n - u} sourced · ${u} unsourced`;
 }
 
-/** How a receipt is said to have been checked: by Scout, or not by anyone here. */
-export const receiptSays = (r: Receipt): string => (r.find ? "Scout checked the words are there." : "Your source, not checked by Aldershot.");
+/** How a receipt is said to have been checked: by Scout, or not by anyone here. A source with no link is one that came by name. */
+export const receiptSays = (r: Receipt): string =>
+  r.find ? "Scout checked the words are there." : r.url ? "Your source, not checked by Aldershot." : "Named with no link, not checked by Aldershot.";
+
+/**
+ * HOW A SOURCE STANDS TO ITS CLAIM — the canvas's verdicts, in its words.
+ * A person says which when they give a source, so it is theirs to say and
+ * the line under it still says nobody here checked. Unsourced is not one of
+ * these: it is a claim with no receipt.
+ */
+export const STANDING_SAYS: Record<Standing, string> = { confirmed: "Confirmed", secondary: "Secondary only", attributed: "Attributed" };
+
+/** What the person is asked, one line per standing, in the order offered. */
+export const STANDING_ASKS: Record<Standing, string> = {
+  confirmed: "The thing itself: the document, the recording, the data",
+  secondary: "Someone else reporting it",
+  attributed: "Only that somebody said so",
+};
+
+/** A standing as it came off a form, or nothing when it isn't one. */
+export const standingOf = (v: unknown): Standing | undefined => (STANDINGS as readonly unknown[]).includes(v) ? (v as Standing) : undefined;
 
 /** A find as a receipt: its own words, where they are, and whose they are. */
 export function receiptFromFind(f: Find, href: string): Receipt {
   return { url: href, says: f.quote, from: [f.title, f.channel].filter(Boolean).join(" · "), find: f.ledgerId };
 }
 
-/** A receipt as the person typed it, or the sentence saying what is missing. */
-export function readReceipt(v: { url?: string; says?: string; from?: string }): { receipt: Receipt } | { problem: string } | null {
+/** What a half-given source is told, by the name the page is sent back with. */
+export const RECEIPT_PROBLEMS = {
+  link: "A source needs its link, starting with http.",
+  where: "Say where the source is: its link, or its name if it has no link.",
+  words: "Say which words in the source back the line.",
+} as const;
+export const receiptProblem = (why: string | undefined): string | null => (why && Object.hasOwn(RECEIPT_PROBLEMS, why) ? RECEIPT_PROBLEMS[why as keyof typeof RECEIPT_PROBLEMS] : null);
+
+/**
+ * A receipt as the person typed it, or the sentence saying what is missing.
+ * A link, or failing that a name: a page of a book is a source.
+ */
+export function readReceipt(v: { url?: string; says?: string; from?: string; standing?: string }): { receipt: Receipt } | { problem: string } | null {
   const url = (v.url ?? "").trim(), says = (v.says ?? "").replace(/\s+/g, " ").trim().slice(0, 600), from = (v.from ?? "").trim().slice(0, 200);
   if (!url && !says && !from) return null;
-  if (!/^https?:\/\/\S+$/i.test(url)) return { problem: "A source needs its link, starting with http." };
-  if (!says) return { problem: "Say which words in the source back the line." };
-  return { receipt: { url: url.slice(0, 2000), says, from } };
+  if (url ? !/^https?:\/\/\S+$/i.test(url) : !from) return { problem: url ? RECEIPT_PROBLEMS.link : RECEIPT_PROBLEMS.where };
+  if (!says) return { problem: RECEIPT_PROBLEMS.words };
+  const standing = standingOf(v.standing);
+  return { receipt: { url: url.slice(0, 2000), says, from, ...(standing ? { standing } : {}) } };
 }

@@ -1868,6 +1868,15 @@ const SIGNED_OFF = new Map([
   ["Send a test", "A button on the webhook: one message now, so the address can be checked before a render depends on it."],
   ["Show the secret", "A link on the webhook: the secret is the person's own and is only put on the page when they ask."],
   ["Make a new secret", "Beside it: a new secret for the same address, for when the old one has been somewhere it shouldn't."],
+  ["Over a claim, a generated picture is a depiction: it says “Depiction” on screen, and the claim keeps its receipt.", "On a generated shot whose line is a claim (invariant 8, in the words of the film-wide rule's own line). It was on the page before; the crawl first met it once the sample's claims were seeded."],
+  ["The source, as a link if it has one", "How a source stands to its claim (src/film-claims.ts). The canvas shows the three verdicts on a worked example; here the person says which their source is when they give it, so the question and its answers need words. A page of a book is a source and has no link, so the link is asked for and not demanded."],
+  ["What kind of source it is", "How a source stands to its claim (src/film-claims.ts). The canvas shows the three verdicts on a worked example; here the person says which their source is when they give it, so the question and its answers need words. The question."],
+  ["Not said", "How a source stands to its claim (src/film-claims.ts). The canvas shows the three verdicts on a worked example; here the person says which their source is when they give it, so the question and its answers need words. The answer when nobody has said."],
+  ["The thing itself: the document, the recording, the data", "How a source stands to its claim (src/film-claims.ts). The canvas shows the three verdicts on a worked example; here the person says which their source is when they give it, so the question and its answers need words. Shown afterwards as the canvas's 'Confirmed'."],
+  ["Someone else reporting it", "How a source stands to its claim (src/film-claims.ts). The canvas shows the three verdicts on a worked example; here the person says which their source is when they give it, so the question and its answers need words. Shown afterwards as the canvas's 'Secondary only'."],
+  ["Only that somebody said so", "How a source stands to its claim (src/film-claims.ts). The canvas shows the three verdicts on a worked example; here the person says which their source is when they give it, so the question and its answers need words. Shown afterwards as the canvas's 'Attributed'."],
+  ["Named with no link, not checked by Aldershot.", "How a source stands to its claim (src/film-claims.ts). The canvas shows the three verdicts on a worked example; here the person says which their source is when they give it, so the question and its answers need words. Under a source given by name: the same plain line a linked source gets about nobody here having checked it."],
+  ["Say where the source is: its link, or its name if it has no link.", "How a source stands to its claim (src/film-claims.ts). The canvas shows the three verdicts on a worked example; here the person says which their source is when they give it, so the question and its answers need words. What a source with neither is told."],
   [
     "End at",
     "Under 'Start at' on a shot's clip: where the clip stops, which is the " +
@@ -2523,10 +2532,6 @@ const SIGNED_OFF = new Map([
   ],
   [
     "This line claims something",
-    "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
-  ],
-  [
-    "The source, as a link",
     "Check the facts (src/film-claims.ts): a line marked as a claim on its shot, what backs it, and the Argument lens that lists them. The canvas's Argument is a worked example whose claims and verdicts are written into the prototype; here a claim is a line the person marks and a receipt is a link with the words that back it, so the form and its states need words of their own. \"What the film stands on.\" is the canvas's first sentence there; its second is about an essay the film is drawn from, which a film from a script doesn't have.",
   ],
   [

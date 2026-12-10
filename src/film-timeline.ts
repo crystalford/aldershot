@@ -173,7 +173,7 @@ export function filmTimeline(title: string, film: ComputedFilm, p: TimelineParts
       out.push(`${x.b.sound.mode === "vo" ? (x.b.sound.status === "rec" ? "Your voice: " : "Your line, not recorded yet: ") : "Their words: "}“${x.b.sound.text}”`);
     }
     const c = claimsAt.get(x.key);
-    if (c) out.push(c.receipt ? `A claim, backed: “${c.receipt.says}” — ${c.receipt.url}` : "A claim. Nothing backs this.");
+    if (c) out.push(c.receipt ? `A claim, backed: “${c.receipt.says}” — ${c.receipt.url || c.receipt.from}` : "A claim. Nothing backs this.");
     return { kw, placeholder, facts: out };
   };
   const tlMarks: Marker[] = [];
@@ -186,7 +186,7 @@ export function filmTimeline(title: string, film: ComputedFilm, p: TimelineParts
       tlMarks.push({ at: x.b.startS, name: `Act ${x.s.act + 1} · ${x.s.title}`, comment: "", color: "blue" });
     }
     const c = claimsAt.get(x.key);
-    if (c) tlMarks.push({ at: x.b.startS, name: `Claim${c.receipt ? "" : " · nothing backs this"}`, comment: `${c.line} — ${c.receipt ? `${c.receipt.says} (${c.receipt.url})` : "Nothing backs this yet"}`, color: c.receipt ? "yellow" : "red" });
+    if (c) tlMarks.push({ at: x.b.startS, name: `Claim${c.receipt ? "" : " · nothing backs this"}`, comment: `${c.line} — ${c.receipt ? `${c.receipt.says} (${c.receipt.url || c.receipt.from})` : "Nothing backs this yet"}`, color: c.receipt ? "yellow" : "red" });
     shotMarks.push({ at: x.b.startS, name: `${p3(k)} ${f.kw[0]}${f.placeholder ? " (placeholder)" : ""} · ${x.b.picture.what}`, comment: f.facts.join(" "), color: f.placeholder ? "red" : f.kw[2] });
   });
   const spec: XmlSpec = {

@@ -655,6 +655,31 @@ nobody can check.
   words ("the river used to run clear"); that half is still Judge's and
   still not built. Nor does it read a clip's own sound, which has no words.
 
+- **How a source stands: said, not judged** (10 Dec). Doc 22 said the
+  canvas's verdicts "wait on the verdicts, which nothing here has yet", and
+  meant a judge. The counter-argument: the canvas's three words describe
+  the source, and the person giving a source knows what it is. So a receipt
+  can carry Confirmed, Secondary only or Attributed because whoever gave it
+  said so ("What kind of source it is" on the claim's form), and the line
+  about who checked stands under it unchanged. A drawn receipt on a
+  viewer's screen reads "Attributed" from it and never "Checked": that word
+  is still only Scout's. Left for later:
+  - a verdict the build works out (it opened the source, the words are
+    there, and it is the original). Judge's, with Scout's fetch;
+  - the public receipts page (`/r/:token`) doesn't print the standing.
+    "Confirmed" beside "Nobody checked this against the source" reads as a
+    contradiction to a viewer who doesn't know whose word each is, and
+    that page needs its own sentence for it;
+  - a source may now be a name with no link (a page of a book). Nothing
+    looks the name up.
+- **The sample's nine unplaced fact-check rows** (10 Dec). The canvas hangs
+  its 34 rows on scenes; a claim here is a line. Twenty-five rows are a
+  line and are seeded (`src/sample-claims.ts`). Nine aren't said by any one
+  line (3, 4, 10, 19, 22, 26, 30, 31, 34) and wait on a claim that belongs
+  to a scene, or to more than one line. And a sample that was already
+  checking its facts before this gets the seeds only if the rule is
+  switched off and on again, and only if no claim was ever marked on it.
+
 ## The two model numbers nothing re-measures (15 Nov 2026)
 
 Found by the invariant 2 audit and left deliberately, because the fix is a
