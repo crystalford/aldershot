@@ -17,6 +17,7 @@
  * product's stated rule is that nothing renders until you say so.
  */
 
+import { parseWords, wordEndMs, wordStartMs } from "./cuts.ts";
 import { plainWhy } from "./plain-why.ts";
 import type { Env } from "./env.ts";
 import { lengthVerdict } from "./length.ts";
@@ -107,6 +108,7 @@ export async function runShortRender(env: Env, opts: ShortRenderOpts): Promise<v
      */
     const wantsCaptions = Boolean(render.caption_style && render.caption_style !== "None");
     let captions: ReturnType<typeof captionCues> = [];
+    const byWord = render.caption_style === "Word by word";
 
     if (wantsCaptions) {
       const segments = await getSegments(env.DB, clip.source_id);
@@ -114,12 +116,13 @@ export async function runShortRender(env: Env, opts: ShortRenderOpts): Promise<v
       captions = captionCues({
         /* Lines of a transcript, timed — not cuts. captionCues takes exactly
            that now (its TimedText), so there is nothing to invent here. */
-        cuts: covered.map((sg) => ({
-          start_ms: Math.max(sg.start_ms, clip.start_ms),
-          end_ms: Math.min(sg.end_ms, clip.end_ms),
-          text: sg.text,
-        })),
-      });
+        cuts: covered.map((sg) => {
+          const start_ms = Math.max(sg.start_ms, clip.start_ms), end_ms = Math.min(sg.end_ms, clip.end_ms);
+          /* A word at a time needs each word's own time: the line's words that fall inside the short. A line with none is captioned whole, as before. */
+          const words = byWord ? parseWords(sg.words).filter((x) => wordStartMs(x) >= start_ms && wordEndMs(x) <= end_ms) : [];
+          return { start_ms, end_ms, text: sg.text, ...(words.length ? { words } : {}) };
+        }),
+      }, byWord ? "words" : "lines");
     }
 
     await advance(env.DB, jobId, 40, "putting it together");

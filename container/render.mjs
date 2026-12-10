@@ -34,6 +34,7 @@ import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from
 import { readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { alignHandler } from "./align.mjs";
 import { soundMeter, RATE as SOUND_RATE } from "./sound.mjs";
+import { karaoke } from "./captions.mjs";
 
 /**
  * Captions, burned in.
@@ -63,8 +64,19 @@ function writeAssFile(dir, cues, style, w, h) {
   // wide and far too tight once the font scales up — the first render
   // overflowed both edges of a 9:16 short.
   const marginH = Math.round(w * 0.08);
-  const styleLine =
-    style === "Bold"
+  /*
+   * "Word by word": a few words at a time, big, each lighting as it is said. The
+   * cue carries each word's own time (src/captions.ts, wordCues) and the
+   * lighting is ASS's karaoke tag, \\k, in hundredths of a second: the text
+   * shows in the style's SECOND colour until its turn and in the first from
+   * then on. So the second colour here is a dimmed white and the first is
+   * white, where the other two styles set both the same.
+   */
+  const byWord = style === "Word by word";
+  const wordSize = Math.round(h * 0.066);
+  const styleLine = byWord
+    ? `Style: Cap,Instrument Sans,${wordSize},&H00FFFFFF,&H00A8A8A8,&H00101013,&H96000000,-1,0,0,0,100,100,0,0,1,${Math.round(wordSize * 0.1)},${Math.round(wordSize * 0.04)},2,${marginH},${marginH},${Math.round(h * 0.16)},1`
+    : style === "Bold"
       ? `Style: Cap,Instrument Sans,${fontSize},&H00FFFFFF,&H00FFFFFF,&H00101013,&H96000000,-1,0,0,0,100,100,0,0,3,${Math.round(fontSize * 0.14)},0,2,${marginH},${marginH},${marginV},1`
       : `Style: Cap,Instrument Sans,${fontSize},&H00FFFFFF,&H00FFFFFF,&H00101013,&H64000000,0,0,0,0,100,100,0,0,1,${Math.round(fontSize * 0.08)},0,2,${marginH},${marginH},${marginV},1`;
 
@@ -83,9 +95,14 @@ function writeAssFile(dir, cues, style, w, h) {
   const events = cues
     .filter((c) => c.text && c.text.trim())
     .map((c) => {
-      // Commas and newlines are field separators in ASS, so they are escaped
-      // rather than left to corrupt the line.
-      const text = String(c.text).replace(/\r?\n/g, " ").replace(/,/g, "\\,").trim();
+      // A newline would end the event, so it becomes a space. A comma is left
+      // alone: Text is the LAST field of an event, so a comma in it separates
+      // nothing, and libass draws an escaped one as a backslash and a comma.
+      // Every caption with a comma in it went out reading "kitchen\, and"
+      // until a frame of one was looked at (10 Dec 2026). Braces go, because
+      // in ASS they open an override tag and these are somebody's words.
+      const clean = (t) => String(t).replace(/\r?\n/g, " ").replace(/[{}]/g, "").trim();
+      const text = byWord && Array.isArray(c.words) && c.words.length ? karaoke(c, clean) : clean(c.text);
       return `Dialogue: 0,${assTime(c.start_ms)},${assTime(c.end_ms)},Cap,,0,0,0,,${text}`;
     })
     .join("\n");

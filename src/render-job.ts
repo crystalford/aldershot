@@ -45,7 +45,8 @@ export type Aspect = "16:9" | "9:16" | "1:1" | "4:5";
  * than in a module named after a deleted surface.
  */
 export const ASPECTS = ["9:16", "1:1", "4:5"] as const;
-export const CAPTION_STYLES = ["Bold", "Clean", "None"] as const;
+/* "Word by word" (the prototype's name for it) shows a few words at a time, each lighting as it is said (src/captions.ts, wordCues); it needs word timings and reads as lines where a cut has none. */
+export const CAPTION_STYLES = ["Bold", "Clean", "Word by word", "None"] as const;
 
 /**
  * What you can actually export as, and what each one is for.

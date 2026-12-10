@@ -48,13 +48,20 @@ nobody can check.
   class of thing from everything in the container today, which is ffmpeg
   filters over known ranges.
 
-- **Word-by-word captions.** The prototype names the caption styles "Word by
-  word" and "Two lines". `container/render.mjs` draws its two styles from the
-  SAME cues — `cuesFromWords` chunks words into wrapped phrases — and they
-  differ only in font size, weight and outline. Nothing is word-by-word. The
-  build keeps **Bold / Clean / None**, which describe what actually differs.
-  Karaoke timing would mean emitting one cue per word with per-word highlight
-  spans in the ASS file, which is real work and not a rename.
+- **Word-by-word captions: built** (10 Dec). "Word by word" is a caption
+  style beside Bold, Clean and None: a few words on screen at a time, each
+  lighting as it is said (`wordCues` in `src/captions.ts`; the lighting is
+  ASS's karaoke tag, written by `container/captions.mjs`). A group is four
+  words at most and never runs across a sentence's end or a half-second
+  pause. A cut with no word timings is captioned as a line, since there is
+  nothing to light a word by. Looked at as frames from the encoder's own
+  caption writer and ffmpeg; not yet as a short rendered end to end on the
+  live site. **And a fault it turned up:** every burned caption with a
+  comma in it was drawn with a backslash before the comma ("kitchen\,
+  and"). The comma was being escaped, and in the last field of an ASS
+  event an escaped comma is drawn as written. Fixed for all three styles.
+  The prototype's other name, "Two lines", is still Bold and Clean here,
+  which say what differs.
 
 - **A short's kept/skipped state, persisted.** Skip it / Keep it on the
   workbench is a decision held in the page. Persisting it means a row per
