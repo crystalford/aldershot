@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { HEARD_FAILED, isSentence, plainWhy, RENDER_FAILED, UPLOAD_FAILED, VOICE_FAILED } from "../src/plain-why.ts";
+import { JOB_AGAIN, shownWhy, HEARD_FAILED, isSentence, plainWhy, RENDER_FAILED, UPLOAD_FAILED, VOICE_FAILED } from "../src/plain-why.ts";
 import { EncodeError } from "../src/encode.ts";
 
 /* What machines have actually said in this codebase's rows and logs. */
@@ -135,4 +135,34 @@ test("three routes that answered with the machine's own words answer with a sent
   } finally {
     console.log = was;
   }
+});
+
+test("ACCEPTANCE: a failed job's row keeps the machine's words and the page shows a sentence", () => {
+  assert.equal(JOB_AGAIN, "Try again; if it happens twice, it’s ours to fix.");
+  /* Ours, then a machine talking: ours, and what to do. */
+  assert.equal(shownWhy("Couldn't read that video: spawn /opt/venv/bin/python ENOENT", "x"), `Couldn't read that video. ${JOB_AGAIN}`);
+  assert.equal(shownWhy("That didn't finish: TypeError: Cannot read properties of undefined (reading 'cuts')", "x"), `That didn't finish. ${JOB_AGAIN}`);
+  assert.equal(shownWhy("Couldn't work out what to keep: D1_ERROR: no such column: own_sound", "x"), `Couldn't work out what to keep. ${JOB_AGAIN}`);
+  assert.equal(shownWhy('That didn\'t finish: {"error":"internal error; reference = 4f2c9d0a8b7e6f51"}', "x"), `That didn't finish. ${JOB_AGAIN}`);
+  /* Ours, then a sentence: both, as stored. */
+  const busy = "Couldn't read that video: Failed to start container: Maximum number of running container instances exceeded. Try again later.";
+  assert.equal(shownWhy(busy, "x"), busy);
+  assert.equal(shownWhy("Couldn't work out what to keep: The model didn't answer in time.", "x"), "Couldn't work out what to keep: The model didn't answer in time.");
+  /* A sentence alone is shown; nothing, or a machine alone, is the fallback. */
+  assert.equal(shownWhy("That video is longer than your plan reads in one go.", "x"), "That video is longer than your plan reads in one go.");
+  for (const none of [null, undefined, "", "   ", "fetch failed", "ENOENT", "spawn ffmpeg ENOENT: no such file", "x".repeat(400)]) assert.equal(shownWhy(none, "Fallback."), "Fallback.", String(none));
+  /* Ours has to read as ours: a machine's own "name: message" isn't split into a sentence. */
+  assert.equal(shownWhy("TypeError: Cannot read properties of undefined", "Fallback."), "Fallback.");
+  assert.equal(shownWhy("Range Error: Something went past the end", "Fallback."), "Fallback.");
+  assert.equal(shownWhy("D1_ERROR: no such column: x", "Fallback."), "Fallback.");
+  /* Very long, even if it reads: ours alone. */
+  assert.equal(shownWhy("Couldn't read that video: " + "It went on and on. ".repeat(20), "x"), `Couldn't read that video. ${JOB_AGAIN}`);
+  /* Where it is used: the cut page, the video's page, the room's finished list, and the jobs the client polls. */
+  const at = (f: string) => readFileSync(join(import.meta.dirname, "..", "src", f), "utf8");
+  assert.match(at("ui/pages/cut.ts"), /\$\{esc\(shownWhy\(d\.job!\.error, "That didn't finish\."\)\)\}/);
+  assert.match(at("ui/pages/source.ts"), /\$\{esc\(shownWhy\(job\?\.error, "Failed"\)\)\}/);
+  assert.match(at("index.ts"), /return \{ text: shownWhy\(j\.error, `Couldn't finish \$\{what\}\.`\),/);
+  assert.match(at("index.ts"), /return c\.json\(\{ jobs: jobs\.map\(\(j\) => \(j\.error \? \{ \.\.\.j, error: shownWhy\(j\.error, "That didn’t finish\."\) \} : j\)\) \}\);/);
+  /* And the stored text is still the machine's, for the code that reads it. */
+  assert.match(at("ingest.ts"), /await failJob\(env\.DB, job\.id, `Couldn't read that video: \$\{message\}`\);/);
 });

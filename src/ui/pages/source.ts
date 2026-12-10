@@ -9,6 +9,7 @@
  * /p/:id/*. This view is the reading surface underneath them.
  */
 
+import { shownWhy } from "../../plain-why.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { hms, type SourceRow } from "./footage.ts";
@@ -227,7 +228,7 @@ export function renderSource(d: SourceViewData): string {
            line and is data rather than chrome. "Failed" is the prototype's
            word for the state; the sentence under it is what actually went
            wrong. -->
-      <div data-content style="font-size:${SIZE.body};color:${ACCENT.red}">${esc(job?.error ?? "Failed")}</div>
+      <div data-content style="font-size:${SIZE.body};color:${ACCENT.red}">${esc(shownWhy(job?.error, "Failed"))}</div>
       <form method="POST" action="/api/sources/${esc(s.id)}/retry" style="margin-top:12px">
         <button type="submit" style="font-size:${SIZE.secondary};font-weight:600;padding:7px 14px;border-radius:${RADIUS.button};background:${C.ink};color:#131316;border:none;cursor:pointer;font-family:${FONT.ui}">Retry</button>
       </form>

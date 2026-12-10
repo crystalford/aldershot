@@ -18,6 +18,7 @@
  * and export. The video sits beside it and any block plays itself.
  */
 
+import { shownWhy } from "../../plain-why.ts";
 import type { ThreadHead } from "../../cut-threads.ts";
 import { cutOpening, scoutProposal } from "../../cut-opening.ts";
 import { ghostRefusal, type CutFind } from "../../scout-external.ts";
@@ -2931,7 +2932,7 @@ export function renderCut(d: CutData): string {
 
   const failed = d.job?.state === "failed"
     ? `<div style="margin-top:18px;padding:14px 16px;border-radius:${RADIUS.card};background:${C.surface};box-shadow:inset 0 0 0 1px rgba(224,106,106,0.24);display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-        <span data-content style="flex:1 1 220px;font-size:${SIZE.body};color:${ACCENT.red}">${esc(d.job!.error ?? "That didn't finish.")}</span>
+        <span data-content style="flex:1 1 220px;font-size:${SIZE.body};color:${ACCENT.red}">${esc(shownWhy(d.job!.error, "That didn't finish."))}</span>
       </div>`
     : "";
 
