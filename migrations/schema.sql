@@ -374,6 +374,21 @@ CREATE TABLE IF NOT EXISTS webhooks (
     last_says TEXT
   );
 
+CREATE TABLE IF NOT EXISTS revisions (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    plan_id TEXT NOT NULL REFERENCES plans(id),
+    claim TEXT NOT NULL,
+    why TEXT NOT NULL,
+    keeps TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    accepted_at INTEGER,
+    new_plan_id TEXT,
+    run_id TEXT
+  );
+
+CREATE INDEX IF NOT EXISTS revisions_by_project ON revisions(project_id, created_at);
+
 CREATE TABLE IF NOT EXISTS same_sound (
     a_source TEXT NOT NULL REFERENCES sources(id),
     b_source TEXT NOT NULL REFERENCES sources(id),

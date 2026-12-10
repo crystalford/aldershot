@@ -505,6 +505,20 @@ const STATEMENTS: string[] = [
      last_ok INTEGER,
      last_says TEXT
    )`,
+  /* A claim Scout's finds proposed (src/revise-store.ts): kept when it is made so it can be taken, and what taking it made. Nothing here is deleted; a proposal never taken is simply not the latest. */
+  `CREATE TABLE IF NOT EXISTS revisions (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     plan_id TEXT NOT NULL REFERENCES plans(id),
+     claim TEXT NOT NULL,
+     why TEXT NOT NULL,
+     keeps TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     accepted_at INTEGER,
+     new_plan_id TEXT,
+     run_id TEXT
+   )`,
+  `CREATE INDEX IF NOT EXISTS revisions_by_project ON revisions(project_id, created_at)`,
   /* Where two of a person's videos have the same sound (src/same-sound-store.ts). One row a shared stretch; the two videos in id order, so a pair is written one way round. */
   `CREATE TABLE IF NOT EXISTS same_sound (
      a_source TEXT NOT NULL REFERENCES sources(id),

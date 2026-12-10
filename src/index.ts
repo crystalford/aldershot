@@ -187,6 +187,7 @@ import { JUDGE_VERSION } from "./judge.ts";
 import { candidatesFor } from "./beat-find.ts";
 import { draftAngles, parseAngles, priceAngles } from "./angles.ts";
 import { priceRevision, proposeRevision, takesByPlanBeat, unplacedLine } from "./revise.ts";
+import { saveProposal, setRevisionRun, takeProposal, tookSays } from "./revise-store.ts";
 import { otioJson } from "./otio.ts";
 import { asRate, resolveMarkers, xmemlTimeline } from "./xmeml.ts";
 import { renderPlan } from "./ui/pages/plan.ts";
@@ -1737,7 +1738,8 @@ const scoutBoard = async (c: Ctx) => {
   if (!project) return c.notFound();
 
   const data = await boardFor(c.env.DB, project.id);
-  return c.html(page({ title: "Scout", view: "room", screenLabel: "Scout", email: user.email }, renderBoard(data)));
+  /* What taking a proposed claim did, said once at the top (src/revise-store.ts). */
+  return c.html(page({ title: "Scout", view: "room", screenLabel: "Scout", email: user.email }, renderBoard({ ...data, took: tookSays(c.req.query("took")) })));
 };
 
 /**
@@ -1774,7 +1776,7 @@ app.post("/api/projects/:id/revise", async (c) => {
   if (!run) return c.json({ error: "Scout hasn't looked for anything yet." }, 422);
 
   const plan = await c.env.DB
-    .prepare("SELECT id FROM plans WHERE project_id = ? AND user_id = ? LIMIT 1")
+    .prepare("SELECT id FROM plans WHERE project_id = ? AND user_id = ? ORDER BY created_at DESC, id DESC LIMIT 1")
     .bind(project.id, user.id)
     .first<{ id: string }>();
   if (!plan) return c.json({ error: "This cut wasn't made from a plan, so there is no claim to revise." }, 422);
@@ -1795,7 +1797,7 @@ app.post("/api/projects/:id/revise", async (c) => {
     quote: r.quoteExact,
     source: r.sourceTitle ?? null,
   }));
-  const beatRefs = full.beats.map((b, i) => ({ ref: `b${i + 1}`, name: b.name, need: b.need, found: b.found }));
+  const beatRefs = full.beats.map((b, i) => ({ ref: `b${i + 1}`, id: b.id, name: b.name, need: b.need, found: b.found }));
 
   const { revision } = await proposeRevision(c.env, {
     claim: full.claim,
@@ -1821,8 +1823,18 @@ app.post("/api/projects/:id/revise", async (c) => {
     (ref) => placed.by.get(ref) ?? 0,
   );
 
+  /* Kept, so it can be taken (src/revise-store.ts): the claim, and which of the plan's beats it keeps, by their own ids. */
+  const proposalId = await saveProposal(c.env.DB, {
+    projectId: project.id,
+    planId: full.id,
+    claim: revision.claim,
+    why: revision.why,
+    keeps: beatRefs.filter((b) => keeps.has(b.ref)).map((b) => b.id),
+  });
+
   return c.json({
     revision: {
+      id: proposalId,
       claim: revision.claim,
       why: revision.why,
       /* Resolved OUR side, from the rows we sent. The model named ids; the
@@ -1837,6 +1849,49 @@ app.post("/api/projects/:id/revise", async (c) => {
     /* Takes on lines the plan didn't ask for, said beside the cost: a change of claim doesn't decide them. */
     unplaced: unplacedLine(placed.unplaced),
   });
+});
+
+/*
+ * TAKE THE CLAIM SCOUT'S FINDS PROPOSED, AND SEND HIM AGAIN (src/revise-store.ts).
+ * A new plan with the claim and the beats it keeps; the moments only the
+ * dropped beats found leave the cut, as a pass that can be undone; and a
+ * Scout run briefed with the new claim. A form post, landing on the board.
+ */
+app.post("/api/projects/:id/revise/:rid/accept", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id"), user.id);
+  if (!project) return c.notFound();
+  const board = `/p/${project.id}/scout`;
+
+  const before = await loadRules(c.env.DB, project.id);
+  const taken = await takeProposal(c.env.DB, user.id, project.id, c.req.param("rid"), before);
+  if (!taken.ok) return c.redirect(`${board}?took=${taken.why}`, 303);
+
+  /* The cut follows, when the plan's own rule is still what keeps its moments. A cut with nothing left is not made: the rule stays as it was and the board says so. */
+  let cut = "kept";
+  if (taken.rules) {
+    const out = await recomputeFromRules(c.env, { userId: user.id, projectId: project.id, rules: taken.rules, scope: scopeOf(project) });
+    if (out) {
+      await saveRules(c.env.DB, project.id, taken.rules);
+      await recordPass(c.env.DB, {
+        projectId: project.id,
+        sourceId: null,
+        instruction: `Took the claim the finds argued: ${taken.claim}`,
+        result: `${out.kept} moment${out.kept === 1 ? "" : "s"} · ${fmtSecs(out.secs)}`,
+        undo: { cuts: null, order: null, rules: JSON.stringify(before) },
+        firstChange: null,
+      }).catch(() => {});
+      cut = "changed";
+    } else cut = "empty";
+  }
+
+  /* And Scout looks again, briefed with the claim as it now stands. */
+  const runId = await createRun(c.env.DB, { projectId: project.id, trigger: "revision", brief: taken.claim });
+  const job = await createJob(c.env.DB, { user_id: user.id, type: "scout", ref_id: runId });
+  await setRevisionRun(c.env.DB, c.req.param("rid"), runId);
+  await dispatch(c.env, c.executionCtx, { type: "scout", jobId: job.id, userId: user.id, runId, projectId: project.id, subject: taken.claim.split(/\s+/).slice(0, 4).join(" "), brief: taken.claim });
+  return c.redirect(`${board}?took=${cut}`, 303);
 });
 
 app.get("/p/:id/scout", scoutBoard);
@@ -6125,7 +6180,7 @@ app.get("/api/projects/:id/manifest", async (c) => {
 
   /* The claim and its beats, where this cut came from a plan. */
   const planRow = await c.env.DB
-    .prepare(`SELECT id, claim FROM plans WHERE project_id=? AND user_id=? LIMIT 1`)
+    .prepare(`SELECT id, claim FROM plans WHERE project_id=? AND user_id=? ORDER BY created_at DESC, id DESC LIMIT 1`)
     .bind(project.id, user.id)
     .first<{ id: string; claim: string | null }>();
   let claim: Parameters<typeof buildManifest>[0]["claim"] = null;

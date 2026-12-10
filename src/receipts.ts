@@ -285,7 +285,7 @@ export async function publishedReceipt(db: D1Database, token: string): Promise<R
   if (film) return film;
 
   const planRow = await db
-    .prepare(`SELECT claim FROM plans WHERE project_id=? LIMIT 1`)
+    .prepare(`SELECT claim FROM plans WHERE project_id=? ORDER BY created_at DESC, id DESC LIMIT 1`)
     .bind(project.id)
     .first<{ claim: string | null }>();
 

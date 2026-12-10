@@ -538,7 +538,8 @@ function renderGhosts(d: BoardData): string {
   );
 }
 
-export function renderBoard(d: BoardData): string {
+export function renderBoard(d: BoardData & { took?: string | null }): string {
+  const took = d.took ? `<div class="board-took" data-content role="status" style="margin:0 0 14px;padding:10px 13px;border-radius:8px;background:#17171B;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink}">${esc(d.took)}</div>` : "";
   const gaps = gapsOf(d);
   const byBeat = new Map(gaps.map((g) => [g.beatId, g]));
 
@@ -582,7 +583,7 @@ export function renderBoard(d: BoardData): string {
 
   if (!d.beats.length) {
     return (
-      header +
+      header + took +
       `<div style="border:1px solid ${C.hairline};border-radius:${RADIUS.card};background:${C.surface};padding:16px">` +
       `<div style="font:400 ${SIZE.body} ${FONT.ui};color:${C.ink70}">Nothing yet. Scout turns the brief into ` +
       `things a viewer could point to on camera — never a diagnosis — then searches for each, and for its opposite.</div></div>`
@@ -610,6 +611,6 @@ export function renderBoard(d: BoardData): string {
     `<span>sources &nearr; &nbsp; the ledger &nearr;</span></div>`;
 
   return (
-    header + revise + renderGaps(gaps) + renderGhosts(d) + ordered.map((b) => renderBeat(b, d, byBeat.get(b.id))).join("") + footer
+    header + took + revise + renderGaps(gaps) + renderGhosts(d) + ordered.map((b) => renderBeat(b, d, byBeat.get(b.id))).join("") + footer
   );
 }

@@ -450,11 +450,29 @@ nobody can check.
   beside the cost. Not done: a moment two beats both found is counted to
   the first; and nothing shows *which* takes, only how many.
 
-- **The loop's second turn.** A revision proposes a claim; nothing re-runs
-  Scout against it. PASS-4's Q6 is where the stopping rule for that lives —
-  "the knee of distinct-finds against queries issued" may transfer, and
-  whether angle quality follows the same curve is the open question. One
-  turn is built; the loop is not yet a loop.
+- **The loop's second turn: built, one turn at a time** (10 Dec). A
+  proposed claim is kept when it is made and can be taken
+  (`src/revise-store.ts`): a new plan with the claim and the beats it
+  keeps, the old plan left as it was; the moments only the dropped beats
+  found leave the plan's keep rule and the cut is re-produced, as a pass
+  that can be undone; the project's sentence becomes the claim; and Scout
+  is sent again, briefed with it. Not done, and worth knowing:
+  - **nothing stops the loop, because nothing runs it.** Each turn is a
+    press. PASS-4's Q6 stopping rule ("two rounds with no change",
+    Experiment 6) is for a loop that runs by itself;
+  - **undo puts the moments back and nothing else.** The new plan and the
+    project's sentence stay changed. Undoing a claim is its own act and
+    isn't built: the old plan is in the table and nothing reads it;
+  - **the new claim writes no new beats.** It keeps some of the old ones.
+    What Scout finds for the new claim is on the board, not in the plan;
+  - **the second run's price isn't shown before the press.** The button
+    says Scout is sent; the first run's control doesn't show the ceiling
+    either, and the spec says it should;
+  - **a cut whose plan rule was replaced by hand is left alone**, and the
+    board says the cut is as it was;
+  - taking a proposal has run for real only where the cut was left alone.
+    The path that changes the cut is tested and not yet seen in a browser,
+    and no real proposal has been taken on the live site.
 
 - **A video taken out of a cut** (built 4 Dec, more simply than this note
   used to ask). "Take it out" on each video in Footage's Videos tab, when
