@@ -162,6 +162,7 @@ import { judge } from "./judge.ts";
 import { publishedReceipt, receiptsHtml } from "./receipts.ts";
 import { sharedCard, sharedSound } from "./same-sound-store.ts";
 import { copyTagger } from "./copies.ts";
+import { cantSend, claimBeat, claimSearches } from "./claim-scout.ts";
 import { NEEDS_YOU, NOTHING_TO_GO_ON, spaceFor, WRITER_AWAY, writeThreadLine } from "./thread-line.ts";
 import { DRAFT_PROBLEMS, draftFilm, draftNote, TOPIC_MAX } from "./film-draft.ts";
 import { refusalsDocument } from "./refusals.ts";
@@ -2040,7 +2041,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, searches: lens === "argument" ? await claimSearches(c.env.DB, project.id) : undefined, music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
     ),
   );
 });
@@ -2500,6 +2501,34 @@ app.post("/p/:id/film/fill", async (c) => {
   return c.redirect(`/p/${project.id}/film`, 303);
 });
 
+/*
+ * SEND SCOUT TO SOURCE A CLAIM (src/claim-scout.ts). One run for one line,
+ * of its own kind, so what he finds is evidence for the claim box and never
+ * the shot's picture. Refused, by going back with nothing started, for a
+ * line that isn't an unbacked claim or that he is already out for.
+ */
+app.post("/p/:id/film/claim/scout", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const back = c.redirect(`/p/${project.id}/film?lens=argument`, 303);
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const ref = shotRef(typeof f.at === "string" ? f.at : "");
+  if (!plan || !ref) return back;
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const claim = claimsOf(now.film, now.rules).find((x) => x.ref.section === ref.section && x.ref.i === ref.i);
+  const search = (await claimSearches(c.env.DB, project.id)).get(`${ref.section}:${ref.i}`);
+  if (cantSend({ facts: now.wide.facts, isClaim: !!claim, backed: !!claim?.receipt, search })) return back;
+
+  const runId = await createRun(c.env.DB, { projectId: project.id, trigger: "claim", brief: claim!.line });
+  await writeBeats(c.env.DB, { runId, projectId: project.id, beats: [claimBeat(now.film, ref, claim!.line)] });
+  const job = await createJob(c.env.DB, { user_id: user.id, type: "scout", ref_id: runId });
+  await dispatch(c.env, c.executionCtx, { type: "scout", jobId: job.id, userId: user.id, runId, projectId: project.id, subject: plan.claim.split(/\s+/).slice(0, 4).join(" "), brief: claim!.line });
+  return back;
+});
+
 /**
  * THE BOOTH: the script, one line at a time (doc 22, row 6 for a film). Opens
  * on the line asked for, else the first one not yet recorded.
@@ -2923,7 +2952,8 @@ app.get("/p/:id/film/shot", async (c) => {
         on: !!stands,
         receipt: stands?.receipt ?? null,
         /* Scout's, which carry the words he checked; a link of yours carries no words, so it can't back a line. */
-        finds: now.finds.filter((f) => f.ref.section === ref.section && !f.yours).map((f) => ({ id: f.ledgerId, says: f.quote, from: [f.title, f.channel].filter(Boolean).join(" · ") || f.url })),
+        /* First what he was sent to find for this very line (src/claim-scout.ts), then what Fill found for the scene. */
+        finds: [...((await claimSearches(c.env.DB, project.id)).get(shotKey)?.finds ?? []), ...now.finds.filter((f) => f.ref.section === ref.section && !f.yours)].map((f) => ({ id: f.ledgerId, says: f.quote, from: [f.title, f.channel].filter(Boolean).join(" · ") || f.url })),
         problem: receiptProblem(why),
       }
     : undefined;
@@ -3171,7 +3201,11 @@ app.post("/p/:id/film/claim", async (c) => {
     return back();
   }
   const now = await filmNow(c.env.DB, project.id, plan);
-  const find = text("find") ? now.finds.find((x) => x.ledgerId === text("find") && x.ref.section === ref.section) : undefined;
+  /* One of Fill's for the scene, or one Scout was sent to find for this line. */
+  const find = text("find")
+    ? (now.finds.find((x) => x.ledgerId === text("find") && x.ref.section === ref.section) ??
+      (await claimSearches(c.env.DB, project.id)).get(`${ref.section}:${ref.i}`)?.finds.find((x) => x.ledgerId === text("find")))
+    : undefined;
   let receipt: Receipt | null = null;
   if (find) receipt = receiptFromFind(find, atMoment(find.url, find.startS));
   else {

@@ -22,6 +22,7 @@ import type { ComputedFilm } from "../../film-plan.ts";
 import { moreSays, scriptLine, scriptRec, todo, todoStat, type TodoGroup } from "../../film-todo.ts";
 import { fmt } from "../../rules.ts";
 import { claimStat, receiptSays, STANDING_SAYS, type Claim } from "../../film-claims.ts";
+import { searchSays, SEND_SCOUT, SEND_SCOUT_AGAIN, type ClaimSearch } from "../../claim-scout.ts";
 
 const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
 /** A time that plays the film from there (src/ui/pages/film-player.ts). */
@@ -186,7 +187,7 @@ function maybeBlock(projectId: string, maybes: MaybeClaim[]): string {
 /** A standing's colour: green for the thing itself, red for somebody's say-so, quiet for a report. The canvas's three. */
 export const STANDING_INK = { confirmed: ACCENT.green, secondary: C.ink70, attributed: ACCENT.red } as const;
 
-export function argumentLens(projectId: string, claims: Claim[]): string {
+export function argumentLens(projectId: string, claims: Claim[], searches: ReadonlyMap<string, ClaimSearch> = new Map()): string {
   const rows = claims
     .map((c) => {
       const r = c.receipt;
@@ -199,10 +200,19 @@ export function argumentLens(projectId: string, claims: Claim[]): string {
             ${
               r
                 ? `<span style="display:block;margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.green};font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}"><span data-content>“${esc(r.says)}”</span><br>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline"><span data-content>${esc(r.from || r.url)}</span> &nearr;</a>` : `<span data-content style="color:${C.ink}">${esc(r.from)}</span>`}<br>${r.standing ? `<span data-standing="${r.standing}" style="font-size:${SIZE.meta};font-weight:600;color:${STANDING_INK[r.standing]}">${STANDING_SAYS[r.standing]}</span><br>` : ""}<span style="font-size:${SIZE.meta};color:${C.ink45}">${receiptSays(r)}</span></span>`
-                : `<span style="display:block;margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.red};font-size:${SIZE.secondary};color:${C.ink}">Nothing backs this yet.</span>`
+                : `<span style="display:block;margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.red};font-size:${SIZE.secondary};color:${C.ink}">Nothing backs this yet.${
+                    /* Where sending Scout for it stands (src/claim-scout.ts): out, back with something to read, or back with nothing. */
+                    searchSays(searches.get(`${c.ref.section}:${c.ref.i}`)) ? `<span class="claim-search" data-state="${searches.get(`${c.ref.section}:${c.ref.i}`)!.state}" style="display:block;margin-top:4px;font-size:${SIZE.meta};color:${C.ink70}">${searchSays(searches.get(`${c.ref.section}:${c.ref.i}`))}</span>` : ""
+                  }</span>`
             }
           </span>
-          <a href="/p/${esc(projectId)}/film/shot?at=${at(c.ref)}#claim" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:5px 11px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${r ? "Change" : "Back it"}</a>
+          ${
+            /* Send Scout for a claim nothing backs, unless he is out for it now. The most a run may spend is on the button (doc 18: shown before Run). */
+            !r && searches.get(`${c.ref.section}:${c.ref.i}`)?.state !== "looking"
+              ? `<form method="post" action="/p/${esc(projectId)}/film/claim/scout" style="flex:none;margin:0"><input type="hidden" name="at" value="${esc(`${c.ref.section}:${c.ref.i}`)}"><button type="submit" data-claim-scout style="font-family:inherit;font-size:${SIZE.meta};font-weight:600;padding:5px 11px;border-radius:${RADIUS.button};border:none;background:${C.pill};color:${C.ink};cursor:pointer;white-space:nowrap">${searches.has(`${c.ref.section}:${c.ref.i}`) ? SEND_SCOUT_AGAIN : SEND_SCOUT}</button></form>`
+              : ""
+          }
+          <a href="/p/${esc(projectId)}/film/shot?at=${at(c.ref)}#claim" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:5px 11px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${r ? "Change" : searches.get(`${c.ref.section}:${c.ref.i}`)?.finds.length ? "Read them" : "Back it"}</a>
         </div>
       </div>`;
     })

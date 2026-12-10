@@ -206,9 +206,11 @@ being decided a step at a time. One PR per line, top to bottom.
    only, Attributed — because the person said which when they gave it
    ("What kind of source it is"), and the line under it still says nobody
    here checked. A source can be a name with no link (a page of a book).
-   *Still to do:* finding the claims in a script (Judge); Scout sent to
-   source a claim; a verdict the build works out itself; the doubter's
-   patterns; a breath after every claim.
+   *Scout sent to source a claim* (10 Dec, `src/claim-scout.ts`): "Send
+   Scout" on an unbacked claim, his finds offered in the claim box.
+   *Still to do:* finding the claims in a script (Judge); a verdict the
+   build works out itself; the doubter's patterns; a breath after every
+   claim.
 7. **Export the film.** *Built, everything but the video*
    (`src/film-export.ts`, `/p/:id/film/export`): the canvas's check before it
    goes out — pictures, your voice, claims (while the film checks its facts;
