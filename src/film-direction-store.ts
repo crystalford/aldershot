@@ -29,7 +29,8 @@ import { stillToDo, type DirectionPlan, type StepKind } from "./film-direction.t
 import type { ComputedFilm } from "./film-plan.ts";
 import type { TalkOffer } from "./film-talk.ts";
 import { settleOffer } from "./film-talk-store.ts";
-import { getWide, setWide, type WideRule } from "./film-wide.ts";
+import { getWide, type WideRule } from "./film-wide.ts";
+import { switchWide } from "./film-store.ts";
 import { getLook, setLook, type Look } from "./picture-look.ts";
 import { getBudget, setBudget, type Budget } from "./film-budget.ts";
 
@@ -230,7 +231,7 @@ export async function goDirection(
   }
   /* Rules are switched here and now; the crew is sent only when a step has shots for it. */
   for (const x of steps) {
-    if (x.kind === "rule" && x.rule) await setWide(db, projectId, x.rule.rule, x.rule.on, now);
+    if (x.kind === "rule" && x.rule) await switchWide(db, projectId, x.rule.rule, x.rule.on, now);
     /* The film's look, before anything is sent: what this Go generates is made in it. */
     if (x.kind === "rule" && x.look) await setLook(db, projectId, x.look, now);
     if (x.kind === "rule" && x.budget) await setBudget(db, projectId, x.budget, now);

@@ -12,7 +12,8 @@
  */
 
 import { canonical, type Route } from "./film-route.ts";
-import { setWide, type Wide } from "./film-wide.ts";
+import type { Wide } from "./film-wide.ts";
+import { switchWide } from "./film-store.ts";
 import { ulid } from "./id.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import type { GenRoom } from "./film-direction.ts";
@@ -178,7 +179,7 @@ export async function sayToFilm(
     else if (canonical(r)) a = again(canonical(r)!);
   }
   /* A rule asked for is switched before it is said to be. */
-  if (a.rule) await setWide(db, projectId, a.rule.rule, a.rule.on, now);
+  if (a.rule) await switchWide(db, projectId, a.rule.rule, a.rule.on, now);
   if (a.ask) {
     /* A question: answered with the lines and their receipts, the lead
        sentence above them. With nothing to ask it with, it is "couldn't

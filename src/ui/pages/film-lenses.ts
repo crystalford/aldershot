@@ -21,7 +21,7 @@ import { esc } from "../shell.ts";
 import type { ComputedFilm } from "../../film-plan.ts";
 import { moreSays, scriptLine, scriptRec, todo, todoStat, type TodoGroup } from "../../film-todo.ts";
 import { fmt } from "../../rules.ts";
-import { claimStat, receiptSays, type Claim } from "../../film-claims.ts";
+import { claimStat, receiptSays, STANDING_SAYS, type Claim } from "../../film-claims.ts";
 
 const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
 /** A time that plays the film from there (src/ui/pages/film-player.ts). */
@@ -183,6 +183,9 @@ function maybeBlock(projectId: string, maybes: MaybeClaim[]): string {
  * checked them — or that nothing backs it yet, which is said as plainly as
  * the rest (invariant 4).
  */
+/** A standing's colour: green for the thing itself, red for somebody's say-so, quiet for a report. The canvas's three. */
+export const STANDING_INK = { confirmed: ACCENT.green, secondary: C.ink70, attributed: ACCENT.red } as const;
+
 export function argumentLens(projectId: string, claims: Claim[]): string {
   const rows = claims
     .map((c) => {
@@ -195,7 +198,7 @@ export function argumentLens(projectId: string, claims: Claim[]): string {
             <span data-content style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">${esc(c.scene)}</span>
             ${
               r
-                ? `<span style="display:block;margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.green};font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}"><span data-content>“${esc(r.says)}”</span><br><a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline"><span data-content>${esc(r.from || r.url)}</span> &nearr;</a><br><span style="font-size:${SIZE.meta};color:${C.ink45}">${receiptSays(r)}</span></span>`
+                ? `<span style="display:block;margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.green};font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}"><span data-content>“${esc(r.says)}”</span><br>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline"><span data-content>${esc(r.from || r.url)}</span> &nearr;</a>` : `<span data-content style="color:${C.ink}">${esc(r.from)}</span>`}<br>${r.standing ? `<span data-standing="${r.standing}" style="font-size:${SIZE.meta};font-weight:600;color:${STANDING_INK[r.standing]}">${STANDING_SAYS[r.standing]}</span><br>` : ""}<span style="font-size:${SIZE.meta};color:${C.ink45}">${receiptSays(r)}</span></span>`
                 : `<span style="display:block;margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.red};font-size:${SIZE.secondary};color:${C.ink}">Nothing backs this yet.</span>`
             }
           </span>

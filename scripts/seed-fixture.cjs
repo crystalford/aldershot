@@ -1057,7 +1057,10 @@ async function main() {
     await post("/film/claim", { at: "s3:1", claim: "1", url: "https://example.org/mcluhan-letter-1977", says: "purely rear-view mirror", from: "McLuhan, a letter, 1977" });
     await post("/film/claim", { at: "s4:0", claim: "1" });
     const arg = await (await fetch(BASE + "/p/" + filmId + "/film?lens=argument")).text();
-    const ok = /2 claims · 1 sourced · 1 unsourced/.test(arg);
+    /* How many claims depends on the copy: a sample told to check its facts for the
+       first time arrives with the canvas's own (src/sample-claims.ts), an older
+       one has only these two. What is checked is these two, as they stand. */
+    const ok = /\d+ claims · \d+ sourced · 1 unsourced/.test(arg) && arg.includes("purely rear-view mirror") && arg.includes("Nothing backs this yet.");
     if (!ok) bad += 1;
     console.log((ok ? "  ✓ " : "  ✗ ") + "and its argument lists a claim with a source and one with none");
   }

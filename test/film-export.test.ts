@@ -139,7 +139,7 @@ test("the package: the script, the captions, the credits, the receipts and the r
   const m = JSON.parse(file("manifest.json").data);
   assert.deepEqual([m.title, m.made, m.rendered, m.shots.length], ["NASA as a medium", "2026-12-01T05:00:00.000Z", false, film.sections.flatMap((s) => s.blocks).length]);
   const shot = (section: number, i: number) => m.shots[film.sections.slice(0, section).reduce((n, s) => n + s.blocks.length, 0) + i];
-  assert.deepEqual(shot(2, 1).claim, { backed: true, says: R.says, from: R.from, url: R.url, checkedBy: "nobody here" });
+  assert.deepEqual(shot(2, 1).claim, { backed: true, says: R.says, from: R.from, url: R.url, standing: null, checkedBy: "nobody here" });
   assert.deepEqual(shot(3, 0).claim, { backed: false });
   assert.equal(shot(5, 0).credit, "Disney");
   assert.equal(shot(0, 0).claim, null);

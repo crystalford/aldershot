@@ -44,7 +44,7 @@ test("the rule: off by default, in the canvas's words", () => {
   assert.ok(studio.includes(`"${WIDE_TEXT.facts.name}"`) && studio.includes(WIDE_TEXT.facts.line));
 });
 
-test("a claim rule is closed: a receipt says where it is, as a link, and which words back the line", () => {
+test("a claim rule is closed: a receipt says where it is, and which words back the line", () => {
   assert.equal(parseSectionRule({ kind: "claim", section: "s1", block: 2 }, "r", true, 3).receipt, undefined, "a claim with nothing behind it is a claim");
   assert.deepEqual(parseSectionRule({ kind: "claim", section: "s1", block: 2, receipt: { url: " https://a.b/c ", says: " the words ", from: " Who " } }, "r", true, 3).receipt, { url: "https://a.b/c", says: "the words", from: "Who" });
   assert.equal(parseSectionRule({ kind: "claim", section: "s1", block: 2, receipt: { url: "https://a.b", says: "w", find: "l1" } }, "r", true, 3).receipt!.find, "l1");

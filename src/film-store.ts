@@ -19,11 +19,12 @@ import { depthToRead, drawFailures, drawingNow, drawingRules, filmDrawings, type
 import { ulid } from "./id.ts";
 import type { LinkCheck } from "./link-check.ts";
 import { scriptToPlan, type ScriptIn } from "./film-script.ts";
-import { getWide, type Wide } from "./film-wide.ts";
+import { getWide, setWide, type Wide, type WideRule } from "./film-wide.ts";
 import { planSitting, readSitting, type SitItem } from "./film-sitting.ts";
 import { claimsOf, unbacked } from "./film-claims.ts";
 import { createProject, type Project } from "./projects.ts";
 import { ACTS, DRAWN, SEQ } from "./canvas-film.js";
+import { sampleClaims } from "./sample-claims.ts";
 
 /**
  * WHICH SAMPLE FILM A COPY IS. 1 was design/next's eleven scenes; 2 is the
@@ -140,6 +141,44 @@ export async function openSampleFilm(db: D1Database, userId: string): Promise<st
   const project: Project = await createProject(db, { user_id: userId, title: SAMPLE_TITLE, kind: "essay", brief: plan.claim });
   await saveFilmPlan(db, project.id, plan, { sample: true });
   return project.id;
+}
+
+/**
+ * A film-wide rule switched, from wherever it was said (the Rules lens, a
+ * direction, the conversation). It is `setWide`, and one thing more: the
+ * first time a sample film is told to check its facts, the canvas's
+ * fact-check arrives with the rule (`seedSampleClaims`).
+ */
+export async function switchWide(db: D1Database, projectId: string, rule: WideRule, on: boolean, now = Date.now()): Promise<boolean> {
+  const changed = await setWide(db, projectId, rule, on, now);
+  if (changed && rule === "facts" && on) await seedSampleClaims(db, projectId, now);
+  return changed;
+}
+
+/**
+ * The canvas's fact-check, on the sample (src/sample-claims.ts): each claim
+ * a rule on the line that makes it, with its source and how it stands.
+ *
+ * They arrive when "Check the facts" is switched on, not when the sample is
+ * made: until then they would be twenty-five sentences in the film's rules
+ * about something the film isn't doing. And they arrive once — only on a
+ * sample, only where nobody has marked a claim, ever, and only on a line
+ * that still says what the canvas's says. A sample somebody has rewritten
+ * or fact-checked themselves is theirs. Returns how many landed.
+ */
+export async function seedSampleClaims(db: D1Database, projectId: string, now = Date.now()): Promise<number> {
+  const row = await db.prepare("SELECT sample FROM film_plans WHERE project_id = ?").bind(projectId).first<{ sample: number }>();
+  if (!row?.sample) return 0;
+  const plan = await getFilmPlan(db, projectId);
+  if (!plan) return 0;
+  if ((await getFilmRules(db, projectId, plan.acts.length)).some((r) => r.kind === "claim")) return 0;
+  let n = 0;
+  for (const c of sampleClaims()) {
+    const b = plan.sections.find((s) => s.id === c.section)?.blocks[c.block];
+    if (!b || (b.sound.mode !== "vo" && b.sound.mode !== "sync") || b.sound.text !== c.line) continue;
+    await addFilmRule(db, projectId, c.rule, plan.acts.length, now + n++);
+  }
+  return n;
 }
 
 /**

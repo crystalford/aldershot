@@ -216,8 +216,15 @@ export const HAND_DESIGNS = ["receipt", "compare", "captions"] as const;
 export type HandDesign = (typeof HAND_DESIGNS)[number];
 export const isHandDesign = (v: unknown): v is HandDesign => typeof v === "string" && (HAND_DESIGNS as readonly string[]).includes(v);
 
-/** What backs a claim, as a receipt's verdict field reads it (src/sketch.ts draws "Checked", "One source", "Nothing backs this"). Scout checked a find's words; a source of the person's is one source, unchecked. */
-export const verdictOf = (receipt: { find?: string } | null): "Checked" | "Single" | "Unsourced" => (receipt ? (receipt.find ? "Checked" : "Single") : "Unsourced");
+/**
+ * What backs a claim, as a receipt's verdict field reads it (src/sketch.ts
+ * draws "Checked", "Attributed", "One source", "Nothing backs this"). Scout
+ * checked a find's words; a source said to be only somebody's say-so is
+ * attributed; any other source of the person's is one source, unchecked —
+ * "Confirmed" by their own word is not "Checked" on a viewer's screen.
+ */
+export const verdictOf = (receipt: { find?: string; standing?: string } | null): "Checked" | "Attributed" | "Single" | "Unsourced" =>
+  receipt ? (receipt.find ? "Checked" : receipt.standing === "attributed" ? "Attributed" : "Single") : "Unsourced";
 
 const fit = (text: string, max: number): string => {
   const t = text.replace(/\s+/g, " ").trim();
@@ -225,7 +232,7 @@ const fit = (text: string, max: number): string => {
 };
 
 /** The words a chosen design starts with: the shot's line where it has one, what it shows where it hasn't, and for a receipt what backs the line now. */
-export function seedWords(design: HandDesign, line: string, what: string, receipt: { from: string; find?: string } | null): Record<string, string> {
+export function seedWords(design: HandDesign, line: string, what: string, receipt: { from: string; find?: string; standing?: string } | null): Record<string, string> {
   const said = line.trim() || what.trim();
   if (design === "captions") return { text: fit(said, LONG_FIELD_MAX) };
   if (design === "compare") return { left: "", right: "", caption: fit(said, FIELD_MAX) };
@@ -246,7 +253,7 @@ export async function designDrawing(db: D1Database, projectId: string, ref: Bloc
 }
 
 /** A receipt on screen that no longer says what backs its claim: the verdict it was drawn with, when that isn't the claim's now. Null when it agrees, or isn't a receipt. */
-export function receiptStale(drawing: Drawing | null | undefined, receipt: { find?: string } | null): { says: string; now: string } | null {
+export function receiptStale(drawing: Drawing | null | undefined, receipt: { find?: string; standing?: string } | null): { says: string; now: string } | null {
   if (!drawing || drawing.design !== "receipt") return null;
   const says = String(drawing.words.verdict ?? "").trim().toLowerCase().split(" ")[0];
   const now = verdictOf(receipt).toLowerCase();

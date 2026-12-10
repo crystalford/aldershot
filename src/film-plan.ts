@@ -167,13 +167,28 @@ export interface FilmPlan {
 
 export type SectionRuleKind = "len" | "order" | "declare" | "drop" | "picture" | "sound" | "shot" | "claim" | "link" | "pick";
 
-/** What backs a claim: where it is, the words in it that back the line, and who or what it is. */
+/**
+ * How a source stands to the claim, in the canvas's three words: the thing
+ * itself (confirmed), someone reporting it (secondary), or only that somebody
+ * said so (attributed). It is what whoever gave the source said it is, and is
+ * never worked out here.
+ */
+export const STANDINGS = ["confirmed", "secondary", "attributed"] as const;
+export type Standing = (typeof STANDINGS)[number];
+
+/**
+ * What backs a claim: where it is, the words in it that back the line, and
+ * who or what it is. `url` is "" for a source that is named and has no link
+ * (a page of a book, a broadcast), and then `from` is what names it.
+ */
 export interface Receipt {
   url: string;
   says: string;
   from: string;
   /** Scout's find it was taken from, when it was: he checked the words are there. */
   find?: string;
+  /** How the source stands to the claim, when somebody said. */
+  standing?: Standing;
 }
 
 export interface SectionRule {
@@ -382,11 +397,19 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
   if (kind === "claim" && o.receipt !== undefined) {
     const c = o.receipt as Record<string, unknown>;
     if (typeof c !== "object" || c === null || Array.isArray(c)) fail("rule.receipt", "expected an object");
-    for (const k of Object.keys(c)) if (!["url", "says", "from", "find"].includes(k)) fail(`rule.receipt.${k}`, "not part of a receipt");
+    for (const k of Object.keys(c)) if (!["url", "says", "from", "find", "standing"].includes(k)) fail(`rule.receipt.${k}`, "not part of a receipt");
     const url = str(c.url, "rule.receipt.url").trim(), says = str(c.says, "rule.receipt.says").trim();
-    if (!/^https?:\/\/\S+$/i.test(url)) fail("rule.receipt.url", "a receipt has to say where it is, as a link");
+    const from = c.from === undefined ? "" : str(c.from, "rule.receipt.from").trim();
+    /* A link, or a name: a page of a book has no link and is still somewhere a person can go and look. */
+    if (url ? !/^https?:\/\/\S+$/i.test(url) : !from) fail("rule.receipt.url", "a receipt has to say where it is: a link, or the name of what it is");
     if (!says) fail("rule.receipt.says", "a receipt has to say what backs the line");
-    r.receipt = { url, says, from: c.from === undefined ? "" : str(c.from, "rule.receipt.from").trim(), ...(c.find !== undefined ? { find: str(c.find, "rule.receipt.find") } : {}) };
+    r.receipt = {
+      url,
+      says,
+      from,
+      ...(c.find !== undefined ? { find: str(c.find, "rule.receipt.find") } : {}),
+      ...(c.standing !== undefined ? { standing: oneOf(c.standing, "rule.receipt.standing", STANDINGS) } : {}),
+    };
   }
   if (kind === "pick") {
     if ((o.take === undefined) === (o.drawing === undefined)) fail("rule", "a pick names one take or one drawing");
