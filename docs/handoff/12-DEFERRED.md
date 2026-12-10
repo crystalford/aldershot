@@ -395,11 +395,13 @@ nobody can check.
     the most lead-in" (`src/copies.ts`). The lesser copies in a cut's
     footage carry a tag, worked out each time the cut is computed, and an
     ordinary drop rule names it; a new cut starts with the rule when its
-    footage holds a moment twice, and typing it adds it to any cut. Still
-    to do there: the reason said per moment ("the stream has 14 seconds
-    more before this"), where today the moment says which rule took it
-    out; an offer in the Rules pane when copies arrive in a cut that
-    hasn't the rule; the research's "starts after he explains why" flag
+    footage holds a moment twice, and typing it adds it to any cut. Also
+    built 10 Dec: the moment's Footage row says why ("“The stream” has 14
+    seconds more before this.", `copySays`), and a cut whose footage has
+    copies and no rule about them offers the rule in the conversation's
+    column as a sentence it types (`copyOffer` in `src/ui/pages/cut.ts`;
+    a rule that is switched off counts as an answer, so it is not offered
+    again). Still to do there: the research's "starts after he explains why" flag
     for a clip kept on purpose; and its second and third tie-breaks
     (cleanest, the subject's own channel), which need things nothing
     measures. A one-video cut has no copies by definition;

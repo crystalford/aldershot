@@ -161,7 +161,7 @@ import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
 import { publishedReceipt, receiptsHtml } from "./receipts.ts";
 import { sharedCard, sharedSound } from "./same-sound-store.ts";
-import { copyTagger } from "./copies.ts";
+import { COPY_TAG, copyRead, copySays, copyTagger } from "./copies.ts";
 import { cantSend, claimBeat, claimSearches } from "./claim-scout.ts";
 import { NEEDS_YOU, NOTHING_TO_GO_ON, spaceFor, WRITER_AWAY, writeThreadLine } from "./thread-line.ts";
 import { DRAFT_PROBLEMS, draftFilm, draftNote, TOPIC_MAX } from "./film-draft.ts";
@@ -3620,8 +3620,11 @@ app.get("/p/:id/:stagePath", async (c) => {
              two videos, and every one of them reads "out · no rule keeps it"
              — which is true and useless. */
           const pool = inScope(await listMoments(c.env.DB, user.id, CANDIDATE_POOL), scopeOf(project));
-          const set = toFootageSet(pool, await copyTagger(c.env.DB, user.id, pool));
+          const copies = await copyRead(c.env.DB, user.id, pool);
+          const set = toFootageSet(pool, copies.tags);
           const judged = compute(stored, { set }).st;
+          const copyRules = new Set(stored.filter((r) => r.tag === COPY_TAG).map((r) => String(r.id)));
+          const titleOfSource = new Map(pool.map((m) => [m.source_id, m.source_title]));
 
           /* The pane numbers only the rules proper; a hand decision is the
              escape hatch from them. Same rule, same order, same numbers. */
@@ -3799,6 +3802,9 @@ app.get("/p/:id/:stagePath", async (c) => {
             blockContested,
             blockJudgement,
             addable,
+            /* Copies in this cut's footage that no rule speaks about. A rule
+               that is switched off still counts: the person has answered. */
+            copyOffer: copyRules.size ? 0 : copies.why.size,
             /* Which of Footage's three tabs, and whether this cut is
                narrowed to one video. The tab is in the URL so a link to
                Videos arrives at Videos. */
@@ -3864,6 +3870,14 @@ app.get("/p/:id/:stagePath", async (c) => {
                  because something took it out. */
               strong: m.tags.includes("strong"),
               free: !m.in && m.dropId === null,
+              /* Out as a copy: which video has it fuller, and by how much.
+                 Only when the copy rule is what took it out; a copy that
+                 a hand kept, or that another rule dropped first, is
+                 explained by its note. */
+              copy: (() => {
+                const w = copies.why.get(String(m.id));
+                return w && !m.in && m.dropId !== null && copyRules.has(String(m.dropId)) ? copySays(titleOfSource.get(w.source) ?? "", w.moreMs) : "";
+              })(),
               /* Which recording, where in it, how long, and what thread —
                  the row's identity. The engine's Moment carries ts/dur as
                  text; the POOL has the milliseconds these are formatted

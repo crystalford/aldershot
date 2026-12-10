@@ -380,7 +380,11 @@ p,div{text-wrap:pretty}
    height in a stack is a scroll trap. It becomes an ordinary block. */
 @media (max-width: 860px){
   .asst{position:static;max-width:100%;height:auto}
-  .asst-talk{max-height:340px}
+  /* A capped box that cannot scroll is not capped: its turns ran out of its
+     top, over the Scout card and whatever is offered above it (photographed
+     at 390 wide, 10 Dec). So where it is capped it scrolls, from the top so
+     the first turn can be reached; the client opens it on the newest. */
+  .asst-talk{max-height:340px;overflow-y:auto;justify-content:flex-start}
 }
 /* A LINE OF THE CUT ON A PHONE. The row is picture, words, actions, and the
    actions never shrink: at 390 wide they took 250px and the words got 60, so
@@ -401,7 +405,7 @@ p,div{text-wrap:pretty}
    of the two prices. */
 @media (min-width: 861px) and (max-height: 820px){
   .asst{position:static;height:auto}
-  .asst-talk{max-height:300px}
+  .asst-talk{max-height:300px;overflow-y:auto;justify-content:flex-start}
 }
 /*
  * THE FILM, ITS CONVERSATION AND ITS PLAYER (src/ui/pages/film.ts,

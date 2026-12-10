@@ -197,5 +197,5 @@ test("one footage set: every place that builds one for a cut builds it through t
     for (const hit of src.matchAll(/toFootageSet\(([^\n]*)/g)) calls.push(`${f}: ${hit[1].slice(0, 60)}`);
   }
   assert.ok(calls.length >= 6, `found ${calls.length}`);
-  for (const c of calls) assert.match(c, /^[\w.-]+: pool, await copyTagger\(/, c);
+  for (const c of calls) assert.match(c, /^[\w.-]+: pool, (await copyTagger\(|copies\.tags\))/, c);
 });
