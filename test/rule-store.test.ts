@@ -229,3 +229,16 @@ test("a cut made by len, count and words is the same cut after a reload", async 
      here, so the rows are the moments. */
   assert.deepEqual(before.rows.map((r) => r.key), ["cm2", "cm5"], "count said two, len dropped the 5s and the 60s, words dropped the election");
 });
+
+test("a retired rule comes back retired, and one that isn't comes back without the word", async () => {
+  const back = await round([
+    { id: "a", kind: "drop", on: false, retired: true, text: "Take out the sponsor read.", tag: "ad" },
+    { id: "b", kind: "keep", on: true, text: "Keep the working out.", tag: "work" },
+    { id: "c", kind: "len", on: false, retired: true, minSecs: 10, text: "Nothing under ten seconds." },
+  ]);
+  assert.deepEqual(back.map((r) => r.retired), [true, undefined, true]);
+  assert.equal("retired" in back[1], false);
+  /* It rides with the rule's other own things, and doesn't knock them out. */
+  assert.equal(back[2].minSecs, 10);
+  assert.deepEqual(back.map((r) => r.on), [false, true, false]);
+});

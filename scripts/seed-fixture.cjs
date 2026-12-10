@@ -537,7 +537,7 @@ async function main() {
      *
      * Nobody in this transcript mentions a sponsor. The pane renders a rule
      * like this identically to one holding the cut together, so the offer to
-     * retire it — "Does nothing now — switch it off" — had no account in the
+     * retire it — "Does nothing now — retire it" — had no account in the
      * product that could produce it. Now one can.
      */
     {
@@ -878,7 +878,7 @@ async function main() {
   const rulesWant = [
     ["the rules pane is numbered", /THE RULES/],
     ["four rules render", /rule-toggle/],
-    ["a rule doing nothing offers to go off", /Does nothing now — switch it off/],
+    ["a rule doing nothing offers to be retired", /Does nothing now — retire it/],
     ["the hand fix is folded, not numbered", /and 1 fix by hand/],
     ["and it can be undone", /class="fix-undo"[^>]*data-moment="fix-clip-10"/],
     ["and the cut page has a lens for them", /href="\/p\/[^"]+\/rules"[^>]*>Rules</],

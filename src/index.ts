@@ -3614,6 +3614,7 @@ app.get("/p/:id/:stagePath", async (c) => {
               text: r.text ?? r.kind,
               on: r.on,
               hand: Boolean(r.hand),
+              ...(r.retired ? { retired: true } : {}),
               effect: effectLine(stored, r, { set }),
               /* For the one kind with alternatives — an order rule offers
                  the other two orders as chips. */
@@ -4471,7 +4472,7 @@ app.post("/api/projects/:id/rules/:ruleId", async (c) => {
   const project = await getProject(c.env.DB, c.req.param("id"), user.id);
   if (!project) return c.json({ error: "not found" }, 404);
 
-  const b = await body<{ on?: boolean; order?: string; wins?: boolean }>(c);
+  const b = await body<{ on?: boolean; order?: string; wins?: boolean; retire?: boolean }>(c);
   const ruleId = c.req.param("ruleId");
   const rules = await loadRules(c.env.DB, project.id);
   const rule = rules.find((r) => String(r.id) === ruleId);
@@ -4549,8 +4550,34 @@ app.post("/api/projects/:id/rules/:ruleId", async (c) => {
     return c.json({ ok: true, kept: done.kept, secs: done.secs });
   }
 
+  /*
+   * RETIRE IT, OR BRING IT BACK (src/rules.ts, Rule.retired). Retiring
+   * switches the rule off and lists it under the others; bringing it back
+   * puts it among them again, still off, for its own switch to turn on.
+   * The cut is re-produced only when the rule was on, since that is the
+   * only case in which anything could change.
+   */
+  if (b.retire !== undefined) {
+    const retire = Boolean(b.retire);
+    if (Boolean(rule.retired) === retire) return c.json({ ok: true, unchanged: true });
+    const next = rules.map((r) => {
+      if (String(r.id) !== ruleId) return r;
+      const { retired: _was, ...rest } = r;
+      return retire ? { ...rest, on: false, retired: true } : rest;
+    });
+    if (retire && rule.on) {
+      const redone = await recomputeFromRules(c.env, { userId: user.id, projectId: project.id, rules: next, scope: scopeOf(project) });
+      if (!redone) return c.json({ error: "there is no footage left to cut from" }, 422);
+    }
+    await saveRules(c.env.DB, project.id, next);
+    await recordPass(c.env.DB, { projectId: project.id, sourceId: null, instruction: `${retire ? "Retired" : "Brought back"}: ${rule.text ?? rule.kind}`, result: retire ? "It did nothing; the cut is as it was." : "It is off until you switch it on.", firstChange: null }).catch(() => {});
+    return c.json({ ok: true });
+  }
+
   const on = Boolean(b.on);
   if (rule.on === on) return c.json({ ok: true, unchanged: true });
+  /* A retired rule comes back before it is switched on: one thing at a time, and the pane only offers the one. */
+  if (on && rule.retired) return c.json({ error: "Bring that rule back first." }, 422);
 
   const next = rules.map((r) => (String(r.id) === ruleId ? { ...r, on } : r));
   const out = await recomputeFromRules(c.env, { userId: user.id, projectId: project.id, rules: next, scope: scopeOf(project) });

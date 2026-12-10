@@ -842,14 +842,15 @@ const SIGNED_OFF = new Map([
       "beats a tick beside it.",
   ],
   [
-    "Does nothing now — switch it off",
-    "The prototype says 'Does nothing now — archive it' and archiving is " +
-      "not something a rule can do here: invariant 6 is that nothing is " +
-      "deleted and rules switch off, and there is no archived state on a " +
-      "rule. A rule removed from the pane would be a cut with an " +
-      "unexplained shape. So the sentence is the prototype's and the verb " +
-      "is the one that describes the press. docs/handoff/12-DEFERRED.md.",
+    "Does nothing now — retire it",
+    "The prototype says 'Does nothing now — archive it', and archiving " +
+      "there removes the rule from the list. Here a retired rule is not " +
+      "removed (invariant 6): it is off, keeps its number, and is listed " +
+      "under the others, where it can be brought back. So the sentence is " +
+      "the prototype's and the verb is the one for a rule that stays. " +
+      "docs/handoff/12-DEFERRED.md.",
   ],
+  ["Bring it back", "Beside a retired rule: it goes back among the others, still off."],
   /*
    * THE EMPTY STATES, which this check could not see until today.
    *

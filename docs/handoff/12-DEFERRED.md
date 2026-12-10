@@ -392,17 +392,16 @@ nobody can check.
   - **The per-source measurement the item above asks for is this one**: each
     second's level is now on file. The gain staging is still unbuilt.
 
-- **Archiving a rule.** The prototype's rules pane offers "Does nothing now —
-  archive it" on a rule that is on and matching nothing, and archiving there
-  removes it from the list. Invariant 6 is that nothing is deleted and rules
-  switch off, and a rule gone from the pane is a cut with an unexplained
-  shape — the one thing a pane of visible rules exists to prevent. So the
-  build keeps the sentence and changes the verb: **"Does nothing now — switch
-  it off"**, and the rule stays listed, struck through, saying "off".
-  To build the stronger thing honestly: an `archived_at` on the rule, a
-  "retired rules" disclosure below the fixes, and the archived ones still
-  counted in any explanation of why a moment is where it is. Signed off in
-  `check-fidelity.cjs` with this reasoning.
+- **Retiring a rule: built** (9 Dec). The prototype's rules pane offers
+  "Does nothing now — archive it" on a rule that is on and matching
+  nothing, and archiving there removes it from the list. A rule gone from
+  the pane is a cut with an unexplained shape, so here it is retired: off,
+  keeping its number, and listed under the others in "Retired rules",
+  where "Bring it back" puts it among them again, still off. The verb on
+  the offer is "retire it". What it doesn't do: only a rule that does
+  nothing is offered the press (any rule can be retired through the
+  route); and an explanation of why a moment is where it is doesn't name
+  retired rules, since a rule that is off decided nothing.
 
 - **Which recorded takes a revision would strand.** `src/revise.ts` prices a
   change of claim, and the only cost that cannot be undone by pressing
