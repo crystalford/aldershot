@@ -22,6 +22,7 @@ import type { ComputedFilm } from "../../film-plan.ts";
 import { moreSays, scriptLine, scriptRec, todo, todoStat, type TodoGroup } from "../../film-todo.ts";
 import { fmt } from "../../rules.ts";
 import { claimStat, receiptSays, STANDING_SAYS, type Claim } from "../../film-claims.ts";
+import type { ArgCheck } from "../../film-argument.ts";
 import { searchSays, SEND_SCOUT, SEND_SCOUT_AGAIN, type ClaimSearch } from "../../claim-scout.ts";
 
 const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
@@ -187,7 +188,33 @@ function maybeBlock(projectId: string, maybes: MaybeClaim[]): string {
 /** A standing's colour: green for the thing itself, red for somebody's say-so, quiet for a report. The canvas's three. */
 export const STANDING_INK = { confirmed: ACCENT.green, secondary: C.ink70, attributed: ACCENT.red } as const;
 
-export function argumentLens(projectId: string, claims: Claim[], searches: ReadonlyMap<string, ClaimSearch> = new Map()): string {
+/** A check's dot: green for nothing to do, Scout's cyan for worth a look, red for more than the film can carry. The canvas's three. */
+const CHECK_DOT = { ok: ACCENT.green, look: ACCENT.cyan, stop: ACCENT.red } as const;
+
+/** The film laid against its claims (src/film-argument.ts): each check a name, a sentence, and the rows it is about. */
+function checksBlock(projectId: string, checks: ArgCheck[]): string {
+  if (!checks.length) return "";
+  return `<div class="arg-checks" style="margin-top:16px;display:flex;flex-direction:column;gap:8px">${checks
+    .map(
+      (ck) => `<div data-check="${ck.kind}" data-state="${ck.state}" style="padding:12px 14px;border-radius:10px;background:#141418">
+        <div style="display:flex;gap:8px;align-items:center"><span style="flex:none;width:7px;height:7px;border-radius:50%;background:${CHECK_DOT[ck.state]}"></span><span style="font-size:13px;font-weight:600">${ck.name}</span>${ck.items.length ? `<span data-content style="font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${ck.items.length}</span>` : ""}</div>
+        <div data-content style="margin-top:3px;padding-left:15px;font-size:12.5px;line-height:1.5;color:${C.ink70};text-wrap:pretty">${esc(ck.text)}</div>
+        ${
+          ck.items.length
+            ? `<div style="margin-top:8px;padding-left:15px;display:flex;flex-direction:column;gap:2px">${ck.items
+                .map(
+                  (it) =>
+                    `<div style="display:flex;gap:10px;align-items:baseline">${playFrom(projectId, "argument", it.startS)}<a data-content href="/p/${esc(projectId)}/film/shot?at=${at(it.ref)}#claim" style="flex:1;min-width:0;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink};text-decoration:none">${esc(it.label)}</a>${it.note ? `<span data-content data-note style="flex:none;font-size:${SIZE.meta};color:${C.ink45};white-space:nowrap">${esc(it.note)}</span>` : ""}</div>`,
+                )
+                .join("")}</div>`
+            : ""
+        }
+      </div>`,
+    )
+    .join("")}</div>`;
+}
+
+export function argumentLens(projectId: string, claims: Claim[], searches: ReadonlyMap<string, ClaimSearch> = new Map(), checks: ArgCheck[] = []): string {
   const rows = claims
     .map((c) => {
       const r = c.receipt;
@@ -219,6 +246,7 @@ export function argumentLens(projectId: string, claims: Claim[], searches: Reado
     .join("");
   return `<div style="margin-top:22px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">The argument</span><span data-content style="font-size:11.5px;font-variant-numeric:tabular-nums;color:${C.ink45}">${esc(claimStat(claims))}</span></div>
     <div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:${C.ink45}">What the film stands on.</div>
+    ${checksBlock(projectId, checks)}
     ${claims.length ? `<div style="margin-top:14px">${rows}</div>` : `<div style="margin-top:22px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">No line is marked as a claim yet. Open a shot and say its line claims something.</div>`}`;
 }
 

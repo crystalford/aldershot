@@ -62,6 +62,7 @@ import { renderTalk, TALK_SCRIPT, type DirectionShown } from "./film-talk.ts";
 import { playerScript, renderNow } from "./film-player.ts";
 import { argumentLens, scriptLens, todoLens } from "./film-lenses.ts";
 import { claimsOf, unbacked } from "../../film-claims.ts";
+import { argumentChecks } from "../../film-argument.ts";
 import { liveMarker, liveScript } from "./film-live.ts";
 import { shotsNow, type PlayShot } from "../../film-player.ts";
 import { fmt } from "../../rules.ts";
@@ -400,7 +401,7 @@ export function renderFilm(d: FilmPageData): string {
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing)) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims) : []) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches) : scriptLens(d.projectId, film)}
+    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing)) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims) : []) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims)) : scriptLens(d.projectId, film)}
   </div>
   </div>
   ${TALK_SCRIPT}
