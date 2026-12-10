@@ -19,6 +19,7 @@
  * PURE. Worked out from the computed film and who is busy, every time.
  */
 
+import { searchSays, type ClaimSearch } from "./claim-scout.ts";
 import type { ComputedBlock, ComputedFilm } from "./film-plan.ts";
 import { pictureNeed, sectionNeed, whoFills, type BlockRef } from "./film-needs.ts";
 
@@ -39,7 +40,39 @@ export interface TodoItem {
   fresh?: boolean;
   /** How many other moments fit the same shot, when any do. */
   more?: number;
+  /** For a claim Scout was sent to source: where that stands, in the Argument's own sentence (src/claim-scout.ts, `searchSays`). */
+  search?: string;
+  /** He came back with something: the press is to read it, not to go and find a source. */
+  read?: boolean;
 }
+
+/**
+ * WHAT SCOUT BROUGHT BACK, SAID ONCE AT THE TOP OF TO DO.
+ *
+ * A claim's own row is in To do only when its shot needs nothing else: a
+ * line still to record is listed as that. So a search that came back for a
+ * claim on such a shot would be said nowhere here. This counts them across
+ * the film, for claims that still have nothing behind them: how many he
+ * has something to read for, and how many he looked for and found nothing.
+ * One he is still out for is not news yet. Null when there is none.
+ */
+export function searchNews(unbacked: ReadonlySet<string>, searches: ReadonlyMap<string, ClaimSearch>): { says: string; read: boolean } | null {
+  let found = 0, empty = 0;
+  for (const [at, s] of searches) {
+    if (!unbacked.has(at) || s.state === "looking") continue;
+    if (s.finds.length) found++;
+    else empty++;
+  }
+  if (!found && !empty) return null;
+  const claims = (k: number) => (k === 1 ? "1 claim" : `${k} claims`);
+  return {
+    says: [found ? `Scout came back with something to read for ${claims(found)}.` : "", empty ? `He looked for ${found ? `${empty} more` : claims(empty)} and found nothing.` : ""].filter(Boolean).join(" "),
+    read: found > 0,
+  };
+}
+
+/** What a claim's button says when Scout has brought something back for it. The Argument's own word. */
+export const READ_THEM = "Read them";
 
 export interface TodoGroup {
   kind: TodoKind;
@@ -99,6 +132,7 @@ export function todo(
   unbacked: ReadonlySet<string> = new Set(),
   fits: ReadonlyMap<string, { id?: string; quote: string; source_title: string; start_ms: number; more?: number }> = new Map(),
   fresh: ReadonlySet<string> = new Set(),
+  searches: ReadonlyMap<string, ClaimSearch> = new Map(),
 ): TodoGroup[] {
   const fitAt = new Set(fits.keys());
   const by = new Map<TodoKind, TodoItem[]>();
@@ -113,6 +147,11 @@ export function todo(
         where: `${s.title}, ${b.dur} ${b.dur === 1 ? "second" : "seconds"}`,
         ...(kind === "fits" ? { fit: fitLine(fits.get(`${s.id}:${i}`)!), ...(fits.get(`${s.id}:${i}`)!.id ? { fitId: fits.get(`${s.id}:${i}`)!.id } : {}), ...(fresh.has(`${s.id}:${i}`) ? { fresh: true } : {}), ...((fits.get(`${s.id}:${i}`)!.more ?? 0) > 0 ? { more: fits.get(`${s.id}:${i}`)!.more } : {}) } : {}),
       };
+      /* A claim Scout was sent for says where that stands here too, so a search that came back is not only on the Argument. */
+      const sent = kind === "claim" ? searches.get(`${s.id}:${i}`) : undefined;
+      const says = searchSays(sent);
+      if (says) item.search = says;
+      if (sent && sent.state !== "looking" && sent.finds.length) item.read = true;
       by.set(kind, [...(by.get(kind) ?? []), item]);
     });
   }

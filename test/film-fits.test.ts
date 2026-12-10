@@ -112,7 +112,7 @@ test("a long moment is cut short with an ellipsis; the film page looks only when
   assert.match(src, /const looks = lens === "todo" \|\| \(await footageSince\(c\.env\.DB, user\.id, seen\)\);/);
   assert.match(src, /const choices = looks \? fitChoices\(await meantChoices\(c\.env, user\.id, project\.id, now\.film, now\.clips\), footageChoices\(now\.film, now\.clips, await listMoments\(c\.env\.DB, user\.id, CLIP_POOL\), no\), no\) : undefined;/);
   assert.match(src, /sitting, fits, fresh, notClaims: [^\n]+?, music: await filmMusic\(c\.env\.DB, project\.id\), watched: now\.watched/);
-  assert.match(readFileSync("src/ui/pages/film.ts", "utf8"), /sittingView\(d\.sitting, film, busy, open, wide\.facts, d\.watched\) : null \}, d\.fits, d\.fresh, wide\.facts \? maybeClaims\(film, d\.rules, d\.notClaims\) : \[\]\)/);
+  assert.match(readFileSync("src/ui/pages/film.ts", "utf8"), /sittingView\(d\.sitting, film, busy, open, wide\.facts, d\.watched\) : null \}, d\.fits, d\.fresh, wide\.facts \? maybeClaims\(film, d\.rules, d\.notClaims\) : \[\], d\.searches\)/);
 });
 
 // ── footage that arrived ─────────────────────────────────────────────────
