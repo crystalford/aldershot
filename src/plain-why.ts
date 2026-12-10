@@ -54,3 +54,26 @@ export const RENDER_FAILED = "Couldn't put it together. Try again; if it happens
 export const HEARD_FAILED = "I didn’t catch that. Try saying it again.";
 export const VOICE_FAILED = "Couldn’t make that voice. Try again; if it happens twice, it’s ours to fix.";
 export const UPLOAD_FAILED = "Couldn’t finish the upload. Try it again; nothing you already sent is lost.";
+
+/**
+ * WHAT A FAILED JOB SAYS ON THE PAGE. A job's failure is stored as "ours:
+ * the machine's" ("Couldn't read that video: spawn ... ENOENT"), and the
+ * stored text has to stay that way: `requeueTransientReads` reads it to
+ * tell a busy machine from a broken file. So the row keeps the machine's
+ * words and the page doesn't show them. Where a stored failure is shown or
+ * answered, it goes through this:
+ *   - text that reads as a sentence throughout is shown as it is, "ours:
+ *     theirs" included when theirs reads too;
+ *   - "ours: a machine talking" shows ours, and what to do;
+ *   - anything else shows `fallback`.
+ */
+export const JOB_AGAIN = "Try again; if it happens twice, it’s ours to fix.";
+export function shownWhy(stored: string | null | undefined, fallback: string): string {
+  const t = (stored ?? "").trim();
+  if (!t) return fallback;
+  if (isSentence(t)) return t;
+  /* Not a sentence as a whole: ours, where what is before the colon reads as ours, and what to do. */
+  const cut = t.indexOf(": ");
+  if (cut > 0 && isSentence(`${t.slice(0, cut)}.`)) return `${t.slice(0, cut)}. ${JOB_AGAIN}`;
+  return fallback;
+}

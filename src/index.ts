@@ -13,7 +13,7 @@
 import { claimRefusals, refuseClaim } from "./film-claim-looks.ts";
 import { filmsToKeep, keepsWeekly, setKeepWeekly } from "./film-keep.ts";
 import { mailsArrivals, setMailArrivals } from "./arrival-mail.ts";
-import { HEARD_FAILED, plainWhy, UPLOAD_FAILED, VOICE_FAILED } from "./plain-why.ts";
+import { HEARD_FAILED, plainWhy, shownWhy, UPLOAD_FAILED, VOICE_FAILED } from "./plain-why.ts";
 import { clearArrived, fitChoices, meantChoices } from "./film-fits.ts";
 import { addFilmMusic, dropFilmMusic, filmMusic, MUSIC_MAX_BYTES, MUSIC_MIMES } from "./film-music.ts";
 import { accountEnv, ownKey, removeOwnKey, saveOwnKey } from "./own-key.ts";
@@ -685,7 +685,7 @@ const homeHandler = async (c: Ctx) => {
                * happened.
                */
               if (j.state === "failed") {
-                return { text: j.error ?? `Couldn't finish ${what}`, at: j.finished_at ?? j.created_at, state: j.state, href, link: "Retry" };
+                return { text: shownWhy(j.error, `Couldn't finish ${what}.`), at: j.finished_at ?? j.created_at, state: j.state, href, link: "Retry" };
               }
               const done: Record<string, [string, string]> = {
                 transcribe: [`Finished transcribing ${what}`, "Start cutting"],
@@ -8744,7 +8744,9 @@ app.get("/api/jobs", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
   const ids = (c.req.query("ids") || "").split(",").filter(Boolean);
-  return c.json({ jobs: ids.length ? await getJobs(c.env.DB, ids) : await activeJobs(c.env.DB, user.id) });
+  /* A failure is answered as the page should show it (src/plain-why.ts, shownWhy); the row keeps the machine's account. */
+  const jobs = ids.length ? await getJobs(c.env.DB, ids) : await activeJobs(c.env.DB, user.id);
+  return c.json({ jobs: jobs.map((j) => (j.error ? { ...j, error: shownWhy(j.error, "That didn’t finish.") } : j)) });
 });
 
 /** Owner-only real spend (05-INFRA-AND-COSTS.md; the panel itself is Phase 8). */
