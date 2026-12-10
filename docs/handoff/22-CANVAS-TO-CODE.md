@@ -75,9 +75,16 @@ being decided a step at a time. One PR per line, top to bottom.
    eighteen, each shot's length its words at the plan's pace. Not a word is
    changed, dropped or moved (a test holds it to that); every line is yours
    and unrecorded, every picture a sketch still to draw, described only as
-   being for its line; a scene's question is one it asks, or none. *Still to
-   do:* a plan from a sentence or a topic, which is a model's job (`Direct`)
-   and needs its contract and eval set first.
+   being for its line; a scene's question is one it asks, or none. *From a
+   sentence, as far as a script* (10 Dec, `src/film-draft.ts`): the same
+   page takes a sentence and the director model writes a first draft into
+   the script box — scenes of narration, a title, what it argues — for the
+   person to read and change before the same "Lay it out". Its contract is
+   a closed schema; it is given no length and no genre word; it may not
+   supply a fact, and writes [check: …] where one is needed, which the
+   layout refuses until each is filled or removed. *Still to do:* its eval
+   set (12-DEFERRED has why the draft shipped without one), and a sentence
+   typed on Home going there.
 2. **Edit a shot** — the panel behind "Edit this block". *Built, as a page
    (`/p/:id/film/shot?at=section:index`, `src/ui/pages/film-shot.ts`):* what
    the picture is and who makes it — the five of the canvas's ways the

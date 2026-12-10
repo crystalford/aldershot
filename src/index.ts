@@ -163,6 +163,7 @@ import { publishedReceipt, receiptsHtml } from "./receipts.ts";
 import { sharedCard, sharedSound } from "./same-sound-store.ts";
 import { copyTagger } from "./copies.ts";
 import { NEEDS_YOU, NOTHING_TO_GO_ON, spaceFor, WRITER_AWAY, writeThreadLine } from "./thread-line.ts";
+import { DRAFT_PROBLEMS, draftFilm, draftNote, TOPIC_MAX } from "./film-draft.ts";
 import { refusalsDocument } from "./refusals.ts";
 import { lengthChange, pickProposal } from "./cut-opening.ts";
 import { applyRule, compute, effectLine, fmt as fmtSecs, isOrder, orderText, ruleKey, toFootageSet, type Order, type Rule } from "./rules.ts";
@@ -3238,6 +3239,26 @@ app.post("/film/new", async (c) => {
     if (!(e instanceof ScriptError)) throw e;
     return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew({ ...input, script: input.script.slice(0, SCRIPT_MAX), problem: e.message })), 422);
   }
+});
+
+/*
+ * A FIRST DRAFT FROM A SENTENCE (src/film-draft.ts). It comes back as the
+ * same page with the draft in the box: no project is made and nothing is a
+ * film until the person presses "Lay it out" on words they have read.
+ */
+app.post("/film/draft", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const f = await c.req.parseBody();
+  const topic = (typeof f.topic === "string" ? f.topic : "").slice(0, TOPIC_MAX);
+  const show = (d: Parameters<typeof renderFilmNew>[0], status: 200 | 400 | 402 | 503 = 200) =>
+    c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew({ topic, ...d })), status);
+  /* A model call the person asked for: the same brake as the others. */
+  const limit = await underLimit(c.env.DB, user.id);
+  if (!limit.allowed) return show({ topicProblem: limit.says }, 402);
+  const out = await draftFilm(c.env, user.id, topic);
+  if ("problem" in out) return show({ topicProblem: out.problem }, out.problem === DRAFT_PROBLEMS.away ? 503 : 400);
+  return show({ title: out.title, claim: out.claim, script: out.script, drafted: draftNote(out) });
 });
 
 app.post("/api/film/sample", async (c) => {
