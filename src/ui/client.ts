@@ -6165,7 +6165,17 @@ async function record(button) {
   live.hidden = false;
 
   const chunks = [];
-  const started = Date.now();
+  /* Set when the recorder starts, which in the booth is after the count-in. */
+  let started = Date.now();
+  let ended = false;
+  /* THE BOOTH'S COUNT-IN AND ITS WORDS (src/ui/pages/booth.ts). The panel says how many beats to count before the take starts,
+     and how fast the line is read; the line's words light up at that pace while the take runs. It is the reading pace the film
+     plans with, and nothing listens for where the voice has got to. */
+  const countIn = Math.max(0, Math.min(5, Number(panel.getAttribute("data-count-in") || 0)));
+  const countEl = panel.querySelector(".rec-count");
+  const wps = Number(panel.getAttribute("data-wps") || 0);
+  const lineWords = wps > 0 ? [...document.querySelectorAll(".booth-word")] : [];
+  const lightWords = (n) => { for (let i = 0; i < lineWords.length; i++) lineWords[i].style.opacity = i < n ? "1" : "0.38"; };
   const recorder = new MediaRecorder(stream);
   recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
 
@@ -6197,12 +6207,18 @@ async function record(button) {
        which is better than refusing to record. */
   }
 
+  let counting = countIn > 0;
   const tick = setInterval(() => {
+    if (counting) return;
     const s2 = Math.round((Date.now() - started) / 1000);
     clock.textContent = Math.floor(s2 / 60) + ":" + String(s2 % 60).padStart(2, "0");
-  }, 250);
+    if (lineWords.length) lightWords(Math.floor(((Date.now() - started) / 1000) * wps) + 1);
+  }, 120);
 
   const teardown = () => {
+    ended = true;
+    if (countEl) { countEl.hidden = true; countEl.textContent = ""; }
+    for (let i = 0; i < lineWords.length; i++) lineWords[i].style.opacity = "";
     clearInterval(tick);
     if (frame) cancelAnimationFrame(frame);
     if (audio) audio.close().catch(() => {});
@@ -6258,8 +6274,25 @@ async function record(button) {
 
   live.querySelector(".rec-stop").addEventListener("click", () => stop(true), { once: true });
   live.querySelector(".rec-cancel").addEventListener("click", () => stop(false), { once: true });
+  /* The count-in: the beats, one at a time, with the microphone's bars already moving. Stop or Cancel during it ends it with
+     nothing recorded. The take starts on the beat after "1". */
+  if (counting && countEl) {
+    countEl.hidden = false;
+    if (lineWords.length) lightWords(0);
+    for (let n = countIn; n >= 1 && !ended; n--) {
+      countEl.textContent = String(n);
+      await new Promise((resolve) => setTimeout(resolve, COUNT_BEAT_MS));
+    }
+    countEl.hidden = true;
+    countEl.textContent = "";
+  }
+  counting = false;
+  if (ended) return;
+  started = Date.now();
   recorder.start();
 }
+/* One beat of the booth's count-in. */
+const COUNT_BEAT_MS = 700;
 
 /* The film's booth: the same recorder, outside the cut's block list, so it
    needs its own binding. The panel carries where the take goes. */
