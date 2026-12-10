@@ -40,6 +40,8 @@ import { pickLine, wordBudget, whatFailed, type GateContext } from "./line-gates
 
 export const THREAD_LINE_VERSION = "thread-line-1";
 export const CANDIDATES = 5;
+/** Room for the answer, and for a model that thinks first. */
+export const THREAD_LINE_TOKENS = 8000;
 
 export const THREAD_LINE_SCHEMA = {
   name: "thread_lines",
@@ -175,7 +177,14 @@ export async function writeThreadLine(env: Env, userId: string, input: ThreadLin
   try {
     const model = resolveFor("direct", env);
     return await writeThreadLineWith(async (system, user) => {
-      const out = await callRouted(env, "direct", model, { system, user, maxTokens: 2000, schema: THREAD_LINE_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: THREAD_LINE_VERSION, where: "thread-line" });
+      /*
+       * 8000, NOT 2000. Asked for real for the first time (scripts/probe-writers.ts,
+       * 10 Dec), the model spent all 2000 on thinking and every answer came back
+       * cut off: five threads, five times "the writer couldn't be reached". The
+       * answer is five short lines; the room is for a model that reasons before
+       * it writes them. The same lesson src/plan.ts wrote down about 4000.
+       */
+      const out = await callRouted(env, "direct", model, { system, user, maxTokens: THREAD_LINE_TOKENS, schema: THREAD_LINE_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: THREAD_LINE_VERSION, where: "thread-line" });
       const used = usageTokens(out.raw);
       await meter(env.DB, { user_id: userId, job_type: "pass", tokens_in: used.tokensIn, tokens_out: used.tokensOut, provider: model.provider === "anthropic" ? "anthropic" : "workers-ai", outcome: "found" }).catch(() => undefined);
       return out.raw;

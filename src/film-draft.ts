@@ -51,6 +51,12 @@ export const SCENES = [3, 10] as const;
 export const PARAGRAPHS = [1, 5] as const;
 /** The longest sentence taken to draft from. */
 export const TOPIC_MAX = 600;
+/**
+ * Room for a draft, and for a model that thinks first. It was 8000: asked
+ * for real (scripts/probe-writers.ts, 10 Dec) one draft in three spent all
+ * of it and came back cut off, which the person saw as "nothing usable".
+ */
+export const FILM_DRAFT_TOKENS = 16000;
 
 export const FILM_DRAFT_SCHEMA = {
   name: "film_draft",
@@ -168,7 +174,7 @@ export async function draftFilmWith(ask: Ask, topic: string): Promise<Drafted> {
 export async function draftFilm(env: Env, userId: string, topic: string): Promise<Drafted> {
   return draftFilmWith(async (system, user) => {
     const model = resolveFor("direct", env);
-    const out = await callRouted(env, "direct", model, { system, user, maxTokens: 8000, schema: FILM_DRAFT_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: FILM_DRAFT_VERSION, where: "film-draft" });
+    const out = await callRouted(env, "direct", model, { system, user, maxTokens: FILM_DRAFT_TOKENS, schema: FILM_DRAFT_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: FILM_DRAFT_VERSION, where: "film-draft" });
     const used = usageTokens(out.raw);
     await meter(env.DB, { user_id: userId, job_type: "pass", tokens_in: used.tokensIn, tokens_out: used.tokensOut, provider: model.provider === "anthropic" ? "anthropic" : "workers-ai", outcome: "found" }).catch(() => undefined);
     return out.raw;

@@ -23,10 +23,10 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { callRouted } from "../src/breaker.ts";
 import { resolveFor } from "../src/models.ts";
-import { draftFilmWith, FILM_DRAFT_SCHEMA, FILM_DRAFT_VERSION } from "../src/film-draft.ts";
+import { draftFilmWith, FILM_DRAFT_SCHEMA, FILM_DRAFT_TOKENS, FILM_DRAFT_VERSION } from "../src/film-draft.ts";
 import { gateLine, pickLine } from "../src/line-gates.ts";
 import { SAMPLE_CLIPS, SAMPLE_STRANDS } from "../src/sample-vlogs.ts";
-import { readLines, THREAD_LINE_SCHEMA, THREAD_LINE_VERSION, threadLineSystem, threadLineUser, writeThreadLineWith } from "../src/thread-line.ts";
+import { readLines, THREAD_LINE_SCHEMA, THREAD_LINE_TOKENS, THREAD_LINE_VERSION, threadLineSystem, threadLineUser, writeThreadLineWith } from "../src/thread-line.ts";
 import { wordBudget } from "../src/line-gates.ts";
 import { fakeD1 } from "../test/helpers/fake-d1.ts";
 
@@ -67,7 +67,7 @@ for (const strand of SAMPLE_STRANDS) {
   const seen: string[][] = [];
   const t0 = Date.now();
   const out = await writeThreadLineWith(async (system, user) => {
-    const r = await callRouted(env, "direct", model, { system, user, maxTokens: 2000, schema: THREAD_LINE_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: THREAD_LINE_VERSION, where: "probe-thread-line" });
+    const r = await callRouted(env, "direct", model, { system, user, maxTokens: THREAD_LINE_TOKENS, schema: THREAD_LINE_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: THREAD_LINE_VERSION, where: "probe-thread-line" });
     seen.push(readLines(r.raw));
     return r.raw;
   }, { about: "three vlogs about leaving the city", thread: strand, moments, ctx }).catch((e) => ({ unreachable: true as const, err: String(e).slice(0, 160) }));
@@ -89,7 +89,7 @@ const TOPICS = ["a video essay about why rent rose faster than wages in big citi
 let drafted = 0, plain = 0;
 for (const topic of TOPICS) {
   const t0 = Date.now();
-  const out = await draftFilmWith(async (system, user) => (await callRouted(env, "direct", model, { system, user, maxTokens: 8000, schema: FILM_DRAFT_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: FILM_DRAFT_VERSION, where: "probe-film-draft" })).raw, topic);
+  const out = await draftFilmWith(async (system, user) => (await callRouted(env, "direct", model, { system, user, maxTokens: FILM_DRAFT_TOKENS, schema: FILM_DRAFT_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: FILM_DRAFT_VERSION, where: "probe-film-draft" })).raw, topic);
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   console.log(`\n-- “${topic}” · ${secs}s`);
   if ("problem" in out) { console.log(`   → ${out.problem}`); continue; }
@@ -99,7 +99,7 @@ for (const topic of TOPICS) {
   const outside = out.script.replace(/\[check:[^\]]*\]/gi, "");
   const facts = [...outside.matchAll(/[^.\n]*(?:\b\d[\d,.]*%?|“[^”]{12,}”)[^.\n]*\./g)].map((m) => m[0].trim()).filter((s) => !s.startsWith("#"));
   /* What the sentence itself said is given, not supplied: 2020 in the third topic. */
-  const supplied = facts.filter((f) => !(topic.match(/\d+/g) ?? []).some((n) => f.includes(n) && (f.match(/\d[\d,.]*/g) ?? []).every((x) => x === n)));
+  const supplied = facts.filter((f) => !(topic.match(/\d+/g) ?? []).some((n) => f.includes(n) && (f.match(/\d[\d,.]*/g) ?? []).every((x) => x.replace(/[,.]+$/, "") === n)));
   if (supplied.length) plain++;
   console.log(`   title: ${out.title}\n   claim: ${out.claim}\n   ${scenes} scenes · ${words} words · ${out.unchecked} [check: …] · ${out.removed} teaser sentences removed · ${supplied.length} sentences stating a figure or a quotation with no mark`);
   supplied.slice(0, 6).forEach((f) => console.log(`     ! ${f.slice(0, 200)}`));
