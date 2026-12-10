@@ -14,6 +14,7 @@ import { claimRefusals, refuseClaim } from "./film-claim-looks.ts";
 import { filmsToKeep, keepsWeekly, setKeepWeekly } from "./film-keep.ts";
 import { mailsArrivals, setMailArrivals } from "./arrival-mail.ts";
 import { HEARD_FAILED, plainWhy, shownWhy, UPLOAD_FAILED, VOICE_FAILED } from "./plain-why.ts";
+import { NO_MOMENTS, NO_RULES, NOTHING_KEPT, useRulesOn } from "./recipe.ts";
 import { clearArrived, fitChoices, meantChoices } from "./film-fits.ts";
 import { addFilmMusic, dropFilmMusic, filmMusic, MUSIC_MAX_BYTES, MUSIC_MIMES } from "./film-music.ts";
 import { accountEnv, ownKey, removeOwnKey, saveOwnKey } from "./own-key.ts";
@@ -2554,6 +2555,29 @@ app.post("/p/:id/film/claim/no", async (c) => {
   return c.redirect(`/p/${project.id}/film?lens=todo#maybe`, 303);
 });
 
+/** What the page says for each way "Use these rules on another video" can make no cut. */
+const RULES_SAID: Record<string, string> = { none: NO_MOMENTS, norules: NO_RULES, nothing: NOTHING_KEPT, gone: "That video isn’t in your footage." };
+
+/**
+ * "USE THESE RULES ON ANOTHER VIDEO" (src/recipe.ts): a new cut of the
+ * chosen video, produced from this cut's rules. This cut isn't touched. The
+ * video is the person's own or it is nothing (getSource asks with their id).
+ */
+app.post("/p/:id/rules/use", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  const back = (code: string) => c.redirect(`/p/${project.id}/cut?view=rules&rules=${code}#use-rules`, 303);
+  const source = typeof f.source === "string" && f.source ? await getSource(c.env.DB, f.source, user.id) : null;
+  if (!source) return back("gone");
+  const made = await useRulesOn(c.env, { userId: user.id, kind: project.kind, rules: await loadRules(c.env.DB, project.id), source: { id: source.id, title: source.title } });
+  if ("error" in made) return back(made.error === NO_MOMENTS ? "none" : made.error === NO_RULES ? "norules" : "nothing");
+  await recordPass(c.env.DB, { projectId: made.projectId, sourceId: null, instruction: `Opened with the rules of “${project.title}”`, result: `${made.rules} rule${made.rules === 1 ? "" : "s"} · ${made.kept} moment${made.kept === 1 ? "" : "s"}`, firstChange: null }).catch(() => {});
+  return c.redirect(`/p/${made.projectId}/cut?view=rules`, 303);
+});
+
 /** Keep a copy of the film each week, or stop (src/film-keep.ts). */
 app.post("/p/:id/film/keep", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -3273,6 +3297,8 @@ app.get("/p/:id/:stagePath", async (c) => {
       { title: `${project.title} — Aldershot`, view: "cut", screenLabel: "Cutting room", email: user.email },
       renderCut({
         projectId: project.id,
+        /* What "Use these rules on another video" answered when it made no cut (src/recipe.ts): a code in the address, our sentence on the page. */
+        rulesSaid: RULES_SAID[c.req.query("rules") ?? ""] ?? null,
         /* The videos this cut is made of, for the lettered chips beside the
            title. A cut of one recording is that recording; an assembled one
            is whatever its beats pull from, in the order it uses them. */
