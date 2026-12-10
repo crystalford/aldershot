@@ -1953,7 +1953,9 @@ app.get("/p/:id/film", async (c) => {
   if (!plan) return c.redirect(`/p/${project.id}/cut`, 302);
   const now = await filmNow(c.env.DB, project.id, plan);
   /* The scene the conversation is about: the one in the address, if the film has it. */
-  const asked = c.req.query("scene") ?? null;
+  /* A reel is asked for of the whole film (src/film-player.ts): the line that carries its button is said to the film, and a conversation narrowed to one scene doesn't list it. So a reel in the address opens the film unscoped, whatever scene came with it. */
+  const reelAsked = Boolean(c.req.query("reel"));
+  const asked = reelAsked ? null : (c.req.query("scene") ?? null);
   const scope = asked && now.film.sections.some((s) => s.id === asked) ? asked : null;
   /* A direction whose steps have all finished says so before the conversation is read. */
   await settleDirections(c.env.DB, project.id, { runs: now.runs, finds: now.finds, drawings: now.drawings });

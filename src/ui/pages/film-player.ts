@@ -32,7 +32,7 @@ import { C, FONT, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
 import { drawingEngine, drawingSvg, emptyFrameSvg, stillAt, youSvg } from "../../sketch.ts";
-import { isGenerated, kineticAt, playTotal, READ_BAND, READ_DIM, stillMove, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S } from "../../film-player.ts";
+import { REEL_MOST_S, reelItems, reelNext, reelSeconds, isGenerated, kineticAt, playTotal, READ_BAND, READ_DIM, stillMove, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S } from "../../film-player.ts";
 import { GLOBE_PAGE, globeEngine } from "../../globe.ts";
 import { DEPTH_PAGE, depthEngine } from "../../depth-move.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
@@ -120,6 +120,10 @@ export function playerScript(): string {
 const __name = (f) => f;
 const E = (${drawingEngine.toString()})();
 const shotAt = ${shotAt.toString()};
+const reelItems = ${reelItems.toString()};
+const reelSeconds = ${reelSeconds.toString()};
+const reelNext = ${reelNext.toString()};
+const REEL_MOST_S = ${REEL_MOST_S};
 const kineticAt = ${kineticAt.toString()};
 const stillMove = ${stillMove.toString()};
 const READ_BAND = ${READ_BAND};
@@ -341,10 +345,18 @@ function mount(root, dataEl, drive) {
     el.play.title = playing ? "Pause (space)" : "Play (space)";
     el.big.hidden = playing || T >= 0.05;
   };
+  /* The reel: stretches of the film played one after another, then a stop. Anything else the person presses ends it. */
+  let reel = null;
+  const stopReel = (finished) => { if (!reel) return; const done = reel.done; reel = null; done(!!finished); };
   const tick = (now) => {
     if (playing) {
       T = T0 + (now - t0) / 1000;
       if (T >= totalS) { T = totalS - 0.01; playing = false; stopAudio(); stopTune(); }
+    }
+    if (playing && reel) {
+      const nx = reelNext(reel.items, reel.idx, T);
+      if (nx === "end") { T = reel.items[reel.idx].until - 0.01; playing = false; stopAudio(); stopTune(); stopReel(true); }
+      else if (nx !== null) { reel.idx = nx; T = reel.items[nx].from + 0.01; T0 = T; t0 = now; last = -1; tuneTo(T); reel.step(nx); }
     }
     render();
     if (playing) tuneStep(shotAt(shots, T), now);
@@ -376,7 +388,8 @@ function mount(root, dataEl, drive) {
   q("now-prev").addEventListener("click", () => { const k = shotAt(shots, T); drive("seek", T - shots[k].startS > 1 ? shots[k].startS : shots[Math.max(0, k - 1)].startS); });
   q("now-next").addEventListener("click", () => { const k = shotAt(shots, T); if (k + 1 < shots.length) drive("seek", shots[k + 1].startS); });
   render();
-  return { root, pair: root.getAttribute("data-pair"), play, pause, seek, reload, isPlaying: () => playing };
+  const watch = (items, step, done) => { stopReel(false); pause(); reel = { items, idx: 0, step, done }; seek(items[0].from + 0.01); step(0); play(); };
+  return { root, pair: root.getAttribute("data-pair"), play, pause, seek, reload, isPlaying: () => playing, shots: () => shots, watch, stopReel };
 }
 
 const found = typeof document.querySelectorAll === "function" ? [...document.querySelectorAll(".film-now")] : [];
@@ -384,6 +397,8 @@ const roots = found.length ? found : [document.getElementById("now")].filter(Boo
 const players = [];
 const groupOf = (p) => (p.pair ? players.filter((x) => x.pair === p.pair) : [p]);
 const act = (group, op, arg) => {
+  /* A press on the player is the person taking over: the reel is finished with. */
+  players.forEach((x) => x.stopReel(false));
   if (op === "toggle") { const any = group.some((x) => x.isPlaying()); group.forEach((x) => (any ? x.pause() : x.play())); }
   else if (op === "play") group.forEach((x) => { if (!x.isPlaying()) x.play(); });
   else if (op === "seek") group.forEach((x) => x.seek(arg));
@@ -411,6 +426,34 @@ if (players.length) {
     act(groupOf(first), "play");
     if (getComputedStyle(first.root).position !== "sticky") first.root.scrollIntoView({ block: "start" });
   });
+  /* "Watch what it did": the shots a direction brought back, one after another. */
+  const fmtS = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  const startReel = (a) => {
+    const items = reelItems(first.shots(), a.getAttribute("data-reel").split(","), REEL_MOST_S);
+    if (!items.length) return;
+    const say = a.querySelector(".reel-say"), len = a.querySelector(".reel-len"), end = a.parentNode.querySelector(".reel-end");
+    const was = say.getAttribute("data-was") || say.textContent;
+    say.setAttribute("data-was", was);
+    if (end) end.hidden = true;
+    first.watch(items, (i) => { say.textContent = "Watching — " + (i + 1) + " of " + items.length; if (len) len.hidden = true; }, (finished) => { say.textContent = was; if (len) len.hidden = false; if (end) end.hidden = !finished; });
+    if (getComputedStyle(first.root).position !== "sticky") first.root.scrollIntoView({ block: "start" });
+  };
+  const reels = typeof document.querySelectorAll === "function" ? [...document.querySelectorAll(".talk-reel")] : [];
+  for (const a of reels) {
+    const items = reelItems(first.shots(), a.getAttribute("data-reel").split(","), REEL_MOST_S);
+    if (!items.length) { a.parentNode.hidden = true; continue; }
+    const len = a.querySelector(".reel-len");
+    if (len) len.textContent = " · " + fmtS(reelSeconds(items));
+  }
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest(".talk-reel");
+    if (!a) return;
+    e.preventDefault();
+    startReel(a);
+  });
+  const asked = new URL(location.href).searchParams.get("reel");
+  const askedFor = asked ? reels.find((a) => a.getAttribute("data-reel") === asked) : null;
+  if (askedFor) startReel(askedFor);
   const from = Number(new URL(location.href).searchParams.get("play"));
   if (from > 0) players.forEach((x) => x.seek(from + 0.01));
 }

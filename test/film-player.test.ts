@@ -13,9 +13,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { filmFrom, sampleFilmPlan } from "../src/film-store.ts";
-import { kineticAt, playerShots, playTotal, rollSeconds, shotAt, type PlayShot } from "../src/film-player.ts";
+import { REEL_MOST_S, reelItems, reelNext, reelSeconds, kineticAt, playerShots, playTotal, rollSeconds, shotAt, type PlayShot } from "../src/film-player.ts";
 import { applyShotRules, parseSectionRule, PlanShapeError } from "../src/film-plan.ts";
 import { WIDE_DEFAULT } from "../src/film-wide.ts";
 import type { SectionRule } from "../src/film-plan.ts";
@@ -99,7 +100,7 @@ test("the player on the page: the first shot still, and the film as data a scrip
 
 /* ── the script, against a stand-in page ─────────────────────────────── */
 
-function stage(search = "", list: PlayShot[] = shots) {
+function stage(search = "", list: PlayShot[] = shots, reels: unknown[] | null = null) {
   const mk = (cls = "") => {
     const fns: Record<string, Array<(e: unknown) => void>> = {};
     const el: Record<string, unknown> & { fire: (k: string, e?: unknown) => void } = {
@@ -129,6 +130,7 @@ function stage(search = "", list: PlayShot[] = shots) {
   const data = { textContent: json };
   const doc = mk("doc");
   doc.getElementById = (id: string) => (id === "now" ? root : id === "film-play" ? data : null);
+  if (reels) (doc as Record<string, unknown>).querySelectorAll = (q: string) => (q === ".talk-reel" ? reels : []);
   const audios: Array<{ src: string; currentTime: number; playing: boolean; play: () => Promise<void>; pause: () => void; preload: string }> = [];
   class FakeAudio { src: string; currentTime = 0; playing = false; preload = ""; constructor(src: string) { this.src = src; audios.push(this); } play() { this.playing = true; return Promise.resolve(); } pause() { this.playing = false; } }
   let clock = 0;
@@ -139,7 +141,8 @@ function stage(search = "", list: PlayShot[] = shots) {
   );
   const E = drawingEngine();
   return {
-    els, marks, audios, E,
+    els, marks, audios, E, mk, root,
+    click(target: unknown) { doc.fire("click", { target, preventDefault() {} }); },
     /** Move the clock on and run the frames that were waiting. */
     run(ms: number) { clock += ms; for (const f of frames.splice(0)) f(clock); },
     key(code: string, target: unknown = { closest: () => null }) { doc.fire("keydown", { code, target, preventDefault() {} }); },
@@ -503,4 +506,101 @@ test("two players sharing a pair play, pause and step together; one unpaired goe
   doc.fire("click", { target: { closest: (q: string) => (q === "[data-play-from]" ? { getAttribute: () => "0" } : null) }, preventDefault() {} });
   run(1000);
   assert.deepEqual([a.text("now-state"), b.text("now-state"), a.text("now-clock"), b.text("now-clock")], ["playing", "playing", "0:01 / 1:10", "0:01 / 1:10"]);
+});
+
+/* ── the reel ────────────────────────────────────────────────────────── */
+
+test("a reel is its shots as stretches of the film: in the film's order, eight seconds of each at most, once each, and only shots the film has", () => {
+  const a = shots.find((s) => s.dur < 8)!, b = shots.filter((s) => s.dur > 8).at(-1)!, c = shots.find((s) => s.dur > 8 && s.startS < a.startS) ?? shots[0];
+  assert.ok(c.startS < a.startS && a.startS < b.startS, "three shots in the film's order: a long one, a short one, a long one");
+  const key = (s: PlayShot) => `${s.section}:${s.shot - 1}`;
+  const items = reelItems(shots, [key(b), key(a), "s99:0", key(a), key(c), "nonsense"], REEL_MOST_S);
+  assert.deepEqual(items, [c, a, b].map((s) => ({ from: s.startS, until: s.startS + Math.min(8, s.dur) })));
+  assert.equal(REEL_MOST_S, 8);
+  assert.ok(shots.some((s) => s.dur > 8) && shots.some((s) => s.dur < 8), "the sample has shots either side of eight seconds, so the cap is exercised");
+  assert.equal(reelSeconds(items), Math.round([c, a, b].reduce((n, s) => n + Math.min(8, s.dur), 0)));
+  assert.deepEqual(reelItems(shots, [], 8), []);
+  assert.equal(reelSeconds([]), 0);
+  assert.equal(reelSeconds([{ from: 0, until: 2.4 }, { from: 5, until: 7.3 }]), 5, "whole seconds, for a clock");
+  /* Where it is: carry on, jump to the next, or the end. */
+  const two = [{ from: 10, until: 18 }, { from: 40, until: 44 }];
+  assert.deepEqual([reelNext(two, 0, 10.5), reelNext(two, 0, 17.99), reelNext(two, 0, 18), reelNext(two, 1, 43), reelNext(two, 1, 44)], [null, null, 1, null, "end"]);
+});
+
+function reelButton(p: ReturnType<typeof stage>, keys: string) {
+  const say = p.mk("reel-say"), len = p.mk("reel-len"), end = p.mk("reel-end"), wrap = p.mk("wrap"), a = p.mk("talk-reel");
+  say.textContent = "Watch what it did";
+  end.hidden = true;
+  (a.attrs as Record<string, string>)["data-reel"] = keys;
+  a.querySelector = (q: unknown) => (q === ".reel-say" ? say : q === ".reel-len" ? len : null);
+  wrap.querySelector = (q: unknown) => (q === ".reel-end" ? end : null);
+  (a as Record<string, unknown>).parentNode = wrap;
+  a.closest = ((q: string) => (q === ".talk-reel" ? a : null)) as never;
+  return { a, say, len, end, wrap };
+}
+
+test("the script plays a reel: each shot in turn, the button counting, then it stops and says so", () => {
+  const A = shots[3], B = shots[9];
+  const keys = `${B.section}:${B.shot - 1},${A.section}:${A.shot - 1}`;
+  const btns: unknown[] = [];
+  const p = stage("", shots, btns);
+  /* The button exists before the script runs, as it does on the page; so stage again with it in place. */
+  const r = reelButton(p, keys);
+  const q = stage("", shots, [r.a]);
+  const secs = Math.round(Math.min(8, A.dur) + Math.min(8, B.dur));
+  assert.equal(r.len.textContent, ` · 0:${String(secs).padStart(2, "0")}`, "its length, from the film as it stands");
+  q.click(r.a);
+  assert.equal(r.say.textContent, "Watching — 1 of 2");
+  assert.equal(r.len.hidden, true);
+  q.run(16);
+  assert.equal(q.text("now-state"), "playing");
+  assert.equal(q.text("now-label"), A.label, "the earlier shot first, whatever order they were named in");
+  /* Through the first stretch: the playhead jumps to the second shot. */
+  q.run(Math.min(8, A.dur) * 1000 + 50);
+  assert.equal(r.say.textContent, "Watching — 2 of 2");
+  q.run(16);
+  assert.equal(q.text("now-label"), B.label);
+  assert.equal(r.end.hidden, true);
+  /* Through the second: it stops, the button is itself again, and the end is said. */
+  q.run(Math.min(8, B.dur) * 1000 + 50);
+  q.run(16);
+  assert.equal(q.text("now-state"), "paused");
+  assert.equal(r.say.textContent, "Watch what it did");
+  assert.equal(r.len.hidden, false);
+  assert.equal(r.end.hidden, false);
+  /* Pressed again, it plays again, and the end line goes away while it does. */
+  q.click(r.a);
+  assert.equal(r.end.hidden, true);
+  assert.equal(r.say.textContent, "Watching — 1 of 2");
+  /* The person takes the player back: the reel is over, and nothing claims everything was shown. */
+  (q.els["now-next"] as unknown as { fire: (k: string) => void }).fire("click");
+  assert.equal(r.say.textContent, "Watch what it did");
+  assert.equal(r.end.hidden, true);
+  q.run(60000);
+  q.run(16);
+  assert.equal(q.text("now-state"), "playing", "and the film plays on past where the reel would have stopped it");
+});
+
+test("a reel none of whose shots are in the film is not offered; one asked for in the address starts by itself", () => {
+  const p0 = stage("", shots, []);
+  const gone = reelButton(p0, "s99:0,s98:3");
+  stage("", shots, [gone.a]);
+  assert.equal(gone.wrap.hidden, true);
+  const A = shots[5];
+  const key = `${A.section}:${A.shot - 1}`;
+  const there = reelButton(p0, key);
+  const q = stage(`?reel=${encodeURIComponent(key)}`, shots, [there.a]);
+  assert.equal(there.say.textContent, "Watching — 1 of 1");
+  q.run(16);
+  assert.equal(q.text("now-label"), A.label);
+  /* A reel in the address that no button on the page carries starts nothing. */
+  const other = reelButton(p0, key);
+  const q2 = stage("?reel=s1:0", shots, [other.a]);
+  assert.equal(other.say.textContent, "Watch what it did");
+  assert.equal(q2.text("now-state"), "paused");
+});
+
+test("a reel in the address opens the film unscoped: the line that carries its button is said to the whole film", () => {
+  const src = readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8");
+  assert.match(src, /const reelAsked = Boolean\(c\.req\.query\("reel"\)\);\s+const asked = reelAsked \? null : \(c\.req\.query\("scene"\) \?\? null\);/);
 });

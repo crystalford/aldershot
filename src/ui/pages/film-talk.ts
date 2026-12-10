@@ -96,6 +96,19 @@ function line(projectId: string, m: TalkLine): string {
           <span style="flex:1"></span><span data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">${esc(o.diff)}</span>
         </div>
       </div>`;
+  /*
+   * THE REEL (src/film-player.ts): "Watch what it did", on the line a
+   * finished direction says. It stays after the walk-through is answered:
+   * what changed can be watched again. A link, so that on a page with no
+   * player it goes to the film and plays there; with the player on the
+   * page, the player's script takes the press. The length is filled in by
+   * that script from the film as it stands, and the button is hidden if
+   * none of its shots are in the film any more.
+   */
+  const keys = (o?.reel ?? []).filter((k) => /^[\w-]+:\d+$/.test(k));
+  const reel = keys.length
+    ? `<div style="margin-top:10px"><a class="talk-reel" data-reel="${esc(keys.join(","))}" href="/p/${esc(projectId)}/film?reel=${encodeURIComponent(keys.join(","))}" style="display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:6px;background:${C.ink};color:${C.canvas};text-decoration:none">▶ <span class="reel-say">Watch what it did</span><span class="reel-len" data-content style="font-variant-numeric:tabular-nums"></span></a><div class="reel-end" hidden style="margin-top:8px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">That’s everything from that direction. Approve what you like right in the film — or redo any of it.</div></div>`
+    : "";
   /* A direction's steps, listed under what it says, as the canvas lists them. */
   const steps = o?.kind === "direction" && o.plan
     ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${o.plan.steps
@@ -116,6 +129,7 @@ function line(projectId: string, m: TalkLine): string {
       <div data-content style="font-size:${SIZE.secondary};line-height:1.55;color:rgba(236,236,241,0.85);text-wrap:pretty">${esc(m.text)}</div>
       ${answered}
       ${steps}
+      ${reel}
       ${offer}
     </div>
   </div>`;

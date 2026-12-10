@@ -118,6 +118,31 @@ export function directionProgress(d: FilmDirection, runs: FillRun[], finds: Find
   return { steps, done: steps.every((s) => s.state === "done"), drawn, found, failedDraw, missed, rules };
 }
 
+/**
+ * The shots a direction brought back — a find where Scout was sent, a
+ * drawing or a generated picture that finished — as "section:index". What
+ * the reel plays. A shot Scout missed or Sketch couldn't draw is as it was,
+ * so it isn't in it.
+ */
+export function directionReel(d: FilmDirection, runs: FillRun[], finds: Find[], drawings: FilmDrawing[]): string[] {
+  const out: string[] = [];
+  const add = (ref: BlockRef) => {
+    const k = `${ref.section}:${ref.i}`;
+    if (!out.includes(k)) out.push(k);
+  };
+  for (const s of d.steps) {
+    if (s.kind === "scout") {
+      const run = runs.find((r) => r.id === s.runId);
+      for (const ref of s.refs) if (finds.some((f) => sameRef(f.ref, ref) && f.at >= (run?.createdAt ?? d.at))) add(ref);
+    } else if (s.kind !== "rule") {
+      (s.drawingIds ?? []).forEach((id, n) => {
+        if (drawings.find((x) => x.id === id)?.state === "done" && s.refs[n]) add(s.refs[n]);
+      });
+    }
+  }
+  return out;
+}
+
 /** The canvas's line when a direction is done, and the walk-through offered if anything came back. */
 export function doneSays(d: FilmDirection, p: DirectionProgress): { text: string; offer: TalkOffer | null } {
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
@@ -184,9 +209,11 @@ export async function settleDirections(
     const r = await db.prepare("UPDATE film_directions SET done_at = ? WHERE id = ? AND project_id = ? AND done_at IS NULL").bind(now, d.id, projectId).run();
     if (!(r.meta?.changes ?? 0)) continue;
     const { text, offer } = doneSays(d, p);
+    /* With the walk-through goes the reel: the same shots, to watch in the film before approving any. */
+    const reel = offer ? directionReel(d, parts.runs, parts.finds, parts.drawings) : [];
     await db
       .prepare("INSERT INTO film_talk (id, project_id, who, text, scene, offer, created_at) VALUES (?, ?, 'story', ?, NULL, ?, ?)")
-      .bind(ulid(now), projectId, text, offer ? JSON.stringify(offer) : null, now)
+      .bind(ulid(now), projectId, text, offer ? JSON.stringify(reel.length ? { ...offer, reel } : offer) : null, now)
       .run();
     said += 1;
   }

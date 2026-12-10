@@ -19,7 +19,7 @@ import { planFill, type BlockRef } from "../src/film-needs.ts";
 import { isDirection, namedAct, planDirection, planHead, planSays, stillToDo } from "../src/film-direction.ts";
 import { answer } from "../src/film-talk.ts";
 import { answerOffer, filmTalk, sayToFilm } from "../src/film-talk-store.ts";
-import { clearDirection, directionProgress, filmDirections, goDirection, settleDirections, type SendCrew } from "../src/film-direction-store.ts";
+import { clearDirection, directionProgress, directionReel, filmDirections, goDirection, settleDirections, type SendCrew } from "../src/film-direction-store.ts";
 import { startDrawings } from "../src/film-drawings.ts";
 import { beatIdFor, fillBeats, RUN_STALE_MS } from "../src/film-crew.ts";
 import { createRun, writeBeats } from "../src/scout-store.ts";
@@ -189,12 +189,26 @@ test("ACCEPTANCE: a direction planned, Go pressed, worked through, and said done
     done.text,
     `Done with “use NASA footage wherever it exists, and draw the rest”. ${drawIds.length - 1} pictures to approve, 1 find to check. ${missed} ${missed === 1 ? "shot" : "shots"} couldn’t be found — the board says what Scout tried; 1 shot couldn’t be drawn — the film page says why.`,
   );
-  assert.deepEqual(done.offer, { kind: "look", scene: null, head: "Look through them now, one at a time.", yes: "Walk me through (Recommended)", no: "Later", diff: `${drawIds.length} shots` });
+  /* With the walk-through, the reel: the one shot Scout found and every shot that was drawn — not the one that failed, not the ones Scout missed. */
+  const reelKey = (r: { section: string; i: number }) => `${r.section}:${r.i}`;
+  const reel = [reelKey(d.steps[0].refs[0]), ...d.steps[1].refs.slice(1).map(reelKey)];
+  assert.deepEqual(done.offer, { kind: "look", scene: null, head: "Look through them now, one at a time.", yes: "Walk me through (Recommended)", no: "Later", diff: `${drawIds.length} shots`, reel });
+  assert.equal(new Set(reel).size, reel.length);
+  assert.deepEqual(directionReel((await filmDirections(db, id))[0], now.runs, now.finds, now.drawings), reel);
+  /* A direction that only switched a rule, or brought nothing back, has nothing to watch. */
+  assert.deepEqual(directionReel({ ...d, steps: [{ kind: "rule", label: "x", refs: [] }] }, now.runs, now.finds, now.drawings), []);
+  assert.deepEqual(directionReel(d, now.runs, [], []), []);
+  /* A shot that came back two ways is in it once. */
+  assert.equal(directionReel({ ...d, steps: [d.steps[0], d.steps[0]] }, now.runs, now.finds, now.drawings).length, 1);
 
   /* The list beside the conversation: working, then done, then cleared — and still there underneath. */
   const shown = (dd: Awaited<ReturnType<typeof filmDirections>>[number]) => ({ id: dd.id, text: dd.text, done: !!dd.doneAt, progress: directionProgress(dd, now.runs, now.finds, now.drawings, T0 + 5000) });
   const page = renderFilm({ projectId: id, title: "t", plan: p, rules: now.rules, talk, scope: null, direction: shown((await filmDirections(db, id))[0]) });
   assert.match(page, /class="film-direction"/);
+  /* On the line it said: "Watch what it did", a link to the film that the player's script takes over, and the canvas's closing line waiting. */
+  const csv = reel.join(",");
+  assert.ok(page.includes(`<a class="talk-reel" data-reel="${csv}" href="/p/${id}/film?reel=${encodeURIComponent(csv)}"`), "the reel's shots, on the button");
+  assert.match(page, /▶ <span class="reel-say">Watch what it did<\/span><span class="reel-len" data-content[^>]*><\/span><\/a><div class="reel-end" hidden[^>]*>That’s everything from that direction\. Approve what you like right in the film — or redo any of it\.<\/div>/);
   assert.match(page, /●<\/span><span data-content>Scout looks for \d+ real shots? — NASA, the archives, the news</, "the plan's steps, listed under it");
   assert.match(page, /●<\/span><span data-content>Sketch draws \d+ shots? still waiting for a picture</);
   assert.match(page, />Done</);

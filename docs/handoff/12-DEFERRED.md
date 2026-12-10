@@ -514,11 +514,19 @@ nobody can check.
   says the cut is re-produced from rules — and it needs deciding how a hand
   move and an order rule share one list.
 
+- **The reel is built for a direction, not yet for a sitting** (10 Dec). A
+  finished direction's line has "Watch what it did": up to eight seconds of
+  each shot that came back, in the film's order, then the canvas's closing
+  line (`reelItems` in src/film-player.ts, `directionReel`). The canvas
+  has two more reels and neither is here: "Watch what you made today" at
+  the end of a sitting, and "While you were away". A direction that
+  finished before this has no reel on its line. With two players paired on
+  one page, only the first plays it. The Manual doesn't mention it yet.
+
 - **What the Manual doesn't say yet.** `/manual` (src/ui/pages/manual.ts)
   ports design/canvas/Manual.dc.html with its two live examples, and says
   less than the canvas where the build does less: no prices or budgets for
-  generated pictures, no cue sheet or ledger in the package, no "reel" at the
-  end of a direction, Scout's Traced and the whole of "Ways to tell a scene"
+  generated pictures, no cue sheet or ledger in the package, Scout's Traced and the whole of "Ways to tell a scene"
   marked Planned (only a held shot and words that move are built). Each
   comes back into the Manual's copy when the thing it describes is real.
 
