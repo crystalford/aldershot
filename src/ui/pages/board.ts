@@ -448,8 +448,12 @@ function renderRow(r: BoardRow, projectId?: string): string {
           `<button type="submit" style="padding:4px 9px;border:0;border-radius:${RADIUS.pill};background:${C.ink};color:${C.canvas};` +
           `font:500 ${SIZE.meta} ${FONT.ui};cursor:pointer">Attach</button></form>`
         : ""
-      : `<button type="button" style="padding:4px 9px;border:0;border-radius:${RADIUS.pill};background:${C.pill};` +
-        `color:${C.ink70};font:500 ${SIZE.meta} ${FONT.ui};cursor:pointer">Make it a mission</button>`) +
+      : /* Checked, and not in the source: there is nothing to go and capture, so nothing offers to. The row stays, saying so
+           (invariant 4); it was drawn with the same button as a row nobody had read. */
+        r.kind === "unbacked"
+        ? ""
+        : `<button type="button" style="padding:4px 9px;border:0;border-radius:${RADIUS.pill};background:${C.pill};` +
+          `color:${C.ink70};font:500 ${SIZE.meta} ${FONT.ui};cursor:pointer">Make it a mission</button>`) +
     `</div></div>`
   );
 }
