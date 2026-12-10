@@ -29,7 +29,7 @@ import type { Env } from "./env.ts";
 import { listMoments, searchAny, searchMeaning, type Moment } from "./library.ts";
 import { bm25, tokens } from "./bm25.ts";
 import { applyRule, compute, describe, ruleKey, toFootageSet, type Rule } from "./rules.ts";
-import { momentTags } from "./moment-tags.ts";
+import { COPY_TAG, copyTagger, ONE_COPY_RULE } from "./copies.ts";
 import { honestReply, parseRules } from "./rule-parse.ts";
 import { routeCut } from "./cut-route.ts";
 import { saveRules } from "./rule-store.ts";
@@ -455,7 +455,7 @@ export async function previewFromRules(
   const pool = inScope(await listMoments(env.DB, opts.userId, CANDIDATE_POOL), opts.scope);
   if (!pool.length) return null;
 
-  const set = toFootageSet(pool, momentTags);
+  const set = toFootageSet(pool, await copyTagger(env.DB, opts.userId, pool));
   const cut = compute(opts.rules, { set });
   const byId = new Map(pool.map((m) => [m.id, m]));
   const moments = cut.rows
@@ -557,7 +557,7 @@ export async function assembleFromLibrary(
    * order, something to lose. They are rules, so every one of them is visible
    * and switch-off-able the moment the pane exists to show them.
    */
-  const set = toFootageSet(pool, momentTags);
+  const set = toFootageSet(pool, await copyTagger(env.DB, opts.userId, pool));
   const target = targetFromBrief(opts.brief);
   /*
    * WHAT THE SENTENCE ASKED OF THE EDITING, beyond its subject. The patterns
@@ -571,6 +571,8 @@ export async function assembleFromLibrary(
     { kind: "keep", tag: "core", on: true, text: "Keep the parts where you're working something out." },
     { kind: "drop", tag: "housekeeping", on: true, text: "Take out the hellos and the mic checks." },
     { kind: "order", order: "strand", on: true, text: "Run it one thread at a time." },
+    /* And a fourth, only when this cut's footage holds the same moment twice (src/copies.ts): a rule about nothing is a line in the pane that reads as a promise. */
+    ...(set.CLIPS.some((m) => m.tags.includes(COPY_TAG)) ? [ONE_COPY_RULE] : []),
   ];
   const parsed = parseRules(opts.brief);
   const asked = parsed.rules.length

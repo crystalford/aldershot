@@ -20,6 +20,7 @@
 
 import { bindings } from "./envelope.ts";
 import { contentWords } from "./moment-tags.ts";
+import { COPY_TAG } from "./copy-tag.ts";
 import { opening, problems } from "./shorts.ts";
 
 export type RuleKind =
@@ -335,9 +336,20 @@ export function compute(
 
   /* 3. drop rules take them out, and a keep/drop contest is recorded. */
   for (const r of on.filter((r) => r.kind === "drop" && !r.hand)) {
+    /*
+     * TAKING OUT A COPY IS NOT A DISAGREEMENT. A contest says two rules want
+     * different things of a moment, and the pane puts that in front of the
+     * person in red. A lesser copy is kept by whatever keeps the moment and
+     * taken out because the cut already has that moment, fuller, from another
+     * video (src/copies.ts) — the two rules agree about the moment. Recorded
+     * as a contest, every cut with a clip of its own stream in it opened on
+     * "Rules 01 and 04 disagree", which was the first thing rendering this
+     * showed.
+     */
+    const contests = r.tag !== COPY_TAG;
     for (const m of st) {
       if (hit(r, m)) {
-        if (m.in && m.byId !== null) m.contest = { k: m.byId, d: r.id };
+        if (contests && m.in && m.byId !== null) m.contest = { k: m.byId, d: r.id };
         m.in = false;
         m.dropId = r.id;
       }
@@ -718,7 +730,7 @@ export function toFootageSet(
     thread_name?: string | null;
     heat?: number | null;
   }>,
-  tagsFor: (m: { quote: string; heat?: number | null }) => string[],
+  tagsFor: (m: { id: string; quote: string; heat?: number | null }) => string[],
 ): FootageSet {
   const CLIPS: Moment[] = moments.map((m) => ({
     id: m.id,

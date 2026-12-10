@@ -161,10 +161,10 @@ import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
 import { publishedReceipt, receiptsHtml } from "./receipts.ts";
 import { sharedCard, sharedSound } from "./same-sound-store.ts";
+import { copyTagger } from "./copies.ts";
 import { refusalsDocument } from "./refusals.ts";
 import { lengthChange, pickProposal } from "./cut-opening.ts";
 import { applyRule, compute, effectLine, fmt as fmtSecs, isOrder, orderText, ruleKey, toFootageSet, type Order, type Rule } from "./rules.ts";
-import { momentTags } from "./moment-tags.ts";
 import { aspectOf, clipCountsBySource, createSource, editCountsBySource, getSegments, getSource, listSources, isSourceSort, playableKey, type SourceSort, reapGhostSources } from "./sources.ts";
 import { requeueTransientReads } from "./ingest.ts";
 import { abortUpload, completeUpload, partSizeFor, startUpload, uploadPart } from "./upload.ts";
@@ -3505,7 +3505,7 @@ app.get("/p/:id/:stagePath", async (c) => {
              two videos, and every one of them reads "out · no rule keeps it"
              — which is true and useless. */
           const pool = inScope(await listMoments(c.env.DB, user.id, CANDIDATE_POOL), scopeOf(project));
-          const set = toFootageSet(pool, momentTags);
+          const set = toFootageSet(pool, await copyTagger(c.env.DB, user.id, pool));
           const judged = compute(stored, { set }).st;
 
           /* The pane numbers only the rules proper; a hand decision is the
@@ -6046,7 +6046,7 @@ app.get("/api/projects/:id/ledger", async (c) => {
   if (!project) return c.json({ error: "not found" }, 404);
   const rules = await loadRules(c.env.DB, project.id);
   const pool = inScope(await listMoments(c.env.DB, user.id, CANDIDATE_POOL), scopeOf(project));
-  const judged = rules.length ? compute(rules, { set: toFootageSet(pool, momentTags) }).st : [];
+  const judged = rules.length ? compute(rules, { set: toFootageSet(pool, await copyTagger(c.env.DB, user.id, pool)) }).st : [];
   const at = new Map(pool.map((m) => [String(m.id), `${m.source_title ?? "a video"} ${hms(m.start_ms / 1000)}`]));
   const body = cutLedger(
     project.title || "Untitled",
@@ -6067,7 +6067,7 @@ app.get("/api/projects/:id/manifest", async (c) => {
 
   const rules = await loadRules(c.env.DB, project.id);
   const pool = inScope(await listMoments(c.env.DB, user.id, CANDIDATE_POOL), scopeOf(project));
-  const judged = rules.length ? compute(rules, { set: toFootageSet(pool, momentTags) }).st : [];
+  const judged = rules.length ? compute(rules, { set: toFootageSet(pool, await copyTagger(c.env.DB, user.id, pool)) }).st : [];
 
   /* What each rule says, by its own name, so leftOut reads in the person's
      words rather than in rule ids. */
@@ -7237,7 +7237,7 @@ app.post("/api/projects/:id/brief", async (c) => {
   /* The same set the recompute just ran over, so the diff describes the cut
      that was saved rather than one computed from a different library. */
   const pool = inScope(await listMoments(c.env.DB, user.id, CANDIDATE_POOL), scopeOf(project));
-  const diff = shortlistDiff(next, { set: toFootageSet(pool, (m) => momentTags(m)) });
+  const diff = shortlistDiff(next, { set: toFootageSet(pool, await copyTagger(c.env.DB, user.id, pool)) });
 
   await recordPass(c.env.DB, {
     projectId: project.id,

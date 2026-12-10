@@ -391,9 +391,18 @@ nobody can check.
   `src/same-sound-store.ts`), each shared stretch of five seconds or more is
   a row, and a video's card on Footage says "Shares 0:38 with …". What is
   not built:
-  - **the rule that uses one copy of each moment**, the one with the most
-    lead-in. The rows say where two videos are the same; nothing in a cut
-    reads them yet. Next;
+  - *Built 10 Dec, the rule:* "Use one copy of each moment: the one with
+    the most lead-in" (`src/copies.ts`). The lesser copies in a cut's
+    footage carry a tag, worked out each time the cut is computed, and an
+    ordinary drop rule names it; a new cut starts with the rule when its
+    footage holds a moment twice, and typing it adds it to any cut. Still
+    to do there: the reason said per moment ("the stream has 14 seconds
+    more before this"), where today the moment says which rule took it
+    out; an offer in the Rules pane when copies arrive in a cut that
+    hasn't the rule; the research's "starts after he explains why" flag
+    for a clip kept on purpose; and its second and third tie-breaks
+    (cleanest, the subject's own channel), which need things nothing
+    measures. A one-video cut has no copies by definition;
   - **the fallback for a clip with someone talking over it**: word shingles
     over the transcripts (the research's step 2). Audio alone misses those;
   - **an index.** A read is compared with the 300 newest other videos, one

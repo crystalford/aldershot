@@ -331,14 +331,16 @@ async function main() {
   }
 
   /*
-   * THE TWO VIDEOS SHARE TWELVE SECONDS OF SOUND (src/same-sound-store.ts).
+   * THE TWO VIDEOS SHARE TWELVE SECONDS OF SOUND (src/same-sound-store.ts),
+   * placed where both have a moment, so the van's is a copy of the
+   * kitchen's (src/copies.ts) and a cut of the two has something to say.
    * Written as the row a read would write: the fixture's videos have no
    * audio, so nothing here could measure it. It is here so the crawl reads
    * what a card says about a shared stretch.
    */
   sql.push(
     `INSERT OR REPLACE INTO same_sound (a_source,b_source,a_ms,b_ms,dur_ms,user_id,found_at)
-     VALUES (${q(SOURCE_ID)},${q(SECOND_ID)},40000,5000,12000,${q(userId)},${now});`,
+     VALUES (${q(SOURCE_ID)},${q(SECOND_ID)},42000,5500,12000,${q(userId)},${now});`,
   );
 
   /*
