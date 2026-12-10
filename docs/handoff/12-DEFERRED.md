@@ -317,6 +317,17 @@ nobody can check.
   - **The length is the browser's word** until the render, which plays what
     the file really is. A clip the browser can't time shows no length.
 
+- **A receipt, side by side, just the words: built** (9 Dec,
+  `HAND_DESIGNS` in `src/film-drawings.ts`). A drawn shot's page has "Or
+  draw it as": one press draws the shot in that design from its own line,
+  with no model asked, and the one before is kept. A receipt takes its
+  source and what backs it from the claim as it stands, and when that
+  changes the page says the receipt on screen is out of date. What it
+  doesn't do: side by side starts with its two sides empty, for the
+  person to fill; a stale receipt is said on the shot's page only, so
+  To do and the render don't stop for it; and "attributed" is a word only
+  a person types.
+
 - **The booth's count-in and its words: built** (9 Dec). Record counts
   three beats before the take starts, and the line's words light up at
   the pace the film plans with while it runs. What it doesn't do: the

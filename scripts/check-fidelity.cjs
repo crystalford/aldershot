@@ -1849,6 +1849,13 @@ const SIGNED_OFF = new Map([
   ["This copy of Aldershot isn't set up to send email, so nothing will arrive yet.", "Under the switch where no mailer is configured, so switching it on isn't a promise nothing keeps."],
   ["Email", "The heading over that switch in Settings."],
   [
+    "Or draw it as",
+    "Over three buttons on a drawn shot's page: Receipt, Side by side, " +
+      "Just the words. The canvas lists them among the ways to make a shot; " +
+      "here they sit with the drawing, because each is a drawing.",
+  ],
+  ["Drawn now from the shot's own words, free. Change the words after.", "Under those buttons: what pressing one does."],
+  [
     "End at",
     "Under 'Start at' on a shot's clip: where the clip stops, which is the " +
       "shot's length. The canvas trims by dragging on a timeline; this is " +
