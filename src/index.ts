@@ -44,7 +44,7 @@ import { blockSources, blocksForProject, cutClips, getProject, listClipsForSourc
 import { applyEvent, billingReady, checkoutUrl, portalUrl, switchPlan, verifyWebhook } from "./billing.ts";
 import { mayReadMedia } from "./media-auth.ts";
 import { quickSearch } from "./search.ts";
-import { moveBlock, parseOrder, runtimeMs, serialiseOrder, type Block } from "./blocks.ts";
+import { beatId, moveBlock, parseOrder, runtimeMs, serialiseOrder, type Block } from "./blocks.ts";
 import { buildSummary, renderBlockSlice, renderCut, type CutGhost, type CutView, type ProjFootTab } from "./ui/pages/cut.ts";
 import { previewFromRules } from "./assemble.ts";
 import { FONT_FILES } from "./ui/fontbytes.ts";
@@ -162,6 +162,7 @@ import { judge } from "./judge.ts";
 import { publishedReceipt, receiptsHtml } from "./receipts.ts";
 import { sharedCard, sharedSound } from "./same-sound-store.ts";
 import { copyTagger } from "./copies.ts";
+import { NEEDS_YOU, NOTHING_TO_GO_ON, spaceFor, WRITER_AWAY, writeThreadLine } from "./thread-line.ts";
 import { refusalsDocument } from "./refusals.ts";
 import { lengthChange, pickProposal } from "./cut-opening.ts";
 import { applyRule, compute, effectLine, fmt as fmtSecs, isOrder, orderText, ruleKey, toFootageSet, type Order, type Rule } from "./rules.ts";
@@ -6945,6 +6946,48 @@ app.post("/api/beats/:id/text", async (c) => {
   const text = (b.text ?? "").trim().slice(0, 2000);
   await c.env.DB.prepare(`UPDATE beats SET text=? WHERE id=?`).bind(text || null, beat.id).run();
   return c.json({ ok: true, text });
+});
+
+/*
+ * WRITE A LINE FOR A SPACE TO CAMERA (src/thread-line.ts). The moments since
+ * the last space are what it is about; five lines are written, code turns
+ * down the ones that don't fit (src/line-gates.ts), and the first that
+ * passes goes in the box for the person to read, change and say. Nothing is
+ * recorded and nothing is placed: it is words in a box they own.
+ */
+app.post("/api/beats/:id/write", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const beat = await c.env.DB
+    .prepare(
+      `SELECT b.id, b.project_id FROM beats b JOIN v2_projects p ON p.id = b.project_id
+        WHERE b.id = ? AND p.user_id = ? AND p.deleted_at IS NULL`,
+    )
+    .bind(c.req.param("id"), user.id)
+    .first<{ id: string; project_id: string }>();
+  const project = beat ? await getProject(c.env.DB, beat.project_id, user.id) : null;
+  if (!beat || !project) return c.json({ error: "not found" }, 404);
+
+  /* The cut as the page shows it: the one way to ask what comes before this space. */
+  const { blocks } = await blocksForProject(c.env.DB, project, user.id);
+  const space = spaceFor(blocks, beatId(beat.id));
+  if (!space) return c.json({ error: "not found" }, 404);
+  if (!space.moments.length) return c.json({ error: NOTHING_TO_GO_ON }, 422);
+
+  /* A model call the person asked for: the same brake as a generated voice. */
+  const limit = await underLimit(c.env.DB, user.id);
+  if (!limit.allowed) return c.json({ error: limit.says }, 402);
+
+  const out = await writeThreadLine(c.env, user.id, {
+    about: project.brief || project.title || "",
+    thread: space.thread,
+    moments: space.moments,
+    ctx: { slotS: space.slotS, under: space.moments, others: space.others },
+  });
+  if ("unreachable" in out) return c.json({ error: WRITER_AWAY }, 503);
+  if ("needsYou" in out) return c.json({ error: NEEDS_YOU, failed: out.needsYou }, 422);
+  await c.env.DB.prepare("UPDATE beats SET text = ? WHERE id = ?").bind(out.line, beat.id).run();
+  return c.json({ ok: true, text: out.line, reason: out.reason });
 });
 
 app.post("/api/beats/:id/tts", async (c) => {

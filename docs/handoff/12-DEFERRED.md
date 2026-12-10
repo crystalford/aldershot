@@ -681,6 +681,28 @@ nobody can check.
   words ("the river used to run clear"); that half is still Judge's and
   still not built. Nor does it read a clip's own sound, which has no words.
 
+- **The writing gates: five of eight, and one place they are used** (10 Dec).
+  The research's Q8 mechanism is built for a space to camera
+  (`src/line-gates.ts`, `src/thread-line.ts`): a word budget from the space
+  and a pace, five candidates, code gates, one retry with the failing gate
+  named, then "needs you". Not built:
+  - **the three gates that are a model's**: "would fit over any picture"
+    (the reranker against twenty other moments), the receipt (the judge
+    answering that the footage backs the line), and the counterpoint count.
+    Without the first two a line can pass and still be about nothing in
+    particular, or say what the footage doesn't. So a written line goes in
+    the box to be read, and is never placed or recorded for anybody;
+  - **the person's own pace.** It is 150 words a minute for everyone. The
+    booth and the takes know how fast someone reads and nothing carries it
+    here;
+  - **the shortening pass after a take** (the research's step 6), and each
+    gate's pass rate being kept;
+  - **never run against the real model.** The loop is tested with a stand-in
+    and the route was pressed locally, where the writer is away. Which model
+    writes it is whatever "direct" resolves to; nobody measured that choice
+    for this job;
+  - the gates are not yet run over lines written anywhere else (a film's
+    script, a plan's beats).
 - **How a source stands: said, not judged** (10 Dec). Doc 22 said the
   canvas's verdicts "wait on the verdicts, which nothing here has yet", and
   meant a judge. The counter-argument: the canvas's three words describe
