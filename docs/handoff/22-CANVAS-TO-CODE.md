@@ -208,6 +208,13 @@ being decided a step at a time. One PR per line, top to bottom.
    here checked. A source can be a name with no link (a page of a book).
    *Scout sent to source a claim* (10 Dec, `src/claim-scout.ts`): "Send
    Scout" on an unbacked claim, his finds offered in the claim box.
+   *The film laid against its claims* (10 Dec, `src/film-argument.ts`):
+   two of the canvas's three checks with no model in them, above the
+   claims: "Scenes with no claim" and "Resting on attribution" (someone's
+   word, or nothing), each row a link to the shot where it is put right.
+   The third, "Claims with no section", cannot happen here: the canvas
+   keeps claims in a table beside the film, and here a claim is a line on
+   a shot, so it always has a scene.
    *Still to do:* finding the claims in a script (Judge); a verdict the
    build works out itself; the doubter's patterns; a breath after every
    claim.
