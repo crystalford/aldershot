@@ -89,5 +89,5 @@ test("the export panel links the ledger, and the route judges with the rules the
   const route = index.slice(index.indexOf('app.get("/api/projects/:id/ledger"'), index.indexOf('app.get("/api/projects/:id/manifest"'));
   assert.match(route, /getProject\(c\.env\.DB, c\.req\.param\("id"\), user\.id\)/, "the ledger is read without checking whose cut it is");
   assert.match(route, /inScope\(await listMoments\(c\.env\.DB, user\.id, CANDIDATE_POOL\), scopeOf\(project\)\)/);
-  assert.match(route, /compute\(rules, \{ set: toFootageSet\(pool, momentTags\) \}\)/);
+  assert.match(route, /compute\(rules, \{ set: toFootageSet\(pool, await copyTagger\(c\.env\.DB, user\.id, pool\)\) \}\)/);
 });

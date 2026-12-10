@@ -30,6 +30,7 @@
 import { orderText } from "./rules.ts";
 import type { Rule, Order } from "./rules.ts";
 import { targetFromBrief } from "./assemble.ts";
+import { COPY_TAG, ONE_COPY_RULE } from "./copies.ts";
 
 export interface Parsed {
   rules: Array<Omit<Rule, "id">>;
@@ -62,6 +63,8 @@ const TAG_PHRASES: Array<[RegExp, string]> = [
   [/\b(the )?(hedging|hedges|waffle|“?i don'?t know”?s?|umms?|dithering)\b/i, "hedge"],
   [/\b(the )?(hard lines?|sharp(est)? lines?|best bits?|strongest bits?)\b/i, "strong"],
   [/\b(the )?(core|substance|where (you'?re|i'?m) working (it|something) out)\b/i, "core"],
+  /* Not from a moment's words: the lesser copy of a moment another video in the cut has more of (src/copies.ts). */
+  [/\b(the )?(duplicates?|dupes?|copies|repeats|repeated (moments?|clips?))\b/i, COPY_TAG],
 ];
 
 /*
@@ -185,6 +188,9 @@ export function parseRules(sentence: string): Parsed {
     if (DROP_VERB.test(c)) rules.push({ kind: "drop", tag, on: true, text: c });
     else if (KEEP_VERB.test(c)) rules.push({ kind: "keep", tag, on: true, text: c });
   }
+
+  /* "Use one copy of each moment" has no verb the loop above reads, and is the rule's own sentence: said, it is that rule. */
+  if (/\b(one|a single) copy of (each|every)\b/i.test(text) && !rules.some((r) => r.tag === COPY_TAG)) rules.push({ ...ONE_COPY_RULE });
 
   /* "End on the answer" / "land it on" — keep whatever resolves. */
   if (/\b(end|finish|land|close) (it )?on (the )?(answer|resolution|decision|point)\b/i.test(text)) {
