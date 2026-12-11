@@ -579,9 +579,9 @@ async function main() {
    * middle (the tear). The frames are kept. Skipped when the library can't be reached. */
   console.log('\n── a montage of stock pictures');
   const nasaUp = await fetch('https://images-api.nasa.gov/search?q=apollo&media_type=image&page_size=1', { signal: AbortSignal.timeout(15000) }).then((r) => r.ok).catch(() => false);
-  if (!nasaUp) skip('a montage of three pictures from NASA\'s library renders, cut on a beat', 'NASA\'s library could not be reached from this runner');
+  if (!nasaUp) skip('a montage of three pictures from NASA\'s library renders, cut on the bars of a track', 'NASA\'s library could not be reached from this runner');
   else
-    await step('a montage of three pictures from NASA\'s library renders, cut on a beat', async () => {
+    await step('a montage of three pictures from NASA\'s library renders, cut on the bars of a track the machine listened to', async () => {
       const made = await page.request.post(`${BASE}/film/new`, { form: { title: 'Apollo', claim: '', script: 'They went to the Moon and came back.' }, maxRedirects: 0 });
       const id = (/\/p\/([^/]+)\/film/.exec(made.headers()['location'] || '') || [])[1];
       if (!id) throw new Error(`the form answered ${made.status()} and went nowhere`);
@@ -594,11 +594,27 @@ async function main() {
         const back = String(res.headers()['location'] || '');
         if (/stockwhy=/.test(back)) throw new Error(`using "${pid}" came back with "${(/stockwhy=([a-z]+)/.exec(back) || [])[1]}"`);
       }
-      const take = await page.request.post(`${BASE}/p/${id}/film/shot`, { form: { at, device: 'montage', montage_glitch: '1', montage_count: '1' }, maxRedirects: 0 });
+      /* MUSIC WITH A BEAT (src/film-tempo.ts, container/tempo.mjs): a click at 120 a minute, its first at a quarter of a
+         second, made here so its answer is known. Put under the film, the render machine has to hear 120 and the
+         montage, ticked to cut on the music, has to change picture on its bar lines. */
+      const click = path.join(OUT, 'click-120.mp3');
+      execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', "aevalsrc='0.6*sin(2*PI*880*t)*exp(-30*mod(t-0.25+0.5,0.5))*gt(t,0.2)':d=30:s=44100", '-c:a', 'libmp3lame', '-b:a', '128k', click]);
+      const up = await page.request.post(`${BASE}/api/films/${id}/music`, { headers: { 'content-type': 'audio/mpeg', 'x-file-name': 'click-120.mp3', 'x-duration-ms': '30000' }, data: readFileSync(click) });
+      if (up.status() !== 200) throw new Error(`the track wasn't taken: ${up.status()} ${(await up.text()).slice(0, 120)}`);
+      const track = () => one('SELECT bpm, beat_s, tempo_none, tempo_why FROM film_music WHERE project_id=? AND off=0 ORDER BY created_at DESC LIMIT 1', id);
+      await until(() => track() && (track().bpm !== null || track().tempo_none || track().tempo_why), { limit: 3 * 60000, say: () => 'listening for its beat' });
+      const heard = track();
+      if (heard.bpm === null) throw new Error(`the track's beat wasn't found: ${heard.tempo_why || 'no steady beat, it says, in a click at 120 a minute'}`);
+      if (Math.abs(heard.bpm - 120) > 1 || Math.min(Math.abs(heard.beat_s - 0.25), Math.abs(heard.beat_s - 0.25 - 0.5), Math.abs(heard.beat_s + 0.5 - 0.25)) > 0.04) throw new Error(`a click at 120 a minute, first at 0.25s, was heard as ${heard.bpm} a minute, first at ${heard.beat_s}s`);
+      const take = await page.request.post(`${BASE}/p/${id}/film/shot`, { form: { at, device: 'montage', montage_glitch: '1', montage_count: '1', montage_music: '1' }, maxRedirects: 0 });
       if (!/saved=1/.test(String(take.headers()['location'] || ''))) throw new Error(`taking the montage went to ${take.headers()['location']}`);
       await page.goto(`${BASE}/p/${id}/film`, { waitUntil: 'load' });
       const sh = await page.evaluate(() => JSON.parse(document.getElementById('film-play').textContent).shots[0]);
       if (!sh.montage || sh.montage.cuts.length !== 3) throw new Error(`the shot plays ${sh.montage ? sh.montage.cuts.length + ' cuts' : 'no montage'}`);
+      const edges = sh.montage.edges || [];
+      /* Every cut after the first is on a bar line: two seconds apart at 120 a minute, from the first beat. */
+      const off = (t) => { const d = (((sh.startS + t - heard.beat_s) % 2) + 2) % 2; return Math.min(d, 2 - d); };
+      if (edges.length !== 3 || edges.slice(1).some((t) => off(t) > 0.06)) throw new Error(`the cuts begin at ${JSON.stringify(edges)}s, and the bars of what was heard are every 2s from ${heard.beat_s}s`);
       const res = await page.request.post(`${BASE}/p/${id}/film/render`, { form: {}, maxRedirects: 0 });
       if (res.status() >= 400) throw new Error(`Render the film answered ${res.status()}`);
       const row = () => one("SELECT state, r2_key, duration_s, promised_s, error FROM renders WHERE project_id=? AND kind='film' ORDER BY created_at DESC LIMIT 1", id);
@@ -611,13 +627,17 @@ async function main() {
         return execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', 'scale=96:54', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 24 });
       };
       const differ = (a, b) => { let n = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) if (Math.abs(a[i] - b[i]) > 12) n++; return n; };
-      const each = sh.dur / 3;
-      const mids = [0, 1, 2].map((k) => grab(sh.startS + each * (k + 0.5), `montage-${k + 1}.png`));
+      /* The middle of each cut, by where the cuts begin. */
+      const ends = [...edges.slice(1), sh.dur];
+      const mids = [0, 1, 2].map((k) => grab(sh.startS + (edges[k] + ends[k]) / 2, `montage-${k + 1}.png`));
       const d12 = differ(mids[0], mids[1]), d23 = differ(mids[1], mids[2]);
       if (d12 < 200 || d23 < 200) throw new Error(`the middles of the three cuts are nearly the same picture (${d12} and ${d23} of 5184 points differ)`);
-      const torn = differ(grab(sh.startS + each + 0.1, 'montage-torn.png'), mids[1]);
+      const torn = differ(grab(sh.startS + edges[1] + 0.1, 'montage-torn.png'), mids[1]);
       if (!torn) throw new Error('a cut looks the same arriving as it does settled: nothing was torn');
-      return `${sh.dur}s shot, ${row().promised_s || row().duration_s}s film; the cuts differ (${d12}, ${d23} of 5184 points) and a cut arrives torn (${torn}); credited to ${[...new Set(sh.montage.cuts.map((c) => c.credit))].join(', ')}`;
+      /* And the file changes picture at the bar line: a quarter of a second before it is the first picture, half a second after is the second. */
+      const before = differ(grab(sh.startS + edges[1] - 0.25), mids[0]), after = differ(grab(sh.startS + edges[1] + 0.5), mids[1]);
+      if (before > 300 || after > 300) throw new Error(`around the bar line at ${edges[1]}s the file isn't on the first picture and then the second (${before} and ${after} of 5184 points off)`);
+      return `the track was heard as ${heard.bpm} a minute, first beat at ${heard.beat_s}s; ${sh.dur}s shot cut at ${edges.slice(1).join('s and ')}s, on its bars; the cuts differ (${d12}, ${d23} of 5184 points) and a cut arrives torn (${torn}); credited to ${[...new Set(sh.montage.cuts.map((c) => c.credit))].join(', ')}`;
     });
 
   /* ═══ A SCRIPT READ FOR CLAIMS (src/film-claim-read.ts) ═════════════════

@@ -5,6 +5,7 @@
 //   POST /depth          { picture } -> a grey PNG       (how deep a generated still is; see depth.py)
 //   POST /sound          { url } -> { seconds, loud, pitch, print }  (the sound of a video; see sound.mjs)
 //   GET  /sound?id=      the sound /proxy measured from the copy it made
+//   POST /tempo          { url } -> { bpm, first, seconds }  (the beat of a music track; see tempo.mjs)
 //   POST /extract-full   { url }       -> audio/mpeg (the whole track, 32kbps mono 16kHz)
 //   POST /proxy          { url }       -> video/mp4  (480p editing copy, + x-width/x-height)
 //   POST /render         { plan }      -> { id }     (starts a cut, per the EDL)
@@ -34,6 +35,7 @@ import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from
 import { readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { alignHandler } from "./align.mjs";
 import { soundMeter, RATE as SOUND_RATE } from "./sound.mjs";
+import { tempoMeter, RATE as TEMPO_RATE } from "./tempo.mjs";
 import { karaoke } from "./captions.mjs";
 
 /**
@@ -1333,6 +1335,47 @@ function measureSound(input) {
   });
 }
 
+/**
+ * POST /tempo { url } — the beat of a music track (tempo.mjs): its audio read
+ * as 8 kHz mono and poured through the meter. Answers { bpm, first, seconds },
+ * with bpm and first null when no steady beat was found, which is an answer
+ * and not a failure. A file with no audio in it is a failure, said in words.
+ */
+function tempo(url, res) {
+  const t0 = Date.now();
+  const ff = spawn("ffmpeg", [
+    "-hide_banner", "-loglevel", "error", "-nostdin", "-threads", String(FF_THREADS),
+    "-i", url, "-map", "0:a:0", "-vn", "-ac", "1", "-ar", String(TEMPO_RATE), "-f", "s16le", "pipe:1",
+  ], { stdio: ["ignore", "pipe", "pipe"] });
+  const meter = tempoMeter();
+  /* A sample is two bytes and a chunk can end on the first of them. */
+  let odd = null, err = "", answered = false;
+  const fail = (why) => {
+    if (answered) return;
+    answered = true;
+    jsonError(res, 500, { error: "couldn't find the beat: " + String(why).slice(0, 400) });
+  };
+  ff.stdout.on("data", (chunk) => {
+    const buf = odd ? Buffer.concat([odd, chunk]) : chunk;
+    const n = buf.length >> 1;
+    odd = buf.length & 1 ? buf.subarray(buf.length - 1) : null;
+    const samples = new Int16Array(n);
+    for (let i = 0; i < n; i++) samples[i] = buf.readInt16LE(i * 2);
+    meter.push(samples);
+  });
+  ff.stderr.on("data", (d) => (err += d));
+  ff.on("error", (e) => fail((e && e.message) || e));
+  ff.on("close", (code) => {
+    if (code !== 0) return fail(err.slice(-400) || "ffmpeg could not read the audio");
+    const m = meter.done();
+    if (!(m.seconds > 0)) return fail("the file has no sound in it");
+    console.log(`tempo: ${m.seconds}s of audio in ${Date.now() - t0}ms → ${m.bpm === null ? "no steady beat" : m.bpm + " a minute, first beat at " + m.first + "s"}`);
+    if (answered) return;
+    answered = true;
+    json(res, 200, { v: 1, ...m });
+  });
+}
+
 /** POST /sound { url } — the sound of a video that already has its editing copy: measured from that copy, answered as JSON. */
 async function sound(url, res) {
   const t0 = Date.now();
@@ -1651,6 +1694,7 @@ createServer(async (req, res) => {
   if (path === "/extract-full") return extractFull(body.url, res);
   if (path === "/proxy") return proxy(body.url, res);
   if (path === "/sound") return sound(body.url, res);
+  if (path === "/tempo") return tempo(body.url, res);
 
   res.writeHead(404).end();
 /* 8080 is what the Container binding expects (defaultPort in src/render.ts).

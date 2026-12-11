@@ -77,6 +77,7 @@ import { getWide, isWideRule } from "./film-wide.ts";
 import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { checkLink } from "./link-check.ts";
 import { spanIn } from "./film-ramp.ts";
+import { askTempo } from "./film-tempo.ts";
 import { nasaFetch, nasaSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
 import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
@@ -158,7 +159,7 @@ import {
 } from "./documents.ts";
 import { buildManifest, manifestJson, type LeftOut, type ManifestSource } from "./manifest.ts";
 import { cutLedger } from "./ledger.ts";
-import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, photoOn, clipOf, clipWhen, dropFilmClip, dropFilmClips, stillsOn, clipStartMs, clipEndSecs, setClipStart, fitRefusals, fitsSeenAt, footageChoices, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
+import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, photoOn, clipOf, clipWhen, dropFilmClip, dropFilmClips, moveStill, stillsOn, clipStartMs, clipEndSecs, setClipStart, fitRefusals, fitsSeenAt, footageChoices, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
 import { setShortSkip, shortSkips } from "./short-skips.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
@@ -2711,6 +2712,19 @@ app.post("/p/:id/film/shot/clip/off", async (c) => {
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
 });
 
+/** "Earlier" and "Later" on one of a shot's stills (src/film-clips.ts, `moveStill`): the order a montage cuts through them, and which one is last, the picture the shot holds on. */
+app.post("/p/:id/film/shot/clip/move", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  const ref = shotRef(typeof f.at === "string" ? f.at : undefined);
+  if (!ref) return c.redirect(`/p/${project.id}/film`, 303);
+  if (typeof f.clip === "string" && (f.to === "earlier" || f.to === "later")) await moveStill(c.env.DB, project.id, ref, f.clip, f.to);
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#stills`, 303);
+});
+
 /** "Not a claim": a line To do said looks like a claim isn't one. Kept with the line's words, so a rewritten line is looked at again (src/film-claim-looks.ts). */
 app.post("/p/:id/film/claim/no", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -2899,8 +2913,29 @@ app.post("/api/films/:id/music", async (c) => {
   /* A file's name is the person's words for it: kept as text, shown as text, and never part of a path. */
   let name = "";
   try { name = decodeURIComponent(c.req.header("x-file-name") ?? ""); } catch { name = ""; }
-  await addFilmMusic(c.env.DB, { projectId: project.id, key, mime, name: name.replace(/[\u0000-\u001f]/g, " ").trim(), durMs: Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null });
+  const musicId = await addFilmMusic(c.env.DB, { projectId: project.id, key, mime, name: name.replace(/[\u0000-\u001f]/g, " ").trim(), durMs: Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null });
+  /* Its beat is listened for as it arrives (src/film-tempo.ts), so a montage can cut on it. */
+  await sendTempo(c.env, c.executionCtx, user.id, project.id, musicId);
   return c.json({ ok: true });
+});
+
+/** Listen for the beat of a film's track (src/film-tempo.ts): the row says a listening was asked for before the job is sent. Asked of a track that has its answer, or is being listened to, it does nothing. */
+async function sendTempo(env: Env, ctx: ExecutionContext, userId: string, projectId: string, musicId: string): Promise<boolean> {
+  if (!(await askTempo(env.DB, musicId))) return false;
+  const job = await createJob(env.DB, { user_id: userId, type: "tempo", ref_id: musicId });
+  await dispatch(env, ctx, { type: "film-tempo", jobId: job.id, userId, projectId, id: musicId });
+  return true;
+}
+
+/** "Listen again" on the film's music, after a listening that failed, or for a track put on before beats were listened for. */
+app.post("/p/:id/film/music/tempo", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const music = await filmMusic(c.env.DB, project.id);
+  if (music) await sendTempo(c.env, c.executionCtx, user.id, project.id, music.id);
+  return c.redirect(`/p/${project.id}/film?lens=rules#music`, 303);
 });
 
 /** Take the film's music off. Kept, like everything else (invariant 6). */
@@ -3093,6 +3128,7 @@ app.get("/p/:id/film/shot", async (c) => {
         projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: STOCK_KINDS.includes(shotB.picture.kind) && (c.req.query("stock") ?? "").trim() ? await nasaSearch((u, init) => fetch(u, init), c.req.query("stock") ?? "") : null, stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide,
         clip: clipOf(now.clips, ref),
         stills: stillsOn(now.clips, ref),
+        beat: Boolean(now.beat),
         /* Moments of footage already read, offered for a shot a clip can be the picture of: the ones that say the shot's words, or what was searched for. */
         moments: CLIP_KINDS.includes(section.blocks[ref.i].picture.kind)
           ? await (async () => {
@@ -3153,7 +3189,7 @@ app.post("/p/:id/film/shot", async (c) => {
   const noGen = text("kind") === "gen" && Boolean(await strictFor(c.env.DB, project.id, wide, wide.strict ? await getFilmRules(c.env.DB, project.id, plan.acts.length) : [], ref));
   const n = await editShot(c.env.DB, project.id, plan, ref, {
     noGen,
-    kind: text("kind"), what: text("what"), line: text("line"), hear: text("hear"), device: text("device"), rampSpan: text("ramp_span"), rampFrom: text("ramp_from"), montage: { glitch: text("montage_glitch") === "1", count: text("montage_count") === "1" }, secs: whole("secs"), secsWas: whole("secs_was"),
+    kind: text("kind"), what: text("what"), line: text("line"), hear: text("hear"), device: text("device"), rampSpan: text("ramp_span"), rampFrom: text("ramp_from"), montage: { glitch: text("montage_glitch") === "1", count: text("montage_count") === "1", music: text("montage_music") === "1" }, secs: whole("secs"), secsWas: whole("secs_was"),
     own: { credit: ticked("credit"), captions: ticked("captions"), tin },
     /* The camera on a generated shot's still, or on a photo of the person's own, and the point a punch lands on when the picture was clicked. */
     move: text("move"),

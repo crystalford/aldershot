@@ -49,7 +49,7 @@ import { fmt } from "../../rules.ts";
 import { findFrom, isReal, type Find } from "../../film-crew.ts";
 import { atMoment } from "./look.ts";
 import { dayField, rampable, spanIn, spanSays } from "../../film-ramp.ts";
-import { MONTAGE_COUNT, MONTAGE_GLITCH, MONTAGE_LEAST, stillsSay } from "../../film-montage.ts";
+import { MONTAGE_COUNT, MONTAGE_GLITCH, MONTAGE_LEAST, MONTAGE_MUSIC, stillsSay } from "../../film-montage.ts";
 import { NASA_TERMS_URL, STOCK_CARE, STOCK_HEAD, STOCK_KINDS, STOCK_NONE, STOCK_PROBLEMS, STOCK_Q_MAX, STOCK_SAYS, STOCK_USE, theirsSays, type StockFound } from "../../stock-nasa.ts";
 import { picName } from "../../film-pitch.ts";
 
@@ -99,6 +99,9 @@ export const DEVICE_TEXT = {
   ramp: { name: "Speed ramp", line: "A long stretch of time raced through on a clock, then slowed to normal on the moment that matters." },
   montage: { name: "Montage on a beat", line: "The shot’s pictures, cut through one after another on a rhythm, each on screen for the same time." },
 } as const;
+/** The two ways a still moves among a shot's stills. */
+export const STILL_EARLIER = "Earlier";
+export const STILL_LATER = "Later";
 /** What a speed ramp asks for, and what the page says when it was chosen without it. */
 export const RAMP_SPAN_ASK = "How long it races through";
 export const RAMP_SPAN_EG = "five months, or 11 minutes 22 seconds";
@@ -117,6 +120,8 @@ export function wayNow(b: Pick<ComputedBlock, "picture">): string {
 }
 
 export interface ShotPageData {
+  /** The film's music has a beat that was found (src/film-tempo.ts): a montage can be cut on its bars. */
+  beat?: boolean;
   /** The stills on the shot, oldest first (src/film-clips.ts, `stillsOn`): held, the newest is its picture; a montage cuts through them. */
   stills?: FilmClip[];
   /** A search of NASA's library made from this page (src/stock-nasa.ts), and why the last "Use this picture" didn't. */
@@ -643,6 +648,11 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
             <input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="clip" value="${esc(s.id)}">
             <img alt="" src="${esc(clipSrc(s))}" style="display:block;width:112px;aspect-ratio:16/10;object-fit:cover;border-radius:6px;background:#000">
             <span data-content style="font-size:${SIZE.meta};color:${C.ink45};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${k + 1}${s.stock ? ` · ${esc(s.stock.credit)}` : ""}</span>
+            <span style="display:flex;gap:4px">${
+              /* Its place in the order: the ends have one way to go, and only that one is offered. */
+              (k > 0 ? `<button type="submit" formaction="/p/${esc(projectId)}/film/shot/clip/move" name="to" value="earlier" aria-label="Move picture ${k + 1} earlier" style="${quiet};flex:1;padding:4px 0">${STILL_EARLIER}</button>` : "") +
+              (k < stills.length - 1 ? `<button type="submit" formaction="/p/${esc(projectId)}/film/shot/clip/move" name="to" value="later" aria-label="Move picture ${k + 1} later" style="${quiet};flex:1;padding:4px 0">${STILL_LATER}</button>` : "")
+            }</span>
             <button type="submit" style="${quiet};padding:4px 8px">Take it off</button>
           </form>`,
           )
@@ -883,7 +893,9 @@ export function renderShot(d: ShotPageData): string {
                           [
                             ["montage_glitch", MONTAGE_GLITCH, Boolean(b.montage?.glitch)],
                             ["montage_count", MONTAGE_COUNT, Boolean(b.montage?.count)],
-                          ] as const
+                            /* Only where the film's music has a beat to cut on. */
+                            ...(d.beat ? ([["montage_music", MONTAGE_MUSIC, Boolean(b.montage?.music)]] as const) : []),
+                          ] as ReadonlyArray<readonly [string, string, boolean]>
                         )
                           .map(([name, says, on]) => `<label style="display:flex;gap:8px;align-items:center;font-size:12px;color:${C.ink70};cursor:pointer"><input type="checkbox" name="${name}" value="1"${on ? " checked" : ""} style="margin:0;accent-color:${C.ink}">${says}</label>`)
                           .join("")}</span>`

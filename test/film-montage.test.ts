@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { CUT_LEAST_S, MONTAGE_COUNT, MONTAGE_GLITCH, MONTAGE_LEAST, MONTAGE_LOOK, MONTAGE_MOST, montageAt, montageMarks, montageOf, stillsSay, TORN_S, type MontageShot } from "../src/film-montage.ts";
 import { applyShotRules, parseSectionRule, PlanShapeError, type SectionRule } from "../src/film-plan.ts";
-import { addFilmClip, dropFilmClip, filmClips, photoOn, stillsOn } from "../src/film-clips.ts";
+import { addFilmClip, dropFilmClip, filmClips, moveStill, photoOn, stillsOn } from "../src/film-clips.ts";
 import { createFilmFromScript, editShot, filmFrom, filmNow, getFilmPlan, getFilmRules, sampleFilmPlan } from "../src/film-store.ts";
 import { shotsNow } from "../src/film-player.ts";
 import { filmRenderPlan, frameParts, montageShot, pushSource, shotFrame } from "../src/film-render.ts";
@@ -205,6 +205,50 @@ test("a shot's stills are every photo on it, oldest first, the newest eight; and
   assert.equal((w.raw.prepare("SELECT COUNT(*) AS n FROM film_clips WHERE off = 1").get() as { n: number }).n, 1, "kept, marked off");
 });
 
+test("a still moves a place earlier or later among the shot's stills, and nothing else on the shot moves", async () => {
+  const w = await withStills(4);
+  const keys = async () => stillsOn(await filmClips(w.db, w.id), w.ref).map((c) => c.key.slice(-5, -4)).join("");
+  const id = async (k: string) => stillsOn(await filmClips(w.db, w.id), w.ref).find((c) => c.key.endsWith(`${k}.jpg`))!.id;
+  /* A video put on between them, and a still on another shot: neither is touched. */
+  await addFilmClip(w.db, { projectId: w.id, ref: { section: w.ref.section, i: 1 }, key: "u/u1/other.jpg", mime: "image/jpeg", durMs: null }, 2001);
+  const others = () => JSON.stringify(w.raw.prepare("SELECT id, created_at FROM film_clips WHERE r2_key = 'u/u1/other.jpg'").all());
+  const before = others();
+  assert.equal(await keys(), "ABCD");
+  assert.equal(await moveStill(w.db, w.id, w.ref, await id("C"), "earlier"), true);
+  assert.equal(await keys(), "ACBD");
+  assert.equal(await moveStill(w.db, w.id, w.ref, await id("C"), "earlier"), true);
+  assert.equal(await keys(), "CABD");
+  assert.equal(await moveStill(w.db, w.id, w.ref, await id("C"), "earlier"), false, "the first can't go earlier");
+  assert.equal(await moveStill(w.db, w.id, w.ref, await id("D"), "later"), false, "nor the last later");
+  assert.equal(await moveStill(w.db, w.id, w.ref, await id("A"), "later"), true);
+  assert.equal(await keys(), "CBAD");
+  assert.equal(await moveStill(w.db, w.id, w.ref, "nope", "later"), false);
+  assert.equal(await moveStill(w.db, w.id, { section: w.ref.section, i: 1 }, await id("A"), "later"), false, "not through another shot");
+  assert.equal(await keys(), "CBAD");
+  assert.equal(others(), before);
+  /* The times they were put on are the same four, handed round. */
+  assert.deepEqual((w.raw.prepare("SELECT created_at FROM film_clips WHERE r2_key LIKE '%clips/_.jpg' ORDER BY created_at").all() as Array<{ created_at: number }>).map((r) => r.created_at), [2000, 2001, 2002, 2003]);
+  /* The last is what the shot holds on, and what a montage ends on. */
+  await moveStill(w.db, w.id, w.ref, await id("D"), "earlier");
+  assert.equal(await keys(), "CBDA");
+  assert.equal(shotsNow(await w.now())[0].image, "/media/u/u1/films/f/clips/A.jpg");
+  /* Stills put on in the same millisecond still move. */
+  const tie = await withStills(0);
+  for (const k of ["X", "Y", "Z"]) await addFilmClip(tie.db, { projectId: tie.id, ref: tie.ref, key: `u/u1/films/f/clips/${k}.jpg`, mime: "image/jpeg", durMs: null }, 5000);
+  const tk = async () => stillsOn(await filmClips(tie.db, tie.id), tie.ref).map((c) => c.key.slice(-5, -4)).join("");
+  const first = await tk();
+  const mid = stillsOn(await filmClips(tie.db, tie.id), tie.ref)[1];
+  assert.equal(await moveStill(tie.db, tie.id, tie.ref, mid.id, "earlier"), true);
+  assert.equal(await tk(), first[1] + first[0] + first[2]);
+  /* The page: each picture has the ways it can go, and only those; the route takes a row and a way. */
+  const n = await w.now();
+  const html = renderShot({ projectId: w.id, film: n.film, section: n.film.sections[0], i: 0, drawings: [], edited: true, oldTake: false, clip: stillsOn(n.clips, w.ref).slice(-1)[0], stills: stillsOn(n.clips, w.ref) });
+  const ways = [...html.matchAll(/formaction="\/p\/[^"]+\/film\/shot\/clip\/move" name="to" value="(earlier|later)" aria-label="Move picture (\d) /g)].map((m) => `${m[2]}${m[1][0]}`);
+  assert.deepEqual(ways, ["1l", "2e", "2l", "3e", "3l", "4e"]);
+  const index = src("src", "index.ts");
+  assert.ok(index.includes('if (typeof f.clip === "string" && (f.to === "earlier" || f.to === "later")) await moveStill(c.env.DB, project.id, ref, f.clip, f.to);'));
+});
+
 // ── the player and the file ──────────────────────────────────────────────
 
 test("in the player the shot cuts through its pictures oldest first, each with its own credit; held, it is the newest as before", async () => {
@@ -302,7 +346,7 @@ test("the shot's page shows the pictures in order, each with its own way off, an
   assert.deepEqual([stillsSay(3, true), stillsSay(2, false)], ["3 pictures on this shot, cut through in this order.", "2 pictures on this shot. Held, it shows the newest. Told as a montage, it cuts through them in this order."]);
   /* The routes: the two boxes reach the save, the page is handed the stills, and "Take it off" with a row takes off that one. */
   const index = src("src", "index.ts");
-  assert.ok(index.includes('montage: { glitch: text("montage_glitch") === "1", count: text("montage_count") === "1" },'));
+  assert.ok(index.includes('montage: { glitch: text("montage_glitch") === "1", count: text("montage_count") === "1", music: text("montage_music") === "1" },'));
   assert.ok(index.includes("stills: stillsOn(now.clips, ref),"));
   assert.ok(index.includes('if (typeof f.clip === "string" && f.clip) await dropFilmClip(c.env.DB, project.id, ref, f.clip);\n  else await dropFilmClips(c.env.DB, project.id, ref);'));
 });

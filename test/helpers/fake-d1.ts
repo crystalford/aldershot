@@ -193,7 +193,8 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE arrival_mail (user_id TEXT PRIMARY KEY, on_ INTEGER NOT NULL DEFAULT 0, changed_at INTEGER NOT NULL, sent_at INTEGER);
     CREATE TABLE film_fit_no (project_id TEXT NOT NULL, shot TEXT NOT NULL, clip_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (project_id, shot, clip_id));
     CREATE TABLE film_fits_meant (project_id TEXT NOT NULL, shot TEXT NOT NULL, said TEXT NOT NULL, clip_id TEXT, at INTEGER NOT NULL, more TEXT, PRIMARY KEY (project_id, shot));
-    CREATE TABLE film_music (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, r2_key TEXT NOT NULL, mime TEXT NOT NULL, name TEXT, dur_ms INTEGER, off INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+    CREATE TABLE film_music (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, r2_key TEXT NOT NULL, mime TEXT NOT NULL, name TEXT, dur_ms INTEGER, off INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL,
+      bpm REAL, beat_s REAL, tempo_none INTEGER NOT NULL DEFAULT 0, tempo_why TEXT, tempo_at INTEGER);
     CREATE TABLE trash (id TEXT PRIMARY KEY, user_id TEXT, entity TEXT, entity_id TEXT,
       label TEXT, payload TEXT, deleted_at INTEGER);
     CREATE TABLE uploads (source_id TEXT PRIMARY KEY, user_id TEXT, upload_id TEXT,

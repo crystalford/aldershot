@@ -34,6 +34,7 @@ import { runTake } from "./take-run.ts";
 import { runFilmTake } from "./film-take-run.ts";
 import { runFilmDraw } from "./film-drawings.ts";
 import { runDepth } from "./film-depth.ts";
+import { runTempo } from "./film-tempo.ts";
 import { measureVideos } from "./moment-sound.ts";
 import { runFilmRender } from "./film-render.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
@@ -163,6 +164,8 @@ export type JobMessage =
   | { type: "film-draw"; jobId: string; userId: string; projectId: string; ids: string[] }
   /* Reading how deep one generated still is (src/film-depth.ts). The row says a reading was asked for before this is sent. */
   | { type: "film-depth"; jobId: string; userId: string; projectId: string; id: string }
+  /* Listening for the beat of a film's music (src/film-tempo.ts). The track's row says a listening was asked for before this is sent. */
+  | { type: "film-tempo"; jobId: string; userId: string; projectId: string; id: string }
   /* Measuring the sound of videos read before sound was measured (src/moment-sound.ts), asked for by a cut told to run calmest first. */
   | { type: "sound"; jobId: string; userId: string; sourceIds: string[] }
   /* The film, rendered (src/film-render.ts): a render row of kind 'film', made before this is sent. */
@@ -428,6 +431,13 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await runDepth(env, msg.userId, msg.projectId, msg.id);
       /* A depth that couldn't be read is said on the picture's own row and on
          the shot's page; the job that tried is still a finished job. */
+      await finishJob(env.DB, msg.jobId);
+      return;
+    }
+    case "film-tempo": {
+      await startJob(env.DB, msg.jobId, "listening for its beat");
+      await runTempo(env, msg.userId, msg.projectId, msg.id);
+      /* A track that couldn't be listened to says so on its own row and on the Rules tab; the job that tried is still a finished job. */
       await finishJob(env.DB, msg.jobId);
       return;
     }

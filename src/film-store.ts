@@ -27,6 +27,8 @@ import { ACTS, DRAWN, SEQ } from "./canvas-film.js";
 import { sampleClaims } from "./sample-claims.ts";
 import { daySays, RAMP_LEAST_S, rampable, readRamp, spanSays } from "./film-ramp.ts";
 import { CUT_LEAST_S, MONTAGE_LEAST, MONTAGE_MOST } from "./film-montage.ts";
+import { filmMusic } from "./film-music.ts";
+import { barS, beatOf, type Beat } from "./film-tempo.ts";
 
 /**
  * WHICH SAMPLE FILM A COPY IS. 1 was design/next's eleven scenes; 2 is the
@@ -322,6 +324,8 @@ export interface FilmNow {
   /** Where the film-wide rules stand: credits, dissolves, captions. */
   wide: Wide;
   /** The scenes watched through at least once (src/film-scenes.ts, the fifth step). */
+  /** The beat of the film's music, once listened to and found (src/film-tempo.ts): what a montage cut to music cuts on. */
+  beat: Beat | null;
   watched: Set<string>;
 }
 
@@ -424,7 +428,7 @@ export async function editShot(
   projectId: string,
   plan: FilmPlan,
   ref: BlockRef,
-  to: { kind?: string; what?: string; line?: string; device?: string; /** For a speed ramp: the stretch it races through, in the person's words, and the day it starts on (src/film-ramp.ts). */ rampSpan?: string; rampFrom?: string; /** For a montage: whether its cuts arrive torn, and whether it counts down (src/film-montage.ts). */ montage?: { glitch?: boolean; count?: boolean }; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number }; noGen?: boolean; /** What is heard on it: "line", "music" or "silence". */ hear?: string; /** The shot has a photo of the person's own on it (src/film-clips.ts). */ still?: boolean; shape?: string; look?: string; lookWas?: string },
+  to: { kind?: string; what?: string; line?: string; device?: string; /** For a speed ramp: the stretch it races through, in the person's words, and the day it starts on (src/film-ramp.ts). */ rampSpan?: string; rampFrom?: string; /** For a montage: whether its cuts arrive torn, and whether it counts down (src/film-montage.ts). */ montage?: { glitch?: boolean; count?: boolean; music?: boolean }; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number }; noGen?: boolean; /** What is heard on it: "line", "music" or "silence". */ hear?: string; /** The shot has a photo of the person's own on it (src/film-clips.ts). */ still?: boolean; shape?: string; look?: string; lookWas?: string },
   now = Date.now(),
 ): Promise<number> {
   const sec = plan.sections.find((s) => s.id === ref.section);
@@ -480,12 +484,15 @@ export async function editShot(
     const newest = clipOf(clips, ref);
     const stills = newest && isPhoto(newest) && CLIP_KINDS.includes(b.picture.kind) ? stillsOn(clips, ref, MONTAGE_MOST).length : 0;
     const glitch = Boolean(to.montage?.glitch), count = Boolean(to.montage?.count);
-    if (stills >= MONTAGE_LEAST && (b.device !== "montage" || Boolean(b.montage?.glitch) !== glitch || Boolean(b.montage?.count) !== count)) {
-      /* A shot too short to see each picture in is given the room, as a speed ramp's is, and the rule says so. */
-      const need = Math.min(MAX_SHOT_S, Math.ceil(stills * CUT_LEAST_S));
-      const room = b.dur < need && b.device !== "montage" && (to.secs === undefined || to.secs === to.secsWas);
-      const extra = [glitch ? "each cut arriving torn" : "", count ? "counting down" : ""].filter(Boolean).join(", ");
-      await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, device: "montage", montage: { ...(glitch ? { glitch: true as const } : {}), ...(count ? { count: true as const } : {}) }, ...(room ? { secs: need } : {}), text: `${name}: a montage of its ${stills} pictures${extra ? `, ${extra}` : ""}${room ? `, and ${need} seconds to cut through them in` : ""}.` }, plan.acts.length, now + n);
+    /* Cut on the music's bars: only where the film's music has a beat that was found (src/film-tempo.ts). Asked for without one, it isn't written. */
+    const beat = to.montage?.music ? beatOf(await filmMusic(db, projectId)) : null;
+    const music = Boolean(beat);
+    if (stills >= MONTAGE_LEAST && (b.device !== "montage" || Boolean(b.montage?.glitch) !== glitch || Boolean(b.montage?.count) !== count || Boolean(b.montage?.music) !== music)) {
+      /* A shot too short to see each picture in is given the room, as a speed ramp's is, and the rule says so: a bar a picture when it cuts on the music. */
+      const need = Math.min(MAX_SHOT_S, Math.ceil(stills * (beat ? barS(beat.bpm) : CUT_LEAST_S)));
+      const room = b.dur < need && (b.device !== "montage" || (music && !b.montage?.music)) && (to.secs === undefined || to.secs === to.secsWas);
+      const extra = [music ? "cut on the music’s bars" : "", glitch ? "each cut arriving torn" : "", count ? "counting down" : ""].filter(Boolean).join(", ");
+      await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, device: "montage", montage: { ...(glitch ? { glitch: true as const } : {}), ...(count ? { count: true as const } : {}), ...(music ? { music: true as const } : {}) }, ...(room ? { secs: need } : {}), text: `${name}: a montage of its ${stills} pictures${extra ? `, ${extra}` : ""}${room ? `, and ${need} seconds to cut through them in` : ""}.` }, plan.acts.length, now + n);
       n += 1;
     }
   }
@@ -662,7 +669,7 @@ export async function shotBack(db: D1Database, projectId: string, ref: BlockRef,
 
 /** Everything a film page draws from, worked out from what is stored. One place, so the three pages can't disagree. */
 export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan): Promise<FilmNow> {
-  const [rules, scouted, runs, takes, drawings, wide, checks, watched, clips] = await Promise.all([
+  const [rules, scouted, runs, takes, drawings, wide, checks, watched, clips, music] = await Promise.all([
     getFilmRules(db, projectId, plan.acts.length),
     crewFinds(db, projectId),
     fillRuns(db, projectId),
@@ -672,6 +679,7 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan)
     linkChecks(db, projectId),
     watchedScenes(db, projectId),
     filmClips(db, projectId),
+    filmMusic(db, projectId),
   ]);
   /* Scout's finds and the links the person pasted, one a shot, the newest — a link with what checking it found (src/link-check.ts). */
   const finds = newestFinds([...scouted, ...linkFinds(rules).map((f) => (checks.has(f.url) ? { ...f, check: checks.get(f.url)! } : f))]);
@@ -682,7 +690,7 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan)
      before it was edited (`stillTrue`). The rules are all of them, on and off. */
   const now = stillTrue({ rules, finds, takes, drawings, clips });
   const busy = new Set([...busyShots(runs), ...drawingNow(now.drawings)]);
-  return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: drawFailures(now.drawings), wide, watched };
+  return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: drawFailures(now.drawings), wide, watched, beat: beatOf(music) };
 }
 
 /**
