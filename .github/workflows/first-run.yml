@@ -98,6 +98,8 @@ jobs:
         if: always()
         run: |
           grep -n "ERROR\|Uncaught\|\[ingest\]\|\[film-\|\[proxy\]\|\[sound\]" /tmp/dev.log | tail -60 || echo "none"
+          # What was happening around each one: the request before it and what was printed after.
+          grep -n -B6 -A10 "internal error" /tmp/dev.log | head -120 || true
 
       - name: What the dev server and the render machine said
         if: failure()
