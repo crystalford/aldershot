@@ -160,3 +160,39 @@ test("half a minute is thirty seconds, and skipping or ditching something is tak
   assert.deepEqual(parseRules("ditch the hedging").rules.map((r) => [r.kind, r.tag]), [["drop", "hedge"]]);
   assert.deepEqual(parseRules("leave out the sponsor read").rules.map((r) => [r.kind, r.tag]), [["drop", "housekeeping"]]);
 });
+
+/*
+ * THE CUT'S OWN CHIPS ARE SENTENCES ITS OWN PATTERNS READ.
+ *
+ * In the person's terms: press "Cut the tangents" or "Lead with the best
+ * line" under the conversation of a cut made by rules, and the cut changes.
+ * Until 11 Dec 2026 both were answered "Nothing in that changes the cut"
+ * wherever no model was there to read the sentence the chip sends: the
+ * product was pressing its own button and not understanding itself. Found
+ * by pressing every button on every tab.
+ */
+test("each chip under the conversation sends a sentence that is a rule, or is on the short list that still needs the model", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const page = readFileSync(join(import.meta.dirname, "..", "src", "ui", "pages", "cut.ts"), "utf8");
+  const chips = [...page.matchAll(/ask\("([^"]+)",\s*"([^"]+)"\)/g)].map((m) => ({ label: m[1]!, says: m[2]! }));
+  assert.ok(chips.length >= 9, "the chips are where this test looks for them");
+  const reads = (says: string) => parseRules(says).rules.map((r) => `${r.kind} ${r.tag ?? r.order ?? ""}`.trim());
+  const got = Object.fromEntries(chips.map((c) => [c.label, reads(c.says)]));
+  assert.deepEqual(got["Start where I start"], ["drop housekeeping"]);
+  assert.deepEqual(got["Cut the tangents"], ["drop hedge"]);
+  assert.deepEqual(got["Lead with the best line"], ["order open"]);
+  assert.deepEqual(got["Cut the hedges"], ["drop hedge"]);
+  assert.deepEqual(got["Cut the meta"], ["drop housekeeping"]);
+  assert.deepEqual(got["Remove the sponsor read"], ["drop housekeeping"]);
+  /* These three name something no rule can say yet (a retelling, half of a length nobody has stated, a spoken
+     instruction to cut). A model reads them where there is one; a fourth joining them should be a decision. */
+  assert.deepEqual(Object.keys(got).filter((k) => !got[k]!.length).sort(), ["Cut where I asked", "Make it half as long", "Say it once"]);
+});
+
+test("the chips' words are only rules with a verb beside them: a subject that uses one is still a subject", () => {
+  for (const subject of ["a video about my tangents", "the meta of it all", "my rambling walk", "the strongest man in the village"]) assert.deepEqual(parseRules(subject).rules, [], subject);
+  assert.deepEqual(parseRules("put the best bit first").rules.map((r) => r.order), ["open"]);
+  assert.deepEqual(parseRules("lose the parts that go nowhere").rules.map((r) => [r.kind, r.tag]), [["drop", "hedge"]]);
+  assert.deepEqual(parseRules("take out the like and subscribe").rules.map((r) => [r.kind, r.tag]), [["drop", "housekeeping"]]);
+});

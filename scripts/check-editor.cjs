@@ -803,6 +803,37 @@ async function main() {
     );
   }
 
+  /*
+   * THE CONVERSATION NEVER LIES OVER THE PLAYER.
+   *
+   * Under 1320 wide the player folds beneath the two columns, and the
+   * conversation is sticky. They shared a parent, so in a tall window
+   * scrolled to the bottom the composer sat on top of Play and "Watch the
+   * cut" (11 Dec, found by pressing every button on every tab: the press
+   * landed on a textarea). Walked down the page a screen-third at a time, on
+   * the tab with the shortest centre column, in the window where it showed.
+   */
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.goto(BASE + "/p/" + project.id + "/cut?view=rules", { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(600);
+  const tall = await $(() => document.documentElement.scrollHeight);
+  let lies = "";
+  for (let y = 0; y <= tall && !lies; y += 300) {
+    await page.evaluate((yy) => window.scrollTo(0, yy), y);
+    await page.waitForTimeout(60);
+    lies = await $(() => {
+      const a = document.querySelector(".asst");
+      const p = document.querySelector(".editor-player");
+      if (!a || !p) return "the page has no conversation or no player to measure";
+      const x = a.getBoundingClientRect();
+      const y = p.getBoundingClientRect();
+      const apart = x.right <= y.left + 1 || y.right <= x.left + 1 || x.bottom <= y.top + 1 || y.bottom <= x.top + 1;
+      return apart ? "" : "the conversation ends at " + Math.round(x.bottom) + " and the player starts at " + Math.round(y.top) + ", scrolled to " + Math.round(window.scrollY);
+    });
+  }
+  say(!lies, "the conversation never lies over the player in a tall window", lies);
+  await page.evaluate(() => window.scrollTo(0, 0));
+
   /* ── Narrow ─────────────────────────────────────────────────────────── */
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(400);

@@ -3416,6 +3416,16 @@ export function renderCut(d: CutData): string {
       because it is first on the screen and because it is the thing the
       product is about — the document is the result, this is the control.
     -->
+    <!--
+      THE TWO COLUMNS, in a box of their own once the player drops under
+      them (src/ui/shell.ts, .editor-cols). The conversation is sticky, and a
+      sticky box travels as far as its parent goes: with the player in the
+      same parent, a tall window scrolled to the bottom had the composer
+      lying over Play and "Watch the cut". Found by pressing every button on
+      every tab (11 Dec 2026). Wide enough for three columns, this box is
+      not there at all (display:contents) and nothing changes.
+    -->
+    <div class="editor-cols">
     ${assistant(d, "")}
 
     <!--
@@ -3475,6 +3485,8 @@ export function renderCut(d: CutData): string {
       and this is the third; it used to sit at the top of the assistant, which
       made one column do two jobs and left the document what was left over.
     -->
+    </div>
+
     <!-- The player, the shape of the cut under it, and the keys. One Take
          puts all three here; the build had the player and the line back to
          the footage. -->

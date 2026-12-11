@@ -1077,3 +1077,35 @@ Known about the rule as built:
 - On live the search goes by meaning and returns the nearest sixty with no
   floor, so in a small library the rule is rarely made. Never seen on live.
 
+
+## Every button on every tab of a cut, pressed (11 Dec 2026)
+
+A sweep pressed each button on each tab of a fresh cut, one a page load, and
+wrote down page errors, refusals and buttons that couldn't be reached. Four
+things were wrong and are fixed; the sweep itself is not in the gate (it
+changes the account as it goes), but each fix has a check that is.
+
+- The strip under the player and the conversation's "Show me" threw
+  "goToBlock is not a function" on Footage, Shorts and Rules, where there is
+  no editor. They now go to the Cut tab at that line.
+- In a window under 1320 wide and tall enough to scroll, the sticky
+  conversation lay over the player at the bottom of the page: the composer
+  covered Play and "Watch the cut".
+- "Cut the tangents", "Lead with the best line" and "Cut the meta" send
+  sentences the rule patterns did not read, so on a cut made by rules they
+  answered "Nothing in that changes the cut" wherever no model was there.
+- The presses check depended on where the account's Ask / Recommend / Auto
+  dial had been left.
+
+Left:
+
+- "Keep only the good bits", "Say it once", "Make it half as long" and "Cut
+  where I asked" still have no rule to become on a cut made by rules. A model
+  reads them where there is one; without one they say so. What "Keep only
+  the good bits" should mean there (only the strong moments? then it has to
+  switch another rule off) is the owner's.
+- A first sentence that is only a subject, and whose search found all of the
+  footage, opens the conversation with "Nothing in that changes the cut. What
+  does: …" and a long list. True, and a poor first thing to be told about a
+  cut that was just made about that subject.
+- The film's pages have not been swept this way yet.
