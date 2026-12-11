@@ -1029,9 +1029,54 @@ Left:
 - The closer moves a moment and keeps nothing, so a length cap can still take
   the chosen moment out. The block says when that has happened.
 
-Found while building it, not fixed: a cut as first made from a sentence does
-not run in the order its own rules produce. The fixture's two-video cut is
-stored kettle-first, and the first press of anything that re-produces it
-(a hand keep, an order chip, the closer) reorders the rest to what the rules
-say. Either the first cut should be made by the rules, or its order should be
-a rule ("given"). Not looked into further.
+Found while building it: a cut as first made from a sentence is not the cut
+its own rules re-produce. See "A cut and its footage" below.
+
+## A cut and its footage (11 Dec 2026)
+
+Three faults, found by pressing an order chip on a fresh cut and reading the
+exported timeline before and after.
+
+**Fixed: a cut of attached videos lost its footage as the library grew.**
+Every re-make of a cut read "the library's newest sixty moments, then the
+ones from the attached videos". A video read before the library's last sixty
+moments had none in that list, so its cut was made once (the search looks
+everywhere) and the first press of anything answered "there is no footage left
+to cut from", or re-made it from the part that was still recent. Now one
+function, `cutPool` (`src/assemble.ts`), is asked by everything that computes a
+cut, and a cut of attached videos reads all of them (up to 400 moments). A
+plan's cut found its moments the same way and is fixed the same way.
+
+**Fixed: over a hundred of anything.** D1 takes a hundred bound values in one
+statement; the test database took thousands, so nothing caught a query that
+binds one value an item. The test database now refuses what D1 refuses. Read
+in parts now: a cut's clips and their words (a cut of 34 clips or more
+silently had no words: the read threw and a catch swallowed it), how clips to
+confirm start, moments by id, a plan's standing, Scout's finds off a form.
+Not changed, and binding one value an item: the jobs list's titles
+(`src/index.ts`, `refTitles`), which a long jobs page would overflow.
+
+**NOT fixed, and the owner's call: the subject of the sentence is lost at the
+first press.** A cut is first made from what the sentence's search found
+("the kettle": two moments). Nothing keeps that. Any press re-makes the cut
+from all of its footage through its rules, and the subject is not a rule, so
+the two-moment cut about the kettle becomes eight moments about everything.
+Locally (words search) it is stark; on live (meaning search returns the
+nearest sixty with no floor) a small library hides it and a large one won't.
+Two ways to settle it:
+
+1. The subject becomes a rule you can see and switch off ("Only what's about
+   'the kettle'", naming the moments the search found). First cut and re-make
+   then agree, for attached footage and for the whole library. The cost: a
+   sentence with no subject ("make it punchy") still gets a rule from whatever
+   the search returned, visible but odd.
+2. Attached footage is the footage and the sentence only gives rules; the
+   search is used only when nothing is attached. Simpler, and "the kettle"
+   from two attached videos then means everything in them.
+
+Recommended: 1. It was not built unasked because it changes what every new
+cut contains.
+
+The order of a first cut also differs from the re-made one (the search hands
+moments over best-first, the re-make newest-first, and thread order follows
+whichever came first). It goes away with either fix above.

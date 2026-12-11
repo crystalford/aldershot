@@ -142,18 +142,23 @@ export async function countExternal(db: D1Database, userId: string): Promise<num
 export async function minesOwn(db: D1Database, userId: string, ids: string[]): Promise<Set<string>> {
   const want = ids.filter(Boolean).slice(0, 200);
   if (!want.length) return new Set();
-  const marks = want.map(() => "?").join(",");
-  const { results } = await db
-    .prepare(
-      `SELECT l.id AS id FROM scout_ledger l
-         JOIN scout_runs r ON r.id = l.run_id
-         JOIN v2_projects p ON p.id = r.project_id
-        WHERE p.user_id = ? AND p.deleted_at IS NULL AND l.verify = 'verified'
-          AND l.id IN (${marks})`,
-    )
-    .bind(userId, ...want)
-    .all<{ id: string }>();
-  return new Set((results ?? []).map((r) => r.id));
+  const out = new Set<string>();
+  /* Ninety at a time: D1 takes a hundred bound values a statement. */
+  for (let i = 0; i < want.length; i += 90) {
+    const part = want.slice(i, i + 90);
+    const { results } = await db
+      .prepare(
+        `SELECT l.id AS id FROM scout_ledger l
+           JOIN scout_runs r ON r.id = l.run_id
+           JOIN v2_projects p ON p.id = r.project_id
+          WHERE p.user_id = ? AND p.deleted_at IS NULL AND l.verify = 'verified'
+            AND l.id IN (${part.map(() => "?").join(",")})`,
+      )
+      .bind(userId, ...part)
+      .all<{ id: string }>();
+    for (const r of results ?? []) out.add(r.id);
+  }
+  return out;
 }
 
 /* ── Attaching one: the ghost ───────────────────────────────────────────── */

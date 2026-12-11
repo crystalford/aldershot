@@ -382,7 +382,7 @@ test("measuring them: each read again first, one that isn't theirs or is already
 test("told to run calmest first, the route sends the cut's unmeasured videos to be measured, as a job; the queue runs it and finishes it whatever came back", () => {
   const index = src("index.ts");
   assert.ok(index.includes(`      if (asked.rules.some((r) => r.kind === "order" && r.order === "calm")) {
-        const pool = inScope(await listMoments(c.env.DB, user.id, CANDIDATE_POOL), scope);
+        const pool = (await cutPool(c.env.DB, user.id, scope));
         const ids = await unmeasured(c.env.DB, user.id, pool.map((m) => m.source_id));
         if (ids.length) {
           const job = await createJob(c.env.DB, { user_id: user.id, type: "proxy", ref_id: project.id });

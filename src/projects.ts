@@ -917,8 +917,13 @@ export async function pulledClips(
 ): Promise<Map<string, PulledClip>> {
   const ids = clipIds.filter(Boolean);
   if (!ids.length) return new Map();
-  const marks = ids.map(() => "?").join(",");
-  const { results } = await db
+  /* Ninety clips a statement: D1 takes a hundred bound values, and a cut of attached footage can hold more clips than that. */
+  type PulledRow = { id: string; source_id: string; start_ms: number; end_ms: number; quote: string; frame_r2_key: string | null; r2_key: string; preview_key: string; title: string };
+  const results: PulledRow[] = [];
+  for (let i = 0; i < ids.length; i += 90) {
+    const part = ids.slice(i, i + 90);
+    const marks = part.map(() => "?").join(",");
+    const got = await db
     .prepare(
       /* BOTH keys. r2_key is the master the export is cut from; the editing
          copy is what the editor plays. They are different files and a block
@@ -929,14 +934,13 @@ export async function pulledClips(
          FROM v2_clips c JOIN sources s ON s.id = c.source_id
         WHERE c.id IN (${marks}) AND c.user_id=? AND c.deleted_at IS NULL AND s.deleted_at IS NULL`,
     )
-    .bind(...ids, userId)
-    .all<{
-      id: string; source_id: string; start_ms: number; end_ms: number; quote: string;
-      frame_r2_key: string | null; r2_key: string; preview_key: string; title: string;
-    }>();
+    .bind(...part, userId)
+    .all<PulledRow>();
+    results.push(...(got.results ?? []));
+  }
 
   const out = new Map<string, PulledClip>();
-  for (const r of results ?? []) {
+  for (const r of results) {
     out.set(r.id, {
       sourceKey: r.r2_key,
       previewKey: r.preview_key,
@@ -962,15 +966,22 @@ export async function pulledClips(
    * Failure here is silent and harmless — the block falls back to its stored
    * quote, which is what it always had.
    */
-  const rows = results ?? [];
+  const rows = results;
   if (rows.length) {
     try {
-      const spans = rows.map((r) => `(source_id=? AND end_ms>? AND start_ms<?)`).join(" OR ");
-      const binds = rows.flatMap((r) => [r.source_id, r.start_ms, r.end_ms]);
-      const { results: segs } = await db
-        .prepare(`SELECT source_id, start_ms, end_ms, words FROM segments WHERE ${spans}`)
-        .bind(...binds)
-        .all<{ source_id: string; start_ms: number; end_ms: number; words: string | null }>();
+      /* Thirty clips a statement, three values each. Asked all at once, a cut of thirty-four clips or more bound
+         over a hundred, the read threw, the catch below swallowed it, and the whole cut silently had no words. */
+      const segs: Array<{ id: string; source_id: string; start_ms: number; end_ms: number; words: string | null }> = [];
+      const seen = new Set<string>();
+      for (let i = 0; i < rows.length; i += 30) {
+        const part = rows.slice(i, i + 30);
+        const got = await db
+          .prepare(`SELECT id, source_id, start_ms, end_ms, words FROM segments WHERE ${part.map(() => `(source_id=? AND end_ms>? AND start_ms<?)`).join(" OR ")}`)
+          .bind(...part.flatMap((r) => [r.source_id, r.start_ms, r.end_ms]))
+          .all<{ id: string; source_id: string; start_ms: number; end_ms: number; words: string | null }>();
+        /* A stretch of talk two clips in different parts share comes back twice; its words go in once. */
+        for (const sg of got.results ?? []) if (!seen.has(sg.id)) { seen.add(sg.id); segs.push(sg); }
+      }
 
       const bySource = new Map<string, Array<{ start_ms: number; words: StoredWord[] }>>();
       for (const sg of segs ?? []) {
@@ -992,13 +1003,7 @@ export async function pulledClips(
   }
 
   /* A clip from this same video is already on screen as segments. */
-  if (ownSourceId) {
-    const { results: own } = await db
-      .prepare(`SELECT id FROM v2_clips WHERE id IN (${marks}) AND source_id=?`)
-      .bind(...ids, ownSourceId)
-      .all<{ id: string }>();
-    for (const r of own ?? []) out.delete(r.id);
-  }
+  if (ownSourceId) for (const r of results) if (r.source_id === ownSourceId) out.delete(r.id);
   return out;
 }
 

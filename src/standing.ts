@@ -154,15 +154,18 @@ export async function standingFor(db: D1Database, userId: string): Promise<Stand
   const live = new Set<string>();
   if (wanted.size) {
     const ids = [...wanted];
-    const holes = ids.map(() => "?").join(",");
-    const { results: alive } = await db
-      .prepare(
-        `SELECT id FROM v2_clips
-          WHERE user_id = ? AND deleted_at IS NULL AND kept = 1 AND id IN (${holes})`,
-      )
-      .bind(userId, ...ids)
-      .all<{ id: string }>();
-    for (const r of alive ?? []) live.add(r.id);
+    /* Ninety at a time: D1 takes a hundred bound values a statement, and a few plans' beats find more moments than that. */
+    for (let i = 0; i < ids.length; i += 90) {
+      const part = ids.slice(i, i + 90);
+      const { results: alive } = await db
+        .prepare(
+          `SELECT id FROM v2_clips
+            WHERE user_id = ? AND deleted_at IS NULL AND kept = 1 AND id IN (${part.map(() => "?").join(",")})`,
+        )
+        .bind(userId, ...part)
+        .all<{ id: string }>();
+      for (const r of alive ?? []) live.add(r.id);
+    }
   }
 
   const out: StandingRow[] = rows.map((b) => {

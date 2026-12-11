@@ -119,6 +119,30 @@ export async function listMoments(db: D1Database, userId: string, limit = 60): P
 }
 
 /**
+ * Every kept moment of these videos, newest first, up to a ceiling.
+ *
+ * For a cut of attached footage, whose footage is those videos however old
+ * they are. Asking for "the newest sixty in the library" and then keeping the
+ * ones from these videos (what every cut did until 11 Dec 2026) finds nothing
+ * for a video read before the library's last sixty moments were.
+ *
+ * Read ninety videos at a time: D1 takes a hundred bound values a statement.
+ */
+export async function listMomentsOf(db: D1Database, userId: string, sourceIds: string[], limit: number): Promise<Moment[]> {
+  const ids = [...new Set(sourceIds)];
+  const out: Moment[] = [];
+  for (let i = 0; i < ids.length; i += 90) {
+    const part = ids.slice(i, i + 90);
+    const { results } = await db
+      .prepare(`${SELECT_MOMENTS} AND c.source_id IN (${part.map(() => "?").join(",")}) ORDER BY c.created_at DESC, c.id LIMIT ?`)
+      .bind(userId, ...part, limit)
+      .all<Moment>();
+    out.push(...(results ?? []));
+  }
+  return ids.length > 90 ? out.sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1)).slice(0, limit) : out;
+}
+
+/**
  * Which clips are in which thread. Footage's thread chips filter the grid, and
  * a clip can sit in more than one thread, so this is a set per clip rather
  * than a column on the clip.
@@ -271,9 +295,15 @@ export async function searchMeaning(
 
 /** These moments of this person's, by id; a deleted one, or someone else's, isn't among them. */
 export async function momentsByIds(db: D1Database, userId: string, ids: string[]): Promise<Moment[]> {
-  if (!ids.length) return [];
-  const { results } = await db.prepare(`${SELECT_MOMENTS} AND c.id IN (${ids.map(() => "?").join(",")})`).bind(userId, ...ids).all<Moment>();
-  return results ?? [];
+  const want = [...new Set(ids)];
+  const out: Moment[] = [];
+  /* Ninety at a time: D1 takes a hundred bound values a statement. */
+  for (let i = 0; i < want.length; i += 90) {
+    const part = want.slice(i, i + 90);
+    const { results } = await db.prepare(`${SELECT_MOMENTS} AND c.id IN (${part.map(() => "?").join(",")})`).bind(userId, ...part).all<Moment>();
+    out.push(...(results ?? []));
+  }
+  return out;
 }
 
 export interface Thread {
