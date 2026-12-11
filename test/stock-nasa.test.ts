@@ -23,7 +23,7 @@ import { addFilmClip, clipOf, PHOTO_EDGE, PHOTO_MAX_BYTES } from "../src/film-cl
 import { createFilmFromScript, editShot, filmNow, getFilmPlan, openSampleFilm } from "../src/film-store.ts";
 import { pictureNeed } from "../src/film-needs.ts";
 import { filmPackage } from "../src/film-export.ts";
-import { shotsNow } from "../src/film-player.ts";
+import { FOUND_FILE_LABEL, shotsNow, STOCK_LABEL } from "../src/film-player.ts";
 import { renderShot, stockWords } from "../src/ui/pages/film-shot.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
@@ -199,6 +199,8 @@ test("on the shot it is a photo that plays, credited to whom the library credits
   /* It plays as a photo, credited on the picture while the film's credits are on, and in the roll. */
   const list = shotsNow(now);
   assert.deepEqual([list[0].look, list[0].photo, list[0].image, list[0].credit, list[0].by], ["picture", true, "/media/u/u1/films/f/clips/s1-0-1.jpg", "Credit: NASA/JPL-Caltech", "Credit: NASA/JPL-Caltech"]);
+  /* The page's player says what it is, and no longer that it is the person's own file. */
+  assert.equal(list[0].label, STOCK_LABEL);
   const quiet = shotsNow({ ...now, wide: { ...now.wide, credits: false } });
   assert.equal(quiet[0].credit, null);
   assert.ok(quiet[quiet.length - 1].roll!.includes("Credit: NASA/JPL-Caltech"), "with credits off the picture, it is in the roll at the end");
@@ -214,6 +216,7 @@ test("on the shot it is a photo that plays, credited to whom the library credits
   const mine = await filmNow(db, id, p);
   assert.equal(clipOf(mine.clips, ref)!.stock, null);
   assert.equal(shotsNow(mine)[0].by, null);
+  assert.equal(shotsNow(mine)[0].label, FOUND_FILE_LABEL, "their own file is still said to be theirs");
 });
 
 test("a shot asked of Scout with a file on it is made, where it used to read as empty for good", async () => {

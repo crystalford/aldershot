@@ -134,6 +134,8 @@ export interface PlayShot {
 
 /** The label on a found shot playing from a file the person brought: no longer a preview, and not something anyone here checked. */
 export const FOUND_FILE_LABEL = "Found footage, from your file";
+/** A still copied from a stock library (src/stock-nasa.ts): it isn't the person's file, and the first real run's player said it was. Its credit is beside it. */
+export const STOCK_LABEL = "A picture from a stock library";
 /** What the player says a shot heard in its clip's own sound is. */
 export const CLIP_SOUND_NAME = "The clip’s own sound";
 const SOUND_NAME = { vo: "Your voice", sync: "In their words", breathe: "Breathe", silence: "Silence" } as const;
@@ -316,7 +318,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         what: b.picture.what,
         /* A link of yours is a preview like Scout's find, and says whose it is. */
         /* A motion graphic told as a speed ramp is made: the ramp is its picture, and nothing says "not made yet" over it. */
-        label: ramp && kind === "sketch" ? "" : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
+        label: ramp && kind === "sketch" ? "" : photo?.stock ? STOCK_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
         faint: (ghost && !(ramp && kind === "sketch")) || kind === "hold",
         drawing,
         image: photo ? clipSrc(photo) : (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,
