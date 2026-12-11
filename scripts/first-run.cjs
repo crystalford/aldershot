@@ -470,6 +470,40 @@ async function main() {
     });
   }
 
+  /* ═══ A SCRIPT READ FOR CLAIMS (src/film-claim-read.ts) ═════════════════
+   * Sixteen invented lines, eight that claim something in plain words and
+   * eight that don't (eval/claim-read.jsonl). Laid out as a film that checks
+   * its facts, read by the real model on one press, and counted against
+   * their labels. The step fails when the press doesn't read them; how well
+   * it read them is reported and gates nothing, because sixteen lines
+   * measure nothing and the next model may differ. */
+  console.log('\n── a script read for claims');
+  await step('a script is read for claims said in plain words, by the real model', async () => {
+    const set = readFileSync(path.join(__dirname, '..', 'eval', 'claim-read.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    const made = await page.request.post(`${BASE}/film/new`, { form: { title: 'The river', claim: '', script: set.map((x) => x.line).join('\n\n') }, maxRedirects: 0 });
+    const id = (/\/p\/([^/]+)\/film/.exec(made.headers()['location'] || '') || [])[1];
+    if (!id) throw new Error(`the form answered ${made.status()} and went nowhere`);
+    await page.request.post(`${BASE}/p/${id}/film/wide/facts`, { form: { on: '1' }, maxRedirects: 0 });
+    const before = await (await page.request.get(`${BASE}/p/${id}/film?lens=todo`)).text();
+    if (!before.includes(`${set.length} lines haven’t been read.`)) throw new Error('To do doesn\'t say the sixteen lines are unread: ' + ((/\d+ lines? (hasn’t|haven’t) been read\./.exec(before) || ['no count on the page'])[0]));
+    const t = Date.now();
+    const res = await page.request.post(`${BASE}/p/${id}/film/claims/read`, { form: {}, maxRedirects: 0, timeout: 240000 });
+    const back = String(res.headers()['location'] || '');
+    const said = (/claimsread=([^&#]+)/.exec(back) || [])[1] || '';
+    if (!/^\d+-\d+-\d+$/.test(said)) throw new Error(`the press came back with "${said || res.status()}"`);
+    const rows = all('SELECT said, kind, model FROM film_claim_reads WHERE project_id=?', id);
+    if (rows.length !== set.length) throw new Error(`${rows.length} of ${set.length} lines were written down as read`);
+    const pointed = new Set(rows.filter((r) => r.kind).map((r) => r.said));
+    const hit = set.filter((x) => x.claim && pointed.has(x.line)).length, wrong = set.filter((x) => !x.claim && pointed.has(x.line));
+    const missed = set.filter((x) => x.claim && !pointed.has(x.line));
+    /* And the page lists what it pointed at, each with a reason, and has no more to read. */
+    const after = await (await page.request.get(`${BASE}/p/${id}/film?lens=todo&claimsread=${said}`)).text();
+    for (const line of pointed) if (!after.includes(`“${line}”`)) throw new Error(`pointed at and not listed: ${line}`);
+    if (/been read\./.test(after)) throw new Error('the page still says lines are unread');
+    return `${rows.length} lines read in ${secs(Date.now() - t)} by ${scrub(rows[0].model)}: ${hit} of ${set.filter((x) => x.claim).length} plain claims pointed at, ${wrong.length} of ${set.filter((x) => !x.claim).length} others pointed at`
+      + (missed.length ? `; missed: ${missed.map((x) => `"${x.line}"`).join(' ')}` : '') + (wrong.length ? `; wrongly: ${wrong.map((x) => `"${x.line}"`).join(' ')}` : '');
+  });
+
   /* ═══ and nothing broke quietly on the way ══════════════════════════════ */
   console.log('\n── nothing failed quietly');
   await step('no job failed, and none is still running', async () => {

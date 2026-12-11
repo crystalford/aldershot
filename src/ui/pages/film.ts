@@ -45,6 +45,7 @@
  * no script — and the player beside it plays the film as the rules now stand.
  */
 import { maybeClaims } from "../../film-claim-looks.ts";
+import { readWhys, spokenLines, unreadCount, type ClaimReads } from "../../film-claim-read.ts";
 import type { ClaimSearch } from "../../claim-scout.ts";
 import { arrivedSays, type ClipMoment, type FilmClip } from "../../film-clips.ts";
 import { musicSays, musicSrc, type FilmMusic } from "../../film-music.ts";
@@ -178,6 +179,9 @@ export interface FilmPageData {
   fresh?: ReadonlySet<string>;
   /** Lines the person said aren't claims, by shot (src/film-claim-looks.ts). */
   notClaims?: ReadonlyMap<string, ReadonlySet<string>>;
+  /** While the film checks its facts, on To do: what a reading of the script said of each line (src/film-claim-read.ts), and what the press just made said. */
+  claimReads?: ClaimReads;
+  claimReadDone?: { says: string; problem: boolean } | null;
   /** Where sending Scout to source each claim stands, by "section:index" (src/claim-scout.ts). Loaded for the Argument lens. */
   searches?: ReadonlyMap<string, ClaimSearch>;
   /** The film's doubts, on and set aside (src/film-doubts.ts). Loaded for the Argument lens. */
@@ -412,7 +416,7 @@ export function renderFilm(d: FilmPageData): string {
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing)) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims) : [], d.searches) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, scriptLints(film))}
+    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing)) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, scriptLints(film))}
   </div>
   </div>
   ${TALK_SCRIPT}

@@ -9,8 +9,9 @@
  * with a year, a figure, someone's words or a "first" in it is worth the
  * look, and `src/film-claim-looks.ts` offers those in To do with the reason
  * it offered them. Patterns, so it costs nothing and says why. It misses a
- * claim made in plain words ("the river used to run clear"), and that part
- * is still a model's job (Judge) and still isn't built.
+ * claim made in plain words ("the river used to run clear"); for those the
+ * script can be read once by a model, on a press, which points and decides
+ * nothing either (`src/film-claim-read.ts`).
  *
  * WHAT BACKS IT is a receipt: a link, the words in it that back the line,
  * and who or what it is. Two kinds, and the page says which:

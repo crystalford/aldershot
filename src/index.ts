@@ -11,6 +11,7 @@
  */
 
 import { claimRefusals, refuseClaim } from "./film-claim-looks.ts";
+import { claimReads, doneFrom, doneParam, readClaims, spokenLines } from "./film-claim-read.ts";
 import { filmsToKeep, keepsWeekly, setKeepWeekly } from "./film-keep.ts";
 import { deliverWebhook, newWebhookSecret, saveWebhook, setWebhookOn, webhookOf, webhookSecret } from "./webhook.ts";
 import { mailsArrivals, setMailArrivals } from "./arrival-mail.ts";
@@ -2113,7 +2114,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
     ),
   );
 });
@@ -2720,6 +2721,28 @@ app.post("/p/:id/film/claim/no", async (c) => {
   const line = ref && plan ? (await filmNow(c.env.DB, project.id, plan)).film.sections.find((s) => s.id === ref.section)?.blocks[ref.i]?.sound.text : undefined;
   if (ref && line) await refuseClaim(c.env.DB, project.id, `${ref.section}:${ref.i}`, line);
   return c.redirect(`/p/${project.id}/film?lens=todo#maybe`, 303);
+});
+
+/**
+ * "Read them for claims" under To do's "Might be claims" (src/film-claim-read.ts):
+ * the film's spoken lines that no pattern points at, nobody has decided
+ * about and nobody has read are read once, by the classifying model, for
+ * claims said in plain words. What it points at is listed for the person
+ * to mark or dismiss; nothing is marked. Only while the film checks its
+ * facts, which is the only time the list is shown.
+ */
+app.post("/p/:id/film/claims/read", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan);
+  if (!now.wide.facts) return c.redirect(`/p/${project.id}/film?lens=todo`, 303);
+  const lines = spokenLines(now.film, now.rules, await claimRefusals(c.env.DB, project.id), await claimReads(c.env.DB, project.id));
+  const done = await readClaims(c.env, user.id, project.id, lines);
+  return c.redirect(`/p/${project.id}/film?lens=todo&claimsread=${doneParam(done)}#maybe`, 303);
 });
 
 /** "Save the recipe" on a cut's Rules (src/recipe.ts): this cut's rules, under the name typed. A name with nothing in it, or a cut with no rule that travels, saves nothing. */

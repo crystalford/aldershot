@@ -184,6 +184,7 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE film_fits_seen (project_id TEXT PRIMARY KEY, at INTEGER NOT NULL);
     CREATE TABLE film_reads (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL, i INTEGER NOT NULL, said TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
     CREATE TABLE film_claim_no (project_id TEXT NOT NULL, shot TEXT NOT NULL, said TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (project_id, shot, said));
+    CREATE TABLE film_claim_reads (project_id TEXT NOT NULL, shot TEXT NOT NULL, said TEXT NOT NULL, kind TEXT NOT NULL, model TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (project_id, shot, said));
     CREATE TABLE film_keep (project_id TEXT PRIMARY KEY, keep INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL);
     CREATE TABLE recipes (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, rules TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER);
     CREATE TABLE webhooks (user_id TEXT PRIMARY KEY, url TEXT NOT NULL, secret TEXT NOT NULL, on_ INTEGER NOT NULL DEFAULT 1, changed_at INTEGER NOT NULL, last_at INTEGER, last_ok INTEGER, last_says TEXT);
