@@ -39,12 +39,12 @@
 
 import { ulid } from "./id.ts";
 
-export const WIDE_RULES = ["facts", "credits", "dissolve", "captions", "strict"] as const;
+export const WIDE_RULES = ["facts", "credits", "dissolve", "captions", "strict", "read"] as const;
 export type WideRule = (typeof WIDE_RULES)[number];
 export type Wide = Record<WideRule, boolean>;
 
 /** The canvas's defaults (`rule(id)`). */
-export const WIDE_DEFAULT: Wide = { facts: false, credits: true, dissolve: true, captions: false, strict: false };
+export const WIDE_DEFAULT: Wide = { facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false };
 
 /** Each rule in the canvas's words (`RL`). */
 export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
@@ -73,6 +73,13 @@ export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
     /* The canvas's `genfacts`, its name and its line. It is a choice of two, not a switch (`STRICT_CHOICES`). */
     name: "Generated pictures and the facts",
     line: "Depict: a generated picture can show what’s being talked about, even over a claim — it’s labelled “Depiction” on screen, and the claim keeps its receipt. Strict: nothing generated goes over a claim, for work that is all evidence.",
+  },
+  read: {
+    /* Not the canvas's: the choosing research's rule for a video about a named person (pass 4, the risk
+       question), "Before this goes out, I confirm every line that says something about him". What tells
+       that a line names someone, and what reading one is, are src/film-review.ts. */
+    name: "Read every line that names someone before it goes out",
+    line: "For a film about a real person: it can’t be rendered or exported until you have read each line that names someone, on the Script tab’s read-through. A line that changes has to be read again. Off by default.",
   },
 };
 
@@ -113,6 +120,8 @@ export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
   if (/\bstrict\b/.test(t)) return { rule: "strict", on: !/\b(not|isn'?t|un)\s*strict\b/.test(t) && !/\b(off|drop|stop|lose|no more)\b.{0,12}\bstrict\b/.test(t) };
   if (/\b(nothing|no|never)\b.{0,20}\bgenerated\b.{0,24}\b(claims?|facts?)\b/.test(t)) return { rule: "strict", on: true };
   if (/\b(allow|let|use)\b.{0,24}\bdepictions?\b/.test(t) || /^depict\b/.test(t)) return { rule: "strict", on: false };
+  /* "I read every line about him before it goes out", "nothing goes out unread" — and "stop making me read every line". */
+  if (/\bread\b.{0,24}\b(every|each|all)\b.{0,24}\blines?\b/.test(t) || /\b(nothing|none of it)\b.{0,16}\bgoes out\b.{0,12}\bunread\b/.test(t)) return { rule: "read", on: !OFF.test(t) };
   if (/\b(hard cuts?|cut everywhere|cuts everywhere|straight cuts?)\b/.test(t)) return { rule: "dissolve", on: false };
   return null;
 }
@@ -123,6 +132,7 @@ const STANDS: Record<WideRule, [on: string, off: string]> = {
   credits: ["Every found shot is credited on screen.", "Found shots are credited together at the end."],
   dissolve: ["The film dissolves into each new section and cuts within it.", "The film cuts everywhere, with no dissolves."],
   strict: ["The film is Strict: nothing generated goes over a claim.", "A generated picture can sit over a claim, labelled “Depiction”, and the claim keeps its receipt."],
+  read: ["The film can’t be rendered or exported until every line that names someone is read.", "The film goes out whether or not its lines are read."],
 };
 
 /** What the conversation says once a rule is switched, or when it already stood that way. */

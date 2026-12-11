@@ -979,9 +979,12 @@ Where it is not the research's queue (pass 4, Question 4):
 - The receipt is named under the line; it is not played inline.
 - A sitting is the next 80 unread lines. It isn't a plan that is kept and
   ticked off, as To do's sitting is.
-- Nothing stops a film going out with unread lines. The cut room's "I
-  confirm every clip" does that for clips; the same for a film's lines is a
-  rule nobody has asked for yet.
+- A film can be held until its named lines are read: the rule "Read every
+  line that names someone before it goes out" (`src/film-wide.ts`, off by
+  default) stops the render, the package and the weekly copy, and the export
+  page says why. Its tier is "names someone", so it holds for a line that
+  names a place too, and not for a line about a person it never names. The
+  research's cap of 40 characterising lines is not enforced.
 - Of the script lints beside it, two are built (`src/film-lints.ts`, on the
   Script tab when they find something): a run of four words that comes back
   two scenes on or further, and sentences within ten lines that open on the

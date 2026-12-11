@@ -169,7 +169,8 @@ import { unmeasured } from "./moment-sound.ts";
 import { standouts, standoutSays } from "./standouts.ts";
 import { doubtProblem, readDoubt } from "./film-doubts.ts";
 import { isWay, pitchesFor, tellEdit } from "./film-pitch.ts";
-import { markRead, readsOf } from "./film-review-store.ts";
+import { heldBy, markRead, readsOf } from "./film-review-store.ts";
+import { heldSays } from "./film-review.ts";
 import { listDoubts, saveDoubt, seedSampleDoubts, setDoubtOn } from "./film-doubts-store.ts";
 import { cantSend, claimBeat, claimSearches } from "./claim-scout.ts";
 import { NEEDS_YOU, NOTHING_TO_GO_ON, spaceFor, WRITER_AWAY, writeThreadLine } from "./thread-line.ts";
@@ -3129,16 +3130,18 @@ async function filmExport(c: Context<{ Bindings: Env }>) {
   const plan = await getFilmPlan(c.env.DB, project.id);
   if (!plan) return null;
   const now = await filmNow(c.env.DB, project.id, plan);
+  const unread = await heldBy(c.env.DB, project.id, now);
   const parts = {
     claims: now.wide.facts ? claimsOf(now.film, now.rules) : [],
     wide: now.wide,
+    unread,
     shots: shotsNow(now),
     voice: voiceInFilm(now.takes),
     /* How loud the newest finished render came out: the check's Sound line. */
     sound: await latestFilmRender(c.env.DB, project.id, { ready: true }).then((r) => (r ? { lufs: r.lufs, truePeak: r.truePeak } : null)),
     music: await filmMusic(c.env.DB, project.id).then((m) => (m ? { name: m.name, durMs: m.durMs } : null)),
   };
-  return { project, film: now.film, now, parts, files: filmPackage(project.title, plan.claim, now.film, parts, new Date()) };
+  return { project, film: now.film, now, parts, held: unread ? heldSays(unread) : null, files: filmPackage(project.title, plan.claim, now.film, parts, new Date()) };
 }
 
 app.get("/p/:id/film/export", async (c) => {
@@ -3153,7 +3156,7 @@ app.get("/p/:id/film/export", async (c) => {
       livePage(
         x.project.id,
         await liveOf(c.env.DB, x.project.id, x.now),
-        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), files: x.files, zipName: `${slug(x.project.title)}.zip`, render, kept: await filmRenders(c.env.DB, x.project.id), keeps: await keepsWeekly(c.env.DB, x.project.id), renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
+        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), held: x.held, files: x.files, zipName: `${slug(x.project.title)}.zip`, render, kept: await filmRenders(c.env.DB, x.project.id), keeps: await keepsWeekly(c.env.DB, x.project.id), renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
       ),
     ),
   );
@@ -3169,8 +3172,11 @@ app.post("/p/:id/film/render", async (c) => {
   const user = await requireUser(c);
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.notFound();
-  if (!(await getFilmPlan(c.env.DB, project.id))) return c.redirect(`/p/${project.id}`, 303);
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.redirect(`/p/${project.id}`, 303);
   const back = c.redirect(`/p/${project.id}/film/export#film`, 303);
+  /* Held by "read every line that names someone": no render is made, and the page it goes back to says why. */
+  if (await heldBy(c.env.DB, project.id, await filmNow(c.env.DB, project.id, plan))) return back;
   const last = await latestFilmRender(c.env.DB, project.id);
   if (last && (last.state === "queued" || last.state === "running") && Date.now() - last.createdAt < RENDER_WAIT_MS) return back;
   const render = await createRender(c.env.DB, { user_id: user.id, project_id: project.id, format: "mp4_1080", aspect: "16:9", kind: "film" });
@@ -3183,6 +3189,8 @@ app.get("/p/:id/film/export/:name", async (c) => {
   const x = await filmExport(c);
   if (!x) return c.notFound();
   const name = c.req.param("name") ?? "";
+  /* The package is the film going out as much as a render is. */
+  if (x.held) return c.text(x.held, 409);
   if (name.endsWith(".zip")) {
     return new Response(zip(x.files), { headers: { "content-type": "application/zip", "content-disposition": `attachment; filename="${slug(x.project.title)}.zip"`, "cache-control": "no-store" } });
   }
@@ -9376,6 +9384,9 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
   /* A kept copy each week, for the films whose makers switched it on and that have changed since their last render (src/film-keep.ts): one film a sweep. */
   try {
     for (const f of await filmsToKeep(env.DB)) {
+      /* A film held until its lines are read is not rendered by anything, this included. */
+      const kp = await getFilmPlan(env.DB, f.projectId);
+      if (kp && (await heldBy(env.DB, f.projectId, await filmNow(env.DB, f.projectId, kp)))) continue;
       const render = await createRender(env.DB, { user_id: f.userId, project_id: f.projectId, format: "mp4_1080", aspect: "16:9", kind: "film" });
       const job = await createJob(env.DB, { user_id: f.userId, type: "render", ref_id: render.id });
       await dispatch(env, ctx, { type: "film-render", jobId: job.id, userId: f.userId, projectId: f.projectId, renderId: render.id });

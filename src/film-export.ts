@@ -28,6 +28,7 @@
  * PURE. The routes in src/index.ts hand the files over.
  */
 
+import { heldSays } from "./film-review.ts";
 import { loudnessVerdict } from "./loudness.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import { pictureNeed, type BlockRef } from "./film-needs.ts";
@@ -87,7 +88,7 @@ export interface Check {
   state: "ok" | "look" | "stop";
   line: string;
   /** The fix that matters first: what to press, and which shot it is about. */
-  fix: { label: string; to: "shot" | "booth" | "claim" | "rules" | "receipts"; ref?: BlockRef } | null;
+  fix: { label: string; to: "shot" | "booth" | "claim" | "rules" | "receipts" | "read"; ref?: BlockRef } | null;
 }
 
 export interface ExportParts {
@@ -101,6 +102,8 @@ export interface ExportParts {
   sound?: { lufs: number | null; truePeak: number | null } | null;
   /** The film's music, when it has one (src/film-music.ts): what the file was called and how long it is. */
   music?: { name: string; durMs: number | null } | null;
+  /** With "read every line that names someone" on: how many such lines are still to read (src/film-review.ts). */
+  unread?: number;
 }
 
 const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
@@ -114,7 +117,19 @@ export function filmChecks(film: ComputedFilm, p: ExportParts): Check[] {
   const found = p.shots.filter((s) => s.by);
   /* On its own picture, or in the roll at the end: the rule decides, unless a shot chose for itself. */
   const onScreen = found.filter((s) => s.credit).length;
+  const unread = p.wide.read ? (p.unread ?? 0) : 0;
   const out: Check[] = [
+    /* First, because it is the one that stops the film: with the rule on, nothing goes out unread. */
+    ...(p.wide.read
+      ? [
+          {
+            name: "Read through",
+            state: unread ? ("stop" as const) : ("ok" as const),
+            line: unread ? heldSays(unread) : "Every line that names someone is read as it now stands.",
+            fix: unread ? { label: unread === 1 ? "Read it" : "Read them", to: "read" as const } : null,
+          },
+        ]
+      : []),
     {
       name: "Pictures",
       state: ghosts.length ? "look" : "ok",

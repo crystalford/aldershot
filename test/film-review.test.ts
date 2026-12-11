@@ -131,6 +131,9 @@ test("kept: the newest mark for a line is how it stands, with the words that wer
   assert.deepEqual([...(await readsOf(db, "p1"))], [["s1:0", "Second words."]]);
   /* Nothing was rewritten or deleted. */
   assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM film_reads WHERE project_id = 'p1'").get() as { n: number }).n, 4);
+  /* Marks in the same millisecond stand in the order they were written. */
+  for (let k = 0; k < 40; k++) await markRead(db, "p1", { section: "s9", i: 0 }, `words ${k}`, k % 2 === 1, 7);
+  assert.equal((await readsOf(db, "p1")).get("s9:0"), "words 39");
   await markRead(db, "p1", b, "x".repeat(READ_MAX + 50), true, 6);
   assert.equal((await readsOf(db, "p1")).get("s1:1")!.length, READ_MAX);
 });
@@ -185,5 +188,5 @@ test("the route keeps what was on the page, only for a shot the film has, and th
   assert.ok(route.includes("return c.redirect(`/p/${project.id}/film?lens=script&read=1#read`, 303);"));
   assert.ok(index.includes('reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1",'));
   const page = readFileSync(join(import.meta.dirname, "..", "src", "ui", "pages", "film.ts"), "utf8");
-  assert.ok(page.includes(": d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, scriptLints(film))}"));
+  assert.ok(page.includes(": d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, scriptLints(film))}"));
 });

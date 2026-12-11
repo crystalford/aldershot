@@ -9,6 +9,7 @@
  *
  * The first thing it says is what it is not: the film as a video.
  */
+import { HELD_SHORT } from "../../film-review.ts";
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { iconPause, iconPlay } from "../icons.ts";
 import { esc } from "../shell.ts";
@@ -31,9 +32,10 @@ function ago(ms: number): string {
  * 20:00", what a render is, where one is up to while it runs, and the video
  * when it's done — to watch here or take away.
  */
-function filmBlock(d: { projectId: string; render?: FilmRender | null; renderLength?: string; now?: number }): string {
+function filmBlock(d: { projectId: string; render?: FilmRender | null; renderLength?: string; now?: number; held?: string | null }): string {
   const r = d.render ?? null;
-  const button = (label: string) => `<form method="post" action="/p/${esc(d.projectId)}/film/render" style="margin:0"><button type="submit" style="font:inherit;font-size:13px;font-weight:600;padding:9px 15px;border:0;border-radius:8px;background:rgba(111,140,255,0.14);color:#B9C6FF;cursor:pointer">${label}</button></form>`;
+  /* Held by a rule of the film: the reason stands where the button would. */
+  const button = (label: string) => d.held ? `<span data-held data-content style="font-size:12.5px;line-height:1.5;color:${C.ink70}">${HELD_SHORT}</span>` : `<form method="post" action="/p/${esc(d.projectId)}/film/render" style="margin:0"><button type="submit" style="font:inherit;font-size:13px;font-weight:600;padding:9px 15px;border:0;border-radius:8px;background:rgba(111,140,255,0.14);color:#B9C6FF;cursor:pointer">${label}</button></form>`;
   /* The length in its own span: the words are the canvas's, the number is the film's. */
   const go = button(`Render the film · <span data-content>${esc(d.renderLength ?? "")}</span>`);
   const what = `<div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">Each shot as it stands, held for its length, with your recorded lines under it. Drawings move as they do in the player, a shot not made yet says so on screen, and someone else’s footage is a card with its credit: it’s linked, never downloaded.</div>`;
@@ -129,12 +131,12 @@ function keepSwitch(projectId: string, on: boolean): string {
   </div>`;
 }
 
-export function renderFilmExport(d: { projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string; render?: FilmRender | null; renderLength?: string; now?: number; kept?: KeptRender[]; keeps?: boolean }): string {
+export function renderFilmExport(d: { projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string; render?: FilmRender | null; renderLength?: string; now?: number; kept?: KeptRender[]; keeps?: boolean; held?: string | null }): string {
   const p = `/p/${esc(d.projectId)}/film`;
   const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
   const href = (c: Check) => {
     const f = c.fix!;
-    return f.to === "receipts" ? `/p/${esc(d.projectId)}/receipts` : f.to === "rules" ? `${p}?lens=rules` : f.to === "booth" ? `${p}/booth?line=${at(f.ref!)}` : f.to === "claim" ? `${p}/shot?at=${at(f.ref!)}#claim` : `${p}/shot?at=${at(f.ref!)}`;
+    return f.to === "receipts" ? `/p/${esc(d.projectId)}/receipts` : f.to === "read" ? `${p}?lens=script&amp;read=1#read` : f.to === "rules" ? `${p}?lens=rules` : f.to === "booth" ? `${p}/booth?line=${at(f.ref!)}` : f.to === "claim" ? `${p}/shot?at=${at(f.ref!)}#claim` : `${p}/shot?at=${at(f.ref!)}`;
   };
   const dot = (s: Check["state"]) => (s === "stop" ? ACCENT.red : s === "look" ? WORK : ACCENT.green);
   const stop = d.checks.filter((c) => c.state === "stop").length, look = d.checks.filter((c) => c.state === "look").length;
@@ -164,12 +166,13 @@ export function renderFilmExport(d: { projectId: string; title: string; length: 
 
     <div style="margin-top:28px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <span style="font-size:15px;font-weight:600">The package</span>
-      <a href="${p}/export/${esc(d.zipName)}" download style="margin-left:auto;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Take all of it (.zip)</a>
+      ${d.held ? "" : `<a href="${p}/export/${esc(d.zipName)}" download style="margin-left:auto;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Take all of it (.zip)</a>`}
     </div>
+    ${d.held ? `<div data-held data-content style="margin-top:6px;font-size:12.5px;line-height:1.5;color:${C.ink70}">${HELD_SHORT}</div>` : ""}
     <div style="margin-top:10px;display:flex;flex-direction:column">${d.files
       .map(
         (f) => `<div style="display:flex;gap:12px;align-items:baseline;padding:10px 0;border-top:1px solid ${C.hairline}">
-        <a href="${p}/export/${esc(f.name)}" download data-content style="flex:none;width:130px;font-size:${SIZE.secondary};font-weight:600;color:${C.ink};text-decoration:underline">${esc(f.name)}</a>
+        ${d.held ? `<span data-content style="flex:none;width:130px;font-size:${SIZE.secondary};font-weight:600;color:${C.ink45}">${esc(f.name)}</span>` : `<a href="${p}/export/${esc(f.name)}" download data-content style="flex:none;width:130px;font-size:${SIZE.secondary};font-weight:600;color:${C.ink};text-decoration:underline">${esc(f.name)}</a>`}
         <span data-content style="flex:1;min-width:0;font-size:12.5px;line-height:1.5;color:${C.ink70}">${esc(f.what)}</span>
       </div>`,
       )
