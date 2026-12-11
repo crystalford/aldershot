@@ -60,8 +60,12 @@ export const WHAT_PARSES = [
  * a sentence can only ever ask for something a moment can actually be.
  */
 const TAG_PHRASES: Array<[RegExp, string]> = [
-  [/\b(the )?(hellos?|mic checks?|housekeeping|admin|sponsor( reads?)?|intros?|sign[- ]?offs?)\b/i, "housekeeping"],
-  [/\b(the )?(hedging|hedges|waffle|“?i don'?t know”?s?|umms?|dithering)\b/i, "hedge"],
+  /* "The bits about the video itself", "like and subscribe": the cut's own chip ("Cut the meta"), which is housekeeping by another name. */
+  [/\b(the )?(hellos?|mic checks?|housekeeping|admin|sponsor( reads?)?|intros?|sign[- ]?offs?|meta|(bits?|parts?) about the video itself|like and subscribe)\b/i, "housekeeping"],
+  /* "The tangents" and "the bits that go nowhere" are the cut's own chip ("Cut the tangents"): a product's button has
+     to be a sentence its own patterns read, and until 11 Dec this one was answered "Nothing in that changes the cut"
+     wherever no model was there to read it. A tangent is talk that isn't getting anywhere, which is what this tag marks. */
+  [/\b(the )?(hedging|hedges|waffle|“?i don'?t know”?s?|umms?|dithering|tangents?|(bits?|parts?) that go(es)? nowhere)\b/i, "hedge"],
   [/\b(the )?(hard lines?|sharp(est)? lines?|best bits?|strongest bits?)\b/i, "strong"],
   [/\b(the )?(core|substance|where (you'?re|i'?m) working (it|something) out)\b/i, "core"],
   /* Not from a moment's words: the lesser copy of a moment another video in the cut has more of (src/copies.ts). */
@@ -83,7 +87,9 @@ const ORDER_PHRASES: Array<[RegExp, Order]> = [
   [/\bone (thread|strand|topic) at a time\b|\bby (thread|strand|topic)\b|\bgroup(ed)? by (thread|topic)\b/i, "strand"],
   /* "Calmest first": the research's order (src/intensity.ts). Said as an order, or as what it does. */
   [/\bcalmest first\b|\bquietest first\b|\bcalm(est)? to (heated|angr(y|iest)|loud(est)?)\b|\bstart (calm|quiet) and build\b|\bbuild(s)? (up )?from (calm|quiet)\b|\bescalat(e|es|ing)\b/i, "calm"],
-  [/\bstart on the (sharpest|hardest|best) line\b|\bsharpest line first\b|\bopen on the (sharpest|hardest|best)\b|\blead with the (sharpest|hardest|best)\b/i, "open"],
+  /* "Put the strongest line first" is the cut's own chip ("Lead with the best line"), and was not read either. Only that
+     wording is added: "lead with the strongest thing" stays the model's to read, and is in its eval set (eval/brief-route.jsonl). */
+  [/\bstart on the (sharpest|hardest|best) line\b|\b(sharpest|strongest|best) line first\b|\bopen on the (sharpest|hardest|best)\b|\blead with the (sharpest|hardest|best)\b|\bput the (sharpest|hardest|best|strongest) (line|bit|moment) first\b/i, "open"],
 ];
 
 /*

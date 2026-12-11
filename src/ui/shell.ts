@@ -335,6 +335,8 @@ p,div{text-wrap:pretty}
  * prototype folds it into a corner player — this is the honest half of that
  * until the corner player exists.
  */
+/* The two columns' own box: not there while the player is a third column beside them. */
+.editor-cols{display:contents}
 .editor-player{flex:0 0 300px;max-width:min(320px,100%);position:sticky;top:88px}
 /*
  * 1320, NOT 1180. Three columns at 1280 left the transcript about 450px and
@@ -343,6 +345,9 @@ p,div{text-wrap:pretty}
  * direction 400, player 300, and enough left for a line of speech.
  */
 @media (max-width:1320px){.editor-player{position:static;flex:1 1 100%;max-width:100%;order:3}}
+/* And once the player is under them, the columns are a box that ends where they end, so the sticky conversation
+   stops there and never lies over the player. Laid out as the row they were in. */
+@media (max-width:1320px){.editor-cols{display:flex;flex:1 1 100%;min-width:0;gap:18px;align-items:flex-start;flex-wrap:wrap}}
 /*
  * 16:9, BECAUSE THAT IS WHAT THE FOOTAGE IS.
  *

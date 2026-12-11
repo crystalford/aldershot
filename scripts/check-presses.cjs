@@ -113,6 +113,22 @@ async function main() {
     }
   };
 
+  /*
+   * THE DIAL, PUT WHERE A NEW ACCOUNT HAS IT. On Ask, a typed instruction is
+   * proposed and waits for Add, and every press below that types one reports
+   * "no answer came back". It is the account's setting, so a run before this
+   * one (or a person) can have left it anywhere: found when a sweep that
+   * pressed every button pressed the dial. The route only steps from the
+   * mode it is told the dial showed, so it is stepped until it shows
+   * Recommend.
+   */
+  {
+    const press = async (from) => (await (await page.request.post(BASE + "/api/account/ask-mode", { data: { from } })).json().catch(() => ({}))).mode;
+    let mode = await press("-");
+    for (let i = 0; i < 3 && mode && mode !== "rec"; i++) mode = await press(mode);
+    if (mode !== "rec") console.log("    · the dial could not be set to Recommend (it says " + mode + "); typed instructions may be proposed and not applied");
+  }
+
   console.log("\n  a cut of the fixture's two videos");
   const made = await (await page.request.post(BASE + "/api/begin", { data: { brief: "the van and the kitchen, what went wrong", sourceIds: SOURCES } })).json().catch(() => ({}));
   const pid = made.projectId || made.id || String(made.href || "").split("/")[2];
@@ -151,6 +167,26 @@ async function main() {
     await cut("rules");
     await page.locator('.rule-order[data-order="strand"]').first().click();
     return until(async () => (await page.locator(".rule-order[data-current]").first().innerText({ timeout: 2000 })) === "one thread at a time" || "the chip pressed isn't the current one");
+  });
+  await press("a segment of the strip under the player goes to its line from a tab that has no lines on it", async () => {
+    await cut("footage");
+    const seg = page.locator(".strip-seg").first();
+    if (!(await seg.count())) return "the Footage tab has no strip under its player";
+    const id = await seg.getAttribute("data-block");
+    await seg.click();
+    /* The Cut tab, at that line: it is the page's current line once it has gone there. */
+    const there = await until(async () => /\/cut$/.test(new URL(page.url()).pathname + new URL(page.url()).search) && (await page.locator('#blocks .blk[data-block="' + id + '"][data-here="1"]').count()) === 1);
+    return there === true || "it stayed on " + page.url().replace(BASE, "");
+  });
+  await press("a chip under the conversation is a sentence the cut understands", async () => {
+    await cut("rules");
+    const chip = page.locator('.verb-ask[data-ask="put the strongest line first"]').first();
+    if (!(await chip.count())) return "the chip isn't there";
+    await chip.click();
+    const got = await until(async () => { await cut("rules"); return (await page.locator(".rule-order[data-current]").first().innerText({ timeout: 2000 })) === "sharpest line first"; }, 12000);
+    if (got !== true) return "the cut doesn't start on the sharpest line after the chip";
+    await page.locator('.rule-order[data-order="strand"]').first().click();
+    return until(async () => (await page.locator(".rule-order[data-current]").first().innerText({ timeout: 2000 })) === "one thread at a time" || "the order didn't go back");
   });
   await press("a cut about one thing is still about it, in the same order, after an order is pressed away and back", async () => {
     /* Its own cut: the sentence names one thing the fixture's videos say a few times. */

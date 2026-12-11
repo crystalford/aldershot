@@ -893,6 +893,32 @@ function paintMoments(canvases, defaultSrc) {
    One surface, five gestures: strike a line, strike a word inside it, move a
    block, insert one, export. They were spread across four stages that felt
    like the same stage — see docs/decisions/blocks.md. */
+/*
+ * GO TO A BLOCK, FROM ANY TAB OF THE CUT.
+ *
+ * window.goToBlock is the editor's, and the editor is only on the Cut tab.
+ * The strip under the player and the conversation's "Show me" are on every
+ * tab, and both called it: on Footage, Shorts and Rules a press threw
+ * "goToBlock is not a function" and did nothing. Found by pressing every
+ * button on every tab (11 Dec 2026).
+ *
+ * So off the Cut tab, going to a block is going to the Cut tab at that
+ * block: the block is parked in session storage and the editor goes to it
+ * when it opens, the way a note for the next page already crosses.
+ */
+const goBlock = async (blockId, index) => {
+  if (typeof window.goToBlock === "function") return window.goToBlock(blockId, index);
+  const at = location.pathname.match(/^\/p\/([^/]+)\/cut/);
+  if (!blockId || !at) return false;
+  try {
+    sessionStorage.setItem("goto:" + at[1], blockId);
+  } catch (e) {
+    /* No storage: the Cut tab still opens, at its top. */
+  }
+  location.href = "/p/" + at[1] + "/cut";
+  return true;
+};
+
 const blocksEl = document.querySelector("#blocks");
 if (blocksEl) {
   const projectId = blocksEl.getAttribute("data-project");
@@ -1397,6 +1423,16 @@ if (blocksEl) {
    * has to say — that Ask could not propose this pass because the pass is a
    * read — rides across in session storage and is said here, once.
    */
+  /* A block another tab asked to be shown (goBlock): gone to once the page has settled, and said plainly if it has left the cut since. */
+  const wanted = sessionStorage.getItem("goto:" + projectId);
+  if (wanted) {
+    sessionStorage.removeItem("goto:" + projectId);
+    setTimeout(async () => {
+      const found = await window.goToBlock(wanted);
+      if (!found) toast("That line isn't in this cut any more.");
+    }, 0);
+  }
+
   const note = sessionStorage.getItem("pass-note:" + projectId);
   if (note) {
     sessionStorage.removeItem("pass-note:" + projectId);
@@ -2189,7 +2225,7 @@ if (assist) {
      the find panel can never disagree about what "go there" means. */
   assist.querySelectorAll(".turn-show").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      const found = await window.goToBlock(btn.getAttribute("data-block"));
+      const found = await goBlock(btn.getAttribute("data-block"));
       if (!found) toast("That line isn't in this cut any more.");
     });
   });
@@ -2440,7 +2476,7 @@ for (const el of [palette, keysheet]) {
    this and the find panel can never disagree about what "go there" means. */
 document.querySelectorAll(".strip-seg").forEach((seg) => {
   seg.addEventListener("click", async () => {
-    const found = await window.goToBlock(seg.getAttribute("data-block"));
+    const found = await goBlock(seg.getAttribute("data-block"));
     if (!found) toast("That line isn't in this cut any more.");
   });
 });
@@ -5065,7 +5101,11 @@ if (aside) {
      * for the whole session to be correct for the first moment — and the
      * room is what the conversation is short of.
      */
-    const startsAt = Math.max(0, aside.getBoundingClientRect().top);
+    /* Never taller than it is when pinned: where the columns end before the
+       page does, it scrolls away above its pin, and growing as it went would
+       hold its foot to the bottom of the window and the player out of sight. */
+    const pin = getComputedStyle(aside).position === "sticky" ? parseFloat(getComputedStyle(aside).top) || 0 : 0;
+    const startsAt = Math.max(pin, aside.getBoundingClientRect().top);
     /* 360 is the floor shell.ts already sets: below that the conversation
        has no room and a scrollbar is the better answer than a crush. */
     const room = Math.max(360, window.innerHeight - startsAt);
