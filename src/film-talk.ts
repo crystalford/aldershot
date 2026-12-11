@@ -47,6 +47,7 @@
  * and the routes in src/index.ts do what an answer says to do.
  */
 
+import type { Still } from "./film-pitch.ts";
 import type { ComputedFilm, ComputedSection } from "./film-plan.ts";
 import { pictureNeed, whoFills } from "./film-needs.ts";
 import { fmt } from "./rules.ts";
@@ -191,7 +192,7 @@ export function lengthAnswer(film: ComputedFilm, targetS: number): string {
  * What the conversation says to `text`, said while `scope` was open. A scene
  * that isn't in the film any more is no scope at all.
  */
-export function answer(film: ComputedFilm, targetS: number, text: string, scope: string | null, busy: ReadonlySet<string>, ceilingUsd: number, wide: Wide = WIDE_DEFAULT, force?: "direction" | "note", gen?: GenRoom | null): TalkAnswer {
+export function answer(film: ComputedFilm, targetS: number, text: string, scope: string | null, busy: ReadonlySet<string>, ceilingUsd: number, wide: Wide = WIDE_DEFAULT, force?: "direction" | "note", gen?: GenRoom | null, stills?: (s: ComputedSection) => Still): TalkAnswer {
   const t = plain(text);
   const sc = scope ? film.sections.find((s) => s.id === scope) ?? null : null;
   const scoped = !!sc && !saysWholeFilm(t);
@@ -219,7 +220,7 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
   if (force === "direction" || isDirection(t)) {
     /* A direction answers with a plan, not a note — and goes wider than the
        open scene when it names an act or the whole film (src/film-direction.ts). */
-    const p = planDirection(film, text, scope, busy, ceilingUsd, wide, gen);
+    const p = planDirection(film, text, scope, busy, ceilingUsd, wide, gen, stills);
     const about = scoped && p.where === quote(here!.title) ? here!.id : null;
     if (!p.steps.length) {
       /* Nothing to send the crew for — so what was said is kept as a note,

@@ -198,8 +198,15 @@ being decided a step at a time. One PR per line, top to bottom.
    pictures (montage on a beat, cut to music, countdown, glitch, beeps) —
    each cut is a shot for Scout, so they wait on a shot holding a
    sequence; speed ramp, which needs the render to change a clip's speed;
-   the conversation making the pitch, and one press that pitches the
-   whole film (the canvas's `pitchFilm`).
+   and the pass view, where the canvas shows the whole film as a strip
+   coloured by how each scene is told. *Built 10 Dec, after the above:*
+   the conversation makes the pitch. A direction in the canvas's own words
+   ("more energy", "less static", "ways to tell") plans a step, "Tell 3
+   scenes differently — words that move, …", from the canvas's `pitchFilm`
+   scoring (a way is marked down for repeating the scene before or the one
+   before that, and a lighter fit is taken only after two scenes told
+   plainly); Go writes each shot's own rule. A montage or a cut to music
+   asked for by name is said to be left out.
    *Not built, on purpose:* the canvas's other film-wide rule here, "Leave
    a breath after every claim" (on by default). The canvas declares the
    switch and nothing in it acts on it, and it doesn't say how long a

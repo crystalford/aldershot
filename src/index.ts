@@ -2105,7 +2105,7 @@ app.post("/p/:id/film/talk", async (c) => {
   const out = await sayToFilm(
     c.env.DB,
     project.id,
-    { film: now.film, targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, wide: now.wide, gen: await genRoom(c.env, user, project.id, now), ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q), route: (t, sc) => routeFilm(c.env, user.id, now.film, t, sc) },
+    { film: now.film, stills: (sec) => photoOn(now.clips, sec), targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, wide: now.wide, gen: await genRoom(c.env, user, project.id, now), ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q), route: (t, sc) => routeFilm(c.env, user.id, now.film, t, sc) },
     typeof f.text === "string" ? f.text : "",
     typeof f.scope === "string" && f.scope ? f.scope : null,
   );

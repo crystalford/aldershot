@@ -11,6 +11,7 @@
  * does.
  */
 
+import type { Still } from "./film-pitch.ts";
 import { canonical, type Route } from "./film-route.ts";
 import type { Wide } from "./film-wide.ts";
 import { switchWide } from "./film-store.ts";
@@ -149,6 +150,8 @@ export async function sayToFilm(
     wide?: Wide;
     /** What generated pictures would take for this account, and where they can't go — so a direction can plan them (src/film-direction.ts, `GenRoom`). */
     gen?: GenRoom | null;
+    /** Which of a scene's shots have a photo of the person's own (src/film-clips.ts, `photoOn`): what a direction needs to pitch the camera's ways of telling. */
+    stills?: (s: import("./film-plan.ts").ComputedSection) => Still;
     /** Asking the film and the footage (src/film-ask.ts, askFilm) — passed in, as it calls the models. */
     ask?: (question: string) => Promise<FilmAnswer>;
     /** Reading what was meant when the patterns don't (src/film-route.ts) — passed in, as it calls a model. */
@@ -161,7 +164,7 @@ export async function sayToFilm(
   const text = said.trim().slice(0, SAY_MAX);
   const scope = asked && film.film.sections.some((s) => s.id === asked) ? asked : null;
   if (!text) return { go: null, scope };
-  let a = answer(film.film, film.targetS, text, scope, film.busy, film.ceilingUsd, film.wide, undefined, film.gen);
+  let a = answer(film.film, film.targetS, text, scope, film.busy, film.ceilingUsd, film.wide, undefined, film.gen, film.stills);
   /*
    * WHAT THE PATTERNS DIDN'T CATCH, READ BY A MODEL (src/film-route.ts). It
    * picks one of the conversation's own actions; the conversation answers
@@ -171,7 +174,7 @@ export async function sayToFilm(
   if (a.unrouted && film.route) {
     const r = await film.route(text, scope).catch(() => null);
     const sc = r?.scene ?? scope;
-    const again = (words: string, force?: "direction" | "note") => answer(film.film, film.targetS, words, sc, film.busy, film.ceilingUsd, film.wide, force, film.gen);
+    const again = (words: string, force?: "direction" | "note") => answer(film.film, film.targetS, words, sc, film.busy, film.ceilingUsd, film.wide, force, film.gen, film.stills);
     if (!r || r.intent === "unclear") { /* as it was */ }
     else if (r.intent === "question") a = { ...again(text), ask: true, offer: null, pin: false, says: "" };
     else if (r.intent === "direction") a = again(text, "direction");
