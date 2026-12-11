@@ -182,12 +182,24 @@ being decided a step at a time. One PR per line, top to bottom.
    page for a line of yours, as a shot rule; the player moves the words with
    the canvas's own numbers (`kineticAt` in `src/film-player.ts`, sent to the
    page as its source) over the picture pushed in, and leaves captions off a
-   shot whose words are already on screen. *Still to do:* the devices that
-   cut between found pictures (montage on a beat, cut to music, countdown,
-   glitch, beeps) — each cut is a shot for Scout, so they wait on a shot
-   holding a sequence; side by side, archive reveal, read it on screen and
-   speed ramp, which are drawn; the pitches ("Ways to tell it") and the
-   direction step that applies them.
+   shot whose words are already on screen. *Also built* (10 Dec):
+   **Archive reveal**, as a camera move on a still ("Pull back from a
+   detail", `stillMove`'s "reveal": a punch in run backwards, from 1.7
+   times on the point to the whole picture), since on one picture that is
+   all the device is; and **Read it on screen** was already the camera's
+   "Read it" on a photo. **The pitches** (`src/film-pitch.ts`, the
+   canvas's `pitchesFor`) are on the scene-by-scene page as "Ways to tell
+   it": worked out from the scene with no model, best fit first, for the
+   three ways that exist, each with the canvas's reason; one press writes
+   the shot rule the shot's page writes, and "As planned" takes it back.
+   A way is pitched only when the press can do it, so reading and the
+   pull back wait for a photo on the shot, where the canvas pitches them
+   for a sketch. *Still to do:* the devices that cut between found
+   pictures (montage on a beat, cut to music, countdown, glitch, beeps) —
+   each cut is a shot for Scout, so they wait on a shot holding a
+   sequence; speed ramp, which needs the render to change a clip's speed;
+   the conversation making the pitch, and one press that pitches the
+   whole film (the canvas's `pitchFilm`).
    *Not built, on purpose:* the canvas's other film-wide rule here, "Leave
    a breath after every claim" (on by default). The canvas declares the
    switch and nothing in it acts on it, and it doesn't say how long a

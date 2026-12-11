@@ -106,11 +106,17 @@ export type Move = (typeof MOVES)[number];
  * person brought (src/film-player.ts, READ_BAND). Kept beside the canvas's
  * seven rather than among them, so the list that is checked against the
  * prototype stays the prototype's.
+ *
+ * And "reveal", which is the canvas's but not among its camera moves: there
+ * it is a way to tell a scene ("Archive reveal": "Start tight on a detail,
+ * pull back until the whole thing is seen."). On a still that is a camera
+ * move and nothing else — a punch in, run backwards — so it is built as
+ * one, aimed at the detail it starts on.
  */
-export const CAMERA_MOVES = [...MOVES, "read"] as const;
+export const CAMERA_MOVES = [...MOVES, "read", "reveal"] as const;
 export type CameraMove = (typeof CAMERA_MOVES)[number];
 /** The moves that are aimed at a point of the picture. */
-export const aimed = (move: string): boolean => move === "punch" || move === "rack" || move === "read";
+export const aimed = (move: string): boolean => move === "punch" || move === "rack" || move === "read" || move === "reveal";
 export interface Camera {
   move: CameraMove;
   /** Where a punch lands, or a rack focus ends up sharp: 0 to 1 across, 0 to 1 down. */
@@ -456,7 +462,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
       r.camera = { move };
       if (c.focus !== undefined) {
         /* A point is a punch's, to land on, or a rack focus's, to end up sharp on; on any other move it would be a setting that does nothing. */
-        if (!aimed(move)) fail("rule.camera.focus", "only a punch in, a rack focus or a passage to read is aimed at a point");
+        if (!aimed(move)) fail("rule.camera.focus", "only a punch in, a pull back, a rack focus or a passage to read is aimed at a point");
         const f = exactKeys(c.focus, "rule.camera.focus", ["x", "y"]);
         for (const k of ["x", "y"] as const) if (typeof f[k] !== "number" || !Number.isFinite(f[k]) || (f[k] as number) < 0 || (f[k] as number) > 1) fail(`rule.camera.focus.${k}`, "expected a number from 0 to 1");
         r.camera.focus = { x: f.x as number, y: f.y as number };

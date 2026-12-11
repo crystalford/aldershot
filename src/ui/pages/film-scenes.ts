@@ -12,6 +12,7 @@ import { roughShots, sceneShots, type SceneView, type ShotAct, type ShotCard } f
 import type { PlayShot } from "../../film-player.ts";
 import { playerScript, renderNow } from "./film-player.ts";
 import { fmt } from "../../rules.ts";
+import { AIM_SAYS, AS_PLANNED, TELL_IT, type Pitch } from "../../film-pitch.ts";
 
 const WORK = "#6F8CFF";
 const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
@@ -73,7 +74,36 @@ function pair(projectId: string, v: SceneView, shots: PlayShot[]): string {
     ${playerScript()}`;
 }
 
-export function renderScenes(d: { projectId: string; title: string; v: SceneView; shots?: PlayShot[]; today?: { line: string; dots: boolean[] } }): string {
+/**
+ * WAYS TO TELL IT (src/film-pitch.ts): the scene's pitches, best fit first,
+ * each with the shot it is about, the canvas's sentence for why, and one
+ * press. A way the shot is already told is said so, with the way back.
+ */
+function waysBlock(projectId: string, sid: string, ways: Pitch[]): string {
+  if (!ways.length) return "";
+  const p = `/p/${esc(projectId)}/film`;
+  const btn = `font-family:inherit;font-size:12.5px;font-weight:600;padding:6px 13px;border-radius:7px;border:none;cursor:pointer;white-space:nowrap`;
+  return `<div id="ways" style="margin-top:28px;scroll-margin-top:96px">
+    <div style="font-size:18px;font-weight:600">Ways to tell it</div>
+    <div style="margin-top:4px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.5)">Each one changes how a single shot is told. It is a rule like any other, so you can take it back.</div>
+    <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">${ways
+      .map((w) => {
+        const at = `${sid}:${w.i}`;
+        return `<div data-way="${w.way}"${w.on ? " data-on" : ""} style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;padding:13px 15px;border-radius:${RADIUS.card};background:${C.surface}${w.on ? `;box-shadow:inset 0 0 0 1px ${ACCENT.green}` : ""}">
+          <span style="flex:1 1 280px;min-width:0">
+            <span style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:${SIZE.body};font-weight:600">${w.name}</span><a data-content href="${p}/shot?at=${encodeURIComponent(at)}" style="font-size:${SIZE.meta};color:rgba(236,236,241,0.5);text-decoration:none">Shot ${w.i + 1}</a>${w.on ? `<span style="font-size:${SIZE.meta};font-weight:600;color:${ACCENT.green}">Told this way</span>` : ""}</span>
+            <span data-content style="display:block;margin-top:4px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70};text-wrap:pretty">${esc(w.why)}</span>
+            ${w.on && w.way !== "kinetic" ? `<a data-aim href="${p}/shot?at=${encodeURIComponent(at)}#camera" style="display:block;margin-top:6px;font-size:${SIZE.meta};color:${C.ink};text-decoration:underline">${AIM_SAYS[w.way]}</a>` : ""}
+          </span>
+          <form method="post" action="${p}/tell" style="flex:none;margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="way" value="${w.way}"><input type="hidden" name="on" value="${w.on ? "0" : "1"}">
+            <button type="submit" style="${btn};background:${w.on ? C.pill : C.ink};color:${w.on ? C.ink70 : C.canvas}">${w.on ? AS_PLANNED : TELL_IT}</button></form>
+        </div>`;
+      })
+      .join("")}</div>
+  </div>`;
+}
+
+export function renderScenes(d: { projectId: string; title: string; v: SceneView; shots?: PlayShot[]; today?: { line: string; dots: boolean[] }; ways?: Pitch[] }): string {
   const { v } = d;
   const p = `/p/${esc(d.projectId)}/film`;
   const s = v.scene;
@@ -136,6 +166,7 @@ export function renderScenes(d: { projectId: string; title: string; v: SceneView
       <div style="flex:1 1 480px;min-width:0">
         <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><span style="font-size:18px;font-weight:600">From rough to finished</span><span data-content style="font-size:12.5px;color:rgba(236,236,241,0.5)">${esc(v.shotsLine)}</span></div>
         <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px">${v.shots.map((c) => card(d.projectId, s.id, c)).join("")}</div>
+        ${waysBlock(d.projectId, s.id, d.ways ?? [])}
       </div>
       <div style="flex:0 1 320px;min-width:min(280px,100%);display:flex;flex-direction:column;gap:12px">
         ${

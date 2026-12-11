@@ -355,6 +355,20 @@ export function clipOf(clips: FilmClip[], ref: BlockRef): FilmClip | null {
   return out;
 }
 
+/**
+ * Which of a scene's shots have a photo of the person's own as their
+ * picture: the newest file on the shot is an image, and the shot is of a
+ * kind a file of theirs fills. The same test the player makes before it
+ * shows one (src/film-player.ts).
+ */
+export function photoOn(clips: FilmClip[], s: { id: string; blocks: Array<{ picture: { kind: string } }> }): (i: number) => boolean {
+  return (i) => {
+    const b = s.blocks[i];
+    const c = b && CLIP_KINDS.includes(b.picture.kind) ? clipOf(clips, { section: s.id, i }) : null;
+    return !!c && isPhoto(c);
+  };
+}
+
 /** Where the page reads a clip from: the media route, which checks whose it is. */
 export const clipSrc = (c: FilmClip): string => `/media/${c.key}`;
 

@@ -31,7 +31,7 @@ import { STANDINGS } from "../../film-plan.ts";
 import { esc } from "../shell.ts";
 import { iconPause, iconPlay } from "../icons.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection, PictureKind } from "../../film-plan.ts";
-import { CAMERA_MOVES, MAX_SHOT_S, MIN_BLOCK_S, MOVES, SHAPES, STRICT_SAYS, WORDS_PER_S, aimed, type CameraMove, type Shape, type StrictWhy, type Tin } from "../../film-plan.ts";
+import { CAMERA_MOVES, MAX_SHOT_S, MIN_BLOCK_S, SHAPES, STRICT_SAYS, WORDS_PER_S, aimed, type CameraMove, type Shape, type StrictWhy, type Tin } from "../../film-plan.ts";
 import { globeCanvas, globeStillScript } from "./globe-still.ts";
 import type { Wide } from "../../film-wide.ts";
 import type { FilmDrawing, ShotPicture } from "../../film-drawings.ts";
@@ -76,7 +76,7 @@ export const SHAPE_TEXT: Record<Shape, { name: string; line: string }> = {
  * (src/depth-move.ts), which the canvas doesn't draw and are named as people
  * who shoot name them.
  */
-export const MOVE_TEXT: Record<CameraMove, string> = { in: "Slow push in", left: "Drift left", right: "Drift right", punch: "Punch in to a detail", still: "Still", parallax: "Parallax", rack: "Rack focus", read: "Read it" };
+export const MOVE_TEXT: Record<CameraMove, string> = { in: "Slow push in", left: "Drift left", right: "Drift right", punch: "Punch in to a detail", still: "Still", parallax: "Parallax", rack: "Rack focus", read: "Read it", reveal: "Pull back from a detail" };
 
 /** Each way as it reads after "Aldershot recommends". */
 export const REC_SAYS: Record<RecWay, string> = { you: "you, on camera", wanted: "something real, found by Scout", card: "a title card", hold: "holding the last frame", sketch: "a motion graphic", gen: "a generated still" };
@@ -395,7 +395,7 @@ function cameraForm(b: ComputedBlock, made: boolean, head: string, projectId: st
   const set = b.camera?.move ?? "in";
   const now = flat && needsDepth(set) ? "in" : set;
   /* "Read it" is a photo's: a page or a screenshot the person brought (src/film-player.ts, READ_BAND). */
-  const moves: readonly CameraMove[] = flat ? CAMERA_MOVES.filter((m) => !needsDepth(m)) : MOVES;
+  const moves: readonly CameraMove[] = flat ? CAMERA_MOVES.filter((m) => !needsDepth(m)) : CAMERA_MOVES.filter((m) => m !== "read");
   /* Where the picture's depth stands, said only when the shot's camera needs it: being read, or not read and why, with the way to ask again. Read is said by the shot moving. */
   const again = (label: string) => `<button type="submit" formaction="/p/${esc(projectId)}/film/shot/depth" formnovalidate style="${quiet};padding:6px 12px">${label}</button>`;
   const state = !made || !depth || !needsDepth(now) || depth.state === "read"
@@ -408,7 +408,7 @@ function cameraForm(b: ComputedBlock, made: boolean, head: string, projectId: st
   return `<div id="camera" style="${head}"><span style="font-size:13px;font-weight:600">Camera</span></div>
       <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${moves.map(chip).join("")}</div>
       <input type="hidden" id="shot-fx" name="focus_x" value="${b.camera?.focus ? b.camera.focus.x : ""}"><input type="hidden" id="shot-fy" name="focus_y" value="${b.camera?.focus ? b.camera.focus.y : ""}">
-      ${made ? `<div style="margin-top:6px;font-size:11.5px;color:${C.ink45}">Click the picture where the punch-in should land.${flat ? ` <span>${READ_HINT}</span>` : " <span>A rack focus ends up sharp there too.</span>"}</div>` : ""}
+      ${made ? `<div style="margin-top:6px;font-size:11.5px;color:${C.ink45}">Click the picture where the punch-in should land.${flat ? ` <span>${READ_HINT}</span>` : " <span>A rack focus ends up sharp there too.</span>"} <span>A pull back starts there.</span></div>` : ""}
       ${flat ? "" : `<div style="margin-top:4px;font-size:11.5px;color:${C.ink45}">${DEPTH_LINE}</div>`}
       ${state}`;
 }
@@ -432,7 +432,8 @@ const FOCUS_SCRIPT = `<script>
     var rack = document.querySelector('input[name="move"][value="rack"]');
     var read = document.querySelector('input[name="move"][value="read"]');
     var punch = document.querySelector('input[name="move"][value="punch"]');
-    if (!(rack && rack.checked) && !(read && read.checked) && punch) punch.checked = true;
+    var reveal = document.querySelector('input[name="move"][value="reveal"]');
+    if (!(rack && rack.checked) && !(read && read.checked) && !(reveal && reveal.checked) && punch) punch.checked = true;
     dot.hidden = false; dot.style.left = (x * 100) + "%"; dot.style.top = (y * 100) + "%";
   });
 })();

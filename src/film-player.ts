@@ -177,6 +177,9 @@ function creditOf(what: string, f: Find | undefined): string {
  *          first and settling, to 1.7 times, the point holding its place;
  *   still  no move.
  *   read   a small move in on a passage, with a band over it (READ_BAND).
+ *   reveal the canvas's "Archive reveal": it starts where a punch ends, 1.7
+ *          times in on the point, and pulls back until the whole picture
+ *          is seen, easing out of the detail and into the whole.
  *
  * Parallax and a rack focus are not here: they are drawn from the picture's
  * depth by their own engine (src/depth-move.ts), and a shot that asks for
@@ -197,6 +200,11 @@ export function stillMove(move: string, fx: number, fy: number, lt: number, d: n
   if (move === "right") return { k: 1.12, x: 1.12 * (-0.04 + 0.08 * u), y: 0 };
   if (move === "punch") {
     const e = 1 - Math.pow(1 - u, 2), k = 1 + 0.7 * e;
+    return { k, x: (fx - 0.5) * (1 - k), y: (fy - 0.5) * (1 - k) };
+  }
+  /* Pull back: tight on the point at the start, the whole picture by the end; the point holds its place, as a punch's does. */
+  if (move === "reveal") {
+    const e = u * u * (3 - 2 * u), k = 1.7 - 0.7 * e;
     return { k, x: (fx - 0.5) * (1 - k), y: (fy - 0.5) * (1 - k) };
   }
   /* Read it: a small, early move in on the passage's line. The line stays at its height on the screen (it is the move's fixed point up and down), so the band over it (READ_BAND) never slides off the words; side to side the page stays centred, and the move is small enough that a page's margins keep its lines whole. */
