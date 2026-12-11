@@ -33,7 +33,9 @@ export type RuleKind =
   | "len"
   | "count"
   | "hook"
-  | "must_keep";
+  | "must_keep"
+  /* Not a rule about which moments or in what order: a duty before the cut goes out (src/confirm.ts). The engine walks past it. */
+  | "confirm";
 export type Order = "time" | "strand" | "open" | "given" | "calm";
 
 export interface Rule {
@@ -905,6 +907,7 @@ export const orderText = (o: Order): string =>
 
 export function effectLine(rules: Rule[], rule: Rule, opts: Parameters<typeof compute>[1]): string {
   if (!rule.on) return "off — footage as shot";
+  if (rule.kind === "confirm") return "nothing goes out until each moment in the cut is confirmed";
 
   if (rule.kind === "order") {
     /*
