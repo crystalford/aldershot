@@ -164,6 +164,7 @@ import { sharedCard, sharedSound } from "./same-sound-store.ts";
 import { COPY_TAG, copySays } from "./copies.ts";
 import { footageSetFor } from "./footage-set.ts";
 import { takesFor, whatItTakes } from "./cut-takes.ts";
+import { namedBy } from "./about.ts";
 import { closerRule, closerView } from "./closer.ts";
 import { startSays, startsOf, type StartsHow } from "./context.ts";
 import { confirmedIn, confirmMoment, confirmRefusal, unconfirmed, unconfirmMoment } from "./confirm.ts";
@@ -3722,7 +3723,7 @@ app.get("/p/:id/:stagePath", async (c) => {
              moment in the library against a cut that can only ever draw on
              two videos, and every one of them reads "out · no rule keeps it"
              — which is true and useless. */
-          const pool = (await cutPool(c.env.DB, user.id, scopeOf(project)));
+          const pool = await cutPool(c.env.DB, user.id, scopeOf(project), namedBy(stored));
           const { set, copies: copyWhy, shared, sounds } = await footageSetFor(c.env, user.id, pool);
           const computed = compute(stored, { set });
           const judged = computed.st;
@@ -4273,7 +4274,7 @@ async function cutThreadHeads(
   const stored = await loadRules(db, project.id);
   const ord = stored.filter((r) => r.on).find((r) => r.kind === "order")?.order ?? "time";
   if (ord !== "strand" && ord !== "open") return { heads: {}, ghosts };
-  const pool = await cutPool(db, userId, scopeOf(project));
+  const pool = await cutPool(db, userId, scopeOf(project), namedBy(stored));
   const beatClip: Record<string, string> = {};
   for (const b of await getBeats(db, project.id)) if (b.clip_id) beatClip[`b:${b.id}`] = String(b.clip_id);
   /* One reading of which moment each block carries, for the headings and for
@@ -4638,7 +4639,7 @@ async function ghostStop(c: Ctx, projectId: string): Promise<Response | null> {
 async function confirmNow(env: Env, userId: string, project: Awaited<ReturnType<typeof getProject>> & object): Promise<{ on: boolean; kept: Array<{ id: string; start_ms: number; end_ms: number }>; left: Set<string> }> {
   const rules = await loadRules(env.DB, project.id);
   if (!rules.some((r) => r.on && r.kind === "confirm")) return { on: false, kept: [], left: new Set() };
-  const pool = (await cutPool(env.DB, userId, scopeOf(project)));
+  const pool = await cutPool(env.DB, userId, scopeOf(project), namedBy(rules));
   const byId = new Map(pool.map((m) => [String(m.id), m]));
   const kept = compute(rules, { set: (await footageSetFor(env, userId, pool)).set })
     .st.filter((m) => m.in)
@@ -4665,7 +4666,7 @@ app.post("/p/:id/cut/confirm", async (c) => {
   const f = await c.req.parseBody();
   const id = typeof f.moment === "string" ? f.moment : "";
   const back = c.redirect(`/p/${project.id}/cut?view=footage#confirm`, 303);
-  const m = (await cutPool(c.env.DB, user.id, scopeOf(project))).find((x) => String(x.id) === id);
+  const m = (await cutPool(c.env.DB, user.id, scopeOf(project), namedBy(await loadRules(c.env.DB, project.id)))).find((x) => String(x.id) === id);
   if (!m) return back;
   if (f.undo === "1") await unconfirmMoment(c.env.DB, project.id, m.id);
   else await confirmMoment(c.env.DB, project.id, m);
@@ -4694,7 +4695,7 @@ app.post("/p/:id/cut/close", async (c) => {
     said = "Let the order decide where it ends";
   } else {
     const id = typeof f.moment === "string" ? f.moment : "";
-    const m = (await cutPool(c.env.DB, user.id, scopeOf(project))).find((x) => String(x.id) === id);
+    const m = (await cutPool(c.env.DB, user.id, scopeOf(project), namedBy(rules))).find((x) => String(x.id) === id);
     if (!m) return back;
     const rule = closerRule({ id: m.id, quote: m.quote });
     if (rules.some((r) => r.kind === "close" && r.on && String(r.cid) === String(m.id))) return back;
@@ -6390,7 +6391,7 @@ app.get("/api/projects/:id/ledger", async (c) => {
   const project = await getProject(c.env.DB, c.req.param("id"), user.id);
   if (!project) return c.json({ error: "not found" }, 404);
   const rules = await loadRules(c.env.DB, project.id);
-  const pool = (await cutPool(c.env.DB, user.id, scopeOf(project)));
+  const pool = await cutPool(c.env.DB, user.id, scopeOf(project), namedBy(rules));
   const judged = rules.length ? compute(rules, { set: (await footageSetFor(c.env, user.id, pool)).set }).st : [];
   const at = new Map(pool.map((m) => [String(m.id), `${m.source_title ?? "a video"} ${hms(m.start_ms / 1000)}`]));
   const body = cutLedger(
@@ -6411,7 +6412,7 @@ app.get("/api/projects/:id/manifest", async (c) => {
   if (!project) return c.json({ error: "not found" }, 404);
 
   const rules = await loadRules(c.env.DB, project.id);
-  const pool = (await cutPool(c.env.DB, user.id, scopeOf(project)));
+  const pool = await cutPool(c.env.DB, user.id, scopeOf(project), namedBy(rules));
   const judged = rules.length ? compute(rules, { set: (await footageSetFor(c.env, user.id, pool)).set }).st : [];
 
   /* What each rule says, by its own name, so leftOut reads in the person's
@@ -7623,7 +7624,7 @@ app.post("/api/projects/:id/brief", async (c) => {
 
   /* The same set the recompute just ran over, so the diff describes the cut
      that was saved rather than one computed from a different library. */
-  const pool = (await cutPool(c.env.DB, user.id, scopeOf(project)));
+  const pool = await cutPool(c.env.DB, user.id, scopeOf(project), namedBy(next));
   const diff = shortlistDiff(next, { set: (await footageSetFor(c.env, user.id, pool)).set });
 
   await recordPass(c.env.DB, {
@@ -7753,7 +7754,7 @@ app.post("/api/projects/:id/passes", async (c) => {
       await saveRules(c.env.DB, project.id, next);
       /* Told to run calmest first: the cut's videos that were read before sound was measured are measured now (src/moment-sound.ts). */
       if (asked.rules.some((r) => r.kind === "order" && r.order === "calm")) {
-        const pool = (await cutPool(c.env.DB, user.id, scope));
+        const pool = await cutPool(c.env.DB, user.id, scope, namedBy(next));
         const ids = await unmeasured(c.env.DB, user.id, pool.map((m) => m.source_id));
         if (ids.length) {
           const job = await createJob(c.env.DB, { user_id: user.id, type: "proxy", ref_id: project.id });

@@ -26,7 +26,8 @@
  */
 
 import type { Env } from "./env.ts";
-import { listMoments, listMomentsOf, searchAny, searchMeaning, type Moment } from "./library.ts";
+import { listMoments, listMomentsOf, momentsByIds, searchAny, searchMeaning, type Moment } from "./library.ts";
+import { aboutRule, namedBy } from "./about.ts";
 import { bm25, tokens } from "./bm25.ts";
 import { applyRule, compute, describe, ruleKey, type Rule } from "./rules.ts";
 import { footageSetFor } from "./footage-set.ts";
@@ -81,8 +82,21 @@ export const SCOPED_POOL = 400;
  * which looks everywhere) and then could not be re-made: the first press of
  * anything found no footage, or only the part of it that was still recent.
  */
-export async function cutPool(db: D1Database, userId: string, scope?: string[] | null): Promise<Moment[]> {
-  return scope?.length ? listMomentsOf(db, userId, scope, SCOPED_POOL) : listMoments(db, userId, CANDIDATE_POOL);
+export async function cutPool(db: D1Database, userId: string, scope?: string[] | null, named: string[] = []): Promise<Moment[]> {
+  const base = scope?.length ? await listMomentsOf(db, userId, scope, SCOPED_POOL) : await listMoments(db, userId, CANDIDATE_POOL);
+  /*
+   * AND THE MOMENTS ITS RULES NAME (src/about.ts, namedBy), wherever in the
+   * library they are. A cut of the whole library about one subject is made
+   * from what a search found, which need not be recent: without this the
+   * rule naming those moments would name moments the engine was never shown.
+   * Still only the person's own, and only from the attached videos when
+   * videos are attached.
+   */
+  const have = new Set(base.map((m) => m.id));
+  const missing = named.filter((id) => !have.has(id));
+  if (!missing.length) return base;
+  const more = (await momentsByIds(db, userId, missing)).filter((m) => !scope?.length || scope.includes(m.source_id));
+  return [...base, ...more.sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))];
 }
 
 /**
@@ -477,7 +491,7 @@ export async function previewFromRules(
   env: Env,
   opts: { userId: string; rules: Rule[]; scope?: string[] | null },
 ): Promise<{ kept: number; secs: number; moments: Moment[] } | null> {
-  const pool = await cutPool(env.DB, opts.userId, opts.scope);
+  const pool = await cutPool(env.DB, opts.userId, opts.scope, namedBy(opts.rules));
   if (!pool.length) return null;
 
   const { set } = await footageSetFor(env, opts.userId, pool);
@@ -557,8 +571,8 @@ export async function assembleFromLibrary(
   const found = await findMaterial(env, opts.userId, opts.brief);
   const how = found.how;
   /* Attached footage only, when they attached some. */
-  const pool = inScope(found.moments, opts.scope);
-  if (!pool.length) {
+  const matched = inScope(found.moments, opts.scope);
+  if (!matched.length) {
     return {
       error: opts.scope?.length
         ? "Nothing in what you attached matches that — try another video, or say it differently."
@@ -582,6 +596,18 @@ export async function assembleFromLibrary(
    * order, something to lose. They are rules, so every one of them is visible
    * and switch-off-able the moment the pane exists to show them.
    */
+  /*
+   * THE CUT'S FOOTAGE, AND WHAT OF IT THE SENTENCE IS ABOUT.
+   *
+   * The engine is shown the cut's whole footage, the same moments in the
+   * same order every re-make of it will be shown (cutPool), and what the
+   * search found goes in as a rule (src/about.ts). It used to be shown only
+   * what the search found, best first, which nothing afterwards could
+   * re-produce: the first press of anything re-made the cut from all of its
+   * footage, in another order, about everything.
+   */
+  const pool = await cutPool(env.DB, opts.userId, opts.scope, matched.map((m) => m.id));
+  const about = aboutRule(opts.brief, pool, matched, how);
   const { set } = await footageSetFor(env, opts.userId, pool);
   const target = targetFromBrief(opts.brief);
   /*
@@ -627,9 +653,10 @@ export async function assembleFromLibrary(
    * because orders and caps are single-valued: a second one REPLACES.
    */
   /* Named by what they are, never by position — see ruleKey. */
-  let rules: Rule[] = seed.map((r) => ({ ...r, id: ruleKey(r) }));
+  /* What it is about comes first: it is the first thing the sentence said. */
+  let rules: Rule[] = [...(about ? [about] : []), ...seed.map((r) => ({ ...r, id: ruleKey(r) }))];
   /* What the sentence added to the defaults, for the opening line to say. */
-  const took: Array<Pick<Rule, "text">> = [];
+  const took: Array<Pick<Rule, "text">> = about ? [about] : [];
   asked.forEach((r) => {
     /*
      * SAYING WHAT THE DEFAULT ALREADY DOES ADDS NOTHING.
@@ -742,7 +769,7 @@ export async function assembleFromLibrary(
    * "nothing shorter left that fits" when the truth was "that is all there is".
    */
   const gap = target.said && target.ms - runtime > 15_000;
-  const exhausted = moments.length >= pool.length;
+  const exhausted = moments.length >= matched.length;
   const why = !gap
     ? ""
     : exhausted

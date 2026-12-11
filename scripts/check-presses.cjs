@@ -152,6 +152,33 @@ async function main() {
     await page.locator('.rule-order[data-order="strand"]').first().click();
     return until(async () => (await page.locator(".rule-order[data-current]").first().innerText({ timeout: 2000 })) === "one thread at a time" || "the chip pressed isn't the current one");
   });
+  await press("a cut about one thing is still about it, in the same order, after an order is pressed away and back", async () => {
+    /* Its own cut: the sentence names one thing the fixture's videos say a few times. */
+    const one = await (await page.request.post(BASE + "/api/begin", { data: { brief: "the kettle", sourceIds: SOURCES } })).json().catch(() => ({}));
+    const kid = one.projectId || one.id || String(one.href || "").split("/")[2];
+    if (!kid) return "no cut could be made about the kettle";
+    const runs = async () => {
+      const o = await (await page.request.get(BASE + "/api/projects/" + kid + "/timeline.otio")).json();
+      const names = [];
+      const walk = (n) => {
+        if (!n || typeof n !== "object") return;
+        if (/^Clip/.test(String(n.OTIO_SCHEMA || ""))) names.push(String(n.name || ""));
+        for (const v of Object.values(n)) walk(v);
+      };
+      walk(o);
+      return names;
+    };
+    const first = await runs();
+    if (!first.length || !first.every((n) => /kettle/i.test(n))) return "the first cut isn't only the kettle: " + JSON.stringify(first.map((n) => n.slice(0, 24)));
+    await go(BASE + "/p/" + kid + "/cut?view=rules");
+    if (!/Only what.s about .the kettle./.test(await page.locator(".rule-card").first().innerText())) return "the Rules tab doesn't say what the cut is about";
+    await page.locator('.rule-order[data-order="time"]').first().click();
+    if ((await until(async () => (await page.locator(".rule-order[data-current]").first().innerText({ timeout: 2000 })) === "as it happened")) !== true) return "the order didn't change";
+    await page.locator('.rule-order[data-order="strand"]').first().click();
+    if ((await until(async () => (await page.locator(".rule-order[data-current]").first().innerText({ timeout: 2000 })) === "one thread at a time")) !== true) return "the order didn't change back";
+    const after = await runs();
+    return JSON.stringify(after) === JSON.stringify(first) || "it was " + JSON.stringify(first.map((n) => n.slice(0, 20))) + " and is now " + JSON.stringify(after.map((n) => n.slice(0, 20)));
+  });
   await press("choosing the moment the cut ends on puts it last in the exported timeline, and the order can have it back", async () => {
     /* The cut as its editor would open it: every clip's name, in the order it runs. */
     const runs = async () => {
