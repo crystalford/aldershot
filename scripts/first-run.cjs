@@ -360,6 +360,28 @@ async function main() {
         writeFileSync(file, Buffer.from(await (await fetch(`${BASE}/media/${row().r2_key}`)).arrayBuffer()));
         return readFile(file, 'cut', row().duration_s);
       });
+
+      /* "Make a short" on a line of the cut. It answered 500 for any line inside a moment the library already had
+         (fixed 11 Dec, src/projects.ts momentForLine), and nothing here had ever pressed it: the fixture's presses
+         stop at the answer, and only this run has the machine that renders. The longest line still in the cut. */
+      await step('a short is made from a line of the cut, by the render machine', async () => {
+        await page.goto(`${BASE}/p/${project.id}/cut`, { waitUntil: 'load' });
+        const line = await page.evaluate(() => {
+          const rows = [...document.querySelectorAll('.blk[data-block][data-struck="0"]')].map((b) => ({ id: b.getAttribute('data-block'), ms: Number(b.getAttribute('data-ms')) || 0 }));
+          return rows.sort((a, b) => b.ms - a.ms)[0] || null;
+        });
+        if (!line) throw new Error('the cut has no line left in it to make a short from');
+        const res = await page.request.post(`${BASE}/api/projects/${project.id}/blocks/short`, { data: { block: line.id } });
+        const said = await res.json().catch(() => ({}));
+        if (res.status() >= 400) throw new Error(`asking for a short of a ${(line.ms / 1000).toFixed(1)}s line answered ${res.status()}: ${said.error || 'nothing was said'}`);
+        const row = () => one('SELECT state, r2_key, duration_s, error FROM renders WHERE id=?', said.renderId);
+        await until(() => row() && !['queued', 'running'].includes(row().state), { limit: 8 * 60000, say: () => (row() ? row().state : 'no render yet') });
+        if (row().state !== 'ready') throw new Error(`the short ended "${row().state}": ${row().error || 'no reason was written down'}`);
+        const from = one('SELECT origin, start_ms, end_ms FROM v2_clips WHERE id=?', said.clipId);
+        const file = path.join(OUT, 'short.mp4');
+        writeFileSync(file, Buffer.from(await (await fetch(`${BASE}/media/${row().r2_key}`)).arrayBuffer()));
+        return `${readFile(file, 'short', row().duration_s)}; from ${from.origin === 'clipping' ? 'the line itself' : `the moment the line is in (${((from.end_ms - from.start_ms) / 1000).toFixed(1)}s, laid down by "${from.origin}")`}`;
+      });
     }
   }
 
