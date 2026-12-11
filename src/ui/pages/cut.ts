@@ -33,6 +33,7 @@ import { wordStruck, type Block } from "../../blocks.ts";
 import { ORDERS, type Order } from "../../rules.ts";
 import { copyOfferSays, ONE_COPY_ASK } from "../../copies.ts";
 import { missedSays, STANDOUTS_WHY } from "../../standouts.ts";
+import { CLOSER_WHY, type CloserView } from "../../closer.ts";
 import { midSays } from "../../context.ts";
 import { CONFIRM_WHY, confirmSays } from "../../confirm.ts";
 import { SCOUT_STOPS, SEND_SCOUT } from "../../claim-scout.ts";
@@ -266,6 +267,8 @@ export interface CutData {
   }>;
   /** Scout's finds for this cut — Footage's "From outside your footage". */
   finds?: CutFind[];
+  /** The moment the cut ends on, and the ones it could (src/closer.ts). Null when there is nothing to choose. */
+  closer?: CloserView | null;
   /** What the cut takes, in sentences (src/cut-takes.ts). Empty when nothing from outside is in it. */
   needs?: string[];
   /** Finds put in this cut with no file brought yet: ghosts. */
@@ -2918,6 +2921,29 @@ function confirmBlock(d: CutData): string {
 }
 
 /**
+ * THE CLOSER (src/closer.ts): the cut asks which moment it ends on, says
+ * which one it does, and lets the order decide again. A select and a
+ * button, so it works with no script.
+ */
+function closerBlock(d: CutData): string {
+  const v = d.closer;
+  if (!v) return "";
+  const btn = `font-family:inherit;font-size:${SIZE.meta};font-weight:600;padding:5px 11px;border-radius:6px;border:none;cursor:pointer;white-space:nowrap`;
+  const pick = v.choices.length
+    ? `<form method="post" action="/p/${esc(d.projectId)}/cut/close" style="margin:9px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <select name="moment" aria-label="The moment to end on" style="flex:1 1 240px;min-width:0;max-width:100%;font-family:inherit;font-size:${SIZE.secondary};padding:6px 8px;border-radius:6px;border:none;background:${C.canvas};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08)">${v.choices.map((c) => `<option data-content value="${esc(c.id)}">${esc(c.quote)}</option>`).join("")}</select>
+        <button type="submit" style="${btn};background:${C.ink};color:${C.canvas}">${v.state === "none" ? "End on it" : "End on this instead"}</button>
+      </form>`
+    : "";
+  return `<div id="closer" class="closer-block" data-state="${v.state}" style="margin-top:14px;padding:13px 14px;border-radius:${RADIUS.card};background:${C.surface};max-width:720px;scroll-margin-top:96px">
+    <div data-content style="font-size:${SIZE.secondary};font-weight:600;color:${C.ink}">${esc(v.says)}</div>
+    ${v.state === "none" ? `<div style="margin-top:3px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45};text-wrap:pretty">${esc(CLOSER_WHY)}</div>` : ""}
+    ${pick}
+    ${v.state === "none" ? "" : `<form method="post" action="/p/${esc(d.projectId)}/cut/close" style="margin:8px 0 0"><input type="hidden" name="off" value="1"><button type="submit" data-closer-off style="${btn};background:none;color:${C.ink45};text-decoration:underline;padding:0">Let the order decide</button></form>`}
+  </div>`;
+}
+
+/**
  * THE STANDOUTS THIS CUT LEFT OUT (src/standouts.ts): moments that are in
  * several of the cut's videos, or among the most heated in them, and are
  * not in the cut. Said above the list, each one a press that keeps it by
@@ -3026,6 +3052,7 @@ function momentsThroughRules(d: CutData): string {
      sentence. Two different gestures live on these rows and neither is
      guessable from a row that looks like every other row. */
   return `<div style="margin-top:14px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink45};max-width:620px;text-wrap:pretty">Every moment, through this project's rules. Click one that's out to keep it by hand; click one that's in to go to it.</div>
+    ${closerBlock(d)}
     ${confirmBlock(d)}
     ${standoutsMissed(d)}
     ${chips}

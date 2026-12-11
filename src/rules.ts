@@ -35,7 +35,11 @@ export type RuleKind =
   | "hook"
   | "must_keep"
   /* Not a rule about which moments or in what order: a duty before the cut goes out (src/confirm.ts). The engine walks past it. */
-  | "confirm";
+  | "confirm"
+  /* The moment the cut ends on, chosen by the person (src/closer.ts). Single-valued; the order decides everything before it. */
+  | "close";
+/** What the closer's row says about where it sits. */
+export const CLOSER_PLACE = "The closer: you chose it to end on.";
 export type Order = "time" | "strand" | "open" | "given" | "calm";
 
 export interface Rule {
@@ -596,6 +600,21 @@ export function compute(
     if (strongest) seq = [strongest, ...seq.filter((m) => m !== strongest)];
   }
 
+  /*
+   * 8b. the closer: the one moment the person chose to end on goes last,
+   * whatever the order made of it (src/closer.ts). It moves a moment that is
+   * in the cut; it keeps nothing, so a closer the rules have taken out is a
+   * rule that does nothing, and says so (effectLine).
+   */
+  const close = on.find((r) => r.kind === "close");
+  if (close) {
+    const last = seq.filter((m) => hit(close, m)).at(-1);
+    if (last) {
+      seq = [...seq.filter((m) => m !== last), last];
+      last.place = CLOSER_PLACE;
+    }
+  }
+
   /* 9. gap: twelve seconds to camera after the last moment of each thread. */
   const gap = on.find((r) => r.kind === "gap");
   const rows: Row[] = [];
@@ -670,8 +689,8 @@ export function compute(
 /**
  * Adds one rule the way the editor does.
  *
- * order, cap, len, count and hook are single-valued: a second one replaces the
- * first. Everything else appends.
+ * order, cap, len, count, hook and close are single-valued: a second one
+ * replaces the first. Everything else appends.
  *
  * NOTE a quirk kept from the reference: an `order` rule only ever UPDATES an
  * existing one, so the first order rule has to arrive in the seed set. The
@@ -686,7 +705,7 @@ export function applyRule(rules: Rule[], rule: Rule): Rule[] {
       x.kind === "order" ? { ...x, order: rule.order, on: true, text: rule.text ?? x.text } : x,
     );
   }
-  if (["cap", "len", "count", "hook"].includes(rule.kind)) {
+  if (["cap", "len", "count", "hook", "close"].includes(rule.kind)) {
     return [...rules.filter((x) => x.kind !== rule.kind), rule];
   }
   return [...rules, rule];
@@ -908,6 +927,12 @@ export const orderText = (o: Order): string =>
 export function effectLine(rules: Rule[], rule: Rule, opts: Parameters<typeof compute>[1]): string {
   if (!rule.on) return "off — footage as shot";
   if (rule.kind === "confirm") return "nothing goes out until each moment in the cut is confirmed";
+  if (rule.kind === "close") {
+    const seq = compute(rules, opts).rows.filter((r) => r.kind === "clip");
+    const ends = seq.at(-1)?.moment;
+    const named = (m: Moment | undefined) => !!m && ((rule.cid !== undefined && m.id === rule.cid) || (!!rule.cids && rule.cids.includes(m.id)));
+    return named(ends) ? "the cut ends on it" : "does nothing: the moment it names isn’t in the cut";
+  }
 
   if (rule.kind === "order") {
     /*

@@ -1004,10 +1004,34 @@ Left, and known:
 
 - A transcript with fewer than one full stop in 25 words says nothing at all,
   because every clip of it would read as starting mid-sentence. The local
-  fixture's transcripts are like that. How live transcripts are punctuated
-  has not been looked at, so how often this stays silent on real footage is
-  unknown.
+  fixture's transcripts are like that. The real model's transcript of the
+  first run's sample has one stop in 11 words (run 48715868236), so on real
+  footage it speaks; one sample is all that has been looked at.
 - It tells; it does not move the start, and it does not stop a mid-sentence
   clip being confirmed.
 - "A count only counts what you confirmed" (the research's frequency claims)
   is not built: nothing in a cut states a count of instances yet.
+
+## The closer (10 Dec 2026)
+
+Built: `src/closer.ts`, rule kind `close`. The Footage tab asks which moment
+the cut ends on; the choice is a rule, that moment goes last whatever the
+order makes of the rest, and "Let the order decide" switches it off.
+
+Left:
+
+- The research proposes up to three closers (the instance furthest from every
+  kind, the latest by date, one where another voice answers). None is
+  proposed: the cut room has no kinds, no date for a video, and no speakers.
+  The person picks from the cut's own moments.
+- It can't be typed. "End on the hard lines" in the conversation is still a
+  keep rule for a tag, as it was.
+- The closer moves a moment and keeps nothing, so a length cap can still take
+  the chosen moment out. The block says when that has happened.
+
+Found while building it, not fixed: a cut as first made from a sentence does
+not run in the order its own rules produce. The fixture's two-video cut is
+stored kettle-first, and the first press of anything that re-produces it
+(a hand keep, an order chip, the closer) reorders the rest to what the rules
+say. Either the first cut should be made by the rules, or its order should be
+a rule ("given"). Not looked into further.
