@@ -46,7 +46,8 @@ test("no page starts a run from a button that doesn't say it", () => {
     const text = readFileSync(join(dir, f), "utf8");
     /* A bare "Send Scout" as a button's whole text is a press with no price. */
     assert.doesNotMatch(text, />Send Scout( again)?<\/button>/, f);
-    for (const hit of text.matchAll(/scout\/runs"[\s\S]{0,400}?<\/button>/g)) {
+    /* As far as the form's own button: the cut's form can hold a box for the sentence before it (a cut of one video has none of its own). */
+    for (const hit of text.matchAll(/scout\/runs"[\s\S]{0,1400}?<\/button>/g)) {
       forms++;
       assert.match(hit[0], /\$\{esc\(SEND_SCOUT(_AGAIN)?\)\}<\/button>$/, f);
     }

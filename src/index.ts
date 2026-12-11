@@ -40,7 +40,7 @@ import { listMoments, listThreads, momentsByIds, searchExact, searchMeaning, thr
 import { ulid } from "./id.ts";
 import { renderSource } from "./ui/pages/source.ts";
 import { exportPanel, exportsStrip } from "./ui/pages/export.ts";
-import { blockSources, blocksForProject, cutClips, getProject, listClipsForSource, listProjects, overlapFraction, saveClips, saveCuts, setKept, sourcesInCut, toggleBeatStruck, scopeOf, attachedScope, createProject, titleFromBrief } from "./projects.ts";
+import { blockSources, blocksForProject, cutClips, getProject, listClipsForSource, listProjects, momentForLine, overlapFraction, saveClips, saveCuts, setKept, sourcesInCut, toggleBeatStruck, scopeOf, attachedScope, createProject, titleFromBrief } from "./projects.ts";
 import { applyEvent, billingReady, checkoutUrl, portalUrl, switchPlan, verifyWebhook } from "./billing.ts";
 import { mayReadMedia } from "./media-auth.ts";
 import { quickSearch } from "./search.ts";
@@ -1718,12 +1718,28 @@ app.post("/api/projects/:id/scout/runs", async (c) => {
   const project = await getProject(c.env.DB, c.req.param("id"), user.id);
   if (!project) return c.json({ error: "not found" }, 404);
 
-  const b = await body<{ brief?: string; subject?: string }>(c);
-  const brief = (b.brief ?? project.brief ?? "").trim();
-  if (!brief) return c.json({ error: "Scout needs a sentence about what the video argues." }, 400);
+  /*
+   * A FORM SENDS A FORM. The button in the cut's direction column is a plain
+   * form, and this read only JSON: a form's sentence was never seen. A cut
+   * with a sentence of its own didn't notice; a cut of one video has none,
+   * and pressing Send Scout there landed on a blank page reading
+   * {"error":"Scout needs a sentence about what the video argues."}. Found
+   * by pressing every button on a one-video cut (11 Dec 2026). The panel
+   * asks for the sentence when the cut has none (scoutPanel), and it is read
+   * here from whichever was sent.
+   */
+  const asksJson = (c.req.header("accept") ?? "").includes("application/json");
+  const b: { brief?: unknown; subject?: unknown } = (c.req.header("content-type") ?? "").includes("application/json")
+    ? await body<{ brief?: string; subject?: string }>(c)
+    : await c.req.parseBody().catch(() => ({}));
+  const brief = said(b.brief) || said(project.brief);
+  if (!brief) {
+    /* A person is sent back to the cut, where the panel asks for it; a script is told. */
+    return asksJson ? c.json({ error: "Scout needs a sentence about what the video argues." }, 400) : c.redirect(`/p/${project.id}/cut`, 303);
+  }
   /* The subject is who it is about, which the crowd and seed families hang
      off. Without one those two families produce queries about nobody. */
-  const subject = (b.subject ?? "").trim() || brief.split(/\s+/).slice(0, 4).join(" ");
+  const subject = said(b.subject) || brief.split(/\s+/).slice(0, 4).join(" ");
 
   const runId = await createRun(c.env.DB, { projectId: project.id, trigger: "plan", brief });
   const job = await createJob(c.env.DB, { user_id: user.id, type: "scout", ref_id: runId });
@@ -1743,7 +1759,7 @@ app.post("/api/projects/:id/scout/runs", async (c) => {
    * and a stray backtick breaks the product — so the response has to be a
    * page. An XHR caller asks for JSON and gets it.
    */
-  if ((c.req.header("accept") ?? "").includes("application/json")) {
+  if (asksJson) {
     return c.json({ runId, jobId: job.id });
   }
   return c.redirect(`/api/projects/${project.id}/scout/board`, 303);
@@ -3602,6 +3618,8 @@ app.get("/p/:id/:stagePath", async (c) => {
       { title: `${project.title} — Aldershot`, view: "cut", screenLabel: "Cutting room", email: user.email },
       renderCut({
         projectId: project.id,
+        /* Whether the cut has a sentence for Scout to go by (a cut of one video has none): the panel asks for one when it hasn't. */
+        hasBrief: Boolean((project.brief ?? "").trim()),
         /* What "Use these rules on another video" answered when it made no cut (src/recipe.ts): a code in the address, our sentence on the page. */
         rulesSaid: RULES_SAID[c.req.query("rules") ?? ""] ?? null,
         /* Save the recipe: the box starts with the cut's own title; the one just saved is named from its row, never from the address. */
@@ -4486,6 +4504,10 @@ app.post("/api/projects/:id/blocks/short", async (c) => {
   const hit = existing.find((cl) => cl.origin === "clipping" && overlapFraction(block, cl) > 0.8);
   const clip =
     hit ??
+    /* The library already has this footage as a moment: the short is made from that moment (src/projects.ts,
+       momentForLine). Asked before saving, because saving a line over an unscored moment wrote "You picked this
+       one." and a score of nothing onto the moment, and no later pass could give it its reason. */
+    momentForLine(block, existing) ??
     (
       await saveClips(
         c.env.DB,
@@ -4500,7 +4522,7 @@ app.post("/api/projects/:id/blocks/short", async (c) => {
         }],
       )
     )[0];
-  if (!clip) return c.json({ error: "couldn't make that one" }, 500);
+  if (!clip) return c.json({ error: "That line couldn’t be made into a short. Make it from its moment, in Footage." }, 422);
 
   const renderId = await createShortRender(c.env.DB, {
     userId: user.id,

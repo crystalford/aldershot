@@ -1165,3 +1165,31 @@ wrong types, things that aren't there. Eight answered 500. Fixed:
 
 Left: which routes should catch a model that doesn't answer and say something
 more useful than the general sentence. Drafting a plan is the one found.
+
+## Every button on a cut of one video, pressed (11 Dec 2026)
+
+637 presses on the fixture's one-video cut and its video's pages.
+
+- **Fixed: "Make a short" on a line answered 500.** The line was saved as a
+  moment and rendered; a line that overlaps a moment the library already has
+  is not saved twice, and then there was nothing to render ("couldn't make
+  that one"). Where it "worked" (a moment with no reason yet) it wrote "You
+  picked this one." over the moment, which no pass could then give its
+  reason. The short is now made from the moment the line belongs to, asked
+  for before anything is saved (`momentForLine`).
+- **Fixed: Send Scout on a cut with no sentence landed on a page of JSON.**
+  The button is a form and the route read only JSON. The panel asks "What
+  does this video argue?" when the cut has no sentence, and the route reads a
+  form.
+
+Left, seen and not changed:
+
+- A short made from a line is the whole moment the line is in, which can be
+  longer than the line.
+- The sentence typed for Scout is used for that run and not kept as the
+  cut's own.
+- Recording and writing a line to camera answer 402 without a plan that
+  allows them; the page says so. Not looked at further.
+- A film shot's "moments that say this" are looked for among the library's
+  newest moments only, and the clip picker lists the newest sixty with no
+  search: fine for a small library, short-sighted for a large one.
