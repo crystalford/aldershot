@@ -77,16 +77,32 @@ function unpackParams(rule: Rule, raw: string): void {
  * two lists that the pane does not have. The caller holds the list.
  */
 export async function saveRules(db: D1Database, projectId: string, rules: Rule[]): Promise<void> {
-  await db.prepare(`DELETE FROM rules WHERE project_id=?`).bind(projectId).run();
-  if (!rules.length) return;
+  /*
+   * ONE NAME, ONE RULE, CHECKED BEFORE ANYTHING IS TOUCHED.
+   *
+   * The table keeps one row a name, so a list with a name twice cannot be
+   * saved. It used to be found out by the insert, after the delete: the old
+   * rules were gone, the new ones were refused, and the cut had none. Now it
+   * is refused here, and the delete and the inserts below are one batch, so
+   * a save that fails for any reason leaves the rules that were there.
+   */
+  const names = rules.map((r) => String(r.id));
+  const twice = names.find((n, i) => names.indexOf(n) !== i);
+  if (twice !== undefined) throw new Error(`two rules are named "${twice}"; a cut keeps one rule a name`);
+  const clear = db.prepare(`DELETE FROM rules WHERE project_id=?`).bind(projectId);
+  if (!rules.length) {
+    await clear.run();
+    return;
+  }
 
   const now = Date.now();
   const stmt = db.prepare(
     `INSERT INTO rules (id,project_id,key,idx,kind,on_,text,tag,clip_ids,ord,secs,params,hand,wins,created_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   );
-  await db.batch(
-    rules.map((r, i) =>
+  await db.batch([
+    clear,
+    ...rules.map((r, i) =>
       stmt.bind(
         /* The ROW id, re-minted because saving replaces the list. The rule's
            own name is the next column and is what anything else holds. */
@@ -109,7 +125,7 @@ export async function saveRules(db: D1Database, projectId: string, rules: Rule[]
         now,
       ),
     ),
-  );
+  ]);
 }
 
 /** Reads the rule set back, in the order it was written. */

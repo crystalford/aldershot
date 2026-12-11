@@ -96,7 +96,7 @@ test("the eval set: sentences the patterns miss, each with an answer the reader 
 
 test("asked only when the patterns change nothing, and a failure is no rule", () => {
   const index = readFileSync("src/index.ts", "utf8");
-  assert.match(index, /const parsed = parseRules\(instruction\);\s*const asked = parsed\.rules\.length \? parsed : \{ rules: await routeCut\(c\.env, user\.id, instruction\), unparsed: \[instruction\] \};/);
+  assert.match(index, /const own = parseRules\(instruction\);[\s\S]{0,200}const read = \[\.\.\.own\.rules, \.\.\.editShapes\(instruction, own\.rules\)\];\s*const parsed = \{ rules: read, unparsed: read\.length \? \[\] : own\.unparsed \};\s*const asked = parsed\.rules\.length \? parsed : \{ rules: await routeCut\(c\.env, user\.id, instruction\), unparsed: \[instruction\] \};/);
   const src = readFileSync("src/cut-route.ts", "utf8");
   const call = src.slice(src.indexOf("export async function routeCut("));
   assert.match(call, /try \{[\s\S]*return rulesFrom\(readChoices\(out\.raw\) \?\? \[\]\);\s*\} catch \{\s*return \[\];\s*\}/);

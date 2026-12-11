@@ -22,7 +22,7 @@
  */
 
 import { compute, ruleEffect, type Rule } from "./rules.ts";
-import { parseRules, type Parsed } from "./rule-parse.ts";
+import { parseRules, tagNamed, type Parsed } from "./rule-parse.ts";
 import { NOISE } from "./moment-tags.ts";
 
 /** Written-out numbers people actually paste. */
@@ -166,6 +166,69 @@ export function compileBrief(text: string): Parsed {
      subject matter, and listing every clause that was not a rule would be
      noise on one that worked. */
   return { rules, unparsed: rules.length ? [] : [brief] };
+}
+
+/*
+ * THE SAME SHAPES, SAID IN THE CONVERSATION.
+ *
+ * When a sentence changes nothing, the cut's conversation says what would,
+ * and the list it gives ends "a shorts brief — “hooks in 2s”, “20–40s”,
+ * “no politics”, “we need 8”" (WHAT_PARSES). Three of those four were read
+ * only when pasted as a brief: typed into the conversation that had just
+ * offered them, each was answered with the same list again. Found by
+ * saying every phrase on that list to a cut (11 Dec 2026).
+ *
+ * So the conversation reads them too, after its own patterns and beside
+ * them. Narrower here than in a brief, because a brief is a list of
+ * requirements and a conversation is not: someone typing "no idea, try
+ * again" or "about 90 seconds" is not asking for a rule.
+ *
+ *  - "hooks in 2s": as in a brief.
+ *  - "we need 8": a count, unless what follows the number is a length of
+ *    time ("about 90 seconds" is a length, and the length reader has it).
+ *  - "no politics", "nothing about work": only those two openings, at the
+ *    start of a clause, a subject of one to three words, and nothing after
+ *    it but the end of the clause. Not the "no" of talk ("no idea"). A subject that names a kind of moment ("no hellos") is that
+ *    kind's rule, as "lose the hellos" would be.
+ *
+ * "20–40s" is not touched: the conversation has always read it as a length
+ * for the cut, and which it should be is the owner's to say.
+ *
+ * @param already what the conversation's own patterns made of the sentence.
+ */
+const NO_SUBJECT = /(?:^|[.,;!?]\s*|\b(?:and|but)\s+)((?:no|nothing about)\s+([a-z][a-z']*(?:[ -][a-z][a-z']*){0,2}))(?=\s*(?:[.,;!?]|$|\band\b|\bbut\b))/gi;
+/* "No idea", "no way", "no thanks": said to the conversation, these are talk and not a subject to keep out. */
+const NO_TALK = /^(idea|ideas|way|problem|problems|worries|thanks|thank you|good|need|chance|point|wait|sorry|clue|matter|rush|luck|change|changes|difference|more|longer|less|fewer|shorter|one|thing|reason)\b/i;
+const TIME_NEXT = /^\s*(?:s\b|secs?\b|seconds?\b|m\b|mins?\b|minutes?\b|hours?\b|hrs?\b)/i;
+
+export function editShapes(text: string, already: Array<Omit<Rule, "id">>): Array<Omit<Rule, "id">> {
+  const said = text.trim();
+  const out: Array<Omit<Rule, "id">> = [];
+  if (!said) return out;
+  const has = (kind: Rule["kind"]) => already.some((r) => r.kind === kind) || out.some((r) => r.kind === kind);
+
+  const hook = said.match(HOOK);
+  if (hook && Number(hook[1]) > 0 && !has("hook")) out.push({ kind: "hook", secs: Number(hook[1]), on: true, text: sentence(hook[0]) });
+
+  const count = said.match(COUNT);
+  if (count && !has("count") && !TIME_NEXT.test(said.slice((count.index ?? 0) + count[0].length))) {
+    const n = num(count[1] ?? count[2] ?? "");
+    if (n !== null && n > 0) out.push({ kind: "count", n, on: true, text: sentence(count[0]) });
+  }
+
+  for (const m of said.matchAll(NO_SUBJECT)) {
+    const [clause, subject] = [m[1]!, m[2]!];
+    /* Talk, or "no more hedging" and "no longer than a minute", which the conversation's own patterns and the length reader have. */
+    if (NO_TALK.test(subject)) continue;
+    const tag = tagNamed(subject);
+    if (tag) {
+      if (![...already, ...out].some((r) => r.tag === tag)) out.push({ kind: "drop", tag, on: true, text: sentence(clause) });
+      continue;
+    }
+    const words = subjectWords(subject);
+    if (words.length) out.push({ kind: "drop", words, on: true, text: sentence(clause) });
+  }
+  return out;
 }
 
 /* ── What it did to the shortlist ───────────────────────────────────────── */

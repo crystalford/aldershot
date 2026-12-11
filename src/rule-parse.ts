@@ -44,7 +44,9 @@ export const WHAT_PARSES = [
   "a length — “under three minutes”, “keep it to 90 seconds”",
   "an order — “as it happened”, “one thread at a time”, “start on the sharpest line”",
   "what to lose — “take out the hellos”, “lose the hedging”",
-  "what to keep — “keep the hard lines”, “end on where you land it”",
+  /* Its second example was "end on where you land it", which nothing has ever read: said back to the conversation
+     that had just suggested it, it got this list again. Every phrase here is said to the patterns by a test now. */
+  "what to keep — “keep the hard lines”, “keep the hedging”",
   "how it feels — “the start drags”, “hard to follow”, “too long”",
   /*
    * THE SHORTS BRIEF'S OWN FOUR, added when src/brief.ts learned them.
@@ -71,6 +73,9 @@ const TAG_PHRASES: Array<[RegExp, string]> = [
   /* Not from a moment's words: the lesser copy of a moment another video in the cut has more of (src/copies.ts). */
   [/\b(the )?(duplicates?|dupes?|copies|repeats|repeated (moments?|clips?))\b/i, COPY_TAG],
 ];
+
+/** The kind of moment a clause names, if it names one: "the hellos" is housekeeping, "politics" is nothing here. */
+export const tagNamed = (clause: string): string | undefined => TAG_PHRASES.find(([re]) => re.test(clause))?.[1];
 
 /*
  * THE SENTENCE COMES FROM ONE PLACE.

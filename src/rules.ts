@@ -727,6 +727,25 @@ export function applyRule(rules: Rule[], rule: Rule): Rule[] {
   if (["cap", "len", "count", "hook", "close", "about"].includes(rule.kind)) {
     return [...rules.filter((x) => x.kind !== rule.kind), rule];
   }
+  /*
+   * A RULE THAT IS ALREADY ON THE BOARD IS THAT RULE, NOT A SECOND ONE.
+   *
+   * A rule's id is its name (ruleKey), and the store keeps one row a name.
+   * Asking again for a rule that had been switched off appended a second
+   * rule with the same name: the save was refused, after the old rows had
+   * already been deleted, and the cut was left with no rules at all (11 Dec
+   * 2026: switch "Take out the hellos" off, type "take out the hellos").
+   * So saying it again is switching it back on, in its place, in the words
+   * it was just said in.
+   */
+  if (rules.some((x) => String(x.id) === String(rule.id))) {
+    return rules.map((x) => {
+      if (String(x.id) !== String(rule.id)) return x;
+      const back: Rule = { ...x, ...rule, on: true };
+      delete back.retired;
+      return back;
+    });
+  }
   return [...rules, rule];
 }
 
@@ -1019,6 +1038,9 @@ export function effectLine(rules: Rule[], rule: Rule, opts: Parameters<typeof co
 export function ruleKey(rule: Omit<Rule, "id">): string {
   const parts = ["r", rule.kind];
   if (rule.tag) parts.push(rule.tag);
+  /* A subject kept out by its words ("no politics") is a different rule from another subject's: two of them shared
+     the name "r-drop", and the second could not be saved beside the first. */
+  if (rule.words?.length) parts.push("w", ...rule.words.map((w) => w.toLowerCase().replace(/[^a-z0-9']+/g, "")).filter(Boolean));
   /* A hand decision names one moment and is not the same rule as the tag rule
      of the same kind — it is the escape hatch from it. */
   if (rule.hand && rule.cid !== undefined) parts.push("hand", String(rule.cid));
