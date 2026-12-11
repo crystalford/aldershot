@@ -742,8 +742,27 @@ nobody can check.
   under "Might be claims" with the reason, "Mark it" and "Not a claim"
   (`src/film-claim-looks.ts`). It marks nothing by itself, and a refusal
   holds for the line in those words. What it cannot see is a claim in plain
-  words ("the river used to run clear"); that half is still Judge's and
-  still not built. Nor does it read a clip's own sound, which has no words.
+  words ("the river used to run clear"). Nor does it read a clip's own
+  sound, which has no words.
+
+- **The script read for claims in plain words: shipped with sixteen
+  labelled lines and no gate** (11 Dec). `src/film-claim-read.ts` is the
+  other half: on a press under "Might be claims", the lines no pattern
+  points at are read once by the classifying model, which answers with line
+  numbers and one of four kinds; what it points at joins the list under a
+  sentence of ours for the kind. CLAUDE.md asks that a model call be gated
+  by an eval set. The counter-argument is the one the draft-in-a-box
+  made: this answer isn't acted on. It marks nothing; a wrong pointer costs
+  one "Not a claim" and a miss leaves the film exactly where the patterns
+  left it. So it has a contract (closed answer, refused whole when it isn't
+  the shape asked for, nothing of the model's words shown) and sixteen
+  invented lines (`eval/claim-read.jsonl`) that the first run reads on the
+  real model and reports, gating nothing. What is owed before anything
+  ever marks a claim from this without a person: a real labelled set from
+  real scripts, and the count on it. Also not done: it runs in the request
+  (a script over 450 lines takes more than one press); the prompt has been
+  read by one model; and "Check the facts" switched on doesn't start it,
+  because it spends and nobody asked.
 
 - **A film from a sentence shipped without its eval set** (10 Dec). Doc 22
   said a plan from a sentence "needs its contract and eval set first". The

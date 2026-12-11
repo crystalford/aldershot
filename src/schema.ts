@@ -609,6 +609,16 @@ const STATEMENTS: string[] = [
      at INTEGER NOT NULL,
      PRIMARY KEY (project_id, shot, said)
    )`,
+  /* A line read for a claim said in plain words (src/film-claim-read.ts), with the words it had: its kind, or '' for not a claim. Read once. */
+  `CREATE TABLE IF NOT EXISTS film_claim_reads (
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     shot TEXT NOT NULL,
+     said TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     model TEXT NOT NULL,
+     at INTEGER NOT NULL,
+     PRIMARY KEY (project_id, shot, said)
+   )`,
   /* A film's music: the person's own track, newest not taken off (src/film-music.ts). */
   `CREATE TABLE IF NOT EXISTS film_music (
      id TEXT PRIMARY KEY,

@@ -329,6 +329,25 @@ async function main() {
       const off = await ramps();
       return off.length === 0 || "put back, and the film still has " + JSON.stringify(off);
     });
+    /* The script read for claims (src/film-claim-read.ts). This server has no model behind it, so what a press
+       can do here is fail well: come back to the list, say in a sentence that no line was read, write nothing
+       down, and leave the press there. The reading itself is run on the real model by scripts/first-run.cjs. */
+    await press("with no reader to reach, Read them for claims says so in a sentence and leaves every line unread", async () => {
+      await page.request.post(BASE + "/p/" + fid + "/film/wide/facts", { form: { on: "1" }, maxRedirects: 0 });
+      await go(BASE + "/p/" + fid + "/film?lens=todo");
+      const unread = async () => (/(\d+) lines? (?:hasn’t|haven’t) been read\./.exec(await page.locator("#claims-read").innerText()) || [])[1];
+      const before = await unread();
+      if (!before) return "To do doesn't say how many lines are unread";
+      await page.getByRole("button", { name: "Read them for claims" }).click();
+      if ((await until(async () => /claimsread=/.test(page.url()))) !== true) return "the press went nowhere";
+      const said = await page.locator('#claims-read [role="status"]').innerText().catch(() => "");
+      if (!/no line was read/.test(said)) return "it came back saying " + JSON.stringify(said.slice(0, 80));
+      if ((await unread()) !== before) return "the count of unread lines moved from " + before;
+      const still = await page.getByRole("button", { name: "Read them for claims" }).count();
+      /* The film goes back to not checking its facts, as the presses after this one found it. */
+      await page.request.post(BASE + "/p/" + fid + "/film/wide/facts", { form: { on: "0" }, maxRedirects: 0 });
+      return still === 1 || "the press is gone";
+    });
     await press("a line is read on the read-through, and taken back", async () => {
       await go(BASE + "/p/" + fid + "/film?lens=script");
       const link = page.locator("[data-read-through]");

@@ -259,8 +259,11 @@ being decided a step at a time. One PR per line, top to bottom.
    the first time its Argument is opened; "Everything comes from the same
    old stock" arrives answered by nothing, because its one row (22) is on
    no line of the film.
-   *Still to do:* finding the claims in a script (Judge); a verdict the
-   build works out itself; a doubter that writes the doubts and reads the
+   *Built 11 Dec:* the script read for claims said in plain words
+   (`src/film-claim-read.ts`): one press under "Might be claims", the
+   classifying model answers with line numbers and a kind, and what it
+   points at is listed for the person to mark or dismiss. It marks nothing.
+   *Still to do:* a verdict the build works out itself; a doubter that writes the doubts and reads the
    claims against them (Judge); a breath after every claim.
 7. **Export the film.** *Built, everything but the video*
    (`src/film-export.ts`, `/p/:id/film/export`): the canvas's check before it

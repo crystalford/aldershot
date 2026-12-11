@@ -26,6 +26,7 @@ import { shortLine, type ArgCheck } from "../../film-argument.ts";
 import { DOUBT_MAX, doubtRows, doubtStat, STANDS, STANDS_ASKS, STANDS_SAYS, type Doubt, type DoubtRow } from "../../film-doubts.ts";
 import { searchSays, SEND_SCOUT, SEND_SCOUT_AGAIN, type ClaimSearch } from "../../claim-scout.ts";
 import type { ScriptCheck } from "../../film-lints.ts";
+import { KIND_SAYS, READ_PRESS, READ_WHAT, unreadSays } from "../../film-claim-read.ts";
 import { reviewSays, SITTING_LINES, type Review, type ReviewLine } from "../../film-review.ts";
 
 const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
@@ -113,6 +114,8 @@ export function todoLens(
   fresh: ReadonlySet<string> = new Set(),
   maybes: MaybeClaim[] = [],
   searches: ReadonlyMap<string, ClaimSearch> = new Map(),
+  /** While the film checks its facts: how many lines haven't been read for claims in plain words, and what the last press said (src/film-claim-read.ts). */
+  reading: ClaimReading | null = null,
 ): string {
   const groups = todo(film, busy, unbacked, fits, fresh, searches);
   const news = searchNews(unbacked, searches);
@@ -152,11 +155,16 @@ export function todoLens(
     }
     ${top ? `${milesBlock(projectId, top.miles)}${top.sitting ? sitBlock(projectId, top.sitting) : ""}<div style="margin-top:30px;font-size:15px;font-weight:600">Everything else</div>` : ""}
     ${body}
-    ${maybeBlock(projectId, maybes)}`;
+    ${maybeBlock(projectId, maybes, reading)}`;
 }
 
 /** What the suggestions are, said over them. */
 export const MAYBE_NAME = "Might be claims";
+/** The same, once a reading of the script has put lines of its own on the list. */
+export const MAYBE_WHY_READ = "Lines nobody has marked: ones with a year, a figure, a “first” or someone’s words in them, and ones a reading of the script pointed at. Mark the ones that claim something, so the film can show what backs them.";
+const READ_REASONS: ReadonlySet<string> = new Set(Object.values(KIND_SAYS));
+/** Under the name when no line is listed and some are unread. */
+export const MAYBE_NONE = "No unmarked line has a year, a figure, a “first” or someone’s words in it.";
 export const MAYBE_WHY = "Lines with a year, a figure, a “first” or someone’s words in them, which nobody has marked. Mark the ones that claim something, so the film can show what backs them.";
 
 /**
@@ -165,14 +173,38 @@ export const MAYBE_WHY = "Lines with a year, a figure, a “first” or someone�
  * between the person and the film. Each says why it is here, goes to the
  * shot's claim box, and can be told it isn't one.
  */
-function maybeBlock(projectId: string, maybes: MaybeClaim[]): string {
-  if (!maybes.length) return "";
+export interface ClaimReading {
+  unread: number;
+  /** What the press just made said, and whether it was a problem. */
+  done: { says: string; problem: boolean } | null;
+}
+
+function maybeBlock(projectId: string, maybes: MaybeClaim[], reading: ClaimReading | null = null): string {
+  /* The reading: what the last press said, and the lines still unread with the press that reads them. */
+  const read = reading && (reading.unread || reading.done)
+    ? `<div id="claims-read" style="margin-top:14px;padding-top:12px;border-top:1px solid ${C.hairline};max-width:620px">
+      ${reading.done ? `<div role="status" data-content style="font-size:${SIZE.secondary};line-height:1.5;color:${reading.done.problem ? C.ink : C.ink70}">${esc(reading.done.says)}</div>` : ""}
+      ${
+        reading.unread
+          ? `<div style="${reading.done ? "margin-top:10px;" : ""}font-size:12.5px;line-height:1.5;color:${C.ink45}"><span data-content>${esc(unreadSays(reading.unread))}</span> ${READ_WHAT}</div>
+        <form method="post" action="/p/${esc(projectId)}/film/claims/read" style="margin:10px 0 0"><button type="submit" style="font-family:inherit;font-size:${SIZE.meta};font-weight:600;padding:6px 12px;border-radius:${RADIUS.button};border:none;background:${C.pill};color:${C.ink};cursor:pointer">${READ_PRESS}</button></form>`
+          : ""
+      }
+    </div>`
+    : "";
+  if (!maybes.length && !read) return "";
+  if (!maybes.length)
+    return `<div id="maybe" style="margin-top:30px;scroll-margin-top:96px">
+    <div style="font-size:14px;font-weight:600;color:${C.ink70}">${MAYBE_NAME}</div>
+    <div style="margin-top:3px;max-width:620px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${MAYBE_NONE}</div>
+    ${read}
+  </div>`;
   return `<div id="maybe" style="margin-top:30px;scroll-margin-top:96px">
     <div style="display:flex;gap:8px;align-items:baseline">
       <span style="font-size:14px;font-weight:600;color:${C.ink70}">${MAYBE_NAME}</span>
       <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">${maybes.length}</span>
     </div>
-    <div style="margin-top:3px;max-width:620px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${MAYBE_WHY}</div>
+    <div style="margin-top:3px;max-width:620px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${maybes.some((m) => READ_REASONS.has(m.why)) ? MAYBE_WHY_READ : MAYBE_WHY}</div>
     <div style="margin-top:8px">${maybes
       .map(
         (m) => `<div style="display:flex;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid ${C.hairline}">
@@ -185,6 +217,7 @@ function maybeBlock(projectId: string, maybes: MaybeClaim[]): string {
       </div>`,
       )
       .join("")}</div>
+    ${read}
   </div>`;
 }
 

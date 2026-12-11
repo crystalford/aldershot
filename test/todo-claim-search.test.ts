@@ -102,6 +102,6 @@ test("on the page: the sentence under the claim, and the button reads what he fo
 test("the film page loads the searches for To do while the film checks its facts, and hands them to the list", () => {
   const src = (...p: string[]) => readFileSync(join(import.meta.dirname, "..", "src", ...p), "utf8");
   assert.ok(src("index.ts").includes('searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined,'));
-  assert.ok(src("ui", "pages", "film.ts").includes("wide.facts ? maybeClaims(film, d.rules, d.notClaims) : [], d.searches) : lens === \"argument\""));
+  assert.ok(src("ui", "pages", "film.ts").includes("wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread:"));
   assert.ok(src("ui", "pages", "film-lenses.ts").includes("const groups = todo(film, busy, unbacked, fits, fresh, searches);"));
 });

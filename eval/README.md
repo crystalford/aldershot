@@ -27,6 +27,15 @@ who watched it.
   a person's own transcript, and whether that belongs in a repository is
   their decision rather than this file's.
 
+- `claim-read.jsonl` — sixteen invented lines of a script, eight that state
+  something a viewer could check in plain words and eight that don't, none
+  with a year, a figure, a "first" or someone's words in it (so the patterns
+  in `src/film-claim-looks.ts` point at none of them, and a test holds that).
+  The first run (`scripts/first-run.cjs`) lays them out as a film, has the
+  real model read them (`src/film-claim-read.ts`) and reports how many of
+  each it pointed at. Sixteen lines one person wrote in an afternoon gate
+  nothing; they are there so the report has something to count.
+
 - `cut-route.jsonl` — sentences said to a cut that its patterns
   (src/rule-parse.ts) don't catch, each with the rules it means, or none.
   It measures `src/cut-route.ts`, the model the cut's conversation asks

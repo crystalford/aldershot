@@ -12,8 +12,9 @@
  * that what can be a pattern is not a model call. So this finds the lines
  * that have one, says which, and leaves the deciding to the person: it
  * suggests, under To do, and marks nothing. A line that claims something in
- * plain words with none of these ("the Earth goes round the Sun") is missed,
- * and that is the part a judge is still wanted for.
+ * plain words with none of these ("the Earth goes round the Sun") is missed
+ * here, and is what `src/film-claim-read.ts` reads the script for, on a
+ * press; what it points at is listed with these, under its own reason.
  *
  * REASONS, NOT SCORES (invariant 3): each suggestion carries the one thing
  * about the line that caused it, as a sentence. The first that applies.
@@ -49,11 +50,18 @@ export interface MaybeClaim {
 
 /**
  * The film's lines that look like claims and that nobody has decided about:
- * spoken lines (yours or someone else's) with no claim rule of any kind on
- * their shot — a rule that is off is the person having said it isn't one —
+ * spoken lines (yours or someone else's) that a pattern points at, or that
+ * a reading of the script pointed at in the words they still have, with no
+ * claim rule of any kind on their shot — a rule that is off is the person having said it isn't one —
  * and not refused in these words.
  */
-export function maybeClaims(film: ComputedFilm, rules: SectionRule[], refused: ReadonlyMap<string, ReadonlySet<string>> = new Map()): MaybeClaim[] {
+export function maybeClaims(
+  film: ComputedFilm,
+  rules: SectionRule[],
+  refused: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
+  /** What a reading of the script said of lines the patterns don't point at (src/film-claim-read.ts): by shot, by the words read, the sentence for its kind. */
+  read: ReadonlyMap<string, ReadonlyMap<string, string | null>> = new Map(),
+): MaybeClaim[] {
   const decided = new Set(rules.filter((r) => r.kind === "claim" && r.block !== undefined).map((r) => `${r.section}:${r.block}`));
   const out: MaybeClaim[] = [];
   for (const s of film.sections)
@@ -61,7 +69,8 @@ export function maybeClaims(film: ComputedFilm, rules: SectionRule[], refused: R
       if (b.sound.mode !== "vo" && b.sound.mode !== "sync") return;
       const at = `${s.id}:${i}`;
       if (decided.has(at) || refused.get(at)?.has(b.sound.text)) return;
-      const why = claimLooks(b.sound.text);
+      /* The pattern's reason first: it is a fact about the words. Then what the reading said of the line in these words. */
+      const why = claimLooks(b.sound.text) ?? read.get(at)?.get(b.sound.text) ?? null;
       if (why) out.push({ ref: { section: s.id, i }, line: b.sound.text, why, scene: s.title });
     });
   return out;
