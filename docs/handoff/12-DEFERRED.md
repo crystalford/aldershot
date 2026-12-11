@@ -6,6 +6,8 @@ None of these blocks launch. Each has been decided far enough that it can be pic
 
 **Prototyped 15 Oct 2026:** items 1, 2, 3 and 5 exist in the prototype — pictures as Home's **Stock** tab (search by tag, source filter, licence and credit per asset, attach writes the credit); podcasts as a **source you add** behind + Add footage, whose episodes become External moments searchable by what was said and as Settings → Connected services (keyless sources on by default; Pixabay on a shared key with your own optional). Build these first; they need no agreements.
 
+**Built 11 Dec 2026, out of this order: item 2, for stills, on a film's shot** (`src/stock-nasa.ts`). NASA's library needs no key, and Pixabay's shared key is a secret nobody has set. On a shot's page: search NASA's pictures by words, each result with whose it is; "Use this picture" copies the still into the film's storage and puts it on the shot as a photo, with its credit, the item's own page and the terms on the same row (`film_clips.credit`, `from_url`, `licence`). It is credited where the film's credits go. An item whose own text says "©" or "copyright" is never offered or copied. *What it is not:* Home's Stock tab (it is on the shot it is for, and nowhere else); video or sound from the library (footage comes in the front door); a tag search or a source filter; a response cache (each search asks the library, on a press); in the export's manifest (the credit is in the film's roll and on the row, and the package doesn't list it yet); or checked by anything but that filter on words. The two limits in NASA's terms that nothing here can check (it may not be made to look like an endorsement; a recognisable person can need their own permission in a commercial film) are said on the page. Worth a line to the lawyer with the rest.
+
 1. **Pixabay** — images and video, free, no credit required; 24 h response cache; copy assets to storage.
 2. **NASA Image & Video Library** — images, video, audio, captions; credit NASA, no endorsement.
 3. **Internet Archive / Prelinger** — PD, CC0 and CC-BY items only, checked per item.
@@ -270,7 +272,8 @@ nobody can check.
     the frame) and runs the full width: it can't be made taller for a
     paragraph, or narrowed to a phrase. Nothing reads the page's words, so
     it has no captions and backs no claim by itself. HEIC opens only where the
-    browser can open it. And stock isn't a source.
+    browser can open it. Stock is a source of one library now (NASA's,
+    below).
   - **Footage that already fits an empty shot: built** (9 Dec), the first
     piece of the collector. Each time To do is opened, the film's empty
     shots that a clip could fill are looked at against the library's

@@ -1931,6 +1931,10 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "film_clips", column: "start_ms", ddl: "ALTER TABLE film_clips ADD COLUMN start_ms INTEGER NOT NULL DEFAULT 0" },
   { table: "film_clips", column: "note", ddl: "ALTER TABLE film_clips ADD COLUMN note TEXT" },
   { table: "film_clips", column: "own_sound", ddl: "ALTER TABLE film_clips ADD COLUMN own_sound INTEGER NOT NULL DEFAULT 0" },
+  /* A still copied from a stock library (src/stock-nasa.ts): who it is credited to, the address it was copied from, and the terms it is used under, beside its file. */
+  { table: "film_clips", column: "credit", ddl: "ALTER TABLE film_clips ADD COLUMN credit TEXT" },
+  { table: "film_clips", column: "from_url", ddl: "ALTER TABLE film_clips ADD COLUMN from_url TEXT" },
+  { table: "film_clips", column: "licence", ddl: "ALTER TABLE film_clips ADD COLUMN licence TEXT" },
   { table: "film_drawings", column: "depth_why", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_why TEXT" },
   { table: "film_drawings", column: "depth_at", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_at INTEGER" },
   /*

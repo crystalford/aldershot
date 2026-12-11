@@ -38,6 +38,8 @@ export function pictureNeed(b: Pick<ComputedBlock, "picture">): PictureNeed {
      one the person then kept is in, though its kind still says wanted. */
   if (s === "found" || s === "figures" || s === "drafted") return "waiting";
   if (s === "approved") return "done";
+  /* A shot asked of Scout that has a file on it is in: only a file makes one "have" (src/film-clips.ts, clipRules). It used to read as empty for good, so To do went on asking Scout for a shot whose picture was playing. */
+  if (b.picture.kind === "wanted" && s === "have") return "done";
   if (s === "wanted" || s === "ghost" || b.picture.kind === "wanted") return "empty";
   return "done";
 }

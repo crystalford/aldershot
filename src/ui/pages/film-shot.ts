@@ -49,6 +49,8 @@ import { fmt } from "../../rules.ts";
 import { findFrom, isReal, type Find } from "../../film-crew.ts";
 import { atMoment } from "./look.ts";
 import { dayField, rampable, spanIn, spanSays } from "../../film-ramp.ts";
+import { NASA_TERMS_URL, STOCK_CARE, STOCK_HEAD, STOCK_KINDS, STOCK_NONE, STOCK_PROBLEMS, STOCK_Q_MAX, STOCK_SAYS, STOCK_USE, theirsSays, type StockFound } from "../../stock-nasa.ts";
+import { picName } from "../../film-pitch.ts";
 
 /** Each way in the canvas's words (`WAYS`), as far as each is true here. */
 export const WAY_TEXT: Record<ShotKind, { name: string; line: string }> = {
@@ -113,6 +115,9 @@ export function wayNow(b: Pick<ComputedBlock, "picture">): string {
 }
 
 export interface ShotPageData {
+  /** A search of NASA's library made from this page (src/stock-nasa.ts), and why the last "Use this picture" didn't. */
+  stock?: StockFound | null;
+  stockWhy?: string | null;
   projectId: string;
   film: ComputedFilm;
   section: ComputedSection;
@@ -632,6 +637,8 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
   const photo = still(PHOTO_ASK);
   const off = `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/off" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><button type="submit" style="${quiet}">Take it off</button></form>`;
   const state = (t = "") => `<span class="clip-state" role="status" style="font-size:${SIZE.meta};color:${C.ink45}">${t}</span>`;
+  /* A still copied from a stock library says whose it is and where it came from, beside it. */
+  const stockNote = clip?.stock ? `<div style="margin-top:8px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}"><span data-content>${esc(clip.note ?? "")} · Credit: ${esc(clip.stock.credit)}</span> · <a href="${esc(clip.stock.url)}" rel="noreferrer" style="color:${C.ink70}">where it was copied from</a></div>` : "";
   const note = clip?.note ? `<div data-content style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">From ${esc(clip.note)}</div>` : "";
   const frame = `display:block;margin-top:10px;width:100%;max-width:420px;aspect-ratio:16/9;border-radius:8px;background:#000;object-fit:cover`;
   return `<div id="clip" style="margin-top:22px;padding-top:18px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
@@ -639,6 +646,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
     ${
       clip && isPhoto(clip)
         ? `<img alt="" src="${esc(clipSrc(clip))}" style="${frame}">
+           ${stockNote}
            <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${PHOTO_SAYS}</div>
            <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
              ${still("Upload another")}
@@ -684,6 +692,52 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
            </div>`
     }
     ${moments}
+  </div>`;
+}
+
+/**
+ * A PICTURE FROM NASA'S LIBRARY (src/stock-nasa.ts): a search by words, what
+ * came back with whose each is, and "Use this picture", which copies the
+ * still into the film and puts it on the shot. The box starts with what the
+ * shot shows. The thumbnails are the library's own, shown from where they
+ * are; only a picture that is used is copied.
+ */
+/** What the search starts from: what the shot shows, and for a drawing nobody has described ("A drawing for “…”", src/film-script.ts) the line it was drawn for. */
+export const stockWords = (what: string): string => (/^A drawing for “(.+?)…?”$/.exec(what.trim())?.[1] ?? picName(what)).slice(0, STOCK_Q_MAX);
+
+function stockBlock(projectId: string, at: string, shows: string, found: StockFound | null, why: string | null, field: string, quiet: string): string {
+  const problem = why && Object.hasOwn(STOCK_PROBLEMS, why) ? STOCK_PROBLEMS[why as keyof typeof STOCK_PROBLEMS] : found && "problem" in found ? STOCK_PROBLEMS[found.problem] : null;
+  const list = found && "list" in found ? found.list : null;
+  const cards = (list ?? [])
+    .map(
+      (p) => `<form method="post" action="/p/${esc(projectId)}/film/shot/stock" style="margin:0;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:8px;background:${C.surface}">
+        <input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="id" value="${esc(p.id)}"><input type="hidden" name="stock" value="${esc(found?.q ?? "")}">
+        <img alt="" referrerpolicy="no-referrer" src="${esc(p.thumb)}" style="display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:6px;background:#000">
+        <a data-content href="${esc(p.page)}" rel="noreferrer" style="font-size:${SIZE.meta};line-height:1.4;color:${C.ink70};text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(p.title)}</a>
+        <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">${esc([p.year, `Credit: ${p.credit}`].filter(Boolean).join(" · "))}</span>
+        <button type="submit" style="${quiet};margin-top:auto">${STOCK_USE}</button>
+      </form>`,
+    )
+    .join("");
+  return `<div id="stock" style="margin-top:22px;padding-top:18px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
+    <div style="font-size:13px;font-weight:600">${STOCK_HEAD}</div>
+    <div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${STOCK_SAYS}</div>
+    <form method="get" action="/p/${esc(projectId)}/film/shot#stock" style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap">
+      <input type="hidden" name="at" value="${esc(at)}">
+      <input name="stock" type="search" maxlength="${STOCK_Q_MAX}" value="${esc(found?.q ?? shows)}" placeholder="Search NASA’s pictures" aria-label="Search NASA’s pictures" style="${field};flex:1 1 220px;min-width:0">
+      <button type="submit" style="${quiet}">Search</button>
+    </form>
+    ${problem ? `<div role="status" data-content style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink}">${esc(problem)}</div>` : ""}
+    ${
+      list
+        ? list.length
+          ? `<div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">${cards}</div>
+             <div style="margin-top:8px;max-width:620px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${found && "theirs" in found && found.theirs ? `<span data-content>${esc(theirsSays(found.theirs))}</span> ` : ""}${STOCK_CARE} <a href="${NASA_TERMS_URL}" rel="noreferrer" style="color:${C.ink70}">NASA’s terms</a></div>`
+          : found?.q
+            ? `<div style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink45}">${STOCK_NONE}${found && "theirs" in found && found.theirs ? ` <span data-content>${esc(theirsSays(found.theirs))}</span>` : ""}</div>`
+            : ""
+        : ""
+    }
   </div>`;
 }
 
@@ -847,6 +901,7 @@ export function renderShot(d: ShotPageData): string {
     </form>
     <div style="margin-top:16px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Edits are saved as changes to the plan, never over it.</div>
     ${CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur) : ""}
+    ${STOCK_KINDS.includes(b.picture.kind) ? stockBlock(d.projectId, at, stockWords(b.picture.what), d.stock ?? null, d.stockWhy ?? null, field, quiet) : ""}
     ${pickForm(d.projectId, at, d)}
     ${d.link && isReal(b.picture.kind) ? linkForm(d.projectId, at, d.link, field, button) : ""}
     ${d.claim && (b.sound.mode === "vo" || b.sound.mode === "sync") ? claimForm(d.projectId, at, d.claim, field, button) : ""}

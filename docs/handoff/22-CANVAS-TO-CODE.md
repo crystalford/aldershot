@@ -127,7 +127,10 @@ being decided a step at a time. One PR per line, top to bottom.
    and you in a corner (nothing draws them), fade up and dip to black, and
    going out (the player and the render only come in); the canvas's
    "Lengthen the block to fit"; the canvas's other ways (a photo, a
-   document, stock, anything generated).
+   document, stock, anything generated). *Since built:* a photo, a
+   document, a generated still, and stock from one library — a still from
+   NASA's, searched and used on the shot's page (`src/stock-nasa.ts`, 11
+   Dec).
 3. **The To do and Script lenses.** *Built* (`src/film-todo.ts`,
    `src/ui/pages/film-lenses.ts`): To do is the canvas's "Everything else" —
    one thing per shot in its order (fill, record, check, approve), grouped
