@@ -13,6 +13,7 @@
     "check:render": "node scripts/check-render.cjs",
     "check:film-render": "node scripts/check-film-render.cjs",
     "check:editor": "node scripts/check-editor.cjs",
+    "check:presses": "node scripts/check-presses.cjs",
     "check:frame": "node scripts/check-frame.cjs",
     "check:align": "node scripts/check-align.cjs",
     "check:depth": "node scripts/check-depth.cjs",

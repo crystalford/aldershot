@@ -78,6 +78,13 @@ stage fidelity node scripts/check-fidelity.cjs
 echo "── walk"
 stage walk node scripts/check-walk.cjs
 
+# The checks above look; this one presses. A short list of real controls, on
+# a cut and a film it makes for itself, each passing only when the thing it
+# is for has happened where a person would see it and the page threw nothing.
+# Last, because it writes: everything above reads the fixture as seeded.
+echo "── presses"
+stage presses node scripts/check-presses.cjs
+
 echo
 if [ -n "$SKIPPED" ]; then
   echo "ALL CHECKS PASSED (SKIPPED:$SKIPPED)"

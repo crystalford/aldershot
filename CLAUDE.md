@@ -105,8 +105,13 @@ the cut and fills shots (`src/scout-*.ts`). What is left of each is in
   Needs `DEV_LOGIN_EMAIL=you@example.com` in `.dev.vars` or every page is a 302.
 - `npm test` — unit and engine tests. The `footage.js` port must reproduce the
   sample cut (8 of 14 moments, 5:59, 4 to-camera gaps) when it lands.
-- `npm run check` — **the gate.** Typecheck, tests, container, editor, then the
-  ten fidelity checks. Nothing merges red.
+- `npm run check` — **the gate.** Typecheck, tests, container, editor, the
+  ten fidelity checks, the walk, then the presses. Nothing merges red.
+- `npm run check:presses` — presses real controls on a cut and a film it
+  makes for itself, and fails when a press didn't do what it is for or the
+  page threw. Three bugs in one day were found only by a person pressing
+  something (`scripts/check-presses.cjs` names them). When a control
+  crosses from the browser to a route to the store and back, add its press.
 - `npm run schema` — rewrites `migrations/schema.sql` from the CREATE
   statements in `src/`. The numbered migrations are hand-written history and
   were never run by anything; this one file is the current shape, and `check`

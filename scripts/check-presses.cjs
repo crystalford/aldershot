@@ -1,0 +1,223 @@
+#!/usr/bin/env node
+/**
+ * A PRESS, AND WHAT IT DID.
+ *
+ * The other checks look. check-fidelity reads every string on every page,
+ * check-walk visits every page and counts its controls, the tests read the
+ * HTML a page renders. Almost none of them presses a thing and waits to see
+ * what changed, and what that misses is a kind of bug of its own:
+ *
+ *   - "calmest first" was read, saved, said back as done, and the cut stayed
+ *     one thread at a time: the place rules are stored dropped the order on
+ *     the way back, and a plan's own order with it (10 Dec);
+ *   - every instruction typed into the composer threw in the browser, from
+ *     an older handler bound to the same form, and nothing looked wrong
+ *     because the right handler ran too (10 Dec);
+ *   - the Footage view's buttons did nothing for two days (review, 9 Dec).
+ *
+ * Each was found by a person happening to press it. So this presses: a
+ * short list of real controls, on a cut and a film it makes for itself from
+ * the fixture, in a real browser. A press passes when the thing it is for
+ * has happened where a person would see it, and the page threw nothing.
+ *
+ * WHAT GOES ON THE LIST: a control whose press crosses something the other
+ * checks can't see across — the browser's script to a route, a route to the
+ * store, the store back to the page. One press per crossing is enough; this
+ * is not every button, and check-walk's count is what says none is dead
+ * markup.
+ *
+ * Makes its own cut and its own film each run and leaves the fixture's as
+ * they were, so the checks that read those see what they expect.
+ *
+ * Needs a dev server with the fixture seeded; skips (78) without one, like
+ * the editor check. Localhost only: it writes.
+ */
+const { chromium } = require("playwright");
+const { chromeOptions } = require("./chrome.cjs");
+
+const BASE = process.env.BASE || "http://localhost:8787";
+const SOURCES = ["fix-source-kitchen", "fix-source-van"];
+
+const bad = [];
+const say = (ok, name, detail) => {
+  if (ok) return console.log("    ✓ " + name);
+  bad.push(detail ? name + " — " + detail : name);
+  console.log("    ✗ " + name + (detail ? " — " + detail : ""));
+};
+
+async function main() {
+  if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(BASE)) {
+    console.log("\n✘ presses — refusing to run against " + BASE + ". It makes a cut and a film. Localhost only.");
+    process.exit(1);
+  }
+  try {
+    await fetch(BASE + "/api/projects");
+  } catch {
+    console.log("⚠ presses — SKIPPED: no dev server at " + BASE + ".");
+    process.exit(78);
+  }
+
+  const browser = await chromium.launch(chromeOptions());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+  /* Anything the page throws, with the press it happened under. */
+  let during = "opening";
+  const threw = [];
+  page.on("pageerror", (e) => threw.push(during + ": " + String(e).split("\n")[0]));
+  const press = async (name, fn) => {
+    during = name;
+    const before = threw.length;
+    let detail = "";
+    let ok = false;
+    try {
+      const out = await fn();
+      ok = out === true;
+      if (!ok) detail = typeof out === "string" ? out : "it didn't happen";
+    } catch (e) {
+      detail = String(e && e.message ? e.message : e).split("\n")[0];
+    }
+    if (threw.length > before) {
+      ok = false;
+      detail = (detail ? detail + "; " : "") + "the page threw: " + threw.slice(before).join(" | ");
+    }
+    say(ok, name, detail);
+  };
+
+  /*
+   * A press here often ends in the page loading itself again, some time
+   * after the click returns. So nothing below waits on a load: it asks the
+   * page the question again until the answer is the one wanted or the time
+   * is up, and a question that lands mid-load is simply asked again.
+   */
+  const until = async (ask, ms = 12000) => {
+    const end = Date.now() + ms;
+    let last;
+    for (;;) {
+      try {
+        last = await ask();
+        if (last === true) return true;
+      } catch (e) {
+        last = String(e && e.message ? e.message : e).split("\n")[0];
+      }
+      if (Date.now() > end) return last;
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  };
+  const go = async (url) => {
+    for (let i = 0; ; i++) {
+      try {
+        return await page.goto(url, { waitUntil: "networkidle" });
+      } catch (e) {
+        if (i >= 3) throw e;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+    }
+  };
+
+  console.log("\n  a cut of the fixture's two videos");
+  const made = await (await page.request.post(BASE + "/api/begin", { data: { brief: "the van and the kitchen, what went wrong", sourceIds: SOURCES } })).json().catch(() => ({}));
+  const pid = made.projectId || made.id || String(made.href || "").split("/")[2];
+  if (!pid) {
+    console.log("⚠ presses — SKIPPED: no cut could be made from the fixture's videos. Run `node scripts/seed-fixture.cjs`.");
+    await browser.close();
+    process.exit(78);
+  }
+  const cut = (view) => go(BASE + "/p/" + pid + "/cut" + (view ? "?view=" + view : ""));
+  /* Type it and press Enter, as a person does, and wait for the answer to land in the conversation. */
+  const tell = async (sentence) => {
+    await cut();
+    const turns = await page.locator(".asst-talk > *").count();
+    const box = page.locator(".asst textarea").first();
+    await box.fill(sentence);
+    await box.press("Enter");
+    const got = await until(async () => (await page.locator(".asst-talk > *").count()) > turns || "no answer came back in the conversation", 15000);
+    if (got !== true) throw new Error(String(got));
+  };
+  const currentOrder = async () => {
+    await cut("rules");
+    return page.locator(".rule-order[data-current]").first().innerText().catch(() => "");
+  };
+
+  await press("typing an order into the conversation changes the order the cut runs in", async () => {
+    await tell("as it happened");
+    const got = await currentOrder();
+    return got === "as it happened" || "the Rules tab says the cut runs “" + got + "”";
+  });
+  await press("and an order the prototype has no chip for is still the cut's order when the page comes back", async () => {
+    await tell("calmest first");
+    const got = await currentOrder();
+    return got === "calmest first" || "the Rules tab says the cut runs “" + got + "”";
+  });
+  await press("pressing an order's chip changes it back", async () => {
+    await cut("rules");
+    await page.locator('.rule-order[data-order="strand"]').first().click();
+    return until(async () => (await page.locator(".rule-order[data-current]").first().innerText({ timeout: 2000 })) === "one thread at a time" || "the chip pressed isn't the current one");
+  });
+  await press("pressing a moment that is in the cut takes it out, and pressing it again puts it back", async () => {
+    await cut("footage");
+    const row = page.locator('.moment-list .moment-hand[data-in="1"]').first();
+    const id = await row.getAttribute("data-moment");
+    const state = async (want) => (await page.locator('.moment-list .moment-hand[data-moment="' + id + '"]').getAttribute("data-in", { timeout: 2000 })) === want;
+    await row.click();
+    if ((await until(() => state("0"))) !== true) return "it is still in the cut";
+    await page.locator('.moment-list .moment-hand[data-moment="' + id + '"]').click();
+    return (await until(() => state("1"))) === true || "it didn't come back";
+  });
+  await press("asking to confirm every clip lists them, and confirming one moves the count", async () => {
+    await tell("I confirm every clip before it goes out");
+    await cut("footage");
+    const head = () => page.locator("#confirm > div").first().innerText();
+    const was = await head().catch(() => "");
+    if (!/^0 of \d+ confirmed/.test(was)) return "the list says “" + was + "”";
+    await page.locator("#confirm [data-left] button").first().click();
+    return until(async () => /^1 of \d+ confirmed/.test(await head()) || "after one press it says “" + (await head()) + "”");
+  });
+  await press("and the cut can't be rendered until they all are", async () => {
+    const res = await page.request.post(BASE + "/api/renders", { data: { projectId: pid, format: "mp4_720", aspect: "16:9" } });
+    const said = (await res.json().catch(() => ({}))).error || "";
+    return (res.status() === 409 && /confirmed\. It can’t go out until/.test(said)) || "the render answered " + res.status() + " “" + said + "”";
+  });
+
+  console.log("\n  a film from a pasted script");
+  during = "making a film";
+  const res = await page.request.post(BASE + "/film/new", { form: { title: "Presses", script: "The kettle was in a box marked books.\n\nIt took eleven days to find it.\n\nNext time I label the boxes." }, maxRedirects: 0 });
+  const fid = String(res.headers()["location"] || "").split("/")[2];
+  if (!fid) say(false, "a film is made from a pasted script", "it answered " + res.status());
+  else {
+    await press("a way to tell a scene is taken with one press, and put back with one", async () => {
+      await go(BASE + "/p/" + fid + "/film/scenes");
+      const way = page.locator('[data-way="kinetic"]').first();
+      if (!(await way.count())) return "the scene is offered no way to tell it";
+      await way.locator("button").click();
+      if ((await until(async () => (await page.locator('[data-way="kinetic"][data-on]').count()) === 1)) !== true) return "it isn't told that way after the press";
+      await page.locator('[data-way="kinetic"] button').first().click();
+      return (await until(async () => (await page.locator('[data-way="kinetic"]:not([data-on])').count()) === 1)) === true || "As planned left it on";
+    });
+    await press("a doubt is written on the Argument tab, and set aside", async () => {
+      await page.request.post(BASE + "/p/" + fid + "/film/wide/facts", { form: { on: "1" }, maxRedirects: 0 });
+      await go(BASE + "/p/" + fid + "/film?lens=argument");
+      if (!(await page.locator("#doubts").count())) return "the Argument tab has no place for a doubt";
+      await page.locator("[data-doubt-new] summary").click();
+      await page.fill("#doubt-text-new", "The boxes were never labelled at all");
+      await page.selectOption("#doubt-stands-new", "open");
+      await page.locator("[data-doubt-new] button[type=submit]").click();
+      if ((await until(async () => (await page.locator("[data-doubt]").count()) === 1)) !== true) return "no doubt is listed after it was added";
+      const row = page.locator("[data-doubt]").last();
+      await row.locator("summary").click();
+      await row.locator("button[name=aside]").click();
+      return (await until(async () => (await page.locator("[data-doubt]").count()) === 0 && (await page.locator("[data-doubt-aside]").count()) === 1)) === true || "it is still listed, or isn't among the ones set aside";
+    });
+  }
+
+  await browser.close();
+  if (bad.length) {
+    console.log("\n✘ presses — " + bad.length + " didn't do what it is for:");
+    for (const b of bad) console.log("    " + b);
+    process.exit(1);
+  }
+  console.log("\n✔ presses — every press did what it is for, and no page threw");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
