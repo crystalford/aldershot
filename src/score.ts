@@ -15,7 +15,7 @@ import type { Env } from "./env.ts";
 import { resolveFor } from "./models.ts";
 import type { Segment } from "./sources.ts";
 import { groundClips, parseClips, usageTokens, type ScoredClip } from "./grounding.ts";
-import { runRead } from "./llm.ts";
+import { cutOff, runRead } from "./llm.ts";
 
 export { groundClips, parseClips, type ScoredClip } from "./grounding.ts";
 
@@ -221,7 +221,7 @@ async function readWindow(
 ): Promise<{ clips: ScoredClip[]; tokensIn: number; tokensOut: number; cutting: boolean }> {
   const prompt = `What the user asked for: ${asked(brief)}\n\nTranscript:\n${transcriptForPrompt(window)}`;
 
-  const once = async () =>
+  const once = async (room: number) =>
     await run(modelId, {
       messages: [
         { role: "system", content: SYSTEM },
@@ -231,7 +231,7 @@ async function readWindow(
       // model may not respect the schema — so the parse below repairs and
       // validates rather than trusting it.
       response_format: { type: "json_schema", json_schema: SCHEMA },
-      max_tokens: 8000,
+      max_tokens: room,
     });
 
   /*
@@ -243,22 +243,42 @@ async function readWindow(
    */
   let res: unknown;
   try {
-    res = await withDeadline(once(), timeoutMs);
+    res = await withDeadline(once(SCORE_ROOM), timeoutMs);
   } catch {
-    await new Promise((r) => setTimeout(r, 3_000));
-    res = await withDeadline(once(), timeoutMs);
+    await new Promise((r) => setTimeout(r, SCORE_RETRY_MS));
+    res = await withDeadline(once(SCORE_ROOM), timeoutMs);
   }
-
   const used = usageTokens(res);
-  return {
-    /* Grounded against THIS window, so a model that wanders outside the lines
-       it was shown is corrected rather than trusted. */
-    clips: groundClips(parseClips(res), window),
-    tokensIn: used.tokensIn,
-    tokensOut: used.tokensOut,
-    cutting: readAction(res) === "cut",
-  };
+
+  /* Grounded against THIS window, so a model that wanders outside the lines
+     it was shown is corrected rather than trusted. */
+  const clips = groundClips(parseClips(res), window);
+  /*
+   * CUT OFF IS NOT "NOTHING FOUND".
+   *
+   * The model thinks before it answers, and the thinking is spent from the
+   * same room. On 11 Dec 2026 the first run, for real, read a 45-second
+   * video with 8000 tokens of room, spent all of them, and nothing could be
+   * read of the answer, so the cut said "no matches — try different words"
+   * about a video with three moments in it.
+   *
+   * The room is twice what it was, and the call's own seam asks once more
+   * with twice that when an answer spends all of it (src/llm.ts, runRead).
+   * An answer still cut off after that, with nothing to read in it, is a
+   * stretch nobody read, said as one. Moments that were read from a cut-off
+   * answer are real ones, checked against the transcript, and are kept.
+   */
+  if (!clips.length && cutOff(res)) throw new Error(RAN_OUT);
+  return { clips, tokensIn: used.tokensIn, tokensOut: used.tokensOut, cutting: readAction(res) === "cut" };
 }
+
+/** Room for one window's answer, and for a model that thinks first. It was 8000, and the first real run spent all of it on a 45-second video. */
+export const SCORE_ROOM = 16000;
+/** What a pass says when the model spent all its room twice and no answer could be read. */
+export const RAN_OUT = "the model ran out of room before it finished its answer";
+/** The pause before a window that failed is asked for again. A variable so a test needn't wait for it. */
+let SCORE_RETRY_MS = 3_000;
+export const setScoreRetryMs = (ms: number): void => void (SCORE_RETRY_MS = ms);
 
 /**
  * A promise, or a plain refusal to keep waiting for it.
@@ -319,6 +339,8 @@ export async function scorePass(
   let finished = 0;
   let next = 0;
   let lost = 0;
+  /* Why the last window that couldn't be read couldn't: a pass of one window that failed says its own reason. */
+  let lastWhy = "the model didn't answer in time";
   const lane = async () => {
     for (;;) {
       const i = next++;
@@ -347,6 +369,7 @@ export async function scorePass(
          * failed has genuinely failed, and that is raised below.
          */
         lost++;
+        lastWhy = err instanceof Error ? err.message : String(err);
         answers[i] = { clips: [], tokensIn: 0, tokensOut: 0, cutting: false };
         console.log(`[score] window ${i + 1}/${windows.length}: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -360,7 +383,7 @@ export async function scorePass(
   if (lost === windows.length) {
     throw new Error(
       windows.length === 1
-        ? "the model didn't answer in time"
+        ? lastWhy
         : `the model didn't answer for any of the ${windows.length} stretches`,
     );
   }
