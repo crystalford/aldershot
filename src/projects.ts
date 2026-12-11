@@ -519,6 +519,34 @@ export async function saveClips(
 }
 
 /**
+ * THE MOMENT A LINE'S SHORT IS MADE FROM, when the line can't be saved as a
+ * moment of its own.
+ *
+ * "Make a short" on a line saves that line as a moment and renders it. A
+ * line that overlaps a moment the library already has is not saved a second
+ * time (saveClips, above, and rightly: it is the same footage), and then
+ * there was nothing to render: every such press answered 500, "couldn't
+ * make that one". Once a video's moments have their reasons, that is most
+ * lines of it. Found by pressing every button on a one-video cut (11 Dec
+ * 2026).
+ *
+ * So the short is made from the moment the line is part of: of the moments
+ * that count as the same footage (the rule saveClips uses), the one that
+ * shares the most with the line, measured against both of them together so
+ * a line is matched to the moment nearest its own size.
+ */
+export function momentForLine<T extends { start_ms: number; end_ms: number }>(line: { start_ms: number; end_ms: number }, existing: T[]): T | undefined {
+  const shared = (c: T) => {
+    const overlap = Math.min(line.end_ms, c.end_ms) - Math.max(line.start_ms, c.start_ms);
+    const both = Math.max(line.end_ms, c.end_ms) - Math.min(line.start_ms, c.start_ms);
+    return both > 0 ? Math.max(0, overlap) / both : 0;
+  };
+  return existing
+    .filter((c) => overlapFraction(line, c) > 0.8)
+    .sort((a, b) => shared(b) - shared(a) || a.start_ms - b.start_ms)[0];
+}
+
+/**
  * How much two ranges cover the same footage, 0-1, relative to the smaller of
  * the two. Using the smaller means a short clip fully inside a longer one
  * counts as a duplicate, which is the case that matters.

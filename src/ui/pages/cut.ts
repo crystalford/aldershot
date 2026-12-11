@@ -267,6 +267,8 @@ export interface CutData {
   }>;
   /** Scout's finds for this cut — Footage's "From outside your footage". */
   finds?: CutFind[];
+  /** Whether the cut has a sentence for Scout to go by. False for a cut of one video, where the Scout panel asks for one. */
+  hasBrief?: boolean;
   /** The moment the cut ends on, and the ones it could (src/closer.ts). Null when there is nothing to choose. */
   closer?: CloserView | null;
   /** What the cut takes, in sentences (src/cut-takes.ts). Empty when nothing from outside is in it. */
@@ -1764,7 +1766,9 @@ export function buildSummary(
  *
  * The two controls are unchanged, because they are the point of it.
  */
-function scoutPanel(projectId: string): string {
+const SCOUT_ASKS = "What does this video argue?";
+
+function scoutPanel(projectId: string, hasBrief = true): string {
   const why =
     "Scout finds clips that aren't yours yet — links, never downloads. " +
     "He turns the brief into things a viewer could point to on camera, " +
@@ -1773,8 +1777,12 @@ function scoutPanel(projectId: string): string {
   return (
     `<section title="${esc(why)}" style="margin-top:12px;padding:8px 11px;border-radius:${RADIUS.card};background:${C.surface};display:flex;align-items:center;gap:9px;flex-wrap:wrap">` +
     `<div style="flex:1 1 120px;min-width:0;font:600 ${SIZE.secondary} ${FONT.ui};color:${C.ink};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Look outside this project</div>` +
-    `<form method="post" action="/api/projects/${esc(projectId)}/scout/runs" style="margin:0;flex:none">` +
-    `<button type="submit" style="padding:5px 11px;border:0;border-radius:${RADIUS.button};background:${C.ink};` +
+    `<form method="post" action="/api/projects/${esc(projectId)}/scout/runs" style="margin:0;${hasBrief ? "flex:none" : "flex:1 1 100%;order:2;display:flex;gap:8px;align-items:center;flex-wrap:wrap"}">` +
+    /* A cut with no sentence of its own (a cut of one video): Scout goes by one, so the panel asks for it here, and the browser won't send the form without it. */
+    (hasBrief
+      ? ""
+      : `<input name="brief" required maxlength="300" aria-label="${SCOUT_ASKS}" placeholder="${SCOUT_ASKS}" style="flex:1 1 180px;min-width:0;padding:6px 9px;border-radius:${RADIUS.button};border:none;background:${C.canvas};color:${C.ink};font:${SIZE.secondary} ${FONT.ui};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08)">`) +
+    `<button type="submit" style="flex:none;padding:5px 11px;border:0;border-radius:${RADIUS.button};background:${C.ink};` +
     `color:${C.canvas};font:600 ${SIZE.meta} ${FONT.ui};cursor:pointer;white-space:nowrap">${esc(SEND_SCOUT)}</button></form>` +
     `<a href="/p/${esc(projectId)}/scout" style="flex:none;padding:5px 11px;border-radius:${RADIUS.button};` +
     `background:${C.pill};color:${C.ink70};font:600 ${SIZE.meta} ${FONT.ui};text-decoration:none">The board</a>` +
@@ -2427,7 +2435,7 @@ function assistant(d: CutData, player: string): string {
   return `<div class="asst" data-project="${esc(d.projectId)}">
     <div class="asst-scroll">
       <div class="asst-top">${player}${d.view === "rules" ? "" : rulesDecision(d.rules, d.moments)}${copyOffer(d)}</div>
-      <div class="asst-scout">${scoutPanel(d.projectId)}</div>
+      <div class="asst-scout">${scoutPanel(d.projectId, d.hasBrief !== false)}</div>
       <div class="asst-talk" style="display:flex;flex-direction:column;gap:16px;padding:14px 2px">
         ${talk}
       </div>
