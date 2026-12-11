@@ -569,6 +569,54 @@ async function main() {
     });
   }
 
+  /* ═══ A MONTAGE (src/film-montage.ts): three stills from NASA's library on one shot, cut on a beat ═══
+   * Its own small film, so the one above keeps its drawing. Three pictures are used on the shot, the montage is
+   * taken on the shot's page with both boxes ticked, and the film is rendered. Inside the file, the middle of
+   * each third of the shot has to be a different picture, and the first moments of a cut have to differ from its
+   * middle (the tear). The frames are kept. Skipped when the library can't be reached. */
+  console.log('\n── a montage of stock pictures');
+  const nasaUp = await fetch('https://images-api.nasa.gov/search?q=apollo&media_type=image&page_size=1', { signal: AbortSignal.timeout(15000) }).then((r) => r.ok).catch(() => false);
+  if (!nasaUp) skip('a montage of three pictures from NASA\'s library renders, cut on a beat', 'NASA\'s library could not be reached from this runner');
+  else
+    await step('a montage of three pictures from NASA\'s library renders, cut on a beat', async () => {
+      const made = await page.request.post(`${BASE}/film/new`, { form: { title: 'Apollo', claim: '', script: 'They went to the Moon and came back.' }, maxRedirects: 0 });
+      const id = (/\/p\/([^/]+)\/film/.exec(made.headers()['location'] || '') || [])[1];
+      if (!id) throw new Error(`the form answered ${made.status()} and went nowhere`);
+      const at = 's1:0';
+      const html = await (await page.request.get(`${BASE}/p/${id}/film/shot?at=${at}&stock=${encodeURIComponent('apollo 11 moon')}`, { timeout: 60000 })).text();
+      const ids = [...html.matchAll(/name="id" value="([^"]+)"/g)].map((m) => m[1]);
+      if (ids.length < 3) throw new Error(`the search offered ${ids.length} pictures and a montage of three was wanted`);
+      for (const pid of ids.slice(0, 3)) {
+        const res = await page.request.post(`${BASE}/p/${id}/film/shot/stock`, { form: { at, id: pid, stock: '' }, maxRedirects: 0, timeout: 90000 });
+        const back = String(res.headers()['location'] || '');
+        if (/stockwhy=/.test(back)) throw new Error(`using "${pid}" came back with "${(/stockwhy=([a-z]+)/.exec(back) || [])[1]}"`);
+      }
+      const take = await page.request.post(`${BASE}/p/${id}/film/shot`, { form: { at, device: 'montage', montage_glitch: '1', montage_count: '1' }, maxRedirects: 0 });
+      if (!/saved=1/.test(String(take.headers()['location'] || ''))) throw new Error(`taking the montage went to ${take.headers()['location']}`);
+      await page.goto(`${BASE}/p/${id}/film`, { waitUntil: 'load' });
+      const sh = await page.evaluate(() => JSON.parse(document.getElementById('film-play').textContent).shots[0]);
+      if (!sh.montage || sh.montage.cuts.length !== 3) throw new Error(`the shot plays ${sh.montage ? sh.montage.cuts.length + ' cuts' : 'no montage'}`);
+      const res = await page.request.post(`${BASE}/p/${id}/film/render`, { form: {}, maxRedirects: 0 });
+      if (res.status() >= 400) throw new Error(`Render the film answered ${res.status()}`);
+      const row = () => one("SELECT state, r2_key, duration_s, promised_s, error FROM renders WHERE project_id=? AND kind='film' ORDER BY created_at DESC LIMIT 1", id);
+      await until(() => row() && !['queued', 'running'].includes(row().state), { limit: 8 * 60000, say: () => (row() ? row().state : 'no render yet') });
+      if (row().state !== 'ready') throw new Error(`the render ended "${row().state}": ${row().error || 'no reason was written down'}`);
+      const file = path.join(OUT, 'montage.mp4');
+      writeFileSync(file, Buffer.from(await (await fetch(`${BASE}/media/${row().r2_key}`)).arrayBuffer()));
+      const grab = (t, name) => {
+        if (name) execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', 'scale=960:-2', path.join(OUT, name)]);
+        return execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', 'scale=96:54', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 24 });
+      };
+      const differ = (a, b) => { let n = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) if (Math.abs(a[i] - b[i]) > 12) n++; return n; };
+      const each = sh.dur / 3;
+      const mids = [0, 1, 2].map((k) => grab(sh.startS + each * (k + 0.5), `montage-${k + 1}.png`));
+      const d12 = differ(mids[0], mids[1]), d23 = differ(mids[1], mids[2]);
+      if (d12 < 200 || d23 < 200) throw new Error(`the middles of the three cuts are nearly the same picture (${d12} and ${d23} of 5184 points differ)`);
+      const torn = differ(grab(sh.startS + each + 0.1, 'montage-torn.png'), mids[1]);
+      if (!torn) throw new Error('a cut looks the same arriving as it does settled: nothing was torn');
+      return `${sh.dur}s shot, ${row().promised_s || row().duration_s}s film; the cuts differ (${d12}, ${d23} of 5184 points) and a cut arrives torn (${torn}); credited to ${[...new Set(sh.montage.cuts.map((c) => c.credit))].join(', ')}`;
+    });
+
   /* ═══ A SCRIPT READ FOR CLAIMS (src/film-claim-read.ts) ═════════════════
    * Sixteen invented lines, eight that claim something in plain words and
    * eight that don't (eval/claim-read.jsonl). Laid out as a film that checks

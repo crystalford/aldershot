@@ -676,7 +676,7 @@ test("the player: a still with depth is drawn into its own canvas by the engine,
   assert.ok(script.includes("const tex = sh.depth && sh.image && !sh.kinetic ? surface(sh.image, () => render()) : null;"));
   assert.ok(script.includes("const dep = tex ? surface(sh.depth, () => render()) : null;"));
   assert.ok(script.includes("D.frame(tex, dep, DEEP_W, DEEP_H, lt, sh.dur, c, im.data);"));
-  assert.ok(script.includes("el.deep.hidden = !(tex && dep);") && script.includes("el.img.hidden = Boolean(tex && dep);"));
+  assert.ok(script.includes("el.deep.hidden = !(tex && dep);") && script.includes("el.img.hidden = Boolean(tex && dep) || Boolean(sh.montage);"));
   /* Under it, the still's own camera doesn't know these two moves, and gives the slow push. */
   assert.deepEqual(stillMove("parallax", 0.5, 0.5, 3, 6), stillMove("in", 0.5, 0.5, 3, 6));
   assert.deepEqual(stillMove("rack", 0.2, 0.9, 3, 6), stillMove("in", 0.5, 0.5, 3, 6));

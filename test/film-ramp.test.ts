@@ -290,7 +290,7 @@ test("the page's player draws it from the same source, in a picture over the sta
   const page = src("src", "ui", "pages", "film-player.ts");
   assert.ok(page.includes("const rampMarks = ${rampMarks.toString()};") && page.includes("const RAMP_LOOK = ${JSON.stringify(RAMP_LOOK)};"));
   assert.ok(page.includes('if (sh.ramp) el.ramp.innerHTML = rampMarks(Object.assign({ dur: sh.dur }, sh.ramp, RAMP_LOOK), lt);'));
-  assert.ok(page.includes('el.ramp.style.display = sh.ramp ? "block" : "none";'));
+  assert.ok(page.includes('el.ramp.style.display = sh.ramp || sh.montage ? "block" : "none";'));
   assert.ok(page.includes('${rampStage("now-ramp")}'));
   assert.match(rampStage("now-ramp"), /^<svg class="now-ramp" viewBox="0 0 960 540"[^>]*style="display:none;position:absolute;inset:0;width:100%;height:100%;pointer-events:none"><\/svg>$/);
   /* It names nothing outside itself: its source runs alone. */

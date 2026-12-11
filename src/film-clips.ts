@@ -358,17 +358,34 @@ export function clipOf(clips: FilmClip[], ref: BlockRef): FilmClip | null {
 }
 
 /**
+ * The stills on a shot, oldest first: every photo put on it and not taken
+ * off, the newest `most` of them. Held, the shot shows the last; told as a
+ * montage it cuts through all of them in this order (src/film-montage.ts).
+ */
+export function stillsOn(clips: FilmClip[], ref: BlockRef, most = 8): FilmClip[] {
+  return clips.filter((c) => c.ref.section === ref.section && c.ref.i === ref.i && isPhoto(c)).slice(-most);
+}
+
+/** Take one file off a shot, by its row: the others stay where they are. Answers whether there was one. */
+export async function dropFilmClip(db: D1Database, projectId: string, ref: BlockRef, clipId: string): Promise<boolean> {
+  const out = await db.prepare("UPDATE film_clips SET off = 1 WHERE project_id = ? AND section = ? AND block = ? AND id = ? AND off = 0").bind(projectId, ref.section, ref.i, clipId).run();
+  return Number(out.meta?.changes ?? 0) > 0;
+}
+
+/**
  * Which of a scene's shots have a photo of the person's own as their
  * picture: the newest file on the shot is an image, and the shot is of a
  * kind a file of theirs fills. The same test the player makes before it
  * shows one (src/film-player.ts).
  */
-export function photoOn(clips: FilmClip[], s: { id: string; blocks: Array<{ picture: { kind: string } }> }): (i: number) => boolean {
-  return (i) => {
+export function photoOn(clips: FilmClip[], s: { id: string; blocks: Array<{ picture: { kind: string } }> }): ((i: number) => boolean) & { stills: (i: number) => number } {
+  const has = (i: number) => {
     const b = s.blocks[i];
     const c = b && CLIP_KINDS.includes(b.picture.kind) ? clipOf(clips, { section: s.id, i }) : null;
     return !!c && isPhoto(c);
   };
+  /* And how many stills it has, for the way that cuts through them (src/film-pitch.ts). */
+  return Object.assign(has, { stills: (i: number) => (has(i) ? stillsOn(clips, { section: s.id, i }).length : 0) });
 }
 
 /** Where the page reads a clip from: the media route, which checks whose it is. */

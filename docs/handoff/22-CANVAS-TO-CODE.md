@@ -197,10 +197,20 @@ being decided a step at a time. One PR per line, top to bottom.
    the shot rule the shot's page writes, and "As planned" takes it back.
    A way is pitched only when the press can do it, so reading and the
    pull back wait for a photo on the shot, where the canvas pitches them
-   for a sketch. *Still to do:* the devices that cut between found
-   pictures (montage on a beat, cut to music, countdown, glitch, beeps) —
-   each cut is a shot for Scout, so they wait on a shot holding a
-   sequence. **Speed ramp** is built as the canvas draws it
+   for a sketch. *Built 11 Dec:* **Montage on a beat**, with the
+   canvas's **Glitch** and **Countdown** as two boxes on it
+   (`src/film-montage.ts`, the canvas's `beatDraw` for "montage"). This
+   row said these "wait on a shot holding a sequence", each cut "a shot
+   for Scout". A shot already holds one: every still put on it is a row,
+   in order. And Scout's finds are links that play where they live, so
+   they can't be cut together; what can are the person's photos and
+   stills from a stock library (`src/stock-nasa.ts`). Told as a montage,
+   the shot cuts through its stills oldest first, an equal share each,
+   every picture under its own credit; one function draws it for the
+   player and the encoder. *Still to do:* cut to music (the beat is an
+   equal share of the shot, and nothing listens to the score), beeps (a
+   sound on every cut), cuts of different lengths, moving the pictures
+   into another order, and video in a montage. **Speed ramp** is built as the canvas draws it
    (`src/film-ramp.ts`, the canvas's `beatDraw` for "ramp", number for
    number): a clock racing through the stretch for seven tenths of the
    shot over a held still, then real time on the line. This row used to

@@ -93,7 +93,7 @@ function waysBlock(projectId: string, sid: string, ways: Pitch[]): string {
           <span style="flex:1 1 280px;min-width:0">
             <span style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:${SIZE.body};font-weight:600">${w.name}</span><a data-content href="${p}/shot?at=${encodeURIComponent(at)}" style="font-size:${SIZE.meta};color:rgba(236,236,241,0.5);text-decoration:none">Shot ${w.i + 1}</a>${w.on ? `<span style="font-size:${SIZE.meta};font-weight:600;color:${ACCENT.green}">Told this way</span>` : ""}</span>
             <span data-content style="display:block;margin-top:4px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70};text-wrap:pretty">${esc(w.why)}</span>
-            ${w.on && w.way !== "kinetic" && w.way !== "ramp" ? `<a data-aim href="${p}/shot?at=${encodeURIComponent(at)}#camera" style="display:block;margin-top:6px;font-size:${SIZE.meta};color:${C.ink};text-decoration:underline">${AIM_SAYS[w.way]}</a>` : ""}
+            ${w.on && w.way !== "kinetic" && w.way !== "ramp" && w.way !== "montage" ? `<a data-aim href="${p}/shot?at=${encodeURIComponent(at)}#camera" style="display:block;margin-top:6px;font-size:${SIZE.meta};color:${C.ink};text-decoration:underline">${AIM_SAYS[w.way]}</a>` : ""}
           </span>
           <form method="post" action="${p}/tell" style="flex:none;margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="way" value="${w.way}"><input type="hidden" name="on" value="${w.on ? "0" : "1"}">
             <button type="submit" style="${btn};background:${w.on ? C.pill : C.ink};color:${w.on ? C.ink70 : C.canvas}">${w.on ? AS_PLANNED : TELL_IT}</button></form>

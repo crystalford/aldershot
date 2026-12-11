@@ -49,6 +49,7 @@ import { fmt } from "../../rules.ts";
 import { findFrom, isReal, type Find } from "../../film-crew.ts";
 import { atMoment } from "./look.ts";
 import { dayField, rampable, spanIn, spanSays } from "../../film-ramp.ts";
+import { MONTAGE_COUNT, MONTAGE_GLITCH, MONTAGE_LEAST, stillsSay } from "../../film-montage.ts";
 import { NASA_TERMS_URL, STOCK_CARE, STOCK_HEAD, STOCK_KINDS, STOCK_NONE, STOCK_PROBLEMS, STOCK_Q_MAX, STOCK_SAYS, STOCK_USE, theirsSays, type StockFound } from "../../stock-nasa.ts";
 import { picName } from "../../film-pitch.ts";
 
@@ -96,6 +97,7 @@ export const DEVICE_TEXT = {
   held: { name: "Held", line: "One picture stays while the words carry it." },
   kinetic: { name: "Words that move", line: "The spoken words, big, moving with a slow push on the picture — the promo style." },
   ramp: { name: "Speed ramp", line: "A long stretch of time raced through on a clock, then slowed to normal on the moment that matters." },
+  montage: { name: "Montage on a beat", line: "The shot’s pictures, cut through one after another on a rhythm, each on screen for the same time." },
 } as const;
 /** What a speed ramp asks for, and what the page says when it was chosen without it. */
 export const RAMP_SPAN_ASK = "How long it races through";
@@ -115,6 +117,8 @@ export function wayNow(b: Pick<ComputedBlock, "picture">): string {
 }
 
 export interface ShotPageData {
+  /** The stills on the shot, oldest first (src/film-clips.ts, `stillsOn`): held, the newest is its picture; a montage cuts through them. */
+  stills?: FilmClip[];
   /** A search of NASA's library made from this page (src/stock-nasa.ts), and why the last "Use this picture" didn't. */
   stock?: StockFound | null;
   stockWhy?: string | null;
@@ -627,7 +631,24 @@ function clipBar(length: string): string {
   </div>`;
 }
 
-function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | null, quiet: string, moments = "", shotS = 0): string {
+function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | null, quiet: string, moments = "", shotS = 0, stills: FilmClip[] = [], montage = false): string {
+  /* More than one still on the shot: all of them, in the order a montage cuts through them, each with its own way off. */
+  const strip =
+    stills.length >= 2
+      ? `<div id="stills" style="margin-top:12px">
+        <div data-content style="font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(stillsSay(stills.length, montage))}</div>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${stills
+          .map(
+            (s, k) => `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/off" style="margin:0;display:flex;flex-direction:column;gap:5px;width:112px">
+            <input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="clip" value="${esc(s.id)}">
+            <img alt="" src="${esc(clipSrc(s))}" style="display:block;width:112px;aspect-ratio:16/10;object-fit:cover;border-radius:6px;background:#000">
+            <span data-content style="font-size:${SIZE.meta};color:${C.ink45};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${k + 1}${s.stock ? ` · ${esc(s.stock.credit)}` : ""}</span>
+            <button type="submit" style="${quiet};padding:4px 8px">Take it off</button>
+          </form>`,
+          )
+          .join("")}</div>
+      </div>`
+      : "";
   const ask = CLIP_ASK[kind] ?? "Upload a clip";
   const pick = (label: string) =>
     `<label style="${quiet};display:inline-block;cursor:pointer">${label}<input class="clip-file" type="file" accept="video/mp4,video/quicktime,video/webm" data-project="${esc(projectId)}" data-at="${esc(at)}" hidden></label>`;
@@ -648,6 +669,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
         ? `<img alt="" src="${esc(clipSrc(clip))}" style="${frame}">
            ${stockNote}
            <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${PHOTO_SAYS}</div>
+           ${strip}
            <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
              ${still("Upload another")}
              ${pick(ask)}
@@ -754,7 +776,9 @@ export function renderShot(d: ShotPageData): string {
   const photoOn = d.clip && isPhoto(d.clip) && CLIP_KINDS.includes(b.picture.kind) ? d.clip : null;
   const madeLabel = d.claimed && (b.sound.mode === "vo" || b.sound.mode === "sync") ? DEPICTION_LABEL : MADE_LABEL;
   /* The ways this shot can be told: words that move need a line of yours; a speed ramp needs a still or someone else's shot under it. */
-  const tellings = (["held", "kinetic", "ramp"] as const).filter((id) => id === "held" || (id === "kinetic" ? b.sound.mode === "vo" : rampable(b, Boolean(d.clip && !isPhoto(d.clip))) || b.device === "ramp"));
+  /* And a montage needs two stills on the shot to cut between. */
+  const stills = d.stills ?? [];
+  const tellings = (["held", "kinetic", "ramp", "montage"] as const).filter((id) => id === "held" || (id === "kinetic" ? b.sound.mode === "vo" : id === "montage" ? stills.length >= MONTAGE_LEAST || b.device === "montage" : rampable(b, Boolean(d.clip && !isPhoto(d.clip))) || b.device === "ramp"));
   const field = `width:100%;box-sizing:border-box;font-family:${FONT.ui};font-size:${SIZE.body};line-height:1.5;color:${C.ink};background:#141418;border:none;border-radius:8px;padding:10px 12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1)`;
   const head = `margin-top:22px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap`;
   const button = `font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};border:none;cursor:pointer`;
@@ -854,7 +878,16 @@ export function renderShot(d: ShotPageData): string {
                   <input name="ramp_span" type="text" maxlength="60" aria-label="${RAMP_SPAN_ASK}" placeholder="${RAMP_SPAN_EG}" value="${esc(b.ramp ? spanSays(b.ramp.span) : (spanIn(`${b.sound.text} ${b.picture.what}`)?.said ?? ""))}" style="${field};margin-top:5px">
                   <span style="display:block;margin-top:9px;font-size:12px;color:${C.ink70}">${RAMP_FROM_ASK}</span>
                   <input name="ramp_from" type="date" aria-label="${RAMP_FROM_ASK}" value="${b.ramp?.from !== undefined ? dayField(b.ramp.from) : ""}" style="${field};margin-top:5px;max-width:200px;color-scheme:dark">`
-                    : ""
+                    : id === "montage"
+                      ? `<span style="display:flex;flex-direction:column;gap:6px;margin-top:9px">${(
+                          [
+                            ["montage_glitch", MONTAGE_GLITCH, Boolean(b.montage?.glitch)],
+                            ["montage_count", MONTAGE_COUNT, Boolean(b.montage?.count)],
+                          ] as const
+                        )
+                          .map(([name, says, on]) => `<label style="display:flex;gap:8px;align-items:center;font-size:12px;color:${C.ink70};cursor:pointer"><input type="checkbox" name="${name}" value="1"${on ? " checked" : ""} style="margin:0;accent-color:${C.ink}">${says}</label>`)
+                          .join("")}</span>`
+                      : ""
                 }</span>
               </label>`,
               )
@@ -900,7 +933,7 @@ export function renderShot(d: ShotPageData): string {
       </div>
     </form>
     <div style="margin-top:16px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Edits are saved as changes to the plan, never over it.</div>
-    ${CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur) : ""}
+    ${CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage") : ""}
     ${STOCK_KINDS.includes(b.picture.kind) ? stockBlock(d.projectId, at, stockWords(b.picture.what), d.stock ?? null, d.stockWhy ?? null, field, quiet) : ""}
     ${pickForm(d.projectId, at, d)}
     ${d.link && isReal(b.picture.kind) ? linkForm(d.projectId, at, d.link, field, button) : ""}

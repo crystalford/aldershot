@@ -158,7 +158,7 @@ import {
 } from "./documents.ts";
 import { buildManifest, manifestJson, type LeftOut, type ManifestSource } from "./manifest.ts";
 import { cutLedger } from "./ledger.ts";
-import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, photoOn, clipOf, clipWhen, dropFilmClips, clipStartMs, clipEndSecs, setClipStart, fitRefusals, fitsSeenAt, footageChoices, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
+import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, photoOn, clipOf, clipWhen, dropFilmClip, dropFilmClips, stillsOn, clipStartMs, clipEndSecs, setClipStart, fitRefusals, fitsSeenAt, footageChoices, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
 import { setShortSkip, shortSkips } from "./short-skips.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
@@ -2705,7 +2705,9 @@ app.post("/p/:id/film/shot/clip/off", async (c) => {
   const f = await c.req.parseBody();
   const ref = shotRef(typeof f.at === "string" ? f.at : undefined);
   if (!ref) return c.redirect(`/p/${project.id}/film`, 303);
-  await dropFilmClips(c.env.DB, project.id, ref);
+  /* One still of several, by its row (the strip on the shot's page), or everything on the shot. */
+  if (typeof f.clip === "string" && f.clip) await dropFilmClip(c.env.DB, project.id, ref, f.clip);
+  else await dropFilmClips(c.env.DB, project.id, ref);
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
 });
 
@@ -3090,6 +3092,7 @@ app.get("/p/:id/film/shot", async (c) => {
       renderShot({
         projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: STOCK_KINDS.includes(shotB.picture.kind) && (c.req.query("stock") ?? "").trim() ? await nasaSearch((u, init) => fetch(u, init), c.req.query("stock") ?? "") : null, stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide,
         clip: clipOf(now.clips, ref),
+        stills: stillsOn(now.clips, ref),
         /* Moments of footage already read, offered for a shot a clip can be the picture of: the ones that say the shot's words, or what was searched for. */
         moments: CLIP_KINDS.includes(section.blocks[ref.i].picture.kind)
           ? await (async () => {
@@ -3150,7 +3153,7 @@ app.post("/p/:id/film/shot", async (c) => {
   const noGen = text("kind") === "gen" && Boolean(await strictFor(c.env.DB, project.id, wide, wide.strict ? await getFilmRules(c.env.DB, project.id, plan.acts.length) : [], ref));
   const n = await editShot(c.env.DB, project.id, plan, ref, {
     noGen,
-    kind: text("kind"), what: text("what"), line: text("line"), hear: text("hear"), device: text("device"), rampSpan: text("ramp_span"), rampFrom: text("ramp_from"), secs: whole("secs"), secsWas: whole("secs_was"),
+    kind: text("kind"), what: text("what"), line: text("line"), hear: text("hear"), device: text("device"), rampSpan: text("ramp_span"), rampFrom: text("ramp_from"), montage: { glitch: text("montage_glitch") === "1", count: text("montage_count") === "1" }, secs: whole("secs"), secsWas: whole("secs_was"),
     own: { credit: ticked("credit"), captions: ticked("captions"), tin },
     /* The camera on a generated shot's still, or on a photo of the person's own, and the point a punch lands on when the picture was clicked. */
     move: text("move"),
