@@ -86,7 +86,7 @@ test("the cut's page asks for the reasons and the offer where it computes the cu
   /* Only the copy rule's own drops carry the sentence. */
   assert.match(src, /w && !m\.in && m\.dropId !== null && copyRules\.has\(String\(m\.dropId\)\) \? copySays\(/);
   /* A copy rule that exists, on or off, is an answer: no offer. */
-  assert.match(src, /copyOffer: copyRules\.size \? 0 : copies\.why\.size,/);
+  assert.match(src, /copyOffer: copyRules\.size \? 0 : copyWhy\.size,/);
   assert.match(src, /const copyRules = new Set\(stored\.filter\(\(r\) => r\.tag === COPY_TAG\)/);
 });
 

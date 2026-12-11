@@ -415,9 +415,23 @@ nobody can check.
   - **the same sound is not the same picture**: two cameras on one moment
     match, and so does one song under two videos. The research's "keep both
     when the video differs" needs a picture hash at read time;
-  - the calm-to-heated order.
+  - *Built 10 Dec:* the calm-to-heated order, as a cut's order ("calmest
+    first", `src/intensity.ts`), with the sentence on each moment for where
+    it sits; and the standouts a cut left out (`src/standouts.ts`), two of
+    the research's three kinds. What that leaves of Question 1:
+    **kinds** ("one of each kind": clustering the pool by the transcript
+    before each moment, which needs every moment's vector on hand and a
+    model to name each kind), **the closer** (three candidates and a
+    choice), the "adjacent moments may not share a kind" rule, and
+    standouts **furthest from every thread**. The order is by a voice's
+    loudness, range and pace and says so; whether a viewer feels that as
+    escalation is the research's Experiment 1 and hasn't been run.
   Three things to know before building on it:
-  - **Footage read before 4 Dec has no sound measured**, and nothing asks for
+  - **Footage read before 4 Dec has no sound measured**, and one thing asks
+    for it now (10 Dec): telling a cut to run calmest first sends that
+    cut's unmeasured videos to be measured, eight at a time, as a job
+    (`measureVideos` in `src/moment-sound.ts`). Nothing else does. Before
+    that, nothing asked for
     it. `measureSound` measures such a video from its editing copy and is
     called by nothing; whatever first needs a library's sound has to ask, and
     has to say what it costs, because each one starts a machine.

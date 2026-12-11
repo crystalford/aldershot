@@ -12,7 +12,7 @@
  * nobody has to think about again.
  */
 
-import type { Rule, Order } from "./rules.ts";
+import { isOrder, type Rule } from "./rules.ts";
 import { ulid } from "./id.ts";
 
 interface Row {
@@ -29,7 +29,6 @@ interface Row {
   wins: number;
 }
 
-const ORDERS: Order[] = ["time", "strand", "open"];
 
 /**
  * The fields that are not a tag, a cid, an order or a `secs`.
@@ -138,10 +137,16 @@ export async function loadRules(db: D1Database, projectId: string): Promise<Rule
        single-moment rule take the slower path for no reason. */
     if (ids?.length === 1) rule.cid = ids[0];
     else if (ids?.length) rule.cids = ids;
-    /* A stored order that is not one of the three is dropped rather than
-       passed through: compute() would fall back to chronological silently,
-       and a cut built in an order nobody chose is worse than an error. */
-    if (r.ord && ORDERS.includes(r.ord as Order)) rule.order = r.ord as Order;
+    /* A stored order the engine doesn't know is dropped rather than passed
+       through: compute() would fall back to chronological silently, and a
+       cut built in an order nobody chose is worse than an error.
+       WHICH ORDERS THE ENGINE KNOWS IS ASKED OF THE ENGINE (`isOrder`). This
+       had its own list of three, so the two orders added since were written
+       and then dropped on the way back: a plan's own order ("given") was
+       lost the first time its cut was recomputed from the store, and
+       "calmest first" never took. Found 10 Dec by saying "calmest first" to
+       a real cut and seeing it stay one thread at a time. */
+    if (r.ord && isOrder(r.ord)) rule.order = r.ord;
     if (r.secs !== null) rule.secs = r.secs;
     if (r.params) unpackParams(rule, r.params);
     if (r.hand) rule.hand = true;

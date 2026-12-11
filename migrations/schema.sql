@@ -335,6 +335,19 @@ CREATE TABLE IF NOT EXISTS film_doubts (
 
 CREATE INDEX IF NOT EXISTS film_doubts_by_film ON film_doubts(project_id, created_at);
 
+CREATE TABLE IF NOT EXISTS moment_sound (
+    moment_id TEXT PRIMARY KEY,
+    source_id TEXT NOT NULL,
+    start_ms INTEGER NOT NULL,
+    end_ms INTEGER NOT NULL,
+    loud REAL,
+    pitch REAL,
+    rate REAL,
+    created_at INTEGER NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS moment_sound_by_source ON moment_sound(source_id);
+
 CREATE TABLE IF NOT EXISTS film_fits_seen (
     project_id TEXT PRIMARY KEY REFERENCES v2_projects(id),
     at INTEGER NOT NULL

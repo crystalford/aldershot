@@ -114,7 +114,9 @@ test("ACCEPTANCE: the picker still offers three orders, not four", () => {
    */
   const cut = readFileSync(join(import.meta.dirname, "..", "src", "ui", "pages", "cut.ts"), "utf8");
   assert.match(cut, /\.filter\(\(o\) => o !== "given"\)/, "the chip row must exclude it");
-  assert.equal(Object.keys(ORDERS).length, 4, "four orders exist");
+  /* And a fifth that is the research's, shown as a chip only while a cut runs that way (test/calm-order.test.ts). */
+  assert.match(cut, /\.filter\(\(o\) => o !== "calm" \|\| o === chosen\)/);
+  assert.deepEqual(Object.keys(ORDERS), ["given", "strand", "time", "open", "calm"]);
 });
 
 test("it is a real order as far as the route is concerned", () => {

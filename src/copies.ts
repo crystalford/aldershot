@@ -126,6 +126,31 @@ export function copyReasons(pool: Spanned[], stretches: SharedStretch[]): Map<st
 }
 
 /**
+ * How many other videos each moment is also in: the videos with a shared
+ * stretch of sound that holds most of the moment. Counted for every moment,
+ * the fullest copy as much as the lesser ones — it is what the research
+ * calls "clipped by the most channels", the sign a moment mattered to
+ * people. Only moments in at least one other video are in the answer.
+ */
+export function sharedWith(pool: Spanned[], stretches: SharedStretch[]): Map<string, number> {
+  const others = new Map<string, Set<string>>();
+  const bySource = new Map<string, Spanned[]>();
+  for (const m of pool) bySource.set(m.source_id, [...(bySource.get(m.source_id) ?? []), m]);
+  const mark = (mine: string, at: number, dur: number, theirs: string) => {
+    for (const m of bySource.get(mine) ?? []) {
+      if (overlap(m.start_ms, m.end_ms, at, at + dur) < (m.end_ms - m.start_ms) * INSIDE) continue;
+      others.set(m.id, (others.get(m.id) ?? new Set<string>()).add(theirs));
+    }
+  };
+  for (const s of stretches) {
+    if (s.a_source === s.b_source) continue;
+    mark(s.a_source, s.a_ms, s.dur_ms, s.b_source);
+    mark(s.b_source, s.b_ms, s.dur_ms, s.a_source);
+  }
+  return new Map([...others].map(([id, set]) => [id, set.size]));
+}
+
+/**
  * The reason, as the sentence on the moment's row. Seconds, because the
  * lead-in is what the rule weighs and a person can check it against the two
  * videos; inside a second the two are level and the earlier upload won.
@@ -157,20 +182,22 @@ export async function copyTagger(db: D1Database, userId: string, pool: Spanned[]
   return (await copyRead(db, userId, pool)).tags;
 }
 
-/** The tagger, and the reason behind each `copy` tag it gives. */
+/** The tagger, the reason behind each `copy` tag it gives, and how many other videos each moment is also in. */
 export async function copyRead(
   db: D1Database,
   userId: string,
   pool: Spanned[],
-): Promise<{ tags: (m: { id: string; quote: string; heat?: number | null }) => string[]; why: Map<string, CopyWhy> }> {
+): Promise<{ tags: (m: { id: string; quote: string; heat?: number | null }) => string[]; why: Map<string, CopyWhy>; shared: Map<string, number> }> {
   const sources = new Set(pool.map((m) => m.source_id));
   /* A cut of one video has nothing to be a copy of. */
-  if (sources.size < 2) return { tags: momentTags, why: new Map() };
+  if (sources.size < 2) return { tags: momentTags, why: new Map(), shared: new Map() };
   const { results } = await db
     .prepare("SELECT a_source, b_source, a_ms, b_ms, dur_ms FROM same_sound WHERE user_id = ? ORDER BY a_source, b_source, a_ms")
     .bind(userId)
     .all<SharedStretch>();
-  const why = copyReasons(pool, (results ?? []).filter((s) => sources.has(s.a_source) && sources.has(s.b_source)));
-  if (!why.size) return { tags: momentTags, why };
-  return { tags: (m) => (why.has(m.id) ? [...momentTags(m), COPY_TAG] : momentTags(m)), why };
+  const within = (results ?? []).filter((s) => sources.has(s.a_source) && sources.has(s.b_source));
+  const why = copyReasons(pool, within);
+  const shared = sharedWith(pool, within);
+  if (!why.size) return { tags: momentTags, why, shared };
+  return { tags: (m) => (why.has(m.id) ? [...momentTags(m), COPY_TAG] : momentTags(m)), why, shared };
 }

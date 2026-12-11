@@ -34,6 +34,7 @@ import { runTake } from "./take-run.ts";
 import { runFilmTake } from "./film-take-run.ts";
 import { runFilmDraw } from "./film-drawings.ts";
 import { runDepth } from "./film-depth.ts";
+import { measureVideos } from "./moment-sound.ts";
 import { runFilmRender } from "./film-render.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { attachProxy } from "./proxy.ts";
@@ -162,6 +163,8 @@ export type JobMessage =
   | { type: "film-draw"; jobId: string; userId: string; projectId: string; ids: string[] }
   /* Reading how deep one generated still is (src/film-depth.ts). The row says a reading was asked for before this is sent. */
   | { type: "film-depth"; jobId: string; userId: string; projectId: string; id: string }
+  /* Measuring the sound of videos read before sound was measured (src/moment-sound.ts), asked for by a cut told to run calmest first. */
+  | { type: "sound"; jobId: string; userId: string; sourceIds: string[] }
   /* The film, rendered (src/film-render.ts): a render row of kind 'film', made before this is sent. */
   | { type: "film-render"; jobId: string; userId: string; projectId: string; renderId: string }
   | { type: "reactions"; jobId: string; userId: string; projectId: string; about: string }
@@ -426,6 +429,14 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       /* A depth that couldn't be read is said on the picture's own row and on
          the shot's page; the job that tried is still a finished job. */
       await finishJob(env.DB, msg.jobId);
+      return;
+    }
+    case "sound": {
+      await startJob(env.DB, msg.jobId, "measuring the sound");
+      const out = await measureVideos(env, msg.userId, msg.sourceIds);
+      /* A video that couldn't be measured stays as it was, and its moments say their sound isn't measured; the job that tried is still a finished job. */
+      await finishJob(env.DB, msg.jobId);
+      if (out.failed) console.log(`[sound] ${out.measured} measured, ${out.failed} not`);
       return;
     }
     case "reactions":
