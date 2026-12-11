@@ -164,6 +164,7 @@ import { sharedCard, sharedSound } from "./same-sound-store.ts";
 import { COPY_TAG, copySays } from "./copies.ts";
 import { footageSetFor } from "./footage-set.ts";
 import { takesFor, whatItTakes } from "./cut-takes.ts";
+import { startSays, startsOf, type StartsHow } from "./context.ts";
 import { confirmedIn, confirmMoment, confirmRefusal, unconfirmed, unconfirmMoment } from "./confirm.ts";
 import { unmeasured } from "./moment-sound.ts";
 import { standouts, standoutSays } from "./standouts.ts";
@@ -3730,6 +3731,8 @@ app.get("/p/:id/:stagePath", async (c) => {
           const confirmLeft = confirmOn
             ? new Set(unconfirmed(judged.filter((m) => m.in).map((m) => pool.find((p) => String(p.id) === String(m.id))).filter((m): m is (typeof pool)[number] => !!m), await confirmedIn(c.env.DB, project.id)).map((m) => String(m.id)))
             : new Set<string>();
+          /* And how each one still to confirm starts: cleanly, or part-way through a sentence (src/context.ts). */
+          const starts = confirmLeft.size ? await startsOf(c.env.DB, pool.filter((p) => confirmLeft.has(String(p.id))).map((p) => ({ id: String(p.id), source_id: p.source_id, start_ms: p.start_ms }))) : new Map<string, StartsHow>();
           const titleOfSource = new Map(pool.map((m) => [m.source_id, m.source_title]));
 
           /* The pane numbers only the rules proper; a hand decision is the
@@ -3978,6 +3981,7 @@ app.get("/p/:id/:stagePath", async (c) => {
               free: !m.in && m.dropId === null,
               /* Where the cut's rules say each moment is confirmed first: whether this one, in the cut, has been (src/confirm.ts). */
               ...(confirmOn && m.in ? { confirm: confirmLeft.has(String(m.id)) ? ("no" as const) : ("yes" as const) } : {}),
+              ...(starts.has(String(m.id)) ? { starts: startSays(starts.get(String(m.id))!), startsMid: !starts.get(String(m.id))!.clean } : {}),
               /* In a calmest-first run: why it sits where it does (src/intensity.ts). */
               place: m.in ? m.place ?? "" : "",
               standout: standout.get(String(m.id)) ?? "",
