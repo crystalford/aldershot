@@ -222,3 +222,14 @@ test("the standings are ordered gaps-first in the declaration too", () => {
      pins that the two agree, which is the kind of thing that drifts. */
   assert.deepEqual([...STANDINGS], ["nothing", "thin", "unchecked", "backed"]);
 });
+
+test("beats that found more than a hundred moments between them are still read: D1 takes a hundred values a statement", async () => {
+  const w = world();
+  const found = (from: number) => Array.from({ length: 70 }, (_, i) => `m${from + i}`);
+  for (let i = 0; i < 140; i++) w.clip(`m${i}`, i !== 139);
+  w.beat({ id: "b1", found: found(0), backed: 70 });
+  w.beat({ id: "b2", found: found(70), backed: 70 });
+  const rows = await standingFor(w.db, "u1");
+  assert.equal(rows.find((r) => r.moments.includes("m0"))!.moments.length, 70);
+  assert.equal(rows.find((r) => r.moments.includes("m70"))!.moments.length, 69, "and the deleted one among them still drops out");
+});

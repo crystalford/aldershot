@@ -16,6 +16,9 @@
 
 import { DatabaseSync } from "node:sqlite";
 
+/** The most bound parameters D1 takes in one statement. */
+export const D1_MAX_BINDS = 100;
+
 type Row = Record<string, unknown>;
 
 class Stmt {
@@ -32,6 +35,13 @@ class Stmt {
   }
 
   bind(...args: unknown[]): Stmt {
+    /*
+     * D1 takes at most 100 bound parameters in one statement, and SQLite here
+     * takes thousands. Without this, a query that binds one value a moment
+     * passes every test and fails on the live database the day a library is
+     * big enough: src/context.ts shipped binding three a moment.
+     */
+    if (args.length > D1_MAX_BINDS) throw new Error(`D1_ERROR: too many SQL variables: ${args.length} bound, and D1 takes ${D1_MAX_BINDS} (${this.sql.replace(/\s+/g, " ").slice(0, 80)}…)`);
     return new Stmt(this.db, this.sql, args);
   }
 

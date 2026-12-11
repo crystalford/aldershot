@@ -113,7 +113,7 @@ test("the route: the person's own cut, a moment of its footage, a rule that re-p
   const route = index.slice(index.indexOf('app.post("/p/:id/cut/close"'), index.indexOf('app.post("/api/renders"'));
   for (const line of [
     'const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);',
-    'const m = inScope(await listMoments(c.env.DB, user.id, CANDIDATE_POOL), scopeOf(project)).find((x) => String(x.id) === id);',
+    'const m = (await cutPool(c.env.DB, user.id, scopeOf(project))).find((x) => String(x.id) === id);',
     "if (!m) return back;",
     'next = rules.map((r) => (r.kind === "close" ? { ...r, on: false } : r));',
     "next = applyRule(rules, rule);",

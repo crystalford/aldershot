@@ -461,3 +461,10 @@ test("the tab's count is the length of the list under it", () => {
   assert.equal(momentsShown("all", 14, 3), 17);
   assert.equal(momentsShown("external", 0, 0), 0);
 });
+
+test("more than a hundred ids off a form are joined back in parts: D1 takes a hundred values a statement", async () => {
+  const d = db();
+  ledger(d, "L1");
+  const asked = [...Array.from({ length: 150 }, (_, i) => `nope${i}`), "L1"];
+  assert.deepEqual([...(await minesOwn(fakeD1(d) as unknown as D1Database, "u1", asked))], ["L1"]);
+});

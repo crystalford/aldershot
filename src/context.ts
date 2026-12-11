@@ -86,13 +86,17 @@ export const midSays = (k: number): string => (k ? `${k === 1 ? "1 starts" : `${
 export async function startsOf(db: D1Database, moments: Array<{ id: string; source_id: string; start_ms: number }>): Promise<Map<string, StartsHow>> {
   const out = new Map<string, StartsHow>();
   if (!moments.length) return out;
-  const spans = moments.map(() => "(source_id=? AND end_ms>? AND start_ms<=?)").join(" OR ");
-  const { results } = await db
-    .prepare(`SELECT source_id, start_ms, words FROM segments WHERE ${spans}`)
-    .bind(...moments.flatMap((m) => [m.source_id, m.start_ms - CONTEXT_BACK_MS, m.start_ms + CONTEXT_AHEAD_MS]))
-    .all<{ source_id: string; start_ms: number; words: string | null }>();
+  /* Thirty moments a statement: each binds three values, and D1 takes a hundred. A stretch of talk that two moments in
+     different parts share comes back twice; the second copy sorts after the first and changes no answer. */
   const bySource = new Map<string, Array<{ start_ms: number; words: StoredWord[] }>>();
-  for (const s of results ?? []) bySource.set(s.source_id, [...(bySource.get(s.source_id) ?? []), { start_ms: s.start_ms, words: parseWords(s.words) }]);
+  for (let i = 0; i < moments.length; i += 30) {
+    const part = moments.slice(i, i + 30);
+    const { results } = await db
+      .prepare(`SELECT source_id, start_ms, words FROM segments WHERE ${part.map(() => "(source_id=? AND end_ms>? AND start_ms<=?)").join(" OR ")}`)
+      .bind(...part.flatMap((m) => [m.source_id, m.start_ms - CONTEXT_BACK_MS, m.start_ms + CONTEXT_AHEAD_MS]))
+      .all<{ source_id: string; start_ms: number; words: string | null }>();
+    for (const s of results ?? []) bySource.set(s.source_id, [...(bySource.get(s.source_id) ?? []), { start_ms: s.start_ms, words: parseWords(s.words) }]);
+  }
   for (const m of moments) {
     const words = (bySource.get(m.source_id) ?? [])
       .sort((a, b) => a.start_ms - b.start_ms)

@@ -121,7 +121,7 @@ test("the route confirms only a moment of this cut's own footage, for this perso
   const index = src("index.ts");
   const route = index.slice(index.indexOf('app.post("/p/:id/cut/confirm"'), index.indexOf('app.post("/api/renders"'));
   assert.match(route, /const project = await getProject\(c\.env\.DB, c\.req\.param\("id"\) \?\? "", user\.id\);\n  if \(!project\) return c\.notFound\(\);/);
-  assert.ok(route.includes("const m = inScope(await listMoments(c.env.DB, user.id, CANDIDATE_POOL), scopeOf(project)).find((x) => String(x.id) === id);\n  if (!m) return back;"));
+  assert.ok(route.includes("const m = (await cutPool(c.env.DB, user.id, scopeOf(project))).find((x) => String(x.id) === id);\n  if (!m) return back;"));
   assert.ok(route.includes('if (f.undo === "1") await unconfirmMoment(c.env.DB, project.id, m.id);\n  else await confirmMoment(c.env.DB, project.id, m);'));
   assert.ok(route.includes("/cut?view=footage#confirm"));
   /* And the page marks only moments that are in the cut, while the rule is on. */

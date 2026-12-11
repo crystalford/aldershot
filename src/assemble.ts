@@ -26,7 +26,7 @@
  */
 
 import type { Env } from "./env.ts";
-import { listMoments, searchAny, searchMeaning, type Moment } from "./library.ts";
+import { listMoments, listMomentsOf, searchAny, searchMeaning, type Moment } from "./library.ts";
 import { bm25, tokens } from "./bm25.ts";
 import { applyRule, compute, describe, ruleKey, type Rule } from "./rules.ts";
 import { footageSetFor } from "./footage-set.ts";
@@ -60,6 +60,30 @@ import { ulid } from "./id.ts";
  * not selecting.
  */
 export const CANDIDATE_POOL = 60;
+
+/**
+ * The most moments a cut of attached footage is made from. Attached footage
+ * is the cut's footage, all of it; this only stops a cut of a hundred videos
+ * handing the engine thousands of moments.
+ */
+export const SCOPED_POOL = 400;
+
+/**
+ * THE MOMENTS A CUT IS MADE FROM — one answer, asked by everything that
+ * computes a cut: the page, every press that re-produces it, the render.
+ *
+ * A cut of attached footage: every moment of the attached videos. A cut of
+ * the whole library: the newest CANDIDATE_POOL.
+ *
+ * It used to be written out at each of those places as "the library's newest
+ * sixty moments, then the ones from the attached videos". So a cut of a video
+ * read before the library's last sixty moments was made once (by the search,
+ * which looks everywhere) and then could not be re-made: the first press of
+ * anything found no footage, or only the part of it that was still recent.
+ */
+export async function cutPool(db: D1Database, userId: string, scope?: string[] | null): Promise<Moment[]> {
+  return scope?.length ? listMomentsOf(db, userId, scope, SCOPED_POOL) : listMoments(db, userId, CANDIDATE_POOL);
+}
 
 /**
  * What "say what you want" means when it does not say how long.
@@ -453,7 +477,7 @@ export async function previewFromRules(
   env: Env,
   opts: { userId: string; rules: Rule[]; scope?: string[] | null },
 ): Promise<{ kept: number; secs: number; moments: Moment[] } | null> {
-  const pool = inScope(await listMoments(env.DB, opts.userId, CANDIDATE_POOL), opts.scope);
+  const pool = await cutPool(env.DB, opts.userId, opts.scope);
   if (!pool.length) return null;
 
   const { set } = await footageSetFor(env, opts.userId, pool);
