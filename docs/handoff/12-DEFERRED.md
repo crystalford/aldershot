@@ -575,7 +575,12 @@ nobody can check.
   ports design/canvas/Manual.dc.html with its two live examples, and says
   less than the canvas where the build does less: no prices or budgets for
   generated pictures, no cue sheet or ledger in the package, Scout's Traced and the whole of "Ways to tell a scene"
-  marked Planned (only a held shot and words that move are built). Each
+  marked Planned (a held shot, words that move and the speed ramp are
+  built; the ramp races a clock over a still and does not yet speed up a
+  clip of the person's own under it, and it is pitched only where a
+  shot's words name the stretch, so "since November" is missed. A
+  motion graphic told as a ramp is the ramp, but To do still counts the
+  drawing under it as not made). Each
   comes back into the Manual's copy when the thing it describes is real.
 
 - **A generated shot: what it doesn't do yet, and what nothing checks.**

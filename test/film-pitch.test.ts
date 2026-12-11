@@ -74,8 +74,8 @@ const blk = (kind: string, what: string, mode: string, text = "", extra: object 
 const sec = (blocks: unknown[]) => ({ id: "s1", n: 1, title: "t", blocks }) as unknown as ComputedSection;
 const none = () => false;
 
-test("the ways are the three that are built, named as the canvas names them", () => {
-  assert.deepEqual(WAY_NAME, { kinetic: "Words that move", read: "Read it on screen", reveal: "Archive reveal" });
+test("the ways are the four that are built, named as the canvas names them", () => {
+  assert.deepEqual(WAY_NAME, { kinetic: "Words that move", read: "Read it on screen", reveal: "Archive reveal", ramp: "Speed ramp" });
   const canvas = src("design", "canvas", "Studio.dc.html");
   for (const [id, name] of Object.entries(WAY_NAME)) assert.ok(canvas.includes(`["${id === "reveal" ? "reveal" : id}", "${name}"`), name);
   assert.equal(isWay("read"), true);
@@ -244,7 +244,7 @@ test("the route takes only a way this scene is offered now, on the shot it is of
   assert.match(route, /const project = await getProject\(c\.env\.DB, c\.req\.param\("id"\) \?\? "", user\.id\);\n  if \(!project\) return c\.notFound\(\);/);
   assert.ok(route.includes("const pitch = sec && isWay(way) ? pitchesFor(sec, photoOn(now.clips, sec)).find((p) => p.way === way && p.i === ref.i) : undefined;\n  if (!pitch) return c.redirect(back, 303);"));
   /* Only a change is written: pressing a stale page twice does nothing the second time. */
-  assert.ok(route.includes("if (on !== pitch.on) {\n    await editShot(c.env.DB, project.id, plan, ref, tellEdit(pitch.way, on, sec!.blocks[ref.i].camera?.focus));"));
+  assert.ok(route.includes("if (on !== pitch.on) {\n    await editShot(c.env.DB, project.id, plan, ref, tellEdit(pitch.way, on, sec!.blocks[ref.i].camera?.focus, sec!.blocks[ref.i]));"));
   assert.ok(route.includes("/film/scenes?scene=${encodeURIComponent(ref.section)}#ways"));
   assert.ok(index.includes("ways: ((sec) => (sec ? pitchesFor(sec, photoOn(now.clips, sec)) : []))(now.film.sections.find((x) => x.id === v.scene.id)),"));
 });

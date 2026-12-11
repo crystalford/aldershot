@@ -25,6 +25,7 @@ import { claimsOf, unbacked } from "./film-claims.ts";
 import { createProject, type Project } from "./projects.ts";
 import { ACTS, DRAWN, SEQ } from "./canvas-film.js";
 import { sampleClaims } from "./sample-claims.ts";
+import { daySays, RAMP_LEAST_S, rampable, readRamp, spanSays } from "./film-ramp.ts";
 
 /**
  * WHICH SAMPLE FILM A COPY IS. 1 was design/next's eleven scenes; 2 is the
@@ -422,7 +423,7 @@ export async function editShot(
   projectId: string,
   plan: FilmPlan,
   ref: BlockRef,
-  to: { kind?: string; what?: string; line?: string; device?: string; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number }; noGen?: boolean; /** What is heard on it: "line", "music" or "silence". */ hear?: string; /** The shot has a photo of the person's own on it (src/film-clips.ts). */ still?: boolean; shape?: string; look?: string; lookWas?: string },
+  to: { kind?: string; what?: string; line?: string; device?: string; /** For a speed ramp: the stretch it races through, in the person's words, and the day it starts on (src/film-ramp.ts). */ rampSpan?: string; rampFrom?: string; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number }; noGen?: boolean; /** What is heard on it: "line", "music" or "silence". */ hear?: string; /** The shot has a photo of the person's own on it (src/film-clips.ts). */ still?: boolean; shape?: string; look?: string; lookWas?: string },
   now = Date.now(),
 ): Promise<number> {
   const sec = plan.sections.find((s) => s.id === ref.section);
@@ -455,9 +456,22 @@ export async function editShot(
   }
   /* How it's told: only your own line can move, and only a change is written. */
   const device = to.device === "kinetic" || to.device === "held" ? to.device : null;
-  if (device && b.sound.mode === "vo" && device !== (b.device ?? "held")) {
+  if (device && (b.sound.mode === "vo" || (device === "held" && b.device)) && device !== (b.device ?? "held")) {
     await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, device, text: `${name}: ${device === "kinetic" ? "told with words that move" : "held, as planned"}.` }, plan.acts.length, now + n);
     n += 1;
+  }
+  /* A speed ramp: the stretch it races through is read from the person's words. Words that say no stretch write nothing, and the page says so (rampAsk). */
+  if (to.device === "ramp" && rampable(b)) {
+    /* The stretch as the page showed it is the stretch unchanged: said back, 158 days reads "5 months", and reading that again would move it. */
+    const same = b.device === "ramp" && b.ramp && (to.rampSpan ?? "").trim() === spanSays(b.ramp.span);
+    const read = readRamp({ span: to.rampSpan, from: to.rampFrom });
+    const ramp = same && b.ramp ? { span: b.ramp.span, ...(read?.from !== undefined ? { from: read.from } : {}) } : read;
+    if (ramp && (b.device !== "ramp" || b.ramp?.span !== ramp.span || b.ramp?.from !== ramp.from)) {
+      /* A shot too short to race a clock in is given the room, in the same rule, and the rule says so. A length typed in the same save is the person's, and stands. */
+      const room = b.dur < RAMP_LEAST_S && b.device !== "ramp" && (to.secs === undefined || to.secs === to.secsWas);
+      await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, device: "ramp", ramp, ...(room ? { secs: RAMP_LEAST_S } : {}), text: `${name}: a speed ramp through ${spanSays(ramp.span)}${ramp.from !== undefined ? `, from ${daySays(ramp.from)}` : ""}${room ? `, and ${RAMP_LEAST_S} seconds to run it in` : ""}.` }, plan.acts.length, now + n);
+      n += 1;
+    }
   }
   /* What its generated picture is for: a picture, or the surface of a globe.
      A generated shot's, and only a change is written. It is an edit to the
