@@ -377,7 +377,7 @@ function readRow(projectId: string, l: ReviewLine, claim: Claim | undefined, don
 }
 
 /** The read-through: this sitting's lines under their scenes, and what has been read beneath. */
-export function readLens(projectId: string, review: Review, claims: Claim[]): string {
+export function readLens(projectId: string, review: Review, claims: Claim[], held: string | null = null): string {
   const says = reviewSays(review);
   const claim = new Map(claims.map((c) => [`${c.ref.section}:${c.ref.i}`, c]));
   const now = review.left.slice(0, SITTING_LINES);
@@ -397,6 +397,7 @@ export function readLens(projectId: string, review: Review, claims: Claim[]): st
     </div>
     <div style="margin-top:6px;max-width:620px;font-size:12.5px;line-height:1.55;color:${C.ink45}">${READ_WHY}</div>
     <div data-content style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${esc(says.sittings)}</div>
+    ${held ? `<div data-held data-content style="margin-top:8px;max-width:620px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink}">${esc(held)}</div>` : ""}
     <div style="max-width:760px">${rows}</div>
     ${later > 0 ? `<div data-content style="margin-top:14px;font-size:${SIZE.meta};color:${C.ink45}">${later} more after ${now.length === 1 ? "this" : "these"}.</div>` : ""}
     ${review.read.length ? `<details data-read-done style="margin-top:22px;max-width:760px"><summary data-content style="cursor:pointer;font-size:${SIZE.secondary};color:${C.ink70}">Read (${review.read.length})</summary>${review.read.map((l) => readRow(projectId, l, undefined, true)).join("")}</details>` : ""}`;

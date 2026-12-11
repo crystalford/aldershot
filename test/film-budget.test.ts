@@ -157,7 +157,7 @@ test("the film's budget is kept like its look: the newest choice stands, the sam
   assert.equal(await getBudget(d, id), "free");
   /* The look and the switches don't read it as theirs. */
   assert.equal(await getLook(d, id), "drawn");
-  assert.deepEqual(await getWide(d, id), { facts: false, credits: true, dissolve: true, captions: false, strict: false });
+  assert.deepEqual(await getWide(d, id), { facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false });
 });
 
 // ── the pages ──────────────────────────────────────────────────────────

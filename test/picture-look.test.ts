@@ -109,7 +109,7 @@ test("ACCEPTANCE: the film's look is kept as a rule — the newest choice stands
   assert.notEqual(other, id);
   await setLook(d, other, "abstract", 7000);
   assert.deepEqual([await getLook(d, id), await getLook(d, other)], ["clay", "abstract"]);
-  assert.deepEqual(await getWide(d, other), { facts: false, credits: true, dissolve: true, captions: false, strict: false });
+  assert.deepEqual(await getWide(d, other), { facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false });
 });
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8]);

@@ -208,6 +208,32 @@ async function main() {
       await page.locator("[data-read-done] button").first().click();
       return (await until(async () => (await left()) === before && (await page.locator("[data-read-done]").count()) === 0)) === true || "Not read left it read";
     });
+    await press("a film held until its named lines are read can't be rendered, and can once they are", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, held", script: "Dave Marsh drove the van.\n\nThe van was late.\n\nThen Marsh said it was fine." }, maxRedirects: 0 });
+      const hid = String(made.headers()["location"] || "").split("/")[2];
+      if (!hid) return "the film to hold wasn't made";
+      await go(BASE + "/p/" + hid + "/film/export");
+      if (!(await page.locator('form[action$="/film/render"]').count())) return "a film with no such rule has no Render button";
+      await go(BASE + "/p/" + hid + "/film?lens=rules");
+      const sw = page.locator('form[action$="/film/wide/read"] button[role=switch]');
+      if (!(await sw.count())) return "Rules has no switch for it";
+      await sw.click();
+      if ((await until(async () => (await page.locator('form[action$="/film/wide/read"] button[aria-checked=true]').count()) === 1)) !== true) return "the switch didn't go on";
+      await go(BASE + "/p/" + hid + "/film/export");
+      if ((await page.locator('form[action$="/film/render"]').count()) || (await page.locator("[data-held]").count()) !== 2) return "the export page still offers Render, or doesn't say why not";
+      const zip = await page.request.get(BASE + "/p/" + hid + "/film/export/presses-held.zip");
+      if (zip.status() !== 409) return "the package was handed over anyway (" + zip.status() + ")";
+      await page.locator('a[href*="read=1"]').first().click();
+      if ((await until(async () => (await page.locator("#read").count()) === 1 && (await page.locator("[data-held]").count()) === 1)) !== true) return "the read-through doesn't say the film is held";
+      for (let k = 0; k < 2; k++) {
+        const left = await page.locator("[data-read-why]").count();
+        await page.locator("[data-read-line]:has([data-read-why]) button").first().click();
+        if ((await until(async () => (await page.locator("[data-read-why]").count()) === left - 1)) !== true) return "a named line is still to read after Read";
+      }
+      if (await page.locator("[data-held]").count()) return "it is still held with every named line read";
+      await go(BASE + "/p/" + hid + "/film/export");
+      return ((await page.locator('form[action$="/film/render"]').count()) === 1 && (await page.locator("[data-held]").count()) === 0) || "Render didn't come back";
+    });
     await press("a direction to tell the film another way is planned, and Go tells a scene that way", async () => {
       /* A film long enough for the canvas's pacing to pick a scene: a way is taken only after two scenes told plainly. */
       const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, paced", script: ["One.", "Two.", "Three."].map((n) => "# " + n + "\n\nThe kettle was in a box marked books.").join("\n\n") }, maxRedirects: 0 });
