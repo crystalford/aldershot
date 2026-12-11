@@ -15,7 +15,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { aboutRule, aboutWords, namedBy } from "../src/about.ts";
-import { assembleFromLibrary, cutPool, previewFromRules } from "../src/assemble.ts";
+import { assembleFromLibrary, cutPool, previewFromRules, SUBJECT_ONLY } from "../src/assemble.ts";
 import type { Env } from "../src/env.ts";
 import { carryRules } from "../src/recipe.ts";
 import { loadRules } from "../src/rule-store.ts";
@@ -170,4 +170,23 @@ test("no rule when the sentence's search found all of the footage: the cut is ma
   assert.ok(!rules.some((r) => r.kind === "about"));
   const first = (await getBeats(db, made.projectId)).map((b) => b.clip_id);
   assert.deepEqual((await previewFromRules(env, { userId: "u1", rules, scope: ["kitchen"] }))!.moments.map((m) => m.id), first);
+});
+
+test("what the first sentence is told: what it was read as about, or that it was read as a subject; only a sentence that found nothing is told it changed nothing", async () => {
+  const said = async (brief: string, lines: string[]) => {
+    const { raw, source, moment, env } = library();
+    source("kitchen");
+    lines.forEach((q, i) => moment(`k${i}`, "kitchen", 10 + i * 10, q));
+    const made = await assembleFromLibrary(env, { userId: "u1", brief, scope: ["kitchen"] });
+    assert.ok("projectId" in made, JSON.stringify(made));
+    return String((raw.prepare("SELECT result FROM passes WHERE project_id = ?").get(made.projectId) as { result: string }).result);
+  };
+  const narrowed = await said("the kettle", [KETTLE(1), OTHER(2)]);
+  assert.ok(narrowed.endsWith(" — From what you typed: Only what’s about “the kettle”."), narrowed);
+  const all = await said("the kettle", [KETTLE(1), KETTLE(2)]);
+  assert.ok(all.endsWith(` — ${SUBJECT_ONLY}`), all);
+  assert.equal(SUBJECT_ONLY, "Read as what it’s about. Nothing in it says how to cut it, so the usual rules made it.");
+  assert.ok(!all.includes("Nothing in that changes the cut"));
+  const none = await said("zebras", [KETTLE(1), KETTLE(2)]);
+  assert.ok(none.includes(" · your most recent — Nothing in that changes the cut. What does: "), none);
 });
