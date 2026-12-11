@@ -538,6 +538,9 @@ function beatsFor(moments: Moment[]) {
 }
 
 
+/** What a first sentence is told when it named a subject and carried no instruction for the cut. */
+export const SUBJECT_ONLY = "Read as what it’s about. Nothing in it says how to cut it, so the usual rules made it.";
+
 /**
  * The tail of an assembly's opening line: what the sentence was read as, or
  * that nothing in it was a rule. Rules in the order they were taken, each in
@@ -795,7 +798,15 @@ export async function assembleFromLibrary(
        * And a sentence that carried no rule says so, rather than appearing
        * to have been understood. 04-RULE-ENGINE.md: never a silent no-op.
        */
-      readBack(took, !asked.length ? honestReply(parsed.unparsed) ?? "" : ""),
+      /*
+       * A FIRST SENTENCE THAT IS ONLY A SUBJECT IS NOT A SENTENCE THAT DID
+       * NOTHING. It was searched, and the cut is made of what it found. It
+       * used to be told "Nothing in that changes the cut. What does: …" and
+       * a list of eighteen phrases, as the first thing said about a cut that
+       * had just been made about it. That reply stays for the sentence the
+       * search found nothing for; a subject is told it was read as one.
+       */
+      readBack(took, !asked.length ? (how === "recent" ? honestReply(parsed.unparsed) ?? "" : SUBJECT_ONLY) : ""),
     firstChange: `b:${beats[0].id}`,
   }).catch(() => {
     /* The edit exists and is usable; a missing opening line is not worth

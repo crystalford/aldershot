@@ -1104,8 +1104,8 @@ Left:
   reads them where there is one; without one they say so. What "Keep only
   the good bits" should mean there (only the strong moments? then it has to
   switch another rule off) is the owner's.
-- A first sentence that is only a subject, and whose search found all of the
-  footage, opens the conversation with "Nothing in that changes the cut. What
-  does: …" and a long list. True, and a poor first thing to be told about a
-  cut that was just made about that subject.
+- (Fixed the same day.) A first sentence that is only a subject used to open
+  the conversation with "Nothing in that changes the cut. What does: …" and a
+  long list. It is now told it was read as what the cut is about; the long
+  reply is kept for a sentence the search found nothing for.
 - The film's pages have not been swept this way yet.
