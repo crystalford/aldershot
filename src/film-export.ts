@@ -238,6 +238,9 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
   const creditOf = new Map(credited.map((s) => [`${s.section}:${s.shot - 1}`, s.by!.replace(/^Credit: /, "")]));
   const claimOf = new Map(p.claims.map((c) => [`${c.ref.section}:${c.ref.i}`, c]));
   const stockOf = new Map(p.shots.filter((s) => s.stock).map((s) => [`${s.section}:${s.shot - 1}`, s.stock!]));
+  /* A montage's pictures (src/film-montage.ts): each one copied from a stock library is listed, in the order it is cut to. */
+  const montageOf = new Map(p.shots.filter((s) => s.montage?.cuts.some((c) => c.stock)).map((s) => [`${s.section}:${s.shot - 1}`, s.montage!.cuts]));
+  const cutsCredit = (cuts: NonNullable<PlayShot["montage"]>["cuts"]) => cuts.filter((c) => c.stock).map((c) => `  \n  ${c.stock!.credit}: ${c.stock!.url}  \n  ${c.stock!.licence}`).join("");
   let lastAct = -1;
   const script = `# ${title}\n\n${claim && claim !== title ? `${claim}\n\n` : ""}${film.sections
     .map((s) => {
@@ -261,7 +264,7 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
     {
       name: "credits.md",
       what: credited.length ? `${credited.length} ${credited.length === 1 ? "credit" : "credits"} for other people’s footage, in order.` : "Nothing from outside to credit.",
-      data: `# Credits — ${title}\n\n${credited.length ? credited.map((s) => `- ${fmt(Math.floor(s.startS))} — ${s.by!.replace(/^Credit: /, "")}  \n  ${s.what}${s.stock ? `  \n  ${s.stock.url}  \n  ${s.stock.licence}` : s.find ? `  \n  ${s.find.url}` : ""}`).join("\n") : "Nothing in this film is someone else’s."}\n`,
+      data: `# Credits — ${title}\n\n${credited.length ? credited.map((s) => `- ${fmt(Math.floor(s.startS))} — ${s.by!.replace(/^Credit: /, "")}  \n  ${s.what}${s.montage ? cutsCredit(s.montage.cuts) : s.stock ? `  \n  ${s.stock.url}  \n  ${s.stock.licence}` : s.find ? `  \n  ${s.find.url}` : ""}`).join("\n") : "Nothing in this film is someone else’s."}\n`,
     },
   ];
   files.push({
@@ -304,7 +307,7 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
               voice: b.sound.mode === "vo" ? (b.sound.status === "rec" ? "recorded" : "not recorded") : null,
               credit: creditOf.get(k) ?? null,
               /* A still copied from a stock library: where it came from and the terms it is used under, for whoever clears the film. */
-              ...(stockOf.get(k) ? { copiedFrom: { page: stockOf.get(k)!.url, terms: stockOf.get(k)!.licence } } : {}),
+              ...(montageOf.get(k) ? { copiedFrom: montageOf.get(k)!.filter((c) => c.stock).map((c) => ({ credit: c.stock!.credit, page: c.stock!.url, terms: c.stock!.licence })) } : stockOf.get(k) ? { copiedFrom: { page: stockOf.get(k)!.url, terms: stockOf.get(k)!.licence } } : {}),
               /* A generated picture: that it is one, what made it, and the label it plays under. */
               generated: genOf.has(k) ? { madeWith: madeWith(genOf.get(k)!.made, genOf.get(k)!), label: genOf.get(k)!.label } : null,
               claim: c ? (c.receipt ? { backed: true, says: c.receipt.says, from: c.receipt.from, url: c.receipt.url || null, standing: c.receipt.standing ?? null, checkedBy: c.receipt.find ? "Scout" : "nobody here" } : { backed: false }) : null,

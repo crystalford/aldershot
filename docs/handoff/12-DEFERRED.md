@@ -578,8 +578,10 @@ nobody can check.
   ports design/canvas/Manual.dc.html with its two live examples, and says
   less than the canvas where the build does less: no prices or budgets for
   generated pictures, no cue sheet or ledger in the package, Scout's Traced and the whole of "Ways to tell a scene"
-  marked Planned (a held shot, words that move and the speed ramp are
-  built; the ramp races a clock over a still and does not yet speed up a
+  marked Planned (a held shot, words that move, the speed ramp and the
+  montage, with its glitch and countdown, are built; a montage is made of
+  stills the person put on the shot, is pitched on a scene's page and not
+  by a film-wide direction, and makes no sound; the ramp races a clock over a still and does not yet speed up a
   clip of the person's own under it, and it is pitched only where a
   shot's words name the stretch, so "since November" is missed. A
   motion graphic told as a ramp is the ramp, but To do still counts the

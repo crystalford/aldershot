@@ -329,6 +329,45 @@ async function main() {
       const off = await ramps();
       return off.length === 0 || "put back, and the film still has " + JSON.stringify(off);
     });
+    /* Montage on a beat (src/film-montage.ts). Three photos go on a shot the way a person's own do, by upload; the
+       scene then offers the montage; one press has to reach the film: the shot playing its pictures in turn, in
+       the order they were put on, in the picture over the stage. And one press puts it back to the newest. */
+    await press("three pictures on a shot can be told as a montage: the film cuts from the first to the second, with room for all three, and one press puts it back", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, montage", script: "The kettle was in a box marked books.\n\nNext time I label the boxes." }, maxRedirects: 0 });
+      const mid = String(made.headers()["location"] || "").split("/")[2];
+      if (!mid) return "no film was made";
+      await page.request.post(BASE + "/p/" + mid + "/film/shot", { form: { at: "s1:0", kind: "wanted", what: "The boxes in the hall" }, maxRedirects: 0 });
+      /* The smallest pictures there are: one pixel each, a red, a blue and a green. */
+      const PNG = ["iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4oaEBAALUARkFUI+kAAAAAElFTkSuQmCC", "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPQsDkBAAG8AS2dTWR6AAAAAElFTkSuQmCC", "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPQWBUFAAIqAS213yD8AAAAAElFTkSuQmCC"];
+      for (const b64 of PNG) {
+        const up = await page.request.post(BASE + "/api/films/" + mid + "/clips?at=s1:0", { headers: { "content-type": "image/png" }, data: Buffer.from(b64, "base64") });
+        if (up.status() !== 200) return "a photo wasn't taken: " + up.status() + " " + (await up.text()).slice(0, 80);
+        await page.waitForTimeout(5);
+      }
+      const shots = async () => {
+        await go(BASE + "/p/" + mid + "/film");
+        return page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).shots.map((s) => ({ image: s.image, cuts: s.montage ? s.montage.cuts.map((c) => c.image) : null, dur: s.dur })));
+      };
+      const held = (await shots())[0];
+      if (held.cuts) return "it is a montage before anyone asked";
+      await go(BASE + "/p/" + mid + "/film/scenes");
+      const way = page.locator('[data-way="montage"]').first();
+      if (!(await way.count())) return "a scene whose shot has three pictures is not offered a montage";
+      await way.locator("button").click();
+      if ((await until(async () => (await page.locator('[data-way="montage"][data-on]').count()) === 1)) !== true) return "it isn't told that way after the press";
+      const told = (await shots())[0];
+      if (!told.cuts || told.cuts.length !== 3 || told.cuts[2] !== held.image) return "the film's first shot is " + JSON.stringify(told) + ", not a montage of its three pictures ending on the newest";
+      if (told.dur < 4.5) return "three pictures were left " + told.dur + " seconds between them";
+      await page.locator(".now-play").click();
+      const on = () => page.locator(".now-ramp").evaluate((e) => (getComputedStyle(e).display === "block" ? (/href="([^"]+)"/.exec(e.innerHTML) || [])[1] || "" : ""));
+      if ((await until(async () => (await on()) === told.cuts[0], 8000)) !== true) return "the film played and the first picture wasn't on: " + (await on());
+      if ((await until(async () => (await on()) === told.cuts[1], 12000)) !== true) return "it never cut to the second picture";
+      await go(BASE + "/p/" + mid + "/film/scenes");
+      await page.locator('[data-way="montage"] button').first().click();
+      if ((await until(async () => (await page.locator('[data-way="montage"]:not([data-on])').count()) === 1)) !== true) return "As planned left it on";
+      const back = (await shots())[0];
+      return (!back.cuts && back.image === held.image) || "put back, and the shot is " + JSON.stringify(back);
+    });
     /* A picture from NASA's library (src/stock-nasa.ts). The gate can't hang on NASA being up, so this presses the
        half that calls nobody: a picture asked for by something that isn't one of the library's ids comes back to
        the shot saying so, and puts nothing on it. A real still is fetched and rendered by scripts/first-run.cjs. */

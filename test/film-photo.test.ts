@@ -94,7 +94,7 @@ test("it is the person's own, so nothing calls it made with AI — in the player
   assert.equal(cut.clip, undefined);
   /* And the render job reads every shot's picture by its path, a photo's included, and stops with a sentence if one is missing. */
   const job = readFileSync("src/film-render.ts", "utf8");
-  assert.match(job, /for \(const path of new Set\(shots\.map\(\(s\) => s\.image\)\.filter\(\(p\): p is string => Boolean\(p\)\)\)\) \{\s+const uri = await pictureUri\(env, path\);\s+if \(!uri\) return void \(await fail\("Couldn't read one of the film's pictures\."\)\);/);
+  assert.match(job, /for \(const path of new Set\(shots\.flatMap\(\(s\) => \[s\.image, \.\.\.\(s\.montage\?\.cuts\.map\(\(c\) => c\.image\) \?\? \[\]\)\]\)\.filter\(\(p\): p is string => Boolean\(p\)\)\)\) \{\s+const uri = await pictureUri\(env, path\);\s+if \(!uri\) return void \(await fail\("Couldn't read one of the film's pictures\."\)\);/);
 });
 
 test("a photo has no sound of its own: the choice can't be made of it, and one left on the row changes nothing", async () => {

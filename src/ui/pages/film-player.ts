@@ -34,6 +34,7 @@ import { fmt } from "../../rules.ts";
 import { drawingEngine, drawingSvg, emptyFrameSvg, stillAt, youSvg } from "../../sketch.ts";
 import { REEL_MOST_S, reelItems, reelNext, reelSeconds, isGenerated, kineticAt, playTotal, READ_BAND, READ_DIM, stillMove, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S } from "../../film-player.ts";
 import { RAMP_LOOK, rampMarks, rampStage } from "../../film-ramp.ts";
+import { MONTAGE_LOOK, montageMarks } from "../../film-montage.ts";
 import { GLOBE_PAGE, globeEngine } from "../../globe.ts";
 import { DEPTH_PAGE, depthEngine } from "../../depth-move.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
@@ -129,6 +130,9 @@ const REEL_MOST_S = ${REEL_MOST_S};
 const kineticAt = ${kineticAt.toString()};
 const rampMarks = ${rampMarks.toString()};
 const RAMP_LOOK = ${JSON.stringify(RAMP_LOOK)};
+const montageMarks = ${montageMarks.toString()};
+const MONTAGE_LOOK = ${JSON.stringify(MONTAGE_LOOK)};
+let montageWas = "";
 const stillMove = ${stillMove.toString()};
 const READ_BAND = ${READ_BAND};
 const G = (${globeEngine.toString()})();
@@ -238,7 +242,7 @@ function mount(root, dataEl, drive) {
     el.caps.hidden = !sh.captions;
     el.kin.hidden = !sh.kinetic;
     /* An SVG has no "hidden" of its own to set. */
-    el.ramp.style.display = sh.ramp ? "block" : "none";
+    el.ramp.style.display = sh.ramp || sh.montage ? "block" : "none";
     if (!sh.kinetic) el.pic.style.transform = "";
     /* A motion graphic told as a speed ramp is the ramp. */
     el.draw.hidden = sh.look !== "drawing" || Boolean(sh.ramp);
@@ -285,7 +289,8 @@ function mount(root, dataEl, drive) {
         x.putImageData(im, 0, 0);
       }
       el.deep.hidden = !(tex && dep);
-      el.img.hidden = Boolean(tex && dep);
+      /* A montage draws its own pictures, in the picture over the stage. */
+      el.img.hidden = Boolean(tex && dep) || Boolean(sh.montage);
       /* Under the canvas while the two arrive, the picture pushes in: a move stillMove doesn't know is the slow push. */
       const m = stillMove(c.move, c.x, c.y, lt, sh.dur);
       el.img.style.transform = sh.kinetic ? "" : "translate(" + (m.x * 100).toFixed(3) + "%," + (m.y * 100).toFixed(3) + "%) scale(" + m.k.toFixed(4) + ")";
@@ -339,6 +344,11 @@ function mount(root, dataEl, drive) {
     }
     /* A speed ramp: the clock where the film's clock has it, playing or stopped. */
     if (sh.ramp) el.ramp.innerHTML = rampMarks(Object.assign({ dur: sh.dur }, sh.ramp, RAMP_LOOK), lt);
+    /* A montage: the picture that is on, redrawn only when what is drawn changes, so a picture isn't set again thirty times a second. */
+    if (sh.montage) {
+      const drawn = montageMarks(Object.assign({ dur: sh.dur }, sh.montage, MONTAGE_LOOK), lt);
+      if (drawn !== montageWas) el.ramp.innerHTML = montageWas = drawn;
+    } else montageWas = "";
     if (sh.captions) {
       /* The last few words said so far, at the plan's pace. */
       const said = Math.min(ws.length, Math.floor(lt * CAPS_WPS) + 1);

@@ -74,12 +74,12 @@ const blk = (kind: string, what: string, mode: string, text = "", extra: object 
 const sec = (blocks: unknown[]) => ({ id: "s1", n: 1, title: "t", blocks }) as unknown as ComputedSection;
 const none = () => false;
 
-test("the ways are the four that are built, named as the canvas names them", () => {
-  assert.deepEqual(WAY_NAME, { kinetic: "Words that move", read: "Read it on screen", reveal: "Archive reveal", ramp: "Speed ramp" });
+test("the ways are the five that are built, named as the canvas names them", () => {
+  assert.deepEqual(WAY_NAME, { kinetic: "Words that move", read: "Read it on screen", reveal: "Archive reveal", ramp: "Speed ramp", montage: "Montage on a beat" });
   const canvas = src("design", "canvas", "Studio.dc.html");
   for (const [id, name] of Object.entries(WAY_NAME)) assert.ok(canvas.includes(`["${id === "reveal" ? "reveal" : id}", "${name}"`), name);
   assert.equal(isWay("read"), true);
-  assert.equal(isWay("montage"), false);
+  assert.equal(isWay("match"), false);
   assert.equal(isWay("toString"), false);
   /* The canvas's own test for something to read, and its own line for a short line. */
   assert.ok(canvas.includes("/letter|paper|page|book|intertitle|transcript|report/i"));

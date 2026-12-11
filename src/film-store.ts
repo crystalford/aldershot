@@ -13,7 +13,7 @@ import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, misse
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
 import { needsDepth } from "./depth-move.ts";
-import { clipRules, clipSoundAt, filmClips, withClipSound, type FilmClip } from "./film-clips.ts";
+import { CLIP_KINDS, clipOf, clipRules, clipSoundAt, filmClips, isPhoto, stillsOn, withClipSound, type FilmClip } from "./film-clips.ts";
 import { isLook, LOOK_NAME, type Look } from "./picture-look.ts";
 import { depthToRead, drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
 import { ulid } from "./id.ts";
@@ -26,6 +26,7 @@ import { createProject, type Project } from "./projects.ts";
 import { ACTS, DRAWN, SEQ } from "./canvas-film.js";
 import { sampleClaims } from "./sample-claims.ts";
 import { daySays, RAMP_LEAST_S, rampable, readRamp, spanSays } from "./film-ramp.ts";
+import { CUT_LEAST_S, MONTAGE_LEAST, MONTAGE_MOST } from "./film-montage.ts";
 
 /**
  * WHICH SAMPLE FILM A COPY IS. 1 was design/next's eleven scenes; 2 is the
@@ -423,7 +424,7 @@ export async function editShot(
   projectId: string,
   plan: FilmPlan,
   ref: BlockRef,
-  to: { kind?: string; what?: string; line?: string; device?: string; /** For a speed ramp: the stretch it races through, in the person's words, and the day it starts on (src/film-ramp.ts). */ rampSpan?: string; rampFrom?: string; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number }; noGen?: boolean; /** What is heard on it: "line", "music" or "silence". */ hear?: string; /** The shot has a photo of the person's own on it (src/film-clips.ts). */ still?: boolean; shape?: string; look?: string; lookWas?: string },
+  to: { kind?: string; what?: string; line?: string; device?: string; /** For a speed ramp: the stretch it races through, in the person's words, and the day it starts on (src/film-ramp.ts). */ rampSpan?: string; rampFrom?: string; /** For a montage: whether its cuts arrive torn, and whether it counts down (src/film-montage.ts). */ montage?: { glitch?: boolean; count?: boolean }; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number }; noGen?: boolean; /** What is heard on it: "line", "music" or "silence". */ hear?: string; /** The shot has a photo of the person's own on it (src/film-clips.ts). */ still?: boolean; shape?: string; look?: string; lookWas?: string },
   now = Date.now(),
 ): Promise<number> {
   const sec = plan.sections.find((s) => s.id === ref.section);
@@ -470,6 +471,21 @@ export async function editShot(
       /* A shot too short to race a clock in is given the room, in the same rule, and the rule says so. A length typed in the same save is the person's, and stands. */
       const room = b.dur < RAMP_LEAST_S && b.device !== "ramp" && (to.secs === undefined || to.secs === to.secsWas);
       await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, device: "ramp", ramp, ...(room ? { secs: RAMP_LEAST_S } : {}), text: `${name}: a speed ramp through ${spanSays(ramp.span)}${ramp.from !== undefined ? `, from ${daySays(ramp.from)}` : ""}${room ? `, and ${RAMP_LEAST_S} seconds to run it in` : ""}.` }, plan.acts.length, now + n);
+      n += 1;
+    }
+  }
+  /* A montage: the shot's stills cut through on a beat. It needs two of them on the shot, the newest file among them; only a change is written. */
+  if (to.device === "montage") {
+    const clips = await filmClips(db, projectId);
+    const newest = clipOf(clips, ref);
+    const stills = newest && isPhoto(newest) && CLIP_KINDS.includes(b.picture.kind) ? stillsOn(clips, ref, MONTAGE_MOST).length : 0;
+    const glitch = Boolean(to.montage?.glitch), count = Boolean(to.montage?.count);
+    if (stills >= MONTAGE_LEAST && (b.device !== "montage" || Boolean(b.montage?.glitch) !== glitch || Boolean(b.montage?.count) !== count)) {
+      /* A shot too short to see each picture in is given the room, as a speed ramp's is, and the rule says so. */
+      const need = Math.min(MAX_SHOT_S, Math.ceil(stills * CUT_LEAST_S));
+      const room = b.dur < need && b.device !== "montage" && (to.secs === undefined || to.secs === to.secsWas);
+      const extra = [glitch ? "each cut arriving torn" : "", count ? "counting down" : ""].filter(Boolean).join(", ");
+      await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, device: "montage", montage: { ...(glitch ? { glitch: true as const } : {}), ...(count ? { count: true as const } : {}) }, ...(room ? { secs: need } : {}), text: `${name}: a montage of its ${stills} pictures${extra ? `, ${extra}` : ""}${room ? `, and ${need} seconds to cut through them in` : ""}.` }, plan.acts.length, now + n);
       n += 1;
     }
   }

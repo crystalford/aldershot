@@ -1,0 +1,136 @@
+/**
+ * MONTAGE ON A BEAT — the canvas's second way to tell a shot
+ * (design/canvas/Home.dc.html, DEVICES and `beatDraw`): "Many short cuts —
+ * one to two seconds each — on a rhythm."
+ *
+ * A SHOT THAT HOLDS A RUN OF PICTURES. Doc 22 left the ways that cut
+ * between pictures waiting "on a shot holding a sequence", and a shot
+ * already holds one: every still put on it is a row, kept in the order it
+ * came (src/film-clips.ts). Held, the shot shows the newest. Told as a
+ * montage it cuts through all of them, oldest first, each on screen for an
+ * equal share of the shot. That equal share is the beat; nothing listens to
+ * the music for one, which is the canvas's "Cut to music" and not this.
+ *
+ * WHERE THE PICTURES COME FROM. The canvas says "sources found by Scout",
+ * and Scout's finds are links that play where they live (invariant 9), so
+ * they can't be cut together. What can: stills the person put on the shot,
+ * their own photos and pictures from a stock library (src/stock-nasa.ts).
+ * Each keeps its own credit, shown while it is on screen and in the roll.
+ *
+ * TWO OF THE CANVAS'S OTHER WAYS ARE A MONTAGE WITH SOMETHING ADDED, and it
+ * draws them so (`beat.glitch`, `beat.count`):
+ *
+ *   - Glitch: "each cut arrives torn — a signal breaking up — then
+ *     settles". For the first 0.28 seconds of a cut, seven bars in the
+ *     canvas's red and blue across the frame, and the picture shaken
+ *     sideways.
+ *   - Countdown: "numbers counting down across the cuts, to a hit on
+ *     zero". One number a cut, big, bottom right, the last cut on zero.
+ *
+ * The canvas's "Telemetry beeps" is a sound on every cut, and nothing here
+ * makes a sound.
+ *
+ * ONE FUNCTION DRAWS IT EVERYWHERE, as the speed ramp's does
+ * (src/film-ramp.ts): `montageMarks` answers the frame's middle for a
+ * moment, as SVG text, with the picture that is on. The player draws with
+ * it; its source is what the encoder is sent. It names nothing outside
+ * itself.
+ */
+
+import { FONT } from "./ui/tokens.ts";
+
+/** The fewest stills a montage is made of, and the most it cuts through: the newest eight on the shot. */
+export const MONTAGE_LEAST = 2;
+export const MONTAGE_MOST = 8;
+/** The least a cut is given when a montage is taken: under this a picture is on screen too briefly to be seen, and the shot is made long enough by the rule that makes it one. */
+export const CUT_LEAST_S = 1.5;
+/** How long a cut arrives torn, when the montage is a glitch: the canvas's 0.28 seconds. */
+export const TORN_S = 0.28;
+
+/** What a montage rule says beyond being one: whether each cut arrives torn, and whether it counts down. */
+export interface Montage {
+  glitch?: true;
+  count?: true;
+}
+
+/** A montage as a stored rule may hold it: nothing, or either flag set true and nothing else. */
+export function montageOf(v: unknown): Montage | null {
+  if (v === undefined) return {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (Object.keys(o).some((k) => k !== "glitch" && k !== "count") || Object.values(o).some((x) => x !== true)) return null;
+  return { ...(o.glitch ? { glitch: true as const } : {}), ...(o.count ? { count: true as const } : {}) };
+}
+
+/** A montage's inks and face, the same in the player and the file: the frame's white and dark, and the two colours a torn cut is torn in (the canvas's). */
+export const MONTAGE_LOOK = { ink: "#ECECF1", shade: "rgba(0,0,0,0.6)", back: "#0E0E11", tornA: "rgba(239,91,79,0.35)", tornB: "rgba(111,140,255,0.35)", font: FONT.ui } as const;
+
+/** What the marks are drawn from: the shot's length, its pictures in order (each where it is read from, and its credit line when it is shown one), the two flags, and the inks. */
+export interface MontageShot extends Montage {
+  dur: number;
+  cuts: Array<{ image: string; credit: string | null }>;
+  ink: string;
+  /** The dark behind the number and under the credit, so both read over a bright picture. */
+  shade: string;
+  back: string;
+  tornA: string;
+  tornB: string;
+  font: string;
+}
+
+/** Which cut is on, `lt` seconds into a shot `d` long that cuts through `n` pictures, and how far into it: an equal share each, the last one holding to the end. */
+export function montageAt(lt: number, d: number, n: number): { i: number; local: number; each: number } {
+  const each = Math.max(0.01, d) / Math.max(1, n);
+  const i = Math.max(0, Math.min(Math.max(1, n) - 1, Math.floor(Math.max(0, lt) / each)));
+  return { i, local: Math.max(0, lt) - i * each, each };
+}
+
+/**
+ * THE FRAME'S MIDDLE AT A MOMENT: the picture that is on, filling the frame;
+ * the tear over it when the cut has just arrived and the montage is a
+ * glitch; the number when it counts down; and the picture's credit. SVG
+ * text in the frame's units (960 × 540). Self-contained: its source is what
+ * the encoder is sent.
+ */
+export function montageMarks(m: MontageShot, lt: number): string {
+  const W = 960, H = 540;
+  const esc = (t: string) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const hash = (k: number) => {
+    const x = Math.sin(k * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  const cuts = Array.isArray(m.cuts) ? m.cuts : [];
+  const n = Math.max(1, cuts.length), each = Math.max(0.01, Number(m.dur) || 0.01) / n;
+  const i = Math.max(0, Math.min(n - 1, Math.floor(Math.max(0, lt) / each))), local = Math.max(0, lt) - i * each;
+  const cut = cuts[i];
+  const torn = Boolean(m.glitch) && local < 0.28;
+  const parts: string[] = [];
+  parts.push('<rect width="' + W + '" height="' + H + '" fill="' + m.back + '"/>');
+  if (cut && cut.image) {
+    const dx = torn ? (hash(i + Math.floor(lt * 40)) - 0.5) * 30 : 0;
+    parts.push('<image href="' + esc(cut.image) + '" x="' + dx.toFixed(1) + '" y="0" width="' + W + '" height="' + H + '" preserveAspectRatio="xMidYMid slice"/>');
+  }
+  if (torn) {
+    for (let k = 0; k < 7; k++) {
+      const h = hash(i * 17 + k + Math.floor(lt * 30));
+      parts.push('<rect x="' + ((h - 0.5) * 120).toFixed(1) + '" y="' + (h * 520).toFixed(1) + '" width="' + W + '" height="' + (10 + h * 34).toFixed(1) + '" fill="' + (k % 2 ? m.tornA : m.tornB) + '"/>');
+    }
+  }
+  /* The number and the credit have to be read over any picture, a white wall as much as the night sky: the number has dark copies of itself just behind it on every side, and the credit sits on a dark plate, as a label does. The first montage rendered for real lost both on a white house. */
+  if (m.count) {
+    const num = '<text text-anchor="end" font-family="' + esc(m.font) + '" font-size="150" font-weight="700" ';
+    for (const o of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) parts.push(num + 'x="' + (880 + o[0]) + '" y="' + (500 + o[1]) + '" fill="' + m.shade + '">' + (n - 1 - i) + "</text>");
+    parts.push(num + 'x="880" y="500" fill="' + m.ink + '" opacity="0.92">' + (n - 1 - i) + "</text>");
+  }
+  if (cut && cut.credit) {
+    parts.push('<rect x="24" y="' + (H - 52) + '" width="' + (Math.round(String(cut.credit).length * 8.6) + 24) + '" height="32" rx="6" fill="' + m.shade + '"/>');
+    parts.push('<text x="36" y="' + (H - 30) + '" font-family="' + esc(m.font) + '" font-size="16" fill="' + m.ink + '">' + esc(cut.credit) + "</text>");
+  }
+  return parts.join("");
+}
+
+/** What the page says. */
+export const MONTAGE_GLITCH = "Each cut arrives torn, then settles";
+export const MONTAGE_COUNT = "Count down across the cuts, to zero on the last";
+export const stillsSay = (n: number, montage: boolean): string =>
+  montage ? `${n} pictures on this shot, cut through in this order.` : `${n} pictures on this shot. Held, it shows the newest. Told as a montage, it cuts through them in this order.`;

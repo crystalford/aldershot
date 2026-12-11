@@ -212,7 +212,7 @@ test("the page: each choice as the shot has it now, in the canvas's words, with 
 
 test("the route: a box not ticked isn't posted, so each choice comes with what the page showed", () => {
   const index = readFileSync("src/index.ts", "utf8");
-  const r = index.slice(index.indexOf('app.post("/p/:id/film/shot"'), index.indexOf('app.post("/p/:id/film/shot"') + 1800);
+  const r = index.slice(index.indexOf('app.post("/p/:id/film/shot"'), index.indexOf('app.post("/p/:id/film/shot"') + 2400);
   assert.match(r, /const ticked = \(k: string\) => \(text\(`\$\{k\}_was`\) === undefined \? undefined : \{ to: text\(k\) === "1", was: text\(`\$\{k\}_was`\) === "1" \}\);/);
   assert.match(r, /own: \{ credit: ticked\("credit"\), captions: ticked\("captions"\), tin \},/);
   assert.match(index, /oldTake, saved, reworded, rampAsk: c\.req\.query\("ramp"\) === "no", stock: [^\n]+ stockWhy: c\.req\.query\("stockwhy"\) \?\? null, claim, wide: now\.wide,/);

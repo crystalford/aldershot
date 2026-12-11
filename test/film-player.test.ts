@@ -29,6 +29,7 @@ import { renderFilm } from "../src/ui/pages/film.ts";
 import { playerScript, renderNow } from "../src/ui/pages/film-player.ts";
 import { FONT } from "../src/ui/tokens.ts";
 import { RAMP_LOOK, rampMarks } from "../src/film-ramp.ts";
+import { MONTAGE_LOOK, montageMarks } from "../src/film-montage.ts";
 
 const plan = sampleFilmPlan();
 const DRAWN: FilmDrawing = { id: "d1", ref: { section: "s4", i: 2 }, state: "done", drawing: { design: "timeline", words: { items: "1955: TV\n1958: NASA" } }, why: null, at: 10 };
@@ -413,7 +414,7 @@ test("a shot is told with words that move by a rule, only where the words are yo
   const sync = plan.sections.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i }))).find((x) => x.b.sound.mode === "sync")!;
   assert.equal(applyShotRules(plan, [rule(1, sync.s.id, sync.i, "kinetic")]).sections.find((s) => s.id === sync.s.id)!.blocks[sync.i].device, undefined, "someone else's words aren't moved");
   assert.equal(parseSectionRule({ kind: "shot", section: "s1", block: 2, device: "kinetic" }, "r", true, 3).device, "kinetic");
-  assert.throws(() => parseSectionRule({ kind: "shot", section: "s1", block: 2, device: "montage" }, "r", true, 3), PlanShapeError, "a way that isn't built is refused");
+  assert.throws(() => parseSectionRule({ kind: "shot", section: "s1", block: 2, device: "match" }, "r", true, 3), PlanShapeError, "a way that isn't built is refused");
 
   /* In the player: the shot says so, and captions aren't put under words that are already on screen. */
   const list = playerShots(filmFrom(told, parts), parts, { ...WIDE_DEFAULT, captions: true });
@@ -461,6 +462,39 @@ test("a speed ramp plays on the page: the clock where the film's clock has it, a
   p.clickPlayFrom(next.startS);
   p.run(50);
   assert.equal(p.style("now-ramp", "display"), "none");
+});
+
+test("a montage plays on the page: the picture that is on, set again only when it changes, and gone on the next shot", () => {
+  const told = applyShotRules(plan, [{ id: "d1", on: true, kind: "shot" as const, section: "s15", block: 0, device: "montage" as const, montage: { count: true as const }, at: 1 }]);
+  const stills = ["a", "b", "c"].map((k, n) => ({ id: k, ref: { section: "s15", i: 0 }, key: `u/u1/${k}.jpg`, mime: "image/jpeg", durMs: null, at: n, fromMs: 0, sourceId: null, note: null, ownSound: false, stock: null }));
+  const list = playerShots(filmFrom(told, parts), { ...parts, clips: stills }, WIDE_DEFAULT);
+  const sh = list.find((x) => x.section === "s15" && x.shot === 1)!;
+  assert.deepEqual(sh.montage!.cuts.map((c) => c.image), ["/media/u/u1/a.jpg", "/media/u/u1/b.jpg", "/media/u/u1/c.jpg"]);
+  const p = stage("", list);
+  p.els["now-play"].fire("click");
+  p.clickPlayFrom(sh.startS);
+  p.run(100);
+  assert.equal(p.style("now-ramp", "display"), "block");
+  assert.equal(p.hidden("now-img"), true, "the shot's own picture gives way to the montage's");
+  assert.equal(p.html("now-ramp"), montageMarks({ dur: sh.dur, ...sh.montage!, ...MONTAGE_LOOK }, 0.11));
+  assert.ok(p.html("now-ramp").includes('href="/media/u/u1/a.jpg"') && p.html("now-ramp").includes(">2</text>"));
+  /* Within a cut the picture is left alone: what is there stays there. */
+  (p.els["now-ramp"] as unknown as { innerHTML: string }).innerHTML = "LEFT ALONE";
+  p.run(200);
+  assert.equal(p.html("now-ramp"), "LEFT ALONE");
+  /* On the next beat it is the next picture. */
+  p.clickPlayFrom(sh.startS + sh.dur / 3 + 0.1);
+  p.run(50);
+  assert.ok(p.html("now-ramp").includes('href="/media/u/u1/b.jpg"') && p.html("now-ramp").includes(">1</text>"));
+  const next = list[list.indexOf(sh) + 1];
+  p.clickPlayFrom(next.startS);
+  p.run(50);
+  assert.equal(p.style("now-ramp", "display"), "none");
+  /* Coming back to the very cut it left draws it again: another shot (a speed ramp) may have drawn in the same place meanwhile. */
+  (p.els["now-ramp"] as unknown as { innerHTML: string }).innerHTML = "ANOTHER SHOT'S";
+  p.clickPlayFrom(sh.startS + sh.dur / 3 + 0.1);
+  p.run(50);
+  assert.ok(p.html("now-ramp").includes('href="/media/u/u1/b.jpg"'));
 });
 
 /* ── two players in step (Scene by scene) ─────────────────────────────── */

@@ -52,10 +52,11 @@ import { cardDrawing, type Drawing } from "./sketch.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
 import { DEPICTION_LABEL } from "./pictures.ts";
-import { CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, isPhoto, type FilmClip } from "./film-clips.ts";
+import { CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, isPhoto, stillsOn, type FilmClip } from "./film-clips.ts";
 import { claimsOf } from "./film-claims.ts";
 import type { Camera, CameraMove, SectionRule } from "./film-plan.ts";
 import { rampable, spanSays, type Ramp } from "./film-ramp.ts";
+import { MONTAGE_LEAST, MONTAGE_MOST } from "./film-montage.ts";
 
 /* "globe" is a generated picture wrapped on a ball that code turns (src/globe.ts): `image` is its surface. */
 export type ShotLook = "drawing" | "picture" | "globe" | "clip" | "ghost" | "framed" | "you" | "hold" | "credits";
@@ -120,6 +121,14 @@ export interface PlayShot {
    * on a shot that plays a clip, a drawing or a globe, which move already.
    */
   ramp?: (Ramp & { label: string; moment: string; solid: boolean }) | null;
+  /**
+   * Told as a montage (src/film-montage.ts): the shot's stills in order,
+   * each where the page reads it from, with the credit line it shows while
+   * it is on (null when credits aren't on the picture, or it has none) and,
+   * for one copied from a stock library, its page and terms. And the two
+   * flags. Absent on every other shot.
+   */
+  montage?: { cuts: Array<{ image: string; credit: string | null; stock?: { credit: string; url: string; licence: string } }>; glitch?: true; count?: true } | null;
   /** For the credits at the end: every credit, in the order the shots appear. */
   roll?: string[];
   sound: {
@@ -134,6 +143,8 @@ export interface PlayShot {
 
 /** The label on a found shot playing from a file the person brought: no longer a preview, and not something anyone here checked. */
 export const FOUND_FILE_LABEL = "Found footage, from your file";
+/** A still copied from a stock library (src/stock-nasa.ts): it isn't the person's file, and the first real run's player said it was. Its credit is beside it. */
+export const STOCK_LABEL = "A picture from a stock library";
 /** What the player says a shot heard in its clip's own sound is. */
 export const CLIP_SOUND_NAME = "The clip’s own sound";
 const SOUND_NAME = { vo: "Your voice", sync: "In their words", breathe: "Breathe", silence: "Silence" } as const;
@@ -295,6 +306,11 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
          it was. With no find there is nobody to name. */
       /* A still copied from a stock library is credited to whoever the library credits, whatever the shot was planned as: its terms ask for it (src/stock-nasa.ts). */
       const credit = photo?.stock ? `Credit: ${photo.stock.credit}` : kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f) : kind === "wanted" && file && f ? creditOf(b.picture.what, f) : null;
+      /* A MONTAGE (src/film-montage.ts): the shot's stills, oldest first, when it is told as one, its newest file is a still and there are at least two. Each cut keeps its own credit. */
+      const stills = b.device === "montage" && photo ? stillsOn(parts.clips ?? [], ref, MONTAGE_MOST) : [];
+      const cutCredits = stills.map((c) => (c.stock ? `Credit: ${c.stock.credit}` : null));
+      const isMontage = stills.length >= MONTAGE_LEAST;
+      if (isMontage) for (const c of cutCredits) if (c && !credits.includes(c)) credits.push(c);
       if (credit && !credits.includes(credit)) credits.push(credit);
       /* THE SHOT'S OWN CHOICE, where it has made one, and the film's rule
          where it hasn't (the canvas's `topsOf`). */
@@ -304,6 +320,10 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const ramp = b.device === "ramp" && b.ramp && rampable(b) && RAMP_LOOKS.includes(look) && !embed ? { ...b.ramp, label: spanSays(b.ramp.span), moment: mode === "vo" || mode === "sync" ? b.sound.text : b.picture.what, solid: look !== "picture" } : null;
       const creditOn = own.credit ?? wide.credits;
       if (credit && creditOn) shown.add(credit);
+      if (isMontage && creditOn) for (const c of cutCredits) if (c) shown.add(c);
+      /* Each cut's credit is on the frame while that cut is, when credits are on the picture. */
+      const montage = isMontage ? { cuts: stills.map((c, k) => ({ image: clipSrc(c), credit: creditOn ? cutCredits[k] : null, ...(c.stock ? { stock: c.stock } : {}) })), ...(b.montage?.glitch ? { glitch: true as const } : {}), ...(b.montage?.count ? { count: true as const } : {}) } : null;
+      const montageBy = isMontage ? [...new Set(cutCredits.filter((c): c is string => Boolean(c)).map((c) => c.replace(/^Credit: /, "")))] : [];
       out.push({
         section: s.id,
         sceneTitle: s.title,
@@ -316,7 +336,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         what: b.picture.what,
         /* A link of yours is a preview like Scout's find, and says whose it is. */
         /* A motion graphic told as a speed ramp is made: the ramp is its picture, and nothing says "not made yet" over it. */
-        label: ramp && kind === "sketch" ? "" : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
+        label: ramp && kind === "sketch" ? "" : photo?.stock ? STOCK_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
         faint: (ghost && !(ramp && kind === "sketch")) || kind === "hold",
         drawing,
         image: photo ? clipSrc(photo) : (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,
@@ -324,15 +344,17 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         ...(photo?.stock ? { stock: photo.stock } : {}),
         made: (look === "picture" || look === "globe") && picture ? { maker: picture.maker, model: picture.model } : null,
         /* Under a speed ramp the still is held: the clock is what moves. */
-        camera: look === "picture" && ramp ? { move: "still", x: 0.5, y: 0.5 } : look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
-        depth: look === "picture" && !ramp ? depth : null,
+        camera: look === "picture" && (ramp || isMontage) ? { move: "still", x: 0.5, y: 0.5 } : look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
+        depth: look === "picture" && !ramp && !isMontage ? depth : null,
         clip: clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, sound: clip.ownSound && mode === "sync" } : null,
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         /* Cleared, and nothing of the person's to play instead: it plays from where it is. Heard only where the shot's sound is the find's own words. */
         embed,
         tin: own.tin ?? (i === 0 && wide.dissolve ? "dissolve" : "cut"),
-        credit: creditOn ? credit : null,
-        by: credit,
+        /* A montage's credits are its cuts', drawn with them; the shot is credited to all of them wherever credits are listed. */
+        credit: montage ? null : creditOn ? credit : null,
+        by: montage ? (montageBy.length ? `Credit: ${montageBy.join(", ")}` : null) : credit,
+        ...(montage ? { montage } : {}),
         /* Words that move are the words on screen already: captions under them would say everything twice. */
         captions: (own.captions ?? wide.captions) && mode === "vo" && b.device !== "kinetic" && !ramp,
         kinetic: b.device === "kinetic" && mode === "vo",
