@@ -161,7 +161,10 @@ import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
 import { publishedReceipt, receiptsHtml } from "./receipts.ts";
 import { sharedCard, sharedSound } from "./same-sound-store.ts";
-import { COPY_TAG, copyRead, copySays, copyTagger } from "./copies.ts";
+import { COPY_TAG, copySays } from "./copies.ts";
+import { footageSetFor } from "./footage-set.ts";
+import { unmeasured } from "./moment-sound.ts";
+import { standouts, standoutSays } from "./standouts.ts";
 import { doubtProblem, readDoubt } from "./film-doubts.ts";
 import { isWay, pitchesFor, tellEdit } from "./film-pitch.ts";
 import { listDoubts, saveDoubt, seedSampleDoubts, setDoubtOn } from "./film-doubts-store.ts";
@@ -170,7 +173,7 @@ import { NEEDS_YOU, NOTHING_TO_GO_ON, spaceFor, WRITER_AWAY, writeThreadLine } f
 import { DRAFT_PROBLEMS, draftFilm, draftNote, TOPIC_MAX } from "./film-draft.ts";
 import { refusalsDocument } from "./refusals.ts";
 import { lengthChange, pickProposal } from "./cut-opening.ts";
-import { applyRule, compute, effectLine, fmt as fmtSecs, isOrder, orderText, ruleKey, toFootageSet, type Order, type Rule } from "./rules.ts";
+import { applyRule, compute, effectLine, fmt as fmtSecs, isOrder, orderText, ruleKey, type Order, type Rule } from "./rules.ts";
 import { aspectOf, clipCountsBySource, createSource, editCountsBySource, getSegments, getSource, listSources, isSourceSort, playableKey, type SourceSort, reapGhostSources } from "./sources.ts";
 import { requeueTransientReads } from "./ingest.ts";
 import { abortUpload, completeUpload, partSizeFor, startUpload, uploadPart } from "./upload.ts";
@@ -3682,9 +3685,10 @@ app.get("/p/:id/:stagePath", async (c) => {
              two videos, and every one of them reads "out · no rule keeps it"
              — which is true and useless. */
           const pool = inScope(await listMoments(c.env.DB, user.id, CANDIDATE_POOL), scopeOf(project));
-          const copies = await copyRead(c.env.DB, user.id, pool);
-          const set = toFootageSet(pool, copies.tags);
+          const { set, copies: copyWhy, shared, sounds } = await footageSetFor(c.env, user.id, pool);
           const judged = compute(stored, { set }).st;
+          /* The standouts of this cut's footage (src/standouts.ts), by moment: said on the row, and counted when the cut left one out. */
+          const standout = new Map(standouts(pool.map((m) => ({ id: m.id, sound: sounds.get(m.id) })), shared, new Set(copyWhy.keys())).map((x) => [x.id, standoutSays(x)]));
           const copyRules = new Set(stored.filter((r) => r.tag === COPY_TAG).map((r) => String(r.id)));
           const titleOfSource = new Map(pool.map((m) => [m.source_id, m.source_title]));
 
@@ -3866,7 +3870,7 @@ app.get("/p/:id/:stagePath", async (c) => {
             addable,
             /* Copies in this cut's footage that no rule speaks about. A rule
                that is switched off still counts: the person has answered. */
-            copyOffer: copyRules.size ? 0 : copies.why.size,
+            copyOffer: copyRules.size ? 0 : copyWhy.size,
             /* Which of Footage's three tabs, and whether this cut is
                narrowed to one video. The tab is in the URL so a link to
                Videos arrives at Videos. */
@@ -3932,12 +3936,15 @@ app.get("/p/:id/:stagePath", async (c) => {
                  because something took it out. */
               strong: m.tags.includes("strong"),
               free: !m.in && m.dropId === null,
+              /* In a calmest-first run: why it sits where it does (src/intensity.ts). */
+              place: m.in ? m.place ?? "" : "",
+              standout: standout.get(String(m.id)) ?? "",
               /* Out as a copy: which video has it fuller, and by how much.
                  Only when the copy rule is what took it out; a copy that
                  a hand kept, or that another rule dropped first, is
                  explained by its note. */
               copy: (() => {
-                const w = copies.why.get(String(m.id));
+                const w = copyWhy.get(String(m.id));
                 return w && !m.in && m.dropId !== null && copyRules.has(String(m.dropId)) ? copySays(titleOfSource.get(w.source) ?? "", w.moreMs) : "";
               })(),
               /* Which recording, where in it, how long, and what thread —
@@ -6237,7 +6244,7 @@ app.get("/api/projects/:id/ledger", async (c) => {
   if (!project) return c.json({ error: "not found" }, 404);
   const rules = await loadRules(c.env.DB, project.id);
   const pool = inScope(await listMoments(c.env.DB, user.id, CANDIDATE_POOL), scopeOf(project));
-  const judged = rules.length ? compute(rules, { set: toFootageSet(pool, await copyTagger(c.env.DB, user.id, pool)) }).st : [];
+  const judged = rules.length ? compute(rules, { set: (await footageSetFor(c.env, user.id, pool)).set }).st : [];
   const at = new Map(pool.map((m) => [String(m.id), `${m.source_title ?? "a video"} ${hms(m.start_ms / 1000)}`]));
   const body = cutLedger(
     project.title || "Untitled",
@@ -6258,7 +6265,7 @@ app.get("/api/projects/:id/manifest", async (c) => {
 
   const rules = await loadRules(c.env.DB, project.id);
   const pool = inScope(await listMoments(c.env.DB, user.id, CANDIDATE_POOL), scopeOf(project));
-  const judged = rules.length ? compute(rules, { set: toFootageSet(pool, await copyTagger(c.env.DB, user.id, pool)) }).st : [];
+  const judged = rules.length ? compute(rules, { set: (await footageSetFor(c.env, user.id, pool)).set }).st : [];
 
   /* What each rule says, by its own name, so leftOut reads in the person's
      words rather than in rule ids. */
@@ -7470,7 +7477,7 @@ app.post("/api/projects/:id/brief", async (c) => {
   /* The same set the recompute just ran over, so the diff describes the cut
      that was saved rather than one computed from a different library. */
   const pool = inScope(await listMoments(c.env.DB, user.id, CANDIDATE_POOL), scopeOf(project));
-  const diff = shortlistDiff(next, { set: toFootageSet(pool, await copyTagger(c.env.DB, user.id, pool)) });
+  const diff = shortlistDiff(next, { set: (await footageSetFor(c.env, user.id, pool)).set });
 
   await recordPass(c.env.DB, {
     projectId: project.id,
@@ -7597,6 +7604,15 @@ app.post("/api/projects/:id/passes", async (c) => {
       const out = await recomputeFromRules(c.env, { userId: user.id, projectId: project.id, rules: next, scope });
       if (!out) return c.json({ error: "there is no footage left to cut from" }, 422);
       await saveRules(c.env.DB, project.id, next);
+      /* Told to run calmest first: the cut's videos that were read before sound was measured are measured now (src/moment-sound.ts). */
+      if (asked.rules.some((r) => r.kind === "order" && r.order === "calm")) {
+        const pool = inScope(await listMoments(c.env.DB, user.id, CANDIDATE_POOL), scope);
+        const ids = await unmeasured(c.env.DB, user.id, pool.map((m) => m.source_id));
+        if (ids.length) {
+          const job = await createJob(c.env.DB, { user_id: user.id, type: "proxy", ref_id: project.id });
+          await dispatch(c.env, c.executionCtx, { type: "sound", jobId: job.id, userId: user.id, sourceIds: ids });
+        }
+      }
 
       await recordPass(c.env.DB, {
         projectId: project.id,

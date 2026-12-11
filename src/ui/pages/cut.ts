@@ -32,6 +32,7 @@ import { itemMenu } from "../item-menu.ts";
 import { wordStruck, type Block } from "../../blocks.ts";
 import { ORDERS, type Order } from "../../rules.ts";
 import { copyOfferSays, ONE_COPY_ASK } from "../../copies.ts";
+import { missedSays, STANDOUTS_WHY } from "../../standouts.ts";
 import { SCOUT_STOPS, SEND_SCOUT } from "../../claim-scout.ts";
 import { wordEndMs, wordStartMs, type Cut } from "../../cuts.ts";
 import {
@@ -249,6 +250,10 @@ export interface CutData {
     free?: boolean;
     /** Why this moment is out as a copy (src/copies.ts `copySays`); empty when it isn't. */
     copy?: string;
+    /** In a calmest-first run, why it sits where it does (src/intensity.ts `placeSays`); empty otherwise. */
+    place?: string;
+    /** What makes it a standout of this cut's footage (src/standouts.ts `standoutSays`); empty when it isn't one. */
+    standout?: string;
     /** On the one the opening proposes: the cut's length if it were kept. */
     wouldMs?: number;
   }>;
@@ -1824,6 +1829,10 @@ function rulesPanel(rules: CutData["rules"], moments: CutData["moments"] = []): 
        sentence and its own switch. */
     const chips = (Object.keys(ORDERS) as Order[])
       .filter((o) => o !== "given")
+      /* "Calmest first" is the research's order, not one of the prototype's three, and the prototype's row is three chips.
+         It is asked for in words ("calmest first"); while a cut runs that way its chip is here, so the row shows where
+         you are and the three beside it are the way out. */
+      .filter((o) => o !== "calm" || o === chosen)
       .map((o) => {
         const here = o === chosen;
         return `<button class="rule-order" data-rule="${esc(r.id)}" data-order="${esc(o)}"${here ? " data-current" : ""} title="${esc(ORDERS[o].why)}"
@@ -2866,6 +2875,31 @@ export function outsideFootage(d: Pick<CutData, "projectId" | "finds">): string 
   return head + `<div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">${rows}</div>`;
 }
 
+/**
+ * THE STANDOUTS THIS CUT LEFT OUT (src/standouts.ts): moments that are in
+ * several of the cut's videos, or among the most heated in them, and are
+ * not in the cut. Said above the list, each one a press that keeps it by
+ * hand — the same press as its row below, on the same handler. Nothing is
+ * shown when the cut has them all, or the footage has none.
+ */
+function standoutsMissed(d: CutData): string {
+  const missed = d.moments.filter((m) => m.standout && !m.in);
+  if (!missed.length) return "";
+  return `<div class="standouts-missed" style="margin-top:14px;padding:13px 14px;border-radius:${RADIUS.card};background:${C.surface};max-width:720px">
+    <div data-content style="font-size:${SIZE.secondary};font-weight:600;color:${C.ink}">${esc(missedSays(missed.length))}</div>
+    <div style="margin-top:3px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45};text-wrap:pretty">${esc(STANDOUTS_WHY)}</div>
+    <div style="margin-top:9px;display:flex;flex-direction:column;gap:4px">${missed
+      .map(
+        (m) => `<button class="moment-hand" type="button" data-moment="${esc(m.id)}" data-in="0" data-thread="${esc(m.thread ?? "")}"
+        style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:8px 10px;border-radius:7px;background:#141418;width:100%;text-align:left;border:none;cursor:pointer;font-family:inherit">
+        <span style="flex:1 1 240px;min-width:0"><span data-content style="display:block;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${esc(m.quote.slice(0, 120))}</span><span data-content style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">${esc(m.standout ?? "")}</span></span>
+        <span style="flex:none;font-size:${SIZE.meta};font-weight:600;color:${C.ink}">Keep it</span>
+      </button>`,
+      )
+      .join("")}</div>
+  </div>`;
+}
+
 function momentsThroughRules(d: CutData): string {
   if (!d.moments.length) {
     return `<div style="margin-top:20px;font-size:${SIZE.secondary};color:${C.ink45}">Nothing in your library yet.</div>`;
@@ -2931,6 +2965,10 @@ function momentsThroughRules(d: CutData): string {
         }
         <span style="flex:1 1 200px;min-width:min(180px,100%);font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}"><span data-content>${esc(m.quote.slice(0, 120))}</span>${
           m.copy ? `<span class="moment-copy" data-content style="display:block;margin-top:3px;font-size:${SIZE.meta};color:${C.ink45}">${esc(m.copy)}</span>` : ""
+        }${
+          m.place ? `<span class="moment-place" data-content style="display:block;margin-top:3px;font-size:${SIZE.meta};color:${C.ink45}">${esc(m.place)}</span>` : ""
+        }${
+          m.standout ? `<span class="moment-standout" data-content style="display:block;margin-top:3px;font-size:${SIZE.meta};color:${C.ink70}">${esc(m.standout)}</span>` : ""
         }</span>
         ${
           dur
@@ -2946,6 +2984,7 @@ function momentsThroughRules(d: CutData): string {
      sentence. Two different gestures live on these rows and neither is
      guessable from a row that looks like every other row. */
   return `<div style="margin-top:14px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink45};max-width:620px;text-wrap:pretty">Every moment, through this project's rules. Click one that's out to keep it by hand; click one that's in to go to it.</div>
+    ${standoutsMissed(d)}
     ${chips}
     <div class="moment-list" style="margin-top:14px;display:flex;flex-direction:column;gap:6px">${rows}</div>`;
 }

@@ -5684,7 +5684,11 @@ function setKept(clipId, kept) {
 
 /* An extra pass against what it already found. */
 const passForm = document.querySelector(".pass-form");
-if (passForm) {
+/* Only the form this was written for: one with a single-line instruction
+   box. The composer carries the same class and has a textarea, with its own
+   handler further up; bound to it, this one read a box that isn't there and
+   threw on every instruction sent (seen 10 Dec, in the browser's errors). */
+if (passForm && passForm.querySelector('input[name="instruction"]')) {
   passForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const input = passForm.querySelector('input[name="instruction"]');

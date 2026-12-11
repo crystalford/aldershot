@@ -242,3 +242,26 @@ test("a retired rule comes back retired, and one that isn't comes back without t
   assert.equal(back[2].minSecs, 10);
   assert.deepEqual(back.map((r) => r.on), [false, true, false]);
 });
+
+test("every order the engine knows survives being stored and read back: a plan's own, and calmest first, were written and then dropped", async () => {
+  /*
+   * The store had its own list of three orders. The engine grew a fourth
+   * ("given", a plan's own order) and a fifth ("calm"); both were written
+   * and then dropped on the way back, so a plan's cut lost its order the
+   * first time it was recomputed from the store. The store asks the engine
+   * now, and this walks the engine's own list so a sixth can't repeat it.
+   */
+  const { ORDERS, orderText } = await import("../src/rules.ts");
+  const all = Object.keys(ORDERS) as Array<keyof typeof ORDERS>;
+  assert.deepEqual(all, ["given", "strand", "time", "open", "calm"]);
+  for (const order of all) {
+    const [back] = await round([{ id: "r-order", kind: "order", order, on: true, text: orderText(order) }]);
+    assert.equal(back.order, order, order);
+  }
+  /* A word the engine doesn't know is still dropped, not passed through. */
+  const [odd] = await round([{ id: "r-order", kind: "order", order: "sideways" as never, on: true, text: "x" }]);
+  assert.equal(odd.order, undefined);
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  assert.doesNotMatch(readFileSync(join(import.meta.dirname, "..", "src", "rule-store.ts"), "utf8"), /const ORDERS\b/);
+});

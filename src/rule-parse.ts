@@ -80,6 +80,8 @@ const TAG_PHRASES: Array<[RegExp, string]> = [
 const ORDER_PHRASES: Array<[RegExp, Order]> = [
   [/\bas it happened\b|\bchronologic(al|ally)\b|\bin order\b/i, "time"],
   [/\bone (thread|strand|topic) at a time\b|\bby (thread|strand|topic)\b|\bgroup(ed)? by (thread|topic)\b/i, "strand"],
+  /* "Calmest first": the research's order (src/intensity.ts). Said as an order, or as what it does. */
+  [/\bcalmest first\b|\bquietest first\b|\bcalm(est)? to (heated|angr(y|iest)|loud(est)?)\b|\bstart (calm|quiet) and build\b|\bbuild(s)? (up )?from (calm|quiet)\b|\bescalat(e|es|ing)\b/i, "calm"],
   [/\bstart on the (sharpest|hardest|best) line\b|\bsharpest line first\b|\bopen on the (sharpest|hardest|best)\b|\blead with the (sharpest|hardest|best)\b/i, "open"],
 ];
 

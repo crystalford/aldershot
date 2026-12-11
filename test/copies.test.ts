@@ -189,13 +189,17 @@ test("a new cut starts with the rule only when its footage holds the same moment
   assert.equal(once.used, 2);
 });
 
-test("one footage set: every place that builds one for a cut builds it through the tagger", () => {
+test("one footage set: it is built in one place, with the copies read onto it, and six places ask that place", () => {
   const dir = join(import.meta.dirname, "..", "src");
-  const calls: string[] = [];
+  const builds: string[] = [];
+  let asks = 0;
   for (const f of readdirSync(dir).filter((f) => f.endsWith(".ts") && f !== "rules.ts")) {
-    const src = readFileSync(join(dir, f), "utf8");
-    for (const hit of src.matchAll(/toFootageSet\(([^\n]*)/g)) calls.push(`${f}: ${hit[1].slice(0, 60)}`);
+    const src = readFileSync(join(dir, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const hit of src.matchAll(/toFootageSet\(([^\n]*)/g)) builds.push(`${f}: ${hit[1].slice(0, 60)}`);
+    if (f !== "footage-set.ts") asks += (src.match(/footageSetFor\(/g) ?? []).length;
   }
-  assert.ok(calls.length >= 6, `found ${calls.length}`);
-  for (const c of calls) assert.match(c, /^[\w.-]+: pool, (await copyTagger\(|copies\.tags\))/, c);
+  /* A set built anywhere else would be a cut computed without its copies or its sound. */
+  assert.equal(builds.length, 1, builds.join(" | "));
+  assert.ok(builds[0].startsWith("footage-set.ts: pool, copies.tags, (id) => sounds.get(id))"), builds[0]);
+  assert.ok(asks >= 6, `found ${asks}`);
 });

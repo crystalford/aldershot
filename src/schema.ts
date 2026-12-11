@@ -469,6 +469,23 @@ const STATEMENTS: string[] = [
      updated_at INTEGER NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS film_doubts_by_film ON film_doubts(project_id, created_at)`,
+  /*
+   * HOW EACH MOMENT SOUNDS (src/moment-sound.ts): the three measures the
+   * research orders by, read off the video's kept sound the first time
+   * something asks, against the span they were read for. A cache: every
+   * row can be worked out again from the video's sound file.
+   */
+  `CREATE TABLE IF NOT EXISTS moment_sound (
+     moment_id TEXT PRIMARY KEY,
+     source_id TEXT NOT NULL,
+     start_ms INTEGER NOT NULL,
+     end_ms INTEGER NOT NULL,
+     loud REAL,
+     pitch REAL,
+     rate REAL,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS moment_sound_by_source ON moment_sound(source_id)`,
   /* When a film's To do was last opened: what "new footage" is measured
      from (src/film-clips.ts, footageFits). One row a film, moved forward. */
   `CREATE TABLE IF NOT EXISTS film_fits_seen (

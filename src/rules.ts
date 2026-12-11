@@ -21,6 +21,7 @@
 import { bindings } from "./envelope.ts";
 import { contentWords } from "./moment-tags.ts";
 import { COPY_TAG } from "./copy-tag.ts";
+import { calmFirst, placeSays, UNMEASURED_SAYS, type MomentSound } from "./intensity.ts";
 import { opening, problems } from "./shorts.ts";
 
 export type RuleKind =
@@ -33,7 +34,7 @@ export type RuleKind =
   | "count"
   | "hook"
   | "must_keep";
-export type Order = "time" | "strand" | "open" | "given";
+export type Order = "time" | "strand" | "open" | "given" | "calm";
 
 export interface Rule {
   id: number | string;
@@ -111,6 +112,8 @@ export interface Moment {
   acq?: string;
   /** A plan's narration to place after this moment. */
   voAfter?: { secs?: number; text: string; byId?: Rule["id"] | null };
+  /** How it sounds, read off its video's measured sound (src/moment-sound.ts). Absent when that video's sound isn't measured. */
+  sound?: MomentSound;
 }
 
 /** A moment with the engine's verdict on it. */
@@ -122,6 +125,8 @@ export interface Judged extends Moment {
   /** Recorded when a keep and a drop both matched, so `wins` can settle it. */
   contest?: { k: Rule["id"]; d: Rule["id"] };
   byHand?: boolean;
+  /** In a calmest-first run: why it sits where it does (src/intensity.ts, `placeSays`). */
+  place?: string;
 }
 
 export interface Row {
@@ -564,6 +569,19 @@ export function compute(
       if (bi === undefined) return -1;
       return ai - bi;
     });
+  } else if (ord === "calm") {
+    /*
+     * Calm to heated, by what was measured of each moment's sound
+     * (src/intensity.ts). Ranked among the kept moments, and each one told
+     * why it sits where it does. A moment with no sound measured follows the
+     * ones that have, in time order, and says that.
+     */
+    const run = calmFirst(kept, byTime);
+    seq = run.seq;
+    const measured = seq.slice(0, run.measured);
+    seq.forEach((m, i) => {
+      m.place = i < run.measured ? placeSays(measured, i) : run.measured ? UNMEASURED_SAYS : "";
+    });
   } else {
     seq = [];
     for (const s of STR) seq.push(...kept.filter((m) => m.strand === s).sort(byTime));
@@ -731,6 +749,8 @@ export function toFootageSet(
     heat?: number | null;
   }>,
   tagsFor: (m: { id: string; quote: string; heat?: number | null }) => string[],
+  /** How a moment sounds, by its id (src/moment-sound.ts). Nothing for a moment whose video isn't measured. */
+  soundFor: (id: string) => MomentSound | undefined = () => undefined,
 ): FootageSet {
   const CLIPS: Moment[] = moments.map((m) => ({
     id: m.id,
@@ -740,6 +760,7 @@ export function toFootageSet(
     tags: tagsFor(m),
     strand: m.thread_name ?? undefined,
     text: m.quote,
+    ...((sound) => (sound ? { sound } : {}))(soundFor(m.id)),
   }));
 
   /* First appearance, not sorted: the engine runs threads in this order. */
@@ -850,6 +871,18 @@ export const ORDERS: Record<Order, { name: string; why: string }> = {
   open: {
     name: "sharpest line first",
     why: "Start on the line that hurts, then earn it.",
+  },
+  /*
+   * NOT ONE OF THE PROTOTYPE'S. The fifth order is the research's
+   * (docs/research/raw/pass-4-choosing-and-composing.md, Question 1):
+   * "calmest first", by what was measured of each moment's voice
+   * (src/intensity.ts). The why says what it is ordered by, because the
+   * research is plain that a voice can be ordered and how bad a thing is
+   * cannot.
+   */
+  calm: {
+    name: "calmest first",
+    why: "It starts quiet and builds: each moment by how loud, how fast and how far the voice ranges.",
   },
 };
 
