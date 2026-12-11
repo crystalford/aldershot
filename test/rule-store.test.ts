@@ -28,6 +28,11 @@ function fakeDb() {
         all: async () => ({ results: [...rows].sort((a, b2) => (a.idx as number) - (b2.idx as number)) }),
         /* What batch() will replay. */
         __insert: () => {
+          /* The delete rides in the same batch as the inserts now, so a failed save leaves the old rules. */
+          if (/^DELETE/.test(sql)) {
+            rows = [];
+            return;
+          }
           const cols = (sql.match(/\(([^)]+)\)\s*\n?\s*VALUES/) ?? [])[1]?.split(",").map((c) => c.trim()) ?? [];
           rows.push(Object.fromEntries(cols.map((c, i) => [c, b[i]])));
         },

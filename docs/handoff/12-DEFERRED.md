@@ -1109,3 +1109,37 @@ Left:
   long list. It is now told it was read as what the cut is about; the long
   reply is kept for a sentence the search found nothing for.
 - The film's pages have not been swept this way yet.
+
+## Every phrase the conversation offers, said to a cut (11 Dec 2026)
+
+Found by saying each phrase on the conversation's own "What does:" list, and
+some odd ones, to fresh cuts.
+
+**Fixed: asking again for a rule that was switched off deleted every rule of
+the cut.** Switch "Take out the hellos" off, type "take out the hellos": the
+answer was a 500, and the cut had no rules afterwards. The sentence made a
+second rule with the same name; the save deleted the old rows and then could
+not write the new ones. Now saying a rule again is that rule switched back on
+where it was; a list with a name twice is refused before anything is touched;
+and the delete and the inserts are one batch, so a save that fails leaves the
+rules that were there. A pasted brief with two "no X" clauses hit the same
+fault (both were named "r-drop"); a rule that keeps a subject out by its words
+is now named by those words.
+
+**Fixed: four phrases on the list were answered with the list.** "hooks in
+2s", "no politics" and "we need 8" were read only in a pasted brief; "end on
+where you land it" by nothing. The conversation reads the first three now
+(`src/brief.ts`, `editShapes`), narrowly: a count that is followed by a length
+of time is a length, and "no" is a subject to keep out only at the start of a
+clause, with one to three words after it, and not the "no" of talk ("no
+idea"). The fourth is off the list. A test says every phrase on the list to
+the patterns.
+
+Left:
+
+- "20–40s" in the conversation is still a length for the whole cut (40
+  seconds), where in a pasted brief it is each moment's length. Which it
+  should be in conversation is the owner's.
+- "No kettle" keeps out moments that say the word. It goes by words, as a
+  pasted brief's "no politics" does, not by meaning.
+- Rules already saved under the old name "r-drop" keep it.

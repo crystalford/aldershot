@@ -141,11 +141,14 @@ async function main() {
   /* Type it and press Enter, as a person does, and wait for the answer to land in the conversation. */
   const tell = async (sentence) => {
     await cut();
-    const turns = await page.locator(".asst-talk > *").count();
+    /* What the conversation says, not how many turns it shows: it shows only its latest few, so a count stops
+       growing once enough has been said, and every later press that typed something reported no answer. */
+    const talk = () => page.locator(".asst-talk").innerText({ timeout: 2000 }).catch(() => "");
+    const was = await talk();
     const box = page.locator(".asst textarea").first();
     await box.fill(sentence);
     await box.press("Enter");
-    const got = await until(async () => (await page.locator(".asst-talk > *").count()) > turns || "no answer came back in the conversation", 15000);
+    const got = await until(async () => { const now = await talk(); return (now !== was && now.includes(sentence)) || "no answer came back in the conversation"; }, 15000);
     if (got !== true) throw new Error(String(got));
   };
   const currentOrder = async () => {
@@ -187,6 +190,24 @@ async function main() {
     if (got !== true) return "the cut doesn't start on the sharpest line after the chip";
     await page.locator('.rule-order[data-order="strand"]').first().click();
     return until(async () => (await page.locator(".rule-order[data-current]").first().innerText({ timeout: 2000 })) === "one thread at a time" || "the order didn't go back");
+  });
+  await press("a rule switched off and then asked for again in words comes back on, and the cut keeps its rules", async () => {
+    await cut("rules");
+    const before = await page.locator(".rule-card").count();
+    if (before < 3) return "the cut has too few rules to try this on";
+    /* "Take out the hellos and the mic checks" is one of the three every cut starts with. */
+    const off = await page.request.post(BASE + "/api/projects/" + pid + "/rules/r-drop-housekeeping", { data: { on: false } });
+    if (off.status() !== 200) return "the rule couldn't be switched off (" + off.status() + ")";
+    await tell("take out the hellos");
+    await cut("rules");
+    const after = await page.locator(".rule-card").count();
+    if (after !== before) return "the cut had " + before + " rules and now has " + after;
+    return (await page.locator('.rule-toggle[data-rule="r-drop-housekeeping"][data-on="1"]').count()) === 1 || "the rule is not back on";
+  });
+  await press("a phrase the conversation offers when it understands nothing is one it understands", async () => {
+    await tell("no passport");
+    await cut("rules");
+    return (await page.locator(".rule-card", { hasText: "No passport." }).count()) === 1 || "no rule was made of it";
   });
   await press("a cut about one thing is still about it, in the same order, after an order is pressed away and back", async () => {
     /* Its own cut: the sentence names one thing the fixture's videos say a few times. */

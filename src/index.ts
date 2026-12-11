@@ -127,7 +127,7 @@ import { loadRules, saveRules } from "./rule-store.ts";
 import { momentsOfBlocks, threadHeads, type ThreadHead } from "./cut-threads.ts";
 import { placeGhosts } from "./ghost-place.ts";
 import { honestReply, parseRules } from "./rule-parse.ts";
-import { compileBrief, shortlistDiff } from "./brief.ts";
+import { compileBrief, editShapes, shortlistDiff } from "./brief.ts";
 import { UNSURE, classify } from "./classify.ts";
 import { allowed, type Move, type Source as PictureSource } from "./pictures.ts";
 import { cueSheetFor, cueSheetText } from "./cuesheet.ts";
@@ -7705,7 +7705,10 @@ app.post("/api/projects/:id/passes", async (c) => {
      * a model goes exactly where a typed one goes: Ask shows it before it is
      * applied, Auto applies it and records the way back.
      */
-    const parsed = parseRules(instruction);
+    const own = parseRules(instruction);
+    /* And the shapes the conversation itself says it understands when it understands nothing (src/brief.ts, editShapes). */
+    const read = [...own.rules, ...editShapes(instruction, own.rules)];
+    const parsed = { rules: read, unparsed: read.length ? [] : own.unparsed };
     const asked = parsed.rules.length ? parsed : { rules: await routeCut(c.env, user.id, instruction), unparsed: [instruction] };
     if (asked.rules.length) {
       const before = await loadRules(c.env.DB, project.id);
