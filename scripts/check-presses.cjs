@@ -152,6 +152,35 @@ async function main() {
     await page.locator('.rule-order[data-order="strand"]').first().click();
     return until(async () => (await page.locator(".rule-order[data-current]").first().innerText({ timeout: 2000 })) === "one thread at a time" || "the chip pressed isn't the current one");
   });
+  await press("choosing the moment the cut ends on puts it last in the exported timeline, and the order can have it back", async () => {
+    /* The cut as its editor would open it: every clip's name, in the order it runs. */
+    const runs = async () => {
+      const o = await (await page.request.get(BASE + "/api/projects/" + pid + "/timeline.otio")).json();
+      const names = [];
+      const walk = (n) => {
+        if (!n || typeof n !== "object") return;
+        if (/^Clip/.test(String(n.OTIO_SCHEMA || ""))) names.push(String(n.name || ""));
+        for (const v of Object.values(n)) walk(v);
+      };
+      walk(o);
+      return names;
+    };
+    await cut("footage");
+    if ((await page.locator('#closer[data-state="none"]').count()) !== 1) return "the Footage tab doesn't ask which moment it ends on";
+    /* Not the one it already ends on, or the press would prove nothing. */
+    const before = await runs();
+    const options = await page.locator("#closer option").allInnerTexts();
+    const want = options.find((t) => !before.at(-1).startsWith(t.replace(/…$/, "").slice(0, 20)));
+    if (!want) return "there is nothing to choose that isn't already last";
+    await page.locator("#closer select").selectOption({ label: want });
+    await page.locator("#closer button[type=submit]").first().click();
+    if ((await until(async () => (await page.locator('#closer[data-state="chosen"]').count()) === 1)) !== true) return "the tab doesn't say it ends on it";
+    const after = await runs();
+    if (!after.at(-1).startsWith(want.replace(/…$/, "").slice(0, 20))) return "the timeline ends on “" + after.at(-1).slice(0, 40) + "”, not on the one chosen";
+    if (after.length !== before.length) return "choosing where it ends changed how many clips are in it";
+    await page.locator("[data-closer-off]").click();
+    return (await until(async () => (await page.locator('#closer[data-state="none"]').count()) === 1)) === true || "Let the order decide left it chosen";
+  });
   await press("pressing a moment that is in the cut takes it out, and pressing it again puts it back", async () => {
     await cut("footage");
     const row = page.locator('.moment-list .moment-hand[data-in="1"]').first();

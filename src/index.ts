@@ -164,6 +164,7 @@ import { sharedCard, sharedSound } from "./same-sound-store.ts";
 import { COPY_TAG, copySays } from "./copies.ts";
 import { footageSetFor } from "./footage-set.ts";
 import { takesFor, whatItTakes } from "./cut-takes.ts";
+import { closerRule, closerView } from "./closer.ts";
 import { startSays, startsOf, type StartsHow } from "./context.ts";
 import { confirmedIn, confirmMoment, confirmRefusal, unconfirmed, unconfirmMoment } from "./confirm.ts";
 import { unmeasured } from "./moment-sound.ts";
@@ -3723,7 +3724,14 @@ app.get("/p/:id/:stagePath", async (c) => {
              — which is true and useless. */
           const pool = inScope(await listMoments(c.env.DB, user.id, CANDIDATE_POOL), scopeOf(project));
           const { set, copies: copyWhy, shared, sounds } = await footageSetFor(c.env, user.id, pool);
-          const judged = compute(stored, { set }).st;
+          const computed = compute(stored, { set });
+          const judged = computed.st;
+          /* The moment the cut ends on, and the ones it could (src/closer.ts): the cut's own, in the order it runs. */
+          const closer = closerView(
+            stored,
+            computed.rows.filter((r) => r.kind === "clip" && r.moment && !r.isInsert).map((r) => ({ id: String(r.moment!.id), quote: r.moment!.text })),
+            (id) => judged.find((m) => String(m.id) === id)?.text,
+          );
           /* The standouts of this cut's footage (src/standouts.ts), by moment: said on the row, and counted when the cut left one out. */
           const standout = new Map(standouts(pool.map((m) => ({ id: m.id, sound: sounds.get(m.id) })), shared, new Set(copyWhy.keys())).map((x) => [x.id, standoutSays(x)]));
           const copyRules = new Set(stored.filter((r) => r.tag === COPY_TAG).map((r) => String(r.id)));
@@ -3914,6 +3922,7 @@ app.get("/p/:id/:stagePath", async (c) => {
             /* Copies in this cut's footage that no rule speaks about. A rule
                that is switched off still counts: the person has answered. */
             copyOffer: copyRules.size ? 0 : copyWhy.size,
+            closer,
             /* Which of Footage's three tabs, and whether this cut is
                narrowed to one video. The tab is in the URL so a link to
                Videos arrives at Videos. */
@@ -4660,6 +4669,49 @@ app.post("/p/:id/cut/confirm", async (c) => {
   if (!m) return back;
   if (f.undo === "1") await unconfirmMoment(c.env.DB, project.id, m.id);
   else await confirmMoment(c.env.DB, project.id, m);
+  return back;
+});
+
+/**
+ * THE CLOSER (src/closer.ts): the moment the cut ends on is chosen, chosen
+ * again, or given back to the order. A rule each time, so the cut is
+ * re-produced from it (invariant 1) and the pass list can undo it.
+ */
+app.post("/p/:id/cut/close", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  const back = c.redirect(`/p/${project.id}/cut?view=footage#closer`, 303);
+  const rules = await loadRules(c.env.DB, project.id);
+  if (!rules.length) return back;
+  let next: Rule[];
+  let said: string;
+  if (f.off === "1") {
+    if (!rules.some((r) => r.kind === "close" && r.on)) return back;
+    next = rules.map((r) => (r.kind === "close" ? { ...r, on: false } : r));
+    said = "Let the order decide where it ends";
+  } else {
+    const id = typeof f.moment === "string" ? f.moment : "";
+    const m = inScope(await listMoments(c.env.DB, user.id, CANDIDATE_POOL), scopeOf(project)).find((x) => String(x.id) === id);
+    if (!m) return back;
+    const rule = closerRule({ id: m.id, quote: m.quote });
+    if (rules.some((r) => r.kind === "close" && r.on && String(r.cid) === String(m.id))) return back;
+    next = applyRule(rules, rule);
+    said = rule.text ?? "End on it";
+  }
+  const out = await recomputeFromRules(c.env, { userId: user.id, projectId: project.id, rules: next, scope: scopeOf(project) });
+  if (!out) return back;
+  await saveRules(c.env.DB, project.id, next);
+  await recordPass(c.env.DB, {
+    projectId: project.id,
+    sourceId: null,
+    instruction: said,
+    result: `${out.kept} moment${out.kept === 1 ? "" : "s"} · ${fmtSecs(out.secs)}`,
+    undo: { cuts: null, order: null, rules: JSON.stringify(rules) },
+    firstChange: null,
+  }).catch(() => {});
   return back;
 });
 
