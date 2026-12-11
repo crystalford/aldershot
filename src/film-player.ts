@@ -146,6 +146,8 @@ export interface PlayShot {
 export const FOUND_FILE_LABEL = "Found footage, from your file";
 /** A still copied from a stock library (src/stock-nasa.ts): it isn't the person's file, and the first real run's player said it was. Its credit is beside it. */
 export const STOCK_LABEL = "A picture from a stock library";
+/** And a clip copied from one. */
+export const STOCK_CLIP_LABEL = "Footage from a stock library";
 /** What the player says a shot heard in its clip's own sound is. */
 export const CLIP_SOUND_NAME = "The clip’s own sound";
 const SOUND_NAME = { vo: "Your voice", sync: "In their words", breathe: "Breathe", silence: "Silence" } as const;
@@ -306,7 +308,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
          credited to the find it has, when it has one: the footage is whose
          it was. With no find there is nobody to name. */
       /* A still copied from a stock library is credited to whoever the library credits, whatever the shot was planned as: its terms ask for it (src/stock-nasa.ts). */
-      const credit = photo?.stock ? `Credit: ${photo.stock.credit}` : kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f) : kind === "wanted" && file && f ? creditOf(b.picture.what, f) : null;
+      const credit = file?.stock ? `Credit: ${file.stock.credit}` : kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f) : kind === "wanted" && file && f ? creditOf(b.picture.what, f) : null;
       /* A MONTAGE (src/film-montage.ts): the shot's stills, oldest first, when it is told as one, its newest file is a still and there are at least two. Each cut keeps its own credit. */
       const stills = b.device === "montage" && photo ? stillsOn(parts.clips ?? [], ref, MONTAGE_MOST) : [];
       const cutCredits = stills.map((c) => (c.stock ? `Credit: ${c.stock.credit}` : null));
@@ -340,12 +342,12 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         what: b.picture.what,
         /* A link of yours is a preview like Scout's find, and says whose it is. */
         /* A motion graphic told as a speed ramp is made: the ramp is its picture, and nothing says "not made yet" over it. */
-        label: ramp && kind === "sketch" ? "" : photo?.stock ? STOCK_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
+        label: ramp && kind === "sketch" ? "" : photo?.stock ? STOCK_LABEL : clip?.stock ? STOCK_CLIP_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
         faint: (ghost && !(ramp && kind === "sketch")) || kind === "hold",
         drawing,
         image: photo ? clipSrc(photo) : (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,
         photo: Boolean(photo),
-        ...(photo?.stock ? { stock: photo.stock } : {}),
+        ...(file?.stock ? { stock: file.stock } : {}),
         made: (look === "picture" || look === "globe") && picture ? { maker: picture.maker, model: picture.model } : null,
         /* Under a speed ramp the still is held: the clock is what moves. */
         camera: look === "picture" && (ramp || isMontage) ? { move: "still", x: 0.5, y: 0.5 } : look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
