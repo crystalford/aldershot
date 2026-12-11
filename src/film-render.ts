@@ -218,7 +218,9 @@ function frameWith(s: PlayShot, pictures: Pictures, over = false): string {
     if (plate) parts.push(`<rect x="24" y="22" width="${Math.round(s.label.length * 8.6) + 24}" height="32" rx="6" fill="rgba(0,0,0,0.6)"/>`);
     parts.push(`<text x="36" y="44" font-family="${esc(FONT.ui)}" font-size="16" fill="${plate ? "#ECECF1" : DIM}">${esc(s.label)}</text>`);
   }
-  if (s.credit) parts.push(`<text x="36" y="${FH - 30}" font-family="${esc(FONT.ui)}" font-size="16" fill="${DIM}">${esc(s.credit)}</text>`);
+  /* Over a picture the credit sits on a dark plate, as the label does: a stock photograph can be a white wall, and its terms ask for the credit to be there to read. */
+  if (s.credit && plate) parts.push(`<rect x="24" y="${FH - 52}" width="${Math.round(s.credit.length * 8.6) + 24}" height="32" rx="6" fill="rgba(0,0,0,0.6)"/>`);
+  if (s.credit) parts.push(`<text x="36" y="${FH - 30}" font-family="${esc(FONT.ui)}" font-size="16" fill="${plate ? "#ECECF1" : DIM}">${esc(s.credit)}</text>`);
   const name = s.drawing ? DESIGNS[s.drawing.design].name : s.label || s.what;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" width="${FW}" height="${FH}" role="img" aria-label="${esc(name)}">${over ? "" : `<rect width="${FW}" height="${FH}" fill="#0E0E11"/>`}${parts.join("")}</svg>`;
 }

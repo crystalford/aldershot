@@ -23,6 +23,7 @@ import { addFilmClip, clipOf, PHOTO_EDGE, PHOTO_MAX_BYTES } from "../src/film-cl
 import { createFilmFromScript, editShot, filmNow, getFilmPlan, openSampleFilm } from "../src/film-store.ts";
 import { pictureNeed } from "../src/film-needs.ts";
 import { filmPackage } from "../src/film-export.ts";
+import { shotFrame } from "../src/film-render.ts";
 import { FOUND_FILE_LABEL, shotsNow, STOCK_LABEL } from "../src/film-player.ts";
 import { renderShot, stockWords } from "../src/ui/pages/film-shot.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
@@ -204,6 +205,9 @@ test("on the shot it is a photo that plays, credited to whom the library credits
   const quiet = shotsNow({ ...now, wide: { ...now.wide, credits: false } });
   assert.equal(quiet[0].credit, null);
   assert.ok(quiet[quiet.length - 1].roll!.includes("Credit: NASA/JPL-Caltech"), "with credits off the picture, it is in the roll at the end");
+  /* On the frame the credit sits on a dark plate, to be read over whatever the picture is. */
+  const frame = shotFrame(list[0], { [list[0].image!]: "data:image/jpeg;base64,AAAA" });
+  assert.ok(frame.includes(`<rect x="24" y="488" width="${Math.round("Credit: NASA/JPL-Caltech".length * 8.6) + 24}" height="32" rx="6" fill="rgba(0,0,0,0.6)"/><text x="36" y="510"`) && frame.includes('fill="#ECECF1">Credit: NASA/JPL-Caltech<'));
   /* In the package: the credits name it with its page and its terms, and the manifest says where the shot's picture was copied from. */
   const files = filmPackage("Voyager", "", now.film, { shots: list, claims: [], wide: now.wide } as never, new Date(0));
   const credits = files.find((x) => x.name === "credits.md")!.data as string;

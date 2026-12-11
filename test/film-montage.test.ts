@@ -27,6 +27,7 @@ import { NASA_TERMS, nasaPage, stockEdit, stockRow } from "../src/stock-nasa.ts"
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
 const src = (...p: string[]) => readFileSync(join(import.meta.dirname, "..", ...p), "utf8");
+const rects = (s: string) => (s.match(/<rect x="-?[\d.]+" y="[\d.]+" width="960"/g) ?? []).length;
 const shot = (m: Partial<MontageShot> = {}): MontageShot => ({ dur: 8, cuts: [{ image: "/media/a.jpg", credit: "Credit: NASA" }, { image: "/media/b.jpg", credit: null }, { image: "/media/c.jpg", credit: "Credit: NASA/JPL" }, { image: "/media/d.jpg", credit: null }], ...MONTAGE_LOOK, ...m });
 const pic = (n: string) => ({ id: n, title: `Picture ${n}`, year: "2017", credit: n === "B" ? "NASA/JPL-Caltech" : "NASA", thumb: "", page: nasaPage(n) });
 /* A script film whose first shot has been given `n` stock stills, oldest first: A, B, C… */
@@ -79,7 +80,7 @@ test("the canvas's glitch and countdown, on the cuts: torn for the first 0.28 se
   assert.ok(canvas.includes('["montage", "Montage on a beat", "Many short cuts — one to two seconds each — on a rhythm, sources found by Scout.", true]'));
   assert.ok(canvas.includes("torn = beat.glitch && at.local < 0.28;") && canvas.includes('fill: k % 2 ? "rgba(239,91,79,0.35)" : "rgba(111,140,255,0.35)"') && canvas.includes("for (let k = 0; k < 7; k++)"));
   assert.equal(TORN_S, 0.28);
-  const bars = (s: string) => (s.match(/<rect x="/g) ?? []).length;
+  const bars = rects;
   const g = (lt: number) => montageMarks(shot({ glitch: true }), lt);
   /* Torn as each cut arrives, settled after; never without the flag. */
   assert.deepEqual([0, 0.2, 0.27, 0.28, 1, 2, 2.27, 2.3, 6.1, 6.4].map((lt) => bars(g(lt))), [7, 7, 7, 0, 0, 7, 7, 0, 7, 0]);
@@ -98,6 +99,11 @@ test("the canvas's glitch and countdown, on the cuts: torn for the first 0.28 se
   assert.equal(num(1), "3");
   assert.ok(montageMarks(shot({ count: true }), 1).includes('font-size="150" font-weight="700"'));
   assert.doesNotMatch(montageMarks(shot(), 1), /font-size="150"/);
+  /* Read over any picture: the number has a dark copies just behind it on every side, and a credit sits on a dark plate as wide as its words. */
+  const counted = montageMarks(shot({ count: true }), 1);
+  for (const at of ['x="876" y="496"', 'x="884" y="496"', 'x="876" y="504"', 'x="884" y="504"']) assert.ok(counted.indexOf(`${at} fill="${MONTAGE_LOOK.shade}">3<`) > 0 && counted.indexOf(at) < counted.indexOf(`x="880" y="500" fill="${MONTAGE_LOOK.ink}"`), at);
+  assert.ok(montageMarks(shot(), 1).includes(`<rect x="24" y="488" width="${Math.round("Credit: NASA".length * 8.6) + 24}" height="32" rx="6" fill="${MONTAGE_LOOK.shade}"/><text x="36" y="510"`));
+  assert.ok(!montageMarks(shot(), 3).includes('rx="6"'), "no credit, no plate");
 });
 
 // ── the rule ─────────────────────────────────────────────────────────────
@@ -247,7 +253,7 @@ test("the file draws it with the player's function, every picture read for it; a
   /* Held still, it is its first picture, settled, and nothing of the others. */
   const still = shotFrame(sh, pictures);
   assert.ok(still.includes("PIC0") && !still.includes("PIC1") && !still.includes("\u0000") && still.endsWith("</svg>"));
-  assert.equal((still.match(/<rect x="/g) ?? []).length, 0);
+  assert.equal(rects(still), 0);
   assert.equal((still.match(/Credit: NASA</g) ?? []).length, 1, "its credit once: drawn with the cut, not by the frame as well");
   /* The render reads every picture a montage cuts through, and fails loudly when one can't be read. */
   const job = src("src", "film-render.ts");

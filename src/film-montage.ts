@@ -63,14 +63,15 @@ export function montageOf(v: unknown): Montage | null {
 }
 
 /** A montage's inks and face, the same in the player and the file: the frame's white and dark, and the two colours a torn cut is torn in (the canvas's). */
-export const MONTAGE_LOOK = { ink: "#ECECF1", dim: "rgba(236,236,241,0.5)", back: "#0E0E11", tornA: "rgba(239,91,79,0.35)", tornB: "rgba(111,140,255,0.35)", font: FONT.ui } as const;
+export const MONTAGE_LOOK = { ink: "#ECECF1", shade: "rgba(0,0,0,0.6)", back: "#0E0E11", tornA: "rgba(239,91,79,0.35)", tornB: "rgba(111,140,255,0.35)", font: FONT.ui } as const;
 
 /** What the marks are drawn from: the shot's length, its pictures in order (each where it is read from, and its credit line when it is shown one), the two flags, and the inks. */
 export interface MontageShot extends Montage {
   dur: number;
   cuts: Array<{ image: string; credit: string | null }>;
   ink: string;
-  dim: string;
+  /** The dark behind the number and under the credit, so both read over a bright picture. */
+  shade: string;
   back: string;
   tornA: string;
   tornB: string;
@@ -115,8 +116,16 @@ export function montageMarks(m: MontageShot, lt: number): string {
       parts.push('<rect x="' + ((h - 0.5) * 120).toFixed(1) + '" y="' + (h * 520).toFixed(1) + '" width="' + W + '" height="' + (10 + h * 34).toFixed(1) + '" fill="' + (k % 2 ? m.tornA : m.tornB) + '"/>');
     }
   }
-  if (m.count) parts.push('<text x="880" y="500" text-anchor="end" font-family="' + esc(m.font) + '" font-size="150" font-weight="700" fill="' + m.ink + '" opacity="0.92">' + (n - 1 - i) + "</text>");
-  if (cut && cut.credit) parts.push('<text x="36" y="' + (H - 30) + '" font-family="' + esc(m.font) + '" font-size="16" fill="' + m.dim + '">' + esc(cut.credit) + "</text>");
+  /* The number and the credit have to be read over any picture, a white wall as much as the night sky: the number has dark copies of itself just behind it on every side, and the credit sits on a dark plate, as a label does. The first montage rendered for real lost both on a white house. */
+  if (m.count) {
+    const num = '<text text-anchor="end" font-family="' + esc(m.font) + '" font-size="150" font-weight="700" ';
+    for (const o of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) parts.push(num + 'x="' + (880 + o[0]) + '" y="' + (500 + o[1]) + '" fill="' + m.shade + '">' + (n - 1 - i) + "</text>");
+    parts.push(num + 'x="880" y="500" fill="' + m.ink + '" opacity="0.92">' + (n - 1 - i) + "</text>");
+  }
+  if (cut && cut.credit) {
+    parts.push('<rect x="24" y="' + (H - 52) + '" width="' + (Math.round(String(cut.credit).length * 8.6) + 24) + '" height="32" rx="6" fill="' + m.shade + '"/>');
+    parts.push('<text x="36" y="' + (H - 30) + '" font-family="' + esc(m.font) + '" font-size="16" fill="' + m.ink + '">' + esc(cut.credit) + "</text>");
+  }
   return parts.join("");
 }
 
