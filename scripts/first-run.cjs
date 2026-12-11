@@ -279,7 +279,11 @@ async function main() {
       if (heard.length < 3) throw new Error(`the words don't look like what was said: heard ${heard.length} of ${EXPECT.length} expected words. It begins "${text.slice(0, 120)}"`);
       const timed = segs.filter((s) => { try { return JSON.parse(s.words || '[]').length > 0; } catch { return false; } }).length;
       if (!timed) throw new Error('no line has word timings, and every cut is made from word timings');
-      return `${segs.length} lines, ${heard.length} of ${EXPECT.length} expected words heard, ${timed} lines with word timings`;
+      /* How the real transcript is punctuated. src/context.ts reads where a clip starts off the full stops, and says
+         nothing for a transcript with fewer than one in 25 words; this is the only place a real one is looked at. */
+      const words = segs.flatMap((s) => { try { return JSON.parse(s.words || '[]'); } catch { return []; } });
+      const stops = words.filter((w) => /[.!?…]["'”’)\]]*$/.test(String(w.w || '').trim())).length;
+      return `${segs.length} lines, ${heard.length} of ${EXPECT.length} expected words heard, ${timed} lines with word timings; ${words.length} words, ${stops} of them end a sentence${stops ? ` (one in ${Math.round(words.length / stops)})` : ''}`;
     });
   }
 
