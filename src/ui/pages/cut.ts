@@ -262,6 +262,8 @@ export interface CutData {
   }>;
   /** Scout's finds for this cut — Footage's "From outside your footage". */
   finds?: CutFind[];
+  /** What the cut takes, in sentences (src/cut-takes.ts). Empty when nothing from outside is in it. */
+  needs?: string[];
   /** Finds put in this cut with no file brought yet: ghosts. */
   ghosts?: CutGhost[];
   /**
@@ -2829,11 +2831,17 @@ export function ghostRows(d: Pick<CutData, "projectId" | "ghosts">): string {
   if (!ghosts.length) return "";
   return `<div id="ghosts" style="margin-top:14px;display:flex;flex-direction:column;gap:8px">${ghosts.map((g) => ghostRow(d.projectId, g)).join("")}</div>`;
 }
-export function outsideFootage(d: Pick<CutData, "projectId" | "finds">): string {
+export function outsideFootage(d: Pick<CutData, "projectId" | "finds" | "needs">): string {
   const finds = d.finds ?? [];
+  /* What this cut takes, counted, under the heading and above the finds it is counted from. */
+  const needs = (d.needs ?? []).length
+    ? `<div class="cut-takes" style="margin-top:12px;padding:12px 14px;border-radius:${RADIUS.card};background:${C.surface};max-width:720px;display:flex;flex-direction:column;gap:4px">${(d.needs ?? [])
+        .map((t, i) => `<div data-content style="font-size:${SIZE.secondary};line-height:1.5;color:${i === 0 ? C.ink : C.ink70}">${esc(t)}</div>`)
+        .join("")}</div>`
+    : "";
   const head = `<div id="outside" style="margin-top:34px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span style="font-size:17px;font-weight:600;color:${C.ink}">From outside your footage</span><span style="font-size:12.5px;color:rgba(236,236,241,0.5)">Scout finds other people making the same point. Linked, never downloaded.</span></div>`;
   if (!finds.length) {
-    return head + `<div style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink45}">Nothing yet. Send Scout from the conversation and what it finds will be here.</div>`;
+    return head + needs + `<div style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink45}">Nothing yet. Send Scout from the conversation and what it finds will be here.</div>`;
   }
   const clock = (s: number) => {
     const t = Math.max(0, Math.floor(s));
@@ -2875,7 +2883,7 @@ export function outsideFootage(d: Pick<CutData, "projectId" | "finds">): string 
         </div>`;
     })
     .join("");
-  return head + `<div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">${rows}</div>`;
+  return head + needs + `<div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">${rows}</div>`;
 }
 
 /**

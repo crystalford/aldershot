@@ -163,6 +163,7 @@ import { publishedReceipt, receiptsHtml } from "./receipts.ts";
 import { sharedCard, sharedSound } from "./same-sound-store.ts";
 import { COPY_TAG, copySays } from "./copies.ts";
 import { footageSetFor } from "./footage-set.ts";
+import { takesFor, whatItTakes } from "./cut-takes.ts";
 import { confirmedIn, confirmMoment, confirmRefusal, unconfirmed, unconfirmMoment } from "./confirm.ts";
 import { unmeasured } from "./moment-sound.ts";
 import { standouts, standoutSays } from "./standouts.ts";
@@ -3551,6 +3552,12 @@ app.get("/p/:id/:stagePath", async (c) => {
         /* Scout's finds for this cut: Footage's "From outside your
            footage", and the conversation's second proposal on every lens. */
         finds: await findsForCut(c.env.DB, project.id),
+        /* What the cut takes, counted (src/cut-takes.ts): said only when something from outside is in it. */
+        needs: await (async () => {
+          const t = await takesFor(c.env.DB, user.id, project.id);
+          const own = blocks.filter((b: Block) => !b.struck);
+          return whatItTakes({ ownClips: own.length, ownSecs: own.reduce((a: number, b: Block) => a + Math.max(0, b.end_ms - b.start_ms), 0) / 1000, ...t }, Date.now()).map((x) => x.says);
+        })(),
         /* The ghosts in this cut, each in its thread where the cut gives it
            one, and after the cut where it doesn't. */
         ghosts: byThread.ghosts,
