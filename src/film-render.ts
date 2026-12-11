@@ -142,7 +142,7 @@ export function rampShot(s: PlayShot): RampShot & { move: "ramp" } {
 /** A montage shot as its marks are drawn from it (src/film-montage.ts, `MontageShot`), each picture as the data the encoder draws from. Plain data, because the encoder is sent it. */
 export function montageShot(s: PlayShot, pictures: Pictures = {}): MontageShot & { move: "montage" } {
   const m = s.montage!;
-  return { move: "montage", dur: s.dur, cuts: m.cuts.map((c) => ({ image: pictures[c.image] ?? "", credit: c.credit })), ...(m.glitch ? { glitch: true as const } : {}), ...(m.count ? { count: true as const } : {}), ...MONTAGE_LOOK };
+  return { move: "montage", dur: s.dur, cuts: m.cuts.map((c) => ({ image: pictures[c.image] ?? "", credit: c.credit })), ...(m.glitch ? { glitch: true as const } : {}), ...(m.count ? { count: true as const } : {}), ...(m.edges ? { edges: m.edges } : {}), ...MONTAGE_LOOK };
 }
 
 /**

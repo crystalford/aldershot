@@ -49,6 +49,7 @@ import { readWhys, spokenLines, unreadCount, type ClaimReads } from "../../film-
 import type { ClaimSearch } from "../../claim-scout.ts";
 import { arrivedSays, type ClipMoment, type FilmClip } from "../../film-clips.ts";
 import { musicSays, musicSrc, type FilmMusic } from "../../film-music.ts";
+import { tempoNow, tempoSays } from "../../film-tempo.ts";
 import { milestones, sittingView, type SitItem } from "../../film-sitting.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -174,6 +175,8 @@ export interface FilmPageData {
   /** Empty shots a moment already in the library fits, as "section:index" (src/film-clips.ts, footageFits). Worked out for the To do lens only. */
   /** The film's music, when it has one (src/film-music.ts). */
   music?: FilmMusic | null;
+  /** The time the page is drawn at, for a test that needs a listening to have gone stale. */
+  now?: number;
   fits?: ReadonlyMap<string, ClipMoment & { more?: number }>;
   /** Which of those arrived since To do was last opened (`newFits`). */
   fresh?: ReadonlySet<string>;
@@ -293,7 +296,9 @@ const mmss = (ms: number): string => `${Math.floor(ms / 60000)}:${String(Math.fl
  * track; the words are ours and say what the track will do before it is
  * chosen, and what it is doing once it is there (src/film-music.ts).
  */
-function musicCard(projectId: string, music: FilmMusic | null, shots: PlayShot[]): string {
+/** The press that listens for a track's beat again. */
+export const TEMPO_AGAIN = "Listen for its beat";
+function musicCard(projectId: string, music: FilmMusic | null, shots: PlayShot[], now = Date.now()): string {
   const quiet = `font-family:inherit;font-size:12px;font-weight:600;padding:6px 12px;border-radius:99px;border:1px solid ${C.hairline};background:transparent;color:${C.ink};cursor:pointer`;
   const pick = (label: string) =>
     `<label style="${quiet};display:inline-block">${label}<input class="music-file" type="file" accept="audio/*" data-project="${esc(projectId)}" hidden></label>`;
@@ -304,7 +309,9 @@ function musicCard(projectId: string, music: FilmMusic | null, shots: PlayShot[]
       music
         ? `<div data-content style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink70}">${esc(music.name || "Your track")}${music.durMs ? ` · ${mmss(music.durMs)}` : ""}</div>
            <div data-content style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${musicSays(shots)}</div>
+           <div id="tempo" data-content role="status" style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${tempoNow(music.tempo, now).state === "failed" ? C.ink : C.ink45}">${esc(tempoSays(tempoNow(music.tempo, now)))}</div>
            <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+             ${["failed", "unasked"].includes(tempoNow(music.tempo, now).state) ? `<form method="post" action="/p/${esc(projectId)}/film/music/tempo" style="margin:0"><button type="submit" style="${quiet}">${TEMPO_AGAIN}</button></form>` : ""}
              ${pick("Upload another")}
              <form method="post" action="/p/${esc(projectId)}/film/music/off" style="margin:0"><button type="submit" style="${quiet}">Take it off</button></form>
              ${state()}
@@ -416,7 +423,7 @@ export function renderFilm(d: FilmPageData): string {
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing)) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, scriptLints(film))}
+    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing, d.now)) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, scriptLints(film))}
   </div>
   </div>
   ${TALK_SCRIPT}

@@ -376,6 +376,27 @@ async function main() {
       const back = (await shots())[0];
       return (!back.cuts && back.image === held.image) || "put back, and the shot is " + JSON.stringify(back);
     });
+    /* The beat of a film's music (src/film-tempo.ts). This server has no render machine, so what a track put on
+       here can do is fail well: the Rules tab says the track couldn't be listened to, in a sentence of ours, and offers to
+       listen again; and the shot's page offers no box to cut on a beat nobody found. The listening itself is run
+       on the real machine by scripts/first-run.cjs. */
+    await press("music put under a film with no machine to listen says so, offers to listen again, and offers no cutting on a beat it never found", async () => {
+      /* A tenth of a second of silence, as a WAV. */
+      const wav = Buffer.alloc(44 + 1600);
+      wav.write("RIFF", 0); wav.writeUInt32LE(36 + 1600, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+      wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(1600, 40);
+      const up = await page.request.post(BASE + "/api/films/" + fid + "/music", { headers: { "content-type": "audio/wav", "x-file-name": "quiet.wav", "x-duration-ms": "100" }, data: wav });
+      if (up.status() !== 200) return "the track wasn't taken: " + up.status();
+      const said = async () => { await go(BASE + "/p/" + fid + "/film?lens=rules"); return page.locator("#tempo").innerText().catch(() => ""); };
+      if ((await until(async () => /couldn’t be (reached|listened to)/.test(await said()), 20000)) !== true) return "the music card says " + JSON.stringify((await said()).slice(0, 90));
+      if (!(await page.getByRole("button", { name: "Listen for its beat" }).count())) return "nothing offers to listen again";
+      await page.getByRole("button", { name: "Listen for its beat" }).click();
+      if ((await until(async () => /#music|lens=rules/.test(page.url()))) !== true) return "Listen for its beat went to " + page.url();
+      await go(BASE + "/p/" + fid + "/film/shot?at=s1:0");
+      const box = await page.locator('input[name="montage_music"]').count();
+      await page.request.post(BASE + "/p/" + fid + "/film/music/off", { form: {}, maxRedirects: 0 });
+      return box === 0 || "the shot's page offers to cut on a beat nobody found";
+    });
     /* A picture from NASA's library (src/stock-nasa.ts). The gate can't hang on NASA being up, so this presses the
        half that calls nobody: a picture asked for by something that isn't one of the library's ids comes back to
        the shot saying so, and puts nothing on it. A real still is fetched and rendered by scripts/first-run.cjs. */

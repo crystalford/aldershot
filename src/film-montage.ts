@@ -51,6 +51,8 @@ export const TORN_S = 0.28;
 export interface Montage {
   glitch?: true;
   count?: true;
+  /** Its cuts fall on the bars of the film's music (src/film-tempo.ts), and not on equal shares of the shot. The canvas's "Cut to music". */
+  music?: true;
 }
 
 /** A montage as a stored rule may hold it: nothing, or either flag set true and nothing else. */
@@ -58,16 +60,22 @@ export function montageOf(v: unknown): Montage | null {
   if (v === undefined) return {};
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
-  if (Object.keys(o).some((k) => k !== "glitch" && k !== "count") || Object.values(o).some((x) => x !== true)) return null;
-  return { ...(o.glitch ? { glitch: true as const } : {}), ...(o.count ? { count: true as const } : {}) };
+  if (Object.keys(o).some((k) => k !== "glitch" && k !== "count" && k !== "music") || Object.values(o).some((x) => x !== true)) return null;
+  return { ...(o.glitch ? { glitch: true as const } : {}), ...(o.count ? { count: true as const } : {}), ...(o.music ? { music: true as const } : {}) };
 }
 
 /** A montage's inks and face, the same in the player and the file: the frame's white and dark, and the two colours a torn cut is torn in (the canvas's). */
 export const MONTAGE_LOOK = { ink: "#ECECF1", shade: "rgba(0,0,0,0.6)", back: "#0E0E11", tornA: "rgba(239,91,79,0.35)", tornB: "rgba(111,140,255,0.35)", font: FONT.ui } as const;
 
 /** What the marks are drawn from: the shot's length, its pictures in order (each where it is read from, and its credit line when it is shown one), the two flags, and the inks. */
-export interface MontageShot extends Montage {
+export interface MontageShot extends Omit<Montage, "music"> {
   dur: number;
+  /**
+   * When each cut begins, in seconds into the shot, the first at 0: there
+   * when the montage cuts on the music's bars, one for each picture that
+   * gets on screen. Absent, each picture has an equal share of the shot.
+   */
+  edges?: number[];
   cuts: Array<{ image: string; credit: string | null }>;
   ink: string;
   /** The dark behind the number and under the credit, so both read over a bright picture. */
@@ -101,7 +109,12 @@ export function montageMarks(m: MontageShot, lt: number): string {
   };
   const cuts = Array.isArray(m.cuts) ? m.cuts : [];
   const n = Math.max(1, cuts.length), each = Math.max(0.01, Number(m.dur) || 0.01) / n;
-  const i = Math.max(0, Math.min(n - 1, Math.floor(Math.max(0, lt) / each))), local = Math.max(0, lt) - i * each;
+  /* Cut on the music: the cut that has begun most lately. Otherwise an equal share each. */
+  const edges = Array.isArray(m.edges) && m.edges.length ? m.edges : null;
+  let i = 0;
+  if (edges) for (let k = 0; k < edges.length && k < n; k++) if (Math.max(0, lt) >= edges[k]) i = k;
+  if (!edges) i = Math.max(0, Math.min(n - 1, Math.floor(Math.max(0, lt) / each)));
+  const local = Math.max(0, lt) - (edges ? edges[i] : i * each);
   const cut = cuts[i];
   const torn = Boolean(m.glitch) && local < 0.28;
   const parts: string[] = [];
@@ -132,5 +145,19 @@ export function montageMarks(m: MontageShot, lt: number): string {
 /** What the page says. */
 export const MONTAGE_GLITCH = "Each cut arrives torn, then settles";
 export const MONTAGE_COUNT = "Count down across the cuts, to zero on the last";
+export const MONTAGE_MUSIC = "Cut on the bars of the film’s music";
+/** The least of a shot that passes before its first cut on the music: a bar line sooner than this would flash the first picture by. */
+export const LEAD_LEAST_S = 0.6;
+
+/**
+ * When each cut of a montage on the music begins: the first picture from
+ * the shot's start, then one at each bar line (`bars`, seconds into the
+ * shot) that falls at least `LEAD_LEAST_S` in, for as many pictures as
+ * there are. Fewer bar lines than pictures means fewer cuts: the pictures
+ * that don't get a bar don't get on.
+ */
+export function musicEdges(bars: readonly number[], pictures: number): number[] {
+  return [0, ...bars.filter((t) => t >= LEAD_LEAST_S)].slice(0, Math.max(1, pictures));
+}
 export const stillsSay = (n: number, montage: boolean): string =>
   montage ? `${n} pictures on this shot, cut through in this order.` : `${n} pictures on this shot. Held, it shows the newest. Told as a montage, it cuts through them in this order.`;

@@ -346,7 +346,7 @@ test("the shot's page shows the pictures in order, each with its own way off, an
   assert.deepEqual([stillsSay(3, true), stillsSay(2, false)], ["3 pictures on this shot, cut through in this order.", "2 pictures on this shot. Held, it shows the newest. Told as a montage, it cuts through them in this order."]);
   /* The routes: the two boxes reach the save, the page is handed the stills, and "Take it off" with a row takes off that one. */
   const index = src("src", "index.ts");
-  assert.ok(index.includes('montage: { glitch: text("montage_glitch") === "1", count: text("montage_count") === "1" },'));
+  assert.ok(index.includes('montage: { glitch: text("montage_glitch") === "1", count: text("montage_count") === "1", music: text("montage_music") === "1" },'));
   assert.ok(index.includes("stills: stillsOn(now.clips, ref),"));
   assert.ok(index.includes('if (typeof f.clip === "string" && f.clip) await dropFilmClip(c.env.DB, project.id, ref, f.clip);\n  else await dropFilmClips(c.env.DB, project.id, ref);'));
 });

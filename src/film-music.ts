@@ -25,6 +25,7 @@
  * KEPT, NEVER DELETED (invariant 6): taking the music off marks the row.
  */
 import type { PlayShot } from "./film-player.ts";
+import type { TempoRow } from "./film-tempo.ts";
 
 export const MUSIC_MIMES: readonly string[] = ["audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/aac", "audio/wav", "audio/x-wav", "audio/ogg", "audio/flac"];
 export const MUSIC_MAX_BYTES = 40 * 1024 * 1024;
@@ -46,15 +47,17 @@ export interface FilmMusic {
   name: string;
   durMs: number | null;
   at: number;
+  /** What is known of its beat (src/film-tempo.ts). */
+  tempo: TempoRow;
 }
 
 /** The film's music: the newest track not taken off, or null. */
 export async function filmMusic(db: D1Database, projectId: string): Promise<FilmMusic | null> {
   const r = await db
-    .prepare("SELECT id, r2_key, mime, name, dur_ms, created_at FROM film_music WHERE project_id = ? AND off = 0 ORDER BY created_at DESC, id DESC LIMIT 1")
+    .prepare("SELECT id, r2_key, mime, name, dur_ms, created_at, bpm, beat_s, tempo_none, tempo_why, tempo_at FROM film_music WHERE project_id = ? AND off = 0 ORDER BY created_at DESC, id DESC LIMIT 1")
     .bind(projectId)
-    .first<{ id: string; r2_key: string; mime: string; name: string | null; dur_ms: number | null; created_at: number }>();
-  return r ? { id: r.id, key: r.r2_key, mime: r.mime, name: r.name ?? "", durMs: r.dur_ms ?? null, at: Number(r.created_at) } : null;
+    .first<{ id: string; r2_key: string; mime: string; name: string | null; dur_ms: number | null; created_at: number; bpm: number | null; beat_s: number | null; tempo_none: number | null; tempo_why: string | null; tempo_at: number | null }>();
+  return r ? { id: r.id, key: r.r2_key, mime: r.mime, name: r.name ?? "", durMs: r.dur_ms ?? null, at: Number(r.created_at), tempo: { bpm: r.bpm ?? null, beatS: r.beat_s ?? null, none: Boolean(r.tempo_none), why: r.tempo_why ?? null, at: r.tempo_at ?? null } } : null;
 }
 
 export async function addFilmMusic(db: D1Database, m: { projectId: string; key: string; mime: string; name: string; durMs: number | null }, now = Date.now()): Promise<string> {

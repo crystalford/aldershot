@@ -150,6 +150,7 @@ export const RUNS_ON: Partial<Record<JobType, keyof typeof INSTANCE>> = {
   align: "standard-4",
   take: "standard-4",
   depth: "standard-4",
+  tempo: "standard-4",
 };
 
 export type Prices = typeof PRICES;
@@ -190,6 +191,9 @@ export type JobType =
   /* Reading how deep one generated still is (src/film-depth.ts): a few
      container seconds on the machine with the model, once a picture. */
   | "depth"
+  /* Listening for the beat of a film's music (src/film-tempo.ts): a few
+     container seconds, once a track. */
+  | "tempo"
   /* The film's conversation reading what was meant, when its patterns
      don't (src/film-route.ts): one small model call, a few hundred tokens. */
   | "route";

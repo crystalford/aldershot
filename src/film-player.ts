@@ -56,7 +56,8 @@ import { CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, isPhoto, stillsOn, type FilmCli
 import { claimsOf } from "./film-claims.ts";
 import type { Camera, CameraMove, SectionRule } from "./film-plan.ts";
 import { rampable, spanSays, type Ramp } from "./film-ramp.ts";
-import { MONTAGE_LEAST, MONTAGE_MOST } from "./film-montage.ts";
+import { MONTAGE_LEAST, MONTAGE_MOST, musicEdges } from "./film-montage.ts";
+import { barsIn, type Beat } from "./film-tempo.ts";
 
 /* "globe" is a generated picture wrapped on a ball that code turns (src/globe.ts): `image` is its surface. */
 export type ShotLook = "drawing" | "picture" | "globe" | "clip" | "ghost" | "framed" | "you" | "hold" | "credits";
@@ -128,7 +129,7 @@ export interface PlayShot {
    * for one copied from a stock library, its page and terms. And the two
    * flags. Absent on every other shot.
    */
-  montage?: { cuts: Array<{ image: string; credit: string | null; stock?: { credit: string; url: string; licence: string } }>; glitch?: true; count?: true } | null;
+  montage?: { cuts: Array<{ image: string; credit: string | null; stock?: { credit: string; url: string; licence: string } }>; glitch?: true; count?: true; /** When each cut begins, when it cuts on the music's bars. */ edges?: number[] } | null;
   /** For the credits at the end: every credit, in the order the shots appear. */
   roll?: string[];
   sound: {
@@ -267,7 +268,7 @@ export const cameraOf = (c: Camera | undefined): ShotCamera => ({ move: c?.move 
  * `claimed` is the shots whose line is marked as a claim, as "section:i"
  * (src/film-claims.ts) — what makes a generated picture over one a depiction.
  */
-export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; claimed?: ReadonlySet<string> } = {}, wide: Wide = WIDE_DEFAULT): PlayShot[] {
+export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; claimed?: ReadonlySet<string>; /** The beat of the film's music, for a montage that cuts on it. */ beat?: Beat | null } = {}, wide: Wide = WIDE_DEFAULT): PlayShot[] {
   /* Every credit, and the ones that were on a picture somewhere: what isn't rolls at the end. */
   const credits: string[] = [];
   const shown = new Set<string>();
@@ -322,7 +323,10 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       if (credit && creditOn) shown.add(credit);
       if (isMontage && creditOn) for (const c of cutCredits) if (c) shown.add(c);
       /* Each cut's credit is on the frame while that cut is, when credits are on the picture. */
-      const montage = isMontage ? { cuts: stills.map((c, k) => ({ image: clipSrc(c), credit: creditOn ? cutCredits[k] : null, ...(c.stock ? { stock: c.stock } : {}) })), ...(b.montage?.glitch ? { glitch: true as const } : {}), ...(b.montage?.count ? { count: true as const } : {}) } : null;
+      /* Cut on the music (src/film-tempo.ts): its cuts begin on the bar lines of the film's music that fall inside the shot, and the pictures that get a bar are the ones that get on. With no beat to cut on, it is an equal share each. */
+      const edges = isMontage && b.montage?.music && parts.beat ? musicEdges(barsIn(parts.beat, b.startS, b.dur), stills.length) : null;
+      const onScreen = edges ? stills.slice(0, edges.length) : stills;
+      const montage = isMontage ? { cuts: onScreen.map((c, k) => ({ image: clipSrc(c), credit: creditOn ? cutCredits[k] : null, ...(c.stock ? { stock: c.stock } : {}) })), ...(b.montage?.glitch ? { glitch: true as const } : {}), ...(b.montage?.count ? { count: true as const } : {}), ...(edges ? { edges } : {}) } : null;
       const montageBy = isMontage ? [...new Set(cutCredits.filter((c): c is string => Boolean(c)).map((c) => c.replace(/^Credit: /, "")))] : [];
       out.push({
         section: s.id,
@@ -413,9 +417,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
  * is one whether or not the film is checking its facts just now: the label
  * errs toward saying more.
  */
-export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide }): PlayShot[] {
+export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide; beat?: Beat | null }): PlayShot[] {
   const claimed = new Set(claimsOf(now.film, now.rules).map((c) => `${c.ref.section}:${c.ref.i}`));
-  return playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed }, now.wide ?? WIDE_DEFAULT);
+  return playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed, beat: now.beat ?? null }, now.wide ?? WIDE_DEFAULT);
 }
 
 /** How long the player's film runs: to the end of its last shot, the credits included. */

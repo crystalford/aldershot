@@ -1931,6 +1931,12 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "film_clips", column: "start_ms", ddl: "ALTER TABLE film_clips ADD COLUMN start_ms INTEGER NOT NULL DEFAULT 0" },
   { table: "film_clips", column: "note", ddl: "ALTER TABLE film_clips ADD COLUMN note TEXT" },
   { table: "film_clips", column: "own_sound", ddl: "ALTER TABLE film_clips ADD COLUMN own_sound INTEGER NOT NULL DEFAULT 0" },
+  /* The beat of a film's music (src/film-tempo.ts): its tempo and first beat once listened to, that it has no steady beat, why a listening failed, and when one was last asked for. */
+  { table: "film_music", column: "bpm", ddl: "ALTER TABLE film_music ADD COLUMN bpm REAL" },
+  { table: "film_music", column: "beat_s", ddl: "ALTER TABLE film_music ADD COLUMN beat_s REAL" },
+  { table: "film_music", column: "tempo_none", ddl: "ALTER TABLE film_music ADD COLUMN tempo_none INTEGER NOT NULL DEFAULT 0" },
+  { table: "film_music", column: "tempo_why", ddl: "ALTER TABLE film_music ADD COLUMN tempo_why TEXT" },
+  { table: "film_music", column: "tempo_at", ddl: "ALTER TABLE film_music ADD COLUMN tempo_at INTEGER" },
   /* A still copied from a stock library (src/stock-nasa.ts): who it is credited to, the address it was copied from, and the terms it is used under, beside its file. */
   { table: "film_clips", column: "credit", ddl: "ALTER TABLE film_clips ADD COLUMN credit TEXT" },
   { table: "film_clips", column: "from_url", ddl: "ALTER TABLE film_clips ADD COLUMN from_url TEXT" },
