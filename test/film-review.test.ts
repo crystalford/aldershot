@@ -185,5 +185,5 @@ test("the route keeps what was on the page, only for a shot the film has, and th
   assert.ok(route.includes("return c.redirect(`/p/${project.id}/film?lens=script&read=1#read`, 303);"));
   assert.ok(index.includes('reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1",'));
   const page = readFileSync(join(import.meta.dirname, "..", "src", "ui", "pages", "film.ts"), "utf8");
-  assert.ok(page.includes(": d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined)}"));
+  assert.ok(page.includes(": d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, scriptLints(film))}"));
 });
