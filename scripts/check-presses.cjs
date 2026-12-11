@@ -329,6 +329,20 @@ async function main() {
       const off = await ramps();
       return off.length === 0 || "put back, and the film still has " + JSON.stringify(off);
     });
+    /* A picture from NASA's library (src/stock-nasa.ts). The gate can't hang on NASA being up, so this presses the
+       half that calls nobody: a picture asked for by something that isn't one of the library's ids comes back to
+       the shot saying so, and puts nothing on it. A real still is fetched and rendered by scripts/first-run.cjs. */
+    await press("Use this picture, for a picture the library doesn't have, says so on the shot and puts nothing on it", async () => {
+      await go(BASE + "/p/" + fid + "/film/shot?at=s1:0");
+      if (!(await page.locator('#stock input[name="stock"]').count())) return "the shot's page has no search of NASA's pictures";
+      const res = await page.request.post(BASE + "/p/" + fid + "/film/shot/stock", { form: { at: "s1:0", id: "../nope", stock: "" }, maxRedirects: 0 });
+      const back = String(res.headers()["location"] || "");
+      if (!/stockwhy=gone/.test(back)) return "it answered " + res.status() + " and went to " + JSON.stringify(back);
+      await go(BASE + back);
+      const said = await page.locator('#stock [role="status"]').innerText().catch(() => "");
+      if (!/isn’t in NASA’s library/.test(said)) return "the page says " + JSON.stringify(said.slice(0, 80));
+      return (await page.locator("#clip img").count()) === 0 || "a picture is on the shot";
+    });
     /* The script read for claims (src/film-claim-read.ts). This server has no model behind it, so what a press
        can do here is fail well: come back to the list, say in a sentence that no line was read, write nothing
        down, and leave the press there. The reading itself is run on the real model by scripts/first-run.cjs. */

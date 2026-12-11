@@ -221,7 +221,7 @@ export function schema(db: DatabaseSync): void {
       sample INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
     CREATE TABLE film_clips (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL, block INTEGER NOT NULL,
       r2_key TEXT NOT NULL, mime TEXT NOT NULL, dur_ms INTEGER, off INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL,
-      source_id TEXT, start_ms INTEGER NOT NULL DEFAULT 0, note TEXT, own_sound INTEGER NOT NULL DEFAULT 0);
+      source_id TEXT, start_ms INTEGER NOT NULL DEFAULT 0, note TEXT, own_sound INTEGER NOT NULL DEFAULT 0, credit TEXT, from_url TEXT, licence TEXT);
     CREATE TABLE film_takes (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL,
       block INTEGER NOT NULL, r2_key TEXT NOT NULL, dur_ms INTEGER, created_at INTEGER NOT NULL,
       verdict TEXT, reason TEXT, words TEXT, measured_ms INTEGER);

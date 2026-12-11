@@ -77,6 +77,7 @@ import { getWide, isWideRule } from "./film-wide.ts";
 import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { checkLink } from "./link-check.ts";
 import { spanIn } from "./film-ramp.ts";
+import { nasaFetch, nasaSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
 import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
@@ -2724,6 +2725,37 @@ app.post("/p/:id/film/claim/no", async (c) => {
 });
 
 /**
+ * "Use this picture" on a shot's search of NASA's library (src/stock-nasa.ts).
+ * The item is asked for again by its id, so what is kept is what the library
+ * says it is; its still is copied into the film's storage and put on the
+ * shot as a photo, with its credit, where it was copied from and its terms
+ * on the same row. A drawn or generated shot becomes a shot of something
+ * real, which is what it now is. Anything that stops it is said on the page.
+ */
+app.post("/p/:id/film/shot/stock", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const ref = shotRef(text("at"));
+  if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  const b = (await filmNow(c.env.DB, project.id, plan)).film.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
+  const back = `/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}`;
+  if (!b || !STOCK_KINDS.includes(b.picture.kind)) return c.redirect(back, 303);
+  const got = await nasaFetch((u, init) => fetch(u, init), text("id"));
+  if ("problem" in got) return c.redirect(`${back}&stock=${encodeURIComponent(text("stock").slice(0, STOCK_Q_MAX))}&stockwhy=${got.problem}#stock`, 303);
+  const key = `u/${user.id}/films/${project.id}/clips/${ref.section}-${ref.i}-${Date.now()}.${got.mime === "image/png" ? "png" : "jpg"}`;
+  await c.env.MEDIA.put(key, got.bytes, { httpMetadata: { contentType: got.mime } });
+  /* A drawing or a generated picture gives way to the real thing: the shot becomes one a file can be the picture of. */
+  if (!CLIP_KINDS.includes(b.picture.kind)) await editShot(c.env.DB, project.id, plan, ref, stockEdit(got.picture));
+  await addFilmClip(c.env.DB, { projectId: project.id, ref, key, mime: got.mime, durMs: null, stock: stockRow(got.picture) });
+  return c.redirect(`${back}#clip`, 303);
+});
+
+/**
  * "Read them for claims" under To do's "Might be claims" (src/film-claim-read.ts):
  * the film's spoken lines that no pattern points at, nobody has decided
  * about and nobody has read are read once, by the classifying model, for
@@ -3056,7 +3088,7 @@ app.get("/p/:id/film/shot", async (c) => {
     page(
       { title: project.title, view: "room", screenLabel: "Shot", email: user.email },
       renderShot({
-        projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", claim, wide: now.wide,
+        projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: STOCK_KINDS.includes(shotB.picture.kind) && (c.req.query("stock") ?? "").trim() ? await nasaSearch((u, init) => fetch(u, init), c.req.query("stock") ?? "") : null, stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide,
         clip: clipOf(now.clips, ref),
         /* Moments of footage already read, offered for a shot a clip can be the picture of: the ones that say the shot's words, or what was searched for. */
         moments: CLIP_KINDS.includes(section.blocks[ref.i].picture.kind)

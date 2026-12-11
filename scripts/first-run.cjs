@@ -454,6 +454,34 @@ async function main() {
       return 'its page offers to generate it';
     });
 
+    /* A PICTURE FROM NASA'S LIBRARY (src/stock-nasa.ts) on the film's first shot: searched for, used, copied into
+       storage with its credit, and in the film that renders below. The library is somebody else's machine: when
+       this runner can't reach it the step is skipped and says so, because that is no fault of anything here. */
+    const NASA = 'https://images-api.nasa.gov/search?q=kettle&media_type=image&page_size=1';
+    const reached = await fetch(NASA, { signal: AbortSignal.timeout(15000) }).then((r) => r.ok).catch(() => false);
+    if (!reached) skip('a shot is given a picture from NASA\'s library', 'NASA\'s library could not be reached from this runner');
+    else
+      await step('a shot is given a picture from NASA\'s library, copied in with its credit', async () => {
+        const first = film.shots[0];
+        const html = await (await page.request.get(`${BASE}/p/${film.id}/film/shot?at=${encodeURIComponent(first.at)}&stock=${encodeURIComponent('kitchen')}`, { timeout: 60000 })).text();
+        const ids = [...html.matchAll(/name="id" value="([^"]+)"/g)].map((m) => m[1]);
+        if (!ids.length) throw new Error('the search for "kitchen" offered nothing: ' + ((/role="status"[^>]*>([^<]+)</.exec(html) || [])[1] || 'no reason on the page'));
+        const res = await page.request.post(`${BASE}/p/${film.id}/film/shot/stock`, { form: { at: first.at, id: ids[0], stock: 'kitchen' }, maxRedirects: 0, timeout: 90000 });
+        const back = String(res.headers()['location'] || '');
+        if (/stockwhy=/.test(back)) throw new Error(`using the first of ${ids.length} came back with "${(/stockwhy=([a-z]+)/.exec(back) || [])[1]}"`);
+        const [section, block] = first.at.split(':');
+        const row = one('SELECT r2_key, mime, credit, from_url, licence, note FROM film_clips WHERE project_id=? AND section=? AND block=? AND off=0 ORDER BY created_at DESC LIMIT 1', film.id, section, Number(block));
+        if (!row) throw new Error('nothing was put on the shot');
+        if (!/^NASA/.test(row.credit || '') || !/^https:\/\/images\.nasa\.gov\/details\//.test(row.from_url || '') || !row.licence) throw new Error(`the row beside the file says credit "${row.credit}", from "${row.from_url}", terms "${row.licence}"`);
+        const got = await fetch(`${BASE}/media/${row.r2_key}`);
+        const bytes = Buffer.from(await got.arrayBuffer());
+        if (got.status !== 200 || bytes.length < 2000) throw new Error(`the copied file answers ${got.status} with ${bytes.length} bytes`);
+        writeFileSync(path.join(OUT, `stock.${row.mime === 'image/png' ? 'png' : 'jpg'}`), bytes);
+        const shot = await (await page.request.get(`${BASE}/p/${film.id}/film/shot?at=${encodeURIComponent(first.at)}`)).text();
+        if (!shot.includes(`Credit: ${row.credit}`)) throw new Error('the shot\'s page doesn\'t say whose the picture is');
+        return `${ids.length} offered; "${row.note}" copied in (${Math.round(bytes.length / 1024)} KB, ${row.mime}), credited to ${row.credit}`;
+      });
+
     await step('Fill the film: drawings by the real model, and the picture by the real maker', async () => {
       const res = await page.request.post(`${BASE}/p/${film.id}/film/fill`, { form: {}, maxRedirects: 0 });
       if (res.status() >= 400) throw new Error(`Fill answered ${res.status()}`);

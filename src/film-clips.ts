@@ -103,27 +103,29 @@ export interface FilmClip {
   note: string | null;
   /** Its own sound is the shot's sound ("Use its own sound"). */
   ownSound: boolean;
+  /** For a still copied from a stock library (src/stock-nasa.ts): who it is credited to, where it was copied from, and the terms it is used under. Null on everything the person brought. */
+  stock?: { credit: string; url: string; licence: string } | null;
 }
 
 /** Every clip still on a shot, oldest first: the last of a shot's is the one in the film. */
 export async function filmClips(db: D1Database, projectId: string): Promise<FilmClip[]> {
   const { results } = await db
-    .prepare("SELECT id, section, block, r2_key, mime, dur_ms, created_at, source_id, start_ms, note, own_sound FROM film_clips WHERE project_id = ? AND off = 0 ORDER BY created_at, rowid")
+    .prepare("SELECT id, section, block, r2_key, mime, dur_ms, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence FROM film_clips WHERE project_id = ? AND off = 0 ORDER BY created_at, rowid")
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null }>();
-  return (results ?? []).map((r) => ({ id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound }));
+    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null; credit: string | null; from_url: string | null; licence: string | null }>();
+  return (results ?? []).map((r) => ({ id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound , stock: r.credit && r.from_url ? { credit: r.credit, url: r.from_url, licence: r.licence ?? "" } : null }));
 }
 
 /** A clip, put on a shot: the file is already stored when this is written, so a row never points at nothing. */
 export async function addFilmClip(
   db: D1Database,
-  c: { projectId: string; ref: BlockRef; key: string; mime: string; durMs: number | null; from?: { sourceId: string; startMs: number; note: string } },
+  c: { projectId: string; ref: BlockRef; key: string; mime: string; durMs: number | null; from?: { sourceId: string; startMs: number; note: string }; stock?: { credit: string; url: string; licence: string; note: string } },
   now = Date.now(),
 ): Promise<string> {
   const id = ulid(now);
   await db
-    .prepare("INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)")
-    .bind(id, c.projectId, c.ref.section, c.ref.i, c.key, c.mime, c.durMs, now, c.from?.sourceId ?? null, Math.max(0, Math.round(c.from?.startMs ?? 0)), c.from?.note ?? null)
+    .prepare("INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, credit, from_url, licence) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, c.projectId, c.ref.section, c.ref.i, c.key, c.mime, c.durMs, now, c.from?.sourceId ?? null, Math.max(0, Math.round(c.from?.startMs ?? 0)), c.from?.note ?? c.stock?.note ?? null, c.stock?.credit ?? null, c.stock?.url ?? null, c.stock?.licence ?? null)
     .run();
   return id;
 }

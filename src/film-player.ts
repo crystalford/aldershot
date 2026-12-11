@@ -291,7 +291,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* And a shot asked of Scout that plays from the person's own file is
          credited to the find it has, when it has one: the footage is whose
          it was. With no find there is nobody to name. */
-      const credit = kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f) : kind === "wanted" && file && f ? creditOf(b.picture.what, f) : null;
+      /* A still copied from a stock library is credited to whoever the library credits, whatever the shot was planned as: its terms ask for it (src/stock-nasa.ts). */
+      const credit = photo?.stock ? `Credit: ${photo.stock.credit}` : kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f) : kind === "wanted" && file && f ? creditOf(b.picture.what, f) : null;
       if (credit && !credits.includes(credit)) credits.push(credit);
       /* THE SHOT'S OWN CHOICE, where it has made one, and the film's rule
          where it hasn't (the canvas's `topsOf`). */
