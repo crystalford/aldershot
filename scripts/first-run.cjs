@@ -327,6 +327,9 @@ async function main() {
       await page.screenshot({ path: path.join(OUT, 'cut.png') });
       if (!lines) throw new Error('the cut has no lines in it');
       if (!pass) throw new Error(`the cut has ${lines} lines and nothing was done with the sentence: no pass was recorded`);
+      /* The sample was written to have parts where someone is working something out, which is what the sentence asks
+         for. On 11 Dec the scorer ran out of room and this said "no matches" and passed (src/score.ts, SCORE_ROOM). */
+      if (/^no matches/.test(pass.result)) throw new Error(`the pass says "${pass.result}" about a video written to have what the sentence asks for`);
       const text = await page.locator('body').innerText();
       const runtime = (/The cut\s+(\d+:\d\d)/.exec(text) || [])[1];
       const whole = Math.round(sample.seconds);

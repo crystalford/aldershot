@@ -312,6 +312,8 @@ export function wasTruncated(tokensOut: number, maxTokens: number): boolean {
  *   src/naming.ts     32 → every call came back at exactly 32
  *   src/judge.ts    2000 → two claims of nineteen lost, read as caution
  *   src/judge.ts    5300 → the hardest claim spends 4355 and fails under load
+ *   src/score.ts    8000 → a 45-second video, read as "no matches" (the
+ *                          fourth; `runRead` now asks again, see below)
  *
  * None of the three announced itself. The first was found by reading token
  * counts by hand, the second by an eval set that happened to have controls,
@@ -358,10 +360,43 @@ export async function runRead(
   /* Every call on the ledger as it is made: our account, Workers AI's own
      word on what it cost. See src/call-ledger.ts. */
   await recordCall(env, { work: where, model, provider: "workers-ai", paid_by: "us", raw });
-  const { tokensOut } = usageTokens(raw);
-  reportRoom(where, tokensOut, Number(input.max_tokens ?? 0));
-  return raw;
+  const room = Number(input.max_tokens ?? 0);
+  if (!reportRoom(where, usageTokens(raw).tokensOut, room)) return raw;
+  /*
+   * CUT OFF: ASKED ONCE MORE, WITH TWICE THE ROOM.
+   *
+   * The warning above was the fourth budget's way of announcing itself, and
+   * it announced itself to a log. On 11 Dec 2026 the first run, for real,
+   * had the scorer spend all 8000 of its tokens thinking about a 45-second
+   * video; nothing could be read of the answer, and the person was told "no
+   * matches — try different words". Thirteen callers come through here, each
+   * with a budget somebody sized for the answer.
+   *
+   * So the seam does what the judge and Sketch each learned to do by hand:
+   * one more ask, with double. Once, because a model that can't answer in
+   * that is a bill. Both asks are on the ledger. If the bigger ask can't be
+   * made (a model that takes no more room, or is busy), the first answer is
+   * what the caller gets. Either way an answer that is still cut off is
+   * remembered as one (`cutOff`), so a caller who read nothing from it can
+   * say "it ran out of room" and never "there was nothing there".
+   */
+  let last = raw;
+  try {
+    const again = await env.AI.run(model, { ...input, max_tokens: room * 2 });
+    await recordCall(env, { work: where, model, provider: "workers-ai", paid_by: "us", raw: again });
+    last = again;
+    if (!reportRoom(where, usageTokens(again).tokensOut, room * 2)) return again;
+  } catch {
+    /* The first answer stands. */
+  }
+  if (last && typeof last === "object") CUT_OFF.add(last);
+  return last;
 }
+
+/** Answers `runRead` handed back that were still cut off after it had asked twice. Held weakly: an answer nobody keeps is forgotten. */
+const CUT_OFF = new WeakSet<object>();
+/** Whether this answer, from `runRead`, is one that ran out of room even with twice what was asked for. */
+export const cutOff = (raw: unknown): boolean => typeof raw === "object" && raw !== null && CUT_OFF.has(raw);
 
 export async function callReason(
   env: { AI: { run(model: string, input: Record<string, unknown>): Promise<unknown> }; ANTHROPIC_API_KEY?: string; OWN_ANTHROPIC_KEY?: string } & LedgerEnv,
