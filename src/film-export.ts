@@ -237,6 +237,7 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
   const credited = p.shots.filter((s) => s.by);
   const creditOf = new Map(credited.map((s) => [`${s.section}:${s.shot - 1}`, s.by!.replace(/^Credit: /, "")]));
   const claimOf = new Map(p.claims.map((c) => [`${c.ref.section}:${c.ref.i}`, c]));
+  const stockOf = new Map(p.shots.filter((s) => s.stock).map((s) => [`${s.section}:${s.shot - 1}`, s.stock!]));
   let lastAct = -1;
   const script = `# ${title}\n\n${claim && claim !== title ? `${claim}\n\n` : ""}${film.sections
     .map((s) => {
@@ -260,7 +261,7 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
     {
       name: "credits.md",
       what: credited.length ? `${credited.length} ${credited.length === 1 ? "credit" : "credits"} for other people’s footage, in order.` : "Nothing from outside to credit.",
-      data: `# Credits — ${title}\n\n${credited.length ? credited.map((s) => `- ${fmt(Math.floor(s.startS))} — ${s.by!.replace(/^Credit: /, "")}  \n  ${s.what}${s.find ? `  \n  ${s.find.url}` : ""}`).join("\n") : "Nothing in this film is someone else’s."}\n`,
+      data: `# Credits — ${title}\n\n${credited.length ? credited.map((s) => `- ${fmt(Math.floor(s.startS))} — ${s.by!.replace(/^Credit: /, "")}  \n  ${s.what}${s.stock ? `  \n  ${s.stock.url}  \n  ${s.stock.licence}` : s.find ? `  \n  ${s.find.url}` : ""}`).join("\n") : "Nothing in this film is someone else’s."}\n`,
     },
   ];
   files.push({
@@ -302,6 +303,8 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
               line: b.sound.text,
               voice: b.sound.mode === "vo" ? (b.sound.status === "rec" ? "recorded" : "not recorded") : null,
               credit: creditOf.get(k) ?? null,
+              /* A still copied from a stock library: where it came from and the terms it is used under, for whoever clears the film. */
+              ...(stockOf.get(k) ? { copiedFrom: { page: stockOf.get(k)!.url, terms: stockOf.get(k)!.licence } } : {}),
               /* A generated picture: that it is one, what made it, and the label it plays under. */
               generated: genOf.has(k) ? { madeWith: madeWith(genOf.get(k)!.made, genOf.get(k)!), label: genOf.get(k)!.label } : null,
               claim: c ? (c.receipt ? { backed: true, says: c.receipt.says, from: c.receipt.from, url: c.receipt.url || null, standing: c.receipt.standing ?? null, checkedBy: c.receipt.find ? "Scout" : "nobody here" } : { backed: false }) : null,

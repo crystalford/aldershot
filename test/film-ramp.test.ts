@@ -235,13 +235,14 @@ test("in the player the shot carries its ramp: what it shows while it races, the
   const { list, now } = await rampedShots({ captions: true });
   const sh = list.find((x) => x.section === "s14" && x.shot === 1)!;
   const b = now.film.sections.find((s) => s.id === "s14")!.blocks[0];
-  assert.deepEqual(sh.ramp, { span: 682, label: b.picture.what, moment: b.sound.text, solid: true });
+  assert.deepEqual(sh.ramp, { span: 682, label: "11 minutes 22 seconds", moment: b.sound.text, solid: true });
+  assert.notEqual(b.picture.what, "", "what the shot shows is not what the plate says");
   assert.equal(sh.captions, false, "the plate carries the line");
   assert.ok(list.some((x) => x.captions));
   /* Over a motion graphic it is the whole picture, drawn or not yet. */
   const drawn = list.find((x) => x.section === "s3" && x.shot === 2)!;
   assert.deepEqual([drawn.ramp?.span, drawn.ramp?.solid], [Math.round(10 * 365.25 * 86400), true]);
-  /* Its picture as described isn't shown, so the plate while it races is the stretch; and nothing calls it a ghost or draws it faint. */
+  /* The plate while it races is the stretch here too; and nothing calls it a ghost or draws it faint. */
   assert.deepEqual([drawn.ramp?.label, drawn.label, drawn.faint], ["10 years", "", false]);
   assert.ok(sh.label !== "", "someone else's shot keeps its label");
   /* A rule that put one on a shot of you anyway is not drawn. */

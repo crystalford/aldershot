@@ -254,10 +254,13 @@ export function drawingEngine() {
     } else if (t === "chart") {
       const items = String(fw.items || "").split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 6).map((s): [string, number, string] => { const m = s.match(/^(.*?):\s*([\d.,]+)/); return m ? [m[1], parseFloat(m[2].replace(/,/g, "")), m[2]] : [s, 0, ""]; });
       const max = Math.max(1, ...items.map((x) => x[1])), n = Math.max(1, items.length), bh = Math.min(56, 300 / n), gap = bh * 0.45, top = 270 - (n * (bh + gap) - gap) / 2 + 10;
+      /* A figure with its unit, as it is written: a currency sign goes before the number ("£400"), a percent sign straight after ("40%"), a word after a space ("400 pounds"). The first real film rendered "400 £". */
+      const unit = String(fw.unit || "").trim();
+      const fig = (raw: string) => (!unit ? raw : /^[£$€¥₹₩₽]$/.test(unit) ? unit + raw : unit === "%" ? raw + "%" : raw + " " + unit);
       items.forEach(([lab, v, raw], i) => {
         const y = top + i * (bh + gap), k = p(0.4 + i * 0.35, 1.6 + i * 0.35), ww = 470 * (v / max) * k;
         text(300, y + bh * 0.68, lab, { id: "lab" + i, size: 21, anchor: "end", fill: "rgba(236,236,241,0.75)", op: p(i * 0.3, i * 0.3 + 0.6) });
-        rect(320, y, Math.max(0.01, ww), bh, { rx: 3, op: 0.85 }); text(330 + ww, y + bh * 0.68, raw + (fw.unit ? " " + fw.unit : ""), { id: "val" + i, size: 21, anchor: "start", op: k });
+        rect(320, y, Math.max(0.01, ww), bh, { rx: 3, op: 0.85 }); text(330 + ww, y + bh * 0.68, fig(raw), { id: "val" + i, size: 21, anchor: "start", op: k });
       });
       text(480, 60, fw.caption, { id: "caption", size: 26, ...SERIF, op: p(0, 1) });
     } else if (t === "wave") {

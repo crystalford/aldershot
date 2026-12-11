@@ -455,6 +455,17 @@ test("a number the shot says in words backs the same number in digits", async ()
   assert.deepEqual(unbackedNumbers({ design: "figures", words: { items: "1966: 4.5%\n1970: 2.1%" } } as never, shot), ["1970", "2.1"]);
 });
 
+test("a bar chart writes a figure with its unit the way it is written: £400, 40%, 400 pounds", () => {
+  const drawn = (unit: string) => drawingSvg({ design: "chart", words: { items: "Rent: 400\nVan: 60", unit, caption: "What it costs" } }, stillAt(10), 10);
+  /* The first real film's chart came out "400 £". */
+  for (const sign of ["£", "$", "€", " £ "]) assert.ok(drawn(sign).includes(`>${sign.trim()}400<`) && drawn(sign).includes(`>${sign.trim()}60<`) && !drawn(sign).includes(`400 ${sign.trim()}`), sign);
+  assert.ok(drawn("%").includes(">400%<") && !drawn("%").includes("400 %"));
+  assert.ok(drawn("pounds").includes(">400 pounds<"));
+  assert.ok(drawn(" pounds").includes(">400 pounds<"), "one space, however the unit was typed");
+  assert.ok(drawn("M").includes(">400 M<"));
+  assert.ok(drawn("").includes(">400<") && drawn("  ").includes(">400<"));
+});
+
 test("a line that says something costs nothing backs a zero beside it, and only that", () => {
   /* The first real run's shot, and the chart the live model drew for it. */
   const shot = { scene: "The sum", what: "A drawing of the sum", line: "A month of rent is four hundred pounds. A van is sixty. The passport costs nothing but time." };

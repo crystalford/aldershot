@@ -97,6 +97,8 @@ export interface PlayShot {
   clip?: { src: string; durS: number | null; fromS: number; sound: boolean } | null;
   /** The still is a photo the person uploaded (src/film-clips.ts), not a generated picture: it plays the same way and is labelled as nothing. */
   photo?: boolean;
+  /** The still was copied from a stock library (src/stock-nasa.ts): who it is credited to, the item's own page, and the terms it is used under. For the package's credits and manifest. */
+  stock?: { credit: string; url: string; licence: string };
   /** For a framed shot with a find: where it is. */
   find: { url: string; source: string; atS: number } | null;
   /** For a cleared find with no file behind it: the platform's own player for it (src/find-embed.ts). Shown only while the film plays. */
@@ -113,7 +115,7 @@ export interface PlayShot {
   kinetic: boolean;
   /**
    * Told as a speed ramp (src/film-ramp.ts): the stretch it races through,
-   * what is on the plate while it does (what the shot shows) and what it
+   * what is on the plate while it does (the stretch, in words) and what it
    * stops on (the line, where there is one). Null on every other shot — and
    * on a shot that plays a clip, a drawing or a globe, which move already.
    */
@@ -297,9 +299,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* THE SHOT'S OWN CHOICE, where it has made one, and the film's rule
          where it hasn't (the canvas's `topsOf`). */
       const own = b.own ?? {};
-      /* A speed ramp is drawn over a still or over the words of a shot not made yet. Its plate while it races is what the shot shows; what it stops on is the line, and the picture's words again where nothing is said. A motion graphic told as a ramp shows nothing but the ramp, so its plate while it races is the stretch itself. */
+      /* A speed ramp is drawn over a still or over the words of a shot not made yet. Its plate while it races is the stretch itself ("11 days"); what it stops on is the line, and what the picture shows where nothing is said. The plate used to be what the shot shows, and the first film rendered for real raced past the name of a stock photograph. */
       const embed = f && kind === "found" && (status === "have" || status === "approved") && !file ? findEmbed(f.url, mode === "sync") : null;
-      const ramp = b.device === "ramp" && b.ramp && rampable(b) && RAMP_LOOKS.includes(look) && !embed ? { ...b.ramp, label: kind === "sketch" ? spanSays(b.ramp.span) : b.picture.what, moment: mode === "vo" || mode === "sync" ? b.sound.text : b.picture.what, solid: look !== "picture" } : null;
+      const ramp = b.device === "ramp" && b.ramp && rampable(b) && RAMP_LOOKS.includes(look) && !embed ? { ...b.ramp, label: spanSays(b.ramp.span), moment: mode === "vo" || mode === "sync" ? b.sound.text : b.picture.what, solid: look !== "picture" } : null;
       const creditOn = own.credit ?? wide.credits;
       if (credit && creditOn) shown.add(credit);
       out.push({
@@ -319,6 +321,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         drawing,
         image: photo ? clipSrc(photo) : (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,
         photo: Boolean(photo),
+        ...(photo?.stock ? { stock: photo.stock } : {}),
         made: (look === "picture" || look === "globe") && picture ? { maker: picture.maker, model: picture.model } : null,
         /* Under a speed ramp the still is held: the clock is what moves. */
         camera: look === "picture" && ramp ? { move: "still", x: 0.5, y: 0.5 } : look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
