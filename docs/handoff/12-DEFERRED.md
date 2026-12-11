@@ -1143,3 +1143,25 @@ Left:
 - "No kettle" keeps out moments that say the word. It goes by words, as a
   pasted brief's "no politics" does, not by meaning.
 - Rules already saved under the old name "r-drop" keep it.
+
+## Every write route, sent odd bodies (11 Dec 2026)
+
+144 requests to the write routes of a cut and the account: empty bodies,
+wrong types, things that aren't there. Eight answered 500. Fixed:
+
+- A first sentence with one word longer than 48 bytes in it (an id, a hash).
+  D1 takes a LIKE pattern of 50 bytes; the words search threw and no cut was
+  made. Such a word is no longer looked for. The test database refuses a
+  longer pattern now, as it refuses over a hundred bound values.
+- Pulling a moment into a cut by an id that is no longer there broke a
+  foreign key (500); it also took any id without asking whose it was. It is
+  checked to be one of the person's own.
+- Fifteen places trimmed a posted field without asking whether it was a
+  string.
+- Nothing answered an error that no route caught. A model that doesn't answer
+  where a route has no catch (drafting a plan is one) went out as the
+  framework's "Internal Server Error". The app now answers in its own words,
+  as JSON to a script and as a page to a person, and logs what was thrown.
+
+Left: which routes should catch a model that doesn't answer and say something
+more useful than the general sentence. Drafting a plan is the one found.

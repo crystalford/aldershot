@@ -173,8 +173,18 @@ export async function threadIdsByClip(db: D1Database, userId: string): Promise<M
  * a word narrows rather than widens, which is what people expect from a search
  * box even though it is the opposite of how relevance ranking usually works.
  */
+/**
+ * A word D1 can look for with LIKE. Its pattern may be 50 bytes long, and
+ * ours is the word with a % either side: a longer one (a pasted id, a hash,
+ * a very long compound) is refused with "LIKE or GLOB pattern too complex",
+ * which took the whole search with it, and a first sentence with one such
+ * word in it answered 500. A word that long is not looked for; the others are.
+ */
+export const LIKE_MAX_BYTES = 48;
+export const likeable = (term: string): boolean => new TextEncoder().encode(term).length <= LIKE_MAX_BYTES;
+
 export async function searchExact(db: D1Database, userId: string, query: string, limit = 60): Promise<Moment[]> {
-  const terms = query.trim().toLowerCase().split(/\s+/).filter((t) => t.length > 1).slice(0, 6);
+  const terms = query.trim().toLowerCase().split(/\s+/).filter((t) => t.length > 1 && likeable(t)).slice(0, 6);
   if (!terms.length) return listMoments(db, userId, limit);
 
   const where = terms.map(() => `(LOWER(c.quote) LIKE ? OR LOWER(s.title) LIKE ?)`).join(" AND ");
@@ -219,7 +229,7 @@ export async function searchAny(
   /* Six is the ceiling searchExact already uses, and the reason is the same:
      every term is two LIKEs over every row, and a brief's seventh content
      word adds candidates nobody will read. */
-  const want = [...new Set(terms.filter((t) => t.length > 2))].slice(0, 6);
+  const want = [...new Set(terms.filter((t) => t.length > 2 && likeable(t)))].slice(0, 6);
   if (!want.length) return [];
 
   const where = want.map(() => `(LOWER(c.quote) LIKE ? OR LOWER(s.title) LIKE ?)`).join(" OR ");

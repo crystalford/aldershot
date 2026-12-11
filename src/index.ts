@@ -214,6 +214,36 @@ export { AudioContainer, RenderContainer } from "./render.ts";
 
 const app = new Hono<{ Bindings: Env }>();
 
+/**
+ * WHEN SOMETHING NOBODY CAUGHT GOES WRONG, THE PERSON IS TOLD SO.
+ *
+ * There was no handler, so anything thrown and not caught (a model that
+ * didn't answer where a route had no catch, a database refusal, a mistake
+ * of ours) went out as the framework's bare "Internal Server Error". A page
+ * script that expects an answer with an `error` in it had nothing to show,
+ * and a pressed button looked as though it had done nothing. Found by
+ * sending every write route odd bodies (11 Dec 2026).
+ *
+ * The answer is ours to word and never the machine's: what was thrown is
+ * written to the log, with the route, and is not sent. A thrown redirect or
+ * "sign in" (requireUser) is not an error and goes out as it always did.
+ */
+const WENT_WRONG = "That didn’t work, and the fault is ours, not yours. Try it again; if it keeps happening, tell us what you pressed.";
+app.onError((err, c) => {
+  if (err instanceof HTTPException) return err.getResponse();
+  const path = new URL(c.req.url).pathname;
+  console.error(`[error] ${c.req.method} ${path}: ${err instanceof Error ? `${err.name}: ${err.message}` : String(err)}`);
+  if (path.startsWith("/api/") || (c.req.header("accept") ?? "").includes("application/json")) return c.json({ error: WENT_WRONG }, 500);
+  /* A page of its own, with nothing of the app's shell in it: if the shell is what threw, this still answers. */
+  return c.html(
+    noDevNotes(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aldershot</title></head>
+      <body style="margin:0;background:${C.canvas};color:${C.ink};font-family:system-ui,sans-serif"><div style="max-width:520px;margin:18vh auto 0;padding:0 24px">
+      <p style="font-size:17px;line-height:1.5;margin:0 0 18px">${WENT_WRONG}</p>
+      <p style="margin:0"><a href="/" style="color:${C.ink};font-size:14px">Back to the start</a></p></div></body></html>`),
+    500,
+  );
+});
+
 /** The request context, as every route in this file sees it. */
 type Ctx = Context<{ Bindings: Env }>;
 
@@ -224,6 +254,14 @@ type Ctx = Context<{ Bindings: Env }>;
  * then rejects every property access — this keeps the declared shape and
  * makes every field optional at the call site, where it belongs.
  */
+/**
+ * A field of a posted body, as the words in it: trimmed, and empty when it
+ * is missing or is not a string. A body is whatever was sent, whatever type
+ * the route wrote down for it; trimming a field without asking threw on a
+ * number, and the answer to a body with a 5 where the sentence goes was a 500.
+ */
+const said = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+
 async function body<T extends object>(c: { req: { json<U>(): Promise<U> } }): Promise<Partial<T>> {
   return await c.req.json<Partial<T>>().catch(() => ({}) as Partial<T>);
 }
@@ -4495,6 +4533,10 @@ app.post("/api/projects/:id/blocks/insert", async (c) => {
    * which is what the whole seam used to be.
    */
   if (kind === "clip" && !b.clipId) return c.json({ error: "which clip?" }, 400);
+  /* And it has to be a moment of this person's that is still there. The id went straight into the cut: one from a
+     page that had gone stale (the moment deleted in another tab) broke the foreign key and answered 500, and one that
+     was somebody else's would have been a block naming their footage. */
+  if (kind === "clip" && !(await momentsByIds(c.env.DB, user.id, [said(b.clipId)])).length) return c.json({ error: "That moment isn’t in your library any more." }, 422);
 
   const existing = await getBeats(c.env.DB, project.id);
   const beats = await insertBeat(c.env.DB, project.id, existing.length, {
@@ -5110,7 +5152,7 @@ app.post("/api/projects/:id/attach", async (c) => {
   if (!scope) return c.json({ error: "this cut already draws on everything you have" }, 422);
 
   const b = await body<{ sourceId: string }>(c);
-  const sourceId = (b.sourceId || "").trim();
+  const sourceId = said(b.sourceId);
   /* Checked against the user's own sources, for the same reason the scope is
      on the way in: it is a filter, and a filter taking arbitrary strings is a
      way to ask about somebody else's library. */
@@ -5203,7 +5245,7 @@ app.post("/api/projects/:id/detach", async (c) => {
   if (!scope) return c.json({ error: "this cut draws on everything you have, so there's no one video to take out" }, 422);
 
   const b = await body<{ sourceId: string }>(c);
-  const sourceId = (b.sourceId || "").trim();
+  const sourceId = said(b.sourceId);
   if (!scope.includes(sourceId)) return c.json({ error: "this cut isn't made from that video" }, 422);
   if (scope.length < 2) return c.json({ error: "it's the only video in this cut. Add another first." }, 422);
 
@@ -5848,13 +5890,13 @@ app.post("/api/angles", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
   const b = await body<{ text: string; source?: string; speaker?: string }>(c);
-  const text = (b.text || "").trim();
+  const text = said(b.text);
   if (!text) return c.json({ error: "what does it start from?" }, 400);
 
   const drafted = await draftAngles(c.env, {
     text,
-    source: (b.source || "").trim() || null,
-    speaker: (b.speaker || "").trim() || null,
+    source: said(b.source) || null,
+    speaker: said(b.speaker) || null,
   });
   if (!drafted.angles.length) {
     return c.json(
@@ -5874,7 +5916,7 @@ app.post("/api/plans", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
   const b = await body<{ topic: string; claim?: string; beats?: unknown }>(c);
-  const topic = (b.topic || "").trim();
+  const topic = said(b.topic);
   if (!topic) return c.json({ error: "what is it about?" }, 400);
 
   /*
@@ -7576,7 +7618,7 @@ app.post("/api/projects/:id/brief", async (c) => {
   if (!project) return c.json({ error: "not found" }, 404);
 
   const b = await body<{ brief: string }>(c);
-  const brief = (b.brief || "").trim();
+  const brief = said(b.brief);
   if (!brief) return c.json({ error: "paste a brief first" }, 400);
 
   const asked = compileBrief(brief);
@@ -7654,7 +7696,7 @@ app.post("/api/projects/:id/passes", async (c) => {
   if (!project) return c.json({ error: "not found" }, 404);
 
   const b = await body<{ instruction: string; apply?: boolean }>(c);
-  const instruction = (b.instruction || "").trim();
+  const instruction = said(b.instruction);
   if (!instruction) return c.json({ error: "say what you want" }, 400);
 
   /*
@@ -8480,11 +8522,11 @@ app.post("/api/connections", async (c) => {
   }>(c);
 
   const conn = {
-    endpoint: (b.endpoint || "").trim(),
-    bucket: (b.bucket || "").trim(),
-    region: (b.region || "").trim() || undefined,
-    accessKeyId: (b.accessKeyId || "").trim(),
-    secretAccessKey: (b.secretAccessKey || "").trim(),
+    endpoint: said(b.endpoint),
+    bucket: said(b.bucket),
+    region: said(b.region) || undefined,
+    accessKeyId: said(b.accessKeyId),
+    secretAccessKey: said(b.secretAccessKey),
   };
   if (!conn.endpoint || !conn.bucket || !conn.accessKeyId || !conn.secretAccessKey) {
     return c.json({ error: "that needs an endpoint, a bucket and a read-only key" }, 422);
@@ -8834,7 +8876,7 @@ app.post("/api/uploads", async (c) => {
     user_id: user.id,
     filename,
     origin: "upload",
-    brief: (b.brief || "").trim(),
+    brief: said(b.brief),
   });
   const partSize = partSizeFor(b.bytes);
 
@@ -9189,7 +9231,7 @@ app.post("/api/begin", async (c) => {
    * it is a stray press.
    */
   if (!b.sourceId) {
-    const brief = (b.brief || "").trim();
+    const brief = said(b.brief);
     if (!brief) return c.json({ error: "pick a video, or say what you want" }, 400);
 
     /*
