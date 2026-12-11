@@ -115,7 +115,7 @@ export interface PlayShot {
   kinetic: boolean;
   /**
    * Told as a speed ramp (src/film-ramp.ts): the stretch it races through,
-   * what is on the plate while it does (what the shot shows) and what it
+   * what is on the plate while it does (the stretch, in words) and what it
    * stops on (the line, where there is one). Null on every other shot — and
    * on a shot that plays a clip, a drawing or a globe, which move already.
    */
@@ -299,9 +299,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* THE SHOT'S OWN CHOICE, where it has made one, and the film's rule
          where it hasn't (the canvas's `topsOf`). */
       const own = b.own ?? {};
-      /* A speed ramp is drawn over a still or over the words of a shot not made yet. Its plate while it races is what the shot shows; what it stops on is the line, and the picture's words again where nothing is said. A motion graphic told as a ramp shows nothing but the ramp, so its plate while it races is the stretch itself. */
+      /* A speed ramp is drawn over a still or over the words of a shot not made yet. Its plate while it races is the stretch itself ("11 days"); what it stops on is the line, and what the picture shows where nothing is said. The plate used to be what the shot shows, and the first film rendered for real raced past the name of a stock photograph. */
       const embed = f && kind === "found" && (status === "have" || status === "approved") && !file ? findEmbed(f.url, mode === "sync") : null;
-      const ramp = b.device === "ramp" && b.ramp && rampable(b) && RAMP_LOOKS.includes(look) && !embed ? { ...b.ramp, label: kind === "sketch" ? spanSays(b.ramp.span) : b.picture.what, moment: mode === "vo" || mode === "sync" ? b.sound.text : b.picture.what, solid: look !== "picture" } : null;
+      const ramp = b.device === "ramp" && b.ramp && rampable(b) && RAMP_LOOKS.includes(look) && !embed ? { ...b.ramp, label: spanSays(b.ramp.span), moment: mode === "vo" || mode === "sync" ? b.sound.text : b.picture.what, solid: look !== "picture" } : null;
       const creditOn = own.credit ?? wide.credits;
       if (credit && creditOn) shown.add(credit);
       out.push({

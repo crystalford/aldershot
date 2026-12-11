@@ -452,7 +452,7 @@ test("a speed ramp plays on the page: the clock where the film's clock has it, a
   p.run(100);
   assert.equal(p.style("now-ramp", "display"), "block");
   assert.equal(p.html("now-ramp"), rampMarks({ dur: sh.dur, ...sh.ramp!, ...RAMP_LOOK }, 0.11));
-  assert.ok(p.html("now-ramp").includes(">×32<") && p.html("now-ramp").includes("Perseverance"));
+  assert.ok(p.html("now-ramp").includes(">×32<") && p.html("now-ramp").includes(">11 minutes 22 seconds<"));
   /* Further on it has stopped, on the line. */
   p.clickPlayFrom(sh.startS + sh.dur * 0.8);
   p.run(50);
