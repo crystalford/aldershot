@@ -992,3 +992,22 @@ Where it is not the research's queue (pass 4, Question 4):
   scene has no claim of its own), and a last line the judge doesn't rate as
   backing the film's claim. "Two words that carry something" in a run is
   this build's bar, not the research's.
+
+## Where a clip to confirm starts (10 Dec 2026)
+
+Built: `src/context.ts`. In a cut whose clips are confirmed before it goes
+out, each clip still to confirm says how it starts: the sentence that came
+just before it, or that it starts part-way through a sentence, with the words
+it leaves out. Read from the transcript's punctuation.
+
+Left, and known:
+
+- A transcript with fewer than one full stop in 25 words says nothing at all,
+  because every clip of it would read as starting mid-sentence. The local
+  fixture's transcripts are like that. How live transcripts are punctuated
+  has not been looked at, so how often this stays silent on real footage is
+  unknown.
+- It tells; it does not move the start, and it does not stop a mid-sentence
+  clip being confirmed.
+- "A count only counts what you confirmed" (the research's frequency claims)
+  is not built: nothing in a cut states a count of instances yet.

@@ -33,6 +33,7 @@ import { wordStruck, type Block } from "../../blocks.ts";
 import { ORDERS, type Order } from "../../rules.ts";
 import { copyOfferSays, ONE_COPY_ASK } from "../../copies.ts";
 import { missedSays, STANDOUTS_WHY } from "../../standouts.ts";
+import { midSays } from "../../context.ts";
 import { CONFIRM_WHY, confirmSays } from "../../confirm.ts";
 import { SCOUT_STOPS, SEND_SCOUT } from "../../claim-scout.ts";
 import { wordEndMs, wordStartMs, type Cut } from "../../cuts.ts";
@@ -253,6 +254,9 @@ export interface CutData {
     copy?: string;
     /** Where each moment in the cut is confirmed before it goes out (src/confirm.ts): whether this one has been. Absent when the cut has no such rule, or the moment is out. */
     confirm?: "yes" | "no";
+    /** Still to confirm: how it starts, as a sentence (src/context.ts `startSays`), and whether that is part-way through one. Empty when it couldn't be told. */
+    starts?: string;
+    startsMid?: boolean;
     /** In a calmest-first run, why it sits where it does (src/intensity.ts `placeSays`); empty otherwise. */
     place?: string;
     /** What makes it a standout of this cut's footage (src/standouts.ts `standoutSays`); empty when it isn't one. */
@@ -2901,12 +2905,13 @@ function confirmBlock(d: CutData): string {
   const row = (m: CutData["moments"][number], undo: boolean) =>
     `<form method="post" action="/p/${esc(d.projectId)}/cut/confirm" style="margin:0;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:8px 10px;border-radius:7px;background:#141418">
       <input type="hidden" name="moment" value="${esc(m.id)}">${undo ? `<input type="hidden" name="undo" value="1">` : ""}
-      <span style="flex:1 1 240px;min-width:0"><span data-content style="display:block;font-size:${SIZE.secondary};line-height:1.5;color:${undo ? C.ink45 : C.ink70}">${esc(m.quote.slice(0, 120))}</span><span data-content style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">${esc(m.source_title)}</span></span>
+      <span style="flex:1 1 240px;min-width:0"><span data-content style="display:block;font-size:${SIZE.secondary};line-height:1.5;color:${undo ? C.ink45 : C.ink70}">${esc(m.quote.slice(0, 120))}</span><span data-content style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">${esc(m.source_title)}</span>${!undo && m.starts ? `<span data-starts${m.startsMid ? ' data-mid' : ""} data-content style="display:block;margin-top:3px;font-size:${SIZE.meta};line-height:1.5;color:${m.startsMid ? C.ink : C.ink45};text-wrap:pretty">${esc(m.starts)}</span>` : ""}</span>
       <button type="submit" style="${btn};background:${undo ? "none" : C.ink};color:${undo ? C.ink45 : C.canvas}${undo ? ";text-decoration:underline;padding:0" : ""}">${undo ? "Take it back" : "I’ve watched it"}</button>
     </form>`;
   return `<div id="confirm" class="confirm-block" style="margin-top:14px;padding:13px 14px;border-radius:${RADIUS.card};background:${C.surface};max-width:720px;scroll-margin-top:96px">
     <div data-content style="font-size:${SIZE.secondary};font-weight:600;color:${left.length ? C.ink : ACCENT.green}">${esc(confirmSays(left.length, mine.length))}</div>
     <div style="margin-top:3px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45};text-wrap:pretty">${esc(CONFIRM_WHY)}</div>
+    ${left.some((m) => m.startsMid) ? `<div data-mid-count data-content style="margin-top:6px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink}">${esc(midSays(left.filter((m) => m.startsMid).length))}</div>` : ""}
     ${left.length ? `<div data-left style="margin-top:9px;display:flex;flex-direction:column;gap:4px">${left.map((m) => row(m, false)).join("")}</div>` : ""}
     ${done.length ? `<details data-done style="margin-top:9px"><summary style="cursor:pointer;list-style:none;font-size:${SIZE.meta};color:${C.ink45}"><span data-content>Confirmed · ${done.length}</span></summary><div style="margin-top:6px;display:flex;flex-direction:column;gap:4px">${done.map((m) => row(m, true)).join("")}</div></details>` : ""}
   </div>`;
