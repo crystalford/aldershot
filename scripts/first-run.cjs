@@ -393,7 +393,7 @@ async function main() {
    * that "nothing says that" is reached, which is the half a judge that
    * agrees with everything would fail. */
   console.log('\n── a question asked of the footage');
-  if (!read) for (const n of ['a question the footage answers', 'a question nothing in it answers']) skip(n, 'the video was not read');
+  if (!read) for (const n of ['a question the footage answers', 'a question the footage is near', 'a question nothing in it answers']) skip(n, 'the video was not read');
   else {
     const asked = async (q) => {
       const t = Date.now();
@@ -411,6 +411,14 @@ async function main() {
       if (!hit) throw new Error(`it answered with ${a.lines.length} line(s) and none mentions the passport: ${a.lines.map((l) => `"${l.quote.slice(0, 60)}"`).join(' ')}`);
       if (!/^\d+:\d\d/.test(hit.atLabel || '')) throw new Error(`the line has no time on it: ${JSON.stringify(hit.atLabel)}`);
       return `"${a.lead}" Found by ${a.how} in ${took}: at ${hit.atLabel}, "${(hit.line || hit.quote).slice(0, 90)}"${a.lines.length > 1 ? `, and ${a.lines.length - 1} more` : ''}${a.nearby.length ? `; ${a.nearby.length} kept apart as nearby` : ''}`;
+    });
+    /* The near miss: the footage talks about the van ("the van is booked for nine") and never says what it costs.
+       The search will find that line; a judge that agrees with whatever it is shown would answer with it. */
+    await step('a question the footage is near and does not answer is not answered with the near line', async () => {
+      const { a, took } = await asked('How much does the van cost?');
+      if (a.lines.length) throw new Error(`it answered with ${a.lines.map((l) => `"${l.quote.slice(0, 80)}"`).join(' ')}`);
+      if (!/^Nothing in your footage/.test(a.lead)) throw new Error(`it said "${a.lead}"`);
+      return `"${a.lead}" Found by ${a.how} in ${took}; ${a.nearby.length} kept apart as nearby${a.nearby.length ? `: "${a.nearby[0].quote.slice(0, 70)}"` : ''}`;
     });
     await step('a question nothing in it answers says so, and offers no line as an answer', async () => {
       const { a, took } = await asked('What did the doctor say about my knee?');
