@@ -250,7 +250,7 @@ test("the shot's page: Camera on a generated shot, the move it has checked; once
   };
   /* Made, the slow push: the five in the canvas's order, the hint, the script, and no dot. */
   let html = page(undefined, true);
-  assert.deepEqual([...html.matchAll(/<input type="radio" name="move" value="(\w+)"( checked)?/g)].map((m) => [m[1], Boolean(m[2])]), [["in", true], ["left", false], ["right", false], ["punch", false], ["still", false], ["parallax", false], ["rack", false]]);
+  assert.deepEqual([...html.matchAll(/<input type="radio" name="move" value="(\w+)"( checked)?/g)].map((m) => [m[1], Boolean(m[2])]), [["in", true], ["left", false], ["right", false], ["punch", false], ["still", false], ["parallax", false], ["rack", false], ["reveal", false]]);
   for (const m of MOVES) assert.ok(html.includes(`>${MOVE_TEXT[m]}</label>`));
   assert.ok(html.includes("Click the picture where the punch-in should land."));
   assert.ok(studio.includes('"Click the picture where the punch-in should land."'));
@@ -279,6 +279,7 @@ test("the moves are a closed list everywhere they are named", () => {
   const all: Move[] = ["in", "left", "right", "punch", "still", "parallax", "rack"];
   /* The canvas's seven, and after them the one that is ours: "read", for a page the person brought (test/film-read.test.ts). */
   assert.deepEqual([...MOVES], all);
-  assert.deepEqual(Object.keys(MOVE_TEXT), [...all, "read"]);
-  assert.deepEqual(Object.keys(MOVE_SAYS), [...all, "read"]);
+  /* And "reveal", the canvas's Archive reveal, which on a still is a camera move (test/film-pitch.test.ts). */
+  assert.deepEqual(Object.keys(MOVE_TEXT), [...all, "read", "reveal"]);
+  assert.deepEqual(Object.keys(MOVE_SAYS), [...all, "read", "reveal"]);
 });

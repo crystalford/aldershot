@@ -402,7 +402,7 @@ export const SHOT_KINDS = ["sketch", "wanted", "you", "card", "hold", "gen"] as 
 export type ShotKind = (typeof SHOT_KINDS)[number];
 
 /** What a rule says the camera does, to finish "the camera …". */
-export const MOVE_SAYS: Record<CameraMove, string> = { in: "pushes in slowly", left: "drifts left", right: "drifts right", punch: "punches in to a detail", still: "holds still", parallax: "slides past, near things moving more than far ones", rack: "pulls focus", read: "moves in on a passage to read" };
+export const MOVE_SAYS: Record<CameraMove, string> = { in: "pushes in slowly", left: "drifts left", right: "drifts right", punch: "punches in to a detail", still: "holds still", parallax: "slides past, near things moving more than far ones", rack: "pulls focus", read: "moves in on a passage to read", reveal: "pulls back from a detail" };
 
 /** What the shot page asks of a shot's own choices: each as it was shown, and as it was left. */
 export interface OwnAsk {

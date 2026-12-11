@@ -92,7 +92,7 @@ test("the band is kept inside the frame, and a photo that isn't being read has n
 test("it is a photo's move: offered on a photo's page and nowhere else, aimed like a punch, and not taken for a generated picture", async () => {
   /* Beside the canvas's seven, not among them. */
   assert.equal((MOVES as readonly string[]).includes("read"), false);
-  assert.deepEqual([...CAMERA_MOVES], [...MOVES, "read"]);
+  assert.deepEqual([...CAMERA_MOVES], [...MOVES, "read", "reveal"]);
   assert.equal(aimed("read"), true);
   assert.equal(MOVE_TEXT.read, "Read it");
   const w = await open();
@@ -101,7 +101,7 @@ test("it is a photo's move: offered on a photo's page and nowhere else, aimed li
   assert.match(html, /name="move" value="read"[^>]*>Read it</);
   assert.ok(html.includes(READ_HINT));
   /* Clicking the picture while Read it is chosen keeps Read it. */
-  assert.ok(html.includes("if (!(rack && rack.checked) && !(read && read.checked) && punch) punch.checked = true;"));
+  assert.ok(html.includes("if (!(rack && rack.checked) && !(read && read.checked) && !(reveal && reveal.checked) && punch) punch.checked = true;"));
   await w.set({ move: "read", focus: { x: 0.3, y: 0.7 } });
   html = await page();
   assert.match(html, /name="move" value="read" checked/);

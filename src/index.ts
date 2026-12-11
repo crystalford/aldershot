@@ -155,7 +155,7 @@ import {
 } from "./documents.ts";
 import { buildManifest, manifestJson, type LeftOut, type ManifestSource } from "./manifest.ts";
 import { cutLedger } from "./ledger.ts";
-import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, clipOf, clipWhen, dropFilmClips, clipStartMs, clipEndSecs, setClipStart, fitRefusals, fitsSeenAt, footageChoices, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
+import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, photoOn, clipOf, clipWhen, dropFilmClips, clipStartMs, clipEndSecs, setClipStart, fitRefusals, fitsSeenAt, footageChoices, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
 import { setShortSkip, shortSkips } from "./short-skips.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
@@ -163,6 +163,7 @@ import { publishedReceipt, receiptsHtml } from "./receipts.ts";
 import { sharedCard, sharedSound } from "./same-sound-store.ts";
 import { COPY_TAG, copyRead, copySays, copyTagger } from "./copies.ts";
 import { doubtProblem, readDoubt } from "./film-doubts.ts";
+import { isWay, pitchesFor, tellEdit } from "./film-pitch.ts";
 import { listDoubts, saveDoubt, seedSampleDoubts, setDoubtOn } from "./film-doubts-store.ts";
 import { cantSend, claimBeat, claimSearches } from "./claim-scout.ts";
 import { NEEDS_YOU, NOTHING_TO_GO_ON, spaceFor, WRITER_AWAY, writeThreadLine } from "./thread-line.ts";
@@ -2269,7 +2270,7 @@ app.get("/p/:id/film/scenes", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Scene by scene", email: user.email },
-      livePage(project.id, await liveOf(c.env.DB, project.id, now), renderScenes({ projectId: project.id, title: project.title, v, today: await (async () => {
+      livePage(project.id, await liveOf(c.env.DB, project.id, now), renderScenes({ projectId: project.id, title: project.title, v, ways: ((sec) => (sec ? pitchesFor(sec, photoOn(now.clips, sec)) : []))(now.film.sections.find((x) => x.id === v.scene.id)), today: await (async () => {
         /* Today, in the person's own day (Cloudflare's time zone for the request): what they did to the film. */
         const since = dayStart(Date.now(), (c.req.raw as { cf?: { timezone?: string } }).cf?.timezone);
         return todayCard(doneSince(now, await watchedSince(c.env.DB, project.id, since), since));
@@ -3221,6 +3222,35 @@ app.post("/p/:id/film/claim", async (c) => {
   }
   await setClaim(c.env.DB, project.id, plan, ref, { claim: true, receipt });
   return back();
+});
+
+/**
+ * TELL A SHOT THE WAY IT WAS PITCHED, or as planned again (src/film-pitch.ts).
+ * The pitches are worked out again here from the film as it is: a way is
+ * taken only if it is one this scene is offered now, on the shot it is
+ * offered for. It writes the shot rule the shot's own page writes.
+ */
+app.post("/p/:id/film/tell", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const ref = shotRef(text("at"));
+  const way = text("way");
+  if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  const back = `/p/${project.id}/film/scenes?scene=${encodeURIComponent(ref.section)}#ways`;
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const sec = now.film.sections.find((x) => x.id === ref.section);
+  const pitch = sec && isWay(way) ? pitchesFor(sec, photoOn(now.clips, sec)).find((p) => p.way === way && p.i === ref.i) : undefined;
+  if (!pitch) return c.redirect(back, 303);
+  const on = text("on") !== "0";
+  if (on !== pitch.on) {
+    await editShot(c.env.DB, project.id, plan, ref, tellEdit(pitch.way, on, sec!.blocks[ref.i].camera?.focus));
+  }
+  return c.redirect(back, 303);
 });
 
 /**
