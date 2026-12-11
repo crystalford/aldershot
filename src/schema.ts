@@ -470,6 +470,22 @@ const STATEMENTS: string[] = [
    )`,
   `CREATE INDEX IF NOT EXISTS film_doubts_by_film ON film_doubts(project_id, created_at)`,
   /*
+   * A FILM'S READ-THROUGH (src/film-review.ts): each time a line is said to
+   * be read, or that is taken back, with the words that were on the page.
+   * The newest row for a line is how it stands; a line whose words have
+   * changed since is unread again.
+   */
+  `CREATE TABLE IF NOT EXISTS film_reads (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     section TEXT NOT NULL,
+     i INTEGER NOT NULL,
+     said TEXT NOT NULL,
+     read INTEGER NOT NULL DEFAULT 1,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_reads_by_film ON film_reads(project_id, created_at)`,
+  /*
    * HOW EACH MOMENT SOUNDS (src/moment-sound.ts): the three measures the
    * research orders by, read off the video's kept sound the first time
    * something asks, against the span they were read for. A cache: every

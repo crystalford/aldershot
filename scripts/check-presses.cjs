@@ -192,6 +192,22 @@ async function main() {
       await page.locator('[data-way="kinetic"] button').first().click();
       return (await until(async () => (await page.locator('[data-way="kinetic"]:not([data-on])').count()) === 1)) === true || "As planned left it on";
     });
+    await press("a line is read on the read-through, and taken back", async () => {
+      await go(BASE + "/p/" + fid + "/film?lens=script");
+      const link = page.locator("[data-read-through]");
+      if (!(await link.count())) return "the Script tab doesn't offer the read-through";
+      await link.click();
+      if ((await until(async () => (await page.locator("#read").count()) === 1)) !== true) return "the read-through didn't open";
+      const left = () => page.locator("[data-read-line]:not([data-read-done] [data-read-line])").count();
+      const before = await left();
+      if (!before) return "the read-through lists no line";
+      await page.locator("[data-read-line] button").first().click();
+      if ((await until(async () => (await left()) === before - 1 && (await page.locator("[data-read-done] [data-read-line]").count()) === 1)) !== true) return "the line is still to read after Read";
+      if (!/^1 of /.test(await page.locator("[data-read-count]").innerText())) return "the count didn't move";
+      await page.locator("[data-read-done] summary").click();
+      await page.locator("[data-read-done] button").first().click();
+      return (await until(async () => (await left()) === before && (await page.locator("[data-read-done]").count()) === 0)) === true || "Not read left it read";
+    });
     await press("a direction to tell the film another way is planned, and Go tells a scene that way", async () => {
       /* A film long enough for the canvas's pacing to pick a scene: a way is taken only after two scenes told plainly. */
       const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, paced", script: ["One.", "Two.", "Three."].map((n) => "# " + n + "\n\nThe kettle was in a box marked books.").join("\n\n") }, maxRedirects: 0 });

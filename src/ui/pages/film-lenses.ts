@@ -25,6 +25,7 @@ import { claimStat, receiptSays, STANDING_SAYS, type Claim } from "../../film-cl
 import { shortLine, type ArgCheck } from "../../film-argument.ts";
 import { DOUBT_MAX, doubtRows, doubtStat, STANDS, STANDS_ASKS, STANDS_SAYS, type Doubt, type DoubtRow } from "../../film-doubts.ts";
 import { searchSays, SEND_SCOUT, SEND_SCOUT_AGAIN, type ClaimSearch } from "../../claim-scout.ts";
+import { reviewSays, SITTING_LINES, type Review, type ReviewLine } from "../../film-review.ts";
 
 const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
 /** A time that plays the film from there (src/ui/pages/film-player.ts). */
@@ -354,7 +355,53 @@ export function argumentLens(projectId: string, claims: Claim[], searches: Reado
     ${claims.length ? `<div style="margin-top:14px">${rows}</div>` : `<div style="margin-top:22px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">No line is marked as a claim yet. Open a shot and say its line claims something.</div>`}`;
 }
 
-export function scriptLens(projectId: string, film: ComputedFilm): string {
+export const READ_THROUGH = "Read it through";
+export const READ_WHY = "Every line, the ones most worth your eye first. Play a line, read it, and say when you have. A line that changes afterwards comes back.";
+
+/** One line of the read-through: its time, its words, why it is here, what backs it when it claims something, and the one button. */
+function readRow(projectId: string, l: ReviewLine, claim: Claim | undefined, done: boolean): string {
+  const backs = claim?.receipt ? `Backed by ${claim.receipt.from || claim.receipt.url}: ${receiptSays(claim.receipt)}` : "";
+  return `<div data-read-line="${esc(`${l.ref.section}:${l.ref.i}`)}" style="display:flex;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid ${C.hairline}">
+    ${playFrom(projectId, "script", l.startS)}
+    <div style="flex:1;min-width:0">
+      <a href="/p/${esc(projectId)}/film/shot?at=${at(l.ref)}" data-content style="font-size:${SIZE.body};line-height:1.5;color:${done ? C.ink70 : C.ink};text-decoration:none;text-wrap:pretty">${esc(l.text)}</a>
+      ${l.why && !done ? `<div data-read-why data-content style="margin-top:3px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(l.why)}</div>` : ""}
+      ${backs && !done ? `<div data-content style="margin-top:2px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(backs)}</div>` : ""}
+    </div>
+    <form method="post" action="/p/${esc(projectId)}/film/read" style="flex:none;margin:0">
+      <input type="hidden" name="at" value="${esc(`${l.ref.section}:${l.ref.i}`)}"><input type="hidden" name="said" value="${esc(l.text)}"><input type="hidden" name="read" value="${done ? "0" : "1"}">
+      <button type="submit" style="font-family:inherit;font-size:${SIZE.meta};font-weight:600;padding:5px 11px;border-radius:${RADIUS.button};border:none;background:${C.pill};color:${C.ink};cursor:pointer;white-space:nowrap">${done ? "Not read" : "Read"}</button>
+    </form>
+  </div>`;
+}
+
+/** The read-through: this sitting's lines under their scenes, and what has been read beneath. */
+export function readLens(projectId: string, review: Review, claims: Claim[]): string {
+  const says = reviewSays(review);
+  const claim = new Map(claims.map((c) => [`${c.ref.section}:${c.ref.i}`, c]));
+  const now = review.left.slice(0, SITTING_LINES);
+  let scene = "";
+  const rows = now
+    .map((l) => {
+      const head = l.ref.section !== scene;
+      scene = l.ref.section;
+      return `${head ? `<div data-content style="margin-top:18px;margin-bottom:6px;font-size:${SIZE.meta};color:${C.ink45}">${l.sceneN}. ${esc(l.scene)}</div>` : ""}${readRow(projectId, l, claim.get(`${l.ref.section}:${l.ref.i}`), false)}`;
+    })
+    .join("");
+  const later = review.left.length - now.length;
+  return `<div id="read" style="margin-top:22px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
+      <span style="font-size:15px;font-weight:600">${READ_THROUGH}</span>
+      <span data-read-count data-content style="font-size:11.5px;font-variant-numeric:tabular-nums;color:${C.ink45}">${esc(says.count)}</span>
+      <a href="/p/${esc(projectId)}/film?lens=script" style="margin-left:auto;font-size:${SIZE.meta};color:${C.ink70};text-decoration:none">Back to the script</a>
+    </div>
+    <div style="margin-top:6px;max-width:620px;font-size:12.5px;line-height:1.55;color:${C.ink45}">${READ_WHY}</div>
+    <div data-content style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${esc(says.sittings)}</div>
+    <div style="max-width:760px">${rows}</div>
+    ${later > 0 ? `<div data-content style="margin-top:14px;font-size:${SIZE.meta};color:${C.ink45}">${later} more after ${now.length === 1 ? "this" : "these"}.</div>` : ""}
+    ${review.read.length ? `<details data-read-done style="margin-top:22px;max-width:760px"><summary data-content style="cursor:pointer;font-size:${SIZE.secondary};color:${C.ink70}">Read (${review.read.length})</summary>${review.read.map((l) => readRow(projectId, l, undefined, true)).join("")}</details>` : ""}`;
+}
+
+export function scriptLens(projectId: string, film: ComputedFilm, review?: Review): string {
   const rec = scriptRec(film);
   let lastAct = -1;
   const scenes = film.sections
@@ -384,6 +431,7 @@ export function scriptLens(projectId: string, film: ComputedFilm): string {
         <div style="font-size:15px;font-weight:600">The script</div>
         <div style="margin-top:3px;font-size:11.5px;font-variant-numeric:tabular-nums;color:${C.ink45}">The whole film as sound. <span data-content>${esc(rec.label)}.</span></div>
       </div>
+      ${review && review.left.length + review.read.length ? `<a data-read-through href="/p/${esc(projectId)}/film?lens=script&amp;read=1#read" style="flex:none;display:flex;align-items:baseline;gap:8px;font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;background:${C.pill};color:${C.ink};text-decoration:none">${READ_THROUGH}<span data-content style="font-size:${SIZE.meta};font-weight:400;font-variant-numeric:tabular-nums;color:${C.ink45}">${esc(reviewSays(review).count)}</span></a>` : ""}
       <a href="/p/${esc(projectId)}/film/booth${rec.next ? `?line=${at(rec.next)}` : ""}" style="flex:none;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;background:rgba(239,91,79,0.14);color:#F6A79F;text-decoration:none"><span style="width:8px;height:8px;border-radius:50%;background:${ACCENT.red}"></span>${rec.btn}</a>
     </div>
     <div style="margin-top:10px;max-width:620px;font-size:12.5px;line-height:1.55;color:${C.ink45}">Recording the voice first is how animated films are made: the read sets the timing, and the pictures are cut to it.</div>

@@ -165,6 +165,7 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE moment_sound (moment_id TEXT PRIMARY KEY, source_id TEXT NOT NULL, start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, loud REAL, pitch REAL, rate REAL, created_at INTEGER NOT NULL);
     CREATE TABLE film_doubts (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, text TEXT NOT NULL, stands TEXT NOT NULL, claims TEXT NOT NULL DEFAULT '[]', on_ INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
     CREATE TABLE film_fits_seen (project_id TEXT PRIMARY KEY, at INTEGER NOT NULL);
+    CREATE TABLE film_reads (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL, i INTEGER NOT NULL, said TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
     CREATE TABLE film_claim_no (project_id TEXT NOT NULL, shot TEXT NOT NULL, said TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (project_id, shot, said));
     CREATE TABLE film_keep (project_id TEXT PRIMARY KEY, keep INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL);
     CREATE TABLE recipes (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, rules TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER);
