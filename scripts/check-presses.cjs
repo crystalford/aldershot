@@ -192,6 +192,30 @@ async function main() {
       await page.locator('[data-way="kinetic"] button').first().click();
       return (await until(async () => (await page.locator('[data-way="kinetic"]:not([data-on])').count()) === 1)) === true || "As planned left it on";
     });
+    await press("a direction to tell the film another way is planned, and Go tells a scene that way", async () => {
+      /* A film long enough for the canvas's pacing to pick a scene: a way is taken only after two scenes told plainly. */
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, paced", script: ["One.", "Two.", "Three."].map((n) => "# " + n + "\n\nThe kettle was in a box marked books.").join("\n\n") }, maxRedirects: 0 });
+      const lid = String(made.headers()["location"] || "").split("/")[2];
+      if (!lid) return "no film was made";
+      await go(BASE + "/p/" + lid + "/film");
+      const scenes = await page.locator("details[data-scene]").count();
+      if (scenes < 3) return "the script laid out " + scenes + " scenes, and three are needed";
+      await page.locator(".film-say textarea, .film-say input[type=text]").first().fill("make the whole film less static");
+      await page.locator(".film-say button[type=submit]").first().click();
+      const planned = await until(async () => /Tell \d+ scenes? differently/.test(await page.locator("body").innerText()) || "the plan has no such step");
+      if (planned !== true) return planned;
+      await page.locator('form[action$="/yes"] button').last().click();
+      await until(async () => (await page.locator('form[action$="/yes"]').count()) === 0);
+      const told = async () => {
+        for (const sid of await page.locator("details[data-scene]").evaluateAll((els) => els.map((e) => e.getAttribute("data-scene")))) {
+          await go(BASE + "/p/" + lid + "/film/scenes?scene=" + encodeURIComponent(sid));
+          if (await page.locator('[data-way="kinetic"][data-on]').count()) return true;
+        }
+        return "no scene is told that way after Go";
+      };
+      await go(BASE + "/p/" + lid + "/film");
+      return told();
+    });
     await press("a doubt is written on the Argument tab, and set aside", async () => {
       await page.request.post(BASE + "/p/" + fid + "/film/wide/facts", { form: { on: "1" }, maxRedirects: 0 });
       await go(BASE + "/p/" + fid + "/film?lens=argument");

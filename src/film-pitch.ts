@@ -90,6 +90,50 @@ export function pitchesFor(s: ComputedSection, photo: Still): Pitch[] {
   return out.map((p, k) => ({ p, k })).sort((a, b) => b.p.fit - a.p.fit || a.k - b.k).map((x) => x.p);
 }
 
+/** Whether a shot is told this way now. */
+export const toldThisWay = isOn;
+
+/**
+ * A WAY FOR THE WHOLE FILM — the canvas's `pitchFilm`, number for number.
+ * Scene by scene, the best pitch it is offered, marked down for repeating
+ * the way the scene before was told (by 4) or the one before that (by 2),
+ * and taken "only where it earns it: strong fits always; a lighter one only
+ * after two scenes told plainly, so the film keeps a resting pace".
+ *
+ * A scene already told some way is left as it is, and counts as that way
+ * for the scenes after it. Answers the scenes to change, in film order.
+ */
+export function pitchFilm(sections: ComputedSection[], photoOf: (s: ComputedSection) => Still): Array<{ section: string; pitch: Pitch }> {
+  const picks: Array<{ section: string; pitch: Pitch }> = [];
+  let prev = "", prev2 = "";
+  for (const s of sections) {
+    const all = pitchesFor(s, photoOf(s));
+    const told = all.find((p) => p.on);
+    if (told) {
+      prev2 = prev;
+      prev = told.way;
+      continue;
+    }
+    const sc = (p: Pitch) => p.fit - (p.way === prev ? 4 : 0) - (p.way === prev2 ? 2 : 0);
+    /* Stable: of two that score the same, the one `pitchesFor` put first. */
+    const best = all.map((p, k) => ({ p, k })).sort((a, b) => sc(b.p) - sc(a.p) || a.k - b.k)[0]?.p;
+    if (best && (sc(best) >= 4 || (sc(best) >= 3 && prev === "held" && prev2 === "held"))) {
+      picks.push({ section: s.id, pitch: best });
+      prev2 = prev;
+      prev = best.way;
+    } else {
+      prev2 = prev;
+      prev = "held";
+    }
+  }
+  return picks;
+}
+
+/** The step's line in a direction's plan: the canvas's, with its dash. */
+export function tellLabel(picks: Array<{ pitch: Pitch }>): string {
+  return `Tell ${picks.length} ${picks.length === 1 ? "scene" : "scenes"} differently — ${picks.slice(0, 3).map((x) => x.pitch.name.toLowerCase()).join(", ")}`;
+}
+
 /** What taking a way, or going back to the plan, asks of the shot's own save (`editShot`'s fields). */
 export function tellEdit(way: Way, on: boolean, focus?: { x: number; y: number }): { device?: "kinetic" | "held"; move?: "read" | "reveal" | "in"; still?: true; focus?: { x: number; y: number } } {
   if (way === "kinetic") return { device: on ? "kinetic" : "held" };

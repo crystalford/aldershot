@@ -35,6 +35,7 @@
  * over the computed film. No model is asked what a direction means. PURE.
  */
 
+import { pitchFilm, tellLabel, toldThisWay, type Still, type Way } from "./film-pitch.ts";
 import type { ComputedFilm, ComputedSection } from "./film-plan.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
 import { LOOK_DEFAULT, lookAsked, lookSays, type Look } from "./picture-look.ts";
@@ -71,6 +72,8 @@ export interface DirectionStep {
   refs: BlockRef[];
   /** For a rule step: the film-wide rule, and where Go puts it. */
   rule?: { rule: WideRule; on: boolean };
+  /** For a rule step that tells scenes another way (src/film-pitch.ts): each shot and the way it is to be told. Go writes each as that shot's own rule. */
+  tell?: Array<{ ref: BlockRef; way: Way }>;
   /**
    * A look (src/picture-look.ts). On a rule step it is the look Go sets for
    * the whole film; on a generated step it is the look of those shots alone,
@@ -125,7 +128,7 @@ export function namedAct(text: string, film: ComputedFilm): number | null {
 /** "Act 2, “The bill”" — the canvas's way of naming an act. */
 const actName = (film: ComputedFilm, i: number) => `Act ${i + 1}, “${film.acts[i].name}”`;
 
-export function planDirection(film: ComputedFilm, text: string, scope: string | null, busy: ReadonlySet<string>, ceilingUsd: number, wide: Wide = WIDE_DEFAULT, gen?: GenRoom | null): DirectionPlan {
+export function planDirection(film: ComputedFilm, text: string, scope: string | null, busy: ReadonlySet<string>, ceilingUsd: number, wide: Wide = WIDE_DEFAULT, gen?: GenRoom | null, stills: (s: ComputedSection) => Still = () => () => false): DirectionPlan {
   const t = plain(text);
   const act = namedAct(text, film);
   const scene = scope ? film.sections.find((s) => s.id === scope) ?? null : null;
@@ -195,7 +198,15 @@ export function planDirection(film: ComputedFilm, text: string, scope: string | 
   }
   /* A look asked for inside one scene goes with what is generated there. With nothing there to generate it changes nothing, and that is said, with where the film's look is set. */
   if (look && inScene && !steps.some((x) => x.kind === "gen")) cant.push(`Nothing in ${where} is waiting to be generated, so there is nothing to make ${look}. For every generated picture from now on, set the look under Rules.`);
-  if (/(montage|energy|pace|faster|ways to tell|cut to music|dynamic|liven|less static|more visual)/.test(t)) leftOut.push("telling scenes another way, like a montage");
+  /* Telling scenes another way — the canvas's "treat" step, from the same words. The ways that exist are pitched across
+     the scenes it applies to (src/film-pitch.ts, `pitchFilm`); the ones that cut between several pictures aren't built, and
+     asking for one by name says so. */
+  if (/(montage|energy|pace|faster|ways to tell|cut to music|dynamic|liven|less static|more visual)/.test(t)) {
+    const picks = pitchFilm(sections, stills);
+    if (picks.length) steps.push({ kind: "rule", refs: [], tell: picks.map((x) => ({ ref: { section: x.section, i: x.pitch.i }, way: x.pitch.way })), label: tellLabel(picks) });
+    if (/(montage|cut to music)/.test(t)) leftOut.push("a montage or a cut to music, which need a shot that can hold several pictures");
+    else if (!picks.length) leftOut.push("telling scenes another way: no scene here is offered one it isn’t already told");
+  }
   /* Drawing when it's asked for, or — the canvas's fallback — when nothing in
      the direction names anything else. Not as a stand-in for something it
      asked for that isn't made here: "make it painted" isn't answered with
@@ -252,5 +263,7 @@ export function stillToDo(p: DirectionPlan, film: ComputedFilm, busy: ReadonlySe
   return p.steps
     .map((s) => (s.kind === "rule" ? s : { ...s, refs: s.refs.filter((r) => open[s.kind as "scout" | "sketch" | "gen"].has(key(r))) }))
     /* A rule step is still to do while the rule isn't where it would put it. */
-    .filter((s) => (s.kind === "rule" ? (s.rule ? wide[s.rule.rule] !== s.rule.on : s.look ? s.look !== look : !!s.budget && s.budget !== budget) : s.refs.length > 0));
+    /* A step that tells scenes another way keeps the shots not yet told that way, and is done when none is left. */
+    .map((s) => (s.tell ? { ...s, tell: s.tell.filter((x) => ((b) => !!b && !toldThisWay(b, x.way))(film.sections.find((sec) => sec.id === x.ref.section)?.blocks[x.ref.i])) } : s))
+    .filter((s) => (s.kind === "rule" ? (s.tell ? s.tell.length > 0 : s.rule ? wide[s.rule.rule] !== s.rule.on : s.look ? s.look !== look : !!s.budget && s.budget !== budget) : s.refs.length > 0));
 }

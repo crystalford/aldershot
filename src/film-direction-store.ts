@@ -21,6 +21,8 @@
  * NOTHING IS DELETED. Clearing the list only hides it.
  */
 
+import { tellEdit } from "./film-pitch.ts";
+import { editShot, getFilmPlan } from "./film-store.ts";
 import { ulid } from "./id.ts";
 import type { BlockRef } from "./film-needs.ts";
 import type { Find, FillRun } from "./film-crew.ts";
@@ -262,6 +264,15 @@ export async function goDirection(
     /* The film's look, before anything is sent: what this Go generates is made in it. */
     if (x.kind === "rule" && x.look) await setLook(db, projectId, x.look, now);
     if (x.kind === "rule" && x.budget) await setBudget(db, projectId, x.budget, now);
+    /* Scenes told another way: each shot's own rule, the one its page writes (src/film-pitch.ts). */
+    if (x.kind === "rule" && x.tell?.length) {
+      const fp = await getFilmPlan(db, projectId);
+      let k = 0;
+      for (const t of fp ? x.tell : []) {
+        const b = film.sections.find((sec) => sec.id === t.ref.section)?.blocks[t.ref.i];
+        if (b) await editShot(db, projectId, fp!, t.ref, tellEdit(t.way, true, b.camera?.focus), now + 10 * ++k);
+      }
+    }
   }
   const scout = steps.find((x) => x.kind === "scout")?.refs ?? [], sketch = steps.find((x) => x.kind === "sketch")?.refs ?? [], genStep = steps.find((x) => x.kind === "gen"), gen = genStep?.refs ?? [];
   const sent = scout.length || sketch.length || gen.length ? await send(scout, sketch, gen, genStep?.look) : { runId: null, drawingIds: [] };

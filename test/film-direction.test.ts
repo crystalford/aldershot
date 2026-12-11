@@ -82,7 +82,7 @@ test("the plan: where, the steps the crew can do with their shots, what it costs
   /* A look for the whole film is the film's rule from now on (test/picture-look.test.ts): one step, and nothing left out. */
   assert.deepEqual([painted.steps, painted.leftOut], [[{ kind: "rule", refs: [], look: "painted", label: "Anything generated is painted from now on" }], []]);
   assert.equal(planSays(painted), "Here’s how I’d do that for the whole film — 1 step. You can keep working while it runs.");
-  assert.deepEqual(planDirection(film, "Give it more energy — montage where it fits, with captions", null, NONE, CEIL).leftOut, ["telling scenes another way, like a montage"], "captions are a rule now, a step and not left out");
+  assert.deepEqual(planDirection(film, "Give it more energy — montage where it fits, with captions", null, NONE, CEIL).leftOut, ["a montage or a cut to music, which need a shot that can hold several pictures"], "captions are a rule now, a step and not left out");
   assert.deepEqual(planDirection(film, "show what Kepler dreamed, generated", null, NONE, CEIL).leftOut, ["generated pictures"]);
 
   /* A shot the crew is already on is left out of the plan. */
