@@ -36,7 +36,8 @@ const TABLE: Record<Entity, string> = { project: "v2_projects", source: "sources
 
 /** Trims and bounds a name. Empty is not a name, so it is refused upstream. */
 export function cleanTitle(raw: string): string {
-  return raw.replace(/\s+/g, " ").trim().slice(0, 120);
+  /* A name comes off a posted body, which can hold anything: a number where the name goes is no name. */
+  return typeof raw === "string" ? raw.replace(/\s+/g, " ").trim().slice(0, 120) : "";
 }
 
 /**

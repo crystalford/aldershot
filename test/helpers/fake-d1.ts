@@ -18,6 +18,8 @@ import { DatabaseSync } from "node:sqlite";
 
 /** The most bound parameters D1 takes in one statement. */
 export const D1_MAX_BINDS = 100;
+/** The longest LIKE pattern D1 takes, in bytes. */
+export const D1_MAX_LIKE = 50;
 
 type Row = Record<string, unknown>;
 
@@ -41,6 +43,11 @@ class Stmt {
      * passes every test and fails on the live database the day a library is
      * big enough: src/context.ts shipped binding three a moment.
      */
+    /* And a LIKE pattern may be 50 bytes: SQLite here takes fifty thousand. */
+    if (/\bLIKE\s+\?/i.test(this.sql)) {
+      const long = args.find((a) => typeof a === "string" && a.startsWith("%") && a.endsWith("%") && new TextEncoder().encode(a).length > D1_MAX_LIKE);
+      if (long !== undefined) throw new Error("D1_ERROR: LIKE or GLOB pattern too complex: SQLITE_ERROR");
+    }
     if (args.length > D1_MAX_BINDS) throw new Error(`D1_ERROR: too many SQL variables: ${args.length} bound, and D1 takes ${D1_MAX_BINDS} (${this.sql.replace(/\s+/g, " ").slice(0, 80)}…)`);
     return new Stmt(this.db, this.sql, args);
   }
