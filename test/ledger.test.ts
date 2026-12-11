@@ -88,6 +88,6 @@ test("the export panel links the ledger, and the route judges with the rules the
   const index = readFileSync(join(root, "index.ts"), "utf8");
   const route = index.slice(index.indexOf('app.get("/api/projects/:id/ledger"'), index.indexOf('app.get("/api/projects/:id/manifest"'));
   assert.match(route, /getProject\(c\.env\.DB, c\.req\.param\("id"\), user\.id\)/, "the ledger is read without checking whose cut it is");
-  assert.match(route, /await cutPool\(c\.env\.DB, user\.id, scopeOf\(project\)\)/);
+  assert.match(route, /await cutPool\(c\.env\.DB, user\.id, scopeOf\(project\), namedBy\(rules\)\)/);
   assert.match(route, /compute\(rules, \{ set: \(await footageSetFor\(c\.env, user\.id, pool\)\)\.set \}\)/);
 });

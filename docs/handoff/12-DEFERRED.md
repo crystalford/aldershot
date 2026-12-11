@@ -1056,27 +1056,24 @@ confirm start, moments by id, a plan's standing, Scout's finds off a form.
 Not changed, and binding one value an item: the jobs list's titles
 (`src/index.ts`, `refTitles`), which a long jobs page would overflow.
 
-**NOT fixed, and the owner's call: the subject of the sentence is lost at the
-first press.** A cut is first made from what the sentence's search found
-("the kettle": two moments). Nothing keeps that. Any press re-makes the cut
-from all of its footage through its rules, and the subject is not a rule, so
-the two-moment cut about the kettle becomes eight moments about everything.
-Locally (words search) it is stark; on live (meaning search returns the
-nearest sixty with no floor) a small library hides it and a large one won't.
-Two ways to settle it:
+**Fixed, by a decision made unattended (13-DECISIONS, 50): the subject of
+the sentence was lost at the first press.** A cut was first made from what the
+sentence's search found ("the kettle": two moments). Nothing kept that, so any
+press re-made the cut from all of its footage through its rules: eight moments
+about everything, in another order. What the search found is now a rule,
+"Only what's about “the kettle”.", and the first cut and every re-make of it
+are computed from the same footage in the same order. The other way to settle
+it (attached footage is the footage, and the search is used only when nothing
+is attached) is in the decision, for the owner to overrule.
 
-1. The subject becomes a rule you can see and switch off ("Only what's about
-   'the kettle'", naming the moments the search found). First cut and re-make
-   then agree, for attached footage and for the whole library. The cost: a
-   sentence with no subject ("make it punchy") still gets a rule from whatever
-   the search returned, visible but odd.
-2. Attached footage is the footage and the sentence only gives rules; the
-   search is used only when nothing is attached. Simpler, and "the kettle"
-   from two attached videos then means everything in them.
+Known about the rule as built:
 
-Recommended: 1. It was not built unasked because it changes what every new
-cut contains.
+- A sentence with no subject ("make it punchy") still gets a rule from
+  whatever the search returned, when that is less than all of the footage.
+  It is visible and one switch from off, and it is odd.
+- It names moments. Footage read later is out by it until kept by hand; the
+  search is not run again.
+- Cuts made before 11 Dec have no such rule and behave as they did.
+- On live the search goes by meaning and returns the nearest sixty with no
+  floor, so in a small library the rule is rarely made. Never seen on live.
 
-The order of a first cut also differs from the re-made one (the search hands
-moments over best-first, the re-make newest-first, and thread order follows
-whichever came first). It goes away with either fix above.

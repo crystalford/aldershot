@@ -134,7 +134,9 @@ test("everything that computes a cut asks the one function; nothing filters the 
   assert.doesNotMatch(index, /inScope\(await listMoments\(/);
   assert.doesNotMatch(index, /listMoments\([^)]*CANDIDATE_POOL\)/);
   assert.ok((index.match(/cutPool\(/g) ?? []).length >= 9);
-  assert.ok(assemble.includes("const pool = await cutPool(env.DB, opts.userId, opts.scope);"));
+  assert.ok(assemble.includes("const pool = await cutPool(env.DB, opts.userId, opts.scope, namedBy(opts.rules));"));
+  /* Every one of them hands over the moments the cut's rules name. */
+  assert.equal((index.match(/cutPool\(/g) ?? []).length, (index.match(/cutPool\([^;]*namedBy\(/g) ?? []).length);
   /* A plan's cut finds its moments by id, wherever in the library they are. */
   assert.ok(index.includes("const moments = (await momentsByIds(c.env.DB, user.id, clipIds)).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1));"));
 });
