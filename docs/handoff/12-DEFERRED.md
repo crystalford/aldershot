@@ -358,6 +358,18 @@ nobody can check.
   text when all of it reads as a sentence. Scout's adapters write
   `fail_reason`, which no page shows.
 
+- **NOT SO, 10 Dec: the pass does leave its reasons on the library's
+  moments.** The note below was the first run's own mistake. Its step asked
+  for a reason the instant the first moment existed, which is when the
+  video has been read and before any pass has run; reading lays moments
+  down with no reason by design. Asked after the pass that makes the cut
+  (run `first-run/3`, real models), 2 of the 5 moments carried the pass's
+  reason, which is `saveClips` annotating the span as it says it does. The
+  step is in the right place now and nothing is listed as known. What is
+  still true: a pass gives reasons to the moments it picked, so the three
+  it didn't pick have none, and that is what "no reason yet" means on
+  Highlights. The original note, kept because the 20-and-25-second
+  observation in it stands:
 - **A moment in the library has no reason after a pass over its video**
   (found by the first real run, 9 Dec 2026, `scripts/first-run.cjs`). A
   video is read and its moments are laid down by rule, with no score and no
@@ -874,6 +886,20 @@ read the reason and disagree with it, which is the whole point of invariant 3.
 - **Expiry rescue**: "a moment matching your thread is in a VOD expiring in 3 days."
 - A shared index of public-source pointers (quote hashes → original) as the network effect; never briefs, conclusions or which entity a user is investigating.
 - **A mission from a row nobody could read** (3 Dec 2026). The board's "Make it a mission", on a crowd row, is still a button that does nothing. A mission is opened from a checked quote (`openMissions` takes verified rows only, and match-back looks for those words in the file brought), and a crowd row has only a place fans point at. It needs a mission whose words are found after the file comes back, which is a different match. Open at and Attach on the same board work (they post to the cut's own in/out route). A row that was checked and is not in its source no longer shows the button at all (9 Dec): it had been offering to capture a quote that isn't there.
+- **"internal error; reference = …" in the dev server's log** (seen since
+  the first real runs; looked at 10 Dec on two more). Not found, narrowed.
+  The lines are the dev server's own, with no stack and none of our tags,
+  and nothing in `src/` prints a bare error. They come in a burst straight
+  after a queue job that called a model, and never after one that didn't:
+  three after a video is read, three after Fill made two drawings and one
+  picture, three after a take was measured. Every job still finished, every
+  file checked out, and no page threw. That pattern fits the remote proxy
+  `wrangler dev` opens to serve `env.AI` (the first run is the one place
+  the dev server runs without `--local`), which would make it noise from
+  the test rig and not something the live site does. It is not proven:
+  proving it needs the live site's own log for one model-using job, which
+  nothing here can read. The workflow now prints what was happening around
+  each one.
 - **A ghost that plays, and one placed by what it means.** A find put in a cut is drawn in its thread (src/ghost-place.ts, 3 Dec 2026): after the last line of the thread in the cut that says the most of what it says, with the shared words as the reason, and after the cut when nothing can choose. Three things the canvas has that this doesn't. **It doesn't play**: the canvas's cleared clip plays from its own link with the show's name on screen; here nothing plays a find, a render is refused while one is in the cut (`ghostRefusal`), and so are the timelines for another editor (.otio, XML, the markers EDL). Playing one needs the player taught an embedded source at a moment, per platform, and the render taught what to do where it sits. **It isn't in the length**: the canvas counts a clip from outside in its thread's moments and in the cut's time; here the heading's count and the cut's length are the person's own footage. **It is placed by words**: a find that makes a thread's point in other words shares none with it and stays after the cut. Placing by meaning is the library's other retriever (`searchMeaning`) asked about the cut's threads; it wants the find's words embedded, which nothing does yet, and a way to say the reason that isn't a score.
 
 ## The Dossier, further

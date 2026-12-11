@@ -2914,6 +2914,7 @@ const SIGNED_OFF = new Map([
     "The canvas's button for more than one shot. It assembles it — \"Fill \" " +
       "+ (one ? \"it\" : \"them\") — so only \"Fill it\" is written out anywhere.",
   ],
+  ["Fill again to send him back.", "The second sentence of the line below, which the check reads on its own when the page shows it (seen 10 Dec on a film whose last Scout run had failed; the fixture walk has no such film)."],
   [
     "Scout's last look failed before he finished. Fill again to send him back.",
     "A failed fill run, said on the film page (invariant 7: a run that failed " +
