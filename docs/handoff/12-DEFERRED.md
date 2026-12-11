@@ -945,3 +945,18 @@ Paste your own research — notes, links, an article — before an Essay's plan,
 4. **Competitor pricing** — Opus Clip, Captions, Kapwing, CapCut, InVideo, HeyGen, Synthesia, Pictory — before prices are final. *Read 10 Dec: `docs/research/COMPETITOR-PRICES.md`. Seven of the eight came from other people's write-ups; each company's own page still has to be opened before a price is set.* Three read since (produce.so, kino.ai, pausevfx.com) and the pattern is worth more than the numbers: each one counts OUTPUT, keeps the NLE, and ships no provenance of any kind. Pause's terms are the sharpest version — it adds music "picked for the vibe", names no licence for it, and says "You are responsible for the content you edit and for any music, footage, or fonts you use". It adds the asset; you carry the claim. Invariants 4, 8 and 9 are the whole differentiator and nothing in this list competes on them.
 
 Already answered; do not commission again: retrieval, the gavel problem, visual supply, formats, the edit engine, strategy, Scout, the Dossier, sources, operations.
+
+## What a cut takes, in sentences (10 Dec 2026)
+
+Built: `src/cut-takes.ts`. A cut with missions in it says, at the top of
+"From outside your footage", how many of its clips are footage in hand and
+how long that runs, how many files are still to bring and from how many
+places, which can only be linked because the source's offer has passed, what
+the cut runs if it stops here, and the person's own record once they have
+five missions behind them. Counted, no model.
+
+Left: the research writes these about an **angle** (a video that could be
+made), and there is still no such object, so nothing here compares two ways
+to make the video. "Needs reading" (how much audio a brought file is to
+transcribe) is not said, because a file's length isn't known before it comes.
+A brought file's own running time is not added to "you can cut today".
