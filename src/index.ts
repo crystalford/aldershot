@@ -163,6 +163,7 @@ import { publishedReceipt, receiptsHtml } from "./receipts.ts";
 import { sharedCard, sharedSound } from "./same-sound-store.ts";
 import { COPY_TAG, copySays } from "./copies.ts";
 import { footageSetFor } from "./footage-set.ts";
+import { confirmedIn, confirmMoment, confirmRefusal, unconfirmed, unconfirmMoment } from "./confirm.ts";
 import { unmeasured } from "./moment-sound.ts";
 import { standouts, standoutSays } from "./standouts.ts";
 import { doubtProblem, readDoubt } from "./film-doubts.ts";
@@ -3690,6 +3691,10 @@ app.get("/p/:id/:stagePath", async (c) => {
           /* The standouts of this cut's footage (src/standouts.ts), by moment: said on the row, and counted when the cut left one out. */
           const standout = new Map(standouts(pool.map((m) => ({ id: m.id, sound: sounds.get(m.id) })), shared, new Set(copyWhy.keys())).map((x) => [x.id, standoutSays(x)]));
           const copyRules = new Set(stored.filter((r) => r.tag === COPY_TAG).map((r) => String(r.id)));
+          const confirmOn = stored.some((r) => r.on && r.kind === "confirm");
+          const confirmLeft = confirmOn
+            ? new Set(unconfirmed(judged.filter((m) => m.in).map((m) => pool.find((p) => String(p.id) === String(m.id))).filter((m): m is (typeof pool)[number] => !!m), await confirmedIn(c.env.DB, project.id)).map((m) => String(m.id)))
+            : new Set<string>();
           const titleOfSource = new Map(pool.map((m) => [m.source_id, m.source_title]));
 
           /* The pane numbers only the rules proper; a hand decision is the
@@ -3936,6 +3941,8 @@ app.get("/p/:id/:stagePath", async (c) => {
                  because something took it out. */
               strong: m.tags.includes("strong"),
               free: !m.in && m.dropId === null,
+              /* Where the cut's rules say each moment is confirmed first: whether this one, in the cut, has been (src/confirm.ts). */
+              ...(confirmOn && m.in ? { confirm: confirmLeft.has(String(m.id)) ? ("no" as const) : ("yes" as const) } : {}),
               /* In a calmest-first run: why it sits where it does (src/intensity.ts). */
               place: m.in ? m.place ?? "" : "",
               standout: standout.get(String(m.id)) ?? "",
@@ -4574,6 +4581,49 @@ async function ghostStop(c: Ctx, projectId: string): Promise<Response | null> {
   return says ? c.json({ error: says }, 409) : null;
 }
 
+/**
+ * NOR WITH A MOMENT NOBODY CONFIRMED, when the cut's rules say each one is
+ * confirmed first (src/confirm.ts). Asked at the same three ways out, after
+ * the ghost check. A cut without that rule, or with it switched off, is
+ * never stopped here.
+ */
+async function confirmNow(env: Env, userId: string, project: Awaited<ReturnType<typeof getProject>> & object): Promise<{ on: boolean; kept: Array<{ id: string; start_ms: number; end_ms: number }>; left: Set<string> }> {
+  const rules = await loadRules(env.DB, project.id);
+  if (!rules.some((r) => r.on && r.kind === "confirm")) return { on: false, kept: [], left: new Set() };
+  const pool = inScope(await listMoments(env.DB, userId, CANDIDATE_POOL), scopeOf(project));
+  const byId = new Map(pool.map((m) => [String(m.id), m]));
+  const kept = compute(rules, { set: (await footageSetFor(env, userId, pool)).set })
+    .st.filter((m) => m.in)
+    .map((m) => byId.get(String(m.id)))
+    .filter((m): m is (typeof pool)[number] => !!m);
+  return { on: true, kept, left: new Set(unconfirmed(kept, await confirmedIn(env.DB, project.id)).map((m) => m.id)) };
+}
+async function confirmStop(c: Ctx, userId: string, project: Awaited<ReturnType<typeof getProject>> & object): Promise<Response | null> {
+  const now = await confirmNow(c.env, userId, project);
+  const says = now.on ? confirmRefusal(now.left.size, now.kept.length) : null;
+  return says ? c.json({ error: says }, 409) : null;
+}
+
+/**
+ * CONFIRM A MOMENT, or take the confirmation back (src/confirm.ts). Only a
+ * moment of this cut's own footage; a plain form, so the answer is the
+ * Footage tab again.
+ */
+app.post("/p/:id/cut/confirm", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  const id = typeof f.moment === "string" ? f.moment : "";
+  const back = c.redirect(`/p/${project.id}/cut?view=footage#confirm`, 303);
+  const m = inScope(await listMoments(c.env.DB, user.id, CANDIDATE_POOL), scopeOf(project)).find((x) => String(x.id) === id);
+  if (!m) return back;
+  if (f.undo === "1") await unconfirmMoment(c.env.DB, project.id, m.id);
+  else await confirmMoment(c.env.DB, project.id, m);
+  return back;
+});
+
 app.post("/api/renders", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -4587,6 +4637,8 @@ app.post("/api/renders", async (c) => {
      to be brought or taken out (src/scout-external.ts, ghostRefusal). */
   const ghost = await ghostStop(c, project.id);
   if (ghost) return ghost;
+  const unread = await confirmStop(c, user.id, project);
+  if (unread) return unread;
 
   /*
    * Validate, and enforce the plan.
@@ -5986,6 +6038,8 @@ app.get("/api/projects/:id/timeline.otio", async (c) => {
   if (!project) return c.json({ error: "not found" }, 404);
   const ghost = await ghostStop(c, project.id);
   if (ghost) return ghost;
+  const unread = await confirmStop(c, user.id, project);
+  if (unread) return unread;
 
   const built = await edlForProject(c.env, project, user.id);
   if (!built || !built.edl.cuts.length) {
@@ -6040,6 +6094,8 @@ async function xmemlInputs(c: Ctx) {
   if (!project) return { error: c.json({ error: "not found" }, 404) } as const;
   const ghost = await ghostStop(c, project.id);
   if (ghost) return { error: ghost } as const;
+  const unread = await confirmStop(c, user.id, project);
+  if (unread) return { error: unread } as const;
   const built = await edlForProject(c.env, project, user.id);
   if (!built || !built.edl.cuts.length) return { error: c.json({ error: "there is nothing in this cut to export yet" }, 422) } as const;
   const sources = await listSources(c.env.DB, user.id, "newest");

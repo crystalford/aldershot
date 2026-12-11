@@ -486,6 +486,19 @@ const STATEMENTS: string[] = [
      created_at INTEGER NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS moment_sound_by_source ON moment_sound(source_id)`,
+  /*
+   * A CUT'S CONFIRMATIONS (src/confirm.ts): the moments the person has
+   * said they watched, each against the span that was watched. A moment
+   * whose span differs from its row is unconfirmed again.
+   */
+  `CREATE TABLE IF NOT EXISTS cut_confirms (
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     moment_id TEXT NOT NULL,
+     start_ms INTEGER NOT NULL,
+     end_ms INTEGER NOT NULL,
+     created_at INTEGER NOT NULL,
+     PRIMARY KEY (project_id, moment_id)
+   )`,
   /* When a film's To do was last opened: what "new footage" is measured
      from (src/film-clips.ts, footageFits). One row a film, moved forward. */
   `CREATE TABLE IF NOT EXISTS film_fits_seen (

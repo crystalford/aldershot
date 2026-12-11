@@ -27,6 +27,7 @@
  * reply listing what works, never a silent no-op.
  */
 
+import { CONFIRM_RULE } from "./confirm.ts";
 import { orderText } from "./rules.ts";
 import type { Rule, Order } from "./rules.ts";
 import { targetFromBrief } from "./assemble.ts";
@@ -144,11 +145,16 @@ export function capText(ms: number): string {
   return `Keep it under ${secs} second${secs === 1 ? "" : "s"}.`;
 }
 
+const CONFIRM_PHRASE = /\b(i(’|'| wi)?ll |i |let me |make me )?confirm (every|each) (clip|moment|one)\b|\bnothing goes out (unchecked|unconfirmed|until i)\b|\bcheck every (clip|moment) (myself|by hand|before)\b|\bthis is about a (named|real) person\b/i;
+
 export function parseRules(sentence: string): Parsed {
   const text = sentence.trim();
   const rules: Array<Omit<Rule, "id">> = [];
   const unparsed: string[] = [];
   if (!text) return { rules, unparsed };
+
+  /* "I confirm every clip before it goes out": the duty for a cut about a named person (src/confirm.ts). */
+  if (CONFIRM_PHRASE.test(text)) rules.push({ ...CONFIRM_RULE });
 
   /* A length, from the one parser that already knows how to read one. */
   const target = targetFromBrief(text);

@@ -33,6 +33,7 @@ import { wordStruck, type Block } from "../../blocks.ts";
 import { ORDERS, type Order } from "../../rules.ts";
 import { copyOfferSays, ONE_COPY_ASK } from "../../copies.ts";
 import { missedSays, STANDOUTS_WHY } from "../../standouts.ts";
+import { CONFIRM_WHY, confirmSays } from "../../confirm.ts";
 import { SCOUT_STOPS, SEND_SCOUT } from "../../claim-scout.ts";
 import { wordEndMs, wordStartMs, type Cut } from "../../cuts.ts";
 import {
@@ -250,6 +251,8 @@ export interface CutData {
     free?: boolean;
     /** Why this moment is out as a copy (src/copies.ts `copySays`); empty when it isn't. */
     copy?: string;
+    /** Where each moment in the cut is confirmed before it goes out (src/confirm.ts): whether this one has been. Absent when the cut has no such rule, or the moment is out. */
+    confirm?: "yes" | "no";
     /** In a calmest-first run, why it sits where it does (src/intensity.ts `placeSays`); empty otherwise. */
     place?: string;
     /** What makes it a standout of this cut's footage (src/standouts.ts `standoutSays`); empty when it isn't one. */
@@ -2876,6 +2879,32 @@ export function outsideFootage(d: Pick<CutData, "projectId" | "finds">): string 
 }
 
 /**
+ * TO CONFIRM (src/confirm.ts). When the cut's rules say every clip is
+ * confirmed before it goes out: how far along, each moment still to
+ * confirm with its press, and the confirmed ones with the way to take that
+ * back. Plain forms: the page comes back with the count moved.
+ */
+function confirmBlock(d: CutData): string {
+  const mine = d.moments.filter((m) => m.confirm);
+  if (!d.moments.some((m) => m.confirm) && !d.rules.some((r) => r.on && r.kind === "confirm")) return "";
+  const left = mine.filter((m) => m.confirm === "no");
+  const done = mine.filter((m) => m.confirm === "yes");
+  const btn = `font-family:inherit;font-size:${SIZE.meta};font-weight:600;padding:5px 11px;border-radius:6px;border:none;cursor:pointer;white-space:nowrap`;
+  const row = (m: CutData["moments"][number], undo: boolean) =>
+    `<form method="post" action="/p/${esc(d.projectId)}/cut/confirm" style="margin:0;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:8px 10px;border-radius:7px;background:#141418">
+      <input type="hidden" name="moment" value="${esc(m.id)}">${undo ? `<input type="hidden" name="undo" value="1">` : ""}
+      <span style="flex:1 1 240px;min-width:0"><span data-content style="display:block;font-size:${SIZE.secondary};line-height:1.5;color:${undo ? C.ink45 : C.ink70}">${esc(m.quote.slice(0, 120))}</span><span data-content style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">${esc(m.source_title)}</span></span>
+      <button type="submit" style="${btn};background:${undo ? "none" : C.ink};color:${undo ? C.ink45 : C.canvas}${undo ? ";text-decoration:underline;padding:0" : ""}">${undo ? "Take it back" : "I’ve watched it"}</button>
+    </form>`;
+  return `<div id="confirm" class="confirm-block" style="margin-top:14px;padding:13px 14px;border-radius:${RADIUS.card};background:${C.surface};max-width:720px;scroll-margin-top:96px">
+    <div data-content style="font-size:${SIZE.secondary};font-weight:600;color:${left.length ? C.ink : ACCENT.green}">${esc(confirmSays(left.length, mine.length))}</div>
+    <div style="margin-top:3px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45};text-wrap:pretty">${esc(CONFIRM_WHY)}</div>
+    ${left.length ? `<div data-left style="margin-top:9px;display:flex;flex-direction:column;gap:4px">${left.map((m) => row(m, false)).join("")}</div>` : ""}
+    ${done.length ? `<details data-done style="margin-top:9px"><summary style="cursor:pointer;list-style:none;font-size:${SIZE.meta};color:${C.ink45}"><span data-content>Confirmed · ${done.length}</span></summary><div style="margin-top:6px;display:flex;flex-direction:column;gap:4px">${done.map((m) => row(m, true)).join("")}</div></details>` : ""}
+  </div>`;
+}
+
+/**
  * THE STANDOUTS THIS CUT LEFT OUT (src/standouts.ts): moments that are in
  * several of the cut's videos, or among the most heated in them, and are
  * not in the cut. Said above the list, each one a press that keeps it by
@@ -2984,6 +3013,7 @@ function momentsThroughRules(d: CutData): string {
      sentence. Two different gestures live on these rows and neither is
      guessable from a row that looks like every other row. */
   return `<div style="margin-top:14px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink45};max-width:620px;text-wrap:pretty">Every moment, through this project's rules. Click one that's out to keep it by hand; click one that's in to go to it.</div>
+    ${confirmBlock(d)}
     ${standoutsMissed(d)}
     ${chips}
     <div class="moment-list" style="margin-top:14px;display:flex;flex-direction:column;gap:6px">${rows}</div>`;

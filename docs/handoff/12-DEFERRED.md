@@ -886,6 +886,19 @@ read the reason and disagree with it, which is the whole point of invariant 3.
 - **Expiry rescue**: "a moment matching your thread is in a VOD expiring in 3 days."
 - A shared index of public-source pointers (quote hashes → original) as the network effect; never briefs, conclusions or which entity a user is investigating.
 - **A mission from a row nobody could read** (3 Dec 2026). The board's "Make it a mission", on a crowd row, is still a button that does nothing. A mission is opened from a checked quote (`openMissions` takes verified rows only, and match-back looks for those words in the file brought), and a crowd row has only a place fans point at. It needs a mission whose words are found after the file comes back, which is a different match. Open at and Attach on the same board work (they post to the cut's own in/out route). A row that was checked and is not in its source no longer shows the button at all (9 Dec): it had been offering to capture a quote that isn't there.
+- **Risk tiers for a cut about a named person** (the research's risk
+  question). *Built 10 Dec, Tier 1 for clips* (`src/confirm.ts`): say "I
+  confirm every clip before it goes out" and it is a rule; the Footage tab
+  lists each moment in the cut with "I've watched it"; the render, the
+  .otio and the XML are refused, with the count, while one is unconfirmed;
+  a moment whose span changes is unconfirmed again. *Not built:* the lines
+  ("every line that says something about him" needs something to say which
+  narration characterises a person); the context lint (starts at a
+  sentence boundary, includes the sentence before); right of reply (a "his
+  side" beat proposed from the library); Tier 2 (lint and sample thirty of
+  the pool behind "constantly") and the frequency sentence, which wait on
+  frequency claims existing; the cap of forty characterising lines. A
+  short's own render and the film room don't ask: the rule is a cut's.
 - **"internal error; reference = …" in the dev server's log** (seen since
   the first real runs; looked at 10 Dec on two more). Not found, narrowed.
   The lines are the dev server's own, with no stack and none of our tags,
