@@ -640,6 +640,60 @@ async function main() {
       return `the track was heard as ${heard.bpm} a minute, first beat at ${heard.beat_s}s; ${sh.dur}s shot cut at ${edges.slice(1).join('s and ')}s, on its bars; the cuts differ (${d12}, ${d23} of 5184 points) and a cut arrives torn (${torn}); credited to ${[...new Set(sh.montage.cuts.map((c) => c.credit))].join(', ')}`;
     });
 
+  /* ═══ VIDEO FROM NASA'S LIBRARY (src/stock-nasa.ts): a clip copied onto a shot, and rendered ═══
+   * Its own small film. The shot's page is searched for video, the first clip offered is used, its start is moved
+   * off the head of the file, and the film is rendered: the shot has to be moving footage, credited to NASA. */
+  console.log('\n── video from a stock library');
+  if (!nasaUp) skip('a clip from NASA\'s library is copied onto a shot and renders', 'NASA\'s library could not be reached from this runner');
+  else
+    await step('a clip from NASA\'s library is copied onto a shot, credited, and plays in the rendered film', async () => {
+      const made = await page.request.post(`${BASE}/film/new`, { form: { title: 'Liftoff', claim: '', script: 'The rocket left the pad that morning.' }, maxRedirects: 0 });
+      const id = (/\/p\/([^/]+)\/film/.exec(made.headers()['location'] || '') || [])[1];
+      if (!id) throw new Error(`the form answered ${made.status()} and went nowhere`);
+      const at = 's1:0';
+      const q = 'apollo 11 launch';
+      const html = await (await page.request.get(`${BASE}/p/${id}/film/shot?at=${at}&stock=${encodeURIComponent(q)}`, { timeout: 60000 })).text();
+      const vids = [...html.matchAll(/name="vid" value="([^"]+)"/g)].map((m) => m[1]);
+      if (!vids.length) throw new Error(`the search for "${q}" offered no video: ` + ((/id="stock-video"[\s\S]{0,400}?<div[^>]*>([^<]+)</.exec(html) || [])[1] || 'the page says nothing of video'));
+      const left = (/(\d+) (?:was|were) left out for being too long/.exec(html) || [])[1] || '0';
+      const res = await page.request.post(`${BASE}/p/${id}/film/shot/stock/video`, { form: { at, vid: vids[0], stock: q }, maxRedirects: 0, timeout: 180000 });
+      const back = String(res.headers()['location'] || '');
+      if (/stockwhy=/.test(back)) throw new Error(`using the first of ${vids.length} came back with "${(/stockwhy=([a-z]+)/.exec(back) || [])[1]}"`);
+      const row = one('SELECT r2_key, mime, credit, from_url, licence, note FROM film_clips WHERE project_id=? AND off=0 ORDER BY created_at DESC LIMIT 1', id);
+      if (!row) throw new Error('nothing was put on the shot');
+      if (row.mime !== 'video/mp4' || !/^NASA/.test(row.credit || '') || !/^https:\/\/images\.nasa\.gov\/details\//.test(row.from_url || '') || !row.licence) throw new Error(`the row beside the file says ${row.mime}, credit "${row.credit}", from "${row.from_url}", terms "${row.licence}"`);
+      /* The copy is whole: storage has as many bytes as the library says the file has. */
+      const kept = await fetch(`${BASE}/media/${row.r2_key}`, { headers: { range: 'bytes=0-11' } });
+      const total = Number((/\/(\d+)$/.exec(kept.headers.get('content-range') || '') || [])[1]);
+      const head = Buffer.from(await kept.arrayBuffer());
+      if (kept.status !== 206 || !(total > 100000) || head.subarray(4, 8).toString('latin1') !== 'ftyp') throw new Error(`the copied file answers ${kept.status}, ${total} bytes, beginning ${JSON.stringify(head.subarray(4, 8).toString('latin1'))}`);
+      /* Start it ten seconds in, past whatever card the file opens on. */
+      const moved = await page.request.post(`${BASE}/p/${id}/film/shot/clip/start`, { form: { at, start: '10' }, maxRedirects: 0 });
+      if (moved.status() >= 400) throw new Error(`moving its start answered ${moved.status()}`);
+      await page.goto(`${BASE}/p/${id}/film`, { waitUntil: 'load' });
+      const sh = await page.evaluate(() => JSON.parse(document.getElementById('film-play').textContent).shots[0]);
+      if (sh.look !== 'clip' || sh.by !== `Credit: ${row.credit}` || !/stock library/.test(sh.label || '')) throw new Error(`the shot plays as ${sh.look}, labelled "${sh.label}", by "${sh.by}"`);
+      const ren = await page.request.post(`${BASE}/p/${id}/film/render`, { form: {}, maxRedirects: 0 });
+      if (ren.status() >= 400) throw new Error(`Render the film answered ${ren.status()}`);
+      const done = () => one("SELECT state, r2_key, error FROM renders WHERE project_id=? AND kind='film' ORDER BY created_at DESC LIMIT 1", id);
+      await until(() => done() && !['queued', 'running'].includes(done().state), { limit: 8 * 60000, say: () => (done() ? done().state : 'no render yet') });
+      if (done().state !== 'ready') throw new Error(`the render ended "${done().state}": ${done().error || 'no reason was written down'}`);
+      const file = path.join(OUT, 'stock-video.mp4');
+      writeFileSync(file, Buffer.from(await (await fetch(`${BASE}/media/${done().r2_key}`)).arrayBuffer()));
+      const grab = (t, name) => {
+        execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', 'scale=960:-2', path.join(OUT, name)]);
+        return execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', 'scale=96:54', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 24 });
+      };
+      const a = grab(sh.startS + 0.4, 'stock-video-1.png'), b = grab(sh.startS + sh.dur - 0.4, 'stock-video-2.png');
+      /* It is a picture, not a black or flat frame; and it moves between the shot's two ends. */
+      const spread = (f) => { let lo = 255, hi = 0; for (const v of f) { if (v < lo) lo = v; if (v > hi) hi = v; } return hi - lo; };
+      let moving = 0;
+      for (let i = 0; i < Math.min(a.length, b.length); i++) if (Math.abs(a[i] - b[i]) > 12) moving++;
+      if (spread(a) < 40) throw new Error(`the shot's first frame is nearly one flat tone (a spread of ${spread(a)} of 255)`);
+      if (!moving) throw new Error('the shot is the same frame at both ends: the clip isn\'t playing');
+      return `${vids.length} offered, ${left} left out as too long; "${row.note}" copied in (${(total / 1048576).toFixed(1)} MB), credited to ${row.credit}; in the file it moves (${moving} of 5184 points differ across ${sh.dur}s)`;
+    });
+
   /* ═══ A SCRIPT READ FOR CLAIMS (src/film-claim-read.ts) ═════════════════
    * Sixteen invented lines, eight that claim something in plain words and
    * eight that don't (eval/claim-read.jsonl). Laid out as a film that checks
