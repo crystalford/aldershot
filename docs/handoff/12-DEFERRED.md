@@ -982,5 +982,10 @@ Where it is not the research's queue (pass 4, Question 4):
 - Nothing stops a film going out with unread lines. The cut room's "I
   confirm every clip" does that for clips; the same for a film's lines is a
   rule nobody has asked for yet.
-- The script lints beside it (repeated four-word runs across scenes,
-  repeated openings, a scene that never uses its claim's words) are not built.
+- Of the script lints beside it, two are built (`src/film-lints.ts`, on the
+  Script tab when they find something): a run of four words that comes back
+  two scenes on or further, and sentences within ten lines that open on the
+  same three words. Not built: a scene that never uses its claim's words (a
+  scene has no claim of its own), and a last line the judge doesn't rate as
+  backing the film's claim. "Two words that carry something" in a run is
+  this build's bar, not the research's.

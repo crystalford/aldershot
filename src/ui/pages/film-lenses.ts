@@ -25,6 +25,7 @@ import { claimStat, receiptSays, STANDING_SAYS, type Claim } from "../../film-cl
 import { shortLine, type ArgCheck } from "../../film-argument.ts";
 import { DOUBT_MAX, doubtRows, doubtStat, STANDS, STANDS_ASKS, STANDS_SAYS, type Doubt, type DoubtRow } from "../../film-doubts.ts";
 import { searchSays, SEND_SCOUT, SEND_SCOUT_AGAIN, type ClaimSearch } from "../../claim-scout.ts";
+import type { ScriptCheck } from "../../film-lints.ts";
 import { reviewSays, SITTING_LINES, type Review, type ReviewLine } from "../../film-review.ts";
 
 const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
@@ -201,7 +202,7 @@ export const STANDING_INK = { confirmed: ACCENT.green, secondary: C.ink70, attri
 const CHECK_DOT = { ok: ACCENT.green, look: ACCENT.cyan, stop: ACCENT.red } as const;
 
 /** The film laid against its claims (src/film-argument.ts): each check a name, a sentence, and the rows it is about. */
-function checksBlock(projectId: string, checks: ArgCheck[]): string {
+function checksBlock(projectId: string, checks: Array<ArgCheck | ScriptCheck>, lens: "argument" | "script" = "argument"): string {
   if (!checks.length) return "";
   return `<div class="arg-checks" style="margin-top:16px;display:flex;flex-direction:column;gap:8px">${checks
     .map(
@@ -213,7 +214,7 @@ function checksBlock(projectId: string, checks: ArgCheck[]): string {
             ? `<div style="margin-top:8px;padding-left:15px;display:flex;flex-direction:column;gap:2px">${ck.items
                 .map(
                   (it) =>
-                    `<div style="display:flex;gap:10px;align-items:baseline">${playFrom(projectId, "argument", it.startS)}<a data-content href="/p/${esc(projectId)}/film/shot?at=${at(it.ref)}#claim" style="flex:1;min-width:0;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink};text-decoration:none">${esc(it.label)}</a>${it.note ? `<span data-content data-note style="flex:none;font-size:${SIZE.meta};color:${C.ink45};white-space:nowrap">${esc(it.note)}</span>` : ""}</div>`,
+                    `<div style="display:flex;gap:10px;align-items:baseline">${playFrom(projectId, lens, it.startS)}<a data-content href="/p/${esc(projectId)}/film/shot?at=${at(it.ref)}${lens === "argument" ? "#claim" : ""}" style="flex:1;min-width:0;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink};text-decoration:none">${esc(it.label)}</a>${it.note ? `<span data-content data-note style="flex:none;font-size:${SIZE.meta};color:${C.ink45};white-space:nowrap">${esc(it.note)}</span>` : ""}</div>`,
                 )
                 .join("")}</div>`
             : ""
@@ -401,7 +402,7 @@ export function readLens(projectId: string, review: Review, claims: Claim[]): st
     ${review.read.length ? `<details data-read-done style="margin-top:22px;max-width:760px"><summary data-content style="cursor:pointer;font-size:${SIZE.secondary};color:${C.ink70}">Read (${review.read.length})</summary>${review.read.map((l) => readRow(projectId, l, undefined, true)).join("")}</details>` : ""}`;
 }
 
-export function scriptLens(projectId: string, film: ComputedFilm, review?: Review): string {
+export function scriptLens(projectId: string, film: ComputedFilm, review?: Review, lints: ScriptCheck[] = []): string {
   const rec = scriptRec(film);
   let lastAct = -1;
   const scenes = film.sections
@@ -435,5 +436,6 @@ export function scriptLens(projectId: string, film: ComputedFilm, review?: Revie
       <a href="/p/${esc(projectId)}/film/booth${rec.next ? `?line=${at(rec.next)}` : ""}" style="flex:none;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;background:rgba(239,91,79,0.14);color:#F6A79F;text-decoration:none"><span style="width:8px;height:8px;border-radius:50%;background:${ACCENT.red}"></span>${rec.btn}</a>
     </div>
     <div style="margin-top:10px;max-width:620px;font-size:12.5px;line-height:1.55;color:${C.ink45}">Recording the voice first is how animated films are made: the read sets the timing, and the pictures are cut to it.</div>
+    ${checksBlock(projectId, lints, "script")}
     ${scenes}`;
 }
