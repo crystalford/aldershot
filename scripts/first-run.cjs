@@ -482,6 +482,22 @@ async function main() {
         return `${ids.length} offered; "${row.note}" copied in (${Math.round(bytes.length / 1024)} KB, ${row.mime}), credited to ${row.credit}`;
       });
 
+    /* THE SPEED RAMP (src/film-ramp.ts) on the first shot, whose line says "Eleven days": taken the way a person
+       takes it, from the scene's "Ways to tell it". The render below then has to draw it, frame by frame, from the
+       function it is sent; the two frames kept from inside the shot are what a person would look at. */
+    let ramped = null;
+    await step('a shot is told as a speed ramp, from the stretch of time its line names', async () => {
+      const first = film.shots[0];
+      const res = await page.request.post(`${BASE}/p/${film.id}/film/tell`, { form: { at: first.at, way: 'ramp', on: '1' }, maxRedirects: 0 });
+      if (res.status() >= 400) throw new Error(`taking the way answered ${res.status()}`);
+      await page.goto(`${BASE}/p/${film.id}/film`, { waitUntil: 'load' });
+      const shots = await page.evaluate(() => JSON.parse(document.getElementById('film-play').textContent).shots.map((s) => ({ at: s.section + ':' + (s.shot - 1), startS: s.startS, dur: s.dur, ramp: s.ramp || null, look: s.look })));
+      const sh = shots.find((s) => s.at === first.at);
+      if (!sh || !sh.ramp) throw new Error(`the first shot plays with no ramp: the scene offers ${JSON.stringify((await (await page.request.get(`${BASE}/p/${film.id}/film/scenes`)).text()).match(/data-way="[a-z]+"/g) || [])}`);
+      ramped = sh;
+      return `${Math.round(sh.ramp.span / 86400)} days raced through in a ${sh.dur}s shot, over a ${sh.look}`;
+    });
+
     await step('Fill the film: drawings by the real model, and the picture by the real maker', async () => {
       const res = await page.request.post(`${BASE}/p/${film.id}/film/fill`, { form: {}, maxRedirects: 0 });
       if (res.status() >= 400) throw new Error(`Fill answered ${res.status()}`);
@@ -537,7 +553,19 @@ async function main() {
       if (row().state !== 'ready') throw new Error(`the render ended "${row().state}": ${row().error || 'no reason was written down'}`);
       const file = path.join(OUT, 'film.mp4');
       writeFileSync(file, Buffer.from(await (await fetch(`${BASE}/media/${row().r2_key}`)).arrayBuffer()));
-      return readFile(file, 'film', row().promised_s || row().duration_s);
+      const read = readFile(file, 'film', row().promised_s || row().duration_s);
+      if (!ramped) return read;
+      /* The ramp, as the file has it: a frame while the clock races and one after it stops. They have to differ,
+         and the racing frame has to differ from itself a moment later (streaks and a clock that move). */
+      const grab = (t, name) => {
+        execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', 'scale=960:-2', path.join(OUT, name)]);
+        return execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', 'scale=96:54', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 24 });
+      };
+      const differ = (a, b) => { let n = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) if (Math.abs(a[i] - b[i]) > 12) n++; return n; };
+      const racing = grab(ramped.startS + 1, 'film-ramp-racing.png'), later = grab(ramped.startS + 1.5, 'film-ramp-racing-2.png'), held = grab(ramped.startS + ramped.dur * 0.9, 'film-ramp-held.png');
+      if (!differ(racing, later)) throw new Error('half a second apart inside the ramp, the file shows the same frame: nothing is racing');
+      if (!differ(racing, held)) throw new Error('the ramp looks the same racing as it does stopped');
+      return `${read}; the ramp moves (${differ(racing, later)} of 5184 points changed in half a second) and stops differently (${differ(racing, held)})`;
     });
   }
 

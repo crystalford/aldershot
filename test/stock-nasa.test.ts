@@ -22,6 +22,7 @@ import {
 import { addFilmClip, clipOf, PHOTO_EDGE, PHOTO_MAX_BYTES } from "../src/film-clips.ts";
 import { createFilmFromScript, editShot, filmNow, getFilmPlan, openSampleFilm } from "../src/film-store.ts";
 import { pictureNeed } from "../src/film-needs.ts";
+import { filmPackage } from "../src/film-export.ts";
 import { shotsNow } from "../src/film-player.ts";
 import { renderShot, stockWords } from "../src/ui/pages/film-shot.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
@@ -201,6 +202,13 @@ test("on the shot it is a photo that plays, credited to whom the library credits
   const quiet = shotsNow({ ...now, wide: { ...now.wide, credits: false } });
   assert.equal(quiet[0].credit, null);
   assert.ok(quiet[quiet.length - 1].roll!.includes("Credit: NASA/JPL-Caltech"), "with credits off the picture, it is in the roll at the end");
+  /* In the package: the credits name it with its page and its terms, and the manifest says where the shot's picture was copied from. */
+  const files = filmPackage("Voyager", "", now.film, { shots: list, claims: [], wide: now.wide } as never, new Date(0));
+  const credits = files.find((x) => x.name === "credits.md")!.data as string;
+  assert.ok(credits.includes(`— NASA/JPL-Caltech  \n  Voyager: Preparing the Golden Record  \n  ${nasaPage("PIA21741")}  \n  ${NASA_TERMS}`), credits);
+  const manifest = JSON.parse(files.find((x) => x.name === "manifest.json")!.data as string) as { shots: Array<{ credit: string | null; copiedFrom?: { page: string; terms: string } }> };
+  assert.deepEqual([manifest.shots[0].credit, manifest.shots[0].copiedFrom], ["NASA/JPL-Caltech", { page: nasaPage("PIA21741"), terms: NASA_TERMS }]);
+  assert.equal(manifest.shots[1].copiedFrom, undefined);
   /* A photo the person brought has no credit of this kind. */
   await addFilmClip(db, { projectId: id, ref, key: "u/u1/films/f/clips/mine.jpg", mime: "image/jpeg", durMs: null }, 3000);
   const mine = await filmNow(db, id, p);

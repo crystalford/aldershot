@@ -97,6 +97,8 @@ export interface PlayShot {
   clip?: { src: string; durS: number | null; fromS: number; sound: boolean } | null;
   /** The still is a photo the person uploaded (src/film-clips.ts), not a generated picture: it plays the same way and is labelled as nothing. */
   photo?: boolean;
+  /** The still was copied from a stock library (src/stock-nasa.ts): who it is credited to, the item's own page, and the terms it is used under. For the package's credits and manifest. */
+  stock?: { credit: string; url: string; licence: string };
   /** For a framed shot with a find: where it is. */
   find: { url: string; source: string; atS: number } | null;
   /** For a cleared find with no file behind it: the platform's own player for it (src/find-embed.ts). Shown only while the film plays. */
@@ -319,6 +321,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         drawing,
         image: photo ? clipSrc(photo) : (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,
         photo: Boolean(photo),
+        ...(photo?.stock ? { stock: photo.stock } : {}),
         made: (look === "picture" || look === "globe") && picture ? { maker: picture.maker, model: picture.model } : null,
         /* Under a speed ramp the still is held: the clock is what moves. */
         camera: look === "picture" && ramp ? { move: "still", x: 0.5, y: 0.5 } : look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
