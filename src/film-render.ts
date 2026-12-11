@@ -54,6 +54,7 @@ import { putFromResponse } from "./r2stream.ts";
 import { meter } from "./usage.ts";
 import { parseLoudnorm } from "./loudness.ts";
 import { FONT } from "./ui/tokens.ts";
+import { RAMP_LOOK, rampMarks, type RampShot } from "./film-ramp.ts";
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -103,7 +104,8 @@ export type Pictures = Readonly<Record<string, string>>;
  */
 export function frameParts(s: PlayShot, pictures: Pictures = {}): { prefix: string; suffix: string; drawing: Drawing | null; push: boolean } {
   const [prefix, suffix = ""] = frameWith(s, pictures).split(MARKS);
-  return { prefix, suffix, drawing: s.look === "drawing" && s.drawing ? s.drawing : null, push: s.look === "picture" && Boolean(s.image && pictures[s.image]) };
+  /* A motion graphic told as a speed ramp is the ramp: its drawing isn't drawn under it. */
+  return { prefix, suffix, drawing: s.look === "drawing" && s.drawing && !s.ramp ? s.drawing : null, push: !s.ramp && s.look === "picture" && Boolean(s.image && pictures[s.image]) };
 }
 
 /**
@@ -125,7 +127,16 @@ export function pushText(c: ShotCamera, lt: number, dur: number): string {
  * its length — so the encoder knows nothing about moves.
  */
 export const pushSource = (): string =>
-  `(function () { var stillMove = ${stillMove.toString()}; return function (m, lt) { var t = stillMove(m.move, m.x, m.y, lt, m.dur); return "translate(" + (${FW / 2} + t.x * ${FW}).toFixed(3) + " " + (${FH / 2} + t.y * ${FH}).toFixed(3) + ") scale(" + t.k.toFixed(4) + ") translate(${-FW / 2} ${-FH / 2})"; }; })()`;
+  `(function () { var stillMove = ${stillMove.toString()}; var rampMarks = ${rampMarks.toString()}; return function (m, lt) { if (m.move === "ramp") return rampMarks(m, lt); var t = stillMove(m.move, m.x, m.y, lt, m.dur); return "translate(" + (${FW / 2} + t.x * ${FW}).toFixed(3) + " " + (${FH / 2} + t.y * ${FH}).toFixed(3) + ") scale(" + t.k.toFixed(4) + ") translate(${-FW / 2} ${-FH / 2})"; }; })()`;
+
+/** A still held where it is. */
+const HELD: ShotCamera = { move: "still", x: 0.5, y: 0.5 };
+
+/** A ramp shot as the marks are drawn from it (src/film-ramp.ts, `RampShot`): the ramp, the shot's length, and the frame's inks and face. Plain data, because the encoder is sent it. */
+export function rampShot(s: PlayShot): RampShot & { move: "ramp" } {
+  const r = s.ramp!;
+  return { move: "ramp", span: r.span, ...(r.from !== undefined ? { from: r.from } : {}), dur: s.dur, label: r.label, moment: r.moment, solid: r.solid, ...RAMP_LOOK };
+}
 
 /**
  * ONE SHOT AS ONE FRAME, at the drawing's own size (960 × 540); the encoder
@@ -135,6 +146,8 @@ export const pushSource = (): string =>
 export function shotFrame(s: PlayShot, pictures: Pictures = {}): string {
   const { prefix, suffix, drawing, push } = frameParts(s, pictures);
   /* A generated picture held still is the picture as the shot opens on it. */
+  /* A speed ramp held still is the moment it stops on. */
+  if (s.ramp) return prefix + rampMarks(rampShot(s), s.dur) + suffix;
   return drawing ? prefix + drawingMarks(drawing, stillAt(s.dur), s.dur) + suffix : push ? prefix + pushText(s.camera ?? IN, 0, s.dur) + suffix : prefix;
 }
 
@@ -155,13 +168,14 @@ function frameWith(s: PlayShot, pictures: Pictures, over = false): string {
     /* Nothing in the middle: the encoder draws it. */
   } else if (picture) {
     /* The picture, filling the frame, drawn where the camera has it: the encoder puts each moment's transform in. */
-    parts.push(`<image href="${esc(picture)}" x="0" y="0" width="${FW}" height="${FH}" preserveAspectRatio="xMidYMid slice" transform="${MARKS}"/>`);
+    /* Under a speed ramp the picture is held where the shot opens on it, and what moves is the ramp. */
+    parts.push(`<image href="${esc(picture)}" x="0" y="0" width="${FW}" height="${FH}" preserveAspectRatio="xMidYMid slice" transform="${s.ramp ? pushText(HELD, 0, s.dur) : MARKS}"/>`);
     /* Read it: everything but a band across the passage is dimmed, over the picture and under whatever is written on it (src/film-player.ts, readBand). */
     if (s.camera?.move === "read" && !s.kinetic) {
       const band = readBand(s.camera.y);
       parts.push(`<rect x="0" y="0" width="${FW}" height="${(band.top * FH).toFixed(1)}" fill="#000" opacity="${READ_DIM}"/><rect x="0" y="${(band.bottom * FH).toFixed(1)}" width="${FW}" height="${((1 - band.bottom) * FH).toFixed(1)}" fill="#000" opacity="${READ_DIM}"/>`);
     }
-  } else if (s.look === "drawing" && s.drawing) {
+  } else if (s.look === "drawing" && s.drawing && !s.ramp) {
     /* The drawing's own picture, the size of the frame, its marks where the encoder puts them. */
     const inside = `<svg x="0" y="0" width="${FW}" height="${FH}" viewBox="0 0 ${FW} ${FH}"><rect width="${FW}" height="${FH}" fill="#0E0E11"/><g>${MARKS}</g></svg>`;
     parts.push(s.faint ? `<g opacity="0.45">${inside}</g>` : inside);
@@ -178,8 +192,10 @@ function frameWith(s: PlayShot, pictures: Pictures, over = false): string {
     parts.push(lines(what, cx, s.find ? FH / 2 - 30 : FH / 2, 32, s.faint ? FAINT : INK));
     if (s.find) parts.push(lines([`Linked, not downloaded — ${s.find.source}`], cx, FH / 2 + 22 + what.length * 21, 17, DIM));
   }
+  /* A speed ramp: its clock, its streaks and its plate, drawn by the encoder each moment (src/film-ramp.ts) over everything so far. Its own plate carries the words, so nothing else is written under it. */
+  if (s.ramp && !over) parts.push(MARKS);
   /* Someone else's words, said in the film: on the picture, since their sound isn't fetched. */
-  if (s.sound.mode === "sync" && s.sound.text && s.look !== "credits") {
+  if (s.sound.mode === "sync" && s.sound.text && s.look !== "credits" && !s.ramp) {
     parts.push(lines(wrap(s.sound.text, 64).slice(0, 3), cx, FH - 92, 19, INK, ` font-style="italic"`));
   }
   /* Words that move, held: the line, big, over the picture pushed back. */
@@ -224,7 +240,7 @@ export interface FilmCut {
    * moment — the picture's transform, from its move and, for a punch, the
    * point it lands on.
    */
-  push?: { prefix: string; suffix: string; dur: number; move: string; x: number; y: number };
+  push?: { prefix: string; suffix: string; dur: number; move: string; x: number; y: number } & Partial<RampShot>;
   start_s: number;
   end_s: number;
   /** The take's key in storage; the job signs it into a URL the encoder can read. */
@@ -321,7 +337,8 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
     const still = s.look === "picture" && s.image ? pictures[s.image] : undefined, far = s.depth ? pictures[s.depth] : undefined;
     const deep = still && far && !s.kinetic && needsDepth(cam.move) ? { tex: still, depth: far, over: frameWith(s, pictures, true), dur: s.dur, move: cam.move, x: cam.x, y: cam.y } : null;
     const flat: ShotCamera = needsDepth(cam.move) ? IN : cam;
-    const push = f.push && !deep && !s.kinetic && flat.move !== "still" ? { prefix: f.prefix, suffix: f.suffix, dur: s.dur, move: flat.move, x: flat.x, y: flat.y } : null;
+    /* A speed ramp goes out the same way a pushed still does: two halves of a frame, and between them what the plan's function answers each moment. For a ramp that is its marks, and the cut carries what they are drawn from. */
+    const push = s.ramp ? { prefix: f.prefix, suffix: f.suffix, ...rampShot(s), x: 0.5, y: 0.5 } : f.push && !deep && !s.kinetic && flat.move !== "still" ? { prefix: f.prefix, suffix: f.suffix, dur: s.dur, move: flat.move, x: flat.x, y: flat.y } : null;
     return {
       svg: shotFrame(s, pictures),
       start_s: 0,

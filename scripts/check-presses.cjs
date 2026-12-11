@@ -305,6 +305,30 @@ async function main() {
       await page.locator('[data-way="kinetic"] button').first().click();
       return (await until(async () => (await page.locator('[data-way="kinetic"]:not([data-on])').count()) === 1)) === true || "As planned left it on";
     });
+    /* The speed ramp (src/film-ramp.ts). The page offers it because a line names a stretch of time; the press
+       has to reach the film: the shot playing with a clock racing over it, for the stretch the line named. */
+    await press("a speed ramp is taken where a line names a stretch of time, the film plays it with a racing clock, and one press puts it back", async () => {
+      const ramps = async () => {
+        await go(BASE + "/p/" + fid + "/film");
+        return page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).shots.filter((s) => s.ramp).map((s) => ({ span: s.ramp.span, dur: s.dur, at: s.startS })));
+      };
+      await go(BASE + "/p/" + fid + "/film/scenes");
+      const way = page.locator('[data-way="ramp"]').first();
+      if (!(await way.count())) return "a scene whose line says eleven days is not offered a speed ramp";
+      await way.locator("button").click();
+      if ((await until(async () => (await page.locator('[data-way="ramp"][data-on]').count()) === 1)) !== true) return "it isn't told that way after the press";
+      const on = await ramps();
+      if (on.length !== 1 || on[0].span !== 11 * 86400) return "the film's shots are " + JSON.stringify(on) + ", not one ramp through eleven days";
+      if (on[0].dur < 8) return "the ramp was left " + on[0].dur + " seconds to run in";
+      await page.locator(".now-play").click();
+      const drawn = await until(async () => (await page.locator(".now-ramp").evaluate((e) => getComputedStyle(e).display === "block" && /×[\d,]+/.test(e.textContent))) === true, 20000);
+      if (drawn !== true) return "the film played and no clock raced over the shot";
+      await go(BASE + "/p/" + fid + "/film/scenes");
+      await page.locator('[data-way="ramp"] button').first().click();
+      if ((await until(async () => (await page.locator('[data-way="ramp"]:not([data-on])').count()) === 1)) !== true) return "As planned left it on";
+      const off = await ramps();
+      return off.length === 0 || "put back, and the film still has " + JSON.stringify(off);
+    });
     await press("a line is read on the read-through, and taken back", async () => {
       await go(BASE + "/p/" + fid + "/film?lens=script");
       const link = page.locator("[data-read-through]");

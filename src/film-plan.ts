@@ -30,6 +30,7 @@
 
 import { fmt } from "./rules.ts";
 import { LOOKS, type Look } from "./picture-look.ts";
+import { rampOf, type Ramp } from "./film-ramp.ts";
 
 /* "gen" is the canvas's kind for a picture that is generated (Studio.dc.html,
    `pk === "gen"`): a still made by a picture maker (src/picture-makers.ts),
@@ -63,10 +64,12 @@ export type SoundState = (typeof SOUND_STATES)[number];
 
 /**
  * How a shot is told, when it isn't simply held (the canvas's `DEVICES`).
- * One is built: "kinetic", the spoken words big and moving over the picture.
+ * Two are built: "kinetic", the spoken words big and moving over the picture,
+ * and "ramp", a long stretch of time raced through on a clock and then
+ * stopped on the moment (src/film-ramp.ts).
  * A stored plan never carries one — it is set by a shot rule.
  */
-export const DEVICES = ["held", "kinetic"] as const;
+export const DEVICES = ["held", "kinetic", "ramp"] as const;
 export type Device = (typeof DEVICES)[number];
 
 /**
@@ -139,6 +142,8 @@ export interface PlanBlock {
   shape?: "globe";
   /** How the shot is told, when a shot rule has said. Absent means held. */
   device?: Device;
+  /** For a speed ramp: the stretch of time it races through. There exactly when `device` is "ramp". */
+  ramp?: Ramp;
   /** How the camera moves on the shot's still, when a shot rule has said. Absent means the slow push in. */
   camera?: Camera;
   /** The look this shot's generated picture is made in, when a shot rule has given it its own. Absent means the film's. */
@@ -225,6 +230,8 @@ export interface SectionRule {
   line?: string;
   /** shot: how the shot is told. "held" puts it back to one picture under the words. */
   device?: Device;
+  /** shot: with device "ramp", the stretch of time it races through. A ramp rule without one changes nothing. */
+  ramp?: Ramp;
   /** shot: how the camera moves on its still. "in" puts it back to the slow push. */
   camera?: Camera;
   /** shot: the look its generated picture is made in, when it isn't the film's (src/picture-look.ts). */
@@ -379,7 +386,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     drop: ["kind", "section", "text"],
     picture: ["kind", "section", "block", "status", "text"],
     sound: ["kind", "section", "block", "sound", "secs", "text"],
-    shot: ["kind", "section", "block", "picture", "line", "device", "secs", "own", "camera", "shape", "look", "hear", "text"],
+    shot: ["kind", "section", "block", "picture", "line", "device", "ramp", "secs", "own", "camera", "shape", "look", "hear", "text"],
     claim: ["kind", "section", "block", "receipt", "text"],
     link: ["kind", "section", "block", "link", "text"],
     pick: ["kind", "section", "block", "take", "drawing", "text"],
@@ -452,6 +459,14 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
       r.secs = o.secs as number;
     }
     if (o.device !== undefined) r.device = oneOf(o.device, "rule.device", DEVICES);
+    if (o.ramp !== undefined || r.device === "ramp") {
+      const ramp = r.device === "ramp" ? rampOf(o.ramp) : null;
+      if (!ramp) fail("rule.ramp", "a speed ramp names the stretch of time it races through, a minute to a century in seconds, and only a speed ramp does");
+      else {
+        for (const k of Object.keys(o.ramp as object)) if (!["span", "from"].includes(k)) fail(`rule.ramp.${k}`, "not part of a speed ramp");
+        r.ramp = ramp;
+      }
+    }
     if (o.shape !== undefined) r.shape = oneOf(o.shape, "rule.shape", SHAPES);
     if (o.look !== undefined) r.look = oneOf(o.look, "rule.look", LOOKS);
     if (o.camera !== undefined) {
@@ -537,7 +552,8 @@ export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
     /* How it's told: words that move need words of yours to move. */
     if (r.device) {
       const { device: _was, ...rest } = next;
-      next = r.device === "kinetic" && next.sound.mode === "vo" ? { ...rest, device: "kinetic" } : rest;
+      const { ramp: _ramp, ...bare } = rest;
+      next = r.device === "kinetic" && bare.sound.mode === "vo" ? { ...bare, device: "kinetic" } : r.device === "ramp" && r.ramp ? { ...bare, device: "ramp", ramp: r.ramp } : bare;
     }
     /* What its generated picture is for: a picture to look at is what one is anyway, so choosing it leaves nothing on the shot. */
     if (r.shape) {
@@ -565,7 +581,9 @@ export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
         }
       } else {
         if (next.sound.mode === "vo") lines.set(at, next.sound);
-        const { device: _d, ...rest } = next;
+        /* Words that move need the line; a speed ramp doesn't, and stays. */
+        const { device: _d, ...bare } = next;
+        const rest = next.device === "ramp" ? next : bare;
         const had = lines.has(at);
         next = { ...rest, sound: r.hear === "music" ? { mode: "breathe", text: MUSIC_TEXT, status: "" } : { mode: "silence", text: "", status: "" }, ...(had ? { heard: r.hear } : {}) };
       }

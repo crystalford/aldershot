@@ -48,6 +48,7 @@ import { pictureNeed } from "../../film-needs.ts";
 import { fmt } from "../../rules.ts";
 import { findFrom, isReal, type Find } from "../../film-crew.ts";
 import { atMoment } from "./look.ts";
+import { dayField, rampable, spanIn, spanSays } from "../../film-ramp.ts";
 
 /** Each way in the canvas's words (`WAYS`), as far as each is true here. */
 export const WAY_TEXT: Record<ShotKind, { name: string; line: string }> = {
@@ -88,11 +89,18 @@ export const DEPTH_LINE = "Parallax and rack focus read how deep the picture is 
 /** What a shot does while its picture's depth isn't there to move it with. */
 export const DEPTH_UNTIL = "Until then the camera pushes in slowly.";
 
-/** The two ways of telling a shot that are built, in the canvas's words (`DEVICES`). */
+/** The ways of telling a shot that are built, in the canvas's words (`DEVICES`). */
 export const DEVICE_TEXT = {
   held: { name: "Held", line: "One picture stays while the words carry it." },
   kinetic: { name: "Words that move", line: "The spoken words, big, moving with a slow push on the picture — the promo style." },
+  ramp: { name: "Speed ramp", line: "A long stretch of time raced through on a clock, then slowed to normal on the moment that matters." },
 } as const;
+/** What a speed ramp asks for, and what the page says when it was chosen without it. */
+export const RAMP_SPAN_ASK = "How long it races through";
+export const RAMP_SPAN_EG = "five months, or 11 minutes 22 seconds";
+export const RAMP_FROM_ASK = "The day it starts on, if the clock should show dates";
+export const RAMP_NEEDS = "A speed ramp needs the stretch of time it races through, written like “five months” or “11 minutes”. How the shot is told was left as it was.";
+
 
 /** The way a picture kind is, among the five: found and archive are Scout's. */
 export const wayOf = (k: PictureKind): ShotKind => (k === "found" || k === "archive" ? "wanted" : (SHOT_KINDS as readonly string[]).includes(k) ? (k as ShotKind) : "sketch");
@@ -123,6 +131,8 @@ export interface ShotPageData {
   moments?: { list: ClipMoment[]; q: string; any: boolean; fits?: number };
   /** The drawing's words were just changed by hand, or the change was refused. */
   reworded?: "yes" | "no" | null;
+  /** A speed ramp was chosen with no stretch of time that could be read. */
+  rampAsk?: boolean;
   /** The look the film's generated pictures are made in: what this shot's is, until it has its own. */
   look?: Look;
   /** What Aldershot recommends for this shot at the film's budget, and why (src/film-budget.ts). */
@@ -689,6 +699,8 @@ export function renderShot(d: ShotPageData): string {
   /* A photo of the person's own on the shot (src/film-clips.ts): the page shows it where it shows a made picture, to aim the camera on. */
   const photoOn = d.clip && isPhoto(d.clip) && CLIP_KINDS.includes(b.picture.kind) ? d.clip : null;
   const madeLabel = d.claimed && (b.sound.mode === "vo" || b.sound.mode === "sync") ? DEPICTION_LABEL : MADE_LABEL;
+  /* The ways this shot can be told: words that move need a line of yours; a speed ramp needs a still or someone else's shot under it. */
+  const tellings = (["held", "kinetic", "ramp"] as const).filter((id) => id === "held" || (id === "kinetic" ? b.sound.mode === "vo" : rampable(b, Boolean(d.clip && !isPhoto(d.clip))) || b.device === "ramp"));
   const field = `width:100%;box-sizing:border-box;font-family:${FONT.ui};font-size:${SIZE.body};line-height:1.5;color:${C.ink};background:#141418;border:none;border-radius:8px;padding:10px 12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1)`;
   const head = `margin-top:22px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap`;
   const button = `font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};border:none;cursor:pointer`;
@@ -732,6 +744,7 @@ export function renderShot(d: ShotPageData): string {
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.section.title)}</span>
       <span data-content style="font-size:${SIZE.secondary};color:${C.ink45};font-variant-numeric:tabular-nums">Shot ${d.i + 1} of ${d.section.blocks.length} · ${fmt(b.startS)} to ${fmt(b.endS)}</span>
     </div>
+    ${d.rampAsk ? `<div role="status" style="margin-top:12px;font-size:${SIZE.secondary};color:${C.ink}">${RAMP_NEEDS}</div>` : ""}
     ${d.reworded ? `<div role="status" style="margin-top:12px;font-size:${SIZE.secondary};color:${d.reworded === "yes" ? C.ink70 : C.ink}">${d.reworded === "yes" ? REWORDED : NOT_REWORDED}</div>` : ""}
     ${d.saved ? `<div data-content role="status" style="margin-top:12px;font-size:${SIZE.secondary};color:${C.ink70}">${d.saved === 1 ? "Changed. It’s a rule now, so the shot can be put back as planned." : "Changed. They’re rules now, so the shot can be put back as planned."}</div>` : ""}
     <div style="margin-top:14px;position:relative;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border-radius:10px;background:#0B0B0E;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08)">
@@ -774,14 +787,21 @@ export function renderShot(d: ShotPageData): string {
       ${b.picture.kind === "sketch" ? drawAs(d.projectId, quiet, inked?.drawing ?? null, d.claim?.on ? d.claim.receipt : null, head) : ""}
       ${sound}
       ${
-        /* How it's told: the canvas's devices, the two that are built — and only your own words can move. */
-        b.sound.mode === "vo"
+        /* How it's told: the canvas's devices, the ones that are built. Only your own words can move; a speed ramp goes over a still or someone else's shot. */
+        tellings.length > 1
           ? `<div style="${head}"><span style="font-size:13px;font-weight:600">How it’s told</span></div>
-            <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">${(["held", "kinetic"] as const)
+            <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">${tellings
               .map(
                 (id) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-radius:8px;background:#141418;cursor:pointer">
                 <input type="radio" name="device" value="${id}"${id === (b.device ?? "held") ? " checked" : ""} style="margin:3px 0 0;accent-color:${C.ink}">
-                <span style="min-width:0"><span style="display:block;font-size:13px;font-weight:600">${DEVICE_TEXT[id].name}</span><span style="display:block;margin-top:2px;font-size:12px;line-height:1.5;color:${C.ink45}">${DEVICE_TEXT[id].line}</span></span>
+                <span style="min-width:0;flex:1"><span style="display:block;font-size:13px;font-weight:600">${DEVICE_TEXT[id].name}</span><span style="display:block;margin-top:2px;font-size:12px;line-height:1.5;color:${C.ink45}">${DEVICE_TEXT[id].line}</span>${
+                  id === "ramp"
+                    ? `<span style="display:block;margin-top:9px;font-size:12px;color:${C.ink70}">${RAMP_SPAN_ASK}</span>
+                  <input name="ramp_span" type="text" maxlength="60" aria-label="${RAMP_SPAN_ASK}" placeholder="${RAMP_SPAN_EG}" value="${esc(b.ramp ? spanSays(b.ramp.span) : (spanIn(`${b.sound.text} ${b.picture.what}`)?.said ?? ""))}" style="${field};margin-top:5px">
+                  <span style="display:block;margin-top:9px;font-size:12px;color:${C.ink70}">${RAMP_FROM_ASK}</span>
+                  <input name="ramp_from" type="date" aria-label="${RAMP_FROM_ASK}" value="${b.ramp?.from !== undefined ? dayField(b.ramp.from) : ""}" style="${field};margin-top:5px;max-width:200px;color-scheme:dark">`
+                    : ""
+                }</span>
               </label>`,
               )
               .join("")}</div>`

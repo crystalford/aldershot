@@ -27,12 +27,13 @@
  */
 
 import type { ComputedBlock, ComputedSection } from "./film-plan.ts";
+import { spanIn, spanSays } from "./film-ramp.ts";
 
-export const WAYS = ["kinetic", "read", "reveal"] as const;
+export const WAYS = ["kinetic", "read", "reveal", "ramp"] as const;
 export type Way = (typeof WAYS)[number];
 export const isWay = (v: unknown): v is Way => (WAYS as readonly unknown[]).includes(v);
 
-export const WAY_NAME: Record<Way, string> = { kinetic: "Words that move", read: "Read it on screen", reveal: "Archive reveal" };
+export const WAY_NAME: Record<Way, string> = { kinetic: "Words that move", read: "Read it on screen", reveal: "Archive reveal", ramp: "Speed ramp" };
 
 export interface Pitch {
   way: Way;
@@ -58,7 +59,10 @@ export const KINETIC_SHORT = 22;
 /** A picture's name without what follows its dash, as the canvas shortens it. */
 export const picName = (what: string): string => what.split(" — ")[0].trim();
 
-const isOn = (b: ComputedBlock, way: Way): boolean => (way === "kinetic" ? b.device === "kinetic" : (b.camera?.move ?? "in") === way);
+const isOn = (b: ComputedBlock, way: Way): boolean => (way === "kinetic" ? b.device === "kinetic" : way === "ramp" ? b.device === "ramp" : (b.camera?.move ?? "in") === way);
+
+/** The stretch of time a shot's own words name ("five months", "11 minutes 22 seconds"), as they were said: its line first, then what its picture shows. Null when neither names one. */
+export const stretchSaid = (b: ComputedBlock): string | null => (spanIn(b.sound.mode === "vo" || b.sound.mode === "sync" ? b.sound.text : "") ?? spanIn(b.picture.what))?.said ?? null;
 
 /**
  * The scene's pitches, best fit first. `photo(i)` says whether shot `i` has
@@ -85,6 +89,14 @@ export function pitchesFor(s: ComputedSection, photo: Still): Pitch[] {
   const ri = rows.findIndex((_, i) => photo(i) && i !== di);
   const ai = ri >= 0 ? ri : di;
   if (ai >= 0 && !(ai === di && isOn(rows[ai], "read"))) add("reveal", ai, ai === di ? 2 : 3, `Start on “${picName(rows[ai].picture.what)}” so tight it’s a detail, and pull back until the whole thing is seen.`);
+
+  /* A speed ramp, where a shot's own words name a stretch of time and its picture is a still to race the clock over, or a motion graphic the ramp can be. A shot told some other way already is left to it. */
+  const ti = rows.findIndex((b, i) => (b.device ?? "ramp") === "ramp" && (((b.picture.kind === "gen" || b.picture.kind === "sketch") && b.shape !== "globe") || photo(i)) && (b.device === "ramp" || stretchSaid(b) !== null));
+  if (ti >= 0) {
+    const said = rows[ti].ramp ? spanSays(rows[ti].ramp!.span) : stretchSaid(rows[ti])!;
+    /* A stretch found by its words is a lighter fit than a way a person wrote for the scene: offered here, and taken film-wide only after two scenes told plainly. */
+    add("ramp", ti, 3, `Race a clock through the ${said.replace(/^(a|an|the) /i, "")} in shot ${ti + 1}, then drop to real time as the line lands. The wait becomes something the viewer sits through.`);
+  }
 
   /* Stable: equal fits keep the order above. */
   return out.map((p, k) => ({ p, k })).sort((a, b) => b.p.fit - a.p.fit || a.k - b.k).map((x) => x.p);
@@ -135,8 +147,10 @@ export function tellLabel(picks: Array<{ pitch: Pitch }>): string {
 }
 
 /** What taking a way, or going back to the plan, asks of the shot's own save (`editShot`'s fields). */
-export function tellEdit(way: Way, on: boolean, focus?: { x: number; y: number }): { device?: "kinetic" | "held"; move?: "read" | "reveal" | "in"; still?: true; focus?: { x: number; y: number } } {
+export function tellEdit(way: Way, on: boolean, focus?: { x: number; y: number }, b?: ComputedBlock): { device?: "kinetic" | "held" | "ramp"; rampSpan?: string; move?: "read" | "reveal" | "in"; still?: true; focus?: { x: number; y: number } } {
   if (way === "kinetic") return { device: on ? "kinetic" : "held" };
+  /* A speed ramp is taken with the stretch the shot's own words name. */
+  if (way === "ramp") return on ? { device: "ramp", rampSpan: (b && stretchSaid(b)) ?? "" } : { device: "held" };
   /* The point it is aimed at is the shot's own, when it has one; the middle until the picture is clicked. */
   return on ? { move: way, still: true, ...(focus ? { focus } : {}) } : { move: "in", still: true };
 }
@@ -144,7 +158,7 @@ export function tellEdit(way: Way, on: boolean, focus?: { x: number; y: number }
 export const TELL_IT = "Tell it this way";
 export const AS_PLANNED = "As planned";
 /** After a camera way is taken: where to say what it is aimed at. */
-export const AIM_SAYS: Record<Exclude<Way, "kinetic">, string> = {
+export const AIM_SAYS: Record<Exclude<Way, "kinetic" | "ramp">, string> = {
   read: "Click the passage on the shot’s page to light it.",
   reveal: "Click the detail it starts on, on the shot’s page.",
 };

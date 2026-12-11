@@ -28,6 +28,7 @@ import { cardDrawing, drawingEngine } from "../src/sketch.ts";
 import { renderFilm } from "../src/ui/pages/film.ts";
 import { playerScript, renderNow } from "../src/ui/pages/film-player.ts";
 import { FONT } from "../src/ui/tokens.ts";
+import { RAMP_LOOK, rampMarks } from "../src/film-ramp.ts";
 
 const plan = sampleFilmPlan();
 const DRAWN: FilmDrawing = { id: "d1", ref: { section: "s4", i: 2 }, state: "done", drawing: { design: "timeline", words: { items: "1955: TV\n1958: NASA" } }, why: null, at: 10 };
@@ -116,7 +117,7 @@ function stage(search = "", list: PlayShot[] = shots, reels: unknown[] | null = 
     };
     return el;
   };
-  const names = ["now-pic", "now-img", "now-globe", "now-deep", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next", "now-roll", "now-credit", "now-caps", "now-black", "now-edit", "now-kin"];
+  const names = ["now-pic", "now-img", "now-globe", "now-deep", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next", "now-roll", "now-credit", "now-caps", "now-black", "now-edit", "now-kin", "now-ramp"];
   const els = Object.fromEntries(names.map((n) => [n, mk(n)]));
   (els["now-caps"] as Record<string, unknown>).firstElementChild = mk("caps-words");
   (els["now-kin"] as Record<string, unknown>).firstElementChild = mk("kin-words");
@@ -439,6 +440,29 @@ test("a shot is told with words that move by a rule, only where the words are yo
   assert.equal(p.style("now-pic", "transform"), "");
 });
 
+test("a speed ramp plays on the page: the clock where the film's clock has it, and gone on the next shot", () => {
+  const told = applyShotRules(plan, [{ id: "d1", on: true, kind: "shot" as const, section: "s14", block: 0, device: "ramp" as const, ramp: { span: 682 }, at: 1 }]);
+  const list = playerShots(filmFrom(told, parts), parts, WIDE_DEFAULT);
+  const sh = list.find((x) => x.section === "s14" && x.shot === 1)!;
+  assert.deepEqual([sh.ramp?.span, sh.look], [682, "framed"]);
+  const p = stage("", list);
+  assert.equal(p.style("now-ramp", "display"), "none");
+  p.els["now-play"].fire("click");
+  p.clickPlayFrom(sh.startS);
+  p.run(100);
+  assert.equal(p.style("now-ramp", "display"), "block");
+  assert.equal(p.html("now-ramp"), rampMarks({ dur: sh.dur, ...sh.ramp!, ...RAMP_LOOK }, 0.11));
+  assert.ok(p.html("now-ramp").includes(">×32<") && p.html("now-ramp").includes("Perseverance"));
+  /* Further on it has stopped, on the line. */
+  p.clickPlayFrom(sh.startS + sh.dur * 0.8);
+  p.run(50);
+  assert.ok(p.html("now-ramp").includes(">real time<") && p.html("now-ramp").includes(">11m 22s<"));
+  const next = list[list.indexOf(sh) + 1];
+  p.clickPlayFrom(next.startS);
+  p.run(50);
+  assert.equal(p.style("now-ramp", "display"), "none");
+});
+
 /* ── two players in step (Scene by scene) ─────────────────────────────── */
 
 test("two players sharing a pair play, pause and step together; one unpaired goes alone", () => {
@@ -455,7 +479,7 @@ test("two players sharing a pair play, pause and step together; one unpaired goe
       fire(k: string, e: unknown = {}) { (fns[k] ?? []).forEach((f) => f(e)); },
     };
   };
-  const names = ["now-pic", "now-img", "now-globe", "now-deep", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next", "now-roll", "now-credit", "now-caps", "now-black", "now-edit", "now-kin"];
+  const names = ["now-pic", "now-img", "now-globe", "now-deep", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next", "now-roll", "now-credit", "now-caps", "now-black", "now-edit", "now-kin", "now-ramp"];
   const sceneList = shots.filter((s) => s.section === "s3").map((s) => ({ ...s, startS: s.startS - shots.find((x) => x.section === "s3")!.startS }));
   const player = (pair: string | null) => {
     const els = Object.fromEntries(names.map((n) => [n, mk(n)]));

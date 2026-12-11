@@ -190,14 +190,28 @@ being decided a step at a time. One PR per line, top to bottom.
    "Read it" on a photo. **The pitches** (`src/film-pitch.ts`, the
    canvas's `pitchesFor`) are on the scene-by-scene page as "Ways to tell
    it": worked out from the scene with no model, best fit first, for the
-   three ways that exist, each with the canvas's reason; one press writes
+   four ways that exist, each with the canvas's reason; one press writes
    the shot rule the shot's page writes, and "As planned" takes it back.
    A way is pitched only when the press can do it, so reading and the
    pull back wait for a photo on the shot, where the canvas pitches them
    for a sketch. *Still to do:* the devices that cut between found
    pictures (montage on a beat, cut to music, countdown, glitch, beeps) —
    each cut is a shot for Scout, so they wait on a shot holding a
-   sequence; speed ramp, which needs the render to change a clip's speed;
+   sequence. **Speed ramp** is built as the canvas draws it
+   (`src/film-ramp.ts`, the canvas's `beatDraw` for "ramp", number for
+   number): a clock racing through the stretch for seven tenths of the
+   shot over a held still, then real time on the line. This row used to
+   say it "needs the render to change a clip's speed". The canvas never
+   changes a clip's speed: its ramp is a clock, a "×" figure and streaks
+   over the picture, which is a graphic, and graphics are code. So it is
+   one function, drawn by the player and sent to the encoder as the
+   shot's `push`. It goes over a generated still, a photo or someone
+   else's shot, and takes the place of a motion graphic; it is pitched where a still's own words name a stretch
+   of time ("eleven minutes", found by words, so fit 3 where the
+   canvas's hand-written ramps are 4). *Not done:* racing the person's
+   own long footage under the clock, which is the part that would need
+   the render to change a clip's speed, so a shot playing a video of
+   theirs isn't offered it;
    and the pass view, where the canvas shows the whole film as a strip
    coloured by how each scene is told. *Built 10 Dec, after the above:*
    the conversation makes the pitch. A direction in the canvas's own words

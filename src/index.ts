@@ -75,6 +75,7 @@ import { isLens, renderFilm, type Lens } from "./ui/pages/film.ts";
 import { getWide, isWideRule } from "./film-wide.ts";
 import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { checkLink } from "./link-check.ts";
+import { spanIn } from "./film-ramp.ts";
 import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
@@ -3032,7 +3033,7 @@ app.get("/p/:id/film/shot", async (c) => {
     page(
       { title: project.title, view: "room", screenLabel: "Shot", email: user.email },
       renderShot({
-        projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, claim, wide: now.wide,
+        projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", claim, wide: now.wide,
         clip: clipOf(now.clips, ref),
         /* Moments of footage already read, offered for a shot a clip can be the picture of: the ones that say the shot's words, or what was searched for. */
         moments: CLIP_KINDS.includes(section.blocks[ref.i].picture.kind)
@@ -3094,7 +3095,7 @@ app.post("/p/:id/film/shot", async (c) => {
   const noGen = text("kind") === "gen" && Boolean(await strictFor(c.env.DB, project.id, wide, wide.strict ? await getFilmRules(c.env.DB, project.id, plan.acts.length) : [], ref));
   const n = await editShot(c.env.DB, project.id, plan, ref, {
     noGen,
-    kind: text("kind"), what: text("what"), line: text("line"), hear: text("hear"), device: text("device"), secs: whole("secs"), secsWas: whole("secs_was"),
+    kind: text("kind"), what: text("what"), line: text("line"), hear: text("hear"), device: text("device"), rampSpan: text("ramp_span"), rampFrom: text("ramp_from"), secs: whole("secs"), secsWas: whole("secs_was"),
     own: { credit: ticked("credit"), captions: ticked("captions"), tin },
     /* The camera on a generated shot's still, or on a photo of the person's own, and the point a punch lands on when the picture was clicked. */
     move: text("move"),
@@ -3115,7 +3116,7 @@ app.post("/p/:id/film/shot", async (c) => {
     const did = await rewordDrawing(c.env.DB, project.id, ref, text("words_of") as string, typed);
     words = did === "same" ? "" : did ? "&words=yes" : "&words=no";
   }
-  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${n ? `&saved=${n}` : ""}${words}`, 303);
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${n ? `&saved=${n}` : ""}${words}${text("device") === "ramp" && !spanIn(text("ramp_span") ?? "") ? "&ramp=no" : ""}`, 303);
 });
 
 /**
@@ -3319,7 +3320,7 @@ app.post("/p/:id/film/tell", async (c) => {
   if (!pitch) return c.redirect(back, 303);
   const on = text("on") !== "0";
   if (on !== pitch.on) {
-    await editShot(c.env.DB, project.id, plan, ref, tellEdit(pitch.way, on, sec!.blocks[ref.i].camera?.focus));
+    await editShot(c.env.DB, project.id, plan, ref, tellEdit(pitch.way, on, sec!.blocks[ref.i].camera?.focus, sec!.blocks[ref.i]));
   }
   return c.redirect(back, 303);
 });

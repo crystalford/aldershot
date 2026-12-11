@@ -90,7 +90,7 @@ test("ACCEPTANCE: a cleared find carries its embed; one still to check, one that
 
 test("heard only where the shot's sound is the find's own words", () => {
   const src = readFileSync("src/film-player.ts", "utf8");
-  assert.match(src, /embed: f && kind === "found" && \(status === "have" \|\| status === "approved"\) && !file \? findEmbed\(f\.url, mode === "sync"\) : null,/);
+  assert.match(src, /const embed = f && kind === "found" && \(status === "have" \|\| status === "approved"\) && !file \? findEmbed\(f\.url, mode === "sync"\) : null;/);
 });
 
 test("the page: a place for the player above everything on the stage, empty until the film plays", () => {

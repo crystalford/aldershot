@@ -215,5 +215,5 @@ test("the route: a box not ticked isn't posted, so each choice comes with what t
   const r = index.slice(index.indexOf('app.post("/p/:id/film/shot"'), index.indexOf('app.post("/p/:id/film/shot"') + 1800);
   assert.match(r, /const ticked = \(k: string\) => \(text\(`\$\{k\}_was`\) === undefined \? undefined : \{ to: text\(k\) === "1", was: text\(`\$\{k\}_was`\) === "1" \}\);/);
   assert.match(r, /own: \{ credit: ticked\("credit"\), captions: ticked\("captions"\), tin \},/);
-  assert.match(index, /oldTake, saved, reworded, claim, wide: now\.wide,/);
+  assert.match(index, /oldTake, saved, reworded, rampAsk: c\.req\.query\("ramp"\) === "no", claim, wide: now\.wide,/);
 });

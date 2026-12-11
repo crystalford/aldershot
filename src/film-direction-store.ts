@@ -270,7 +270,7 @@ export async function goDirection(
       let k = 0;
       for (const t of fp ? x.tell : []) {
         const b = film.sections.find((sec) => sec.id === t.ref.section)?.blocks[t.ref.i];
-        if (b) await editShot(db, projectId, fp!, t.ref, tellEdit(t.way, true, b.camera?.focus), now + 10 * ++k);
+        if (b) await editShot(db, projectId, fp!, t.ref, tellEdit(t.way, true, b.camera?.focus, b), now + 10 * ++k);
       }
     }
   }

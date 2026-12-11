@@ -33,6 +33,7 @@ import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
 import { drawingEngine, drawingSvg, emptyFrameSvg, stillAt, youSvg } from "../../sketch.ts";
 import { REEL_MOST_S, reelItems, reelNext, reelSeconds, isGenerated, kineticAt, playTotal, READ_BAND, READ_DIM, stillMove, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S } from "../../film-player.ts";
+import { RAMP_LOOK, rampMarks, rampStage } from "../../film-ramp.ts";
 import { GLOBE_PAGE, globeEngine } from "../../globe.ts";
 import { DEPTH_PAGE, depthEngine } from "../../depth-move.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
@@ -86,6 +87,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-roll" data-content hidden style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1cqw;padding:0 10%;text-align:center;font-size:3cqw;line-height:1.4;color:rgba(236,236,241,0.8)"></div>
       <div class="now-credit" data-content${first.credit ? "" : " hidden"} style="position:absolute;right:3%;bottom:4%;max-width:60%;font-size:2.2cqw;color:rgba(236,236,241,0.8);text-shadow:0 1px 3px rgba(0,0,0,0.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">${esc(first.credit ?? "")}</div>
       <div class="now-caps"${first.captions ? "" : " hidden"} style="position:absolute;left:10%;right:10%;bottom:9%;text-align:center;pointer-events:none"><span data-content style="font-size:3.6cqw;font-weight:600;line-height:1.3;color:#FFFFFF;background:rgba(0,0,0,0.6);padding:0.3cqw 1cqw;box-decoration-break:clone;-webkit-box-decoration-break:clone">${esc(words.split(/\s+/).filter(Boolean)[0] ?? "")}</span></div>
+      ${rampStage("now-ramp")}
       <div class="now-kin" hidden style="position:absolute;inset:0;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;padding:0 8%;text-align:center;pointer-events:none"><span data-content style="display:inline-block;font-size:8.1cqw;font-weight:700;line-height:1.1;color:#FFFFFF"></span></div>
       <div class="now-read-a" hidden style="position:absolute;left:0;right:0;top:0;background:rgba(0,0,0,${READ_DIM});pointer-events:none"></div>
       <div class="now-read-b" hidden style="position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,${READ_DIM});pointer-events:none"></div>
@@ -125,6 +127,8 @@ const reelSeconds = ${reelSeconds.toString()};
 const reelNext = ${reelNext.toString()};
 const REEL_MOST_S = ${REEL_MOST_S};
 const kineticAt = ${kineticAt.toString()};
+const rampMarks = ${rampMarks.toString()};
+const RAMP_LOOK = ${JSON.stringify(RAMP_LOOK)};
 const stillMove = ${stillMove.toString()};
 const READ_BAND = ${READ_BAND};
 const G = (${globeEngine.toString()})();
@@ -160,7 +164,7 @@ const CAPS_WPS = ${WORDS_PER_S}, CAPS_WORDS = ${CAPS_WORDS}, DISSOLVE_S = ${DISS
 function mount(root, dataEl, drive) {
   let { shots, totalS, scenes: told, music } = JSON.parse(dataEl.textContent);
   const q = (c) => root.querySelector("." + c);
-  const el = { pic: q("now-pic"), img: q("now-img"), globe: q("now-globe"), deep: q("now-deep"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit"), kin: q("now-kin") };
+  const el = { pic: q("now-pic"), img: q("now-img"), globe: q("now-globe"), deep: q("now-deep"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit"), kin: q("now-kin"), ramp: q("now-ramp") };
   const g = () => el.draw.querySelector("g[data-marks]");
   const scenes = told || new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
   const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3));
@@ -233,8 +237,11 @@ function mount(root, dataEl, drive) {
     el.credit.textContent = sh.credit || "";
     el.caps.hidden = !sh.captions;
     el.kin.hidden = !sh.kinetic;
+    /* An SVG has no "hidden" of its own to set. */
+    el.ramp.style.display = sh.ramp ? "block" : "none";
     if (!sh.kinetic) el.pic.style.transform = "";
-    el.draw.hidden = sh.look !== "drawing";
+    /* A motion graphic told as a speed ramp is the ramp. */
+    el.draw.hidden = sh.look !== "drawing" || Boolean(sh.ramp);
     /* A generated picture: the file, from the media route. Set only when it changes, so a shot isn't fetched again each time it comes round. */
     el.img.hidden = sh.look !== "picture";
     el.globe.hidden = sh.look !== "globe";
@@ -265,7 +272,7 @@ function mount(root, dataEl, drive) {
     /* Paused at a shot's start, it shows the shot as it stands at its end,
        the way the walk-through does; playing, it draws itself in. */
     const at = !playing && lt < 0.05 ? Math.max(sh.dur, 6) - 0.01 : lt;
-    if (sh.look === "drawing" && sh.drawing && g()) g().innerHTML = E.marks(sh.drawing.design, sh.drawing.words, at, sh.dur, FONT);
+    if (sh.look === "drawing" && sh.drawing && !sh.ramp && g()) g().innerHTML = E.marks(sh.drawing.design, sh.drawing.words, at, sh.dur, FONT);
     /* The camera on a still: where its move has it at this moment. Words that move push the whole picture themselves. */
     if (sh.look === "picture") {
       const c = sh.camera || { move: "in", x: 0.5, y: 0.5 };
@@ -330,6 +337,8 @@ function mount(root, dataEl, drive) {
       w.style.transform = playing ? "translateX(" + k.dx.toFixed(2) + "px) scale(" + k.scale.toFixed(3) + ")" : "";
       el.pic.style.transform = "scale(" + (playing ? k.push : 1).toFixed(3) + ")";
     }
+    /* A speed ramp: the clock where the film's clock has it, playing or stopped. */
+    if (sh.ramp) el.ramp.innerHTML = rampMarks(Object.assign({ dur: sh.dur }, sh.ramp, RAMP_LOOK), lt);
     if (sh.captions) {
       /* The last few words said so far, at the plan's pace. */
       const said = Math.min(ws.length, Math.floor(lt * CAPS_WPS) + 1);

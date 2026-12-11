@@ -55,9 +55,13 @@ import { DEPICTION_LABEL } from "./pictures.ts";
 import { CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, isPhoto, type FilmClip } from "./film-clips.ts";
 import { claimsOf } from "./film-claims.ts";
 import type { Camera, CameraMove, SectionRule } from "./film-plan.ts";
+import { rampable, spanSays, type Ramp } from "./film-ramp.ts";
 
 /* "globe" is a generated picture wrapped on a ball that code turns (src/globe.ts): `image` is its surface. */
 export type ShotLook = "drawing" | "picture" | "globe" | "clip" | "ghost" | "framed" | "you" | "hold" | "credits";
+
+/** The looks a speed ramp is drawn over: a still, a shot that is still its words, and a drawing, which it covers. A clip and a globe move already, and a ramp doesn't go over them. */
+export const RAMP_LOOKS: readonly ShotLook[] = ["picture", "ghost", "framed", "drawing"];
 
 export interface PlayShot {
   section: string;
@@ -107,6 +111,13 @@ export interface PlayShot {
   captions: boolean;
   /** Told with words that move: the line, big, a few words at a time, over the picture (the canvas's "kinetic"). */
   kinetic: boolean;
+  /**
+   * Told as a speed ramp (src/film-ramp.ts): the stretch it races through,
+   * what is on the plate while it does (what the shot shows) and what it
+   * stops on (the line, where there is one). Null on every other shot — and
+   * on a shot that plays a clip, a drawing or a globe, which move already.
+   */
+  ramp?: (Ramp & { label: string; moment: string; solid: boolean }) | null;
   /** For the credits at the end: every credit, in the order the shots appear. */
   roll?: string[];
   sound: {
@@ -285,6 +296,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* THE SHOT'S OWN CHOICE, where it has made one, and the film's rule
          where it hasn't (the canvas's `topsOf`). */
       const own = b.own ?? {};
+      /* A speed ramp is drawn over a still or over the words of a shot not made yet. Its plate while it races is what the shot shows; what it stops on is the line, and the picture's words again where nothing is said. A motion graphic told as a ramp shows nothing but the ramp, so its plate while it races is the stretch itself. */
+      const embed = f && kind === "found" && (status === "have" || status === "approved") && !file ? findEmbed(f.url, mode === "sync") : null;
+      const ramp = b.device === "ramp" && b.ramp && rampable(b) && RAMP_LOOKS.includes(look) && !embed ? { ...b.ramp, label: kind === "sketch" ? spanSays(b.ramp.span) : b.picture.what, moment: mode === "vo" || mode === "sync" ? b.sound.text : b.picture.what, solid: look !== "picture" } : null;
       const creditOn = own.credit ?? wide.credits;
       if (credit && creditOn) shown.add(credit);
       out.push({
@@ -298,24 +312,27 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         look,
         what: b.picture.what,
         /* A link of yours is a preview like Scout's find, and says whose it is. */
-        label: file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
-        faint: ghost || kind === "hold",
+        /* A motion graphic told as a speed ramp is made: the ramp is its picture, and nothing says "not made yet" over it. */
+        label: ramp && kind === "sketch" ? "" : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
+        faint: (ghost && !(ramp && kind === "sketch")) || kind === "hold",
         drawing,
         image: photo ? clipSrc(photo) : (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,
         photo: Boolean(photo),
         made: (look === "picture" || look === "globe") && picture ? { maker: picture.maker, model: picture.model } : null,
-        camera: look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
-        depth: look === "picture" ? depth : null,
+        /* Under a speed ramp the still is held: the clock is what moves. */
+        camera: look === "picture" && ramp ? { move: "still", x: 0.5, y: 0.5 } : look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
+        depth: look === "picture" && !ramp ? depth : null,
         clip: clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, sound: clip.ownSound && mode === "sync" } : null,
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         /* Cleared, and nothing of the person's to play instead: it plays from where it is. Heard only where the shot's sound is the find's own words. */
-        embed: f && kind === "found" && (status === "have" || status === "approved") && !file ? findEmbed(f.url, mode === "sync") : null,
+        embed,
         tin: own.tin ?? (i === 0 && wide.dissolve ? "dissolve" : "cut"),
         credit: creditOn ? credit : null,
         by: credit,
         /* Words that move are the words on screen already: captions under them would say everything twice. */
-        captions: (own.captions ?? wide.captions) && mode === "vo" && b.device !== "kinetic",
+        captions: (own.captions ?? wide.captions) && mode === "vo" && b.device !== "kinetic" && !ramp,
         kinetic: b.device === "kinetic" && mode === "vo",
+        ramp,
         sound: {
           mode,
           /* A line the plan calls recorded with no take behind it (the sample
@@ -355,6 +372,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       by: null,
       captions: false,
       kinetic: false,
+      ramp: null,
       roll,
       sound: { mode: "silence", says: "Credits", text: "", take: null },
     });

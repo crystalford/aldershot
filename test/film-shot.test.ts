@@ -258,7 +258,7 @@ test("how it's told: offered for your own line, written only when it changes, an
   assert.ok(studio.includes('["kinetic", "Words that move", "The spoken words, big, moving with a slow push on the picture — the promo style."') && studio.includes('["held", "Held", "One picture stays while the words carry it."'));
   /* Not offered where the words aren't yours. */
   const sync = film.sections.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i }))).find((x) => x.b.sound.mode === "sync")!;
-  assert.doesNotMatch(renderShot({ projectId: "p1", film, section: sync.s, i: sync.i, drawings: [], edited: false, oldTake: false }), /name="device"/);
+  assert.doesNotMatch(renderShot({ projectId: "p1", film, section: sync.s, i: sync.i, drawings: [], edited: false, oldTake: false }), /name="device" value="kinetic"/);
   /* Put back as planned: held again. */
   assert.equal(await shotBack(db, id, LINE, "all", p.acts.length), 1);
   assert.equal(blockOf((await getFilmPlan(db, id))!, "s3", 1).device, undefined);
