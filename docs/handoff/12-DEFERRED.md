@@ -960,3 +960,27 @@ made), and there is still no such object, so nothing here compares two ways
 to make the video. "Needs reading" (how much audio a brought file is to
 transcribe) is not said, because a file's length isn't known before it comes.
 A brought file's own running time is not added to "you can cut today".
+
+## Read it through: the script review queue (10 Dec 2026)
+
+Built: `src/film-review.ts`, on the Script tab. Every line of a film, the
+ones most worth a person's eye first, each with its reason; Read on a line
+keeps the words that were read, and a line whose words change comes back.
+Counted in lines, and in sittings of 80.
+
+Where it is not the research's queue (pass 4, Question 4):
+
+- Tier 1 is "names someone", told by capitalised words, where the research
+  has "characterises a named person". Code can't tell what a line says about
+  someone. It is wider, it catches a two-word place, and it misses a person
+  only ever called by one name. The judge could narrow it.
+- Tier 2 is a claim with nothing behind it or a source called secondary or
+  attributed. A film's receipts have no Strong / Worth a look / Long shot.
+- The receipt is named under the line; it is not played inline.
+- A sitting is the next 80 unread lines. It isn't a plan that is kept and
+  ticked off, as To do's sitting is.
+- Nothing stops a film going out with unread lines. The cut room's "I
+  confirm every clip" does that for clips; the same for a film's lines is a
+  rule nobody has asked for yet.
+- The script lints beside it (repeated four-word runs across scenes,
+  repeated openings, a scene that never uses its claim's words) are not built.

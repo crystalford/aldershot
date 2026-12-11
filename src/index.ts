@@ -169,6 +169,7 @@ import { unmeasured } from "./moment-sound.ts";
 import { standouts, standoutSays } from "./standouts.ts";
 import { doubtProblem, readDoubt } from "./film-doubts.ts";
 import { isWay, pitchesFor, tellEdit } from "./film-pitch.ts";
+import { markRead, readsOf } from "./film-review-store.ts";
 import { listDoubts, saveDoubt, seedSampleDoubts, setDoubtOn } from "./film-doubts-store.ts";
 import { cantSend, claimBeat, claimSearches } from "./claim-scout.ts";
 import { NEEDS_YOU, NOTHING_TO_GO_ON, spaceFor, WRITER_AWAY, writeThreadLine } from "./thread-line.ts";
@@ -2053,7 +2054,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
+      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
     ),
   );
 });
@@ -3264,6 +3265,25 @@ app.post("/p/:id/film/tell", async (c) => {
  * they say it stands. `aside` sets one aside or brings it back; nothing is
  * deleted. A plain form, so the answer is the Argument tab again.
  */
+/**
+ * A line of the film is read, or that is taken back (src/film-review.ts).
+ * The words that were on the page come with it and are what is kept, so a
+ * line that changed between the page and the press is unread, as it should be.
+ */
+app.post("/p/:id/film/read", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const ref = shotRef(text("at"));
+  const plan = ref ? await getFilmPlan(c.env.DB, project.id) : null;
+  /* Only a shot this film has: the mark is about a line of it. */
+  if (ref && plan && text("said") && (await filmNow(c.env.DB, project.id, plan)).film.sections.some((s) => s.id === ref.section && ref.i < s.blocks.length)) await markRead(c.env.DB, project.id, ref, text("said"), text("read") !== "0");
+  return c.redirect(`/p/${project.id}/film?lens=script&read=1#read`, 303);
+});
+
 app.post("/p/:id/film/doubt", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
