@@ -99,6 +99,9 @@ export const DEVICE_TEXT = {
   ramp: { name: "Speed ramp", line: "A long stretch of time raced through on a clock, then slowed to normal on the moment that matters." },
   montage: { name: "Montage on a beat", line: "The shot’s pictures, cut through one after another on a rhythm, each on screen for the same time." },
 } as const;
+/** The two ways a still moves among a shot's stills. */
+export const STILL_EARLIER = "Earlier";
+export const STILL_LATER = "Later";
 /** What a speed ramp asks for, and what the page says when it was chosen without it. */
 export const RAMP_SPAN_ASK = "How long it races through";
 export const RAMP_SPAN_EG = "five months, or 11 minutes 22 seconds";
@@ -643,6 +646,11 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
             <input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="clip" value="${esc(s.id)}">
             <img alt="" src="${esc(clipSrc(s))}" style="display:block;width:112px;aspect-ratio:16/10;object-fit:cover;border-radius:6px;background:#000">
             <span data-content style="font-size:${SIZE.meta};color:${C.ink45};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${k + 1}${s.stock ? ` · ${esc(s.stock.credit)}` : ""}</span>
+            <span style="display:flex;gap:4px">${
+              /* Its place in the order: the ends have one way to go, and only that one is offered. */
+              (k > 0 ? `<button type="submit" formaction="/p/${esc(projectId)}/film/shot/clip/move" name="to" value="earlier" aria-label="Move picture ${k + 1} earlier" style="${quiet};flex:1;padding:4px 0">${STILL_EARLIER}</button>` : "") +
+              (k < stills.length - 1 ? `<button type="submit" formaction="/p/${esc(projectId)}/film/shot/clip/move" name="to" value="later" aria-label="Move picture ${k + 1} later" style="${quiet};flex:1;padding:4px 0">${STILL_LATER}</button>` : "")
+            }</span>
             <button type="submit" style="${quiet};padding:4px 8px">Take it off</button>
           </form>`,
           )

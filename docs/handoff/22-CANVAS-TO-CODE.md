@@ -209,8 +209,9 @@ being decided a step at a time. One PR per line, top to bottom.
    every picture under its own credit; one function draws it for the
    player and the encoder. *Still to do:* cut to music (the beat is an
    equal share of the shot, and nothing listens to the score), beeps (a
-   sound on every cut), cuts of different lengths, moving the pictures
-   into another order, and video in a montage. **Speed ramp** is built as the canvas draws it
+   sound on every cut), cuts of different lengths, and video in a
+   montage. (The pictures can be moved: "Earlier" and "Later" on each, on
+   the shot's page.) **Speed ramp** is built as the canvas draws it
    (`src/film-ramp.ts`, the canvas's `beatDraw` for "ramp", number for
    number): a clock racing through the stretch for seven tenths of the
    shot over a held still, then real time on the line. This row used to

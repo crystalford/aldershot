@@ -348,8 +348,16 @@ async function main() {
         await go(BASE + "/p/" + mid + "/film");
         return page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).shots.map((s) => ({ image: s.image, cuts: s.montage ? s.montage.cuts.map((c) => c.image) : null, dur: s.dur })));
       };
+      /* Their order is theirs to change: "Earlier" on the third puts it second, on the shot's own page. */
+      await go(BASE + "/p/" + mid + "/film/shot?at=s1:0");
+      const strip = () => page.locator("#stills img").evaluateAll((els) => els.map((e) => e.getAttribute("src")));
+      const was = await strip();
+      if (was.length !== 3) return "the shot's page shows " + was.length + " pictures, not the three put on it";
+      await page.getByRole("button", { name: "Move picture 3 earlier" }).click();
+      if ((await until(async () => JSON.stringify(await strip()) === JSON.stringify([was[0], was[2], was[1]]))) !== true) return "Earlier on the third left the order " + JSON.stringify(await strip());
       const held = (await shots())[0];
       if (held.cuts) return "it is a montage before anyone asked";
+      if (held.image !== was[1]) return "held, the shot shows " + held.image + " and the last picture is now " + was[1];
       await go(BASE + "/p/" + mid + "/film/scenes");
       const way = page.locator('[data-way="montage"]').first();
       if (!(await way.count())) return "a scene whose shot has three pictures is not offered a montage";

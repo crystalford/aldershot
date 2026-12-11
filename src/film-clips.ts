@@ -366,6 +366,25 @@ export function stillsOn(clips: FilmClip[], ref: BlockRef, most = 8): FilmClip[]
   return clips.filter((c) => c.ref.section === ref.section && c.ref.i === ref.i && isPhoto(c)).slice(-most);
 }
 
+/**
+ * Move one still a place earlier or later among the shot's stills. The order
+ * is the order they were put on, so the stills trade the times they were put
+ * on: the same times, handed out in the new order (made a millisecond apart
+ * where two were the same). Nothing else on the shot moves. Answers whether
+ * anything changed: the first can't go earlier, nor the last later.
+ */
+export async function moveStill(db: D1Database, projectId: string, ref: BlockRef, clipId: string, to: "earlier" | "later"): Promise<boolean> {
+  const stills = (await filmClips(db, projectId)).filter((c) => c.ref.section === ref.section && c.ref.i === ref.i && isPhoto(c));
+  const at = stills.findIndex((c) => c.id === clipId), swap = to === "earlier" ? at - 1 : at + 1;
+  if (at < 0 || swap < 0 || swap >= stills.length) return false;
+  const times = stills.map((c) => c.at);
+  for (let k = 1; k < times.length; k++) if (times[k] <= times[k - 1]) times[k] = times[k - 1] + 1;
+  const order = stills.map((c) => c.id);
+  [order[at], order[swap]] = [order[swap], order[at]];
+  await db.batch(order.map((id, k) => db.prepare("UPDATE film_clips SET created_at = ? WHERE project_id = ? AND id = ?").bind(times[k], projectId, id)));
+  return true;
+}
+
 /** Take one file off a shot, by its row: the others stay where they are. Answers whether there was one. */
 export async function dropFilmClip(db: D1Database, projectId: string, ref: BlockRef, clipId: string): Promise<boolean> {
   const out = await db.prepare("UPDATE film_clips SET off = 1 WHERE project_id = ? AND section = ? AND block = ? AND id = ? AND off = 0").bind(projectId, ref.section, ref.i, clipId).run();
