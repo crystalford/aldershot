@@ -385,6 +385,41 @@ async function main() {
     }
   }
 
+  /* ═══ ASK THE FOOTAGE (src/ask.ts): the search and the judge, for real ═══
+   * "Ask it anything about your footage, and it answers with the lines,
+   * timed." One question the sample answers and one it doesn't, through the
+   * route the room's conversation uses. The first proves the search found
+   * the moment and the real judge said it backs the question; the second
+   * that "nothing says that" is reached, which is the half a judge that
+   * agrees with everything would fail. */
+  console.log('\n── a question asked of the footage');
+  if (!read) for (const n of ['a question the footage answers', 'a question nothing in it answers']) skip(n, 'the video was not read');
+  else {
+    const asked = async (q) => {
+      const t = Date.now();
+      const res = await page.request.post(`${BASE}/api/ask`, { data: { q }, timeout: 240000 });
+      if (res.status() >= 400) throw new Error(`asking answered ${res.status()}: ${(await res.text()).slice(0, 200)}`);
+      const a = await res.json();
+      write(path.join(OUT, `ask-${q.replace(/[^a-z]+/gi, '-').toLowerCase().slice(0, 30)}.json`), JSON.stringify(a, null, 2));
+      if (a.unchecked) throw new Error(`the judge could not be reached: "${a.lead}"`);
+      return { a, took: secs(Date.now() - t) };
+    };
+    await step('a question the footage answers comes back with its own line, timed, by the real judge', async () => {
+      const { a, took } = await asked('Has the passport arrived?');
+      if (!a.lines.length) throw new Error(`"${a.lead}" Found by ${a.how}; nearby: ${a.nearby.map((l) => `"${l.quote.slice(0, 60)}"`).join(' ') || 'nothing'}`);
+      const hit = a.lines.find((l) => /passport/i.test(l.quote));
+      if (!hit) throw new Error(`it answered with ${a.lines.length} line(s) and none mentions the passport: ${a.lines.map((l) => `"${l.quote.slice(0, 60)}"`).join(' ')}`);
+      if (!/^\d+:\d\d/.test(hit.atLabel || '')) throw new Error(`the line has no time on it: ${JSON.stringify(hit.atLabel)}`);
+      return `"${a.lead}" Found by ${a.how} in ${took}: at ${hit.atLabel}, "${(hit.line || hit.quote).slice(0, 90)}"${a.lines.length > 1 ? `, and ${a.lines.length - 1} more` : ''}${a.nearby.length ? `; ${a.nearby.length} kept apart as nearby` : ''}`;
+    });
+    await step('a question nothing in it answers says so, and offers no line as an answer', async () => {
+      const { a, took } = await asked('What did the doctor say about my knee?');
+      if (a.lines.length) throw new Error(`it answered a question the footage doesn't: ${a.lines.map((l) => `"${l.quote.slice(0, 70)}"`).join(' ')}`);
+      if (!/^Nothing in your footage/.test(a.lead)) throw new Error(`it said "${a.lead}"`);
+      return `"${a.lead}" in ${took}${a.nearby.length ? ` (${a.nearby.length} nearby, kept apart)` : ''}`;
+    });
+  }
+
   /* ═══ THE FILM ROOM: a script in, a film out ════════════════════════════ */
   console.log('\n── a script in, a film out');
   let film;
