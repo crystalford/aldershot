@@ -46,7 +46,10 @@ const SCRIPT = [
 function db() {
   const dir = '.wrangler/state/v3/d1/miniflare-D1DatabaseObject';
   const files = require('node:fs').readdirSync(dir).filter((f) => f.endsWith('.sqlite'));
-  return new DatabaseSync(path.join(dir, files[0]));
+  const d = new DatabaseSync(path.join(dir, files[0]));
+  /* The app writes to this file too (a track being listened to, a render finishing). Wait for it instead of failing with "database is locked". */
+  d.exec('PRAGMA busy_timeout = 10000');
+  return d;
 }
 
 const probe = (file, entries) =>

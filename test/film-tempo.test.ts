@@ -185,6 +185,10 @@ test("a montage cut on the music changes picture on the track's bar lines; the r
   const pictures = Object.fromEntries(sh.montage!.cuts.map((c) => [c.image, "data:image/jpeg;base64,AA"]));
   assert.deepEqual(montageShot(sh, pictures).edges, sh.montage!.edges);
   assert.deepEqual(filmRenderPlan(list, pictures).cuts[1].push!.edges, sh.montage!.edges);
+  /* And the page a person watches it on plays the same edges. The first whole run for real found the page working its shots out with no beat: the rule was written, the file was right, and the player on the page cut in equal shares. */
+  const watched = renderFilm({ projectId: f.id, title: "Apollo", plan: now.film as never, rules: now.rules, finds: [], busy: new Set(), failed: new Map(), missed: new Set(), takes: [], drawings: [], clips: now.clips, wide: now.wide, lens: "film", music: await filmMusic(f.db, f.id) } as never);
+  const played = JSON.parse(/id="film-play"[^>]*>([\s\S]*?)<\/script>/.exec(watched)![1]) as { shots: { montage?: { edges?: number[] } }[] };
+  assert.deepEqual(played.shots[1].montage!.edges, sh.montage!.edges);
   /* The shot moves in the film (the one before it gets longer): its cuts move with the bars, and are still on them. */
   await editShot(f.db, f.id, await f.plan(), { section: f.ref.section, i: 0 }, { secs: now.film.sections[0].blocks[0].dur + 1, secsWas: now.film.sections[0].blocks[0].dur }, 8000);
   const moved = shotsNow(await f.now())[1];

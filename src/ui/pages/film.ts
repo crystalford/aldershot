@@ -49,7 +49,7 @@ import { readWhys, spokenLines, unreadCount, type ClaimReads } from "../../film-
 import type { ClaimSearch } from "../../claim-scout.ts";
 import { arrivedSays, type ClipMoment, type FilmClip } from "../../film-clips.ts";
 import { musicSays, musicSrc, type FilmMusic } from "../../film-music.ts";
-import { tempoNow, tempoSays } from "../../film-tempo.ts";
+import { beatOf, tempoNow, tempoSays } from "../../film-tempo.ts";
 import { milestones, sittingView, type SitItem } from "../../film-sitting.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -415,7 +415,7 @@ export function renderFilm(d: FilmPageData): string {
         ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}"><span data-content>${arrivedSays(d.fresh.size)}</span> <a href="/p/${esc(d.projectId)}/film?lens=todo" style="font-weight:600;color:${C.ink};text-decoration:none">See them in To do</a></div>`
         : ""
     }`;
-  const playing = shotsNow({ film, rules: d.rules, drawings: d.drawings, finds: d.finds, takes: d.takes, clips: d.clips, wide });
+  const playing = shotsNow({ film, rules: d.rules, drawings: d.drawings, finds: d.finds, takes: d.takes, clips: d.clips, wide, beat: beatOf(d.music ?? null) });
   const now = renderNow(d.projectId, playing, film.totalS, { music: d.music ? musicSrc(d.music) : null });
   if (lens !== "film") {
     return `<div class="film-room">
