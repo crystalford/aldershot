@@ -97,10 +97,7 @@ const write = (file, text) => writeFileSync(file, scrub(text));
  * here so the report keeps saying it. A known failure doesn't fail the run.
  * One that starts working does, until its line is taken off this list.
  */
-const KNOWN = {
-  'moments are found in it, by the real model, each with its reason':
-    'a pass over one video writes its reasons on the cut\'s lines and not on the library\'s moments (12-DEFERRED.md, 9 Dec 2026)',
-};
+const KNOWN = {};
 
 const results = [];
 const t0 = Date.now();
@@ -286,21 +283,16 @@ async function main() {
     });
   }
 
-  if (!read) for (const n of ['moments are found in it', 'the editing copy, the poster and the sound are made', 'a cut is made from the sentence', 'the cut renders to a file']) skip(n, 'the video was not read');
+  if (!read) for (const n of ['moments are laid down in it', 'the editing copy, the poster and the sound are made', 'a cut is made from the sentence', 'the cut renders to a file']) skip(n, 'the video was not read');
   else {
-    await step('moments are found in it, by the real model, each with its reason', async () => {
+    /* Reading lays moments down by rule, with no score and no reason (src/moments.ts): the reasons come from
+       a pass. This step used to demand a reason here, the instant the first moment existed, before any pass
+       had run, and was listed as a known failure for two days on that account. Whether a pass's reason
+       reaches these moments is asked below, after one has run. */
+    await step('moments are laid down in it when it is read', async () => {
       const n = () => one('SELECT COUNT(*) AS n FROM v2_clips WHERE source_id=?', source.id).n;
-      /* The job that reads the transcript for moments: one a run, whatever it is filed under. */
-      const job = () => one("SELECT state, error FROM jobs WHERE type='score' AND created_at >= ? ORDER BY created_at DESC LIMIT 1", t0);
-      await until(() => n() > 0 || (job() && job().state === 'failed'), { limit: 5 * 60000, say: () => `${n()} moments${job() ? `, the job is ${job().state}` : ''}` });
-      if (job() && job().state === 'failed') throw new Error(`finding them failed: ${job().error}`);
-      const rows = all('SELECT quote, why, score FROM v2_clips WHERE source_id=? ORDER BY start_ms', source.id);
-      write(path.join(OUT, 'moments.txt'), rows.map((r) => `${r.score === null ? '-' : r.score}  ${r.quote}\n     ${r.why || '(no reason)'}`).join('\n') + '\n');
-      const reasoned = rows.filter((r) => (r.why || '').trim()).length;
-      if (!reasoned) throw new Error(`${rows.length} moments and none says why it is one (invariant 3: reasons, not scores)`);
-      const call = one("SELECT COUNT(*) AS n FROM model_calls WHERE work='score' AND at >= ?", t0).n;
-      if (!call) throw new Error(`${rows.length} moments, and no model call was recorded for finding them`);
-      return `${rows.length} moments, ${reasoned} with a reason`;
+      await until(() => n() > 0, { limit: 5 * 60000, say: () => `${n()} moments` });
+      return `${n()} moments`;
     });
 
     await step('the editing copy, the poster and the sound are made, on the render machine', async () => {
@@ -339,6 +331,19 @@ async function main() {
       return `"${project.title}": the pass says "${pass.result}"; ${lines} lines on the page, ${runtime || 'no length shown'} of ${whole}s${rules ? `, ${rules} rule${rules === 1 ? '' : 's'}` : ''}`;
     });
 
+    if (cut) {
+      /* The pass that made the cut found moments and gave each a reason. Do those reach the library's moments for
+         this video (saveClips: "the pass annotates the span"), so Highlights and a later cut see them? */
+      await step('the pass leaves its reasons on the library\'s moments', async () => {
+        const rows = all('SELECT quote, why, score, origin FROM v2_clips WHERE source_id=? ORDER BY start_ms', source.id);
+        write(path.join(OUT, 'moments.txt'), rows.map((r) => `${r.score === null ? '-' : r.score}  [${r.origin}] ${r.quote}\n     ${r.why || '(no reason)'}`).join('\n') + '\n');
+        const reasoned = rows.filter((r) => (r.why || '').trim()).length;
+        const call = one("SELECT COUNT(*) AS n FROM model_calls WHERE work='score' AND at >= ?", t0).n;
+        if (!call) throw new Error(`${rows.length} moments, and no model call was recorded for finding them`);
+        if (!reasoned) throw new Error(`${rows.length} moments (${rows.map((r) => r.origin).join(', ')}) and none says why it is one (invariant 3: reasons, not scores)`);
+        return `${rows.length} moments, ${reasoned} with a reason`;
+      });
+    }
     if (!cut) skip('the cut renders to a file', 'there is no cut');
     else {
       await step('the cut renders to a file with picture and sound', async () => {
