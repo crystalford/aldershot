@@ -119,13 +119,13 @@ export async function filmClips(db: D1Database, projectId: string): Promise<Film
 /** A clip, put on a shot: the file is already stored when this is written, so a row never points at nothing. */
 export async function addFilmClip(
   db: D1Database,
-  c: { projectId: string; ref: BlockRef; key: string; mime: string; durMs: number | null; from?: { sourceId: string; startMs: number; note: string }; stock?: { credit: string; url: string; licence: string; note: string } },
+  c: { projectId: string; ref: BlockRef; key: string; mime: string; durMs: number | null; from?: { sourceId: string; startMs: number; note: string }; stock?: { credit: string; url: string; licence: string; note: string }; /** Where in the file the shot starts, for a file that isn't a moment of the library (src/home-fetch.ts: the stretch begins before the words). */ startMs?: number },
   now = Date.now(),
 ): Promise<string> {
   const id = ulid(now);
   await db
     .prepare("INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, credit, from_url, licence) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, c.projectId, c.ref.section, c.ref.i, c.key, c.mime, c.durMs, now, c.from?.sourceId ?? null, Math.max(0, Math.round(c.from?.startMs ?? 0)), c.from?.note ?? c.stock?.note ?? null, c.stock?.credit ?? null, c.stock?.url ?? null, c.stock?.licence ?? null)
+    .bind(id, c.projectId, c.ref.section, c.ref.i, c.key, c.mime, c.durMs, now, c.from?.sourceId ?? null, Math.max(0, Math.round(c.from?.startMs ?? c.startMs ?? 0)), c.from?.note ?? c.stock?.note ?? null, c.stock?.credit ?? null, c.stock?.url ?? null, c.stock?.licence ?? null)
     .run();
   return id;
 }

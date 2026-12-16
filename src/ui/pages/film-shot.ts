@@ -86,6 +86,8 @@ export const MOVE_TEXT: Record<CameraMove, string> = { in: "Slow push in", left:
 export const REC_SAYS: Record<RecWay, string> = { you: "you, on camera", wanted: "something real, found by Scout", card: "a title card", hold: "holding the last frame", sketch: "a motion graphic", gen: "a generated still" };
 
 /** Under a photo's moves: what "Read it" does with the point clicked. */
+/** Asks the home downloader to try a find again (src/home-fetch.ts). */
+export const FETCH_AGAIN = "Try again";
 export const READ_HINT = "For a page or a screenshot, choose Read it and click the lines to read: the rest is dimmed.";
 /** What the two depth moves ask for, said once under the moves. */
 export const DEPTH_LINE = "Parallax and rack focus read how deep the picture is first. That takes a few seconds, once.";
@@ -165,6 +167,8 @@ export interface ShotPageData {
    * link"). Absent for any other shot.
    */
   link?: { find: Find | null; problem?: string | null; linked?: boolean };
+  /** The home downloader's word on this shot's find (src/home-fetch.ts, shotSays), for a person who has it. */
+  fetching?: { line: string; failed: boolean } | null;
   /** Every take of this line still true of its words, oldest first, and which is in the film. */
   takes?: Array<{ id: string; n: number; secs: number | null; at: number; src: string; inFilm: boolean }>;
   /** Every drawing of this shot still true of its picture, oldest first, and which is in the film. */
@@ -239,6 +243,14 @@ function pickForm(projectId: string, at: string, d: ShotPageData): string {
         : ""
     }
   </form>`;
+}
+
+/** Where the home downloader is with this shot's find, and, when it couldn't get it, a press to ask again. */
+function fetchBlock(projectId: string, at: string, f: { line: string; failed: boolean }, quiet: string): string {
+  return `<div id="fetch" role="status" style="margin:22px 0 0;padding:12px 14px;border-radius:8px;background:${C.surface};display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;scroll-margin-top:96px">
+    <span data-content style="font-size:${SIZE.secondary};line-height:1.5;color:${f.failed ? C.ink : C.ink70};flex:1 1 260px">${esc(f.line)}</span>
+    ${f.failed ? `<form method="post" action="/p/${esc(projectId)}/film/shot/fetch" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><button type="submit" style="${quiet}">${FETCH_AGAIN}</button></form>` : ""}
+  </div>`;
 }
 
 /**
@@ -978,6 +990,7 @@ export function renderShot(d: ShotPageData): string {
     ${CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage") : ""}
     ${STOCK_KINDS.includes(b.picture.kind) ? stockBlock(d.projectId, at, stockWords(b.picture.what), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet) : ""}
     ${pickForm(d.projectId, at, d)}
+    ${d.fetching ? fetchBlock(d.projectId, at, d.fetching, quiet) : ""}
     ${d.link && isReal(b.picture.kind) ? linkForm(d.projectId, at, d.link, field, button) : ""}
     ${d.claim && (b.sound.mode === "vo" || b.sound.mode === "sync") ? claimForm(d.projectId, at, d.claim, field, button) : ""}
     ${made && b.shape === "globe" ? globeStillScript() : made || photoOn ? FOCUS_SCRIPT : ""}

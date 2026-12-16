@@ -1,0 +1,426 @@
+/**
+ * THE HOME DOWNLOADER: a find becomes a clip, fetched by your own computer.
+ *
+ * In the person's terms: Scout finds a moment on YouTube and puts it on a
+ * shot, and until now the shot was a placeholder with a link. With the home
+ * downloader on, a small program on your Windows computer fetches that
+ * stretch of the video on your own connection and sends it here, and the
+ * shot plays it like any clip: credited to the channel, with its link.
+ *
+ * WHY A HOME COMPUTER. YouTube refuses downloads from cloud servers ("Sign in
+ * to confirm you're not a bot") and an ordinary home connection is let
+ * through. Canopticon has run this way since 11 Dec 2026
+ * (crystalford/canopticon, packages/api/src/clips/homefetch.ts); this is that
+ * design, ported and changed in three places:
+ *
+ *   1. IT FETCHES THE STRETCH, NOT THE VIDEO. A find knows where its words
+ *      start and a shot knows how long it is, so the program is asked for
+ *      that window and a few seconds either side (`windowOf`), with yt-dlp's
+ *      `--download-sections`. A minute's clip is a few megabytes where a
+ *      broadcast was hundreds.
+ *   2. THE KEY IS KEPT AS A HASH. Canopticon seals the token so it can show
+ *      it again; here it is shown once, on the press that makes it, and only
+ *      its SHA-256 is stored. A copy of the database can't run the program.
+ *   3. THE FILE LANDS ON THE SHOT IT WAS FOR, or on nothing. When it comes
+ *      back, the shot is asked again whether that find is still its find. A
+ *      shot whose find changed while the computer was working doesn't get
+ *      the old one's footage.
+ *
+ * INVARIANT 9, AS REWORDED WITH THIS FILE. The servers never download from a
+ * platform that forbids it; a person's own computer may fetch, for their own
+ * use. That line is the lawyer's to read before anyone but the owner has it,
+ * so every door here checks `is_owner` (`mayFetch`), and the routes that the
+ * program calls are open only to the key.
+ */
+
+import { sha256 } from "./auth.ts";
+import { addFilmClip, CLIP_KINDS, clipOf, type FilmClip } from "./film-clips.ts";
+import type { Find } from "./film-crew.ts";
+import type { ComputedFilm } from "./film-plan.ts";
+
+/** The program's version: one that asks with an older one is sent the new one. */
+export const AGENT_VERSION = "1";
+/** Bytes in each uploaded part but the last: R2 wants equal parts of at least 5 MB. */
+export const PART_BYTES = 20 * 1024 * 1024;
+/** A claimed job not finished in this long goes back on the list. */
+export const CLAIM_TIMEOUT_MIN = 90;
+/** A job failing this many times is given up, with the last reason. */
+export const MAX_TRIES = 3;
+/** The program is online when it asked for work this recently. */
+export const ONLINE_MS = 5 * 60_000;
+/** Seconds fetched before a find's words begin: a breath, and room to move the start back. */
+export const LEAD_S = 3;
+/** And after the shot's length, for the same reason the other way. */
+export const TAIL_S = 4;
+/** The least a stretch is, so a two-second shot still has footage around it. */
+export const LEAST_S = 15;
+/** The most, whatever the shot: a shot is not a broadcast. */
+export const MOST_S = 180;
+/** What a fetched clip's row says its terms are. Not a licence: what was done, and for whom. */
+export const FETCHED_TERMS = "Fetched by your computer from its page, for your own use. Not cleared for publishing.";
+/** A job's id: 16 hex. */
+export const JOB_ID = /^[a-f0-9]{16}$/;
+
+export type FetchState = "queued" | "claimed" | "done" | "failed";
+
+export interface FetchJob {
+  id: string;
+  user_id: string;
+  project_id: string;
+  section: string;
+  block: number;
+  url: string;
+  from_s: number | null;
+  to_s: number | null;
+  /** Where the find's words start, in the source: the clip starts playing there. */
+  at_s: number;
+  channel: string | null;
+  title: string | null;
+  status: FetchState;
+  r2_key: string | null;
+  upload_id: string | null;
+  parts: string | null;
+  bytes: number | null;
+  seconds: number | null;
+  error: string | null;
+  tries: number;
+  not_before: number | null;
+  created_at: number;
+  claimed_at: number | null;
+  done_at: number | null;
+}
+
+const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+/** Who may have it: the owner, until the lawyer has read the line it rests on. */
+export const mayFetch = (user: { is_owner?: number | boolean | null } | null | undefined): boolean => !!user?.is_owner;
+
+// ── the key ──────────────────────────────────────────────────────────────
+
+/** Make (or replace) a person's key. Returned once; only its hash is kept. A new key turns the old one off, and what the old one's program last said is forgotten: Settings says nothing has asked until the new one does. */
+export async function newFetcherKey(db: D1Database, userId: string, now = Date.now()): Promise<string> {
+  const key = hex(24);
+  await db
+    .prepare(
+      `INSERT INTO home_fetchers (user_id, token_hash, tail, made_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET token_hash = excluded.token_hash, tail = excluded.tail, made_at = excluded.made_at, seen_at = NULL, version = NULL`,
+    )
+    .bind(userId, await sha256(key), key.slice(-4), now)
+    .run();
+  return key;
+}
+
+/** Whose key this is (Bearer, or the bare key the installer carries), or null. Looked up by its hash, so nothing is compared by hand. */
+export async function fetcherUser(db: D1Database, given: string | null | undefined): Promise<string | null> {
+  const key = (given ?? "").replace(/^Bearer\s+/i, "").trim();
+  /* A wrong key of any shape, an empty one included, is refused by its hash finding nobody. */
+  const row = await db.prepare("SELECT user_id FROM home_fetchers WHERE token_hash = ?").bind(await sha256(key)).first<{ user_id: string }>();
+  return row?.user_id ?? null;
+}
+
+/** Take the key away: the program's next question is refused, and nothing waits for it. */
+export async function dropFetcher(db: D1Database, userId: string): Promise<void> {
+  await db.batch([
+    db.prepare("DELETE FROM home_fetchers WHERE user_id = ?").bind(userId),
+    db.prepare("UPDATE home_fetch_jobs SET status = 'failed', error = 'The home downloader was removed' WHERE user_id = ? AND status IN ('queued', 'claimed')").bind(userId),
+  ]);
+}
+
+// ── what goes on the list ────────────────────────────────────────────────
+
+/**
+ * The stretch to fetch for a find on a shot: from a breath before its words
+ * to a few seconds past the shot's length, at least LEAST_S and at most
+ * MOST_S. Seconds into the source, to a tenth.
+ */
+export function windowOf(atS: number, shotS: number): { from: number; to: number } {
+  const at = Math.max(0, Number.isFinite(atS) ? atS : 0);
+  const from = Math.max(0, at - LEAD_S);
+  const want = Math.max(LEAST_S, (Number.isFinite(shotS) ? shotS : 0) + LEAD_S + TAIL_S);
+  const to = from + Math.min(MOST_S, want);
+  return { from: Math.round(from * 10) / 10, to: Math.round(to * 10) / 10 };
+}
+
+/** Addresses the program is given: a web page over http(s), on a named host, with nothing odd in it. */
+export function fetchable(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password && /\./.test(u.hostname) && !/^[\d.]+$/.test(u.hostname) && url.length <= 600;
+  } catch {
+    return false;
+  }
+}
+
+/** A shot that is waiting for a find's footage: one Scout found or a link pasted, on a shot a clip can be the picture of, with no file yet. */
+export interface Wanted {
+  ref: { section: string; i: number };
+  find: Find;
+  shotS: number;
+}
+
+/** Every shot of a film that is a find with no footage: what the home downloader is for. */
+export function wantedOf(film: ComputedFilm, finds: Find[], clips: FilmClip[]): Wanted[] {
+  const out: Wanted[] = [];
+  for (const s of film.sections) {
+    s.blocks.forEach((b, i) => {
+      const ref = { section: s.id, i };
+      if (!CLIP_KINDS.includes(b.picture.kind) || b.picture.kind === "you") return;
+      if (clipOf(clips, ref)) return;
+      /* The newest find on the shot is the one it shows. */
+      let find: Find | undefined;
+      for (const f of finds) if (f.ref.section === s.id && f.ref.i === i && (!find || f.at >= find.at)) find = f;
+      /* A pasted link its check found gone has nothing to fetch. */
+      if (!find || !fetchable(find.url) || find.check?.state === "gone") return;
+      out.push({ ref, find, shotS: b.dur });
+    });
+  }
+  return out;
+}
+
+/** Put each on the list, once: a find already asked for (done, failed or waiting) is not asked for again. Returns how many are new. */
+export async function queueWanted(db: D1Database, userId: string, projectId: string, wanted: Wanted[], now = Date.now()): Promise<number> {
+  if (!wanted.length) return 0;
+  const ins = db.prepare(
+    `INSERT OR IGNORE INTO home_fetch_jobs (id, user_id, project_id, section, block, url, from_s, to_s, at_s, channel, title, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const res = await db.batch(
+    wanted.map((w) => {
+      const win = windowOf(w.find.startS, w.shotS);
+      /* Whose and what: Scout's own words for his finds, and what checking a pasted link found for a link. */
+      return ins.bind(hex(8), userId, projectId, w.ref.section, w.ref.i, w.find.url, win.from, win.to, Math.max(0, w.find.startS), w.find.channel ?? w.find.check?.who ?? null, w.find.title ?? w.find.check?.title ?? null, now);
+    }),
+  );
+  return res.reduce((n, r) => n + (r.meta?.changes ?? 0), 0);
+}
+
+/** Ask again for a shot whose fetch failed: its failed job goes back on the list with its tries cleared. */
+export async function retryShot(db: D1Database, userId: string, projectId: string, ref: { section: string; i: number }): Promise<boolean> {
+  const r = await db
+    .prepare("UPDATE home_fetch_jobs SET status = 'queued', tries = 0, error = NULL, not_before = NULL, claimed_at = NULL WHERE user_id = ? AND project_id = ? AND section = ? AND block = ? AND status = 'failed'")
+    .bind(userId, projectId, ref.section, ref.i)
+    .run();
+  return (r.meta?.changes ?? 0) > 0;
+}
+
+/** The newest job for a shot, for its page to say where it is. */
+export async function jobForShot(db: D1Database, projectId: string, ref: { section: string; i: number }): Promise<FetchJob | null> {
+  return db
+    .prepare("SELECT * FROM home_fetch_jobs WHERE project_id = ? AND section = ? AND block = ? ORDER BY created_at DESC LIMIT 1")
+    .bind(projectId, ref.section, ref.i)
+    .first<FetchJob>();
+}
+
+// ── the program's side ──────────────────────────────────────────────────
+
+/** What the program is sent for a job: where, and which stretch. Nothing else of the person's leaves here. */
+export const jobForAgent = (j: FetchJob) => ({ id: j.id, url: j.url, from: j.from_s, to: j.to_s });
+
+/**
+ * The next job for this person's computer, claimed, or null. Notes that it
+ * asked (and with which version), and first puts back any claim older than
+ * CLAIM_TIMEOUT_MIN, counting it as a try: a computer that went to sleep
+ * mid-download is a failed try, not a lost job.
+ */
+export async function claimNext(db: D1Database, userId: string, version: string, now = Date.now()): Promise<FetchJob | null> {
+  await db.batch([
+    db.prepare("UPDATE home_fetchers SET seen_at = ?, version = ? WHERE user_id = ?").bind(now, version.slice(0, 20), userId),
+    db
+      .prepare(
+        `UPDATE home_fetch_jobs SET status = CASE WHEN tries + 1 >= ? THEN 'failed' ELSE 'queued' END,
+           tries = tries + 1, error = 'The download stopped partway', claimed_at = NULL, upload_id = NULL, parts = NULL
+         WHERE user_id = ? AND status = 'claimed' AND claimed_at < ?`,
+      )
+      .bind(MAX_TRIES, userId, now - CLAIM_TIMEOUT_MIN * 60_000),
+  ]);
+  const next = await db
+    .prepare("SELECT * FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) ORDER BY created_at LIMIT 1")
+    .bind(userId, now)
+    .first<FetchJob>();
+  if (!next) return null;
+  const took = await db
+    .prepare("UPDATE home_fetch_jobs SET status = 'claimed', claimed_at = ?, upload_id = NULL, parts = NULL WHERE id = ? AND status = 'queued'")
+    .bind(now, next.id)
+    .run();
+  return (took.meta?.changes ?? 0) > 0 ? { ...next, status: "claimed", claimed_at: now } : null;
+}
+
+const mine = (db: D1Database, userId: string, id: string) =>
+  db.prepare("SELECT * FROM home_fetch_jobs WHERE id = ? AND user_id = ?").bind(id, userId).first<FetchJob>();
+
+const keyOf = (j: Pick<FetchJob, "user_id" | "project_id" | "section" | "block" | "id">) => `u/${j.user_id}/films/${j.project_id}/clips/${j.section}-${j.block}-home-${j.id}.mp4`;
+
+type Bucket = Pick<R2Bucket, "createMultipartUpload" | "resumeMultipartUpload">;
+
+/** Start the upload of a fetched file. */
+export async function beginUpload(db: D1Database, bucket: Bucket, userId: string, id: string): Promise<{ ok: boolean; line: string }> {
+  const j = await mine(db, userId, id);
+  if (!j || j.status !== "claimed") return { ok: false, line: "No such job waiting." };
+  const up = await bucket.createMultipartUpload(keyOf(j), { httpMetadata: { contentType: "video/mp4" } });
+  await db.prepare("UPDATE home_fetch_jobs SET upload_id = ?, parts = '[]', r2_key = ? WHERE id = ?").bind(up.uploadId, keyOf(j), id).run();
+  return { ok: true, line: "Started." };
+}
+
+type Part = { partNumber: number; etag: string };
+
+/** One part, numbered from 1. A part sent twice replaces itself. */
+export async function putPart(db: D1Database, bucket: Bucket, userId: string, id: string, n: number, body: ReadableStream | ArrayBuffer): Promise<{ ok: boolean; line: string }> {
+  const j = await mine(db, userId, id);
+  if (!j || j.status !== "claimed" || !j.upload_id || !j.r2_key) return { ok: false, line: "Begin the upload first." };
+  if (!Number.isInteger(n) || n < 1 || n > 10_000) return { ok: false, line: "Bad part number." };
+  const part = await bucket.resumeMultipartUpload(j.r2_key, j.upload_id).uploadPart(n, body);
+  /* Read again just before writing, so two parts arriving together don't each drop the other. */
+  const now = await mine(db, userId, id);
+  const parts = (JSON.parse(now?.parts || "[]") as Part[]).filter((p) => p.partNumber !== n);
+  parts.push({ partNumber: part.partNumber, etag: part.etag });
+  await db.prepare("UPDATE home_fetch_jobs SET parts = ? WHERE id = ?").bind(JSON.stringify(parts), id).run();
+  return { ok: true, line: `Part ${n} kept.` };
+}
+
+/** What finishing found, and where the file went. */
+export type Finished = { ok: true; line: string; onShot: boolean; job: FetchJob; size: number } | { ok: false; line: string };
+
+/**
+ * The upload is whole: finish it, and the job is done. Whether it goes on
+ * its shot is the caller's (`attachFetched`), which has the film.
+ */
+export async function finishUpload(db: D1Database, bucket: Bucket, userId: string, id: string, info: { seconds?: number; parts?: number }, now = Date.now()): Promise<Finished> {
+  const j = await mine(db, userId, id);
+  if (!j || j.status !== "claimed" || !j.upload_id || !j.r2_key) return { ok: false, line: "Begin the upload first." };
+  const parts = (JSON.parse(j.parts || "[]") as Part[]).sort((a, b) => a.partNumber - b.partNumber);
+  const said = Number(info.parts);
+  if (!parts.length || !Number.isInteger(said) || parts.length !== said || parts.some((p, k) => p.partNumber !== k + 1)) return { ok: false, line: `Only ${parts.length} of ${Number.isFinite(said) ? said : "?"} parts arrived.` };
+  const obj = await bucket.resumeMultipartUpload(j.r2_key, j.upload_id).complete(parts);
+  const secs = Number(info.seconds);
+  await db
+    .prepare("UPDATE home_fetch_jobs SET status = 'done', bytes = ?, seconds = ?, done_at = ?, error = NULL WHERE id = ?")
+    .bind(obj.size, Number.isFinite(secs) && secs > 0 ? secs : null, now, id)
+    .run();
+  return { ok: true, line: `Kept ${(obj.size / 1048576).toFixed(1)} MB.`, onShot: false, job: { ...j, status: "done", seconds: Number.isFinite(secs) && secs > 0 ? secs : null, bytes: obj.size }, size: obj.size };
+}
+
+/**
+ * The fetched file on its shot, if the shot is still waiting for that find.
+ * It plays from where the find's words start (the stretch began LEAD_S
+ * before), with its own sound when the shot is someone speaking, and is
+ * credited to the channel with its page and FETCHED_TERMS beside it.
+ */
+export async function attachFetched(
+  db: D1Database,
+  job: FetchJob,
+  shot: { find: Find | null; kind: string; hasClip: boolean; sync: boolean },
+  now = Date.now(),
+): Promise<{ onShot: boolean; why: string }> {
+  if (!job.r2_key) return { onShot: false, why: "There is no file." };
+  if (shot.hasClip) return { onShot: false, why: "The shot has footage of its own now." };
+  if (!CLIP_KINDS.includes(shot.kind) || shot.kind === "you") return { onShot: false, why: "The shot isn't one that plays found footage now." };
+  if (!shot.find || shot.find.url !== job.url || Math.max(0, shot.find.startS) !== job.at_s) return { onShot: false, why: "The shot has another find now." };
+  const host = (() => {
+    try {
+      return new URL(job.url).hostname.replace(/^www\./, "");
+    } catch {
+      return "its page";
+    }
+  })();
+  const credit = job.channel || job.title || host;
+  const clipId = await addFilmClip(
+    db,
+    {
+      projectId: job.project_id,
+      ref: { section: job.section, i: job.block },
+      key: job.r2_key,
+      mime: "video/mp4",
+      durMs: job.seconds ? Math.round(job.seconds * 1000) : null,
+      stock: { credit, url: job.url, licence: FETCHED_TERMS, note: [job.channel, job.title].filter(Boolean).join(" · ") || host },
+      startMs: Math.max(0, (job.at_s - (job.from_s ?? 0)) * 1000),
+    },
+    now,
+  );
+  if (shot.sync) await db.prepare("UPDATE film_clips SET own_sound = 1 WHERE id = ?").bind(clipId).run();
+  return { onShot: true, why: "On the shot." };
+}
+
+/**
+ * How long to wait when the platform says the video isn't out yet ("This
+ * live event will begin in 3 days", "Premieres in 27 hours"), in seconds,
+ * else null. An hour and a half on top, for the recording to be kept.
+ */
+export function upcomingWait(error: string): number | null {
+  if (!/live event will begin|premieres in|premiere will begin/i.test(error)) return null;
+  const m = /in (\d+) (minute|hour|day)s?/i.exec(error);
+  const unit = { minute: 60, hour: 3600, day: 86400 } as const;
+  const until = m ? Number(m[1]) * unit[(m[2] ?? "hour").toLowerCase() as keyof typeof unit] : 3600;
+  return until + 90 * 60;
+}
+
+/** The program couldn't fetch it: try again later, wait for a premiere, or give up with its reason. */
+export async function failFetch(db: D1Database, userId: string, id: string, error: string, now = Date.now()): Promise<boolean> {
+  const why = (error || "The download failed and said nothing").replace(/\s+/g, " ").trim().slice(0, 400);
+  const wait = upcomingWait(why);
+  const r =
+    wait !== null
+      ? await db
+          .prepare("UPDATE home_fetch_jobs SET status = 'queued', claimed_at = NULL, upload_id = NULL, parts = NULL, error = ?, not_before = ? WHERE id = ? AND user_id = ? AND status = 'claimed'")
+          .bind(`Waiting: ${why}`, now + wait * 1000, id, userId)
+          .run()
+      : await db
+          .prepare(
+            `UPDATE home_fetch_jobs SET tries = tries + 1, error = ?, claimed_at = NULL, upload_id = NULL, parts = NULL,
+               status = CASE WHEN tries + 1 >= ? THEN 'failed' ELSE 'queued' END WHERE id = ? AND user_id = ? AND status = 'claimed'`,
+          )
+          .bind(why, MAX_TRIES, id, userId)
+          .run();
+  return (r.meta?.changes ?? 0) > 0;
+}
+
+// ── what the pages say ──────────────────────────────────────────────────
+
+export interface FetcherStatus {
+  /** A key has been made and not taken away. */
+  on: boolean;
+  tail: string | null;
+  seenAt: number | null;
+  version: string | null;
+  waiting: number;
+  done: number;
+  failed: number;
+  recent: Array<Pick<FetchJob, "project_id" | "section" | "block" | "url" | "status" | "error" | "created_at" | "title" | "channel">>;
+}
+
+export async function fetcherStatus(db: D1Database, userId: string, now = Date.now()): Promise<FetcherStatus> {
+  const a = await db.prepare("SELECT tail, seen_at, version FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ tail: string; seen_at: number | null; version: string | null }>();
+  const { results: counts } = await db
+    .prepare("SELECT status, COUNT(*) AS n FROM home_fetch_jobs WHERE user_id = ? AND created_at >= ? GROUP BY status")
+    .bind(userId, now - 7 * 86_400_000)
+    .all<{ status: string; n: number }>();
+  const n = (s: string) => (counts ?? []).filter((c) => c.status === s).reduce((t, c) => t + c.n, 0);
+  const { results: recent } = await db
+    .prepare("SELECT project_id, section, block, url, status, error, created_at, title, channel FROM home_fetch_jobs WHERE user_id = ? ORDER BY created_at DESC LIMIT 8")
+    .bind(userId)
+    .all<FetcherStatus["recent"][number]>();
+  return { on: !!a, tail: a?.tail ?? null, seenAt: a?.seen_at ?? null, version: a?.version ?? null, waiting: n("queued") + n("claimed"), done: n("done"), failed: n("failed"), recent: recent ?? [] };
+}
+
+export const online = (seenAt: number | null, now = Date.now()): boolean => seenAt !== null && now - seenAt < ONLINE_MS;
+
+/** "2 minutes ago". */
+export function agoWords(at: number | null, now = Date.now()): string {
+  if (at === null) return "never";
+  const m = Math.round((now - at) / 60_000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} minute${m === 1 ? "" : "s"} ago`;
+  const h = Math.round(m / 60);
+  if (h < 48) return `${h} hour${h === 1 ? "" : "s"} ago`;
+  return `${Math.round(h / 24)} days ago`;
+}
+
+/** What a shot's page says of its fetch, in a sentence, or null when there is none. */
+export function shotSays(j: FetchJob | null, seenAt: number | null, now = Date.now()): { line: string; failed: boolean } | null {
+  if (!j) return null;
+  if (j.status === "done") return null;
+  if (j.status === "failed") return { line: `Your computer couldn't get this: ${j.error || "it gave no reason"}`, failed: true };
+  if (j.status === "claimed") return { line: "Your computer is getting this now.", failed: false };
+  if (j.not_before && j.not_before > now) return { line: `Waiting until it's out: ${(j.error || "").replace(/^Waiting: /, "")}`, failed: false };
+  if (!online(seenAt, now)) return { line: `Waiting for your computer, which last checked in ${agoWords(seenAt, now)}.`, failed: false };
+  return { line: j.tries ? `Your computer will try again (${j.tries} of ${MAX_TRIES} tries so far): ${j.error ?? ""}` : "Your computer will get this in the next minute.", failed: false };
+}

@@ -619,6 +619,43 @@ const STATEMENTS: string[] = [
      at INTEGER NOT NULL,
      PRIMARY KEY (project_id, shot, said)
    )`,
+  /* The home downloader (src/home-fetch.ts): a person's computer, known by the hash of its key, and the finds it is asked to fetch for their films' shots. */
+  `CREATE TABLE IF NOT EXISTS home_fetchers (
+     user_id TEXT PRIMARY KEY,
+     token_hash TEXT NOT NULL,
+     tail TEXT NOT NULL,
+     made_at INTEGER NOT NULL,
+     seen_at INTEGER,
+     version TEXT
+   )`,
+  `CREATE TABLE IF NOT EXISTS home_fetch_jobs (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL,
+     project_id TEXT NOT NULL,
+     section TEXT NOT NULL,
+     block INTEGER NOT NULL,
+     url TEXT NOT NULL,
+     from_s REAL,
+     to_s REAL,
+     at_s REAL NOT NULL,
+     channel TEXT,
+     title TEXT,
+     status TEXT NOT NULL DEFAULT 'queued',
+     r2_key TEXT,
+     upload_id TEXT,
+     parts TEXT,
+     bytes INTEGER,
+     seconds REAL,
+     error TEXT,
+     tries INTEGER NOT NULL DEFAULT 0,
+     not_before INTEGER,
+     created_at INTEGER NOT NULL,
+     claimed_at INTEGER,
+     done_at INTEGER,
+     UNIQUE (project_id, section, block, url, at_s)
+   )`,
+  `CREATE INDEX IF NOT EXISTS home_fetch_jobs_by_user ON home_fetch_jobs(user_id, status, created_at)`,
+
   /* A film's music: the person's own track, newest not taken off (src/film-music.ts). */
   `CREATE TABLE IF NOT EXISTS film_music (
      id TEXT PRIMARY KEY,
