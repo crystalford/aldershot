@@ -228,6 +228,8 @@ Per hour of readable transcript: map scan with a small model and 4 narrow questi
 
 **v2 — capture.** The browser extension (open at the in-point, tab-capture to out-point + 2 s, upload with the mission id) and the companion desktop app. Positioned as capture for the user's own lawful use, never as a downloader.
 
+  *The desktop half, built 16 Dec 2026 for the owner (decision 51):* the home downloader (`src/home-fetch.ts`). A program on the person's Windows computer fetches the stretch of a find a film's shot needs, on their own connection, and it lands on that shot as a clip credited to its channel and marked not cleared for publishing. The servers still download nothing. Missions in the cut room are not wired to it yet.
+
 **v3 — standing monitors** (deferred; see `12-DEFERRED.md`).
 
 **Eval** (from `labs/SCOUT.md`): 10–20 creators with fan-curated timestamp lists (Reddit and wiki incident lists, compilation chapters) as recall ground truth within ±30 s. Measure precision ("on-beat and correctly attributed", human-rated), verification pass rate, counterpoint coverage, time to first good clip, cost per accepted moment, and saturation (spend held-out extra budget after stopping, count new finds). Run ablations on the counter branch, vocabulary discovery, window size, and one versus several questions per window. About 20 briefs shows large effects.

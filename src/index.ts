@@ -55,7 +55,7 @@ import { nameSourceCut, nameUnnamedSources } from "./naming.ts";
 import { createShortRender } from "./short-render.ts";
 import { cleanTitle, closeAccount, duplicateProject, listTrash, purge, rename, restore, softDelete } from "./library-ops.ts";
 import { renderEditorIntake } from "./ui/pages/editor-intake.ts";
-import { hoursOf, renderSettings } from "./ui/pages/settings.ts";
+import { fetcherKeyPage, hoursOf, renderSettings } from "./ui/pages/settings.ts";
 import { ACCENT, C } from "./ui/tokens.ts";
 
 /* Named here so the cost panel's categories read as colour decisions. */
@@ -78,6 +78,8 @@ import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { checkLink } from "./link-check.ts";
 import { spanIn } from "./film-ramp.ts";
 import { askTempo } from "./film-tempo.ts";
+import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-agent.ts";
+import { AGENT_VERSION, attachFetched, beginUpload, claimNext, dropFetcher, fetcherStatus, fetcherUser, failFetch, finishUpload, JOB_ID, jobForAgent, jobForShot, mayFetch, newFetcherKey, putPart, queueWanted, retryShot, shotSays, wantedOf } from "./home-fetch.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
 import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
@@ -119,7 +121,7 @@ import { ASPECTS, CAPTION_STYLES, createRender, edlForProject, isAspect, isForma
 import { encoderFor } from "./encode.ts";
 import { CLIENT_JS } from "./ui/client.ts";
 import { SW_JS } from "./ui/sw.ts";
-import { currentUser, userForEmail, reconcileUser } from "./user.ts";
+import { currentUser, getUserById, userForEmail, reconcileUser } from "./user.ts";
 import { PLANS, checkCap, isPaid } from "./plans.ts";
 import { abortMultipart, canPresign, completeMultipart, createMultipart, presignPart } from "./r2sign.ts";
 import { consume, dispatch } from "./queue.ts";
@@ -2081,6 +2083,8 @@ app.get("/p/:id/film", async (c) => {
   const plan = await getFilmPlan(c.env.DB, project.id);
   if (!plan) return c.redirect(`/p/${project.id}/cut`, 302);
   const now = await filmNow(c.env.DB, project.id, plan);
+  /* Every find on a shot with no footage goes on the home downloader's list, once (src/home-fetch.ts). */
+  await queueFinds(c.env.DB, user, project.id, now);
   /* The scene the conversation is about: the one in the address, if the film has it. */
   /* A reel is asked for of the whole film (src/film-player.ts): the line that carries its button is said to the film, and a conversation narrowed to one scene doesn't list it. So a reel in the address opens the film unscoped, whatever scene came with it. */
   const reelAsked = Boolean(c.req.query("reel"));
@@ -2813,6 +2817,110 @@ app.post("/p/:id/film/shot/stock/video", async (c) => {
   return c.redirect(`${back}#clip`, 303);
 });
 
+/*
+ * THE HOME DOWNLOADER'S DOORS (src/home-fetch.ts). The program on the
+ * person's computer has no cookie: these routes sit outside the login, and
+ * the key is the only way in. A key is a person's; what it reaches is that
+ * person's jobs and nothing else. While the downloader is the owner's alone
+ * (mayFetch), a key whose person isn't the owner any more is refused too.
+ */
+async function fetcherFor(c: Ctx, given: string | null | undefined) {
+  await ensureV2Schema(c.env.DB);
+  const userId = await fetcherUser(c.env.DB, given);
+  if (!userId) return null;
+  const user = await getUserById(c.env.DB, userId);
+  return user && mayFetch(user) ? user : null;
+}
+const PS1 = { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" };
+
+app.get("/fetcher/agent.ps1", (c) => c.body(agentPs1(new URL(c.req.url).origin), 200, PS1));
+app.get("/fetcher/uninstall.ps1", (c) => c.body(UNINSTALL_PS1, 200, PS1));
+app.get("/fetcher/install.ps1", async (c) => {
+  const key = c.req.query("t") ?? "";
+  if (!(await fetcherFor(c, key))) return c.text("That key isn't one. Make a new one in Settings.", 403);
+  return c.body(installPs1(new URL(c.req.url).origin, key), 200, PS1);
+});
+app.get("/fetcher/next", async (c) => {
+  const user = await fetcherFor(c, c.req.header("authorization"));
+  if (!user) return c.json({ error: "Not this key." }, 401);
+  const job = await claimNext(c.env.DB, user.id, c.req.query("v") ?? "");
+  return c.json({ agent: AGENT_VERSION, ...(job ? jobForAgent(job) : {}) });
+});
+app.post("/fetcher/:id/:step{begin|finish|fail}", async (c) => {
+  const user = await fetcherFor(c, c.req.header("authorization"));
+  if (!user) return c.json({ error: "Not this key." }, 401);
+  const id = c.req.param("id");
+  if (!JOB_ID.test(id)) return c.json({ ok: false, line: "No such job." }, 404);
+  const body = (await c.req.json().catch(() => ({}))) as { error?: unknown; seconds?: unknown; parts?: unknown };
+  const step = c.req.param("step");
+  if (step === "fail") return c.json({ ok: await failFetch(c.env.DB, user.id, id, typeof body.error === "string" ? body.error : "") });
+  if (step === "begin") {
+    const r = await beginUpload(c.env.DB, c.env.MEDIA, user.id, id);
+    return c.json(r, r.ok ? 200 : 409);
+  }
+  const done = await finishUpload(c.env.DB, c.env.MEDIA, user.id, id, { seconds: Number(body.seconds), parts: Number(body.parts) });
+  if (!done.ok) return c.json(done, 409);
+  /* On the shot it was for, if that shot is still waiting for that find. */
+  const j = done.job;
+  const plan = await getFilmPlan(c.env.DB, j.project_id);
+  const now = plan ? await filmNow(c.env.DB, j.project_id, plan) : null;
+  const b = now?.film.sections.find((s) => s.id === j.section)?.blocks[j.block];
+  let find = null;
+  for (const f of now?.finds ?? []) if (f.ref.section === j.section && f.ref.i === j.block && (!find || f.at >= find.at)) find = f;
+  const put = b && now
+    ? await attachFetched(c.env.DB, j, { find, kind: b.picture.kind, hasClip: !!clipOf(now.clips, { section: j.section, i: j.block }), sync: b.sound.mode === "sync" })
+    : { onShot: false, why: "The film isn't there any more." };
+  return c.json({ ok: true, line: `${done.line} ${put.why}` });
+});
+app.put("/fetcher/:id/part/:n{[0-9]{1,5}}", async (c) => {
+  const user = await fetcherFor(c, c.req.header("authorization"));
+  if (!user) return c.json({ error: "Not this key." }, 401);
+  const id = c.req.param("id");
+  if (!JOB_ID.test(id) || !c.req.raw.body) return c.json({ ok: false, line: "No such job." }, 404);
+  const r = await putPart(c.env.DB, c.env.MEDIA, user.id, id, Number(c.req.param("n")), c.req.raw.body);
+  return c.json(r, r.ok ? 200 : 409);
+});
+
+/** Settings, "Your computer": make a key (shown once, with the line to paste), or take it away. The owner's alone. */
+app.post("/settings/fetcher", async (c) => {
+  const user = await requireUser(c);
+  if (!mayFetch(user)) return c.redirect("/settings", 303);
+  const f = await c.req.parseBody();
+  if (f.do === "remove") {
+    await dropFetcher(c.env.DB, user.id);
+    return c.redirect("/settings?fetcher=removed#computer", 303);
+  }
+  const key = await newFetcherKey(c.env.DB, user.id);
+  /* The line is shown on the page this answers, once, and never stored: the page after a reload doesn't have it. */
+  return c.html(surface("settings", "Settings", "Your computer — Aldershot", fetcherKeyPage(installLine(new URL(c.req.url).origin, key)), user.email));
+});
+
+/**
+ * A film's finds on the home downloader's list, for a person who has it on.
+ * Returns when their computer last asked for work, or null when they don't
+ * have it (not the owner, or no key made). Idempotent: a find already
+ * asked for isn't asked for again, so a page can call it on every load.
+ */
+async function queueFinds(db: D1Database, user: { id: string; is_owner?: number }, projectId: string, now: Awaited<ReturnType<typeof filmNow>>): Promise<{ seenAt: number | null } | null> {
+  if (!mayFetch(user)) return null;
+  const st = await fetcherStatus(db, user.id);
+  if (!st.on) return null;
+  await queueWanted(db, user.id, projectId, wantedOf(now.film, now.finds, now.clips));
+  return { seenAt: st.seenAt };
+}
+
+/** A shot whose fetch failed, asked for again. */
+app.post("/p/:id/film/shot/fetch", async (c) => {
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  const ref = shotRef(typeof f.at === "string" ? f.at : undefined);
+  if (!ref) return c.redirect(`/p/${project.id}/film`, 303);
+  if (mayFetch(user)) await retryShot(c.env.DB, user.id, project.id, ref);
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#fetch`, 303);
+});
+
 /**
  * "Read them for claims" under To do's "Might be claims" (src/film-claim-read.ts):
  * the film's spoken lines that no pattern points at, nobody has decided
@@ -3151,6 +3259,9 @@ app.get("/p/:id/film/shot", async (c) => {
   const why = c.req.query("why");
   const shotB = section.blocks[ref.i];
   const shotKey = `${ref.section}:${ref.i}`;
+  /* The home downloader (src/home-fetch.ts): this shot's find on its list, and where that is. */
+  const fetchOn = await queueFinds(c.env.DB, user, project.id, now);
+  const fetching = fetchOn ? shotSays(await jobForShot(c.env.DB, project.id, ref), fetchOn.seenAt) : null;
   /* A generated shot with no picture yet: who would make one and its price, whether one is being made, and why the last try didn't. */
   const offer = shotB.picture.kind === "gen" && pictureNeed(shotB) === "empty" ? await pictureOffer(c.env, user.id, user.plan) : null;
   const claim = now.wide.facts
@@ -3170,7 +3281,7 @@ app.get("/p/:id/film/shot", async (c) => {
     page(
       { title: project.title, view: "room", screenLabel: "Shot", email: user.email },
       renderShot({
-        projectId: project.id, film: now.film, section, i: ref.i, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide,
+        projectId: project.id, film: now.film, section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide,
         clip: clipOf(now.clips, ref),
         stills: stillsOn(now.clips, ref),
         beat: Boolean(now.beat),
@@ -8894,6 +9005,8 @@ app.get("/settings", async (c) => {
         email: user.email,
         plan: user.plan,
         isOwner: !!user.is_owner,
+        /* The home downloader, the owner's alone for now (src/home-fetch.ts). */
+        fetcher: mayFetch(user) ? { status: await fetcherStatus(c.env.DB, user.id), site: new URL(c.req.url).origin, removed: c.req.query("fetcher") === "removed" } : undefined,
         connections: (await listConnections(c.env.DB, user.id)).map((x) => ({
           id: x.id,
           bucket: x.bucket,

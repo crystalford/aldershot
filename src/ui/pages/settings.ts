@@ -13,6 +13,7 @@
 import { KEYED, MAKER_TEXT, type KeyedMaker, type Maker } from "../../picture-makers.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
+import { agoWords, MAX_TRIES, online, type FetcherStatus } from "../../home-fetch.ts";
 import type { TrashRow } from "../../library-ops.ts";
 import { isPlan, PAID, PLANS, type Plan } from "../../plans.ts";
 
@@ -43,6 +44,8 @@ export interface CostLine {
 }
 
 export interface SettingsData {
+  /** The home downloader (src/home-fetch.ts), the owner's alone for now: where it is, and the site's address for the line that removes it. Absent: the block isn't drawn. */
+  fetcher?: { status: FetcherStatus; site: string; removed?: boolean };
   /** The person's webhook (src/webhook.ts), what saving one answered, and the secret when they asked to see it. Absent: the block isn't drawn. */
   webhook?: { row: { url: string; on: boolean; lastAt: number | null; lastOk: boolean | null; lastSays: string | null } | null; said?: string | null; secret?: string | null };
   /** Emailed when newly read footage fits a film (src/arrival-mail.ts): whether it is on, and whether this deployment can send at all. */
@@ -715,6 +718,76 @@ function webhookBlock(w: NonNullable<SettingsData["webhook"]>, now = Date.now())
   </div>`;
 }
 
+export const FETCHER_NAME = "Your computer";
+export const FETCHER_LINE = "Scout finds moments on YouTube and other sites, and a shot with one of his finds plays a placeholder until the footage is here. Sites like YouTube refuse downloads from a server, and let an ordinary home connection through. With this on, a small program on your Windows computer fetches the stretch each shot needs and sends it here, and the shot plays it.";
+export const FETCHER_YOURS = "Only you have this. What it fetches is for your own use: it is credited to its channel and linked, and it isn't cleared for publishing.";
+export const FETCHER_MAKE = "Make a key and the line to install it";
+export const FETCHER_NEW = "Make a new key";
+export const FETCHER_REMOVE = "Turn it off";
+
+const STATE_SAYS: Record<string, string> = { queued: "Waiting", claimed: "Getting it now", done: "On its shot", failed: "Couldn't get it" };
+
+/** "Your computer": whether the program is there and asking, what it did this week, and the last few it was asked for. */
+function fetcherBlock(f: NonNullable<SettingsData["fetcher"]>, now = Date.now()): string {
+  const st = f.status;
+  const quiet = `font-size:${SIZE.secondary};font-weight:600;padding:7px 13px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap`;
+  const up = online(st.seenAt, now);
+  const head = !st.on
+    ? ""
+    : `<div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <span aria-hidden="true" style="width:8px;height:8px;border-radius:50%;background:${up ? ACCENT.green : st.seenAt ? ACCENT.red : "rgba(236,236,241,0.3)"}"></span>
+        <span data-content class="fetcher-seen" style="font-size:${SIZE.body};font-weight:600">${st.seenAt === null ? "Your computer hasn't asked for work yet." : up ? "Your computer is on and asking for work." : `Your computer last asked for work ${agoWords(st.seenAt, now)}.`}</span>
+        <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">Key ending ${esc(st.tail ?? "")}${st.version ? ` · program version ${esc(st.version)}` : ""}</span>
+      </div>
+      <div data-content class="fetcher-week" style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink70}">This week: ${st.done} fetched, ${st.waiting} waiting, ${st.failed} couldn't be fetched (each is tried ${MAX_TRIES} times).</div>
+      ${
+        st.recent.length
+          ? `<div style="margin-top:12px;display:flex;flex-direction:column;gap:1px;border-radius:${RADIUS.button};overflow:hidden">${st.recent
+              .map(
+                (r) => `<a href="/p/${esc(r.project_id)}/film/shot?at=${encodeURIComponent(`${r.section}:${r.block}`)}#fetch" style="display:flex;gap:12px;align-items:baseline;padding:8px 12px;background:${C.canvas};text-decoration:none;color:${C.ink}">
+                  <span style="flex:none;width:118px;font-size:${SIZE.meta};color:${r.status === "failed" ? ACCENT.red : r.status === "done" ? ACCENT.green : C.ink70}">${STATE_SAYS[r.status] ?? esc(r.status)}</span>
+                  <span data-content style="flex:1;min-width:0;font-size:${SIZE.secondary};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc([r.channel, r.title].filter(Boolean).join(" · ") || r.url)}${r.status === "failed" && r.error ? ` <span style="color:${C.ink45}">${esc(r.error)}</span>` : ""}</span>
+                  <span data-content style="flex:none;font-size:${SIZE.meta};color:${C.ink45}">${agoWords(r.created_at, now)}</span>
+                </a>`,
+              )
+              .join("")}</div>`
+          : `<div style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink45}">Nothing asked for yet. Open a film whose shots have Scout's finds, and they go on its list.</div>`
+      }`;
+  return `${sectionLabel(FETCHER_NAME)}
+  <div id="computer" style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};scroll-margin-top:96px">
+    <div style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};max-width:620px">${FETCHER_LINE}</div>
+    <div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45};max-width:620px">${FETCHER_YOURS}</div>
+    ${f.removed ? `<div role="status" style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink}">Turned off. Its key no longer works. To take the program off your computer too, paste this into PowerShell:<br><code data-content style="display:inline-block;margin-top:6px;font-family:${FONT.mono};font-size:${SIZE.meta};user-select:all;overflow-wrap:anywhere">irm '${esc(f.site)}/fetcher/uninstall.ps1' | iex</code></div>` : ""}
+    ${head}
+    <div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <form method="post" action="/settings/fetcher" style="margin:0"><button type="submit" style="${quiet}">${st.on ? FETCHER_NEW : FETCHER_MAKE}</button></form>
+      ${st.on ? `<form method="post" action="/settings/fetcher" style="margin:0"><input type="hidden" name="do" value="remove"><button type="submit" style="font-size:${SIZE.secondary};color:${C.ink45};background:none;border:none;padding:0;cursor:pointer;font-family:${FONT.ui}">${FETCHER_REMOVE}</button></form>` : ""}
+    </div>
+    ${st.on ? `<div style="margin-top:8px;font-size:${SIZE.meta};color:${C.ink45}">A new key turns the old one off. Paste its line again and the program carries on with the new one.</div>` : ""}
+  </div>`;
+}
+
+/**
+ * The page a new key is shown on, once: the line, and every step to use it.
+ * The key isn't kept, so a reload of this page doesn't have it.
+ */
+export function fetcherKeyPage(line: string): string {
+  const step = `margin:0 0 10px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}`;
+  return `<div style="max-width:720px">
+  <div style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Install it on your computer</div>
+  <div style="font-size:${SIZE.body};color:${C.ink45};margin-top:6px">This line has your new key in it. It's shown once: copy it now.</div>
+  <code data-content id="fetcher-line" style="display:block;margin-top:18px;padding:14px 16px;border-radius:${RADIUS.card};background:${C.surface};font-family:${FONT.mono};font-size:${SIZE.secondary};line-height:1.5;color:${C.ink};user-select:all;overflow-wrap:anywhere">${esc(line)}</code>
+  <ol style="margin:22px 0 0;padding-left:20px">
+    <li style="${step}">Select the whole line above and copy it. One click on it selects it all.</li>
+    <li style="${step}">On your Windows computer, open the Start menu, type <b>PowerShell</b>, and open <b>Windows PowerShell</b>. You don't need to run it as administrator.</li>
+    <li style="${step}">Paste the line (right-click pastes in PowerShell) and press Enter. It says when it's installed. The first run downloads yt-dlp, ffmpeg and Deno into its own folder, about 200 MB, so the first clip takes a few minutes.</li>
+    <li style="${step}">That's all. It starts by itself whenever you sign in to Windows, runs hidden, and asks for work once a minute. It runs beside Canopticon's downloader without either getting in the other's way.</li>
+  </ol>
+  <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">If Windows asks whether to allow PowerShell through the firewall or SmartScreen warns about the download, allow it: the program only talks to this site and to GitHub, where its tools come from.</div>
+  <a href="/settings#computer" style="display:inline-block;margin-top:20px;font-size:${SIZE.secondary};color:${C.ink}">Back to Settings</a>
+</div>`;
+}
+
 export const ARRIVALS_NAME = "Email me when new footage fits a film";
 export const ARRIVALS_LINE = "When a video you add has a moment that fits an empty shot, you get one email naming the film. At most one a day, and only when something is new.";
 export const ARRIVALS_CANT = "This copy of Aldershot isn’t set up to send email, so nothing will arrive yet.";
@@ -744,6 +817,7 @@ ${planBlock(d.plan, d.meters, d.billingReady, d.meters.find((m) => m.label === "
 ${limitBlock(d.limit)}
 ${d.arrivals ? arrivalsBlock(d.arrivals, d.email) : ""}
 ${d.webhook ? webhookBlock(d.webhook) : ""}
+${d.fetcher ? fetcherBlock(d.fetcher) : ""}
 ${ownKeyBlock(d.ownKey)}
 ${picturesBlock(d.pictures)}
 ${connectionsBlock(d.connections)}

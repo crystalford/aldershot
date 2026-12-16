@@ -411,6 +411,23 @@ async function main() {
       if (!/isn’t in NASA’s library/.test(said)) return "the page says " + JSON.stringify(said.slice(0, 80));
       return (await page.locator("#clip img").count()) === 0 || "a picture is on the shot";
     });
+    /* The home downloader (src/home-fetch.ts): Settings' button makes a key and shows the line to paste once,
+       and the key in that line is one the program's door opens to. The program itself runs on the owner's
+       Windows computer; what it says to the site is pressed in test/home-fetch.test.ts. */
+    await press("Make a key on Settings shows the line to install it, and its key opens the downloader's door", async () => {
+      await go(BASE + "/settings#computer");
+      const button = page.locator('#computer button', { hasText: /Make a (key and the line to install it|new key)/ });
+      if (!(await button.count())) return "Settings has no Your computer section for the owner";
+      await Promise.all([page.waitForLoadState("load"), button.first().click()]);
+      const line = await page.locator("#fetcher-line").innerText().catch(() => "");
+      const key = (/install\.ps1\?t=([a-f0-9]{48})'/.exec(line) || [])[1];
+      if (!key || !line.startsWith("irm '")) return "the page shows " + JSON.stringify(line.slice(0, 60));
+      const asked = await page.request.get(BASE + "/fetcher/next?v=0", { headers: { authorization: "Bearer " + key } });
+      const said = await asked.json().catch(() => ({}));
+      if (asked.status() !== 200 || !said.agent) return "the door answered " + asked.status() + " " + JSON.stringify(said);
+      await go(BASE + "/settings#computer");
+      return /asking for work|last asked for work/.test(await page.locator("#computer").innerText()) || "Settings doesn't say the computer asked";
+    });
     /* And its video (the same module): the half that calls nobody again. A clip asked for by something that
        isn't one of the library's ids comes back saying so in a video's words, with nothing on the shot. A real
        clip is copied in and rendered by scripts/first-run.cjs. */

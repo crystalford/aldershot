@@ -1,0 +1,396 @@
+/**
+ * THE HOME DOWNLOADER: a find becomes a clip, fetched by your own computer.
+ *
+ * In the person's terms: with the downloader on, every shot of a film that
+ * has one of Scout's finds (or a link you pasted) and no footage goes on a
+ * list. A program on your computer asks for the next one each minute, fetches
+ * the stretch the shot needs, and sends it back in parts. The shot then plays
+ * it, credited to its channel, from where the find's words begin. A fetch
+ * that fails is tried three times and then says why, and can be asked for
+ * again. Only the owner has any of it, and only the key reaches it.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import {
+  AGENT_VERSION, agoWords, attachFetched, beginUpload, claimNext, CLAIM_TIMEOUT_MIN, dropFetcher, failFetch, fetchable, fetcherStatus, fetcherUser, FETCHED_TERMS, finishUpload, jobForAgent, jobForShot,
+  LEAD_S, LEAST_S, MAX_TRIES, mayFetch, MOST_S, newFetcherKey, ONLINE_MS, PART_BYTES, putPart, queueWanted, retryShot, shotSays, TAIL_S, upcomingWait, wantedOf, windowOf, type FetchJob,
+} from "../src/home-fetch.ts";
+import { agentPs1, installLine, installPs1, siteOf, UNINSTALL_PS1 } from "../src/home-fetch-agent.ts";
+import { addFilmClip, filmClips } from "../src/film-clips.ts";
+import { createFilmFromScript, editShot, filmNow, getFilmPlan } from "../src/film-store.ts";
+import { FETCHED_LABEL, shotsNow } from "../src/film-player.ts";
+import { fetcherKeyPage, renderSettings } from "../src/ui/pages/settings.ts";
+import { FETCH_AGAIN, renderShot } from "../src/ui/pages/film-shot.ts";
+import type { Find } from "../src/film-crew.ts";
+import { fakeD1, schema } from "./helpers/fake-d1.ts";
+
+const src = (...p: string[]) => readFileSync(join(import.meta.dirname, "..", ...p), "utf8");
+const fresh = () => {
+  const raw = new DatabaseSync(":memory:");
+  schema(raw);
+  return { raw, db: fakeD1(raw) as unknown as D1Database };
+};
+const T0 = Date.UTC(2026, 11, 16, 10);
+
+/** R2's multipart upload, as a Map of finished files and the parts each upload holds. */
+function bucket() {
+  const files = new Map<string, Uint8Array>();
+  const ups = new Map<string, { key: string; parts: Map<number, Uint8Array> }>();
+  let n = 0;
+  const resume = (key: string, uploadId: string) => {
+    const up = ups.get(uploadId);
+    assert.ok(up && up.key === key, "an upload is resumed by its own key");
+    return {
+      async uploadPart(partNumber: number, body: ReadableStream | ArrayBuffer) {
+        const bytes = body instanceof ArrayBuffer ? new Uint8Array(body) : new Uint8Array(await new Response(body).arrayBuffer());
+        up!.parts.set(partNumber, bytes);
+        return { partNumber, etag: `e${partNumber}-${bytes.length}` };
+      },
+      async complete(parts: Array<{ partNumber: number; etag: string }>) {
+        const all = parts.map((p) => {
+          const b = up!.parts.get(p.partNumber)!;
+          assert.equal(p.etag, `e${p.partNumber}-${b.length}`);
+          return b;
+        });
+        const out = new Uint8Array(all.reduce((t, b) => t + b.length, 0));
+        let at = 0;
+        for (const b of all) (out.set(b, at), (at += b.length));
+        files.set(key, out);
+        ups.delete(uploadId);
+        return { size: out.length };
+      },
+    };
+  };
+  return {
+    files,
+    b: {
+      async createMultipartUpload(key: string) {
+        const uploadId = `up${++n}`;
+        ups.set(uploadId, { key, parts: new Map() });
+        return { uploadId, key };
+      },
+      resumeMultipartUpload: resume,
+    } as unknown as R2Bucket,
+  };
+}
+
+/** A film whose first two shots want something real, a link pasted on the first, as a person makes one. */
+async function filmWithFind(db: D1Database) {
+  const id = await createFilmFromScript(db, "u1", { title: "Liftoff", script: "The rocket left the pad that morning.\n\nIt came back the next week." });
+  let plan = (await getFilmPlan(db, id))!;
+  await editShot(db, id, plan, { section: plan.sections[0].id, i: 0 }, { kind: "wanted", what: "The rocket on the pad" }, T0);
+  plan = (await getFilmPlan(db, id))!;
+  return { id, plan, ref: { section: plan.sections[0].id, i: 0 } };
+}
+const find = (ref: { section: string; i: number }, over: Partial<Find> = {}): Find => ({ ref, ledgerId: "L1", at: T0 + 1, url: "https://www.youtube.com/watch?v=abc123def45", title: "Apollo 11 launch", channel: "NASA", quote: "liftoff", startS: 125.4, ...over });
+
+// ── who has it, and the key ────────────────────────────────────────────
+
+test("only the owner has it, and a key is shown once and kept as a hash: a new key turns the old one off, and turning it off stops what was waiting", async () => {
+  assert.deepEqual([mayFetch({ is_owner: 1 }), mayFetch({ is_owner: 0 }), mayFetch({ is_owner: true }), mayFetch(null), mayFetch(undefined)], [true, false, true, false, false]);
+  const { raw, db } = fresh();
+  const key = await newFetcherKey(db, "u1", T0);
+  assert.match(key, /^[a-f0-9]{48}$/);
+  const row = raw.prepare("SELECT token_hash, tail FROM home_fetchers").get() as { token_hash: string; tail: string };
+  assert.notEqual(row.token_hash, key, "the key isn't kept");
+  assert.ok(!JSON.stringify(raw.prepare("SELECT * FROM home_fetchers").all()).includes(key.slice(0, 40)), "nor any long piece of it");
+  assert.equal(row.tail, key.slice(-4));
+  assert.equal(await fetcherUser(db, key), "u1");
+  assert.equal(await fetcherUser(db, `Bearer ${key}`), "u1");
+  for (const bad of ["", null, undefined, key.slice(1), key.toUpperCase(), `${key}0`, "Bearer ", "0".repeat(48)]) assert.equal(await fetcherUser(db, bad), null, String(bad));
+  await claimNext(db, "u1", "1", T0);
+  assert.equal((await fetcherStatus(db, "u1", T0)).seenAt, T0);
+  const second = await newFetcherKey(db, "u1", T0 + 1);
+  assert.deepEqual([(await fetcherStatus(db, "u1", T0 + 1)).seenAt, (await fetcherStatus(db, "u1", T0 + 1)).version], [null, null], "the old program's check-in doesn't count for the new key");
+  assert.equal(await fetcherUser(db, key), null, "a new key turns the old one off");
+  assert.equal(await fetcherUser(db, second), "u1");
+  raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, created_at) VALUES ('aaaaaaaaaaaaaaaa', 'u1', 'p', 's1', 0, 'https://x.example/v', 0, 1)").run();
+  await dropFetcher(db, "u1");
+  assert.equal(await fetcherUser(db, second), null);
+  assert.deepEqual({ ...(raw.prepare("SELECT status, error FROM home_fetch_jobs").get() as object) }, { status: "failed", error: "The home downloader was removed" });
+  assert.equal((await fetcherStatus(db, "u1", T0)).on, false);
+});
+
+// ── what goes on the list ──────────────────────────────────────────────
+
+test("the stretch is a breath before the words to a few seconds past the shot, never shorter than fifteen seconds or longer than three minutes", () => {
+  assert.deepEqual([LEAD_S, TAIL_S, LEAST_S, MOST_S], [3, 4, 15, 180]);
+  assert.deepEqual(windowOf(125.44, 6), { from: 122.4, to: 137.4 }, "a short shot gets fifteen seconds");
+  assert.deepEqual(windowOf(60, 20), { from: 57, to: 84 }, "three before, the shot, four after");
+  assert.deepEqual(windowOf(1, 5), { from: 0, to: 15 }, "not before the start of the video");
+  assert.deepEqual(windowOf(30, 900), { from: 27, to: 207 }, "never more than three minutes");
+  assert.deepEqual(windowOf(Number.NaN, Number.NaN), { from: 0, to: 15 });
+  assert.deepEqual(windowOf(-5, 10), { from: 0, to: 17 });
+  /* Only an ordinary web page, on a named host. */
+  for (const ok of ["https://www.youtube.com/watch?v=abc", "http://archive.org/details/x", "https://www.twitch.tv/videos/1"]) assert.equal(fetchable(ok), true, ok);
+  for (const bad of ["file:///etc/passwd", "ftp://x.example/a", "https://user:pw@x.example/", "https://localhost/a", "https://10.0.0.1/a", "javascript:alert(1)", "not a url", `https://x.example/${"a".repeat(700)}`]) assert.equal(fetchable(bad), false, bad);
+});
+
+test("every shot that wants something real and has a find but no footage goes on the list once, with whose and what it is", async () => {
+  const { raw, db } = fresh();
+  const { id, plan, ref } = await filmWithFind(db);
+  const now = await filmNow(db, id, plan);
+  const dur = now.film.sections[0].blocks[0].dur;
+  const f = find(ref);
+  /* A shot of the person, a drawn shot, a shot with footage, a link found gone, and an address that isn't a page are none of them asked for. */
+  const second = { section: ref.section, i: 1 };
+  assert.equal(now.film.sections[0].blocks[1].picture.kind, "sketch");
+  assert.deepEqual(wantedOf(now.film, [find(second)], now.clips), [], "a drawn shot isn't");
+  assert.deepEqual(wantedOf(now.film, [find(ref, { url: "file:///x" })], now.clips), []);
+  assert.deepEqual(wantedOf(now.film, [find(ref, { check: { state: "gone", where: "YouTube", title: null, who: null, lengthS: null, atS: null, inside: null, licence: null, says: "" } })], now.clips), []);
+  /* The newest find on a shot is the one it shows. */
+  const older = find(ref, { url: "https://www.youtube.com/watch?v=older000000", at: T0 });
+  const w = wantedOf(now.film, [f, older], now.clips);
+  assert.deepEqual(wantedOf(now.film, [older, f], now.clips).map((x) => x.find.url), [f.url], "whichever order they come in");
+  assert.deepEqual(w.map((x) => [x.ref, x.find.url, x.shotS]), [[ref, f.url, dur]]);
+  assert.equal(await queueWanted(db, "u1", id, w, T0), 1);
+  assert.equal(await queueWanted(db, "u1", id, w, T0 + 5), 0, "asked for once");
+  const job = raw.prepare("SELECT * FROM home_fetch_jobs").get() as unknown as FetchJob;
+  const win = windowOf(125.4, dur);
+  assert.deepEqual([job.user_id, job.project_id, job.section, job.block, job.url, job.from_s, job.to_s, job.at_s, job.channel, job.title, job.status, job.tries], ["u1", id, ref.section, 0, f.url, win.from, win.to, 125.4, "NASA", "Apollo 11 launch", "queued", 0]);
+  assert.match(job.id, /^[a-f0-9]{16}$/);
+  /* A pasted link that was checked is credited by what checking it found. */
+  const pasted = find(ref, { url: "https://vimeo.com/1", channel: null, title: null, yours: true, check: { state: "there", where: "Vimeo", title: "The pad at dawn", who: "Somebody", lengthS: 300, atS: 10, inside: true, licence: null, says: "" } });
+  await queueWanted(db, "u1", id, wantedOf(now.film, [pasted], now.clips), T0);
+  assert.deepEqual({ ...(raw.prepare("SELECT channel, title FROM home_fetch_jobs WHERE url = 'https://vimeo.com/1'").get() as object) }, { channel: "Somebody", title: "The pad at dawn" });
+  /* A shot of the person isn't, whatever is on it. */
+  const plan2 = (await getFilmPlan(db, id))!;
+  await editShot(db, id, plan2, ref, { kind: "you", what: "Me at the desk" }, T0 + 2);
+  const you = await filmNow(db, id, (await getFilmPlan(db, id))!);
+  assert.equal(you.film.sections[0].blocks[0].picture.kind, "you");
+  assert.deepEqual(wantedOf(you.film, [find(ref, { at: T0 + 3 })], you.clips), []);
+  await editShot(db, id, (await getFilmPlan(db, id))!, ref, { kind: "wanted", what: "The rocket on the pad" }, T0 + 4);
+  /* A shot that has footage is not asked for. */
+  await addFilmClip(db, { projectId: id, ref, key: "u/u1/k.mp4", mime: "video/mp4", durMs: 9000 }, T0 + 10);
+  const after = await filmNow(db, id, plan);
+  assert.deepEqual(wantedOf(after.film, [f], after.clips), []);
+});
+
+// ── the program's side ─────────────────────────────────────────────────
+
+test("the program is handed the oldest job that is due, once, and only its own person's; a claim left too long goes back as a failed try", async () => {
+  const { raw, db } = fresh();
+  const ins = raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, from_s, to_s, at_s, status, created_at, not_before) VALUES (?, ?, 'p', 's1', ?, 'https://x.example/v', 1, 16, 4, 'queued', ?, ?)");
+  ins.run("aaaaaaaaaaaaaaa1", "u1", 0, 3, null);
+  ins.run("aaaaaaaaaaaaaaa2", "u1", 1, 1, T0 + 60_000);
+  ins.run("aaaaaaaaaaaaaaa3", "u2", 2, 0, null);
+  await newFetcherKey(db, "u1", T0);
+  const first = await claimNext(db, "u1", "1", T0);
+  assert.equal(first!.id, "aaaaaaaaaaaaaaa1", "the one not waiting for later, and not another person's");
+  assert.deepEqual(jobForAgent(first!), { id: "aaaaaaaaaaaaaaa1", url: "https://x.example/v", from: 1, to: 16 }, "nothing else of the person's leaves");
+  assert.equal(await claimNext(db, "u1", "1", T0), null, "not handed out twice, and the other isn't due");
+  /* Two computers asking at the same moment: both read the same job as waiting, and only one gets it. */
+  raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, status, created_at) VALUES ('aaaaaaaaaaaaaaa4', 'u9', 'p', 's1', 9, 'https://x.example/v', 0, 'queued', 0)").run();
+  const racing = new Proxy(db, {
+    get(t, k) {
+      if (k !== "prepare") return Reflect.get(t, k);
+      return (sql: string) => {
+        const st = t.prepare(sql);
+        if (!/^SELECT \* FROM home_fetch_jobs WHERE user_id = \? AND status = 'queued'/.test(sql)) return st;
+        return new Proxy(st, { get: (s2, k2) => (k2 === "bind" ? (...a: unknown[]) => { const b = s2.bind(...a); return { ...b, first: async () => { const row = await b.first(); raw.prepare("UPDATE home_fetch_jobs SET status = 'claimed' WHERE id = 'aaaaaaaaaaaaaaa4'").run(); return row; } }; } : Reflect.get(s2, k2)) });
+      };
+    },
+  }) as D1Database;
+  assert.equal(await claimNext(racing, "u9", "1", T0), null, "the other computer had it first");
+  assert.deepEqual({ ...(raw.prepare("SELECT seen_at, version FROM home_fetchers").get() as object) }, { seen_at: T0, version: "1" });
+  assert.equal((await claimNext(db, "u1", "1", T0 + 60_000))!.id, "aaaaaaaaaaaaaaa2", "due now");
+  /* Left claimed past the timeout: back on the list with a try counted, and after the last try, given up. */
+  const late = T0 + 60_000 + CLAIM_TIMEOUT_MIN * 60_000 + 1;
+  /* Both claims are stale by now: both go back with a try counted, and the older of the two is handed out. */
+  assert.equal((await claimNext(db, "u1", "1", late))!.id, "aaaaaaaaaaaaaaa2");
+  assert.deepEqual({ ...(raw.prepare("SELECT status, tries, error FROM home_fetch_jobs WHERE id = 'aaaaaaaaaaaaaaa1'").get() as object) }, { status: "queued", tries: 1, error: "The download stopped partway" });
+  /* On its last try, a claim left too long is given up. */
+  raw.prepare("UPDATE home_fetch_jobs SET status = 'done' WHERE id = 'aaaaaaaaaaaaaaa2'").run();
+  raw.prepare("UPDATE home_fetch_jobs SET tries = ? WHERE id = 'aaaaaaaaaaaaaaa1'").run(MAX_TRIES - 1);
+  assert.equal((await claimNext(db, "u1", "1", late))!.id, "aaaaaaaaaaaaaaa1");
+  assert.equal(await claimNext(db, "u1", "1", late + CLAIM_TIMEOUT_MIN * 60_000 + 1), null);
+  assert.equal((raw.prepare("SELECT status FROM home_fetch_jobs WHERE id = 'aaaaaaaaaaaaaaa1'").get() as { status: string }).status, "failed");
+});
+
+test("a fetch that fails is tried again, three times in all, then given up with its reason; a premiere waits until it's out; and a shot can ask again", async () => {
+  const { raw, db } = fresh();
+  raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, status, created_at) VALUES ('bbbbbbbbbbbbbbbb', 'u1', 'p', 's1', 0, 'https://x.example/v', 0, 'queued', 0)").run();
+  const why = "ERROR: [youtube] abc: Video unavailable";
+  for (let t = 1; t <= MAX_TRIES; t++) {
+    assert.ok(await claimNext(db, "u1", "1", T0), `try ${t}`);
+    assert.equal(await failFetch(db, "u1", "bbbbbbbbbbbbbbbb", `  ${why}\n`, T0), true);
+  }
+  assert.deepEqual({ ...(raw.prepare("SELECT status, tries, error FROM home_fetch_jobs").get() as object) }, { status: "failed", tries: 3, error: why });
+  assert.equal(await claimNext(db, "u1", "1", T0), null);
+  assert.equal(await failFetch(db, "u1", "bbbbbbbbbbbbbbbb", "again", T0), false, "a job not claimed can't fail");
+  assert.equal(await failFetch(db, "u2", "bbbbbbbbbbbbbbbb", "x", T0), false, "nor another person's");
+  /* Asked again from the shot. */
+  assert.equal(await retryShot(db, "u2", "p", { section: "s1", i: 0 }), false, "not by another person");
+  assert.equal(await retryShot(db, "u1", "p", { section: "s1", i: 0 }), true);
+  assert.deepEqual({ ...(raw.prepare("SELECT status, tries, error FROM home_fetch_jobs").get() as object) }, { status: "queued", tries: 0, error: null });
+  /* A premiere isn't a failure: it waits until it's out and an hour and a half more. */
+  assert.ok(await claimNext(db, "u1", "1", T0));
+  await failFetch(db, "u1", "bbbbbbbbbbbbbbbb", "ERROR: [youtube] abc: Premieres in 2 hours", T0);
+  const r = raw.prepare("SELECT status, tries, not_before, error FROM home_fetch_jobs").get() as { status: string; tries: number; not_before: number; error: string };
+  assert.deepEqual([r.status, r.tries, r.not_before, r.error], ["queued", 0, T0 + (2 * 3600 + 5400) * 1000, "Waiting: ERROR: [youtube] abc: Premieres in 2 hours"]);
+  assert.deepEqual([upcomingWait("This live event will begin in 3 days"), upcomingWait("Premieres in 27 minutes"), upcomingWait("premiere will begin shortly"), upcomingWait("Video unavailable")], [3 * 86400 + 5400, 27 * 60 + 5400, 3600 + 5400, null]);
+  assert.equal(await failFetch(db, "u1", "bbbbbbbbbbbbbbbb", "", T0 + 1), false, "it isn't claimed while it waits");
+  assert.ok(await claimNext(db, "u1", "1", r.not_before));
+  assert.equal(await failFetch(db, "u1", "bbbbbbbbbbbbbbbb", "", r.not_before), true);
+  assert.equal((raw.prepare("SELECT error FROM home_fetch_jobs").get() as { error: string }).error, "The download failed and said nothing");
+});
+
+test("the upload goes in numbered parts and is finished only when every part it says it sent is there; then the file plays on its shot from where the words begin, credited to its channel", async () => {
+  const { raw, db } = fresh();
+  const { id, plan, ref } = await filmWithFind(db);
+  const f = find(ref);
+  await queueWanted(db, "u1", id, wantedOf((await filmNow(db, id, plan)).film, [f], []), T0);
+  const { b, files } = bucket();
+  const job = (await claimNext(db, "u1", "1", T0))!;
+  assert.deepEqual(await putPart(db, b, "u1", job.id, 1, new ArrayBuffer(3)), { ok: false, line: "Begin the upload first." });
+  assert.deepEqual(await beginUpload(db, b, "u2", job.id), { ok: false, line: "No such job waiting." }, "another person's key reaches nothing");
+  assert.equal((await beginUpload(db, b, "u1", job.id)).ok, true);
+  const key = `u/u1/films/${id}/clips/${ref.section}-0-home-${job.id}.mp4`;
+  assert.equal((raw.prepare("SELECT r2_key FROM home_fetch_jobs").get() as { r2_key: string }).r2_key, key, "kept where the person's own clips are");
+  for (const n of [0, -1, 1.5, 10_001]) assert.deepEqual(await putPart(db, b, "u1", job.id, n, new ArrayBuffer(1)), { ok: false, line: "Bad part number." }, String(n));
+  await putPart(db, b, "u1", job.id, 1, new Uint8Array([1, 2, 3]).buffer as ArrayBuffer);
+  await putPart(db, b, "u1", job.id, 2, new Uint8Array([9, 9]).buffer as ArrayBuffer);
+  assert.deepEqual(await finishUpload(db, b, "u1", job.id, { parts: 3, seconds: 15 }), { ok: false, line: "Only 2 of 3 parts arrived." }, "the last part hasn't come");
+  raw.prepare("UPDATE home_fetch_jobs SET parts = ? WHERE id = ?").run(JSON.stringify([{ partNumber: 1, etag: "e1-3" }]), job.id);
+  await putPart(db, b, "u1", job.id, 3, new Blob([new Uint8Array([7])]).stream());
+  assert.deepEqual(await finishUpload(db, b, "u1", job.id, { parts: 3, seconds: 15 }), { ok: false, line: "Only 2 of 3 parts arrived." }, "part 2 is missing");
+  assert.deepEqual(await finishUpload(db, b, "u1", job.id, { parts: 2, seconds: 15 }), { ok: false, line: "Only 2 of 2 parts arrived." }, "two parts, but not one and two");
+  await putPart(db, b, "u1", job.id, 2, new Uint8Array([9, 9]).buffer as ArrayBuffer);
+  await putPart(db, b, "u1", job.id, 2, new Uint8Array([4, 5]).buffer as ArrayBuffer);
+  assert.deepEqual(await finishUpload(db, b, "u1", job.id, { seconds: 15 }), { ok: false, line: "Only 3 of ? parts arrived." }, "it has to say how many it sent");
+  const done = await finishUpload(db, b, "u1", job.id, { parts: 3, seconds: 15.2 }, T0 + 9);
+  assert.ok(done.ok);
+  assert.deepEqual([...files.get(key)!], [1, 2, 3, 4, 5, 7], "in order, a part sent twice replaced");
+  assert.deepEqual({ ...(raw.prepare("SELECT status, bytes, seconds, done_at FROM home_fetch_jobs").get() as object) }, { status: "done", bytes: 6, seconds: 15.2, done_at: T0 + 9 });
+  assert.equal((await finishUpload(db, b, "u1", job.id, { parts: 3 })).ok, false, "finished once");
+  /* On the shot. */
+  const now = await filmNow(db, id, plan);
+  const put = await attachFetched(db, done.ok ? done.job : (null as never), { find: f, kind: "wanted", hasClip: false, sync: true }, T0 + 10);
+  assert.deepEqual(put, { onShot: true, why: "On the shot." });
+  const clip = (await filmClips(db, id)).at(-1)!;
+  assert.deepEqual([clip.key, clip.mime, clip.durMs, clip.fromMs, clip.ownSound, clip.note, clip.stock], [key, "video/mp4", 15200, Math.round((125.4 - windowOf(125.4, now.film.sections[0].blocks[0].dur).from) * 1000), true, "NASA · Apollo 11 launch", { credit: "NASA", url: f.url, licence: FETCHED_TERMS }]);
+  assert.equal(clip.fromMs, 3000, "it starts where the words do");
+  const shot = shotsNow({ ...(await filmNow(db, id, plan)), finds: [f] })[0];
+  assert.deepEqual([shot.look, shot.label, shot.by], ["clip", FETCHED_LABEL, "Credit: NASA"]);
+  assert.ok(FETCHED_TERMS.includes("for your own use") && FETCHED_TERMS.includes("Not cleared for publishing"));
+});
+
+test("a fetched file goes on its shot only if the shot is still waiting for that find", async () => {
+  const { db } = fresh();
+  const { id, ref } = await filmWithFind(db);
+  const job = { id: "cccccccccccccccc", user_id: "u1", project_id: id, section: ref.section, block: 0, url: "https://www.youtube.com/watch?v=abc123def45", from_s: 122.4, to_s: 137.4, at_s: 125.4, channel: null, title: null, r2_key: "u/u1/x.mp4", seconds: null } as FetchJob;
+  const f = find(ref);
+  assert.equal((await attachFetched(db, job, { find: f, kind: "wanted", hasClip: true, sync: false })).why, "The shot has footage of its own now.");
+  assert.equal((await attachFetched(db, job, { find: f, kind: "sketch", hasClip: false, sync: false })).why, "The shot isn't one that plays found footage now.");
+  assert.equal((await attachFetched(db, job, { find: f, kind: "you", hasClip: false, sync: false })).why, "The shot isn't one that plays found footage now.");
+  assert.equal((await attachFetched(db, job, { find: find(ref, { startS: 30 }), kind: "wanted", hasClip: false, sync: false })).why, "The shot has another find now.");
+  assert.equal((await attachFetched(db, job, { find: find(ref, { url: "https://www.youtube.com/watch?v=other000000" }), kind: "wanted", hasClip: false, sync: false })).why, "The shot has another find now.");
+  assert.equal((await attachFetched(db, job, { find: null, kind: "wanted", hasClip: false, sync: false })).why, "The shot has another find now.");
+  assert.equal((await attachFetched(db, { ...job, r2_key: null }, { find: f, kind: "wanted", hasClip: false, sync: false })).why, "There is no file.");
+  assert.equal((await filmClips(db, id)).length, 0);
+  /* With no channel or title, it is credited to the site, its own sound off for a shot that isn't someone speaking, and a length it wasn't told is left unknown. */
+  assert.equal((await attachFetched(db, job, { find: f, kind: "found", hasClip: false, sync: false })).onShot, true);
+  const c = (await filmClips(db, id)).at(-1)!;
+  assert.deepEqual([c.stock?.credit, c.note, c.ownSound, c.durMs], ["youtube.com", "youtube.com", false, null]);
+});
+
+// ── what the pages say ─────────────────────────────────────────────────
+
+test("a shot's page says where its fetch is, and offers to try again only when it failed; Settings says whether the computer is asking and what it did", async () => {
+  const j = (o: Partial<FetchJob>) => ({ status: "queued", tries: 0, error: null, not_before: null, ...o }) as FetchJob;
+  const seen = T0 - 60_000;
+  assert.equal(shotSays(null, seen, T0), null);
+  assert.equal(shotSays(j({ status: "done" }), seen, T0), null, "once it's on the shot, the clip says it");
+  assert.deepEqual(shotSays(j({}), seen, T0), { line: "Your computer will get this in the next minute.", failed: false });
+  assert.deepEqual(shotSays(j({}), null, T0), { line: "Waiting for your computer, which last checked in never.", failed: false });
+  assert.deepEqual(shotSays(j({}), T0 - 3 * 3600_000, T0), { line: "Waiting for your computer, which last checked in 3 hours ago.", failed: false });
+  assert.deepEqual(shotSays(j({ status: "claimed" }), seen, T0), { line: "Your computer is getting this now.", failed: false });
+  assert.deepEqual(shotSays(j({ tries: 1, error: "HTTP Error 403" }), seen, T0), { line: "Your computer will try again (1 of 3 tries so far): HTTP Error 403", failed: false });
+  assert.deepEqual(shotSays(j({ not_before: T0 + 1, error: "Waiting: Premieres in 2 hours" }), seen, T0), { line: "Waiting until it's out: Premieres in 2 hours", failed: false });
+  assert.deepEqual(shotSays(j({ status: "failed", error: "ERROR: Video unavailable" }), seen, T0), { line: "Your computer couldn't get this: ERROR: Video unavailable", failed: true });
+  assert.equal(ONLINE_MS, 5 * 60_000);
+  assert.deepEqual([agoWords(null, T0), agoWords(T0 - 10_000, T0), agoWords(T0 - 60_000, T0), agoWords(T0 - 90 * 60_000, T0), agoWords(T0 - 72 * 3600_000, T0)], ["never", "just now", "1 minute ago", "2 hours ago", "3 days ago"]);
+
+  /* The shot's page. */
+  const { db } = fresh();
+  const { id, ref } = await filmWithFind(db);
+  const now = await filmNow(db, id, (await getFilmPlan(db, id))!);
+  const page = (fetching: { line: string; failed: boolean } | null) => renderShot({ projectId: id, film: now.film, section: now.film.sections[0], i: 0, drawings: [], edited: false, oldTake: false, fetching });
+  assert.ok(!page(null).includes('id="fetch"'));
+  let html = page({ line: "Your computer couldn't get this: <b>", failed: true });
+  assert.match(html, new RegExp(`id="fetch"[\\s\\S]*Your computer couldn't get this: &lt;b&gt;[\\s\\S]*<form method="post" action="/p/${id}/film/shot/fetch"[^>]*><input type="hidden" name="at" value="${ref.section}:0"><button type="submit"[^>]*>${FETCH_AGAIN}</button>`));
+  html = page({ line: "Your computer is getting this now.", failed: false });
+  assert.ok(html.includes("Your computer is getting this now.") && !html.includes(FETCH_AGAIN));
+  assert.equal(await jobForShot(db, id, ref), null);
+
+  /* Settings: off, then on and asking. */
+  const base = { name: null, email: "a@b.c", plan: "studio", isOwner: true, meters: [], billingReady: false, trash: [], limit: { usd: 50, chargedUsd: 0 }, cost: null } as never;
+  const st = (o: object) => ({ on: true, tail: "9f3a", seenAt: T0 - 60_000, version: AGENT_VERSION, waiting: 2, done: 5, failed: 1, recent: [], ...o });
+  assert.ok(!renderSettings(base).includes('id="computer"'), "no block for anyone it isn't given to");
+  html = renderSettings({ ...(base as object), fetcher: { status: st({ on: false, tail: null, seenAt: null }), site: "https://a.example" } } as never);
+  assert.ok(html.includes('id="computer"') && html.includes("Make a key and the line to install it") && !html.includes("Turn it off"));
+  html = renderSettings({ ...(base as object), fetcher: { status: st({ seenAt: Date.now() - 60_000, recent: [{ project_id: "p1", section: "s1", block: 2, url: "https://x.example", status: "failed", error: "Video <gone>", created_at: Date.now(), title: "Launch", channel: "NASA" }] }), site: "https://a.example" } } as never);
+  assert.ok(html.includes("Your computer is on and asking for work.") && html.includes("Key ending 9f3a") && html.includes("This week: 5 fetched, 2 waiting, 1 couldn't be fetched"));
+  assert.ok(html.includes('href="/p/p1/film/shot?at=s1%3A2#fetch"') && html.includes("NASA · Launch") && html.includes("Video &lt;gone&gt;") && html.includes("Couldn't get it"));
+  assert.ok(html.includes("Make a new key") && html.includes("Turn it off"));
+  html = renderSettings({ ...(base as object), fetcher: { status: st({ seenAt: Date.now() - 3 * 3600_000 }), site: "https://a.example", removed: true } } as never);
+  assert.ok(html.includes("Your computer last asked for work 3 hours ago.") && html.includes("irm 'https://a.example/fetcher/uninstall.ps1' | iex"));
+  /* The key page: the line, and every step. */
+  const kp = fetcherKeyPage(installLine("https://a.example", "ab".repeat(24)));
+  assert.ok(kp.includes(`irm 'https://a.example/fetcher/install.ps1?t=${"ab".repeat(24)}' | iex`) && kp.includes("Windows PowerShell") && kp.includes("shown once") && kp.includes("about 200 MB"));
+});
+
+// ── the program ────────────────────────────────────────────────────────
+
+test("the program fetches the stretch it is given, on its own folder and lock beside Canopticon's, from the site that served it", () => {
+  const ps = agentPs1("https://aldershot.example/some/path?x=1");
+  assert.ok(ps.includes("$Site = 'https://aldershot.example'"), "the site's origin, nothing else of the address");
+  assert.ok(ps.includes(`$Version = '${AGENT_VERSION}'`) && ps.includes(`$PartBytes = ${PART_BYTES}`) && PART_BYTES === 20 * 1024 * 1024);
+  assert.ok(ps.includes("Join-Path $env:LOCALAPPDATA 'AldershotFetcher'") && ps.includes("'Global\\AldershotFetcher'"));
+  assert.ok(!/Canopticon/i.test(ps.replace(/# [^\n]*/g, "")), "nothing of Canopticon's own outside comments");
+  assert.ok(ps.includes("$ytArgs += @('--download-sections', $range, '--force-keyframes-at-cuts')") && ps.includes("& $yt @ytArgs $job.url 2>&1"));
+  assert.ok(ps.includes("if ($null -ne $job.from -and $null -ne $job.to)"), "a job with no stretch fetches the whole video");
+  assert.ok(!/\$args\b/.test(ps), "PowerShell's own $args is never written to");
+  assert.ok(ps.includes("[void][double]::TryParse(") && ps.includes("@{ seconds = $seconds; parts = $n }"));
+  for (const path of ["/fetcher/next?v=", "/fetcher/{0}/begin", "/fetcher/{1}/part/{2}", "/fetcher/{0}/finish", "/fetcher/{0}/fail", "/fetcher/agent.ps1"]) assert.ok(ps.includes(path), path);
+  assert.ok(!ps.includes("${"), "nothing left of the template");
+  /* The installer has the key and nothing else; the remover takes only its own. */
+  const inst = installPs1("https://aldershot.example", "ab".repeat(24));
+  assert.ok(inst.includes(`-Value '${"ab".repeat(24)}'`));
+  for (const bad of [`${"ab".repeat(24)}'; Remove-Item C:\\`, "ab".repeat(23), "AB".repeat(24), ""]) {
+    assert.throws(() => installPs1("https://aldershot.example", bad), /not a key/, "only a key reaches the script");
+    assert.throws(() => installLine("https://aldershot.example", bad), /not a key/);
+  }
+  assert.ok(inst.includes("'https://aldershot.example/fetcher/agent.ps1'") && inst.includes("'Aldershot Fetcher.vbs'") && inst.includes("-like '*AldershotFetcher*'"));
+  assert.ok(UNINSTALL_PS1.includes("'AldershotFetcher'") && UNINSTALL_PS1.includes("-like '*AldershotFetcher*'") && !UNINSTALL_PS1.includes("Canopticon"));
+  assert.equal(installLine("https://a.example/x", "ab".repeat(24)), `irm 'https://a.example/fetcher/install.ps1?t=${"ab".repeat(24)}' | iex`);
+  /* Only a real site, or this computer for a local copy. */
+  assert.equal(siteOf("http://localhost:8787/x"), "http://localhost:8787");
+  for (const bad of ["http://aldershot.example", "javascript:x", "ftp://a.example"]) assert.throws(() => siteOf(bad), bad);
+});
+
+test("the routes: outside the login and open only to a key whose person still has it; the pages queue a film's finds; Settings and Try again are the owner's", () => {
+  const index = src("src", "index.ts");
+  const doors = index.slice(index.indexOf("async function fetcherFor("), index.indexOf("/** Settings, \"Your computer\""));
+  assert.ok(doors.includes("const userId = await fetcherUser(c.env.DB, given);") && doors.includes("return user && mayFetch(user) ? user : null;"));
+  assert.doesNotMatch(doors, /requireUser/);
+  for (const route of ['app.get("/fetcher/next"', 'app.post("/fetcher/:id/:step{begin|finish|fail}"', 'app.put("/fetcher/:id/part/:n{[0-9]{1,5}}"']) {
+    const body = doors.slice(doors.indexOf(route), doors.indexOf("\n});", doors.indexOf(route)));
+    assert.ok(body.includes('const user = await fetcherFor(c, c.req.header("authorization"));\n  if (!user) return c.json({ error: "Not this key." }, 401);'), route);
+  }
+  assert.ok(doors.includes('if (!(await fetcherFor(c, key))) return c.text("That key isn\'t one. Make a new one in Settings.", 403);'));
+  assert.equal((doors.match(/JOB_ID\.test\(id\)/g) ?? []).length, 2);
+  assert.ok(doors.includes("attachFetched(c.env.DB, j, { find, kind: b.picture.kind, hasClip: !!clipOf(now.clips, { section: j.section, i: j.block }), sync: b.sound.mode === \"sync\" })"));
+  /* Both pages put the film's finds on the list, for the owner with a key. */
+  assert.equal((index.match(/await queueFinds\(c\.env\.DB, user, project\.id, now\);/g) ?? []).length, 2);
+  const q = index.slice(index.indexOf("async function queueFinds("), index.indexOf("/** A shot whose fetch failed"));
+  assert.ok(q.includes("if (!mayFetch(user)) return null;") && q.includes("if (!st.on) return null;"));
+  const settings = index.slice(index.indexOf('app.post("/settings/fetcher"'), index.indexOf("/**", index.indexOf('app.post("/settings/fetcher"')));
+  assert.ok(settings.includes("const user = await requireUser(c);\n  if (!mayFetch(user)) return c.redirect(\"/settings\", 303);"));
+  const again = index.slice(index.indexOf('app.post("/p/:id/film/shot/fetch"'), index.indexOf("\n});", index.indexOf('app.post("/p/:id/film/shot/fetch"')));
+  assert.ok(again.includes("if (mayFetch(user)) await retryShot(c.env.DB, user.id, project.id, ref);") && again.includes("const project = await getProject(c.env.DB, c.req.param(\"id\") ?? \"\", user.id);"));
+  assert.ok(index.includes("fetcher: mayFetch(user) ? { status: await fetcherStatus(c.env.DB, user.id)"));
+});
