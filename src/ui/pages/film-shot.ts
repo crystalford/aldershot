@@ -50,7 +50,7 @@ import { findFrom, isReal, type Find } from "../../film-crew.ts";
 import { atMoment } from "./look.ts";
 import { dayField, rampable, spanIn, spanSays } from "../../film-ramp.ts";
 import { MONTAGE_COUNT, MONTAGE_GLITCH, MONTAGE_LEAST, MONTAGE_MUSIC, stillsSay } from "../../film-montage.ts";
-import { NASA_TERMS_URL, STOCK_CARE, STOCK_HEAD, STOCK_KINDS, STOCK_NONE, STOCK_PROBLEMS, STOCK_Q_MAX, STOCK_SAYS, STOCK_USE, theirsSays, type StockFound } from "../../stock-nasa.ts";
+import { NASA_TERMS_URL, STOCK_CARE, STOCK_HEAD, STOCK_KINDS, STOCK_NONE, STOCK_PROBLEMS, STOCK_Q_MAX, STOCK_SAYS, STOCK_USE, STOCK_USE_VIDEO, STOCK_VIDEO_HEAD, STOCK_VIDEO_NONE, STOCK_VIDEO_SAYS, longSays, theirsSays, type StockFound } from "../../stock-nasa.ts";
 import { picName } from "../../film-pitch.ts";
 
 /** Each way in the canvas's words (`WAYS`), as far as each is true here. */
@@ -126,6 +126,8 @@ export interface ShotPageData {
   stills?: FilmClip[];
   /** A search of NASA's library made from this page (src/stock-nasa.ts), and why the last "Use this picture" didn't. */
   stock?: StockFound | null;
+  /** The same search of its video. */
+  stockVideo?: StockFound | null;
   stockWhy?: string | null;
   projectId: string;
   film: ComputedFilm;
@@ -687,7 +689,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
              ${state()}
            </div>`
         : clip
-          ? `${note}<div class="clip-player" style="max-width:420px">
+          ? `${stockNote || note}<div class="clip-player" style="max-width:420px">
              <video playsinline preload="metadata" src="${esc(clipSrc(clip))}${clip.fromMs ? `#t=${(clip.fromMs / 1000).toFixed(1)}` : ""}" style="${frame}"></video>
              ${clipBar(clip.durMs ? clipWhen(clip.durMs) : "0:00")}
            </div>
@@ -737,7 +739,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
 /** What the search starts from: what the shot shows, and for a drawing nobody has described ("A drawing for “…”", src/film-script.ts) the line it was drawn for. */
 export const stockWords = (what: string): string => (/^A drawing for “(.+?)…?”$/.exec(what.trim())?.[1] ?? picName(what)).slice(0, STOCK_Q_MAX);
 
-function stockBlock(projectId: string, at: string, shows: string, found: StockFound | null, why: string | null, field: string, quiet: string): string {
+function stockBlock(projectId: string, at: string, shows: string, found: StockFound | null, videos: StockFound | null, why: string | null, field: string, quiet: string): string {
   const problem = why && Object.hasOwn(STOCK_PROBLEMS, why) ? STOCK_PROBLEMS[why as keyof typeof STOCK_PROBLEMS] : found && "problem" in found ? STOCK_PROBLEMS[found.problem] : null;
   const list = found && "list" in found ? found.list : null;
   const cards = (list ?? [])
@@ -751,6 +753,33 @@ function stockBlock(projectId: string, at: string, shows: string, found: StockFo
       </form>`,
     )
     .join("");
+  /* Its video, under the stills: the same card, a clip instead of a picture. A search that reached the stills and not the video says nothing of video. */
+  const clips = videos && "list" in videos ? videos.list : null;
+  const clipCards = (clips ?? [])
+    .map(
+      (p) => `<form method="post" action="/p/${esc(projectId)}/film/shot/stock/video" style="margin:0;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:8px;background:${C.surface}">
+        <input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="vid" value="${esc(p.id)}"><input type="hidden" name="stock" value="${esc(videos?.q ?? "")}">
+        <img alt="" referrerpolicy="no-referrer" src="${esc(p.thumb)}" style="display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#000">
+        <a data-content href="${esc(p.page)}" rel="noreferrer" style="font-size:${SIZE.meta};line-height:1.4;color:${C.ink70};text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(p.title)}</a>
+        <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">${esc(["Video", p.year, `Credit: ${p.credit}`].filter(Boolean).join(" · "))}</span>
+        <button type="submit" style="${quiet};margin-top:auto">${STOCK_USE_VIDEO}</button>
+      </form>`,
+    )
+    .join("");
+  const leftOut = videos && "list" in videos ? [videos.theirs ? theirsSays(videos.theirs) : "", videos.long ? longSays(videos.long) : ""].filter(Boolean).join(" ") : "";
+  const videoPart = clips
+    ? `<div id="stock-video" style="margin-top:18px">
+        <div style="font-size:13px;font-weight:600">${STOCK_VIDEO_HEAD}</div>
+        ${
+          clips.length
+            ? `<div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${STOCK_VIDEO_SAYS}</div>
+               <div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px">${clipCards}</div>
+               ${leftOut ? `<div data-content style="margin-top:8px;max-width:620px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(leftOut)}</div>` : ""}
+               ${list?.length ? "" : `<div style="margin-top:8px;max-width:620px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${STOCK_CARE} <a href="${NASA_TERMS_URL}" rel="noreferrer" style="color:${C.ink70}">NASA’s terms</a></div>`}`
+            : `<div style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink45}">${STOCK_VIDEO_NONE}${leftOut ? ` <span data-content>${esc(leftOut)}</span>` : ""}</div>`
+        }
+      </div>`
+    : "";
   return `<div id="stock" style="margin-top:22px;padding-top:18px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
     <div style="font-size:13px;font-weight:600">${STOCK_HEAD}</div>
     <div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${STOCK_SAYS}</div>
@@ -770,6 +799,7 @@ function stockBlock(projectId: string, at: string, shows: string, found: StockFo
             : ""
         : ""
     }
+    ${videoPart}
   </div>`;
 }
 
@@ -946,7 +976,7 @@ export function renderShot(d: ShotPageData): string {
     </form>
     <div style="margin-top:16px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Edits are saved as changes to the plan, never over it.</div>
     ${CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage") : ""}
-    ${STOCK_KINDS.includes(b.picture.kind) ? stockBlock(d.projectId, at, stockWords(b.picture.what), d.stock ?? null, d.stockWhy ?? null, field, quiet) : ""}
+    ${STOCK_KINDS.includes(b.picture.kind) ? stockBlock(d.projectId, at, stockWords(b.picture.what), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet) : ""}
     ${pickForm(d.projectId, at, d)}
     ${d.link && isReal(b.picture.kind) ? linkForm(d.projectId, at, d.link, field, button) : ""}
     ${d.claim && (b.sound.mode === "vo" || b.sound.mode === "sync") ? claimForm(d.projectId, at, d.claim, field, button) : ""}

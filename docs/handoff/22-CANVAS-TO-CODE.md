@@ -130,7 +130,7 @@ being decided a step at a time. One PR per line, top to bottom.
    document, stock, anything generated). *Since built:* a photo, a
    document, a generated still, and stock from one library — a still from
    NASA's, searched and used on the shot's page (`src/stock-nasa.ts`, 11
-   Dec).
+   Dec), and a clip of its video, copied in the same way.
 3. **The To do and Script lenses.** *Built* (`src/film-todo.ts`,
    `src/ui/pages/film-lenses.ts`): To do is the canvas's "Everything else" —
    one thing per shot in its order (fill, record, check, approve), grouped

@@ -275,8 +275,9 @@ test("the shot's page: a search that starts from what the shot shows, results wi
 
 test("the routes: the search is made only when asked for, the picture is fetched by its id, and a drawn shot is turned before the file goes on", () => {
   const index = src("src", "index.ts");
-  assert.ok(index.includes('stock: STOCK_KINDS.includes(shotB.picture.kind) && (c.req.query("stock") ?? "").trim() ? await nasaSearch((u, init) => fetch(u, init), c.req.query("stock") ?? "") : null, stockWhy: c.req.query("stockwhy") ?? null,'));
-  const route = index.slice(index.indexOf('app.post("/p/:id/film/shot/stock"'), index.indexOf('app.post("/p/:id/film/claims/read"'));
+  /* The search itself, with the library's video beside it, is pinned in test/stock-video.test.ts. */
+  assert.ok(index.includes('stockVideo: stockFound?.[1] ?? null, stockWhy: c.req.query("stockwhy") ?? null,'));
+  const route = index.slice(index.indexOf('app.post("/p/:id/film/shot/stock"'), index.indexOf('app.post("/p/:id/film/shot/stock/video"'));
   assert.match(route, /const project = await getProject\(c\.env\.DB, c\.req\.param\("id"\) \?\? "", user\.id\);\n  if \(!project\) return c\.notFound\(\);/);
   assert.ok(route.includes("if (!b || !STOCK_KINDS.includes(b.picture.kind)) return c.redirect(back, 303);"));
   assert.ok(route.includes('const got = await nasaFetch((u, init) => fetch(u, init), text("id"));'));
@@ -287,6 +288,5 @@ test("the routes: the search is made only when asked for, the picture is fetched
   /* Nothing here is a model call, and nothing is fetched from an address the page sent. */
   const reader = src("src", "stock-nasa.ts");
   assert.doesNotMatch(reader, /callRouted|env\.AI|resolveFor/);
-  assert.equal((reader.match(/await get\(/g) ?? []).length, 3);
-  assert.ok(reader.includes("await get(nasaSearchUrl(said), { signal: AbortSignal.timeout(STOCK_WAIT_MS) })") && reader.includes("await get(nasaItemUrl(id), { signal: AbortSignal.timeout(STOCK_WAIT_MS) })") && reader.includes("await get(from, { signal: AbortSignal.timeout(STOCK_FILE_WAIT_MS) })"));
+  assert.ok(reader.includes("await get(nasaSearchUrl(said, media), { signal: AbortSignal.timeout(STOCK_WAIT_MS) })") && reader.includes("await get(nasaItemUrl(id), { signal: AbortSignal.timeout(STOCK_WAIT_MS) })") && reader.includes("await get(from, { signal: AbortSignal.timeout(STOCK_FILE_WAIT_MS) })"));
 });

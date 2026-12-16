@@ -411,6 +411,18 @@ async function main() {
       if (!/isn’t in NASA’s library/.test(said)) return "the page says " + JSON.stringify(said.slice(0, 80));
       return (await page.locator("#clip img").count()) === 0 || "a picture is on the shot";
     });
+    /* And its video (the same module): the half that calls nobody again. A clip asked for by something that
+       isn't one of the library's ids comes back saying so in a video's words, with nothing on the shot. A real
+       clip is copied in and rendered by scripts/first-run.cjs. */
+    await press("Use this clip, for a video the library doesn't have, says so on the shot and puts nothing on it", async () => {
+      const res = await page.request.post(BASE + "/p/" + fid + "/film/shot/stock/video", { form: { at: "s1:0", vid: "../nope", stock: "" }, maxRedirects: 0 });
+      const back = String(res.headers()["location"] || "");
+      if (!/stockwhy=vgone/.test(back)) return "it answered " + res.status() + " and went to " + JSON.stringify(back);
+      await go(BASE + back);
+      const said = await page.locator('#stock [role="status"]').innerText().catch(() => "");
+      if (!/That video isn’t in NASA’s library/.test(said)) return "the page says " + JSON.stringify(said.slice(0, 80));
+      return (await page.locator("#clip video").count()) === 0 || "a clip is on the shot";
+    });
     /* The script read for claims (src/film-claim-read.ts). This server has no model behind it, so what a press
        can do here is fail well: come back to the list, say in a sentence that no line was read, write nothing
        down, and leave the press there. The reading itself is run on the real model by scripts/first-run.cjs. */
