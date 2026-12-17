@@ -79,7 +79,7 @@ import { checkLink } from "./link-check.ts";
 import { spanIn } from "./film-ramp.ts";
 import { askTempo } from "./film-tempo.ts";
 import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-agent.ts";
-import { AGENT_VERSION, attachFetched, beginUpload, claimNext, dropFetcher, fetcherStatus, fetcherUser, failFetch, finishUpload, JOB_ID, jobForAgent, jobForShot, mayFetch, newFetcherKey, putPart, queueWanted, retryShot, shotSays, wantedOf } from "./home-fetch.ts";
+import { AGENT_VERSION, attachFetched, beginUpload, claimNext, dropFetcher, fetchedSource, fetcherStatus, fetcherUser, failFetch, finishUpload, jobsForMissions, missionSays, missionsWanted, queueMissions, retryMission, JOB_ID, jobForAgent, jobForShot, mayFetch, newFetcherKey, putPart, queueWanted, retryShot, shotSays, wantedOf } from "./home-fetch.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
 import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
@@ -2860,8 +2860,16 @@ app.post("/fetcher/:id/:step{begin|finish|fail}", async (c) => {
   }
   const done = await finishUpload(c.env.DB, c.env.MEDIA, user.id, id, { seconds: Number(body.seconds), parts: Number(body.parts) });
   if (!done.ok) return c.json(done, 409);
-  /* On the shot it was for, if that shot is still waiting for that find. */
   const j = done.job;
+  /* A cut's mission: the file is footage in the library, read like an upload, and the match-back says whether the mission's words are in it (src/scout-match.ts). */
+  if (j.mission_id) {
+    const sourceId = await fetchedSource(c.env.DB, j);
+    if (!sourceId) return c.json({ ok: false, line: "The file was kept, and couldn't be added to your footage." }, 500);
+    const job = await createJob(c.env.DB, { user_id: user.id, type: "transcribe", ref_id: sourceId });
+    await dispatch(c.env, c.executionCtx, { type: "transcribe", jobId: job.id, userId: user.id, sourceId, plan: user.plan });
+    return c.json({ ok: true, line: `${done.line} Added to your footage and being read.` });
+  }
+  /* On the shot it was for, if that shot is still waiting for that find. */
   const plan = await getFilmPlan(c.env.DB, j.project_id);
   const now = plan ? await filmNow(c.env.DB, j.project_id, plan) : null;
   const b = now?.film.sections.find((s) => s.id === j.section)?.blocks[j.block];
@@ -2908,6 +2916,34 @@ async function queueFinds(db: D1Database, user: { id: string; is_owner?: number 
   await queueWanted(db, user.id, projectId, wantedOf(now.film, now.finds, now.clips));
   return { seenAt: st.seenAt };
 }
+
+/**
+ * A cut's missions on the home downloader's list, and where it is with each,
+ * by the find's ledger id. Nothing for anyone without it.
+ */
+async function missionFetching(db: D1Database, user: { id: string; is_owner?: number }, projectId: string): Promise<Record<string, { line: string; failed: boolean }>> {
+  if (!mayFetch(user)) return {};
+  const st = await fetcherStatus(db, user.id);
+  if (!st.on) return {};
+  await queueMissions(db, user.id, projectId, await missionsWanted(db, projectId));
+  const out: Record<string, { line: string; failed: boolean }> = {};
+  for (const [ledgerId, j] of await jobsForMissions(db, projectId)) {
+    const says = missionSays(j, st.seenAt);
+    if (says) out[ledgerId] = says;
+  }
+  return out;
+}
+
+/** A ghost whose fetch failed, asked for again. */
+app.post("/p/:id/cut/fetch", async (c) => {
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  const ledgerId = typeof f.find === "string" ? f.find : "";
+  if (mayFetch(user) && ledgerId) await retryMission(c.env.DB, user.id, project.id, ledgerId);
+  return c.redirect(`/p/${project.id}/cut?view=footage#f-${encodeURIComponent(ledgerId)}`, 303);
+});
 
 /** A shot whose fetch failed, asked for again. */
 app.post("/p/:id/film/shot/fetch", async (c) => {
@@ -3689,6 +3725,10 @@ app.post("/p/:id/film/link", async (c) => {
   const read = readLink({ url: text("url"), when: text("when") });
   if (!read) return back("");
   if ("problem" in read) return back(`&why=${read.problem.startsWith("A link") ? "url" : "when"}`);
+  /* A shot that isn't in the film, or is drawn, takes no link (the form is only on shots that do): nothing is said to have been linked. */
+  const shot = plan.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
+  if (!shot) return c.redirect(`/p/${project.id}/film`, 303);
+  if (!isReal(shot.picture.kind)) return back("");
   const pasted = await pasteLink(c.env.DB, project.id, plan, ref, read.link);
   /* Checked as it's pasted (src/link-check.ts): there, gone or not reached, and what it is — never its words, and nothing downloaded. A check that can't be kept doesn't lose the paste. */
   if (pasted) await recordLinkCheck(c.env.DB, project.id, read.link.url, await checkLink(read.link.url, read.link.atS ?? null)).catch((e) => console.warn(`[link] a check of a pasted link wasn't kept: ${e instanceof Error ? e.message : String(e)}`));
@@ -3890,6 +3930,8 @@ app.get("/p/:id/:stagePath", async (c) => {
         /* Scout's finds for this cut: Footage's "From outside your
            footage", and the conversation's second proposal on every lens. */
         finds: await findsForCut(c.env.DB, project.id),
+        /* Where the home downloader is with each ghost (src/home-fetch.ts), the owner's alone. */
+        fetching: await missionFetching(c.env.DB, user, project.id),
         /* What the cut takes, counted (src/cut-takes.ts): said only when something from outside is in it. */
         needs: await (async () => {
           const t = await takesFor(c.env.DB, user.id, project.id);

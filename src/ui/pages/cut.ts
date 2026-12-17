@@ -267,6 +267,8 @@ export interface CutData {
   }>;
   /** Scout's finds for this cut — Footage's "From outside your footage". */
   finds?: CutFind[];
+  /** Where the home downloader is with each ghost, by the find's id (src/home-fetch.ts, missionSays): the owner's alone. */
+  fetching?: Record<string, { line: string; failed: boolean }>;
   /** Whether the cut has a sentence for Scout to go by. False for a cut of one video, where the Scout panel asks for one. */
   hasBrief?: boolean;
   /** The moment the cut ends on, and the ones it could (src/closer.ts). Null when there is nothing to choose. */
@@ -2846,7 +2848,7 @@ export function ghostRows(d: Pick<CutData, "projectId" | "ghosts">): string {
   if (!ghosts.length) return "";
   return `<div id="ghosts" style="margin-top:14px;display:flex;flex-direction:column;gap:8px">${ghosts.map((g) => ghostRow(d.projectId, g)).join("")}</div>`;
 }
-export function outsideFootage(d: Pick<CutData, "projectId" | "finds" | "needs">): string {
+export function outsideFootage(d: Pick<CutData, "projectId" | "finds" | "needs" | "fetching">): string {
   const finds = d.finds ?? [];
   /* What this cut takes, counted, under the heading and above the finds it is counted from. */
   const needs = (d.needs ?? []).length
@@ -2876,6 +2878,15 @@ export function outsideFootage(d: Pick<CutData, "projectId" | "finds" | "needs">
   };
   const btn = (bg: string, color: string) =>
     `style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:5px;border:none;background:${bg};color:${color};cursor:pointer;white-space:nowrap;font-family:${FONT.ui};text-decoration:none"`;
+  /* The home downloader's word on a ghost, and Try again when it couldn't get it. */
+  const fetchLine = (f: CutFind) => {
+    const says = f.state === "in hand" ? null : d.fetching?.[f.id];
+    if (!says) return "";
+    return `<div class="find-fetch" style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
+            <span data-content style="flex:1 1 200px;font-size:12px;line-height:1.45;color:${says.failed ? C.ink : C.ink45}">${esc(says.line)}</span>
+            ${says.failed ? `<form method="post" action="/p/${esc(d.projectId)}/cut/fetch" style="margin:0;flex:none"><input type="hidden" name="find" value="${esc(f.id)}"><button type="submit" ${btn(C.pill, C.ink70)}>Try again</button></form>` : ""}
+          </div>`;
+  };
   const rows = finds
     .map((f) => {
       const [status, color] = STATUS[f.state];
@@ -2895,6 +2906,7 @@ export function outsideFootage(d: Pick<CutData, "projectId" | "finds" | "needs">
             <span style="flex:1 1 200px;font-size:12px;line-height:1.45;color:${color}">${status}</span>
             ${open}${move}
           </div>
+          ${fetchLine(f)}
         </div>`;
     })
     .join("");

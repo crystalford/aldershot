@@ -26,6 +26,16 @@
  *      shot whose find changed while the computer was working doesn't get
  *      the old one's footage.
  *
+ * THE CUT ROOM'S MISSIONS TOO (since 17 Dec). A ghost in a cut is a mission:
+ * the person was asked to go and get the file. With the downloader on, the
+ * computer gets it. The stretch is fetched the same way, and it arrives as
+ * footage in the person's library (`fetchedSource`), read like any upload.
+ * Then the match-back that was always there (src/scout-match.ts) finds the
+ * mission's words in it, allowing for where the stretch starts in the
+ * video (`sources.starts_at_s`), and only then is the ghost in hand. The
+ * computer saying it fetched something is never taken for the footage
+ * having the words in it.
+ *
  * INVARIANT 9, AS REWORDED WITH THIS FILE. The servers never download from a
  * platform that forbids it; a person's own computer may fetch, for their own
  * use. That line is the lawyer's to read before anyone but the owner has it,
@@ -74,6 +84,8 @@ export interface FetchJob {
   to_s: number | null;
   /** Where the find's words start, in the source: the clip starts playing there. */
   at_s: number;
+  /** A cut's mission this is for (scout_missions.id), or null for a film's shot. */
+  mission_id: string | null;
   channel: string | null;
   title: string | null;
   status: FetchState;
@@ -194,6 +206,114 @@ export async function queueWanted(db: D1Database, userId: string, projectId: str
   return res.reduce((n, r) => n + (r.meta?.changes ?? 0), 0);
 }
 
+/** A cut's mission the downloader can get: one still open, and its source's page. */
+export interface MissionWanted {
+  id: string;
+  url: string;
+  inS: number;
+  outS: number;
+  channel: string | null;
+  title: string | null;
+}
+
+/** The cut's missions still waiting for a file: not dropped, not matched, with a page to fetch from. */
+export async function missionsWanted(db: D1Database, projectId: string): Promise<MissionWanted[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT m.id AS id, s.url AS url, m.in_s AS in_s, m.out_s AS out_s, s.channel AS channel, s.title AS title
+         FROM scout_missions m
+         JOIN scout_ledger l ON l.id = m.ledger_id
+         JOIN scout_sources s ON s.id = l.source_id
+        WHERE m.project_id = ? AND m.state NOT IN ('dropped', 'matched')
+        ORDER BY m.created_at, m.id`,
+    )
+    .bind(projectId)
+    .all<{ id: string; url: string | null; in_s: number; out_s: number; channel: string | null; title: string | null }>();
+  return (results ?? [])
+    .filter((r) => r.url && fetchable(r.url))
+    .map((r) => ({ id: r.id, url: r.url as string, inS: Number(r.in_s), outS: Number(r.out_s), channel: r.channel, title: r.title }));
+}
+
+/** A cut's missions on the list, once each. The stretch covers the mission's in to out, with the same margins as a shot. */
+export async function queueMissions(db: D1Database, userId: string, projectId: string, missions: MissionWanted[], now = Date.now()): Promise<number> {
+  if (!missions.length) return 0;
+  const ins = db.prepare(
+    `INSERT OR IGNORE INTO home_fetch_jobs (id, user_id, project_id, section, block, url, from_s, to_s, at_s, channel, title, mission_id, created_at)
+     VALUES (?, ?, ?, 'mission', 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const res = await db.batch(
+    missions.map((m) => {
+      const win = windowOf(m.inS, Math.max(0, m.outS - m.inS));
+      return ins.bind(hex(8), userId, projectId, m.url, win.from, win.to, Math.max(0, m.inS), m.channel, m.title, m.id, now);
+    }),
+  );
+  return res.reduce((n, r) => n + (r.meta?.changes ?? 0), 0);
+}
+
+/** Where the downloader is with each of a cut's missions, by the find's ledger id (what the cut's rows are keyed by): the newest job for each. */
+export async function jobsForMissions(db: D1Database, projectId: string): Promise<Map<string, FetchJob>> {
+  const { results } = await db
+    .prepare(
+      `SELECT j.*, m.ledger_id AS ledger_id FROM home_fetch_jobs j JOIN scout_missions m ON m.id = j.mission_id
+        WHERE j.project_id = ? ORDER BY j.created_at`,
+    )
+    .bind(projectId)
+    .all<FetchJob & { ledger_id: string }>();
+  const out = new Map<string, FetchJob>();
+  for (const j of results ?? []) out.set(j.ledger_id, j);
+  return out;
+}
+
+/** Ask again for a cut's mission whose fetch failed, by the find's ledger id. */
+export async function retryMission(db: D1Database, userId: string, projectId: string, ledgerId: string): Promise<boolean> {
+  const r = await db
+    .prepare(
+      `UPDATE home_fetch_jobs SET status = 'queued', tries = 0, error = NULL, not_before = NULL, claimed_at = NULL
+        WHERE user_id = ? AND project_id = ? AND status = 'failed'
+          AND mission_id IN (SELECT id FROM scout_missions WHERE project_id = ? AND ledger_id = ?)`,
+    )
+    .bind(userId, projectId, projectId, ledgerId)
+    .run();
+  return (r.meta?.changes ?? 0) > 0;
+}
+
+/**
+ * What a cut's find row says of its fetch. A done fetch is footage being
+ * read, and stays said until the match-back marks the mission in hand (the
+ * row's own sentence then takes over) or doesn't: words not found in it are
+ * said too, so a fetch that brought the wrong minute isn't silent.
+ */
+export function missionSays(j: FetchJob | null, seenAt: number | null, now = Date.now()): { line: string; failed: boolean } | null {
+  if (j?.status === "done") return { line: "Your computer brought this. It is being read, and the ghost is in hand once its words are found in it.", failed: false };
+  return shotSays(j, seenAt, now);
+}
+
+/**
+ * A fetched file for a mission, as footage in the person's library: a source
+ * that says where in the video it starts, so the match-back can tell the
+ * right minute from the wrong one. Returns its id; the caller starts its
+ * read the way a finished upload does.
+ */
+export async function fetchedSource(db: D1Database, job: FetchJob, now = Date.now()): Promise<string | null> {
+  const id = /^u\/[^/]+\/sources\/([0-9a-f-]{36})\/original\.mp4$/.exec(job.r2_key ?? "")?.[1];
+  if (!id || !job.mission_id) return null;
+  const title = [job.channel, job.title].filter(Boolean).join(" · ") || (() => {
+    try {
+      return new URL(job.url).hostname.replace(/^www\./, "");
+    } catch {
+      return "Fetched by your computer";
+    }
+  })();
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO sources (id, user_id, title, filename, origin, r2_key, duration_s, transcript_state, bytes, starts_at_s, fetched_from, created_at)
+       VALUES (?, ?, ?, 'original.mp4', 'fetched', ?, ?, 'pending', ?, ?, ?, ?)`,
+    )
+    .bind(id, job.user_id, title.slice(0, 200), job.r2_key, job.seconds ? Math.round(job.seconds) : null, job.bytes, job.from_s ?? 0, job.url, now)
+    .run();
+  return id;
+}
+
 /** Ask again for a shot whose fetch failed: its failed job goes back on the list with its tries cleared. */
 export async function retryShot(db: D1Database, userId: string, projectId: string, ref: { section: string; i: number }): Promise<boolean> {
   const r = await db
@@ -248,7 +368,9 @@ export async function claimNext(db: D1Database, userId: string, version: string,
 const mine = (db: D1Database, userId: string, id: string) =>
   db.prepare("SELECT * FROM home_fetch_jobs WHERE id = ? AND user_id = ?").bind(id, userId).first<FetchJob>();
 
-const keyOf = (j: Pick<FetchJob, "user_id" | "project_id" | "section" | "block" | "id">) => `u/${j.user_id}/films/${j.project_id}/clips/${j.section}-${j.block}-home-${j.id}.mp4`;
+/* A film's shot keeps its file with the film's clips; a mission's is a source in the library, kept where uploads are. */
+const keyOf = (j: Pick<FetchJob, "user_id" | "project_id" | "section" | "block" | "id" | "mission_id">) =>
+  j.mission_id ? `u/${j.user_id}/sources/${crypto.randomUUID()}/original.mp4` : `u/${j.user_id}/films/${j.project_id}/clips/${j.section}-${j.block}-home-${j.id}.mp4`;
 
 type Bucket = Pick<R2Bucket, "createMultipartUpload" | "resumeMultipartUpload">;
 
@@ -256,8 +378,9 @@ type Bucket = Pick<R2Bucket, "createMultipartUpload" | "resumeMultipartUpload">;
 export async function beginUpload(db: D1Database, bucket: Bucket, userId: string, id: string): Promise<{ ok: boolean; line: string }> {
   const j = await mine(db, userId, id);
   if (!j || j.status !== "claimed") return { ok: false, line: "No such job waiting." };
-  const up = await bucket.createMultipartUpload(keyOf(j), { httpMetadata: { contentType: "video/mp4" } });
-  await db.prepare("UPDATE home_fetch_jobs SET upload_id = ?, parts = '[]', r2_key = ? WHERE id = ?").bind(up.uploadId, keyOf(j), id).run();
+  const key = keyOf(j);
+  const up = await bucket.createMultipartUpload(key, { httpMetadata: { contentType: "video/mp4" } });
+  await db.prepare("UPDATE home_fetch_jobs SET upload_id = ?, parts = '[]', r2_key = ? WHERE id = ?").bind(up.uploadId, key, id).run();
   return { ok: true, line: "Started." };
 }
 

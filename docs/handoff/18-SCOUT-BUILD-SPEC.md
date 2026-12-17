@@ -228,7 +228,7 @@ Per hour of readable transcript: map scan with a small model and 4 narrow questi
 
 **v2 — capture.** The browser extension (open at the in-point, tab-capture to out-point + 2 s, upload with the mission id) and the companion desktop app. Positioned as capture for the user's own lawful use, never as a downloader.
 
-  *The desktop half, built 16 Dec 2026 for the owner (decision 51):* the home downloader (`src/home-fetch.ts`). A program on the person's Windows computer fetches the stretch of a find a film's shot needs, on their own connection, and it lands on that shot as a clip credited to its channel and marked not cleared for publishing. The servers still download nothing. Missions in the cut room are not wired to it yet.
+  *The desktop half, built 16 Dec 2026 for the owner (decision 51):* the home downloader (`src/home-fetch.ts`). A program on the person's Windows computer fetches the stretch of a find a film's shot needs, on their own connection, and it lands on that shot as a clip credited to its channel and marked not cleared for publishing. The servers still download nothing. Since 17 Dec it also brings the cut room's missions: the stretch arrives as footage in the library, and the existing match-back, allowing for where the stretch starts, is what puts the ghost in hand.
 
 **v3 — standing monitors** (deferred; see `12-DEFERRED.md`).
 

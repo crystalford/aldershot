@@ -145,3 +145,14 @@ test("the shot page: the box for something real, what it has now said first — 
   const evil: Find = { ...find, url: 'https://x/"><script>y</script>' };
   assert.doesNotMatch(renderShot({ projectId: id, film: now.film, section: s5, i: 0, drawings: [], edited: false, oldTake: false, link: { find: evil } }), /<script>y/);
 });
+
+test("pasting a link on a shot that isn't in the film, or on a drawn one, isn't said to have linked it", () => {
+  const index = readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8");
+  const route = index.slice(index.indexOf('app.post("/p/:id/film/link"'), index.indexOf("\n});", index.indexOf('app.post("/p/:id/film/link"')));
+  const missing = route.indexOf("if (!shot) return c.redirect(`/p/${project.id}/film`, 303);");
+  const drawn = route.indexOf('if (!isReal(shot.picture.kind)) return back("");');
+  const paste = route.indexOf("const pasted = await pasteLink(");
+  const said = route.indexOf('return back("&linked=1");');
+  assert.ok(missing > 0 && drawn > missing && paste > drawn && said > paste, "both refusals come before the paste, and 'linked' after it");
+  assert.equal(route.split("&linked=1").length - 1, 1, "said in one place");
+});

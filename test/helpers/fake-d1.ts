@@ -135,7 +135,7 @@ export function schema(db: DatabaseSync): void {
       duration_s INTEGER, width INTEGER, height INTEGER,
       transcript_state TEXT, poster_r2_key TEXT, cut_title TEXT, brief TEXT, bytes INTEGER,
       timing_source TEXT, aligned_at INTEGER,
-      connection_id TEXT, foreign_id TEXT, recorded_at INTEGER,
+      connection_id TEXT, foreign_id TEXT, recorded_at INTEGER, starts_at_s REAL, fetched_from TEXT,
       created_at INTEGER, deleted_at INTEGER);
     CREATE TABLE segments (id TEXT PRIMARY KEY, source_id TEXT, idx INTEGER,
       start_ms INTEGER, end_ms INTEGER, speaker TEXT, text TEXT, words TEXT);
@@ -227,7 +227,7 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE home_fetch_jobs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, section TEXT NOT NULL, block INTEGER NOT NULL,
       url TEXT NOT NULL, from_s REAL, to_s REAL, at_s REAL NOT NULL, channel TEXT, title TEXT, status TEXT NOT NULL DEFAULT 'queued',
       r2_key TEXT, upload_id TEXT, parts TEXT, bytes INTEGER, seconds REAL, error TEXT, tries INTEGER NOT NULL DEFAULT 0, not_before INTEGER,
-      created_at INTEGER NOT NULL, claimed_at INTEGER, done_at INTEGER, UNIQUE (project_id, section, block, url, at_s));
+      created_at INTEGER NOT NULL, claimed_at INTEGER, done_at INTEGER, mission_id TEXT, UNIQUE (project_id, section, block, url, at_s));
     CREATE TABLE film_takes (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL,
       block INTEGER NOT NULL, r2_key TEXT NOT NULL, dur_ms INTEGER, created_at INTEGER NOT NULL,
       verdict TEXT, reason TEXT, words TEXT, measured_ms INTEGER);

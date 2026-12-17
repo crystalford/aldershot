@@ -17,7 +17,9 @@ import { DatabaseSync } from "node:sqlite";
 import {
   AGENT_VERSION, agoWords, attachFetched, beginUpload, claimNext, CLAIM_TIMEOUT_MIN, dropFetcher, failFetch, fetchable, fetcherStatus, fetcherUser, FETCHED_TERMS, finishUpload, jobForAgent, jobForShot,
   LEAD_S, LEAST_S, MAX_TRIES, mayFetch, MOST_S, newFetcherKey, ONLINE_MS, PART_BYTES, putPart, queueWanted, retryShot, shotSays, TAIL_S, upcomingWait, wantedOf, windowOf, type FetchJob,
+  fetchedSource, jobsForMissions, missionSays, missionsWanted, queueMissions, retryMission,
 } from "../src/home-fetch.ts";
+import { outsideFootage } from "../src/ui/pages/cut.ts";
 import { agentPs1, installLine, installPs1, siteOf, UNINSTALL_PS1 } from "../src/home-fetch-agent.ts";
 import { addFilmClip, filmClips } from "../src/film-clips.ts";
 import { createFilmFromScript, editShot, filmNow, getFilmPlan } from "../src/film-store.ts";
@@ -393,4 +395,107 @@ test("the routes: outside the login and open only to a key whose person still ha
   const again = index.slice(index.indexOf('app.post("/p/:id/film/shot/fetch"'), index.indexOf("\n});", index.indexOf('app.post("/p/:id/film/shot/fetch"')));
   assert.ok(again.includes("if (mayFetch(user)) await retryShot(c.env.DB, user.id, project.id, ref);") && again.includes("const project = await getProject(c.env.DB, c.req.param(\"id\") ?? \"\", user.id);"));
   assert.ok(index.includes("fetcher: mayFetch(user) ? { status: await fetcherStatus(c.env.DB, user.id)"));
+});
+
+// ── the cut room's missions ────────────────────────────────────────────
+
+/** A cut with three finds put in as ghosts (one dropped, one already in hand) and the page each came from. */
+function cutWithMissions(raw: DatabaseSync) {
+  raw.prepare("INSERT INTO v2_projects (id, user_id, title) VALUES ('cut1', 'u1', 'A cut')").run();
+  raw.prepare("INSERT INTO scout_runs (id, project_id, trigger, created_at) VALUES ('r1', 'cut1', 'ask', 1)").run();
+  const src = raw.prepare("INSERT INTO scout_sources (id, run_id, adapter, external_id, url, title, channel, fetched_at) VALUES (?, 'r1', 'youtube', ?, ?, ?, ?, 1)");
+  src.run("ss1", "e1", "https://www.youtube.com/watch?v=aaaaaaaaaaa", "Question Period", "CPAC");
+  src.run("ss2", "e2", "file:///nope", "Odd", null);
+  const led = raw.prepare("INSERT INTO scout_ledger (id, run_id, role, source_id, quote_exact, quote_norm, word_span_json, t_start_s, t_end_s, verify, created_at) VALUES (?, 'r1', 'claim', ?, 'q', 'q', '[]', ?, ?, 'verified', ?)");
+  const mis = raw.prepare("INSERT INTO scout_missions (id, project_id, ledger_id, in_s, out_s, quote, state, created_at) VALUES (?, 'cut1', ?, ?, ?, 'q', ?, ?)");
+  [["L1", "ss1", 600, 612, "m1", "scouted"], ["L2", "ss1", 30, 40, "m2", "dropped"], ["L3", "ss1", 90, 95, "m3", "matched"], ["L4", "ss2", 10, 20, "m4", "scouted"], ["L5", "ss1", 5, 400, "m5", "scouted"]].forEach(([l, ss, a, b, m, st], k) => {
+    led.run(l, ss, a, b, k);
+    mis.run(m, l, a, b, st, k);
+  });
+}
+
+test("a cut's ghosts go on the list once each, for the stretch from its in to its out; dropped, in hand and unfetchable ones don't", async () => {
+  const { raw, db } = fresh();
+  cutWithMissions(raw);
+  const wanted = await missionsWanted(db, "cut1");
+  assert.deepEqual(wanted.map((m) => [m.id, m.url, m.inS, m.outS, m.channel, m.title]), [
+    ["m1", "https://www.youtube.com/watch?v=aaaaaaaaaaa", 600, 612, "CPAC", "Question Period"],
+    ["m5", "https://www.youtube.com/watch?v=aaaaaaaaaaa", 5, 400, "CPAC", "Question Period"],
+  ]);
+  assert.equal(await queueMissions(db, "u1", "cut1", wanted, T0), 2);
+  assert.equal(await queueMissions(db, "u1", "cut1", wanted, T0 + 1), 0, "once");
+  const rows = raw.prepare("SELECT mission_id, section, block, from_s, to_s, at_s, channel, title FROM home_fetch_jobs ORDER BY mission_id").all().map((r) => ({ ...(r as object) }));
+  assert.deepEqual(rows, [
+    { mission_id: "m1", section: "mission", block: 0, from_s: 597, to_s: 616, at_s: 600, channel: "CPAC", title: "Question Period" },
+    { mission_id: "m5", section: "mission", block: 0, from_s: 2, to_s: 2 + MOST_S, at_s: 5, channel: "CPAC", title: "Question Period" },
+  ]);
+  /* Keyed by the find, the way the cut's rows are. */
+  assert.deepEqual([...(await jobsForMissions(db, "cut1")).keys()].sort(), ["L1", "L5"]);
+});
+
+test("a mission's file goes to the library where uploads go, and becomes a source that says where in the video it starts", async () => {
+  const { raw, db } = fresh();
+  cutWithMissions(raw);
+  await queueMissions(db, "u1", "cut1", await missionsWanted(db, "cut1"), T0);
+  const { b, files } = bucket();
+  const job = (await claimNext(db, "u1", "1", T0))!;
+  assert.equal(job.mission_id, "m1");
+  await beginUpload(db, b, "u1", job.id);
+  const key = (raw.prepare("SELECT r2_key FROM home_fetch_jobs WHERE id = ?").get(job.id) as { r2_key: string }).r2_key;
+  assert.match(key, /^u\/u1\/sources\/[0-9a-f-]{36}\/original\.mp4$/, "kept where an upload is");
+  await putPart(db, b, "u1", job.id, 1, new Uint8Array([1, 2]).buffer as ArrayBuffer);
+  const done = await finishUpload(db, b, "u1", job.id, { parts: 1, seconds: 19 }, T0 + 5);
+  assert.ok(done.ok && files.has(key));
+  const id = await fetchedSource(db, done.ok ? done.job : (null as never), T0 + 6);
+  assert.equal(id, key.split("/")[3]);
+  assert.deepEqual({ ...(raw.prepare("SELECT user_id, title, origin, r2_key, duration_s, transcript_state, bytes, starts_at_s, fetched_from, created_at FROM sources").get() as object) }, {
+    user_id: "u1", title: "CPAC · Question Period", origin: "fetched", r2_key: key, duration_s: 19, transcript_state: "pending", bytes: 2, starts_at_s: 597, fetched_from: "https://www.youtube.com/watch?v=aaaaaaaaaaa", created_at: T0 + 6,
+  });
+  assert.equal(await fetchedSource(db, done.ok ? done.job : (null as never), T0 + 7), id, "the same source, once");
+  assert.deepEqual({ ...(raw.prepare("SELECT COUNT(*) AS n, MAX(created_at) AS at FROM sources").get() as object) }, { n: 1, at: T0 + 6 }, "a second finish doesn't make it again or touch it");
+  /* A film's shot never becomes a source, and a key that isn't a source's isn't taken for one. */
+  assert.equal(await fetchedSource(db, { ...(done.ok ? done.job : (null as never)), mission_id: null }), null);
+  assert.equal(await fetchedSource(db, { ...(done.ok ? done.job : (null as never)), r2_key: "u/u1/films/p/clips/x.mp4" }), null);
+});
+
+test("a ghost's row says where its fetch is, offers to try again only when it failed, and says nothing once it is in hand", async () => {
+  const { raw, db } = fresh();
+  cutWithMissions(raw);
+  await queueMissions(db, "u1", "cut1", await missionsWanted(db, "cut1"), T0);
+  const j = (o: Partial<FetchJob>) => ({ status: "queued", tries: 0, error: null, not_before: null, ...o }) as FetchJob;
+  assert.deepEqual(missionSays(j({ status: "done" }), T0, T0), { line: "Your computer brought this. It is being read, and the ghost is in hand once its words are found in it.", failed: false });
+  assert.deepEqual(missionSays(j({ status: "failed", error: "ERROR: gone" }), T0, T0), shotSays(j({ status: "failed", error: "ERROR: gone" }), T0, T0));
+  assert.equal(missionSays(null, T0, T0), null);
+  /* Try again, for this person's own failed one only. */
+  raw.prepare("UPDATE home_fetch_jobs SET status = 'failed', tries = 3, error = 'x'").run();
+  assert.equal(await retryMission(db, "u2", "cut1", "L1"), false);
+  assert.equal(await retryMission(db, "u1", "cut1", "L9"), false);
+  assert.equal(await retryMission(db, "u1", "cut1", "L1"), true);
+  assert.deepEqual(raw.prepare("SELECT mission_id, status, tries FROM home_fetch_jobs ORDER BY mission_id").all().map((r) => ({ ...(r as object) })), [{ mission_id: "m1", status: "queued", tries: 0 }, { mission_id: "m5", status: "failed", tries: 3 }]);
+  /* The row. */
+  const finds = [
+    { id: "L1", quote: "q one", where: "CPAC", inS: 600, url: "https://x.example", state: "ghost" as const },
+    { id: "L3", quote: "q three", where: "CPAC", inS: 90, url: null, state: "in hand" as const },
+  ];
+  let html = outsideFootage({ projectId: "cut1", finds, needs: [], fetching: { L1: { line: "Your computer couldn't get this: <gone>", failed: true }, L3: { line: "should not show", failed: false } } });
+  assert.match(html, /id="f-L1"[\s\S]*class="find-fetch"[\s\S]*Your computer couldn't get this: &lt;gone&gt;[\s\S]*<form method="post" action="\/p\/cut1\/cut\/fetch"[^>]*><input type="hidden" name="find" value="L1"><button type="submit"[^>]*>Try again<\/button>/);
+  assert.ok(!html.includes("should not show"), "nothing once it is in hand");
+  html = outsideFootage({ projectId: "cut1", finds, needs: [], fetching: { L1: { line: "Your computer is getting this now.", failed: false } } });
+  assert.ok(html.includes("Your computer is getting this now.") && !html.includes("/cut/fetch"));
+  assert.ok(!outsideFootage({ projectId: "cut1", finds, needs: [] }).includes("find-fetch"), "nothing for anyone without it");
+});
+
+test("the routes: a finished mission's file is read like an upload before anything is put on a shot; the cut queues its ghosts for the owner; Try again is theirs", () => {
+  const index = src("src", "index.ts");
+  const fin = index.slice(index.indexOf('app.post("/fetcher/:id/:step{begin|finish|fail}"'), index.indexOf('app.put("/fetcher/:id/part/'));
+  const mission = fin.indexOf("if (j.mission_id) {"), made = fin.indexOf("const sourceId = await fetchedSource(c.env.DB, j);"), read = fin.indexOf('dispatch(c.env, c.executionCtx, { type: "transcribe", jobId: job.id, userId: user.id, sourceId, plan: user.plan });'), shot = fin.indexOf("await attachFetched(");
+  assert.ok(mission > 0 && made > mission && read > made && shot > read, "a mission returns before the shot is looked for");
+  const q = index.slice(index.indexOf("async function missionFetching("), index.indexOf("/** A ghost whose fetch failed"));
+  assert.ok(q.includes("if (!mayFetch(user)) return {};") && q.includes("if (!st.on) return {};") && q.includes("await queueMissions(db, user.id, projectId, await missionsWanted(db, projectId));"));
+  assert.ok(index.includes("fetching: await missionFetching(c.env.DB, user, project.id),"));
+  const again = index.slice(index.indexOf('app.post("/p/:id/cut/fetch"'), index.indexOf("\n});", index.indexOf('app.post("/p/:id/cut/fetch"')));
+  assert.ok(again.includes("const project = await getProject(c.env.DB, c.req.param(\"id\") ?? \"\", user.id);") && again.includes("if (mayFetch(user) && ledgerId) await retryMission(c.env.DB, user.id, project.id, ledgerId);"));
+  /* The match-back allows for where a fetched stretch starts. */
+  const match = src("src", "scout-match.ts");
+  assert.ok(match.includes("const match = matchByTranscript(m.quote, words, Number(m.in_s) - shift);"));
 });
