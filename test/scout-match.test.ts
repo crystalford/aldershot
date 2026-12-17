@@ -34,6 +34,8 @@ function segmentRow(text: string, fromS = 0, stepS = 0.4) {
 function world(uploadText: string, missions: Array<{ id: string; quote: string; inS: number; state?: string }>) {
   const db = new DatabaseSync(":memory:");
   db.exec(`CREATE TABLE v2_projects (id TEXT PRIMARY KEY, user_id TEXT)`);
+  db.exec(`CREATE TABLE sources (id TEXT PRIMARY KEY, starts_at_s REAL)`);
+  db.prepare(`INSERT INTO sources VALUES ('src1', NULL)`).run();
   db.exec(`CREATE TABLE segments (id TEXT PRIMARY KEY, source_id TEXT, idx INTEGER, start_ms INTEGER,
              end_ms INTEGER, speaker TEXT, text TEXT, words TEXT)`);
   db.exec(`CREATE TABLE scout_missions (id TEXT PRIMARY KEY, project_id TEXT, ledger_id TEXT,
@@ -164,4 +166,25 @@ test("the read checks the missions, not only the library", () => {
     .filter((l) => !/^\s*\/\//.test(l))
     .join("\n");
   assert.match(src, /await matchOpenMissions\(env\.DB, \{ userId: src\.user_id, sourceId: src\.id \}\)/);
+});
+
+test("a stretch the home downloader fetched is matched where it starts in the video, and the wrong minute is still the wrong minute", async () => {
+  /*
+   * The home downloader (src/home-fetch.ts) fetches a stretch: from three
+   * seconds before the words, so the words are three seconds into the file
+   * and 121.2 s into the video. The source says where it starts; the
+   * mission's in-point is that much earlier in the file.
+   */
+  const w = world(`some preamble here ${QUOTE} and then he moved on`, [{ id: "m1", quote: QUOTE, inS: 121.2 }]);
+  assert.equal((await matchOpenMissions(w.db, { userId: "u1", sourceId: "src1" })).length, 0, "with no start said, 121 s off is not a match");
+  assert.equal(w.stateOf("m1").state, "scouted");
+  w.raw.prepare(`UPDATE sources SET starts_at_s = 120 WHERE id = 'src1'`).run();
+  const filled = await matchOpenMissions(w.db, { userId: "u1", sourceId: "src1" });
+  assert.equal(filled.length, 1);
+  assert.deepEqual([w.stateOf("m1").state, w.stateOf("m1").verdict, w.stateOf("m1").offset_s], ["matched", "verified", 0]);
+  /* A stretch from somewhere else in the video doesn't pass for the moment. */
+  const v = world(`some preamble here ${QUOTE} and then he moved on`, [{ id: "m2", quote: QUOTE, inS: 121.2 }]);
+  v.raw.prepare(`UPDATE sources SET starts_at_s = 300 WHERE id = 'src1'`).run();
+  assert.equal((await matchOpenMissions(v.db, { userId: "u1", sourceId: "src1" })).length, 0);
+  assert.equal(v.stateOf("m2").state, "scouted");
 });

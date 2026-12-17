@@ -82,13 +82,22 @@ export async function matchOpenMissions(
     .bind(opts.sourceId)
     .all<{ idx: number; words: string | null }>();
   const words = indexWords(segs ?? [], parseWords);
+  /*
+   * WHERE THIS FILE STARTS IN THE VIDEO. A file the person brought is taken
+   * to start at the video's start, as it always was. One the home
+   * downloader fetched (src/home-fetch.ts) is a stretch, and says where it
+   * starts: the mission's in-point is that much earlier in the file. Without
+   * this every fetched stretch would be "the right words in the wrong place".
+   */
+  const starts = await db.prepare(`SELECT starts_at_s FROM sources WHERE id=?`).bind(opts.sourceId).first<{ starts_at_s: number | null }>();
+  const shift = Number(starts?.starts_at_s ?? 0) || 0;
   /* No word timings, no match. matchByTranscript says so itself, but asking
      it once per open mission to hear the same answer is work for nothing. */
   if (!words.length) return [];
 
   const filled: Filled[] = [];
   for (const m of open) {
-    const match = matchByTranscript(m.quote, words, Number(m.in_s));
+    const match = matchByTranscript(m.quote, words, Number(m.in_s) - shift);
     if (!acceptable(match)) continue;
     filled.push({
       missionId: m.id,

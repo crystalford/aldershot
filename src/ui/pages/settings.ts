@@ -744,14 +744,14 @@ function fetcherBlock(f: NonNullable<SettingsData["fetcher"]>, now = Date.now())
         st.recent.length
           ? `<div style="margin-top:12px;display:flex;flex-direction:column;gap:1px;border-radius:${RADIUS.button};overflow:hidden">${st.recent
               .map(
-                (r) => `<a href="/p/${esc(r.project_id)}/film/shot?at=${encodeURIComponent(`${r.section}:${r.block}`)}#fetch" style="display:flex;gap:12px;align-items:baseline;padding:8px 12px;background:${C.canvas};text-decoration:none;color:${C.ink}">
+                (r) => `<a href="${r.section === "mission" ? `/p/${esc(r.project_id)}/cut?view=footage#outside` : `/p/${esc(r.project_id)}/film/shot?at=${encodeURIComponent(`${r.section}:${r.block}`)}#fetch`}" style="display:flex;gap:12px;align-items:baseline;padding:8px 12px;background:${C.canvas};text-decoration:none;color:${C.ink}">
                   <span style="flex:none;width:118px;font-size:${SIZE.meta};color:${r.status === "failed" ? ACCENT.red : r.status === "done" ? ACCENT.green : C.ink70}">${STATE_SAYS[r.status] ?? esc(r.status)}</span>
                   <span data-content style="flex:1;min-width:0;font-size:${SIZE.secondary};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc([r.channel, r.title].filter(Boolean).join(" · ") || r.url)}${r.status === "failed" && r.error ? ` <span style="color:${C.ink45}">${esc(r.error)}</span>` : ""}</span>
                   <span data-content style="flex:none;font-size:${SIZE.meta};color:${C.ink45}">${agoWords(r.created_at, now)}</span>
                 </a>`,
               )
               .join("")}</div>`
-          : `<div style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink45}">Nothing asked for yet. Open a film whose shots have Scout's finds, and they go on its list.</div>`
+          : `<div style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink45}">Nothing asked for yet. Open a film whose shots have Scout's finds, or a cut with ghosts in it, and they go on its list.</div>`
       }`;
   return `${sectionLabel(FETCHER_NAME)}
   <div id="computer" style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};scroll-margin-top:96px">
