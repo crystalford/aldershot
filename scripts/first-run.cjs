@@ -606,7 +606,7 @@ async function main() {
       const heard = track();
       if (heard.bpm === null) throw new Error(`the track's beat wasn't found: ${heard.tempo_why || 'no steady beat, it says, in a click at 120 a minute'}`);
       if (Math.abs(heard.bpm - 120) > 1 || Math.min(Math.abs(heard.beat_s - 0.25), Math.abs(heard.beat_s - 0.25 - 0.5), Math.abs(heard.beat_s + 0.5 - 0.25)) > 0.04) throw new Error(`a click at 120 a minute, first at 0.25s, was heard as ${heard.bpm} a minute, first at ${heard.beat_s}s`);
-      const take = await page.request.post(`${BASE}/p/${id}/film/shot`, { form: { at, device: 'montage', montage_glitch: '1', montage_count: '1', montage_music: '1' }, maxRedirects: 0 });
+      const take = await page.request.post(`${BASE}/p/${id}/film/shot`, { form: { at, device: 'montage', montage_glitch: '1', montage_count: '1', montage_music: '1', montage_beeps: '1' }, maxRedirects: 0 });
       if (!/saved=1/.test(String(take.headers()['location'] || ''))) throw new Error(`taking the montage went to ${take.headers()['location']}`);
       await page.goto(`${BASE}/p/${id}/film`, { waitUntil: 'load' });
       const sh = await page.evaluate(() => JSON.parse(document.getElementById('film-play').textContent).shots[0]);
@@ -637,7 +637,25 @@ async function main() {
       /* And the file changes picture at the bar line: a quarter of a second before it is the first picture, half a second after is the second. */
       const before = differ(grab(sh.startS + edges[1] - 0.25), mids[0]), after = differ(grab(sh.startS + edges[1] + 0.5), mids[1]);
       if (before > 300 || after > 300) throw new Error(`around the bar line at ${edges[1]}s the file isn't on the first picture and then the second (${before} and ${after} of 5184 points off)`);
-      return `the track was heard as ${heard.bpm} a minute, first beat at ${heard.beat_s}s; ${sh.dur}s shot cut at ${edges.slice(1).join('s and ')}s, on its bars; the cuts differ (${d12}, ${d23} of 5184 points) and a cut arrives torn (${torn}); credited to ${[...new Set(sh.montage.cuts.map((c) => c.credit))].join(', ')}`;
+      /* THE TELEMETRY BEEPS: a 1 kHz tone as each cut lands. The click under it is at 880 Hz on every beat, so the
+         beep's band is measured at a cut and half a second later, on the next beat, where the click is and no beep. */
+      const bandDb = (t) => {
+        const r = spawnSync('ffmpeg', ['-nostdin', '-hide_banner', '-ss', String(Math.max(0, t)), '-t', '0.09', '-i', file, '-af', 'bandpass=f=1000:width_type=q:w=30,bandpass=f=1000:width_type=q:w=30,volumedetect', '-f', 'null', '-'], { encoding: 'utf8' });
+        return Number((/mean_volume: (-?[\d.]+) dB/.exec(r.stderr || '') || [])[1] ?? -99);
+      };
+      const beepsAt = edges.map((t) => bandDb(sh.startS + t + 0.005));
+      const clickAt = bandDb(sh.startS + edges[1] + 0.505);
+      if (beepsAt.some((db) => !(db > clickAt + 10))) throw new Error(`the beeps at the cuts (${beepsAt.map((x) => x.toFixed(1)).join(', ')} dB at 1 kHz) aren't well above a beat with no cut (${clickAt.toFixed(1)} dB)`);
+      /* And the dot, top right, lit red as a cut lands and out after: read from the file's own pixels where the frame puts it. */
+      const dotAt = (t) => {
+        const px = execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', 'scale=960:540,crop=6:6:897:61', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 20 });
+        let r = 0, g = 0; for (let i = 0; i < px.length; i += 3) { r += px[i]; g += px[i + 1]; }
+        return { r: r / (px.length / 3), g: g / (px.length / 3) };
+      };
+      const lit = dotAt(sh.startS + edges[1] + 0.06), out = dotAt(sh.startS + edges[1] + 0.6);
+      if (!(lit.r > 170 && lit.r - lit.g > 70)) throw new Error(`the telemetry dot isn't lit red as the second cut lands (red ${lit.r.toFixed(0)}, green ${lit.g.toFixed(0)})`);
+      if (out.r - out.g > 40) throw new Error(`the telemetry dot is still red half a second into the cut (red ${out.r.toFixed(0)}, green ${out.g.toFixed(0)})`);
+      return `the track was heard as ${heard.bpm} a minute, first beat at ${heard.beat_s}s; ${sh.dur}s shot cut at ${edges.slice(1).join('s and ')}s, on its bars; a beep at each cut (${beepsAt.map((x) => x.toFixed(1)).join(', ')} dB at 1 kHz, a beat with no cut ${clickAt.toFixed(1)} dB) and the dot lit as it lands; the cuts differ (${d12}, ${d23} of 5184 points) and a cut arrives torn (${torn}); credited to ${[...new Set(sh.montage.cuts.map((c) => c.credit))].join(', ')}`;
     });
 
   /* ═══ VIDEO FROM NASA'S LIBRARY (src/stock-nasa.ts): a clip copied onto a shot, and rendered ═══

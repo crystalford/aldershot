@@ -1073,6 +1073,39 @@ function render(plan, res) {
         await rename(mixed, outPath);
       }
 
+      /*
+       * THE TELEMETRY BEEPS of a montage that asks for them (src/film-montage.ts):
+       * a short tone at each time the Worker sends, its volume rising and
+       * falling over its length as half a sine so it starts and stops without
+       * a click. Laid over everything else, music included, and under the
+       * same limiter. The picture is a stream copy.
+       */
+      const beeps = plan.beeps && Array.isArray(plan.beeps.times)
+        ? plan.beeps.times.map(Number).filter((t) => Number.isFinite(t) && t >= 0).slice(0, 400)
+        : [];
+      if (beeps.length) {
+        job.stage = "adding the beeps";
+        const hz = Math.max(100, Math.min(4000, Number(plan.beeps.hz) || 1000));
+        const len = Math.max(0.02, Math.min(0.5, Number(plan.beeps.len) || 0.09));
+        const level = Math.max(0, Math.min(1, Number(plan.beeps.level) || 0.22));
+        const end = Math.max(0.1, Number(plan.beeps.end) || beeps[beeps.length - 1] + 1);
+        const env = beeps.map((t) => `between(t,${t.toFixed(3)},${(t + len).toFixed(3)})*sin(PI*(t-${t.toFixed(3)})/${len.toFixed(3)})`).join("+");
+        const beeped = `${dir}/out-beeps.mp4`;
+        await runFfmpeg([
+          "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES),
+          "-i", outPath,
+          "-f", "lavfi", "-i", `aevalsrc=exprs='${level.toFixed(3)}*sin(2*PI*${hz}*t)*(${env})':s=48000:d=${end.toFixed(3)}`,
+          "-filter_complex",
+          "[1:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[b];" +
+            "[0:a][b]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]",
+          "-map", "0:v", "-map", "[a]",
+          "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+          "-shortest", "-movflags", "+faststart", "-y", beeped,
+        ]);
+        await unlink(outPath).catch(() => {});
+        await rename(beeped, outPath);
+      }
+
       /* The source copies and the parts are dead weight now, and the disk is
          shared with whatever else this instance is asked to do. */
       await Promise.all(

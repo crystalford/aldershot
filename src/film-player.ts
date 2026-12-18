@@ -130,7 +130,7 @@ export interface PlayShot {
    * for one copied from a stock library, its page and terms. And the two
    * flags. Absent on every other shot.
    */
-  montage?: { cuts: Array<{ image: string; credit: string | null; stock?: { credit: string; url: string; licence: string } }>; glitch?: true; count?: true; /** When each cut begins, when it cuts on the music's bars. */ edges?: number[] } | null;
+  montage?: { cuts: Array<{ image: string; credit: string | null; stock?: { credit: string; url: string; licence: string } }>; glitch?: true; count?: true; beeps?: true; /** When each cut begins, when it cuts on the music's bars. */ edges?: number[] } | null;
   /** For the credits at the end: every credit, in the order the shots appear. */
   roll?: string[];
   sound: {
@@ -331,7 +331,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* Cut on the music (src/film-tempo.ts): its cuts begin on the bar lines of the film's music that fall inside the shot, and the pictures that get a bar are the ones that get on. With no beat to cut on, it is an equal share each. */
       const edges = isMontage && b.montage?.music && parts.beat ? musicEdges(barsIn(parts.beat, b.startS, b.dur), stills.length) : null;
       const onScreen = edges ? stills.slice(0, edges.length) : stills;
-      const montage = isMontage ? { cuts: onScreen.map((c, k) => ({ image: clipSrc(c), credit: creditOn ? cutCredits[k] : null, ...(c.stock ? { stock: c.stock } : {}) })), ...(b.montage?.glitch ? { glitch: true as const } : {}), ...(b.montage?.count ? { count: true as const } : {}), ...(edges ? { edges } : {}) } : null;
+      const montage = isMontage ? { cuts: onScreen.map((c, k) => ({ image: clipSrc(c), credit: creditOn ? cutCredits[k] : null, ...(c.stock ? { stock: c.stock } : {}) })), ...(b.montage?.glitch ? { glitch: true as const } : {}), ...(b.montage?.count ? { count: true as const } : {}), ...(b.montage?.beeps ? { beeps: true as const } : {}), ...(edges ? { edges } : {}) } : null;
       const montageBy = isMontage ? [...new Set(cutCredits.filter((c): c is string => Boolean(c)).map((c) => c.replace(/^Credit: /, "")))] : [];
       out.push({
         section: s.id,

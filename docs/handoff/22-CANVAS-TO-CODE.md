@@ -213,8 +213,10 @@ being decided a step at a time. One PR per line, top to bottom.
    its tempo and first beat on the track's row (`src/film-tempo.ts`); a
    montage ticked to cut on the music changes picture on the track's bar
    lines, wherever the shot falls in the film. A track with no steady
-   beat says so and offers nothing to cut on. *Still to do:* beeps (a
-   sound on every cut), and video in a montage. *Not known:* which beat
+   beat says so and offers nothing to cut on. **Telemetry beeps** since 18
+   Dec: a box on the montage, a 1 kHz tone as each cut lands in the page's
+   player and in the file, and the canvas's dot top right, lit red for the
+   first 0.18 s of each cut. *Still to do:* video in a montage. *Not known:* which beat
    is the first of a bar (a bar is four beats from the first one heard);
    a track that changes tempo; and how the bar for calling something a
    beat does on real music, which it has only met as made clicks and

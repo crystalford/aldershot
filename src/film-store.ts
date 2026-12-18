@@ -428,7 +428,7 @@ export async function editShot(
   projectId: string,
   plan: FilmPlan,
   ref: BlockRef,
-  to: { kind?: string; what?: string; line?: string; device?: string; /** For a speed ramp: the stretch it races through, in the person's words, and the day it starts on (src/film-ramp.ts). */ rampSpan?: string; rampFrom?: string; /** For a montage: whether its cuts arrive torn, and whether it counts down (src/film-montage.ts). */ montage?: { glitch?: boolean; count?: boolean; music?: boolean }; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number }; noGen?: boolean; /** What is heard on it: "line", "music" or "silence". */ hear?: string; /** The shot has a photo of the person's own on it (src/film-clips.ts). */ still?: boolean; shape?: string; look?: string; lookWas?: string },
+  to: { kind?: string; what?: string; line?: string; device?: string; /** For a speed ramp: the stretch it races through, in the person's words, and the day it starts on (src/film-ramp.ts). */ rampSpan?: string; rampFrom?: string; /** For a montage: whether its cuts arrive torn, and whether it counts down (src/film-montage.ts). */ montage?: { glitch?: boolean; count?: boolean; music?: boolean; beeps?: boolean }; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number }; noGen?: boolean; /** What is heard on it: "line", "music" or "silence". */ hear?: string; /** The shot has a photo of the person's own on it (src/film-clips.ts). */ still?: boolean; shape?: string; look?: string; lookWas?: string },
   now = Date.now(),
 ): Promise<number> {
   const sec = plan.sections.find((s) => s.id === ref.section);
@@ -483,16 +483,16 @@ export async function editShot(
     const clips = await filmClips(db, projectId);
     const newest = clipOf(clips, ref);
     const stills = newest && isPhoto(newest) && CLIP_KINDS.includes(b.picture.kind) ? stillsOn(clips, ref, MONTAGE_MOST).length : 0;
-    const glitch = Boolean(to.montage?.glitch), count = Boolean(to.montage?.count);
+    const glitch = Boolean(to.montage?.glitch), count = Boolean(to.montage?.count), beeps = Boolean(to.montage?.beeps);
     /* Cut on the music's bars: only where the film's music has a beat that was found (src/film-tempo.ts). Asked for without one, it isn't written. */
     const beat = to.montage?.music ? beatOf(await filmMusic(db, projectId)) : null;
     const music = Boolean(beat);
-    if (stills >= MONTAGE_LEAST && (b.device !== "montage" || Boolean(b.montage?.glitch) !== glitch || Boolean(b.montage?.count) !== count || Boolean(b.montage?.music) !== music)) {
+    if (stills >= MONTAGE_LEAST && (b.device !== "montage" || Boolean(b.montage?.glitch) !== glitch || Boolean(b.montage?.count) !== count || Boolean(b.montage?.music) !== music || Boolean(b.montage?.beeps) !== beeps)) {
       /* A shot too short to see each picture in is given the room, as a speed ramp's is, and the rule says so: a bar a picture when it cuts on the music. */
       const need = Math.min(MAX_SHOT_S, Math.ceil(stills * (beat ? barS(beat.bpm) : CUT_LEAST_S)));
       const room = b.dur < need && (b.device !== "montage" || (music && !b.montage?.music)) && (to.secs === undefined || to.secs === to.secsWas);
-      const extra = [music ? "cut on the music’s bars" : "", glitch ? "each cut arriving torn" : "", count ? "counting down" : ""].filter(Boolean).join(", ");
-      await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, device: "montage", montage: { ...(glitch ? { glitch: true as const } : {}), ...(count ? { count: true as const } : {}), ...(music ? { music: true as const } : {}) }, ...(room ? { secs: need } : {}), text: `${name}: a montage of its ${stills} pictures${extra ? `, ${extra}` : ""}${room ? `, and ${need} seconds to cut through them in` : ""}.` }, plan.acts.length, now + n);
+      const extra = [music ? "cut on the music’s bars" : "", glitch ? "each cut arriving torn" : "", count ? "counting down" : "", beeps ? "a beep on every cut" : ""].filter(Boolean).join(", ");
+      await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, device: "montage", montage: { ...(glitch ? { glitch: true as const } : {}), ...(count ? { count: true as const } : {}), ...(music ? { music: true as const } : {}), ...(beeps ? { beeps: true as const } : {}) }, ...(room ? { secs: need } : {}), text: `${name}: a montage of its ${stills} pictures${extra ? `, ${extra}` : ""}${room ? `, and ${need} seconds to cut through them in` : ""}.` }, plan.acts.length, now + n);
       n += 1;
     }
   }

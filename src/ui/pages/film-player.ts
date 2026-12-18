@@ -34,7 +34,7 @@ import { fmt } from "../../rules.ts";
 import { drawingEngine, drawingSvg, emptyFrameSvg, stillAt, youSvg } from "../../sketch.ts";
 import { REEL_MOST_S, reelItems, reelNext, reelSeconds, isGenerated, kineticAt, playTotal, READ_BAND, READ_DIM, stillMove, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S } from "../../film-player.ts";
 import { RAMP_LOOK, rampMarks, rampStage } from "../../film-ramp.ts";
-import { MONTAGE_LOOK, montageMarks } from "../../film-montage.ts";
+import { BEEP_HZ, BEEP_LEVEL, BEEP_S, MONTAGE_LOOK, montageCuts, montageMarks } from "../../film-montage.ts";
 import { GLOBE_PAGE, globeEngine } from "../../globe.ts";
 import { DEPTH_PAGE, depthEngine } from "../../depth-move.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
@@ -133,6 +133,22 @@ const RAMP_LOOK = ${JSON.stringify(RAMP_LOOK)};
 const montageMarks = ${montageMarks.toString()};
 const MONTAGE_LOOK = ${JSON.stringify(MONTAGE_LOOK)};
 let montageWas = "";
+const montageCuts = ${montageCuts.toString()};
+const BEEP = ${JSON.stringify({ hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL })};
+/* The telemetry beeps (src/film-montage.ts): a short tone as each cut of a montage that asks for them lands, while playing. The sound is made only after Play is pressed, as a browser asks. */
+let beepCtx = null, beepWas = "";
+const beep = () => {
+  try {
+    if (!beepCtx) beepCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = beepCtx.createOscillator(), g = beepCtx.createGain(), at = beepCtx.currentTime;
+    o.frequency.value = BEEP.hz;
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(BEEP.level, at + BEEP.len / 2);
+    g.gain.linearRampToValueAtTime(0, at + BEEP.len);
+    o.connect(g).connect(beepCtx.destination);
+    o.start(at); o.stop(at + BEEP.len + 0.02);
+  } catch (e) {}
+};
 const stillMove = ${stillMove.toString()};
 const READ_BAND = ${READ_BAND};
 const G = (${globeEngine.toString()})();
@@ -348,7 +364,15 @@ function mount(root, dataEl, drive) {
     if (sh.montage) {
       const drawn = montageMarks(Object.assign({ dur: sh.dur }, sh.montage, MONTAGE_LOOK), lt);
       if (drawn !== montageWas) el.ramp.innerHTML = montageWas = drawn;
-    } else montageWas = "";
+      if (sh.montage.beeps) {
+        const starts = montageCuts(sh.dur, sh.montage.cuts.length, sh.montage.edges);
+        let on = 0;
+        for (let k = 0; k < starts.length; k++) if (lt >= starts[k]) on = k;
+        const key = sh.section + ":" + sh.shot + ":" + on;
+        if (playing && key !== beepWas && lt - starts[on] < 0.25) beep();
+        beepWas = key;
+      }
+    } else { montageWas = ""; beepWas = ""; }
     if (sh.captions) {
       /* The last few words said so far, at the plan's pace. */
       const said = Math.min(ws.length, Math.floor(lt * CAPS_WPS) + 1);
@@ -383,6 +407,8 @@ function mount(root, dataEl, drive) {
   };
   const play = () => {
     if (T >= totalS - 0.05) T = 0;
+    /* A beep heard on pressing Play belongs to no cut: start counting from the cut the clock is already in. */
+    beepWas = "";
     playing = true; T0 = T; t0 = performance.now(); last = -1;
     if (tune) { tuneTo(T); tuneAt = t0; tune.volume = 0; tune.play().catch(() => {}); }
     requestAnimationFrame(tick);

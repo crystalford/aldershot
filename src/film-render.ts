@@ -55,7 +55,7 @@ import { meter } from "./usage.ts";
 import { parseLoudnorm } from "./loudness.ts";
 import { FONT } from "./ui/tokens.ts";
 import { RAMP_LOOK, rampMarks, type RampShot } from "./film-ramp.ts";
-import { MONTAGE_LOOK, montageMarks, TORN_S, type MontageShot } from "./film-montage.ts";
+import { BEEP_HZ, BEEP_LEVEL, BEEP_S, MONTAGE_LOOK, montageCuts, montageMarks, TORN_S, type MontageShot } from "./film-montage.ts";
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -142,7 +142,7 @@ export function rampShot(s: PlayShot): RampShot & { move: "ramp" } {
 /** A montage shot as its marks are drawn from it (src/film-montage.ts, `MontageShot`), each picture as the data the encoder draws from. Plain data, because the encoder is sent it. */
 export function montageShot(s: PlayShot, pictures: Pictures = {}): MontageShot & { move: "montage" } {
   const m = s.montage!;
-  return { move: "montage", dur: s.dur, cuts: m.cuts.map((c) => ({ image: pictures[c.image] ?? "", credit: c.credit })), ...(m.glitch ? { glitch: true as const } : {}), ...(m.count ? { count: true as const } : {}), ...(m.edges ? { edges: m.edges } : {}), ...MONTAGE_LOOK };
+  return { move: "montage", dur: s.dur, cuts: m.cuts.map((c) => ({ image: pictures[c.image] ?? "", credit: c.credit })), ...(m.glitch ? { glitch: true as const } : {}), ...(m.count ? { count: true as const } : {}), ...(m.beeps ? { beeps: true as const } : {}), ...(m.edges ? { edges: m.edges } : {}), ...MONTAGE_LOOK };
 }
 
 /**
@@ -288,6 +288,8 @@ export interface FilmRenderPlan {
   enhance: true;
   /** The film's music, when it has one (src/film-music.ts): where the encoder reads it, and how loud it is over each run of the film. */
   music?: { url: string; spans: Array<{ start: number; end: number; level: number }>; ramp: number; /** Where the film ends, and how many seconds before that the music starts fading out. */ end: number; out: number };
+  /** The telemetry beeps of the montages that ask for them (src/film-montage.ts): when each is heard, in film seconds, and the tone. Absent when none does. */
+  beeps?: { times: number[]; hz: number; len: number; level: number; end: number };
   /**
    * The drawing engine's own source, sent once, as the page is sent it
    * (src/sketch.ts, `drawingMotion`): the encoder draws each moment of a
@@ -368,6 +370,8 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
   const pushes = cuts.some((c) => c.push);
   const globes = cuts.some((c) => c.globe);
   const deeps = cuts.some((c) => c.deep);
+  /* A beep at the start of every cut of a montage that asks for one, in film time. */
+  const beeps = shots.flatMap((s) => (s.montage?.beeps ? montageCuts(s.dur, s.montage.cuts.length, s.montage.edges).map((t) => Math.round((s.startS + t) * 1000) / 1000) : []));
   const captions = shots
     .filter((s) => s.captions && s.sound.text.trim())
     .flatMap((s) => cues(s.sound.text, s.startS, s.startS + s.dur))
@@ -383,6 +387,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
     ...(globes ? { globe: globeEngine.toString(), globeFps: PUSH_FPS } : {}),
     ...(deeps ? { deep: depthEngine.toString(), deepFps: PUSH_FPS } : {}),
     ...(captions.length ? { captions, captionStyle: "Clean" as const } : {}),
+    ...(beeps.length ? { beeps: { times: beeps, hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL, end: playTotal(shots) } } : {}),
   };
 }
 
