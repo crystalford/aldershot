@@ -49,7 +49,7 @@ import { fmt } from "../../rules.ts";
 import { findFrom, isReal, type Find } from "../../film-crew.ts";
 import { atMoment } from "./look.ts";
 import { dayField, rampable, spanIn, spanSays } from "../../film-ramp.ts";
-import { MONTAGE_COUNT, MONTAGE_GLITCH, MONTAGE_LEAST, MONTAGE_MUSIC, stillsSay } from "../../film-montage.ts";
+import { MONTAGE_BEEPS, MONTAGE_COUNT, MONTAGE_GLITCH, MONTAGE_LEAST, MONTAGE_MUSIC, stillsSay } from "../../film-montage.ts";
 import { NASA_TERMS_URL, STOCK_CARE, STOCK_HEAD, STOCK_KINDS, STOCK_NONE, STOCK_PROBLEMS, STOCK_Q_MAX, STOCK_SAYS, STOCK_USE, STOCK_USE_VIDEO, STOCK_VIDEO_HEAD, STOCK_VIDEO_NONE, STOCK_VIDEO_SAYS, longSays, theirsSays, type StockFound } from "../../stock-nasa.ts";
 import { picName } from "../../film-pitch.ts";
 
@@ -935,6 +935,7 @@ export function renderShot(d: ShotPageData): string {
                           [
                             ["montage_glitch", MONTAGE_GLITCH, Boolean(b.montage?.glitch)],
                             ["montage_count", MONTAGE_COUNT, Boolean(b.montage?.count)],
+                            ["montage_beeps", MONTAGE_BEEPS, Boolean(b.montage?.beeps)],
                             /* Only where the film's music has a beat to cut on. */
                             ...(d.beat ? ([["montage_music", MONTAGE_MUSIC, Boolean(b.montage?.music)]] as const) : []),
                           ] as ReadonlyArray<readonly [string, string, boolean]>

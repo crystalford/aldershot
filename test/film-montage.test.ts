@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { CUT_LEAST_S, MONTAGE_COUNT, MONTAGE_GLITCH, MONTAGE_LEAST, MONTAGE_LOOK, MONTAGE_MOST, montageAt, montageMarks, montageOf, stillsSay, TORN_S, type MontageShot } from "../src/film-montage.ts";
+import { BEEP_HZ, BEEP_LEVEL, BEEP_LIT_S, BEEP_S, MONTAGE_BEEPS, montageCuts, CUT_LEAST_S, MONTAGE_COUNT, MONTAGE_GLITCH, MONTAGE_LEAST, MONTAGE_LOOK, MONTAGE_MOST, montageAt, montageMarks, montageOf, stillsSay, TORN_S, type MontageShot } from "../src/film-montage.ts";
 import { applyShotRules, parseSectionRule, PlanShapeError, type SectionRule } from "../src/film-plan.ts";
 import { addFilmClip, dropFilmClip, filmClips, moveStill, photoOn, stillsOn } from "../src/film-clips.ts";
 import { createFilmFromScript, editShot, filmFrom, filmNow, getFilmPlan, getFilmRules, sampleFilmPlan } from "../src/film-store.ts";
@@ -117,7 +117,8 @@ test("a montage is a shot rule, closed: only a montage says torn or counting, ea
   for (const bad of [
     { device: "montage", montage: { glitch: false } },
     { device: "montage", montage: { glitch: "yes" } },
-    { device: "montage", montage: { beeps: true } },
+    { device: "montage", montage: { beeps: 1 } },
+    { device: "montage", montage: { beep: true } },
     { device: "montage", montage: [] },
     { device: "montage", montage: "glitch" },
     { device: "held", montage: {} },
@@ -346,7 +347,7 @@ test("the shot's page shows the pictures in order, each with its own way off, an
   assert.deepEqual([stillsSay(3, true), stillsSay(2, false)], ["3 pictures on this shot, cut through in this order.", "2 pictures on this shot. Held, it shows the newest. Told as a montage, it cuts through them in this order."]);
   /* The routes: the two boxes reach the save, the page is handed the stills, and "Take it off" with a row takes off that one. */
   const index = src("src", "index.ts");
-  assert.ok(index.includes('montage: { glitch: text("montage_glitch") === "1", count: text("montage_count") === "1", music: text("montage_music") === "1" },'));
+  assert.ok(index.includes('montage: { glitch: text("montage_glitch") === "1", count: text("montage_count") === "1", music: text("montage_music") === "1", beeps: text("montage_beeps") === "1" },'));
   assert.ok(index.includes("stills: stillsOn(now.clips, ref),"));
   assert.ok(index.includes('if (typeof f.clip === "string" && f.clip) await dropFilmClip(c.env.DB, project.id, ref, f.clip);\n  else await dropFilmClips(c.env.DB, project.id, ref);'));
 });
@@ -377,4 +378,79 @@ test("a scene is offered it where a shot has more than one picture, and one pres
   const sec = n.film.sections[0];
   assert.equal(pitchesFor({ ...sec, blocks: [{ ...sec.blocks[0], device: "kinetic" as const }, ...sec.blocks.slice(1)] }, on).find((x) => x.way === "montage"), undefined);
   void filmFrom;
+});
+
+// ── the telemetry beeps ─────────────────────────────────────────────────
+
+test("the canvas's telemetry beeps: a dot top right lit red for the first 0.18 seconds of each cut, and a rule that says so", async () => {
+  assert.deepEqual([BEEP_LIT_S, BEEP_S, BEEP_HZ, BEEP_LEVEL], [0.18, 0.09, 1000, 0.22]);
+  assert.deepEqual([MONTAGE_LOOK.beepOn, MONTAGE_LOOK.beepOff], ["#EF5B4F", "rgba(236,236,241,0.2)"]);
+  const dot = (svg: string) => /<circle cx="900" cy="64" r="7" fill="([^"]+)"\/>/.exec(svg)?.[1] ?? null;
+  assert.equal(dot(montageMarks(shot(), 0.05)), null, "no dot without beeps");
+  const m = shot({ beeps: true });
+  assert.equal(dot(montageMarks(m, 0.05)), MONTAGE_LOOK.beepOn, "lit as the first cut lands");
+  assert.equal(dot(montageMarks(m, 0.17)), MONTAGE_LOOK.beepOn);
+  assert.equal(dot(montageMarks(m, 0.19)), MONTAGE_LOOK.beepOff, "and out after 0.18 s");
+  const each = m.dur / m.cuts.length;
+  assert.equal(dot(montageMarks(m, each + 0.1)), MONTAGE_LOOK.beepOn, "lit again on the next cut");
+  assert.equal(dot(montageMarks(m, each + 0.3)), MONTAGE_LOOK.beepOff);
+  /* On the music, it is lit on the bar lines. */
+  const onBars = shot({ beeps: true, edges: [0, 1.1, 3.7] });
+  assert.equal(dot(montageMarks(onBars, 3.75)), MONTAGE_LOOK.beepOn);
+  assert.equal(dot(montageMarks(onBars, 3.6)), MONTAGE_LOOK.beepOff);
+  /* A rule holds it as true and nothing else. */
+  assert.deepEqual(montageOf({ beeps: true }), { beeps: true });
+  assert.deepEqual(montageOf({ glitch: true, beeps: true }), { glitch: true, beeps: true });
+  assert.equal(montageOf({ beeps: 1 }), null);
+  assert.equal(montageOf({ beep: true }), null);
+  /* Saving the box writes it, says it, and only once. */
+  const w = await withStills(3);
+  assert.equal(await editShot(w.db, w.id, await w.plan(), w.ref, { device: "montage", montage: { beeps: true } }, 5000), 1);
+  const p = await w.plan();
+  assert.deepEqual(p.sections[0].blocks[0].montage, { beeps: true });
+  const rules = await getFilmRules(w.db, w.id, p.acts.length);
+  assert.match(rules[rules.length - 1].text!, /a montage of its 3 pictures, a beep on every cut/);
+  assert.equal(await editShot(w.db, w.id, p, w.ref, { device: "montage", montage: { beeps: true } }, 6000), 0, "unchanged");
+  assert.equal(await editShot(w.db, w.id, p, w.ref, { device: "montage", montage: {} }, 7000), 1, "unticked is a change");
+  assert.deepEqual((await w.plan()).sections[0].blocks[0].montage, {});
+});
+
+test("each cut's start is when its beep is heard: equal shares, or the bar lines; in the player, and in the file at film time", async () => {
+  assert.deepEqual(montageCuts(8, 4), [0, 2, 4, 6]);
+  assert.deepEqual(montageCuts(5, 3), [0, 1.667, 3.333]);
+  assert.deepEqual(montageCuts(8, 4, [0, 1.1, 3.7]), [0, 1.1, 3.7], "on the music, the edges");
+  assert.deepEqual(montageCuts(8, 2, [0, 1.1, 3.7]), [0, 1.1], "no more than the pictures");
+  assert.deepEqual(montageCuts(0, 0), [0]);
+  const w = await withStills(3);
+  await editShot(w.db, w.id, await w.plan(), w.ref, { device: "montage", montage: { beeps: true } }, 5000);
+  const { list } = await first(w);
+  assert.deepEqual(list[0].montage!.beeps, true, "the player is told");
+  const plan = filmRenderPlan(list);
+  const start = list[0].startS;
+  assert.deepEqual(plan.beeps, { times: montageCuts(list[0].dur, 3).map((t) => Math.round((start + t) * 1000) / 1000), hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL, end: plan.durationS });
+  assert.equal(montageShot(list[0]).beeps, true, "and the frame draws its dot");
+  /* At film time: the same montage ten seconds later in the film beeps ten seconds later. */
+  const later = filmRenderPlan(list.map((x) => ({ ...x, startS: x.startS + 10 })));
+  assert.deepEqual(later.beeps!.times, plan.beeps!.times.map((t) => Math.round((t + 10) * 1000) / 1000));
+  /* No montage asking for beeps, no beeps in the file. */
+  await editShot(w.db, w.id, await w.plan(), w.ref, { device: "montage", montage: {} }, 6000);
+  assert.equal(filmRenderPlan((await first(w)).list).beeps, undefined);
+});
+
+test("the shot's page offers the box with the montage's others, and the save route reads it; the page's player and the encoder make the sound", async () => {
+  const w = await withStills(3);
+  const n = await w.now();
+  const html = renderShot({ projectId: w.id, film: n.film, section: n.film.sections[0], i: 0, drawings: [], edited: false, oldTake: false, clips: n.clips, stills: n.clips.filter(() => true) } as never);
+  assert.ok(html.includes(`name="montage_beeps" value="1"`) && html.includes(MONTAGE_BEEPS), "offered");
+  assert.ok(src("src", "index.ts").includes('beeps: text("montage_beeps") === "1" }'));
+  /* The page's player: a tone as each cut lands, while playing, from the cuts' own starts, and only after Play (a browser asks for that). */
+  const player = src("src", "ui", "pages", "film-player.ts");
+  assert.ok(player.includes("const montageCuts = ${montageCuts.toString()};"));
+  assert.ok(player.includes("if (playing && key !== beepWas && lt - starts[on] < 0.25) beep();"));
+  assert.ok(player.includes("o.frequency.value = BEEP.hz;") && player.includes("g.gain.linearRampToValueAtTime(BEEP.level, at + BEEP.len / 2);"));
+  /* The encoder: a tone at each time, faded in and out over its length, under the limiter. */
+  const enc = src("container", "render.mjs");
+  assert.ok(enc.includes("const env = beeps.map((t) => `between(t,${t.toFixed(3)},${(t + len).toFixed(3)})*sin(PI*(t-${t.toFixed(3)})/${len.toFixed(3)})`).join(\"+\");"));
+  assert.ok(enc.includes("`aevalsrc=exprs='${level.toFixed(3)}*sin(2*PI*${hz}*t)*(${env})':s=48000:d=${end.toFixed(3)}`"));
+  assert.ok(enc.indexOf('job.stage = "adding the beeps";') > enc.indexOf('job.stage = "laying the music under it";'), "over the music");
 });

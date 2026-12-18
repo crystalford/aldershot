@@ -27,8 +27,11 @@
  *   - Countdown: "numbers counting down across the cuts, to a hit on
  *     zero". One number a cut, big, bottom right, the last cut on zero.
  *
- * The canvas's "Telemetry beeps" is a sound on every cut, and nothing here
- * makes a sound.
+ *   - Telemetry beeps: "a beep on every cut, so the rhythm is heard as well
+ *     as seen" (`beat.beeps`, since 18 Dec). Drawn as the canvas draws it,
+ *     a dot top right that is lit red for the first 0.18 seconds of each
+ *     cut; heard as a short 1 kHz tone at each cut's start, in the page's
+ *     player and in the file (`montageCuts` says when).
  *
  * ONE FUNCTION DRAWS IT EVERYWHERE, as the speed ramp's does
  * (src/film-ramp.ts): `montageMarks` answers the frame's middle for a
@@ -53,19 +56,28 @@ export interface Montage {
   count?: true;
   /** Its cuts fall on the bars of the film's music (src/film-tempo.ts), and not on equal shares of the shot. The canvas's "Cut to music". */
   music?: true;
+  /** A beep on every cut. The canvas's "Telemetry beeps". */
+  beeps?: true;
 }
+
+/** How long the beep's dot is lit, and the beep heard, at each cut: the canvas's 0.18 seconds, and a tone short enough to stay a beep. */
+export const BEEP_LIT_S = 0.18;
+export const BEEP_S = 0.09;
+/** The beep's pitch and how loud it is against the film's sound (0 to 1). */
+export const BEEP_HZ = 1000;
+export const BEEP_LEVEL = 0.22;
 
 /** A montage as a stored rule may hold it: nothing, or either flag set true and nothing else. */
 export function montageOf(v: unknown): Montage | null {
   if (v === undefined) return {};
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
-  if (Object.keys(o).some((k) => k !== "glitch" && k !== "count" && k !== "music") || Object.values(o).some((x) => x !== true)) return null;
-  return { ...(o.glitch ? { glitch: true as const } : {}), ...(o.count ? { count: true as const } : {}), ...(o.music ? { music: true as const } : {}) };
+  if (Object.keys(o).some((k) => k !== "glitch" && k !== "count" && k !== "music" && k !== "beeps") || Object.values(o).some((x) => x !== true)) return null;
+  return { ...(o.glitch ? { glitch: true as const } : {}), ...(o.count ? { count: true as const } : {}), ...(o.music ? { music: true as const } : {}), ...(o.beeps ? { beeps: true as const } : {}) };
 }
 
 /** A montage's inks and face, the same in the player and the file: the frame's white and dark, and the two colours a torn cut is torn in (the canvas's). */
-export const MONTAGE_LOOK = { ink: "#ECECF1", shade: "rgba(0,0,0,0.6)", back: "#0E0E11", tornA: "rgba(239,91,79,0.35)", tornB: "rgba(111,140,255,0.35)", font: FONT.ui } as const;
+export const MONTAGE_LOOK = { ink: "#ECECF1", shade: "rgba(0,0,0,0.6)", back: "#0E0E11", tornA: "rgba(239,91,79,0.35)", tornB: "rgba(111,140,255,0.35)", beepOn: "#EF5B4F", beepOff: "rgba(236,236,241,0.2)", font: FONT.ui } as const;
 
 /** What the marks are drawn from: the shot's length, its pictures in order (each where it is read from, and its credit line when it is shown one), the two flags, and the inks. */
 export interface MontageShot extends Omit<Montage, "music"> {
@@ -83,7 +95,16 @@ export interface MontageShot extends Omit<Montage, "music"> {
   back: string;
   tornA: string;
   tornB: string;
+  beepOn: string;
+  beepOff: string;
   font: string;
+}
+
+/** When each cut of a montage begins, in seconds into the shot: its edges when it cuts on the music, else an equal share each. What the beeps are timed by. */
+export function montageCuts(dur: number, n: number, edges?: readonly number[] | null): number[] {
+  if (edges && edges.length) return edges.slice(0, Math.max(1, n));
+  const each = Math.max(0.01, Number(dur) || 0.01) / Math.max(1, n);
+  return Array.from({ length: Math.max(1, n) }, (_, i) => Math.round(i * each * 1000) / 1000);
 }
 
 /** Which cut is on, `lt` seconds into a shot `d` long that cuts through `n` pictures, and how far into it: an equal share each, the last one holding to the end. */
@@ -135,6 +156,8 @@ export function montageMarks(m: MontageShot, lt: number): string {
     for (const o of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) parts.push(num + 'x="' + (880 + o[0]) + '" y="' + (500 + o[1]) + '" fill="' + m.shade + '">' + (n - 1 - i) + "</text>");
     parts.push(num + 'x="880" y="500" fill="' + m.ink + '" opacity="0.92">' + (n - 1 - i) + "</text>");
   }
+  /* The telemetry dot, lit as each cut lands (the canvas's, top right). */
+  if (m.beeps) parts.push('<circle cx="900" cy="64" r="7" fill="' + (local < 0.18 ? m.beepOn : m.beepOff) + '"/>');
   if (cut && cut.credit) {
     parts.push('<rect x="24" y="' + (H - 52) + '" width="' + (Math.round(String(cut.credit).length * 8.6) + 24) + '" height="32" rx="6" fill="' + m.shade + '"/>');
     parts.push('<text x="36" y="' + (H - 30) + '" font-family="' + esc(m.font) + '" font-size="16" fill="' + m.ink + '">' + esc(cut.credit) + "</text>");
@@ -146,6 +169,7 @@ export function montageMarks(m: MontageShot, lt: number): string {
 export const MONTAGE_GLITCH = "Each cut arrives torn, then settles";
 export const MONTAGE_COUNT = "Count down across the cuts, to zero on the last";
 export const MONTAGE_MUSIC = "Cut on the bars of the film’s music";
+export const MONTAGE_BEEPS = "A beep on every cut, so the rhythm is heard as well as seen";
 /** The least of a shot that passes before its first cut on the music: a bar line sooner than this would flash the first picture by. */
 export const LEAD_LEAST_S = 0.6;
 
