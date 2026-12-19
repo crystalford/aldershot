@@ -22,6 +22,11 @@
  * the press. While the take runs, the line's words light up at the pace
  * the film plans with (`WORDS_PER_S`), so there is something to read
  * along to. It is a pace, shown; nothing listens for where the voice is.
+ *
+ * THE CAMERA (18 Dec). "Camera + mic" beside Record shows you before you
+ * record, with the count over the picture and the line under it as a
+ * prompter. The take is then video, and it is the shot's picture
+ * (src/film-player.ts), with the same file as the voice.
  */
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -30,6 +35,18 @@ import type { BlockRef } from "../../film-needs.ts";
 import { fitSays, lineKey, linesOf, takesOf, type FilmTake } from "../../film-takes.ts";
 import { fmt } from "../../rules.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
+import { isFilmed } from "../../film-takes.ts";
+import { clipBar } from "./film-shot.ts";
+
+/** The two ways to record a line, as the canvas names them (Editor.dc.html, `recModes`). */
+export const REC_MODES = [
+  ["cam", "Camera + mic"],
+  ["mic", "Mic only"],
+] as const;
+/** Under the camera's picture when nothing is written to read: the canvas's words for a beat with no script. A film's line always has words, so this is for a line emptied after it was planned. */
+export const PROMPTER_EMPTY = "Nothing written — go off the cuff. The script is only for you; it isn't burned in.";
+/** Said under a filmed take once it is kept. */
+export const FILMED_SAYS = "Filmed. This is the shot's picture now.";
 
 /** Beats counted before a take starts. */
 export const COUNT_IN = 3;
@@ -46,12 +63,37 @@ export interface BoothPageData {
 
 const href = (projectId: string, r: BlockRef) => `/p/${esc(projectId)}/film/booth?line=${encodeURIComponent(lineKey(r))}`;
 
-function recorder(projectId: string, line: BlockRef, recorded: boolean): string {
+/**
+ * THE CAMERA (the canvas's recording view, Editor.dc.html: `camRef`,
+ * `recPrompter`, `recCount`). Off until "Camera + mic" is chosen, and that
+ * choice is kept by the browser, so the next line opens with the camera on.
+ * The picture is mirrored, as a camera pointed at you always is; the take is
+ * not. The count-in is drawn over it, the line runs under it as a prompter,
+ * lighting at the film's pace, and a red mark says it is recording.
+ */
+function camera(text: string): string {
+  return `<div class="booth-cam" hidden style="position:relative;margin-bottom:12px;aspect-ratio:16/9;border-radius:${RADIUS.card};overflow:hidden;background:#000">
+    <video class="booth-cam-v" muted playsinline autoplay style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)"></video>
+    <div class="booth-cam-count" hidden style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(8,8,10,0.55)"><span data-content style="font-size:72px;font-weight:600;letter-spacing:-0.04em;color:${C.ink};font-variant-numeric:tabular-nums"></span></div>
+    <div class="booth-cam-rec" hidden style="position:absolute;top:12px;left:12px;display:flex;align-items:center;gap:7px;padding:4px 9px;border-radius:99px;background:rgba(0,0,0,0.55)">
+      <span style="width:7px;height:7px;border-radius:50%;background:${ACCENT.red};animation:blip 1.1s ease-in-out infinite"></span>
+      <span style="font-size:${SIZE.meta};font-weight:600;color:${C.ink};font-variant-numeric:tabular-nums">REC <span class="booth-cam-clock" data-content>0:00</span></span>
+    </div>
+    <div style="position:absolute;left:0;right:0;bottom:0;padding:22px 18px 14px;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,0.72))">
+      <div class="booth-prompter" style="font-size:15.5px;line-height:1.5;font-weight:500;color:${C.ink};text-wrap:pretty;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${text.trim() ? boothWords(text) : `<span data-content>${esc(PROMPTER_EMPTY)}</span>`}</div>
+    </div>
+  </div>`;
+}
+
+function recorder(projectId: string, line: BlockRef, recorded: boolean, text: string): string {
   const bar = `<div class="rec-bar" style="width:3px;height:3px;border-radius:99px;background:rgba(236,236,241,0.5);flex:none"></div>`;
+  const mode = (k: string, name: string) =>
+    `<button type="button" class="rec-mode" data-mode="${k}" aria-pressed="${k === "mic"}" style="font-size:${SIZE.meta};padding:5px 10px;border-radius:${RADIUS.button};border:none;cursor:pointer;font-family:${FONT.ui};background:${k === "mic" ? C.pill : "transparent"};color:${k === "mic" ? C.ink : C.ink45}">${esc(name)}</button>`;
   return `<div class="blk-rec film-rec" data-count-in="${COUNT_IN}" data-wps="${WORDS_PER_S}" data-record-to="/api/films/${esc(projectId)}/takes?line=${encodeURIComponent(lineKey(line))}" style="margin-top:18px">
+    ${camera(text)}
     <div class="rec-idle" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <button class="blk-record" style="font-size:${SIZE.body};font-weight:600;padding:10px 18px;border-radius:${RADIUS.card};background:${recorded ? C.pill : C.ink};color:${recorded ? C.ink : C.canvas};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap">${recorded ? "Another take" : "Record it"}</button>
-      <span style="font-size:${SIZE.meta};color:${C.ink32}">Sound only &mdash; no camera yet</span>
+      <span role="group" aria-label="What to record" style="display:inline-flex;gap:2px;padding:2px;border-radius:${RADIUS.button};background:${C.surface}">${REC_MODES.map(([k, n]) => mode(k, n)).join("")}</span>
     </div>
     <div class="rec-live" hidden style="padding:11px 13px;border-radius:8px;background:${C.surface};display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <span style="width:8px;height:8px;border-radius:50%;background:${ACCENT.red};animation:blip 1.1s ease-in-out infinite;flex:none"></span>
@@ -133,13 +175,19 @@ export function renderBooth(d: BoothPageData): string {
     <div>${near(at + 1, "›")}</div>
 
     ${
-      mine.length
+      mine.length && isFilmed(mine[0])
+        ? `<div class="clip-player booth-filmed" style="margin-top:18px;max-width:420px">
+            <video playsinline preload="metadata" src="/media/${esc(mine[0].r2Key)}" style="display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:${RADIUS.card};background:#000"></video>
+            ${clipBar(mine[0].durMs ? fmt(mine[0].durMs / 1000) : "0:00")}
+          </div>
+          <div style="margin-top:8px;font-size:${SIZE.meta};color:${ACCENT.green}">${esc(FILMED_SAYS)}</div>${heard(mine[0])}`
+        : mine.length
         ? `<div style="margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
             <span style="font-size:${SIZE.meta};color:${ACCENT.green}">Recorded</span>
             <audio controls preload="none" src="/media/${esc(mine[0].r2Key)}" style="flex:1 1 220px;min-width:min(200px,100%);height:32px"></audio>
           </div>${heard(mine[0])}`
         : ""
     }
-    ${recorder(d.projectId, line.ref, recorded)}
+    ${recorder(d.projectId, line.ref, recorded, line.block.sound.text)}
   </div>`;
 }

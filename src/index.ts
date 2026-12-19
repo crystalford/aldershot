@@ -100,7 +100,7 @@ import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { renderFilmNew } from "./ui/pages/film-new.ts";
 import { renderFill } from "./ui/pages/fill.ts";
 import { renderBooth } from "./ui/pages/booth.ts";
-import { addFilmTake, boothLine, filmTakes, lineKey, nextUnrecorded, readLine } from "./film-takes.ts";
+import { addFilmTake, boothLine, filmTakes, lineKey, nextUnrecorded, readLine, takeFile } from "./film-takes.ts";
 import { fillBeats, isReal, readLink } from "./film-crew.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
 import { MAX_SHOT_S, MIN_BLOCK_S, strictShots, type ComputedFilm, type FilmPlan } from "./film-plan.ts";
@@ -3219,16 +3219,18 @@ app.post("/api/films/:id/takes", async (c) => {
   const before = await filmNow(c.env.DB, project.id, plan);
   const ref = readLine(before.film, c.req.query("line"));
   if (!ref) return c.json({ error: "that isn't one of your lines" }, 422);
+  /* Sound only, or filmed with the camera: the browser says which it recorded (src/film-takes.ts, `takeFile`). */
+  const kind = takeFile(c.req.header("content-type"));
   const audio = await c.req.arrayBuffer();
   if (!audio.byteLength) return c.json({ error: "empty recording" }, 400);
-  /* Twenty minutes of speech as webm/opus is a few megabytes; anything near
-     this is not a take of one line. */
-  if (audio.byteLength > 25 * 1024 * 1024) return c.json({ error: "that take is too long to be one line" }, 413);
+  /* Twenty minutes of speech as webm/opus is a few megabytes, and a minute
+     to camera under twenty; anything near the limit is not a take of one line. */
+  if (audio.byteLength > kind.most) return c.json({ error: "that take is too long to be one line" }, 413);
 
-  const key = `u/${user.id}/films/${project.id}/${ref.section}-${ref.i}-${Date.now()}.webm`;
-  await c.env.MEDIA.put(key, audio, { httpMetadata: { contentType: "audio/webm" } });
+  const key = `u/${user.id}/films/${project.id}/${ref.section}-${ref.i}-${Date.now()}.${kind.ext}`;
+  await c.env.MEDIA.put(key, audio, { httpMetadata: { contentType: kind.mime } });
   const ms = Number(c.req.header("x-duration-ms"));
-  const takeId = await addFilmTake(c.env.DB, { projectId: project.id, ref, r2Key: key, durMs: Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null });
+  const takeId = await addFilmTake(c.env.DB, { projectId: project.id, ref, r2Key: key, durMs: Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null, mime: kind.mime });
 
   /* Then measure it, in the background: the take is already stored and the
      line already recorded, and nobody should wait on a container to move to

@@ -1947,6 +1947,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "film_takes", column: "reason", ddl: "ALTER TABLE film_takes ADD COLUMN reason TEXT" },
   { table: "film_takes", column: "words", ddl: "ALTER TABLE film_takes ADD COLUMN words TEXT" },
   { table: "film_takes", column: "measured_ms", ddl: "ALTER TABLE film_takes ADD COLUMN measured_ms INTEGER" },
+  /* What the take is: sound only, or filmed with the camera (src/ui/pages/booth.ts). A take from before this column is sound. */
+  { table: "film_takes", column: "mime", ddl: "ALTER TABLE film_takes ADD COLUMN mime TEXT" },
   /* What a question to the film was answered with (src/film-ask.ts): the
      lines, each with its receipt, as JSON on the reply that leads them.
      film_talk shipped before questions were answered, so it arrives here. */

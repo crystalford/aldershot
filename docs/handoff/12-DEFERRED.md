@@ -541,6 +541,22 @@ nobody can check.
   opens, one at a time, and nothing is kept; a stored still per moment
   would be faster and is the encoder's job at read time, not built.
 
+- **The film's booth films you: built** (18 Dec). "Camera + mic" beside
+  Record turns the camera on before anything is recorded (the browser keeps
+  the choice for the next line); the count-in is drawn over the picture, the
+  line runs under it as a prompter lit at the film's pace, and REC counts the
+  take. A filmed take is sent as the video the browser made
+  (`src/film-takes.ts`, `takeFile`, `film_takes.mime`) and is its shot's
+  picture, the same file heard as the voice, in the player and in the render
+  (`src/film-player.ts`; the encoder's clip branch with the take as both). A
+  file of yours put on the shot after the take wins, as the later choice; a
+  newer sound take puts the planned picture back. Proven by a press with the
+  browser's stand-in camera and a first-run step that compares the rendered
+  frame with the take's own. Not built: the canvas's other layouts ("You over
+  the footage", corner, side by side, cut out), which need a compositor; the
+  film page's shot rows and counts still describe the planned picture under a
+  filmed take; and the cut's own beat recorder below is still sound only.
+
 - **The recorder's camera half, and every take kept.** `getUserMedia({ audio:
   true })` is what the build records with, and the beat now says so beside the
   control ("Sound only — no camera yet"). The prototype's recorder is a

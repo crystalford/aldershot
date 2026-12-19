@@ -770,6 +770,51 @@ async function main() {
       return `a picture then NASA's clip, ${sh.dur}s; the picture holds (${still2} points change); the clip's cut matches the clip at ${(from + 0.5).toFixed(1)}s (${same} of 5184 points off, against ${wrong} for a frame 20s later); picture and clip differ (${apart})`;
     });
 
+  /* ═══ A LINE READ TO CAMERA (src/ui/pages/booth.ts, since 18 Dec) ═══
+   * A take filmed in the booth is sent as video, and the film's shot for that line is the take: the file has to show
+   * the take's own picture at the same moment into the shot, and its speech has to be heard there. The take is made
+   * here, a test pattern with the sample's speech, as webm, the type a browser's recorder makes. */
+  console.log('\n── a line read to camera');
+  await step('a take filmed in the booth renders as its shot\'s picture, with its own sound as the voice', async () => {
+    const made = await page.request.post(`${BASE}/film/new`, { form: { title: 'To camera', claim: '', script: 'The kettle was in a box marked books, and I looked everywhere else first.' }, maxRedirects: 0 });
+    const id = (/\/p\/([^/]+)\/film/.exec(made.headers()['location'] || '') || [])[1];
+    if (!id) throw new Error(`the form answered ${made.status()} and went nowhere`);
+    const at = 's1:0';
+    const take = path.join(OUT, 'filmed-take.webm');
+    execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=30', '-i', sample.wav, '-t', '5', '-map', '0:v', '-map', '1:a', '-c:v', 'libvpx', '-b:v', '1M', '-c:a', 'libopus', '-shortest', take]);
+    const res = await fetch(`${BASE}/api/films/${id}/takes?line=${encodeURIComponent(at)}`, { method: 'POST', headers: { 'content-type': 'video/webm;codecs=vp8,opus', 'x-duration-ms': '5000' }, body: readFileSync(take) });
+    if (!res.ok) throw new Error(`the booth answered ${res.status}`);
+    const row = one("SELECT r2_key, mime FROM film_takes WHERE project_id=? ORDER BY created_at DESC LIMIT 1", id);
+    if (!row || row.mime !== 'video/webm') throw new Error(`the take was kept as ${row && row.mime}, not video/webm`);
+    await page.goto(`${BASE}/p/${id}/film`, { waitUntil: 'load' });
+    const sh = await page.evaluate(() => JSON.parse(document.getElementById('film-play').textContent).shots[0]);
+    if (sh.look !== 'clip' || !sh.clip || sh.clip.src !== `/media/${row.r2_key}` || sh.sound.take !== sh.clip.src) throw new Error(`the line's shot plays ${sh.look} ${JSON.stringify(sh.clip)}, not the take`);
+    const r = await page.request.post(`${BASE}/p/${id}/film/render`, { form: {}, maxRedirects: 0 });
+    if (r.status() >= 400) throw new Error(`Render the film answered ${r.status()}`);
+    const ren = () => one("SELECT state, r2_key, error FROM renders WHERE project_id=? AND kind='film' ORDER BY created_at DESC LIMIT 1", id);
+    await until(() => ren() && !['queued', 'running'].includes(ren().state), { limit: 8 * 60000, say: () => (ren() ? ren().state : 'no render yet') });
+    if (ren().state !== 'ready') throw new Error(`the render ended "${ren().state}": ${ren().error || 'no reason was written down'}`);
+    const file = path.join(OUT, 'filmed.mp4');
+    writeFileSync(file, Buffer.from(await (await fetch(`${BASE}/media/${ren().r2_key}`)).arrayBuffer()));
+    const frame = (src, t, name) => {
+      if (name) execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-ss', String(t), '-i', src, '-frames:v', '1', '-vf', 'scale=960:-2', path.join(OUT, name)]);
+      return execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', String(t), '-i', src, '-frames:v', '1', '-vf', 'scale=96:54:force_original_aspect_ratio=increase,crop=96:54', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 24 });
+    };
+    const differ = (a, b) => { let n = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) if (Math.abs(a[i] - b[i]) > 12) n++; return n; };
+    /* Past the film's opening fade from black (0.8 s), and inside the shot. */
+    const t = Math.min(sh.dur - 0.3, 1.5);
+    if (t < 0.9) throw new Error(`the shot is ${sh.dur}s, too short to look at past the opening fade`);
+    const inFilm = frame(file, sh.startS + t, 'filmed-1.png'), own = frame(take, t), black = Buffer.alloc(inFilm.length, 16);
+    const same = differ(inFilm, own), dark = differ(inFilm, black);
+    if (same > 900) throw new Error(`the shot isn't the take: ${same} of 5184 points differ from the take's own frame ${t.toFixed(1)}s in`);
+    if (dark < 2000) throw new Error('the shot is nearly black');
+    /* Its sound: the take's speech, heard in the shot, not silence. */
+    const vol = String(spawnSync('ffmpeg', ['-nostdin', '-v', 'info', '-ss', String(sh.startS + 0.3), '-t', String(Math.max(0.5, sh.dur - 0.6)), '-i', file, '-vn', '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr || '');
+    const mean = Number((/mean_volume: (-?[\d.]+) dB/.exec(vol) || [])[1]);
+    if (!(mean > -45)) throw new Error(`the shot is quiet (${mean} dB): the take's voice isn't heard`);
+    return `the take is the shot (${same} of 5184 points off its own frame at ${t.toFixed(1)}s), heard at ${mean.toFixed(1)} dB`;
+  });
+
   /* ═══ A SCRIPT READ FOR CLAIMS (src/film-claim-read.ts) ═════════════════
    * Sixteen invented lines, eight that claim something in plain words and
    * eight that don't (eval/claim-read.jsonl). Laid out as a film that checks

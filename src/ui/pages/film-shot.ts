@@ -633,7 +633,7 @@ function momentList(projectId: string, at: string, m: { list: ClipMoment[]; q: s
  * the time, a track to drag, as on a source's page. In the clip's own
  * wrapper, so the bar is wired to this video and no other on the page.
  */
-function clipBar(length: string): string {
+export function clipBar(length: string): string {
   return `<div class="player" style="margin-top:8px;display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:${RADIUS.card};background:${C.surface}">
     <button type="button" class="pl-play" aria-label="Play" style="flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:${RADIUS.button};background:transparent;border:none;cursor:pointer">
       <span class="pl-i-play" style="display:grid">${iconPlay(12, C.ink)}</span>
