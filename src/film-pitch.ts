@@ -103,7 +103,8 @@ export function pitchesFor(s: ComputedSection, photo: Still): Pitch[] {
   }
 
   /* A montage, where a shot has more than one still on it: held, it shows only the newest, and the others are there to be cut through. */
-  const mi = rows.findIndex((b, i) => (b.device ?? "montage") === "montage" && photo(i) && (photo.stills?.(i) ?? 0) >= MONTAGE_LEAST);
+  /* Pictures and videos alike: a shot whose newest file is a video has a montage to offer too. */
+  const mi = rows.findIndex((b, i) => (b.device ?? "montage") === "montage" && (photo.stills?.(i) ?? 0) >= MONTAGE_LEAST);
   if (mi >= 0) add("montage", mi, 3, `Cut through the ${Math.min(MONTAGE_MOST, photo.stills!(mi))} pictures on shot ${mi + 1} on a beat, each on screen for the same time, instead of holding on the newest.`);
 
   /* Stable: equal fits keep the order above. */

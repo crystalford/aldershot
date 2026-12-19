@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { BEEP_HZ, BEEP_LEVEL, BEEP_LIT_S, BEEP_S, MONTAGE_BEEPS, montageCuts, CUT_LEAST_S, MONTAGE_COUNT, MONTAGE_GLITCH, MONTAGE_LEAST, MONTAGE_LOOK, MONTAGE_MOST, montageAt, montageMarks, montageOf, stillsSay, TORN_S, type MontageShot } from "../src/film-montage.ts";
 import { applyShotRules, parseSectionRule, PlanShapeError, type SectionRule } from "../src/film-plan.ts";
-import { addFilmClip, dropFilmClip, filmClips, moveStill, photoOn, stillsOn } from "../src/film-clips.ts";
+import { addFilmClip, dropFilmClip, filmClips, moveStill, photoOn, piecesOn, stillsOn } from "../src/film-clips.ts";
 import { createFilmFromScript, editShot, filmFrom, filmNow, getFilmPlan, getFilmRules, sampleFilmPlan } from "../src/film-store.ts";
 import { shotsNow } from "../src/film-player.ts";
 import { filmRenderPlan, frameParts, montageShot, pushSource, shotFrame } from "../src/film-render.ts";
@@ -181,10 +181,11 @@ test("saving a shot writes the montage as a rule when the shot has the pictures 
   assert.equal(await editShot(typed.db, typed.id, await typed.plan(), typed.ref, { device: "montage", secs: 12, secsWas: was }, 5000), 2);
   assert.equal((await typed.plan()).sections[0].blocks[0].dur, 12);
   assert.ok((await getFilmRules(typed.db, typed.id, 3)).every((r) => !/seconds to cut through/.test(r.text ?? "")));
-  /* When the newest file on the shot is a video, it plays the video and there is no montage to take. */
+  /* When the newest file on the shot is a video, the video is one of the cuts (since 18 Dec; before, there was no montage to take). */
   const video = await withStills(3);
   await addFilmClip(video.db, { projectId: video.id, ref: video.ref, key: "u/u1/v.mp4", mime: "video/mp4", durMs: 9000 }, 9000);
-  assert.equal(await editShot(video.db, video.id, await video.plan(), video.ref, { device: "montage" }, 9500), 0);
+  assert.equal(await editShot(video.db, video.id, await video.plan(), video.ref, { device: "montage" }, 9500), 1);
+  assert.equal((await video.plan()).sections[0].blocks[0].dur, Math.ceil(4 * CUT_LEAST_S), "four cuts' room, the video among them");
 });
 
 // ── the pictures on a shot ───────────────────────────────────────────────
@@ -302,7 +303,7 @@ test("the file draws it with the player's function, every picture read for it; a
   assert.equal((still.match(/Credit: NASA</g) ?? []).length, 1, "its credit once: drawn with the cut, not by the frame as well");
   /* The render reads every picture a montage cuts through, and fails loudly when one can't be read. */
   const job = src("src", "film-render.ts");
-  assert.ok(job.includes("for (const path of new Set(shots.flatMap((s) => [s.image, ...(s.montage?.cuts.map((c) => c.image) ?? [])]).filter((p): p is string => Boolean(p)))) {"));
+  assert.ok(job.includes("for (const path of new Set(shots.flatMap((s) => [s.image, ...(s.montage?.cuts.filter((c) => !c.video).map((c) => c.image) ?? [])]).filter((p): p is string => Boolean(p)))) {"));
   /* A picture missing from what was read draws nothing rather than a broken address. */
   assert.equal(montageShot(sh, {}).cuts[0].image, "");
   /* In the package: the shot's credit names both, and the credits give each picture's page and terms. */
@@ -348,7 +349,7 @@ test("the shot's page shows the pictures in order, each with its own way off, an
   /* The routes: the two boxes reach the save, the page is handed the stills, and "Take it off" with a row takes off that one. */
   const index = src("src", "index.ts");
   assert.ok(index.includes('montage: { glitch: text("montage_glitch") === "1", count: text("montage_count") === "1", music: text("montage_music") === "1", beeps: text("montage_beeps") === "1" },'));
-  assert.ok(index.includes("stills: stillsOn(now.clips, ref),"));
+  assert.ok(index.includes("stills: piecesOn(now.clips, ref),"));
   assert.ok(index.includes('if (typeof f.clip === "string" && f.clip) await dropFilmClip(c.env.DB, project.id, ref, f.clip);\n  else await dropFilmClips(c.env.DB, project.id, ref);'));
 });
 
@@ -453,4 +454,97 @@ test("the shot's page offers the box with the montage's others, and the save rou
   assert.ok(enc.includes("const env = beeps.map((t) => `between(t,${t.toFixed(3)},${(t + len).toFixed(3)})*sin(PI*(t-${t.toFixed(3)})/${len.toFixed(3)})`).join(\"+\");"));
   assert.ok(enc.includes("`aevalsrc=exprs='${level.toFixed(3)}*sin(2*PI*${hz}*t)*(${env})':s=48000:d=${end.toFixed(3)}`"));
   assert.ok(enc.indexOf('job.stage = "adding the beeps";') > enc.indexOf('job.stage = "laying the music under it";'), "over the music");
+});
+
+// ── video in a montage ──────────────────────────────────────────────────
+
+/* A film whose first shot has a still, then a video coming in 2 s into its file, then another video: the order they were put on. */
+async function mixed() {
+  const w = await withStills(1);
+  await addFilmClip(w.db, { projectId: w.id, ref: w.ref, key: "u/u1/films/f/clips/v1.mp4", mime: "video/mp4", durMs: 12000, startMs: 2000 }, 3000);
+  await addFilmClip(w.db, { projectId: w.id, ref: w.ref, key: "u/u1/films/f/clips/v2.mp4", mime: "video/mp4", durMs: 6000 }, 4000);
+  return w;
+}
+
+test("a montage cuts through every file on the shot, videos as well as pictures, oldest first; a video can be moved in the order like a picture", async () => {
+  const w = await mixed();
+  const n = await w.now();
+  assert.deepEqual(piecesOn(n.clips, w.ref).map((c) => c.key.split("/").pop()), ["A.jpg", "v1.mp4", "v2.mp4"]);
+  assert.deepEqual(stillsOn(n.clips, w.ref).map((c) => c.key.split("/").pop()), ["A.jpg"], "the stills alone are still the stills");
+  assert.deepEqual(piecesOn(n.clips, w.ref, 2).map((c) => c.key.split("/").pop()), ["v1.mp4", "v2.mp4"], "the newest few");
+  assert.equal(await moveStill(w.db, w.id, w.ref, piecesOn(n.clips, w.ref)[2].id, "earlier"), true, "a video moves");
+  assert.deepEqual(piecesOn((await w.now()).clips, w.ref).map((c) => c.key.split("/").pop()), ["A.jpg", "v2.mp4", "v1.mp4"]);
+  /* Offered as a way to tell the scene with a video newest, and taken. */
+  const sec = n.film.sections[0];
+  assert.equal(photoOn(n.clips, sec).stills(0), 3);
+  assert.ok(pitchesFor(sec, photoOn(n.clips, sec)).some((p) => p.way === "montage" && p.i === 0));
+  assert.equal(await editShot(w.db, w.id, await w.plan(), w.ref, { device: "montage" }, 5000), 1);
+});
+
+test("in the player a video cut is a video, from where it comes in, and the shot is the montage's; held, a video newest plays as it did", async () => {
+  const w = await mixed();
+  let { list } = await first(w);
+  assert.deepEqual([list[0].look, list[0].montage ?? null], ["clip", null], "held: the newest plays, as before");
+  await editShot(w.db, w.id, await w.plan(), w.ref, { device: "montage" }, 5000);
+  ({ list } = await first(w));
+  assert.equal(list[0].look, "picture");
+  assert.equal(list[0].clip ?? null, null, "the shot isn't the video's");
+  assert.deepEqual(list[0].montage!.cuts.map((c) => [c.image.split("/").pop(), c.video ?? false, c.from ?? null]), [["A.jpg", false, null], ["v1.mp4", true, 2], ["v2.mp4", true, 0]]);
+});
+
+test("the marks leave a video cut's frame clear for it, and still draw the torn bars, the number, the dot and the credit over it", () => {
+  const m = shot({ glitch: true, count: true, beeps: true, cuts: [{ image: "/media/a.jpg", credit: "Credit: NASA" }, { image: "/media/v.mp4", credit: "Credit: CPAC", video: true, from: 2 }] });
+  const each = m.dur / 2;
+  const still = montageMarks(m, 1), video = montageMarks(m, each + 0.1);
+  assert.ok(still.startsWith(`<rect width="960" height="540" fill="${MONTAGE_LOOK.back}"/>`) && still.includes('href="/media/a.jpg"'));
+  assert.ok(!video.includes(`fill="${MONTAGE_LOOK.back}"`) && !video.includes("<image"), "nothing behind the marks, and no picture of the video");
+  assert.ok(video.includes(MONTAGE_LOOK.tornA) && video.includes(">0</text>") && video.includes('<circle cx="900" cy="64"') && video.includes(">Credit: CPAC</text>"));
+});
+
+test("the file: a montage with video goes out with each video's key and where it comes in, its frame clear behind the marks; one of stills is as it was", async () => {
+  const w = await mixed();
+  await editShot(w.db, w.id, await w.plan(), w.ref, { device: "montage" }, 5000);
+  const { list } = await first(w);
+  const cut = filmRenderPlan(list, { [list[0].montage!.cuts[0].image]: "data:image/jpeg;base64,PIC0" }).cuts[0];
+  assert.deepEqual(cut.montageClips, { starts: montageCuts(list[0].dur, 3), pieces: [null, { key: "u/u1/films/f/clips/v1.mp4", from: 2 }, { key: "u/u1/films/f/clips/v2.mp4", from: 0 }] });
+  assert.ok(!cut.push!.prefix.includes('<rect width="960" height="540" fill="#0E0E11"/>'), "the frame keeps no background of its own");
+  /* Cut on the music, the videos come in on the bar lines. */
+  const onBars = filmRenderPlan([{ ...list[0], montage: { ...list[0].montage!, edges: [0, 1.1, 3.7] } }]).cuts[0];
+  assert.deepEqual(onBars.montageClips!.starts, [0, 1.1, 3.7]);
+  assert.deepEqual((cut.push as unknown as MontageShot).cuts.map((c) => [c.image, c.video ?? false, c.from ?? null]), [["data:image/jpeg;base64,PIC0", false, null], ["", true, 2], ["", true, 0]]);
+  /* Stills only: no montageClips, and its background as before. */
+  const s = await withStills(3);
+  await editShot(s.db, s.id, await s.plan(), s.ref, { device: "montage" }, 5000);
+  const plain = filmRenderPlan((await first(s)).list).cuts[0];
+  assert.equal(plain.montageClips, undefined);
+  assert.ok(plain.push!.prefix.includes('<rect width="960" height="540" fill="#0E0E11"/>'));
+  /* The job signs each video as it signs a clip, and fails loudly when one can't be. */
+  const job = src("src", "film-render.ts");
+  assert.ok(job.includes("const montageUrls = await Promise.all(built.cuts.map((c) => (c.montageClips ? Promise.all(c.montageClips.pieces.map((p) => (p ? sign(p.key) : null))) : null)));"));
+  assert.ok(job.includes('return void (await fail("Couldn\'t give the encoder a way to read one of the montage\'s videos."));'));
+  /* The encoder: each video from where it comes in, filling the frame and holding its last frame; black under a still; the marks over all of it. */
+  const enc = src("container", "render.mjs");
+  const branch = enc.slice(enc.indexOf("} else if (cut.push && pushFn && cut.montageClips"), enc.indexOf("} else if ((cut.motion && engine) || (cut.push && pushFn)) {"));
+  assert.ok(branch.includes('inputs.push(...(Number(p.from) > 0 ? ["-ss", Number(p.from).toFixed(3)] : []), "-t", len, "-i", at(p.url));'));
+  assert.ok(branch.includes("${fillFor(p.url)},fps=30,tpad=stop_mode=clone:stop_duration=${len},trim=duration=${len},setpts=PTS-STARTPTS[c${k}]"));
+  assert.ok(branch.includes('inputs.push("-f", "lavfi", "-t", len, "-i", `color=c=black:s=${w}x${h}:r=30`);'));
+  assert.ok(branch.includes("concat=n=${pieces.length}:v=1:a=0[base];") && branch.includes("[base][${over}:v]overlay=format=auto"));
+  assert.ok(enc.includes("const wanted = [...new Set(cuts.flatMap((c) => [c.url, c.voiceUrl, ...montageUrls(c)]).filter(Boolean))];"), "the videos are fetched once, as sources");
+});
+
+test("the shot's page: its strip shows a video at the frame it comes in on, says what the files are, and the page's player plays a video cut", async () => {
+  assert.deepEqual([stillsSay(3, true, 0), stillsSay(3, true, 3), stillsSay(3, false, 1)], [
+    "3 pictures on this shot, cut through in this order.",
+    "3 clips on this shot, cut through in this order.",
+    "3 pictures and clips on this shot. Held, it shows the newest. Told as a montage, it cuts through them in this order.",
+  ]);
+  const w = await mixed();
+  const n = await w.now();
+  const html = renderShot({ projectId: w.id, film: n.film, section: n.film.sections[0], i: 0, drawings: [], edited: false, oldTake: false, clip: piecesOn(n.clips, w.ref).at(-1), stills: piecesOn(n.clips, w.ref) } as never);
+  assert.ok(html.includes(stillsSay(3, false, 2)));
+  assert.ok(html.includes('<video muted playsinline preload="metadata" src="/media/u/u1/films/f/clips/v1.mp4#t=2.0"') && html.includes('<img alt="" src="/media/u/u1/films/f/clips/A.jpg"'));
+  assert.match(html, /name="device" value="montage"/, "the montage is offered");
+  const player = src("src", "ui", "pages", "film-player.ts");
+  assert.ok(player.includes("const want = (cut.from || 0) + Math.max(0, lt - starts[on]);"));
+  assert.ok(player.includes("clipEl.hidden = !vid;") && player.includes("clipEl.muted = true;"));
 });

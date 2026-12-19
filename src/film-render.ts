@@ -142,7 +142,7 @@ export function rampShot(s: PlayShot): RampShot & { move: "ramp" } {
 /** A montage shot as its marks are drawn from it (src/film-montage.ts, `MontageShot`), each picture as the data the encoder draws from. Plain data, because the encoder is sent it. */
 export function montageShot(s: PlayShot, pictures: Pictures = {}): MontageShot & { move: "montage" } {
   const m = s.montage!;
-  return { move: "montage", dur: s.dur, cuts: m.cuts.map((c) => ({ image: pictures[c.image] ?? "", credit: c.credit })), ...(m.glitch ? { glitch: true as const } : {}), ...(m.count ? { count: true as const } : {}), ...(m.beeps ? { beeps: true as const } : {}), ...(m.edges ? { edges: m.edges } : {}), ...MONTAGE_LOOK };
+  return { move: "montage", dur: s.dur, cuts: m.cuts.map((c) => (c.video ? { image: "", credit: c.credit, video: true as const, from: c.from ?? 0 } : { image: pictures[c.image] ?? "", credit: c.credit })), ...(m.glitch ? { glitch: true as const } : {}), ...(m.count ? { count: true as const } : {}), ...(m.beeps ? { beeps: true as const } : {}), ...(m.edges ? { edges: m.edges } : {}), ...MONTAGE_LOOK };
 }
 
 /**
@@ -269,6 +269,16 @@ export interface FilmCut {
   clip?: { over: string; from: number; sound: boolean };
   url?: string;
   /**
+   * A MONTAGE WITH VIDEO IN IT (src/film-montage.ts, since 18 Dec). Its marks
+   * go out as `push` does for any montage, drawn with nothing behind them on
+   * a video cut; under them the encoder lays each cut's own picture for its
+   * share of the shot: a video from `from` seconds into its file (its `key`,
+   * which the job signs into `url`), and black under a still, which the
+   * marks draw themselves. `starts` are when each cut begins, in seconds
+   * into the shot.
+   */
+  montageClips?: { starts: number[]; pieces: Array<{ key: string; from: number; url?: string } | null> };
+  /**
    * The first shot of a section when the dissolve rule is on: black over the
    * picture, clearing as the player clears it — from `depth` dark, eased out
    * over `seconds`.
@@ -352,7 +362,12 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
     const deep = still && far && !s.kinetic && needsDepth(cam.move) ? { tex: still, depth: far, over: frameWith(s, pictures, true), dur: s.dur, move: cam.move, x: cam.x, y: cam.y } : null;
     const flat: ShotCamera = needsDepth(cam.move) ? IN : cam;
     /* A speed ramp goes out the same way a pushed still does: two halves of a frame, and between them what the plan's function answers each moment. For a ramp that is its marks, and the cut carries what they are drawn from. */
-    const push = s.montage ? { prefix: f.prefix, suffix: f.suffix, ...montageShot(s, pictures), x: 0.5, y: 0.5 } : s.ramp ? { prefix: f.prefix, suffix: f.suffix, ...rampShot(s), x: 0.5, y: 0.5 } : f.push && !deep && !s.kinetic && flat.move !== "still" ? { prefix: f.prefix, suffix: f.suffix, dur: s.dur, move: flat.move, x: flat.x, y: flat.y } : null;
+    /* A montage with a video among its cuts: the frame keeps no background of its own, so the video laid under it shows where the marks leave the frame clear. */
+    const withVideo = Boolean(s.montage?.cuts.some((c) => c.video));
+    const montageClips = withVideo && s.montage
+      ? { starts: montageCuts(s.dur, s.montage.cuts.length, s.montage.edges), pieces: s.montage.cuts.map((c) => (c.video ? { key: c.image.replace(/^\/media\//, ""), from: c.from ?? 0 } : null)) }
+      : null;
+    const push = s.montage ? { prefix: withVideo ? f.prefix.replace(`<rect width="${FW}" height="${FH}" fill="#0E0E11"/>`, "") : f.prefix, suffix: f.suffix, ...montageShot(s, pictures), x: 0.5, y: 0.5 } : s.ramp ? { prefix: f.prefix, suffix: f.suffix, ...rampShot(s), x: 0.5, y: 0.5 } : f.push && !deep && !s.kinetic && flat.move !== "still" ? { prefix: f.prefix, suffix: f.suffix, dur: s.dur, move: flat.move, x: flat.x, y: flat.y } : null;
     return {
       svg: shotFrame(s, pictures),
       start_s: 0,
@@ -363,6 +378,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
       ...(deep ? { deep } : {}),
       ...(voiceKey ? { voiceKey } : {}),
       ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true), from: s.clip!.fromS, sound: s.clip!.sound } } : {}),
+      ...(montageClips ? { montageClips } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
     };
   });
@@ -500,7 +516,8 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     await env.DB.prepare(`UPDATE renders SET made=?, shots=?, recorded=?, lines=? WHERE id=?`).bind(stood.made, stood.shots, stood.recorded, stood.lines, renderId).run();
     /* Every generated picture in the film, read once and set into its frames. One that can't be read stops the render: a film that plays a picture mustn't go out without it. */
     const pictures: Record<string, string> = {};
-    for (const path of new Set(shots.flatMap((s) => [s.image, ...(s.montage?.cuts.map((c) => c.image) ?? [])]).filter((p): p is string => Boolean(p)))) {
+    /* A montage's video cuts aren't pictures to read: their files are signed below, as a clip's is. */
+    for (const path of new Set(shots.flatMap((s) => [s.image, ...(s.montage?.cuts.filter((c) => !c.video).map((c) => c.image) ?? [])]).filter((p): p is string => Boolean(p)))) {
       const uri = await pictureUri(env, path);
       if (!uri) return void (await fail("Couldn't read one of the film's pictures."));
       pictures[path] = uri;
@@ -518,13 +535,21 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     if (built.cuts.some((c, i) => c.voiceKey && !voiceUrls[i])) return void (await fail("Couldn't give the encoder a way to read your recording."));
     const clipUrls = await Promise.all(built.cuts.map((c) => (c.clipKey ? sign(c.clipKey) : null)));
     if (built.cuts.some((c, i) => c.clipKey && !clipUrls[i])) return void (await fail("Couldn't give the encoder a way to read one of your clips."));
+    /* A montage's videos, each signed as a clip is. */
+    const montageUrls = await Promise.all(built.cuts.map((c) => (c.montageClips ? Promise.all(c.montageClips.pieces.map((p) => (p ? sign(p.key) : null))) : null)));
+    if (built.cuts.some((c, i) => c.montageClips?.pieces.some((p, k) => p && !montageUrls[i]?.[k]))) return void (await fail("Couldn't give the encoder a way to read one of the montage's videos."));
     /* The film's music, laid under the finished timeline by the encoder (src/film-music.ts). */
     const track = await filmMusic(env.DB, opts.projectId);
     const musicUrl = track ? await sign(track.key) : null;
     if (track && !musicUrl) return void (await fail("Couldn't give the encoder a way to read the film's music."));
     const withUrls = {
       ...built,
-      cuts: built.cuts.map((c, i) => ({ ...c, ...(voiceUrls[i] ? { voiceUrl: voiceUrls[i] as string } : {}), ...(clipUrls[i] ? { url: clipUrls[i] as string } : {}) })),
+      cuts: built.cuts.map((c, i) => ({
+        ...c,
+        ...(voiceUrls[i] ? { voiceUrl: voiceUrls[i] as string } : {}),
+        ...(clipUrls[i] ? { url: clipUrls[i] as string } : {}),
+        ...(c.montageClips ? { montageClips: { ...c.montageClips, pieces: c.montageClips.pieces.map((p, k) => (p ? { ...p, url: montageUrls[i]?.[k] as string } : null)) } } : {}),
+      })),
       ...(musicUrl ? { music: { url: musicUrl, spans: musicSpans(shots), ramp: MUSIC_RAMP_S, end: built.durationS, out: MUSIC_OUT_S } } : {}),
     };
 

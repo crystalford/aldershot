@@ -216,7 +216,11 @@ being decided a step at a time. One PR per line, top to bottom.
    beat says so and offers nothing to cut on. **Telemetry beeps** since 18
    Dec: a box on the montage, a 1 kHz tone as each cut lands in the page's
    player and in the file, and the canvas's dot top right, lit red for the
-   first 0.18 s of each cut. *Still to do:* video in a montage. *Not known:* which beat
+   first 0.18 s of each cut. **Video in a montage** since 18 Dec: a montage
+   cuts through every file on the shot, videos as well as pictures; a video
+   cut plays from where it comes in, under the marks, in the page's player
+   and in the file (the encoder lays each cut's own picture under the
+   montage's frames). The videos' own sound isn't used. *Not known:* which beat
    is the first of a bar (a bar is four beats from the first one heard);
    a track that changes tempo; and how the bar for calling something a
    beat does on real music, which it has only met as made clicks and

@@ -405,7 +405,9 @@ function render(plan, res) {
        * Voiceover takes are counted too: they are small, and a take reused
        * across several beats would otherwise be pulled once per beat.
        */
-      const wanted = [...new Set(cuts.flatMap((c) => [c.url, c.voiceUrl]).filter(Boolean))];
+      /* A montage's videos are sources too (src/film-render.ts, montageClips). */
+      const montageUrls = (c) => (c.montageClips && Array.isArray(c.montageClips.pieces) ? c.montageClips.pieces.map((p) => p && p.url).filter(Boolean) : []);
+      const wanted = [...new Set(cuts.flatMap((c) => [c.url, c.voiceUrl, ...montageUrls(c)]).filter(Boolean))];
       const local = new Map();
       let fetched = 0;
       /* Spent down as each source lands, so ten videos share one disk rather
@@ -432,7 +434,7 @@ function render(plan, res) {
        * one video asks once. Voice takes are skipped: they have no picture.
        */
       const shapes = new Map();
-      for (const url of new Set(cuts.map((c) => c.url).filter(Boolean))) {
+      for (const url of new Set(cuts.flatMap((c) => [c.url, ...montageUrls(c)]).filter(Boolean))) {
         shapes.set(url, await probeShape(at(url)));
       }
 
@@ -718,6 +720,59 @@ function render(plan, res) {
           const fw = Math.min(w, 1280), fh = Math.max(2, Math.round((fw * h) / w / 2) * 2);
           const cam = { move: String(g.move), x: Number(g.x), y: Number(g.y) };
           await drawnShot(cut, i, out, g.over, fw, fh, DEEP_FPS, (lt, buf) => deep.frame(tex, dep, fw, fh, lt, g.dur, cam, buf));
+        } else if (cut.push && pushFn && cut.montageClips && Array.isArray(cut.montageClips.pieces)) {
+          // A MONTAGE WITH VIDEO IN IT (src/film-montage.ts). Underneath, each
+          // cut's own picture for its share of the shot: a video from where it
+          // comes in, filling the frame as a clip does and holding its last
+          // frame if it runs out; black under a still, which the marks draw
+          // themselves. On top, the montage's marks at every frame, drawn as
+          // they are for any montage and clear over a video cut. The take
+          // under it, or silence; the videos' own sound isn't used.
+          const m = cut.push;
+          const holdS = Math.max(0.1, cut.end_s - cut.start_s);
+          const pieces = cut.montageClips.pieces;
+          const starts = (Array.isArray(cut.montageClips.starts) ? cut.montageClips.starts : []).map(Number);
+          const lens = pieces.map((_, k) => {
+            const a = Math.max(0, Number(starts[k]) || 0);
+            const b = k + 1 < pieces.length && Number.isFinite(starts[k + 1]) ? Number(starts[k + 1]) : holdS;
+            return Math.max(0.05, Math.min(holdS, b) - a);
+          });
+          const frames = `${dir}/moves-${String(i).padStart(4, "0")}`;
+          mkdirSync(frames, { recursive: true });
+          const n = Math.max(1, Math.ceil(holdS * PUSH_FPS));
+          for (let k = 0; k < n; k++) writeFileSync(`${frames}/f${String(k).padStart(5, "0")}.svg`, m.prefix + String(pushFn(m, k / PUSH_FPS)) + m.suffix);
+          const inputs = [];
+          const chains = [];
+          pieces.forEach((p, k) => {
+            const len = lens[k].toFixed(3);
+            if (p && p.url) {
+              inputs.push(...(Number(p.from) > 0 ? ["-ss", Number(p.from).toFixed(3)] : []), "-t", len, "-i", at(p.url));
+              chains.push(`[${inputs.filter((x) => x === "-i").length - 1}:v]${fillFor(p.url)},fps=30,tpad=stop_mode=clone:stop_duration=${len},trim=duration=${len},setpts=PTS-STARTPTS[c${k}]`);
+            } else {
+              inputs.push("-f", "lavfi", "-t", len, "-i", `color=c=black:s=${w}x${h}:r=30`);
+              chains.push(`[${inputs.filter((x) => x === "-i").length - 1}:v]setsar=1,format=yuv420p[c${k}]`);
+            }
+          });
+          const over = inputs.filter((x) => x === "-i").length;
+          inputs.push("-framerate", String(PUSH_FPS), "-width", String(w), "-height", String(h), "-i", `${frames}/f%05d.svg`);
+          const sound = over + 1;
+          const graph =
+            chains.join(";") + ";" +
+            pieces.map((_, k) => `[c${k}]format=yuv420p,setsar=1`  + `[d${k}]`).join(";") + ";" +
+            pieces.map((_, k) => `[d${k}]`).join("") + `concat=n=${pieces.length}:v=1:a=0[base];` +
+            `[base][${over}:v]overlay=format=auto:shortest=0:eof_action=repeat,format=yuv420p[v]`;
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+            ...inputs,
+            ...(cut.voiceUrl
+              ? ["-i", at(cut.voiceUrl), "-filter_complex", graph + `;[${sound}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:` + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
+              : ["-f", "lavfi", "-t", holdS.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-filter_complex", graph, "-map", "[v]", "-map", `${sound}:a`]),
+            "-r", "30",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+            "-t", holdS.toFixed(3), "-avoid_negative_ts", "make_zero", "-y", out,
+          ]);
+          await rm(frames, { recursive: true, force: true }).catch(() => {});
         } else if ((cut.motion && engine) || (cut.push && pushFn)) {
           // A SHOT THAT MOVES: every moment of it drawn as SVG, `lt` seconds
           // in, as the player draws it — the frame's two halves around what

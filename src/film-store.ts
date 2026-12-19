@@ -13,7 +13,7 @@ import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, misse
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
 import { needsDepth } from "./depth-move.ts";
-import { CLIP_KINDS, clipOf, clipRules, clipSoundAt, filmClips, isPhoto, stillsOn, withClipSound, type FilmClip } from "./film-clips.ts";
+import { CLIP_KINDS, clipRules, clipSoundAt, filmClips, piecesOn, withClipSound, type FilmClip } from "./film-clips.ts";
 import { isLook, LOOK_NAME, type Look } from "./picture-look.ts";
 import { depthToRead, drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
 import { ulid } from "./id.ts";
@@ -481,8 +481,8 @@ export async function editShot(
   /* A montage: the shot's stills cut through on a beat. It needs two of them on the shot, the newest file among them; only a change is written. */
   if (to.device === "montage") {
     const clips = await filmClips(db, projectId);
-    const newest = clipOf(clips, ref);
-    const stills = newest && isPhoto(newest) && CLIP_KINDS.includes(b.picture.kind) ? stillsOn(clips, ref, MONTAGE_MOST).length : 0;
+    /* Pictures and videos alike, since a video can be a cut. */
+    const stills = CLIP_KINDS.includes(b.picture.kind) ? piecesOn(clips, ref, MONTAGE_MOST).length : 0;
     const glitch = Boolean(to.montage?.glitch), count = Boolean(to.montage?.count), beeps = Boolean(to.montage?.beeps);
     /* Cut on the music's bars: only where the film's music has a beat that was found (src/film-tempo.ts). Asked for without one, it isn't written. */
     const beat = to.montage?.music ? beatOf(await filmMusic(db, projectId)) : null;

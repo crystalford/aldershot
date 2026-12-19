@@ -53,7 +53,7 @@ import { cardDrawing, type Drawing } from "./sketch.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
 import { DEPICTION_LABEL } from "./pictures.ts";
-import { CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, isPhoto, stillsOn, type FilmClip } from "./film-clips.ts";
+import { CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, isPhoto, piecesOn, type FilmClip } from "./film-clips.ts";
 import { claimsOf } from "./film-claims.ts";
 import type { Camera, CameraMove, SectionRule } from "./film-plan.ts";
 import { rampable, spanSays, type Ramp } from "./film-ramp.ts";
@@ -130,7 +130,7 @@ export interface PlayShot {
    * for one copied from a stock library, its page and terms. And the two
    * flags. Absent on every other shot.
    */
-  montage?: { cuts: Array<{ image: string; credit: string | null; stock?: { credit: string; url: string; licence: string } }>; glitch?: true; count?: true; beeps?: true; /** When each cut begins, when it cuts on the music's bars. */ edges?: number[] } | null;
+  montage?: { cuts: Array<{ image: string; credit: string | null; stock?: { credit: string; url: string; licence: string }; /** A video cut, played from `from` seconds into its file (src/film-montage.ts). */ video?: true; from?: number }>; glitch?: true; count?: true; beeps?: true; /** When each cut begins, when it cuts on the music's bars. */ edges?: number[] } | null;
   /** For the credits at the end: every credit, in the order the shots appear. */
   roll?: string[];
   sound: {
@@ -300,8 +300,11 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const file = CLIP_KINDS.includes(kind) ? clipOf(parts.clips ?? [], ref) : null;
       /* A photo of theirs is the shot's picture as a still, with a still's camera; a video plays. */
       const photo = file && isPhoto(file) ? file : null;
-      const clip = file && !photo ? file : null;
-      const look: ShotLook = clip ? "clip" : photo ? "picture" : drawing ? "drawing" : picture && !ghost ? (b.shape === "globe" ? "globe" : "picture") : kind === "you" ? "you" : kind === "hold" ? "hold" : ghost && (kind === "sketch" || kind === "gen") ? "ghost" : "framed";
+      /* A MONTAGE (src/film-montage.ts): every file on the shot, pictures and videos, oldest first, when it is told as one and there are at least two. A video in it is one of its cuts, and the shot is the montage's, not the video's. */
+      const stills = b.device === "montage" && file ? piecesOn(parts.clips ?? [], ref, MONTAGE_MOST) : [];
+      const isMontage = stills.length >= MONTAGE_LEAST;
+      const clip = file && !photo && !isMontage ? file : null;
+      const look: ShotLook = clip ? "clip" : photo || isMontage ? "picture" : drawing ? "drawing" : picture && !ghost ? (b.shape === "globe" ? "globe" : "picture") : kind === "you" ? "you" : kind === "hold" ? "hold" : ghost && (kind === "sketch" || kind === "gen") ? "ghost" : "framed";
       const f = kind === "found" || kind === "wanted" || kind === "archive" ? (parts.finds ?? []).find((x) => x.ref.section === s.id && x.ref.i === i) : undefined;
       const take = b.sound.mode === "vo" && b.sound.status === "rec" ? newestTake.get(`${s.id}:${i}`) : undefined;
       const mode = b.sound.mode;
@@ -312,10 +315,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
          it was. With no find there is nobody to name. */
       /* A still copied from a stock library is credited to whoever the library credits, whatever the shot was planned as: its terms ask for it (src/stock-nasa.ts). */
       const credit = file?.stock ? `Credit: ${file.stock.credit}` : kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f) : kind === "wanted" && file && f ? creditOf(b.picture.what, f) : null;
-      /* A MONTAGE (src/film-montage.ts): the shot's stills, oldest first, when it is told as one, its newest file is a still and there are at least two. Each cut keeps its own credit. */
-      const stills = b.device === "montage" && photo ? stillsOn(parts.clips ?? [], ref, MONTAGE_MOST) : [];
+      /* Each cut keeps its own credit. */
       const cutCredits = stills.map((c) => (c.stock ? `Credit: ${c.stock.credit}` : null));
-      const isMontage = stills.length >= MONTAGE_LEAST;
       if (isMontage) for (const c of cutCredits) if (c && !credits.includes(c)) credits.push(c);
       if (credit && !credits.includes(credit)) credits.push(credit);
       /* THE SHOT'S OWN CHOICE, where it has made one, and the film's rule
@@ -331,7 +332,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* Cut on the music (src/film-tempo.ts): its cuts begin on the bar lines of the film's music that fall inside the shot, and the pictures that get a bar are the ones that get on. With no beat to cut on, it is an equal share each. */
       const edges = isMontage && b.montage?.music && parts.beat ? musicEdges(barsIn(parts.beat, b.startS, b.dur), stills.length) : null;
       const onScreen = edges ? stills.slice(0, edges.length) : stills;
-      const montage = isMontage ? { cuts: onScreen.map((c, k) => ({ image: clipSrc(c), credit: creditOn ? cutCredits[k] : null, ...(c.stock ? { stock: c.stock } : {}) })), ...(b.montage?.glitch ? { glitch: true as const } : {}), ...(b.montage?.count ? { count: true as const } : {}), ...(b.montage?.beeps ? { beeps: true as const } : {}), ...(edges ? { edges } : {}) } : null;
+      const montage = isMontage ? { cuts: onScreen.map((c, k) => ({ image: clipSrc(c), credit: creditOn ? cutCredits[k] : null, ...(c.stock ? { stock: c.stock } : {}), ...(isPhoto(c) ? {} : { video: true as const, from: Math.max(0, c.fromMs) / 1000 }) })), ...(b.montage?.glitch ? { glitch: true as const } : {}), ...(b.montage?.count ? { count: true as const } : {}), ...(b.montage?.beeps ? { beeps: true as const } : {}), ...(edges ? { edges } : {}) } : null;
       const montageBy = isMontage ? [...new Set(cutCredits.filter((c): c is string => Boolean(c)).map((c) => c.replace(/^Credit: /, "")))] : [];
       out.push({
         section: s.id,

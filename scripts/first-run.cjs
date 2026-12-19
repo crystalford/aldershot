@@ -712,6 +712,55 @@ async function main() {
       return `${vids.length} offered, ${left} left out as too long; "${row.note}" copied in (${(total / 1048576).toFixed(1)} MB), credited to ${row.credit}; in the file it moves (${moving} of 5184 points differ across ${sh.dur}s)`;
     });
 
+  /* ═══ VIDEO IN A MONTAGE (src/film-montage.ts, since 18 Dec) ═══
+   * The same film: a picture is added to the shot that has NASA's clip, before it, and the shot is told as a
+   * montage of the two. The file has to hold the picture still for its cut and play the clip, moving, for the
+   * other, from where the clip comes in, with the montage's number over both. */
+  if (!nasaUp) skip('a montage of a picture and a video renders, the video playing in its cut', 'NASA\'s library could not be reached from this runner');
+  else
+    await step('a montage of a picture and a video renders, the picture held for its cut and the video playing in its own', async () => {
+      const film = one("SELECT project_id FROM film_clips WHERE mime = 'video/mp4' AND credit IS NOT NULL ORDER BY created_at DESC LIMIT 1");
+      if (!film) throw new Error('there is no film with a clip from the library to add to');
+      const id = film.project_id, at = 's1:0';
+      /* A picture made here, a grid of colours, so it is easy to tell from the clip. */
+      const pic = path.join(OUT, 'grid.png');
+      execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=640x360', '-frames:v', '1', pic]);
+      const up = await page.request.post(`${BASE}/api/films/${id}/clips?at=${at}`, { headers: { 'content-type': 'image/png' }, data: readFileSync(pic) });
+      if (up.status() !== 200) throw new Error(`the picture wasn't taken: ${up.status()}`);
+      /* Put first, so the picture is the first cut and the clip the second. */
+      const clips = all("SELECT id, mime FROM film_clips WHERE project_id=? AND off=0 ORDER BY created_at", id);
+      const still = clips.filter((c) => c.mime === 'image/png').pop();
+      const moved = await page.request.post(`${BASE}/p/${id}/film/shot/clip/move`, { form: { at, clip: still.id, to: 'earlier' }, maxRedirects: 0 });
+      if (moved.status() >= 400) throw new Error(`moving the picture earlier answered ${moved.status()}`);
+      const take = await page.request.post(`${BASE}/p/${id}/film/shot`, { form: { at, device: 'montage', montage_count: '1' }, maxRedirects: 0 });
+      if (!/saved=1/.test(String(take.headers()['location'] || ''))) throw new Error(`taking the montage went to ${take.headers()['location']}`);
+      await page.goto(`${BASE}/p/${id}/film`, { waitUntil: 'load' });
+      const sh = await page.evaluate(() => JSON.parse(document.getElementById('film-play').textContent).shots[0]);
+      const cuts = sh.montage ? sh.montage.cuts : [];
+      if (cuts.length !== 2 || cuts[0].video || !cuts[1].video) throw new Error(`the shot plays ${JSON.stringify(cuts.map((c) => (c.video ? 'video' : 'picture')))}, not a picture then a video`);
+      const res = await page.request.post(`${BASE}/p/${id}/film/render`, { form: {}, maxRedirects: 0 });
+      if (res.status() >= 400) throw new Error(`Render the film answered ${res.status()}`);
+      const row = () => one("SELECT state, r2_key, error FROM renders WHERE project_id=? AND kind='film' ORDER BY created_at DESC LIMIT 1", id);
+      await until(() => row() && !['queued', 'running'].includes(row().state), { limit: 8 * 60000, say: () => (row() ? row().state : 'no render yet') });
+      if (row().state !== 'ready') throw new Error(`the render ended "${row().state}": ${row().error || 'no reason was written down'}`);
+      const file = path.join(OUT, 'video-montage.mp4');
+      writeFileSync(file, Buffer.from(await (await fetch(`${BASE}/media/${row().r2_key}`)).arrayBuffer()));
+      const grab = (t, name) => {
+        if (name) execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', 'scale=960:-2', path.join(OUT, name)]);
+        return execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', 'scale=96:54', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 24 });
+      };
+      const differ = (a, b) => { let n = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) if (Math.abs(a[i] - b[i]) > 12) n++; return n; };
+      const half = sh.dur / 2;
+      /* The picture's cut is still; the video's moves; and they are two different pictures. */
+      const p1 = grab(sh.startS + 0.4, 'video-montage-1.png'), p2 = grab(sh.startS + half - 0.4);
+      const v1 = grab(sh.startS + half + 0.4, 'video-montage-2.png'), v2 = grab(sh.startS + sh.dur - 0.3, 'video-montage-3.png');
+      const still2 = differ(p1, p2), moves = differ(v1, v2), apart = differ(p1, v1);
+      if (still2 > 150) throw new Error(`the picture's cut changes as it holds (${still2} of 5184 points)`);
+      if (!moves) throw new Error('the video\'s cut is the same frame at both ends: it isn\'t playing');
+      if (apart < 500) throw new Error(`the picture and the video look nearly the same (${apart} of 5184 points differ)`);
+      return `a picture then NASA's clip, ${sh.dur}s; the picture holds (${still2} points change), the clip moves (${moves}), and they differ (${apart} of 5184)`;
+    });
+
   /* ═══ A SCRIPT READ FOR CLAIMS (src/film-claim-read.ts) ═════════════════
    * Sixteen invented lines, eight that claim something in plain words and
    * eight that don't (eval/claim-read.jsonl). Laid out as a film that checks

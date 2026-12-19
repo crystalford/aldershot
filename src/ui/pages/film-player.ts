@@ -364,10 +364,29 @@ function mount(root, dataEl, drive) {
     if (sh.montage) {
       const drawn = montageMarks(Object.assign({ dur: sh.dur }, sh.montage, MONTAGE_LOOK), lt);
       if (drawn !== montageWas) el.ramp.innerHTML = montageWas = drawn;
+      const starts = montageCuts(sh.dur, sh.montage.cuts.length, sh.montage.edges);
+      let on = 0;
+      for (let k = 0; k < starts.length; k++) if (lt >= starts[k]) on = k;
+      /* A video cut plays under the marks, from where it comes in, in step with the clock as a clip does; a still cut hides it. */
+      const cut = sh.montage.cuts[on];
+      if (clipEl) {
+        const vid = Boolean(cut && cut.video);
+        clipEl.hidden = !vid;
+        clipEl.muted = true;
+        if (vid) {
+          if (clipEl.getAttribute("src") !== cut.image) clipEl.setAttribute("src", cut.image);
+          const want = (cut.from || 0) + Math.max(0, lt - starts[on]);
+          const off = Math.abs((clipEl.currentTime || 0) - want);
+          if (playing) {
+            if (off > 0.35) { try { clipEl.currentTime = want; } catch (e) {} }
+            if (clipEl.paused) clipEl.play().catch(() => {});
+          } else {
+            if (!clipEl.paused) clipEl.pause();
+            if (off > 0.05) { try { clipEl.currentTime = want; } catch (e) {} }
+          }
+        } else if (!clipEl.paused) clipEl.pause();
+      }
       if (sh.montage.beeps) {
-        const starts = montageCuts(sh.dur, sh.montage.cuts.length, sh.montage.edges);
-        let on = 0;
-        for (let k = 0; k < starts.length; k++) if (lt >= starts[k]) on = k;
         const key = sh.section + ":" + sh.shot + ":" + on;
         if (playing && key !== beepWas && lt - starts[on] < 0.25) beep();
         beepWas = key;
