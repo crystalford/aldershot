@@ -6268,9 +6268,17 @@ async function record(button) {
   const bars = [...panel.querySelectorAll(".rec-bar")];
   const beatId = panel.getAttribute("data-beat");
 
+  /* FILMED, when the booth's camera is on (boothCamera, below): the take is the camera's picture and sound, from the stream
+     already showing, which stays on when the take ends so the next line is framed the same. Otherwise sound only, from a
+     microphone opened for the take and closed with it. */
+  const filmed = Boolean(panel.dataset.camera === "on" && camStream && camStream.getVideoTracks().some((t) => t.readyState === "live"));
+  const cam = filmed ? panel.querySelector(".booth-cam") : null;
+  const camCount = cam ? cam.querySelector(".booth-cam-count") : null;
+  const camRec = cam ? cam.querySelector(".booth-cam-rec") : null;
+  const camClock = cam ? cam.querySelector(".booth-cam-clock") : null;
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream = filmed ? camStream : await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch {
     /* Denied, or no microphone at all. Both are the user's to fix and neither
        is an error in the page, so say what happened and stay put. */
@@ -6292,9 +6300,14 @@ async function record(button) {
   const countIn = Math.max(0, Math.min(5, Number(panel.getAttribute("data-count-in") || 0)));
   const countEl = panel.querySelector(".rec-count");
   const wps = Number(panel.getAttribute("data-wps") || 0);
-  const lineWords = wps > 0 ? [...document.querySelectorAll(".booth-word")] : [];
-  const lightWords = (n) => { for (let i = 0; i < lineWords.length; i++) lineWords[i].style.opacity = i < n ? "1" : "0.38"; };
-  const recorder = new MediaRecorder(stream);
+  /* The line is on the page twice when the camera is on, large and under the picture; each copy lights its own words. */
+  const lineSets = wps > 0 ? [...document.querySelectorAll(".booth-line, .booth-prompter")].map((el) => [...el.querySelectorAll(".booth-word")]) : [];
+  const lineWords = lineSets.flat();
+  const lightWords = (n) => { for (const set of lineSets) for (let i = 0; i < set.length; i++) set[i].style.opacity = i < n ? "1" : "0.38"; };
+  /* A filmed take asks for a type the browser can make, webm first and mp4 where that is all there is (Safari); sound keeps
+     the browser's own choice, as it always has. The type it really made is what the take is sent as. */
+  const videoType = filmed ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) : null;
+  const recorder = filmed ? new MediaRecorder(stream, videoType ? { mimeType: videoType, videoBitsPerSecond: 2500000 } : { videoBitsPerSecond: 2500000 }) : new MediaRecorder(stream);
   recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
 
   /* The meter. A separate AudioContext from anything else on the page, closed
@@ -6330,17 +6343,21 @@ async function record(button) {
     if (counting) return;
     const s2 = Math.round((Date.now() - started) / 1000);
     clock.textContent = Math.floor(s2 / 60) + ":" + String(s2 % 60).padStart(2, "0");
+    if (camClock) camClock.textContent = clock.textContent;
     if (lineWords.length) lightWords(Math.floor(((Date.now() - started) / 1000) * wps) + 1);
   }, 120);
 
   const teardown = () => {
     ended = true;
     if (countEl) { countEl.hidden = true; countEl.textContent = ""; }
+    if (camCount) camCount.hidden = true;
+    if (camRec) camRec.hidden = true;
+    if (camClock) camClock.textContent = "0:00";
     for (let i = 0; i < lineWords.length; i++) lineWords[i].style.opacity = "";
     clearInterval(tick);
     if (frame) cancelAnimationFrame(frame);
     if (audio) audio.close().catch(() => {});
-    stream.getTracks().forEach((t) => t.stop());
+    if (!filmed) stream.getTracks().forEach((t) => t.stop());
     panel.dataset.recording = "0";
     live.hidden = true;
     idle.hidden = false;
@@ -6368,10 +6385,11 @@ async function record(button) {
       /* A film's booth says where its takes go (data-record-to); a block in
          the cut goes to its beat, as it always has. */
       const to = panel.getAttribute("data-record-to") || ("/api/beats/" + beatId + "/record");
+      const type = String(recorder.mimeType || (filmed ? "video/webm" : "audio/webm")).split(";")[0];
       const res = await fetch(to, {
         method: "POST",
-        headers: { "content-type": "audio/webm", "x-duration-ms": String(ms) },
-        body: new Blob(chunks, { type: "audio/webm" }),
+        headers: { "content-type": type, "x-duration-ms": String(ms) },
+        body: new Blob(chunks, { type }),
       });
       if (!res.ok) throw new Error("That take didn't save");
       /* The booth answers with the next line to record, and goes there. */
@@ -6397,20 +6415,80 @@ async function record(button) {
   if (counting && countEl) {
     countEl.hidden = false;
     if (lineWords.length) lightWords(0);
+    if (camCount) camCount.hidden = false;
     for (let n = countIn; n >= 1 && !ended; n--) {
       countEl.textContent = String(n);
+      if (camCount) camCount.firstElementChild.textContent = String(n);
       await new Promise((resolve) => setTimeout(resolve, COUNT_BEAT_MS));
     }
     countEl.hidden = true;
     countEl.textContent = "";
+    if (camCount) camCount.hidden = true;
   }
   counting = false;
   if (ended) return;
   started = Date.now();
+  if (camRec) camRec.hidden = false;
   recorder.start();
 }
 /* One beat of the booth's count-in. */
 const COUNT_BEAT_MS = 700;
+
+/*
+ * THE BOOTH'S CAMERA (src/ui/pages/booth.ts). "Camera + mic" turns the camera on and shows it, so the person can frame
+ * themselves before Record; "Mic only" turns it off. The choice is the browser's to keep, so the next line opens the way the
+ * last one was recorded. A camera that can't be reached says so and leaves the booth recording sound, as it always did.
+ */
+let camStream = null;
+const CAM_KEY = "aldershot.booth.camera";
+const boothPanel = document.querySelector(".film-rec");
+const camBox = boothPanel ? boothPanel.querySelector(".booth-cam") : null;
+const setMode = (mode) => {
+  if (!boothPanel) return;
+  boothPanel.querySelectorAll(".rec-mode").forEach((b) => {
+    const on = b.getAttribute("data-mode") === mode;
+    b.setAttribute("aria-pressed", String(on));
+    b.style.background = on ? "#2E2E36" : "transparent";
+    b.style.color = on ? "#ECECF1" : "rgba(236,236,241,0.45)";
+  });
+  if (camBox) camBox.hidden = mode !== "cam";
+  boothPanel.dataset.camera = mode === "cam" && camStream ? "on" : "off";
+};
+const camOff = () => {
+  if (camStream) camStream.getTracks().forEach((t) => t.stop());
+  camStream = null;
+  const v = camBox ? camBox.querySelector(".booth-cam-v") : null;
+  if (v) v.srcObject = null;
+  setMode("mic");
+};
+const camOn = async () => {
+  if (!boothPanel || !camBox) return;
+  if (camStream) { setMode("cam"); return; }
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" }, audio: true });
+  } catch {
+    toast("Couldn't reach your camera — check the browser's permission for this site. Recording sound only.");
+    try { localStorage.setItem(CAM_KEY, "mic"); } catch {}
+    camOff();
+    return;
+  }
+  const v = camBox.querySelector(".booth-cam-v");
+  if (v) { v.srcObject = camStream; v.play().catch(() => {}); }
+  setMode("cam");
+};
+if (boothPanel) {
+  boothPanel.querySelectorAll(".rec-mode").forEach((b) => {
+    b.addEventListener("click", () => {
+      if (boothPanel.dataset.recording === "1") return;
+      const mode = b.getAttribute("data-mode") === "cam" ? "cam" : "mic";
+      try { localStorage.setItem(CAM_KEY, mode); } catch {}
+      if (mode === "cam") void camOn(); else camOff();
+    });
+  });
+  let kept = "mic";
+  try { kept = localStorage.getItem(CAM_KEY) || "mic"; } catch {}
+  if (kept === "cam") void camOn();
+}
 
 /* The film's booth: the same recorder, outside the cut's block list, so it
    needs its own binding. The panel carries where the take goes. */

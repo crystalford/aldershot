@@ -177,14 +177,19 @@ test("the count-in and the words: three beats before the take, the line a word a
   const client = readFileSync("src/ui/client.ts", "utf8");
   const rec = client.slice(client.indexOf("async function record(button)"), client.indexOf("const COUNT_BEAT_MS = 700;") + 30);
   assert.match(rec, /const countIn = Math\.max\(0, Math\.min\(5, Number\(panel\.getAttribute\("data-count-in"\) \|\| 0\)\)\);/);
-  assert.match(rec, /for \(let n = countIn; n >= 1 && !ended; n--\) \{\s*countEl\.textContent = String\(n\);\s*await new Promise\(\(resolve\) => setTimeout\(resolve, COUNT_BEAT_MS\)\);\s*\}/);
-  assert.match(rec, /counting = false;\s*if \(ended\) return;\s*started = Date\.now\(\);\s*recorder\.start\(\);/);
+  assert.match(rec, /for \(let n = countIn; n >= 1 && !ended; n--\) \{\s*countEl\.textContent = String\(n\);\s*if \(camCount\) camCount\.firstElementChild\.textContent = String\(n\);\s*await new Promise\(\(resolve\) => setTimeout\(resolve, COUNT_BEAT_MS\)\);\s*\}/);
+  assert.match(rec, /counting = false;\s*if \(ended\) return;\s*started = Date\.now\(\);\s*if \(camRec\) camRec\.hidden = false;\s*recorder\.start\(\);/);
   assert.match(rec, /if \(counting\) return;\s*const s2 = /, "the clock doesn't run during the count");
   assert.match(rec, /if \(lineWords\.length\) lightWords\(Math\.floor\(\(\(Date\.now\(\) - started\) \/ 1000\) \* wps\) \+ 1\);/);
-  assert.match(rec, /const lightWords = \(n\) => \{ for \(let i = 0; i < lineWords\.length; i\+\+\) lineWords\[i\]\.style\.opacity = i < n \? "1" : "0\.38"; \};/);
-  assert.match(rec, /ended = true;\s*if \(countEl\) \{ countEl\.hidden = true; countEl\.textContent = ""; \}\s*for \(let i = 0; i < lineWords\.length; i\+\+\) lineWords\[i\]\.style\.opacity = "";/);
+  assert.match(rec, /const lightWords = \(n\) => \{ for \(const set of lineSets\) for \(let i = 0; i < set\.length; i\+\+\) set\[i\]\.style\.opacity = i < n \? "1" : "0\.38"; \};/);
+  assert.match(rec, /ended = true;\s*if \(countEl\) \{ countEl\.hidden = true; countEl\.textContent = ""; \}[\s\S]{0,200}?for \(let i = 0; i < lineWords\.length; i\+\+\) lineWords\[i\]\.style\.opacity = "";/);
+  /* A filmed take keeps the camera on for the next line; a sound take closes its microphone. */
+  assert.match(rec, /if \(!filmed\) stream\.getTracks\(\)\.forEach\(\(t\) => t\.stop\(\)\);/);
+  assert.match(rec, /stream = filmed \? camStream : await navigator\.mediaDevices\.getUserMedia\(\{ audio: true \}\);/);
+  /* What it is sent as is what the browser made. */
+  assert.match(rec, /headers: \{ "content-type": type, "x-duration-ms": String\(ms\) \}/);
   /* Only where the panel asks: a block in the cut has no count and no words. */
-  assert.match(rec, /const lineWords = wps > 0 \? \[\.\.\.document\.querySelectorAll\("\.booth-word"\)\] : \[\];/);
+  assert.match(rec, /const lineSets = wps > 0 \? \[\.\.\.document\.querySelectorAll\("\.booth-line, \.booth-prompter"\)\]\.map\(\(el\) => \[\.\.\.el\.querySelectorAll\("\.booth-word"\)\]\) : \[\];/);
   assert.match(rec, /let counting = countIn > 0;/);
   assert.ok(!rec.includes("`") && !rec.includes("${"));
 });

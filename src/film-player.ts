@@ -45,7 +45,7 @@ import { FETCHED_TERMS } from "./home-fetch.ts";
 import { findEmbed } from "./find-embed.ts";
 import type { ComputedFilm, PictureState } from "./film-plan.ts";
 import { findFrom, type Find } from "./film-crew.ts";
-import type { FilmTake } from "./film-takes.ts";
+import { isFilmed, type FilmTake } from "./film-takes.ts";
 import { depthOfShot, drawingOf, pictureOf, pictureSrc, type FilmDrawing } from "./film-drawings.ts";
 import { depthSrc } from "./film-depth.ts";
 import { needsDepth } from "./depth-move.ts";
@@ -297,16 +297,19 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const depth = deep?.state === "read" ? depthSrc(deep.key) : null;
       const ghost = empty && kind !== "you" && kind !== "wanted";
       /* A clip of the person's own is the picture of a shot of them or of their archive: it plays. */
-      const file = CLIP_KINDS.includes(kind) ? clipOf(parts.clips ?? [], ref) : null;
+      const take = b.sound.mode === "vo" && b.sound.status === "rec" ? newestTake.get(`${s.id}:${i}`) : undefined;
+      const onShot = CLIP_KINDS.includes(kind) ? clipOf(parts.clips ?? [], ref) : null;
+      /* A TAKE FILMED IN THE BOOTH (src/ui/pages/booth.ts) is the shot's picture: you, saying the line, in step with your voice because both are the one file. Whatever the shot was planned to show gives way to it, except a file of yours put on the shot after it was filmed, the later choice. */
+      const filmed = take && isFilmed(take) && !(onShot && onShot.at > take.at) ? take : null;
+      const file = filmed ? null : onShot;
       /* A photo of theirs is the shot's picture as a still, with a still's camera; a video plays. */
       const photo = file && isPhoto(file) ? file : null;
       /* A MONTAGE (src/film-montage.ts): every file on the shot, pictures and videos, oldest first, when it is told as one and there are at least two. A video in it is one of its cuts, and the shot is the montage's, not the video's. */
       const stills = b.device === "montage" && file ? piecesOn(parts.clips ?? [], ref, MONTAGE_MOST) : [];
       const isMontage = stills.length >= MONTAGE_LEAST;
       const clip = file && !photo && !isMontage ? file : null;
-      const look: ShotLook = clip ? "clip" : photo || isMontage ? "picture" : drawing ? "drawing" : picture && !ghost ? (b.shape === "globe" ? "globe" : "picture") : kind === "you" ? "you" : kind === "hold" ? "hold" : ghost && (kind === "sketch" || kind === "gen") ? "ghost" : "framed";
+      const look: ShotLook = clip || filmed ? "clip" : photo || isMontage ? "picture" : drawing ? "drawing" : picture && !ghost ? (b.shape === "globe" ? "globe" : "picture") : kind === "you" ? "you" : kind === "hold" ? "hold" : ghost && (kind === "sketch" || kind === "gen") ? "ghost" : "framed";
       const f = kind === "found" || kind === "wanted" || kind === "archive" ? (parts.finds ?? []).find((x) => x.ref.section === s.id && x.ref.i === i) : undefined;
-      const take = b.sound.mode === "vo" && b.sound.status === "rec" ? newestTake.get(`${s.id}:${i}`) : undefined;
       const mode = b.sound.mode;
       /* A found shot is credited once it is in the film — kept, or there
          from the start — and not while it is still a preview to check. */
@@ -314,7 +317,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
          credited to the find it has, when it has one: the footage is whose
          it was. With no find there is nobody to name. */
       /* A still copied from a stock library is credited to whoever the library credits, whatever the shot was planned as: its terms ask for it (src/stock-nasa.ts). */
-      const credit = file?.stock ? `Credit: ${file.stock.credit}` : kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f) : kind === "wanted" && file && f ? creditOf(b.picture.what, f) : null;
+      const credit = filmed ? null : file?.stock ? `Credit: ${file.stock.credit}` : kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f) : kind === "wanted" && file && f ? creditOf(b.picture.what, f) : null;
       /* Each cut keeps its own credit. */
       const cutCredits = stills.map((c) => (c.stock ? `Credit: ${c.stock.credit}` : null));
       if (isMontage) for (const c of cutCredits) if (c && !credits.includes(c)) credits.push(c);
@@ -323,7 +326,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
          where it hasn't (the canvas's `topsOf`). */
       const own = b.own ?? {};
       /* A speed ramp is drawn over a still or over the words of a shot not made yet. Its plate while it races is the stretch itself ("11 days"); what it stops on is the line, and what the picture shows where nothing is said. The plate used to be what the shot shows, and the first film rendered for real raced past the name of a stock photograph. */
-      const embed = f && kind === "found" && (status === "have" || status === "approved") && !file ? findEmbed(f.url, mode === "sync") : null;
+      const embed = f && kind === "found" && (status === "have" || status === "approved") && !file && !filmed ? findEmbed(f.url, mode === "sync") : null;
       const ramp = b.device === "ramp" && b.ramp && rampable(b) && RAMP_LOOKS.includes(look) && !embed ? { ...b.ramp, label: spanSays(b.ramp.span), moment: mode === "vo" || mode === "sync" ? b.sound.text : b.picture.what, solid: look !== "picture" } : null;
       const creditOn = own.credit ?? wide.credits;
       if (credit && creditOn) shown.add(credit);
@@ -346,8 +349,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         what: b.picture.what,
         /* A link of yours is a preview like Scout's find, and says whose it is. */
         /* A motion graphic told as a speed ramp is made: the ramp is its picture, and nothing says "not made yet" over it. */
-        label: ramp && kind === "sketch" ? "" : photo?.stock ? STOCK_LABEL : clip?.stock?.licence === FETCHED_TERMS ? FETCHED_LABEL : clip?.stock ? STOCK_CLIP_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
-        faint: (ghost && !(ramp && kind === "sketch")) || kind === "hold",
+        label: filmed || (ramp && kind === "sketch") ? "" : photo?.stock ? STOCK_LABEL : clip?.stock?.licence === FETCHED_TERMS ? FETCHED_LABEL : clip?.stock ? STOCK_CLIP_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
+        faint: !filmed && ((ghost && !(ramp && kind === "sketch")) || kind === "hold"),
         drawing,
         image: photo ? clipSrc(photo) : (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,
         photo: Boolean(photo),
@@ -356,7 +359,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         /* Under a speed ramp the still is held: the clock is what moves. */
         camera: look === "picture" && (ramp || isMontage) ? { move: "still", x: 0.5, y: 0.5 } : look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
         depth: look === "picture" && !ramp && !isMontage ? depth : null,
-        clip: clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, sound: clip.ownSound && mode === "sync" } : null,
+        clip: filmed ? { src: `/media/${filmed.r2Key}`, durS: filmed.durMs ? filmed.durMs / 1000 : null, fromS: 0, sound: false } : clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, sound: clip.ownSound && mode === "sync" } : null,
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         /* Cleared, and nothing of the person's to play instead: it plays from where it is. Heard only where the shot's sound is the find's own words. */
         embed,

@@ -57,7 +57,8 @@ async function main() {
     process.exit(78);
   }
 
-  const browser = await chromium.launch(chromeOptions());
+  /* A camera and a microphone that are always there and never ask: the booth's camera is pressed below (src/ui/pages/booth.ts). */
+  const browser = await chromium.launch(chromeOptions({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] }));
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
   /* Anything the page throws, with the press it happened under. */
   let during = "opening";
@@ -559,6 +560,37 @@ async function main() {
       };
       await go(BASE + "/p/" + lid + "/film");
       return told();
+    });
+    /* The booth's camera (src/ui/pages/booth.ts). Camera + mic shows the camera before anything is recorded; a take read to
+       it is kept as video, the booth moves on, and the film plays that take as its shot's picture with the same file as
+       its voice. The camera here is the browser's own stand-in, which is a moving picture with a tone. */
+    await press("Camera + mic shows you, a take read to it is kept as video, and the film plays it as that line's picture", async () => {
+      await go(BASE + "/p/" + fid + "/film/booth");
+      const here = page.url();
+      await page.locator(".rec-mode[data-mode=cam]").click();
+      const seen = await until(() => page.evaluate(() => { const v = document.querySelector(".booth-cam-v"); return Boolean(v && !document.querySelector(".booth-cam").hidden && v.videoWidth > 0 && document.querySelector(".film-rec").dataset.camera === "on"); }));
+      if (seen !== true) return "Camera + mic was pressed and no picture of the camera is on the page";
+      await page.locator(".film-rec .blk-record").click();
+      const counted = await until(() => page.evaluate(() => !document.querySelector(".booth-cam-count").hidden && /^[123]$/.test(document.querySelector(".booth-cam-count").textContent.trim())), 3000);
+      if (counted !== true) return "no count-in over the camera's picture";
+      const rolling = await until(() => page.evaluate(() => !document.querySelector(".booth-cam-rec").hidden), 5000);
+      if (rolling !== true) return "the count ended and nothing says it is recording";
+      await page.waitForTimeout(1600);
+      await page.locator(".rec-stop").click();
+      if ((await until(() => page.url() !== here, 15000)) !== true) return "Stop & keep didn't move the booth on to the next line";
+      const takes = await (await page.request.get(BASE + "/p/" + fid + "/film")).text();
+      const shots = JSON.parse(/<script[^>]*id="film-play"[^>]*>([\s\S]*?)<\/script>/.exec(takes)[1]).shots;
+      const filmed = shots.filter((sh) => sh.look === "clip" && sh.clip && sh.sound.take && sh.clip.src === sh.sound.take);
+      if (filmed.length !== 1) return "the film has " + filmed.length + " shots playing a take as their picture, not one";
+      const file = await page.request.get(BASE + filmed[0].clip.src);
+      const type = file.headers()["content-type"] || "";
+      if (!/^video\//.test(type)) return "the take is kept as " + type + ", not video";
+      if ((await file.body()).length < 2000) return "the take kept is too small to hold a picture";
+      /* And back on that line, it plays as a clip, not a sound. */
+      await go(BASE + "/p/" + fid + "/film/booth?line=" + encodeURIComponent(filmed[0].section + ":" + (filmed[0].shot - 1)));
+      const back = await until(async () => (await page.locator(".booth-filmed video").count()) === 1 && (await page.locator("audio").count()) === 0);
+      await page.evaluate(() => { try { localStorage.removeItem("aldershot.booth.camera"); } catch (e) {} });
+      return back === true || "the line's booth page doesn't play the filmed take back";
     });
     await press("a doubt is written on the Argument tab, and set aside", async () => {
       await page.request.post(BASE + "/p/" + fid + "/film/wide/facts", { form: { on: "1" }, maxRedirects: 0 });

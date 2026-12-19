@@ -33,18 +33,36 @@ export interface FilmTake {
   reason: string | null;
   /** The read itself: first word's start to last word's end. */
   measuredMs: number | null;
+  /** What was recorded: a sound type, or a video type when the take was filmed (`isFilmed`). Sound when it isn't said. */
+  mime?: string;
+}
+
+/** The types a take may be: what browsers' recorders make, sound only or filmed. */
+export const TAKE_MIMES = ["audio/webm", "audio/mp4", "audio/ogg", "video/webm", "video/mp4"] as const;
+/** A filmed take has the camera's picture in it: the shot shows it, in step with the voice (src/film-player.ts). */
+export const isFilmed = (t: Pick<FilmTake, "mime"> | null | undefined): boolean => Boolean(t?.mime?.startsWith("video/"));
+
+/** The most a take of one line may weigh. A minute of a line read to camera at the booth's 2.5 Mbit/s is under 20 MB; sound alone is far less. */
+export const TAKE_MOST_BYTES = { sound: 25 * 1024 * 1024, filmed: 90 * 1024 * 1024 };
+
+/** What a take sent to the booth is, from the type the browser says it recorded: one of `TAKE_MIMES`, else the sound type every take used to be. Its file's ending and the most it may weigh go with it. */
+export function takeFile(contentType: string | null | undefined): { mime: string; ext: string; most: number } {
+  const base = String(contentType ?? "").split(";")[0].trim().toLowerCase();
+  const mime = (TAKE_MIMES as readonly string[]).includes(base) ? base : "audio/webm";
+  const ext = mime.endsWith("/mp4") ? "mp4" : mime === "audio/ogg" ? "ogg" : "webm";
+  return { mime, ext, most: mime.startsWith("video/") ? TAKE_MOST_BYTES.filmed : TAKE_MOST_BYTES.sound };
 }
 
 /** Store a take's row. The audio is put in storage first, by the caller, so a row never points at nothing. */
 export async function addFilmTake(
   db: D1Database,
-  t: { projectId: string; ref: BlockRef; r2Key: string; durMs: number | null },
+  t: { projectId: string; ref: BlockRef; r2Key: string; durMs: number | null; mime?: string },
   now = Date.now(),
 ): Promise<string> {
   const id = ulid(now);
   await db
-    .prepare("INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, t.projectId, t.ref.section, t.ref.i, t.r2Key, t.durMs, now)
+    .prepare("INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, mime) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, t.projectId, t.ref.section, t.ref.i, t.r2Key, t.durMs, now, t.mime ?? "audio/webm")
     .run();
   return id;
 }
@@ -53,10 +71,10 @@ export async function addFilmTake(
 export async function filmTakes(db: D1Database, projectId: string): Promise<FilmTake[]> {
   const { results } = await db
     .prepare(
-      "SELECT id, section, block, r2_key, dur_ms, created_at, verdict, reason, measured_ms FROM film_takes WHERE project_id = ? ORDER BY created_at, rowid",
+      "SELECT id, section, block, r2_key, dur_ms, created_at, verdict, reason, measured_ms, mime FROM film_takes WHERE project_id = ? ORDER BY created_at, rowid",
     )
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; r2_key: string; dur_ms: number | null; created_at: number; verdict: string | null; reason: string | null; measured_ms: number | null }>();
+    .all<{ id: string; section: string; block: number; r2_key: string; dur_ms: number | null; created_at: number; verdict: string | null; reason: string | null; measured_ms: number | null; mime: string | null }>();
   return (results ?? []).map((r) => ({
     id: r.id,
     ref: { section: r.section, i: r.block },
@@ -66,6 +84,7 @@ export async function filmTakes(db: D1Database, projectId: string): Promise<Film
     verdict: r.verdict === "matches" || r.verdict === "drifted" || r.verdict === "unclear" ? r.verdict : null,
     reason: r.reason,
     measuredMs: r.measured_ms,
+    mime: r.mime || "audio/webm",
   }));
 }
 
