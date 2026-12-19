@@ -124,7 +124,7 @@ export function wayNow(b: Pick<ComputedBlock, "picture">): string {
 export interface ShotPageData {
   /** The film's music has a beat that was found (src/film-tempo.ts): a montage can be cut on its bars. */
   beat?: boolean;
-  /** The stills on the shot, oldest first (src/film-clips.ts, `stillsOn`): held, the newest is its picture; a montage cuts through them. */
+  /** The files on the shot, pictures and videos, oldest first (src/film-clips.ts, `piecesOn`): held, the newest is its picture; a montage cuts through them. */
   stills?: FilmClip[];
   /** A search of NASA's library made from this page (src/stock-nasa.ts), and why the last "Use this picture" didn't. */
   stock?: StockFound | null;
@@ -655,12 +655,17 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
   const strip =
     stills.length >= 2
       ? `<div id="stills" style="margin-top:12px">
-        <div data-content style="font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(stillsSay(stills.length, montage))}</div>
+        <div data-content style="font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(stillsSay(stills.length, montage, stills.filter((x) => !isPhoto(x)).length))}</div>
         <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${stills
           .map(
             (s, k) => `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/off" style="margin:0;display:flex;flex-direction:column;gap:5px;width:112px">
             <input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="clip" value="${esc(s.id)}">
-            <img alt="" src="${esc(clipSrc(s))}" style="display:block;width:112px;aspect-ratio:16/10;object-fit:cover;border-radius:6px;background:#000">
+            ${
+              /* A video in the strip shows the frame it comes in on. */
+              isPhoto(s)
+                ? `<img alt="" src="${esc(clipSrc(s))}" style="display:block;width:112px;aspect-ratio:16/10;object-fit:cover;border-radius:6px;background:#000">`
+                : `<video muted playsinline preload="metadata" src="${esc(clipSrc(s))}#t=${(Math.max(0, s.fromMs) / 1000).toFixed(1)}" style="display:block;width:112px;aspect-ratio:16/10;object-fit:cover;border-radius:6px;background:#000"></video>`
+            }
             <span data-content style="font-size:${SIZE.meta};color:${C.ink45};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${k + 1}${s.stock ? ` · ${esc(s.stock.credit)}` : ""}</span>
             <span style="display:flex;gap:4px">${
               /* Its place in the order: the ends have one way to go, and only that one is offered. */
@@ -723,6 +728,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
              <span style="font-size:${SIZE.meta};color:${C.ink45}">${CLIP_END_SAYS}</span>
            </form>
            ${clipRunsOut(clip.fromMs, shotS, clip.durMs) ? `<div data-content class="clip-short" style="margin-top:6px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">${clipShortSays(clip.durMs as number)}</div>` : ""}
+           ${strip}
            <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
              <form method="post" action="/p/${esc(projectId)}/film/shot/clip/sound" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="own" value="${clip.ownSound ? "0" : "1"}"><button type="submit" style="${quiet}">${clip.ownSound ? CLIP_SOUND_OFF : CLIP_SOUND_ON}</button></form>
              ${pick("Upload another")}

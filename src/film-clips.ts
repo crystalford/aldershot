@@ -367,6 +367,15 @@ export function stillsOn(clips: FilmClip[], ref: BlockRef, most = 8): FilmClip[]
 }
 
 /**
+ * Every file on a shot, pictures and videos, oldest first, the newest
+ * `most`: what a montage cuts through since 18 Dec, when a video became a
+ * cut a montage can have. Held, the shot still shows only its newest.
+ */
+export function piecesOn(clips: FilmClip[], ref: BlockRef, most = 8): FilmClip[] {
+  return clips.filter((c) => c.ref.section === ref.section && c.ref.i === ref.i).slice(-most);
+}
+
+/**
  * Move one still a place earlier or later among the shot's stills. The order
  * is the order they were put on, so the stills trade the times they were put
  * on: the same times, handed out in the new order (made a millisecond apart
@@ -374,7 +383,8 @@ export function stillsOn(clips: FilmClip[], ref: BlockRef, most = 8): FilmClip[]
  * anything changed: the first can't go earlier, nor the last later.
  */
 export async function moveStill(db: D1Database, projectId: string, ref: BlockRef, clipId: string, to: "earlier" | "later"): Promise<boolean> {
-  const stills = (await filmClips(db, projectId)).filter((c) => c.ref.section === ref.section && c.ref.i === ref.i && isPhoto(c));
+  /* Pictures and videos alike: the order is the montage's, and a video is one of its cuts. */
+  const stills = (await filmClips(db, projectId)).filter((c) => c.ref.section === ref.section && c.ref.i === ref.i);
   const at = stills.findIndex((c) => c.id === clipId), swap = to === "earlier" ? at - 1 : at + 1;
   if (at < 0 || swap < 0 || swap >= stills.length) return false;
   const times = stills.map((c) => c.at);
@@ -403,8 +413,12 @@ export function photoOn(clips: FilmClip[], s: { id: string; blocks: Array<{ pict
     const c = b && CLIP_KINDS.includes(b.picture.kind) ? clipOf(clips, { section: s.id, i }) : null;
     return !!c && isPhoto(c);
   };
-  /* And how many stills it has, for the way that cuts through them (src/film-pitch.ts). */
-  return Object.assign(has, { stills: (i: number) => (has(i) ? stillsOn(clips, { section: s.id, i }).length : 0) });
+  /* And how many files it has, pictures and videos, for the way that cuts through them (src/film-pitch.ts). */
+  const any = (i: number) => {
+    const b = s.blocks[i];
+    return Boolean(b && CLIP_KINDS.includes(b.picture.kind) && clipOf(clips, { section: s.id, i }));
+  };
+  return Object.assign(has, { stills: (i: number) => (any(i) ? piecesOn(clips, { section: s.id, i }).length : 0) });
 }
 
 /** Where the page reads a clip from: the media route, which checks whose it is. */

@@ -332,6 +332,41 @@ async function main() {
     /* Montage on a beat (src/film-montage.ts). Three photos go on a shot the way a person's own do, by upload; the
        scene then offers the montage; one press has to reach the film: the shot playing its pictures in turn, in
        the order they were put on, in the picture over the stage. And one press puts it back to the newest. */
+    /* Video in a montage (src/film-montage.ts, since 18 Dec): a picture and then a video on a shot, told as a montage
+       from its page. Playing, the first cut is the picture drawn by the marks; then the page's video plays the clip
+       under them, with the marks' frame clear over it. A two-second test pattern, 64 by 36, made with ffmpeg. */
+    await press("a picture and a video on a shot, told as a montage, play in turn: the video under the montage's marks", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, video montage", script: "The kettle was in a box marked books.\n\nNext time I label the boxes." }, maxRedirects: 0 });
+      const mid = String(made.headers()["location"] || "").split("/")[2];
+      if (!mid) return "no film was made";
+      await page.request.post(BASE + "/p/" + mid + "/film/shot", { form: { at: "s1:0", kind: "wanted", what: "The boxes in the hall" }, maxRedirects: 0 });
+      const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4oaEBAALUARkFUI+kAAAAAElFTkSuQmCC";
+      const MP4 = "AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAP8bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAyZ0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAAAkAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAIAAABAAAAAAKebWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAUABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAACSW1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAglzdGJsAAAAwXN0c2QAAAAAAAAAAQAAALFhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAJABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAAN2F2Y0MBZAAK/+EAGmdkAAqscgREf58BEAAAAwAQAAADAUDxIlhGAQAGaOhDssiw/fj4AAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAABcMAAAXDAAAABhzdHRzAAAAAAAAAAEAAAAUAAAEAAAAABRzdHNzAAAAAAAAAAEAAAABAAAAgGN0dHMAAAAAAAAADgAAAAEAAAgAAAAAAQAAHAAAAAABAAAMAAAAAAIAAAAAAAAAAgAABAAAAAABAAAgAAAAAAEAAAwAAAAAAgAAAAAAAAADAAAEAAAAAAEAAAgAAAAAAQAAGAAAAAABAAAIAAAAAAEAAAAAAAAAAgAABAAAAAAcc3RzYwAAAAAAAAABAAAAAQAAABQAAAABAAAAZHN0c3oAAAAAAAAAAAAAABQAAARCAAAALQAAABMAAAARAAAAEwAAAA8AAAAPAAAANwAAAA4AAAANAAAADgAAAA8AAAAOAAAADgAAABcAAAAgAAAAEQAAAA4AAAAOAAAAEAAAABRzdGNvAAAAAAAAAAEAAAQsAAAAYnVkdGEAAABabWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAtaWxzdAAAACWpdG9vAAAAHWRhdGEAAAABAAAAAExhdmY2MC4xNi4xMDAAAAAIZnJlZQAABcttZGF0AAACvQYF//+53EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NCByMzEwOCAzMWUxOWY5IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyMyAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTEgcmVmPTE2IGRlYmxvY2s9MTowOjAgYW5hbHlzZT0weDM6MHgxMzMgbWU9dW1oIHN1Ym1lPTEwIHBzeT0xIHBzeV9yZD0xLjAwOjAuMDAgbWl4ZWRfcmVmPTEgbWVfcmFuZ2U9MjQgY2hyb21hX21lPTEgdHJlbGxpcz0yIDh4OGRjdD0xIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS0yIHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgc3RpdGNoYWJsZT0xIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz04IGJfcHlyYW1pZD0yIGJfYWRhcHQ9MiBiX2JpYXM9MCBkaXJlY3Q9MyB3ZWlnaHRiPTEgb3Blbl9nb3A9MCB3ZWlnaHRwPTIga2V5aW50PTI1MCBrZXlpbnRfbWluPTEwIHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9NjAgcmM9Y3JmIG1idHJlZT0xIGNyZj00MC4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4wMACAAAABfWWIgQAGv9QdVp08b0hu9ymcjmugPqvwq+5mm4fa7QrjEceRicSksXcEF7P5mEFjYxc+koVCZqC88OSEPU42wfHyw2/J0YvHTuxw3/eods91v+X/9CNUcH5pyCXVSL4wLSRRZ5lOJmIB2ha+ZFgdnjebdHiBNWKsjw8Ohnpc2XZCivrPLs1I60Nyd1e6nJzk7yXg/+jqpL+qWxU7hC25muwHoxgl5Vrj5Sue7ch8fHu6+JD0hT3xNHPYoO6p5eeojgui8FEJCTQmqbP7qvfuRapUSn2u2YDUZTNONQ+N+ZOClX5856namiff6ZDymtHAC5fB1HlRYukfy/TszwU/tfURNMYChIpzku7zGxAF7yK4pUX6MbmLKMhkJ2A8b97qIQ9ip99k0xzpUjGr4kNCVZqvvM0PRxf9gJBJ7KkbxlA3O4VGUYKPbZrm/ss6tCLX1nX1lRwiKlUCpWlF5033Wgh+s4ngZphbgNROkg4L5EA7w85CA0ZyYnQz/72fbwAAAClBmgjNiHP/40so+n5m9yafd7xUayWzvtKAgf/aPmzGEfIVTFpV3OBbgAAAAA9BnhBnEEn/9rP17Me8+JMAAAANAZ4YJogs//yQRqhU3AAAAA8BnhhOiCz/+NRLf/BafB0AAAALAZ4YjUgs/9UffD0AAAALAZ4YrUgs/9TK6IEAAAAzQZoZqTUCAtEymBBB//cgvX3giaBc02f+ZGlPtsT6H+ofZh2+RysiGHWkLM39nkHWPknVAAAACkGeIS3EEn/d/OAAAAAJAZ4o7aILP7WAAAAACgGeKQ2iCz/XxvEAAAALAZ4pTJILP+KEpnAAAAAKAZ4pbJILP+HvwAAAAAoBnimMkgs/4e/BAAAAE0GaKcm1AgLa0TKYAQQfncgXG0kAAAAcQZoyafwIFLa0TKYAEFn/skZfF/MFqc4wfEpOwQAAAA1BnjoM0QTf0taeaXrgAAAACgGeQezIgs/RzWAAAAAKAZ5CLPILP9MAhQAAAAwBnkJM8gs/1ayoH4A=";
+      let up = await page.request.post(BASE + "/api/films/" + mid + "/clips?at=s1:0", { headers: { "content-type": "image/png" }, data: Buffer.from(png, "base64") });
+      if (up.status() !== 200) return "the picture wasn't taken: " + up.status();
+      await page.waitForTimeout(5);
+      up = await page.request.post(BASE + "/api/films/" + mid + "/clips?at=s1:0", { headers: { "content-type": "video/mp4", "x-duration-ms": "2000" }, data: Buffer.from(MP4, "base64") });
+      if (up.status() !== 200) return "the video wasn't taken: " + up.status();
+      await go(BASE + "/p/" + mid + "/film/shot?at=s1:0");
+      if (!(await page.locator('#stills video').count())) return "the shot's strip doesn't show the video";
+      const option = page.locator('input[name="device"][value="montage"]');
+      if (!(await option.count())) return "a shot of a picture and a video isn't offered the montage";
+      await option.check();
+      await Promise.all([page.waitForLoadState("load"), page.locator('form:has(input[name="device"][value="montage"]) button[type="submit"]').first().click()]);
+      await go(BASE + "/p/" + mid + "/film");
+      const sh = await page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).shots[0]);
+      if (!sh.montage || sh.montage.cuts.length !== 2 || !sh.montage.cuts[1].video) return "the film's first shot is " + JSON.stringify(sh.montage) + ", not a montage of a picture and a video";
+      await page.locator(".now-play").click();
+      const state = () => page.evaluate(() => {
+        const v = document.querySelector(".now-clip"), r = document.querySelector(".now-ramp");
+        return { video: v && !v.hidden, src: v ? v.getAttribute("src") : null, t: v ? v.currentTime : 0, clear: r ? !/fill="#0E0E11"/.test(r.innerHTML) : false };
+      });
+      if ((await until(async () => (await state()).video === false, 4000)) !== true) return "the picture's cut shows the video";
+      if ((await until(async () => { const s = await state(); return s.video && s.src === sh.montage.cuts[1].image && s.clear; }, 12000)) !== true) return "the second cut never played the video under clear marks: " + JSON.stringify(await state());
+      if ((await until(async () => (await state()).t > 0.2, 6000)) !== true) return "the video is on but isn't playing";
+      return true;
+    });
+
     await press("three pictures on a shot can be told as a montage: the film cuts from the first to the second, with room for all three, and one press puts it back", async () => {
       const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, montage", script: "The kettle was in a box marked books.\n\nNext time I label the boxes." }, maxRedirects: 0 });
       const mid = String(made.headers()["location"] || "").split("/")[2];

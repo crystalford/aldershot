@@ -11,11 +11,14 @@
  * equal share of the shot. That equal share is the beat; nothing listens to
  * the music for one, which is the canvas's "Cut to music" and not this.
  *
- * WHERE THE PICTURES COME FROM. The canvas says "sources found by Scout",
- * and Scout's finds are links that play where they live (invariant 9), so
- * they can't be cut together. What can: stills the person put on the shot,
- * their own photos and pictures from a stock library (src/stock-nasa.ts).
- * Each keeps its own credit, shown while it is on screen and in the roll.
+ * WHERE THE PICTURES COME FROM. The canvas says "sources found by Scout".
+ * What a montage cuts through is every file on the shot: the person's own
+ * photos and videos, pictures and clips from a stock library
+ * (src/stock-nasa.ts), and, for the owner, clips their own computer fetched
+ * for Scout's finds (src/home-fetch.ts). Videos since 18 Dec: a video cut
+ * plays from where it comes in, under the marks, which leave its frame clear
+ * (`cut.video`). Each cut keeps its own credit, shown while it is on screen
+ * and in the roll.
  *
  * TWO OF THE CANVAS'S OTHER WAYS ARE A MONTAGE WITH SOMETHING ADDED, and it
  * draws them so (`beat.glitch`, `beat.count`):
@@ -88,7 +91,13 @@ export interface MontageShot extends Omit<Montage, "music"> {
    * gets on screen. Absent, each picture has an equal share of the shot.
    */
   edges?: number[];
-  cuts: Array<{ image: string; credit: string | null }>;
+  /**
+   * Each cut's picture, and its credit. A cut that is a video (since 18 Dec)
+   * says so with `video`: its picture is played under the marks, from
+   * `from` seconds into its file, by the page's player or by the encoder,
+   * and the marks leave that cut's frame clear for it.
+   */
+  cuts: Array<{ image: string; credit: string | null; video?: true; from?: number }>;
   ink: string;
   /** The dark behind the number and under the credit, so both read over a bright picture. */
   shade: string;
@@ -139,8 +148,10 @@ export function montageMarks(m: MontageShot, lt: number): string {
   const cut = cuts[i];
   const torn = Boolean(m.glitch) && local < 0.28;
   const parts: string[] = [];
-  parts.push('<rect width="' + W + '" height="' + H + '" fill="' + m.back + '"/>');
-  if (cut && cut.image) {
+  /* A cut that is a video is played under the marks: nothing is drawn behind them on it. */
+  const footage = Boolean(cut && cut.video);
+  if (!footage) parts.push('<rect width="' + W + '" height="' + H + '" fill="' + m.back + '"/>');
+  if (cut && cut.image && !footage) {
     const dx = torn ? (hash(i + Math.floor(lt * 40)) - 0.5) * 30 : 0;
     parts.push('<image href="' + esc(cut.image) + '" x="' + dx.toFixed(1) + '" y="0" width="' + W + '" height="' + H + '" preserveAspectRatio="xMidYMid slice"/>');
   }
@@ -183,5 +194,8 @@ export const LEAD_LEAST_S = 0.6;
 export function musicEdges(bars: readonly number[], pictures: number): number[] {
   return [0, ...bars.filter((t) => t >= LEAD_LEAST_S)].slice(0, Math.max(1, pictures));
 }
-export const stillsSay = (n: number, montage: boolean): string =>
-  montage ? `${n} pictures on this shot, cut through in this order.` : `${n} pictures on this shot. Held, it shows the newest. Told as a montage, it cuts through them in this order.`;
+/** What the strip of a shot's files says. "Pictures" until a video is among them, then what they are. */
+export const stillsSay = (n: number, montage: boolean, videos = 0): string => {
+  const what = videos ? (videos === n ? "clips" : "pictures and clips") : "pictures";
+  return montage ? `${n} ${what} on this shot, cut through in this order.` : `${n} ${what} on this shot. Held, it shows the newest. Told as a montage, it cuts through them in this order.`;
+};
