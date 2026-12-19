@@ -751,14 +751,23 @@ async function main() {
       };
       const differ = (a, b) => { let n = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) if (Math.abs(a[i] - b[i]) > 12) n++; return n; };
       const half = sh.dur / 2;
-      /* The picture's cut is still; the video's moves; and they are two different pictures. */
-      const p1 = grab(sh.startS + 0.4, 'video-montage-1.png'), p2 = grab(sh.startS + half - 0.4);
-      const v1 = grab(sh.startS + half + 0.4, 'video-montage-2.png'), v2 = grab(sh.startS + sh.dur - 0.3, 'video-montage-3.png');
-      const still2 = differ(p1, p2), moves = differ(v1, v2), apart = differ(p1, v1);
+      /* The picture's cut holds still once the film's opening fade from black is over (DISSOLVE_S, 0.8 s). */
+      const p1 = grab(sh.startS + 0.9, 'video-montage-1.png'), p2 = grab(sh.startS + half - 0.2);
+      const still2 = differ(p1, p2);
       if (still2 > 150) throw new Error(`the picture's cut changes as it holds (${still2} of 5184 points)`);
-      if (!moves) throw new Error('the video\'s cut is the same frame at both ends: it isn\'t playing');
+      /* The video's cut is the clip itself, from where it comes in: its frame half a second into the cut is the
+         clip's own frame half a second after its start, give or take the number and the credit drawn over it. */
+      const vid = one("SELECT key, from_ms FROM film_clips WHERE project_id=? AND off=0 AND mime='video/mp4' ORDER BY created_at DESC LIMIT 1", id);
+      const src = path.join(OUT, 'video-montage-source.mp4');
+      writeFileSync(src, Buffer.from(await (await fetch(`${BASE}/media/${vid.key}`)).arrayBuffer()));
+      const from = Math.max(0, Number(vid.from_ms) || 0) / 1000;
+      const own = (t) => execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', String(t), '-i', src, '-frames:v', '1', '-vf', 'scale=96:54:force_original_aspect_ratio=increase,crop=96:54', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 24 });
+      const v1 = grab(sh.startS + half + 0.5, 'video-montage-2.png');
+      const same = differ(v1, own(from + 0.5)), wrong = differ(v1, own(from + 0.5 + 20));
+      const apart = differ(p1, v1);
+      if (same > 900) throw new Error(`the video's cut isn't the clip from where it comes in (${same} of 5184 points differ from the clip's own frame at ${(from + 0.5).toFixed(1)}s)`);
       if (apart < 500) throw new Error(`the picture and the video look nearly the same (${apart} of 5184 points differ)`);
-      return `a picture then NASA's clip, ${sh.dur}s; the picture holds (${still2} points change), the clip moves (${moves}), and they differ (${apart} of 5184)`;
+      return `a picture then NASA's clip, ${sh.dur}s; the picture holds (${still2} points change); the clip's cut matches the clip at ${(from + 0.5).toFixed(1)}s (${same} of 5184 points off, against ${wrong} for a frame 20s later); picture and clip differ (${apart})`;
     });
 
   /* ═══ A SCRIPT READ FOR CLAIMS (src/film-claim-read.ts) ═════════════════
