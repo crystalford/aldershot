@@ -757,10 +757,10 @@ async function main() {
       if (still2 > 150) throw new Error(`the picture's cut changes as it holds (${still2} of 5184 points)`);
       /* The video's cut is the clip itself, from where it comes in: its frame half a second into the cut is the
          clip's own frame half a second after its start, give or take the number and the credit drawn over it. */
-      const vid = one("SELECT key, from_ms FROM film_clips WHERE project_id=? AND off=0 AND mime='video/mp4' ORDER BY created_at DESC LIMIT 1", id);
+      const vid = one("SELECT r2_key, start_ms FROM film_clips WHERE project_id=? AND off=0 AND mime='video/mp4' ORDER BY created_at DESC LIMIT 1", id);
       const src = path.join(OUT, 'video-montage-source.mp4');
-      writeFileSync(src, Buffer.from(await (await fetch(`${BASE}/media/${vid.key}`)).arrayBuffer()));
-      const from = Math.max(0, Number(vid.from_ms) || 0) / 1000;
+      writeFileSync(src, Buffer.from(await (await fetch(`${BASE}/media/${vid.r2_key}`)).arrayBuffer()));
+      const from = Math.max(0, Number(vid.start_ms) || 0) / 1000;
       const own = (t) => execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', String(t), '-i', src, '-frames:v', '1', '-vf', 'scale=96:54:force_original_aspect_ratio=increase,crop=96:54', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 24 });
       const v1 = grab(sh.startS + half + 0.5, 'video-montage-2.png');
       const same = differ(v1, own(from + 0.5)), wrong = differ(v1, own(from + 0.5 + 20));
