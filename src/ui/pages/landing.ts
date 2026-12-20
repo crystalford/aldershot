@@ -17,8 +17,8 @@
  *
  * WHAT IT DOESN'T SAY, because nothing here does it yet: generated pictures
  * (a "Planned" move, the hero's painted shot left a sketch, the canvas's
- * second ask and its per-second prices left out), a source traced back to
- * where it began (Scout's "Traced" is "Planned"). "Read how it works" opens
+ * second ask and its per-second prices left out). Scout's "Traced" is built
+ * (src/scout-trace.ts). "Read how it works" opens
  * the Manual (src/ui/pages/manual.ts). The rules demo
  * this page used to carry — a council meeting cut by four switches — is the
  * old product's pitch; the canvas has no place for it.
@@ -289,7 +289,7 @@ const STEPS5: Array<[string, string, string, boolean]> = [
 const SCOUT: Array<[string, string, string, string, string]> = [
   ["Linked", GREEN, "none", "Found and checked. It’s credited on screen and plays from the original.", ""],
   ["A ghost", "transparent", "inset 0 0 0 1.5px #E3A29B", "Not cleared yet, or not found yet. It shows in the film, but the film can’t be exported until it’s sorted out.", ""],
-  ["Traced", "#6F8CFF", "none", "The original source has been found: the programme, the publication, the date.", "Planned"],
+  ["Traced", "#6F8CFF", "none", "The original source has been found: the programme, the publication, the date.", ""],
   ["Nothing backs this", "#E3A29B", "none", "No source was found. The claim stays marked on screen until one is — or you take it out.", ""],
 ];
 

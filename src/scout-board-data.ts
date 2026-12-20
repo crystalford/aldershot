@@ -14,9 +14,10 @@
  */
 
 import { boardRunId } from "./scout-night.ts";
-import type { BoardBeat, BoardData, BoardRow, AcqState, CrowdKind, Route } from "./ui/pages/board.ts";
+import type { BoardBeat, BoardData, BoardRow, AcqState, CrowdKind, Route, Traced } from "./ui/pages/board.ts";
 import { ghostsFor } from "./scout-external.ts";
 import { deepLink } from "./scout-mission.ts";
+import { isCopy } from "./scout-trace.ts";
 
 interface LedgerJoin {
   id: string;
@@ -37,6 +38,8 @@ interface LedgerJoin {
   transcript: string | null;
   published_at: number | null;
   url: string | null;
+  kind: string | null;
+  original_of: string | null;
 }
 
 /**
@@ -111,7 +114,7 @@ export async function boardFor(db: D1Database, projectId: string): Promise<Board
     db
       .prepare(
         "SELECT l.*, s.title AS title, s.channel AS channel, s.adapter AS host, s.transcript AS transcript, s.url AS url, " +
-          "s.published_at AS published_at FROM scout_ledger l " +
+          "s.published_at AS published_at, s.kind AS kind FROM scout_ledger l " +
           "LEFT JOIN scout_sources s ON s.id = l.source_id WHERE l.run_id = ? ORDER BY l.created_at",
       )
       .bind(runId)
@@ -142,8 +145,26 @@ export async function boardFor(db: D1Database, projectId: string): Promise<Board
   const ghosts = await ghostsFor(db, projectId);
   const attached = new Set(ghosts.map((g) => g.ledgerId));
 
+  const byId = new Map((rows ?? []).map((r) => [String(r.id), r]));
+  const creditOf = (r: LedgerJoin): string =>
+    [`Source: ${r.channel ?? "unknown"}`, r.host ?? "", when(r.published_at)].filter(Boolean).join(" · ");
+
   for (const r of rows ?? []) {
     const verified = r.verify === "verified";
+    /* Traced: the words, followed back to where they were first said (src/scout-trace.ts). The credit names
+       the original first and the copy as a "via" — the person who said it, then the person who found it. */
+    const original = verified && r.original_of ? byId.get(String(r.original_of)) : undefined;
+    const trace: Traced | undefined = !verified || !isCopy(r.kind)
+      ? undefined
+      : original
+      ? {
+          found: true,
+          sourceName: original.title ?? original.channel ?? "unknown source",
+          credit: creditOf(original),
+          url: original.url ? deepLink(original.url, Number(original.t_start_s)) : null,
+          tS: Number(original.t_start_s),
+        }
+      : { found: false, copyKind: String(r.kind) };
     if (verified) verifiedMoments += 1;
     else crowdRows += 1;
 
@@ -175,11 +196,14 @@ export async function boardFor(db: D1Database, projectId: string): Promise<Board
       credit:
         r.transcript === "yours"
           ? "no credit needed — your own capture"
-          : [`Source: ${r.channel ?? "unknown"}`, r.host ?? "", when(r.published_at)].filter(Boolean).join(" · "),
+          : original
+          ? `${creditOf(original)} · via ${r.channel ?? r.title ?? "a compilation"}`
+          : creditOf(r),
       ...(r.crowd_signals_n ? { crowdSignals: Number(r.crowd_signals_n) } : {}),
       ledgerId: String(r.id),
       url: r.url ? deepLink(r.url, Number(r.t_start_s)) : null,
       ...(verified && attached.has(String(r.id)) ? { attached: true } : {}),
+      ...(trace ? { trace } : {}),
     };
     const key = String(r.beat_id ?? "");
     byBeat.set(key, [...(byBeat.get(key) ?? []), row]);

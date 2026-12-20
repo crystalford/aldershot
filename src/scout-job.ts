@@ -29,6 +29,7 @@
  */
 
 import type { Env } from "./env.ts";
+import { traceRun } from "./scout-trace.ts";
 import { QuotaLedger, d1QuotaStore, runSearches, type ScoutAdapter, type SearchRequest } from "./scout-adapters.ts";
 import { decompose } from "./scout-decompose.ts";
 import { scanSource } from "./scout-scan-run.ts";
@@ -261,6 +262,11 @@ export async function runScoutPhase(env: Env, job: ScoutJob): Promise<ScoutJob |
        * nothing underneath it.
        */
       const out = await verifyRun(env, { runId: job.runId });
+      /* What was just verified may be the original a compilation was cut
+         from, and every verified moment is owed its credit now — spec 18
+         §6's "at verify time". src/scout-trace.ts; no model. */
+      const trace = await traceRun(env.DB, job.runId);
+      if (trace.traced) console.log(`[scout] traced ${trace.traced} cop${trace.traced === 1 ? "y" : "ies"} to where it was first said`);
       console.log(
         `[scout] verify: ${out.checked} checked — ${out.verified} verified, ` +
           `${out.paraphrase} paraphrase, ${out.rejected} rejected` +
