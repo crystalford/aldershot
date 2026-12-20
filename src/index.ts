@@ -11,6 +11,7 @@
  */
 
 import { KIND_LIKE, kindsOf } from "./kinds.ts";
+import { threadMap } from "./thread-map.ts";
 import { markLooked, morning, morningSays, NIGHT_HOUR_UTC, setWatch, tonight, watching } from "./scout-night.ts";
 import { AGENT_MOMENTS, agentKeyOf, agentUser, dropAgentKey, momentsAnswer, newAgentKey, receiptsAnswer } from "./agent.ts";
 import { claimRefusals, refuseClaim } from "./film-claim-looks.ts";
@@ -1181,6 +1182,8 @@ const roomHandler = async (c: Ctx) => {
         mode,
         meaningUnavailable: mode === "exact" ? false : meaningUnavailable,
         threads: threads.map((t) => ({ name: t.name, moments: t.clip_count })),
+        /* Each thread in four moments, under the archive sentence (src/thread-map.ts). */
+        threadMap: await threadMap(c.env.DB, user.id),
         working,
         finished,
         sources: sources.map((s) => ({

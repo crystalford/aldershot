@@ -49,23 +49,44 @@ const dot = (a: Vec, b: Vec) => {
   return s;
 };
 
-export function kindsOf(pool: Array<{ id: string; quote: string }>): Kinds {
+/** Each moment's words that carry meaning, weighed by how rare they are in the pool, at unit length so a dot is a cosine. */
+function vectorsOf(pool: Array<{ quote: string }>): { vecs: Vec[]; words: Set<string>[]; df: Map<string, number>; said: Map<string, string> } {
   const said = new Map<string, string>();
   const words = pool.map((m) => new Set([...meaningWords(m.quote)].map((w) => stem(w, said))));
   const df = new Map<string, number>();
   for (const ws of words) for (const w of ws) df.set(w, (df.get(w) ?? 0) + 1);
   const n = pool.length;
-  /* Rare words weigh more; a word in every moment says nothing about any of them. Unit length, so a dot is a cosine. */
   const vecs: Vec[] = words.map((ws) => {
     const v: Vec = new Map();
-    for (const w of ws) {
-      /* Gentle: a word half the pool shares still counts, since a kind can be half the pool. */
-      v.set(w, Math.log(1 + n / (df.get(w) ?? 1)));
-    }
+    /* Gentle: a word half the pool shares still counts, since a kind can be half the pool. */
+    for (const w of ws) v.set(w, Math.log(1 + n / (df.get(w) ?? 1)));
     const len = Math.sqrt([...v.values()].reduce((s, x) => s + x * x, 0)) || 1;
     for (const [w, x] of v) v.set(w, x / len);
     return v;
   });
+  return { vecs, words, df, said };
+}
+
+/**
+ * A THREAD, AT A GLANCE (the research's thread map): the three moments most
+ * like the rest of it, and the one least like them. A thread of fewer than
+ * five has no outlier: four moments have no "rest" to stand apart from.
+ * Up to KIND_MOST moments; past that the first ones stand for it.
+ */
+export function typicalOf(moments: Array<{ id: string; quote: string }>): { typical: string[]; outlier: string | null } {
+  const ms = moments.slice(0, KIND_MOST);
+  const { vecs } = vectorsOf(ms);
+  const centre = ms.map((_, i) => (ms.length > 1 ? ms.reduce((s, _m, j) => (j === i ? s : s + dot(vecs[i], vecs[j])), 0) / (ms.length - 1) : 0));
+  const order = ms.map((_, i) => i).sort((a, b) => centre[b] - centre[a] || a - b);
+  const typical = order.slice(0, 3).map((i) => ms[i].id);
+  const last = order.at(-1);
+  const outlier = ms.length >= 5 && last !== undefined ? ms[last].id : null;
+  return { typical, outlier };
+}
+
+export function kindsOf(pool: Array<{ id: string; quote: string }>): Kinds {
+  const { vecs, words, df, said } = vectorsOf(pool);
+  const n = pool.length;
 
   const nearest = new Map<string, number>();
   const like: number[][] = vecs.map(() => []);

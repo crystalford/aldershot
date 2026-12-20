@@ -450,7 +450,12 @@ nobody can check.
     transcript *before* each moment and by meaning (vectors), named by a
     model; the closer's third proposal (another voice answers), which needs
     who is speaking; the "adjacent moments may not share a kind" rule; and
-    standouts **furthest from every thread**. The order is by a voice's
+    standouts **furthest from every thread**. *The thread map, built 20
+    Dec* (`src/thread-map.ts`): the five biggest threads on the room's
+    archive card, folded, each as the three moments most like the rest of
+    it and the one least like them, each playing at its second. Measured by
+    words (`typicalOf`), like kinds. Plans are not yet made from it (the
+    research's Experiment 2 compares the two). The order is by a voice's
     loudness, range and pace and says so; whether a viewer feels that as
     escalation is the research's Experiment 1 and hasn't been run.
   Three things to know before building on it:

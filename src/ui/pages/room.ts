@@ -25,6 +25,8 @@ import { esc } from "../shell.ts";
 import { composer, workingRow, type FinishedJob, type WorkingJob } from "./home.ts";
 import { LINE, OUTSIDE_PREFS, PILL, type OutsidePref } from "../../outside.ts";
 import { archiveSentence, countLine } from "../../archive.ts";
+import type { MapMoment, MapThread } from "../../thread-map.ts";
+import { closerQuote } from "../../closer.ts";
 import { type AskMode } from "../../decide.ts";
 import { switcher, type SwitchItem } from "../switcher.ts";
 
@@ -39,6 +41,8 @@ export type Provenance = "mine" | "external";
 export type Acq = "linked" | "mission" | "verified";
 
 export interface RoomData {
+  /** The thread map under the archive sentence (src/thread-map.ts): each thread's typical moments and the one apart. */
+  threadMap?: MapThread[];
   /** The person's saved recipes (src/recipe.ts), for the group under MAKE. And what opening one answered when it made no cut. */
   recipes?: Array<{ id: string; name: string; rules: number }>;
   recipeSaid?: string | null;
@@ -406,6 +410,10 @@ function direction(attached: string[], ghosts: string[], pref: OutsidePref, mode
  * pinned by exact string in test/archive.test.ts, which asserts the whole
  * sentence rather than a fragment of it for exactly this reason.
  */
+/** The thread map's fold, and the line over each thread's one apart. */
+export const THREAD_MAP_SAYS = "Each thread in four moments: three like it, and one that isn’t";
+export const THREAD_APART = "The one unlike the rest:";
+
 function archiveCard(d: RoomData): string {
   const line = archiveSentence({
     sources: d.counts.sources,
@@ -416,7 +424,24 @@ function archiveCard(d: RoomData): string {
   return `<div style="padding:13px 15px;border-radius:${RADIUS.card};background:${C.surface}">
     <div style="font-size:10.5px;font-weight:600;letter-spacing:.09em;color:${C.ink45}">WHAT'S IN YOUR ARCHIVE</div>
     <div data-content style="margin-top:7px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${esc(line)}</div>
+    ${mapOf(d.threadMap ?? [])}
   </div>`;
+}
+
+/** Each thread as four things to play: three like it, and the one that isn't. Folded, so the sentence stays the card. */
+function mapOf(threads: MapThread[]): string {
+  const shown = threads.filter((t) => t.typical.length);
+  if (!shown.length) return "";
+  const play = (m: MapMoment) =>
+    `<a href="/sources/${esc(m.sourceId)}?t=${m.atS}" data-content style="display:block;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70};text-decoration:none;text-wrap:pretty">“${esc(closerQuote(m.quote, 90))}”</a>`;
+  return `<details data-thread-map style="margin-top:10px"><summary style="cursor:pointer;font-size:${SIZE.meta};font-weight:600;color:${C.ink45}">${esc(THREAD_MAP_SAYS)}</summary>
+    <div style="margin-top:8px;display:flex;flex-direction:column;gap:12px">${shown
+      .map(
+        (t) => `<div><div data-content style="font-size:${SIZE.secondary};font-weight:600;color:${C.ink}">${esc(t.name)} <span style="font-weight:400;color:${C.ink45}">· ${t.moments} moment${t.moments === 1 ? "" : "s"}</span></div>
+      <div style="margin-top:4px;display:flex;flex-direction:column;gap:3px">${t.typical.map(play).join("")}</div>
+      ${t.outlier ? `<div style="margin-top:5px;font-size:${SIZE.meta};color:${C.ink45}">${esc(THREAD_APART)}</div>${play(t.outlier)}` : ""}</div>`,
+      )
+      .join("")}</div></details>`;
 }
 
 const TABS: Array<[RoomTab, string]> = [
