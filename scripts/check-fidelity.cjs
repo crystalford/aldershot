@@ -2005,6 +2005,8 @@ const SIGNED_OFF = new Map([
       "button says the same with more words because it also makes a line " +
       "to paste; an agent's key is only a key. Signed off 20 Dec.",
   ],
+  ["Each thread in four moments: three like it, and one that isn't", "The thread map (src/thread-map.ts), folded under the archive sentence on the room's archive card. The canvas draws no thread map; the research (pass 4) names it as each thread with three typical moments and one outlier to play, and this is the fold that holds them. Signed off 20 Dec."],
+  ["The one unlike the rest:", "Over a thread's one moment apart, in the thread map (src/thread-map.ts). Signed off 20 Dec."],
   ["Or start from a sentence", "On Start from your script (src/film-draft.ts): a sentence in, a first draft of the script out, into the same box a pasted script goes in. The canvas's Home takes a sentence and opens its one planned essay; this is the part of that which exists. The label on the sentence box."],
   ["Say what the film is about and a first draft of the script is written into the box below, for you to read and change. Nothing becomes a film until you lay it out.", "On Start from your script (src/film-draft.ts): a sentence in, a first draft of the script out, into the same box a pasted script goes in. The canvas's Home takes a sentence and opens its one planned essay; this is the part of that which exists. What pressing the button does and does not do."],
   ["Draft a script", "On Start from your script (src/film-draft.ts): a sentence in, a first draft of the script out, into the same box a pasted script goes in. The canvas's Home takes a sentence and opens its one planned essay; this is the part of that which exists. The button."],
