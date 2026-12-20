@@ -56,6 +56,10 @@ export const iconSearch = (o?: StrokeOpts) =>
  * it: an export nothing references.
  */
 
+/** The film conversation's Talk (src/ui/pages/film-talk.ts), the Studio canvas's mic. Rendered at 13px. */
+export const iconMic = (o?: StrokeOpts) =>
+  stroke('<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21"/>', o);
+
 /** Seam inserts between beats, "add" buttons. Rendered at 13, 15px. */
 export const iconPlus = (o?: StrokeOpts) => stroke('<path d="M12 5v14M5 12h14"/>', o);
 

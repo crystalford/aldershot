@@ -332,3 +332,28 @@ test("a word that matches nothing is said not to be followed, and is not pinned;
   assert.deepEqual((await filmNotes(db, id)).map((n) => n.text), ["warmer"], "only the one kept, and in the person's own word");
   assert.equal((await filmTalk(db, id)).at(-1)!.done, "Kept. It’s pinned on the film.");
 });
+
+test("Talk, at the playhead: the button and where the playhead is, heard once and sent in the scene under it", async () => {
+  const raw = new DatabaseSync(":memory:");
+  schema(raw);
+  const db = fakeD1(raw) as unknown as D1Database;
+  const id = await openSampleFilm(db, "u1");
+  const p = (await getFilmPlan(db, id))!;
+  const page = renderFilm({ projectId: id, title: "t", plan: p, rules: [], talk: [], notes: [], scope: null });
+  const form = page.slice(page.indexOf('<form class="film-say"'), page.indexOf("</form>", page.indexOf('<form class="film-say"')));
+  assert.match(form, /<button type="button" class="film-mic" title="Talk — it lands at the playhead"[^>]*>[\s\S]*?<span class="film-mic-label">Talk<\/span><\/button>/);
+  assert.match(form, /<span class="film-mic-at" data-content[^>]*>at 0:00<\/span>/);
+  assert.ok(form.indexOf("film-mic") < form.indexOf('type="submit"'), "Talk sits before Run it, as on the canvas");
+  /* Heard by the product's one capability, put in the box, landed in the playhead's scene, then sent. */
+  const script = TALK_SCRIPT;
+  assert.match(script, /fetch\("\/api\/dictate", \{ method: "POST"/);
+  const after = script.slice(script.indexOf('if (!res.ok || !out.text) throw'));
+  const scope = after.indexOf("setScope(here)"), fill = after.indexOf("box.value = out.text;"), send = after.indexOf("form.requestSubmit();");
+  assert.ok(scope > 0 && fill > scope && send > fill, "the scene is set, then the words, then it is sent");
+  assert.match(script, /const here = document\.body\.dataset\.filmScene;/);
+  assert.match(script, /attributeFilter: \["data-film-at"\]/);
+  assert.match(script, /stream\.getTracks\(\)\.forEach\(\(t\) => t\.stop\(\)\);/, "the microphone is let go");
+  /* The player says where it is. */
+  const player = readFileSync(join(import.meta.dirname, "..", "src", "ui", "pages", "film-player.ts"), "utf8");
+  assert.match(player, /if \(document\.body\) \{\s*document\.body\.dataset\.filmAt = String\(Math\.floor\(T\)\);\s*document\.body\.dataset\.filmScene = sh\.section;/);
+});
