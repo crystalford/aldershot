@@ -16,10 +16,13 @@
  * rules have since taken out is a rule doing nothing, and this says so
  * instead of ending the cut on something else in silence.
  *
- * Not built: the research's three proposals (the instance furthest from
- * every kind, the latest by date, one where another voice answers). They
- * need kinds, a date for each video and who is speaking, and the cut room
- * has none of the three. The person chooses from the cut's own moments.
+ * And it proposes (20 Dec), two of the research's three: the moment
+ * furthest from every kind (src/kinds.ts: the one least like any other in
+ * the footage, when it is its own kind), and the latest by when its video
+ * was recorded, when the cut's videos were recorded on more than one day.
+ * Each with its reason, and each a press away; the person still chooses.
+ * The third, one where another voice answers, needs who is speaking, which
+ * a read doesn't keep for most videos.
  */
 
 import { ruleKey, type Rule } from "./rules.ts";
@@ -45,6 +48,35 @@ export interface CloserView {
   says: string;
   /** The moments that can be chosen: the cut's own, as it runs. */
   choices: Array<{ id: string; quote: string }>;
+  /** What it proposes to end on, each with why: at most two, never the one it ends on already. */
+  proposals?: Array<{ id: string; quote: string; why: string }>;
+}
+
+/** A cut moment, for proposing: how like the rest of the footage it is at most, its kind's name, and when its video was recorded. */
+export interface CloserCandidate {
+  id: string;
+  quote: string;
+  nearest: number | null;
+  kind: string | null;
+  recordedAt: number | null;
+}
+
+/** The research's proposals that can be made here: the one unlike the rest, and the latest. */
+export function closerProposals(cut: CloserCandidate[], unlike: number, endsOn: string | null): Array<{ id: string; quote: string; why: string }> {
+  const out: Array<{ id: string; quote: string; why: string }> = [];
+  const open = cut.filter((m) => m.id !== endsOn);
+  const lone = open.filter((m) => m.nearest !== null && m.nearest < unlike).sort((a, b) => (a.nearest ?? 0) - (b.nearest ?? 0))[0];
+  if (lone && cut.length >= 3) out.push({ id: lone.id, quote: closerQuote(lone.quote, 80), why: lone.kind ? `It’s unlike the rest: the only one about ${lone.kind}.` : "It’s unlike the rest of the footage." });
+  const dated = cut.filter((m) => m.recordedAt !== null);
+  const days = new Set(dated.map((m) => new Date(m.recordedAt!).toISOString().slice(0, 10)));
+  if (days.size > 1) {
+    const last = open.filter((m) => m.recordedAt !== null).sort((a, b) => b.recordedAt! - a.recordedAt!)[0];
+    const latest = Math.max(...dated.map((m) => m.recordedAt!));
+    if (last && last.recordedAt === latest && !out.some((p) => p.id === last.id)) {
+      out.push({ id: last.id, quote: closerQuote(last.quote, 80), why: `It’s the latest: recorded ${new Date(last.recordedAt!).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}.` });
+    }
+  }
+  return out;
 }
 
 export const CLOSER_ASKS = "Choose the moment it ends on.";

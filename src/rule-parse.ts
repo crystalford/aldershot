@@ -28,6 +28,7 @@
  */
 
 import { SAY_IT_ONCE, SAY_IT_ONCE_SAID } from "./retold.ts";
+import { ONE_OF_EACH, ONE_OF_EACH_SAID } from "./kinds.ts";
 import { CONFIRM_RULE } from "./confirm.ts";
 import { orderText } from "./rules.ts";
 import type { Rule, Order } from "./rules.ts";
@@ -231,6 +232,9 @@ export function parseRules(sentence: string): Parsed {
 
   /* "Cut where I asked": the moments that hold a spoken instruction to cut (src/moment-tags.ts, REDO). */
   if (CUT_WHERE_ASKED.test(text)) rules.push({ kind: "drop", tag: "redo", on: true, text: "Cut where I said to cut it." });
+
+  /* "One of each kind": the best moment of each kind and no second (src/kinds.ts). */
+  if (ONE_OF_EACH_SAID.test(text)) rules.push({ ...ONE_OF_EACH });
 
   /* "Say it once": the best telling of each thing said more than once (src/retold.ts). */
   if (SAY_IT_ONCE_SAID.test(text)) rules.push({ ...SAY_IT_ONCE });

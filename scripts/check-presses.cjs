@@ -298,7 +298,7 @@ async function main() {
     const want = options.find((t) => !before.at(-1).startsWith(t.replace(/…$/, "").slice(0, 20)));
     if (!want) return "there is nothing to choose that isn't already last";
     await page.locator("#closer select").selectOption({ label: want });
-    await page.locator("#closer button[type=submit]").first().click();
+    await page.locator("#closer form:has(select) button[type=submit]").click();
     if ((await until(async () => (await page.locator('#closer[data-state="chosen"]').count()) === 1)) !== true) return "the tab doesn't say it ends on it";
     const after = await runs();
     if (!after.at(-1).startsWith(want.replace(/…$/, "").slice(0, 20))) return "the timeline ends on “" + after.at(-1).slice(0, 40) + "”, not on the one chosen";

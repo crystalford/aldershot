@@ -2999,6 +2999,15 @@ function closerBlock(d: CutData): string {
   return `<div id="closer" class="closer-block" data-state="${v.state}" style="margin-top:14px;padding:13px 14px;border-radius:${RADIUS.card};background:${C.surface};max-width:720px;scroll-margin-top:96px">
     <div data-content style="font-size:${SIZE.secondary};font-weight:600;color:${C.ink}">${esc(v.says)}</div>
     ${v.state === "none" ? `<div style="margin-top:3px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45};text-wrap:pretty">${esc(CLOSER_WHY)}</div>` : ""}
+    ${(v.proposals ?? [])
+      .map(
+        (p) => `<form method="post" action="/p/${esc(d.projectId)}/cut/close" data-proposal style="margin:9px 0 0;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
+        <input type="hidden" name="moment" value="${esc(p.id)}">
+        <span data-content style="flex:1 1 260px;min-width:0;font-size:${SIZE.secondary};line-height:1.45;color:${C.ink70}">“${esc(p.quote)}” <span style="color:${C.ink45}">${esc(p.why)}</span></span>
+        <button type="submit" style="${btn};background:${C.pill};color:${C.ink}">End on this</button>
+      </form>`,
+      )
+      .join("")}
     ${pick}
     ${v.state === "none" ? "" : `<form method="post" action="/p/${esc(d.projectId)}/cut/close" style="margin:8px 0 0"><input type="hidden" name="off" value="1"><button type="submit" data-closer-off style="${btn};background:none;color:${C.ink45};text-decoration:underline;padding:0">Let the order decide</button></form>`}
   </div>`;
