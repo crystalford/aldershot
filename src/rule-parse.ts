@@ -159,6 +159,9 @@ export function capText(ms: number): string {
 const CONFIRM_PHRASE = /\b(i(’|'| wi)?ll |i |let me |make me )?confirm (every|each) (clip|moment|one)\b|\bnothing goes out (unchecked|unconfirmed|until i)\b|\bcheck every (clip|moment) (myself|by hand|before)\b|\bthis is about a (named|real) person\b/i;
 
 /** "Make it half as long", "halve it", "half the length": a length rule at half of what the cut runs now, made where the cut's length is known (the conversation's route). */
+/** "Keep only the good bits", "only the best parts", "just the strong moments". */
+export const ONLY_GOOD = /\b(only|just) the (good|best|strong|strongest) (bits|parts|moments|ones|stuff)\b/i;
+export const ONLY_GOOD_TEXT = "Keep only the strong moments.";
 export const HALF_AS_LONG = /\b(half (as long|the length|the time)|halve (it|this|the cut|the video))\b/i;
 
 export function parseRules(sentence: string): Parsed {
@@ -221,6 +224,11 @@ export function parseRules(sentence: string): Parsed {
 
   for (const [re, rule] of FEELINGS) {
     if (re.test(text) && !rules.some((r) => r.kind === rule.kind)) rules.push({ ...rule });
+  }
+
+  /* "Keep only the good bits": the strong moments and no others, a rule you can switch off (decision 55). */
+  if (ONLY_GOOD.test(text)) {
+    rules.push({ kind: "about", tag: "strong", on: true, text: ONLY_GOOD_TEXT });
   }
 
   if (TIGHTEN.test(text) && !rules.some((r) => r.kind === "cap")) {

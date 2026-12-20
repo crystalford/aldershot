@@ -388,9 +388,12 @@ export function compute(
    * and drops, so it only ever narrows what they left; before the reducers,
    * so a length is cut from the subject's moments and not from everything.
    * A hand decision (step 6) still overrides it, like any rule.
+   *
+   * Every one that is on, not the first: "Keep only the good bits" is one
+   * too (tag "strong"), and a cut about the kettle that keeps only its good
+   * bits keeps what both allow.
    */
-  const about = on.find((r) => r.kind === "about");
-  if (about) {
+  for (const about of on.filter((r) => r.kind === "about")) {
     for (const m of st) {
       if (m.in && !hit(about, m)) {
         m.in = false;
@@ -726,8 +729,10 @@ export function applyRule(rules: Rule[], rule: Rule): Rule[] {
       x.kind === "order" ? { ...x, order: rule.order, on: true, text: rule.text ?? x.text } : x,
     );
   }
+  /* One of each a cut. A subject rule and "Keep only the good bits" are both "about", and are one each: by the moments a search named, and by a tag. */
   if (["cap", "len", "count", "hook", "close", "about"].includes(rule.kind)) {
-    return [...rules.filter((x) => x.kind !== rule.kind), rule];
+    const same = (x: Rule) => x.kind === rule.kind && (rule.kind !== "about" || !!x.tag === !!rule.tag);
+    return [...rules.filter((x) => !same(x)), rule];
   }
   /*
    * A RULE THAT IS ALREADY ON THE BOARD IS THAT RULE, NOT A SECOND ONE.
@@ -979,7 +984,9 @@ export function effectLine(rules: Rule[], rule: Rule, opts: Parameters<typeof co
     const st = compute(rules, opts).st;
     const out = st.filter((m) => m.dropId === rule.id && !m.in).length;
     const named = new Set((rule.cids ?? (rule.cid !== undefined ? [rule.cid] : [])).map(String));
-    const here = st.filter((m) => named.has(String(m.id))).length;
+    /* By its tag ("Keep only the good bits": the strong ones) or by the moments its search named. */
+    const here = st.filter((m) => (rule.tag ? m.tags.includes(rule.tag) : named.has(String(m.id)))).length;
+    if (rule.tag) return `${here} ${here === 1 ? "moment is" : "moments are"} ${rule.tag}${out ? `, and ${out} ${out === 1 ? "other is" : "others are"} out` : ""}`;
     return `${here} ${here === 1 ? "moment is" : "moments are"} about it${out ? `, and ${out} ${out === 1 ? "other is" : "others are"} out` : ""}`;
   }
   if (rule.kind === "close") {
