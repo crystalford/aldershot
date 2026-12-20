@@ -33,7 +33,7 @@
  * keep apart.
  */
 
-import { NIGHT_OFF, NIGHT_ON, NIGHT_SAYS } from "../../scout-night.ts";
+import { NIGHT_OFF, NIGHT_ON, NIGHT_SAYS, NIGHT_SAYS_FILM } from "../../scout-night.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
 
@@ -152,7 +152,7 @@ export interface BoardData {
   /** What pressing "Make it a mission" on an unread row did, said once at the top. */
   readSaid?: string | null;
   /** The night shift (src/scout-night.ts): whether it is on, what the last night's look found, and whether the cut has a sentence to search for. */
-  night?: { on: boolean; says: string | null; canBrief: boolean };
+  night?: { on: boolean; says: string | null; canBrief: boolean; film?: boolean };
   verifiedMoments: number;
   crowdRows: number;
   beats: BoardBeat[];
@@ -411,7 +411,7 @@ function nightBlock(d: BoardData): string {
   if (!n || !d.projectId || (!n.canBrief && !n.on)) return "";
   return (
     `<div class="board-night" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 14px;padding:10px 13px;border-radius:8px;background:#17171B">` +
-    `<div data-content style="flex:1 1 280px;font-size:${SIZE.secondary};line-height:1.5;color:${n.says ? C.ink : C.ink45}">${esc(n.says ?? NIGHT_SAYS)}</div>` +
+    `<div data-content style="flex:1 1 280px;font-size:${SIZE.secondary};line-height:1.5;color:${n.says ? C.ink : C.ink45}">${esc(n.says ?? (n.film ? NIGHT_SAYS_FILM : NIGHT_SAYS))}</div>` +
     `<form method="post" action="/p/${esc(d.projectId)}/scout/night" style="margin:0"><input type="hidden" name="on" value="${n.on ? "0" : "1"}">` +
     `<button type="submit" aria-pressed="${n.on ? "true" : "false"}" title="${esc(NIGHT_SAYS)}" style="padding:5px 11px;border:0;border-radius:${RADIUS.pill};background:${n.on ? C.active : C.pill};` +
     `color:${n.on ? C.ink : C.ink70};font:500 ${SIZE.meta} ${FONT.ui};cursor:pointer;white-space:nowrap">${n.on ? NIGHT_OFF : NIGHT_ON}</button></form></div>`

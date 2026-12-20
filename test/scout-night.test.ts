@@ -96,7 +96,11 @@ test("the board: the switch says what it will do, on a cut with a sentence; the 
   const sweep = index.slice(index.indexOf("THE NIGHT SHIFT (src/scout-night.ts)"), index.indexOf("Footage read before naming existed"));
   assert.match(sweep, /if \(new Date\(\)\.getUTCHours\(\) === NIGHT_HOUR_UTC\)/);
   assert.match(sweep, /createRun\(env\.DB, \{ projectId: look\.projectId, trigger: "standing", brief: look\.brief \}\)/);
-  assert.match(sweep, /await markLooked\(env\.DB, look\.projectId, runId\);/);
+  assert.match(sweep, /await markLooked\(env\.DB, look\.projectId, runId \?\? ""\);/, "a film with no shot waiting is looked at again the next night, not every hour");
+  /* A film's look is Fill's, for the shots still waiting, under the night's trigger. */
+  assert.match(sweep, /const open = planFill\(now\.film, null, now\.busy\)\.scout;\n\s*runId = open\.length \? \(await sendCrew\(env, ctx, look\.userId, look\.projectId, plan, now\.film, open, \[\], "standing"\)\)\.runId : null;/);
+  assert.match(index, /runId = await createRun\(env\.DB, \{ projectId, trigger, brief \}\);/);
+  assert.match(board({ on: false, says: null, canBrief: true, film: true }), /Scout looks again each night for the shots still waiting for a find/);
   const route = index.slice(index.indexOf('app.post("/p/:id/scout/night"'), index.indexOf("\"MAKE IT A MISSION\" ON A ROW SCOUT HASN'T READ"));
   assert.match(route, /const project = await getProject\(c\.env\.DB, c\.req\.param\("id"\) \?\? "", user\.id\);/, "yours only");
   assert.match(route, /if \(on && !\(project\.brief \?\? ""\)\.trim\(\)\) return c\.redirect/);
