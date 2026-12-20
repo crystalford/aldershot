@@ -504,7 +504,8 @@ async function main() {
           throw new Error(`the search for "${q}" offered nothing from the Archive: ` + ((/role="status"[^>]*>([^<]+)</.exec(part) || /<div style="margin-top:6px;[^"]*">([^<]+)</.exec(part) || [])[1] || 'no section on the page'));
         }
         const tried = [];
-        for (const aid of ids.slice(0, 3)) {
+        /* Up to six: the Archive often offers items whose every MP4 is too big, and three of those in a row failed the run for the Archive's reasons. */
+        for (const aid of ids.slice(0, 6)) {
           const res = await page.request.post(`${BASE}/p/${fid}/film/shot/archive`, { form: { at, aid, stock: q }, maxRedirects: 0, timeout: 150000 });
           const why = (/stockwhy=([a-z]+)/.exec(String(res.headers()['location'] || '')) || [])[1];
           if (!why) break;
@@ -905,6 +906,37 @@ async function main() {
     if (/been read\./.test(after)) throw new Error('the page still says lines are unread');
     return `${rows.length} lines read in ${secs(Date.now() - t)} by ${scrub(rows[0].model)}: ${hit} of ${set.filter((x) => x.claim).length} plain claims pointed at, ${wrong.length} of ${set.filter((x) => !x.claim).length} others pointed at`
       + (missed.length ? `; missed: ${missed.map((x) => `"${x.line}"`).join(' ')}` : '') + (wrong.length ? `; wrongly: ${wrong.map((x) => `"${x.line}"`).join(' ')}` : '');
+  });
+
+  /* THE LOOP (src/loop.ts), on the real models: a plan, the loop started from its slate, and one round. */
+  await step('a plan keeps rival angles alive, and a round prices them again and rewrites the weakest, by the real model', async () => {
+    const made = await page.request.post(`${BASE}/api/plans`, { data: { topic: 'why the kettle ended up in the box marked books' }, timeout: 180000 });
+    const planId = (await made.json().catch(() => ({}))).planId;
+    if (!planId) throw new Error(`the plan answered ${made.status()}`);
+    /* Each press queues a job (src/loop-run.ts); it is done when its job is. */
+    const go = async () => {
+      const res = await page.request.post(`${BASE}/plan/${planId}/loop`, { form: {}, maxRedirects: 0 });
+      if (res.status() !== 303) throw new Error(`the press answered ${res.status()}`);
+      const at = Date.now();
+      for (;;) {
+        const j = one("SELECT state, error FROM jobs WHERE ref_id=? AND type='loop' ORDER BY created_at DESC LIMIT 1", planId);
+        if (j && j.state === 'ready') return res;
+        if (j && j.state === 'failed') throw new Error(`the loop's job failed: ${j.error}`);
+        if (Date.now() - at > 600000) throw new Error('the loop\'s job was still running after ten minutes');
+        await sleep(3000);
+      }
+    };
+    const t = Date.now();
+    const started = await go();
+    const live = all('SELECT claim, lead, band FROM plan_angles WHERE plan_id=? AND live=1', planId);
+    if (live.length < 2 || live.filter((a) => a.lead).length !== 1) throw new Error(`${live.length} live angles, ${live.filter((a) => a.lead).length} of them the lead`);
+    await go();
+    const state = one('SELECT round, quiet FROM plan_loops WHERE plan_id=?', planId);
+    if (!state || state.round !== 1) throw new Error(`the loop says round ${state && state.round}`);
+    const retired = one('SELECT COUNT(*) AS n FROM plan_angles WHERE plan_id=? AND live=0', planId).n;
+    const html = await (await page.request.get(`${BASE}/plan/${planId}`)).text();
+    if (!/Round 1/.test(html) || !/Yours · /.test(html)) throw new Error('the plan page doesn\'t show the loop at round 1 with yours marked');
+    return `${live.length} angles alive, round 1 in ${secs(Date.now() - t)}; ${retired ? 'the weakest was rewritten' : 'no new reading, so nothing was rewritten'}`;
   });
 
   /* ═══ and nothing broke quietly on the way ══════════════════════════════ */

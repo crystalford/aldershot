@@ -33,6 +33,7 @@ import { runJudge } from "./judge-run.ts";
 import { runTake } from "./take-run.ts";
 import { runFilmTake } from "./film-take-run.ts";
 import { runFilmDraw } from "./film-drawings.ts";
+import { loopStep } from "./loop-run.ts";
 import { runDepth } from "./film-depth.ts";
 import { runTempo } from "./film-tempo.ts";
 import { measureVideos } from "./moment-sound.ts";
@@ -162,6 +163,7 @@ export type JobMessage =
   /* Sketch drawing a film's shots. The rows already exist, one per shot, so a
      shot being drawn is stored before this is sent (src/film-drawings.ts). */
   | { type: "film-draw"; jobId: string; userId: string; projectId: string; ids: string[] }
+  | { type: "loop"; jobId: string; userId: string; planId: string }
   /* Reading how deep one generated still is (src/film-depth.ts). The row says a reading was asked for before this is sent. */
   | { type: "film-depth"; jobId: string; userId: string; projectId: string; id: string }
   /* Listening for the beat of a film's music (src/film-tempo.ts). The track's row says a listening was asked for before this is sent. */
@@ -414,6 +416,18 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await runFilmRender(env, { userId: msg.userId, projectId: msg.projectId, renderId: msg.renderId, jobId: msg.jobId });
       await tellRenderFinished(env, msg.userId, msg.renderId, env.APP_ORIGIN);
       return;
+    case "loop": {
+      /* A step of a plan's loop (src/loop-run.ts): starting it, or one round. Said on the plan page while it runs. */
+      await startJob(env.DB, msg.jobId, "looking again");
+      try {
+        await loopStep(env, msg.userId, msg.planId);
+      } catch (err) {
+        console.log(`[loop] ${msg.planId}: ${err instanceof Error ? err.message : String(err)}`);
+        return void (await failJob(env.DB, msg.jobId, "The round stopped before it finished. Run it again."));
+      }
+      await finishJob(env.DB, msg.jobId);
+      return;
+    }
     case "film-draw": {
       await startJob(env.DB, msg.jobId, "drawing");
       const plan = await getFilmPlan(env.DB, msg.projectId);
