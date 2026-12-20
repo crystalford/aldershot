@@ -1500,6 +1500,31 @@ const STATEMENTS: string[] = [
      has to be unique across every project. */
   `CREATE UNIQUE INDEX IF NOT EXISTS receipt_pages_by_token ON receipt_pages(token)`,
 
+  /*
+   * THE SHARED INDEX (src/quote-index.ts): pointers to public sources, keyed
+   * by hashed five-word stretches of quotes a verifier has checked there.
+   * Shared across everyone, so it holds nothing about anyone: no user, no
+   * project, no brief, no run — the twelfth-deferred line's "never briefs,
+   * conclusions or which entity a user is investigating". A copy found by
+   * anybody is traced from it to where the words were first said.
+   */
+  `CREATE TABLE IF NOT EXISTS quote_pointers (
+     id TEXT PRIMARY KEY,
+     adapter TEXT NOT NULL, external_id TEXT NOT NULL, url TEXT NOT NULL,
+     t_start_s REAL NOT NULL, channel TEXT, title TEXT, published_at INTEGER,
+     words_n INTEGER NOT NULL, first_seen INTEGER NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS quote_index (
+     shingle TEXT NOT NULL, pointer_id TEXT NOT NULL REFERENCES quote_pointers(id),
+     PRIMARY KEY (shingle, pointer_id)
+   )`,
+  /* A find traced through the shared index rather than to a row of its own run. */
+  `CREATE TABLE IF NOT EXISTS scout_traces (
+     ledger_id TEXT PRIMARY KEY REFERENCES scout_ledger(id),
+     pointer_id TEXT NOT NULL REFERENCES quote_pointers(id),
+     matched_at INTEGER NOT NULL
+   )`,
+
   `CREATE TABLE IF NOT EXISTS scout_attributions (
      id TEXT PRIMARY KEY,
      ledger_id TEXT NOT NULL REFERENCES scout_ledger(id),

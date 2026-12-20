@@ -40,6 +40,13 @@ interface LedgerJoin {
   url: string | null;
   kind: string | null;
   original_of: string | null;
+  /* Where the shared index traced it (src/quote-index.ts), when no row of this run did. */
+  q_adapter: string | null;
+  q_url: string | null;
+  q_t: number | null;
+  q_channel: string | null;
+  q_title: string | null;
+  q_published_at: number | null;
 }
 
 /**
@@ -114,8 +121,10 @@ export async function boardFor(db: D1Database, projectId: string): Promise<Board
     db
       .prepare(
         "SELECT l.*, s.title AS title, s.channel AS channel, s.adapter AS host, s.transcript AS transcript, s.url AS url, " +
-          "s.published_at AS published_at, s.kind AS kind FROM scout_ledger l " +
-          "LEFT JOIN scout_sources s ON s.id = l.source_id WHERE l.run_id = ? ORDER BY l.created_at",
+          "s.published_at AS published_at, s.kind AS kind, q.adapter AS q_adapter, q.url AS q_url, q.t_start_s AS q_t, " +
+          "q.channel AS q_channel, q.title AS q_title, q.published_at AS q_published_at FROM scout_ledger l " +
+          "LEFT JOIN scout_sources s ON s.id = l.source_id LEFT JOIN scout_traces tr ON tr.ledger_id = l.id " +
+          "LEFT JOIN quote_pointers q ON q.id = tr.pointer_id WHERE l.run_id = ? ORDER BY l.created_at",
       )
       .bind(runId)
       .all<LedgerJoin>(),
@@ -154,15 +163,21 @@ export async function boardFor(db: D1Database, projectId: string): Promise<Board
     /* Traced: the words, followed back to where they were first said (src/scout-trace.ts). The credit names
        the original first and the copy as a "via" — the person who said it, then the person who found it. */
     const original = verified && r.original_of ? byId.get(String(r.original_of)) : undefined;
+    /* Traced through the shared index: drawn the same way, from the pointer. */
+    const pointed: LedgerJoin | undefined =
+      verified && !original && r.q_url
+        ? { ...r, title: r.q_title, channel: r.q_channel, host: r.q_adapter, url: r.q_url, t_start_s: Number(r.q_t), published_at: r.q_published_at }
+        : undefined;
+    const first = original ?? pointed;
     const trace: Traced | undefined = !verified || !isCopy(r.kind)
       ? undefined
-      : original
+      : first
       ? {
           found: true,
-          sourceName: original.title ?? original.channel ?? "unknown source",
-          credit: creditOf(original),
-          url: original.url ? deepLink(original.url, Number(original.t_start_s)) : null,
-          tS: Number(original.t_start_s),
+          sourceName: first.title ?? first.channel ?? "unknown source",
+          credit: creditOf(first),
+          url: first.url ? deepLink(first.url, Number(first.t_start_s)) : null,
+          tS: Number(first.t_start_s),
         }
       : { found: false, copyKind: String(r.kind) };
     if (verified) verifiedMoments += 1;
@@ -196,8 +211,8 @@ export async function boardFor(db: D1Database, projectId: string): Promise<Board
       credit:
         r.transcript === "yours"
           ? "no credit needed — your own capture"
-          : original
-          ? `${creditOf(original)} · via ${r.channel ?? r.title ?? "a compilation"}`
+          : first
+          ? `${creditOf(first)} · via ${r.channel ?? r.title ?? "a compilation"}`
           : creditOf(r),
       ...(r.crowd_signals_n ? { crowdSignals: Number(r.crowd_signals_n) } : {}),
       ledgerId: String(r.id),

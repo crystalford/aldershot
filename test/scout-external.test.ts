@@ -56,6 +56,8 @@ function db() {
     "scout_missions",
     "plans",
     "plan_beats",
+    "scout_traces",
+    "quote_pointers",
   ]) {
     d.exec(statement("table", name));
   }

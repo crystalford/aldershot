@@ -30,6 +30,8 @@
 import { normTokens } from "./scout-verify.ts";
 import { orientDuplicate, type LedgerRow } from "./scout-reduce.ts";
 import { creditFor, type Source } from "./scout-credit.ts";
+import { fileOriginal, lookUp, pointerId, type Pointer } from "./quote-index.ts";
+import { deepLink } from "./scout-mission.ts";
 
 /** A row from a source that carries somebody else's words. */
 export const isCopy = (kind: string | null | undefined): boolean => kind === "compilation" || kind === "reupload";
@@ -143,8 +145,12 @@ interface Row {
   title: string | null;
   kind: string | null;
   adapter: string | null;
+  external_id: string | null;
+  transcript: string | null;
   url: string | null;
   published_at: number | null;
+  /* Traced through the shared index (src/quote-index.ts), not to a row of this run. */
+  pointer_id: string | null;
 }
 
 const sourceOf = (r: Row): Source => ({
@@ -154,6 +160,25 @@ const sourceOf = (r: Row): Source => ({
   ...(r.published_at == null ? {} : { publishedAt: Number(r.published_at) }),
   url: r.url ?? "",
   ...(r.kind == null ? {} : { kind: r.kind }),
+});
+
+/* A pointer's link lands at its moment, as an in-run original's does. */
+const sourceOfPointer = (p: Pointer): Source => ({
+  id: pointerId(p),
+  channel: p.channel ?? p.title ?? "unknown",
+  platform: p.adapter,
+  ...(p.publishedAt == null ? {} : { publishedAt: p.publishedAt }),
+  url: deepLink(p.url, p.tStartS),
+});
+
+export const pointerOf = (r: Record<string, unknown>): Pointer => ({
+  adapter: String(r.adapter),
+  externalId: String(r.external_id),
+  url: String(r.url),
+  tStartS: Number(r.t_start_s),
+  channel: r.channel == null ? null : String(r.channel),
+  title: r.title == null ? null : String(r.title),
+  publishedAt: r.published_at == null ? null : Number(r.published_at),
 });
 
 /** One credit per moment, so its id is the moment's. Written twice is written once. */
@@ -174,7 +199,9 @@ export async function traceRun(db: D1Database, runId: string): Promise<{ traced:
       "SELECT l.id AS id, l.beat_id AS beat_id, l.quote_exact AS quote_exact, l.t_start_s AS t_start_s, " +
         "l.t_end_s AS t_end_s, l.source_id AS source_id, l.original_of AS original_of, " +
         "s.channel AS channel, s.title AS title, s.kind AS kind, s.adapter AS adapter, s.url AS url, " +
-        "s.published_at AS published_at FROM scout_ledger l LEFT JOIN scout_sources s ON s.id = l.source_id " +
+        "s.published_at AS published_at, s.external_id AS external_id, s.transcript AS transcript, " +
+        "t.pointer_id AS pointer_id FROM scout_ledger l LEFT JOIN scout_sources s ON s.id = l.source_id " +
+        "LEFT JOIN scout_traces t ON t.ledger_id = l.id " +
         "WHERE l.run_id = ? AND l.verify = 'verified' ORDER BY l.created_at",
     )
     .bind(runId)
@@ -202,30 +229,74 @@ export async function traceRun(db: D1Database, runId: string): Promise<{ traced:
     byId.get(l.copyId)!.original_of = l.originalId;
   }
 
+  const traced = new Set(links.map((l) => l.copyId));
+
+  /*
+   * THE SHARED INDEX, both ways (src/quote-index.ts). Every verified quote
+   * from an original public source is filed — never one from a person's own
+   * recording — and every copy this run could not trace from its own rows is
+   * looked up: somebody's verifier may already have checked those words where
+   * they were first said, in another run or for another person.
+   */
+  const publicOriginal = (r: Row) => !isCopy(r.kind) && r.transcript !== "yours" && !!r.adapter && !!r.external_id && !!r.url;
+  for (const r of rows) {
+    if (!publicOriginal(r)) continue;
+    await fileOriginal(db, r.quote_exact, {
+      adapter: r.adapter!,
+      externalId: r.external_id!,
+      url: r.url!,
+      tStartS: Number(r.t_start_s),
+      channel: r.channel,
+      title: r.title,
+      publishedAt: r.published_at,
+    });
+  }
+  const indexed = new Map<string, Pointer>();
+  for (const r of rows) {
+    if (!isCopy(r.kind) || r.original_of || !r.adapter || !r.external_id) continue;
+    if (r.pointer_id) {
+      const p = await db.prepare("SELECT * FROM quote_pointers WHERE id = ?").bind(r.pointer_id).first<Record<string, unknown>>();
+      if (p) indexed.set(r.id, pointerOf(p));
+      continue;
+    }
+    const found = await lookUp(db, r.quote_exact, { adapter: r.adapter, externalId: r.external_id });
+    if (!found) continue;
+    await db
+      .prepare("INSERT OR IGNORE INTO scout_traces (ledger_id, pointer_id, matched_at) VALUES (?, ?, ?)")
+      .bind(r.id, found.id, Date.now())
+      .run();
+    indexed.set(r.id, found);
+    traced.add(r.id);
+  }
+
   /* Originals first, so a chain's parent exists before the copy points at it. */
   const ordered = [...rows].sort((a, b) => Number(!!a.original_of) - Number(!!b.original_of));
-  const traced = new Set(links.map((l) => l.copyId));
   let credits = 0;
   for (const r of ordered) {
     const original = r.original_of ? byId.get(r.original_of) : undefined;
-    const credit = creditFor({ ledgerId: r.id, verify: "verified" }, sourceOf(r), original ? sourceOf(original) : null);
+    const pointer = original ? undefined : indexed.get(r.id);
+    const credit = creditFor(
+      { ledgerId: r.id, verify: "verified" },
+      sourceOf(r),
+      original ? sourceOf(original) : pointer ? sourceOfPointer(pointer) : null,
+    );
     if (!credit) continue;
-    const speaker = original ?? r;
+    const speakerAt = original ? original.published_at : pointer ? pointer.publishedAt : r.published_at;
     const parent = original ? creditId(original.id) : null;
     const write = await db
       .prepare(
         "INSERT OR IGNORE INTO scout_attributions (id, ledger_id, credit_text, url, platform, date, chain_parent, removed) " +
           "VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
       )
-      .bind(creditId(r.id), r.id, credit.text, credit.url || null, credit.platform || null, speaker.published_at ?? null, parent)
+      .bind(creditId(r.id), r.id, credit.text, credit.url || null, credit.platform || null, speakerAt ?? null, parent)
       .run();
     if (write.meta?.changes) credits += 1;
     else if (traced.has(r.id)) {
       await db
         .prepare("UPDATE scout_attributions SET credit_text = ?, url = ?, platform = ?, date = ?, chain_parent = ? WHERE id = ?")
-        .bind(credit.text, credit.url || null, credit.platform || null, speaker.published_at ?? null, parent, creditId(r.id))
+        .bind(credit.text, credit.url || null, credit.platform || null, speakerAt ?? null, parent, creditId(r.id))
         .run();
     }
   }
-  return { traced: links.length, credits };
+  return { traced: traced.size, credits };
 }

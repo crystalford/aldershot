@@ -1021,6 +1021,24 @@ CREATE TABLE IF NOT EXISTS receipt_pages (
 
 CREATE UNIQUE INDEX IF NOT EXISTS receipt_pages_by_token ON receipt_pages(token);
 
+CREATE TABLE IF NOT EXISTS quote_pointers (
+    id TEXT PRIMARY KEY,
+    adapter TEXT NOT NULL, external_id TEXT NOT NULL, url TEXT NOT NULL,
+    t_start_s REAL NOT NULL, channel TEXT, title TEXT, published_at INTEGER,
+    words_n INTEGER NOT NULL, first_seen INTEGER NOT NULL
+  );
+
+CREATE TABLE IF NOT EXISTS quote_index (
+    shingle TEXT NOT NULL, pointer_id TEXT NOT NULL REFERENCES quote_pointers(id),
+    PRIMARY KEY (shingle, pointer_id)
+  );
+
+CREATE TABLE IF NOT EXISTS scout_traces (
+    ledger_id TEXT PRIMARY KEY REFERENCES scout_ledger(id),
+    pointer_id TEXT NOT NULL REFERENCES quote_pointers(id),
+    matched_at INTEGER NOT NULL
+  );
+
 CREATE TABLE IF NOT EXISTS scout_attributions (
     id TEXT PRIMARY KEY,
     ledger_id TEXT NOT NULL REFERENCES scout_ledger(id),
