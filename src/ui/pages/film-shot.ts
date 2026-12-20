@@ -50,6 +50,7 @@ import { findFrom, isReal, type Find } from "../../film-crew.ts";
 import { atMoment } from "./look.ts";
 import { dayField, rampable, spanIn, spanSays } from "../../film-ramp.ts";
 import { MONTAGE_BEEPS, MONTAGE_COUNT, MONTAGE_GLITCH, MONTAGE_LEAST, MONTAGE_MUSIC, stillsSay } from "../../film-montage.ts";
+import { ARCHIVE_CARE, ARCHIVE_HEAD, ARCHIVE_NONE, ARCHIVE_PROBLEMS, ARCHIVE_SAYS, ARCHIVE_USE, type ArchiveFound, type ArchiveProblem } from "../../stock-archive.ts";
 import { NASA_TERMS_URL, STOCK_CARE, STOCK_HEAD, STOCK_KINDS, STOCK_NONE, STOCK_PROBLEMS, STOCK_Q_MAX, STOCK_SAYS, STOCK_USE, STOCK_USE_VIDEO, STOCK_VIDEO_HEAD, STOCK_VIDEO_NONE, STOCK_VIDEO_SAYS, longSays, theirsSays, type StockFound } from "../../stock-nasa.ts";
 import { picName } from "../../film-pitch.ts";
 
@@ -131,6 +132,8 @@ export interface ShotPageData {
   /** The same search of its video. */
   stockVideo?: StockFound | null;
   stockWhy?: string | null;
+  /** The same search asked of the Internet Archive (src/stock-archive.ts): public-domain and Creative Commons film. */
+  archive?: ArchiveFound | null;
   projectId: string;
   film: ComputedFilm;
   section: ComputedSection;
@@ -757,6 +760,44 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
 /** What the search starts from: what the shot shows, and for a drawing nobody has described ("A drawing for “…”", src/film-script.ts) the line it was drawn for. */
 export const stockWords = (what: string): string => (/^A drawing for “(.+?)…?”$/.exec(what.trim())?.[1] ?? picName(what)).slice(0, STOCK_Q_MAX);
 
+/**
+ * FILM FROM THE INTERNET ARCHIVE (src/stock-archive.ts), under NASA's, from
+ * the same search box: the Archive's films that say they are public domain or
+ * under a Creative Commons licence a film may use, each card with its licence
+ * and a link to the item's own page, and "Use this clip", which copies it into
+ * the film as NASA's video is.
+ */
+function archiveBlock(projectId: string, at: string, found: ArchiveFound | null, why: string | null, quiet: string): string {
+  const problem = why && Object.hasOwn(ARCHIVE_PROBLEMS, why) ? ARCHIVE_PROBLEMS[why as ArchiveProblem] : found && "problem" in found ? ARCHIVE_PROBLEMS[found.problem] : null;
+  const list = found && "list" in found ? found.list : null;
+  if (!list && !problem) return "";
+  const cards = (list ?? [])
+    .map(
+      (p) => `<form method="post" action="/p/${esc(projectId)}/film/shot/archive" style="margin:0;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:8px;background:${C.surface}">
+        <input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="aid" value="${esc(p.id)}"><input type="hidden" name="stock" value="${esc(found?.q ?? "")}">
+        <img alt="" referrerpolicy="no-referrer" src="${esc(p.thumb)}" style="display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#000">
+        <a data-content href="${esc(p.page)}" rel="noreferrer" style="font-size:${SIZE.meta};line-height:1.4;color:${C.ink70};text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(p.title)}</a>
+        <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">${esc([p.year, `Credit: ${p.credit}`].filter(Boolean).join(" · "))}</span>
+        <a data-content href="${esc(p.licenceUrl)}" rel="noreferrer" style="font-size:${SIZE.meta};color:${C.ink45}">${esc(p.licence)}</a>
+        <button type="submit" style="${quiet};margin-top:auto">${ARCHIVE_USE}</button>
+      </form>`,
+    )
+    .join("");
+  return `<div id="archive" style="margin-top:18px;scroll-margin-top:96px">
+    <div style="font-size:13px;font-weight:600">${ARCHIVE_HEAD}</div>
+    ${problem ? `<div role="status" data-content style="margin-top:8px;font-size:${SIZE.secondary};color:${C.ink}">${esc(problem)}</div>` : ""}
+    ${
+      list
+        ? list.length
+          ? `<div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${ARCHIVE_SAYS}</div>
+             <div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px">${cards}</div>
+             <div style="margin-top:8px;max-width:620px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${ARCHIVE_CARE}</div>`
+          : `<div style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink45}">${ARCHIVE_NONE}</div>`
+        : ""
+    }
+  </div>`;
+}
+
 function stockBlock(projectId: string, at: string, shows: string, found: StockFound | null, videos: StockFound | null, why: string | null, field: string, quiet: string): string {
   const problem = why && Object.hasOwn(STOCK_PROBLEMS, why) ? STOCK_PROBLEMS[why as keyof typeof STOCK_PROBLEMS] : found && "problem" in found ? STOCK_PROBLEMS[found.problem] : null;
   const list = found && "list" in found ? found.list : null;
@@ -995,7 +1036,7 @@ export function renderShot(d: ShotPageData): string {
     </form>
     <div style="margin-top:16px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Edits are saved as changes to the plan, never over it.</div>
     ${CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage") : ""}
-    ${STOCK_KINDS.includes(b.picture.kind) ? stockBlock(d.projectId, at, stockWords(b.picture.what), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet) : ""}
+    ${STOCK_KINDS.includes(b.picture.kind) ? stockBlock(d.projectId, at, stockWords(b.picture.what), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet) + archiveBlock(d.projectId, at, d.archive ?? null, d.stockWhy ?? null, quiet) : ""}
     ${pickForm(d.projectId, at, d)}
     ${d.fetching ? fetchBlock(d.projectId, at, d.fetching, quiet) : ""}
     ${d.link && isReal(b.picture.kind) ? linkForm(d.projectId, at, d.link, field, button) : ""}

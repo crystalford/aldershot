@@ -240,7 +240,8 @@ test("the shot's page: video under the pictures, each with whose it is, what was
 test("the routes: both searches are made only when asked for; the clip is fetched by its id, stored at the length it was promised, then the shot is turned, then its row is written", () => {
   const index = src("src", "index.ts");
   assert.ok(index.includes('const stockQ = STOCK_KINDS.includes(shotB.picture.kind) ? (c.req.query("stock") ?? "").trim() : "";'));
-  assert.ok(index.includes("const stockFound = stockQ ? await Promise.all([nasaSearch((u, init) => fetch(u, init), stockQ), nasaVideoSearch((u, init) => fetch(u, init), stockQ)]) : null;"));
+  /* And the Internet Archive's, third, from the same words (src/stock-archive.ts). */
+  assert.ok(index.includes("const stockFound = stockQ ? await Promise.all([nasaSearch((u, init) => fetch(u, init), stockQ), nasaVideoSearch((u, init) => fetch(u, init), stockQ), archiveSearch((u, init) => fetch(u, init), stockQ)]) : null;"));
   assert.ok(index.includes("stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null,"));
   const route = index.slice(index.indexOf('app.post("/p/:id/film/shot/stock/video"'), index.indexOf('app.post("/p/:id/film/claims/read"'));
   assert.match(route, /const project = await getProject\(c\.env\.DB, c\.req\.param\("id"\) \?\? "", user\.id\);\n  if \(!project\) return c\.notFound\(\);/);

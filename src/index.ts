@@ -80,6 +80,7 @@ import { spanIn } from "./film-ramp.ts";
 import { askTempo } from "./film-tempo.ts";
 import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-agent.ts";
 import { AGENT_VERSION, attachFetched, beginUpload, claimNext, dropFetcher, fetchedSource, fetcherStatus, fetcherUser, failFetch, finishUpload, jobsForMissions, missionSays, missionsWanted, queueMissions, retryMission, JOB_ID, jobForAgent, jobForShot, mayFetch, newFetcherKey, putPart, queueWanted, retryShot, shotSays, wantedOf } from "./home-fetch.ts";
+import { archiveRow, archiveSearch, archiveVideo } from "./stock-archive.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
 import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
@@ -2838,6 +2839,45 @@ app.post("/p/:id/film/shot/stock/video", async (c) => {
   return c.redirect(`${back}#clip`, 303);
 });
 
+/**
+ * "Use this clip" under Film from the Internet Archive (src/stock-archive.ts):
+ * the item is read again by its id, licence and all, and its largest MP4 a
+ * shot's clip may be is copied into the film as it arrives, at the length the
+ * Archive said, as NASA's video is. Then it is the shot's clip, with its
+ * credit, page and licence beside it.
+ */
+app.post("/p/:id/film/shot/archive", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const ref = shotRef(text("at"));
+  if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const b = now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
+  const back = `/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}`;
+  if (!b || !STOCK_KINDS.includes(b.picture.kind)) return c.redirect(back, 303);
+  const why = (problem: string) => c.redirect(`${back}&stock=${encodeURIComponent(text("stock").slice(0, STOCK_Q_MAX))}&stockwhy=${problem}#archive`, 303);
+  const got = await archiveVideo((u, init) => fetch(u, init), text("aid"));
+  if ("problem" in got) return why(got.problem);
+  const key = `u/${user.id}/films/${project.id}/clips/${ref.section}-${ref.i}-${Date.now()}.mp4`;
+  try {
+    /* Storage is told the length before the first byte, so a copy that stops short fails whole. */
+    const exact = new FixedLengthStream(got.size);
+    const piped = got.body.pipeTo(exact.writable);
+    await Promise.all([c.env.MEDIA.put(key, exact.readable, { httpMetadata: { contentType: "video/mp4" } }), piped]);
+  } catch {
+    return why("aaway");
+  }
+  const onIt = now.clips.filter((x) => x.ref.section === ref.section && x.ref.i === ref.i).map((x) => x.note);
+  if (!CLIP_KINDS.includes(b.picture.kind) || namedByStock(b.picture.what, onIt)) await editShot(c.env.DB, project.id, plan, ref, stockEdit(got.item));
+  await addFilmClip(c.env.DB, { projectId: project.id, ref, key, mime: "video/mp4", durMs: null, stock: archiveRow(got.item) });
+  return c.redirect(`${back}#clip`, 303);
+});
+
 /*
  * THE HOME DOWNLOADER'S DOORS (src/home-fetch.ts). The program on the
  * person's computer has no cookie: these routes sit outside the login, and
@@ -3336,12 +3376,12 @@ app.get("/p/:id/film/shot", async (c) => {
     : undefined;
   /* A search of NASA's library, made only when asked for: its stills and its video, asked for side by side. */
   const stockQ = STOCK_KINDS.includes(shotB.picture.kind) ? (c.req.query("stock") ?? "").trim() : "";
-  const stockFound = stockQ ? await Promise.all([nasaSearch((u, init) => fetch(u, init), stockQ), nasaVideoSearch((u, init) => fetch(u, init), stockQ)]) : null;
+  const stockFound = stockQ ? await Promise.all([nasaSearch((u, init) => fetch(u, init), stockQ), nasaVideoSearch((u, init) => fetch(u, init), stockQ), archiveSearch((u, init) => fetch(u, init), stockQ)]) : null;
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Shot", email: user.email },
       renderShot({
-        projectId: project.id, film: now.film, section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide,
+        projectId: project.id, film: now.film, section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide,
         clip: clipOf(now.clips, ref),
         stills: piecesOn(now.clips, ref),
         beat: Boolean(now.beat),

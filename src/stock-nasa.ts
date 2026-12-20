@@ -375,5 +375,5 @@ export const STOCK_USE_VIDEO = "Use this clip";
 export const STOCK_VIDEO_NONE = "No video for those words.";
 export const longSays = (n: number): string => `${n} ${n === 1 ? "was" : "were"} left out for being too long to copy: NASA keeps no copy of ${n === 1 ? "it" : "them"} under 95 MB.`;
 /** Whether a shot is still called what a clip from the library called it (`stockRow`'s note): then a new clip renames it, and a shot the plan or the person described keeps its words. */
-export const namedByStock = (what: string, notes: ReadonlyArray<string | null>): boolean => notes.some((n) => n === `NASA’s library · ${what}`);
+export const namedByStock = (what: string, notes: ReadonlyArray<string | null>): boolean => notes.some((n) => n === `NASA’s library · ${what}` || n === `Internet Archive · ${what}`);
 export const theirsSays = (n: number): string => `${n} ${n === 1 ? "was" : "were"} left out for being marked as somebody else’s copyright.`;
