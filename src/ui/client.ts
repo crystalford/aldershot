@@ -646,6 +646,39 @@ function wirePlayer(root, video) {
   };
 
   /*
+   * WHAT A STORY OR A SUPERCUT PUTS ON SCREEN (src/cut-marks.ts), drawn over the video as the render draws it into the
+   * file: the day lower left for the first seconds of the moment it changes on, the count top right while a moment plays.
+   * Made the first time a cut carries one, and cleared when the cut is.
+   */
+  let markEls = null;
+  const paintMarks = (r, into) => {
+    if (!r || (!r.band && !r.count)) {
+      if (markEls) { markEls.band.hidden = true; markEls.count.hidden = true; }
+      return;
+    }
+    if (!markEls) {
+      const box = video.parentElement;
+      if (!box) return;
+      if (getComputedStyle(box).position === "static") box.style.position = "relative";
+      const mk = (cls, at) => {
+        const d = document.createElement("div");
+        d.className = cls;
+        d.setAttribute("data-content", "");
+        d.hidden = true;
+        d.style.cssText = "position:absolute;" + at + ";font-size:clamp(11px,1.6vw,22px);font-weight:600;color:#FFFFFF;text-shadow:0 0 3px rgba(0,0,0,0.9),0 1px 2px rgba(0,0,0,0.9);pointer-events:none";
+        box.appendChild(d);
+        return d;
+      };
+      markEls = { band: mk("cut-band", "left:5%;bottom:6%"), count: mk("cut-count", "right:5%;top:6%") };
+    }
+    const showBand = Boolean(r.band && into < r.band.secs);
+    markEls.band.hidden = !showBand;
+    if (showBand) markEls.band.textContent = r.band.text;
+    markEls.count.hidden = !r.count;
+    if (r.count) markEls.count.textContent = r.count;
+  };
+
+  /*
    * THE WHOLE MECHANIC.
    *
    * Run off the end of a kept range and jump to the start of the next one.
@@ -664,6 +697,7 @@ function wirePlayer(root, video) {
       /* Inside a kept range: this is where the narration lives or does not. */
       cut.lastIdx = here;
       syncVoice(cut.ranges[here]);
+      paintMarks(cut.ranges[here], video.currentTime - cut.ranges[here].start);
       return;
     }
     stopVoice();
@@ -684,6 +718,7 @@ function wirePlayer(root, video) {
       return;
     }
     cut.lastIdx = idx;
+    paintMarks(next, 0);
     goTo({ key: next.key, t: next.start });
   };
 
@@ -759,6 +794,7 @@ function wirePlayer(root, video) {
     stopVoice();
     if (!ranges || !ranges.length) {
       cut = null;
+      paintMarks(null);
       paintDuration();
       return;
     }
@@ -767,12 +803,14 @@ function wirePlayer(root, video) {
       /* voice travels with the range. Rebuilding these without it is how the
          narration got dropped the first time — the fetch carried it and this
          copied four fields out of five. */
-      const one = { key: r.key, start: r.start, end: r.end, voice: r.voice || null, at };
+      const one = { key: r.key, start: r.start, end: r.end, voice: r.voice || null, band: r.band || null, count: r.count || null, at };
       at += r.end - r.start;
       return one;
     });
     cut = { ranges: list, total: at, lastAt: 0, lastIdx: 0 };
     const first = list[0];
+    /* What is on screen at the cut's first frame, before the video has moved at all. */
+    paintMarks(first, 0);
     goTo({ key: first.key, t: first.start });
     paintDuration();
   };
@@ -5969,6 +6007,9 @@ document.addEventListener("click", async (e) => {
       /* Narration recorded over this shot. The export mixes it in; a preview
          that showed the picture in silence would be lying about the file. */
       voice: c.voiceKey || null,
+      /* A Story's day and a Supercut's count (src/cut-marks.ts), drawn over the preview as the render draws them. */
+      band: c.band || null,
+      count: c.count || null,
     }));
     if (!ranges.length) {
       return void toast("There's nothing kept to watch yet.");

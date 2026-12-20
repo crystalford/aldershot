@@ -440,6 +440,9 @@ export interface RenderPlan {
     /** Drawn over the picture, perceivable at first exposure. See src/cuesheet.ts. */
     label?: string;
     audioOnly?: boolean;
+    /** A Story's day, drawn lower left for its first `secs`; a Supercut's "3 of 14", top right throughout (src/cut-marks.ts). */
+    band?: { text: string; secs: number };
+    count?: string;
   }>;
   format: string;
   aspect: string;

@@ -39,7 +39,9 @@ export type RuleKind =
   /* What the cut is about: the moments the sentence's search found (src/about.ts). Everything else in its footage is out, by this rule, until it is switched off. */
   | "about"
   /* The moment the cut ends on, chosen by the person (src/closer.ts). Single-valued; the order decides everything before it. */
-  | "close";
+  | "close"
+  /* Something drawn over the cut, not a choice of moments: `tag` "day" puts the day on screen when it changes (a Story), "count" counts the moments (a Supercut). The engine walks past it (src/cut-marks.ts). */
+  | "show";
 /** What the closer's row says about where it sits. */
 export const CLOSER_PLACE = "The closer: you chose it to end on.";
 export type Order = "time" | "strand" | "open" | "given" | "calm";
@@ -965,6 +967,14 @@ export const orderText = (o: Order): string =>
 export function effectLine(rules: Rule[], rule: Rule, opts: Parameters<typeof compute>[1]): string {
   if (!rule.on) return "off — footage as shot";
   if (rule.kind === "confirm") return "nothing goes out until each moment in the cut is confirmed";
+  if (rule.kind === "show") {
+    const seq = compute(rules, opts).rows.filter((r) => r.kind === "clip");
+    if (!seq.length) return "nothing in the cut to put it on yet";
+    if (rule.tag === "count") return `${seq.length === 1 ? "1 moment" : `${seq.length} moments`} counted on screen`;
+    const changes = seq.filter((r, i) => i > 0 && r.moment?.src !== seq[i - 1].moment?.src).length;
+    if (!changes) return "the cut is one video: its day shows once, at the start";
+    return `the cut moves to another video ${changes === 1 ? "once" : `${changes} times`}; the day shows at the start and wherever it changes`;
+  }
   if (rule.kind === "about") {
     const st = compute(rules, opts).st;
     const out = st.filter((m) => m.dropId === rule.id && !m.in).length;

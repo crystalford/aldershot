@@ -11,6 +11,7 @@
  * here: nothing is destroyed.
  */
 
+import { marksFor } from "./cut-marks.ts";
 import { plainWhy, RENDER_FAILED } from "./plain-why.ts";
 import type { Env } from "./env.ts";
 import { FRAME_MS, frameAccurate } from "./align.ts";
@@ -101,11 +102,13 @@ export interface RenderRow {
   state: string;
   error: string | null;
   created_at: number;
+  /** The time zone the render was asked from, for the days a Story puts on screen (src/cut-marks.ts). */
+  tz?: string | null;
 }
 
 export async function createRender(
   db: D1Database,
-  opts: { user_id: string; project_id: string; format: Format; aspect: Aspect; captionStyle?: string | null; kind?: string; enhance?: boolean },
+  opts: { user_id: string; project_id: string; format: Format; aspect: Aspect; captionStyle?: string | null; kind?: string; enhance?: boolean; tz?: string | null },
 ): Promise<RenderRow> {
   const row: RenderRow = {
     id: ulid(),
@@ -129,12 +132,12 @@ export async function createRender(
   };
   await db
     .prepare(
-      `INSERT INTO renders (id,project_id,user_id,kind,format,aspect,caption_style,enhance,r2_key,stream_uid,duration_s,bytes,state,error,created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO renders (id,project_id,user_id,kind,format,aspect,caption_style,enhance,r2_key,stream_uid,duration_s,bytes,state,error,created_at,tz)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     )
     .bind(
       row.id, row.project_id, row.user_id, row.kind, row.format, row.aspect, row.caption_style,
-      row.enhance ?? 0, row.r2_key, row.stream_uid, row.duration_s, row.bytes, row.state, row.error, row.created_at,
+      row.enhance ?? 0, row.r2_key, row.stream_uid, row.duration_s, row.bytes, row.state, row.error, row.created_at, opts.tz ?? null,
     )
     .run();
   return row;
@@ -462,7 +465,10 @@ export async function runRender(
      * Two hours is comfortably longer than any render and shorter than a URL
      * being worth stealing.
      */
-    const plan = buildRenderPlan(built.edl, render.format, render.aspect, render.caption_style, Boolean(render.enhance));
+    const planned = buildRenderPlan(built.edl, render.format, render.aspect, render.caption_style, Boolean(render.enhance));
+    /* What a Story or a Supercut puts on screen, as the preview draws it (src/cut-marks.ts), in the zone the render was asked from. */
+    const marks = await marksFor(env.DB, opts.userId, project.id, built.edl.cuts, render.tz);
+    const plan = { ...planned, cuts: planned.cuts.map((c, i) => ({ ...c, ...(marks[i]?.band ? { band: marks[i].band } : {}), ...(marks[i]?.count ? { count: marks[i].count } : {}) })) };
     const sign = async (key: string) =>
       (await presignGet(env, key, 7200)) ??
       (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
