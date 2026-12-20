@@ -3732,7 +3732,8 @@ function checkReachable() {
   for (const m of schema.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)) {
     const table = m[1];
     const written = new RegExp('(INSERT INTO|UPDATE)\\s+' + table + '\\b', 'i').test(all);
-    const read = new RegExp('FROM\\s+' + table + '\\b', 'i').test(all.replace(new RegExp('DELETE FROM\\s+' + table + '\\b', 'gi'), ''));
+    /* A JOIN reads a table as surely as a FROM: scout_attributions is read only by the dispute file's LEFT JOIN, and was called unread the day something first wrote it. */
+    const read = new RegExp('(?:FROM|JOIN)\\s+' + table + '\\b', 'i').test(all.replace(new RegExp('DELETE FROM\\s+' + table + '\\b', 'gi'), ''));
     if (written && !read) problems.push('table ' + table + ' — written, and nothing ever reads it back');
   }
 

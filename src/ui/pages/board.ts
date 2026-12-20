@@ -129,7 +129,17 @@ export interface BoardRow {
   ledgerId?: string;
   /** The source at the moment — what Open at opens. */
   url?: string | null;
+  /**
+   * For a find from a compilation or a re-upload: where the words were first
+   * said, once Scout has followed them back (src/scout-trace.ts), or that he
+   * has not yet. Absent for a find from an original.
+   */
+  trace?: Traced;
 }
+
+export type Traced =
+  | { found: false; copyKind: string }
+  | { found: true; sourceName: string; credit: string; url: string | null; tS: number };
 
 export interface BoardBeat {
   id: string;
@@ -444,6 +454,37 @@ const READING: Record<string, string> = { queued: "Your computer will fetch it t
  * quote, so the person's computer fetches the stretch and the quote is
  * checked against it; while that goes on the row says where it is.
  */
+/**
+ * WHERE THE WORDS WERE FIRST SAID, for a find from somebody else's copy. The
+ * canvas's Traced: "Followed back to where it first appeared — the
+ * programme, the paper, the date." Not yet found, the row says so beside the
+ * TRACE chip, because a compilation credited as if it were the source is the
+ * mistake the chain exists to stop.
+ */
+export const TRACE_FOUND = "Traced to where it was first said:";
+export const TRACE_NOT_YET: Record<string, string> = {
+  compilation: "From a compilation. Where it was first said hasn’t been found yet.",
+  reupload: "From a re-upload. Where it was first said hasn’t been found yet.",
+};
+function traceLine(t: Traced | undefined): string {
+  if (!t) return "";
+  if (!t.found) {
+    return (
+      `<div data-trace style="display:flex;gap:8px;align-items:center;margin-top:6px">${chip(CROWD_CHIP.trace)}` +
+      `<span data-content style="font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink45}">${esc(TRACE_NOT_YET[t.copyKind] ?? TRACE_NOT_YET.compilation)}</span></div>`
+    );
+  }
+  return (
+    `<div data-trace style="margin-top:6px;font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink70}">` +
+    `<span data-content>${esc(TRACE_FOUND)} ${esc(t.sourceName)}</span>` +
+    (t.url
+      ? ` <a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" style="color:${ACCENT.cyan};text-decoration:none;white-space:nowrap">Open the original at ${atTime(t.tS)}</a>`
+      : "") +
+    `<div data-content style="font:400 ${SIZE.meta} ${FONT.mono};color:${C.ink32};margin-top:2px">${esc(t.credit)}</div>` +
+    `</div>`
+  );
+}
+
 function renderRow(r: BoardRow, projectId?: string, reading?: string): string {
   const isVerified = r.kind === "verified";
   const kindChip = r.kind === "verified" ? ACQ_CHIP[r.acq] : CROWD_CHIP[r.kind];
@@ -471,6 +512,7 @@ function renderRow(r: BoardRow, projectId?: string, reading?: string): string {
     `${r.crowdSignals ? ` · ${r.crowdSignals} crowd timestamps` : ""}</div>` +
     `<div style="margin-top:5px">${chip(route)}</div>` +
     `<div data-content style="font:400 ${SIZE.meta} ${FONT.mono};color:${C.ink32};margin-top:4px">${esc(r.credit)}</div>` +
+    traceLine(r.trace) +
     `</div>` +
     `<div style="display:flex;gap:6px;flex:none;align-items:flex-start">` +
     (r.url

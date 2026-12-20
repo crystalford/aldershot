@@ -106,7 +106,9 @@ test("it says less than the canvas wherever the build does less", () => {
   assert.doesNotMatch(html, /what was generated and how it’s labelled/);
   assert.match(html, />Generated<\/span><span[^>]*>Planned</);
   assert.match(html, /<section id="tell" class="mn-ch">[\s\S]{0,300}>Planned</, "Ways to tell a scene is planned");
-  assert.match(html, />Traced<span[^>]*>Planned</);
+  /* Traced is built (src/scout-trace.ts). */
+  assert.match(html, />Traced</);
+  assert.doesNotMatch(html, />Traced<span[^>]*>Planned</);
   /* Of the canvas's fifteen devices, the two the player plays are built. */
   assert.deepEqual([...html.matchAll(/title="Built"[^>]*>([^<]+)</g)].map((m) => m[1]), ["Held", "Words that move"]);
 });

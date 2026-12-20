@@ -25,7 +25,6 @@
  *   - Ways to tell a scene: the chapter is marked Planned — the devices the
  *     canvas pitches are not built here, except the two the player already
  *     plays (a held shot, words that move);
- *   - Scout's Traced: Planned;
  *   - the package: no ledger of what was left out;
  *   - "a reel of what it did" at the end of a direction.
  */
@@ -87,7 +86,7 @@ const DEVICES: Array<[string, boolean]> = [
 const SCOUT: Array<[string, string, string, string, string]> = [
   ["Linked", GREEN, "none", "Found, checked, credited on screen when it plays. It plays from its own source.", ""],
   ["A ghost", "transparent", `inset 0 0 0 1.5px ${ROSE}`, "Found but not cleared, or not found yet. It sits in the film, visibly, and can’t go out until it’s settled.", ""],
-  ["Traced", WORK, "none", "Followed back to where it first appeared — the programme, the paper, the date.", "Planned"],
+  ["Traced", WORK, "none", "Followed back to where it first appeared — the programme, the paper, the date.", ""],
   ["Nothing backs this", ROSE, "none", "A real answer. The claim stays flagged on screen until something does, or you cut it.", ""],
 ];
 

@@ -606,8 +606,8 @@ nobody can check.
 - **What the Manual doesn't say yet.** `/manual` (src/ui/pages/manual.ts)
   ports design/canvas/Manual.dc.html with its two live examples, and says
   less than the canvas where the build does less: no prices or budgets for
-  generated pictures, no cue sheet or ledger in the package, Scout's Traced and the whole of "Ways to tell a scene"
-  marked Planned (a held shot, words that move, the speed ramp and the
+  generated pictures, no cue sheet or ledger in the package, and the whole of "Ways to tell a scene"
+  marked Planned (Scout's Traced was marked Planned too until 20 Dec; it is built) (a held shot, words that move, the speed ramp and the
   montage, with its glitch and countdown, are built; a montage is made of
   stills the person put on the shot, is pitched on a scene's page and not
   by a film-wide direction, and makes no sound; cut on the music it
@@ -861,6 +861,26 @@ nobody can check.
     threads is a look, not a measurement, and no other model was tried;
   - the gates are not yet run over lines written anywhere else (a film's
     script, a plan's beats).
+- **Traced: built** (20 Dec, src/scout-trace.ts). After each verify step a
+  quote verified in a compilation or a re-upload is matched against the
+  other verified quotes of the run — the same unbroken run of at least five
+  words, and six tenths of the shorter quote — and linked (`original_of`) to
+  where it was first said: past another copy to its original, a non-copy
+  over a copy, then the earliest. No model. The same step writes every
+  verified moment's credit (`scout_attributions`), which nothing had
+  written, so Before you post said "No credit written" for every Scout clip;
+  a traced copy's credit is the chain ("Source: the stream · via the
+  compilation", linked to the original) and is rewritten when its original
+  turns up later, with a removal left standing. The board draws a copy not
+  yet traced with the gold TRACE chip and says so, and a traced one with
+  where it was first said and "Open the original at". Not built: matching
+  across runs (a copy and its original found by two different runs stay
+  apart), the reduce step's model-proposed duplicates (`parseReduction` is
+  still not called by the run), a person's own edit to a credit (nothing
+  edits one yet, so the rewrite overwrites only automatic text), and the
+  traced compilation's lower originality in triage (`originality`'s
+  `traced` flag is never passed).
+
 - **Scout sent to source a claim: built; what he finds is offered, not
   judged** (10 Dec, `src/claim-scout.ts`). An unbacked claim on the
   Argument tab has "Send Scout", with the run's ceiling on the button. One

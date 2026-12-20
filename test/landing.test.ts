@@ -101,8 +101,9 @@ test("nothing is sold that isn't built", () => {
   assert.doesNotMatch(html, /a generated picture can fill in/);
   assert.doesNotMatch(html, />Depictions<|>Stock</, "the canvas's tags for what isn't built");
   assert.doesNotMatch(html, /Generate a painted picture/);
-  /* Scout's trace: named, and said to be planned. */
-  assert.match(html, />Traced<\/span><span[^>]*>Planned</);
+  /* Scout's trace: named, and built (src/scout-trace.ts), so nothing says it's planned. */
+  assert.match(html, />Traced<\/span>/);
+  assert.doesNotMatch(html, />Traced<\/span><span[^>]*>Planned</);
   /* Publishing and Claude: as the canvas says them, not in the app. */
   assert.match(html, />Publish it<[\s\S]*?>Planned</);
   assert.match(html, />Work on it from Claude<[\s\S]*?>Being researched</);
