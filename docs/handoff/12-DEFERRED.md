@@ -440,11 +440,16 @@ nobody can check.
   - *Built 10 Dec:* the calm-to-heated order, as a cut's order ("calmest
     first", `src/intensity.ts`), with the sentence on each moment for where
     it sits; and the standouts a cut left out (`src/standouts.ts`), two of
-    the research's three kinds. What that leaves of Question 1:
-    **kinds** ("one of each kind": clustering the pool by the transcript
-    before each moment, which needs every moment's vector on hand and a
-    model to name each kind), **the closer** (three candidates and a
-    choice), the "adjacent moments may not share a kind" rule, and
+    the research's three kinds. *Built 20 Dec:* **kinds** without a model or
+    vectors (`src/kinds.ts`): moments grouped by the rare words they share,
+    named by the words most of each kind says, for up to 200 moments of a
+    cut's footage; "One of each kind" keeps the hottest of each and takes
+    out the rest, as a rule; and **the closer** proposes two of the
+    research's three, each with its reason (the one unlike the rest, the
+    latest recorded). What that leaves of Question 1: kinds by the
+    transcript *before* each moment and by meaning (vectors), named by a
+    model; the closer's third proposal (another voice answers), which needs
+    who is speaking; the "adjacent moments may not share a kind" rule; and
     standouts **furthest from every thread**. The order is by a voice's
     loudness, range and pace and says so; whether a viewer feels that as
     escalation is the research's Experiment 1 and hasn't been run.

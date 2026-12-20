@@ -202,6 +202,6 @@ test("one footage set: it is built in one place, with the copies read onto it, a
   assert.equal(builds.length, 1, builds.join(" | "));
   /* The copies' tags, and the retellings' added to them (src/retold.ts). */
   assert.ok(builds[0].startsWith("footage-set.ts: pool, tags, (id) => sounds.get(id))"), builds[0]);
-  assert.match(readFileSync(join(dir, "footage-set.ts"), "utf8"), /\? \[\.\.\.copies\.tags\(m\), RETOLD_TAG\] : copies\.tags\(m\)\) : copies\.tags;/);
+  assert.match(readFileSync(join(dir, "footage-set.ts"), "utf8"), /\(m: \{ id: string; quote: string; heat\?: number \| null \}\) => \[\.\.\.copies\.tags\(m\), \.\.\.extra\(m\.id\)\] : copies\.tags;/);
   assert.ok(asks >= 6, `found ${asks}`);
 });

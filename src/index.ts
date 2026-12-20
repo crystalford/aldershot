@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { KIND_LIKE, kindsOf } from "./kinds.ts";
 import { markLooked, morning, morningSays, NIGHT_HOUR_UTC, setWatch, tonight, watching } from "./scout-night.ts";
 import { AGENT_MOMENTS, agentKeyOf, agentUser, dropAgentKey, momentsAnswer, newAgentKey, receiptsAnswer } from "./agent.ts";
 import { claimRefusals, refuseClaim } from "./film-claim-looks.ts";
@@ -175,7 +176,7 @@ import { COPY_TAG, copySays } from "./copies.ts";
 import { footageSetFor } from "./footage-set.ts";
 import { takesFor, whatItTakes } from "./cut-takes.ts";
 import { namedBy } from "./about.ts";
-import { closerRule, closerView } from "./closer.ts";
+import { closerRule, closerView, closerProposals } from "./closer.ts";
 import { startSays, startsOf, type StartsHow } from "./context.ts";
 import { confirmedIn, confirmMoment, confirmRefusal, unconfirmed, unconfirmMoment } from "./confirm.ts";
 import { unmeasured } from "./moment-sound.ts";
@@ -4277,11 +4278,31 @@ app.get("/p/:id/:stagePath", async (c) => {
           const computed = compute(stored, { set });
           const judged = computed.st;
           /* The moment the cut ends on, and the ones it could (src/closer.ts): the cut's own, in the order it runs. */
+          const cutMoments = computed.rows.filter((r) => r.kind === "clip" && r.moment && !r.isInsert).map((r) => r.moment!);
           const closer = closerView(
             stored,
-            computed.rows.filter((r) => r.kind === "clip" && r.moment && !r.isInsert).map((r) => ({ id: String(r.moment!.id), quote: r.moment!.text })),
+            cutMoments.map((m) => ({ id: String(m.id), quote: m.text })),
             (id) => judged.find((m) => String(m.id) === id)?.text,
           );
+          /* And what it proposes to end on (src/closer.ts): the one unlike the rest of the footage, and the latest recorded. */
+          if (closer && closer.state !== "gone" && cutMoments.length >= 2) {
+            const kinds = kindsOf(pool.map((m) => ({ id: String(m.id), quote: m.quote })));
+            const srcIds = [...new Set(cutMoments.map((m) => String(m.src)))].slice(0, 90);
+            const { results: dated } = await c.env.DB
+              .prepare(`SELECT id, recorded_at FROM sources WHERE user_id = ? AND id IN (${srcIds.map(() => "?").join(",")})`)
+              .bind(user.id, ...srcIds)
+              .all<{ id: string; recorded_at: number | null }>();
+            const when = new Map((dated ?? []).map((r) => [r.id, r.recorded_at]));
+            const endsOn = closer.state === "chosen" ? String(stored.find((r) => r.kind === "close" && r.on)?.cid ?? "") : String(cutMoments.at(-1)!.id);
+            closer.proposals = closerProposals(
+              cutMoments.map((m) => {
+                const k = kinds.of.get(String(m.id));
+                return { id: String(m.id), quote: m.text, nearest: kinds.nearest.get(String(m.id)) ?? null, kind: k === undefined ? null : kinds.names[k] || null, recordedAt: when.get(String(m.src)) ?? null };
+              }),
+              KIND_LIKE,
+              endsOn,
+            );
+          }
           /* The standouts of this cut's footage (src/standouts.ts), by moment: said on the row, and counted when the cut left one out. */
           const standout = new Map(standouts(pool.map((m) => ({ id: m.id, sound: sounds.get(m.id) })), shared, new Set(copyWhy.keys())).map((x) => [x.id, standoutSays(x)]));
           const copyRules = new Set(stored.filter((r) => r.tag === COPY_TAG).map((r) => String(r.id)));

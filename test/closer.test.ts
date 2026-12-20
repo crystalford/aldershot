@@ -122,5 +122,7 @@ test("the route: the person's own cut, a moment of its footage, a rule that re-p
     "undo: { cuts: null, order: null, rules: JSON.stringify(rules) },",
   ]) assert.ok(route.includes(line), line);
   assert.ok(route.indexOf("if (!out) return back;") > 0 && route.indexOf("if (!out) return back;") < route.indexOf("await saveRules("), "nothing is saved for a cut that could not be made");
-  assert.ok(index.includes("computed.rows.filter((r) => r.kind === \"clip\" && r.moment && !r.isInsert).map((r) => ({ id: String(r.moment!.id), quote: r.moment!.text })),"));
+  /* The cut's own moments, as it runs: the choices, and what the proposals are made from (src/closer.ts). */
+  assert.ok(index.includes("const cutMoments = computed.rows.filter((r) => r.kind === \"clip\" && r.moment && !r.isInsert).map((r) => r.moment!);"));
+  assert.ok(index.includes("cutMoments.map((m) => ({ id: String(m.id), quote: m.text })),"));
 });
