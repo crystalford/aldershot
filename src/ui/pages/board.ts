@@ -146,6 +146,10 @@ export interface BoardBeat {
 export interface BoardData {
   /** Whose board this is, so the controls on it can post somewhere. */
   projectId?: string;
+  /** Where each read the person asked for is, by the find's ledger id (decision 54; src/home-fetch.ts, jobsForReads). */
+  reads?: Record<string, string>;
+  /** What pressing "Make it a mission" on an unread row did, said once at the top. */
+  readSaid?: string | null;
   verifiedMoments: number;
   crowdRows: number;
   beats: BoardBeat[];
@@ -399,15 +403,32 @@ function renderGaps(gaps: Gap[]): string {
 }
 
 /**
+ * WHAT PRESSING "MAKE IT A MISSION" ON AN UNREAD ROW DID (decision 54): the
+ * person's computer is fetching it to read, it already was, there is no way
+ * to read it here, or the row has been read since.
+ */
+export const READ_SAYS = {
+  fetching: "Your computer is fetching that stretch so Scout can read it. Once its words are read the row says whether the quote is there, and if it is, Attach puts it in the cut.",
+  already: "Your computer was already asked to fetch that one.",
+  cant: "Scout can't read that video: it publishes no transcript, so there is no quote to check yet. Open at takes you to the moment to watch it yourself.",
+  off: "Scout can't read that video: it publishes no transcript. Set up your computer in Settings and pressing it again sends your computer to fetch it.",
+  gone: "That row has been read since, or isn't this cut's.",
+} as const;
+export const readSays = (word: string | undefined): string | null => (word && Object.hasOwn(READ_SAYS, word) ? READ_SAYS[word as keyof typeof READ_SAYS] : null);
+/** A row being read, by where its fetch is. */
+const READING: Record<string, string> = { queued: "Your computer will fetch it to read", claimed: "Your computer is fetching it", done: "Fetched — being read", failed: "Couldn't fetch it to read" };
+
+/**
  * OPEN AT AND ATTACH DO SOMETHING. Both were buttons with no handler: the
  * one move invariant 9 leaves Scout — hand a person the place and the time —
  * went nowhere, and Attach promised a cut it never touched. Open at is the
  * link at the moment now, and Attach posts to the cut's own in/out route
  * (src/index.ts), coming back here. Make it a mission, on a row nobody could
- * read, still does nothing: a mission is opened from a checked quote, and
- * this row has none (12-DEFERRED.md).
+ * read, reads it first (decision 54): a mission is opened from a checked
+ * quote, so the person's computer fetches the stretch and the quote is
+ * checked against it; while that goes on the row says where it is.
  */
-function renderRow(r: BoardRow, projectId?: string): string {
+function renderRow(r: BoardRow, projectId?: string, reading?: string): string {
   const isVerified = r.kind === "verified";
   const kindChip = r.kind === "verified" ? ACQ_CHIP[r.acq] : CROWD_CHIP[r.kind];
   const route = ROUTE_CHIP[r.route];
@@ -452,8 +473,14 @@ function renderRow(r: BoardRow, projectId?: string): string {
            (invariant 4); it was drawn with the same button as a row nobody had read. */
         r.kind === "unbacked"
         ? ""
-        : `<button type="button" style="padding:4px 9px;border:0;border-radius:${RADIUS.pill};background:${C.pill};` +
-          `color:${C.ink70};font:500 ${SIZE.meta} ${FONT.ui};cursor:pointer">Make it a mission</button>`) +
+        : reading && reading !== "failed"
+        ? `<span data-content class="board-reading" style="padding:4px 9px;color:${C.ink45};font:500 ${SIZE.meta} ${FONT.ui};white-space:nowrap">${esc(READING[reading] ?? reading)}</span>`
+        : projectId && r.ledgerId
+        ? (reading === "failed" ? `<span data-content class="board-reading" style="padding:4px 0;color:${ACCENT.red};font:500 ${SIZE.meta} ${FONT.ui};white-space:nowrap">${READING.failed}</span>` : "") +
+          `<form method="post" action="/p/${esc(projectId)}/scout/${esc(encodeURIComponent(r.ledgerId))}/read" style="margin:0">` +
+          `<button type="submit" title="Scout reads it first: your computer fetches the stretch, and the quote is checked against it" style="padding:4px 9px;border:0;border-radius:${RADIUS.pill};background:${C.pill};` +
+          `color:${C.ink70};font:500 ${SIZE.meta} ${FONT.ui};cursor:pointer">Make it a mission</button></form>`
+        : "") +
     `</div></div>`
   );
 }
@@ -472,7 +499,7 @@ function renderBeat(b: BoardBeat, d: BoardData, gap: Gap | undefined): string {
     `overflow:hidden;text-overflow:ellipsis;white-space:nowrap" data-content>${esc(b.behaviour)}</span>` +
     `<span data-content style="font:500 ${SIZE.meta} ${FONT.mono};color:${status.color};flex:none">${esc(status.text)}</span>` +
     `</div>` +
-    b.rows.map((r) => renderRow(r, d.projectId)).join("") +
+    b.rows.map((r) => renderRow(r, d.projectId, r.ledgerId ? d.reads?.[r.ledgerId] : undefined)).join("") +
     /* The gap again, under its own beat. The block at the top is the list of
        what to do next; this is the explanation where the evidence is thin, and
        a reader scrolling the beats should not have to go back up for it. */
@@ -539,6 +566,7 @@ function renderGhosts(d: BoardData): string {
 }
 
 export function renderBoard(d: BoardData & { took?: string | null }): string {
+  const readSaid = d.readSaid ? `<div class="board-read" data-content role="status" style="margin:0 0 14px;padding:10px 13px;border-radius:8px;background:#17171B;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">${esc(d.readSaid)}</div>` : "";
   const took = d.took ? `<div class="board-took" data-content role="status" style="margin:0 0 14px;padding:10px 13px;border-radius:8px;background:#17171B;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink}">${esc(d.took)}</div>` : "";
   const gaps = gapsOf(d);
   const byBeat = new Map(gaps.map((g) => [g.beatId, g]));
@@ -583,7 +611,7 @@ export function renderBoard(d: BoardData & { took?: string | null }): string {
 
   if (!d.beats.length) {
     return (
-      header + took +
+      header + readSaid + took +
       `<div style="border:1px solid ${C.hairline};border-radius:${RADIUS.card};background:${C.surface};padding:16px">` +
       `<div style="font:400 ${SIZE.body} ${FONT.ui};color:${C.ink70}">Nothing yet. Scout turns the brief into ` +
       `things a viewer could point to on camera — never a diagnosis — then searches for each, and for its opposite.</div></div>`
@@ -611,6 +639,6 @@ export function renderBoard(d: BoardData & { took?: string | null }): string {
     `<span>sources &nearr; &nbsp; the ledger &nearr;</span></div>`;
 
   return (
-    header + took + revise + renderGaps(gaps) + renderGhosts(d) + ordered.map((b) => renderBeat(b, d, byBeat.get(b.id))).join("") + footer
+    header + readSaid + took + revise + renderGaps(gaps) + renderGhosts(d) + ordered.map((b) => renderBeat(b, d, byBeat.get(b.id))).join("") + footer
   );
 }

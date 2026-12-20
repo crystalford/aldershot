@@ -110,7 +110,7 @@ test("what the board says afterwards, by the word the route came back with; and 
   assert.match(board(TOOK_SAYS.changed), /class="board-took" data-content role="status"[^>]*>The claim is changed, the cut follows it/);
   assert.ok(!board(null).includes("board-took"));
   /* Said on a board with beats as on one with none: both of the page's two ways out carry it. */
-  assert.equal(readFileSync(join(import.meta.dirname, "..", "src", "ui", "pages", "board.ts"), "utf8").match(/header \+ took \+/g)!.length, 2);
+  assert.equal(readFileSync(join(import.meta.dirname, "..", "src", "ui", "pages", "board.ts"), "utf8").match(/header \+ readSaid \+ took \+/g)!.length, 2);
   const src = readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8");
   const route = src.slice(src.indexOf('app.post("/api/projects/:id/revise/:rid/accept"'), src.indexOf('app.get("/p/:id/scout", scoutBoard)'));
   const at = (s: string) => { const i = route.indexOf(s); assert.ok(i > 0, s); return i; };

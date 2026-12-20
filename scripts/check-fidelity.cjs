@@ -2911,8 +2911,9 @@ const SIGNED_OFF = new Map([
     "The canvas's pricing heading and paragraph (design/canvas/Landing.dc.html, #pricing), with the paragraph's last sentence — generated pictures charged by the second — left off, because nothing here generates pictures yet, and the build's own storage sentence kept.",
   ],
   [
-    "A video is processed once, when you first add it. After that, every edit, short and change is free. Storage is permanent on every plan.",
-    "The canvas's pricing heading and paragraph (design/canvas/Landing.dc.html, #pricing), with the paragraph's last sentence — generated pictures charged by the second — left off, because nothing here generates pictures yet, and the build's own storage sentence kept.",
+    "A video is processed once, when you first add it. After that, every edit, short and change is free, and so is a second video cut from the same footage. Storage is permanent on every plan.",
+    "The canvas's pricing heading and paragraph (design/canvas/Landing.dc.html, #pricing), with the paragraph's last sentence — generated pictures charged by the second — left off, because nothing here generates pictures yet, and the build's own storage sentence kept." +
+      "\n\nThe second video added 20 Dec, the owner's call (plan counts footage read): the argument the 12-DEFERRED pricing note says the page has to make, that a second cut from the same footage costs nothing.",
   ],
   [
     "No card. 1 footage-hour a month, on the house.",

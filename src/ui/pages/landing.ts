@@ -584,7 +584,7 @@ export function renderLanding(d: LandingData): string {
     <div class="ln-w">
       ${k("Pricing")}
       <h2 class="ln-h2">You pay to process footage. Editing is free.</h2>
-      <p class="ln-p">A video is processed once, when you first add it. After that, every edit, short and change is free. Storage is permanent on every plan.</p>
+      <p class="ln-p">A video is processed once, when you first add it. After that, every edit, short and change is free, and so is a second video cut from the same footage. Storage is permanent on every plan.</p>
       <div style="margin-top:36px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:10px">
         ${PRICING.map(({ p, tag, btn, href, lead }) => `<div style="${card};padding:22px 20px;display:flex;flex-direction:column;background:${lead ? "#16161D" : "#141418"};box-shadow:inset 0 0 0 1px ${lead ? "rgba(111,140,255,0.45)" : "rgba(255,255,255,0.06)"}">
           <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">${PLANS[p].label}</span>${tag ? `<span style="font-size:11.5px;font-weight:600;color:#B9C6FF">${tag}</span>` : ""}</div>

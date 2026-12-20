@@ -8,6 +8,11 @@
  * is worse than not having a cap.
  */
 
+import { verifyReads } from "./home-fetch.ts";
+import { verifyQuote } from "./scout-verify.ts";
+import { setVerification } from "./scout-store.ts";
+import { indexWords } from "./align.ts";
+import { parseWords } from "./cuts.ts";
 import { checkFilmsNew } from "./film-fits.ts";
 import { tellArrivals } from "./arrival-mail.ts";
 import { presignSource } from "./connections.ts";
@@ -211,6 +216,17 @@ export async function readSource(env: Env, src: Source, opts: IngestOpts): Promi
      * Same swallow-and-say as the library above: the transcript is saved and
      * a missed match is recoverable, a failed read is not.
      */
+    /* And any find this stretch was fetched to read (decision 54; src/home-fetch.ts, verifyReads): its words checked against what was said. */
+    try {
+      const { results: segs } = await env.DB.prepare("SELECT idx, words FROM segments WHERE source_id=? ORDER BY idx").bind(src.id).all<{ idx: number; words: string | null }>();
+      const words = indexWords(segs ?? [], parseWords);
+      if (words.length) {
+        const n = await verifyReads(env.DB, { userId: src.user_id, sourceId: src.id }, (q, w, hint) => verifyQuote(q, w, hint), (id, v) => setVerification(env.DB, id, v as Parameters<typeof setVerification>[2]), words);
+        if (n) console.log(`[ingest] ${src.id} read ${n} find(s) Scout couldn't`);
+      }
+    } catch (err) {
+      console.log(`[ingest] read ${src.id}: the finds it was fetched for were not checked — ${err instanceof Error ? err.message : String(err)}`);
+    }
     try {
       const filled = await matchOpenMissions(env.DB, { userId: src.user_id, sourceId: src.id });
       if (filled.length) {
