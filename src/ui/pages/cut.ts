@@ -30,7 +30,7 @@ import { iconArrowDown, iconArrowUp, iconPause, iconPlay, iconPlus, iconSearch }
 import { hms, tc } from "./footage.ts";
 import { itemMenu } from "../item-menu.ts";
 import { wordStruck, type Block } from "../../blocks.ts";
-import { ORDERS, type Order } from "../../rules.ts";
+import { fmt as fmtSecs, ORDERS, type Order } from "../../rules.ts";
 import { copyOfferSays, ONE_COPY_ASK } from "../../copies.ts";
 import { missedSays, STANDOUTS_WHY } from "../../standouts.ts";
 import { CLOSER_WHY, type CloserView } from "../../closer.ts";
@@ -373,6 +373,13 @@ export interface CutData {
   shortCount?: number | null;
   /** "2:04 · 3 blocks · from 2 videos · one thread at a time". */
   cutLine: string;
+  /**
+   * ONE CONTROL FOR HOW LONG (12-DEFERRED, "Elastic length": one control from
+   * 15 s to full length, re-solved from the stored rules). `fullSecs` is the
+   * cut with no length rule; `capSecs` the length rule's ceiling when one is
+   * on; `nowSecs` what the cut runs. Only on a cut made by rules.
+   */
+  length?: { fullSecs: number; capSecs: number | null; nowSecs: number };
   /** Every instruction given to the model on this cut, and what came of it. */
   passes: Array<{ id: string; n: number; instruction: string; result: string; undoable: boolean; first_change: string | null }>;
   /**
@@ -1785,6 +1792,34 @@ function scoutPanel(projectId: string, hasBrief = true): string {
   );
 }
 
+/** The shortest the length control goes: a short. */
+export const LENGTH_LEAST_S = 15;
+/** What the control says the cut is, at a length: under a ceiling and what it runs, or the whole of it. */
+export function lengthSays(l: NonNullable<CutData["length"]>): string {
+  return l.capSecs === null ? `Full length, ${fmtSecs(l.fullSecs)}` : `Under ${fmtSecs(l.capSecs)}, runs ${fmtSecs(l.nowSecs)}`;
+}
+
+/**
+ * HOW LONG: one slider from 15 seconds to the cut's full length. Letting go
+ * of it sets the cut's length rule — the same rule "keep it under two
+ * minutes" makes — and the cut is made again from its rules; all the way to
+ * the end switches the rule off. It moves in five seconds, and says the
+ * length as it moves.
+ */
+function lengthControl(d: CutData): string {
+  const l = d.length;
+  if (!l || l.fullSecs <= LENGTH_LEAST_S) return "";
+  const at = Math.min(l.fullSecs, Math.max(LENGTH_LEAST_S, l.capSecs ?? l.fullSecs));
+  return `<div class="cut-length" data-project="${esc(d.projectId)}" data-full="${l.fullSecs}" style="margin-bottom:16px;padding:12px 13px 10px;border-radius:9px;background:#15151A;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05)">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
+      <label for="cut-length-range" style="font-size:${SIZE.body};font-weight:600;color:${C.ink}">How long</label>
+      <span class="cut-length-says" data-content style="font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink70}">${esc(lengthSays(l))}</span>
+    </div>
+    <input id="cut-length-range" class="cut-length-range" type="range" min="${LENGTH_LEAST_S}" max="${l.fullSecs}" step="5" value="${at}" style="display:block;width:100%;margin:10px 0 2px;accent-color:${C.ink}">
+    <div style="display:flex;justify-content:space-between;font-size:${SIZE.meta};color:${C.ink32}"><span>15 seconds</span><span>Full length</span></div>
+  </div>`;
+}
+
 function rulesPanel(rules: CutData["rules"], moments: CutData["moments"] = []): string {
   if (!rules.length) return "";
 
@@ -2022,7 +2057,7 @@ function rulesDecision(rules: CutData["rules"], moments: CutData["moments"] = []
  * in the centre where the work is, rather than above the conversation.
  */
 function rulesLens(d: CutData): string {
-  return `<div class="rules-lens" data-project="${esc(d.projectId)}">${rulesPanel(d.rules, d.moments)}${saveRecipeForm(d)}${useRulesForm(d)}${copyRules(d)}</div>`;
+  return `<div class="rules-lens" data-project="${esc(d.projectId)}">${lengthControl(d)}${rulesPanel(d.rules, d.moments)}${saveRecipeForm(d)}${useRulesForm(d)}${copyRules(d)}</div>`;
 }
 
 /** The canvas's words for saving a cut's rules under a name (Editor.dc.html, the recipe panel). */

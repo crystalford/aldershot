@@ -301,7 +301,9 @@ test("the route computes the pane and the tab from one call", () => {
      compute of the rules as they stand, and any other is of a rule list that
      is visibly not them. */
   assert.equal((upto.match(/compute\(stored,/g) ?? []).length, 1, "one compute, feeding both");
-  assert.equal((upto.match(/compute\(/g) ?? []).length - (upto.match(/compute\(\[\.\.\.stored, /g) ?? []).length, 1, "and no second compute of the same rules");
+  /* And since 19 Dec a third: the cut's full length for the How long control, the rules with the length rule off
+     (`[...stored.map(...)]`), also visibly not them. */
+  assert.equal((upto.match(/compute\(/g) ?? []).length - (upto.match(/compute\(\[\.\.\.stored(, |\.map\()/g) ?? []).length, 1, "and no second compute of the same rules");
   assert.match(upto, /stored\.filter\(\(r\) => !r\.hand\)/, "and the same hand split the pane uses");
 });
 

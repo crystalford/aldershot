@@ -995,6 +995,14 @@ Living timelines with event extraction (only as suggestions the user accepts); t
 
 ## Elastic length and liquid video
 
+*The one control: built 19 Dec* for a cut made by rules — "How long" at the
+top of the Rules tab, a slider from 15 seconds to the cut's full length in
+fives. Letting go sets the cut's length rule (the one "keep it under two
+minutes" makes, same words, same name) and the cut is made again from its
+rules; the end switches the rule off. The rest of this paragraph is not
+built: no pre-rendered variants, and a cut of one video has no rules to
+re-solve.
+
 One control from 15 s to full length, re-solved from the stored policy; canonical variants pre-rendered; locale and reading-level variants with type and captions composited client-side; packaging personalisation (hook, thumbnail, length) before any change to substance; a publish kit (transcript, chapters, clip markup, provenance manifest, cut ledger); an agent endpoint exposing `search_moments`, `get_clip`, `get_receipts` with the integrity envelope enforced server-side (spiked 28 Oct — see `docs/decisions/claude-skill.md`, which recommends dropping `render_variant` and never exposing an edit tool: an agent that should change a cut should propose a RULE, the way the product does). An open "liquid video package" spec is the big swing.
 
 ## Generation

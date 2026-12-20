@@ -221,6 +221,30 @@ async function main() {
     if ((await watch.getAttribute("aria-pressed")) === "true") await watch.click();
     return true;
   });
+  /* How long (src/ui/pages/cut.ts, lengthControl): let go at 15 seconds and the cut is made again under it, with the
+     length rule the sentence makes; all the way to the end and the rule is off and the cut is its full length. */
+  await press("the How long slider, let go at 15 seconds, makes the cut under 15 seconds, and at the end its full length", async () => {
+    await cut("rules");
+    const range = page.locator(".cut-length-range").first();
+    if (!(await range.count())) return "the Rules tab has no How long";
+    const full = Number(await range.getAttribute("max"));
+    if (!(full > 15)) return "the cut is only " + full + " seconds long, too short to try";
+    /* The fixture's cut is short: the least the control goes, 15 seconds. */
+    const letGo = async (v) => {
+      await range.evaluate((el, v) => { el.value = String(v); el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); }, v);
+      await page.waitForLoadState("networkidle");
+      await until(async () => (await page.locator(".cut-length-range").first().isEnabled()) || "still waiting", 8000);
+    };
+    await letGo(15);
+    const said = ((await page.locator(".cut-length-says").first().textContent()) || "").trim();
+    const m = /^Under 0:15, runs (\d+):(\d\d)$/.exec(said);
+    if (!m) return "after 15 seconds it says “" + said + "”";
+    if (Number(m[1]) * 60 + Number(m[2]) > 15) return "the cut runs " + m[1] + ":" + m[2] + ", longer than 15 seconds";
+    if ((await page.locator(".rule-card", { hasText: "Keep it under 15 seconds." }).count()) !== 1) return "no length rule in the cut's words";
+    await letGo(full);
+    const back = ((await page.locator(".cut-length-says").first().textContent()) || "").trim();
+    return /^Full length, \d+:\d\d$/.test(back) || "at the end it says “" + back + "”";
+  });
   await press("a phrase the conversation offers when it understands nothing is one it understands", async () => {
     await tell("no passport");
     await cut("rules");
