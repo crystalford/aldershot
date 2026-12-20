@@ -943,7 +943,7 @@ read the reason and disagree with it, which is the whole point of invariant 3.
 
 - **Companion desktop app** (the founder's earlier Windows tool reborn) and a **browser extension**: open the source at the in-point, tab-capture to the out-point plus a handle, upload with the moment id attached. Positioned as capture for the user's own lawful use, never as a downloader.
   *Half built 16 Dec 2026, for the owner (decision 51): the home downloader* (`src/home-fetch.ts`, `src/home-fetch-agent.ts`), ported from Canopticon's. Settings → Your computer makes a key and shows one line to paste into PowerShell; the program then asks for work each minute. Every shot of a film that wants something real and has a find (Scout's, or a pasted link) but no footage goes on its list when the film or the shot is opened; the program fetches the stretch from three seconds before the find's words to four past the shot's length (at least 15 s, at most 3 min) with yt-dlp, and uploads it in 20 MB parts; it lands on that shot only if the shot is still waiting for that find, playing from the words, credited to the channel, labelled "Footage fetched by your computer" and "not cleared for publishing". *The cut room's missions, 17 Dec:* opening a cut puts its open ghosts on the same list; a finished fetch becomes a source in the library (`origin 'fetched'`, `starts_at_s` where the stretch starts in the video) and is read like an upload, and the match-back allows for that start before it calls the ghost in hand. The ghost's row on the Footage lens says where the fetch is, with Try again. *What it is not yet:* the browser extension; a Mac or Linux program; a way to see the program's log from the site; opened to anyone but the owner. The PowerShell itself has not been run by any test here: the auto-mode check refused downloading PowerShell into this workspace, so its protocol was proved with a stand-in that speaks it, and the script was compared line by line with Canopticon's, which runs.
-- **Standing queries and the night shift**: saved beats run on a schedule against new uploads, clips (timed to VOD expiry) and episodes; a morning briefing that also reports "nothing found"; a hard nightly budget per user. "She contradicted her March statement today — here's the clip."
+- **Standing queries and the night shift**: saved beats run on a schedule against new uploads, clips (timed to VOD expiry) and episodes; a morning briefing that also reports "nothing found"; a hard nightly budget per user. "She contradicted her March statement today — here's the clip." **Built 20 Dec for a cut** (`src/scout-night.ts`): "Look again every night" on a cut's Scout board runs its sentence again in the hourly sweep that falls at 08:00 UTC, three cuts a person a night at most, the longest waiting first. The board opens with what the night found that no earlier run of the cut had (sources it hadn't seen), or says it found nothing new; a night that found nothing doesn't replace the board's last finds. Still left: a nightly money budget per person beyond each adapter's own daily cap, uploads and Twitch clips as things to watch, and the briefing anywhere but the board.
 - **Expiry rescue**: "a moment matching your thread is in a VOD expiring in 3 days."
 - A shared index of public-source pointers (quote hashes → original) as the network effect; never briefs, conclusions or which entity a user is investigating.
 - ~~**A mission from a row nobody could read**~~ Built 20 Dec 2026 (decision 54). "Make it a mission" on a crowd or trace row asks the owner's computer to fetch the stretch around where the crowd points (`queueRead`, src/home-fetch.ts); the file goes into the library like an upload and is read, and then the row's quote is checked against those words, shifted to where the stretch starts (`verifyReads`, called from src/ingest.ts). A quote that is there makes the row verified, and Attach then puts it in the cut; one that isn't makes the row say NOT IN THE SOURCE. The board says where each read is and offers it again only when the fetch failed. Still left: everyone but the owner gets a line saying the video publishes no transcript, until the home downloader is open to others (decision 51).
@@ -1078,8 +1078,13 @@ Left, and known:
   footage it speaks; one sample is all that has been looked at.
 - It tells; it does not move the start, and it does not stop a mid-sentence
   clip being confirmed.
-- "A count only counts what you confirmed" (the research's frequency claims)
-  is not built: nothing in a cut states a count of instances yet.
+- "A count only counts what you confirmed" (the research's frequency claims):
+  built 20 Dec. "Count them on screen" (19 Dec) is the cut's one count of
+  instances, and on a cut whose rules say each moment is confirmed first it
+  counts only the confirmed moments, in the preview and the file alike
+  (`marksFor`, src/cut-marks.ts). The cut can't go out until every moment is
+  confirmed, so a finished file counts them all; the preview says "2 of 5"
+  while three wait.
 
 ## The closer (10 Dec 2026)
 
@@ -1168,11 +1173,19 @@ changes the account as it goes), but each fix has a check that is.
 
 Left:
 
-- "Keep only the good bits", "Say it once", "Make it half as long" and "Cut
-  where I asked" still have no rule to become on a cut made by rules. A model
-  reads them where there is one; without one they say so. What "Keep only
-  the good bits" should mean there (only the strong moments? then it has to
-  switch another rule off) is the owner's.
+- "Make it half as long" is a length rule at half of what the rules make
+  now (20 Dec), on a cut from the library and on a cut of one video with
+  rules, which since decision 53 is made the same way and takes a sentence
+  the same way. "Keep only the good bits" keeps
+  only the strong moments, as a rule beside the subject's (decision 55).
+  "Say it once" is a rule too (20 Dec, `src/retold.ts`): a moment that says
+  most of what a hotter one says, word for word, is taken out. It reads
+  words, so the same point in other words stays twice. "Cut where I asked"
+  takes out the moments that hold a spoken instruction to cut ("strike
+  that", "can we cut that", "let's do that again"; `REDO` in
+  src/moment-tags.ts). It takes the whole moment, not the stretch before
+  the words, since a moment is the unit a cut made by rules is made of. A model reads them where there is one; without one
+  they say so.
 - (Fixed the same day.) A first sentence that is only a subject used to open
   the conversation with "Nothing in that changes the cut. What does: …" and a
   long list. It is now told it was read as what the cut is about; the long

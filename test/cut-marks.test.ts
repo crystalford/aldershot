@@ -115,3 +115,24 @@ test("ACCEPTANCE: the marks for a cut come from its rules and its videos' days, 
     { band: { text: "Wednesday 2 December", secs: BAND_S }, count: "2 of 2" },
   ]);
 });
+
+test("on a cut whose moments are confirmed before it goes out, the count counts only the confirmed ones", async () => {
+  const cuts = [cut("c:1", "a"), cut("c:1", "a"), cut("c:2", "b"), cut("c:3", "c")];
+  const m = cutMarks(cuts, { day: false, count: true }, () => null, null, (c) => c.sourceKey !== "b");
+  assert.deepEqual(m.map((x) => x.count ?? null), ["1 of 2", "1 of 2", null, "2 of 2"]);
+  /* Through the database: the duty on, one of two moments confirmed. */
+  const raw = new DatabaseSync(":memory:");
+  schema(raw);
+  raw.exec(RULES_TABLE);
+  const db = fakeD1(raw) as unknown as D1Database;
+  raw.prepare("INSERT INTO sources (id, user_id, title, r2_key, transcript_state, created_at) VALUES ('s', 'u', 't', 'k/s.mp4', 'ready', 1)").run();
+  raw.prepare("INSERT INTO v2_clips (id, user_id, source_id, start_ms, end_ms, quote, kept, origin, created_at) VALUES ('m1', 'u', 's', 0, 4000, 'q', 1, 'read', 1), ('m2', 'u', 's', 10000, 14000, 'q', 1, 'read', 1)").run();
+  raw.prepare("INSERT INTO v2_projects (id, user_id, title, kind, created_at) VALUES ('p', 'u', 't', 'cut', 1)").run();
+  const count: Rule = { ...SHOW_COUNT_RULE, id: ruleKey(SHOW_COUNT_RULE) } as Rule;
+  const two = [{ blockId: "b:1", sourceKey: "k/s.mp4", start_ms: 0, end_ms: 4000 }, { blockId: "b:2", sourceKey: "k/s.mp4", start_ms: 10000, end_ms: 14000 }] as never;
+  await saveRules(db, "p", [count]);
+  assert.deepEqual((await marksFor(db, "u", "p", two)).map((x) => x.count ?? null), ["1 of 2", "2 of 2"], "no duty, everything counts");
+  await saveRules(db, "p", [count, { id: "r-confirm", kind: "confirm", on: true, text: "c" } as Rule]);
+  raw.prepare("INSERT INTO cut_confirms (project_id, moment_id, start_ms, end_ms, created_at) VALUES ('p', 'm2', 10000, 14000, 1)").run();
+  assert.deepEqual((await marksFor(db, "u", "p", two)).map((x) => x.count ?? null), [null, "1 of 1"]);
+});

@@ -15,6 +15,7 @@ import type { Env } from "./env.ts";
 import { copyRead, type CopyWhy } from "./copies.ts";
 import type { MomentSound } from "./intensity.ts";
 import { momentSounds } from "./moment-sound.ts";
+import { RETOLD_TAG, retellings } from "./retold.ts";
 import { toFootageSet, type FootageSet } from "./rules.ts";
 
 export interface PoolMoment {
@@ -40,5 +41,8 @@ export interface CutFootage {
 export async function footageSetFor(env: Pick<Env, "DB" | "MEDIA">, userId: string, pool: PoolMoment[]): Promise<CutFootage> {
   const copies = await copyRead(env.DB, userId, pool);
   const sounds = await momentSounds(env, pool);
-  return { set: toFootageSet(pool, copies.tags, (id) => sounds.get(id)), copies: copies.why, shared: copies.shared, sounds };
+  /* And which say again what a better telling says ("Say it once", src/retold.ts). */
+  const retold = retellings(pool);
+  const tags = retold.size ? (m: { id: string; quote: string; heat?: number | null }) => (retold.has(m.id) ? [...copies.tags(m), RETOLD_TAG] : copies.tags(m)) : copies.tags;
+  return { set: toFootageSet(pool, tags, (id) => sounds.get(id)), copies: copies.why, shared: copies.shared, sounds };
 }

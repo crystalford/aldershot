@@ -185,9 +185,13 @@ test("each chip under the conversation sends a sentence that is a rule, or is on
   assert.deepEqual(got["Cut the hedges"], ["drop hedge"]);
   assert.deepEqual(got["Cut the meta"], ["drop housekeeping"]);
   assert.deepEqual(got["Remove the sponsor read"], ["drop housekeeping"]);
-  /* These three name something no rule can say yet (a retelling, half of a length nobody has stated, a spoken
-     instruction to cut). A model reads them where there is one; a fourth joining them should be a decision. */
-  assert.deepEqual(Object.keys(got).filter((k) => !got[k]!.length).sort(), ["Cut where I asked", "Make it half as long", "Say it once"]);
+  /* A retelling is a rule now (src/retold.ts). */
+  assert.deepEqual(got["Say it once"], ["drop retold"]);
+  /* And a spoken instruction to cut (src/moment-tags.ts, REDO). */
+  assert.deepEqual(got["Cut where I asked"], ["drop redo"]);
+  /* This one names half of a length the sentence doesn't state, which the words alone can't make a rule of; the
+     conversation's route makes it, knowing the cut's length. A second joining it should be a decision. */
+  assert.deepEqual(Object.keys(got).filter((k) => !got[k]!.length).sort(), ["Make it half as long"]);
 });
 
 test("the chips' words are only rules with a verb beside them: a subject that uses one is still a subject", () => {

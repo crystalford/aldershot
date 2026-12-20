@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { markLooked, morning, morningSays, NIGHT_HOUR_UTC, setWatch, tonight, watching } from "./scout-night.ts";
 import { AGENT_MOMENTS, agentKeyOf, agentUser, dropAgentKey, momentsAnswer, newAgentKey, receiptsAnswer } from "./agent.ts";
 import { claimRefusals, refuseClaim } from "./film-claim-looks.ts";
 import { claimReads, doneFrom, doneParam, readClaims, spokenLines } from "./film-claim-read.ts";
@@ -135,7 +136,7 @@ import { rethread, staleThreadUsers } from "./threads.ts";
 import { loadRules, saveRules } from "./rule-store.ts";
 import { momentsOfBlocks, threadHeads, type ThreadHead } from "./cut-threads.ts";
 import { placeGhosts } from "./ghost-place.ts";
-import { capText, honestReply, parseRules } from "./rule-parse.ts";
+import { capText, HALF_AS_LONG, honestReply, parseRules } from "./rule-parse.ts";
 import { compileBrief, editShapes, shortlistDiff } from "./brief.ts";
 import { UNSURE, classify } from "./classify.ts";
 import { allowed, type Move, type Source as PictureSource } from "./pictures.ts";
@@ -1815,11 +1816,26 @@ const scoutBoard = async (c: Ctx) => {
   if (!project) return c.notFound();
 
   const data = await boardFor(c.env.DB, project.id);
+  /* Whether this cut's search runs again each night, and what last night's look found (src/scout-night.ts). */
+  const night = { on: await watching(c.env.DB, project.id), says: morningSays(await morning(c.env.DB, project.id)), canBrief: Boolean((project.brief ?? "").trim()) };
   /* Where each read the person asked for is (decision 54), and what pressing one did. */
   const reads = Object.fromEntries([...(await jobsForReads(c.env.DB, project.id)).entries()].map(([k, j]) => [k, j.status]));
   /* What taking a proposed claim did, said once at the top (src/revise-store.ts). */
-  return c.html(page({ title: "Scout", view: "room", screenLabel: "Scout", email: user.email }, renderBoard({ ...data, took: tookSays(c.req.query("took")), reads, readSaid: readSays(c.req.query("read")) })));
+  return c.html(page({ title: "Scout", view: "room", screenLabel: "Scout", email: user.email }, renderBoard({ ...data, took: tookSays(c.req.query("took")), reads, readSaid: readSays(c.req.query("read")), night })));
 };
+
+/** The night shift's switch on the board (src/scout-night.ts). A cut with no sentence has nothing to search for, and goes back to the cut that asks for one. */
+app.post("/p/:id/scout/night", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+  const on = f.on === "1";
+  if (on && !(project.brief ?? "").trim()) return c.redirect(`/p/${project.id}/cut`, 303);
+  await setWatch(c.env.DB, user.id, project.id, on);
+  return c.redirect(`/p/${project.id}/scout`, 303);
+});
 
 /**
  * "MAKE IT A MISSION" ON A ROW SCOUT HASN'T READ: read it first (decision 54;
@@ -8287,7 +8303,8 @@ app.post("/api/projects/:id/passes", async (c) => {
    * That is the point of rules rather than passes — the cut is re-produced
    * from them, and re-producing it is arithmetic.
    */
-  if (!project.source_id) {
+  /* A cut of one video with rules is made by them as a library cut is (decision 53), so a sentence to it is a rule too; its transcript isn't drawn, and a pass striking its lines would change nothing you could see. */
+  if (!project.source_id || (await madeByRules(c.env.DB, project.id))) {
     /*
      * THE PATTERNS FIRST, THEN A MODEL — and only for a sentence that would
      * otherwise change nothing (src/cut-route.ts). What comes back is rules
@@ -8296,8 +8313,16 @@ app.post("/api/projects/:id/passes", async (c) => {
      * applied, Auto applies it and records the way back.
      */
     const own = parseRules(instruction);
+    /* "Make it half as long": a length rule at half of what the rules make now (a short at the least), which only this route knows. */
+    const halved = HALF_AS_LONG.test(instruction) && !own.rules.some((r) => r.kind === "cap")
+      ? await previewFromRules(c.env, { userId: user.id, rules: await loadRules(c.env.DB, project.id), scope: scopeOf(project) }).then((now): Array<Omit<Rule, "id">> => {
+          if (!now || now.secs < LENGTH_LEAST_S * 2) return [];
+          const secs = Math.round(now.secs / 2);
+          return [{ kind: "cap", secs, on: true, text: capText(secs * 1000) } as Omit<Rule, "id">];
+        })
+      : [];
     /* And the shapes the conversation itself says it understands when it understands nothing (src/brief.ts, editShapes). */
-    const read = [...own.rules, ...editShapes(instruction, own.rules)];
+    const read = [...own.rules, ...halved, ...editShapes(instruction, [...own.rules, ...halved])];
     const parsed = { rules: read, unparsed: read.length ? [] : own.unparsed };
     const editing = parsed.rules.length ? parsed : { rules: await routeCut(c.env, user.id, instruction), unparsed: [instruction] };
     /* And what a Story or a Supercut puts on screen, read beside the editing and never instead of it (src/cut-marks.ts). */
@@ -10050,6 +10075,21 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
     }
   } catch (err) {
     console.log(`[sweep] weekly copies: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  /* THE NIGHT SHIFT (src/scout-night.ts): once a night, each watched cut's search runs again, a few a person. */
+  if (new Date().getUTCHours() === NIGHT_HOUR_UTC) {
+    try {
+      for (const look of await tonight(env.DB)) {
+        const runId = await createRun(env.DB, { projectId: look.projectId, trigger: "standing", brief: look.brief });
+        const job = await createJob(env.DB, { user_id: look.userId, type: "scout", ref_id: runId });
+        await dispatch(env, ctx, { type: "scout", jobId: job.id, userId: look.userId, runId, projectId: look.projectId, subject: look.brief.split(/\s+/).slice(0, 4).join(" "), brief: look.brief });
+        await markLooked(env.DB, look.projectId, runId);
+        console.log(`[sweep] night look for ${look.projectId}`);
+      }
+    } catch (err) {
+      console.log(`[sweep] night looks: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   /* Footage read before naming existed still shows its filename. Bounded, and

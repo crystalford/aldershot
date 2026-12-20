@@ -13,6 +13,7 @@
  * the board says so with a different chip and a different button.
  */
 
+import { boardRunId } from "./scout-night.ts";
 import type { BoardBeat, BoardData, BoardRow, AcqState, CrowdKind, Route } from "./ui/pages/board.ts";
 import { ghostsFor } from "./scout-external.ts";
 import { deepLink } from "./scout-mission.ts";
@@ -85,11 +86,10 @@ function acqOf(transcript: string | null): AcqState {
 
 export async function boardFor(db: D1Database, projectId: string): Promise<BoardData> {
   /* The latest run for this project. A board showing several runs at once
-     would mix two diligence records into one claim. */
-  const run = await db
-    .prepare("SELECT * FROM scout_runs WHERE project_id = ? ORDER BY created_at DESC LIMIT 1")
-    .bind(projectId)
-    .first<Record<string, unknown>>();
+     would mix two diligence records into one claim. A night's look that has
+     found nothing is passed over, so it can't empty the board (src/scout-night.ts). */
+  const shown = await boardRunId(db, projectId);
+  const run = shown ? await db.prepare("SELECT * FROM scout_runs WHERE id = ?").bind(shown).first<Record<string, unknown>>() : null;
 
   const empty: BoardData = {
     verifiedMoments: 0,

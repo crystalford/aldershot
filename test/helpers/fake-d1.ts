@@ -225,6 +225,7 @@ export function schema(db: DatabaseSync): void {
       source_id TEXT, start_ms INTEGER NOT NULL DEFAULT 0, note TEXT, own_sound INTEGER NOT NULL DEFAULT 0, credit TEXT, from_url TEXT, licence TEXT);
     CREATE TABLE agent_keys (user_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, tail TEXT NOT NULL, made_at INTEGER NOT NULL, seen_at INTEGER);
     CREATE TABLE home_fetchers (user_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, tail TEXT NOT NULL, made_at INTEGER NOT NULL, seen_at INTEGER, version TEXT);
+    CREATE TABLE scout_watch (project_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, on_ INTEGER NOT NULL DEFAULT 1, since INTEGER NOT NULL, last_at INTEGER, last_run_id TEXT);
     CREATE TABLE IF NOT EXISTS rules (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, key TEXT NOT NULL, idx INTEGER NOT NULL, kind TEXT NOT NULL, on_ INTEGER NOT NULL, text TEXT, tag TEXT, clip_ids TEXT, ord TEXT, secs REAL, params TEXT, hand INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, UNIQUE(project_id, idx), UNIQUE(project_id, key));
     CREATE TABLE home_fetch_jobs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, section TEXT NOT NULL, block INTEGER NOT NULL,
       url TEXT NOT NULL, from_s REAL, to_s REAL, at_s REAL NOT NULL, channel TEXT, title TEXT, status TEXT NOT NULL DEFAULT 'queued',

@@ -27,6 +27,7 @@
  * reply listing what works, never a silent no-op.
  */
 
+import { SAY_IT_ONCE, SAY_IT_ONCE_SAID } from "./retold.ts";
 import { CONFIRM_RULE } from "./confirm.ts";
 import { orderText } from "./rules.ts";
 import type { Rule, Order } from "./rules.ts";
@@ -158,6 +159,14 @@ export function capText(ms: number): string {
 
 const CONFIRM_PHRASE = /\b(i(’|'| wi)?ll |i |let me |make me )?confirm (every|each) (clip|moment|one)\b|\bnothing goes out (unchecked|unconfirmed|until i)\b|\bcheck every (clip|moment) (myself|by hand|before)\b|\bthis is about a (named|real) person\b/i;
 
+/** "Make it half as long", "halve it", "half the length": a length rule at half of what the cut runs now, made where the cut's length is known (the conversation's route). */
+/** "Keep only the good bits", "only the best parts", "just the strong moments". */
+export const ONLY_GOOD = /\b(only|just) the (good|best|strong|strongest) (bits|parts|moments|ones|stuff)\b/i;
+export const ONLY_GOOD_TEXT = "Keep only the strong moments.";
+/** "Cut where I asked", "cut the bits where I said to cut it", "cut the retakes". */
+export const CUT_WHERE_ASKED = /\bcut (it )?where i (asked|said)\b|\bwhere i said to cut\b|\b(cut|lose|drop) the (retakes|redos|false starts)\b/i;
+export const HALF_AS_LONG = /\b(half (as long|the length|the time)|halve (it|this|the cut|the video))\b/i;
+
 export function parseRules(sentence: string): Parsed {
   const text = sentence.trim();
   const rules: Array<Omit<Rule, "id">> = [];
@@ -218,6 +227,17 @@ export function parseRules(sentence: string): Parsed {
 
   for (const [re, rule] of FEELINGS) {
     if (re.test(text) && !rules.some((r) => r.kind === rule.kind)) rules.push({ ...rule });
+  }
+
+  /* "Cut where I asked": the moments that hold a spoken instruction to cut (src/moment-tags.ts, REDO). */
+  if (CUT_WHERE_ASKED.test(text)) rules.push({ kind: "drop", tag: "redo", on: true, text: "Cut where I said to cut it." });
+
+  /* "Say it once": the best telling of each thing said more than once (src/retold.ts). */
+  if (SAY_IT_ONCE_SAID.test(text)) rules.push({ ...SAY_IT_ONCE });
+
+  /* "Keep only the good bits": the strong moments and no others, a rule you can switch off (decision 55). */
+  if (ONLY_GOOD.test(text)) {
+    rules.push({ kind: "about", tag: "strong", on: true, text: ONLY_GOOD_TEXT });
   }
 
   if (TIGHTEN.test(text) && !rules.some((r) => r.kind === "cap")) {

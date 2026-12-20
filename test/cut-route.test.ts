@@ -96,7 +96,7 @@ test("the eval set: sentences the patterns miss, each with an answer the reader 
 
 test("asked only when the patterns change nothing, and a failure is no rule", () => {
   const index = readFileSync("src/index.ts", "utf8");
-  assert.match(index, /const own = parseRules\(instruction\);[\s\S]{0,200}const read = \[\.\.\.own\.rules, \.\.\.editShapes\(instruction, own\.rules\)\];\s*const parsed = \{ rules: read, unparsed: read\.length \? \[\] : own\.unparsed \};\s*const editing = parsed\.rules\.length \? parsed : \{ rules: await routeCut\(c\.env, user\.id, instruction\), unparsed: \[instruction\] \};/);
+  assert.match(index, /const own = parseRules\(instruction\);[\s\S]{0,900}const read = \[\.\.\.own\.rules, \.\.\.halved, \.\.\.editShapes\(instruction, \[\.\.\.own\.rules, \.\.\.halved\]\)\];\s*const parsed = \{ rules: read, unparsed: read\.length \? \[\] : own\.unparsed \};\s*const editing = parsed\.rules\.length \? parsed : \{ rules: await routeCut\(c\.env, user\.id, instruction\), unparsed: \[instruction\] \};/);
   /* What a Story or a Supercut puts on screen is added after the editing is decided, so it never stops the model being asked (src/cut-marks.ts). */
   assert.match(index, /const shows = showsSaid\(instruction\);\s*const asked = shows\.length \? \{ rules: \[\.\.\.editing\.rules, \.\.\.shows\], unparsed: \[\] \} : editing;/);
   const src = readFileSync("src/cut-route.ts", "utf8");
