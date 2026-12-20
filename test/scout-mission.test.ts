@@ -156,6 +156,8 @@ test("ACCEPTANCE: the link opens at the in-point, per platform", () => {
   /* Everything else gets the media fragment, which costs nothing where it is
      not honoured. */
   assert.equal(deepLink("https://example.test/a.mp3", 120), "https://example.test/a.mp3#t=120");
+  /* The Archive's player, in its own fragment: a news clip's link already carries one, and the find's second replaces it. */
+  assert.equal(deepLink("https://archive.org/details/CNNW_20240314_120000_CNN_Newsroom#start/1834/end/1869", 1850), "https://archive.org/details/CNNW_20240314_120000_CNN_Newsroom#start/1850/end/1910");
 });
 
 test("nothing in a link is a media URL", () => {

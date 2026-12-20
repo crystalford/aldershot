@@ -35,12 +35,14 @@ import { scanSource } from "./scout-scan-run.ts";
 import { verifyRun } from "./scout-verify-run.ts";
 import { expandQueries, type Term } from "./scout-expand.ts";
 import { podcastAdapter } from "./scout-podcast.ts";
+import { gdeltAdapter, NEWS_FAMILIES } from "./scout-gdelt.ts";
 import { youtubeAdapter } from "./scout-youtube.ts";
 import { nextStep, rowFor, type RunSnapshot } from "./scout-run.ts";
 import { DEFAULT_BUDGET, coverageOf, recapture, type Point } from "./scout-stop.ts";
 import { sourcesToScan,
   getBeats,
   queriesTried,
+  searchesTried,
   closeRound,
   runCounters,
   searchCurve,
@@ -63,6 +65,8 @@ export function adapters(env: Env): Map<string, ScoutAdapter> {
   return new Map<string, ScoutAdapter>([
     ["youtube", youtubeAdapter()],
     ["podcast", podcastAdapter()],
+    /* Television news, searched by what was said (src/scout-gdelt.ts). Free and keyless; its clips come with their captions. */
+    ["gdelt_tv", gdeltAdapter()],
   ]);
 }
 
@@ -97,6 +101,7 @@ export interface ScoutJob {
 export async function runScoutPhase(env: Env, job: ScoutJob): Promise<ScoutJob | null> {
   const beats = await getBeats(env.DB, job.runId);
   const tried = await queriesTried(env.DB, job.runId);
+  const triedBy = await searchesTried(env.DB, job.runId);
 
   /* The curve and the coverage, rebuilt from rows each time. The stopping
      rule is a measurement and a measurement held in a message is a
@@ -170,23 +175,26 @@ export async function runScoutPhase(env: Env, job: ScoutJob): Promise<ScoutJob |
         vocabulary,
         alreadyTried: tried,
       });
-      const requests: SearchRequest[] = out.queries.map((q) => ({
+      const requests: SearchRequest[] = out.queries.flatMap((q) => {
         /* Every query goes to every keyless adapter it could suit. A query
            nobody can run is a query that should say so rather than vanish —
-           the adapter refuses and the refusal is a row. */
-        adapter: "youtube",
-        beatId: q.beatId,
-        family: q.family,
-        query: q.query,
-        ...(q.hyde ? { hyde: q.hyde } : {}),
-      }));
+           the adapter refuses and the refusal is a row. Television news is
+           searched by what was said, so it suits a query in the subject's own
+           words and its counter, and not the crowd's or a seed's. */
+        const one = { beatId: q.beatId, family: q.family, query: q.query, ...(q.hyde ? { hyde: q.hyde } : {}) };
+        return [
+          { adapter: "youtube" as const, ...one },
+          ...(NEWS_FAMILIES.includes(q.family) ? [{ adapter: "gdelt_tv" as const, ...one }] : []),
+        ];
+      });
       return { ...job, queriesPending: requests, snowballed: false };
     }
 
     case "search": {
       const ledger = new QuotaLedger(d1QuotaStore(env.DB));
       const out = await runSearches(job.queriesPending ?? [], adapters(env) as never, ledger, {
-        alreadyTried: new Set(tried.map((q) => `youtube\u0000${q}`)),
+        /* Per adapter: a query asked of YouTube is still unasked of the news. */
+        alreadyTried: new Set(triedBy.map((t) => `${t.adapter}\u0000${t.query}`)),
       });
 
       await writeSearches(

@@ -92,6 +92,12 @@ export function deepLink(url: string, inS: number): string {
       u.searchParams.set("t", `${h}h${m}m${at % 60}s`);
       return u.toString();
     }
+    /* The Internet Archive's player reads its own fragment, which a television news clip from GDELT already carries
+       (src/scout-gdelt.ts); the media fragment would replace it with one the player ignores. */
+    if (u.hostname === "archive.org" && u.pathname.startsWith("/details/")) {
+      u.hash = `start/${at}/end/${at + 60}`;
+      return u.toString();
+    }
     /* Everything else gets the media fragment, which browsers and most
        players honour and which costs nothing when they do not. */
     u.hash = `t=${at}`;
