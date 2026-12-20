@@ -900,6 +900,23 @@ nobody can check.
   headline card filled from the find (its author and date where the source
   is a post or an article), and stock or a depiction standing in where
   Scout found nothing.
+- **The house look: built** (20 Dec, src/house.ts; the first swing of the
+  upgrade list, "a level of quality that is just there from the start"). A
+  film-wide rule, on by default: a cool light from the top left, a fainter
+  violet one from the bottom right and the edges taken down, laid over every
+  frame as one SVG (the encoder rasterises it once; the player lays the same
+  SVG over its stage); a grade (a touch more contrast, a touch less colour,
+  shadows nudged blue, highlights left alone, no amber) and a fine moving
+  grain; each section opening with its number and title, low on the left,
+  for 3.2 seconds, faded in and out (not on a section shorter than that);
+  a rush of air into each section after the first, 0.35 s before its cut;
+  and, when the film has no music, a quiet low bed of four sine waves that
+  ducks under the voice. The sounds are made by the encoder from noise and
+  sines, so nothing is licensed. Switched off in Rules or in words ("drop
+  the house look", "no grain"). Not built: the player plays neither the
+  rush nor the bed; the frames under the finish are still drawn on flat
+  near-black (the finish lights them); the cut room's renders and shorts
+  don't get it; and no one has watched a long film with it.
 
 - **Traced: built** (20 Dec, src/scout-trace.ts). After each verify step a
   quote verified in a compilation or a re-upload is matched against the

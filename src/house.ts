@@ -1,0 +1,162 @@
+/**
+ * THE HOUSE LOOK: what every film gets without anyone choosing it.
+ *
+ * The owner's ask (20 Dec): "it should just basically develop a certain
+ * style… a level of quality that is just there from the start. We don't want
+ * the user to create a style." And his own taste for the films he makes: the
+ * dark cinematic look — gradients, glowing light, gauzy depth — with no amber
+ * anywhere.
+ *
+ * Until this, a film was its shots, each finished on its own terms: a
+ * drawing on flat near-black, a generated picture, a clip, a ghost card, cut
+ * together with nothing that made them one film. The house look is the
+ * layer over all of them, the same in the file and in the player:
+ *
+ *   FINISH   one picture laid over every frame: a cool light from the top
+ *            left, a fainter one from the bottom right, and the edges taken
+ *            down. Drawn here as SVG (graphics are code, never pixels); the
+ *            encoder rasterises it once and lays it over the film, and the
+ *            player lays the same SVG over its stage.
+ *   GRADE    a little more contrast, a little less colour, the shadows
+ *            nudged cool, and a fine moving grain (the encoder's own filters;
+ *            the player's grain is an SVG noise over the stage).
+ *   CHAPTERS each section opens with its number and its title, low on the
+ *            left, for CHAPTER_S seconds, faded in and out.
+ *   SOUND    a soft rush of air into each new section, and, when the film
+ *            has no music of its own, a quiet low bed that ducks under the
+ *            voice. Made from noise and sine waves by the encoder, so there
+ *            is nothing to license.
+ *
+ * A film-wide rule, `house`, on from the start (src/film-wide.ts): switched
+ * off, the film is its shots and nothing over them, as before.
+ */
+
+import { FW, FH } from "./sketch.ts";
+import type { PlayShot } from "./film-player.ts";
+
+/** The house colours. A cool light and a violet one: no amber, anywhere. */
+export const HOUSE = {
+  light: "#8FB4FF",
+  second: "#A98CFF",
+  ink: "#EEF0F6",
+  dim: "rgba(238,240,246,0.62)",
+} as const;
+
+/**
+ * The finish laid over every frame, at the frame's own size (960 × 540, the
+ * size every frame in src/film-render.ts is drawn at). Transparent where
+ * nothing is laid: the picture under it shows through.
+ */
+export const FINISH_SVG =
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" width="${FW}" height="${FH}" preserveAspectRatio="none">` +
+  `<defs>` +
+  `<radialGradient id="hl" cx="0.16" cy="0.08" r="0.75"><stop offset="0" stop-color="${HOUSE.light}" stop-opacity="0.16"/><stop offset="0.55" stop-color="${HOUSE.light}" stop-opacity="0.04"/><stop offset="1" stop-color="${HOUSE.light}" stop-opacity="0"/></radialGradient>` +
+  `<radialGradient id="h2" cx="0.92" cy="0.96" r="0.6"><stop offset="0" stop-color="${HOUSE.second}" stop-opacity="0.10"/><stop offset="1" stop-color="${HOUSE.second}" stop-opacity="0"/></radialGradient>` +
+  `<radialGradient id="hv" cx="0.5" cy="0.5" r="0.75"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.55"/></radialGradient>` +
+  `</defs>` +
+  `<rect width="${FW}" height="${FH}" fill="url(#hl)"/><rect width="${FW}" height="${FH}" fill="url(#h2)"/><rect width="${FW}" height="${FH}" fill="url(#hv)"/>` +
+  `</svg>`;
+
+/** The player's grain: a fine noise, drawn as SVG and laid over its stage. The encoder's is its own noise filter (HOUSE_GRADE). */
+export const GRAIN_SVG =
+  `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220"><filter id="g"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/></filter><rect width="220" height="220" filter="url(#g)"/></svg>`;
+
+/**
+ * The grade, as the encoder's filters: contrast up a touch, colour down a
+ * touch, shadows a little blue and highlights left neutral (warming them is
+ * the amber this look avoids), and a fine grain that moves.
+ */
+export const HOUSE_GRADE = "eq=contrast=1.06:saturation=0.9:gamma=0.98,colorbalance=bs=0.05:bm=0.02,noise=alls=5:allf=t";
+
+/** How long a chapter mark stays, and how long it takes to come and go. */
+export const CHAPTER_S = 3.2;
+export const CHAPTER_FADE_S = 0.45;
+
+const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** A title too long for one line goes on two, broken at a word. */
+function titleLines(title: string, per = 34): string[] {
+  const words = title.trim().split(/\s+/);
+  const out: string[] = [];
+  let cur = "";
+  for (const w of words) {
+    if (cur && (cur + " " + w).length > per) {
+      out.push(cur);
+      cur = w;
+    } else cur = cur ? cur + " " + w : w;
+  }
+  if (cur) out.push(cur);
+  /* Two lines at most: a longer title ends where the second line does, and says so. */
+  return out.length > 2 ? [out[0], `${out[1]}…`] : out;
+}
+
+/**
+ * A section's chapter mark: its number and its title, low on the left, over
+ * a soft dark fall-off so it reads over any picture. Transparent elsewhere.
+ * The font is the product's one face (src/ui/tokens.ts).
+ */
+export function chapterSvg(n: number, title: string, font: string): string {
+  const lines = titleLines(title);
+  const base = FH - 70 - (lines.length - 1) * 38;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" width="${FW}" height="${FH}">` +
+    `<defs><linearGradient id="cf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.55"/></linearGradient></defs>` +
+    `<rect x="0" y="${FH - 220}" width="${FW}" height="220" fill="url(#cf)"/>` +
+    `<rect x="56" y="${base - 58}" width="28" height="2" fill="${HOUSE.light}"/>` +
+    `<text x="96" y="${base - 51}" font-family="${esc(font)}" font-size="15" letter-spacing="2" fill="${HOUSE.light}">${String(n).padStart(2, "0")}</text>` +
+    lines.map((l, i) => `<text x="56" y="${base + i * 38}" font-family="${esc(font)}" font-size="32" font-weight="600" fill="${HOUSE.ink}">${esc(l)}</text>`).join("") +
+    `</svg>`
+  );
+}
+
+/** The soft rush of air into a section: where it peaks, before the cut, so the cut lands on it. */
+export const WHOOSH_LEAD_S = 0.35;
+export const WHOOSH_S = 0.7;
+/** The bed's level under no voice, and how far it ducks under one. Quiet: it is felt more than heard. */
+export const BED_LEVEL = 0.05;
+
+export interface HouseChapter {
+  /** When the section starts, in film seconds. */
+  start: number;
+  svg: string;
+}
+
+export interface HousePlan {
+  /** The finish laid over every frame. */
+  finish: string;
+  /** The encoder's grade. */
+  grade: string;
+  chapters: HouseChapter[];
+  chapterS: number;
+  fadeS: number;
+  /** When each rush of air starts, in film seconds, and how long it lasts. */
+  whooshes: number[];
+  whooshS: number;
+  /** The low bed, when the film has no music of its own; how loud, and where the film ends. */
+  bed: { level: number; end: number } | null;
+}
+
+/**
+ * The house look for a film, from the shots the player plays: a chapter mark
+ * at the start of each section, a rush of air into each section after the
+ * first, and the bed unless the film has music. `font` is the face the
+ * frames are set in.
+ */
+export function housePlan(shots: PlayShot[], o: { music: boolean; font: string }): HousePlan {
+  const firsts = shots.filter((s, i) => i === 0 || s.section !== shots[i - 1].section);
+  const end = shots.length ? shots[shots.length - 1].startS + shots[shots.length - 1].dur : 0;
+  return {
+    finish: FINISH_SVG,
+    grade: HOUSE_GRADE,
+    /* A section shorter than its mark would carry the mark into the next one: it gets none. */
+    chapters: firsts.filter((s) => sectionLength(shots, s.section) >= CHAPTER_S + 0.5).map((s) => ({ start: s.startS, svg: chapterSvg(s.sceneN, s.sceneTitle, o.font) })),
+    chapterS: CHAPTER_S,
+    fadeS: CHAPTER_FADE_S,
+    whooshes: firsts.slice(1).map((s) => Math.max(0, Math.round((s.startS - WHOOSH_LEAD_S) * 1000) / 1000)),
+    whooshS: WHOOSH_S,
+    bed: o.music || end <= 0 ? null : { level: BED_LEVEL, end },
+  };
+}
+
+const sectionLength = (shots: PlayShot[], section: string): number =>
+  shots.filter((s) => s.section === section).reduce((n, s) => n + s.dur, 0);
