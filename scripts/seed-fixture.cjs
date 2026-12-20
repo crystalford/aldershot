@@ -85,6 +85,15 @@ const SECOND_LINES = [
  * back its own INSERTs, which is the whole argument for doing it that way.
  */
 const PROJECT_TITLE = "The kitchen — the eleven-day cut";
+/*
+ * A SECOND CUT OF THE SAME VIDEO, WITH NO RULES: its transcript, line by line.
+ * The kitchen cut has rules, and a cut of one video with rules is its moments
+ * in the engine's order (decision 53), so it is no longer where word-level
+ * editing is driven from. This one is: check-editor picks the cut with a video
+ * of its own and words on the page, and this is it.
+ */
+const LINES_ID = "fix-project-kitchen-lines";
+const LINES_TITLE = "The kitchen, line by line";
 
 /**
  * THE TRANSCRIPT.
@@ -359,6 +368,13 @@ async function main() {
              ${q(JSON.stringify([SOURCE_ID, SECOND_ID]))},NULL,
              ${DURATION_S},100,${now},${now},NULL);`,
   );
+  sql.push(`DELETE FROM beats WHERE project_id=${q(LINES_ID)};`, `DELETE FROM rules WHERE project_id=${q(LINES_ID)};`);
+  sql.push(
+    `INSERT OR REPLACE INTO v2_projects
+       (id,user_id,title,kind,source_id,scope,only_source_id,runtime_s,pct,created_at,updated_at,deleted_at)
+     VALUES (${q(LINES_ID)},${q(userId)},${q(LINES_TITLE)},${q("cut")},${q(SOURCE_ID)},NULL,NULL,
+             ${DURATION_S},100,${now},${now},NULL);`,
+  );
 
   /*
    * ── A WORKED ACCOUNT, not just a transcribed one ─────────────────────
@@ -596,7 +612,13 @@ async function main() {
    * that key. A hand rule seeded under any other id would render an undo
    * that quietly did nothing.
    */
-  const HAND_CLIP = "fix-clip-10";
+  /*
+   * "It was not temporary" (line 5), kept by rule 01 and taken out here. It
+   * was the passport line (10), which left "whether to go back" with nothing
+   * in the cut once a cut of one video became its moments (decision 53), so
+   * the cut ran one thread and had no headings to show.
+   */
+  const HAND_CLIP = "fix-clip-5";
   /*
    * FROM CLEAN, every time. Every write here is INSERT OR REPLACE, which
    * resets what the fixture made and leaves what a live test added: a hand
@@ -810,10 +832,10 @@ async function main() {
    * check-editor's own bar is more than 40 rendered words on the cut page, so
    * that is the bar here.
    */
-  const html = await (await fetch(BASE + "/p/" + PROJECT_ID + "/cut")).text();
+  const html = await (await fetch(BASE + "/p/" + LINES_ID + "/cut")).text();
   const words = (html.match(/class="w"/g) || []).length;
   const ok = words > 40;
-  console.log((ok ? "  ✓ " : "  ✗ ") + PROJECT_ID + " renders " + words + " words (check-editor needs > 40)");
+  console.log((ok ? "  ✓ " : "  ✗ ") + LINES_ID + " renders " + words + " words (check-editor needs > 40)");
   if (!ok) {
     console.log("    The rows are in but the cut page does not show them — read the page, not this script.");
     process.exit(1);
@@ -830,18 +852,19 @@ async function main() {
   const cut = await (await fetch(BASE + "/p/" + PROJECT_ID + "/cut")).text();
   const want = [
     ["two rules disagree, and it says so", /disagree on 2 moments/],
-    ["the contested blocks carry the mark", /data-contested="1"/],
-    [
-      "and say what the call was, on the line itself",
-      /Judgement call &mdash; rule 01 keeps it, rule 02 takes it out\. Rule 02 is winning\./,
-    ],
-    ["with both answers a press away", /class="judge-hand"[^>]*data-keep="0"/],
+    /*
+     * BOTH CALLS WENT TO THE TAKING OUT, so neither moment is in the cut: a
+     * cut of one video with rules is its moments (decision 53), and there is
+     * no line left to put a mark on. The note says where they are instead,
+     * and Footage offers each one back by hand.
+     */
+    ["the note says the calls were taken out and where they are", /2 judgement calls, taken out — they’re in Footage/],
     ["the cut counts the judgement calls", /2 judgement calls/],
     ["a beat is still to record, and the band takes you to it", /1 space to camera left\.[\s\S]{0,800}class="rec-next" data-block="b:fix-beat-vo"/],
     ["the conversation has turns", /class="turn"/],
-    ["and opens on what it read and what the rules made", /class="opening"[\s\S]{0,1200}I read both once — 8 moments, 2 threads\. Your 4 rules make a 1:16 cut, with 2 spaces to camera\./],
+    ["and opens on what it read and what the rules made", /class="opening"[\s\S]{0,1200}I read both once — 8 moments, 2 threads\. Your 4 rules make a 0:28 cut from 2 of them, one thread at a time, with 2 spaces to camera\./],
     ["with one thing it would change, a moment nothing kept", /class="open-yes" data-moment="fix-clip-van-2"/],
-    ["and what saying yes would make the cut, before it is said", /class="open-would"[^>]*>Would be 1:19</],
+    ["and what saying yes would make the cut, before it is said", /class="open-would"[^>]*>Would be 0:31</],
     ["and Scout's find waits behind it, as the canvas's second", /class="scout-prop" data-find="fix-led-1" hidden[\s\S]{0,600}Scout found someone else making the same point, on “The kettle in the wrong box”: /],
     ["every take is kept, and you can see them", /EVERY TAKE IS KEPT/],
     ["and the one in the cut is not just the newest", /take 2[\s\S]{0,400}in the cut/],
@@ -914,7 +937,7 @@ async function main() {
     ["four rules render", /rule-toggle/],
     ["a rule doing nothing offers to be retired", /Does nothing now — retire it/],
     ["the hand fix is folded, not numbered", /and 1 fix by hand/],
-    ["and it can be undone", /class="fix-undo"[^>]*data-moment="fix-clip-10"/],
+    ["and it can be undone", /class="fix-undo"[^>]*data-moment="fix-clip-5"/],
     ["and the cut page has a lens for them", /href="\/p\/[^"]+\/rules"[^>]*>Rules</],
   ];
   const footWant = [
@@ -975,13 +998,12 @@ async function main() {
     const inFromCut = await fetch(BASE + "/p/" + PROJECT_ID + "/footage/finds/fix-led-1/in?back=cut", { method: "POST", redirect: "manual" });
     await move("out");
     for (const [name, ok] of [
-      /* IN ITS THREAD (src/ghost-place.ts). The fixture's line "The kettle
-         was in a box marked books" is one of the moments of "whether to go
-         back" (THREADS, by index), so that is the thread that says the most
-         of what the find says, and the ghost comes after that thread's last
-         line in the cut ("The passport turned up in a saucepan", s:10) and
-         before the line that follows it. */
-      ["a ghost is drawn in the cut, at the end of the thread that says what it says, with its way out", /id="blocks"[\s\S]*?class="blk" data-block="s:10"[\s\S]*?class="ghost" id="g-fix-led-1" data-thread="whether to go back"[\s\S]*?because both say “kettle”, “box” and “marked”\.[\s\S]*?\/footage\/finds\/fix-led-1\/out\?back=cut[\s\S]*?class="blk" data-block="s:11"/.test(cutWithGhost) && !/id="ghosts"/.test(cutWithGhost)],
+      /* IN ITS THREAD (src/ghost-place.ts): the thread of the cut that says
+         the most of what the find says, over the thread's name and its lines
+         in the cut. The cut is its two kept moments, one a thread (decision
+         53), and only "the kettle" says "kettle", so the ghost closes that
+         thread, under its heading and before the next one's. */
+      ["a ghost is drawn in the cut, at the end of the thread that says what it says, with its way out", /id="blocks"[\s\S]*?Thread 1[\s\S]*?class="blk" data-block="b:[^"]+"[\s\S]*?class="ghost" id="g-fix-led-1" data-thread="the kettle"[\s\S]*?because both say “kettle”\.[\s\S]*?\/footage\/finds\/fix-led-1\/out\?back=cut[\s\S]*?Thread 2[\s\S]*?class="blk" data-block="b:/.test(cutWithGhost) && !/id="ghosts"/.test(cutWithGhost)],
       ["and the cut says it can't go out", /1 clip from outside isn’t cleared — “the kettle was in the box marked books, obviously”\. It can’t go out as it is\./.test(cutWithGhost)],
       ["and the render is refused, saying the same", render.status === 409 && renderSays.startsWith("1 clip from outside isn’t cleared")],
       ["and so are the timelines for another editor", xml.status === 409 && otio.status === 409],

@@ -95,7 +95,7 @@ test("a rule's name tells subjects apart, and saying a rule again is that rule, 
 function store() {
   const raw = new DatabaseSync(":memory:");
   /* The table as src/schema.ts has it, with the constraint that refused the save. */
-  raw.exec("CREATE TABLE rules (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, key TEXT NOT NULL, idx INTEGER NOT NULL, kind TEXT NOT NULL, on_ INTEGER NOT NULL, text TEXT, tag TEXT, clip_ids TEXT, ord TEXT, secs REAL, params TEXT, hand INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, UNIQUE(project_id, idx), UNIQUE(project_id, key))");
+  raw.exec("CREATE TABLE IF NOT EXISTS rules (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, key TEXT NOT NULL, idx INTEGER NOT NULL, kind TEXT NOT NULL, on_ INTEGER NOT NULL, text TEXT, tag TEXT, clip_ids TEXT, ord TEXT, secs REAL, params TEXT, hand INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, UNIQUE(project_id, idx), UNIQUE(project_id, key))");
   return { raw, db: fakeD1(raw) as unknown as D1Database };
 }
 const BOARD: Rule[] = [

@@ -18,12 +18,13 @@
  * Headings only when they say something: the cut is in thread order (or
  * opens on one moment first, which the canvas calls "Opens on"), there are
  * at least two groups, and no thread comes round twice. That last is not a
- * nicety. A cut of one video keeps its transcript's order (its blocks are the
- * transcript's segments, moved only by hand — project.block_order), so its
- * order rule can say "one thread at a time" over a cut that isn't; numbering
- * "Thread 3 · The kettle" after "Thread 1 · The kettle" would be the page
- * agreeing with the rule instead of with the cut. Measured on the kitchen
- * fixture, which does exactly that. A cut in recorded order is grouped by video in
+ * nicety: a cut of one video with no rules keeps its transcript's order (its
+ * blocks are the transcript's segments, moved only by hand —
+ * project.block_order), and numbering "Thread 3 · The kettle" after
+ * "Thread 1 · The kettle" would be the page agreeing with a rule instead of
+ * with the cut. One whose rules make it is its moments in the engine's order
+ * (decision 53), joined by the beat as any library cut's are, so its headings
+ * show; the kitchen fixture is one. A cut in recorded order is grouped by video in
  * the canvas; here it has no headings yet, and nor does an order given by
  * hand, whose threads can come round more than once.
  *

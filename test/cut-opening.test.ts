@@ -120,9 +120,9 @@ test("on the page: before the first turn, with the proposal's yes recommended", 
 test("the server sends what the proposal is chosen from, and the client's yes is a hand decision, its no decides nothing", () => {
   const index = readFileSync("src/index.ts", "utf8");
   assert.match(index, /strong: m\.tags\.includes\("strong"\),\s*free: !m\.in && m\.dropId === null,/);
-  /* What it would be: the page's own pick, the very rule the yes writes, the same footage set, and none on a cut of one video. */
+  /* What it would be: the page's own pick, the very rule the yes writes, the same footage set; and on a cut of one video, none from that video unless its rules make it (decision 53), when its moments are the cut. */
   const w = index.slice(index.indexOf("const wouldBe = "), index.indexOf("return {\n            blockContested"));
-  assert.match(w, /pickProposal\(list, project\.source_id \?\? null\)/);
+  assert.match(w, /pickProposal\(list, byRules \? null : \(project\.source_id \?\? null\)\)/);
   assert.match(w, /ruleKey\(\{ kind: "keep", cid: pick\.id, hand: true, on: true \}\)/);
   assert.match(w, /compute\(\[\.\.\.stored, hand\], \{ set \}\)\.st/);
   assert.match(w, /runtimeMs\(blocks, cuts\) \+ change/);

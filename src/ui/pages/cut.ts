@@ -139,6 +139,8 @@ export interface CutData {
   askMode?: AskMode;
   title: string;
   sourceId: string | null;
+  /** A cut of one video whose rules make it: its blocks are its moments, in the engine's order (decision 53). */
+  byRules?: boolean;
   /** What the footage is called, for the line that links back to it. */
   sourceTitle: string | null;
   sourceKey: string | null;
@@ -519,12 +521,13 @@ function cutNotes(d: CutData, view: CutView = "blocks"): string {
   const ghostSays = ghostRefusal(d.ghosts ?? []);
   if (ghostSays) out.push(note(ghostSays, GHOST, GHOST));
 
-  /* The disagreements, counted. */
+  /* The disagreements, counted, and where they are: marked in the blocks when the keeping won, in Footage when the taking out did
+     and the moment is out of the cut (on a cut made by rules there is no line left to mark). */
   const contested = d.moments.filter((m) => m.contest).length;
   if (contested) {
     out.push(
       note(
-        `${contested} judgement call${contested === 1 ? "" : "s"} — marked in the blocks`,
+        contestSays(contested, Object.keys(d.blockContested ?? {}).filter((id) => d.blocks.some((b) => b.id === id && !b.struck)).length),
         "rgba(217,179,106,0.9)",
         "rgba(217,179,106,0.6)",
       ),
@@ -1795,6 +1798,14 @@ function scoutPanel(projectId: string, hasBrief = true): string {
 /** The shortest the length control goes: a short. */
 export const LENGTH_LEAST_S = 15;
 /** What the control says the cut is, at a length: under a ceiling and what it runs, or the whole of it. */
+/** What the note says about the judgement calls: how many, and where to find them. */
+export function contestSays(calls: number, marked: number): string {
+  const n = `${calls} judgement call${calls === 1 ? "" : "s"}`;
+  if (marked >= calls) return `${n} — marked in the blocks`;
+  if (!marked) return calls === 1 ? `${n}, taken out — it’s in Footage` : `${n}, taken out — they’re in Footage`;
+  return `${n} — ${marked} marked in the blocks, the rest taken out and in Footage`;
+}
+
 export function lengthSays(l: NonNullable<CutData["length"]>): string {
   return l.capSecs === null ? `Full length, ${fmtSecs(l.fullSecs)}` : `Under ${fmtSecs(l.capSecs)}, runs ${fmtSecs(l.nowSecs)}`;
 }
@@ -2408,7 +2419,7 @@ function assistant(d: CutData, player: string): string {
    */
   const op = cutOpening({
     sources: d.sources ?? [],
-    ownSource: d.sourceId,
+    ownSource: d.byRules ? null : d.sourceId,
     moments: d.moments,
     rules: d.rules,
     runtimeMs: d.runtimeMs,

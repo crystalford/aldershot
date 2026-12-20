@@ -593,17 +593,7 @@ nobody can check.
   compositor the render container does not have; the teleprompter and the
   countdown are client work on top of the bar that exists.
 
-- **An order rule over a cut of one video.** Found building the Cut lens's
-  thread headings (src/cut-threads.ts). A cut of one recording is that
-  recording's transcript segments, in recorded order, moved only by hand
-  (`project.block_order`); the rules strike and keep, but nothing reorders
-  segments. So the kitchen fixture's "Run it one thread at a time" is on, the
-  Rules lens says it runs one thread at a time, and the cut plays the kettle,
-  then whether to go back, then the kettle again. The headings refuse to
-  number a thread twice, so they show nothing there rather than agree with
-  the rule. The fix is the engine's order applied to segments — invariant 1
-  says the cut is re-produced from rules — and it needs deciding how a hand
-  move and an order rule share one list.
+- ~~**An order rule over a cut of one video.**~~ Built 20 Dec 2026 (decision 53). A cut of one video with rules is its moments in the engine's order, as a cut from the library is: its rules' clip beats are the cut (`blocksForProject`, src/projects.ts), this video's moments come back the way another video's do, and the transcript is not drawn. Its rules run over its own video unless more is attached (`scopeOf`); before, they ran over the whole library and filled the cut with other videos' moments. A cut whose rules have never made it, or made it from the whole library, is made once from them when its page opens (`settleOneVideo`, src/assemble.ts). The kitchen fixture now runs one thread at a time with its headings showing, and the opening counts its moments and names the order. A cut of one video with no rules is still its transcript, struck by hand; the fixture has one of those too, for the editor's word checks. Still left: a hand move and an order rule on the same cut. Moving a block writes `block_order`, which holds over the rules' order, as it does on a cut from the library; nothing yet says so beside the order rule.
 
 - **The reel is built for a direction, not yet for a sitting** (10 Dec). A
   finished direction's line has "Watch what it did": up to eight seconds of
@@ -1008,8 +998,8 @@ top of the Rules tab, a slider from 15 seconds to the cut's full length in
 fives. Letting go sets the cut's length rule (the one "keep it under two
 minutes" makes, same words, same name) and the cut is made again from its
 rules; the end switches the rule off. The rest of this paragraph is not
-built: no pre-rendered variants, and a cut of one video has no rules to
-re-solve.
+built: no pre-rendered variants. (A cut of one video with rules is re-solved
+like any other since 20 Dec, decision 53.)
 
 One control from 15 s to full length, re-solved from the stored policy; canonical variants pre-rendered; locale and reading-level variants with type and captions composited client-side; packaging personalisation (hook, thumbnail, length) before any change to substance; a publish kit (transcript, chapters, clip markup, provenance manifest, cut ledger); an agent endpoint exposing `search_moments`, `get_clip`, `get_receipts` with the integrity envelope enforced server-side (*built 20 Dec without `get_clip`*: src/agent.ts, a key from Settings → Agents, read-only GETs under `/agent/v1`, receipts only as a published page's link — see docs/decisions/claude-skill.md's second amendment) (spiked 28 Oct — see `docs/decisions/claude-skill.md`, which recommends dropping `render_variant` and never exposing an edit tool: an agent that should change a cut should propose a RULE, the way the product does). An open "liquid video package" spec is the big swing.
 

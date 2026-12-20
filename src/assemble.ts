@@ -35,8 +35,8 @@ import { footageSetFor } from "./footage-set.ts";
 import { COPY_TAG, ONE_COPY_RULE } from "./copies.ts";
 import { honestReply, parseRules } from "./rule-parse.ts";
 import { routeCut } from "./cut-route.ts";
-import { saveRules } from "./rule-store.ts";
-import { createProject, getBeats, putBeats, type Beat } from "./projects.ts";
+import { loadRules, saveRules } from "./rule-store.ts";
+import { createProject, getBeats, putBeats, scopeOf, type Beat } from "./projects.ts";
 import { recordPass } from "./passes.ts";
 import { titleFromBrief } from "./projects.ts";
 import { ulid } from "./id.ts";
@@ -408,6 +408,33 @@ export async function recomputeFromRules(
   ]);
   await putBeats(env.DB, opts.projectId, mergeRecomputed(old, beatsFor(out.moments), taken));
   return out;
+}
+
+/**
+ * A CUT OF ONE VIDEO WHOSE RULES HAVE NOT MADE IT YET (decision 53).
+ *
+ * Its rules' clip beats are the cut now (blocksForProject), and a cut whose
+ * rules were written before that — or seeded, or saved when its rules ran
+ * over the whole library — has none, or has other videos' moments in it.
+ * Made once from its rules over its own footage when the page is opened;
+ * after that every rule change makes it again, as on any cut made by rules.
+ */
+export async function settleOneVideo(
+  env: Env,
+  project: { id: string; source_id: string | null; scope?: string | null; only_source_id?: string | null },
+  userId: string,
+): Promise<boolean> {
+  if (!project.source_id) return false;
+  const rules = await loadRules(env.DB, project.id);
+  if (!rules.length) return false;
+  const scope = scopeOf(project) ?? [project.source_id];
+  const { results } = await env.DB
+    .prepare("SELECT c.source_id AS source_id FROM beats b LEFT JOIN v2_clips c ON c.id = b.clip_id WHERE b.project_id = ? AND b.kind = 'clip'")
+    .bind(project.id)
+    .all<{ source_id: string | null }>();
+  const clips = results ?? [];
+  if (clips.length && clips.every((r) => r.source_id && scope.includes(r.source_id))) return false;
+  return !!(await recomputeFromRules(env, { userId, projectId: project.id, rules, scope }));
 }
 
 /**
