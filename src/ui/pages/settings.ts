@@ -10,6 +10,7 @@
  * with no events shows $0.00 rather than a plausible-looking figure.
  */
 
+import { AGENT_DROP, AGENT_HEAD, AGENT_MAKE, AGENT_ONCE, AGENT_REMAKE, AGENT_SAYS, type AgentKey } from "../../agent.ts";
 import { KEYED, MAKER_TEXT, type KeyedMaker, type Maker } from "../../picture-makers.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -46,6 +47,8 @@ export interface CostLine {
 export interface SettingsData {
   /** The home downloader (src/home-fetch.ts), the owner's alone for now: where it is, and the site's address for the line that removes it. Absent: the block isn't drawn. */
   fetcher?: { status: FetcherStatus; site: string; removed?: boolean };
+  /** The person's key for an agent (src/agent.ts): its last four characters and when it was last used, or null for none. Absent: the block isn't drawn. */
+  agent?: { key: AgentKey | null; removed?: boolean };
   /** The person's webhook (src/webhook.ts), what saving one answered, and the secret when they asked to see it. Absent: the block isn't drawn. */
   webhook?: { row: { url: string; on: boolean; lastAt: number | null; lastOk: boolean | null; lastSays: string | null } | null; said?: string | null; secret?: string | null };
   /** Emailed when newly read footage fits a film (src/arrival-mail.ts): whether it is on, and whether this deployment can send at all. */
@@ -788,6 +791,38 @@ export function fetcherKeyPage(line: string): string {
 </div>`;
 }
 
+/** "Agents": a key for an agent the person runs (src/agent.ts), made, replaced or removed here. */
+function agentBlock(a: NonNullable<SettingsData["agent"]>, now = Date.now()): string {
+  const quiet = `font-size:${SIZE.secondary};font-weight:600;padding:7px 13px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap`;
+  return `${sectionLabel(AGENT_HEAD)}
+  <div id="agents" style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};scroll-margin-top:96px">
+    <div style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};max-width:620px">${AGENT_SAYS}</div>
+    ${a.removed ? `<div role="status" style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink}">Removed. The key no longer works.</div>` : ""}
+    ${a.key ? `<div data-content class="agent-key" style="margin-top:12px;font-size:${SIZE.meta};color:${C.ink45}">Key ending ${esc(a.key.tail)} · ${a.key.seenAt === null ? "not used yet" : `last used ${agoWords(a.key.seenAt, now)}`}</div>` : ""}
+    <div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <form method="post" action="/settings/agent" style="margin:0"><button type="submit" style="${quiet}">${a.key ? AGENT_REMAKE : AGENT_MAKE}</button></form>
+      ${a.key ? `<form method="post" action="/settings/agent" style="margin:0"><input type="hidden" name="do" value="remove"><button type="submit" style="font-size:${SIZE.secondary};color:${C.ink45};background:none;border:none;padding:0;cursor:pointer;font-family:${FONT.ui}">${AGENT_DROP}</button></form>` : ""}
+    </div>
+  </div>`;
+}
+
+/** The page a new agent key is shown on, once, with how an agent uses it. */
+export function agentKeyPage(key: string, site: string): string {
+  const step = `margin:0 0 10px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}`;
+  const code = `display:block;margin-top:8px;padding:12px 14px;border-radius:${RADIUS.card};background:${C.surface};font-family:${FONT.mono};font-size:${SIZE.secondary};line-height:1.5;color:${C.ink};word-break:break-all;user-select:all`;
+  return `<div style="max-width:720px">
+  <div style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Your agent's key</div>
+  <div style="font-size:${SIZE.body};color:${C.ink45};margin-top:6px">${AGENT_ONCE}</div>
+  <code data-content id="agent-key" style="${code};margin-top:18px">${esc(key)}</code>
+  <ol style="margin:22px 0 0;padding-left:20px">
+    <li style="${step}">Give it to your agent as a header on every request: <code style="font-family:${FONT.mono}">Authorization: Bearer</code> and the key.</li>
+    <li style="${step}">Start it at the list of what it can ask, which says each tool in a sentence:<code data-content style="${code}">${esc(site)}/agent/v1</code></li>
+    <li style="${step}">A new key turns this one off, and removing it in Settings turns it off at once.</li>
+  </ol>
+  <a href="/settings#agents" style="display:inline-block;margin-top:20px;font-size:${SIZE.secondary};color:${C.ink}">Back to Settings</a>
+</div>`;
+}
+
 export const ARRIVALS_NAME = "Email me when new footage fits a film";
 export const ARRIVALS_LINE = "When a video you add has a moment that fits an empty shot, you get one email naming the film. At most one a day, and only when something is new.";
 export const ARRIVALS_CANT = "This copy of Aldershot isn’t set up to send email, so nothing will arrive yet.";
@@ -818,6 +853,7 @@ ${limitBlock(d.limit)}
 ${d.arrivals ? arrivalsBlock(d.arrivals, d.email) : ""}
 ${d.webhook ? webhookBlock(d.webhook) : ""}
 ${d.fetcher ? fetcherBlock(d.fetcher) : ""}
+${d.agent ? agentBlock(d.agent) : ""}
 ${ownKeyBlock(d.ownKey)}
 ${picturesBlock(d.pictures)}
 ${connectionsBlock(d.connections)}

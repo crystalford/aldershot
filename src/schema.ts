@@ -620,6 +620,15 @@ const STATEMENTS: string[] = [
      PRIMARY KEY (project_id, shot, said)
    )`,
   /* The home downloader (src/home-fetch.ts): a person's computer, known by the hash of its key, and the finds it is asked to fetch for their films' shots. */
+  /* A person's key for an agent they run (src/agent.ts): kept as its SHA-256, one per person. */
+  `CREATE TABLE IF NOT EXISTS agent_keys (
+     user_id TEXT PRIMARY KEY,
+     token_hash TEXT NOT NULL,
+     tail TEXT NOT NULL,
+     made_at INTEGER NOT NULL,
+     seen_at INTEGER
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS agent_keys_by_hash ON agent_keys(token_hash)`,
   `CREATE TABLE IF NOT EXISTS home_fetchers (
      user_id TEXT PRIMARY KEY,
      token_hash TEXT NOT NULL,

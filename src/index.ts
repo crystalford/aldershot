@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { AGENT_MOMENTS, agentKeyOf, agentUser, dropAgentKey, momentsAnswer, newAgentKey, receiptsAnswer } from "./agent.ts";
 import { claimRefusals, refuseClaim } from "./film-claim-looks.ts";
 import { claimReads, doneFrom, doneParam, readClaims, spokenLines } from "./film-claim-read.ts";
 import { filmsToKeep, keepsWeekly, setKeepWeekly } from "./film-keep.ts";
@@ -55,7 +56,7 @@ import { nameSourceCut, nameUnnamedSources } from "./naming.ts";
 import { createShortRender } from "./short-render.ts";
 import { cleanTitle, closeAccount, duplicateProject, listTrash, purge, rename, restore, softDelete } from "./library-ops.ts";
 import { renderEditorIntake } from "./ui/pages/editor-intake.ts";
-import { fetcherKeyPage, hoursOf, renderSettings } from "./ui/pages/settings.ts";
+import { agentKeyPage, fetcherKeyPage, hoursOf, renderSettings } from "./ui/pages/settings.ts";
 import { ACCENT, C } from "./ui/tokens.ts";
 
 /* Named here so the cost panel's categories read as colour decisions. */
@@ -2951,6 +2952,87 @@ app.put("/fetcher/:id/part/:n{[0-9]{1,5}}", async (c) => {
 });
 
 /** Settings, "Your computer": make a key (shown once, with the line to paste), or take it away. The owner's alone. */
+/** "Agents" in Settings (src/agent.ts): make a key, shown once on the page this answers, or remove it. */
+app.post("/settings/agent", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const f = await c.req.parseBody();
+  if (f.do === "remove") {
+    await dropAgentKey(c.env.DB, user.id);
+    return c.redirect("/settings?agent=removed#agents", 303);
+  }
+  const key = await newAgentKey(c.env.DB, user.id);
+  return c.html(surface("settings", "Settings", "Agents — Aldershot", agentKeyPage(key, new URL(c.req.url).origin), user.email));
+});
+
+/*
+ * THE AGENT'S DOORS (src/agent.ts). No cookie: the key is the only way in, and
+ * it reaches its person's things and nothing else. Every answer is read-only
+ * and kept by nobody between requests.
+ */
+async function agentFor(c: Ctx): Promise<{ userId: string } | Response> {
+  await ensureV2Schema(c.env.DB);
+  const userId = await agentUser(c.env.DB, c.req.header("authorization"));
+  return userId ? { userId } : c.json({ error: "A key from Settings → Agents, as Authorization: Bearer <key>." }, 401, { "www-authenticate": "Bearer", "cache-control": "no-store" });
+}
+const agentJson = (c: Ctx, body: unknown, status = 200) => c.json(body, status as 200, { "cache-control": "no-store" });
+
+app.get("/agent/v1", async (c) => {
+  const who = await agentFor(c);
+  if (who instanceof Response) return who;
+  return agentJson(c, {
+    says: "Read-only tools over your own library and cuts. Nothing here edits, downloads or publishes.",
+    tools: [
+      { name: "search_moments", get: "/agent/v1/moments?q=<words>", says: "Your moments for some words, found by meaning and by words, each with its quote, its video and where it is. No scores." },
+      { name: "list_cuts", get: "/agent/v1/cuts", says: "Your cuts, newest first, with their ids." },
+      { name: "explain_cut", get: "/agent/v1/cuts/<id>/explain", says: "A cut's rules, each with what it did to the footage, and what the cut runs." },
+      { name: "get_receipts", get: "/agent/v1/cuts/<id>/receipts", says: "A cut's receipts, only as its published receipts page with its link. An unpublished page gives nothing." },
+    ],
+  });
+});
+
+app.get("/agent/v1/moments", async (c) => {
+  const who = await agentFor(c);
+  if (who instanceof Response) return who;
+  const q = (c.req.query("q") ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+  return agentJson(c, momentsAnswer(q, await findMaterial(c.env, who.userId, q, AGENT_MOMENTS)));
+});
+
+app.get("/agent/v1/cuts", async (c) => {
+  const who = await agentFor(c);
+  if (who instanceof Response) return who;
+  const { results } = await c.env.DB.prepare("SELECT id, title, created_at FROM v2_projects WHERE user_id = ? ORDER BY created_at DESC LIMIT 100").bind(who.userId).all<{ id: string; title: string | null; created_at: number }>();
+  return agentJson(c, { cuts: (results ?? []).map((r) => ({ id: r.id, title: r.title || "Untitled" })) });
+});
+
+app.get("/agent/v1/cuts/:id/explain", async (c) => {
+  const who = await agentFor(c);
+  if (who instanceof Response) return who;
+  const project = await getProject(c.env.DB, c.req.param("id"), who.userId);
+  if (!project) return agentJson(c, { error: "No cut of yours by that id." }, 404);
+  const stored = await loadRules(c.env.DB, project.id);
+  if (!stored.length) return agentJson(c, { id: project.id, title: project.title || "Untitled", rules: [], says: "This cut is made from one video's transcript, not from rules: its lines are what it is." });
+  const pool = await cutPool(c.env.DB, who.userId, scopeOf(project), namedBy(stored));
+  const { set } = await footageSetFor(c.env, who.userId, pool);
+  const computed = compute(stored, { set });
+  return agentJson(c, {
+    id: project.id,
+    title: project.title || "Untitled",
+    runs: fmtSecs(computed.secs),
+    rules: stored.filter((r) => !r.retired).map((r) => ({ says: r.text ?? r.kind, on: r.on, byHand: Boolean(r.hand), did: effectLine(stored, r, { set }) })),
+  });
+});
+
+app.get("/agent/v1/cuts/:id/receipts", async (c) => {
+  const who = await agentFor(c);
+  if (who instanceof Response) return who;
+  const project = await getProject(c.env.DB, c.req.param("id"), who.userId);
+  if (!project) return agentJson(c, { error: "No cut of yours by that id." }, 404);
+  const row = await c.env.DB.prepare("SELECT token FROM receipt_pages WHERE project_id = ? AND revoked_at IS NULL").bind(project.id).first<{ token: string }>();
+  const page = row ? await publishedReceipt(c.env.DB, row.token) : null;
+  return agentJson(c, receiptsAnswer(new URL(c.req.url).origin, row?.token ?? null, page));
+});
+
 app.post("/settings/fetcher", async (c) => {
   const user = await requireUser(c);
   if (!mayFetch(user)) return c.redirect("/settings", 303);
@@ -9164,6 +9246,7 @@ app.get("/settings", async (c) => {
         plan: user.plan,
         isOwner: !!user.is_owner,
         /* The home downloader, the owner's alone for now (src/home-fetch.ts). */
+        agent: { key: await agentKeyOf(c.env.DB, user.id), removed: c.req.query("agent") === "removed" },
         fetcher: mayFetch(user) ? { status: await fetcherStatus(c.env.DB, user.id), site: new URL(c.req.url).origin, removed: c.req.query("fetcher") === "removed" } : undefined,
         connections: (await listConnections(c.env.DB, user.id)).map((x) => ({
           id: x.id,

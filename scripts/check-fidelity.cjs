@@ -1991,6 +1991,20 @@ const SIGNED_OFF = new Map([
       "show, which is a change somebody should be told about where it happens, " +
       "rather than find in the player. Signed off 18 Dec with the camera.",
   ],
+  [
+    "A key for an agent you run, such as Claude with a skill or a script of your own, to search your moments, read why a cut is what it is, and fetch a cut's published receipts. It can read; it can't change, download or publish anything.",
+    "Settings → Agents (src/agent.ts; docs/decisions/claude-skill.md, " +
+      "second amendment). The prototype has no agent endpoint. The line " +
+      "says what the key reaches and, as plainly, what it can't do, because " +
+      "a key is a front door and the person making it should know which " +
+      "rooms it opens. Signed off 20 Dec with the endpoint.",
+  ],
+  [
+    "Make a key",
+    "The Agents section's one button (src/agent.ts). The home downloader's " +
+      "button says the same with more words because it also makes a line " +
+      "to paste; an agent's key is only a key. Signed off 20 Dec.",
+  ],
   ["Or start from a sentence", "On Start from your script (src/film-draft.ts): a sentence in, a first draft of the script out, into the same box a pasted script goes in. The canvas's Home takes a sentence and opens its one planned essay; this is the part of that which exists. The label on the sentence box."],
   ["Say what the film is about and a first draft of the script is written into the box below, for you to read and change. Nothing becomes a film until you lay it out.", "On Start from your script (src/film-draft.ts): a sentence in, a first draft of the script out, into the same box a pasted script goes in. The canvas's Home takes a sentence and opens its one planned essay; this is the part of that which exists. What pressing the button does and does not do."],
   ["Draft a script", "On Start from your script (src/film-draft.ts): a sentence in, a first draft of the script out, into the same box a pasted script goes in. The canvas's Home takes a sentence and opens its one planned essay; this is the part of that which exists. The button."],

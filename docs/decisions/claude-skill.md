@@ -145,6 +145,20 @@ visibly rather than silently.
 > public receipt URLs — which is the better side of the line anyway. The asset
 > here is the evidence, not the adapter.
 
+> **AMENDED 20 Dec 2026 — three of the four built, and the counter-argument.**
+>
+> The tools waited on "an authentication system that does not exist". One has
+> existed since 17 Dec: the home downloader's key (src/home-fetch.ts), a
+> per-person secret kept as its SHA-256, shown once, replaced or removed in
+> Settings — a bearer path with exactly the properties this note asked for. So
+> `src/agent.ts` uses the same pattern: Settings → Agents makes a key, and
+> `/agent/v1` answers `search_moments`, `explain_cut` (and `list_cuts`, so an
+> agent can find a cut's id) and `get_receipts`. Every door is a GET, reads
+> only the key's person's things, and is pinned by a test that fails on any
+> write, cookie or other person's id. `get_receipts` answers ONLY with the
+> published page's link and its JSON; an unpublished page gives nothing, which
+> is the receipt-URL way out above. `get_clip` still waits, as this note said.
+
 1. `get_receipts` first. It is the thing nothing else has, it is read-only,
    and it is the one that makes the case for the rest.
 2. `search_moments` second, returning bands and reasons, never scores.
