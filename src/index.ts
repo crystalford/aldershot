@@ -120,6 +120,7 @@ import { talkBack, talkHref } from "./film-talk.ts";
 import { askFilm } from "./film-ask.ts";
 import { answerOffer, filmNotes, filmTalk, sayToFilm } from "./film-talk-store.ts";
 import { clearDirection, directionProgress, filmDirections, goDirection, settleDirections } from "./film-direction-store.ts";
+import { settleAway } from "./film-away.ts";
 import { DEFAULT_BUDGET } from "./scout-stop.ts";
 import { isWaiting, lookQuery, readLook, skipKey } from "./film-look.ts";
 import { addCuts, fillerCuts, findPhrase, isSegmentCut, isWordCut, parseCuts, pauseCuts, phraseCuts, serialiseCuts, timeSaved, toggleSegment, toggleWord, type Cut } from "./cuts.ts";
@@ -2147,6 +2148,8 @@ app.get("/p/:id/film", async (c) => {
   const scope = asked && now.film.sections.some((s) => s.id === asked) ? asked : null;
   /* A direction whose steps have all finished says so before the conversation is read. */
   await settleDirections(c.env.DB, project.id, { runs: now.runs, finds: now.finds, drawings: now.drawings });
+  /* And what landed while the person was away — the night shift's finds above all — said once, with its reel (src/film-away.ts). */
+  await settleAway(c.env.DB, project.id, { film: now.film, finds: now.finds, drawings: now.drawings, directions: await filmDirections(c.env.DB, project.id) });
   const [talk, notes, directions] = await Promise.all([filmTalk(c.env.DB, project.id), filmNotes(c.env.DB, project.id), filmDirections(c.env.DB, project.id)]);
   const shown = directions.find((d) => !d.cleared);
   const direction = shown ? { id: shown.id, text: shown.text, done: !!shown.doneAt, progress: directionProgress(shown, now.runs, now.finds, now.drawings) } : null;

@@ -59,7 +59,7 @@ export const SAY_MAX = 2000;
 
 /** What a reply offers to do, one thing, with the one it recommends marked. */
 export interface TalkOffer {
-  kind: "look" | "fill" | "direction" | "note";
+  kind: "look" | "fill" | "direction" | "note" | "away";
   /** The scene it is about, or null for the whole film. */
   scene: string | null;
   head: string;
@@ -71,6 +71,8 @@ export interface TalkOffer {
   plan?: DirectionPlan;
   /** The shots a finished direction brought back, as "section:index": what "Watch what it did" plays (src/film-player.ts). */
   reel?: string[];
+  /** For "While you were away" (src/film-away.ts): a line a shot, of what landed on it. It asks nothing. */
+  list?: string[];
 }
 
 /** Where an answer takes the person, when it is a page. */
