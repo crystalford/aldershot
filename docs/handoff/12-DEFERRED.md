@@ -1025,8 +1025,11 @@ the cut runs if it stops here, and the person's own record once they have
 five missions behind them. Counted, no model.
 
 Left: the research writes these about an **angle** (a video that could be
-made), and there is still no such object, so nothing here compares two ways
-to make the video. "Needs reading" (how much audio a brought file is to
+made). The slate exists (`src/angles.ts`, "Other ways to build this" on a
+plan), and since 20 Dec it is ordered as the research has it: yours first
+(the plan as it stands, priced like the others), then up to three others by
+how much of each is already your own footage (`slateOrder`). What it says
+per angle is the band and its line, not yet these sentences. "Needs reading" (how much audio a brought file is to
 transcribe) is not said, because a file's length isn't known before it comes.
 A brought file's own running time is not added to "you can cut today".
 
