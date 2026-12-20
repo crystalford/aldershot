@@ -1,0 +1,219 @@
+/**
+ * THE INTERNET ARCHIVE AND PRELINGER, PUBLIC DOMAIN AND CREATIVE COMMONS ONLY
+ * (the checklist's "Places to pull from"; 12-DEFERRED). A second library
+ * beside NASA's (src/stock-nasa.ts), for video: the Archive's films,
+ * newsreels and home movies, Prelinger's industrial and educational films
+ * among them, that the item itself marks as public domain or under a
+ * Creative Commons licence that lets a film use and change it.
+ *
+ * WHICH LICENCES. Public domain (the Public Domain Mark, CC0) and CC BY, as
+ * 12-DEFERRED's list decided. Not BY-SA: it asks that the whole film be shared
+ * under the same licence, which a film sold or kept as yours isn't. Not NC: a
+ * film that earns money is commercial, and nothing here knows whether yours
+ * will. Not ND: a clip trimmed to a shot is a change. An
+ * item that says nothing about its licence is not offered — most of the
+ * Archive is uploads whose rights nobody has stated, and "it was online" is
+ * not a licence. The search asks the Archive for these licences only, and
+ * every item is read again by its id before anything is copied, so what is
+ * kept is what the item says it is, not what the page sent.
+ *
+ * WHAT IS COPIED. The largest MP4 the item keeps that a shot's clip may be
+ * (`CLIP_MAX_BYTES`), passed to storage as it arrives at the length the
+ * Archive said it has, as NASA's video is. From there it is a clip like one
+ * the person brought. Its credit, its page and its licence are written
+ * beside it, and an attribution licence's credit goes where the film's
+ * credits go.
+ *
+ * Servers copying from the Archive sits inside invariant 9: the Archive lets
+ * anyone download these items, and only items whose licence allows reuse are
+ * taken.
+ */
+import { CLIP_MAX_BYTES } from "./film-clips.ts";
+import type { StockPicture } from "./stock-nasa.ts";
+
+export const ARCHIVE_HOST = "archive.org";
+export const ARCHIVE_SHOWN = 6;
+/* Asked for more than are shown: the index is asked for anything under a Creative Commons address, and those this can't use (NC, ND, BY-SA) are left out here. */
+const ARCHIVE_ASKED = 100;
+export const ARCHIVE_WAIT_MS = 12000;
+export const ARCHIVE_VIDEO_WAIT_MS = 120000;
+export const ARCHIVE_Q_MAX = 100;
+
+/** An item from the Archive: a picture-shaped find with the licence that lets it be used. */
+export interface ArchiveItem extends StockPicture {
+  /** The licence in words: "Public domain", "CC BY 4.0". */
+  licence: string;
+  licenceUrl: string;
+}
+
+type Fetcher = (url: string, init?: { signal?: AbortSignal; method?: string }) => Promise<{ ok: boolean; status: number; url?: string; headers: { get(name: string): string | null }; json(): Promise<unknown>; body?: ReadableStream<Uint8Array> | null }>;
+
+/** An Archive identifier: letters, digits, dots, dashes and underscores. */
+const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
+const first = (v: unknown): unknown => (Array.isArray(v) ? v[0] : v);
+const tidy = (v: unknown, max: number): string => {
+  const s = first(v);
+  return typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, max) : "";
+};
+
+/**
+ * A licence an item may be used under, from the address the item gives for
+ * it; null for anything else, NC and ND included. Read from the address
+ * because that is what the Archive keeps, and what the item's own page
+ * links to.
+ */
+export function archiveLicence(url: unknown): { licence: string; licenceUrl: string } | null {
+  const raw = tidy(url, 200);
+  if (!raw) return null;
+  let u: URL;
+  try {
+    u = new URL(raw.replace(/^http:\/\//i, "https://"));
+  } catch {
+    return null;
+  }
+  if (u.hostname !== "creativecommons.org" && u.hostname !== "www.creativecommons.org") return null;
+  const p = u.pathname.toLowerCase();
+  const licenceUrl = `https://creativecommons.org${u.pathname.endsWith("/") ? u.pathname : u.pathname + "/"}`;
+  if (/^\/publicdomain\/(mark|zero)\//.test(p)) return { licence: "Public domain", licenceUrl };
+  const m = /^\/licenses\/(by)\/(\d(?:\.\d)?)\/?/.exec(p);
+  return m ? { licence: `CC ${m[1].toUpperCase()} ${m[2]}`, licenceUrl } : null;
+}
+
+/**
+ * The search, asked of the Archive's own index for moving pictures with a
+ * Creative Commons address for a licence; which of those a film may use is
+ * read here, item by item (`archiveLicence`). The index is not asked for the
+ * exact licences: its query language reads a slash as the start of a
+ * pattern, and the first real run found the narrower query answering nothing.
+ */
+export function archiveSearchUrl(q: string): string {
+  const said = q.replace(/["\\/:()*?^~[\]{}!]/g, " ").replace(/\s+/g, " ").trim().slice(0, ARCHIVE_Q_MAX);
+  const query = `(${said}) AND mediatype:movies AND licenseurl:*creativecommons*`;
+  const fl = ["identifier", "title", "year", "creator", "licenseurl"].map((f) => `fl[]=${f}`).join("&");
+  return `https://${ARCHIVE_HOST}/advancedsearch.php?q=${encodeURIComponent(query)}&${fl}&rows=${ARCHIVE_ASKED}&output=json`;
+}
+const archiveMetaUrl = (id: string): string => `https://${ARCHIVE_HOST}/metadata/${encodeURIComponent(id)}`;
+const archivePage = (id: string): string => `https://${ARCHIVE_HOST}/details/${encodeURIComponent(id)}`;
+const archiveThumb = (id: string): string => `https://${ARCHIVE_HOST}/services/img/${encodeURIComponent(id)}`;
+const archiveFile = (id: string, name: string): string => `https://${ARCHIVE_HOST}/download/${encodeURIComponent(id)}/${name.split("/").map(encodeURIComponent).join("/")}`;
+
+/** One item as the Archive describes it, or null when it isn't one this can offer. */
+function readItem(o: Record<string, unknown> | null | undefined): ArchiveItem | null {
+  if (!o || typeof o !== "object") return null;
+  const id = tidy(o.identifier, 100);
+  const title = tidy(o.title, 140);
+  const lic = archiveLicence(o.licenseurl);
+  if (!ID.test(id) || !title || !lic) return null;
+  const year = /\b(1[89]\d\d|20\d\d)\b/.exec(tidy(o.year, 20) || tidy(o.date, 20))?.[1] ?? null;
+  const made = tidy(o.creator, 80);
+  return { id, title, year, credit: made || "Internet Archive", thumb: archiveThumb(id), page: archivePage(id), ...lic };
+}
+
+/** A search's answer: the items on offer. Null when the answer isn't the Archive's shape. */
+export function readArchiveSearch(json: unknown, most = ARCHIVE_SHOWN): ArchiveItem[] | null {
+  const docs = (json as { response?: { docs?: unknown } } | null)?.response?.docs;
+  if (!Array.isArray(docs)) return null;
+  const out: ArchiveItem[] = [];
+  for (const d of docs) {
+    const it = readItem(d as Record<string, unknown>);
+    if (it && !out.some((x) => x.id === it.id) && out.length < most) out.push(it);
+  }
+  return out;
+}
+
+export type ArchiveProblem = keyof typeof ARCHIVE_PROBLEMS;
+export const ARCHIVE_PROBLEMS = {
+  aaway: "The Internet Archive couldn’t be reached. Try again in a minute.",
+  agone: "That item isn’t on the Internet Archive any more, or it has no MP4 this can play.",
+  anot: "That item doesn’t say it is public domain or under a Creative Commons licence a film may use, so it isn’t copied.",
+  abig: "The Archive keeps no MP4 of that item under 95 MB. One that long is footage to read: download it from the Archive and add it from the front door.",
+} as const;
+
+export type ArchiveFound = { q: string; list: ArchiveItem[] } | { q: string; problem: ArchiveProblem };
+
+export async function archiveSearch(get: Fetcher, q: string): Promise<ArchiveFound> {
+  const said = q.replace(/\s+/g, " ").trim().slice(0, ARCHIVE_Q_MAX);
+  if (!said) return { q: said, list: [] };
+  try {
+    const res = await get(archiveSearchUrl(said), { signal: AbortSignal.timeout(ARCHIVE_WAIT_MS) });
+    const list = res.ok ? readArchiveSearch(await res.json()) : null;
+    return list ? { q: said, list } : { q: said, problem: "aaway" };
+  } catch {
+    return { q: said, problem: "aaway" };
+  }
+}
+
+/**
+ * The MP4 to copy from an item's list of files: the largest a shot's clip may
+ * be. The Archive lists its own copies ("h.264", "MPEG4", "512Kb MPEG4") beside
+ * what was uploaded; any MP4 with a size it states will do.
+ */
+export function pickArchiveFile(files: unknown): { name: string; size: number } | null {
+  if (!Array.isArray(files)) return null;
+  const mp4 = files
+    .map((f) => f as { name?: unknown; size?: unknown; format?: unknown })
+    .map((f) => ({ name: typeof f.name === "string" ? f.name : "", size: Number(f.size), format: typeof f.format === "string" ? f.format : "" }))
+    .filter((f) => /\.mp4$/i.test(f.name) && !f.name.includes("..") && Number.isFinite(f.size) && f.size > 0 && f.size <= CLIP_MAX_BYTES)
+    .sort((a, b) => b.size - a.size);
+  return mp4[0] ? { name: mp4[0].name, size: mp4[0].size } : null;
+}
+
+/** Whether any MP4 the item keeps has a size at all: the difference between "too long" and "none". */
+const anyMp4 = (files: unknown): boolean => Array.isArray(files) && files.some((f) => /\.mp4$/i.test(String((f as { name?: unknown })?.name ?? "")));
+
+export type ArchiveClipFile = { item: ArchiveItem; body: ReadableStream<Uint8Array>; size: number; from: string } | { problem: ArchiveProblem };
+
+/**
+ * One item's video, fetched to be kept: its description read again by its id
+ * (licence and all), its file picked from its own list, and the file asked
+ * for. The download is passed on as a stream with the length the list gave;
+ * a file that comes from anywhere but the Archive, isn't an MP4, or isn't
+ * that length is not kept.
+ */
+export async function archiveVideo(get: Fetcher, id: string): Promise<ArchiveClipFile> {
+  if (!ID.test(id)) return { problem: "agone" };
+  let item: ArchiveItem | null;
+  let file: { name: string; size: number } | null;
+  let files: unknown;
+  try {
+    const res = await get(archiveMetaUrl(id), { signal: AbortSignal.timeout(ARCHIVE_WAIT_MS) });
+    if (!res.ok) return { problem: res.status === 404 ? "agone" : "aaway" };
+    const json = (await res.json()) as { metadata?: Record<string, unknown>; files?: unknown } | null;
+    if (!json || !json.metadata || tidy(json.metadata.identifier, 100) !== id) return { problem: "agone" };
+    if (!archiveLicence(json.metadata.licenseurl)) return { problem: "anot" };
+    item = readItem(json.metadata);
+    files = json.files;
+    file = pickArchiveFile(files);
+  } catch {
+    return { problem: "aaway" };
+  }
+  if (!item) return { problem: "agone" };
+  if (!file) return { problem: anyMp4(files) ? "abig" : "agone" };
+  const from = archiveFile(id, file.name);
+  try {
+    const res = await get(from, { signal: AbortSignal.timeout(ARCHIVE_VIDEO_WAIT_MS) });
+    const landed = res.url ? new URL(res.url).hostname : ARCHIVE_HOST;
+    const ours = landed === ARCHIVE_HOST || landed.endsWith(`.${ARCHIVE_HOST}`);
+    const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    if (!res.ok || !res.body || !ours || type !== "video/mp4" || Number(res.headers.get("content-length")) !== file.size) return { problem: "aaway" };
+    return { item, body: res.body, size: file.size, from };
+  } catch {
+    return { problem: "aaway" };
+  }
+}
+
+/** What is written beside the file (`addFilmClip`'s `stock`): the credit, the item's page, its licence, and what the shot's page calls it. */
+export const archiveRow = (p: ArchiveItem): { credit: string; url: string; licence: string; note: string } => ({
+  credit: p.credit,
+  url: p.page,
+  licence: `${p.licence} (${p.licenceUrl})`,
+  note: `${ARCHIVE_NOTE}${p.title}`,
+});
+export const ARCHIVE_NOTE = "Internet Archive · ";
+
+/** What the page says. */
+export const ARCHIVE_HEAD = "Film from the Internet Archive";
+export const ARCHIVE_SAYS = "Old films, newsreels and home movies, Prelinger’s among them, marked public domain or under a Creative Commons licence a film may use. Use a clip and it is copied into this film and credited where the film’s credits go.";
+export const ARCHIVE_CARE = "Only items that say their licence are offered; one marked for non-commercial use, for no changes, or to share alike is left out. The Archive’s word is the item’s uploader’s: a film that earns money is worth a look at the item’s page first.";
+export const ARCHIVE_NONE = "Nothing on the Archive under those licences for those words.";
+export const ARCHIVE_USE = "Use this clip";

@@ -485,6 +485,44 @@ async function main() {
         return `${ids.length} offered; "${row.note}" copied in (${Math.round(bytes.length / 1024)} KB, ${row.mime}), credited to ${row.credit}`;
       });
 
+    /* FILM FROM THE INTERNET ARCHIVE (src/stock-archive.ts), on a film of its own so nothing below is moved by it:
+       searched for from the shot's page, used, the item read again by its id with its licence, and its MP4 copied
+       in whole. The Archive is somebody else's machine: when this runner can't reach it the step is skipped. */
+    const ARCHIVE = 'https://archive.org/advancedsearch.php?q=prelinger&fl[]=identifier&rows=1&output=json';
+    const archiveUp = await fetch(ARCHIVE, { signal: AbortSignal.timeout(15000) }).then((r) => r.ok).catch(() => false);
+    if (!archiveUp) skip('a shot is given a clip from the Internet Archive', 'the Internet Archive could not be reached from this runner');
+    else
+      await step('a shot is given a clip from the Internet Archive, public domain or CC, copied in with its licence', async () => {
+        const made = await page.request.post(`${BASE}/film/new`, { form: { title: 'From the Archive', claim: '', script: 'The car of the future was going to drive itself.' }, maxRedirects: 0 });
+        const fid = (/\/p\/([^/]+)\/film/.exec(made.headers()['location'] || '') || [])[1];
+        if (!fid) throw new Error(`the form answered ${made.status()} and went nowhere`);
+        const at = 's1:0', q = 'car of the future';
+        const html = await (await page.request.get(`${BASE}/p/${fid}/film/shot?at=${encodeURIComponent(at)}&stock=${encodeURIComponent(q)}`, { timeout: 60000 })).text();
+        const ids = [...html.matchAll(/name="aid" value="([^"]+)"/g)].map((m) => m[1]);
+        if (!ids.length) {
+          const part = html.slice(html.indexOf('id="archive"'));
+          throw new Error(`the search for "${q}" offered nothing from the Archive: ` + ((/role="status"[^>]*>([^<]+)</.exec(part) || /<div style="margin-top:6px;[^"]*">([^<]+)</.exec(part) || [])[1] || 'no section on the page'));
+        }
+        const tried = [];
+        for (const aid of ids.slice(0, 3)) {
+          const res = await page.request.post(`${BASE}/p/${fid}/film/shot/archive`, { form: { at, aid, stock: q }, maxRedirects: 0, timeout: 150000 });
+          const why = (/stockwhy=([a-z]+)/.exec(String(res.headers()['location'] || '')) || [])[1];
+          if (!why) break;
+          tried.push(`${aid}: ${why}`);
+        }
+        const row = one("SELECT r2_key, mime, credit, from_url, licence, note FROM film_clips WHERE project_id=? AND section='s1' AND block=0 AND off=0 ORDER BY created_at DESC LIMIT 1", fid);
+        if (!row) throw new Error(`nothing was put on the shot (${tried.join('; ') || 'no reason'})`);
+        if (!/^https:\/\/archive\.org\/details\//.test(row.from_url || '') || !/^(Public domain|CC BY [\d.]+) \(https:\/\/creativecommons\.org\//.test(row.licence || '') || !/^Internet Archive · /.test(row.note || '')) throw new Error(`the row beside the file says from "${row.from_url}", licence "${row.licence}", note "${row.note}"`);
+        const got = await fetch(`${BASE}/media/${row.r2_key}`);
+        const bytes = Buffer.from(await got.arrayBuffer());
+        if (got.status !== 200 || bytes.length < 50000 || row.mime !== 'video/mp4') throw new Error(`the copied file answers ${got.status} with ${bytes.length} bytes as ${row.mime}`);
+        const file = path.join(OUT, 'archive.mp4');
+        writeFileSync(file, bytes);
+        const dur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { encoding: 'utf8' }).trim());
+        if (!(dur > 1)) throw new Error(`the copied file doesn't play: ${dur}s`);
+        return `${ids.length} offered${tried.length ? ` (${tried.join('; ')})` : ''}; "${row.note}" copied in, ${Math.round(bytes.length / 1048576)} MB, ${Math.round(dur)}s, ${row.licence.split(' (')[0]}, credited to ${row.credit}`;
+      });
+
     /* THE SPEED RAMP (src/film-ramp.ts) on the first shot, whose line says "Eleven days": taken the way a person
        takes it, from the scene's "Ways to tell it". The render below then has to draw it, frame by frame, from the
        function it is sent; the two frames kept from inside the shot are what a person would look at. */

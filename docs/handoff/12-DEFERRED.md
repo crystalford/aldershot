@@ -12,7 +12,7 @@ None of these blocks launch. Each has been decided far enough that it can be pic
 
 1. **Pixabay** — images and video, free, no credit required; 24 h response cache; copy assets to storage.
 2. **NASA Image & Video Library** — images, video, audio, captions; credit NASA, no endorsement.
-3. **Internet Archive / Prelinger** — PD, CC0 and CC-BY items only, checked per item.
+3. **Internet Archive / Prelinger** — PD, CC0 and CC-BY items only, checked per item. **Built 20 Dec, for video** (`src/stock-archive.ts`): the shot's same search asks the Archive for moving pictures under those licences, and "Use this clip" reads the item again by its id, licence and all, and copies its largest MP4 under 95 MB with credit, page and licence on its row. BY-SA, NC and ND are left out, and so is any item that states no licence. Not built: the Archive's stills and sound, and any check beyond the item's own word for its licence.
 4. **Epidemic Sound Partner API** — music and SFX, licensed in perpetuity once used. **Apply now; onboarding has lead time.**
 5. **Podcast RSS** — public audio by design; transcribe where no transcript ships (~$0.03/hr); short excerpts with credit.
 6. **GDELT TV** — the one legitimately word-searchable news source; quote and link; **one test call first** (live status unconfirmed in 2026).
