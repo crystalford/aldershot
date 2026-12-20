@@ -208,7 +208,10 @@ import { assembleFromLibrary, cutPool, recomputeFromRules } from "./assemble.ts"
 import { momentsShown, renderRoom, type RoomTab, type Who } from "./ui/pages/room.ts";
 import { readPref, resolvePress, writePref } from "./outside.ts";
 import { announces, applies, readMode, resolvePress as resolveModePress, writeMode } from "./decide.ts";
-import { externalMoments, countExternal, dropMission, findsForCut, ghostRefusal, minesOwn, openGhosts, openMissions } from "./scout-external.ts";
+import { acqOf, externalMoments, countExternal, dropMission, findsForCut, ghostRefusal, minesOwn, openGhosts, openMissions, type ExternalMoment } from "./scout-external.ts";
+import { ADD_SAYS, POD, addFeed, addedSays, adoptLines, listFeeds, searchLines, type AddProblem } from "./podcast-feeds.ts";
+/* Not looked for: Highlights under Mine, or another tab. Its own value, so a search knows not to look in podcasts either. */
+const EMPTY_EXT: ExternalMoment[] = [];
 import { shouldAlign, timingForProject } from "./align-source.ts";
 import { JUDGE_VERSION } from "./judge.ts";
 import { candidatesFor } from "./beat-find.ts";
@@ -1114,8 +1117,8 @@ const roomHandler = async (c: Ctx) => {
    * all, which keeps the common case at the cost it was before this landed.
    */
   const externals =
-    who === "mine" || tab !== "highlights" ? [] : await externalMoments(c.env.DB, user.id, 60);
-  const extAttached = extParam.filter((id) => externals.some((e) => e.id === id));
+    who === "mine" || tab !== "highlights" ? EMPTY_EXT : await externalMoments(c.env.DB, user.id, 60);
+  const extAttached = extParam.filter((id) => externals.some((e) => e.id === id) || (id.startsWith(POD) && extParam.length <= 50));
 
   /*
    * A SEARCH FILTERS THE EXTERNAL ROWS TOO, on their words.
@@ -1127,12 +1130,18 @@ const roomHandler = async (c: Ctx) => {
    * ledger is indexed.
    */
   const extTerms = q.toLowerCase().split(/\s+/).filter((x) => x.length > 1);
-  const extHits = extTerms.length
-    ? externals.filter((e) => {
-        const hay = `${e.quote} ${e.source_title}`.toLowerCase();
-        return extTerms.every((term) => hay.includes(term));
-      })
-    : externals;
+  /* The podcasts the person added (src/podcast-feeds.ts), searchable by what was said: their lines are outside moments too, found only by a search — an hour of an episode is hundreds of lines. */
+  const pods = extTerms.length && externals !== EMPTY_EXT ? await searchLines(c.env.DB, user.id, extTerms) : [];
+  const podCards = pods.map((p) => ({ id: p.id, quote: p.quote, frame_r2_key: "", source_title: p.title, host: "podcast", t_start_s: p.tStartS, url: p.url, acq: acqOf(null) }));
+  const extHits = [
+    ...(extTerms.length
+      ? externals.filter((e) => {
+          const hay = `${e.quote} ${e.source_title}`.toLowerCase();
+          return extTerms.every((term) => hay.includes(term));
+        })
+      : externals),
+    ...podCards,
+  ];
 
   const mineCards = moments.map((m) => ({
     id: m.id,
@@ -1177,6 +1186,7 @@ const roomHandler = async (c: Ctx) => {
       renderRoom({
         recipes: (await recipesOf(c.env.DB, user.id)).map((r) => ({ id: r.id, name: r.name, rules: r.rules.length })),
         recipeSaid: RECIPE_SAID[c.req.query("recipe") ?? ""] ?? null,
+        ...(tab === "videos" ? await podcastsFor(c.env.DB, user.id, c.req.query("podcast") ?? "") : {}),
         tab,
         outsidePref,
         askMode,
@@ -3215,6 +3225,30 @@ app.post("/recipes/:rid/use", async (c) => {
   if ("error" in made) return back(made.error === NO_MOMENTS ? "none" : "nothing");
   await recordPass(c.env.DB, { projectId: made.projectId, sourceId: null, instruction: `Opened from the recipe “${recipe.name}”`, result: `${made.rules} rule${made.rules === 1 ? "" : "s"} · ${made.kept} moment${made.kept === 1 ? "" : "s"}`, firstChange: null }).catch(() => {});
   return c.redirect(`/p/${made.projectId}/cut?view=rules`, 303);
+});
+
+/** The Videos tab's podcasts: the shows added, and what adding one just did, said once. */
+async function podcastsFor(db: D1Database, userId: string, said: string): Promise<{ podcasts: Array<{ title: string; episodes: number }>; podcastSaid: string | null }> {
+  const feeds = await listFeeds(db, userId);
+  const problem = Object.hasOwn(ADD_SAYS, said) ? ADD_SAYS[said as AddProblem] : null;
+  const just = feeds.find((f) => f.id === said);
+  return {
+    podcasts: feeds.map((f) => ({ title: f.title, episodes: f.episodes })),
+    podcastSaid: problem ?? (just ? addedSays({ feedId: just.id, title: just.title, read: just.episodes, lines: just.lines, noTranscript: just.skipped }) : null),
+  };
+}
+
+/**
+ * ADD A PODCAST (src/podcast-feeds.ts): the show's feed, read now — its
+ * newest episodes that publish a transcript — and back to Videos, where the
+ * show is listed and what was read is said once.
+ */
+app.post("/podcasts", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const f = await c.req.parseBody();
+  const added = await addFeed(c.env.DB, user.id, typeof f.feed === "string" ? f.feed.slice(0, 2000) : "");
+  return c.redirect(`/?tab=videos&podcast=${encodeURIComponent("problem" in added ? added.problem : added.feedId)}#podcasts`, 303);
 });
 
 /** Take a recipe off the list (the row stays). Back to the cut the press came from, when it is the person's own. */
@@ -9900,6 +9934,9 @@ app.post("/api/begin", async (c) => {
   const ghosts = askedGhosts.length
     ? [...(await minesOwn(c.env.DB, user.id, askedGhosts as string[]))]
     : [];
+  /* Lines of a podcast the person added (src/podcast-feeds.ts): made finds on the cut once it exists, then ghosts like the rest. */
+  const podLines = (askedGhosts as string[]).filter((x) => x.startsWith(POD));
+  const ghostsOn = async (projectId: string) => [...ghosts, ...(await adoptLines(c.env.DB, user.id, projectId, podLines))];
 
   /*
    * A BRIEF WITH NO VIDEO MEANS "OUT OF EVERYTHING I HAVE".
@@ -10002,7 +10039,7 @@ app.post("/api/begin", async (c) => {
      * assemble might refuse to make would leave a mission for a cut that
      * does not exist, and invariant 6 means it would stay there.
      */
-    if (ghosts.length) await openMissions(c.env.DB, made.projectId, ghosts);
+    if (ghosts.length || podLines.length) await openMissions(c.env.DB, made.projectId, await ghostsOn(made.projectId));
     return c.json({
       intent: "assemble",
       projectId: made.projectId,
@@ -10030,8 +10067,8 @@ app.post("/api/begin", async (c) => {
 
   /* A sentence about ONE video can still carry ghosts — attach a find, then
      attach a video, then run it. begin() returns the project it made. */
-  if (ghosts.length && "projectId" in result && typeof result.projectId === "string") {
-    await openMissions(c.env.DB, result.projectId, ghosts);
+  if ((ghosts.length || podLines.length) && "projectId" in result && typeof result.projectId === "string") {
+    await openMissions(c.env.DB, result.projectId, await ghostsOn(result.projectId));
   }
 
   /* begin() dispatches its own work now — it is the only thing that knows

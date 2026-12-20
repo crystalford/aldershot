@@ -908,6 +908,20 @@ async function main() {
       + (missed.length ? `; missed: ${missed.map((x) => `"${x.line}"`).join(' ')}` : '') + (wrong.length ? `; wrongly: ${wrong.map((x) => `"${x.line}"`).join(' ')}` : '');
   });
 
+  /* PODCASTS YOU ADD (src/podcast-feeds.ts): a public show's feed, read off the wire, its transcripts searchable under Highlights → External. Counts only in the log. */
+  await step('a podcast\'s feed is added, its published transcripts read, and a line found by what was said', async () => {
+    const res = await page.request.post(`${BASE}/podcasts`, { form: { feed: 'https://podcast.darknetdiaries.com' }, maxRedirects: 0, timeout: 120000 });
+    const said = decodeURIComponent((/podcast=([^&#]+)/.exec(res.headers()['location'] || '') || [])[1] || '');
+    if (!said || ['link', 'unreachable', 'not-a-feed'].includes(said)) throw new Error(`adding the feed came back with "${said || res.status()}"`);
+    const n = one('SELECT COUNT(DISTINCT e.id) AS episodes, COUNT(l.id) AS lines FROM podcast_episodes e LEFT JOIN podcast_lines l ON l.episode_id = e.id WHERE e.feed_id=?', said);
+    if (!n.lines) throw new Error(`${n.episodes} episodes read and no lines kept`);
+    const line = one('SELECT l.text FROM podcast_lines l JOIN podcast_episodes e ON e.id = l.episode_id WHERE e.feed_id=? AND LENGTH(l.text) > 40 LIMIT 1', said);
+    const word = (line.text.match(/[A-Za-z]{7,}/) || [''])[0];
+    const page2 = await (await page.request.get(`${BASE}/?tab=highlights&who=external&q=${encodeURIComponent(word)}`)).text();
+    if (!page2.includes('podcast · ')) throw new Error('a search for a word in a line shows no podcast moment');
+    return `${n.episodes} episodes read, ${n.lines} lines; a search for a word in one finds it under External`;
+  });
+
   /* THE LOOP (src/loop.ts), on the real models: a plan, the loop started from its slate, and one round. */
   await step('a plan keeps rival angles alive, and a round prices them again and rewrites the weakest, by the real model', async () => {
     const made = await page.request.post(`${BASE}/api/plans`, { data: { topic: 'why the kettle ended up in the box marked books' }, timeout: 180000 });
