@@ -971,6 +971,37 @@ function render(plan, res) {
           ]);
         }
         /*
+         * WHAT A STORY OR A SUPERCUT PUTS ON SCREEN (src/cut-marks.ts): the
+         * day, lower left, for its first seconds; "3 of 14", top right, all
+         * through. Drawn as SVG and rasterised, as every graphic here is, in
+         * the film's type with a dark edge so it reads over any picture. Its
+         * own pass over the part; the sound is copied.
+         */
+        if ((cut.band && cut.band.text) || cut.count) {
+          const fs = Math.round(h * 0.046), m = Math.round(Math.min(w, h) * 0.05);
+          const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+          const text = (t, x, y, anchor) =>
+            `<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="Instrument Sans, sans-serif" font-size="${fs}" font-weight="600" fill="#FFFFFF" stroke="rgba(0,0,0,0.6)" stroke-width="${Math.round(fs * 0.14)}" stroke-linejoin="round" paint-order="stroke">${esc(t)}</text>`;
+          const svgOf = (body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
+          const layers = [];
+          if (cut.count) layers.push({ png: await rasterise(svgOf(text(cut.count, w - m, m + fs, "end")), 20000 + i * 2), until: null });
+          if (cut.band && cut.band.text) layers.push({ png: await rasterise(svgOf(text(cut.band.text, m, h - m, "start")), 20001 + i * 2), until: Math.max(0.1, Number(cut.band.secs) || 2.5) });
+          const marked = out.replace(/\.mp4$/, "-marks.mp4");
+          const graph = layers
+            .map((l, k) => `[${k === 0 ? "0:v" : "m" + (k - 1)}][${k + 1}:v]overlay=0:0:format=auto${l.until ? `:enable='lt(t,${l.until.toFixed(3)})'` : ""}${k === layers.length - 1 ? ",format=yuv420p[v]" : "[m" + k + "]"}`)
+            .join(";");
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+            "-i", out,
+            ...layers.flatMap((l) => ["-loop", "1", "-i", l.png]),
+            "-filter_complex", graph,
+            "-map", "[v]", "-map", "0:a", "-shortest",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+            "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", marked,
+          ]);
+          await rename(marked, out);
+        }
+        /*
          * A TAKE READ TO CAMERA OVER THE SHOT (src/film-takes.ts, TAKE_LAYOUTS;
          * the canvas's camBox): the part as made, then the take laid over it
          * from its start. In the corner it is boxed at the top right, 30% of

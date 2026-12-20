@@ -1073,6 +1073,7 @@ ALTER TABLE film_takes ADD COLUMN words TEXT;
 ALTER TABLE film_takes ADD COLUMN measured_ms INTEGER;
 ALTER TABLE film_takes ADD COLUMN mime TEXT;
 ALTER TABLE film_takes ADD COLUMN layout TEXT;
+ALTER TABLE renders ADD COLUMN tz TEXT;
 ALTER TABLE film_talk ADD COLUMN answer TEXT;
 ALTER TABLE film_drawings ADD COLUMN picture TEXT;
 ALTER TABLE film_drawings ADD COLUMN mime TEXT;

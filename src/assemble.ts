@@ -25,6 +25,7 @@
  * and is deliberately not smuggled in here.
  */
 
+import { showsSaid } from "./cut-marks.ts";
 import type { Env } from "./env.ts";
 import { listMoments, listMomentsOf, momentsByIds, searchAny, searchMeaning, type Moment } from "./library.ts";
 import { aboutRule, namedBy } from "./about.ts";
@@ -658,6 +659,8 @@ export async function assembleFromLibrary(
   /* Named by what they are, never by position — see ruleKey. */
   /* What it is about comes first: it is the first thing the sentence said. */
   let rules: Rule[] = [...(about ? [about] : []), ...seed.map((r) => ({ ...r, id: ruleKey(r) }))];
+  /* What a Story or a Supercut puts on screen, read beside the editing (src/cut-marks.ts): asked for after it. */
+  asked.push(...showsSaid(opts.brief));
   /* What the sentence added to the defaults, for the opening line to say. */
   const took: Array<Pick<Rule, "text">> = about ? [about] : [];
   asked.forEach((r) => {

@@ -205,6 +205,22 @@ async function main() {
     if (after !== before) return "the cut had " + before + " rules and now has " + after;
     return (await page.locator('.rule-toggle[data-rule="r-drop-housekeeping"][data-on="1"]').count()) === 1 || "the rule is not back on";
   });
+  /* A Supercut's count (src/cut-marks.ts): said, it is a rule on the Rules tab, and the cut's preview draws it over the
+     video, "1 of N" on the first moment, from the same list the render draws it from. */
+  await press("Count them on screen is a rule, and Watch the cut shows the count over the video", async () => {
+    await tell("count them on screen");
+    await cut("rules");
+    if ((await page.locator(".rule-card", { hasText: "Count them on screen." }).count()) !== 1) return "no rule was made of it";
+    await cut();
+    const watch = page.locator(".pl-cut").first();
+    if (!(await watch.count())) return "the cut has no Watch the cut";
+    await watch.click();
+    const shown = await until(async () => /^1 of \d+$/.test(((await page.locator(".cut-count").first().textContent({ timeout: 1000 }).catch(() => "")) || "").trim()) || "nothing counted over the video", 8000);
+    await page.request.post(BASE + "/api/projects/" + pid + "/rules/r-show-count", { data: { on: false } });
+    if (shown !== true) return shown;
+    if ((await watch.getAttribute("aria-pressed")) === "true") await watch.click();
+    return true;
+  });
   await press("a phrase the conversation offers when it understands nothing is one it understands", async () => {
     await tell("no passport");
     await cut("rules");

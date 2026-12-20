@@ -752,6 +752,16 @@ nobody can check.
   rule happens to be time. That is the right first version and it means
   neither has a surface of its own: no date band down a Story, no count on
   screen for a Supercut, both of which the landing page's own cards promise.
+  *What they show: built 19 Dec* (src/cut-marks.ts), as two rules rather than
+  two kinds, so each is read and switched off in the rules pane like any
+  other. "Put the day on screen when it changes." (made by "what happened",
+  "as it happened", "a story") puts the recording's day lower left at the
+  first moment and wherever the next was recorded on another day, in the
+  zone the person asked from, the year only when the cut spans two. "Count
+  them on screen." (made by "supercut", "every time", "all the times") puts
+  "3 of 14" top right on each moment. The preview draws both over the video
+  from the EDL route; the encoder draws them into the file. Still not a
+  project kind of its own: a Story and a Supercut are cuts with these rules.
 
 - **A public sample cut: it is in the Manual, and the landing page links
   there** (looked at again 10 Dec). This note was written against an older

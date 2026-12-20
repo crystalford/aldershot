@@ -100,6 +100,7 @@ import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { renderFilmNew } from "./ui/pages/film-new.ts";
 import { renderFill } from "./ui/pages/fill.ts";
 import { renderBooth } from "./ui/pages/booth.ts";
+import { marksFor, showsSaid } from "./cut-marks.ts";
 import { addFilmTake, boothLine, filmTakes, lineKey, nextUnrecorded, readLine, setTakeLayout, takeFile, takeLayout } from "./film-takes.ts";
 import { fillBeats, isReal, readLink } from "./film-crew.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
@@ -5140,6 +5141,7 @@ app.post("/api/renders", async (c) => {
     /* Opt-in, and read as a boolean rather than trusted as one: this arrives
        from the client like everything else here. */
     enhance: b.enhance === true || b.enhance === "1",
+    tz: (c.req.raw as { cf?: { timezone?: string } }).cf?.timezone ?? null,
   });
   /*
    * ref_id IS THE RENDER, and never was.
@@ -7150,7 +7152,9 @@ app.get("/api/projects/:id/edl", async (c) => {
   if (!built) return c.json({ error: "no source" }, 400);
   /* cuts carry BOTH keys: sourceKey is the master a render is cut from,
      previewKey is the editing copy the preview plays. See src/edl.ts. */
-  return c.json({ cuts: built.edl.cuts, durationMs: built.edl.durationMs });
+  /* With what a Story or a Supercut puts on screen (src/cut-marks.ts), so the preview draws what the render will. */
+  const marks = await marksFor(c.env.DB, user.id, project.id, built.edl.cuts, (c.req.raw as { cf?: { timezone?: string } }).cf?.timezone);
+  return c.json({ cuts: built.edl.cuts.map((x, i) => ({ ...x, ...marks[i] })), durationMs: built.edl.durationMs });
 });
 
 /* ── Beats ─────────────────────────────────────────────────────────────
@@ -8089,7 +8093,10 @@ app.post("/api/projects/:id/passes", async (c) => {
     /* And the shapes the conversation itself says it understands when it understands nothing (src/brief.ts, editShapes). */
     const read = [...own.rules, ...editShapes(instruction, own.rules)];
     const parsed = { rules: read, unparsed: read.length ? [] : own.unparsed };
-    const asked = parsed.rules.length ? parsed : { rules: await routeCut(c.env, user.id, instruction), unparsed: [instruction] };
+    const editing = parsed.rules.length ? parsed : { rules: await routeCut(c.env, user.id, instruction), unparsed: [instruction] };
+    /* And what a Story or a Supercut puts on screen, read beside the editing and never instead of it (src/cut-marks.ts). */
+    const shows = showsSaid(instruction);
+    const asked = shows.length ? { rules: [...editing.rules, ...shows], unparsed: [] } : editing;
     if (asked.rules.length) {
       const before = await loadRules(c.env.DB, project.id);
       let next = before;
