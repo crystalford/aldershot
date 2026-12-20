@@ -1817,7 +1817,7 @@ const scoutBoard = async (c: Ctx) => {
 
   const data = await boardFor(c.env.DB, project.id);
   /* Whether this cut's search runs again each night, and what last night's look found (src/scout-night.ts). */
-  const night = { on: await watching(c.env.DB, project.id), says: morningSays(await morning(c.env.DB, project.id)), canBrief: Boolean((project.brief ?? "").trim()) };
+  const night = { on: await watching(c.env.DB, project.id), says: morningSays(await morning(c.env.DB, project.id)), canBrief: Boolean((project.brief ?? "").trim()), film: Boolean(await getFilmPlan(c.env.DB, project.id)) };
   /* Where each read the person asked for is (decision 54), and what pressing one did. */
   const reads = Object.fromEntries([...(await jobsForReads(c.env.DB, project.id)).entries()].map(([k, j]) => [k, j.status]));
   /* What taking a proposed claim did, said once at the top (src/revise-store.ts). */
@@ -2566,6 +2566,8 @@ async function sendCrew(
   film: ComputedFilm,
   scoutRefs: BlockRef[],
   drawRefs: BlockRef[],
+  /* "fill" when a person pressed Fill or Go; "standing" for the night's look (src/scout-night.ts). */
+  trigger: "fill" | "standing" = "fill",
 ): Promise<{ runId: string | null; drawingIds: string[] }> {
   let drawingIds: string[] = [];
   if (drawRefs.length) {
@@ -2576,7 +2578,7 @@ async function sendCrew(
   let runId: string | null = null;
   if (scoutRefs.length) {
     const brief = plan.claim;
-    runId = await createRun(env.DB, { projectId, trigger: "fill", brief });
+    runId = await createRun(env.DB, { projectId, trigger, brief });
     await writeBeats(env.DB, { runId, projectId, beats: fillBeats(film, scoutRefs) });
     const job = await createJob(env.DB, { user_id: userId, type: "scout", ref_id: runId });
     await dispatch(env, ctx, {
@@ -10081,11 +10083,20 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
   if (new Date().getUTCHours() === NIGHT_HOUR_UTC) {
     try {
       for (const look of await tonight(env.DB)) {
-        const runId = await createRun(env.DB, { projectId: look.projectId, trigger: "standing", brief: look.brief });
-        const job = await createJob(env.DB, { user_id: look.userId, type: "scout", ref_id: runId });
-        await dispatch(env, ctx, { type: "scout", jobId: job.id, userId: look.userId, runId, projectId: look.projectId, subject: look.brief.split(/\s+/).slice(0, 4).join(" "), brief: look.brief });
-        await markLooked(env.DB, look.projectId, runId);
-        console.log(`[sweep] night look for ${look.projectId}`);
+        /* A film's look is for its shots still waiting for a find, as Fill sends Scout; one with none waits for the next night. */
+        const plan = await getFilmPlan(env.DB, look.projectId);
+        let runId: string | null;
+        if (plan) {
+          const now = await filmNow(env.DB, look.projectId, plan);
+          const open = planFill(now.film, null, now.busy).scout;
+          runId = open.length ? (await sendCrew(env, ctx, look.userId, look.projectId, plan, now.film, open, [], "standing")).runId : null;
+        } else {
+          runId = await createRun(env.DB, { projectId: look.projectId, trigger: "standing", brief: look.brief });
+          const job = await createJob(env.DB, { user_id: look.userId, type: "scout", ref_id: runId });
+          await dispatch(env, ctx, { type: "scout", jobId: job.id, userId: look.userId, runId, projectId: look.projectId, subject: look.brief.split(/\s+/).slice(0, 4).join(" "), brief: look.brief });
+        }
+        await markLooked(env.DB, look.projectId, runId ?? "");
+        console.log(`[sweep] night look for ${look.projectId}${runId ? "" : ": no shot waiting"}`);
       }
     } catch (err) {
       console.log(`[sweep] night looks: ${err instanceof Error ? err.message : String(err)}`);
