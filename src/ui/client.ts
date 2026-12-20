@@ -6519,6 +6519,38 @@ const camOn = async () => {
   setMode("cam");
 };
 /*
+ * HOW LONG (src/ui/pages/cut.ts, lengthControl). Moving it says the length it would set; letting go sets the cut's length
+ * rule and the cut is made again, then the page comes back with it. All the way to the end is the full length: the rule
+ * goes off.
+ */
+document.querySelectorAll(".cut-length").forEach((box) => {
+  const range = box.querySelector(".cut-length-range");
+  const says = box.querySelector(".cut-length-says");
+  const full = Number(box.getAttribute("data-full")) || 0;
+  if (!range || !says || !full) return;
+  const mmss = (n) => Math.floor(n / 60) + ":" + String(Math.round(n) % 60).padStart(2, "0");
+  const atEnd = () => Number(range.value) >= full - 2;
+  range.addEventListener("input", () => {
+    says.textContent = atEnd() ? "Full length, " + mmss(full) : "Under " + mmss(Number(range.value));
+  });
+  range.addEventListener("change", async () => {
+    range.disabled = true;
+    try {
+      const res = await fetch("/api/projects/" + box.getAttribute("data-project") + "/length", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ secs: atEnd() ? null : Number(range.value) }),
+      });
+      if (!res.ok) throw new Error("length");
+      location.reload();
+    } catch {
+      range.disabled = false;
+      toast("Couldn't make the cut that length.");
+    }
+  });
+});
+
+/*
  * HOW IT SITS IN THE CUT (src/ui/pages/booth.ts, layoutPicker). On a line with a filmed take the buttons are a form that
  * changes it; otherwise they set how the next take sits, kept by the browser and sent with it. Either way the camera's
  * picture moves where the take will be: the whole frame, the top right corner, or the right half.

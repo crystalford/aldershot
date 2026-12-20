@@ -17,7 +17,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderCut, type CutData } from "../src/ui/pages/cut.ts";
+import { readFileSync } from "node:fs";
+import { LENGTH_LEAST_S, lengthSays, renderCut, type CutData } from "../src/ui/pages/cut.ts";
+import { capText, parseRules } from "../src/rule-parse.ts";
+import { ruleKey } from "../src/rules.ts";
 import { ACCENT } from "../src/ui/tokens.ts";
 import type { Block } from "../src/blocks.ts";
 
@@ -257,4 +260,36 @@ test("a segment block can carry the mark, not only a beat block", () => {
 
   const plain = html.slice(html.indexOf('data-block="s:0"'));
   assert.doesNotMatch(plain.slice(0, plain.indexOf(">")), new RegExp(`inset 2px 0 0 0 ${ACCENT.gold}`));
+});
+
+/* ── How long: one control from 15 seconds to full length ─────────────────── */
+
+test("the Rules tab has one length control from 15 seconds to the cut's full length, saying what it is", () => {
+  const rules = (length?: CutData["length"]) => cut({ view: "rules", length } as Partial<CutData>);
+  assert.doesNotMatch(rules(), /class="cut-length"/, "only on a cut made by rules");
+  assert.doesNotMatch(rules({ fullSecs: 12, capSecs: null, nowSecs: 12 }), /class="cut-length"/, "nothing to shorten under 15 seconds");
+  const full = rules({ fullSecs: 360, capSecs: null, nowSecs: 360 });
+  assert.match(full, /<div class="cut-length" data-project="p1" data-full="360"/);
+  assert.match(full, /<input id="cut-length-range" class="cut-length-range" type="range" min="15" max="360" step="5" value="360"/);
+  assert.match(full, /<label for="cut-length-range"[^>]*>How long<\/label>/);
+  assert.match(full, /class="cut-length-says" data-content[^>]*>Full length, 6:00</);
+  assert.ok(full.indexOf('class="cut-length"') < full.indexOf('class="rule-card"'), "above the rules");
+  const capped = rules({ fullSecs: 360, capSecs: 120, nowSecs: 107 });
+  assert.match(capped, /value="120"/);
+  assert.match(capped, />Under 2:00, runs 1:47</);
+  assert.equal(lengthSays({ fullSecs: 360, capSecs: 15, nowSecs: 14 }), "Under 0:15, runs 0:14");
+  assert.equal(LENGTH_LEAST_S, 15);
+});
+
+test("letting go of it sets the length rule the sentence makes, and the end switches it off", () => {
+  const index = readFileSync("src/index.ts", "utf8");
+  const route = index.slice(index.indexOf('app.post("/api/projects/:id/length"'), index.indexOf('app.post("/api/projects/:id/rules/:ruleId"'));
+  assert.match(route, /if \(secs !== null && !\(Number\.isFinite\(secs\) && secs >= LENGTH_LEAST_S\)\) return c\.json/);
+  assert.match(route, /rules\.map\(\(r\) => \(r\.kind === "cap" \? \{ \.\.\.r, on: false \} : r\)\)/, "full length is the rule off, not deleted");
+  assert.match(route, /const cap = \{ kind: "cap" as const, secs: Math\.round\(secs\), on: true, text: capText\(Math\.round\(secs\) \* 1000\) \};\s*return \{ \.\.\.cap, id: ruleKey\(cap\) \};/);
+  assert.match(route, /const done = await recomputeFromRules\([\s\S]*?\);\s*if \(!done\)[\s\S]*?await saveRules\(c\.env\.DB, project\.id, next\);/, "made again before it is kept");
+  /* The same rule a sentence makes: its words and its name. */
+  const said = parseRules("keep it under 2 minutes").rules.find((r) => r.kind === "cap")!;
+  assert.equal(said.text, capText(120_000));
+  assert.equal(ruleKey(said), ruleKey({ kind: "cap", secs: 120, on: true, text: capText(120_000) }));
 });

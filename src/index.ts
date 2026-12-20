@@ -46,7 +46,7 @@ import { applyEvent, billingReady, checkoutUrl, portalUrl, switchPlan, verifyWeb
 import { mayReadMedia } from "./media-auth.ts";
 import { quickSearch } from "./search.ts";
 import { beatId, moveBlock, parseOrder, runtimeMs, serialiseOrder, type Block } from "./blocks.ts";
-import { buildSummary, renderBlockSlice, renderCut, type CutGhost, type CutView, type ProjFootTab } from "./ui/pages/cut.ts";
+import { buildSummary, LENGTH_LEAST_S, renderBlockSlice, renderCut, type CutGhost, type CutView, type ProjFootTab } from "./ui/pages/cut.ts";
 import { previewFromRules } from "./assemble.ts";
 import { FONT_FILES } from "./ui/fontbytes.ts";
 import { checkStorage, storedBytes } from "./storage.ts";
@@ -133,7 +133,7 @@ import { rethread, staleThreadUsers } from "./threads.ts";
 import { loadRules, saveRules } from "./rule-store.ts";
 import { momentsOfBlocks, threadHeads, type ThreadHead } from "./cut-threads.ts";
 import { placeGhosts } from "./ghost-place.ts";
-import { honestReply, parseRules } from "./rule-parse.ts";
+import { capText, honestReply, parseRules } from "./rule-parse.ts";
 import { compileBrief, editShapes, shortlistDiff } from "./brief.ts";
 import { UNSURE, classify } from "./classify.ts";
 import { allowed, type Move, type Source as PictureSource } from "./pictures.ts";
@@ -4306,6 +4306,16 @@ app.get("/p/:id/:stagePath", async (c) => {
             detachable: Boolean(scope && scope.length > 1),
             onlySourceId: project.only_source_id ?? null,
             blockRule,
+            /* One control for how long (src/ui/pages/cut.ts, lengthControl): the cut with no length rule, the rule's ceiling, and what it runs. */
+            length: (() => {
+              const cap = stored.find((r) => r.on && r.kind === "cap");
+              return {
+                /* A different question from the pane's: the rules with the length rule off. */
+                fullSecs: Math.round(compute([...stored.map((r) => (r.kind === "cap" ? { ...r, on: false } : r))], { set }).secs),
+                capSecs: cap?.secs ?? null,
+                nowSecs: Math.round(computed.secs),
+              };
+            })(),
             rules: stored.map((r) => ({
               id: String(r.id),
               text: r.text ?? r.kind,
@@ -5274,6 +5284,42 @@ app.post("/api/projects/:id/pass/stop", async (c) => {
  * would be a second way to say the same thing that could disagree with the
  * first.
  */
+/**
+ * HOW LONG (src/ui/pages/cut.ts, lengthControl): the slider let go of. A
+ * length from 15 seconds sets the cut's length rule, the one "keep it under
+ * two minutes" makes; none, or the full length, switches it off. The cut is
+ * made again from its rules, as any rule change makes it.
+ */
+app.post("/api/projects/:id/length", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id"), user.id);
+  if (!project) return c.json({ error: "not found" }, 404);
+  const b = await body<{ secs?: number | null }>(c);
+  const rules = await loadRules(c.env.DB, project.id);
+  if (!rules.length) return c.json({ error: "this cut isn't made by rules" }, 422);
+  const secs = b.secs === null || b.secs === undefined ? null : Number(b.secs);
+  if (secs !== null && !(Number.isFinite(secs) && secs >= LENGTH_LEAST_S)) return c.json({ error: `a length is ${LENGTH_LEAST_S} seconds or more` }, 422);
+  const next =
+    secs === null
+      ? rules.map((r) => (r.kind === "cap" ? { ...r, on: false } : r))
+      : applyRule(rules, (() => {
+          const cap = { kind: "cap" as const, secs: Math.round(secs), on: true, text: capText(Math.round(secs) * 1000) };
+          return { ...cap, id: ruleKey(cap) };
+        })());
+  const done = await recomputeFromRules(c.env, { userId: user.id, projectId: project.id, rules: next, scope: scopeOf(project) });
+  if (!done) return c.json({ error: "there is no footage left to cut from" }, 422);
+  await saveRules(c.env.DB, project.id, next);
+  await recordPass(c.env.DB, {
+    projectId: project.id,
+    sourceId: null,
+    instruction: secs === null ? "Full length." : capText(Math.round(secs) * 1000),
+    result: `${done.kept} moment${done.kept === 1 ? "" : "s"} · ${fmtSecs(done.secs)}`,
+    firstChange: null,
+  }).catch(() => {});
+  return c.json({ ok: true, kept: done.kept, secs: done.secs });
+});
+
 app.post("/api/projects/:id/rules/:ruleId", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
