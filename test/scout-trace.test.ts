@@ -113,6 +113,9 @@ function db() {
     "scout_missions",
     "scout_attributions",
     "scout_watch",
+    "quote_pointers",
+    "quote_index",
+    "scout_traces",
     "plans",
     "plan_beats",
   ]) {

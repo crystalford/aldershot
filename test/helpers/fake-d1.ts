@@ -287,6 +287,11 @@ export function schema(db: DatabaseSync): void {
       triage_score REAL, scanned INTEGER NOT NULL DEFAULT 0, yield_n INTEGER NOT NULL DEFAULT 0,
       dead_end INTEGER NOT NULL DEFAULT 0, fetched_at INTEGER NOT NULL, expires_at INTEGER,
       UNIQUE(run_id, adapter, external_id));
+    CREATE TABLE quote_pointers (id TEXT PRIMARY KEY, adapter TEXT NOT NULL, external_id TEXT NOT NULL,
+      url TEXT NOT NULL, t_start_s REAL NOT NULL, channel TEXT, title TEXT, published_at INTEGER,
+      words_n INTEGER NOT NULL, first_seen INTEGER NOT NULL);
+    CREATE TABLE quote_index (shingle TEXT NOT NULL, pointer_id TEXT NOT NULL, PRIMARY KEY (shingle, pointer_id));
+    CREATE TABLE scout_traces (ledger_id TEXT PRIMARY KEY, pointer_id TEXT NOT NULL, matched_at INTEGER NOT NULL);
     CREATE TABLE scout_attributions (id TEXT PRIMARY KEY, ledger_id TEXT NOT NULL,
       credit_text TEXT NOT NULL, url TEXT, platform TEXT, date INTEGER, chain_parent TEXT,
       removed INTEGER NOT NULL DEFAULT 0);
