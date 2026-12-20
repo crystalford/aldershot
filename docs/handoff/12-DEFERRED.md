@@ -1173,8 +1173,11 @@ Left:
   rules, which since decision 53 is made the same way and takes a sentence
   the same way. "Keep only the good bits" keeps
   only the strong moments, as a rule beside the subject's (decision 55).
-  "Say it once" and "Cut where I asked" still have no rule to become on a
-  cut made by rules. A model reads them where there is one; without one
+  "Say it once" is a rule too (20 Dec, `src/retold.ts`): a moment that says
+  most of what a hotter one says, word for word, is taken out. It reads
+  words, so the same point in other words stays twice. "Cut where I asked"
+  still has no rule to become on a cut made by rules: it needs the
+  transcript between the moments, which a cut made by rules doesn't draw. A model reads them where there is one; without one
   they say so.
 - (Fixed the same day.) A first sentence that is only a subject used to open
   the conversation with "Nothing in that changes the cut. What does: …" and a

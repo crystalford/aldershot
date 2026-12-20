@@ -27,6 +27,7 @@
  * reply listing what works, never a silent no-op.
  */
 
+import { SAY_IT_ONCE, SAY_IT_ONCE_SAID } from "./retold.ts";
 import { CONFIRM_RULE } from "./confirm.ts";
 import { orderText } from "./rules.ts";
 import type { Rule, Order } from "./rules.ts";
@@ -225,6 +226,9 @@ export function parseRules(sentence: string): Parsed {
   for (const [re, rule] of FEELINGS) {
     if (re.test(text) && !rules.some((r) => r.kind === rule.kind)) rules.push({ ...rule });
   }
+
+  /* "Say it once": the best telling of each thing said more than once (src/retold.ts). */
+  if (SAY_IT_ONCE_SAID.test(text)) rules.push({ ...SAY_IT_ONCE });
 
   /* "Keep only the good bits": the strong moments and no others, a rule you can switch off (decision 55). */
   if (ONLY_GOOD.test(text)) {
