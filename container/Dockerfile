@@ -63,6 +63,17 @@ RUN /opt/venv/bin/pip install --no-cache-dir onnxruntime pillow \
   && curl -fsSL -o /opt/depth/model.onnx \
      https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model.onnx \
   && echo "afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c  /opt/depth/model.onnx" | sha256sum -c -
+# ── Where the faces are, for a short that follows the speaker ─
+#
+# container/faces.py finds faces in a few frames a second so a vertical short
+# of a wide recording can keep the speaker in it (container/follow.mjs).
+# Ultra-Light-Fast-Generic-Face-Detector-1MB, RFB-320: MIT, 1.2 MB, ONNX, run
+# by the onnxruntime already here. Pinned to one commit and checked by hash,
+# as the depth model is.
+RUN mkdir -p /opt/faces \
+  && curl -fsSL -o /opt/faces/rfb320.onnx \
+     https://raw.githubusercontent.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB/dffdddda9794a50607cba8f318507a28c1c27cab/models/onnx/version-RFB-320.onnx \
+  && echo "34cd7e60aeff28744c657de7a3dc64e872d506741de66987f3426f2b79f88017  /opt/faces/rfb320.onnx" | sha256sum -c -
 # RNNoise model for the arnndn denoise filter (enhance-audio) — a general-
 # purpose model, not fine-tuned per-user; bundled at build time so no network
 # fetch happens per request. See https://github.com/richardpl/arnndn-models.
@@ -101,11 +112,13 @@ RUN /opt/venv/bin/pip install --no-cache-dir fonttools brotli \
 
 COPY align.py .
 COPY depth.py .
+COPY faces.py .
 COPY align.mjs .
 COPY sound.mjs .
 COPY tempo.mjs .
 COPY captions.mjs .
 COPY levels.mjs .
+COPY follow.mjs .
 COPY render.mjs .
 EXPOSE 8080
 CMD ["node", "render.mjs"]

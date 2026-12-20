@@ -421,6 +421,9 @@ export function buildSrt(edl: Edl): string {
  * command string so the Worker never builds a shell line — and so the plan can
  * be logged, diffed, and re-run.
  */
+/** A short's Reframe, as the encoder reads it. */
+export type Reframe = "follow" | "whole";
+
 export interface RenderPlan {
   cuts: Array<{
     key: string;
@@ -474,6 +477,12 @@ export interface RenderPlan {
    * gain, so the cut doesn't jump in loudness where it moves between them.
    */
   matchLevels?: true;
+  /**
+   * A short's Reframe (container/render.mjs, frameFor): "follow" crops a wide
+   * picture where the face is (container/faces.py, container/follow.mjs),
+   * "whole" boxes the whole picture. Absent is the middle, as before.
+   */
+  reframe?: Reframe;
 }
 
 /** How many videos a cut plays footage from: a card and a recorded voice are not footage. */

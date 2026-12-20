@@ -39,18 +39,7 @@ nobody can check.
   written by nothing: the count joins through the source, so the column has
   no reader. Not yet seen on a live run.
 
-- **Reframe, and the vision dependency behind it.** The prototype's Shorts
-  workbench offers "Follow the speaker", "Centered" and "Split screen".
-  Subject tracking exists nowhere in `src/` or `container/`, and neither does
-  a two-up composite — so two of the three are promises nothing can keep, and
-  a control where one option works is worse than no control. The build ships
-  **Shape** (9:16 / 1:1 / 4:5) instead, which `ASPECTS` already validates and
-  the render route already takes.
-  This is a CAPABILITY decision and not just a parked feature: it determines
-  whether the render container ever grows a vision dependency (face or subject
-  detection per frame, then a pan solved over the shot). That is a different
-  class of thing from everything in the container today, which is ffmpeg
-  filters over known ranges.
+- **Reframe: built 20 Dec**, as the canvas has it (design/canvas/Cut.dc.html): "Follow the speaker" and "Whole frame" on a short, beside Shape. Follow the speaker crops a wide recording where the face is instead of from the middle: two frames a second are read for faces in the container (`container/faces.py`, Ultra-Light-Fast-Generic-Face-Detector RFB-320, MIT, 1.2 MB, pinned and hash-checked in the Dockerfile, run by the onnxruntime already there for depth), the largest face is followed and held through frames with none, and the crop pans to it no faster than a camera operator would and only once it drifts from the middle (`container/follow.mjs`). A part with no face is cropped from the middle, and the encoder says how many parts it followed (`x-reframe`). Whole frame shows all of the picture, with bars. Measured on a drawn face walking across a 16:9 recording made 9:16: following kept it between 0.50 and 0.60 of the frame's width for all ten seconds; the middle crop lost it for six. Not yet tried on a real person or on the live encoder. The capability decision this entry used to hold is made: the container has a face model now, and nothing else. The Editor canvas's third choice, "Split screen" (two people, one above the other), is not built; the newer Cut canvas dropped it.
 
 - **Word-by-word captions: built** (10 Dec). "Word by word" is a caption
   style beside Bold, Clean and None: a few words on screen at a time, each
