@@ -20,3 +20,6 @@ jobs:
           node-version: 22
       - name: Check the links
         run: node --experimental-strip-types scripts/probe-links.ts
+      - name: Ask GDELT TV once
+        if: always()
+        run: node --experimental-strip-types scripts/probe-gdelt.ts

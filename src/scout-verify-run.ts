@@ -29,6 +29,7 @@ import type { IndexedWord } from "./align.ts";
 import { contextAround, verifyQuote } from "./scout-verify.ts";
 import { rowsToVerify, setVerification, type Unverified } from "./scout-store.ts";
 import { vttToWords } from "./vtt.ts";
+import { transcriptText } from "./scout-gdelt.ts";
 
 /**
  * How many finds one delivery checks.
@@ -105,9 +106,9 @@ export async function verifyRun(
 /** The source's words, or null when the recording cannot be read today. */
 async function wordsFor(row: Unverified): Promise<IndexedWord[] | null> {
   try {
-    const res = await fetch(row.transcriptUrl, { signal: AbortSignal.timeout(30_000) });
+    const res = await transcriptText(row.transcriptUrl);
     if (!res.ok) return null;
-    const text = await res.text();
+    const text = res.text;
     if (!looksLikeVtt(text)) return null;
     const words = vttToWords(text);
     return words.length ? words : null;

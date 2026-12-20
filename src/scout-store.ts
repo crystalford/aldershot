@@ -190,6 +190,12 @@ export async function queriesTried(db: D1Database, runId: string): Promise<strin
   return (results ?? []).map((r) => r.query);
 }
 
+/** What this run has searched, and where: a query is tried per adapter, so one asked of YouTube is still unasked of the news. */
+export async function searchesTried(db: D1Database, runId: string): Promise<Array<{ adapter: string; query: string }>> {
+  const { results } = await db.prepare("SELECT adapter, query FROM scout_searches WHERE run_id = ?").bind(runId).all<{ adapter: string; query: string }>();
+  return results ?? [];
+}
+
 /* ── Sources ────────────────────────────────────────────────────────────── */
 
 /**

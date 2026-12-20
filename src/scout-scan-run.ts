@@ -24,6 +24,7 @@
 
 import type { Env } from "./env.ts";
 import { vttToWords } from "./vtt.ts";
+import { transcriptText } from "./scout-gdelt.ts";
 import { planWindows, scanWindow, type Window } from "./scout-scan.ts";
 import { markScanned, writeLedger, type LedgerIn, type Scannable } from "./scout-store.ts";
 import type { StoredBeat } from "./scout-store.ts";
@@ -74,11 +75,11 @@ export async function scanSource(
 
   let text: string;
   try {
-    const res = await fetch(opts.source.transcriptUrl, { signal: AbortSignal.timeout(30_000) });
+    const res = await transcriptText(opts.source.transcriptUrl);
     if (!res.ok) {
       return { sourceId: opts.source.id, scanned: 0, found: 0, skipped: `transcript fetch said ${res.status}` };
     }
-    text = await res.text();
+    text = res.text;
   } catch (err) {
     return {
       sourceId: opts.source.id,
