@@ -109,3 +109,35 @@ test("the page: one button before, then where it is, the angles with yours marke
   assert.match(lead, /const planId = await createPlan\(/, "a new plan; the one you were on stays");
   assert.match(lead, /left: \[\.\.\.was\.state\.left, \{ claim: old\.claim, round: was\.state\.round \}\]/, "the lead it left is remembered, so it isn't proposed straight back");
 });
+
+test("a step is a job: the press queues one (never two at once), the queue runs it and says when it failed, and the page says a round is running", async () => {
+  const { readFileSync } = await import("node:fs");
+  const index = readFileSync("src/index.ts", "utf8");
+  const route = index.slice(index.indexOf('app.post("/plan/:id/loop", async'), index.indexOf("/** Take the angle the loop proposes"));
+  assert.match(route, /if \(!\(await loopJob\(c\.env\.DB, plan\.id\)\)\.running\) \{\s*const job = await createJob\(c\.env\.DB, \{ user_id: user\.id, type: "loop", ref_id: plan\.id \}\);\s*await dispatch\(c\.env, c\.executionCtx, \{ type: "loop", jobId: job\.id, userId: user\.id, planId: plan\.id \}\);/);
+  assert.doesNotMatch(route, /runRound|draftAngles/, "nothing slow in the press");
+  const queue = readFileSync("src/queue.ts", "utf8");
+  assert.match(queue, /case "loop": \{[\s\S]{0,400}await loopStep\(env, msg\.userId, msg\.planId\);[\s\S]{0,300}failJob\(env\.DB, msg\.jobId, "The round stopped before it finished\. Run it again\."\)/);
+  const base = { id: "p1", topic: "t", claim: "c", state: "beats", projectId: null, beats: [{ id: "b", role: "subject", name: "n", need: "x", kept: true, found: 0, backed: null, gap: null, byUser: false, advice: null }] };
+  const starting = renderPlan({ ...base, loop: null, loopRun: { running: true, failed: null } } as never);
+  assert.match(starting, /Starting: your plan and three others are being read against your footage/);
+  assert.doesNotMatch(starting, /Keep looking for a better angle</, "no second press while it starts");
+  const live = { says: "Round 1.", live: [{ claim: "Mine", take: "", why: "w", band: "worth", lead: true }], proposal: null, stopped: false };
+  assert.match(renderPlan({ ...base, loop: live, loopRun: { running: true, failed: null } } as never), /A round is running\./);
+  assert.doesNotMatch(renderPlan({ ...base, loop: live, loopRun: { running: true, failed: null } } as never), />Run a round</);
+  assert.match(renderPlan({ ...base, loop: live, loopRun: { running: false, failed: "The round stopped before it finished. Run it again." } } as never), /The round stopped before it finished\. Run it again\.[\s\S]*>Run a round</);
+});
+
+test("the job's state, read back: running while queued or running, the error when it failed", async () => {
+  const { loopJob } = await import("../src/loop-run.ts");
+  const raw = new DatabaseSync(":memory:");
+  schema(raw);
+  const db = fakeD1(raw) as unknown as D1Database;
+  assert.deepEqual(await loopJob(db, "p1"), { running: false, failed: null });
+  raw.prepare("INSERT INTO jobs (id, user_id, type, ref_id, state, created_at) VALUES ('j1', 'u', 'loop', 'p1', 'failed', 1)").run();
+  assert.deepEqual(await loopJob(db, "p1"), { running: false, failed: "The round stopped before it finished." });
+  raw.prepare("INSERT INTO jobs (id, user_id, type, ref_id, state, created_at) VALUES ('j2', 'u', 'loop', 'p1', 'queued', 2)").run();
+  assert.deepEqual(await loopJob(db, "p1"), { running: true, failed: null }, "the newest");
+  raw.prepare("INSERT INTO jobs (id, user_id, type, ref_id, state, created_at) VALUES ('j3', 'u', 'score', 'p1', 'failed', 3)").run();
+  assert.deepEqual(await loopJob(db, "p1"), { running: true, failed: null }, "only the loop's own");
+});

@@ -1050,7 +1050,9 @@ and proposes a new lead only when one now has more of your footage behind
 it, with what switching costs: beats kept, beats asked again, your own beats
 now arguing the old claim, recorded takes that would need recording again.
 It never switches on its own; switching is a new plan carrying the loop, the
-old plan kept. It stops after two rounds in a row that change no grade and
+old plan kept. Each step runs as a job (`src/loop-run.ts`): on the real models
+starting the loop and one round took about ten minutes, most of it pricing
+four angles beat by beat, now asked six at a time. It stops after two rounds in a row that change no grade and
 no proposal, and won't propose a lead you left within three rounds. Not
 built from the research: Scout filling gaps across every live angle each
 round (a round prices against what is already found), lines' input hashes

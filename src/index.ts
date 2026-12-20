@@ -211,8 +211,9 @@ import { externalMoments, countExternal, dropMission, findsForCut, ghostRefusal,
 import { shouldAlign, timingForProject } from "./align-source.ts";
 import { JUDGE_VERSION } from "./judge.ts";
 import { candidatesFor } from "./beat-find.ts";
-import { draftAngles, OWN_TAKE, parseAngles, priceAngles, slateOrder, type Angle } from "./angles.ts";
-import { challenger, FLIP_ROUNDS, leadCost, leadCostSays, LIVE, loopOf, loopSays, norm, runRound, saveLoop } from "./loop.ts";
+import { draftAngles, OWN_TAKE, parseAngles, priceAngles, slateOrder } from "./angles.ts";
+import { challenger, FLIP_ROUNDS, leadCost, leadCostSays, loopOf, loopSays, norm, saveLoop } from "./loop.ts";
+import { loopJob } from "./loop-run.ts";
 import { priceRevision, proposeRevision, takesByPlanBeat, unplacedLine } from "./revise.ts";
 import { TAKE_AND_SEND, saveProposal, setRevisionRun, takeProposal, tookSays } from "./revise-store.ts";
 import { otioJson } from "./otio.ts";
@@ -6399,6 +6400,7 @@ app.get("/plan/:id", async (c) => {
 
   /* The loop, when it has been started (src/loop.ts): the live angles, where it is, and what it proposes, with the cost. */
   const looped = await loopOf(c.env.DB, plan.id);
+  const loopRun = await loopJob(c.env.DB, plan.id);
   let loop: PlanData["loop"] = null;
   if (looped) {
     const recent = looped.state.left.filter((l) => looped.state.round - l.round <= FLIP_ROUNDS).map((l) => norm(l.claim));
@@ -6429,6 +6431,7 @@ app.get("/plan/:id", async (c) => {
       { title: `${plan.topic} — Aldershot`, view: "essay", screenLabel: "The plan", email: user.email },
       renderPlan({
         loop,
+        loopRun,
         id: plan.id,
         topic: plan.topic,
         claim: plan.claim,
@@ -6543,22 +6546,12 @@ app.post("/plan/:id/loop", async (c) => {
   const user = await requireUser(c);
   const plan = await getPlan(c.env.DB, c.req.param("id"), user.id);
   if (!plan) return c.notFound();
-  const back = c.redirect(`/plan/${plan.id}#loop`, 303);
-  const has = async (need: string) => (await candidatesFor(c.env, user.id, need)).length > 0;
-  const price = (angles: Array<{ claim: string; take: string; beats: Angle["beats"] }>) => priceAngles(angles, has);
-  const readAgain = async (text: string) => (await draftAngles(c.env, { text, source: null, speaker: null })).angles;
-  const was = await loopOf(c.env.DB, plan.id);
-  if (!was) {
-    const mine = plan.beats.filter((b) => b.kept).map((b) => ({ role: b.role, name: b.name, need: b.need }));
-    if (!mine.length) return back;
-    const [own] = await price([{ claim: plan.claim || plan.topic, take: OWN_TAKE, beats: mine }]);
-    const rivals = await price((await readAgain(plan.topic)).filter((a) => norm(a.claim) !== norm(plan.claim)).slice(0, LIVE - 1));
-    await saveLoop(c.env.DB, plan.id, { round: 0, quiet: 0, stopped: false, left: [], challenger: null }, [{ ...own, lead: true }, ...rivals.map((a) => ({ ...a, lead: false }))]);
-    return back;
+  /* One round at a time: a press while one runs is the same round. */
+  if (!(await loopJob(c.env.DB, plan.id)).running) {
+    const job = await createJob(c.env.DB, { user_id: user.id, type: "loop", ref_id: plan.id });
+    await dispatch(c.env, c.executionCtx, { type: "loop", jobId: job.id, userId: user.id, planId: plan.id });
   }
-  const out = await runRound({ ...was.state, stopped: false, quiet: was.state.stopped ? 0 : was.state.quiet }, was.live, { price, readAgain });
-  await saveLoop(c.env.DB, plan.id, out.state, out.live);
-  return back;
+  return c.redirect(`/plan/${plan.id}#loop`, 303);
 });
 
 /** Take the angle the loop proposes: a new plan from it, carrying the loop with the leads swapped. The plan you were on stays. */

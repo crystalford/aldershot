@@ -25,6 +25,8 @@ export interface PlanData {
     proposal: { claim: string; why: string; cost: string } | null;
     stopped: boolean;
   } | null;
+  /** Whether a step of the loop is running as a job, and why the last one failed (src/loop-run.ts). */
+  loopRun?: { running: boolean; failed: string | null };
   id: string;
   topic: string;
   claim: string;
@@ -298,6 +300,8 @@ export const LOOP_START = "Keep looking for a better angle";
 export const LOOP_WHY = "Keeps three other angles alive beside yours. Each round prices them again against your footage and rewrites the weakest, and it asks before switching. It stops after two rounds that change nothing.";
 export const LOOP_ROUND = "Run a round";
 export const LOOP_TAKE = "Switch to this angle";
+export const LOOP_STARTING = "Starting: your plan and three others are being read against your footage. It takes a few minutes; come back to this page to see them.";
+export const LOOP_RUNNING = "A round is running. It takes a few minutes; come back to this page to see what changed.";
 
 /**
  * THE LOOP (src/loop.ts), as plain forms. Before it starts, one button and
@@ -308,13 +312,21 @@ function loopBlock(d: PlanData): string {
   const btn = `font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};border:none;cursor:pointer`;
   const form = (action: string, label: string, bg: string, fg: string) =>
     `<form method="post" action="/plan/${esc(d.id)}${action}" style="margin:0"><button type="submit" style="${btn};background:${bg};color:${fg}">${esc(label)}</button></form>`;
+  const run = d.loopRun ?? { running: false, failed: null };
+  const note = run.running
+    ? `<div data-content data-loop-running style="margin-top:6px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(d.loop ? LOOP_RUNNING : LOOP_STARTING)}</div>`
+    : run.failed
+      ? `<div data-content style="margin-top:6px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">${esc(run.failed)}</div>`
+      : "";
   if (!d.loop) {
     if (!d.beats.some((b) => b.kept)) return "";
-    return `<div id="loop" style="margin-top:20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">${form("/loop", LOOP_START, C.pill, C.ink)}<span style="flex:1 1 280px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(LOOP_WHY)}</span></div>`;
+    if (run.running) return `<div id="loop" style="margin-top:20px">${note}</div>`;
+    return `<div id="loop" style="margin-top:20px"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">${form("/loop", LOOP_START, C.pill, C.ink)}<span style="flex:1 1 280px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(LOOP_WHY)}</span></div>${note}</div>`;
   }
   const l = d.loop;
   return `<div id="loop" style="margin-top:20px;padding:14px 16px;border-radius:${RADIUS.card};background:${C.surface}">
     <div data-content style="font-size:${SIZE.secondary};font-weight:600;color:${C.ink}">${esc(l.says)}</div>
+    ${note}
     ${
       l.proposal
         ? `<div style="margin-top:10px;padding:12px 13px;border-radius:8px;background:${C.raised}">
@@ -332,6 +344,6 @@ function loopBlock(d: PlanData): string {
     </div>`,
       )
       .join("")}</div>
-    <div style="margin-top:10px">${form("/loop", LOOP_ROUND, C.pill, C.ink)}</div>
+    ${run.running ? "" : `<div style="margin-top:10px">${form("/loop", LOOP_ROUND, C.pill, C.ink)}</div>`}
   </div>`;
 }

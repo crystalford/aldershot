@@ -170,6 +170,8 @@ export type JobType =
      one here: frontier calls and adapter quota rather than minutes of
      footage, and per-job cost is the number the business runs on. */
   | "scout"
+  /* A step of a plan's loop (src/loop-run.ts): a model reading and retrieval per beat, no footage minutes. */
+  | "loop"
   /* Forced alignment over one source. Container minutes on a machine
      carrying a 1.26 GB model, charged — like the proxy — whether it worked
      or not, because the time was spent either way. */
