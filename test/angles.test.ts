@@ -211,3 +211,22 @@ test("the seed is linked, never fetched (invariant 9)", () => {
     assert.ok(!src.includes(forbidden), `angles.ts reached for ${forbidden}`);
   }
 });
+
+test("the slate: yours first, priced like the rest; the others by how much of each is already your footage, then by fewer to find; a tie keeps the model's order", async () => {
+  const { slateOrder, OWN_TAKE } = await import("../src/angles.ts");
+  const p = (claim: string, backed: number, total: number) => ({ claim, take: "t", beats: Array.from({ length: total }, (_, i) => ({ role: "subject" as const, name: `b${i}`, need: `n${i}` })), backed, missing: total - backed, band: "worth" as const, why: "w" });
+  const own = { ...p("Mine", 1, 4), take: OWN_TAKE };
+  const out = slateOrder(own, [p("A", 1, 3), p("B", 3, 3), p("C", 2, 4), p("D", 1, 2), p("E", 2, 4)]);
+  assert.deepEqual(out.map((a) => a.claim), ["Mine", "B", "D", "C", "E", "A"], "half and half: fewer to find first; C before E as the model gave them");
+  assert.equal((out[0] as { own?: true }).own, true);
+  assert.ok(out.slice(1).every((a) => !(a as { own?: true }).own));
+  assert.deepEqual(slateOrder(null, [p("A", 0, 3), p("B", 1, 3)]).map((a) => a.claim), ["B", "A"], "no plan, no yours");
+  const index = readFileSync("src/index.ts", "utf8");
+  const route = index.slice(index.indexOf('app.post("/api/angles"'), index.indexOf('app.post("/api/plans"'));
+  assert.match(route, /const plan = b\.planId \? await getPlan\(c\.env\.DB, String\(b\.planId\), user\.id\) : null;/, "yours only");
+  assert.match(route, /beats: plan\.beats\.filter\(\(x\) => x\.kept\)/, "the beats you kept");
+  assert.match(route, /return c\.json\(\{ angles: slateOrder\(own, priced\) \}\);/);
+  const client = readFileSync("src/ui/client.ts", "utf8");
+  assert.match(client, /body: JSON\.stringify\(\{ text: btn\.getAttribute\("data-topic"\), planId: btn\.getAttribute\("data-plan"\) \}\)/);
+  assert.match(client, /if \(a\.own\) \{[\s\S]{0,200}card\.append\(claim, take, why\);\s*\} else \{\s*card\.append\(claim, take, why, pick\);/, "yours is there to compare, not to choose again");
+});

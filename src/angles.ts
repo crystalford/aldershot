@@ -96,6 +96,23 @@ export interface PricedAngle extends Angle {
   why: string;
 }
 
+/**
+ * THE SLATE AS THE PERSON SEES IT: their own first, then the others by how
+ * much of each is already their own footage (the research's "ordered by
+ * buildability"). The order is by the share of beats the archive meets,
+ * then by fewer to find; a tie keeps the model's order. Their own is the
+ * plan as it stands, priced the same way, so the comparison is like for like.
+ */
+export const OWN_TAKE = "Yours, as the plan stands.";
+export function slateOrder(own: PricedAngle | null, others: PricedAngle[]): Array<PricedAngle & { own?: true }> {
+  const share = (a: PricedAngle) => (a.beats.length ? a.backed / a.beats.length : 0);
+  const sorted = others
+    .map((a, i) => ({ a, i }))
+    .sort((x, y) => share(y.a) - share(x.a) || x.a.missing - y.a.missing || x.i - y.i)
+    .map((x) => x.a);
+  return own ? [{ ...own, own: true as const }, ...sorted] : sorted;
+}
+
 export interface Slate {
   angles: PricedAngle[];
   tokensIn: number;

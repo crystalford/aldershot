@@ -210,7 +210,7 @@ import { externalMoments, countExternal, dropMission, findsForCut, ghostRefusal,
 import { shouldAlign, timingForProject } from "./align-source.ts";
 import { JUDGE_VERSION } from "./judge.ts";
 import { candidatesFor } from "./beat-find.ts";
-import { draftAngles, parseAngles, priceAngles } from "./angles.ts";
+import { draftAngles, OWN_TAKE, parseAngles, priceAngles, slateOrder } from "./angles.ts";
 import { priceRevision, proposeRevision, takesByPlanBeat, unplacedLine } from "./revise.ts";
 import { TAKE_AND_SEND, saveProposal, setRevisionRun, takeProposal, tookSays } from "./revise-store.ts";
 import { otioJson } from "./otio.ts";
@@ -6474,9 +6474,11 @@ app.get("/plan/:id", async (c) => {
 app.post("/api/angles", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
-  const b = await body<{ text: string; source?: string; speaker?: string }>(c);
+  const b = await body<{ text: string; source?: string; speaker?: string; planId?: string }>(c);
   const text = said(b.text);
   if (!text) return c.json({ error: "what does it start from?" }, 400);
+  /* The plan the slate is asked from, when there is one: it goes first, priced like the others. */
+  const plan = b.planId ? await getPlan(c.env.DB, String(b.planId), user.id) : null;
 
   const drafted = await draftAngles(c.env, {
     text,
@@ -6490,11 +6492,12 @@ app.post("/api/angles", async (c) => {
     );
   }
 
-  const angles = await priceAngles(drafted.angles, async (need) => {
-    const found = await candidatesFor(c.env, user.id, need);
-    return found.length > 0;
-  });
-  return c.json({ angles });
+  const has = async (need: string) => (await candidatesFor(c.env, user.id, need)).length > 0;
+  const priced = await priceAngles(drafted.angles, has);
+  const own = plan && plan.beats.length
+    ? (await priceAngles([{ claim: plan.claim || text, take: OWN_TAKE, beats: plan.beats.filter((x) => x.kept).map((x) => ({ role: x.role, name: x.name, need: x.need })) }], has))[0] ?? null
+    : null;
+  return c.json({ angles: slateOrder(own, priced) });
 });
 
 app.post("/api/plans", async (c) => {

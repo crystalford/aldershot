@@ -4323,7 +4323,7 @@ document.querySelectorAll(".plan-angles").forEach((btn) => {
       const res = await fetch("/api/angles", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text: btn.getAttribute("data-topic") }),
+        body: JSON.stringify({ text: btn.getAttribute("data-topic"), planId: btn.getAttribute("data-plan") }),
       });
       if (!res.ok) {
         const { error } = await res.json().catch(() => ({}));
@@ -4394,7 +4394,14 @@ document.querySelectorAll(".plan-angles").forEach((btn) => {
           }
         });
 
-        card.append(claim, take, why, pick);
+        /* Yours is the plan you are on: it is there to compare against, not to choose again. */
+        if (a.own) {
+          card.setAttribute("data-own", "");
+          card.style.boxShadow = "inset 0 0 0 1px rgba(236,236,241,0.16)";
+          card.append(claim, take, why);
+        } else {
+          card.append(claim, take, why, pick);
+        }
         slate.appendChild(card);
       }
       slate.hidden = false;
