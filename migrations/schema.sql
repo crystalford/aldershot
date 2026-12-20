@@ -1026,6 +1026,27 @@ CREATE TABLE IF NOT EXISTS receipt_pages (
 
 CREATE UNIQUE INDEX IF NOT EXISTS receipt_pages_by_token ON receipt_pages(token);
 
+CREATE TABLE IF NOT EXISTS podcast_feeds (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES v2_users(id), feed_url TEXT NOT NULL,
+    title TEXT NOT NULL, added_at INTEGER NOT NULL, read_at INTEGER,
+    skipped INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(user_id, feed_url)
+  );
+
+CREATE TABLE IF NOT EXISTS podcast_episodes (
+    id TEXT PRIMARY KEY, feed_id TEXT NOT NULL REFERENCES podcast_feeds(id), user_id TEXT NOT NULL,
+    guid TEXT NOT NULL, title TEXT NOT NULL, channel TEXT, page_url TEXT NOT NULL, audio_url TEXT,
+    transcript_url TEXT NOT NULL, published_at INTEGER, duration_s INTEGER, read_at INTEGER NOT NULL,
+    UNIQUE(feed_id, guid)
+  );
+
+CREATE TABLE IF NOT EXISTS podcast_lines (
+    id TEXT PRIMARY KEY, episode_id TEXT NOT NULL REFERENCES podcast_episodes(id), user_id TEXT NOT NULL,
+    t_start_s REAL NOT NULL, t_end_s REAL NOT NULL, text TEXT NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS podcast_lines_by_user ON podcast_lines(user_id);
+
 CREATE TABLE IF NOT EXISTS quote_pointers (
     id TEXT PRIMARY KEY,
     adapter TEXT NOT NULL, external_id TEXT NOT NULL, url TEXT NOT NULL,

@@ -288,6 +288,13 @@ export function schema(db: DatabaseSync): void {
       dead_end INTEGER NOT NULL DEFAULT 0, fetched_at INTEGER NOT NULL, expires_at INTEGER,
       UNIQUE(run_id, adapter, external_id));
     CREATE TABLE film_visits (project_id TEXT PRIMARY KEY, seen_at INTEGER NOT NULL);
+    CREATE TABLE podcast_feeds (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, feed_url TEXT NOT NULL, title TEXT NOT NULL,
+      added_at INTEGER NOT NULL, read_at INTEGER, skipped INTEGER NOT NULL DEFAULT 0, UNIQUE(user_id, feed_url));
+    CREATE TABLE podcast_episodes (id TEXT PRIMARY KEY, feed_id TEXT NOT NULL, user_id TEXT NOT NULL, guid TEXT NOT NULL,
+      title TEXT NOT NULL, channel TEXT, page_url TEXT NOT NULL, audio_url TEXT, transcript_url TEXT NOT NULL,
+      published_at INTEGER, duration_s INTEGER, read_at INTEGER NOT NULL, UNIQUE(feed_id, guid));
+    CREATE TABLE podcast_lines (id TEXT PRIMARY KEY, episode_id TEXT NOT NULL, user_id TEXT NOT NULL,
+      t_start_s REAL NOT NULL, t_end_s REAL NOT NULL, text TEXT NOT NULL);
     CREATE TABLE quote_pointers (id TEXT PRIMARY KEY, adapter TEXT NOT NULL, external_id TEXT NOT NULL,
       url TEXT NOT NULL, t_start_s REAL NOT NULL, channel TEXT, title TEXT, published_at INTEGER,
       words_n INTEGER NOT NULL, first_seen INTEGER NOT NULL);

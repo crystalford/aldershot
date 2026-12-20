@@ -46,6 +46,9 @@ export interface RoomData {
   /** The person's saved recipes (src/recipe.ts), for the group under MAKE. And what opening one answered when it made no cut. */
   recipes?: Array<{ id: string; name: string; rules: number }>;
   recipeSaid?: string | null;
+  /** The podcasts the person added (src/podcast-feeds.ts), on Videos, and what adding one just did. */
+  podcasts?: Array<{ title: string; episodes: number }>;
+  podcastSaid?: string | null;
   /**
    * Whether Scout may go outside, for the row at the foot of MAKE.
    *
@@ -780,14 +783,36 @@ function projectRow(p: RoomData["projects"][number]): string {
   </a>`;
 }
 
+/*
+ * A PODCAST, the canvas's Add footage row (Editor.dc.html): "A show's feed —
+ * every episode becomes searchable by what was said. Lands under
+ * Highlights → External." Here, the newest episodes that publish a
+ * transcript, which is what can be read without paying to transcribe.
+ */
+export const PODCAST_HEAD = "A podcast";
+export const PODCAST_LINE = "A show’s feed — its newest episodes that publish a transcript become searchable by what was said. Search under Highlights → External.";
+function podcastCard(d: RoomData): string {
+  const shows = d.podcasts ?? [];
+  return `<div id="podcasts" style="margin-top:18px;padding:12px 14px;border-radius:9px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">
+    <div style="font-size:13px;font-weight:600">${PODCAST_HEAD}</div>
+    <div style="margin-top:2px;font-size:11.5px;line-height:1.5;color:${C.ink45}">${PODCAST_LINE}</div>
+    ${d.podcastSaid ? `<div data-content role="status" style="margin-top:9px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">${esc(d.podcastSaid)}</div>` : ""}
+    <form method="post" action="/podcasts" style="margin:9px 0 0;display:flex;gap:6px">
+      <input name="feed" required placeholder="Paste the show’s feed" style="flex:1;min-width:0;background:#101013;border:none;outline:none;color:${C.ink};font-size:12.5px;font-family:inherit;padding:8px 11px;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07)"/>
+      <button type="submit" style="flex:none;font-size:12px;font-weight:600;padding:6px 13px;border-radius:5px;border:none;background:${C.ink};color:${C.canvas};cursor:pointer;font-family:inherit">Add</button>
+    </form>
+    ${shows.length ? `<div style="margin-top:10px;display:flex;flex-direction:column;gap:4px">${shows.map((s) => `<div style="display:flex;gap:10px;font-size:${SIZE.meta}"><span data-content style="flex:1;min-width:0;color:${C.ink70};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.title)}</span><span data-content style="flex:none;color:${C.ink45};font-family:${FONT.mono}">${s.episodes} episode${s.episodes === 1 ? "" : "s"} read</span></div>`).join("")}</div>` : ""}
+  </div>`;
+}
+
 /** The centre column: your footage. */
 function footage(d: RoomData): string {
   const st: RoomState = { tab: d.tab, attached: d.attached, ext: d.ext, who: d.who, q: d.q, mode: d.mode };
   let body: string;
   if (d.tab === "videos") {
-    body = d.sources.length
+    body = (d.sources.length
       ? `<div style="margin-top:14px;display:flex;flex-direction:column;gap:6px">${d.sources.map((v) => videoRow(v, st)).join("")}</div>`
-      : empty("Nothing here yet — upload a video and it starts transcribing.");
+      : empty("Nothing here yet — upload a video and it starts transcribing.")) + podcastCard(d);
   } else if (d.tab === "highlights") {
     body = d.moments.length
       ? `<div style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:14px">${d.moments.map((m) => momentCard(m, st)).join("")}</div>`
