@@ -211,12 +211,13 @@ import { externalMoments, countExternal, dropMission, findsForCut, ghostRefusal,
 import { shouldAlign, timingForProject } from "./align-source.ts";
 import { JUDGE_VERSION } from "./judge.ts";
 import { candidatesFor } from "./beat-find.ts";
-import { draftAngles, OWN_TAKE, parseAngles, priceAngles, slateOrder } from "./angles.ts";
+import { draftAngles, OWN_TAKE, parseAngles, priceAngles, slateOrder, type Angle } from "./angles.ts";
+import { challenger, FLIP_ROUNDS, leadCost, leadCostSays, LIVE, loopOf, loopSays, norm, runRound, saveLoop } from "./loop.ts";
 import { priceRevision, proposeRevision, takesByPlanBeat, unplacedLine } from "./revise.ts";
 import { TAKE_AND_SEND, saveProposal, setRevisionRun, takeProposal, tookSays } from "./revise-store.ts";
 import { otioJson } from "./otio.ts";
 import { asRate, resolveMarkers, xmemlTimeline } from "./xmeml.ts";
-import { renderPlan } from "./ui/pages/plan.ts";
+import { renderPlan, type PlanData } from "./ui/pages/plan.ts";
 import { renderEval, type EvalData } from "./ui/pages/eval.ts";
 import { LEGACY_LABELLER, isVerdict, labellerName, setProgress, type Verdict } from "./eval-set.ts";
 import { findMaterial } from "./assemble.ts";
@@ -6396,10 +6397,38 @@ app.get("/plan/:id", async (c) => {
   const plan = await getPlan(c.env.DB, c.req.param("id"), user.id);
   if (!plan) return c.notFound();
 
+  /* The loop, when it has been started (src/loop.ts): the live angles, where it is, and what it proposes, with the cost. */
+  const looped = await loopOf(c.env.DB, plan.id);
+  let loop: PlanData["loop"] = null;
+  if (looped) {
+    const recent = looped.state.left.filter((l) => looped.state.round - l.round <= FLIP_ROUNDS).map((l) => norm(l.claim));
+    const next = challenger(looped.live, recent);
+    const waiting = !next && !!challenger(looped.live);
+    let cost: string | null = null;
+    if (next) {
+      let takes = new Map<string, number>();
+      if (plan.projectId) {
+        const [{ results: cutBeats }, { results: takeRows }] = await Promise.all([
+          c.env.DB.prepare("SELECT id, idx, clip_id FROM beats WHERE project_id = ? ORDER BY idx").bind(plan.projectId).all<{ id: string; idx: number; clip_id: string | null }>(),
+          c.env.DB.prepare("SELECT t.beat_id, COUNT(*) AS n FROM takes t JOIN beats b ON b.id = t.beat_id WHERE b.project_id = ? GROUP BY t.beat_id").bind(plan.projectId).all<{ beat_id: string; n: number }>(),
+        ]);
+        takes = takesByPlanBeat(plan.beats.map((b) => ({ ref: b.id, found: b.found })), cutBeats ?? [], new Map((takeRows ?? []).map((t) => [t.beat_id, t.n]))).by;
+      }
+      cost = leadCostSays(leadCost(plan.beats, next.beats, (id) => takes.get(id) ?? 0));
+    }
+    loop = {
+      says: loopSays(looped.state.round, looped.state.quiet, looped.state.stopped, waiting),
+      live: looped.live.map((a) => ({ claim: a.claim, take: a.take, why: a.why, band: a.band, lead: a.lead })),
+      proposal: next ? { claim: next.claim, why: next.why, cost: cost ?? "" } : null,
+      stopped: looped.state.stopped,
+    };
+  }
+
   return c.html(
     page(
       { title: `${plan.topic} — Aldershot`, view: "essay", screenLabel: "The plan", email: user.email },
       renderPlan({
+        loop,
         id: plan.id,
         topic: plan.topic,
         claim: plan.claim,
@@ -6501,6 +6530,56 @@ app.post("/api/angles", async (c) => {
     ? (await priceAngles([{ claim: plan.claim || text, take: OWN_TAKE, beats: plan.beats.filter((x) => x.kept).map((x) => ({ role: x.role, name: x.name, need: x.need })) }], has))[0] ?? null
     : null;
   return c.json({ angles: slateOrder(own, priced) });
+});
+
+/**
+ * THE LOOP (src/loop.ts): keep rivals alive beside the plan, price them again
+ * each round, rewrite the weakest, and propose a new lead only when one
+ * outranks it. The first press starts it from the slate; each press after is
+ * a round. Nothing here changes the plan: taking a proposal is a new plan.
+ */
+app.post("/plan/:id/loop", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const plan = await getPlan(c.env.DB, c.req.param("id"), user.id);
+  if (!plan) return c.notFound();
+  const back = c.redirect(`/plan/${plan.id}#loop`, 303);
+  const has = async (need: string) => (await candidatesFor(c.env, user.id, need)).length > 0;
+  const price = (angles: Array<{ claim: string; take: string; beats: Angle["beats"] }>) => priceAngles(angles, has);
+  const readAgain = async (text: string) => (await draftAngles(c.env, { text, source: null, speaker: null })).angles;
+  const was = await loopOf(c.env.DB, plan.id);
+  if (!was) {
+    const mine = plan.beats.filter((b) => b.kept).map((b) => ({ role: b.role, name: b.name, need: b.need }));
+    if (!mine.length) return back;
+    const [own] = await price([{ claim: plan.claim || plan.topic, take: OWN_TAKE, beats: mine }]);
+    const rivals = await price((await readAgain(plan.topic)).filter((a) => norm(a.claim) !== norm(plan.claim)).slice(0, LIVE - 1));
+    await saveLoop(c.env.DB, plan.id, { round: 0, quiet: 0, stopped: false, left: [], challenger: null }, [{ ...own, lead: true }, ...rivals.map((a) => ({ ...a, lead: false }))]);
+    return back;
+  }
+  const out = await runRound({ ...was.state, stopped: false, quiet: was.state.stopped ? 0 : was.state.quiet }, was.live, { price, readAgain });
+  await saveLoop(c.env.DB, plan.id, out.state, out.live);
+  return back;
+});
+
+/** Take the angle the loop proposes: a new plan from it, carrying the loop with the leads swapped. The plan you were on stays. */
+app.post("/plan/:id/loop/lead", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const plan = await getPlan(c.env.DB, c.req.param("id"), user.id);
+  if (!plan) return c.notFound();
+  const was = await loopOf(c.env.DB, plan.id);
+  const recent = (was?.state.left ?? []).filter((l) => (was?.state.round ?? 0) - l.round <= FLIP_ROUNDS).map((l) => norm(l.claim));
+  const next = was ? challenger(was.live, recent) : null;
+  const old = was?.live.find((a) => a.lead);
+  if (!was || !next || !old) return c.redirect(`/plan/${plan.id}#loop`, 303);
+  const planId = await createPlan(c.env.DB, { userId: user.id, topic: plan.topic, claim: next.claim, beats: next.beats });
+  await saveLoop(
+    c.env.DB,
+    planId,
+    { round: was.state.round, quiet: 0, stopped: false, left: [...was.state.left, { claim: old.claim, round: was.state.round }], challenger: null },
+    was.live.map((a) => ({ ...a, id: undefined, lead: a.id === next.id })),
+  );
+  return c.redirect(`/plan/${planId}#loop`, 303);
 });
 
 app.post("/api/plans", async (c) => {

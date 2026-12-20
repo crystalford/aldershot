@@ -907,6 +907,27 @@ async function main() {
       + (missed.length ? `; missed: ${missed.map((x) => `"${x.line}"`).join(' ')}` : '') + (wrong.length ? `; wrongly: ${wrong.map((x) => `"${x.line}"`).join(' ')}` : '');
   });
 
+  /* THE LOOP (src/loop.ts), on the real models: a plan, the loop started from its slate, and one round. */
+  await step('a plan keeps rival angles alive, and a round prices them again and rewrites the weakest, by the real model', async () => {
+    const made = await page.request.post(`${BASE}/api/plans`, { data: { topic: 'why the kettle ended up in the box marked books' }, timeout: 180000 });
+    const planId = (await made.json().catch(() => ({}))).planId;
+    if (!planId) throw new Error(`the plan answered ${made.status()}`);
+    const go = () => page.request.post(`${BASE}/plan/${planId}/loop`, { form: {}, maxRedirects: 0, timeout: 240000 });
+    const t = Date.now();
+    const started = await go();
+    if (started.status() !== 303) throw new Error(`starting the loop answered ${started.status()}`);
+    const live = all('SELECT claim, lead, band FROM plan_angles WHERE plan_id=? AND live=1', planId);
+    if (live.length < 2 || live.filter((a) => a.lead).length !== 1) throw new Error(`${live.length} live angles, ${live.filter((a) => a.lead).length} of them the lead`);
+    const round = await go();
+    if (round.status() !== 303) throw new Error(`the round answered ${round.status()}`);
+    const state = one('SELECT round, quiet FROM plan_loops WHERE plan_id=?', planId);
+    if (!state || state.round !== 1) throw new Error(`the loop says round ${state && state.round}`);
+    const retired = one('SELECT COUNT(*) AS n FROM plan_angles WHERE plan_id=? AND live=0', planId).n;
+    const html = await (await page.request.get(`${BASE}/plan/${planId}`)).text();
+    if (!/Round 1/.test(html) || !/Yours · /.test(html)) throw new Error('the plan page doesn\'t show the loop at round 1 with yours marked');
+    return `${live.length} angles alive, round 1 in ${secs(Date.now() - t)}; ${retired ? 'the weakest was rewritten' : 'no new reading, so nothing was rewritten'}`;
+  });
+
   /* ═══ and nothing broke quietly on the way ══════════════════════════════ */
   console.log('\n── nothing failed quietly');
   await step('no job failed, and none is still running', async () => {

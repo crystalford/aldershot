@@ -18,6 +18,13 @@ import { esc } from "../shell.ts";
 import { ROLE_NAME, type Role } from "../../plan.ts";
 
 export interface PlanData {
+  /** The loop (src/loop.ts), once started: where it is, the live angles, and what it proposes with what that costs. */
+  loop?: {
+    says: string;
+    live: Array<{ claim: string; take: string; why: string; band: string; lead: boolean }>;
+    proposal: { claim: string; why: string; cost: string } | null;
+    stopped: boolean;
+  } | null;
   id: string;
   topic: string;
   claim: string;
@@ -282,5 +289,49 @@ export function renderPlan(d: PlanData): string {
     <!-- Filled by the client from /api/angles. Empty until asked, because a
          panel that is always there implies three answers always exist. -->
     <div class="angle-slate" hidden style="margin-top:16px;display:flex;flex-direction:column;gap:8px"></div>
+    ${loopBlock(d)}
+  </div>`;
+}
+
+/** What starting the loop does, under its button. */
+export const LOOP_START = "Keep looking for a better angle";
+export const LOOP_WHY = "Keeps three other angles alive beside yours. Each round prices them again against your footage and rewrites the weakest, and it asks before switching. It stops after two rounds that change nothing.";
+export const LOOP_ROUND = "Run a round";
+export const LOOP_TAKE = "Switch to this angle";
+
+/**
+ * THE LOOP (src/loop.ts), as plain forms. Before it starts, one button and
+ * what it does; after, where it is, the angles it keeps alive (yours marked),
+ * and a proposal only when one outranks yours, with what switching costs.
+ */
+function loopBlock(d: PlanData): string {
+  const btn = `font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};border:none;cursor:pointer`;
+  const form = (action: string, label: string, bg: string, fg: string) =>
+    `<form method="post" action="/plan/${esc(d.id)}${action}" style="margin:0"><button type="submit" style="${btn};background:${bg};color:${fg}">${esc(label)}</button></form>`;
+  if (!d.loop) {
+    if (!d.beats.some((b) => b.kept)) return "";
+    return `<div id="loop" style="margin-top:20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">${form("/loop", LOOP_START, C.pill, C.ink)}<span style="flex:1 1 280px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(LOOP_WHY)}</span></div>`;
+  }
+  const l = d.loop;
+  return `<div id="loop" style="margin-top:20px;padding:14px 16px;border-radius:${RADIUS.card};background:${C.surface}">
+    <div data-content style="font-size:${SIZE.secondary};font-weight:600;color:${C.ink}">${esc(l.says)}</div>
+    ${
+      l.proposal
+        ? `<div style="margin-top:10px;padding:12px 13px;border-radius:8px;background:${C.raised}">
+      <div data-content style="font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">This angle now has more of your footage behind it than yours: “${esc(l.proposal.claim)}”</div>
+      <div data-content style="margin-top:4px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(l.proposal.why)}. ${esc(l.proposal.cost)}</div>
+      <div style="margin-top:8px">${form("/loop/lead", LOOP_TAKE, C.ink, C.canvas)}</div>
+    </div>`
+        : ""
+    }
+    <div style="margin-top:10px;display:flex;flex-direction:column;gap:7px">${l.live
+      .map(
+        (a) => `<div style="padding:9px 11px;border-radius:8px;background:${C.canvas};${a.lead ? `box-shadow:inset 0 0 0 1px ${C.ink32}` : ""}">
+      <div data-content style="font-size:${SIZE.secondary};line-height:1.45;color:${C.ink}">${a.lead ? `<span style="font-weight:600">Yours · </span>` : ""}${esc(a.claim)}</div>
+      <div data-content style="margin-top:3px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(a.why)}</div>
+    </div>`,
+      )
+      .join("")}</div>
+    <div style="margin-top:10px">${form("/loop", LOOP_ROUND, C.pill, C.ink)}</div>
   </div>`;
 }

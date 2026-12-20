@@ -1039,7 +1039,24 @@ made). The slate exists (`src/angles.ts`, "Other ways to build this" on a
 plan), and since 20 Dec it is ordered as the research has it: yours first
 (the plan as it stands, priced like the others), then up to three others by
 how much of each is already your own footage (`slateOrder`). What it says
-per angle is the band and its line, not yet these sentences. "Needs reading" (how much audio a brought file is to
+per angle is the band and its line, not yet these sentences.
+
+**The loop: built 20 Dec** (`src/loop.ts`; research pass 4, Question 6). On
+a plan, "Keep looking for a better angle" keeps three others alive beside
+yours. Each "Run a round" prices every live angle again against your
+footage, rewrites the weakest (a model reads it again; the first new reading
+that isn't already live takes its place, the old one retired, not deleted),
+and proposes a new lead only when one now has more of your footage behind
+it, with what switching costs: beats kept, beats asked again, your own beats
+now arguing the old claim, recorded takes that would need recording again.
+It never switches on its own; switching is a new plan carrying the loop, the
+old plan kept. It stops after two rounds in a row that change no grade and
+no proposal, and won't propose a lead you left within three rounds. Not
+built from the research: Scout filling gaps across every live angle each
+round (a round prices against what is already found), lines' input hashes
+on a film's script (the cost is counted on a plan's beats and takes), and
+the semantic early cutoff. Whether two quiet rounds is when a person calls
+an angle done is the research's Experiment 6. "Needs reading" (how much audio a brought file is to
 transcribe) is not said, because a file's length isn't known before it comes.
 A brought file's own running time is not added to "you can cut today".
 
