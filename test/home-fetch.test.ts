@@ -27,6 +27,9 @@ import { FETCHED_LABEL, shotsNow } from "../src/film-player.ts";
 import { fetcherKeyPage, renderSettings } from "../src/ui/pages/settings.ts";
 import { FETCH_AGAIN, renderShot } from "../src/ui/pages/film-shot.ts";
 import type { Find } from "../src/film-crew.ts";
+import { jobsForReads, queueRead, verifyReads } from "../src/home-fetch.ts";
+import { verifyQuote } from "../src/scout-verify.ts";
+import { READ_SAYS, readSays, renderBoard } from "../src/ui/pages/board.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
 const src = (...p: string[]) => readFileSync(join(import.meta.dirname, "..", ...p), "utf8");
@@ -488,7 +491,7 @@ test("a ghost's row says where its fetch is, offers to try again only when it fa
 test("the routes: a finished mission's file is read like an upload before anything is put on a shot; the cut queues its ghosts for the owner; Try again is theirs", () => {
   const index = src("src", "index.ts");
   const fin = index.slice(index.indexOf('app.post("/fetcher/:id/:step{begin|finish|fail}"'), index.indexOf('app.put("/fetcher/:id/part/'));
-  const mission = fin.indexOf("if (j.mission_id) {"), made = fin.indexOf("const sourceId = await fetchedSource(c.env.DB, j);"), read = fin.indexOf('dispatch(c.env, c.executionCtx, { type: "transcribe", jobId: job.id, userId: user.id, sourceId, plan: user.plan });'), shot = fin.indexOf("await attachFetched(");
+  const mission = fin.indexOf("if (j.mission_id || j.ledger_id) {"), made = fin.indexOf("const sourceId = await fetchedSource(c.env.DB, j);"), read = fin.indexOf('dispatch(c.env, c.executionCtx, { type: "transcribe", jobId: job.id, userId: user.id, sourceId, plan: user.plan });'), shot = fin.indexOf("await attachFetched(");
   assert.ok(mission > 0 && made > mission && read > made && shot > read, "a mission returns before the shot is looked for");
   const q = index.slice(index.indexOf("async function missionFetching("), index.indexOf("/** A ghost whose fetch failed"));
   assert.ok(q.includes("if (!mayFetch(user)) return {};") && q.includes("if (!st.on) return {};") && q.includes("await queueMissions(db, user.id, projectId, await missionsWanted(db, projectId));"));
@@ -499,3 +502,75 @@ test("the routes: a finished mission's file is read like an upload before anythi
   const match = src("src", "scout-match.ts");
   assert.ok(match.includes("const match = matchByTranscript(m.quote, words, Number(m.in_s) - shift);"));
 });
+
+test("Make it a mission on a row Scout couldn't read reads it first: the stretch is fetched into the library, and once read the quote is checked against it, shifted to where the stretch starts", async () => {
+  const { raw, db } = fresh();
+  cutWithMissions(raw);
+  raw.prepare("INSERT INTO scout_ledger (id, run_id, role, source_id, quote_exact, quote_norm, word_span_json, t_start_s, t_end_s, verify, created_at) VALUES ('R1', 'r1', 'claim', 'ss1', 'the door is there', 'the door is there', '[]', 300, 304, 'rejected', 9)").run();
+  /* A read is the stretch around where the crowd points, on the list once, keyed by the find. */
+  assert.equal(await queueRead(db, "u1", "cut1", { ledgerId: "R1", url: "https://www.youtube.com/watch?v=aaaaaaaaaaa", atS: 300, channel: "CPAC", title: "Question Period" }, T0), true);
+  assert.equal(await queueRead(db, "u1", "cut1", { ledgerId: "R1", url: "https://www.youtube.com/watch?v=aaaaaaaaaaa", atS: 300, channel: "CPAC", title: "Question Period" }, T0 + 1), false, "once");
+  assert.equal(await queueRead(db, "u1", "cut1", { ledgerId: "R2", url: "file:///nope", atS: 3, channel: null, title: null }, T0), false, "nothing to fetch from");
+  /* Asked again after it failed, it goes back on the list. */
+  raw.prepare("UPDATE home_fetch_jobs SET status = 'failed', tries = 3, error = 'x' WHERE ledger_id = 'R1'").run();
+  assert.equal(await queueRead(db, "u1", "cut1", { ledgerId: "R1", url: "https://www.youtube.com/watch?v=aaaaaaaaaaa", atS: 300, channel: "CPAC", title: "Question Period" }, T0 + 2), true, "again after it failed");
+  assert.deepEqual({ ...(raw.prepare("SELECT status, tries, error FROM home_fetch_jobs WHERE ledger_id = 'R1'").get() as object) }, { status: "queued", tries: 0, error: null });
+  const reads = await jobsForReads(db, "cut1");
+  assert.deepEqual([...reads.keys()], ["R1"]);
+  const j0 = reads.get("R1")!;
+  assert.ok(j0.from_s! < 300 && j0.to_s! > 304, "the stretch holds the moment");
+  assert.deepEqual(await jobsForMissions(db, "cut1"), new Map(), "a read is not a mission's job");
+
+  /* Its file goes where an upload goes and becomes a source, as a mission's does. */
+  const { b } = bucket();
+  const job = (await claimNext(db, "u1", "1", T0))!;
+  assert.equal(job.ledger_id, "R1");
+  await beginUpload(db, b, "u1", job.id);
+  await putPart(db, b, "u1", job.id, 1, new Uint8Array([1]).buffer as ArrayBuffer);
+  const done = await finishUpload(db, b, "u1", job.id, { parts: 1, seconds: 40 }, T0 + 5);
+  assert.ok(done.ok);
+  const sourceId = await fetchedSource(db, done.ok ? done.job : (null as never), T0 + 6);
+  assert.ok(sourceId, "a read's file is footage in the library");
+
+  /* Read: the find is checked against the stretch's words, shifted to the video's time. */
+  const startsMs = Math.round(Number(j0.from_s) * 1000);
+  const words = ["so", "the", "door", "is", "there", "ok"].map((text, index) => ({ index, text, startMs: 1000 + index * 400, endMs: 1300 + index * 400 }));
+  const seen: Array<{ id: string; v: { verify: string; tStartS: number | null } }> = [];
+  const n = await verifyReads(db, { userId: "u1", sourceId: sourceId! }, (q, w, h) => verifyQuote(q, w, h) as never, async (id, v) => void seen.push({ id, v: v as never }), words);
+  assert.equal(n, 1);
+  assert.equal(seen[0].id, "R1");
+  assert.equal(seen[0].v.verify, "verified");
+  assert.equal(seen[0].v.tStartS, (startsMs + 1400) / 1000, "the place is the video's, not the stretch's");
+  /* Another file of the same video is a different stretch, and checks nothing of this one's. */
+  raw.prepare("INSERT INTO sources (id, user_id, title, filename, origin, r2_key, fetched_from, created_at) VALUES ('other', 'u1', 't', 'f', 'fetched', 'u/u1/sources/x/original.mp4', 'https://www.youtube.com/watch?v=aaaaaaaaaaa', 1)").run();
+  assert.equal(await verifyReads(db, { userId: "u1", sourceId: "other" }, verifyQuote as never, async () => {}, words), 0);
+});
+
+test("the board: an unread row's Make it a mission posts a read, says where the read is, and offers it again only when the fetch failed; what the press did is said once at the top", () => {
+  const unread = (reads?: Record<string, string>) => renderBoard(boardOf(reads));
+  assert.match(unread(), /<form method="post" action="\/p\/p1\/scout\/L9\/read"[^>]*><button type="submit"[^>]*>Make it a mission</);
+  assert.match(unread({ L9: "queued" }), /Your computer will fetch it to read/);
+  assert.ok(!/Make it a mission/.test(unread({ L9: "claimed" })), "not offered while it is being fetched");
+  assert.match(unread({ L9: "done" }), /Fetched — being read/);
+  const failed = unread({ L9: "failed" });
+  assert.match(failed, /Couldn't fetch it to read/);
+  assert.match(failed, /Make it a mission/);
+  assert.equal(readSays("fetching"), READ_SAYS.fetching);
+  assert.equal(readSays("constructor"), null);
+  assert.match(renderBoard({ ...(boardOf() as object), readSaid: READ_SAYS.off } as never), /class="board-read"[^>]*>Scout can&#39;t read that video|class="board-read"[^>]*>Scout can't read that video/);
+  const index = src("src", "index.ts");
+  const route = index.slice(index.indexOf('app.post("/p/:id/scout/:lid/read"'), index.indexOf("DOES WHAT SCOUT FOUND CHANGE"));
+  assert.match(route, /if \(!mayFetch\(user\)\) return back\("cant"\)/, "the owner's alone");
+  assert.match(route, /queueRead\(/);
+  const ingest = src("src", "ingest.ts");
+  assert.match(ingest, /verifyReads\(env\.DB/, "a read source is checked once it is read");
+  assert.match(index, /if \(j\.mission_id \|\| j\.ledger_id\) \{/, "a finished read is read like an upload");
+});
+
+function boardOf(reads?: Record<string, string>) {
+  return {
+    projectId: "p1", verifiedMoments: 0, crowdRows: 1, stopped: true, sourcesRead: 1, reads,
+    beats: [{ id: "B1", name: "The pattern", role: "subject", behaviour: "b", needMin: 1, queriesTried: 1,
+      rows: [{ kind: "crowd", acq: "scouted", route: "mission", text: "the door is there", tS: 300, sourceName: "CPAC", host: "YouTube", credit: "c", ledgerId: "L9", url: "https://www.youtube.com/watch?v=aaaaaaaaaaa&t=300s" }] }],
+  } as never;
+}

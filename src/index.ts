@@ -32,7 +32,7 @@ import { renderConfirm, renderLanding, renderSignIn } from "./ui/pages/landing.t
 import { renderManual } from "./ui/pages/manual.ts";
 import { clearStateCookie, finishGoogle, googleConfigured, startGoogle, stateCookie, stateFrom, stateMatches } from "./oauth.ts";
 import { noDevNotes, page, type View } from "./ui/shell.ts";
-import { renderBoard } from "./ui/pages/board.ts";
+import { readSays, renderBoard } from "./ui/pages/board.ts";
 import { boardFor } from "./scout-board-data.ts";
 import { createRun, diligence, verifiedRows, writeBeats } from "./scout-store.ts";
 import { renderHome } from "./ui/pages/home.ts";
@@ -80,7 +80,7 @@ import { checkLink } from "./link-check.ts";
 import { spanIn } from "./film-ramp.ts";
 import { askTempo } from "./film-tempo.ts";
 import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-agent.ts";
-import { AGENT_VERSION, attachFetched, beginUpload, claimNext, dropFetcher, fetchedSource, fetcherStatus, fetcherUser, failFetch, finishUpload, jobsForMissions, missionSays, missionsWanted, queueMissions, retryMission, JOB_ID, jobForAgent, jobForShot, mayFetch, newFetcherKey, putPart, queueWanted, retryShot, shotSays, wantedOf } from "./home-fetch.ts";
+import { AGENT_VERSION, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, queueRead, queueWanted, retryMission, retryShot, shotSays, wantedOf } from "./home-fetch.ts";
 import { archiveRow, archiveSearch, archiveVideo } from "./stock-archive.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
 import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
@@ -1815,9 +1815,39 @@ const scoutBoard = async (c: Ctx) => {
   if (!project) return c.notFound();
 
   const data = await boardFor(c.env.DB, project.id);
+  /* Where each read the person asked for is (decision 54), and what pressing one did. */
+  const reads = Object.fromEntries([...(await jobsForReads(c.env.DB, project.id)).entries()].map(([k, j]) => [k, j.status]));
   /* What taking a proposed claim did, said once at the top (src/revise-store.ts). */
-  return c.html(page({ title: "Scout", view: "room", screenLabel: "Scout", email: user.email }, renderBoard({ ...data, took: tookSays(c.req.query("took")) })));
+  return c.html(page({ title: "Scout", view: "room", screenLabel: "Scout", email: user.email }, renderBoard({ ...data, took: tookSays(c.req.query("took")), reads, readSaid: readSays(c.req.query("read")) })));
 };
+
+/**
+ * "MAKE IT A MISSION" ON A ROW SCOUT HASN'T READ: read it first (decision 54;
+ * src/home-fetch.ts, queueRead). The person's computer fetches the stretch
+ * the crowd points at; once it is read, the find's words are checked against
+ * it and the row is verified or said not to be there. Without the home
+ * downloader there is no way to read it here, and the board says so.
+ */
+app.post("/p/:id/scout/:lid/read", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const back = (said: string) => c.redirect(`/p/${project.id}/scout?read=${said}`, 303);
+  const row = await c.env.DB
+    .prepare(
+      `SELECT l.id AS id, l.t_start_s AS at_s, s.url AS url, s.channel AS channel, s.title AS title
+         FROM scout_ledger l JOIN scout_runs r ON r.id = l.run_id JOIN scout_sources s ON s.id = l.source_id
+        WHERE l.id = ? AND r.project_id = ? AND l.verified_at IS NULL`,
+    )
+    .bind(c.req.param("lid") ?? "", project.id)
+    .first<{ id: string; at_s: number | null; url: string; channel: string | null; title: string | null }>();
+  if (!row) return back("gone");
+  if (!mayFetch(user)) return back("cant");
+  if (!(await fetcherStatus(c.env.DB, user.id)).on) return back("off");
+  const queued = await queueRead(c.env.DB, user.id, project.id, { ledgerId: row.id, url: row.url, atS: Number(row.at_s) || 0, channel: row.channel, title: row.title });
+  return back(queued ? "fetching" : "already");
+});
 
 /**
  * DOES WHAT SCOUT FOUND CHANGE WHAT THE VIDEO IS ABOUT?
@@ -2923,8 +2953,9 @@ app.post("/fetcher/:id/:step{begin|finish|fail}", async (c) => {
   const done = await finishUpload(c.env.DB, c.env.MEDIA, user.id, id, { seconds: Number(body.seconds), parts: Number(body.parts) });
   if (!done.ok) return c.json(done, 409);
   const j = done.job;
-  /* A cut's mission: the file is footage in the library, read like an upload, and the match-back says whether the mission's words are in it (src/scout-match.ts). */
-  if (j.mission_id) {
+  /* A cut's mission: the file is footage in the library, read like an upload, and the match-back says whether the mission's words are in it (src/scout-match.ts).
+     A read (decision 54) goes the same way, and its find is checked against the words once they are read (verifyReads, src/ingest.ts). */
+  if (j.mission_id || j.ledger_id) {
     const sourceId = await fetchedSource(c.env.DB, j);
     if (!sourceId) return c.json({ ok: false, line: "The file was kept, and couldn't be added to your footage." }, 500);
     const job = await createJob(c.env.DB, { user_id: user.id, type: "transcribe", ref_id: sourceId });

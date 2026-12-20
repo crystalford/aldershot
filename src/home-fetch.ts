@@ -86,6 +86,8 @@ export interface FetchJob {
   at_s: number;
   /** A cut's mission this is for (scout_missions.id), or null for a film's shot. */
   mission_id: string | null;
+  /** A find Scout couldn't read, fetched so it can be (`queueRead`, decision 54): its ledger row. */
+  ledger_id?: string | null;
   channel: string | null;
   title: string | null;
   status: FetchState;
@@ -250,17 +252,99 @@ export async function queueMissions(db: D1Database, userId: string, projectId: s
   return res.reduce((n, r) => n + (r.meta?.changes ?? 0), 0);
 }
 
+/**
+ * "MAKE IT A MISSION" ON A ROW SCOUT HASN'T READ (decision 54): read it
+ * first. A row nobody could read has no checked words, so nothing can be a
+ * mission yet; the person's own computer fetches the stretch the crowd points
+ * at, it is read like an upload, and `verifyReads` checks the find's words
+ * against what was said. Found, the row is verified and Attach puts it in the
+ * cut, where it is a mission like any other; not found, the row says so.
+ */
+export async function queueRead(
+  db: D1Database,
+  userId: string,
+  projectId: string,
+  r: { ledgerId: string; url: string; atS: number; channel: string | null; title: string | null },
+  now = Date.now(),
+): Promise<boolean> {
+  if (!fetchable(r.url)) return false;
+  const win = windowOf(Math.max(0, r.atS), READ_SPAN_S);
+  const res = await db
+    .prepare(
+      `INSERT OR IGNORE INTO home_fetch_jobs (id, user_id, project_id, section, block, url, from_s, to_s, at_s, channel, title, ledger_id, created_at)
+       VALUES (?, ?, ?, 'read', 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(hex(8), userId, projectId, r.url, win.from, win.to, Math.max(0, r.atS), r.channel, r.title, r.ledgerId, now)
+    .run();
+  if ((res.meta?.changes ?? 0) > 0) return true;
+  /* Asked again after it failed: the same job goes back on the list with its tries cleared, as a shot's Try again does. */
+  const again = await db
+    .prepare("UPDATE home_fetch_jobs SET status = 'queued', tries = 0, error = NULL, not_before = NULL, claimed_at = NULL WHERE user_id = ? AND project_id = ? AND ledger_id = ? AND status = 'failed'")
+    .bind(userId, projectId, r.ledgerId)
+    .run();
+  return (again.meta?.changes ?? 0) > 0;
+}
+/** How much of the video is fetched around the moment the crowd points at, for a read: room for the words either side. */
+export const READ_SPAN_S = 30;
+
+/** Where the downloader is with each read a cut asked for, by the find's ledger id: the newest job for each. */
+export async function jobsForReads(db: D1Database, projectId: string): Promise<Map<string, FetchJob>> {
+  const { results } = await db
+    .prepare("SELECT * FROM home_fetch_jobs WHERE project_id = ? AND ledger_id IS NOT NULL ORDER BY created_at")
+    .bind(projectId)
+    .all<FetchJob>();
+  const out = new Map<string, FetchJob>();
+  for (const j of results ?? []) out.set(String(j.ledger_id), j);
+  return out;
+}
+
+/**
+ * A fetched stretch, read: every find it was fetched to read is checked
+ * against its words, which are shifted to where the stretch starts in the
+ * video so the find's place is the video's. Written as Scout's own verdict
+ * on the row (setVerification), the same check the verify phase makes.
+ * Matched by the file, not the address: two reads of one video are two
+ * stretches, and each is checked only against its own.
+ */
+export async function verifyReads(
+  db: D1Database,
+  opts: { userId: string; sourceId: string },
+  check: (quote: string, words: Array<{ index: number; text: string; startMs: number; endMs: number }>, hint: number | null) => { verify: string; matchScore: number | null; span: unknown; tStartS: number | null; tEndS: number | null },
+  write: (ledgerId: string, v: ReturnType<typeof check>) => Promise<void>,
+  words: Array<{ index: number; text: string; startMs: number; endMs: number }>,
+): Promise<number> {
+  const { results } = await db
+    .prepare(
+      `SELECT j.ledger_id AS ledger_id, l.quote_exact AS quote, s.starts_at_s AS starts
+         FROM home_fetch_jobs j
+         JOIN sources s ON s.id = ? AND s.user_id = j.user_id AND s.r2_key = j.r2_key
+         JOIN scout_ledger l ON l.id = j.ledger_id
+        WHERE j.user_id = ? AND j.ledger_id IS NOT NULL AND j.status = 'done' AND l.verified_at IS NULL`,
+    )
+    .bind(opts.sourceId, opts.userId)
+    .all<{ ledger_id: string; quote: string; starts: number | null }>();
+  let n = 0;
+  for (const r of results ?? []) {
+    const shift = Math.round((Number(r.starts) || 0) * 1000);
+    const v = check(r.quote, words.map((w) => ({ ...w, startMs: w.startMs + shift, endMs: w.endMs + shift })), null);
+    await write(r.ledger_id, v);
+    n++;
+  }
+  return n;
+}
+
 /** Where the downloader is with each of a cut's missions, by the find's ledger id (what the cut's rows are keyed by): the newest job for each. */
 export async function jobsForMissions(db: D1Database, projectId: string): Promise<Map<string, FetchJob>> {
   const { results } = await db
     .prepare(
-      `SELECT j.*, m.ledger_id AS ledger_id FROM home_fetch_jobs j JOIN scout_missions m ON m.id = j.mission_id
+      `SELECT j.*, m.ledger_id AS of_ledger FROM home_fetch_jobs j JOIN scout_missions m ON m.id = j.mission_id
         WHERE j.project_id = ? ORDER BY j.created_at`,
     )
     .bind(projectId)
-    .all<FetchJob & { ledger_id: string }>();
+    .all<FetchJob & { of_ledger: string }>();
+  /* Named apart from the job's own ledger_id (a read's), which j.* already carries: two columns of one name is whichever the driver keeps. */
   const out = new Map<string, FetchJob>();
-  for (const j of results ?? []) out.set(j.ledger_id, j);
+  for (const j of results ?? []) out.set(j.of_ledger, j);
   return out;
 }
 
@@ -296,7 +380,7 @@ export function missionSays(j: FetchJob | null, seenAt: number | null, now = Dat
  */
 export async function fetchedSource(db: D1Database, job: FetchJob, now = Date.now()): Promise<string | null> {
   const id = /^u\/[^/]+\/sources\/([0-9a-f-]{36})\/original\.mp4$/.exec(job.r2_key ?? "")?.[1];
-  if (!id || !job.mission_id) return null;
+  if (!id || !(job.mission_id || job.ledger_id)) return null;
   const title = [job.channel, job.title].filter(Boolean).join(" · ") || (() => {
     try {
       return new URL(job.url).hostname.replace(/^www\./, "");
@@ -369,8 +453,8 @@ const mine = (db: D1Database, userId: string, id: string) =>
   db.prepare("SELECT * FROM home_fetch_jobs WHERE id = ? AND user_id = ?").bind(id, userId).first<FetchJob>();
 
 /* A film's shot keeps its file with the film's clips; a mission's is a source in the library, kept where uploads are. */
-const keyOf = (j: Pick<FetchJob, "user_id" | "project_id" | "section" | "block" | "id" | "mission_id">) =>
-  j.mission_id ? `u/${j.user_id}/sources/${crypto.randomUUID()}/original.mp4` : `u/${j.user_id}/films/${j.project_id}/clips/${j.section}-${j.block}-home-${j.id}.mp4`;
+const keyOf = (j: Pick<FetchJob, "user_id" | "project_id" | "section" | "block" | "id" | "mission_id" | "ledger_id">) =>
+  j.mission_id || j.ledger_id ? `u/${j.user_id}/sources/${crypto.randomUUID()}/original.mp4` : `u/${j.user_id}/films/${j.project_id}/clips/${j.section}-${j.block}-home-${j.id}.mp4`;
 
 type Bucket = Pick<R2Bucket, "createMultipartUpload" | "resumeMultipartUpload">;
 

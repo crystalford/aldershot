@@ -1962,6 +1962,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "film_takes", column: "layout", ddl: "ALTER TABLE film_takes ADD COLUMN layout TEXT" },
   /* The zone a render was asked from: the days a Story puts on screen are that zone's days (src/cut-marks.ts). */
   { table: "renders", column: "tz", ddl: "ALTER TABLE renders ADD COLUMN tz TEXT" },
+  /* A find Scout couldn't read, fetched by the person's computer so it can be (src/home-fetch.ts, queueRead; decision 54). */
+  { table: "home_fetch_jobs", column: "ledger_id", ddl: "ALTER TABLE home_fetch_jobs ADD COLUMN ledger_id TEXT" },
   /* What a question to the film was answered with (src/film-ask.ts): the
      lines, each with its receipt, as JSON on the reply that leads them.
      film_talk shipped before questions were answered, so it arrives here. */
