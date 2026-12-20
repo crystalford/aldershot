@@ -18,6 +18,7 @@ import type { BoardBeat, BoardData, BoardRow, AcqState, CrowdKind, Route, Traced
 import { ghostsFor } from "./scout-external.ts";
 import { deepLink } from "./scout-mission.ts";
 import { isCopy } from "./scout-trace.ts";
+import { coverage, quotedBy, whenSaid, type DossierRow } from "./dossier.ts";
 
 interface LedgerJoin {
   id: string;
@@ -155,6 +156,13 @@ export async function boardFor(db: D1Database, projectId: string): Promise<Board
   const attached = new Set(ghosts.map((g) => g.ledgerId));
 
   const byId = new Map((rows ?? []).map((r) => [String(r.id), r]));
+  /* The Dossier (src/dossier.ts): the verified finds as a record — by when they were said, by beat and year, and who else carried them. */
+  const dossierRows: DossierRow[] = [];
+  const carriers = quotedBy(
+    (rows ?? [])
+      .filter((r) => r.verify === "verified")
+      .map((r) => ({ ledgerId: String(r.id), originalOf: r.original_of == null ? null : String(r.original_of), sourceName: r.title ?? r.channel ?? "unknown source" })),
+  );
   const creditOf = (r: LedgerJoin): string =>
     [`Source: ${r.channel ?? "unknown"}`, r.host ?? "", when(r.published_at)].filter(Boolean).join(" · ");
 
@@ -175,7 +183,6 @@ export async function boardFor(db: D1Database, projectId: string): Promise<Board
       ? {
           found: true,
           sourceName: first.title ?? first.channel ?? "unknown source",
-          credit: creditOf(first),
           url: first.url ? deepLink(first.url, Number(first.t_start_s)) : null,
           tS: Number(first.t_start_s),
         }
@@ -219,7 +226,19 @@ export async function boardFor(db: D1Database, projectId: string): Promise<Board
       url: r.url ? deepLink(r.url, Number(r.t_start_s)) : null,
       ...(verified && attached.has(String(r.id)) ? { attached: true } : {}),
       ...(trace ? { trace } : {}),
+      ...(carriers.has(String(r.id)) ? { quotedBy: carriers.get(String(r.id)) } : {}),
     };
+    if (verified) {
+      dossierRows.push({
+        ledgerId: String(r.id),
+        beatId: String(r.beat_id ?? ""),
+        text: r.quote_exact,
+        sourceName: row.sourceName,
+        publishedAt: r.published_at == null ? null : Number(r.published_at),
+        tS: Number(r.t_start_s),
+        url: row.url ?? null,
+      });
+    }
     const key = String(r.beat_id ?? "");
     byBeat.set(key, [...(byBeat.get(key) ?? []), row]);
   }
@@ -264,6 +283,13 @@ export async function boardFor(db: D1Database, projectId: string): Promise<Board
     /* Read per project rather than per run: a ghost belongs to the cut, and
        a second Scout run over the same project does not drop the missions
        the first one's finds opened. */
+    dossier: {
+      when: whenSaid(dossierRows),
+      cover: coverage(
+        (beats ?? []).map((b) => ({ id: String(b.id), name: String(b.name), tried: triedBy.get(String(b.id)) ?? 0 })),
+        dossierRows,
+      ),
+    },
     ghosts: ghosts.map((g) => ({
       ledgerId: g.ledgerId,
       quote: g.quote,

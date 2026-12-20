@@ -103,12 +103,11 @@ test("one person's verified stream traces another person's compilation, and the 
   assert.deepEqual(row.trace, {
     found: true,
     sourceName: "Friday night stream",
-    credit: "Source: Streamer · youtube · Jan 2024",
     url: "https://www.youtube.com/watch?v=sv&t=3600s",
     tS: 3600,
   });
   assert.equal(row.credit, "Source: Streamer · youtube · Jan 2024 · via Clipper");
-  assert.ok(renderBoard(board).includes(`${TRACE_FOUND} Friday night stream`));
+  assert.ok(renderBoard(board).includes(`${TRACE_FOUND} “Friday night stream”.`));
 
   /* Again: already traced, nothing new. */
   assert.deepEqual(await traceRun(api(d), "r2"), { traced: 0, credits: 0 });
