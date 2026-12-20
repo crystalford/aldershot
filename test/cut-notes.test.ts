@@ -203,26 +203,24 @@ test("a cut with no voice beats says nothing about recording", () => {
   assert.doesNotMatch(cut(), /recorded/);
 });
 
-/* ── The sound line, which does not say what the prototype says ─────────── */
+/* ── The sound line: the prototype's, now that the render backs it ──────── */
 
-test("a multi-source cut does not claim levels were matched per source", () => {
+test("a multi-source cut says its levels are matched across its sources, which the render does", () => {
   /*
-   * THE DIVERGENCE, PINNED. The prototype's line is "Levels matched across 3
-   * sources" and this product cannot honestly claim it: src/loudness.ts
-   * normalises the PROGRAMME once, applied to the finished mix, and
-   * container/render.mjs explains why normalising each part separately is
-   * wrong. The line says what the pipeline does instead, and 12-DEFERRED.md
-   * records what would have to be true to restore the stronger claim.
+   * The prototype's line, restored 19 Dec: a cut from two or more videos is
+   * rendered with one gain per video (container/levels.mjs; test/levels.test.ts
+   * holds the arithmetic, and buildRenderPlan asks for it below). Until then the
+   * line said "Loudness set for the platform", because no per-source pass existed.
    */
   const html = cut({
     blocks: [block("b:1", { mediaKey: "a.mp4" }), block("b:2", { mediaKey: "b.mp4" })],
   });
-  assert.match(html, /Loudness set for the platform/);
-  assert.doesNotMatch(html, /Levels matched across/, "a claim the render cannot keep");
+  assert.match(html, /Levels matched across 2 sources/);
+  assert.doesNotMatch(html, /Loudness set for the platform/);
 });
 
 test("a single-source cut says nothing about sound at all", () => {
-  assert.doesNotMatch(cut(), /Loudness set/);
+  assert.doesNotMatch(cut(), /Loudness set|Levels matched/);
 });
 
 /* ── The join that only worked for assembled cuts ───────────────────────── */

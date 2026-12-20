@@ -467,7 +467,18 @@ export interface RenderPlan {
    */
   captions?: CaptionCue[];
   captionStyle?: string;
+  /**
+   * LEVELS MATCHED ACROSS SOURCES (container/levels.mjs): set when the cut
+   * plays footage from two or more videos. The encoder measures each part
+   * cut from footage and gives every part of one video that video's one
+   * gain, so the cut doesn't jump in loudness where it moves between them.
+   */
+  matchLevels?: true;
 }
+
+/** How many videos a cut plays footage from: a card and a recorded voice are not footage. */
+export const footageSources = (edl: Pick<Edl, "cuts">): number =>
+  new Set(edl.cuts.filter((c) => !c.card && !c.audioOnly && c.sourceKey).map((c) => c.sourceKey)).size;
 
 export function buildRenderPlan(
   edl: Edl,
@@ -481,6 +492,7 @@ export function buildRenderPlan(
 
   return {
     ...(enhance ? { enhance: true } : {}),
+    ...(footageSources(edl) > 1 ? { matchLevels: true as const } : {}),
     ...(wantsCaptions ? { captions: captionCues(edl, captionStyle === "Word by word" ? "words" : "lines"), captionStyle: captionStyle as string } : {}),
     cuts: edl.cuts.map((c) => ({
       key: c.sourceKey,

@@ -105,6 +105,7 @@ COPY align.mjs .
 COPY sound.mjs .
 COPY tempo.mjs .
 COPY captions.mjs .
+COPY levels.mjs .
 COPY render.mjs .
 EXPOSE 8080
 CMD ["node", "render.mjs"]
