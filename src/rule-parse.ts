@@ -158,6 +158,9 @@ export function capText(ms: number): string {
 
 const CONFIRM_PHRASE = /\b(i(’|'| wi)?ll |i |let me |make me )?confirm (every|each) (clip|moment|one)\b|\bnothing goes out (unchecked|unconfirmed|until i)\b|\bcheck every (clip|moment) (myself|by hand|before)\b|\bthis is about a (named|real) person\b/i;
 
+/** "Make it half as long", "halve it", "half the length": a length rule at half of what the cut runs now, made where the cut's length is known (the conversation's route). */
+export const HALF_AS_LONG = /\b(half (as long|the length|the time)|halve (it|this|the cut|the video))\b/i;
+
 export function parseRules(sentence: string): Parsed {
   const text = sentence.trim();
   const rules: Array<Omit<Rule, "id">> = [];

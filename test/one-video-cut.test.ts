@@ -87,3 +87,16 @@ test("the page reads a cut of one video whose rules make it as its moments: the 
   assert.match(stage, /pickProposal\(list, byRules \? null : \(project\.source_id \?\? null\)\)/);
   assert.match(stage, /\n        byRules,\n/);
 });
+
+test("a sentence to a cut of one video whose rules make it becomes a rule, as on a library cut; and \"half as long\" is a length rule at half of what the rules make now", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { HALF_AS_LONG } = await import("../src/rule-parse.ts");
+  for (const s of ["Make it half as long", "cut this down to about half as long, keeping what matters", "halve it", "half the length please"]) assert.ok(HALF_AS_LONG.test(s), s);
+  for (const s of ["the other half of the video", "half time talk", "keep it under two minutes"]) assert.ok(!HALF_AS_LONG.test(s), s);
+  const index = readFileSync("src/index.ts", "utf8");
+  const route = index.slice(index.indexOf('app.post("/api/projects/:id/passes"'));
+  assert.match(route, /if \(!project\.source_id \|\| \(await madeByRules\(c\.env\.DB, project\.id\)\)\) \{/, "its transcript isn't drawn, so a pass over its lines would change nothing you could see");
+  assert.match(route, /const halved = HALF_AS_LONG\.test\(instruction\) && !own\.rules\.some\(\(r\) => r\.kind === "cap"\)/);
+  assert.match(route, /if \(!now \|\| now\.secs < LENGTH_LEAST_S \* 2\) return \[\];\n\s*const secs = Math\.round\(now\.secs \/ 2\);/);
+  assert.match(route, /const read = \[\.\.\.own\.rules, \.\.\.halved, /);
+});

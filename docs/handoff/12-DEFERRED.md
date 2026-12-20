@@ -1168,7 +1168,10 @@ changes the account as it goes), but each fix has a check that is.
 
 Left:
 
-- "Keep only the good bits", "Say it once", "Make it half as long" and "Cut
+- "Make it half as long" is a length rule at half of what the rules make
+  now (20 Dec), on a cut from the library and on a cut of one video with
+  rules, which since decision 53 is made the same way and takes a sentence
+  the same way. "Keep only the good bits", "Say it once" and "Cut
   where I asked" still have no rule to become on a cut made by rules. A model
   reads them where there is one; without one they say so. What "Keep only
   the good bits" should mean there (only the strong moments? then it has to

@@ -136,7 +136,7 @@ import { rethread, staleThreadUsers } from "./threads.ts";
 import { loadRules, saveRules } from "./rule-store.ts";
 import { momentsOfBlocks, threadHeads, type ThreadHead } from "./cut-threads.ts";
 import { placeGhosts } from "./ghost-place.ts";
-import { capText, honestReply, parseRules } from "./rule-parse.ts";
+import { capText, HALF_AS_LONG, honestReply, parseRules } from "./rule-parse.ts";
 import { compileBrief, editShapes, shortlistDiff } from "./brief.ts";
 import { UNSURE, classify } from "./classify.ts";
 import { allowed, type Move, type Source as PictureSource } from "./pictures.ts";
@@ -8303,7 +8303,8 @@ app.post("/api/projects/:id/passes", async (c) => {
    * That is the point of rules rather than passes — the cut is re-produced
    * from them, and re-producing it is arithmetic.
    */
-  if (!project.source_id) {
+  /* A cut of one video with rules is made by them as a library cut is (decision 53), so a sentence to it is a rule too; its transcript isn't drawn, and a pass striking its lines would change nothing you could see. */
+  if (!project.source_id || (await madeByRules(c.env.DB, project.id))) {
     /*
      * THE PATTERNS FIRST, THEN A MODEL — and only for a sentence that would
      * otherwise change nothing (src/cut-route.ts). What comes back is rules
@@ -8312,8 +8313,16 @@ app.post("/api/projects/:id/passes", async (c) => {
      * applied, Auto applies it and records the way back.
      */
     const own = parseRules(instruction);
+    /* "Make it half as long": a length rule at half of what the rules make now (a short at the least), which only this route knows. */
+    const halved = HALF_AS_LONG.test(instruction) && !own.rules.some((r) => r.kind === "cap")
+      ? await previewFromRules(c.env, { userId: user.id, rules: await loadRules(c.env.DB, project.id), scope: scopeOf(project) }).then((now): Array<Omit<Rule, "id">> => {
+          if (!now || now.secs < LENGTH_LEAST_S * 2) return [];
+          const secs = Math.round(now.secs / 2);
+          return [{ kind: "cap", secs, on: true, text: capText(secs * 1000) } as Omit<Rule, "id">];
+        })
+      : [];
     /* And the shapes the conversation itself says it understands when it understands nothing (src/brief.ts, editShapes). */
-    const read = [...own.rules, ...editShapes(instruction, own.rules)];
+    const read = [...own.rules, ...halved, ...editShapes(instruction, [...own.rules, ...halved])];
     const parsed = { rules: read, unparsed: read.length ? [] : own.unparsed };
     const editing = parsed.rules.length ? parsed : { rules: await routeCut(c.env, user.id, instruction), unparsed: [instruction] };
     /* And what a Story or a Supercut puts on screen, read beside the editing and never instead of it (src/cut-marks.ts). */
