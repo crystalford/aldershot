@@ -92,6 +92,8 @@ export function cutMarks(
   shows: { day: boolean; count: boolean },
   dayOf: (sourceKey: string) => number | null,
   tz?: string | null,
+  /* On a cut whose rules say each moment is confirmed first (src/confirm.ts), whether this one is: a count only counts what was confirmed. */
+  counts: (c: (typeof cuts)[number]) => boolean = () => true,
 ): CutMark[] {
   const out: CutMark[] = cuts.map(() => ({}));
   if (!shows.day && !shows.count) return out;
@@ -102,11 +104,15 @@ export function cutMarks(
     if (isMoment(c) && !(i > 0 && isMoment(cuts[i - 1]) && cuts[i - 1].blockId === c.blockId)) starts.push(i);
   });
   if (shows.count) {
-    let n = 0;
+    const counted = starts.filter((i) => counts(cuts[i]));
+    let n = 0, on = false;
     cuts.forEach((c, i) => {
       if (!isMoment(c)) return;
-      if (starts.includes(i)) n++;
-      out[i].count = `${n} of ${starts.length}`;
+      if (starts.includes(i)) {
+        on = counts(c);
+        if (on) n++;
+      }
+      if (on) out[i].count = `${n} of ${counted.length}`;
     });
   }
   if (shows.day) {
@@ -142,8 +148,22 @@ export async function daysOf(db: D1Database, userId: string, keys: string[]): Pr
 
 /** The marks for a cut's EDL, from its rules and its videos' days: what the preview and the render both draw. */
 export async function marksFor(db: D1Database, userId: string, projectId: string, cuts: EdlCut[], tz?: string | null): Promise<CutMark[]> {
-  const shows = showsOf(await loadRules(db, projectId));
+  const rules = await loadRules(db, projectId);
+  const shows = showsOf(rules);
   if (!shows.day && !shows.count) return cuts.map(() => ({}));
   const days = shows.day ? await daysOf(db, userId, cuts.map((c) => c.sourceKey)) : new Map<string, number>();
-  return cutMarks(cuts, shows, (k) => days.get(k) ?? null, tz);
+  /* A count of moments nobody confirmed is a claim nobody checked: with the duty on, only a confirmed moment is counted. */
+  const confirming = shows.count && rules.some((r) => r.on && r.kind === "confirm");
+  const ok = confirming ? await confirmedRanges(db, projectId) : null;
+  const counts = ok ? (c: { sourceKey: string; start_ms: number; end_ms: number }) => ok.some((r) => r.key === c.sourceKey && r.start_ms <= (c.start_ms + c.end_ms) / 2 && (c.start_ms + c.end_ms) / 2 <= r.end_ms) : undefined;
+  return cutMarks(cuts, shows, (k) => days.get(k) ?? null, tz, counts);
+}
+
+/** The confirmed moments of a cut, as where they are in which file. */
+async function confirmedRanges(db: D1Database, projectId: string): Promise<Array<{ key: string; start_ms: number; end_ms: number }>> {
+  const { results } = await db
+    .prepare("SELECT s.r2_key AS key, f.start_ms AS start_ms, f.end_ms AS end_ms FROM cut_confirms f JOIN v2_clips c ON c.id = f.moment_id JOIN sources s ON s.id = c.source_id WHERE f.project_id = ?")
+    .bind(projectId)
+    .all<{ key: string; start_ms: number; end_ms: number }>();
+  return results ?? [];
 }

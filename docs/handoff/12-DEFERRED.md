@@ -1078,8 +1078,13 @@ Left, and known:
   footage it speaks; one sample is all that has been looked at.
 - It tells; it does not move the start, and it does not stop a mid-sentence
   clip being confirmed.
-- "A count only counts what you confirmed" (the research's frequency claims)
-  is not built: nothing in a cut states a count of instances yet.
+- "A count only counts what you confirmed" (the research's frequency claims):
+  built 20 Dec. "Count them on screen" (19 Dec) is the cut's one count of
+  instances, and on a cut whose rules say each moment is confirmed first it
+  counts only the confirmed moments, in the preview and the file alike
+  (`marksFor`, src/cut-marks.ts). The cut can't go out until every moment is
+  confirmed, so a finished file counts them all; the preview says "2 of 5"
+  while three wait.
 
 ## The closer (10 Dec 2026)
 
