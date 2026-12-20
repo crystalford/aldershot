@@ -153,7 +153,10 @@ test("the judgement calls are counted beside the cut, and marked on the blocks",
     blocks: [block("b:1"), block("b:2")],
     blockContested: { "b:2": true },
   } as Partial<CutData>);
-  assert.match(html, /2 judgement calls — marked in the blocks/);
+  assert.match(html, /2 judgement calls — 1 marked in the blocks, the rest taken out and in Footage/, "only what is marked is said to be");
+  assert.match(cut({ moments: contested(2), blocks: [block("b:1"), block("b:2")], blockContested: { "b:1": true, "b:2": true } } as Partial<CutData>), /2 judgement calls — marked in the blocks/);
+  /* A mark on a line that is struck, or on no line in the cut, is no mark a person can find. */
+  assert.match(cut({ moments: contested(2), blocks: [block("b:1"), block("b:2", { struck: true })], blockContested: { "b:2": true, "b:9": true } } as Partial<CutData>), /2 judgement calls, taken out — they’re in Footage/);
 
   /* And the promise is kept: the block it names carries the gold edge. */
   const row = html.slice(html.indexOf('data-block="b:2"'));
@@ -164,8 +167,9 @@ test("the judgement calls are counted beside the cut, and marked on the blocks",
   assert.doesNotMatch(plain.slice(0, plain.indexOf(">")), new RegExp(`inset 2px 0 0 0 ${ACCENT.gold}`));
 });
 
-test("one call reads singular", () => {
-  assert.match(cut({ moments: contested(1) }), /1 judgement call — marked/);
+test("one call reads singular; a call that took the moment out says where it went (decision 53)", () => {
+  assert.match(cut({ moments: contested(1) }), /1 judgement call, taken out — it’s in Footage/);
+  assert.match(cut({ moments: contested(1), blocks: [block("b:1")], blockContested: { "b:1": true } } as Partial<CutData>), /1 judgement call — marked in the blocks/);
 });
 
 /* ── What is still to record ────────────────────────────────────────────── */

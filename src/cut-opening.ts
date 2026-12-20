@@ -72,10 +72,11 @@ export interface OpeningFacts {
   /** The project's listed sources, for their lengths. */
   sources: Array<{ id: string; duration_s: number | null }>;
   /**
-   * The project's own video, when the cut is a cut of one video. Its blocks
-   * are that video's transcript, so the cut isn't made "from k of" the
-   * moments, and its order rule doesn't reorder it (12-DEFERRED.md) — the
-   * second message says neither.
+   * The project's own video, when the cut is a cut of one video with no
+   * rules. Its blocks are that video's transcript, so the cut isn't made
+   * "from k of" the moments and has no order — the second message says
+   * neither. Null for one whose rules make it (decision 53): its blocks are
+   * its moments in the engine's order, as a library cut's are.
    */
   ownSource: string | null;
   moments: OpeningMoment[];

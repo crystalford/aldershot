@@ -149,12 +149,18 @@ export function attachedScope(project: { scope?: string | null }): string[] | nu
  * A narrowing to a video that is not attached is ignored. It cannot happen
  * through the route, which checks, but a stale row after a detach would
  * otherwise produce a cut from nothing and look like an engine fault.
+ *
+ * A cut of one video with nothing else attached is cut from that video
+ * (decision 53). It had been read as no scope, which is the whole library,
+ * so the first rule typed on a cut of one video filled it with moments from
+ * every other video.
  */
 export function scopeOf(project: {
   scope?: string | null;
   only_source_id?: string | null;
+  source_id?: string | null;
 }): string[] | null {
-  const attached = attachedScope(project);
+  const attached = attachedScope(project) ?? (project.source_id ? [project.source_id] : null);
   const only = project.only_source_id;
   if (!only) return attached;
   if (attached && !attached.includes(only)) return attached;
@@ -903,15 +909,26 @@ export async function blocksForProject(
   opts: { segments?: SegmentLike[]; posterKey?: string | null; scores?: ScoreLike[] } = {},
 ): Promise<{ blocks: Block[]; cuts: Cut[]; beats: Beat[] }> {
   const cuts = parseCuts(project.cuts);
-  const [segments, beats] = await Promise.all([
+  const [allSegments, beats, ruled] = await Promise.all([
     opts.segments ?? (project.source_id ? getSegments(db, project.source_id) : Promise.resolve([])),
     getBeats(db, project.id),
+    project.source_id ? madeByRules(db, project.id) : Promise.resolve(false),
   ]);
+  /*
+   * A CUT OF ONE VIDEO WITH RULES IS ITS MOMENTS, in the engine's order
+   * (decision 53). Its lines were the transcript's and its rules only marked
+   * moments in or out in Footage, so switching a rule changed nothing you
+   * could see while the opening said "your rules make a 1:16 cut". Now the
+   * rules' clip beats are the cut, as on a cut from the library: this video's
+   * moments come back like another video's, and the transcript is not drawn.
+   * A cut of one video with no rules is still its transcript, struck by hand.
+   */
+  const segments = ruled ? [] : allSegments;
 
   const pulled = await pulledClips(
     db,
     userId,
-    project.source_id,
+    ruled ? null : project.source_id,
     beats.filter((b) => b.kind === "clip" && b.clip_id).map((b) => b.clip_id as string),
   );
 
@@ -924,6 +941,11 @@ export async function blocksForProject(
     scores: opts.scores,
   });
   return { blocks, cuts, beats };
+}
+
+/** Whether a cut has rules, which on a cut of one video makes its moments the cut (decision 53). */
+export async function madeByRules(db: D1Database, projectId: string): Promise<boolean> {
+  return !!(await db.prepare("SELECT 1 AS y FROM rules WHERE project_id = ? LIMIT 1").bind(projectId).first());
 }
 
 /**

@@ -42,13 +42,13 @@ import { listMoments, listThreads, momentsByIds, searchExact, searchMeaning, thr
 import { ulid } from "./id.ts";
 import { renderSource } from "./ui/pages/source.ts";
 import { exportPanel, exportsStrip } from "./ui/pages/export.ts";
-import { blockSources, blocksForProject, cutClips, getProject, listClipsForSource, listProjects, momentForLine, overlapFraction, saveClips, saveCuts, setKept, sourcesInCut, toggleBeatStruck, scopeOf, attachedScope, createProject, titleFromBrief } from "./projects.ts";
+import { blockSources, blocksForProject, cutClips, getProject, listClipsForSource, listProjects, momentForLine, overlapFraction, saveClips, saveCuts, setKept, sourcesInCut, toggleBeatStruck, scopeOf, attachedScope, createProject, titleFromBrief, madeByRules } from "./projects.ts";
 import { applyEvent, billingReady, checkoutUrl, portalUrl, switchPlan, verifyWebhook } from "./billing.ts";
 import { mayReadMedia } from "./media-auth.ts";
 import { quickSearch } from "./search.ts";
 import { beatId, moveBlock, parseOrder, runtimeMs, serialiseOrder, type Block } from "./blocks.ts";
 import { buildSummary, LENGTH_LEAST_S, renderBlockSlice, renderCut, type CutGhost, type CutView, type ProjFootTab } from "./ui/pages/cut.ts";
-import { previewFromRules } from "./assemble.ts";
+import { previewFromRules, settleOneVideo } from "./assemble.ts";
 import { FONT_FILES } from "./ui/fontbytes.ts";
 import { checkStorage, storedBytes } from "./storage.ts";
 import { LIMITS, rateLimit, reapRateLimits } from "./ratelimit.ts";
@@ -4047,6 +4047,9 @@ app.get("/p/:id/:stagePath", async (c) => {
      one video you actually opened could sit hours behind ones you were never
      going to touch. */
   if (source) await proxyFirst(c.env, c.executionCtx, source);
+  /* A cut of one video with rules is its moments in the engine's order (decision 53): made from them once, if they never have been. */
+  await settleOneVideo(c.env, project, user.id);
+  const byRules = !!project.source_id && (await madeByRules(c.env.DB, project.id));
 
   const [segments, beats, clips, job, passes] = await Promise.all([
     source ? getSegments(c.env.DB, source.id) : Promise.resolve([]),
@@ -4138,6 +4141,8 @@ app.get("/p/:id/:stagePath", async (c) => {
         shortCount: Number(c.req.query("count")) || null,
         title: project.title,
         sourceId: source?.id ?? null,
+        /* A cut of one video whose rules make it (decision 53): its moments are the cut, so the opening counts them like a library cut's. */
+        byRules,
         sourceTitle: source?.title ?? null,
         /* The editing copy when there is one — see playableKey. The RENDER
            still reads r2_key; this is only what you watch. */
@@ -4432,7 +4437,7 @@ app.get("/p/:id/:stagePath", async (c) => {
            * on a cut of one video, which gets no proposal. Nothing is saved.
            */
           const wouldBe = <T extends { id: string; in: boolean; free?: boolean; strong?: boolean; durMs?: number; sourceId?: string | null }>(list: T[]) => {
-            const pick = pickProposal(list, project.source_id ?? null);
+            const pick = pickProposal(list, byRules ? null : (project.source_id ?? null));
             if (!pick) return list;
             const hand: Rule = { id: ruleKey({ kind: "keep", cid: pick.id, hand: true, on: true }), kind: "keep", cid: pick.id, hand: true, on: true };
             const change = lengthChange(judged, compute([...stored, hand], { set }).st, (id) => {
