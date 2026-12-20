@@ -230,3 +230,23 @@ test("the slate: yours first, priced like the rest; the others by how much of ea
   assert.match(client, /body: JSON\.stringify\(\{ text: btn\.getAttribute\("data-topic"\), planId: btn\.getAttribute\("data-plan"\) \}\)/);
   assert.match(client, /if \(a\.own\) \{[\s\S]{0,200}card\.append\(claim, take, why\);\s*\} else \{\s*card\.append\(claim, take, why, pick\);/, "yours is there to compare, not to choose again");
 });
+
+test("pricing asks each need once, several at a time, and a failure to ask fails the pricing rather than reading as nothing found", async () => {
+  const { priceAngles, PRICE_AT_ONCE } = await import("../src/angles.ts");
+  let open = 0, most = 0;
+  const asked: string[] = [];
+  const has = async (need: string) => {
+    asked.push(need);
+    open++;
+    most = Math.max(most, open);
+    await new Promise((r) => setTimeout(r, 5));
+    open--;
+    return need.startsWith("yes");
+  };
+  const a = (claim: string, needs: string[]) => ({ claim, take: "", beats: needs.map((need) => ({ role: "subject" as const, name: need, need })) });
+  const out = await priceAngles([a("A", ["yes 1", "no 1", "yes 2"]), a("B", ["yes 1", "no 2", "no 3", "yes 3", "no 4", "no 5", "no 6", "no 7"])], has);
+  assert.deepEqual(out.map((x) => [x.backed, x.missing]), [[2, 1], [2, 6]]);
+  assert.equal(asked.length, 10, "\"yes 1\" is asked once for both");
+  assert.ok(most > 1 && most <= PRICE_AT_ONCE, `at most ${PRICE_AT_ONCE} at once, and more than one (${most})`);
+  await assert.rejects(priceAngles([a("C", ["x"])], async () => { throw new Error("down"); }), /down/);
+});

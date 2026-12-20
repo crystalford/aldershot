@@ -310,20 +310,28 @@ export function parseAngles(response: unknown): Angle[] {
  * invariant 3 broken in the most expensive place — the moment somebody
  * picks what to spend a week on.
  */
+/** How many needs are looked for at once when pricing. */
+export const PRICE_AT_ONCE = 6;
+
 export async function priceAngles(
   angles: Angle[],
   has: (need: string) => Promise<boolean>,
 ): Promise<PricedAngle[]> {
-  const out: PricedAngle[] = [];
-  for (const angle of angles) {
-    let backed = 0;
-    for (const beat of angle.beats) {
-      if (await has(beat.need)) backed += 1;
+  /* Every beat of every angle asked at once, a few at a time: one at a time was minutes for a slate of four. A need asked twice is asked once. */
+  const needs = [...new Set(angles.flatMap((a) => a.beats.map((b) => b.need)))];
+  const answers = new Map<string, boolean>();
+  let next = 0;
+  const worker = async () => {
+    while (next < needs.length) {
+      const need = needs[next++];
+      answers.set(need, await has(need));
     }
-    const missing = angle.beats.length - backed;
-    out.push({ ...angle, backed, missing, ...verdict(backed, angle.beats.length) });
-  }
-  return out;
+  };
+  await Promise.all(Array.from({ length: Math.min(PRICE_AT_ONCE, needs.length) }, worker));
+  return angles.map((angle) => {
+    const backed = angle.beats.filter((b) => answers.get(b.need)).length;
+    return { ...angle, backed, missing: angle.beats.length - backed, ...verdict(backed, angle.beats.length) };
+  });
 }
 
 /**

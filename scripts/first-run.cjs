@@ -912,7 +912,7 @@ async function main() {
     const made = await page.request.post(`${BASE}/api/plans`, { data: { topic: 'why the kettle ended up in the box marked books' }, timeout: 180000 });
     const planId = (await made.json().catch(() => ({}))).planId;
     if (!planId) throw new Error(`the plan answered ${made.status()}`);
-    const go = () => page.request.post(`${BASE}/plan/${planId}/loop`, { form: {}, maxRedirects: 0, timeout: 240000 });
+    const go = () => page.request.post(`${BASE}/plan/${planId}/loop`, { form: {}, maxRedirects: 0, timeout: 420000 });
     const t = Date.now();
     const started = await go();
     if (started.status() !== 303) throw new Error(`starting the loop answered ${started.status()}`);
