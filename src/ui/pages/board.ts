@@ -36,6 +36,7 @@
 import { NIGHT_OFF, NIGHT_ON, NIGHT_SAYS, NIGHT_SAYS_FILM } from "../../scout-night.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
+import { emptyBeatSays, UNDATED, type Coverage, type WhenGroup } from "../../dossier.ts";
 
 /* ── What the board is made of ──────────────────────────────────────────── */
 
@@ -135,11 +136,13 @@ export interface BoardRow {
    * has not yet. Absent for a find from an original.
    */
   trace?: Traced;
+  /** Who else quoted this: the copies traced back to it in this run (src/dossier.ts). */
+  quotedBy?: string[];
 }
 
 export type Traced =
   | { found: false; copyKind: string }
-  | { found: true; sourceName: string; credit: string; url: string | null; tS: number };
+  | { found: true; sourceName: string; url: string | null; tS: number };
 
 export interface BoardBeat {
   id: string;
@@ -166,6 +169,8 @@ export interface BoardData {
   verifiedMoments: number;
   crowdRows: number;
   beats: BoardBeat[];
+  /** The Dossier's first slice (src/dossier.ts): when it was said, and what each beat has by year. */
+  dossier?: { when: WhenGroup[]; cover: Coverage };
   /** The run has stopped. Until it has, a short beat is being worked, not a gap. */
   stopped: boolean;
   /** For the footer's diligence line. */
@@ -476,12 +481,78 @@ function traceLine(t: Traced | undefined): string {
   }
   return (
     `<div data-trace style="margin-top:6px;font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink70}">` +
-    `<span data-content>${esc(TRACE_FOUND)} ${esc(t.sourceName)}</span>` +
+    `<span data-content>${esc(TRACE_FOUND)} “${esc(t.sourceName)}”.</span>` +
     (t.url
       ? ` <a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" style="color:${ACCENT.cyan};text-decoration:none;white-space:nowrap">Open the original at ${atTime(t.tS)}</a>`
       : "") +
-    `<div data-content style="font:400 ${SIZE.meta} ${FONT.mono};color:${C.ink32};margin-top:2px">${esc(t.credit)}</div>` +
     `</div>`
+  );
+}
+
+/** Who else quoted this (src/dossier.ts). */
+export const QUOTED_BY = "Also carried by";
+
+/*
+ * THE DOSSIER (src/dossier.ts): the same finds as a record. Folded, at the
+ * foot of the board — it is for looking things up, and the beats above are
+ * for deciding.
+ */
+export const DOSSIER_TITLE = "The dossier";
+export const WHEN_TITLE = "When it was said";
+export const WHEN_SUB = "Every verified find, by the date its source was published.";
+export const COVER_TITLE = "What each beat has, by year";
+function renderDossier(d: BoardData): string {
+  const dz = d.dossier;
+  if (!dz || !dz.when.length) return "";
+  const when = dz.when
+    .map(
+      (g) =>
+        `<div style="margin-top:10px;font:600 ${SIZE.meta} ${FONT.ui};color:${g.label === UNDATED ? C.ink45 : C.ink70}">${esc(g.label)}</div>` +
+        g.items
+          .map(
+            (r) =>
+              `<div style="display:flex;gap:10px;align-items:baseline;padding:5px 0;border-top:1px solid ${C.hairline}">` +
+              `<span data-content style="flex:1;min-width:0;font:400 ${SIZE.secondary} ${FONT.ui};color:${C.ink}">&ldquo;${esc(r.text.slice(0, 160))}&rdquo;</span>` +
+              `<span data-content style="flex:none;max-width:40%;font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink45};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.sourceName)}</span>` +
+              (r.url
+                ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" style="flex:none;font:500 ${SIZE.meta} ${FONT.mono};color:${C.ink70};text-decoration:none">${atTime(r.tS)}</a>`
+                : `<span style="flex:none;font:500 ${SIZE.meta} ${FONT.mono};color:${C.ink32}">${atTime(r.tS)}</span>`) +
+              `</div>`,
+          )
+          .join(""),
+    )
+    .join("");
+
+  const cover = dz.cover;
+  const heads = [...cover.years, ...(cover.undated ? ["undated"] : [])];
+  const cell = (n: number) =>
+    `<td style="padding:4px 8px;text-align:center;font:500 ${SIZE.meta} ${FONT.mono};color:${n ? C.ink : C.ink32};background:${n ? accentBg(ACCENT.green) : "transparent"};border-radius:4px">${n || "·"}</td>`;
+  const grid =
+    `<table data-cover style="border-collapse:separate;border-spacing:3px;margin-top:8px">` +
+    `<tr><th></th>${heads.map((h) => `<th data-content style="padding:2px 8px;font:500 ${SIZE.meta} ${FONT.mono};color:${C.ink45};text-align:center">${esc(h)}</th>`).join("")}</tr>` +
+    cover.beats
+      .map((b) => {
+        const empty = b.cells.every((n) => n === 0);
+        return (
+          `<tr><td data-content style="padding:4px 10px 4px 0;font:500 ${SIZE.meta} ${FONT.ui};color:${C.ink70};white-space:nowrap">${esc(b.name)}</td>` +
+          (empty
+            ? `<td data-content colspan="${Math.max(1, heads.length)}" style="padding:4px 8px;font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink45}">${esc(emptyBeatSays(b.tried))}</td>`
+            : b.cells.map(cell).join("")) +
+          `</tr>`
+        );
+      })
+      .join("") +
+    `</table>`;
+
+  return (
+    `<details data-dossier style="border:1px solid ${C.hairline};border-radius:${RADIUS.card};background:${C.surface};padding:12px 14px;margin:14px 0">` +
+    `<summary style="cursor:pointer;font:600 ${SIZE.body} ${FONT.ui};color:${C.ink}">${DOSSIER_TITLE}</summary>` +
+    `<div style="margin-top:12px;font:600 ${SIZE.secondary} ${FONT.ui};color:${C.ink}">${WHEN_TITLE}</div>` +
+    `<div style="font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink45};margin-top:2px">${WHEN_SUB}</div>` +
+    when +
+    `<div style="margin-top:18px;font:600 ${SIZE.secondary} ${FONT.ui};color:${C.ink}">${COVER_TITLE}</div>` +
+    `<div style="overflow-x:auto">${grid}</div>` +
+    `</details>`
   );
 }
 
@@ -513,6 +584,9 @@ function renderRow(r: BoardRow, projectId?: string, reading?: string): string {
     `<div style="margin-top:5px">${chip(route)}</div>` +
     `<div data-content style="font:400 ${SIZE.meta} ${FONT.mono};color:${C.ink32};margin-top:4px">${esc(r.credit)}</div>` +
     traceLine(r.trace) +
+    (r.quotedBy?.length
+      ? `<div data-content data-quoted-by style="font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink45};margin-top:4px">${esc(QUOTED_BY)} ${esc(r.quotedBy.map((n) => `“${n}”`).join(", "))}.</div>`
+      : "") +
     `</div>` +
     `<div style="display:flex;gap:6px;flex:none;align-items:flex-start">` +
     (r.url
@@ -698,6 +772,6 @@ export function renderBoard(d: BoardData & { took?: string | null }): string {
     `<span>sources &nearr; &nbsp; the ledger &nearr;</span></div>`;
 
   return (
-    header + night + readSaid + took + revise + renderGaps(gaps) + renderGhosts(d) + ordered.map((b) => renderBeat(b, d, byBeat.get(b.id))).join("") + footer
+    header + night + readSaid + took + revise + renderGaps(gaps) + renderGhosts(d) + ordered.map((b) => renderBeat(b, d, byBeat.get(b.id))).join("") + renderDossier(d) + footer
   );
 }

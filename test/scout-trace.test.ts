@@ -192,13 +192,16 @@ test("every verified moment gets its credit at verify time, and a traced copy's 
   assert.deepEqual(copy.trace, {
     found: true,
     sourceName: "Friday night stream",
-    credit: "Source: Streamer · youtube · Jan 2024",
     url: "https://www.youtube.com/watch?v=sv&t=3600s",
     tS: 3600,
   });
   assert.equal(board.beats[0].rows.find((r) => r.ledgerId === "Lv")?.trace, undefined, "an original has nothing to trace");
+  /* The Dossier, off the same rows: who else carried the stream's words, and when each was said. */
+  assert.deepEqual(board.beats[0].rows.find((r) => r.ledgerId === "Lv")?.quotedBy, ["Best of the chat meltdowns"]);
+  assert.deepEqual(board.dossier?.when.map((g) => [g.label, g.items.map((i) => i.ledgerId)]), [["January 2024", ["Lv"]], ["March 2024", ["Lc"]]]);
+  assert.deepEqual(board.dossier?.cover.beats.map((b) => b.cells), [[2]]);
   html = renderBoard(board);
-  assert.ok(html.includes(`${TRACE_FOUND} Friday night stream`));
+  assert.ok(html.includes(`${TRACE_FOUND} “Friday night stream”.`));
   assert.match(html, /<a href="https:\/\/www\.youtube\.com\/watch\?v=sv&amp;t=3600s"[^>]*>Open the original at 1:00:00</);
   assert.doesNotMatch(html, /data-trace[^>]*>[^<]*<span[^>]*>TRACE</, "traced, the chip is gone");
   assert.equal((html.match(/data-trace/g) ?? []).length, 1, "only the copy carries a trace line");

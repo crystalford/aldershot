@@ -1009,6 +1009,8 @@ read the reason and disagree with it, which is the whole point of invariant 3.
 
 Living timelines with event extraction (only as suggestions the user accepts); the discourse map ("who else quoted this"); coverage maps as the completeness game; a persisted community-vocabulary lexicon per subject.
 
+*First slice built 20 Dec* (`src/dossier.ts`), on a cut's Scout board, folded at its foot as "The dossier": **When it was said** lists every verified find by its source's publication date, a month to a heading, undated last (labs/DOSSIER.md's "v1 as a derived view", no event extraction); **What each beat has, by year** is beats × years with a count a cell, empty years kept, at most eight years across with earlier ones folded into the first, and a beat with nothing says "Searched N times, nothing found" or "Not searched yet"; and an original's row says who else carried its words ("Also carried by …"), from the copies this run traced to it — never another person's. Not built: an entity page (there are no entities — this is per cut), event extraction, the coverage cell that launches a scoped Scout run, threads with counts, open loops, the growth line, and *Check consistency*.
+
 ## Elastic length and liquid video
 
 *The one control: built 19 Dec* for a cut made by rules — "How long" at the
