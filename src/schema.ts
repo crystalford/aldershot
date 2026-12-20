@@ -1083,6 +1083,12 @@ const STATEMENTS: string[] = [
      created_at INTEGER NOT NULL, finished_at INTEGER
    )`,
   `CREATE INDEX IF NOT EXISTS scout_runs_by_project ON scout_runs(project_id, created_at)`,
+  /* A cut whose search runs again every night (src/scout-night.ts): whether it is on, since when, and its last look. */
+  `CREATE TABLE IF NOT EXISTS scout_watch (
+     project_id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
+     on_ INTEGER NOT NULL DEFAULT 1,
+     since INTEGER NOT NULL, last_at INTEGER, last_run_id TEXT
+   )`,
 
   /*
    * "narrow" and "rejected_json" are the decompose step's own honesty, kept

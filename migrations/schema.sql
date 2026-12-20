@@ -779,6 +779,12 @@ CREATE TABLE IF NOT EXISTS scout_runs (
 
 CREATE INDEX IF NOT EXISTS scout_runs_by_project ON scout_runs(project_id, created_at);
 
+CREATE TABLE IF NOT EXISTS scout_watch (
+    project_id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
+    on_ INTEGER NOT NULL DEFAULT 1,
+    since INTEGER NOT NULL, last_at INTEGER, last_run_id TEXT
+  );
+
 CREATE TABLE IF NOT EXISTS scout_beats (
     id TEXT PRIMARY KEY,
     run_id TEXT NOT NULL REFERENCES scout_runs(id),

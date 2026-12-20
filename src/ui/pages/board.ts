@@ -33,6 +33,7 @@
  * keep apart.
  */
 
+import { NIGHT_OFF, NIGHT_ON, NIGHT_SAYS } from "../../scout-night.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
 
@@ -150,6 +151,8 @@ export interface BoardData {
   reads?: Record<string, string>;
   /** What pressing "Make it a mission" on an unread row did, said once at the top. */
   readSaid?: string | null;
+  /** The night shift (src/scout-night.ts): whether it is on, what the last night's look found, and whether the cut has a sentence to search for. */
+  night?: { on: boolean; says: string | null; canBrief: boolean };
   verifiedMoments: number;
   crowdRows: number;
   beats: BoardBeat[];
@@ -402,6 +405,19 @@ function renderGaps(gaps: Gap[]): string {
   );
 }
 
+/** The morning's line and the switch: on a cut with a sentence, or one already watched. */
+function nightBlock(d: BoardData): string {
+  const n = d.night;
+  if (!n || !d.projectId || (!n.canBrief && !n.on)) return "";
+  return (
+    `<div class="board-night" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 14px;padding:10px 13px;border-radius:8px;background:#17171B">` +
+    `<div data-content style="flex:1 1 280px;font-size:${SIZE.secondary};line-height:1.5;color:${n.says ? C.ink : C.ink45}">${esc(n.says ?? NIGHT_SAYS)}</div>` +
+    `<form method="post" action="/p/${esc(d.projectId)}/scout/night" style="margin:0"><input type="hidden" name="on" value="${n.on ? "0" : "1"}">` +
+    `<button type="submit" aria-pressed="${n.on ? "true" : "false"}" title="${esc(NIGHT_SAYS)}" style="padding:5px 11px;border:0;border-radius:${RADIUS.pill};background:${n.on ? C.active : C.pill};` +
+    `color:${n.on ? C.ink : C.ink70};font:500 ${SIZE.meta} ${FONT.ui};cursor:pointer;white-space:nowrap">${n.on ? NIGHT_OFF : NIGHT_ON}</button></form></div>`
+  );
+}
+
 /**
  * WHAT PRESSING "MAKE IT A MISSION" ON AN UNREAD ROW DID (decision 54): the
  * person's computer is fetching it to read, it already was, there is no way
@@ -566,6 +582,7 @@ function renderGhosts(d: BoardData): string {
 }
 
 export function renderBoard(d: BoardData & { took?: string | null }): string {
+  const night = nightBlock(d);
   const readSaid = d.readSaid ? `<div class="board-read" data-content role="status" style="margin:0 0 14px;padding:10px 13px;border-radius:8px;background:#17171B;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">${esc(d.readSaid)}</div>` : "";
   const took = d.took ? `<div class="board-took" data-content role="status" style="margin:0 0 14px;padding:10px 13px;border-radius:8px;background:#17171B;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink}">${esc(d.took)}</div>` : "";
   const gaps = gapsOf(d);
@@ -611,7 +628,7 @@ export function renderBoard(d: BoardData & { took?: string | null }): string {
 
   if (!d.beats.length) {
     return (
-      header + readSaid + took +
+      header + night + readSaid + took +
       `<div style="border:1px solid ${C.hairline};border-radius:${RADIUS.card};background:${C.surface};padding:16px">` +
       `<div style="font:400 ${SIZE.body} ${FONT.ui};color:${C.ink70}">Nothing yet. Scout turns the brief into ` +
       `things a viewer could point to on camera — never a diagnosis — then searches for each, and for its opposite.</div></div>`
@@ -639,6 +656,6 @@ export function renderBoard(d: BoardData & { took?: string | null }): string {
     `<span>sources &nearr; &nbsp; the ledger &nearr;</span></div>`;
 
   return (
-    header + readSaid + took + revise + renderGaps(gaps) + renderGhosts(d) + ordered.map((b) => renderBeat(b, d, byBeat.get(b.id))).join("") + footer
+    header + night + readSaid + took + revise + renderGaps(gaps) + renderGhosts(d) + ordered.map((b) => renderBeat(b, d, byBeat.get(b.id))).join("") + footer
   );
 }

@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { markLooked, morning, morningSays, NIGHT_HOUR_UTC, setWatch, tonight, watching } from "./scout-night.ts";
 import { AGENT_MOMENTS, agentKeyOf, agentUser, dropAgentKey, momentsAnswer, newAgentKey, receiptsAnswer } from "./agent.ts";
 import { claimRefusals, refuseClaim } from "./film-claim-looks.ts";
 import { claimReads, doneFrom, doneParam, readClaims, spokenLines } from "./film-claim-read.ts";
@@ -1815,11 +1816,26 @@ const scoutBoard = async (c: Ctx) => {
   if (!project) return c.notFound();
 
   const data = await boardFor(c.env.DB, project.id);
+  /* Whether this cut's search runs again each night, and what last night's look found (src/scout-night.ts). */
+  const night = { on: await watching(c.env.DB, project.id), says: morningSays(await morning(c.env.DB, project.id)), canBrief: Boolean((project.brief ?? "").trim()) };
   /* Where each read the person asked for is (decision 54), and what pressing one did. */
   const reads = Object.fromEntries([...(await jobsForReads(c.env.DB, project.id)).entries()].map(([k, j]) => [k, j.status]));
   /* What taking a proposed claim did, said once at the top (src/revise-store.ts). */
-  return c.html(page({ title: "Scout", view: "room", screenLabel: "Scout", email: user.email }, renderBoard({ ...data, took: tookSays(c.req.query("took")), reads, readSaid: readSays(c.req.query("read")) })));
+  return c.html(page({ title: "Scout", view: "room", screenLabel: "Scout", email: user.email }, renderBoard({ ...data, took: tookSays(c.req.query("took")), reads, readSaid: readSays(c.req.query("read")), night })));
 };
+
+/** The night shift's switch on the board (src/scout-night.ts). A cut with no sentence has nothing to search for, and goes back to the cut that asks for one. */
+app.post("/p/:id/scout/night", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+  const on = f.on === "1";
+  if (on && !(project.brief ?? "").trim()) return c.redirect(`/p/${project.id}/cut`, 303);
+  await setWatch(c.env.DB, user.id, project.id, on);
+  return c.redirect(`/p/${project.id}/scout`, 303);
+});
 
 /**
  * "MAKE IT A MISSION" ON A ROW SCOUT HASN'T READ: read it first (decision 54;
@@ -10050,6 +10066,21 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
     }
   } catch (err) {
     console.log(`[sweep] weekly copies: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  /* THE NIGHT SHIFT (src/scout-night.ts): once a night, each watched cut's search runs again, a few a person. */
+  if (new Date().getUTCHours() === NIGHT_HOUR_UTC) {
+    try {
+      for (const look of await tonight(env.DB)) {
+        const runId = await createRun(env.DB, { projectId: look.projectId, trigger: "standing", brief: look.brief });
+        const job = await createJob(env.DB, { user_id: look.userId, type: "scout", ref_id: runId });
+        await dispatch(env, ctx, { type: "scout", jobId: job.id, userId: look.userId, runId, projectId: look.projectId, subject: look.brief.split(/\s+/).slice(0, 4).join(" "), brief: look.brief });
+        await markLooked(env.DB, look.projectId, runId);
+        console.log(`[sweep] night look for ${look.projectId}`);
+      }
+    } catch (err) {
+      console.log(`[sweep] night looks: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   /* Footage read before naming existed still shows its filename. Bounded, and
