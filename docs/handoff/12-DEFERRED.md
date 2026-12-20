@@ -1176,8 +1176,10 @@ Left:
   "Say it once" is a rule too (20 Dec, `src/retold.ts`): a moment that says
   most of what a hotter one says, word for word, is taken out. It reads
   words, so the same point in other words stays twice. "Cut where I asked"
-  still has no rule to become on a cut made by rules: it needs the
-  transcript between the moments, which a cut made by rules doesn't draw. A model reads them where there is one; without one
+  takes out the moments that hold a spoken instruction to cut ("strike
+  that", "can we cut that", "let's do that again"; `REDO` in
+  src/moment-tags.ts). It takes the whole moment, not the stretch before
+  the words, since a moment is the unit a cut made by rules is made of. A model reads them where there is one; without one
   they say so.
 - (Fixed the same day.) A first sentence that is only a subject used to open
   the conversation with "Nothing in that changes the cut. What does: …" and a

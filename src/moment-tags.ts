@@ -28,7 +28,15 @@
  * far worse than one that fails open.
  */
 
-export type MomentTag = "core" | "housekeeping" | "hedge" | "strong";
+export type MomentTag = "core" | "housekeeping" | "hedge" | "strong" | "redo";
+
+/**
+ * A spoken instruction to cut: "strike that", "can we cut that", "let's do
+ * that again". The moment that holds one is a take the speaker threw away
+ * out loud, and "Cut where I asked" is the rule that takes it out
+ * (src/rule-parse.ts, CUT_WHERE_ASKED).
+ */
+export const REDO = /\b(strike that|scratch that|(can|could) (we|you) (cut|lose) (that|this)|cut (that|this) (bit |part )?out|edit (that|this) out|(let'?s|let me) (do|try|say) (that|this|it) again|do that again|start that (again|over))\b/i;
 
 /**
  * Housekeeping, in the scoring prompt's own words: "Sponsor and ad reads,
@@ -82,6 +90,7 @@ export function momentTags(m: Taggable): MomentTag[] {
   const tags: MomentTag[] = [];
 
   if (HOUSEKEEPING.some((re) => re.test(text))) tags.push("housekeeping");
+  if (REDO.test(text)) tags.push("redo");
 
   const words = (text.match(/[\w']+/g) ?? []).length;
   if (words) {

@@ -163,6 +163,8 @@ const CONFIRM_PHRASE = /\b(i(’|'| wi)?ll |i |let me |make me )?confirm (every|
 /** "Keep only the good bits", "only the best parts", "just the strong moments". */
 export const ONLY_GOOD = /\b(only|just) the (good|best|strong|strongest) (bits|parts|moments|ones|stuff)\b/i;
 export const ONLY_GOOD_TEXT = "Keep only the strong moments.";
+/** "Cut where I asked", "cut the bits where I said to cut it", "cut the retakes". */
+export const CUT_WHERE_ASKED = /\bcut (it )?where i (asked|said)\b|\bwhere i said to cut\b|\b(cut|lose|drop) the (retakes|redos|false starts)\b/i;
 export const HALF_AS_LONG = /\b(half (as long|the length|the time)|halve (it|this|the cut|the video))\b/i;
 
 export function parseRules(sentence: string): Parsed {
@@ -226,6 +228,9 @@ export function parseRules(sentence: string): Parsed {
   for (const [re, rule] of FEELINGS) {
     if (re.test(text) && !rules.some((r) => r.kind === rule.kind)) rules.push({ ...rule });
   }
+
+  /* "Cut where I asked": the moments that hold a spoken instruction to cut (src/moment-tags.ts, REDO). */
+  if (CUT_WHERE_ASKED.test(text)) rules.push({ kind: "drop", tag: "redo", on: true, text: "Cut where I said to cut it." });
 
   /* "Say it once": the best telling of each thing said more than once (src/retold.ts). */
   if (SAY_IT_ONCE_SAID.test(text)) rules.push({ ...SAY_IT_ONCE });
