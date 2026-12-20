@@ -407,7 +407,8 @@ function render(plan, res) {
        */
       /* A montage's videos are sources too (src/film-render.ts, montageClips). */
       const montageUrls = (c) => (c.montageClips && Array.isArray(c.montageClips.pieces) ? c.montageClips.pieces.map((p) => p && p.url).filter(Boolean) : []);
-      const wanted = [...new Set(cuts.flatMap((c) => [c.url, c.voiceUrl, ...montageUrls(c)]).filter(Boolean))];
+      /* And a take laid over its shot (inset), which is usually the voice's own file under a second signature. */
+      const wanted = [...new Set(cuts.flatMap((c) => [c.url, c.voiceUrl, c.inset && c.inset.url, ...montageUrls(c)]).filter(Boolean))];
       const local = new Map();
       let fetched = 0;
       /* Spent down as each source lands, so ten videos share one disk rather
@@ -968,6 +969,35 @@ function render(plan, res) {
             "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
             "-avoid_negative_ts", "make_zero", "-y", out,
           ]);
+        }
+        /*
+         * A TAKE READ TO CAMERA OVER THE SHOT (src/film-takes.ts, TAKE_LAYOUTS;
+         * the canvas's camBox): the part as made, then the take laid over it
+         * from its start. In the corner it is boxed at the top right, 30% of
+         * the width at 4:3 — the canvas's own box — and holds its last frame if
+         * the shot outlasts it; side by side, the picture's middle half is the
+         * left and the take fills the right. Its sound is already the part's
+         * voice, so the sound is copied and the length doesn't change.
+         */
+        if (cut.inset && cut.inset.url && (cut.inset.layout === "corner" || cut.inset.layout === "side")) {
+          const len = Math.max(0.1, cut.end_s - cut.start_s);
+          const ev = (n) => 2 * Math.round(n / 2);
+          const bw = ev(w * 0.3), bh = ev((bw * 3) / 4), m = ev(w * 0.022), hw = ev(w / 2);
+          const take = `[1:v]fps=30,setsar=1,tpad=stop_mode=clone:stop_duration=600`;
+          const graph = cut.inset.layout === "corner"
+            ? `${take},scale=${bw}:${bh}:force_original_aspect_ratio=increase,crop=${bw}:${bh},pad=${bw + 4}:${bh + 4}:2:2:color=0x3A3A42[p];[0:v][p]overlay=x=${w - bw - 4 - m}:y=${m}:eof_action=repeat:format=auto,format=yuv420p[v]`
+            : `[0:v]crop=${hw}:${h}:${ev((w - hw) / 2)}:0[l];${take},scale=${w - hw}:${h}:force_original_aspect_ratio=increase,crop=${w - hw}:${h}[r];[l][r]hstack=inputs=2,format=yuv420p[v]`;
+          const laid = out.replace(/\.mp4$/, "-you.mp4");
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+            "-i", out,
+            "-i", at(cut.inset.url),
+            "-filter_complex", graph,
+            "-map", "[v]", "-map", "0:a", "-t", len.toFixed(3),
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+            "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", laid,
+          ]);
+          await rename(laid, out);
         }
         /*
          * A SECTION'S FIRST SHOT DISSOLVES IN, as the film's player does it

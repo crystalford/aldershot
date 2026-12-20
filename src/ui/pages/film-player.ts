@@ -85,6 +85,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
         ${youSvg("now-you", first.look !== "you")}
         <div class="now-framed"${first.look === "framed" || first.look === "ghost" || first.look === "hold" ? "" : " hidden"} style="position:absolute;left:14%;top:12%;width:72%;aspect-ratio:16/9;border-radius:1cqw;background:${first.look === "framed" ? "#121216" : "transparent"};border:1.5px ${first.look === "framed" ? "solid" : "dashed"} rgba(236,236,241,0.5);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6%;text-align:center">${framed(first)}</div>
       </div>
+      <div class="now-inset" hidden style="position:absolute;overflow:hidden;background:#15151A;pointer-events:none"><video muted playsinline preload="metadata" style="display:block;width:100%;height:100%;object-fit:cover"></video></div>
       <div class="now-roll" data-content hidden style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1cqw;padding:0 10%;text-align:center;font-size:3cqw;line-height:1.4;color:rgba(236,236,241,0.8)"></div>
       <div class="now-credit" data-content${first.credit ? "" : " hidden"} style="position:absolute;right:3%;bottom:4%;max-width:60%;font-size:2.2cqw;color:rgba(236,236,241,0.8);text-shadow:0 1px 3px rgba(0,0,0,0.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">${esc(first.credit ?? "")}</div>
       <div class="now-caps"${first.captions ? "" : " hidden"} style="position:absolute;left:10%;right:10%;bottom:9%;text-align:center;pointer-events:none"><span data-content style="font-size:3.6cqw;font-weight:600;line-height:1.3;color:#FFFFFF;background:rgba(0,0,0,0.6);padding:0.3cqw 1cqw;box-decoration-break:clone;-webkit-box-decoration-break:clone">${esc(words.split(/\s+/).filter(Boolean)[0] ?? "")}</span></div>
@@ -192,6 +193,14 @@ function mount(root, dataEl, drive) {
   let T = 0, playing = false, t0 = 0, T0 = 0, last = -1, audio = null;
   const audios = new Map();
   const clipEl = q("now-clip");
+  /* A take read to camera over the shot's picture (src/film-takes.ts, TAKE_LAYOUTS): boxed in the top right corner as the
+     canvas boxes it, or the right half with the picture squeezed into the left. Quiet: its sound is the shot's voice. */
+  const insetBox = q("now-inset");
+  const insetEl = insetBox ? insetBox.querySelector("video") : null;
+  const INSET_AT = {
+    corner: "right:2.2cqw;top:2.2cqw;left:auto;bottom:auto;width:30%;height:auto;aspect-ratio:4/3;border-radius:0.8cqw;box-shadow:0 6px 24px rgba(0,0,0,0.5),inset 0 0 0 1px rgba(255,255,255,0.12)",
+    side: "right:0;top:0;bottom:0;left:auto;width:50%;height:auto;aspect-ratio:auto;border-radius:0;box-shadow:none",
+  };
   const readA = q("now-read-a"), readB = q("now-read-b");
   /* The film's music (src/film-music.ts): one track on the film's clock, coming round again if the film outlasts it,
      at the level each shot was given, moved toward and never stepped to. */
@@ -227,7 +236,7 @@ function mount(root, dataEl, drive) {
     f.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0";
     embedEl.appendChild(f); embedEl.hidden = false; embedFor = k;
   };
-  const stopAudio = () => { if (audio) { audio.pause(); audio = null; } if (clipEl) clipEl.pause(); stopEmbed(); };
+  const stopAudio = () => { if (audio) { audio.pause(); audio = null; } if (clipEl) clipEl.pause(); if (insetEl) insetEl.pause(); stopEmbed(); };
   const startAudio = (sh, lt) => {
     stopAudio();
     if (!sh.sound.take) return;
@@ -257,6 +266,16 @@ function mount(root, dataEl, drive) {
     el.credit.textContent = sh.credit || "";
     el.caps.hidden = !sh.captions;
     el.kin.hidden = !sh.kinetic;
+    if (insetBox && insetEl) {
+      const ins = sh.inset;
+      insetBox.hidden = !ins;
+      if (ins) {
+        insetBox.style.cssText = "position:absolute;overflow:hidden;background:#15151A;pointer-events:none;" + (INSET_AT[ins.layout] || INSET_AT.corner);
+        if (insetEl.getAttribute("src") !== ins.src) insetEl.setAttribute("src", ins.src);
+      } else insetEl.pause();
+      /* Side by side, the shot's own picture keeps the left half. */
+      el.pic.style.right = ins && ins.layout === "side" ? "50%" : "";
+    }
     /* An SVG has no "hidden" of its own to set. */
     el.ramp.style.display = sh.ramp || sh.montage ? "block" : "none";
     if (!sh.kinetic) el.pic.style.transform = "";
@@ -342,6 +361,19 @@ function mount(root, dataEl, drive) {
       } else {
         if (!clipEl.paused) clipEl.pause();
         if (off > 0.05) { try { clipEl.currentTime = want; } catch (e) {} }
+      }
+    }
+    /* The take over the picture runs on the same clock, from its own start, and holds its last frame if the shot is longer. */
+    if (sh.inset && insetEl) {
+      const end = sh.inset.durS ? Math.max(0, sh.inset.durS - 0.05) : Infinity;
+      const want = Math.min(lt, end);
+      const off = Math.abs((insetEl.currentTime || 0) - want);
+      if (playing && lt < end) {
+        if (off > 0.35) { try { insetEl.currentTime = want; } catch (e) {} }
+        if (insetEl.paused) insetEl.play().catch(() => {});
+      } else {
+        if (!insetEl.paused) insetEl.pause();
+        if (off > 0.05) { try { insetEl.currentTime = want; } catch (e) {} }
       }
     }
     if (sh.look === "you") for (const m of el.you.children) m.setAttribute("stroke-dashoffset", String(playing ? 1 - ease(lt / 1.4) : 0));

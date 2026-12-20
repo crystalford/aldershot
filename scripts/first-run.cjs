@@ -782,7 +782,7 @@ async function main() {
     const at = 's1:0';
     const take = path.join(OUT, 'filmed-take.webm');
     execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=30', '-i', sample.wav, '-t', '5', '-map', '0:v', '-map', '1:a', '-c:v', 'libvpx', '-b:v', '1M', '-c:a', 'libopus', '-shortest', take]);
-    const res = await fetch(`${BASE}/api/films/${id}/takes?line=${encodeURIComponent(at)}`, { method: 'POST', headers: { 'content-type': 'video/webm;codecs=vp8,opus', 'x-duration-ms': '5000' }, body: readFileSync(take) });
+    const res = await fetch(`${BASE}/api/films/${id}/takes?line=${encodeURIComponent(at)}`, { method: 'POST', headers: { 'content-type': 'video/webm;codecs=vp8,opus', 'x-duration-ms': '5000', 'x-layout': 'full' }, body: readFileSync(take) });
     if (!res.ok) throw new Error(`the booth answered ${res.status}`);
     const row = one("SELECT r2_key, mime FROM film_takes WHERE project_id=? ORDER BY created_at DESC LIMIT 1", id);
     if (!row || row.mime !== 'video/webm') throw new Error(`the take was kept as ${row && row.mime}, not video/webm`);
@@ -812,7 +812,27 @@ async function main() {
     const vol = String(spawnSync('ffmpeg', ['-nostdin', '-v', 'info', '-ss', String(sh.startS + 0.3), '-t', String(Math.max(0.5, sh.dur - 0.6)), '-i', file, '-vn', '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr || '');
     const mean = Number((/mean_volume: (-?[\d.]+) dB/.exec(vol) || [])[1]);
     if (!(mean > -45)) throw new Error(`the shot is quiet (${mean} dB): the take's voice isn't heard`);
-    return `the take is the shot (${same} of 5184 points off its own frame at ${t.toFixed(1)}s), heard at ${mean.toFixed(1)} dB`;
+    /* In the corner, by the booth's own form: the render boxes the take at the top right, 30% of the width at 4:3 with a
+       2-pixel edge and a margin of 2.2% (container/render.mjs), over the shot's own picture. Inside the box is the take;
+       the frame as a whole is not. */
+    const moved = await page.request.post(`${BASE}/p/${id}/film/booth/layout`, { form: { line: at, layout: 'corner' }, maxRedirects: 0 });
+    if (moved.status() !== 303) throw new Error(`the layout form answered ${moved.status()}`);
+    if (one("SELECT layout FROM film_takes WHERE project_id=? ORDER BY created_at DESC LIMIT 1", id).layout !== 'corner') throw new Error('the take still does not sit in the corner');
+    const before = ren().r2_key;
+    const r2 = await page.request.post(`${BASE}/p/${id}/film/render`, { form: {}, maxRedirects: 0 });
+    if (r2.status() >= 400) throw new Error(`Render the film answered ${r2.status()} the second time`);
+    await until(() => ren() && ren().r2_key !== before && !['queued', 'running'].includes(ren().state), { limit: 8 * 60000, say: () => (ren() ? ren().state : 'no render yet') });
+    if (ren().state !== 'ready') throw new Error(`the corner render ended "${ren().state}": ${ren().error || 'no reason was written down'}`);
+    const cfile = path.join(OUT, 'filmed-corner.mp4');
+    writeFileSync(cfile, Buffer.from(await (await fetch(`${BASE}/media/${ren().r2_key}`)).arrayBuffer()));
+    const gray = (src, at, vf) => execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', String(at), '-i', src, '-frames:v', '1', '-vf', vf + ',format=gray', '-f', 'rawvideo', '-'], { maxBuffer: 1 << 24 });
+    frame(cfile, sh.startS + t, 'filmed-corner.png');
+    const box = gray(cfile, sh.startS + t, 'scale=1920:1080,crop=576:432:1300:44,scale=96:72');
+    const ownBox = gray(take, t, 'scale=576:432:force_original_aspect_ratio=increase,crop=576:432,scale=96:72');
+    const inBox = differ(box, ownBox), whole = differ(frame(cfile, sh.startS + t), own);
+    if (inBox > 6912 * 0.15) throw new Error(`the corner isn't the take: ${inBox} of 6912 points differ inside the box`);
+    if (whole < 1500) throw new Error(`the corner render is the take full frame again (${whole} of 5184 points off)`);
+    return `full frame: the take (${same} of 5184 off at ${t.toFixed(1)}s), heard at ${mean.toFixed(1)} dB; in the corner: the box is the take (${inBox} of 6912 off), the frame is the shot's picture (${whole} of 5184 off the take)`;
   });
 
   /* ═══ A SCRIPT READ FOR CLAIMS (src/film-claim-read.ts) ═════════════════

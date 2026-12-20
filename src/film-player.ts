@@ -45,7 +45,7 @@ import { FETCHED_TERMS } from "./home-fetch.ts";
 import { findEmbed } from "./find-embed.ts";
 import type { ComputedFilm, PictureState } from "./film-plan.ts";
 import { findFrom, type Find } from "./film-crew.ts";
-import { isFilmed, type FilmTake } from "./film-takes.ts";
+import { isFilmed, type FilmTake, type TakeLayout } from "./film-takes.ts";
 import { depthOfShot, drawingOf, pictureOf, pictureSrc, type FilmDrawing } from "./film-drawings.ts";
 import { depthSrc } from "./film-depth.ts";
 import { needsDepth } from "./depth-move.ts";
@@ -98,6 +98,8 @@ export interface PlayShot {
   depth?: string | null;
   /** For a shot that plays a clip of the person's own (src/film-clips.ts): where the page reads it from, and how long the browser said it is. */
   clip?: { src: string; durS: number | null; fromS: number; sound: boolean } | null;
+  /** A take read to camera drawn over the shot's own picture: in the top right corner, or as the right half with the picture beside it (src/film-takes.ts, TAKE_LAYOUTS). Played from its start, quiet; its sound is `sound.take`. */
+  inset?: { src: string; durS: number | null; layout: Exclude<TakeLayout, "full"> } | null;
   /** The still is a photo the person uploaded (src/film-clips.ts), not a generated picture: it plays the same way and is labelled as nothing. */
   photo?: boolean;
   /** The still was copied from a stock library (src/stock-nasa.ts): who it is credited to, the item's own page, and the terms it is used under. For the package's credits and manifest. */
@@ -300,7 +302,10 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const take = b.sound.mode === "vo" && b.sound.status === "rec" ? newestTake.get(`${s.id}:${i}`) : undefined;
       const onShot = CLIP_KINDS.includes(kind) ? clipOf(parts.clips ?? [], ref) : null;
       /* A TAKE FILMED IN THE BOOTH (src/ui/pages/booth.ts) is the shot's picture: you, saying the line, in step with your voice because both are the one file. Whatever the shot was planned to show gives way to it, except a file of yours put on the shot after it was filmed, the later choice. */
-      const filmed = take && isFilmed(take) && !(onShot && onShot.at > take.at) ? take : null;
+      /* Filling the frame, that is: a take filmed to sit in the corner or beside the picture leaves the picture as it was and is drawn over it (`inset`). A take from before there was a choice filled the frame. */
+      const sits = take && isFilmed(take) ? take.layout ?? "full" : null;
+      const filmed = take && sits === "full" && !(onShot && onShot.at > take.at) ? take : null;
+      const inset = take && (sits === "corner" || sits === "side") ? { src: `/media/${take.r2Key}`, durS: take.durMs ? take.durMs / 1000 : null, layout: sits } : null;
       const file = filmed ? null : onShot;
       /* A photo of theirs is the shot's picture as a still, with a still's camera; a video plays. */
       const photo = file && isPhoto(file) ? file : null;
@@ -359,6 +364,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         /* Under a speed ramp the still is held: the clock is what moves. */
         camera: look === "picture" && (ramp || isMontage) ? { move: "still", x: 0.5, y: 0.5 } : look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
         depth: look === "picture" && !ramp && !isMontage ? depth : null,
+        inset,
         clip: filmed ? { src: `/media/${filmed.r2Key}`, durS: filmed.durMs ? filmed.durMs / 1000 : null, fromS: 0, sound: false } : clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, sound: clip.ownSound && mode === "sync" } : null,
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         /* Cleared, and nothing of the person's to play instead: it plays from where it is. Heard only where the shot's sound is the find's own words. */

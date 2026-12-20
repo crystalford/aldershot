@@ -100,7 +100,7 @@ import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { renderFilmNew } from "./ui/pages/film-new.ts";
 import { renderFill } from "./ui/pages/fill.ts";
 import { renderBooth } from "./ui/pages/booth.ts";
-import { addFilmTake, boothLine, filmTakes, lineKey, nextUnrecorded, readLine, takeFile } from "./film-takes.ts";
+import { addFilmTake, boothLine, filmTakes, lineKey, nextUnrecorded, readLine, setTakeLayout, takeFile, takeLayout } from "./film-takes.ts";
 import { fillBeats, isReal, readLink } from "./film-crew.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
 import { MAX_SHOT_S, MIN_BLOCK_S, strictShots, type ComputedFilm, type FilmPlan } from "./film-plan.ts";
@@ -2630,6 +2630,26 @@ app.get("/p/:id/film/booth", async (c) => {
 });
 
 /**
+ * "HOW IT SITS IN THE CUT" in the booth, pressed on a line that has a filmed
+ * take: the newest take of that line sits that way from now on, in the
+ * player and the render. Nothing is recorded again.
+ */
+app.post("/p/:id/film/booth/layout", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const f = await c.req.parseBody();
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const ref = readLine(now.film, typeof f.line === "string" ? f.line : undefined);
+  const layout = takeLayout(f.layout);
+  if (ref && layout) await setTakeLayout(c.env.DB, project.id, ref, layout);
+  return c.redirect(`/p/${project.id}/film/booth${ref ? `?line=${encodeURIComponent(`${ref.section}:${ref.i}`)}` : ""}`, 303);
+});
+
+/**
  * A CLIP OF THE PERSON'S OWN, PUT ON A SHOT (src/film-clips.ts): the file as
  * the browser sent it, stored, then its row. Only on a shot a clip can be
  * the picture of — one of you, or one from your archive — and only a video
@@ -3230,7 +3250,8 @@ app.post("/api/films/:id/takes", async (c) => {
   const key = `u/${user.id}/films/${project.id}/${ref.section}-${ref.i}-${Date.now()}.${kind.ext}`;
   await c.env.MEDIA.put(key, audio, { httpMetadata: { contentType: kind.mime } });
   const ms = Number(c.req.header("x-duration-ms"));
-  const takeId = await addFilmTake(c.env.DB, { projectId: project.id, ref, r2Key: key, durMs: Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null, mime: kind.mime });
+  /* How a filmed take sits in its shot, as the booth was set when it was read (src/film-takes.ts, TAKE_LAYOUTS). */
+  const takeId = await addFilmTake(c.env.DB, { projectId: project.id, ref, r2Key: key, durMs: Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null, mime: kind.mime, layout: takeLayout(c.req.header("x-layout")) });
 
   /* Then measure it, in the background: the take is already stored and the
      line already recorded, and nobody should wait on a container to move to

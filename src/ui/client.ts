@@ -6388,7 +6388,7 @@ async function record(button) {
       const type = String(recorder.mimeType || (filmed ? "video/webm" : "audio/webm")).split(";")[0];
       const res = await fetch(to, {
         method: "POST",
-        headers: { "content-type": type, "x-duration-ms": String(ms) },
+        headers: filmed ? { "content-type": type, "x-duration-ms": String(ms), "x-layout": layoutNow() } : { "content-type": type, "x-duration-ms": String(ms) },
         body: new Blob(chunks, { type }),
       });
       if (!res.ok) throw new Error("That take didn't save");
@@ -6452,6 +6452,7 @@ const setMode = (mode) => {
     b.style.color = on ? "#ECECF1" : "rgba(236,236,241,0.45)";
   });
   if (camBox) camBox.hidden = mode !== "cam";
+  if (layoutBox) layoutBox.hidden = !(mode === "cam" || layoutBox.getAttribute("data-has-take") === "1");
   boothPanel.dataset.camera = mode === "cam" && camStream ? "on" : "off";
 };
 const camOff = () => {
@@ -6476,6 +6477,47 @@ const camOn = async () => {
   if (v) { v.srcObject = camStream; v.play().catch(() => {}); }
   setMode("cam");
 };
+/*
+ * HOW IT SITS IN THE CUT (src/ui/pages/booth.ts, layoutPicker). On a line with a filmed take the buttons are a form that
+ * changes it; otherwise they set how the next take sits, kept by the browser and sent with it. Either way the camera's
+ * picture moves where the take will be: the whole frame, the top right corner, or the right half.
+ */
+const LAYOUT_KEY = "aldershot.booth.layout";
+const layoutBox = boothPanel ? boothPanel.querySelector(".booth-layout") : null;
+const CAM_AT = {
+  full: "inset:0;width:100%;height:100%",
+  corner: "right:14px;top:14px;width:30%;height:auto;aspect-ratio:4/3;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,0.5),inset 0 0 0 1px rgba(255,255,255,0.12)",
+  side: "top:0;bottom:0;right:0;width:50%;height:100%",
+};
+const layoutNow = () => {
+  const on = layoutBox ? layoutBox.querySelector(".rec-layout[aria-pressed=true]") : null;
+  return on ? on.getAttribute("data-layout") : "corner";
+};
+const showLayout = (k) => {
+  if (!layoutBox) return;
+  layoutBox.querySelectorAll(".rec-layout").forEach((b) => {
+    const on = b.getAttribute("data-layout") === k;
+    b.setAttribute("aria-pressed", String(on));
+    b.style.background = on ? "rgba(236,236,241,0.14)" : "#1A1A1F";
+    b.style.color = on ? "#ECECF1" : "rgba(236,236,241,0.6)";
+  });
+  const v = camBox ? camBox.querySelector(".booth-cam-v") : null;
+  if (v) v.style.cssText = "position:absolute;object-fit:cover;transform:scaleX(-1);" + (CAM_AT[k] || CAM_AT.full);
+};
+if (layoutBox) {
+  const hasTake = layoutBox.getAttribute("data-has-take") === "1";
+  let kept = null;
+  try { kept = localStorage.getItem(LAYOUT_KEY); } catch {}
+  /* A filmed take sits as it was set; the next one as this browser last chose. */
+  showLayout(hasTake || !kept || !CAM_AT[kept] ? layoutNow() : kept);
+  layoutBox.querySelectorAll(".rec-layout").forEach((b) => {
+    b.addEventListener("click", (e) => {
+      const k = b.getAttribute("data-layout");
+      try { localStorage.setItem(LAYOUT_KEY, k); } catch {}
+      if (!hasTake) { e.preventDefault(); showLayout(k); }
+    });
+  });
+}
 if (boothPanel) {
   boothPanel.querySelectorAll(".rec-mode").forEach((b) => {
     b.addEventListener("click", () => {

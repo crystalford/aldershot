@@ -564,7 +564,7 @@ async function main() {
     /* The booth's camera (src/ui/pages/booth.ts). Camera + mic shows the camera before anything is recorded; a take read to
        it is kept as video, the booth moves on, and the film plays that take as its shot's picture with the same file as
        its voice. The camera here is the browser's own stand-in, which is a moving picture with a tone. */
-    await press("Camera + mic shows you, a take read to it is kept as video, and the film plays it as that line's picture", async () => {
+    await press("Camera + mic shows you, a take read to it is kept as video over the line's picture, and Just you makes it the whole picture", async () => {
       await go(BASE + "/p/" + fid + "/film/booth");
       const here = page.url();
       await page.locator(".rec-mode[data-mode=cam]").click();
@@ -580,17 +580,26 @@ async function main() {
       if ((await until(() => page.url() !== here, 15000)) !== true) return "Stop & keep didn't move the booth on to the next line";
       const takes = await (await page.request.get(BASE + "/p/" + fid + "/film")).text();
       const shots = JSON.parse(/<script[^>]*id="film-play"[^>]*>([\s\S]*?)<\/script>/.exec(takes)[1]).shots;
-      const filmed = shots.filter((sh) => sh.look === "clip" && sh.clip && sh.sound.take && sh.clip.src === sh.sound.take);
-      if (filmed.length !== 1) return "the film has " + filmed.length + " shots playing a take as their picture, not one";
-      const file = await page.request.get(BASE + filmed[0].clip.src);
+      /* Recorded as the booth starts, in the corner: the shot keeps its picture, with the take over it. */
+      const filmed = shots.filter((sh) => sh.inset && sh.inset.layout === "corner" && sh.sound.take && sh.inset.src === sh.sound.take);
+      if (filmed.length !== 1) return "the film has " + filmed.length + " shots with a take in the corner, not one";
+      const file = await page.request.get(BASE + filmed[0].inset.src);
       const type = file.headers()["content-type"] || "";
       if (!/^video\//.test(type)) return "the take is kept as " + type + ", not video";
       if ((await file.body()).length < 2000) return "the take kept is too small to hold a picture";
       /* And back on that line, it plays as a clip, not a sound. */
       await go(BASE + "/p/" + fid + "/film/booth?line=" + encodeURIComponent(filmed[0].section + ":" + (filmed[0].shot - 1)));
       const back = await until(async () => (await page.locator(".booth-filmed video").count()) === 1 && (await page.locator("audio").count()) === 0);
-      await page.evaluate(() => { try { localStorage.removeItem("aldershot.booth.camera"); } catch (e) {} });
-      return back === true || "the line's booth page doesn't play the filmed take back";
+      if (back !== true) return "the line's booth page doesn't play the filmed take back";
+      /* "Just you" on that line makes the take the whole picture, without recording it again. */
+      const line = page.url();
+      await page.locator(".rec-layout[data-layout=full]").click();
+      await until(() => page.url() === line && page.evaluate(() => document.readyState === "complete"));
+      if ((await page.locator(".rec-layout[data-layout=full][aria-pressed=true]").count()) !== 1) return "Just you was pressed and the booth doesn't show it chosen";
+      const after = JSON.parse(/<script[^>]*id="film-play"[^>]*>([\s\S]*?)<\/script>/.exec(await (await page.request.get(BASE + "/p/" + fid + "/film")).text())[1]).shots;
+      const full = after.filter((sh) => sh.look === "clip" && sh.clip && sh.clip.src === filmed[0].inset.src && !sh.inset);
+      await page.evaluate(() => { try { localStorage.removeItem("aldershot.booth.camera"); localStorage.removeItem("aldershot.booth.layout"); } catch (e) {} });
+      return full.length === 1 || "after Just you, the film doesn't play the take as the whole picture";
     });
     await press("a doubt is written on the Argument tab, and set aside", async () => {
       await page.request.post(BASE + "/p/" + fid + "/film/wide/facts", { form: { on: "1" }, maxRedirects: 0 });

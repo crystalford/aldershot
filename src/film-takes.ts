@@ -35,6 +35,34 @@ export interface FilmTake {
   measuredMs: number | null;
   /** What was recorded: a sound type, or a video type when the take was filmed (`isFilmed`). Sound when it isn't said. */
   mime?: string;
+  /** How a filmed take sits in its shot (`TAKE_LAYOUTS`). Null for sound, and for a take filmed before there was a choice, which filled the frame. */
+  layout?: TakeLayout | null;
+}
+
+/**
+ * HOW IT SITS IN THE CUT — the canvas's recording view (Editor.dc.html,
+ * `recLayouts`, `camBox`): the take fills the frame, sits in the top right
+ * corner over the shot's own picture, or takes the right half beside it. A
+ * film's voice is offered the first two on the canvas; side by side is the
+ * canvas's word for a reaction, and a line read to camera beside its picture
+ * is the same arrangement. The canvas starts at the corner.
+ */
+export const TAKE_LAYOUTS = [
+  ["full", "Just you"],
+  ["corner", "You over the footage"],
+  ["side", "Side by side"],
+] as const;
+export type TakeLayout = (typeof TAKE_LAYOUTS)[number][0];
+export const TAKE_LAYOUT_FIRST: TakeLayout = "corner";
+/** A layout from what a browser or a form sent: one of `TAKE_LAYOUTS`, else null. */
+export const takeLayout = (v: unknown): TakeLayout | null => (TAKE_LAYOUTS.some(([k]) => k === v) ? (v as TakeLayout) : null);
+
+/** Change how the newest take of a line sits, when it was filmed. False when the line has no filmed take to change. */
+export async function setTakeLayout(db: D1Database, projectId: string, ref: BlockRef, layout: TakeLayout): Promise<boolean> {
+  const newest = (await filmTakes(db, projectId)).filter((t) => t.ref.section === ref.section && t.ref.i === ref.i).pop();
+  if (!newest || !isFilmed(newest)) return false;
+  await db.prepare("UPDATE film_takes SET layout = ? WHERE id = ? AND project_id = ?").bind(layout, newest.id, projectId).run();
+  return true;
 }
 
 /** The types a take may be: what browsers' recorders make, sound only or filmed. */
@@ -56,13 +84,13 @@ export function takeFile(contentType: string | null | undefined): { mime: string
 /** Store a take's row. The audio is put in storage first, by the caller, so a row never points at nothing. */
 export async function addFilmTake(
   db: D1Database,
-  t: { projectId: string; ref: BlockRef; r2Key: string; durMs: number | null; mime?: string },
+  t: { projectId: string; ref: BlockRef; r2Key: string; durMs: number | null; mime?: string; layout?: TakeLayout | null },
   now = Date.now(),
 ): Promise<string> {
   const id = ulid(now);
   await db
-    .prepare("INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, mime) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, t.projectId, t.ref.section, t.ref.i, t.r2Key, t.durMs, now, t.mime ?? "audio/webm")
+    .prepare("INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, mime, layout) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, t.projectId, t.ref.section, t.ref.i, t.r2Key, t.durMs, now, t.mime ?? "audio/webm", isFilmed({ mime: t.mime }) ? t.layout ?? TAKE_LAYOUT_FIRST : null)
     .run();
   return id;
 }
@@ -71,10 +99,10 @@ export async function addFilmTake(
 export async function filmTakes(db: D1Database, projectId: string): Promise<FilmTake[]> {
   const { results } = await db
     .prepare(
-      "SELECT id, section, block, r2_key, dur_ms, created_at, verdict, reason, measured_ms, mime FROM film_takes WHERE project_id = ? ORDER BY created_at, rowid",
+      "SELECT id, section, block, r2_key, dur_ms, created_at, verdict, reason, measured_ms, mime, layout FROM film_takes WHERE project_id = ? ORDER BY created_at, rowid",
     )
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; r2_key: string; dur_ms: number | null; created_at: number; verdict: string | null; reason: string | null; measured_ms: number | null; mime: string | null }>();
+    .all<{ id: string; section: string; block: number; r2_key: string; dur_ms: number | null; created_at: number; verdict: string | null; reason: string | null; measured_ms: number | null; mime: string | null; layout: string | null }>();
   return (results ?? []).map((r) => ({
     id: r.id,
     ref: { section: r.section, i: r.block },
@@ -85,6 +113,7 @@ export async function filmTakes(db: D1Database, projectId: string): Promise<Film
     reason: r.reason,
     measuredMs: r.measured_ms,
     mime: r.mime || "audio/webm",
+    layout: takeLayout(r.layout),
   }));
 }
 
