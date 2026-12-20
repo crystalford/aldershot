@@ -33,7 +33,8 @@ import type { StockPicture } from "./stock-nasa.ts";
 
 export const ARCHIVE_HOST = "archive.org";
 export const ARCHIVE_SHOWN = 6;
-const ARCHIVE_ASKED = 24;
+/* Asked for more than are shown: the index is asked for anything under a Creative Commons address, and those this can't use (NC, ND, BY-SA) are left out here. */
+const ARCHIVE_ASKED = 100;
 export const ARCHIVE_WAIT_MS = 12000;
 export const ARCHIVE_VIDEO_WAIT_MS = 120000;
 export const ARCHIVE_Q_MAX = 100;
@@ -78,11 +79,16 @@ export function archiveLicence(url: unknown): { licence: string; licenceUrl: str
   return m ? { licence: `CC ${m[1].toUpperCase()} ${m[2]}`, licenceUrl } : null;
 }
 
-/** The search, asked of the Archive's own index for moving pictures under those licences only. */
+/**
+ * The search, asked of the Archive's own index for moving pictures with a
+ * Creative Commons address for a licence; which of those a film may use is
+ * read here, item by item (`archiveLicence`). The index is not asked for the
+ * exact licences: its query language reads a slash as the start of a
+ * pattern, and the first real run found the narrower query answering nothing.
+ */
 export function archiveSearchUrl(q: string): string {
-  const said = q.replace(/["\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, ARCHIVE_Q_MAX);
-  const licences = ["*publicdomain/mark*", "*publicdomain/zero*", "*licenses/by/*"].map((l) => `licenseurl:${l}`).join(" OR ");
-  const query = `(${said}) AND mediatype:movies AND (${licences})`;
+  const said = q.replace(/["\\/:()*?^~[\]{}!]/g, " ").replace(/\s+/g, " ").trim().slice(0, ARCHIVE_Q_MAX);
+  const query = `(${said}) AND mediatype:movies AND licenseurl:*creativecommons*`;
   const fl = ["identifier", "title", "year", "creator", "licenseurl"].map((f) => `fl[]=${f}`).join("&");
   return `https://${ARCHIVE_HOST}/advancedsearch.php?q=${encodeURIComponent(query)}&${fl}&rows=${ARCHIVE_ASKED}&output=json`;
 }

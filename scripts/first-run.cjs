@@ -499,7 +499,10 @@ async function main() {
         const at = 's1:0', q = 'car of the future';
         const html = await (await page.request.get(`${BASE}/p/${fid}/film/shot?at=${encodeURIComponent(at)}&stock=${encodeURIComponent(q)}`, { timeout: 60000 })).text();
         const ids = [...html.matchAll(/name="aid" value="([^"]+)"/g)].map((m) => m[1]);
-        if (!ids.length) throw new Error(`the search for "${q}" offered nothing from the Archive: ` + ((/id="archive"[\s\S]*?<div[^>]*>([^<]+)</.exec(html) || [])[1] || 'no section on the page'));
+        if (!ids.length) {
+          const part = html.slice(html.indexOf('id="archive"'));
+          throw new Error(`the search for "${q}" offered nothing from the Archive: ` + ((/role="status"[^>]*>([^<]+)</.exec(part) || /<div style="margin-top:6px;[^"]*">([^<]+)</.exec(part) || [])[1] || 'no section on the page'));
+        }
         const tried = [];
         for (const aid of ids.slice(0, 3)) {
           const res = await page.request.post(`${BASE}/p/${fid}/film/shot/archive`, { form: { at, aid, stock: q }, maxRedirects: 0, timeout: 150000 });

@@ -39,8 +39,10 @@ test("the search asks the Archive for moving pictures under those licences only,
   const u = decodeURIComponent(archiveSearchUrl('car "safety" film'));
   assert.ok(u.startsWith("https://archive.org/advancedsearch.php?q="));
   assert.ok(u.includes("mediatype:movies"));
-  assert.ok(u.includes("licenseurl:*publicdomain/mark*") && u.includes("licenseurl:*licenses/by/*") && !u.includes("by-sa"));
+  assert.ok(u.includes("AND licenseurl:*creativecommons*"));
   assert.ok(!u.includes('"safety"'), "a quote in the words can't end the query");
+  /* No slash, colon or bracket of the person's reaches the index's query language. */
+  assert.ok(!decodeURIComponent(archiveSearchUrl("a/b (c) title:x")).includes("a/b") && !decodeURIComponent(archiveSearchUrl("title:x")).includes("title:x"));
   const list = readArchiveSearch({ response: { docs: [doc("a"), doc("b", "http://creativecommons.org/licenses/by-nc/4.0/"), doc("c", null), doc("a"), doc("bad id!"), doc("d", PD, { title: ["Listed title"] })] } })!;
   assert.deepEqual(list.map((x) => x.id), ["a", "d"]);
   assert.deepEqual(list[0], { id: "a", title: "Film a", year: "1952", credit: "Jam Handy Organization", thumb: "https://archive.org/services/img/a", page: "https://archive.org/details/a", licence: "Public domain", licenceUrl: "https://creativecommons.org/publicdomain/mark/1.0/" });
