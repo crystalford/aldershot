@@ -17,7 +17,8 @@
  * of. An NLE ignores metadata it does not recognise, so it costs nothing.
  */
 
-import type { Edl, EdlCut } from "./edl.ts";
+import { captionCues, type Edl, type EdlCut } from "./edl.ts";
+import { DUCK_DB, envelope, speechRuns } from "./ducking.ts";
 import type { TimingSource } from "./align.ts";
 
 /**
@@ -104,7 +105,55 @@ function mediaReference(key: string, info: MediaInfo | undefined) {
  * for an older reader — so writing 1 is understood by everything that
  * understands either, and writing 2 is understood by the half that is new.
  */
+/**
+ * A PICTURE THAT IS DRAWN, NOT FILMED (a card: src/graphics.ts sets its words
+ * as type in the render). On the timeline it is a generated clip carrying
+ * its words, so an editor can see them, retype them or replace the card with
+ * their own title, instead of a hole or a link to a file that doesn't exist.
+ */
+function cardReference(c: EdlCut) {
+  return {
+    OTIO_SCHEMA: "GeneratorReference.1",
+    metadata: { aldershot: { card: c.card, ...(c.label ? { label: c.label } : {}) } },
+    name: "card",
+    generator_kind: "aldershot.card",
+    parameters: { text: c.card },
+    available_range: range(0, Math.max(0, c.end_ms - c.start_ms)),
+    available_image_bounds: null,
+  };
+}
+
+/**
+ * THE DUCK, DESCRIBED (src/ducking.ts): under a voice mixed over a clip, the
+ * clip's own sound goes down to `DUCK_DB` around the words and comes back up
+ * between them. The render bakes that into the mix; here it is the curve on
+ * the clip, as keyframes in seconds from the clip's start with their level
+ * in dB, so an editor sees where the bed was pulled down and by how much and
+ * can redraw it. No word times, no curve: the render keys off the voice
+ * then, and there is nothing to describe but that it ducks.
+ */
+export function duckEffect(c: Pick<EdlCut, "voiceKey" | "voiceWords" | "start_ms" | "end_ms">) {
+  if (!c.voiceKey) return null;
+  const durationS = Math.max(0, (c.end_ms - c.start_ms) / 1000);
+  const runs = speechRuns(c.voiceWords ?? []);
+  const points = runs.length ? envelope(runs, { durationS }) : [];
+  return {
+    OTIO_SCHEMA: "Effect.1",
+    name: "Duck under the voice",
+    effect_name: "AudioVolume",
+    metadata: {
+      aldershot: {
+        duckDb: DUCK_DB,
+        voice: c.voiceKey,
+        keyframes: points.map((p) => ({ tS: Math.round(p.tS * 1000) / 1000, db: p.gain >= 1 ? 0 : Math.round(20 * Math.log10(p.gain) * 10) / 10 })),
+        ...(points.length ? {} : { note: "No word times for this voice: the render ducks by listening to it instead." }),
+      },
+    },
+  };
+}
+
 function clip(c: EdlCut, opts: OtioOpts, info: MediaInfo | undefined) {
+  const duck = c.audioOnly ? null : duckEffect(c);
   return {
     OTIO_SCHEMA: "Clip.1",
     metadata: {
@@ -137,13 +186,53 @@ function clip(c: EdlCut, opts: OtioOpts, info: MediaInfo | undefined) {
         ...(c.voiceKey ? { voiceOver: c.voiceKey } : {}),
       },
     },
-    name: clipName(c.text),
-    source_range: range(c.start_ms, c.end_ms - c.start_ms),
-    effects: [],
+    name: c.card ? clipName(c.card) : clipName(c.text),
+    source_range: c.card ? range(0, c.end_ms - c.start_ms) : range(c.start_ms, c.end_ms - c.start_ms),
+    effects: duck ? [duck] : [],
     markers: [],
     enabled: true,
-    media_reference: mediaReference(c.sourceKey, info),
+    media_reference: c.card ? cardReference(c) : mediaReference(c.sourceKey, info),
   };
+}
+
+/**
+ * THE CAPTIONS, DESCRIBED: one generated clip per cue on a track of their own,
+ * named by its words and carrying them, timed on the cut as the render times
+ * them (`captionCues`, the same list). The track arrives switched off, because
+ * no editor draws a generator it doesn't know and an empty clip over the
+ * picture would read as missing media; switched on, retyped or replaced with
+ * the editor's own titles, it is the captions as decisions instead of pixels.
+ */
+function captionTrack(edl: Edl) {
+  const cues = captionCues(edl);
+  if (!cues.length) return null;
+  const children: unknown[] = [];
+  let at = 0;
+  for (const q of cues) {
+    if (q.start_ms > at) children.push(gap(q.start_ms - at, "—"));
+    const dur = Math.max(0, q.end_ms - Math.max(at, q.start_ms));
+    if (!dur) continue;
+    children.push({
+      OTIO_SCHEMA: "Clip.1",
+      metadata: { aldershot: { caption: q.text } },
+      name: clipName(q.text),
+      source_range: range(0, dur),
+      effects: [],
+      markers: [],
+      enabled: true,
+      media_reference: {
+        OTIO_SCHEMA: "GeneratorReference.1",
+        metadata: {},
+        name: "caption",
+        generator_kind: "aldershot.caption",
+        parameters: { text: q.text },
+        available_range: range(0, dur),
+        available_image_bounds: null,
+      },
+    });
+    at = Math.max(at, q.start_ms) + dur;
+  }
+  return { ...track("Captions", "Video", children), enabled: false };
 }
 
 function gap(durationMs: number, name: string) {
@@ -220,10 +309,13 @@ export function buildOtio(edl: Edl, opts: OtioOpts): unknown {
     at += dur;
   }
 
-  const tracks = [track("V1", "Video", video)];
+  const tracks: unknown[] = [track("V1", "Video", video)];
   /* No voice anywhere means no audio track, rather than an empty one: an
      empty track is a thing an editor has to notice and delete. */
   if (audio.length) tracks.push(track("A1", "Audio", audio));
+  /* The captions over the picture, off until an editor turns them on. Last, so they sit above V1. */
+  const captions = captionTrack(edl);
+  if (captions) tracks.push(captions);
 
   return {
     OTIO_SCHEMA: "Timeline.1",
@@ -232,15 +324,18 @@ export function buildOtio(edl: Edl, opts: OtioOpts): unknown {
         /*
          * WHAT THIS FILE IS NOT.
          *
-         * Doc 09: lossy for kinetic type and ducking curves. Captions, the
-         * sound chain and burned-in graphics are rendered, not described, so
-         * they are not here — and a person who opens this in Resolve and
-         * wonders where the captions went should find the answer in the file
-         * rather than in a support thread.
+         * Doc 09 called this format lossy for kinetic type and ducking
+         * curves. Since 20 Dec the captions are a track of their own (off
+         * until turned on), the duck is a curve on each clip a voice is
+         * mixed over, and a card is a generated clip with its words. What is
+         * still only in the render is the loudness pass and the levels
+         * matched across videos — and a person who opens this in Resolve and
+         * wonders where those went should find the answer in the file.
          */
         note:
-          "The cuts, in order, from Aldershot. Captions, sound processing and " +
-          "graphics are rendered rather than described and are not in this file.",
+          "The cuts, in order, from Aldershot. Captions are on their own track, switched off; " +
+          "the duck under a voice is a curve on its clip; a card is a generated clip with its words. " +
+          "The loudness pass and matched levels are rendered rather than described.",
         timing: opts.timing,
         durationMs: edl.durationMs,
       },

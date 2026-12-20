@@ -39,7 +39,9 @@ const otioOf = (edl: Parameters<typeof buildOtio>[0], timing: TimingSource) =>
 
 /** Every Clip.1's aldershot metadata, in order. */
 const marks = (o: unknown): Array<{ blockId: string; timing: string }> =>
-  (o as { tracks: { children: Array<{ children: unknown[] }> } }).tracks.children
+  /* The cut's clips: the captions track (src/otio.ts, captionTrack) carries cues, not cuts. */
+  (o as { tracks: { children: Array<{ name: string; children: unknown[] }> } }).tracks.children
+    .filter((t) => t.name !== "Captions")
     .flatMap((t) => t.children)
     .filter((c) => (c as { OTIO_SCHEMA?: string }).OTIO_SCHEMA === "Clip.1")
     .map((c) => (c as { metadata: { aldershot: { blockId: string; timing: string } } }).metadata.aldershot);

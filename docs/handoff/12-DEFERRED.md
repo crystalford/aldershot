@@ -105,7 +105,15 @@ nobody can check.
   argument, because input-metering looks like the worse deal until somebody
   explains the second cut.
 
-- **Decisions that are rendered rather than described.** The .otio carries two
+- **Decisions that are rendered rather than described: mostly described since
+  20 Dec** (src/otio.ts). The .otio now carries the captions as a track of
+  their own, one generated clip per cue with its words, switched off so no
+  editor draws an empty generator over the picture; the duck under a voice as
+  an AudioVolume effect on the clip, keyframed from the same envelope the
+  render uses; and a card as a generated clip carrying its words instead of a
+  link to a file that doesn't exist. Still only in the render: the loudness
+  pass and the levels matched across videos, and the .xml for Premiere, which
+  says so in its marker. The history, kept: the .otio carried two
   tracks — V1 the cuts, A1 a voiceover — and the captions, the sound chain and
   the generated graphics are baked into the rendered file. The export panel
   and the file's own metadata both say so, which is honest and is not the same
