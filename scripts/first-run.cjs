@@ -654,6 +654,8 @@ async function main() {
       /* Every cut after the first is on a bar line: two seconds apart at 120 a minute, from the first beat. */
       const off = (t) => { const d = (((sh.startS + t - heard.beat_s) % 2) + 2) % 2; return Math.min(d, 2 - d); };
       if (edges.length !== 3 || edges.slice(1).some((t) => off(t) > 0.06)) throw new Error(`the cuts begin at ${JSON.stringify(edges)}s, and the bars of what was heard are every 2s from ${heard.beat_s}s`);
+      /* This step compares the file's frames with their sources, so the house look (src/house.ts), which lays light and grain over every frame, is switched off for it. The film step above renders with it on. */
+      await page.request.post(`${BASE}/p/${id}/film/wide/house`, { form: { on: '0' }, maxRedirects: 0 });
       const res = await page.request.post(`${BASE}/p/${id}/film/render`, { form: {}, maxRedirects: 0 });
       if (res.status() >= 400) throw new Error(`Render the film answered ${res.status()}`);
       const row = () => one("SELECT state, r2_key, duration_s, promised_s, error FROM renders WHERE project_id=? AND kind='film' ORDER BY created_at DESC LIMIT 1", id);
@@ -730,6 +732,8 @@ async function main() {
       await page.goto(`${BASE}/p/${id}/film`, { waitUntil: 'load' });
       const sh = await page.evaluate(() => JSON.parse(document.getElementById('film-play').textContent).shots[0]);
       if (sh.look !== 'clip' || sh.by !== `Credit: ${row.credit}` || !/stock library/.test(sh.label || '')) throw new Error(`the shot plays as ${sh.look}, labelled "${sh.label}", by "${sh.by}"`);
+      /* This step compares the file's frames with their sources, so the house look (src/house.ts), which lays light and grain over every frame, is switched off for it. The film step above renders with it on. */
+      await page.request.post(`${BASE}/p/${id}/film/wide/house`, { form: { on: '0' }, maxRedirects: 0 });
       const ren = await page.request.post(`${BASE}/p/${id}/film/render`, { form: {}, maxRedirects: 0 });
       if (ren.status() >= 400) throw new Error(`Render the film answered ${ren.status()}`);
       const done = () => one("SELECT state, r2_key, error FROM renders WHERE project_id=? AND kind='film' ORDER BY created_at DESC LIMIT 1", id);
@@ -777,6 +781,8 @@ async function main() {
       const sh = await page.evaluate(() => JSON.parse(document.getElementById('film-play').textContent).shots[0]);
       const cuts = sh.montage ? sh.montage.cuts : [];
       if (cuts.length !== 2 || cuts[0].video || !cuts[1].video) throw new Error(`the shot plays ${JSON.stringify(cuts.map((c) => (c.video ? 'video' : 'picture')))}, not a picture then a video`);
+      /* This step compares the file's frames with their sources, so the house look (src/house.ts), which lays light and grain over every frame, is switched off for it. The film step above renders with it on. */
+      await page.request.post(`${BASE}/p/${id}/film/wide/house`, { form: { on: '0' }, maxRedirects: 0 });
       const res = await page.request.post(`${BASE}/p/${id}/film/render`, { form: {}, maxRedirects: 0 });
       if (res.status() >= 400) throw new Error(`Render the film answered ${res.status()}`);
       const row = () => one("SELECT state, r2_key, error FROM renders WHERE project_id=? AND kind='film' ORDER BY created_at DESC LIMIT 1", id);
@@ -828,6 +834,8 @@ async function main() {
     await page.goto(`${BASE}/p/${id}/film`, { waitUntil: 'load' });
     const sh = await page.evaluate(() => JSON.parse(document.getElementById('film-play').textContent).shots[0]);
     if (sh.look !== 'clip' || !sh.clip || sh.clip.src !== `/media/${row.r2_key}` || sh.sound.take !== sh.clip.src) throw new Error(`the line's shot plays ${sh.look} ${JSON.stringify(sh.clip)}, not the take`);
+    /* This step compares the file's frames with their sources, so the house look (src/house.ts), which lays light and grain over every frame, is switched off for it. The film step above renders with it on. */
+    await page.request.post(`${BASE}/p/${id}/film/wide/house`, { form: { on: '0' }, maxRedirects: 0 });
     const r = await page.request.post(`${BASE}/p/${id}/film/render`, { form: {}, maxRedirects: 0 });
     if (r.status() >= 400) throw new Error(`Render the film answered ${r.status()}`);
     const ren = () => one("SELECT state, r2_key, error FROM renders WHERE project_id=? AND kind='film' ORDER BY created_at DESC LIMIT 1", id);
