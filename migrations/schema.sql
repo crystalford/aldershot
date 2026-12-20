@@ -474,6 +474,16 @@ CREATE TABLE IF NOT EXISTS film_claim_reads (
     PRIMARY KEY (project_id, shot, said)
   );
 
+CREATE TABLE IF NOT EXISTS agent_keys (
+    user_id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL,
+    tail TEXT NOT NULL,
+    made_at INTEGER NOT NULL,
+    seen_at INTEGER
+  );
+
+CREATE UNIQUE INDEX IF NOT EXISTS agent_keys_by_hash ON agent_keys(token_hash);
+
 CREATE TABLE IF NOT EXISTS home_fetchers (
     user_id TEXT PRIMARY KEY,
     token_hash TEXT NOT NULL,

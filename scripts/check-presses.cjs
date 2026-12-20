@@ -487,6 +487,42 @@ async function main() {
       if (!/isn’t in NASA’s library/.test(said)) return "the page says " + JSON.stringify(said.slice(0, 80));
       return (await page.locator("#clip img").count()) === 0 || "a picture is on the shot";
     });
+    /* An agent's key (src/agent.ts): Settings makes it and shows it once; with it, the doors answer this person's
+       own moments, cuts and why a cut is what it is, and a cut's receipts only once its page is published; without
+       it, or after Remove, every door says 401. */
+    await press("Make a key under Agents shows it once, and with it the agent's doors answer and without it they don't", async () => {
+      await go(BASE + "/settings#agents");
+      const button = page.locator("#agents button", { hasText: /Make a (new )?key/ });
+      if (!(await button.count())) return "Settings has no Agents section";
+      await Promise.all([page.waitForLoadState("load"), button.first().click()]);
+      const key = ((await page.locator("#agent-key").innerText().catch(() => "")) || "").trim();
+      if (!/^[0-9a-f]{48}$/.test(key)) return "the page shows " + JSON.stringify(key.slice(0, 60));
+      const ask = async (path, k = key) => {
+        const r = await fetch(BASE + path, { headers: k ? { authorization: "Bearer " + k } : {} });
+        return { status: r.status, body: await r.json().catch(() => null) };
+      };
+      const list = await ask("/agent/v1");
+      if (list.status !== 200 || !list.body.tools || list.body.tools.length !== 4) return "the list of tools answered " + list.status;
+      const cuts = await ask("/agent/v1/cuts");
+      if (!cuts.body || !cuts.body.cuts.some((x) => x.id === pid)) return "the press cut isn't among the cuts";
+      /* Nothing asked: the newest moments. Then a word one of them says, which has to find it again. */
+      const newest = await ask("/agent/v1/moments");
+      if (newest.status !== 200 || !Array.isArray(newest.body.moments) || !newest.body.moments.length) return "search_moments with no words gave no moments";
+      const word = (newest.body.moments[0].quote.match(/[A-Za-z]{6,}/) || [])[0];
+      if (!word) return "the newest moment has no word to search for";
+      const found = await ask("/agent/v1/moments?q=" + encodeURIComponent(word));
+      if (found.status !== 200 || !found.body.moments.some((m) => m.quote.toLowerCase().includes(word.toLowerCase()))) return "search_moments didn't find “" + word + "”";
+      if (/score|confidence/i.test(JSON.stringify(found.body))) return "search_moments answered with a score";
+      const why = await ask("/agent/v1/cuts/" + pid + "/explain");
+      if (why.status !== 200 || !Array.isArray(why.body.rules)) return "explain_cut answered " + why.status;
+      const rec = await ask("/agent/v1/cuts/" + pid + "/receipts");
+      if (rec.status !== 200 || rec.body.published !== false) return "an unpublished cut's receipts answered " + JSON.stringify(rec.body).slice(0, 80);
+      if ((await ask("/agent/v1/cuts/nope/explain")).status !== 404) return "a cut that isn't theirs didn't answer 404";
+      if ((await ask("/agent/v1", "")).status !== 401) return "no key wasn't refused";
+      await go(BASE + "/settings#agents");
+      await Promise.all([page.waitForLoadState("load"), page.locator("#agents button", { hasText: "Remove the key" }).click()]);
+      return (await ask("/agent/v1")).status === 401 || "a removed key still opens the doors";
+    });
     /* The home downloader (src/home-fetch.ts): Settings' button makes a key and shows the line to paste once,
        and the key in that line is one the program's door opens to. The program itself runs on the owner's
        Windows computer; what it says to the site is pressed in test/home-fetch.test.ts. */
