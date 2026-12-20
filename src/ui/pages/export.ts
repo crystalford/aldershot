@@ -93,7 +93,7 @@ export function exportPanel(projectId: string, plan: string): string {
     -->
     <div style="margin-top:10px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
       <a href="/api/projects/${esc(projectId)}/timeline.otio" style="flex:none;font-size:${SIZE.meta};font-weight:600;color:${ACCENT.gold};text-decoration:none">Take it elsewhere &nearr;</a>
-      <span style="flex:1 1 200px;min-width:0;font-size:${SIZE.meta};color:${C.ink32}">The cuts as a timeline (.otio) for Resolve or Premiere, each clip named by what is said in it and carrying its quote, its source and where its timings came from. Captions, sound work and graphics are rendered rather than described, so those stay here.</span>
+      <span style="flex:1 1 200px;min-width:0;font-size:${SIZE.meta};color:${C.ink32}">The cuts as a timeline (.otio) for Resolve or Premiere, each clip named by what is said in it and carrying its quote, its source and where its timings came from. Captions come on a track of their own, switched off, the duck under a voice as a curve on its clip, and cards as clips with their words; the loudness pass is rendered rather than described, so that stays here.</span>
     </div>
     <!--
       THE SAME CUTS FOR PREMIERE, which doesn't open an .otio without a beta

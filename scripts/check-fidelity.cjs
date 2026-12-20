@@ -2239,9 +2239,11 @@ const SIGNED_OFF = new Map([
       "kind of lie this product cannot tell.",
   ],
   [
-    "The cuts as a timeline (.otio) for Resolve or Premiere, each clip named by what is said in it and carrying its quote, its source and where its timings came from. Captions, sound work and graphics are rendered rather than described, so those stay here.",
+    "The cuts as a timeline (.otio) for Resolve or Premiere, each clip named by what is said in it and carrying its quote, its source and where its timings came from. Captions come on a track of their own, switched off, the duck under a voice as a curve on its clip, and cards as clips with their words; the loudness pass is rendered rather than described, so that stays here.",
     "The OTIO escape hatch (doc 11, Phase 7). The prototype shows no " +
       "export panel at all.\n\n" +
+      "Reworded 20 Dec: captions, the duck and cards are in the file now " +
+      "(src/otio.ts), so the limit names only what is still rendered.\n\n" +
       "The second sentence is a limit, said before the download rather " +
       "than discovered in Resolve: OTIO carries the cuts, and the caption " +
       "burn-in and the ducking are baked into the rendered file. Somebody " +
