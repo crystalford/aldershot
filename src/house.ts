@@ -133,7 +133,7 @@ export interface HousePlan {
   whooshes: number[];
   whooshS: number;
   /** The low bed, when the film has no music of its own; how loud, and where the film ends. */
-  bed: { level: number; end: number } | null;
+  bed: { level: number; end: number; silent: Array<[number, number]> } | null;
 }
 
 /**
@@ -154,7 +154,8 @@ export function housePlan(shots: PlayShot[], o: { music: boolean; font: string }
     fadeS: CHAPTER_FADE_S,
     whooshes: firsts.slice(1).map((s) => Math.max(0, Math.round((s.startS - WHOOSH_LEAD_S) * 1000) / 1000)),
     whooshS: WHOOSH_S,
-    bed: o.music || end <= 0 ? null : { level: BED_LEVEL, end },
+    /* The bed is the film's music when it has none, so it keeps the music's one rule about silence: it stops under a shot planned as silence (src/film-music.ts, musicLevel). */
+    bed: o.music || end <= 0 ? null : { level: BED_LEVEL, end, silent: shots.filter((s) => s.sound.mode === "silence").map((s): [number, number] => [s.startS, s.startS + s.dur]) },
   };
 }
 

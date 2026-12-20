@@ -37,7 +37,12 @@ test("a chapter mark at the start of each section, a rush of air into each one a
 
   assert.deepEqual(plan.whooshes, firsts.slice(1).map((f) => Math.round((f.startS - WHOOSH_LEAD_S) * 1000) / 1000), "into every section after the first, just before its cut");
   const end = all[all.length - 1].startS + all[all.length - 1].dur;
-  assert.deepEqual(plan.bed, { level: plan.bed!.level, end });
+  assert.deepEqual(plan.bed, { level: plan.bed!.level, end, silent: all.filter((s) => s.sound.mode === "silence").map((s) => [s.startS, s.startS + s.dur]) });
+  /* A shot planned as silence is silent under the bed too, as the music is (src/film-music.ts). */
+  const k = all.findIndex((s) => s.sound.mode !== "silence");
+  const hushed = all.map((s, i) => (i === k ? { ...s, sound: { ...s.sound, mode: "silence" as const } } : s));
+  assert.ok(housePlan(hushed, { music: false, font: "X" }).bed!.silent.some(([a, b]) => a === all[k].startS && b === all[k].startS + all[k].dur));
+  assert.ok(!plan.bed!.silent.some(([a]) => a === all[k].startS));
   assert.ok(plan.bed!.level > 0 && plan.bed!.level <= 0.08, "quiet");
   assert.equal(housePlan(all, { music: true, font: "X" }).bed, null, "a film with music of its own has no bed");
 

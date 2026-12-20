@@ -1340,6 +1340,11 @@ function render(plan, res) {
         const whS = clamp(house.whooshS, 0.2, 2, 0.7);
         const whooshes = (Array.isArray(house.whooshes) ? house.whooshes : []).map(Number).filter((t) => Number.isFinite(t) && t >= 0).slice(0, 200);
         const bed = house.bed && Number(house.bed.end) > 0 ? { level: clamp(house.bed.level, 0, 0.2, 0.05), end: Number(house.bed.end) } : null;
+        /* Where the bed stops: the shots planned as silence, as the music stops for them. */
+        const hush = (house.bed && Array.isArray(house.bed.silent) ? house.bed.silent : [])
+          .map((r) => [Number(r && r[0]), Number(r && r[1])])
+          .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && b > a)
+          .slice(0, 300);
         /* The grade is the Worker's filter list: letters, numbers and the few marks a filter is written with, nothing else. */
         const grade = typeof house.grade === "string" && /^[a-z0-9=:.,_ /-]+$/i.test(house.grade) ? house.grade : "null";
 
@@ -1367,7 +1372,8 @@ function render(plan, res) {
         const mixes = ["[main]"];
         g.push("[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,asplit=2[main][sc]");
         if (bed) {
-          g.push(`[${bIn}:a]lowpass=f=700,afade=t=in:d=3,afade=t=out:st=${Math.max(0, bed.end - 3).toFixed(3)}:d=3,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[bedraw]`);
+          const mute = hush.length ? `,volume=0:enable='${hush.map(([a, b]) => `between(t,${a.toFixed(3)},${b.toFixed(3)})`).join("+")}'` : "";
+          g.push(`[${bIn}:a]lowpass=f=700,afade=t=in:d=3,afade=t=out:st=${Math.max(0, bed.end - 3).toFixed(3)}:d=3${mute},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[bedraw]`);
           g.push("[bedraw][sc]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=500[bed]");
           mixes.push("[bed]");
         } else {
