@@ -120,7 +120,7 @@ import { clearDirection, directionProgress, filmDirections, goDirection, settleD
 import { DEFAULT_BUDGET } from "./scout-stop.ts";
 import { isWaiting, lookQuery, readLook, skipKey } from "./film-look.ts";
 import { addCuts, fillerCuts, findPhrase, isSegmentCut, isWordCut, parseCuts, pauseCuts, phraseCuts, serialiseCuts, timeSaved, toggleSegment, toggleWord, type Cut } from "./cuts.ts";
-import { ASPECTS, CAPTION_STYLES, createRender, edlForProject, isAspect, isFormat, listFinished, listRenders, type Aspect, type Format } from "./render-job.ts";
+import { ASPECTS, CAPTION_STYLES, createRender, reframeOf, edlForProject, isAspect, isFormat, listFinished, listRenders, type Aspect, type Format } from "./render-job.ts";
 import { encoderFor } from "./encode.ts";
 import { CLIENT_JS } from "./ui/client.ts";
 import { SW_JS } from "./ui/sw.ts";
@@ -4955,7 +4955,7 @@ app.post("/api/projects/:id/blocks/short", async (c) => {
   const project = await getProject(c.env.DB, c.req.param("id"), user.id);
   if (!project?.source_id) return c.json({ error: "not found" }, 404);
 
-  const b = await body<{ block?: string; aspect?: string; captionStyle?: string }>(c);
+  const b = await body<{ block?: string; aspect?: string; captionStyle?: string; reframe?: string }>(c);
   if (!b.block) return c.json({ error: "which block?" }, 400);
 
   const source = await getSource(c.env.DB, project.source_id, user.id);
@@ -5014,6 +5014,8 @@ app.post("/api/projects/:id/blocks/short", async (c) => {
     clipId: clip.id,
     aspect,
     captionStyle,
+    /* Follow the speaker unless the whole frame was asked for, as the canvas has it. */
+    reframe: reframeOf(b.reframe),
   });
   /* The render, not the clip — see the note on the cut export's job. */
   const job = await createJob(c.env.DB, { user_id: user.id, type: "render", ref_id: renderId });
@@ -8056,7 +8058,7 @@ app.post("/api/clips/:id/render", async (c) => {
     .first<{ id: string }>();
   if (!clip) return c.json({ error: "not found" }, 404);
 
-  const b = await body<{ aspect?: string; captionStyle?: string }>(c);
+  const b = await body<{ aspect?: string; captionStyle?: string; reframe?: string }>(c);
   /* Unrecognised values fall back rather than reaching ffmpeg: 9:16 because a
      short is vertical, and no captions because burned-in text cannot be taken
      back out of a finished file. */
@@ -8068,7 +8070,7 @@ app.post("/api/clips/:id/render", async (c) => {
      and this defaulted to it too, so no short ever got any. */
   const captionStyle = CAPTION_STYLES.includes(b.captionStyle as never) ? (b.captionStyle as string) : "Bold";
 
-  const renderId = await createShortRender(c.env.DB, { userId: user.id, clipId: clip.id, aspect, captionStyle });
+  const renderId = await createShortRender(c.env.DB, { userId: user.id, clipId: clip.id, aspect, captionStyle, reframe: reframeOf(b.reframe) });
   /* The render, not the clip — see the note on the cut export's job. */
   const job = await createJob(c.env.DB, { user_id: user.id, type: "render", ref_id: renderId });
 

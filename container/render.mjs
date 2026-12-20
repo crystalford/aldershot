@@ -38,6 +38,7 @@ import { soundMeter, RATE as SOUND_RATE } from "./sound.mjs";
 import { tempoMeter, RATE as TEMPO_RATE } from "./tempo.mjs";
 import { karaoke } from "./captions.mjs";
 import { levelGains, partLufs } from "./levels.mjs";
+import { cropX, pan, track } from "./follow.mjs";
 
 /**
  * Captions, burned in.
@@ -659,9 +660,60 @@ function render(plan, res) {
         });
       };
 
+      /*
+       * REFRAME (a short's "Follow the speaker" and "Whole frame"). Whole frame
+       * boxes the picture whatever its shape. Follow the speaker crops a wide
+       * picture where the face is rather than from the middle: two frames a
+       * second are read for faces (faces.py), the pan is solved over them
+       * (follow.mjs), and the crop moves along it. A part with no face in it,
+       * or that can't be read, is cropped from the middle as before, and the
+       * count of parts followed goes back to the Worker as x-reframe.
+       */
+      const STEP = 0.5;
+      const followCentres = async (cut, i) => {
+        const fdir = `${dir}/follow-${String(i).padStart(4, "0")}`;
+        mkdirSync(fdir, { recursive: true });
+        await runFfmpeg([
+          "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+          "-ss", String(cut.start_s), "-to", String(cut.end_s), "-i", at(cut.url),
+          "-vf", `fps=${1 / STEP},scale=320:-2`, "-q:v", "4", "-y", `${fdir}/f-%05d.jpg`,
+        ]);
+        const said = await new Promise((resolve) => {
+          const py = spawn(process.env.FACES_PYTHON || "/opt/venv/bin/python", [process.env.FACES_SCRIPT || "/app/faces.py", fdir], { stdio: ["ignore", "pipe", "pipe"] });
+          let so = "";
+          const timer = setTimeout(() => { try { py.kill("SIGKILL"); } catch {} }, 300000);
+          py.stdout.on("data", (d) => (so += d));
+          py.on("error", () => { clearTimeout(timer); resolve(null); });
+          py.on("close", () => {
+            clearTimeout(timer);
+            try { resolve(JSON.parse(so.trim().split("\n").pop() || "")); } catch { resolve(null); }
+          });
+        });
+        await rm(fdir, { recursive: true, force: true }).catch(() => {});
+        if (!said || said.ok !== true || !Array.isArray(said.frames)) return null;
+        const xs = track(said.frames);
+        return xs.some((x) => x !== null) ? xs : null;
+      };
+      job.reframe = { followed: 0, of: 0 };
+      const frameFor = async (cut, i) => {
+        const base = fillFor(cut.url);
+        if (!cut.url || cut.clip) return base;
+        if (plan.reframe === "whole") return PAD;
+        const shape = shapes.get(cut.url);
+        if (plan.reframe !== "follow" || base !== CROP || !shape) return base;
+        /* How much of the scaled picture's width the frame keeps. */
+        const crop = w / (shape.w * (h / shape.h));
+        if (crop >= 0.98) return base;
+        job.reframe.of++;
+        const xs = await followCentres(cut, i).catch(() => null);
+        if (!xs) return base;
+        job.reframe.followed++;
+        return `scale=-2:${h},crop=${w}:${h}:x='${cropX(pan(xs, STEP, crop), STEP)}':y=0,setsar=1`;
+      };
+
       const encode = async (cut, i) => {
         const out = `${dir}/part-${String(i).padStart(4, "0")}.mp4`;
-        const vf = fillFor(cut.url);
+        const vf = await frameFor(cut, i);
 
         if (cut.clip && cut.url) {
           // A CLIP OF THE PERSON'S OWN ON A FILM'S SHOT (src/film-clips.ts).
@@ -1416,6 +1468,7 @@ function renderResult(id, res) {
        not a pass. */
     ...(job.loudness ? { "x-loudness": job.loudness } : {}),
     ...(job.levels ? { "x-levels": job.levels } : {}),
+    ...(job.reframe && job.reframe.of ? { "x-reframe": `${job.reframe.followed}/${job.reframe.of}` } : {}),
   });
   createReadStream(job.outPath).pipe(res).on("close", () => {
     RENDERS.delete(id);

@@ -48,7 +48,7 @@ import {
   type Grade,
   type Graded,
 } from "../../shorts.ts";
-import { ASPECTS, CAPTION_STYLES } from "../../render-job.ts";
+import { ASPECTS, CAPTION_STYLES, REFRAME_SAYS, REFRAMES } from "../../render-job.ts";
 import { dial } from "./home.ts";
 import { DEFAULT_MODE, type AskMode } from "../../decide.ts";
 import { blockStrip, CHIP_COLOURS, keyHints, letterFor, sourceChips, switcher, type ChipSource, type SwitchItem } from "../switcher.ts";
@@ -1578,6 +1578,8 @@ function focusedShort(
 
         <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px">
           ${chips("Shape", "short-aspect", ASPECTS, "9:16")}
+          ${chips("Reframe", "short-reframe", REFRAMES, "Follow the speaker")}
+          <div data-content style="margin-left:76px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink32}">${REFRAME_SAYS}</div>
           ${chips("Captions", "short-caption", CAPTION_STYLES, "Bold")}
         </div>
 

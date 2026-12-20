@@ -5357,6 +5357,7 @@ const pickOne = (cls) =>
   });
 pickOne("short-aspect");
 pickOne("short-caption");
+pickOne("short-reframe");
 
 /* Skipping is a decision about the shortlist, not a deletion: nothing is
    removed, the card says it was skipped, and it can be taken back. */
@@ -5421,6 +5422,7 @@ document.querySelectorAll(".short-make").forEach((btn) => {
           block: btn.getAttribute("data-block"),
           aspect: chosen("short-aspect", "9:16"),
           captionStyle: chosen("short-caption", "Bold"),
+          reframe: chosen("short-reframe", "Follow the speaker"),
         }),
       });
       if (!res.ok) {

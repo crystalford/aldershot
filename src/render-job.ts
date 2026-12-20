@@ -11,6 +11,7 @@
  * here: nothing is destroyed.
  */
 
+import type { Reframe } from "./edl.ts";
 import { marksFor } from "./cut-marks.ts";
 import { plainWhy, RENDER_FAILED } from "./plain-why.ts";
 import type { Env } from "./env.ts";
@@ -48,6 +49,15 @@ export type Aspect = "16:9" | "9:16" | "1:1" | "4:5";
 export const ASPECTS = ["9:16", "1:1", "4:5"] as const;
 /* "Word by word" (the prototype's name for it) shows a few words at a time, each lighting as it is said (src/captions.ts, wordCues); it needs word timings and reads as lines where a cut has none. */
 export const CAPTION_STYLES = ["Bold", "Clean", "Word by word", "None"] as const;
+/*
+ * How a short of a wide recording is made to fit (the canvas's Reframe):
+ * following the face, or the whole picture boxed. Said as the canvas says
+ * them; stored as the word the encoder reads.
+ */
+export const REFRAMES = ["Follow the speaker", "Whole frame"] as const;
+/** What Reframe does, under its choices. */
+export const REFRAME_SAYS = "Follow the speaker keeps the largest face in frame as it moves; where it finds no face it keeps the middle. Whole frame shows all of the picture, with bars.";
+export const reframeOf = (said: unknown): Reframe => (said === "Whole frame" || said === "whole" ? "whole" : "follow");
 
 /**
  * What you can actually export as, and what each one is for.

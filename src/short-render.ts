@@ -17,6 +17,8 @@
  * product's stated rule is that nothing renders until you say so.
  */
 
+import { reframeOf } from "./render-job.ts";
+import type { Reframe } from "./edl.ts";
 import { parseWords, wordEndMs, wordStartMs } from "./cuts.ts";
 import { plainWhy } from "./plain-why.ts";
 import type { Env } from "./env.ts";
@@ -79,7 +81,7 @@ export async function runShortRender(env: Env, opts: ShortRenderOpts): Promise<v
     const render = await env.DB
       .prepare(`SELECT * FROM renders WHERE id=? AND user_id=?`)
       .bind(renderId, opts.userId)
-      .first<{ format: string; aspect: string; caption_style: string | null }>();
+      .first<{ format: string; aspect: string; caption_style: string | null; reframe: string | null }>();
     if (!render) return void (await fail("That export isn't there any more."));
 
     const clip = await env.DB
@@ -133,6 +135,8 @@ export async function runShortRender(env: Env, opts: ShortRenderOpts): Promise<v
       aspect: render.aspect,
       durationS: (clip.end_ms - clip.start_ms) / 1000,
       ...(wantsCaptions ? { captions, captionStyle: render.caption_style as string } : {}),
+      /* A short made before Reframe has none, and stays cut from the middle. */
+      ...(render.reframe ? { reframe: reframeOf(render.reframe) } : {}),
     };
 
     /* Same conversation as a full export — see src/encode.ts. A short is one
@@ -165,6 +169,9 @@ export async function runShortRender(env: Env, opts: ShortRenderOpts): Promise<v
      * reads; there was no reason this path was not reading it.
      */
     const measuredS = Math.round(Number(res.headers.get("x-duration-s")) || 0);
+    /* How much of it followed a face: "1/1", or "0/1" when none was found and the middle was kept. */
+    const followed = res.headers.get("x-reframe");
+    if (followed) console.log(`[short] ${renderId} followed the speaker in ${followed} part(s)`);
     const promisedS = Math.round(plan.durationS);
     const long = lengthVerdict({ promisedMs: plan.durationS * 1000, measuredS: measuredS || null });
     if (!long.ok) console.log(`[short] length: ${long.says}`);
@@ -195,15 +202,15 @@ export async function runShortRender(env: Env, opts: ShortRenderOpts): Promise<v
 /** The render row a short's job writes into. */
 export async function createShortRender(
   db: D1Database,
-  opts: { userId: string; clipId: string; aspect: string; captionStyle: string; format?: string },
+  opts: { userId: string; clipId: string; aspect: string; captionStyle: string; format?: string; reframe?: Reframe },
 ): Promise<string> {
   const id = ulid();
   await db
     .prepare(
-      `INSERT INTO renders (id,project_id,user_id,kind,format,aspect,caption_style,clip_id,r2_key,stream_uid,duration_s,bytes,state,error,created_at)
-       VALUES (?,NULL,?,'short',?,?,?,?,NULL,NULL,NULL,NULL,'queued',NULL,?)`,
+      `INSERT INTO renders (id,project_id,user_id,kind,format,aspect,caption_style,clip_id,r2_key,stream_uid,duration_s,bytes,state,error,created_at,reframe)
+       VALUES (?,NULL,?,'short',?,?,?,?,NULL,NULL,NULL,NULL,'queued',NULL,?,?)`,
     )
-    .bind(id, opts.userId, opts.format ?? "mp4_1080", opts.aspect, opts.captionStyle, opts.clipId, Date.now())
+    .bind(id, opts.userId, opts.format ?? "mp4_1080", opts.aspect, opts.captionStyle, opts.clipId, Date.now(), opts.reframe ?? "follow")
     .run();
   return id;
 }

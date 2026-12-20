@@ -107,11 +107,12 @@ test("the hook is the opening, clamped so it cannot run out of the frame", () =>
 
 /* ── What it refuses ────────────────────────────────────────────────────── */
 
-test("there is no Reframe control, because two of its three options are lies", () => {
+test("Reframe offers the two the encoder can do, following by default; Split screen, which nothing draws, is not offered", () => {
+  /* It used to be absent, because two of the Editor canvas's three options needed a face model the container did not have. It has one now (container/faces.py), and the Cut canvas offers these two. */
   const html = shorts();
-  for (const lie of ["Follow the speaker", "Split screen", "Reframe"]) {
-    assert.ok(!html.includes(lie), `${lie} needs a capability nothing in this codebase has`);
-  }
+  assert.match(html, /class="short-reframe" data-value="Follow the speaker" aria-pressed="true"/);
+  assert.match(html, /class="short-reframe" data-value="Whole frame" aria-pressed="false"/);
+  assert.ok(!html.includes("Split screen"), "nothing draws two people one above the other");
 });
 
 test("Shape offers what ASPECTS validates, and nothing else", () => {
