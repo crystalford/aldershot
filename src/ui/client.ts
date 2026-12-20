@@ -6529,7 +6529,9 @@ document.querySelectorAll(".cut-length").forEach((box) => {
   const full = Number(box.getAttribute("data-full")) || 0;
   if (!range || !says || !full) return;
   const mmss = (n) => Math.floor(n / 60) + ":" + String(Math.round(n) % 60).padStart(2, "0");
-  const atEnd = () => Number(range.value) >= full - 2;
+  /* The slider moves in fives from 15, so a full length that isn't on that grid is reached at the last step: within
+     one step of the end is the end. Found by the press on a 28-second cut, where the top of the slider was 25. */
+  const atEnd = () => Number(range.value) + Number(range.step || 5) > full;
   range.addEventListener("input", () => {
     says.textContent = atEnd() ? "Full length, " + mmss(full) : "Under " + mmss(Number(range.value));
   });

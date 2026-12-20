@@ -285,6 +285,8 @@ test("letting go of it sets the length rule the sentence makes, and the end swit
   const index = readFileSync("src/index.ts", "utf8");
   const route = index.slice(index.indexOf('app.post("/api/projects/:id/length"'), index.indexOf('app.post("/api/projects/:id/rules/:ruleId"'));
   assert.match(route, /if \(secs !== null && !\(Number\.isFinite\(secs\) && secs >= LENGTH_LEAST_S\)\) return c\.json/);
+  /* The page: the last step of the slider is the full length, whatever the full length is. */
+  assert.ok(readFileSync("src/ui/client.ts", "utf8").includes("const atEnd = () => Number(range.value) + Number(range.step || 5) > full;"));
   assert.match(route, /rules\.map\(\(r\) => \(r\.kind === "cap" \? \{ \.\.\.r, on: false \} : r\)\)/, "full length is the rule off, not deleted");
   assert.match(route, /const cap = \{ kind: "cap" as const, secs: Math\.round\(secs\), on: true, text: capText\(Math\.round\(secs\) \* 1000\) \};\s*return \{ \.\.\.cap, id: ruleKey\(cap\) \};/);
   assert.match(route, /const done = await recomputeFromRules\([\s\S]*?\);\s*if \(!done\)[\s\S]*?await saveRules\(c\.env\.DB, project\.id, next\);/, "made again before it is kept");
