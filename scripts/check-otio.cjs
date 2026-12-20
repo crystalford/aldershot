@@ -96,6 +96,8 @@ async function main() {
     /* And the second one keeps the timing IT was cut with, not the
        timeline's. */
     timings: ["forced", "caption", "forced"],
+    /* The captions above the picture: one track, switched off, a cue per line said (src/otio.ts, captionTrack). */
+    captions: [{ enabled: false, cues: 4 }],
   };
 
   const out = spawnSync(PY, ["-I", "-", file], { input: READER, encoding: "utf8" });
@@ -126,10 +128,11 @@ async function main() {
   same("the receipt on the first clip", got.timing, expected.timing);
   same("the block each clip came from", got.blockIds, expected.blockIds);
   same("the timing each clip was cut with", got.timings, expected.timings);
+  same("the captions track", got.captions, expected.captions);
 
   if (bad) return fail(`${bad} thing(s) did not survive the round trip`);
   console.log(
-    "✔ otio — OpenTimelineIO reads it back: four cuts, the voice track, the receipts intact, " +
+    "✔ otio — OpenTimelineIO reads it back: four cuts, the voice track, the captions track, the receipts intact, " +
       "and every clip naming the block and the timing it was cut with",
   );
 }
@@ -147,9 +150,11 @@ import opentimelineio as otio
 
 tl = otio.adapters.read_from_file(sys.argv[1])
 video, audio = None, None
+# The FIRST video track is the picture: since 20 Dec a second one, Captions, rides above it (src/otio.ts).
 for t in tl.tracks:
-    if t.kind == otio.schema.TrackKind.Video: video = t
-    if t.kind == otio.schema.TrackKind.Audio: audio = t
+    if t.kind == otio.schema.TrackKind.Video and video is None: video = t
+    if t.kind == otio.schema.TrackKind.Audio and audio is None: audio = t
+captions = [t for t in tl.tracks if t.name == "Captions"]
 
 first = video[0]
 r = first.trimmed_range()
@@ -170,6 +175,7 @@ print(json.dumps({
     # is a SyntaxError, which is how the first version of this line failed.
     "blockIds": [i.metadata["aldershot"].get("blockId") for i in video if isinstance(i, otio.schema.Clip)],
     "timings": [i.metadata["aldershot"].get("timing") for i in video if isinstance(i, otio.schema.Clip)],
+    "captions": [{"enabled": t.enabled, "cues": len([i for i in t if isinstance(i, otio.schema.Clip)])} for t in captions],
 }))
 `;
 
