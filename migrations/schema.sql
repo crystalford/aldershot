@@ -265,6 +265,11 @@ CREATE TABLE IF NOT EXISTS film_drawings (
 
 CREATE INDEX IF NOT EXISTS film_drawings_by_shot ON film_drawings(project_id, section, block, created_at);
 
+CREATE TABLE IF NOT EXISTS film_visits (
+    project_id TEXT PRIMARY KEY REFERENCES v2_projects(id),
+    seen_at INTEGER NOT NULL
+  );
+
 CREATE TABLE IF NOT EXISTS film_talk (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES v2_projects(id),

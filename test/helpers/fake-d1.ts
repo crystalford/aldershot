@@ -287,6 +287,7 @@ export function schema(db: DatabaseSync): void {
       triage_score REAL, scanned INTEGER NOT NULL DEFAULT 0, yield_n INTEGER NOT NULL DEFAULT 0,
       dead_end INTEGER NOT NULL DEFAULT 0, fetched_at INTEGER NOT NULL, expires_at INTEGER,
       UNIQUE(run_id, adapter, external_id));
+    CREATE TABLE film_visits (project_id TEXT PRIMARY KEY, seen_at INTEGER NOT NULL);
     CREATE TABLE quote_pointers (id TEXT PRIMARY KEY, adapter TEXT NOT NULL, external_id TEXT NOT NULL,
       url TEXT NOT NULL, t_start_s REAL NOT NULL, channel TEXT, title TEXT, published_at INTEGER,
       words_n INTEGER NOT NULL, first_seen INTEGER NOT NULL);

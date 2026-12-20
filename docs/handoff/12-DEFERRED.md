@@ -598,8 +598,8 @@ nobody can check.
   finished direction's line has "Watch what it did": up to eight seconds of
   each shot that came back, in the film's order, then the canvas's closing
   line (`reelItems` in src/film-player.ts, `directionReel`). The canvas
-  has two more reels and neither is here: "Watch what you made today" at
-  the end of a sitting, and "While you were away". A direction that
+  had two more reels: "Watch what you made today" at the end of a sitting,
+  still not here, and "While you were away", built 20 Dec (src/film-away.ts). A direction that
   finished before this has no reel on its line. With two players paired on
   one page, only the first plays it. The Manual doesn't mention it yet.
 
@@ -743,6 +743,18 @@ nobody can check.
   omits the button with the reason written beside it. Both pages stopped
   claiming it. Studio's honest list is three bullets, and that is the point —
   the pitch is that you pay for the minutes it reads.
+  *What it became, built 20 Dec* (src/film-away.ts), as doc 21 part 9 says
+  it would: the "While you were away" message. Opening a film after half an
+  hour or more away, the conversation says "While you were away:" and a line
+  for each shot something landed on since the last visit — Scout's finds
+  (the night shift's, above all) and finished drawings and pictures, in the
+  film's order, one line a shot — with one button, "Watch what changed", a
+  reel of only those shots ending "That’s what changed. The rest of the film
+  is as you left it." A shot a direction is working on or just finished is
+  left to the direction's own "Done"; a link the person pasted is not news.
+  Said once: the visit is noted on every load. Not built: the cut room's
+  version, and the jobs-queued-for-later half (`overnight` is still never
+  set).
 
 - **Storage add-ons.** The design's line under the pricing table is "Need
   more room? Storage add-ons, or point sources at a bucket you own." There

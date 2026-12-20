@@ -43,7 +43,7 @@ const readOffer = (raw: string | null): TalkOffer | null => {
   if (!raw) return null;
   try {
     const o = JSON.parse(raw) as TalkOffer;
-    return (o.kind === "look" || o.kind === "fill" || o.kind === "direction" || o.kind === "note") && typeof o.head === "string" ? o : null;
+    return (o.kind === "look" || o.kind === "fill" || o.kind === "direction" || o.kind === "note" || o.kind === "away") && typeof o.head === "string" ? o : null;
   } catch {
     return null;
   }

@@ -377,6 +377,11 @@ const STATEMENTS: string[] = [
    * and `done` the line it settled to once answered. Nothing is deleted
    * (invariant 6): an offer answered keeps its row and gains its `done`.
    */
+  /* When the film page was last open, so what landed since can be said once (src/film-away.ts). */
+  `CREATE TABLE IF NOT EXISTS film_visits (
+     project_id TEXT PRIMARY KEY REFERENCES v2_projects(id),
+     seen_at INTEGER NOT NULL
+   )`,
   `CREATE TABLE IF NOT EXISTS film_talk (
      id TEXT PRIMARY KEY,
      project_id TEXT NOT NULL REFERENCES v2_projects(id),

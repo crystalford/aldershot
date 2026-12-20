@@ -36,6 +36,7 @@ import { esc } from "../shell.ts";
 import type { ComputedFilm } from "../../film-plan.ts";
 import type { TalkLine } from "../../film-talk-store.ts";
 import { suggestions } from "../../film-talk.ts";
+import { AWAY_END, AWAY_WATCH } from "../../film-away.ts";
 import type { DirectionProgress } from "../../film-direction-store.ts";
 import type { FilmLine } from "../../film-ask.ts";
 import { atMoment } from "./look.ts";
@@ -92,7 +93,9 @@ function line(projectId: string, m: TalkLine): string {
     </div>`;
   }
   const o = m.offer;
-  const offer = !o
+  /* "While you were away" asks nothing: its lines are the news, and its reel is the one button (src/film-away.ts). */
+  const away = o?.kind === "away";
+  const offer = !o || away
     ? ""
     : m.done
       ? `<div data-content style="margin-top:6px;font-size:${SIZE.meta};color:${ACCENT.green}">${esc(m.done)}</div>`
@@ -115,12 +118,13 @@ function line(projectId: string, m: TalkLine): string {
    */
   const keys = (o?.reel ?? []).filter((k) => /^[\w-]+:\d+$/.test(k));
   const reel = keys.length
-    ? `<div style="margin-top:10px"><a class="talk-reel" data-reel="${esc(keys.join(","))}" href="/p/${esc(projectId)}/film?reel=${encodeURIComponent(keys.join(","))}" style="display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:6px;background:${C.ink};color:${C.canvas};text-decoration:none">▶ <span class="reel-say">Watch what it did</span><span class="reel-len" data-content style="font-variant-numeric:tabular-nums"></span></a><div class="reel-end" hidden style="margin-top:8px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">That’s everything from that direction. Approve what you like right in the film — or redo any of it.</div></div>`
+    ? `<div style="margin-top:10px"><a class="talk-reel" data-reel="${esc(keys.join(","))}" href="/p/${esc(projectId)}/film?reel=${encodeURIComponent(keys.join(","))}" style="display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:6px;background:${C.ink};color:${C.canvas};text-decoration:none">▶ <span class="reel-say">${away ? AWAY_WATCH : "Watch what it did"}</span><span class="reel-len" data-content style="font-variant-numeric:tabular-nums"></span></a><div class="reel-end" hidden style="margin-top:8px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">${away ? AWAY_END : "That’s everything from that direction. Approve what you like right in the film — or redo any of it."}</div></div>`
     : "";
-  /* A direction's steps, listed under what it says, as the canvas lists them. */
-  const steps = o?.kind === "direction" && o.plan
-    ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${o.plan.steps
-        .map((x) => `<div style="display:flex;gap:8px;font-size:12.5px;line-height:1.45;color:${C.ink70}"><span style="flex:none;color:rgba(236,236,241,0.6)">●</span><span data-content>${esc(x.label)}</span></div>`)
+  /* A direction's steps, listed under what it says, as the canvas lists them — and what landed while you were away, the same way. */
+  const listed = away ? (o?.list ?? []) : o?.kind === "direction" && o.plan ? o.plan.steps.map((x) => x.label) : [];
+  const steps = listed.length
+    ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${listed
+        .map((x) => `<div style="display:flex;gap:8px;font-size:12.5px;line-height:1.45;color:${C.ink70}"><span style="flex:none;color:${away ? ACCENT.cyan : "rgba(236,236,241,0.6)"}">●</span><span data-content>${esc(x)}</span></div>`)
         .join("")}</div>`
     : "";
   /* A question's answer: the lines that say it, then — apart, and said to
