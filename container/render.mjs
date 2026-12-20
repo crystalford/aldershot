@@ -37,6 +37,7 @@ import { alignHandler } from "./align.mjs";
 import { soundMeter, RATE as SOUND_RATE } from "./sound.mjs";
 import { tempoMeter, RATE as TEMPO_RATE } from "./tempo.mjs";
 import { karaoke } from "./captions.mjs";
+import { levelGains, partLufs } from "./levels.mjs";
 
 /**
  * Captions, burned in.
@@ -1064,6 +1065,46 @@ function render(plan, res) {
         job.pct = 15 + Math.round((job.done / cuts.length) * 70);
       });
 
+      /*
+       * LEVELS MATCHED ACROSS SOURCES (levels.mjs). A cut from two or more
+       * videos: each part cut from footage is measured, the parts of each
+       * video are taken together, and every part of a video gets that
+       * video's one gain, so the joins between videos don't jump and nothing
+       * inside a video pumps. A part with a recording mixed over it, a card
+       * or a held frame is left out and left alone. The programme pass after
+       * the join still sets the platform's level.
+       */
+      if (plan.matchLevels) {
+        job.stage = "matching the levels";
+        const plain = (c) => c && !c.svg && !c.card && !c.audioOnly && !c.voiceUrl && (c.key || c.url);
+        const measured = [];
+        await pool(parts.map((p, i) => i).filter((i) => plain(cuts[i])), LANES, async (i) => {
+          const err = await new Promise((resolve) => {
+            const ff = spawn("ffmpeg", ["-hide_banner", "-nostdin", "-i", parts[i], "-vn", "-af", "loudnorm=print_format=json", "-f", "null", "-"]);
+            job.running.add(ff);
+            let e = "";
+            ff.stderr.on("data", (d) => { e += d; });
+            ff.on("close", () => { job.running.delete(ff); resolve(e); });
+            ff.on("error", () => { job.running.delete(ff); resolve(""); });
+          });
+          measured[i] = { source: cuts[i].key || cuts[i].url, lufs: partLufs(err), secs: Math.max(0, cuts[i].end_s - cuts[i].start_s) };
+        });
+        const gains = levelGains(measured.filter(Boolean));
+        job.levels = JSON.stringify({ sources: gains.size, gains: [...gains.values()] });
+        await pool(parts.map((p, i) => i).filter((i) => measured[i] && gains.get(measured[i].source)), LANES, async (i) => {
+          const leveled = parts[i].replace(/\.mp4$/, "-level.mp4");
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+            "-i", parts[i],
+            "-af", `volume=${gains.get(measured[i].source)}dB`,
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+            "-avoid_negative_ts", "make_zero", "-y", leveled,
+          ]);
+          await rename(leveled, parts[i]);
+        });
+        console.log(`render ${id}: levels ${job.levels}`);
+      }
+
       job.stage = "joining it up";
       job.pct = 88;
 
@@ -1374,6 +1415,7 @@ function renderResult(id, res) {
        reads a missing header as "not measured", which is its own answer and
        not a pass. */
     ...(job.loudness ? { "x-loudness": job.loudness } : {}),
+    ...(job.levels ? { "x-levels": job.levels } : {}),
   });
   createReadStream(job.outPath).pipe(res).on("close", () => {
     RENDERS.delete(id);

@@ -131,7 +131,15 @@ nobody can check.
   its timing provenance — which no competitor's project file does, and which
   the panel now says out loud.
 
-- **Per-source loudness matching.** The prototype's cut carries a note
+- **Per-source loudness matching: built 19 Dec** (container/levels.mjs). A
+  cut playing footage from two or more videos (`matchLevels`, src/edl.ts)
+  has each footage part measured after it is encoded; the parts of one video
+  are taken together (energy-weighted by seconds) and every part of that
+  video gets its one gain toward where all of them sit, held within ±12 dB
+  and ignored under 0.5 dB; the programme pass still follows. Measured at
+  render time rather than at read, because what matters is the stretch of
+  each video the cut uses. The cut's note is the prototype's line again.
+  The history, kept: the prototype's cut carries a note
   reading "Levels matched across 3 sources". The build says "Loudness set for
   the platform" instead, because the first is a claim this render cannot keep:
   `LOUDNORM` in `src/loudness.ts` normalises the PROGRAMME, applied once to the

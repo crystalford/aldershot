@@ -496,24 +496,17 @@ function cutNotes(d: CutData, view: CutView = "blocks"): string {
   }
 
   /*
-   * THE SOUND NOTE, AND IT DOES NOT SAY WHAT THE PROTOTYPE SAYS.
-   *
-   * The prototype's line is "Levels matched across 3 sources", and this
-   * product cannot honestly claim it. src/loudness.ts normalises the
-   * PROGRAMME once, applied to the finished mix in container/render.mjs,
-   * whose own comment explains why normalising each part separately is the
-   * wrong thing to do. "Matched across 3 sources" asserts a per-source pass
-   * that does not exist.
-   *
-   * So the line says what the pipeline actually does. Changing a sentence
-   * costs a line; building per-source gain staging costs a render-pipeline
-   * change and a new measurement, right before a container that has never
-   * been built once. The divergence is written down in 12-DEFERRED.md.
+   * THE SOUND NOTE: the prototype's line, "Levels matched across 3 sources",
+   * true since 19 Dec. A cut from two or more videos is rendered with one
+   * gain per video (container/levels.mjs, `matchLevels` in src/edl.ts), so it
+   * doesn't jump in loudness where it moves between them; the programme pass
+   * after that still sets the platform's level. It said "Loudness set for the
+   * platform" until there was a per-source pass to back the stronger line.
    */
   const videos = new Set(
     d.blocks.filter((b) => !b.struck && b.origin === "footage").map((b) => b.mediaKey ?? d.sourceId ?? "own"),
   ).size;
-  if (videos > 1) out.push(note("Loudness set for the platform", C.ink70, ACCENT.cyan));
+  if (videos > 1) out.push(note(`Levels matched across ${videos} sources`, C.ink70, ACCENT.cyan));
 
   /* A ghost: the canvas's export check, said where the cut is read. */
   const ghostSays = ghostRefusal(d.ghosts ?? []);
