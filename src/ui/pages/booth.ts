@@ -35,7 +35,7 @@ import type { BlockRef } from "../../film-needs.ts";
 import { fitSays, lineKey, linesOf, takesOf, type FilmTake } from "../../film-takes.ts";
 import { fmt } from "../../rules.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
-import { isFilmed } from "../../film-takes.ts";
+import { isFilmed, TAKE_LAYOUT_FIRST, TAKE_LAYOUTS, type TakeLayout } from "../../film-takes.ts";
 import { clipBar } from "./film-shot.ts";
 
 /** The two ways to record a line, as the canvas names them (Editor.dc.html, `recModes`). */
@@ -85,7 +85,25 @@ function camera(text: string): string {
   </div>`;
 }
 
-function recorder(projectId: string, line: BlockRef, recorded: boolean, text: string): string {
+/**
+ * HOW IT SITS IN THE CUT (the canvas's recording view, `recLayouts`): under
+ * the controls once the camera is on, or when the line has a filmed take.
+ * On a line with one, pressing a way changes that take (a form, so it works
+ * without the page's script); otherwise it is how the next take will sit, and
+ * the browser keeps it. The camera's picture moves to show it.
+ */
+function layoutPicker(projectId: string, line: BlockRef, sits: TakeLayout | null): string {
+  const on = sits ?? TAKE_LAYOUT_FIRST;
+  return `<div class="booth-layout" data-has-take="${sits ? 1 : 0}"${sits ? "" : " hidden"} style="margin-top:14px">
+    <div style="font-size:10.5px;font-weight:600;letter-spacing:.09em;color:${C.ink45}">HOW IT SITS IN THE CUT</div>
+    <form method="post" action="/p/${esc(projectId)}/film/booth/layout" style="margin-top:8px;display:flex;gap:5px;flex-wrap:wrap">
+      <input type="hidden" name="line" value="${esc(lineKey(line))}">
+      ${TAKE_LAYOUTS.map(([k, n]) => `<button type="submit" name="layout" value="${k}" class="rec-layout" data-layout="${k}" aria-pressed="${k === on}" style="font-size:11.5px;font-weight:500;padding:5px 11px;border-radius:5px;border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap;background:${k === on ? "rgba(236,236,241,0.14)" : "#1A1A1F"};color:${k === on ? C.ink : "rgba(236,236,241,0.6)"}">${esc(n)}</button>`).join("")}
+    </form>
+  </div>`;
+}
+
+function recorder(projectId: string, line: BlockRef, recorded: boolean, text: string, sits: TakeLayout | null): string {
   const bar = `<div class="rec-bar" style="width:3px;height:3px;border-radius:99px;background:rgba(236,236,241,0.5);flex:none"></div>`;
   const mode = (k: string, name: string) =>
     `<button type="button" class="rec-mode" data-mode="${k}" aria-pressed="${k === "mic"}" style="font-size:${SIZE.meta};padding:5px 10px;border-radius:${RADIUS.button};border:none;cursor:pointer;font-family:${FONT.ui};background:${k === "mic" ? C.pill : "transparent"};color:${k === "mic" ? C.ink : C.ink45}">${esc(name)}</button>`;
@@ -95,6 +113,7 @@ function recorder(projectId: string, line: BlockRef, recorded: boolean, text: st
       <button class="blk-record" style="font-size:${SIZE.body};font-weight:600;padding:10px 18px;border-radius:${RADIUS.card};background:${recorded ? C.pill : C.ink};color:${recorded ? C.ink : C.canvas};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap">${recorded ? "Another take" : "Record it"}</button>
       <span role="group" aria-label="What to record" style="display:inline-flex;gap:2px;padding:2px;border-radius:${RADIUS.button};background:${C.surface}">${REC_MODES.map(([k, n]) => mode(k, n)).join("")}</span>
     </div>
+    ${layoutPicker(projectId, line, sits)}
     <div class="rec-live" hidden style="padding:11px 13px;border-radius:8px;background:${C.surface};display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <span style="width:8px;height:8px;border-radius:50%;background:${ACCENT.red};animation:blip 1.1s ease-in-out infinite;flex:none"></span>
       <span class="rec-count" data-content hidden aria-live="assertive" style="flex:none;min-width:1ch;font-size:22px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;color:${C.ink}"></span>
@@ -188,6 +207,6 @@ export function renderBooth(d: BoothPageData): string {
           </div>${heard(mine[0])}`
         : ""
     }
-    ${recorder(d.projectId, line.ref, recorded, line.block.sound.text)}
+    ${recorder(d.projectId, line.ref, recorded, line.block.sound.text, mine.length && isFilmed(mine[0]) ? mine[0].layout ?? "full" : null)}
   </div>`;
 }

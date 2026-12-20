@@ -284,6 +284,14 @@ export interface FilmCut {
    * over `seconds`.
    */
   dissolve?: { seconds: number; depth: number };
+  /**
+   * A TAKE READ TO CAMERA OVER THE SHOT'S PICTURE (src/film-takes.ts,
+   * TAKE_LAYOUTS): the shot is made as it would be without it, then the take
+   * is laid over it from its start — in the top right corner, boxed, or as
+   * the right half with the picture's middle beside it. Its `key` is signed
+   * into `url`; its sound is already the shot's voice.
+   */
+  inset?: { key: string; layout: "corner" | "side"; url?: string };
 }
 
 export interface FilmRenderPlan {
@@ -380,6 +388,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
       ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true), from: s.clip!.fromS, sound: s.clip!.sound } } : {}),
       ...(montageClips ? { montageClips } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
+      ...(s.inset ? { inset: { key: s.inset.src.replace(/^\/media\//, ""), layout: s.inset.layout } } : {}),
     };
   });
   const moves = cuts.some((c) => c.motion);
@@ -538,6 +547,9 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     /* A montage's videos, each signed as a clip is. */
     const montageUrls = await Promise.all(built.cuts.map((c) => (c.montageClips ? Promise.all(c.montageClips.pieces.map((p) => (p ? sign(p.key) : null))) : null)));
     if (built.cuts.some((c, i) => c.montageClips?.pieces.some((p, k) => p && !montageUrls[i]?.[k]))) return void (await fail("Couldn't give the encoder a way to read one of the montage's videos."));
+    /* A take over its shot's picture, signed as a clip is. */
+    const insetUrls = await Promise.all(built.cuts.map((c) => (c.inset ? sign(c.inset.key) : null)));
+    if (built.cuts.some((c, i) => c.inset && !insetUrls[i])) return void (await fail("Couldn't give the encoder a way to read your recording."));
     /* The film's music, laid under the finished timeline by the encoder (src/film-music.ts). */
     const track = await filmMusic(env.DB, opts.projectId);
     const musicUrl = track ? await sign(track.key) : null;
@@ -549,6 +561,7 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
         ...(voiceUrls[i] ? { voiceUrl: voiceUrls[i] as string } : {}),
         ...(clipUrls[i] ? { url: clipUrls[i] as string } : {}),
         ...(c.montageClips ? { montageClips: { ...c.montageClips, pieces: c.montageClips.pieces.map((p, k) => (p ? { ...p, url: montageUrls[i]?.[k] as string } : null)) } } : {}),
+        ...(c.inset ? { inset: { ...c.inset, url: insetUrls[i] as string } } : {}),
       })),
       ...(musicUrl ? { music: { url: musicUrl, spans: musicSpans(shots), ramp: MUSIC_RAMP_S, end: built.durationS, out: MUSIC_OUT_S } } : {}),
     };

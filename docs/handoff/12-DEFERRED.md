@@ -552,8 +552,14 @@ nobody can check.
   file of yours put on the shot after the take wins, as the later choice; a
   newer sound take puts the planned picture back. Proven by a press with the
   browser's stand-in camera and a first-run step that compares the rendered
-  frame with the take's own. Not built: the canvas's other layouts ("You over
-  the footage", corner, side by side, cut out), which need a compositor; the
+  frame with the take's own. *Layouts built 19 Dec:* "HOW IT SITS IN THE
+  CUT" under the controls — Just you, You over the footage (the canvas's
+  default: boxed top right, 30% wide at 4:3), Side by side (the picture's
+  middle on the left, you on the right). Chosen before a take and sent with
+  it, or changed after on a line with a filmed take, without recording again
+  (`film_takes.layout`, `setTakeLayout`). The player draws it over the shot;
+  the encoder lays it over the finished part (`inset`). Still not built: "Cut
+  me out, over the clip", which needs a model to cut a person out; the
   film page's shot rows and counts still describe the planned picture under a
   filmed take; and the cut's own beat recorder below is still sound only.
 

@@ -187,7 +187,7 @@ test("the count-in and the words: three beats before the take, the line a word a
   assert.match(rec, /if \(!filmed\) stream\.getTracks\(\)\.forEach\(\(t\) => t\.stop\(\)\);/);
   assert.match(rec, /stream = filmed \? camStream : await navigator\.mediaDevices\.getUserMedia\(\{ audio: true \}\);/);
   /* What it is sent as is what the browser made. */
-  assert.match(rec, /headers: \{ "content-type": type, "x-duration-ms": String\(ms\) \}/);
+  assert.match(rec, /headers: filmed \? \{ "content-type": type, "x-duration-ms": String\(ms\), "x-layout": layoutNow\(\) \} : \{ "content-type": type, "x-duration-ms": String\(ms\) \}/);
   /* Only where the panel asks: a block in the cut has no count and no words. */
   assert.match(rec, /const lineSets = wps > 0 \? \[\.\.\.document\.querySelectorAll\("\.booth-line, \.booth-prompter"\)\]\.map\(\(el\) => \[\.\.\.el\.querySelectorAll\("\.booth-word"\)\]\) : \[\];/);
   assert.match(rec, /let counting = countIn > 0;/);
