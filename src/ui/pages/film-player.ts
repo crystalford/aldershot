@@ -434,6 +434,11 @@ function mount(root, dataEl, drive) {
     el.shown.style.color = sh.sound.mode === "vo" && sh.sound.take ? "#ECECF1" : "rgba(236,236,241,0.7)";
     el.rest.textContent = n < ws.length ? " " + ws.slice(n).join(" ") : "";
     el.clock.textContent = fmt(Math.floor(T)) + " / " + fmt(Math.floor(totalS));
+    /* Where the playhead is, for the conversation's Talk (src/ui/pages/film-talk.ts): what is said there lands in this scene. */
+    if (document.body) {
+      document.body.dataset.filmAt = String(Math.floor(T));
+      document.body.dataset.filmScene = sh.section;
+    }
     el.state.textContent = playing ? "playing" : "paused";
     el.play.textContent = playing ? "❚❚" : "▶";
     el.play.title = playing ? "Pause (space)" : "Play (space)";

@@ -677,6 +677,30 @@ async function main() {
       await page.evaluate(() => { try { localStorage.removeItem("aldershot.booth.camera"); localStorage.removeItem("aldershot.booth.layout"); } catch (e) {} });
       return full.length === 1 || "after Just you, the film doesn't play the take as the whole picture";
     });
+    /* Talk, at the playhead (src/ui/pages/film-talk.ts). The microphone here is the browser's stand-in and no speech
+       model runs locally, so what /api/dictate hears is answered by the press; what is pressed is everything around it:
+       Talk records, a second press stops, the words go in the box and are said in the conversation. */
+    await press("Talk records, a second press sends what was heard to the film's conversation", async () => {
+      await go(BASE + "/p/" + fid + "/film");
+      const heard = "Talk check: hold the first shot a beat longer";
+      let asked = 0;
+      await page.route("**/api/dictate", (r) => { asked++; return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ text: heard }) }); });
+      try {
+        const mic = page.locator(".film-mic");
+        if (!(await mic.count())) return "the conversation has no Talk";
+        if (!/^at \d+:\d\d$/.test(((await page.locator(".film-mic-at").textContent()) || "").trim())) return "Talk doesn't say where the playhead is";
+        await mic.click();
+        const on = await until(async () => ((await page.locator(".film-mic-label").textContent()) || "").trim() === "Listening" || "still waiting", 5000);
+        if (on !== true) return "Talk didn't start listening";
+        await page.waitForTimeout(1500);
+        await mic.click();
+        const said = await until(async () => (await page.locator("#talk", { hasText: heard }).count()) > 0 || "nothing said", 15000);
+        if (asked !== 1) return "what was recorded was sent to be heard " + asked + " times";
+        return said === true || "the words heard never reached the conversation";
+      } finally {
+        await page.unroute("**/api/dictate");
+      }
+    });
     await press("a doubt is written on the Argument tab, and set aside", async () => {
       await page.request.post(BASE + "/p/" + fid + "/film/wide/facts", { form: { on: "1" }, maxRedirects: 0 });
       await go(BASE + "/p/" + fid + "/film?lens=argument");

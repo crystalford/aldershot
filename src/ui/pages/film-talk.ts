@@ -19,11 +19,19 @@
  * drawn, and only the one in scope is shown, so the script only ever chooses
  * between things the server drew; it makes none of them.
  *
- * Not drawn, because it isn't here yet: the Talk button and its "at 0:00"
- * (no microphone or playhead on this page), and the canvas's two directions
- * as suggestions (src/film-talk.ts says why).
+ * TALK, AT THE PLAYHEAD (the Studio canvas's `mic()` and "at {{ atNow }}"):
+ * press Talk, say it, press it again. What was heard is put in the box and
+ * sent at once, as the canvas sends it, in the scene under the playhead — the
+ * film's player says where it is (document.body.dataset.filmAt / filmScene).
+ * Heard by the same capability the rest of the product uses (/api/dictate,
+ * one Whisper call), not the browser's own recogniser, so it works in every
+ * browser that can record and the words come from one place.
+ *
+ * Not drawn, because it isn't here yet: the canvas's two directions as
+ * suggestions (src/film-talk.ts says why).
  */
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
+import { iconMic } from "../icons.ts";
 import { esc } from "../shell.ts";
 import type { ComputedFilm } from "../../film-plan.ts";
 import type { TalkLine } from "../../film-talk-store.ts";
@@ -227,6 +235,8 @@ export function renderTalk(d: TalkData): string {
         <input type="hidden" name="scope" value="${esc(now)}">
         <textarea name="text" rows="2" maxlength="2000" required placeholder="${esc(d.scope ? PLACEHOLDER.scene : PLACEHOLDER.film)}" aria-label="Say something to Aldershot" style="display:block;width:100%;box-sizing:border-box;resize:none;font-family:${FONT.ui};font-size:${SIZE.body};line-height:1.55;padding:12px 15px 4px;border-radius:10px;border:none;outline:none;background:transparent;color:${C.ink}"></textarea>
         <div style="display:flex;align-items:center;gap:6px;padding:0 10px 10px">
+          <button type="button" class="film-mic" title="Talk — it lands at the playhead" style="flex:none;display:flex;align-items:center;gap:7px;height:30px;padding:0 11px;border-radius:6px;border:none;background:#141418;color:rgba(236,236,241,0.82);cursor:pointer;font-family:inherit;font-size:11.5px;font-weight:600">${iconMic({ size: 13 })}<span class="film-mic-label">Talk</span></button>
+          <span class="film-mic-at" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">at 0:00</span>
           <button type="submit" style="flex:none;margin-left:auto;font-family:inherit;font-size:12.5px;font-weight:500;padding:6px 14px;border-radius:${RADIUS.button};border:none;background:${C.ink};color:${C.canvas};cursor:pointer;white-space:nowrap">Run it</button>
         </div>
       </form>
@@ -280,6 +290,67 @@ if (talk) {
   /* The box grows with what is typed, up to a few lines, as a chat box does. */
   const grow = () => { box.style.height = "auto"; box.style.height = Math.min(box.scrollHeight, 180) + "px"; };
   box.addEventListener("input", grow);
+
+  /*
+   * TALK, AT THE PLAYHEAD. Press to talk, press again when done: the words are
+   * heard (/api/dictate), put in the box, and sent in the scene under the
+   * playhead. "at 0:00" follows the player.
+   */
+  const mic = form.querySelector(".film-mic");
+  const micLabel = form.querySelector(".film-mic-label");
+  const micAt = form.querySelector(".film-mic-at");
+  const clock = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  const follow = () => { if (micAt && document.body) micAt.textContent = "at " + clock(Number(document.body.dataset.filmAt || 0)); };
+  if (mic) {
+    follow();
+    if (typeof MutationObserver === "function" && document.body) new MutationObserver(follow).observe(document.body, { attributes: true, attributeFilter: ["data-film-at"] });
+  }
+  let rec = null, stream = null, chunks = [];
+  const micIdle = (say) => {
+    if (micLabel) micLabel.textContent = say || "Talk";
+    mic.style.background = "#141418";
+    mic.style.color = "rgba(236,236,241,0.82)";
+    mic.disabled = false;
+  };
+  const micSays = (t) => { box.placeholder = t; };
+  if (mic) mic.addEventListener("click", async () => {
+    if (rec) { rec.stop(); return; }
+    if (!navigator.mediaDevices || !window.MediaRecorder) { micSays("Talking isn't available in this browser — type instead; it lands the same way."); return; }
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { micSays("Couldn't reach your microphone — type instead; it lands the same way."); return; }
+    chunks = [];
+    rec = new MediaRecorder(stream);
+    rec.addEventListener("dataavailable", (e) => { if (e.data && e.data.size) chunks.push(e.data); });
+    rec.addEventListener("stop", async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      rec = null;
+      mic.disabled = true;
+      if (micLabel) micLabel.textContent = "Hearing it…";
+      mic.style.background = "#141418";
+      mic.style.color = "rgba(236,236,241,0.82)";
+      const blob = new Blob(chunks, { type: chunks[0] ? chunks[0].type : "audio/webm" });
+      if (blob.size < 1200) { micIdle(); return; }
+      try {
+        const res = await fetch("/api/dictate", { method: "POST", headers: { "content-type": blob.type || "audio/webm" }, body: blob });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok || !out.text) throw new Error(out.error || "I didn't catch that");
+        /* At the playhead: the scene the player is in is the one this lands in. */
+        const here = document.body.dataset.filmScene;
+        if (here && talk.querySelector('[data-scope-for="' + here + '"]')) setScope(here);
+        box.value = out.text;
+        grow();
+        micIdle();
+        form.requestSubmit();
+      } catch (err) {
+        micIdle();
+        micSays(((err && err.message) || "I didn't catch that") + " — try again, or type it.");
+      }
+    });
+    rec.start();
+    if (micLabel) micLabel.textContent = "Listening";
+    mic.style.background = "#EF5B4F";
+    mic.style.color = "#FFFFFF";
+  });
 
   /*
    * IT FLOWS: saying something never reloads the page. Enter (or a
