@@ -942,8 +942,12 @@ nobody can check.
   approved partners only, so it says to bring a downloaded track as your
   own music; YouTube, Twitch, Vimeo and a picture-to-video provider say
   "coming later". Every key that is on has Test it, which asks the
-  provider again and saves nothing. Not built: Pixabay in the film's
-  stock search (next), the picture-to-video provider, the channels.
+  provider again and saves nothing. Pixabay is a third library on a
+  shot's page, on the person's own key (src/stock-pixabay.ts): photos and
+  videos from the same search box, only Pixabay's own hosts shown or taken,
+  what is used read again by its id and copied with its credit and the
+  Pixabay Content License beside it; with no key, one line says where to
+  add one. Not built: the picture-to-video provider, the channels.
 - **Bring your own key, reaching the writing work: built** (21 Dec,
   src/models.ts ON_KEY; the owner's call that the site never pays for
   anyone's Claude, so there is no production key). With a person's own key,
