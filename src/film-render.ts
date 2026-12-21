@@ -81,7 +81,8 @@ function labelShown(s: PlayShot): boolean {
   /* A generated picture says so on the picture, always. */
   if (isGenerated(s)) return true;
   /* A drawing is the finished picture — unless it is a ghost, drawn from its words before Sketch has made it. */
-  if (s.look === "drawing") return s.faint;
+  /* A find drawn as what it says is somebody else's: its label stays, as a framed find's did. */
+  if (s.look === "drawing") return s.faint || Boolean(s.cited && s.label && s.label !== "Checked");
   /* Someone else's shot, kept: its credit says whose it is. */
   if (s.look === "framed" && s.label === "Checked") return false;
   return Boolean(s.label);

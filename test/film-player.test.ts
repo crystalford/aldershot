@@ -60,8 +60,9 @@ test("each shot shown the canvas's way, and said what it is", () => {
   /* A sketch nobody has drawn is a ghost, faint, with what it will be. */
   const ghost = shots.find((s) => s.look === "ghost")!;
   assert.deepEqual([ghost.label, ghost.faint, ghost.drawing], ["A ghost — not made yet", true, null]);
-  /* Something real is framed; a find carries its source and its moment, and nothing is played from it. */
-  assert.deepEqual([at("s2", 0).look, at("s2", 0).find], ["framed", { url: FIND.url, source: "Our World · BBC", atS: 61.5 }]);
+  /* Something real Scout found, whose footage isn't here, is drawn as what it says: his checked words, typed, with whose they are (the upgrade list's fourth swing). It still carries its source and its moment, and nothing is played from it. */
+  assert.deepEqual([at("s2", 0).look, at("s2", 0).cited, at("s2", 0).find], ["drawing", true, { url: FIND.url, source: "Our World · BBC", atS: 61.5 }]);
+  assert.deepEqual(at("s2", 0).drawing, { design: "quote", words: { text: FIND.quote, who: FIND.channel ?? FIND.title } });
   assert.equal(shots.filter((s) => s.find).length, 1);
   assert.equal(shots.find((s) => s.what.startsWith("You, on camera"))!.look, "you");
   assert.ok(shots.filter((s) => s.look === "framed" && /^Wanted, \d+ seconds$/.test(s.label)).length > 0, "a shot still wanted says how long it is");
