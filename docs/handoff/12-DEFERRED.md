@@ -944,8 +944,10 @@ nobody can check.
   is opened from it, and its page goes once to that cut's Shorts at the
   best ten, where "Make these" renders the shortlist in one press (still
   nothing renders until it is pressed). The page reads the box with the
-  server's own reading, built from the same words. Not built yet: the
-  landing page leading with the same box.
+  server's own reading, built from the same words. The landing page says
+  the same three doors under its heading, before anyone signs in
+  (src/ui/pages/landing.ts, DOORS). Not built: a box on the landing page
+  itself that carries what was typed through signing in.
 - **The cut's conversation, in words: built** (21 Dec, src/cut-chat.ts;
   the sixth swing's second part). The cut's box used to send every
   sentence to a pass, so "what do you think of the opening?" ran as an

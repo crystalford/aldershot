@@ -382,6 +382,25 @@ if (!still) {
  * the browser unless noDevNotes takes it out, and a backtick in there ends
  * the literal.
  */
+
+/**
+ * ONE BOX, THREE DOORS, on the front page (src/door.ts; the owner's choice
+ * of 21 Dec). The room's box reads what you bring; this says so before
+ * anyone is signed in, in the same three lines, so a person who came for
+ * shorts sees their door beside the films. Plain rows: what you bring, and
+ * what comes back.
+ */
+export const DOORS: Array<[string, string]> = [
+  ["A long video", "your ten best shorts, ranked, captioned and vertical"],
+  ["A script", "a film, filled and directed scene by scene"],
+  ["A subject", "a researched essay, with its sources"],
+];
+
+function threeDoors(): string {
+  return `<div style="margin-top:26px;max-width:520px;display:grid;grid-template-columns:auto 1fr;column-gap:16px;row-gap:9px;font-size:15px;line-height:1.45">
+    ${DOORS.map(([bring, back]) => `<span style="font-weight:600;color:#ECECF1;white-space:nowrap">${esc(bring)}</span><span style="color:rgba(236,236,241,0.62)">${esc(back)}</span>`).join("")}
+  </div>`;
+}
 export function renderLanding(d: LandingData): string {
   const L = landingEngine();
   const h = L.hero(LANDING_STILL_S);
@@ -455,7 +474,8 @@ export function renderLanding(d: LandingData): string {
           /auth/start sends every outcome back to "/", so what happened is
           said here, under it, at the top of the page.
         -->
-        <div id="start" style="margin-top:30px">${signInForm("hero-form", "Start a film", true, d.google, BOTH_WAYS, "", "flex-start")}</div>
+        ${threeDoors()}
+        <div id="start" style="margin-top:26px">${signInForm("hero-form", "Start a film", true, d.google, BOTH_WAYS, "", "flex-start")}</div>
         <div style="margin-top:16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap">
           <a href="#rough" style="font-size:14px;font-weight:600;padding:10px 16px;border-radius:9px;background:rgba(111,140,255,0.14);color:#B9C6FF">See how a film develops</a>
           <span style="font-size:12px;color:rgba(236,236,241,0.4)">No card. ${PLANS.free.what[0].replace(" to try it", "")}, on the house.</span>
