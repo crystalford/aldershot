@@ -416,7 +416,7 @@ export function renderFilm(d: FilmPageData): string {
         : ""
     }`;
   const playing = shotsNow({ film, rules: d.rules, drawings: d.drawings, finds: d.finds, takes: d.takes, clips: d.clips, wide, beat: beatOf(d.music ?? null) });
-  const now = renderNow(d.projectId, playing, film.totalS, { music: d.music ? musicSrc(d.music) : null });
+  const now = renderNow(d.projectId, playing, film.totalS, { music: d.music ? musicSrc(d.music) : null, house: wide.house });
   if (lens !== "film") {
     return `<div class="film-room">
   ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide })}

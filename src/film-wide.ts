@@ -39,15 +39,20 @@
 
 import { ulid } from "./id.ts";
 
-export const WIDE_RULES = ["facts", "credits", "dissolve", "captions", "strict", "read"] as const;
+export const WIDE_RULES = ["house", "facts", "credits", "dissolve", "captions", "strict", "read"] as const;
 export type WideRule = (typeof WIDE_RULES)[number];
 export type Wide = Record<WideRule, boolean>;
 
 /** The canvas's defaults (`rule(id)`). */
-export const WIDE_DEFAULT: Wide = { facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false };
+export const WIDE_DEFAULT: Wide = { house: true, facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false };
 
 /** Each rule in the canvas's words (`RL`). */
 export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
+  house: {
+    /* Not the canvas's: the owner's ask of 20 Dec, a look every film has from the start (src/house.ts). */
+    name: "The house look",
+    line: "A cool light and soft edges over every shot, a fine grain, each section opening with its number and title, a rush of air into each new section, and a quiet bed under the voice when there's no music. Off, the film is its shots and nothing over them.",
+  },
   facts: {
     name: "Check the facts",
     /* The canvas's line, whole: claims traced (src/film-claims.ts), a scene
@@ -123,10 +128,13 @@ export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
   /* "I read every line about him before it goes out", "nothing goes out unread" — and "stop making me read every line". */
   if (/\bread\b.{0,24}\b(every|each|all)\b.{0,24}\blines?\b/.test(t) || /\b(nothing|none of it)\b.{0,16}\bgoes out\b.{0,12}\bunread\b/.test(t)) return { rule: "read", on: !OFF.test(t) };
   if (/\b(hard cuts?|cut everywhere|cuts everywhere|straight cuts?)\b/.test(t)) return { rule: "dissolve", on: false };
+  /* "Drop the house look", "no grain", "take the chapter titles off" — and "put the house look back". */
+  if (/\b(house look|house style|the look|grain|chapter (marks?|titles?|cards?))\b/.test(t)) return { rule: "house", on: !OFF.test(t) };
   return null;
 }
 
 const STANDS: Record<WideRule, [on: string, off: string]> = {
+  house: ["The film has the house look: the light, the grain, the chapter marks and the sound.", "The film is its shots, with nothing laid over them."],
   facts: ["The film checks its facts: every claim is traced to a source.", "The film doesn’t ask about sources."],
   captions: ["Captions are on for every spoken line.", "Captions are off."],
   credits: ["Every found shot is credited on screen.", "Found shots are credited together at the end."],

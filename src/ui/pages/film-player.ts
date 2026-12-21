@@ -39,6 +39,8 @@ import { GLOBE_PAGE, globeEngine } from "../../globe.ts";
 import { DEPTH_PAGE, depthEngine } from "../../depth-move.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
 import { atMoment } from "./look.ts";
+import { GRAIN_SVG, housePlan } from "../../house.ts";
+
 
 
 /** A framed shot's inside: what it shows, and for a find, where it is. */
@@ -57,7 +59,7 @@ const CAPS_WORDS = 7;
  * scene puts two side by side, named for what they show and sharing a
  * `pair`, so they play in step (src/ui/pages/film-scenes.ts).
  */
-export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null } = {}): string {
+export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean } = {}): string {
   const id = o.id === undefined ? "now" : o.id;
   /* How many scenes the film has, for "Section N of M": the shots' own, unless a player shows only some of them. */
   const scenes = o.scenes ?? new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
@@ -66,6 +68,8 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
   const totalS = Math.max(filmS, playTotal(shots));
   const first = shots[0];
   const words = first.sound.text;
+  /* The house look (src/house.ts), the same SVG the encoder lays over the file: the finish over the stage, a grain, and each section's chapter mark. */
+  const house = o.house ? housePlan(shots, { music: Boolean(o.music), font: FONT.ui }) : null;
   const poster = first.drawing ? drawingSvg(first.drawing, stillAt(first.dur), first.dur) : emptyFrameSvg();
   const button = (cls: string, title: string, label: string, primary = false) =>
     `<button type="button" class="${cls}" title="${esc(title)}" aria-label="${esc(title)}" style="flex:none;width:${primary ? 34 : 30}px;height:${primary ? 34 : 30}px;border-radius:${primary ? 7 : 6}px;border:none;background:${primary ? C.ink : "#17171B"};color:${primary ? C.canvas : C.ink};display:flex;align-items:center;justify-content:center;font-family:inherit;font-size:12px;cursor:pointer">${label}</button>`;
@@ -94,6 +98,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-read-a" hidden style="position:absolute;left:0;right:0;top:0;background:rgba(0,0,0,${READ_DIM});pointer-events:none"></div>
       <div class="now-read-b" hidden style="position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,${READ_DIM});pointer-events:none"></div>
       <div class="now-black" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none"></div>
+      ${house ? `<div class="now-finish" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(house.finish))}&quot;) center/100% 100% no-repeat"></div><div class="now-grain" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:0.07;mix-blend-mode:overlay;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(GRAIN_SVG))}&quot;)"></div><div class="now-chapter" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:0"></div>` : ""}
       <div class="now-label" data-content style="position:absolute;left:4%;top:5%;font-variant-numeric:tabular-nums;font-size:2.4cqw;color:${isGenerated(first) ? "#ECECF1" : "rgba(236,236,241,0.75)"};text-shadow:0 1px 3px rgba(0,0,0,0.6)${isGenerated(first) ? ";background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw" : ""}">${esc(first.label)}</div>
       <button type="button" class="now-big" title="Play" aria-label="Play" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:14cqw;height:14cqw;border-radius:50%;border:none;background:rgba(236,236,241,0.92);color:#101013;display:flex;align-items:center;justify-content:center;font-size:5cqw;cursor:pointer;padding-left:0.6cqw">▶</button>
       <div class="now-embed" hidden style="position:absolute;inset:0;z-index:5;background:#000"></div>
@@ -110,7 +115,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
     <div class="now-pos" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">Section ${first.sceneN} of ${scenes}, block ${first.shot} of ${first.shots}</div>
       <a class="now-edit" href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}" style="margin-left:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7);text-decoration:none">Edit this block</a>
     </div>
-    <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S, out: MUSIC_OUT_S } } : {}) }).replace(/</g, "\\u003c")}</script>
+    <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S, out: MUSIC_OUT_S } } : {}), ...(house ? { house: { chapters: house.chapters, chapterS: house.chapterS, fadeS: house.fadeS } } : {}) }).replace(/</g, "\\u003c")}</script>
   </aside>`;
 }
 
@@ -183,7 +188,8 @@ const CAPS_WPS = ${WORDS_PER_S}, CAPS_WORDS = ${CAPS_WORDS}, DISSOLVE_S = ${DISS
    in step, the rough and the film as it stands, which share a data-pair and
    play, pause and seek together. */
 function mount(root, dataEl, drive) {
-  let { shots, totalS, scenes: told, music } = JSON.parse(dataEl.textContent);
+  let { shots, totalS, scenes: told, music, house } = JSON.parse(dataEl.textContent);
+  const chapterEl = root.querySelector(".now-chapter");
   const q = (c) => root.querySelector("." + c);
   const el = { pic: q("now-pic"), img: q("now-img"), globe: q("now-globe"), deep: q("now-deep"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit"), kin: q("now-kin"), ramp: q("now-ramp") };
   const g = () => el.draw.querySelector("g[data-marks]");
@@ -381,6 +387,16 @@ function mount(root, dataEl, drive) {
        says so: black over the picture, clearing as the canvas clears it. */
     el.pic.style.opacity = String(sh.faint ? 0.4 : 1);
     el.black.style.opacity = String(playing && sh.tin === "dissolve" ? ((1 - ease(lt / DISSOLVE_S)) * DISSOLVE_DEPTH).toFixed(3) : 0);
+    /* The house look's chapter mark (src/house.ts): the section's number and title, faded in and out over its first seconds, as the encoder lays it. Paused inside those seconds, it stands. */
+    if (chapterEl && house) {
+      const c = house.chapters.find((x) => T >= x.start && T < x.start + house.chapterS);
+      if (!c) chapterEl.style.opacity = "0";
+      else {
+        if (chapterEl.dataset.at !== String(c.start)) { chapterEl.innerHTML = c.svg; chapterEl.dataset.at = String(c.start); const sv = chapterEl.firstElementChild; if (sv) { sv.setAttribute("width", "100%"); sv.setAttribute("height", "100%"); } }
+        const into = T - c.start, f = house.fadeS;
+        chapterEl.style.opacity = String(playing ? Math.max(0, Math.min(1, into / f, (house.chapterS - into) / f)).toFixed(3) : 1);
+      }
+    }
     const ws = String(sh.sound.text || "").split(/\\s+/).filter(Boolean);
     if (sh.kinetic) {
       /* Words that move: playing, the words arrive group by group; paused, the group the clock is in stands still. */
@@ -478,6 +494,7 @@ function mount(root, dataEl, drive) {
     try {
       const next = JSON.parse(dataEl.textContent);
       shots = next.shots; totalS = next.totalS; last = -1;
+      if (house && next.house) house = next.house;
       if (music && next.music) music.levels = next.music.levels;
       T = Math.min(T, Math.max(0, totalS - 0.01));
       render();

@@ -1315,6 +1315,105 @@ function render(plan, res) {
         await rename(beeped, outPath);
       }
 
+      /*
+       * THE HOUSE LOOK (src/house.ts), over the finished film: the finish
+       * (a cool light, a fainter one, the edges down) laid over every frame,
+       * each section's chapter mark faded in and out where the section
+       * starts, the grade and the grain; and under it, a rush of air into each
+       * section and, where the film has no music, a quiet low bed that ducks
+       * under the voice. The pictures are the Worker's SVG, rasterised here as
+       * every frame is; the sounds are noise and sine waves, made here.
+       * Absent when the film's rule is off.
+       */
+      const house = plan.house && typeof plan.house === "object" ? plan.house : null;
+      if (house && typeof house.finish === "string" && house.finish.startsWith("<svg")) {
+        job.stage = "finishing the look";
+        const clamp = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Number(v))) : d);
+        const finishPng = await rasterise(house.finish, 9000);
+        const chapters = (Array.isArray(house.chapters) ? house.chapters : [])
+          .filter((c) => c && typeof c.svg === "string" && c.svg.startsWith("<svg") && Number.isFinite(Number(c.start)) && Number(c.start) >= 0)
+          .slice(0, 60);
+        const chapterPngs = [];
+        for (let k = 0; k < chapters.length; k++) chapterPngs.push(await rasterise(chapters[k].svg, 9001 + k));
+        const chS = clamp(house.chapterS, 1, 8, 3.2);
+        const fade = clamp(house.fadeS, 0.1, chS / 2, 0.45);
+        const whS = clamp(house.whooshS, 0.2, 2, 0.7);
+        const whooshes = (Array.isArray(house.whooshes) ? house.whooshes : []).map(Number).filter((t) => Number.isFinite(t) && t >= 0).slice(0, 200);
+        const bed = house.bed && Number(house.bed.end) > 0 ? { level: clamp(house.bed.level, 0, 0.2, 0.05), end: Number(house.bed.end) } : null;
+        /* Where the bed stops: the shots planned as silence, as the music stops for them. */
+        const hush = (house.bed && Array.isArray(house.bed.silent) ? house.bed.silent : [])
+          .map((r) => [Number(r && r[0]), Number(r && r[1])])
+          .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && b > a)
+          .slice(0, 300);
+        /* The grade is the Worker's filter list: letters, numbers and the few marks a filter is written with, nothing else. */
+        const grade = typeof house.grade === "string" && /^[a-z0-9=:.,_ /-]+$/i.test(house.grade) ? house.grade : "null";
+
+        const args = ["-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES), "-i", outPath, "-loop", "1", "-i", finishPng];
+        for (const png of chapterPngs) args.push("-loop", "1", "-t", chS.toFixed(3), "-i", png);
+        let n = 2 + chapterPngs.length;
+        const wIn = whooshes.length ? n++ : -1;
+        if (wIn >= 0) args.push("-f", "lavfi", "-i", `anoisesrc=d=${whS.toFixed(3)}:c=pink:a=0.6:r=48000`);
+        const bIn = bed ? n++ : -1;
+        if (bed) {
+          const L = bed.level.toFixed(4);
+          args.push("-f", "lavfi", "-i", `aevalsrc=exprs='${L}*(0.5*sin(2*PI*55*t)+0.35*sin(2*PI*82.41*t)+0.25*sin(2*PI*110*t)+0.12*sin(2*PI*164.81*t))*(0.75+0.25*sin(2*PI*0.07*t))':s=48000:d=${bed.end.toFixed(3)}`);
+        }
+
+        const g = ["[0:v][1:v]overlay=shortest=1:format=auto[f0]"];
+        let last = "f0";
+        chapters.forEach((c, k) => {
+          const at = Number(c.start).toFixed(3);
+          g.push(`[${2 + k}:v]format=rgba,fade=t=in:st=0:d=${fade.toFixed(3)}:alpha=1,fade=t=out:st=${(chS - fade).toFixed(3)}:d=${fade.toFixed(3)}:alpha=1,setpts=PTS-STARTPTS+${at}/TB[c${k}]`);
+          g.push(`[${last}][c${k}]overlay=eof_action=pass:format=auto[f${k + 1}]`);
+          last = `f${k + 1}`;
+        });
+        g.push(`[${last}]${grade},format=yuv420p[v]`);
+
+        const mixes = ["[main]"];
+        g.push("[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,asplit=2[main][sc]");
+        if (bed) {
+          const mute = hush.length ? `,volume=0:enable='${hush.map(([a, b]) => `between(t,${a.toFixed(3)},${b.toFixed(3)})`).join("+")}'` : "";
+          g.push(`[${bIn}:a]lowpass=f=700,afade=t=in:d=3,afade=t=out:st=${Math.max(0, bed.end - 3).toFixed(3)}:d=3${mute},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[bedraw]`);
+          g.push("[bedraw][sc]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=500[bed]");
+          mixes.push("[bed]");
+        } else {
+          g.push("[sc]anullsink");
+        }
+        if (wIn >= 0) {
+          g.push(
+            `[${wIn}:a]highpass=f=300,lowpass=f=5200,afade=t=in:d=${(whS * 0.6).toFixed(3)},afade=t=out:st=${(whS * 0.6).toFixed(3)}:d=${(whS * 0.4).toFixed(3)},volume=0.8,` +
+              `aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,asplit=${whooshes.length}` + whooshes.map((_, k) => `[w${k}]`).join(""),
+          );
+          whooshes.forEach((t, k) => {
+            const ms = Math.round(t * 1000);
+            g.push(`[w${k}]adelay=${ms}|${ms}[wd${k}]`);
+          });
+          if (whooshes.length > 1) {
+            g.push(whooshes.map((_, k) => `[wd${k}]`).join("") + `amix=inputs=${whooshes.length}:duration=longest:dropout_transition=0:normalize=0[wh]`);
+          } else {
+            g.push("[wd0]anull[wh]");
+          }
+          mixes.push("[wh]");
+        }
+        g.push(
+          mixes.length > 1
+            ? mixes.join("") + `amix=inputs=${mixes.length}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]`
+            : "[main]anull[a]",
+        );
+
+        const finished = `${dir}/out-house.mp4`;
+        await runFfmpeg([
+          ...args,
+          "-filter_complex", g.join(";"),
+          "-map", "[v]", "-map", "[a]",
+          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+          "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+          "-movflags", "+faststart", "-y", finished,
+        ]);
+        await unlink(outPath).catch(() => {});
+        await rename(finished, outPath);
+      }
+
       /* The source copies and the parts are dead weight now, and the disk is
          shared with whatever else this instance is asked to do. */
       await Promise.all(

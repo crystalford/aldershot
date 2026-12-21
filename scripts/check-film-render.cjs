@@ -146,6 +146,8 @@ async function main() {
 
   /* 4. Render it, as the button does. */
   process.stdout.write('rendering the film… ');
+  /* The house look (src/house.ts) lays a bed and a rush of air under the film, which is sound where this check listens for silence. This check is about the takes, the clips and the pictures, so it renders with the look off; the real run (scripts/first-run.cjs) renders with it on. */
+  await fetch(`${BASE}/p/${id}/film/wide/house`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ on: '0' }) });
   await fetch(`${BASE}/p/${id}/film/render`, { method: 'POST', redirect: 'manual' });
   let row;
   for (let i = 0; i < 180; i++) {

@@ -36,6 +36,7 @@
  * because their sound is theirs and isn't fetched.
  */
 
+import { housePlan, type HousePlan } from "./house.ts";
 import { plainWhy, RENDER_FAILED } from "./plain-why.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import { pictureNeed } from "./film-needs.ts";
@@ -309,6 +310,8 @@ export interface FilmRenderPlan {
   music?: { url: string; spans: Array<{ start: number; end: number; level: number }>; ramp: number; /** Where the film ends, and how many seconds before that the music starts fading out. */ end: number; out: number };
   /** The telemetry beeps of the montages that ask for them (src/film-montage.ts): when each is heard, in film seconds, and the tone. Absent when none does. */
   beeps?: { times: number[]; hz: number; len: number; level: number; end: number };
+  /** The house look (src/house.ts): the finish and grade over the picture, the chapter marks, and the sound under it. Absent when the rule is off. */
+  house?: HousePlan;
   /**
    * The drawing engine's own source, sent once, as the page is sent it
    * (src/sketch.ts, `drawingMotion`): the encoder draws each moment of a
@@ -354,7 +357,7 @@ const IN: ShotCamera = { move: "in", x: 0.5, y: 0.5 };
 export const PUSH_FPS = 30;
 
 /** The player's film as the encoder's plan. `pictures` is every generated picture the shots use (`Pictures`). */
-export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): FilmRenderPlan {
+export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house?: { music: boolean }): FilmRenderPlan {
   const cuts: FilmCut[] = shots.map((s) => {
     const voiceKey = s.sound.take ? s.sound.take.replace(/^\/media\//, "") : null;
     const clipKey = s.look === "clip" && s.clip ? s.clip.src.replace(/^\/media\//, "") : null;
@@ -414,6 +417,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}): Film
     ...(deeps ? { deep: depthEngine.toString(), deepFps: PUSH_FPS } : {}),
     ...(captions.length ? { captions, captionStyle: "Clean" as const } : {}),
     ...(beeps.length ? { beeps: { times: beeps, hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL, end: playTotal(shots) } } : {}),
+    ...(house ? { house: housePlan(shots, { music: house.music, font: FONT.ui }) } : {}),
   };
 }
 
@@ -538,7 +542,8 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
       if (!uri) return void (await fail("Couldn't read the depth of one of the film's generated pictures."));
       pictures[path] = uri;
     }
-    const built = filmRenderPlan(shots, pictures);
+    /* The house look over the whole film, unless the rule is off (src/house.ts): its bed only where the film has no music. */
+    const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(await filmMusic(env.DB, opts.projectId)) } : undefined);
 
     const sign = async (key: string) => (await presignGet(env, key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
     const voiceUrls = await Promise.all(built.cuts.map((c) => (c.voiceKey ? sign(c.voiceKey) : null)));
