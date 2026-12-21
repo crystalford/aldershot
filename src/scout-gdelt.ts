@@ -25,6 +25,7 @@
 
 import type { AdapterName, Family, Quota, ScoutAdapter, SourceCandidate } from "./scout-adapters.ts";
 import { ARTICLE, readArticle } from "./scout-news.ts";
+import { gdeltTurn, gdeltWords } from "./gdelt-turn.ts";
 
 /** No key and no published cap. A search is a GET of public data. */
 export const GDELT_QUOTA: Quota = {
@@ -48,9 +49,8 @@ export const GDELT_ASKED = 50;
 
 /** The address of one search: the words as a phrase, over the stations, as a gallery of clips. */
 export function gdeltUrl(query: string, asked = GDELT_ASKED): string {
-  const words = query.replace(/["()]/g, " ").replace(/\s+/g, " ").trim();
   const stations = GDELT_STATIONS.map((s) => `station:${s}`).join(" OR ");
-  const q = `${words.includes(" ") ? `"${words}"` : words} (${stations})`;
+  const q = `${gdeltWords(query)} (${stations})`;
   const u = new URL(GDELT_TV_API);
   u.searchParams.set("query", q);
   u.searchParams.set("mode", "clipgallery");
@@ -172,6 +172,9 @@ export async function transcriptText(url: string, get: typeof fetch = fetch): Pr
 
 export interface GdeltOptions {
   fetch?: typeof fetch;
+  /** The shared turn's clock, for the tests. */
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export function gdeltAdapter(opts: GdeltOptions = {}): ScoutAdapter {
@@ -182,6 +185,7 @@ export function gdeltAdapter(opts: GdeltOptions = {}): ScoutAdapter {
     quota: GDELT_QUOTA,
     async search(query: string, _family: Family): Promise<SourceCandidate[]> {
       if (!query.trim()) return [];
+      await gdeltTurn(opts);
       const res = await get(gdeltUrl(query), { signal: AbortSignal.timeout(20_000) });
       if (!res.ok) throw new Error(`GDELT TV: HTTP ${res.status}`);
       return parseClips(await res.text());

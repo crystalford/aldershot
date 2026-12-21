@@ -22,6 +22,7 @@
  */
 
 import type { AdapterName, Family, Quota, ScoutAdapter, SourceCandidate } from "./scout-adapters.ts";
+import { GDELT_GAP_MS, gdeltTurn, gdeltWords } from "./gdelt-turn.ts";
 
 /** No key and no daily cap; GDELT asks for no more than one search every five seconds, and gets it (`NEWS_GAP_MS`). */
 export const NEWS_QUOTA: Quota = { daily: 0, scope: "none", perSearch: 0, perMetadata: 0, unit: "search" };
@@ -31,8 +32,8 @@ export const GDELT_DOC_API = "https://api.gdeltproject.org/api/v2/doc/doc";
 /** How many articles one search asks for. */
 export const NEWS_ASKED = 25;
 
-/** GDELT's own rule: one request every five seconds. A little over, so the clock's edge never decides. */
-export const NEWS_GAP_MS = 5_200;
+/** GDELT's own rule: one request every five seconds, shared with its television (src/gdelt-turn.ts). */
+export const NEWS_GAP_MS = GDELT_GAP_MS;
 
 /** The kinds of query articles answer: the subject in its own words, and its counter. The crowd's words and seeds are video's. */
 export const ARTICLE_FAMILIES: readonly Family[] = ["direct", "counter"];
@@ -46,9 +47,8 @@ export const NEWS_UA = "Mozilla/5.0 (compatible; Aldershot/1.0; +https://aldersh
 
 /** The address of one search: the words as a phrase, English articles, as a list. */
 export function newsUrl(query: string, asked = NEWS_ASKED): string {
-  const words = query.replace(/["()]/g, " ").replace(/\s+/g, " ").trim();
   const u = new URL(GDELT_DOC_API);
-  u.searchParams.set("query", `${words.includes(" ") ? `"${words}"` : words} sourcelang:english`);
+  u.searchParams.set("query", `${gdeltWords(query)} sourcelang:english`);
   u.searchParams.set("mode", "artlist");
   u.searchParams.set("format", "json");
   u.searchParams.set("maxrecords", String(asked));
@@ -276,12 +276,8 @@ export function newsAdapter(opts: NewsOptions = {}): ScoutAdapter {
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = opts.now ?? Date.now;
   const name: AdapterName = "gdelt_news";
-  let last = 0;
-  const turn = async () => {
-    const wait = last + NEWS_GAP_MS - now();
-    if (last && wait > 0) await sleep(wait);
-    last = now();
-  };
+  /* GDELT's one turn, shared with its television. */
+  const turn = () => gdeltTurn({ now, sleep });
   return {
     name,
     quota: NEWS_QUOTA,
@@ -292,7 +288,7 @@ export function newsAdapter(opts: NewsOptions = {}): ScoutAdapter {
       /* Too soon for GDELT, whoever else on this address asked (CI's first
          probe met this): one more try, a full turn later, then the refusal. */
       if (res.status === 429) {
-        last = now() + NEWS_GAP_MS;
+        /* The turn waits a full gap from the one just refused. */
         await turn();
         res = await get(newsUrl(query), { signal: AbortSignal.timeout(20_000) });
       }

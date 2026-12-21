@@ -12,6 +12,8 @@ import { dirname, join } from "node:path";
 import { tidyTitle, ARTICLE, ARTICLE_FAMILIES, articleParts, articleVtt, forgetRobots, NEWS_GAP_MS, NEWS_QUOTA, newsAdapter, newsUrl, parseArticles, readArticle, robotsAllow, seenDate } from "../src/scout-news.ts";
 import { transcriptText } from "../src/scout-gdelt.ts";
 import { vttToWords } from "../src/vtt.ts";
+import { forgetGdeltTurns, gdeltTurn, gdeltWords, PHRASE_MOST } from "../src/gdelt-turn.ts";
+import { gdeltAdapter } from "../src/scout-gdelt.ts";
 import { verifyQuote } from "../src/scout-verify.ts";
 import { ADAPTERS } from "../src/scout-adapters.ts";
 
@@ -137,6 +139,7 @@ test("the scan and the check read an article through the one door every transcri
 });
 
 test("one search every five seconds, as GDELT asks", async () => {
+  forgetGdeltTurns();
   let clock = 1_000_000;
   const waits: number[] = [];
   const a = newsAdapter({
@@ -172,6 +175,7 @@ test("a headline as it ran, not as GDELT spaces it out (read on the live API, 21
 });
 
 test("too soon for GDELT: one more try a full turn later, then the refusal", async () => {
+  forgetGdeltTurns();
   let clock = 0;
   const waits: number[] = [];
   const answers = [429, 200];
@@ -181,7 +185,33 @@ test("too soon for GDELT: one more try a full turn later, then the refusal", asy
     sleep: async (ms) => { waits.push(ms); clock += ms; },
   });
   assert.equal((await a.search("rents", "direct")).length, 1);
-  assert.deepEqual(waits, [NEWS_GAP_MS * 2], "a whole turn more than usual");
+  assert.deepEqual(waits, [NEWS_GAP_MS], "a whole turn after it was turned away");
   const b = newsAdapter({ fetch: (async () => page("slow down", "text/plain", 429)) as typeof fetch, now: () => clock, sleep: async (ms) => { clock += ms; } });
   await assert.rejects(() => b.search("rents", "direct"), /GDELT news: HTTP 429/);
+});
+
+test("GDELT's television and its news take turns: one request every five seconds between them, as the host asks", async () => {
+  forgetGdeltTurns();
+  let clock = 1_000;
+  const sent: Array<[string, number]> = [];
+  const sleep = async (ms: number) => { clock += ms; };
+  const now = () => clock;
+  const answer = (async (u: string | URL | Request) => { sent.push([String(u).includes("/tv/") ? "tv" : "news", clock]); return page(String(u).includes("/tv/") ? JSON.stringify({ clips: [] }) : JSON.stringify({ articles: [] }), "application/json"); }) as typeof fetch;
+  const tv = gdeltAdapter({ fetch: answer, now, sleep });
+  const news = newsAdapter({ fetch: answer, now, sleep });
+  await Promise.all([tv.search("rents", "direct"), news.search("rents", "direct"), tv.search("rents fell", "direct"), news.search("rents fell", "direct")]);
+  const times = sent.map(([, t]) => t);
+  assert.equal(sent.length, 4);
+  assert.ok(new Set(sent.map(([w]) => w)).size === 2, "both were asked");
+  for (let i = 1; i < times.length; i++) assert.ok(times[i] - times[i - 1] >= NEWS_GAP_MS, `request ${i + 1} waited its turn (${times[i] - times[i - 1]} ms)`);
+  await gdeltTurn({ now, sleep });
+});
+
+test("a phrase of up to five words; longer, the words (GDELT answers a longer phrase with a sentence, not results)", () => {
+  assert.equal(gdeltWords("rent tax change"), '"rent tax change"');
+  assert.equal(gdeltWords("one two three four five"), '"one two three four five"');
+  assert.equal(gdeltWords("one two three four five six"), "one two three four five six");
+  assert.equal(gdeltWords("rents"), "rents");
+  assert.equal(PHRASE_MOST, 5);
+  assert.equal(new URL(newsUrl("why did the rents fall in three cities")).searchParams.get("query"), "why did the rents fall in three cities sourcelang:english");
 });
