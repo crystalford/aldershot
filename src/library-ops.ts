@@ -473,6 +473,7 @@ export async function closeAccount(
     db.prepare(`DELETE FROM uploads WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM renders WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM passes WHERE project_id IN (SELECT id FROM v2_projects WHERE user_id=?)`).bind(userId),
+    db.prepare(`DELETE FROM cut_talk WHERE project_id IN (SELECT id FROM v2_projects WHERE user_id=?)`).bind(userId),
     db.prepare(`DELETE FROM v2_projects WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM v2_clips WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM v2_threads WHERE user_id=?`).bind(userId),

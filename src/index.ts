@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { addCutExchange, cutChatSystem, cutTalk, cutTurns, notFoundSays, quotesNotFound, talkOrChange } from "./cut-chat.ts";
 import { filmAtWork, jobNow, stampOf, type JobNow } from "./job-steps.ts";
 import { sse, streamText } from "./talk-stream.ts";
 import { chatTurns, filmChatSystem } from "./film-chat.ts";
@@ -4223,6 +4224,8 @@ app.get("/p/:id/:stagePath", async (c) => {
        first pass ever ran; read here for the first time. */
     passLog(c.env.DB, project.id),
   ]);
+  /* And what was said in words, beside the passes (src/cut-chat.ts). */
+  const cutTalkLines = await cutTalk(c.env.DB, project.id);
 
   const cuts = parseCuts(project.cuts);
   const blocks = (
@@ -4390,6 +4393,7 @@ app.get("/p/:id/:stagePath", async (c) => {
         plan: user.plan,
         job,
         passes,
+        talk: cutTalkLines,
         /*
          * THE RULES THAT PRODUCED THIS CUT, with what each is doing now.
          *
@@ -8504,6 +8508,84 @@ app.post("/api/projects/:id/brief", async (c) => {
     /* Per rule, for the reply — the pane shows the same thing in place. */
     diff: diff.rules.map((r) => ({ text: r.rule.text ?? r.rule.kind, removed: r.removed, added: r.added })),
   });
+});
+
+/**
+ * THE CUT'S CONVERSATION, ANSWERED AS IT'S WRITTEN (src/cut-chat.ts).
+ * The box posts here first. A change goes back as `{ change: true }` and the
+ * page runs it as a pass, exactly as before; anything else is answered in
+ * words, streamed as the model writes them, then kept beside the passes.
+ * A quote in the reply that isn't in the cut is said not to be.
+ */
+app.post("/api/projects/:id/chat", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.json({ error: "not found" }, 404);
+  const body = await c.req.json<{ text?: string }>().catch(() => null);
+  const text = (body?.text ?? "").trim().slice(0, 2000);
+  if (!text) return c.json({ error: "say what you want" }, 422);
+  /* What the cut's patterns read as a rule is a change, as it was before the box could talk (src/rule-parse.ts, src/brief.ts, src/cut-marks.ts). */
+  const understood = parseRules(text).rules.length > 0 || HALF_AS_LONG.test(text) || editShapes(text, []).length > 0 || showsSaid(text).length > 0;
+  if (talkOrChange(text, understood) === "change") return c.json({ change: true });
+
+  const source = project.source_id ? await getSource(c.env.DB, project.source_id, user.id) : null;
+  const [segments, passes, talk, rules] = await Promise.all([
+    source ? getSegments(c.env.DB, source.id) : Promise.resolve([]),
+    passLog(c.env.DB, project.id),
+    cutTalk(c.env.DB, project.id),
+    loadRules(c.env.DB, project.id),
+  ]);
+  const blocks = (await blocksForProject(c.env.DB, project, user.id, { segments, posterKey: null, scores: [] })).blocks;
+  const cuts = parseCuts(project.cuts);
+  const kept = blocks.filter((b) => !b.struck && b.text.trim()).map((b) => b.text.trim());
+  const system = cutChatSystem({
+    title: project.title,
+    brief: project.brief ?? null,
+    rules: rules.filter((r) => r.on && !r.retired && r.text).map((r) => r.text!),
+    kept,
+    struck: blocks.length - kept.length,
+    runtimeS: runtimeMs(blocks, cuts) / 1000,
+  });
+  const earlier = [
+    ...talk,
+    ...passes.flatMap((p) => [
+      { who: "you" as const, text: p.instruction, at: p.created_at },
+      { who: "story" as const, text: p.result, at: p.created_at + 1 },
+    ]),
+  ];
+  const turns = cutTurns(earlier, text);
+  const env = await accountEnv(c.env, user.id);
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const w = writable.getWriter();
+  const enc = new TextEncoder();
+  const run = (async () => {
+    let said = "";
+    try {
+      const { pieces } = await streamText(env, system, turns);
+      for await (const t of pieces) {
+        said += t;
+        await w.write(enc.encode(sse({ t })));
+      }
+    } catch (e) {
+      console.log(`[cut chat] ${project.id}: ${e instanceof Error ? e.message : String(e)}`);
+      if (!said) await w.write(enc.encode(sse({ error: "The conversation couldn’t answer just now. Say it again in a moment." })));
+    }
+    if (said.trim()) {
+      /* A quote the cut doesn't have is said not to be, before it is kept. */
+      const missing = quotesNotFound(said, blocks.map((b) => b.text));
+      if (missing.length) {
+        const note = notFoundSays(missing);
+        said += note;
+        await w.write(enc.encode(sse({ t: note })));
+      }
+      await addCutExchange(c.env.DB, project.id, text, said.trim());
+    }
+    await w.write(enc.encode(sse({ done: true })));
+    await w.close();
+  })();
+  c.executionCtx.waitUntil(run);
+  return new Response(readable, { headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store" } });
 });
 
 /** An extra instruction against what the pass already found. */

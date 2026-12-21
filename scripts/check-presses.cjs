@@ -157,6 +157,26 @@ async function main() {
     return page.locator(".rule-order[data-current]").first().innerText().catch(() => "");
   };
 
+  /* THE CUT'S CONVERSATION IN WORDS (src/cut-chat.ts). Here there is no model, so the press is that a question goes to the conversation,
+     shows in it at once with no reload, and when nothing comes back says so in the reply and gives back what was typed. */
+  await press("a question in the cut's box is talked over in place, and says so when it can't be answered", async () => {
+    await cut();
+    const asked = "what do you think of the opening?";
+    const posted = page.waitForRequest((r) => r.url().endsWith("/chat") && r.method() === "POST", { timeout: 10000 }).catch(() => null);
+    const marker = await page.evaluate(() => (window.__noReload = 1));
+    const box = page.locator(".asst textarea").first();
+    await box.fill(asked);
+    await box.press("Enter");
+    if (!(await posted)) return "the box didn't go to /chat";
+    const got = await until(async () => {
+      const said = await page.locator(".asst-talk .turn-talk").last().innerText({ timeout: 2000 }).catch(() => "");
+      const reply = await page.locator(".asst-talk .turn-reply").last().innerText({ timeout: 2000 }).catch(() => "");
+      return (said.includes(asked) && reply.trim().length > 0 && reply.trim() !== "…") || "what was asked and a reply aren't in the conversation";
+    }, 30000);
+    if (got !== true) return got;
+    if ((await page.evaluate(() => window.__noReload)) !== marker) return "the page reloaded";
+    return true;
+  });
   await press("typing an order into the conversation changes the order the cut runs in", async () => {
     await tell("as it happened");
     const got = await currentOrder();

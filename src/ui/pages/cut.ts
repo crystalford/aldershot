@@ -383,7 +383,9 @@ export interface CutData {
    */
   length?: { fullSecs: number; capSecs: number | null; nowSecs: number };
   /** Every instruction given to the model on this cut, and what came of it. */
-  passes: Array<{ id: string; n: number; instruction: string; result: string; undoable: boolean; first_change: string | null }>;
+  passes: Array<{ id: string; n: number; instruction: string; result: string; undoable: boolean; first_change: string | null; created_at?: number }>;
+  /** The conversation in words, beside the passes, in time order with them (src/cut-chat.ts). */
+  talk?: Array<{ who: "you" | "story"; text: string; at: number }>;
   /**
    * The rules that produced this cut, when it was made from rules at all.
    *
@@ -2458,10 +2460,20 @@ function assistant(d: CutData, player: string): string {
   const opened = op || sp ? `<div class="opening" style="display:flex;flex-direction:column;gap:12px">${op ? said(op.about) + said(op.read) + proposal : ""}${scoutProp}</div>` : "";
   /* Nothing said yet. The verbs below say what this can do far better than a
      sentence could — that was the mistake this replaces. */
+  /* A line of the conversation in words: theirs on the right as a pass's instruction is, the reply as the cut's own sentences are. */
+  const talkLine = (l: { who: "you" | "story"; text: string }) =>
+    l.who === "you"
+      ? `<div class="turn turn-talk" style="display:flex;flex-direction:column"><div data-content style="align-self:flex-end;max-width:92%;font-size:${SIZE.secondary};line-height:1.5;padding:8px 11px;border-radius:9px;background:${C.pill};color:rgba(236,236,241,0.9);white-space:pre-wrap">${esc(l.text)}</div></div>`
+      : `<div class="turn-reply" data-content style="max-width:92%;font-size:${SIZE.secondary};line-height:1.55;color:rgba(236,236,241,0.85);white-space:pre-wrap">${esc(l.text)}</div>`;
+  /* Passes and words, one history, in the order they were said. */
+  const history = [
+    ...d.passes.map((p, k) => ({ at: p.created_at ?? k, html: turn(p) })),
+    ...(d.talk ?? []).map((l) => ({ at: l.at, html: talkLine(l) })),
+  ].sort((a, b) => a.at - b.at);
   const talk =
     opened +
-    (d.passes.length
-      ? d.passes.map(turn).join("")
+    (history.length
+      ? history.map((h) => h.html).join("")
       : `<div style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">Press one, or say it in your own words.</div>`);
 
   /*
