@@ -20,6 +20,7 @@ test("a source that can't be reached is said so, by name; a slow one and one tha
   assert.equal(failSays("gdelt_tv", internal()), "GDELT television couldn't be reached");
   assert.equal(failSays("gdelt_news", new Error("Network connection lost.")), "GDELT news couldn't be reached");
   assert.equal(failSays("podcast", Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" })), "Podcasts didn't answer in time");
+  assert.equal(failSays("gdelt_news", new Error("GDELT news: HTTP 429")), "GDELT news said it is being asked too often");
   assert.equal(failSays("youtube", new Error("YouTube: HTTP 403")), "YouTube: HTTP 403");
   assert.equal(isUnreached(new Error("GDELT TV: HTTP 500")), false);
   assert.equal(sourceName("something_new"), "something_new");
@@ -34,8 +35,8 @@ test("after two searches in a row couldn't reach it, a source isn't asked again 
   assert.deepEqual(out.rows.map((r) => [r.adapter, r.outcome, r.failReason]), [
     ["gdelt_tv", "failed", "GDELT television couldn't be reached"],
     ["gdelt_tv", "failed", "GDELT television couldn't be reached"],
-    ["gdelt_tv", "failed", "GDELT television couldn't be reached on 2 searches in a row, so it wasn't asked again this round"],
-    ["gdelt_tv", "failed", "GDELT television couldn't be reached on 2 searches in a row, so it wasn't asked again this round"],
+    ["gdelt_tv", "failed", "GDELT television didn't take 2 searches in a row, so it wasn't asked again this round"],
+    ["gdelt_tv", "failed", "GDELT television didn't take 2 searches in a row, so it wasn't asked again this round"],
     ["gdelt_news", "ok", null],
     ["gdelt_news", "ok", null],
   ]);
@@ -51,4 +52,11 @@ test("one that reaches it in between starts the count again; a source that answe
   const refusing: ScoutAdapter = { name: "gdelt_tv", quota: FREE, async search() { said++; throw new Error("GDELT TV: HTTP 500"); } };
   await runSearches(["a", "b", "c"].map((q) => req("gdelt_tv", q)), new Map([["gdelt_tv", refusing]]) as never, new QuotaLedger(store()));
   assert.equal(said, 3, "it answered: it is there");
+});
+
+test("a source that says it is asked too often is left alone the same way", async () => {
+  let asked = 0;
+  const busy: ScoutAdapter = { name: "gdelt_news", quota: FREE, async search() { asked++; throw new Error("GDELT news: HTTP 429"); } };
+  await runSearches(["a", "b", "c", "d"].map((q) => req("gdelt_news", q)), new Map([["gdelt_news", busy]]) as never, new QuotaLedger(store()));
+  assert.equal(asked, UNREACHED_STOP);
 });
