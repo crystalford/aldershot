@@ -16,6 +16,9 @@
 import { ACCENT, C, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { ROLE_NAME, type Role } from "../../plan.ts";
+import type { JobNow } from "../../job-steps.ts";
+import { workLine } from "./at-work.ts";
+import { liveMarkerAt, liveScript } from "./film-live.ts";
 
 export interface PlanData {
   /** The loop (src/loop.ts), once started: where it is, the live angles, and what it proposes with what that costs. */
@@ -25,8 +28,12 @@ export interface PlanData {
     proposal: { claim: string; why: string; cost: string } | null;
     stopped: boolean;
   } | null;
-  /** Whether a step of the loop is running as a job, and why the last one failed (src/loop-run.ts). */
-  loopRun?: { running: boolean; failed: string | null };
+  /** Whether a step of the loop is running as a job, the step it is on, and why the last one failed (src/loop-run.ts). */
+  loopRun?: JobNow;
+  /** The page's stamp as drawn, and whether a round is under way: the page moves on with each step (src/job-steps.ts). */
+  live?: { stamp: string; waiting: boolean };
+  /** Now, for how long a round has been at it. */
+  now?: number;
   id: string;
   topic: string;
   claim: string;
@@ -202,7 +209,8 @@ export function renderPlan(d: PlanData): string {
     ? `${backed} of ${found} back them`
     : `${found} moment${found === 1 ? "" : "s"}`;
 
-  return `<div data-plan="${esc(d.id)}" style="max-width:min(720px,100%)">
+  const live = d.live ? liveMarkerAt(`/plan/${d.id}/stamp`, d.live.stamp, d.live.waiting) : "";
+  return `${live}<div data-plan="${esc(d.id)}" style="max-width:min(720px,100%)">
     <div data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.topic)}</div>
     ${stepper(d.state)}
 
@@ -292,7 +300,7 @@ export function renderPlan(d: PlanData): string {
          panel that is always there implies three answers always exist. -->
     <div class="angle-slate" hidden style="margin-top:16px;display:flex;flex-direction:column;gap:8px"></div>
     ${loopBlock(d)}
-  </div>`;
+  </div>${d.live ? liveScript() : ""}`;
 }
 
 /** What starting the loop does, under its button. */
@@ -300,8 +308,8 @@ export const LOOP_START = "Keep looking for a better angle";
 export const LOOP_WHY = "Keeps three other angles alive beside yours. Each round prices them again against your footage and rewrites the weakest, and it asks before switching. It stops after two rounds that change nothing.";
 export const LOOP_ROUND = "Run a round";
 export const LOOP_TAKE = "Switch to this angle";
-export const LOOP_STARTING = "Starting: your plan and three others are being read against your footage. It takes a few minutes; come back to this page to see them.";
-export const LOOP_RUNNING = "A round is running. It takes a few minutes; come back to this page to see what changed.";
+export const LOOP_STARTING = "Starting the loop.";
+export const LOOP_RUNNING = "A round is running.";
 
 /**
  * THE LOOP (src/loop.ts), as plain forms. Before it starts, one button and
@@ -312,9 +320,9 @@ function loopBlock(d: PlanData): string {
   const btn = `font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};border:none;cursor:pointer`;
   const form = (action: string, label: string, bg: string, fg: string) =>
     `<form method="post" action="/plan/${esc(d.id)}${action}" style="margin:0"><button type="submit" style="${btn};background:${bg};color:${fg}">${esc(label)}</button></form>`;
-  const run = d.loopRun ?? { running: false, failed: null };
+  const run = d.loopRun ?? { running: false, step: null, pct: 0, failed: null, since: null };
   const note = run.running
-    ? `<div data-content data-loop-running style="margin-top:6px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(d.loop ? LOOP_RUNNING : LOOP_STARTING)}</div>`
+    ? workLine(d.loop ? LOOP_RUNNING : LOOP_STARTING, run, d.now ?? Date.now(), "data-loop-running")
     : run.failed
       ? `<div data-content style="margin-top:6px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">${esc(run.failed)}</div>`
       : "";

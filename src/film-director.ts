@@ -239,6 +239,8 @@ export async function directFilm(
   film: ComputedFilm,
   o: { depict: boolean },
   apply: (d: Directed) => Promise<void>,
+  /** Told before each part is read and as the choices are placed, with the shots done of the shots asked (src/job-steps.ts). */
+  say?: (step: "reading" | "placing", done: number, total: number) => Promise<void>,
 ): Promise<{ done: Directed[]; dropped: number }> {
   const shots = stageShots(film);
   const asked = shots.filter((s) => s.ask);
@@ -246,9 +248,12 @@ export async function directFilm(
   const chosen = new Map<string, { show: Show; what: string }>();
   let dropped = 0;
   const before: string[] = [];
+  let readSoFar = 0;
   for (let from = 0; from < shots.length; from += STAGE_AT_ONCE) {
     const part = shots.slice(from, from + STAGE_AT_ONCE);
     if (!part.some((s) => s.ask)) continue;
+    await say?.("reading", readSoFar, asked.length);
+    readSoFar += part.filter((s) => s.ask).length;
     const read = readStage(await ask(stageSystem(o.depict), stageUser(part, before)), part);
     /* Left out: an answer that didn't fit, and a shot asked about that no answer was for. */
     dropped += part.filter((s) => s.ask && !read.directed.has(s.id)).length;
@@ -258,6 +263,11 @@ export async function directFilm(
     }
   }
   const done = rhythm(shots, chosen, o);
-  for (const d of done) await apply(d);
+  let placed = 0;
+  for (const d of done) {
+    await apply(d);
+    placed += 1;
+    if (placed % 10 === 0 || placed === done.length) await say?.("placing", placed, done.length);
+  }
   return { done, dropped };
 }

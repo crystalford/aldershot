@@ -934,6 +934,23 @@ nobody can check.
   (a script's shot is still up to eighteen seconds), music cues, a
   direction from the conversation ("direct the film"), and doing it when a
   film is made from a script without a press.
+- **Progress you can watch: built** (21 Dec, src/job-steps.ts,
+  src/ui/pages/at-work.ts; the upgrade list's seventh swing). Every slow
+  job says its step as it goes, with a measured count where there is one:
+  a loop round ("Looking for each beat in your footage: 7 of 24"), the
+  director ("40 of 120 shots chosen"), Sketch ("Drawing: 7 of 15 shots
+  done"), Scout phase by phase ("Searching: 14 searches so far, 6 sources
+  read"), and measuring sound. The film page says who is at work and the
+  step each is on, with a bar for a counted step and how long it has been
+  at it; the plan page and the Scout board now keep themselves live the way
+  the film page does, where before they said "come back to this page".
+  Sketch draws four shots at once; generated pictures stay one at a time,
+  because the month's limit is checked before each is made. A test fails
+  when a job in the queue neither says its steps nor says why it is quick.
+  Not built: the loop's rounds are not run in parallel with each other (a
+  round's beats already are); partial results of a round aren't shown
+  until it ends; and the cut room's own jobs were already stepped and are
+  as they were.
 - **The conversation, streamed: built** (20 Dec, src/talk-stream.ts,
   src/film-chat.ts; the upgrade list's sixth swing, first part). What the
   film's conversation catches still goes its own way — a rule switches, a

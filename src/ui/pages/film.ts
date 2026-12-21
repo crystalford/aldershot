@@ -44,6 +44,8 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
+import type { JobNow } from "../../job-steps.ts";
+import { workLine } from "./at-work.ts";
 import { stageShots } from "../../film-director.ts";
 import { maybeClaims } from "../../film-claim-looks.ts";
 import { readWhys, spokenLines, unreadCount, type ClaimReads } from "../../film-claim-read.ts";
@@ -224,6 +226,10 @@ export interface FilmPageData {
   notes?: TalkLine[];
   /** The scene the conversation is about: it opens, and the conversation says so. */
   scope?: string | null;
+  /** Who is at work on the film and the step each is on (src/job-steps.ts), said under the film's progress. */
+  atWork?: Array<{ lead: string; job: JobNow }>;
+  /** Now, for how long each has been at it. */
+  at?: number;
   /** The direction under way, shown beside the conversation. */
   direction?: DirectionShown | null;
   /** Where the film-wide rules stand (src/film-wide.ts). */
@@ -307,7 +313,7 @@ const mmss = (ms: number): string => `${Math.floor(ms / 60000)}:${String(Math.fl
  */
 export const DIRECT_PRESS = "Direct the film";
 export const DIRECT_WHY = "Decides what’s on screen for every shot you haven’t changed: a graphic, something real to find, a depiction, or the words themselves.";
-export const DIRECTING = "Directing the film. It takes about a minute; this page will show what changed.";
+export const DIRECTING = "Directing the film.";
 function directButton(d: FilmPageData, film: ComputedFilm): string {
   const left = stageShots(film).filter((s) => s.ask).length;
   if (d.stage?.running) return `<span id="direct" data-content style="display:inline-block;font-size:${SIZE.secondary};padding:9px 4px;color:${C.ink70}">${DIRECTING}</span>`;
@@ -469,6 +475,7 @@ export function renderFilm(d: FilmPageData): string {
     }${
       sendable.length ? `<a href="/p/${esc(d.projectId)}/film/fill" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};${wait ? `background:transparent;color:${C.ink};box-shadow:inset 0 0 0 1px ${C.ink32}` : `background:${C.ink};color:${C.canvas}`};text-decoration:none">Fill the film</a>` : ""
     }${directButton(d, film)}<a href="/p/${esc(d.projectId)}/film/scenes" title="One scene at a time: the rough cut beside what it’s becoming" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);text-decoration:none">Scene by scene</a></div>
+    ${(d.atWork ?? []).map((w) => workLine(w.lead, w.job, d.at ?? Date.now(), "data-at-work")).join("")}
     ${
       /* The crew's news, never silent: a run that failed, and shots a
          finished run came back without (the board says what he tried). */

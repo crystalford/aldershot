@@ -28,6 +28,7 @@
  * is what a person needs to see.
  */
 
+import { quiet, type Say } from "./job-steps.ts";
 import type { Env } from "./env.ts";
 import { traceRun } from "./scout-trace.ts";
 import { QuotaLedger, d1QuotaStore, runSearches, type ScoutAdapter, type SearchRequest } from "./scout-adapters.ts";
@@ -99,7 +100,17 @@ export interface ScoutJob {
  * a dropped message costs a round's queries being rewritten, which is one
  * frontier call. A dropped LEDGER row would cost evidence.
  */
-export async function runScoutPhase(env: Env, job: ScoutJob): Promise<ScoutJob | null> {
+/** What Scout says he is doing, phase by phase, with the counts the run's rows hold (src/job-steps.ts). */
+export const SCOUT_STEPS = {
+  decompose: () => "Working out what to look for.",
+  expand: (things: number) => `Writing searches for ${things} thing${things === 1 ? "" : "s"} to find.`,
+  search: (searches: number, read: number) => `Searching: ${searches} search${searches === 1 ? "" : "es"} so far, ${read} source${read === 1 ? "" : "s"} read.`,
+  scan: (searches: number, read: number) => `Reading what the searches found: ${read} source${read === 1 ? "" : "s"} read after ${searches} search${searches === 1 ? "" : "es"}.`,
+  verify: () => "Checking each quote word for word against its source.",
+  snowball: () => "Following where the sources point.",
+};
+
+export async function runScoutPhase(env: Env, job: ScoutJob, say: Say = quiet): Promise<ScoutJob | null> {
   const beats = await getBeats(env.DB, job.runId);
   const tried = await queriesTried(env.DB, job.runId);
   const triedBy = await searchesTried(env.DB, job.runId);
@@ -160,6 +171,19 @@ export async function runScoutPhase(env: Env, job: ScoutJob): Promise<ScoutJob |
 
   const step = nextStep(snap);
   await writeRunRow(env.DB, job.runId, rowFor(snap, Date.now()));
+  {
+    const searches = tried.length, read = counters.sourcesScanned;
+    const p = step.phase;
+    const line =
+      p === "decompose" ? SCOUT_STEPS.decompose()
+      : p === "expand" ? SCOUT_STEPS.expand(beats.length)
+      : p === "search" ? SCOUT_STEPS.search(searches, read)
+      : p === "scan" ? SCOUT_STEPS.scan(searches, read)
+      : p === "verify" ? SCOUT_STEPS.verify()
+      : p === "snowball" ? SCOUT_STEPS.snowball()
+      : null;
+    if (line) await say(line);
+  }
 
   switch (step.phase) {
     case "decompose": {

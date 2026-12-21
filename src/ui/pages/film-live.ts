@@ -23,7 +23,12 @@ import { esc } from "../shell.ts";
 export const LIVE = { everyMs: 5000, slowAfterMs: 120_000, slowMs: 15_000, stopAfterMs: 30 * 60_000 };
 
 export function liveMarker(projectId: string, stamp: string, waiting: boolean): string {
-  return `<div id="film-live" data-stamp="${esc(stamp)}" data-waiting="${waiting ? "1" : "0"}" data-url="/p/${esc(projectId)}/film/stamp" hidden style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink70}">New work is in. <a href="" class="film-live-show" style="color:${C.ink};text-decoration:underline">Show it</a></div>`;
+  return liveMarkerAt(`/p/${projectId}/film/stamp`, stamp, waiting);
+}
+
+/** The same marker for any page with a stamp of its own: the plan's loop, the Scout board (src/job-steps.ts). */
+export function liveMarkerAt(url: string, stamp: string, waiting: boolean): string {
+  return `<div id="film-live" data-stamp="${esc(stamp)}" data-waiting="${waiting ? "1" : "0"}" data-url="${esc(url)}" hidden style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink70}">New work is in. <a href="" class="film-live-show" style="color:${C.ink};text-decoration:underline">Show it</a></div>`;
 }
 
 /** A page of the film's own, live — the walk-through, Fill and the booth: the marker, the page, and the script that asks. */
@@ -64,6 +69,15 @@ if (live) {
   };
   const started = Date.now();
   let changed = false, timer = 0;
+  /* How long a job has been at it (src/ui/pages/at-work.ts) is counted here, so a step that stalls doesn't keep saying "for 40 seconds". */
+  const tick = () => {
+    for (const el of document.querySelectorAll("[data-since]")) {
+      const s = Math.max(0, Math.round((Date.now() - Number(el.getAttribute("data-since"))) / 1000));
+      const m = Math.floor(s / 60);
+      el.textContent = "(for " + (s < 60 ? s + " second" + (s === 1 ? "" : "s") : m + " minute" + (m === 1 ? "" : "s")) + ")";
+    }
+  };
+
   document.addEventListener("click", (e) => {
     if (!e.target.closest || !e.target.closest(".film-live-show")) return;
     e.preventDefault();
@@ -77,6 +91,7 @@ if (live) {
   const ask = async () => {
     timer = 0;
     if (document.hidden) return;
+    tick();
     const age = Date.now() - started;
     if (age > cfg.stopAfterMs) return;
     let waiting = true;

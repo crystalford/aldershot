@@ -10,11 +10,12 @@
  * biggest limitation, called out in that doc.
  */
 
+import { filmAtWork, jobNow, stampOf, type JobNow } from "./job-steps.ts";
 import { sse, streamText } from "./talk-stream.ts";
 import { chatTurns, filmChatSystem } from "./film-chat.ts";
 import { KIND_LIKE, kindsOf } from "./kinds.ts";
 import { threadMap } from "./thread-map.ts";
-import { markLooked, morning, morningSays, NIGHT_HOUR_UTC, setWatch, tonight, watching } from "./scout-night.ts";
+import { boardRunId, markLooked, morning, morningSays, NIGHT_HOUR_UTC, setWatch, tonight, watching } from "./scout-night.ts";
 import { AGENT_MOMENTS, agentKeyOf, agentUser, dropAgentKey, momentsAnswer, newAgentKey, receiptsAnswer } from "./agent.ts";
 import { claimRefusals, refuseClaim } from "./film-claim-looks.ts";
 import { claimReads, doneFrom, doneParam, readClaims, spokenLines } from "./film-claim-read.ts";
@@ -37,7 +38,7 @@ import { renderConfirm, renderLanding, renderSignIn } from "./ui/pages/landing.t
 import { renderManual } from "./ui/pages/manual.ts";
 import { clearStateCookie, finishGoogle, googleConfigured, startGoogle, stateCookie, stateFrom, stateMatches } from "./oauth.ts";
 import { noDevNotes, page, type View } from "./ui/shell.ts";
-import { readSays, renderBoard } from "./ui/pages/board.ts";
+import { readSays, renderBoard, type BoardData } from "./ui/pages/board.ts";
 import { boardFor } from "./scout-board-data.ts";
 import { createRun, diligence, verifiedRows, writeBeats } from "./scout-store.ts";
 import { renderHome } from "./ui/pages/home.ts";
@@ -1827,6 +1828,23 @@ app.get("/api/projects/:id/scout/runs/:rid", async (c) => {
  *
  * scripts/check-fidelity.cjs has a `page-url` rule now so this cannot recur.
  */
+/** Scout at work on the board's run, and what the board compares to know he has moved on: his step and what is on the board. */
+async function boardLive(db: D1Database, projectId: string, data: BoardData): Promise<{ scoutNow: JobNow; live: { stamp: string; waiting: boolean } }> {
+  const runId = await boardRunId(db, projectId);
+  const scoutNow = runId ? await jobNow(db, "scout", runId) : await jobNow(db, "scout", "-");
+  const stamp = `${stampOf(scoutNow)}|${data.verifiedMoments}:${data.crowdRows}:${data.sourcesRead}:${data.candidatesScanned}:${data.beats.length}:${data.stopped ? 1 : 0}`;
+  return { scoutNow, live: { stamp, waiting: scoutNow.running } };
+}
+
+app.get("/p/:id/scout/stamp", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const { live } = await boardLive(c.env.DB, project.id, await boardFor(c.env.DB, project.id));
+  return c.json(live, 200, { "cache-control": "no-store" });
+});
+
 const scoutBoard = async (c: Ctx) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -1836,12 +1854,14 @@ const scoutBoard = async (c: Ctx) => {
   if (!project) return c.notFound();
 
   const data = await boardFor(c.env.DB, project.id);
+  /* Scout at work on the run shown, and the board's stamp: it moves on with each of his steps (src/job-steps.ts). */
+  const board = await boardLive(c.env.DB, project.id, data);
   /* Whether this cut's search runs again each night, and what last night's look found (src/scout-night.ts). */
   const night = { on: await watching(c.env.DB, project.id), says: morningSays(await morning(c.env.DB, project.id)), canBrief: Boolean((project.brief ?? "").trim()), film: Boolean(await getFilmPlan(c.env.DB, project.id)) };
   /* Where each read the person asked for is (decision 54), and what pressing one did. */
   const reads = Object.fromEntries([...(await jobsForReads(c.env.DB, project.id)).entries()].map(([k, j]) => [k, j.status]));
   /* What taking a proposed claim did, said once at the top (src/revise-store.ts). */
-  return c.html(page({ title: "Scout", view: "room", screenLabel: "Scout", email: user.email }, renderBoard({ ...data, took: tookSays(c.req.query("took")), reads, readSaid: readSays(c.req.query("read")), night })));
+  return c.html(page({ title: "Scout", view: "room", screenLabel: "Scout", email: user.email }, renderBoard({ ...data, ...board, now: Date.now(), took: tookSays(c.req.query("took")), reads, readSaid: readSays(c.req.query("read")), night })));
 };
 
 /** The night shift's switch on the board (src/scout-night.ts). A cut with no sentence has nothing to search for, and goes back to the cut that asks for one. */
@@ -2169,7 +2189,9 @@ app.get("/p/:id/film", async (c) => {
   const liveParts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })) };
   /* The director at work counts as something under way: the page keeps asking until his line arrives (src/film-direct-run.ts). */
   const staging = await stageJob(c.env.DB, project.id);
-  const live = { stamp: filmStamp(liveParts), waiting: filmWaiting(liveParts) || staging.running };
+  /* Who is at work, and the step each is on: the page moves on with each step (src/job-steps.ts). */
+  const atWork = await filmAtWork(c.env.DB, project.id);
+  const live = { stamp: `${filmStamp(liveParts)}|${atWork.map((w) => stampOf(w.job)).join(",")}`, waiting: filmWaiting(liveParts) || staging.running || atWork.length > 0 };
   const lens = isLens(c.req.query("lens")) ? (c.req.query("lens") as Lens) : "film";
   /* Today's sitting: planned the first time To do is opened, then kept, so it can be ticked off (src/film-sitting.ts). */
   const sitting = lens === "todo" ? ((await getSitting(c.env.DB, project.id))?.items ?? (await planNewSitting(c.env.DB, project.id, now))) : null;
@@ -2193,7 +2215,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, stage: staging, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
+      renderFilm({ projectId: project.id, title: project.title, plan, stage: staging, atWork, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
     ),
   );
 });
@@ -2213,7 +2235,8 @@ app.get("/p/:id/film", async (c) => {
 async function liveOf(db: D1Database, projectId: string, now: Awaited<ReturnType<typeof filmNow>>): Promise<{ stamp: string; waiting: boolean }> {
   const [talk, directions, render] = await Promise.all([filmTalk(db, projectId), filmDirections(db, projectId), latestFilmRender(db, projectId)]);
   const parts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })), render };
-  return { stamp: filmStamp(parts), waiting: filmWaiting(parts) || (await stageJob(db, projectId)).running };
+  const atWork = await filmAtWork(db, projectId);
+  return { stamp: `${filmStamp(parts)}|${atWork.map((w) => stampOf(w.job)).join(",")}`, waiting: filmWaiting(parts) || (await stageJob(db, projectId)).running || atWork.length > 0 };
 }
 
 app.get("/p/:id/film/stamp", async (c) => {
@@ -6505,6 +6528,20 @@ app.post("/api/eval/:claimId/:clipId", async (c) => {
   return c.json({ ok: true });
 });
 
+/** What the plan page compares to know the loop moved on: the job's step, and the round and its angles (src/job-steps.ts). */
+const planStamp = (run: JobNow, looped: Awaited<ReturnType<typeof loopOf>>): string =>
+  `${stampOf(run)}|${looped ? `${looped.state.round}:${looped.state.quiet}:${looped.state.stopped ? 1 : 0}:${looped.live.map((a) => `${a.claim}/${a.band}/${a.lead ? 1 : 0}`).join(";")}` : "-"}`;
+
+/** The plan page's stamp, for its live script: whether the loop has moved on, and whether it is still under way. */
+app.get("/plan/:id/stamp", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const plan = await getPlan(c.env.DB, c.req.param("id"), user.id);
+  if (!plan) return c.json({ error: "not found" }, 404);
+  const run = await loopJob(c.env.DB, plan.id);
+  return c.json({ stamp: planStamp(run, await loopOf(c.env.DB, plan.id)), waiting: run.running });
+});
+
 /** The plan on screen: the claim, the beats, and where the flow got to. */
 app.get("/plan/:id", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -6546,6 +6583,8 @@ app.get("/plan/:id", async (c) => {
       renderPlan({
         loop,
         loopRun,
+        live: { stamp: planStamp(loopRun, looped), waiting: loopRun.running },
+        now: Date.now(),
         id: plan.id,
         topic: plan.topic,
         claim: plan.claim,
