@@ -38,6 +38,7 @@ import { verifyRun } from "./scout-verify-run.ts";
 import { expandQueries, type Term } from "./scout-expand.ts";
 import { podcastAdapter } from "./scout-podcast.ts";
 import { gdeltAdapter, NEWS_FAMILIES } from "./scout-gdelt.ts";
+import { ARTICLE_FAMILIES, newsAdapter } from "./scout-news.ts";
 import { youtubeAdapter } from "./scout-youtube.ts";
 import { nextStep, rowFor, type RunSnapshot } from "./scout-run.ts";
 import { DEFAULT_BUDGET, coverageOf, recapture, type Point } from "./scout-stop.ts";
@@ -69,6 +70,8 @@ export function adapters(env: Env): Map<string, ScoutAdapter> {
     ["podcast", podcastAdapter()],
     /* Television news, searched by what was said (src/scout-gdelt.ts). Free and keyless; its clips come with their captions. */
     ["gdelt_tv", gdeltAdapter()],
+    /* News articles, searched by their words and read for quotes (src/scout-news.ts). Free and keyless; one search every five seconds. */
+    ["gdelt_news", newsAdapter()],
   ]);
 }
 
@@ -210,6 +213,7 @@ export async function runScoutPhase(env: Env, job: ScoutJob, say: Say = quiet): 
         return [
           { adapter: "youtube" as const, ...one },
           ...(NEWS_FAMILIES.includes(q.family) ? [{ adapter: "gdelt_tv" as const, ...one }] : []),
+          ...(ARTICLE_FAMILIES.includes(q.family) ? [{ adapter: "gdelt_news" as const, ...one }] : []),
         ];
       });
       return { ...job, queriesPending: requests, snowballed: false };

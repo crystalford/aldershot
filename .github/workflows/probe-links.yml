@@ -23,3 +23,6 @@ jobs:
       - name: Ask GDELT TV once
         if: always()
         run: node --experimental-strip-types scripts/probe-gdelt.ts
+      - name: Ask GDELT news once, and read a few articles
+        if: always()
+        run: node --experimental-strip-types scripts/probe-news.ts

@@ -237,6 +237,7 @@ export async function boardFor(db: D1Database, projectId: string): Promise<Board
         publishedAt: r.published_at == null ? null : Number(r.published_at),
         tS: Number(r.t_start_s),
         url: row.url ?? null,
+        ...(r.host ? { host: r.host } : {}),
       });
     }
     const key = String(r.beat_id ?? "");

@@ -54,6 +54,7 @@ import { MONTAGE_BEEPS, MONTAGE_COUNT, MONTAGE_GLITCH, MONTAGE_LEAST, MONTAGE_MU
 import { ARCHIVE_CARE, ARCHIVE_HEAD, ARCHIVE_NONE, ARCHIVE_PROBLEMS, ARCHIVE_SAYS, ARCHIVE_USE, type ArchiveFound, type ArchiveProblem } from "../../stock-archive.ts";
 import { NASA_TERMS_URL, STOCK_CARE, STOCK_HEAD, STOCK_KINDS, STOCK_NONE, STOCK_PROBLEMS, STOCK_Q_MAX, STOCK_SAYS, STOCK_USE, STOCK_USE_VIDEO, STOCK_VIDEO_HEAD, STOCK_VIDEO_NONE, STOCK_VIDEO_SAYS, longSays, theirsSays, type StockFound } from "../../stock-nasa.ts";
 import { picName } from "../../film-pitch.ts";
+import { isArticle, OPEN_ARTICLE } from "../../find-card.ts";
 
 /** Each way in the canvas's words (`WAYS`), as far as each is true here. */
 export const WAY_TEXT: Record<ShotKind, { name: string; line: string }> = {
@@ -271,7 +272,7 @@ function linkForm(projectId: string, at: string, l: NonNullable<ShotPageData["li
   const now = f
     ? `<div style="margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.cyan};font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${
         f.quote ? `<span data-content>“${esc(f.quote)}”</span><br>` : ""
-      }<span data-content>${esc(findFrom(f))}</span> · <a href="${esc(atMoment(f.url, f.startS))}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline">Open it at <span data-content>${fmt(Math.floor(f.startS))}</span> &nearr;</a>${
+      }<span data-content>${esc(findFrom(f))}</span> · <a href="${esc(atMoment(f.url, f.startS))}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline">${isArticle(f.adapter) ? OPEN_ARTICLE : `Open it at <span data-content>${fmt(Math.floor(f.startS))}</span>`} &nearr;</a>${
         /* What checking the link found (src/link-check.ts): its own sentence, the place's own words in it. */
         f.yours && f.check ? `<br><span data-content style="font-size:12.5px;color:${f.check.state === "there" && f.check.inside !== false ? C.ink70 : ACCENT.red}">${esc(f.check.says)}</span>` : ""
       }</div>`
