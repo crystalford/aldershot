@@ -784,6 +784,18 @@ async function main() {
     return /The film is being directed\.|Directing stopped before it finished|Directing the film\./.test(text) || "the film doesn't say the director was sent";
   });
 
+  /* INTEGRATIONS (src/service-keys.ts): Pixabay's box checks a key before anything is sent, and says why on the page it came from. */
+  await press("Pixabay's key box in Integrations says what is wrong with a key that isn't one, and saves nothing", async () => {
+    await go(BASE + "/settings");
+    const box = page.locator('#sk-pixabay input[name="key"]');
+    if (!(await box.count())) return "there's no Pixabay box in Integrations";
+    await box.fill("not-a-pixabay-key");
+    await page.locator('#sk-pixabay button[type="submit"]').click();
+    const said = await until(async () => /doesn.t look like a Pixabay key/.test(await page.locator("#sk-pixabay").innerText().catch(() => "")) || "nothing was said", 10000);
+    if (said !== true) return said;
+    return (await page.locator('#sk-pixabay[data-on="0"]').count()) === 1 || "it says a key is on";
+  });
+
   await browser.close();
   if (bad.length) {
     console.log("\n✘ presses — " + bad.length + " didn't do what it is for:");

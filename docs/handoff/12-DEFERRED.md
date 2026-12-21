@@ -934,6 +934,16 @@ nobody can check.
   (a script's shot is still up to eighteen seconds), music cues, a
   direction from the conversation ("direct the film"), and doing it when a
   film is made from a script without a press.
+- **Integrations, in one place: built** (21 Dec, src/service-keys.ts; the
+  tenth swing). Settings has one Integrations section: Claude's key first,
+  then the picture makers, then the libraries (Pixabay, a new key per
+  person, checked with Pixabay before it is saved and sealed like the
+  rest), then what can't connect and why: Epidemic Sound gives its API to
+  approved partners only, so it says to bring a downloaded track as your
+  own music; YouTube, Twitch, Vimeo and a picture-to-video provider say
+  "coming later". Every key that is on has Test it, which asks the
+  provider again and saves nothing. Not built: Pixabay in the film's
+  stock search (next), the picture-to-video provider, the channels.
 - **Bring your own key, reaching the writing work: built** (21 Dec,
   src/models.ts ON_KEY; the owner's call that the site never pays for
   anyone's Claude, so there is no production key). With a person's own key,

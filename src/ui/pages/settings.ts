@@ -70,6 +70,8 @@ export interface SettingsData {
   };
   /** This account's own model key, as src/own-key.ts shows it, or null. */
   ownKey?: { tail: string; perMinute: number | null; unreadable: boolean } | null;
+  /** Pixabay's key, as src/service-keys.ts shows it, and what the last save or removal said. */
+  pixabay?: { key: { tail: string; unreadable: boolean } | null; said: { ok: boolean; says: string } | null };
   /** Buckets this account has connected. Empty is the normal case. */
   connections?: Array<{ id: string; bucket: string; last_import_at: number | null }>;
   /**
@@ -584,7 +586,7 @@ function picturesBlock(p: SettingsData["pictures"]): string {
         : `<span style="font-size:${SIZE.meta};font-weight:600;color:${ACCENT.green}">Connected &middot; ends ${esc(k.tail)}</span>`;
     const form =
       k && !k.unreadable
-        ? `<form method="post" action="/settings/picture-key/off" style="margin:10px 0 0"><input type="hidden" name="maker" value="${maker}"><button type="submit" style="${btn};background:${C.pill};color:${C.ink70}">Take it off</button></form>`
+        ? `<div style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${testButton(maker)}<form method="post" action="/settings/picture-key/off" style="margin:0"><input type="hidden" name="maker" value="${maker}"><button type="submit" style="${btn};background:${C.pill};color:${C.ink70}">Take it off</button></form></div>`
         : `<form method="post" action="/settings/picture-key" style="margin:10px 0 0;display:flex;gap:6px;flex-wrap:wrap">
             <input type="hidden" name="maker" value="${maker}">
             <input name="key" type="password" autocomplete="off" required placeholder="Paste your key" aria-label="Your ${esc(t.name)} key" style="${field}">
@@ -601,6 +603,85 @@ function picturesBlock(p: SettingsData["pictures"]): string {
   ${KEYED.map(row).join("")}`;
 }
 
+/**
+ * INTEGRATIONS (the upgrade list's tenth swing): every outside service a
+ * person connects, on their own account, in one place. Claude's key first,
+ * because it changes the most; then the picture makers; then the libraries;
+ * then what can't be connected yet, and why. Every key that is on has "Test
+ * it", which asks the provider again without saving anything
+ * (src/service-keys.ts, testKey).
+ */
+export const INTEGRATIONS_WHAT = "Each of these runs on your own account, at its own rates, with nothing added. Aldershot pays for none of them, and a key that fails never falls back to ours.";
+export const PIXABAY_WHAT = "Free photos and videos for your shots, beside NASA’s and the Internet Archive’s, under Pixabay’s own licence. Your key is used for searching only.";
+export const EPIDEMIC_SAYS = "Epidemic Sound gives its API to approved partners only, so a personal key can’t connect here. A track you’ve downloaded from your Epidemic account goes on a film as your own music file.";
+export const LATER: Array<[string, string]> = [
+  ["YouTube, Twitch and Vimeo", "Your own channels, to bring your videos in and send finished ones out. Coming later."],
+  ["Picture to video", "One provider that turns a still into a few seconds of motion, on your own key. Coming later."],
+];
+
+export const testButton = (which: string) =>
+  `<button type="button" class="key-test" data-which="${esc(which)}" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:6px 12px;border-radius:${RADIUS.button};border:none;cursor:pointer;font-family:${FONT.ui};background:${C.pill};color:${C.ink70}">Test it</button><span class="key-test-said" data-content role="status" style="font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}"></span>`;
+
+/* The one script the section needs: Test it asks the provider again (POST /api/key-test) and says what came back beside the button. */
+const TEST_SCRIPT = `<script type="module">
+document.querySelectorAll(".key-test").forEach((b) => b.addEventListener("click", async () => {
+  const said = b.nextElementSibling;
+  b.disabled = true; said.textContent = "Asking…"; said.style.color = "";
+  try {
+    const r = await fetch("/api/key-test", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ which: b.dataset.which }) });
+    const out = await r.json();
+    said.textContent = out.says || "It didn’t answer.";
+    said.style.color = out.ok ? "${ACCENT.green}" : "${ACCENT.red}";
+  } catch { said.textContent = "That didn’t send. Try again."; said.style.color = "${ACCENT.red}"; }
+  b.disabled = false;
+}));
+</script>`;
+
+function pixabayBlock(p: SettingsData["pixabay"]): string {
+  const k = p?.key ?? null;
+  const field = `flex:1 1 220px;min-width:0;font-size:${SIZE.secondary};font-family:${FONT.mono};padding:8px 10px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};border:none`;
+  const btn = `flex:none;font-size:${SIZE.meta};font-weight:600;padding:8px 13px;border-radius:${RADIUS.button};border:none;cursor:pointer;font-family:${FONT.ui}`;
+  const status = !k
+    ? `<span style="font-size:${SIZE.meta};font-weight:600;color:${C.ink45}">Off</span>`
+    : k.unreadable
+      ? `<span style="font-size:${SIZE.meta};font-weight:600;color:${ACCENT.red}">Can’t be read any more. Save it again</span>`
+      : `<span style="font-size:${SIZE.meta};font-weight:600;color:${ACCENT.green}">Connected &middot; ends ${esc(k.tail)}</span>`;
+  const said = p?.said ? `<div data-content role="status" style="margin-top:8px;font-size:${SIZE.meta};line-height:1.5;color:${p.said.ok ? C.ink70 : ACCENT.red}">${esc(p.said.says)}</div>` : "";
+  const form =
+    k && !k.unreadable
+      ? `<div style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${testButton("pixabay")}<form method="post" action="/settings/service-key/off" style="margin:0"><input type="hidden" name="service" value="pixabay"><button type="submit" style="${btn};background:${C.pill};color:${C.ink70}">Take it off</button></form></div>`
+      : `<form method="post" action="/settings/service-key" style="margin:10px 0 0;display:flex;gap:6px;flex-wrap:wrap">
+          <input type="hidden" name="service" value="pixabay">
+          <input name="key" type="password" autocomplete="off" required placeholder="Paste your key" aria-label="Your Pixabay key" style="${field}">
+          <button type="submit" style="${btn};background:${C.ink};color:${C.canvas}">Check and save</button>
+        </form>`;
+  return `<div class="service-key" id="sk-pixabay" data-on="${k && !k.unreadable ? "1" : "0"}" style="margin-top:8px;padding:14px 18px;border-radius:${RADIUS.card};background:${C.surface}">
+    <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:${SIZE.body};font-weight:600">Pixabay</span>${status}</div>
+    <div style="margin-top:3px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70};max-width:620px">${esc(PIXABAY_WHAT)}</div>
+    ${form}${said}
+  </div>`;
+}
+
+function laterRow(name: string, says: string): string {
+  return `<div style="margin-top:8px;padding:12px 18px;border-radius:${RADIUS.card};background:${C.surface}">
+    <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:${SIZE.body};font-weight:600;color:${C.ink70}">${esc(name)}</span></div>
+    <div style="margin-top:3px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink45};max-width:620px">${esc(says)}</div>
+  </div>`;
+}
+
+function integrationsBlock(d: SettingsData): string {
+  return `<div id="integrations" style="scroll-margin-top:96px">${sectionLabel("Integrations")}</div>
+  <div data-content style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45};max-width:620px">${esc(INTEGRATIONS_WHAT)}</div>
+  ${ownKeyBlock(d.ownKey)}
+  ${picturesBlock(d.pictures)}
+  <div style="margin-top:22px;font-size:${SIZE.meta};font-weight:600;color:${C.ink45}">Libraries</div>
+  ${pixabayBlock(d.pixabay)}
+  ${laterRow("Epidemic Sound", EPIDEMIC_SAYS)}
+  <div style="margin-top:22px;font-size:${SIZE.meta};font-weight:600;color:${C.ink45}">Not yet</div>
+  ${LATER.map(([n, s]) => laterRow(n, s)).join("")}
+  ${TEST_SCRIPT}`;
+}
+
 function ownKeyBlock(k: SettingsData["ownKey"]): string {
   const on = !!k;
   const status = !k
@@ -611,13 +692,12 @@ function ownKeyBlock(k: SettingsData["ownKey"]): string {
   const carries = k && !k.unreadable && k.perMinute
     ? `<div style="margin-top:6px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">Anthropic lets it send about ${esc(k.perMinute.toLocaleString("en-US"))} tokens a minute.</div>`
     : "";
-  return `${sectionLabel("Connected")}
-  <div style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">These use your own account, at its own rates, with nothing added.</div>
-  <div class="own-key" data-on="${on && !k?.unreadable ? "1" : "0"}" style="margin-top:12px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};display:flex;gap:14px;align-items:flex-start">
+  return `<div class="own-key" data-on="${on && !k?.unreadable ? "1" : "0"}" style="margin-top:12px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};display:flex;gap:14px;align-items:flex-start">
     <div style="flex:1;min-width:0">
       <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:${SIZE.body};font-weight:600">Your own Anthropic key</span>${status}</div>
       <div style="margin-top:3px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70};max-width:620px">${OWN_KEY_WHAT}</div>
       ${carries}
+      ${on && !k?.unreadable ? `<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${testButton("anthropic")}</div>` : ""}
       <form class="own-key-form" style="display:none;margin-top:10px;gap:6px;flex-wrap:wrap">
         <input class="own-key-in" type="password" autocomplete="off" placeholder="Paste your key" aria-label="Your Anthropic key"
           style="flex:1 1 220px;min-width:0;font-size:${SIZE.secondary};font-family:${FONT.mono};padding:8px 10px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};border:none" />
@@ -854,8 +934,7 @@ ${d.arrivals ? arrivalsBlock(d.arrivals, d.email) : ""}
 ${d.webhook ? webhookBlock(d.webhook) : ""}
 ${d.fetcher ? fetcherBlock(d.fetcher) : ""}
 ${d.agent ? agentBlock(d.agent) : ""}
-${ownKeyBlock(d.ownKey)}
-${picturesBlock(d.pictures)}
+${integrationsBlock(d)}
 ${connectionsBlock(d.connections)}
 ${trashBlock(d.trash)}
 ${d.cost ? costPanel(d.cost) : ""}
