@@ -6,17 +6,52 @@
 
 /**
  * GDELT's longest phrase. Longer, it answers with a sentence instead of
- * results ("Phrases are limited to five words or less"): three of a real
- * run's searches on 21 Dec. A longer query goes as its words, all of which
- * must be there, in any order.
+ * results ("Phrases are limited to five words or less"), and it counts the
+ * halves of a hyphenated or contracted word as words.
  */
 export const PHRASE_MOST = 5;
+/** How many words of a longer query are asked for: every one must be in the same few seconds, or the same article. */
+export const WORDS_MOST = 4;
 
-/** The words as GDELT takes them: a phrase of up to five, otherwise each word. */
+/** Words GDELT turns a search away for ("too short", "too common"), or that say nothing about the subject. */
+const COMMON = new Set("about above after again against almost along already also although always among another around because been before being below between both came come could does doing done down during each even ever every from gets give given goes going have having here himself herself into itself just know like made make many might more most much must never only other over people really said same says should since some something still such take than that their them then there these they thing things this those through under until upon very want were what when where which while whose will with within without would your yours".split(" "));
+
+/**
+ * The words as GDELT takes them. Up to five go as a phrase. A longer query
+ * goes as the first few of its words that carry its meaning: sent whole and
+ * loose, a real run's were refused for a keyword too short and another too
+ * common (21 Dec).
+ */
 export function gdeltWords(query: string): string {
-  const words = query.replace(/["()]/g, " ").replace(/\s+/g, " ").trim();
-  const n = words ? words.split(" ").length : 0;
-  return n > 1 && n <= PHRASE_MOST ? `"${words}"` : words;
+  const tokens = query.match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (tokens.length <= 1) return tokens.join("");
+  if (tokens.length <= PHRASE_MOST) return `"${query.replace(/["()]/g, " ").replace(/\s+/g, " ").trim()}"`;
+  const telling: string[] = [];
+  for (const w of tokens) if (w.length >= 4 && !COMMON.has(w.toLowerCase()) && !telling.some((t) => t.toLowerCase() === w.toLowerCase())) telling.push(w);
+  return telling.length ? telling.slice(0, WORDS_MOST).join(" ") : `"${tokens.slice(0, PHRASE_MOST).join(" ")}"`;
+}
+
+/** How many searches one round sends to each of GDELT's sources. */
+export const GDELT_ROUND = 5;
+
+/**
+ * A ROUND'S SHARE OF GDELT. At one request every five seconds, a round that
+ * sent every query to both sources held Scout for five and a half minutes
+ * (a real run, 21 Dec) before anything was read. Each source gets a few, one
+ * for each shot in turn before any shot gets a second; other sources get
+ * everything they were asked. What is left out was never asked, so a later
+ * round still can.
+ */
+export function gdeltShare<T extends { adapter: string; beatId: string | null }>(requests: T[], most = GDELT_ROUND): T[] {
+  const keep = new Set<T>();
+  for (const name of ["gdelt_tv", "gdelt_news"]) {
+    const byBeat = new Map<string | null, T[]>();
+    for (const r of requests) if (r.adapter === name) byBeat.set(r.beatId, [...(byBeat.get(r.beatId) ?? []), r]);
+    const rows = [...byBeat.values()];
+    let n = 0;
+    for (let k = 0; n < most && rows.some((x) => x.length > k); k++) for (const x of rows) if (n < most && x[k]) { keep.add(x[k]); n++; }
+  }
+  return requests.filter((r) => !r.adapter.startsWith("gdelt_") || keep.has(r));
 }
 
 /**

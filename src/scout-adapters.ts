@@ -217,14 +217,17 @@ export const sourceName = (name: string): string => SOURCE_NAMES[name as Adapter
  */
 export const isUnreached = (e: unknown): boolean =>
   e instanceof Error && (/internal error; reference =/.test(e.message) || /network connection lost/i.test(e.message) || /fetch failed/i.test(e.message));
+/** Turned away for asking too often, whoever on this address asked. */
+export const isTooOften = (e: unknown): boolean => e instanceof Error && /HTTP 429/.test(e.message);
 const isTimeout = (e: unknown): boolean => e instanceof Error && (e.name === "TimeoutError" || /timed out|timeout/i.test(e.message));
 
-/** After this many searches in a row that couldn't reach a source, its round stops: the next would wait to fail the same way. */
+/** After this many searches in a row that couldn't reach a source, or that it turned away for asking too often, its round stops: the next would wait to fail the same way. */
 export const UNREACHED_STOP = 2;
 
 /** Why a search failed, in words: unreachable, too slow, or what the source said. */
 export function failSays(name: string, e: unknown): string {
   if (isUnreached(e)) return `${sourceName(name)} couldn't be reached`;
+  if (isTooOften(e)) return `${sourceName(name)} said it is being asked too often`;
   if (isTimeout(e)) return `${sourceName(name)} didn't answer in time`;
   return e instanceof Error ? e.message : String(e);
 }
@@ -364,7 +367,7 @@ export async function runSearches(
         const row = rows[i];
         if (unreached >= UNREACHED_STOP) {
           row.outcome = "failed";
-          row.failReason = `${sourceName(name)} couldn't be reached on ${UNREACHED_STOP} searches in a row, so it wasn't asked again this round`;
+          row.failReason = `${sourceName(name)} didn't take ${UNREACHED_STOP} searches in a row, so it wasn't asked again this round`;
           continue;
         }
         const free = adapter.freeSearch?.(req.query, req.family) === true;
@@ -409,7 +412,7 @@ export async function runSearches(
             row.outcome = "failed";
           }
           row.failReason = failSays(name, e);
-          unreached = isUnreached(e) ? unreached + 1 : 0;
+          unreached = isUnreached(e) || isTooOften(e) ? unreached + 1 : 0;
           continue;
         }
         unreached = 0;

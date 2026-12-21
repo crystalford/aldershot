@@ -37,6 +37,7 @@ import { scanSource } from "./scout-scan-run.ts";
 import { verifyRun } from "./scout-verify-run.ts";
 import { expandQueries, type Term } from "./scout-expand.ts";
 import { podcastAdapter } from "./scout-podcast.ts";
+import { gdeltShare } from "./gdelt-turn.ts";
 import { gdeltAdapter, NEWS_FAMILIES } from "./scout-gdelt.ts";
 import { ARTICLE_FAMILIES, newsAdapter } from "./scout-news.ts";
 import { youtubeAdapter } from "./scout-youtube.ts";
@@ -216,7 +217,9 @@ export async function runScoutPhase(env: Env, job: ScoutJob, say: Say = quiet): 
           ...(ARTICLE_FAMILIES.includes(q.family) ? [{ adapter: "gdelt_news" as const, ...one }] : []),
         ];
       });
-      return { ...job, queriesPending: requests, snowballed: false };
+      const share = gdeltShare(requests);
+      if (share.length < requests.length) console.log(`[scout] ${requests.length - share.length} searches left for a later round: GDELT takes one every five seconds`);
+      return { ...job, queriesPending: share, snowballed: false };
     }
 
     case "search": {

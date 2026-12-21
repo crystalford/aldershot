@@ -284,14 +284,7 @@ export function newsAdapter(opts: NewsOptions = {}): ScoutAdapter {
     async search(query: string, _family: Family): Promise<SourceCandidate[]> {
       if (!query.trim()) return [];
       await turn();
-      let res = await get(newsUrl(query), { signal: AbortSignal.timeout(20_000) });
-      /* Too soon for GDELT, whoever else on this address asked (CI's first
-         probe met this): one more try, a full turn later, then the refusal. */
-      if (res.status === 429) {
-        /* The turn waits a full gap from the one just refused. */
-        await turn();
-        res = await get(newsUrl(query), { signal: AbortSignal.timeout(20_000) });
-      }
+      const res = await get(newsUrl(query), { signal: AbortSignal.timeout(20_000) });
       if (!res.ok) throw new Error(`GDELT news: HTTP ${res.status}`);
       return parseArticles(await res.text());
     },

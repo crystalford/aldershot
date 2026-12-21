@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { tidyTitle, ARTICLE, ARTICLE_FAMILIES, articleParts, articleVtt, forgetRobots, NEWS_GAP_MS, NEWS_QUOTA, newsAdapter, newsUrl, parseArticles, readArticle, robotsAllow, seenDate } from "../src/scout-news.ts";
 import { transcriptText } from "../src/scout-gdelt.ts";
 import { vttToWords } from "../src/vtt.ts";
-import { forgetGdeltTurns, gdeltTurn, gdeltWords, PHRASE_MOST } from "../src/gdelt-turn.ts";
+import { forgetGdeltTurns, GDELT_ROUND, gdeltShare, gdeltTurn, gdeltWords } from "../src/gdelt-turn.ts";
 import { gdeltAdapter } from "../src/scout-gdelt.ts";
 import { verifyQuote } from "../src/scout-verify.ts";
 import { ADAPTERS } from "../src/scout-adapters.ts";
@@ -174,22 +174,6 @@ test("a headline as it ran, not as GDELT spaces it out (read on the live API, 21
   assert.equal(parseArticles(JSON.stringify({ articles: [{ ...ART, title: "Rents : down" }] }))[0].title, "Rents: down");
 });
 
-test("too soon for GDELT: one more try a full turn later, then the refusal", async () => {
-  forgetGdeltTurns();
-  let clock = 0;
-  const waits: number[] = [];
-  const answers = [429, 200];
-  const a = newsAdapter({
-    fetch: (async () => { const st = answers.shift() ?? 429; return st === 200 ? page(JSON.stringify({ articles: [ART] }), "application/json") : page("slow down", "text/plain", st); }) as typeof fetch,
-    now: () => clock,
-    sleep: async (ms) => { waits.push(ms); clock += ms; },
-  });
-  assert.equal((await a.search("rents", "direct")).length, 1);
-  assert.deepEqual(waits, [NEWS_GAP_MS], "a whole turn after it was turned away");
-  const b = newsAdapter({ fetch: (async () => page("slow down", "text/plain", 429)) as typeof fetch, now: () => clock, sleep: async (ms) => { clock += ms; } });
-  await assert.rejects(() => b.search("rents", "direct"), /GDELT news: HTTP 429/);
-});
-
 test("GDELT's television and its news take turns: one request every five seconds between them, as the host asks", async () => {
   forgetGdeltTurns();
   let clock = 1_000;
@@ -207,11 +191,24 @@ test("GDELT's television and its news take turns: one request every five seconds
   await gdeltTurn({ now, sleep });
 });
 
-test("a phrase of up to five words; longer, the words (GDELT answers a longer phrase with a sentence, not results)", () => {
+test("a phrase of up to five words; longer, the few words that carry its meaning", () => {
   assert.equal(gdeltWords("rent tax change"), '"rent tax change"');
-  assert.equal(gdeltWords("one two three four five"), '"one two three four five"');
-  assert.equal(gdeltWords("one two three four five six"), "one two three four five six");
+  assert.equal(gdeltWords('one two "three" four five'), '"one two three four five"');
   assert.equal(gdeltWords("rents"), "rents");
-  assert.equal(PHRASE_MOST, 5);
-  assert.equal(new URL(newsUrl("why did the rents fall in three cities")).searchParams.get("query"), "why did the rents fall in three cities sourcelang:english");
+  assert.equal(gdeltWords("why did the rents fall in three Canadian cities after the tax"), "rents fall three Canadian", "none too short, none too common, four at most");
+  assert.equal(gdeltWords("a long-term rent isn't cheap"), "long term rent cheap", "a hyphen and an apostrophe each make two words, so it is past five");
+  assert.equal(gdeltWords("to be or not to be"), '"to be or not to"', "nothing telling in it: its first five, as a phrase");
+  assert.equal(new URL(newsUrl("why did the rents fall in three cities")).searchParams.get("query"), "rents fall three cities sourcelang:english");
+});
+
+test("a round sends each GDELT source a few searches, one a shot in turn, and everyone else all of theirs", () => {
+  const r = (adapter: string, beatId: string, query: string) => ({ adapter, beatId, query });
+  const asked = ["b1", "b2", "b3"].flatMap((b) => [1, 2, 3].flatMap((n) => [r("youtube", b, `${b}.${n}`), r("gdelt_tv", b, `${b}.${n}`), r("gdelt_news", b, `${b}.${n}`)]));
+  const kept = gdeltShare(asked);
+  const of = (a: string) => kept.filter((x) => x.adapter === a).map((x) => x.query).sort();
+  assert.equal(of("youtube").length, 9);
+  assert.equal(GDELT_ROUND, 5);
+  assert.deepEqual(of("gdelt_tv"), ["b1.1", "b1.2", "b2.1", "b2.2", "b3.1"], "every shot has one before any has two");
+  assert.deepEqual(of("gdelt_news"), of("gdelt_tv"));
+  assert.match(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scout-job.ts"), "utf8"), /const share = gdeltShare\(requests\);[\s\S]{0,260}queriesPending: share,/);
 });
