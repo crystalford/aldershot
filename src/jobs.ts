@@ -9,6 +9,7 @@
  */
 
 import { ulid } from "./id.ts";
+import { keepError } from "./site-errors.ts";
 import {
   ITEM_STATUSES,
   completion,
@@ -320,6 +321,9 @@ export async function failJob(db: D1Database, id: string, error: string): Promis
     .prepare(`UPDATE jobs SET state='failed', error=?, finished_at=? WHERE id=?`)
     .bind(error, Date.now(), id)
     .run();
+  /* Every failed job is in the site's error log too, by its type (src/site-errors.ts): however it failed, this is the one door. */
+  const job = await db.prepare("SELECT type, user_id FROM jobs WHERE id = ?").bind(id).first<{ type: string; user_id: string | null }>().catch(() => null);
+  await keepError(db, { where: `job ${job?.type ?? "unknown"}`, message: error, userId: job?.user_id ?? null });
 }
 
 /**

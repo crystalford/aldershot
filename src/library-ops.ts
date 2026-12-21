@@ -474,6 +474,8 @@ export async function closeAccount(
     db.prepare(`DELETE FROM renders WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM passes WHERE project_id IN (SELECT id FROM v2_projects WHERE user_id=?)`).bind(userId),
     db.prepare(`DELETE FROM cut_talk WHERE project_id IN (SELECT id FROM v2_projects WHERE user_id=?)`).bind(userId),
+    /* What went wrong stays in the site's log; whom it went wrong for goes with the account. */
+    db.prepare(`UPDATE site_errors SET user_id = NULL WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM v2_projects WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM v2_clips WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM v2_threads WHERE user_id=?`).bind(userId),
