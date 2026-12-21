@@ -179,9 +179,11 @@ export async function sayToFilm(
    */
   if (a.unrouted && film.route) {
     const r = await film.route(text, scope).catch(() => null);
+    /* Wanting to talk it over, or a remark, is the conversation's to answer in words where it can stream one. A remark is still kept as a note. */
+    if (film.defer && (r?.intent === "talk" || r?.intent === "note")) return { go: null, scope, chat: { text, about: r.scene ?? a.about, pin: r.intent === "note" } };
     const sc = r?.scene ?? scope;
     const again = (words: string, force?: "direction" | "note") => answer(film.film, film.targetS, words, sc, film.busy, film.ceilingUsd, film.wide, force, film.gen, film.stills);
-    if (!r || r.intent === "unclear") { /* as it was */ }
+    if (!r || r.intent === "unclear" || r.intent === "talk") { /* as it was */ }
     else if (r.intent === "question") a = { ...again(text), ask: true, offer: null, pin: false, says: "" };
     else if (r.intent === "direction") a = again(text, "direction");
     else if (r.intent === "note") a = again(text, "note");

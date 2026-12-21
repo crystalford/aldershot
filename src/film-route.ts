@@ -23,9 +23,9 @@ import type { ComputedFilm } from "./film-plan.ts";
 import { assistantText } from "./grounding.ts";
 import { jsonIn } from "./sketch-draw.ts";
 
-export const ROUTE_VERSION = "route-1";
+export const ROUTE_VERSION = "route-2";
 
-export const INTENTS = ["fill", "needs", "record_all", "direction", "rule", "look_through", "voice_left", "too_long", "question", "note", "unclear"] as const;
+export const INTENTS = ["fill", "needs", "record_all", "direction", "rule", "look_through", "voice_left", "too_long", "question", "talk", "note", "unclear"] as const;
 export type Intent = (typeof INTENTS)[number];
 export const RULES = ["captions", "credits_on_screen", "credits_at_end", "dissolve", "facts"] as const;
 
@@ -66,7 +66,8 @@ export function routeSystem(): string {
     "- look_through: look through what came back from the crew.",
     "- voice_left: how much is left to record.",
     "- too_long: the film or a part is too long, should be shorter or tighter.",
-    "- question: a question about what the film or the footage says.",
+    "- question: a question about what the footage or the sources say — a fact in the material (who said what, when, whether we have it).",
+    "- talk: wanting to talk it over — an opinion, advice, a worry, how to approach something, whether a part works — that asks for no action now.",
     "- note: a remark to keep for later that asks for no action now.",
     "- unclear: nothing here is a request (typos, a stray word, gibberish).",
     "scene: if the message names a scene, the id of that scene from the list; otherwise null. Use rule and on only for the rule action, otherwise null.",
