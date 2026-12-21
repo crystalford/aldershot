@@ -100,6 +100,8 @@ jobs:
           grep -n "ERROR\|Uncaught\|\[ingest\]\|\[film-\|\[proxy\]\|\[sound\]" /tmp/dev.log | tail -60 || echo "none"
           # What was happening around each one: the request before it and what was printed after.
           grep -n -B6 -A10 "internal error" /tmp/dev.log | head -120 || true
+          # And each burst of them: the 25 lines before its first, which is what set it off.
+          awk '/internal error/ { if (NR - last > 6) { print "── a burst starting at line " NR; for (i = NR - 25; i < NR; i++) if (i > 0) print i ": " buf[i % 30] } last = NR } { buf[NR % 30] = $0 }' /tmp/dev.log | head -200 || true
 
       - name: What the dev server and the render machine said
         if: failure()
