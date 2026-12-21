@@ -380,6 +380,28 @@ async function main() {
         return 'handed back to run as a pass';
       });
     }
+    /* THE SHORTS DOOR (src/door.ts, src/door-run.ts): the same video in the front door with nothing typed, read by the real
+       model, and its page goes once to its shorts at the best ten, with Make these. */
+    await step('a video put in the front door with nothing typed opens, once read, on its best shorts', async () => {
+      const t1 = Date.now();
+      await page.goto(BASE + '/', { waitUntil: 'load' });
+      await page.locator('input[type="file"]').first().setInputFiles(sample.mp4);
+      await page.waitForTimeout(800);
+      const says = await page.locator('#doorSays').innerText().catch(() => '');
+      if (!/ten best shorts/.test(says)) throw new Error(`the line under the box says "${says}"`);
+      await page.locator('button:has-text("Run it")').first().click();
+      const s2 = await until(() => one('SELECT id, door FROM sources WHERE created_at >= ? ORDER BY created_at DESC LIMIT 1', t1), { limit: 90000 });
+      if (s2.door !== 'shorts') throw new Error(`the video came in marked "${s2.door}"`);
+      await until(() => /^shorts:/.test(one('SELECT door FROM sources WHERE id=?', s2.id).door || ''), { limit: 12 * 60000, say: () => one('SELECT transcript_state AS s, door FROM sources WHERE id=?', s2.id).s });
+      await page.goto(`${BASE}/sources/${s2.id}`, { waitUntil: 'load' });
+      const at = new URL(page.url());
+      if (!/^\/p\/[^/]+\/shorts$/.test(at.pathname) || at.searchParams.get('count') !== '10') throw new Error(`the video's page went to ${at.pathname}${at.search}`);
+      const make = await page.locator('.shorts-make-all').innerText().catch(() => '');
+      await page.goto(`${BASE}/sources/${s2.id}`, { waitUntil: 'load' });
+      if (!/^\/sources\//.test(new URL(page.url()).pathname)) throw new Error('it went to the shorts a second time');
+      return `${secs(Date.now() - t1)}: read, opened on its shorts once; ${make || 'no shortlist to make (the sample has no line that stands alone)'}`;
+    });
+
     if (!cut) skip('the cut renders to a file', 'there is no cut');
     else {
       await step('the cut renders to a file with picture and sound', async () => {

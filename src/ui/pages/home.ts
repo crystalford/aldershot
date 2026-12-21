@@ -17,6 +17,7 @@
  * to show.
  */
 
+import { DOOR_SCRIPT } from "../../door.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { iconPlus } from "../icons.ts";
 import { esc } from "../shell.ts";
@@ -262,6 +263,10 @@ export function composer(
         : `<button type="submit" style="flex:none;font-size:${SIZE.body};font-weight:600;padding:9px 22px;border-radius:${RADIUS.button};background:${C.ink};color:#131316;cursor:pointer;white-space:nowrap;border:none;font-family:${FONT.ui}">Begin →</button>`}
     </div>
   </form>
+  ${
+    /* WHAT THE BOX WILL MAKE (src/door.ts): said as you type or attach, before anything is pressed. Empty for a cut, which is what the box always made. */
+    opts.room ? `<div id="doorSays" data-content aria-live="polite" hidden style="margin:8px 4px 0;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}"></div>${DOOR_SCRIPT}` : ""
+  }
   ${opts.room ? answerPanel() : ""}`;
 }
 

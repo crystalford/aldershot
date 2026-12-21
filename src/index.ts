@@ -10,6 +10,8 @@
  * biggest limitation, called out in that doc.
  */
 
+import { doorOf, scriptTitle } from "./door.ts";
+import { markShortsDoor, shortsDoorOnce } from "./door-run.ts";
 import { addCutExchange, cutChatSystem, cutTalk, cutTurns, notFoundSays, quotesNotFound, talkOrChange } from "./cut-chat.ts";
 import { filmAtWork, jobNow, stampOf, type JobNow } from "./job-steps.ts";
 import { sse, streamText } from "./talk-stream.ts";
@@ -1556,6 +1558,9 @@ app.get("/sources/:id", async (c) => {
   const src = await getSource(c.env.DB, c.req.param("id"), user.id);
   if (src) await proxyFirst(c.env, c.executionCtx, src);
   if (!src) return c.notFound();
+  /* Came in by the shorts door and read: its shorts, once (src/door-run.ts). */
+  const toShorts = await shortsDoorOnce(c.env.DB, src.id);
+  if (toShorts) return c.redirect(toShorts, 302);
 
   /* The LATEST job, not the active one: this page renders the failed state and
      needs the reason that failure recorded, which activeJobs can never
@@ -9737,7 +9742,7 @@ app.post("/api/sources", async (c) => {
 app.post("/api/uploads", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
-  const b = await body<{ filename: string; contentType: string; bytes: number; brief?: string; durationS?: number }>(c);
+  const b = await body<{ filename: string; contentType: string; bytes: number; brief?: string; durationS?: number; door?: string }>(c);
   const filename = b.filename || "upload.mp4";
 
   /*
@@ -9793,6 +9798,8 @@ app.post("/api/uploads", async (c) => {
     origin: "upload",
     brief: said(b.brief),
   });
+  /* A video with nothing typed, in the room's box: the shorts door (src/door-run.ts). Checked here too, never taken on the page's word. */
+  if (b.door === "shorts" && doorOf({ text: b.brief ?? "", video: true }) === "shorts") await markShortsDoor(c.env.DB, src.id);
   const partSize = partSizeFor(b.bytes);
 
   /*
@@ -10151,6 +10158,22 @@ app.post("/api/begin", async (c) => {
   if (!b.sourceId) {
     const brief = said(b.brief);
     if (!brief) return c.json({ error: "pick a video, or say what you want" }, 400);
+    /*
+     * A SCRIPT, PASTED IN THE BOX: the film door (src/door.ts). The page says
+     * "A script: this becomes a film" before the press, and sends door=film;
+     * the server reads it again and makes the film from the words as
+     * /film/new does. Never on the page's word alone.
+     */
+    if ((b as { door?: string }).door === "film" && doorOf({ text: b.brief ?? "", video: false }) === "film") {
+      const script = String(b.brief ?? "");
+      try {
+        const id = await createFilmFromScript(c.env.DB, user.id, { title: scriptTitle(script), claim: "", script });
+        return c.json({ intent: "film", projectId: id, jobId: null, href: `/p/${id}/film` });
+      } catch (e) {
+        if (e instanceof ScriptError) return c.json({ error: e.message }, 422);
+        throw e;
+      }
+    }
 
     /*
      * ATTACHED FOOTAGE, WHEN THEY ATTACHED SOME.

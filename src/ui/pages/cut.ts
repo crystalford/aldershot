@@ -1410,8 +1410,26 @@ function shortsList(d: CutData): string {
     ${focused ? focusedShort(d, focused, eligible.length, eligible.indexOf(focused) + 1, order, skips.has(focused.b.id)) : ""}
     ${filters}
     ${stats}
+    ${makeAll(d.projectId, posting.map((x) => x.b.id))}
     <div style="display:flex;flex-direction:column;gap:6px">${rows}</div>
     ${notShortRows}
+  </div>`;
+}
+
+/**
+ * MAKE THESE, ALL AT ONCE (the shorts door, src/door-run.ts). The shortlist
+ * shown, less what was skipped, made as shorts in one press: vertical,
+ * captioned, following the speaker, each as "Make it" makes one. Nothing is
+ * made until it is pressed (src/short-render.ts: on demand, never automatic).
+ */
+export const MAKE_ALL = (n: number) => `Make ${n === 1 ? "this short" : `these ${n} shorts`}`;
+
+function makeAll(projectId: string, blockIds: string[]): string {
+  if (!blockIds.length) return "";
+  return `<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+    <button type="button" class="shorts-make-all" data-project="${esc(projectId)}" data-blocks="${esc(blockIds.join(","))}"
+      style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:7px 14px;border-radius:${RADIUS.button};background:${C.ink};color:#131316;border:none;cursor:pointer;font-family:${FONT.ui}"><span data-content>${esc(MAKE_ALL(blockIds.length))}</span></button>
+    <span style="font-size:${SIZE.meta};color:${C.ink45}">Vertical, captioned, following the speaker. They land in Footage, under Exports.</span>
   </div>`;
 }
 

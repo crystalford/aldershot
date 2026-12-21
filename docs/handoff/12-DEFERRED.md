@@ -934,6 +934,18 @@ nobody can check.
   (a script's shot is still up to eighteen seconds), music cues, a
   direction from the conversation ("direct the film"), and doing it when a
   film is made from a script without a press.
+- **One box, three doors: built** (21 Dec, src/door.ts, src/door-run.ts;
+  the upgrade list's eighth swing, as the owner chose it: "one box that
+  reads what you bring", over clipping as the only front door). Under the
+  room's box a line says what it will make as you type or attach: a video
+  with nothing typed is your shorts, a script is a film, a subject is an
+  essay. A script goes straight to a film, with no "Which video?". A video
+  with nothing typed is marked on its source; when it has been read a cut
+  is opened from it, and its page goes once to that cut's Shorts at the
+  best ten, where "Make these" renders the shortlist in one press (still
+  nothing renders until it is pressed). The page reads the box with the
+  server's own reading, built from the same words. Not built yet: the
+  landing page leading with the same box.
 - **The cut's conversation, in words: built** (21 Dec, src/cut-chat.ts;
   the sixth swing's second part). The cut's box used to send every
   sentence to a pass, so "what do you think of the opening?" ran as an

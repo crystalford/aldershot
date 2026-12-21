@@ -1612,6 +1612,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   /* Footage the home downloader fetched for a mission (src/home-fetch.ts): a stretch of a video, so where in it the stretch starts, and the page it came from. */
   { table: "sources", column: "starts_at_s", ddl: "ALTER TABLE sources ADD COLUMN starts_at_s REAL" },
   { table: "sources", column: "fetched_from", ddl: "ALTER TABLE sources ADD COLUMN fetched_from TEXT" },
+  /* Which door of the room's box a video came in by (src/door-run.ts): 'shorts', then 'shorts:<project>', then 'shown'. */
+  { table: "sources", column: "door", ddl: "ALTER TABLE sources ADD COLUMN door TEXT" },
   /* And which mission a fetch was for. Added, because the table was live a day before it was needed. */
   { table: "home_fetch_jobs", column: "mission_id", ddl: "ALTER TABLE home_fetch_jobs ADD COLUMN mission_id TEXT" },
   /*
