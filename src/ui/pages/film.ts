@@ -57,6 +57,7 @@ import { milestones, sittingView, type SitItem } from "../../film-sitting.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection, FilmPlan, SectionRule } from "../../film-plan.ts";
+import { STOCK_Q_MAX } from "../../stock-nasa.ts";
 import { pictureNeed, planFill, sectionNeed, type BlockRef, type PictureNeed } from "../../film-needs.ts";
 import type { Find } from "../../film-crew.ts";
 import type { FilmTake } from "../../film-takes.ts";
@@ -385,6 +386,36 @@ function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard 
     <div style="margin-top:22px;display:flex;flex-direction:column;gap:2px">${rows}${music}</div>`;
 }
 
+/**
+ * STANDING IN WHERE SCOUT FOUND NOTHING (the upgrade list's fourth swing,
+ * second half). Under "Scout came back without…", each shot he came back
+ * without, and the two ways it can still have a picture: a library's — its
+ * page, with the search already made from what the shot shows, NASA's, the
+ * Archive's and Pixabay's on your key — or a drawing, the shot turned into
+ * one (a rule like any other), which its page or Fill draws. A generated
+ * depiction is chosen on the shot's page and labelled there; nothing here
+ * picks one, or any picture, for you.
+ */
+export const MISSED_WAYS = "Each can still have a picture: one from the libraries, or a drawing.";
+export const LOOK_IN_LIBRARIES = "Look in the libraries";
+export const DRAW_INSTEAD = "Draw it instead";
+export const MISSED_MOST = 6;
+
+function missedWays(d: FilmPageData, film: ComputedFilm): string {
+  const refs = d.missed ?? [];
+  const rows = refs.slice(0, MISSED_MOST).map((ref) => {
+    const sec = film.sections.find((s) => s.id === ref.section);
+    const b = sec?.blocks[ref.i];
+    if (!sec || !b) return "";
+    const at = `${ref.section}:${ref.i}`;
+    return `<li data-missed="${esc(at)}" style="margin-top:6px"><span data-content>“${esc(sec.title)}”, shot ${ref.i + 1}: ${esc(b.picture.what)}</span>
+      <span style="display:inline-flex;gap:12px;margin-left:6px;white-space:nowrap"><a href="/p/${esc(d.projectId)}/film/shot?at=${encodeURIComponent(at)}&amp;stock=${encodeURIComponent(b.picture.what.slice(0, STOCK_Q_MAX))}#stock" style="color:${C.ink};text-decoration:underline">${LOOK_IN_LIBRARIES}</a><form method="post" action="/p/${esc(d.projectId)}/film/shot" style="display:inline;margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="kind" value="sketch"><input type="hidden" name="what" value="${esc(b.picture.what)}"><button type="submit" style="background:none;border:0;padding:0;font:inherit;color:${C.ink};text-decoration:underline;cursor:pointer">${DRAW_INSTEAD}</button></form></span></li>`;
+  });
+  if (!rows.some(Boolean)) return "";
+  const more = refs.length - MISSED_MOST;
+  return `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${MISSED_WAYS}<ul style="margin:4px 0 0;padding-left:16px">${rows.join("")}${more > 0 ? `<li data-content style="margin-top:6px">${more === 1 ? "One more is on the board." : `${more} more are on the board.`}</li>` : ""}</ul></div>`;
+}
+
 export function renderFilm(d: FilmPageData): string {
   const film = filmFrom(d.plan, d);
   const busy = d.busy ?? new Set<string>();
@@ -484,7 +515,7 @@ export function renderFilm(d: FilmPageData): string {
             d.failed ? "Scout’s last look failed before he finished. Fill again to send him back." : ""
           }${d.failed && d.missed?.length ? " " : ""}${
             d.missed?.length ? `<span data-content>${d.missed.length === 1 ? "Scout came back without one shot." : `Scout came back without ${d.missed.length} shots.`}</span> <a href="/p/${esc(d.projectId)}/scout" style="color:${C.ink};text-decoration:underline">The board</a>` : ""
-          }</div>`
+          }</div>${missedWays(d, film)}`
         : ""
     }
     ${

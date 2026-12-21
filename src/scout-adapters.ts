@@ -34,7 +34,7 @@ export const FAMILIES = ["direct", "vocab", "crowd", "counter", "seed"] as const
 export type Family = (typeof FAMILIES)[number];
 
 /** Which platform. The names the spec's table uses. */
-export const ADAPTERS = ["youtube", "twitch", "websearch", "podcast", "gdelt_tv", "user_captures"] as const;
+export const ADAPTERS = ["youtube", "twitch", "websearch", "podcast", "gdelt_tv", "gdelt_news", "user_captures"] as const;
 export type AdapterName = (typeof ADAPTERS)[number];
 
 /**

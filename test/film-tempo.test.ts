@@ -186,7 +186,7 @@ test("a montage cut on the music changes picture on the track's bar lines; the r
   assert.deepEqual(montageShot(sh, pictures).edges, sh.montage!.edges);
   assert.deepEqual(filmRenderPlan(list, pictures).cuts[1].push!.edges, sh.montage!.edges);
   /* And the page a person watches it on plays the same edges. The first whole run for real found the page working its shots out with no beat: the rule was written, the file was right, and the player on the page cut in equal shares. */
-  const watched = renderFilm({ projectId: f.id, title: "Apollo", plan: now.film as never, rules: now.rules, finds: [], busy: new Set(), failed: new Map(), missed: new Set(), takes: [], drawings: [], clips: now.clips, wide: now.wide, lens: "film", music: await filmMusic(f.db, f.id) } as never);
+  const watched = renderFilm({ projectId: f.id, title: "Apollo", plan: now.film as never, rules: now.rules, finds: [], busy: new Set(), failed: new Map(), missed: [], takes: [], drawings: [], clips: now.clips, wide: now.wide, lens: "film", music: await filmMusic(f.db, f.id) } as never);
   const played = JSON.parse(/id="film-play"[^>]*>([\s\S]*?)<\/script>/.exec(watched)![1]) as { shots: { montage?: { edges?: number[] } }[] };
   assert.deepEqual(played.shots[1].montage!.edges, sh.montage!.edges);
   /* The shot moves in the film (the one before it gets longer): its cuts move with the bars, and are still on them. */
@@ -207,7 +207,7 @@ test("the pages: the Rules tab says what was heard and offers to listen again af
   const f = await film(2);
   const rulesTab = async (at: number) => {
     const n = await f.now();
-    return renderFilm({ projectId: f.id, title: "Apollo", plan: n.film as never, rules: n.rules, finds: [], busy: new Set(), failed: new Map(), missed: new Set(), takes: [], drawings: [], clips: n.clips, wide: n.wide, lens: "rules", music: await filmMusic(f.db, f.id), now: at } as never);
+    return renderFilm({ projectId: f.id, title: "Apollo", plan: n.film as never, rules: n.rules, finds: [], busy: new Set(), failed: new Map(), missed: [], takes: [], drawings: [], clips: n.clips, wide: n.wide, lens: "rules", music: await filmMusic(f.db, f.id), now: at } as never);
   };
   let html = await rulesTab(4000);
   assert.ok(html.includes("Its beat hasn’t been listened for.") && html.includes(TEMPO_AGAIN));

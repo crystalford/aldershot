@@ -60,6 +60,9 @@ export interface Find {
   yours?: true;
   /** For a pasted link: what checking it found (src/link-check.ts) — that it's there, what and whose; never its words. */
   check?: LinkCheck;
+  /** Which of Scout's sources it came from ("gdelt_news" is an article), and when the source says it was published: what the card drawn from it shows (src/find-card.ts). */
+  adapter?: string;
+  published?: number;
 }
 
 /**
@@ -143,7 +146,7 @@ export async function crewFinds(db: D1Database, projectId: string): Promise<Find
   const { results } = await db
     .prepare(
       `SELECT l.id AS id, l.beat_id AS beat_id, l.created_at AS at, l.quote_exact AS quote, l.t_start_s AS t,
-              s.url AS url, s.title AS title, s.channel AS channel
+              s.url AS url, s.title AS title, s.channel AS channel, s.adapter AS adapter, s.published_at AS published
        FROM scout_ledger l
        JOIN scout_runs r ON r.id = l.run_id
        JOIN scout_sources s ON s.id = l.source_id
@@ -151,12 +154,12 @@ export async function crewFinds(db: D1Database, projectId: string): Promise<Find
        ORDER BY l.created_at, l.id`,
     )
     .bind(projectId)
-    .all<{ id: string; beat_id: string | null; at: number; quote: string; t: number; url: string; title: string | null; channel: string | null }>();
+    .all<{ id: string; beat_id: string | null; at: number; quote: string; t: number; url: string; title: string | null; channel: string | null; adapter: string | null; published: number | null }>();
   const latest = new Map<string, Find>();
   for (const row of results ?? []) {
     const ref = row.beat_id ? refFromBeatRow(row.beat_id) : null;
     if (!ref) continue;
-    latest.set(`${ref.section}:${ref.i}`, { ref, ledgerId: row.id, at: row.at, url: row.url, title: row.title, channel: row.channel, quote: row.quote, startS: row.t });
+    latest.set(`${ref.section}:${ref.i}`, { ref, ledgerId: row.id, at: row.at, url: row.url, title: row.title, channel: row.channel, quote: row.quote, startS: row.t, ...(row.adapter ? { adapter: row.adapter } : {}), ...(row.published ? { published: Number(row.published) } : {}) });
   }
   return [...latest.values()];
 }

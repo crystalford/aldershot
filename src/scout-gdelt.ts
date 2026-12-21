@@ -24,6 +24,7 @@
  */
 
 import type { AdapterName, Family, Quota, ScoutAdapter, SourceCandidate } from "./scout-adapters.ts";
+import { ARTICLE, readArticle } from "./scout-news.ts";
 
 /** No key and no published cap. A search is a GET of public data. */
 export const GDELT_QUOTA: Quota = {
@@ -161,6 +162,8 @@ export function snippetVtt(url: string): string | null {
  * can't read a source differently.
  */
 export async function transcriptText(url: string, get: typeof fetch = fetch): Promise<{ ok: boolean; status: number; text: string }> {
+  /* An article is read from its page, as VTT (src/scout-news.ts). */
+  if (url.startsWith(ARTICLE)) return readArticle(url.slice(ARTICLE.length), get);
   const vtt = snippetVtt(url);
   if (url.startsWith(SNIPPET)) return vtt ? { ok: true, status: 200, text: vtt } : { ok: false, status: 400, text: "" };
   const res = await get(url, { signal: AbortSignal.timeout(30_000) });

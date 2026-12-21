@@ -25,6 +25,8 @@ export interface DossierRow {
   publishedAt: number | null;
   tS: number;
   url: string | null;
+  /** Which of Scout's sources: an article's place is not a time (src/find-card.ts). */
+  host?: string;
 }
 
 export interface WhenGroup {

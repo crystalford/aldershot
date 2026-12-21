@@ -50,6 +50,7 @@ import { depthOfShot, drawingOf, pictureOf, pictureSrc, type FilmDrawing } from 
 import { depthSrc } from "./film-depth.ts";
 import { needsDepth } from "./depth-move.ts";
 import { cardDrawing, type Drawing } from "./sketch.ts";
+import { findDrawing } from "./find-card.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
 import { DEPICTION_LABEL } from "./pictures.ts";
@@ -284,9 +285,8 @@ export const cameraOf = (c: Camera | undefined): ShotCamera => ({ move: c?.move 
  * has had nothing checked, and stays a card saying where it is.
  */
 export function citedDrawing(f: Find): Drawing | null {
-  if (f.yours || !f.quote.trim()) return null;
-  const who = [f.channel, f.title].filter(Boolean)[0] ?? "";
-  return { design: "quote", words: { text: f.quote.trim().slice(0, 400), who: who.slice(0, 160) } };
+  /* What it is drawn as follows where its words came from: an article's headline or passage, or words said (src/find-card.ts). */
+  return findDrawing(f);
 }
 
 /**

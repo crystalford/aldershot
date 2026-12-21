@@ -39,6 +39,7 @@ import { MAKERS, MAKER_TEXT, type Maker } from "../../picture-makers.ts";
 import { DESIGNS, drawingMotion, drawingMotionData, drawingSvg, stillAt } from "../../sketch.ts";
 import { lookPosition, lookQuery, lookQueue, lookSummary, type LookState } from "../../film-look.ts";
 import { fmt } from "../../rules.ts";
+import { isArticle, OPEN_ARTICLE } from "../../find-card.ts";
 
 export interface LookPageData {
   projectId: string;
@@ -73,7 +74,7 @@ function source(f: Find): string {
     ${f.quote ? `<div data-content style="font-size:${SIZE.body};line-height:1.6">“${esc(f.quote)}”</div>` : ""}
     <div style="margin-top:6px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
       <span data-content style="flex:1;min-width:0;font-size:${SIZE.meta};color:${C.ink45}">${esc(from || f.url)}</span>
-      <a href="${esc(atMoment(f.url, f.startS))}" target="_blank" rel="noopener" style="flex:none;font-size:${SIZE.meta};font-weight:600;color:${ACCENT.cyan};text-decoration:none">Open it at <span data-content>${fmt(Math.floor(f.startS))}</span> &nearr;</a>
+      <a href="${esc(atMoment(f.url, f.startS))}" target="_blank" rel="noopener" style="flex:none;font-size:${SIZE.meta};font-weight:600;color:${ACCENT.cyan};text-decoration:none">${isArticle(f.adapter) ? OPEN_ARTICLE : `Open it at <span data-content>${fmt(Math.floor(f.startS))}</span>`} &nearr;</a>
     </div>
   </div>`;
 }

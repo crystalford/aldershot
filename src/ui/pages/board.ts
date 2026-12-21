@@ -40,6 +40,7 @@ import { NIGHT_OFF, NIGHT_ON, NIGHT_SAYS, NIGHT_SAYS_FILM } from "../../scout-ni
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { emptyBeatSays, UNDATED, type Coverage, type WhenGroup } from "../../dossier.ts";
+import { IN_ARTICLE, isArticle, OPEN_ARTICLE } from "../../find-card.ts";
 
 /* ── What the board is made of ──────────────────────────────────────────── */
 
@@ -362,6 +363,9 @@ const chip = (c: Chip) =>
   `<span style="display:inline-block;padding:2px 7px;border-radius:${RADIUS.pill};background:${c.bg};` +
   `color:${c.color};font:500 ${SIZE.meta} ${FONT.mono};letter-spacing:.04em;white-space:nowrap">${esc(c.label)}</span>`;
 
+/** Where in its source a find is: a time, or, in an article, that it is one (its seconds are a place on the page, not a moment to play). */
+const placeIn = (r: { tS: number; host?: string | null }): string => (isArticle(r.host) ? IN_ARTICLE : atTime(r.tS));
+
 /** mm:ss or h:mm:ss, which is what a deep link into a source reads as. */
 export function atTime(tS: number): string {
   const s = Math.max(0, Math.round(tS));
@@ -524,8 +528,8 @@ function renderDossier(d: BoardData): string {
               `<span data-content style="flex:1;min-width:0;font:400 ${SIZE.secondary} ${FONT.ui};color:${C.ink}">&ldquo;${esc(r.text.slice(0, 160))}&rdquo;</span>` +
               `<span data-content style="flex:none;max-width:40%;font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink45};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.sourceName)}</span>` +
               (r.url
-                ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" style="flex:none;font:500 ${SIZE.meta} ${FONT.mono};color:${C.ink70};text-decoration:none">${atTime(r.tS)}</a>`
-                : `<span style="flex:none;font:500 ${SIZE.meta} ${FONT.mono};color:${C.ink32}">${atTime(r.tS)}</span>`) +
+                ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" style="flex:none;font:500 ${SIZE.meta} ${FONT.mono};color:${C.ink70};text-decoration:none">${placeIn(r)}</a>`
+                : `<span style="flex:none;font:500 ${SIZE.meta} ${FONT.mono};color:${C.ink32}">${placeIn(r)}</span>`) +
               `</div>`,
           )
           .join(""),
@@ -588,7 +592,7 @@ function renderRow(r: BoardRow, projectId?: string, reading?: string): string {
     `${isVerified ? "" : "font-style:italic"}">${quote}</div>` +
     context +
     `<div data-content style="font:400 ${SIZE.meta} ${FONT.mono};color:${C.ink45};margin-top:5px">` +
-    `${esc(r.sourceName)} · ${atTime(r.tS)}${r.host ? ` &nbsp;${esc(r.host)}` : ""}` +
+    `${esc(r.sourceName)} · ${placeIn(r)}${r.host ? ` &nbsp;${esc(r.host)}` : ""}` +
     `${r.crowdSignals ? ` · ${r.crowdSignals} crowd timestamps` : ""}</div>` +
     `<div style="margin-top:5px">${chip(route)}</div>` +
     `<div data-content style="font:400 ${SIZE.meta} ${FONT.mono};color:${C.ink32};margin-top:4px">${esc(r.credit)}</div>` +
@@ -600,8 +604,8 @@ function renderRow(r: BoardRow, projectId?: string, reading?: string): string {
     `<div style="display:flex;gap:6px;flex:none;align-items:flex-start">` +
     (r.url
       ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" style="padding:4px 9px;border-radius:${RADIUS.pill};background:${C.pill};` +
-        `color:${C.ink70};font:500 ${SIZE.meta} ${FONT.ui};text-decoration:none;white-space:nowrap">Open at ${atTime(r.tS)}</a>`
-      : `<span style="padding:4px 9px;color:${C.ink32};font:500 ${SIZE.meta} ${FONT.ui};white-space:nowrap">at ${atTime(r.tS)}</span>`) +
+        `color:${C.ink70};font:500 ${SIZE.meta} ${FONT.ui};text-decoration:none;white-space:nowrap">${isArticle(r.host) ? OPEN_ARTICLE : `Open at ${atTime(r.tS)}`}</a>`
+      : `<span style="padding:4px 9px;color:${C.ink32};font:500 ${SIZE.meta} ${FONT.ui};white-space:nowrap">${isArticle(r.host) ? IN_ARTICLE : `at ${atTime(r.tS)}`}</span>`) +
     (isVerified
       ? r.attached
         ? `<span style="padding:4px 9px;color:${ACCENT.green};font:500 ${SIZE.meta} ${FONT.ui};white-space:nowrap">Attached ✓</span>`

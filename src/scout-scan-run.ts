@@ -25,6 +25,7 @@
 import type { Env } from "./env.ts";
 import { vttToWords } from "./vtt.ts";
 import { transcriptText } from "./scout-gdelt.ts";
+import { ARTICLE } from "./scout-news.ts";
 import { planWindows, scanWindow, type Window } from "./scout-scan.ts";
 import { markScanned, writeLedger, type LedgerIn, type Scannable } from "./scout-store.ts";
 import type { StoredBeat } from "./scout-store.ts";
@@ -77,6 +78,12 @@ export async function scanSource(
   try {
     const res = await transcriptText(opts.source.transcriptUrl);
     if (!res.ok) {
+      /* A refusal that won't change (a 4xx: robots.txt, gone, not a page),
+         and any article that can't be read, is marked read with nothing in
+         it, so the next round reads the next source instead of this one
+         again. A server's bad minute on a podcast's transcript is left to be
+         tried again. */
+      if ((res.status >= 400 && res.status < 500) || opts.source.transcriptUrl.startsWith(ARTICLE)) await markScanned(env.DB, opts.source.id, 0);
       return { sourceId: opts.source.id, scanned: 0, found: 0, skipped: `transcript fetch said ${res.status}` };
     }
     text = res.text;
