@@ -2817,8 +2817,8 @@ const SIGNED_OFF = new Map([
     "The canvas's Connected row for your own key (design/canvas/Settings.dc.html), made true: it says \"Anthropic or Bedrock\" and Bedrock isn't wired, and \"reading and directing\" where reading footage stays on the 1M-window model; the opt-out clause is dropped because there is no switch to opt in. src/own-key.ts.",
   ],
   [
-    "Directing the cut and checking what your footage backs run on your key, on Claude Opus 5.5. Reading footage, rendering and the engine stay on ours. A key that fails never falls back to our bill.",
-    "The canvas's Connected row for your own key (design/canvas/Settings.dc.html), made true: it says \"Anthropic or Bedrock\" and Bedrock isn't wired, and \"reading and directing\" where reading footage stays on the 1M-window model; the opt-out clause is dropped because there is no switch to opt in. src/own-key.ts.",
+    "With your key, the writing and directing, checking what your footage backs, Sketch's drawings, Scout's research and both conversations run on Claude. Working out what you meant and reading long footage stay on the models measured best for them, and rendering stays on ours. A key that fails never falls back to our bill.",
+    "The canvas's Connected row for your own key (design/canvas/Settings.dc.html), made true: it says \"Anthropic or Bedrock\" and Bedrock isn't wired, and \"reading and directing\" where reading footage stays on the 1M-window model; the opt-out clause is dropped because there is no switch to opt in. src/own-key.ts. Widened on 21 Dec when bring your own key became the plan: the director, Sketch, arranging, rules and Scout's reasoning move to Claude on a key (src/models.ts, ON_KEY); route, name and read stay.",
   ],
   [
     "Check and save",

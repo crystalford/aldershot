@@ -934,6 +934,15 @@ nobody can check.
   (a script's shot is still up to eighteen seconds), music cues, a
   direction from the conversation ("direct the film"), and doing it when a
   film is made from a script without a press.
+- **Bring your own key, reaching the writing work: built** (21 Dec,
+  src/models.ts ON_KEY; the owner's call that the site never pays for
+  anyone's Claude, so there is no production key). With a person's own key,
+  the director's pass, Sketch's choices, arranging and rules run on Claude
+  Sonnet 5.5, beside the load-bearing judge, classify and direct on Opus;
+  Scout's reasoning upgrade takes the key too. Route, name and read stay on
+  the models measured best for them. Not measured against the eval sets on
+  Claude: CI has no key (an EVAL_ANTHROPIC_KEY secret would let it). A chat
+  reply the open model wrote says so under it, not kept with it.
 - **An essay from one sentence: built** (21 Dec, src/film-crew-send.ts;
   the upgrade list's ninth swing). A subject typed in the room's box goes
   straight to a film's first draft, asked for as the page opens (no "Which

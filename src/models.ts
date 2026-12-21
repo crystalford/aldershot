@@ -232,6 +232,23 @@ export const ANTHROPIC_BEST = "claude-opus-5-5";
 /** Kept as the name the rest of the code used before capabilities existed. */
 export const ANTHROPIC_REASON = ANTHROPIC_BEST;
 
+/**
+ * CLAUDE FOR THE WRITING WORK, ON A PERSON'S OWN KEY (bring your own key:
+ * the owner's call of 21 Dec, that the site never pays for anyone's Claude).
+ * With a key, the director's pass, Sketch's choices, arranging and reading a
+ * sentence into rules go to Claude as the load-bearing work already did.
+ * Sonnet rather than Opus: these run many times a film and a person is
+ * watching most of them, and they are choices from closed schemas that code
+ * checks after, not judgements a receipt rests on.
+ *
+ * Not measured against an eval set on Claude, because CI has no key: the
+ * closed schemas are the check, and an answer that doesn't fit fails
+ * visibly. `route` and `name` stay on the models measured best and fastest
+ * for them; `read` stays on the 1M window.
+ */
+export const ANTHROPIC_WORK = "claude-sonnet-5-5";
+export const ON_KEY: readonly Capability[] = ["stage", "draw", "arrange", "rules"];
+
 /* ── What a call is FOR, which is what decides the model ─────────────────── */
 
 /**
@@ -525,6 +542,11 @@ export function resolveFor(cap: Capability, env: { ANTHROPIC_API_KEY?: string; O
    * The most accurate, as fast as the fastest to a tenth of a second, and
    * about a quarter of glm-5.3's price.
    */
+  /* The writing work, on Claude when there is a key (ANTHROPIC_WORK says why). */
+  if ((ON_KEY as readonly string[]).includes(cap) && (env.ANTHROPIC_API_KEY || env.OWN_ANTHROPIC_KEY)) {
+    return { provider: "anthropic", id: ANTHROPIC_WORK, context: 200_000, jsonSchema: true, diarizes: false, effort: spec.effort };
+  }
+
   if (cap === "route") {
     return { provider: "workers-ai", id: REASON.id, context: REASON.context, jsonSchema: true, diarizes: false, effort: spec.effort, ...temp(spec) };
   }
@@ -640,14 +662,15 @@ export interface Resolved {
  */
 export function resolveModel(
   role: Role,
-  env: { ANTHROPIC_API_KEY?: string },
+  env: { ANTHROPIC_API_KEY?: string; OWN_ANTHROPIC_KEY?: string },
   tier: Tier = "default",
 ): Resolved {
   // Reasoning upgrades to Claude when a key is configured, and to full
   // glm-5.3 when it is not — so the upgrade always buys something rather than
   // silently handing back the default model at the default quality.
   if (role === "reason" && tier === "upgrade") {
-    if (env.ANTHROPIC_API_KEY) {
+    /* A person's own key buys it too (bring your own key): Scout's reading of a brief, its searches and what they found. */
+    if (env.ANTHROPIC_API_KEY || env.OWN_ANTHROPIC_KEY) {
       return { provider: "anthropic", id: ANTHROPIC_REASON, context: 200_000, jsonSchema: true, diarizes: false };
     }
     const up = REASON_UPGRADE;
