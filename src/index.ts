@@ -10,6 +10,8 @@
  * biggest limitation, called out in that doc.
  */
 
+import { sse, streamText } from "./talk-stream.ts";
+import { chatTurns, filmChatSystem } from "./film-chat.ts";
 import { KIND_LIKE, kindsOf } from "./kinds.ts";
 import { threadMap } from "./thread-map.ts";
 import { markLooked, morning, morningSays, NIGHT_HOUR_UTC, setWatch, tonight, watching } from "./scout-night.ts";
@@ -99,7 +101,7 @@ import { claimsOf, readReceipt, receiptFromFind, receiptProblem, RECEIPT_PROBLEM
 import { voiceInFilm, filmChecks, filmPackage, slug, zip } from "./film-export.ts";
 import { renderFilmExport } from "./ui/pages/film-export.ts";
 import { playTotal, shotsNow } from "./film-player.ts";
-import { latestFilmRender, filmRenders } from "./film-render.ts";
+import { latestFilmRender, filmRenders, filmStands } from "./film-render.ts";
 import type { Receipt } from "./film-plan.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { renderFilmNew } from "./ui/pages/film-new.ts";
@@ -118,7 +120,7 @@ import { budgetView, getBudget, isBudget, recFor, setBudget, stillPrice, type Re
 import type { BudgetCard } from "./ui/pages/film.ts";
 import { talkBack, talkHref } from "./film-talk.ts";
 import { askFilm } from "./film-ask.ts";
-import { answerOffer, filmNotes, filmTalk, sayToFilm } from "./film-talk-store.ts";
+import { addExchange, answerOffer, filmNotes, filmTalk, sayToFilm } from "./film-talk-store.ts";
 import { clearDirection, directionProgress, filmDirections, goDirection, settleDirections } from "./film-direction-store.ts";
 import { settleAway } from "./film-away.ts";
 import { stageJob } from "./film-direct-run.ts";
@@ -2274,6 +2276,60 @@ app.post("/p/:id/film/talk", async (c) => {
  * it was. Either way the offer settles to the canvas's line and is never
  * offered again (src/film-talk-store.ts, settleOffer).
  */
+/**
+ * THE FILM'S CONVERSATION, ANSWERED AS IT'S WRITTEN (src/talk-stream.ts).
+ * The page's script posts here instead of /film/talk. What the conversation
+ * catches — a rule, a direction, a question about the footage — goes the way
+ * it always has, and the page is told where to go. What it doesn't catch is
+ * answered in words, streamed as the model writes them, then kept in the
+ * conversation with what was said (a remark kept as a note, as before).
+ */
+app.post("/p/:id/film/chat", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.json({ go: `/p/${project.id}/film` });
+  const f = await c.req.parseBody();
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const out = await sayToFilm(
+    c.env.DB,
+    project.id,
+    { film: now.film, stills: (sec) => photoOn(now.clips, sec), targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, wide: now.wide, gen: await genRoom(c.env, user, project.id, now), ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q), route: (t, sc) => routeFilm(c.env, user.id, now.film, t, sc), defer: true },
+    typeof f.text === "string" ? f.text : "",
+    typeof f.scope === "string" && f.scope ? f.scope : null,
+  );
+  if (!out.chat) return c.json({ go: out.go ? talkHref(project.id, out.go) : talkBack(project.id, out.scope) });
+  const chat = out.chat;
+  const stood = filmStands(now.film);
+  const system = filmChatSystem({ title: project.title, claim: plan.claim, film: now.film, made: stood.made, shots: stood.shots });
+  const turns = chatTurns(await filmTalk(c.env.DB, project.id), chat.text);
+  const env = await accountEnv(c.env, user.id);
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const w = writable.getWriter();
+  const enc = new TextEncoder();
+  const run = (async () => {
+    let said = "";
+    try {
+      const { pieces } = await streamText(env, system, turns);
+      for await (const t of pieces) {
+        said += t;
+        await w.write(enc.encode(sse({ t })));
+      }
+    } catch (e) {
+      console.log(`[chat] ${project.id}: ${e instanceof Error ? e.message : String(e)}`);
+      if (!said) await w.write(enc.encode(sse({ error: "The conversation couldn’t answer just now. Say it again in a moment." })));
+    }
+    /* Kept as the conversation is kept: what was said, and the reply as far as it got. Nothing kept when nothing came. */
+    if (said.trim()) await addExchange(c.env.DB, project.id, { text: chat.text, scene: chat.about, pinned: chat.pin }, { text: said.trim(), scene: chat.about, offer: null });
+    await w.write(enc.encode(sse({ done: true })));
+    await w.close();
+  })();
+  c.executionCtx.waitUntil(run);
+  return new Response(readable, { headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store" } });
+});
+
 app.post("/p/:id/film/talk/:mid/:answer", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);

@@ -934,6 +934,30 @@ async function main() {
     return `${secs(Date.now() - t)}: ${rules.length} rules (${['sketch', 'wanted', 'gen'].map((k) => `${kinds.filter((x) => x === k).length} ${k}`).join(', ')}, ${rules.filter((r) => r.device === 'kinetic').length} as words); "${said.text}"`;
   });
 
+  /* THE CONVERSATION, STREAMED (src/talk-stream.ts), on the real model: a remark nothing catches is answered in words, in pieces, and kept. */
+  await step('a remark to the film is answered as it is written, in pieces, by the real model, and kept in the conversation', async () => {
+    const script = ['# The launch', 'On the fourth of October a ball of aluminium went up from Baikonur. It beeped.', '# The reply', 'Engineers in America were told to catch up.'].join('\n\n');
+    const made = await page.request.post(`${BASE}/film/new`, { form: { title: 'The beep, talked about', claim: '', script }, maxRedirects: 0 });
+    const id = (/\/p\/([^/]+)\/film/.exec(made.headers()['location'] || '') || [])[1];
+    if (!id) throw new Error(`the form answered ${made.status()} and went nowhere`);
+    const t = Date.now();
+    const res = await page.request.post(`${BASE}/p/${id}/film/chat`, { form: { text: 'honestly I am not sure the opening is strong enough, what do you reckon', scope: '' }, timeout: 120000 });
+    const type = res.headers()['content-type'] || '';
+    const body = await res.text();
+    if (!type.includes('text/event-stream')) throw new Error(`it answered ${res.status()} ${type.split(';')[0]}, not a stream: ${body.slice(0, 160)}`);
+    const events = body.split('\n\n').filter((e) => e.startsWith('data: ')).map((e) => JSON.parse(e.slice(6)));
+    const bad = events.find((e) => e.error);
+    if (bad) throw new Error(`the stream said: ${bad.error}`);
+    const pieces = events.filter((e) => typeof e.t === 'string');
+    const text = pieces.map((e) => e.t).join('');
+    if (pieces.length < 3 || text.trim().length < 20) throw new Error(`${pieces.length} pieces, "${text.slice(0, 120)}"`);
+    if (/<think>|<\/think>/.test(text)) throw new Error('the model\'s thinking was streamed to the page');
+    /* A conversation that takes a minute to say a few sentences isn't one: the first try took 250 seconds. */
+    if (Date.now() - t > 60000) throw new Error(`a reply of ${text.length} characters took ${secs(Date.now() - t)}`);
+    await until(() => one("SELECT COUNT(*) AS n FROM film_talk WHERE project_id=? AND who='you' AND text LIKE 'honestly%'", id).n > 0, { limit: 15000, say: () => 'not kept yet' });
+    return `${secs(Date.now() - t)}: ${pieces.length} pieces, ${text.length} characters, kept`;
+  });
+
   /* PODCASTS YOU ADD (src/podcast-feeds.ts): a public show's feed, read off the wire, its transcripts searchable under Highlights → External. Counts only in the log. */
   await step('a podcast\'s feed is added, its published transcripts read, and a line found by what was said', async () => {
     const res = await page.request.post(`${BASE}/podcasts`, { form: { feed: 'https://podcast.darknetdiaries.com' }, maxRedirects: 0, timeout: 120000 });

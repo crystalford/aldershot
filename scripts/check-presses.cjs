@@ -637,6 +637,25 @@ async function main() {
       await go(BASE + "/p/" + lid + "/film");
       return told();
     });
+    /* The conversation, streamed (src/talk-stream.ts). Here there is no model to talk to, so the press is that a remark nothing
+       catches goes to the streamed path, and when nothing comes back it says why and puts back what was typed, rather than hanging. */
+    await press("a remark nothing catches goes to the streamed conversation, and when it can't answer it says so and gives back what was typed", async () => {
+      await go(BASE + "/p/" + fid + "/film");
+      const said = "honestly I am not sure about the opening";
+      const lines = () => page.evaluate(() => document.querySelector("#talk .film-talk-scroll").firstElementChild.children.length);
+      const before = await lines();
+      const posted = page.waitForRequest((r) => r.url().endsWith("/film/chat") && r.method() === "POST", { timeout: 10000 }).catch(() => null);
+      await page.locator(".film-say textarea").first().fill(said);
+      await page.locator(".film-say button[type=submit]").first().click();
+      if (!(await posted)) return "the box didn't post to /film/chat";
+      const settled = await until(async () => {
+        /* With a model to talk to, what was said and a reply are both in the conversation, and the reply is the last line. */
+        const replied = (await lines()) >= before + 2 && (await page.evaluate((t) => { const l = document.querySelector("#talk .film-talk-scroll").firstElementChild.lastElementChild; return Boolean(l && l.textContent.trim() && !l.textContent.includes(t) && !l.classList.contains("film-dots")); }, said));
+        const alert = await page.locator('#talk [role="alert"]').count();
+        return (alert && (await page.locator(".film-say textarea").first().inputValue()) === said) || replied || false;
+      }, 30000);
+      return settled === true || "nothing came back, and nothing said so";
+    });
     /* The booth's camera (src/ui/pages/booth.ts). Camera + mic shows the camera before anything is recorded; a take read to
        it is kept as video, the booth moves on, and the film plays that take as its shot's picture with the same file as
        its voice. The camera here is the browser's own stand-in, which is a moving picture with a tone. */

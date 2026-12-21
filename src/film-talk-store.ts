@@ -156,11 +156,17 @@ export async function sayToFilm(
     ask?: (question: string) => Promise<FilmAnswer>;
     /** Reading what was meant when the patterns don't (src/film-route.ts) — passed in, as it calls a model. */
     route?: (text: string, scope: string | null) => Promise<Route | null>;
+    /**
+     * Leave what nothing caught to be answered in conversation (src/talk-stream.ts):
+     * a remark or something not followed is handed back unwritten, with whether
+     * it would be kept as a note, for the caller to stream a reply to and write.
+     */
+    defer?: boolean;
   },
   said: string,
   asked: string | null,
   now = Date.now(),
-): Promise<{ go: TalkGo | null; scope: string | null }> {
+): Promise<{ go: TalkGo | null; scope: string | null; chat?: { text: string; about: string | null; pin: boolean } }> {
   const text = said.trim().slice(0, SAY_MAX);
   const scope = asked && film.film.sections.some((s) => s.id === asked) ? asked : null;
   if (!text) return { go: null, scope };
@@ -173,14 +179,18 @@ export async function sayToFilm(
    */
   if (a.unrouted && film.route) {
     const r = await film.route(text, scope).catch(() => null);
+    /* Wanting to talk it over, or a remark, is the conversation's to answer in words where it can stream one. A remark is still kept as a note. */
+    if (film.defer && (r?.intent === "talk" || r?.intent === "note")) return { go: null, scope, chat: { text, about: r.scene ?? a.about, pin: r.intent === "note" } };
     const sc = r?.scene ?? scope;
     const again = (words: string, force?: "direction" | "note") => answer(film.film, film.targetS, words, sc, film.busy, film.ceilingUsd, film.wide, force, film.gen, film.stills);
-    if (!r || r.intent === "unclear") { /* as it was */ }
+    if (!r || r.intent === "unclear" || r.intent === "talk") { /* as it was */ }
     else if (r.intent === "question") a = { ...again(text), ask: true, offer: null, pin: false, says: "" };
     else if (r.intent === "direction") a = again(text, "direction");
     else if (r.intent === "note") a = again(text, "note");
     else if (canonical(r)) a = again(canonical(r)!);
   }
+  /* Still not caught, and not a question: the conversation's to answer, in words (src/talk-stream.ts). A remark is still kept as a note. */
+  if (film.defer && a.unrouted && !a.ask) return { go: null, scope, chat: { text, about: a.about, pin: a.pin } };
   /* A rule asked for is switched before it is said to be. */
   if (a.rule) await switchWide(db, projectId, a.rule.rule, a.rule.on, now);
   if (a.ask) {
