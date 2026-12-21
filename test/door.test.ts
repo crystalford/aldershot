@@ -16,6 +16,7 @@ import { fakeD1, schema } from "./helpers/fake-d1.ts";
 import { DOOR_SAYS, DOOR_SCRIPT, doorOf, looksLikeScript, scriptTitle, type Door } from "../src/door.ts";
 import { DOOR_SHORTS, markShortsDoor, openShortsDoor, shortsDoorOnce, shortsHref } from "../src/door-run.ts";
 import { renderCut, MAKE_ALL, type CutData } from "../src/ui/pages/cut.ts";
+import { DOORS, renderLanding } from "../src/ui/pages/landing.ts";
 
 const SCRIPT = ["# The launch", "On the fourth of October a ball of aluminium went up from Baikonur. It beeped.", "# The reply", "Engineers in America were told to catch up, and the papers said so."].join("\n\n");
 
@@ -103,4 +104,12 @@ test("the routes take each door from the box and check it again", () => {
   assert.match(client, /if \(!picked && doorNow\(\) === "film"\) \{/);
   assert.match(client, /door: doorNow\(\) === "shorts" \? "shorts" : null,/);
   assert.match(client, /body: JSON\.stringify\(\{ sourceId: "", brief: brief\.value, door: "film" \}\),/);
+});
+
+test("the landing page says the same three doors, before anyone signs in", () => {
+  const html = renderLanding({ sentTo: null, devLink: null, error: null, google: false } as never);
+  const at = DOORS.map(([bring, back]) => [html.indexOf(`>${bring}<`), html.indexOf(`>${back}<`)]);
+  for (const [a, b] of at) assert.ok(a > 0 && b > a, String(at));
+  assert.ok(html.indexOf(">A long video<") < html.indexOf('id="start"'), "the doors come before the box to sign in");
+  assert.deepEqual(DOORS.map(([b]) => b), ["A long video", "A script", "A subject"], "in the order the room's box reads them: shorts, film, essay");
 });
