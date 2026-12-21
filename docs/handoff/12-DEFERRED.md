@@ -912,6 +912,12 @@ nobody can check.
   of five read (one site turns bots away). Not built: posts (X's API is
   paid; Reddit's terms), a site's proper name in place of its address
   ("theguardian.com"), and a find from an article older than three months.
+- **Database backups: checked** (21 Dec; the launch list). D1's own Time
+  Travel is the backup; each deploy asks it for a restore point a minute old
+  and one 29 days old and says only whether it answered
+  (`scripts/check-restore.sh`). How to restore, and what it costs, is in
+  doc 10. Not done: a practice restore, which overwrites a live database
+  and so needs one made for it; a copy of the files in R2.
 - **Long films: rendered** (21 Dec; the launch list's "render ten- and
   twenty-minute films"). The sample film, twenty minutes and forty-nine
   shots, was rendered whole on a two-core run of the encoder: 1200.07 s,

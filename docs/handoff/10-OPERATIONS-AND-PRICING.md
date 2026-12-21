@@ -65,3 +65,17 @@ Expected gross margin 63–69%; worst case 41–46%. Annual discount only after 
 One server object per project holding the edit document and ops log (single writer; everything persisted) · workflows fanning out to CPU containers for ffmpeg, the headless compositor and analysis models · object storage for originals, proxies, renders, stems · **no GPUs on the platform** — segmentation, learned interpolation and stabilisation on an external GPU host behind one job interface, cached by (media hash, params) · proxies self-generated at ingest (1-s GOP, constant frame rate, 540p) · browser preview via WebCodecs with the audio clock as master · one compositor codebase in browser and container · chunked render at block boundaries, audio as one continuous pass.
 
 *Rests on:* `labs/OPERATIONS.md`, `labs/EDIT-ENGINE.md`, `labs/STRATEGY.md`.
+
+## Putting the database back
+
+D1 keeps its own backup (Time Travel): any minute of the last 30 days on the paid plan, at no extra cost. Every deploy asks it for a point a minute old and one 29 days old and says whether it answered (`scripts/check-restore.sh`).
+
+A restore **overwrites the live database in place**: everything written after the chosen minute is gone, including accounts and films made since. So:
+
+1. Find the minute before it went wrong. "What went wrong" in Settings and the deploy times on GitHub both carry times.
+2. Look at the point first, which changes nothing: `npx wrangler d1 time-travel info aldershot --timestamp=<unix seconds>`.
+3. Restore: `npx wrangler d1 time-travel restore aldershot --timestamp=<unix seconds>`. Keep the bookmark it prints for the state just before, which is how a restore is itself undone: `npx wrangler d1 time-travel restore aldershot --bookmark=<that bookmark>`.
+4. If new code caused it, put the old code back too, or it will do it again.
+5. Someone who closed their account after the chosen minute is back in the database. Close it again.
+
+Files (footage, takes, renders) are in R2 and are not part of this: a restore brings back a row, not a deleted file. No second copy of the database is kept elsewhere, on purpose: it would keep closed accounts.
