@@ -285,5 +285,27 @@ test("the route: the film's own lines, only while it checks its facts, with the 
   assert.ok(index.includes('claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined,'));
   const reader = src("src", "film-claim-read.ts");
   assert.ok(reader.includes('const model = resolveFor("classify", env);'));
-  assert.ok(reader.includes('callRouted(env, "classify", model, { system, user, maxTokens: CLAIM_READ_TOKENS, schema: CLAIM_READ_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: CLAIM_READ_VERSION, where: "claim-read" })'));
+  assert.ok(reader.includes('callRouted(env, "classify", model, { system, user, maxTokens: room, schema: CLAIM_READ_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: CLAIM_READ_VERSION, where: "claim-read" })'));
+  assert.ok(reader.includes("let out = await ask(CLAIM_READ_TOKENS);"));
+});
+
+test("an answer cut off by its own thinking is asked for once more with twice the room, and read", async () => {
+  /* Found by the real run on the models, in two of four runs: the press said the answer couldn't be read. */
+  const f = await film();
+  const asked: number[] = [];
+  const env = {
+    DB: f.db,
+    AI: {
+      run: async (_model: string, input: { max_tokens?: number; max_completion_tokens?: number }) => {
+        const room = Number(input.max_tokens ?? input.max_completion_tokens ?? 0);
+        asked.push(room);
+        return asked.length === 1
+          ? { response: "", usage: { prompt_tokens: 900, completion_tokens: room } }
+          : { ...answer([{ n: 1, kind: "is" }]), usage: { prompt_tokens: 900, completion_tokens: 300 } };
+      },
+    },
+  } as never;
+  assert.deepEqual(await readClaims(env, "u1", f.id, await shots(f), 7000), { read: 4, found: 1, left: 0 });
+  assert.equal(asked.length, 2);
+  assert.equal(asked[1], asked[0] * 2);
 });
