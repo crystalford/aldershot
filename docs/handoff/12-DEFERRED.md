@@ -896,10 +896,22 @@ nobody can check.
   film. It is now drawn as what it says: Scout's checked words, typed out as
   a quote, and whose they are under them, with its label and its credit as
   before, in the player and the file alike. A link the person pasted (nothing
-  checked) and a find with no words stay cards. Not built: a post or a
-  headline card filled from the find (its author and date where the source
-  is a post or an article), and stock or a depiction standing in where
-  Scout found nothing.
+  checked) and a find with no words stay cards.
+- **Finishing for everyone: second half built** (21 Dec, src/scout-news.ts,
+  src/find-card.ts). Scout searched only things said, so nothing could fill
+  a headline card. News articles are a source now: GDELT's DOC API (free,
+  keyless, the last three months, one search every five seconds, one more
+  try after a 429), each article read from its own page where its
+  robots.txt allows, headline first, as VTT through the same scan and
+  word-for-word check as every transcript, and never kept. A find is drawn
+  by where its words came from: an article's headline as the headline card,
+  a passage as the document with it lit, words said as the quote with whose
+  and when. Where Scout came back without a shot, the film page offers the
+  libraries (searched already) or a drawing; a depiction is chosen on the
+  shot's page. Tried live from CI on 21 Dec: 25 articles for a search, two
+  of five read (one site turns bots away). Not built: posts (X's API is
+  paid; Reddit's terms), a site's proper name in place of its address
+  ("theguardian.com"), and a find from an article older than three months.
 - **The house look: built** (20 Dec, src/house.ts; the first swing of the
   upgrade list, "a level of quality that is just there from the start"). A
   film-wide rule, on by default: a cool light from the top left, a fainter
