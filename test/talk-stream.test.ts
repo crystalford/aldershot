@@ -124,6 +124,15 @@ test("what nothing catches is handed back to be answered in words, and nothing i
   assert.equal(q.chat, undefined);
   assert.equal(asked, "Did we say when the fire was?");
 
+  /* Read by the router as wanting to talk it over, or as a remark: answered in words, the remark still kept as a note. */
+  const routed = (intent: string) => ({ ...ctx, route: async () => ({ intent, rule: null, on: null, scene: "s3" }) as never });
+  const talk = await sayToFilm(db, id, routed("talk"), "honestly not sure the opening works, what do you reckon", null, 4500);
+  assert.deepEqual(talk.chat, { text: "honestly not sure the opening works, what do you reckon", about: "s3", pin: false });
+  const note = await sayToFilm(db, id, routed("note"), "check the music rights later", null, 4600);
+  assert.equal(note.chat?.pin, true);
+  /* Routed to an action, it acts as it did. */
+  assert.equal((await sayToFilm(db, id, routed("voice_left"), "zorp the blat", null, 4700)).chat, undefined);
+
   /* Without defer, the old answer stands (the no-script form still works). */
   const old = await sayToFilm(db, id, { ...ctx, defer: false }, "greag", null, 5000);
   assert.equal(old.chat, undefined);
