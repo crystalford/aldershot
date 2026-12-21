@@ -23,6 +23,7 @@
  * research means by a moment's words; it is not re-read from word timings.
  */
 
+import { countOf, quiet, type Say } from "./job-steps.ts";
 import type { Env } from "./env.ts";
 import type { MomentSound } from "./intensity.ts";
 import { getSound, measureSound, speechRate, spanSound } from "./sound.ts";
@@ -145,9 +146,12 @@ export async function measureVideos(
   sourceIds: string[],
   measure: typeof measureSound = measureSound,
   after: (env: Env, sourceId: string) => Promise<unknown> = matchLibrary,
+  say: Say = quiet,
 ): Promise<{ measured: number; failed: number }> {
   let measured = 0, failed = 0;
-  for (const id of sourceIds.slice(0, MEASURE_MOST)) {
+  const todo = sourceIds.slice(0, MEASURE_MOST);
+  for (const [k, id] of todo.entries()) {
+    await say(`Measuring the sound: ${countOf(k, todo.length)} videos done.`, k, todo.length);
     const row = await env.DB.prepare("SELECT id, r2_key, proxy_r2_key, sound_r2_key FROM sources WHERE id = ? AND user_id = ?").bind(id, userId).first<{ id: string; r2_key: string; proxy_r2_key: string | null; sound_r2_key: string | null }>();
     if (!row || row.sound_r2_key || !row.proxy_r2_key) continue;
     const out = await measure(env, row);

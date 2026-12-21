@@ -33,6 +33,9 @@
  * keep apart.
  */
 
+import type { JobNow } from "../../job-steps.ts";
+import { workLine } from "./at-work.ts";
+import { liveMarkerAt, liveScript } from "./film-live.ts";
 import { NIGHT_OFF, NIGHT_ON, NIGHT_SAYS, NIGHT_SAYS_FILM } from "../../scout-night.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -158,6 +161,12 @@ export interface BoardBeat {
 }
 
 export interface BoardData {
+  /** Scout at work on the run shown, and the step he is on (src/job-steps.ts); the board moves on with each step while he is. */
+  scoutNow?: JobNow;
+  /** The board's stamp as drawn, and whether Scout is out, for its live script. */
+  live?: { stamp: string; waiting: boolean };
+  /** Now, for how long he has been at it. */
+  now?: number;
   /** Whose board this is, so the controls on it can post somewhere. */
   projectId?: string;
   /** Where each read the person asked for is, by the find's ledger id (decision 54; src/home-fetch.ts, jobsForReads). */
@@ -707,7 +716,8 @@ export function renderBoard(d: BoardData & { took?: string | null }): string {
   const meta = d.beats.length
     ? `${d.verifiedMoments} verified moment${d.verifiedMoments === 1 ? "" : "s"} · ` +
       `${d.crowdRows} crowd-indexed, link only · ${d.beats.length} beat${d.beats.length === 1 ? "" : "s"} · ` +
-      (d.stopped ? "stopped at saturation" : "working")
+      /* Working only while his job is: a run that stopped short of saturation and isn't running is said to be stopped. With no job read, as it was. */
+      (d.scoutNow?.running ? "working" : d.stopped ? "stopped at saturation" : d.scoutNow ? "not running" : "working")
     : "no brief run yet";
 
   const header =
@@ -742,12 +752,15 @@ export function renderBoard(d: BoardData & { took?: string | null }): string {
         `<div class="revise-answer" hidden style="flex:1 1 260px;min-width:min(260px,100%)"></div></div>`
       : "";
 
+  const working = d.scoutNow?.running ? workLine(SCOUT_OUT, d.scoutNow, d.now ?? Date.now(), "data-scout-working") : "";
+  const live = d.live && d.projectId ? liveMarkerAt(`/p/${d.projectId}/scout/stamp`, d.live.stamp, d.live.waiting) : "";
   if (!d.beats.length) {
     return (
-      header + night + readSaid + took +
+      live + header + working + night + readSaid + took +
       `<div style="border:1px solid ${C.hairline};border-radius:${RADIUS.card};background:${C.surface};padding:16px">` +
       `<div style="font:400 ${SIZE.body} ${FONT.ui};color:${C.ink70}">Nothing yet. Scout turns the brief into ` +
-      `things a viewer could point to on camera — never a diagnosis — then searches for each, and for its opposite.</div></div>`
+      `things a viewer could point to on camera — never a diagnosis — then searches for each, and for its opposite.</div></div>` +
+      (live ? liveScript() : "")
     );
   }
 
@@ -772,6 +785,9 @@ export function renderBoard(d: BoardData & { took?: string | null }): string {
     `<span>sources &nearr; &nbsp; the ledger &nearr;</span></div>`;
 
   return (
-    header + night + readSaid + took + revise + renderGaps(gaps) + renderGhosts(d) + ordered.map((b) => renderBeat(b, d, byBeat.get(b.id))).join("") + renderDossier(d) + footer
+    live + header + working + night + readSaid + took + revise + renderGaps(gaps) + renderGhosts(d) + ordered.map((b) => renderBeat(b, d, byBeat.get(b.id))).join("") + renderDossier(d) + footer + (live ? liveScript() : "")
   );
 }
+
+/** What the board says while Scout is at work, before his step. */
+export const SCOUT_OUT = "Scout is out.";

@@ -316,6 +316,8 @@ export const PRICE_AT_ONCE = 6;
 export async function priceAngles(
   angles: Angle[],
   has: (need: string) => Promise<boolean>,
+  /** Told after each beat is looked for: how many of how many (src/job-steps.ts). */
+  onEach?: (done: number, total: number) => Promise<void> | void,
 ): Promise<PricedAngle[]> {
   /* Every beat of every angle asked at once, a few at a time: one at a time was minutes for a slate of four. A need asked twice is asked once. */
   const needs = [...new Set(angles.flatMap((a) => a.beats.map((b) => b.need)))];
@@ -325,6 +327,7 @@ export async function priceAngles(
     while (next < needs.length) {
       const need = needs[next++];
       answers.set(need, await has(need));
+      await onEach?.(answers.size, needs.length);
     }
   };
   await Promise.all(Array.from({ length: Math.min(PRICE_AT_ONCE, needs.length) }, worker));

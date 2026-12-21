@@ -392,5 +392,5 @@ test("told to run calmest first, the route sends the cut's unmeasured videos to 
   /* After the rules are saved, so a refusal measures nothing. */
   assert.ok(index.indexOf("await saveRules(c.env.DB, project.id, next);\n      /* Told to run calmest first") > 0);
   const queue = src("queue.ts");
-  assert.match(queue, /case "sound": \{\n\s+await startJob\(env\.DB, msg\.jobId, "measuring the sound"\);\n\s+const out = await measureVideos\(env, msg\.userId, msg\.sourceIds\);[\s\S]{0,260}await finishJob\(env\.DB, msg\.jobId\);/);
+  assert.match(queue, /case "sound": \{\n\s+await startJob\(env\.DB, msg\.jobId, "measuring the sound"\);\n\s+const out = await measureVideos\(env, msg\.userId, msg\.sourceIds, undefined, undefined, stepper\(env\.DB, msg\.jobId, 2, 98\)\);[\s\S]{0,260}await finishJob\(env\.DB, msg\.jobId\);/);
 });

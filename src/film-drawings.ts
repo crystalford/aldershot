@@ -30,6 +30,7 @@
  * the person's own prefix.
  */
 
+import { countOf, quiet, type Say } from "./job-steps.ts";
 import { plainWhy } from "./plain-why.ts";
 import { ulid } from "./id.ts";
 import type { ComputedFilm, FilmPlan, SectionRule } from "./film-plan.ts";
@@ -431,6 +432,14 @@ async function generate(env: Pick<Env, "DB"> & Partial<Env>, userId: string, pro
   return { picture: { key, mime: made.mime, maker: made.maker, model: made.model, look } };
 }
 
+/** How many shots Sketch draws at once. */
+export const DRAW_AT_ONCE = 4;
+
+/** The step a drawing job says as it goes. */
+export const DRAW_STEPS = {
+  drawing: (done: number, total: number) => `Drawing: ${countOf(done, total)} shots done.`,
+};
+
 /**
  * THE JOB: draw every shot whose row is waiting, one at a time, and leave
  * each row 'done' or 'failed'. A card's words are its own and need no model;
@@ -446,6 +455,7 @@ export async function runFilmDraw(
   film: ComputedFilm,
   choose: Choose = chooseDrawing,
   gen: GenDeps = GEN,
+  say: Say = quiet,
 ): Promise<{ drawn: number; failed: number }> {
   const owned = await env.DB.prepare("SELECT id FROM v2_projects WHERE id = ? AND user_id = ? AND deleted_at IS NULL").bind(projectId, userId).first();
   if (!owned) throw new Error("that film isn't here any more");
@@ -453,9 +463,34 @@ export async function runFilmDraw(
   /* The look the film's generated pictures are made in, read once; a shot with its own is made in that. */
   const filmLook = await getLook(env.DB, projectId);
   let drawn = 0, failed = 0;
-  for (const id of ids) {
+  /*
+   * SEVERAL AT ONCE, EXCEPT WHAT IS PAID FOR. One at a time, a film of forty
+   * drawings was minutes of Sketch working through a queue while the page
+   * waited; each shot's brief is read from the rows as they stood when the
+   * job began, so no shot waits on another. Drawings go a few at a time.
+   * Generated pictures stay one at a time in their own lane: the month's
+   * limit is checked before each is made and metered after, so two made at
+   * once could both pass a check that only one of them should
+   * (test/film-generated.test.ts, "the limit is checked before each").
+   */
+  const todo = ids.filter((id) => all.find((d) => d.id === id)?.state === "drawing");
+  const paid = (id: string) => {
+    const row = all.find((d) => d.id === id)!;
+    const b = film.sections.find((s) => s.id === row.ref.section)?.blocks[row.ref.i];
+    return Boolean(b && isMadeKind(b.picture.kind) && isGenKind(b.picture.kind));
+  };
+  const lanes = [todo.filter(paid), todo.filter((id) => !paid(id))];
+  const tell = () => say(DRAW_STEPS.drawing(drawn + failed, todo.length), drawn + failed, todo.length);
+  await tell();
+  const lane = (queue: string[]) => async () => {
+    while (queue.length) {
+      await drawOne(queue.shift()!);
+      await tell();
+    }
+  };
+  const drawOne = async (id: string) => {
     const row = all.find((d) => d.id === id);
-    if (!row || row.state !== "drawing") continue;
+    if (!row || row.state !== "drawing") return;
     const b = film.sections.find((s) => s.id === row.ref.section)?.blocks[row.ref.i];
     let out: { drawing: Drawing; model: string } | { picture: ShotPicture } | { why: string; model: string };
     if (!b || !isMadeKind(b.picture.kind)) out = { why: "That shot isn't a drawing any more.", model: "" };
@@ -505,6 +540,7 @@ export async function runFilmDraw(
       await env.DB.prepare("UPDATE film_drawings SET state = 'failed', why = ?, model = ? WHERE id = ?").bind(out.why, out.model || null, id).run();
       failed += 1;
     }
-  }
+  };
+  await Promise.all([lane(lanes[0])(), ...Array.from({ length: Math.min(DRAW_AT_ONCE, lanes[1].length) }, () => lane(lanes[1])())]);
   return { drawn, failed };
 }

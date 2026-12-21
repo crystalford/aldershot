@@ -28,6 +28,7 @@ import { accountEnv } from "./own-key.ts";
 import type { Env } from "./env.ts";
 import type { Plan } from "./plans.ts";
 import { advance, failJob, finishJob, getJobs, startJob } from "./jobs.ts";
+import { stepper } from "./job-steps.ts";
 import { alignSource } from "./align-source.ts";
 import { runJudge } from "./judge-run.ts";
 import { runTake } from "./take-run.ts";
@@ -304,7 +305,7 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
         brief: msg.brief,
         queriesPending: (msg.queriesPending ?? []) as never,
         snowballed: msg.snowballed,
-      });
+      }, stepper(env.DB, msg.jobId, 0, 0));
       if (hasMoreToDo(next)) {
         await dispatch(env, { waitUntil: () => {} }, {
           ...msg,
@@ -423,7 +424,7 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       /* A step of a plan's loop (src/loop-run.ts): starting it, or one round. Said on the plan page while it runs. */
       await startJob(env.DB, msg.jobId, "looking again");
       try {
-        await loopStep(env, msg.userId, msg.planId);
+        await loopStep(env, msg.userId, msg.planId, stepper(env.DB, msg.jobId, 5, 95));
       } catch (err) {
         console.log(`[loop] ${msg.planId}: ${err instanceof Error ? err.message : String(err)}`);
         return void (await failJob(env.DB, msg.jobId, "The round stopped before it finished. Run it again."));
@@ -434,7 +435,7 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
     case "stage": {
       await startJob(env.DB, msg.jobId, "directing the film");
       try {
-        await runStage(env, msg.userId, msg.projectId);
+        await runStage(env, msg.userId, msg.projectId, undefined, undefined, stepper(env.DB, msg.jobId, 5, 95));
       } catch (err) {
         console.log(`[stage] ${msg.projectId}: ${err instanceof Error ? err.message : String(err)}`);
         return void (await failJob(env.DB, msg.jobId, "Directing stopped before it finished. Press it again."));
@@ -447,7 +448,7 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       const plan = await getFilmPlan(env.DB, msg.projectId);
       if (!plan) throw new Error("that film isn't here any more");
       const { film } = await filmNow(env.DB, msg.projectId, plan);
-      const out = await runFilmDraw(env, msg.userId, msg.projectId, msg.ids, film);
+      const out = await runFilmDraw(env, msg.userId, msg.projectId, msg.ids, film, undefined, undefined, stepper(env.DB, msg.jobId, 2, 98));
       /* A shot Sketch couldn't draw is said on its own row and on the film
          page; the job that tried is still a finished job. */
       await finishJob(env.DB, msg.jobId);
@@ -471,7 +472,7 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
     }
     case "sound": {
       await startJob(env.DB, msg.jobId, "measuring the sound");
-      const out = await measureVideos(env, msg.userId, msg.sourceIds);
+      const out = await measureVideos(env, msg.userId, msg.sourceIds, undefined, undefined, stepper(env.DB, msg.jobId, 2, 98));
       /* A video that couldn't be measured stays as it was, and its moments say their sound isn't measured; the job that tried is still a finished job. */
       await finishJob(env.DB, msg.jobId);
       if (out.failed) console.log(`[sound] ${out.measured} measured, ${out.failed} not`);
