@@ -15,7 +15,7 @@ import { doorOf, scriptTitle } from "./door.ts";
 import { markShortsDoor, shortsDoorOnce } from "./door-run.ts";
 import { addCutExchange, cutChatSystem, cutTalk, cutTurns, notFoundSays, quotesNotFound, talkOrChange } from "./cut-chat.ts";
 import { filmAtWork, jobNow, stampOf, type JobNow } from "./job-steps.ts";
-import { sse, streamText } from "./talk-stream.ts";
+import { answeredOpen, OPEN_SAYS, sse, streamText } from "./talk-stream.ts";
 import { chatTurns, filmChatSystem } from "./film-chat.ts";
 import { KIND_LIKE, kindsOf } from "./kinds.ts";
 import { threadMap } from "./thread-map.ts";
@@ -2353,6 +2353,8 @@ app.post("/p/:id/film/chat", async (c) => {
     }
     /* Kept as the conversation is kept: what was said, and the reply as far as it got. Nothing kept when nothing came. */
     if (said.trim()) await addExchange(c.env.DB, project.id, { text: chat.text, scene: chat.about, pinned: chat.pin }, { text: said.trim(), scene: chat.about, offer: null });
+    /* Which model answered, when it wasn't Claude: shown under the reply, not kept with it. */
+    if (said.trim() && answeredOpen(env)) await w.write(enc.encode(sse({ note: OPEN_SAYS })));
     await w.write(enc.encode(sse({ done: true })));
     await w.close();
   })();
@@ -8547,6 +8549,7 @@ app.post("/api/projects/:id/chat", async (c) => {
         await w.write(enc.encode(sse({ t: note })));
       }
       await addCutExchange(c.env.DB, project.id, text, said.trim());
+      if (answeredOpen(env)) await w.write(enc.encode(sse({ note: OPEN_SAYS })));
     }
     await w.write(enc.encode(sse({ done: true })));
     await w.close();

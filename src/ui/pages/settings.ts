@@ -553,7 +553,7 @@ function connectionsBlock(list: SettingsData["connections"]): string {
  * footage stays on the 1M-window model (src/own-key.ts says why).
  */
 export const OWN_KEY_WHAT =
-  "Directing the cut and checking what your footage backs run on your key, on Claude Opus 5.5. Reading footage, rendering and the engine stay on ours. A key that fails never falls back to our bill.";
+  "With your key, the writing and directing, checking what your footage backs, Sketch’s drawings, Scout’s research and both conversations run on Claude. Working out what you meant and reading long footage stay on the models measured best for them, and rendering stays on ours. A key that fails never falls back to our bill.";
 
 /**
  * GENERATED PICTURES — who makes them, and the keys for the makers that run

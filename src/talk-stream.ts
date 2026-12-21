@@ -78,6 +78,14 @@ export function stopOf(line: string): boolean {
   }
 }
 
+/**
+ * WHICH MODEL ANSWERED, when it wasn't Claude (bring your own key). Shown
+ * under a reply the open model wrote, and not kept with it: it is about this
+ * account now, and a key added later makes it untrue.
+ */
+export const OPEN_SAYS = "The open model answered this. With your own Claude key in Settings, Claude answers.";
+export const answeredOpen = (env: Env) => talkModel(env).provider === "workers-ai";
+
 /** What is added to a reply that ran out, so it reads as cut off. */
 export const CUT_SAYS = "… (That ran long and stopped there. Say “go on” for the rest.)";
 
@@ -146,4 +154,4 @@ export async function streamText(env: Env, system: string, turns: TalkTurn[]): P
 }
 
 /** One event for the page: a piece of text, the end, or that it stopped. */
-export const sse = (o: { t?: string; done?: true; error?: string }): string => `data: ${JSON.stringify(o)}\n\n`;
+export const sse = (o: { t?: string; done?: true; error?: string; note?: string }): string => `data: ${JSON.stringify(o)}\n\n`;

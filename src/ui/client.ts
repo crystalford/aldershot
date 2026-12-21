@@ -2310,6 +2310,14 @@ if (assist) {
             reply.textContent += m.t;
             if (scroller) scroller.scrollTop = scroller.scrollHeight;
           } else if (m.error) failed = m.error;
+          else if (m.note && started) {
+            /* Which model answered, when it wasn't Claude: under the reply, not kept with it. */
+            const n = document.createElement("div");
+            n.className = "talk-model-note";
+            n.style.cssText = "max-width:92%;margin-top:-4px;font-size:11.5px;line-height:1.5;color:rgba(236,236,241,0.45)";
+            n.textContent = m.note;
+            reply.after(n);
+          }
         }
       }
       if (!started) {

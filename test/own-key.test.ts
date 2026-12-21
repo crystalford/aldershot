@@ -152,13 +152,14 @@ test("one account's key goes on a copy of the environment, never on the shared o
   assert.deepEqual(await accountEnv(bare as never, "u1"), { ...bare, ACCOUNT_ID: "u1" });
 });
 
-test("with a key, the load-bearing jobs go to Claude; the rest stay where they were", () => {
+test("with a key, the load-bearing jobs and the writing work go to Claude; route, name and read stay where they were", () => {
   const own = { OWN_ANTHROPIC_KEY: KEY };
-  for (const cap of ["judge", "classify", "direct"] as const) {
-    assert.equal(resolveFor(cap, own).provider, "anthropic", `${cap} is load-bearing`);
+  /* Since bring your own key (21 Dec), the writing work runs on the key too: test/byok.test.ts has the whole list. */
+  for (const cap of ["judge", "classify", "direct", "stage", "draw", "arrange", "rules"] as const) {
+    assert.equal(resolveFor(cap, own).provider, "anthropic", `${cap} runs on the key`);
     assert.equal(resolveFor(cap, {}).provider, "workers-ai");
   }
-  for (const cap of ["read", "draw", "route", "name", "arrange"] as const) {
+  for (const cap of ["read", "route", "name"] as const) {
     assert.deepEqual(resolveFor(cap, own), resolveFor(cap, {}), `${cap} doesn't run on the key`);
   }
 });

@@ -450,7 +450,7 @@ if (talk) {
       return;
     }
     const r = reply();
-    let started = false, failed = "";
+    let started = false, failed = "", note = "";
     const read = res.body.getReader();
     const dec = new TextDecoder();
     const gap = String.fromCharCode(10, 10);
@@ -471,6 +471,7 @@ if (talk) {
           r.b.textContent += m.t;
           scroll.scrollTop = scroll.scrollHeight;
         } else if (m.error) failed = m.error;
+        else if (m.note && started) note = m.note;
       }
     }
     if (!started) {
@@ -482,6 +483,15 @@ if (talk) {
     /* What was said is kept now: the page's own drawing of it takes over, so there is still one renderer. */
     const page = await fetch(location.pathname + location.search, { headers: { "x-film-flow": "1" } });
     if (page.ok) await redraw(page);
+    /* Which model answered, when it wasn't Claude: under the newest reply, as drawn again, and not kept with it. */
+    if (note) {
+      const list = talk.querySelector(".film-talk-scroll")?.firstElementChild;
+      const n = document.createElement("div");
+      n.className = "talk-model-note";
+      n.style.cssText = "margin:4px 0 0 30px;font-size:11.5px;line-height:1.5;color:rgba(236,236,241,0.45)";
+      n.textContent = note;
+      list?.appendChild(n);
+    }
   };
   let sending = false;
   document.addEventListener("submit", async (e) => {

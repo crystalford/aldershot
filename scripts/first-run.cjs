@@ -1024,6 +1024,8 @@ async function main() {
     const text = pieces.map((e) => e.t).join('');
     if (pieces.length < 3 || text.trim().length < 20) throw new Error(`${pieces.length} pieces, "${text.slice(0, 120)}"`);
     if (/<think>|<\/think>/.test(text)) throw new Error('the model\'s thinking was streamed to the page');
+    /* This run has no Claude key, so the reply says the open model answered it (bring your own key). */
+    if (!events.some((e) => typeof e.note === 'string' && /open model answered/.test(e.note))) throw new Error('the reply did not say the open model answered it');
     /* A conversation that takes a minute to say a few sentences isn't one: the first try took 250 seconds. */
     if (Date.now() - t > 60000) throw new Error(`a reply of ${text.length} characters took ${secs(Date.now() - t)}`);
     await until(() => one("SELECT COUNT(*) AS n FROM film_talk WHERE project_id=? AND who='you' AND text LIKE 'honestly%'", id).n > 0, { limit: 15000, say: () => 'not kept yet' });
