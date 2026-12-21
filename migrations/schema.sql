@@ -270,6 +270,14 @@ CREATE TABLE IF NOT EXISTS film_visits (
     seen_at INTEGER NOT NULL
   );
 
+CREATE TABLE IF NOT EXISTS cut_talk (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    who TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
 CREATE TABLE IF NOT EXISTS film_talk (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES v2_projects(id),

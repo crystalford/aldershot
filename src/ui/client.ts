@@ -2242,13 +2242,95 @@ if (assist) {
     form?.requestSubmit();
   });
 
+  /*
+   * TALKED OVER, OR CHANGED (src/cut-chat.ts). What the box says goes to
+   * /chat first. A change comes back as { change: true } and runs as a pass,
+   * as it always did. Anything else is answered in words: what was said
+   * goes in the conversation at once, and the reply grows under it as the
+   * model writes it, with no reload. Kept on the server when it ends.
+   */
+  const talkBox = assist.querySelector(".asst-talk");
+  const scroller = assist.querySelector(".asst-scroll");
+  const bubble = (who, text) => {
+    const el = document.createElement("div");
+    if (who === "you") {
+      el.className = "turn turn-talk";
+      el.style.cssText = "display:flex;flex-direction:column";
+      const b = document.createElement("div");
+      b.setAttribute("data-content", "");
+      b.style.cssText = "align-self:flex-end;max-width:92%;font-size:13px;line-height:1.5;padding:8px 11px;border-radius:9px;background:rgba(255,255,255,0.07);color:rgba(236,236,241,0.9);white-space:pre-wrap";
+      b.textContent = text;
+      el.appendChild(b);
+    } else {
+      el.className = "turn-reply";
+      el.setAttribute("data-content", "");
+      el.setAttribute("aria-live", "polite");
+      el.style.cssText = "max-width:92%;font-size:13px;line-height:1.55;color:rgba(236,236,241,0.85);white-space:pre-wrap";
+      el.textContent = text;
+    }
+    talkBox?.appendChild(el);
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    return el;
+  };
+  const talkOver = async (text, btn) => {
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch("/api/projects/" + projectId + "/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: text }),
+      });
+      const type = res.headers.get("content-type") || "";
+      if (!type.includes("text/event-stream")) {
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(out.error || "That didn't send");
+        if (btn) btn.disabled = false;
+        if (out.change) return runPass(text, btn);
+        return;
+      }
+      if (field) field.value = "";
+      bubble("you", text);
+      const reply = bubble("story", "…");
+      let started = false, failed = "", buf = "";
+      const read = res.body.getReader();
+      const dec = new TextDecoder();
+      for (;;) {
+        const step = await read.read();
+        if (step.done) break;
+        buf += dec.decode(step.value, { stream: true });
+        let cut;
+        while ((cut = buf.indexOf("\n\n")) >= 0) {
+          const ev = buf.slice(0, cut);
+          buf = buf.slice(cut + 2);
+          if (!ev.startsWith("data: ")) continue;
+          let m;
+          try { m = JSON.parse(ev.slice(6)); } catch { continue; }
+          if (m.t) {
+            if (!started) { started = true; reply.textContent = ""; }
+            reply.textContent += m.t;
+            if (scroller) scroller.scrollTop = scroller.scrollHeight;
+          } else if (m.error) failed = m.error;
+        }
+      }
+      if (!started) {
+        reply.textContent = failed || "That didn't come back. Say it again in a moment.";
+        reply.style.color = "rgba(236,236,241,0.45)";
+        if (field && !field.value) field.value = text;
+      }
+    } catch (err) {
+      toast((err && err.message) || "That didn't send");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
   form?.addEventListener("submit", (e) => {
     e.preventDefault();
     const instruction = (field?.value || "").trim();
     /* The server refuses an empty instruction with "say what you want"; say it
        here too rather than making the user wait for a round trip to hear it. */
     if (!instruction) { toast("Say what you want."); field?.focus(); return; }
-    void runPass(instruction, form.querySelector("button[type=submit]"));
+    void talkOver(instruction, form.querySelector("button[type=submit]"));
   });
 
   /* The assistant's mic. The behaviour is in wireMic, below. */

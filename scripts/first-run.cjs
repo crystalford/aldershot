@@ -351,6 +351,35 @@ async function main() {
         return `${rows.length} moments, ${reasoned} with a reason`;
       });
     }
+    /* THE CUT'S CONVERSATION IN WORDS (src/cut-chat.ts), on the real model: a question is answered as it is written, kept beside the
+       passes, and any quote of the cut in it is either in the cut word for word or said not to be. */
+    if (!cut) skip('a question about the cut is answered in words', 'there is no cut');
+    else {
+      await step('a question about the cut is answered in words as it is written, by the real model, and kept', async () => {
+        const t = Date.now();
+        const res = await page.request.post(`${BASE}/api/projects/${project.id}/chat`, { data: { text: 'what do you think of how it opens?' }, timeout: 120000 });
+        const type = res.headers()['content-type'] || '';
+        const body = await res.text();
+        if (!type.includes('text/event-stream')) throw new Error(`it answered ${res.status()} ${type.split(';')[0]}, not a stream: ${body.slice(0, 160)}`);
+        const events = body.split('\n\n').filter((e) => e.startsWith('data: ')).map((e) => JSON.parse(e.slice(6)));
+        const bad = events.find((e) => e.error);
+        if (bad) throw new Error(`the stream said: ${bad.error}`);
+        const pieces = events.filter((e) => typeof e.t === 'string');
+        const text = pieces.map((e) => e.t).join('');
+        if (pieces.length < 3 || text.trim().length < 20) throw new Error(`${pieces.length} pieces, "${text.slice(0, 120)}"`);
+        if (Date.now() - t > 60000) throw new Error(`a reply of ${text.length} characters took ${secs(Date.now() - t)}`);
+        await until(() => one("SELECT COUNT(*) AS n FROM cut_talk WHERE project_id=? AND who='story'", project.id).n > 0, { limit: 15000, say: () => 'not kept yet' });
+        const flagged = /word for word in this cut/.test(text);
+        return `${secs(Date.now() - t)}: ${pieces.length} pieces, ${text.length} characters, kept${flagged ? '; a quote not in the cut was said not to be' : ''}`;
+      });
+      /* And a change typed in the same box still runs as a pass. */
+      await step('a change typed in the cut\'s box still goes to a pass, not to words', async () => {
+        const res = await page.request.post(`${BASE}/api/projects/${project.id}/chat`, { data: { text: 'cut the bits where I repeat myself' } });
+        const out = await res.json().catch(() => ({}));
+        if (!out.change) throw new Error(`it answered ${res.status()} ${JSON.stringify(out).slice(0, 160)}`);
+        return 'handed back to run as a pass';
+      });
+    }
     if (!cut) skip('the cut renders to a file', 'there is no cut');
     else {
       await step('the cut renders to a file with picture and sound', async () => {

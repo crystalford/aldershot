@@ -382,6 +382,14 @@ const STATEMENTS: string[] = [
      project_id TEXT PRIMARY KEY REFERENCES v2_projects(id),
      seen_at INTEGER NOT NULL
    )`,
+  /* The cut's conversation in words: what was said and the reply, beside its passes (src/cut-chat.ts). */
+  `CREATE TABLE IF NOT EXISTS cut_talk (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     who TEXT NOT NULL,
+     text TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   )`,
   `CREATE TABLE IF NOT EXISTS film_talk (
      id TEXT PRIMARY KEY,
      project_id TEXT NOT NULL REFERENCES v2_projects(id),

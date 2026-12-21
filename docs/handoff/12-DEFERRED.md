@@ -934,6 +934,21 @@ nobody can check.
   (a script's shot is still up to eighteen seconds), music cues, a
   direction from the conversation ("direct the film"), and doing it when a
   film is made from a script without a press.
+- **The cut's conversation, in words: built** (21 Dec, src/cut-chat.ts;
+  the sixth swing's second part). The cut's box used to send every
+  sentence to a pass, so "what do you think of the opening?" ran as an
+  instruction and came back "no matches" after a reload. What asks for a
+  change still runs as a pass, exactly as before: a sentence the cut's own
+  patterns read as a rule, a request ("can you…"), or one that starts with
+  or holds a change ("cut", "keep", "lead with"). A question, an opinion or
+  a remark is answered in words, streamed into the conversation as it is
+  written, and kept beside the passes in the order it was said (table
+  cut_talk, cleared when an account closes). The reply is told the cut's
+  kept lines, its rules, its length and the conversation so far, passes
+  included; a quote in it that isn't in the cut word for word is said not
+  to be. Not built: a reply can't offer a button, and the room's Ask
+  (questions to the whole library, answered with timed lines) is its own
+  path still, by design, because its answers carry receipts.
 - **Progress you can watch: built** (21 Dec, src/job-steps.ts,
   src/ui/pages/at-work.ts; the upgrade list's seventh swing). Every slow
   job says its step as it goes, with a measured count where there is one:
