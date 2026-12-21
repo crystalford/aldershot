@@ -10,7 +10,8 @@
  * biggest limitation, called out in that doc.
  */
 
-import { isService, isTestable, removeServiceKey, saveServiceKey, serviceKeyShown, serviceSays, testKey } from "./service-keys.ts";
+import { pixabayPhoto, pixabayRow, pixabaySearch, pixabayVideo } from "./stock-pixabay.ts";
+import { isService, isTestable, removeServiceKey, saveServiceKey, serviceKey, serviceKeyShown, serviceSays, testKey } from "./service-keys.ts";
 import { sendCrew } from "./film-crew-send.ts";
 import { doorOf, scriptTitle } from "./door.ts";
 import { markShortsDoor, shortsDoorOnce } from "./door-run.ts";
@@ -2978,6 +2979,54 @@ app.post("/p/:id/film/shot/stock/video", async (c) => {
  * Archive said, as NASA's video is. Then it is the shot's clip, with its
  * credit, page and licence beside it.
  */
+/**
+ * "Use this" under Pixabay (src/stock-pixabay.ts), on the person's own key:
+ * read again by its id, then a photo is copied as NASA's still is and a
+ * video as the Archive's clip is, with the credit, page and licence beside it.
+ */
+app.post("/p/:id/film/shot/pixabay", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const ref = shotRef(text("at"));
+  if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const b = now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
+  const back = `/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}`;
+  if (!b || !STOCK_KINDS.includes(b.picture.kind)) return c.redirect(back, 303);
+  const why = (problem: string) => c.redirect(`${back}&stock=${encodeURIComponent(text("stock").slice(0, STOCK_Q_MAX))}&stockwhy=${problem}#pixabay`, 303);
+  const key = await serviceKey(c.env, user.id, "pixabay");
+  if (!key) return why("pkey");
+  const onIt = now.clips.filter((x) => x.ref.section === ref.section && x.ref.i === ref.i).map((x) => x.note);
+  if (text("pkind") === "video") {
+    const got = await pixabayVideo((u, init) => fetch(u, init), key, text("pid"));
+    if ("problem" in got) return why(got.problem);
+    const file = `u/${user.id}/films/${project.id}/clips/${ref.section}-${ref.i}-${Date.now()}.mp4`;
+    try {
+      /* Storage is told the length before the first byte, so a copy that stops short fails whole. */
+      const exact = new FixedLengthStream(got.size);
+      const piped = got.body.pipeTo(exact.writable);
+      await Promise.all([c.env.MEDIA.put(file, exact.readable, { httpMetadata: { contentType: "video/mp4" } }), piped]);
+    } catch {
+      return why("paway");
+    }
+    if (!CLIP_KINDS.includes(b.picture.kind) || namedByStock(b.picture.what, onIt)) await editShot(c.env.DB, project.id, plan, ref, stockEdit(got.item));
+    await addFilmClip(c.env.DB, { projectId: project.id, ref, key: file, mime: "video/mp4", durMs: null, stock: pixabayRow(got.item) });
+    return c.redirect(`${back}#clip`, 303);
+  }
+  const got = await pixabayPhoto((u, init) => fetch(u, init), key, text("pid"));
+  if ("problem" in got) return why(got.problem);
+  const file = `u/${user.id}/films/${project.id}/clips/${ref.section}-${ref.i}-${Date.now()}.${got.mime === "image/png" ? "png" : "jpg"}`;
+  await c.env.MEDIA.put(file, got.bytes, { httpMetadata: { contentType: got.mime } });
+  if (!CLIP_KINDS.includes(b.picture.kind)) await editShot(c.env.DB, project.id, plan, ref, stockEdit(got.item));
+  await addFilmClip(c.env.DB, { projectId: project.id, ref, key: file, mime: got.mime, durMs: null, stock: pixabayRow(got.item) });
+  return c.redirect(`${back}#clip`, 303);
+});
+
 app.post("/p/:id/film/shot/archive", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -3615,11 +3664,14 @@ app.get("/p/:id/film/shot", async (c) => {
   /* A search of NASA's library, made only when asked for: its stills and its video, asked for side by side. */
   const stockQ = STOCK_KINDS.includes(shotB.picture.kind) ? (c.req.query("stock") ?? "").trim() : "";
   const stockFound = stockQ ? await Promise.all([nasaSearch((u, init) => fetch(u, init), stockQ), nasaVideoSearch((u, init) => fetch(u, init), stockQ), archiveSearch((u, init) => fetch(u, init), stockQ)]) : null;
+  /* Pixabay, on the person's own key (src/stock-pixabay.ts): searched beside the others when there is one; with none, the page says where to add it. */
+  const pixKey = STOCK_KINDS.includes(shotB.picture.kind) ? await serviceKey(c.env, user.id, "pixabay") : null;
+  const pixabay = !STOCK_KINDS.includes(shotB.picture.kind) ? null : !pixKey ? false : stockQ ? await pixabaySearch((u, init) => fetch(u, init), pixKey, stockQ) : null;
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Shot", email: user.email },
       renderShot({
-        projectId: project.id, film: now.film, section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide,
+        projectId: project.id, film: now.film, section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
         clip: clipOf(now.clips, ref),
         stills: piecesOn(now.clips, ref),
         beat: Boolean(now.beat),

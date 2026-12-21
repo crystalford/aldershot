@@ -22,6 +22,7 @@
  * A TAKE OF THE OLD WORDS is said to be one, in the canvas's sentence, with
  * its two ways out: record it again, or put the old words back.
  */
+import { PIXABAY_HEAD, PIXABAY_NO_KEY, PIXABAY_NONE, PIXABAY_PROBLEMS, PIXABAY_SAYS, PIXABAY_USE, type PixFound, type PixProblem } from "../../stock-pixabay.ts";
 import { CLIP_ASK, CLIP_KINDS, CLIP_REAL, isPhoto, PHOTO_ASK, clipEndText, clipRunsOut, clipSrc, clipStartText, clipWhen, type ClipMoment, type FilmClip } from "../../film-clips.ts";
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import type { Receipt } from "../../film-plan.ts";
@@ -134,6 +135,8 @@ export interface ShotPageData {
   stockWhy?: string | null;
   /** The same search asked of the Internet Archive (src/stock-archive.ts): public-domain and Creative Commons film. */
   archive?: ArchiveFound | null;
+  /** Pixabay, on the person's own key (src/stock-pixabay.ts): null with no search, `false` with no key. */
+  pixabay?: PixFound | null | false;
   projectId: string;
   film: ComputedFilm;
   section: ComputedSection;
@@ -798,6 +801,42 @@ function archiveBlock(projectId: string, at: string, found: ArchiveFound | null,
   </div>`;
 }
 
+/**
+ * PIXABAY (src/stock-pixabay.ts), under the Archive's, from the same search
+ * box, on the person's own key: its photos and its videos, each card with
+ * whose it is and a link to its page, and "Use this". With no key, one line
+ * says where to add one (bring your own key), and nothing is asked of it.
+ */
+function pixabayBlock(projectId: string, at: string, found: PixFound | null | false, why: string | null, quiet: string): string {
+  if (found === false) return `<div style="margin-top:14px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(PIXABAY_NO_KEY)} <a href="/settings#integrations" style="color:${C.ink70}">Settings</a></div>`;
+  const problem = why && Object.hasOwn(PIXABAY_PROBLEMS, why) ? PIXABAY_PROBLEMS[why as PixProblem] : found && "problem" in found ? PIXABAY_PROBLEMS[found.problem] : null;
+  const list = found && "list" in found ? found.list : null;
+  if (!list && !problem) return "";
+  const cards = (list ?? [])
+    .map(
+      (p) => `<form method="post" action="/p/${esc(projectId)}/film/shot/pixabay" style="margin:0;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:8px;background:${C.surface}">
+        <input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="pid" value="${esc(p.id)}"><input type="hidden" name="pkind" value="${p.kind}"><input type="hidden" name="stock" value="${esc(found && "q" in found ? found.q : "")}">
+        <img alt="" referrerpolicy="no-referrer" src="${esc(p.thumb)}" style="display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:6px;background:#000">
+        <a data-content href="${esc(p.page)}" rel="noreferrer" style="font-size:${SIZE.meta};line-height:1.4;color:${C.ink70};text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(p.title)}</a>
+        <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">${esc([p.kind === "video" ? "Video" : "Photo", p.credit].join(" · "))}</span>
+        <button type="submit" style="${quiet};margin-top:auto">${PIXABAY_USE}</button>
+      </form>`,
+    )
+    .join("");
+  return `<div id="pixabay" style="margin-top:18px;scroll-margin-top:96px">
+    <div style="font-size:13px;font-weight:600">${PIXABAY_HEAD}</div>
+    ${problem ? `<div role="status" data-content style="margin-top:8px;font-size:${SIZE.secondary};color:${C.ink}">${esc(problem)}</div>` : ""}
+    ${
+      list
+        ? list.length
+          ? `<div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${PIXABAY_SAYS}</div>
+             <div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px">${cards}</div>`
+          : `<div style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink45}">${PIXABAY_NONE}</div>`
+        : ""
+    }
+  </div>`;
+}
+
 function stockBlock(projectId: string, at: string, shows: string, found: StockFound | null, videos: StockFound | null, why: string | null, field: string, quiet: string): string {
   const problem = why && Object.hasOwn(STOCK_PROBLEMS, why) ? STOCK_PROBLEMS[why as keyof typeof STOCK_PROBLEMS] : found && "problem" in found ? STOCK_PROBLEMS[found.problem] : null;
   const list = found && "list" in found ? found.list : null;
@@ -1036,7 +1075,7 @@ export function renderShot(d: ShotPageData): string {
     </form>
     <div style="margin-top:16px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Edits are saved as changes to the plan, never over it.</div>
     ${CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage") : ""}
-    ${STOCK_KINDS.includes(b.picture.kind) ? stockBlock(d.projectId, at, stockWords(b.picture.what), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet) + archiveBlock(d.projectId, at, d.archive ?? null, d.stockWhy ?? null, quiet) : ""}
+    ${STOCK_KINDS.includes(b.picture.kind) ? stockBlock(d.projectId, at, stockWords(b.picture.what), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet) + archiveBlock(d.projectId, at, d.archive ?? null, d.stockWhy ?? null, quiet) + pixabayBlock(d.projectId, at, d.pixabay ?? null, d.stockWhy ?? null, quiet) : ""}
     ${pickForm(d.projectId, at, d)}
     ${d.fetching ? fetchBlock(d.projectId, at, d.fetching, quiet) : ""}
     ${d.link && isReal(b.picture.kind) ? linkForm(d.projectId, at, d.link, field, button) : ""}
