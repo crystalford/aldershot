@@ -99,7 +99,10 @@ jobs:
         run: |
           grep -n "ERROR\|Uncaught\|\[ingest\]\|\[film-\|\[proxy\]\|\[sound\]" /tmp/dev.log | tail -60 || echo "none"
           # What was happening around each one: the request before it and what was printed after.
-          grep -n -B6 -A10 "internal error" /tmp/dev.log | head -120 || true
+          grep -n -B6 -A10 "internal error" /tmp/dev.log | head -40 || true
+          # The searches Scout couldn't make, by source and why (src/scout-adapters.ts, failSays): workerd's
+          # "internal error" lines are fetches that never reached their host, and this says which.
+          npx wrangler d1 execute DB --local --command="SELECT adapter, outcome, substr(fail_reason,1,90) AS why, COUNT(*) AS n FROM scout_searches WHERE outcome != 'ok' GROUP BY 1,2,3 ORDER BY n DESC LIMIT 20" 2>/dev/null | grep -E '"(adapter|outcome|why|n)"' | paste - - - - || true
 
       - name: What the dev server and the render machine said
         if: failure()
