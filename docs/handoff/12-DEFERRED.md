@@ -873,6 +873,22 @@ nobody can check.
     threads is a look, not a measurement, and no other model was tried;
   - the gates are not yet run over lines written anywhere else (a film's
     script, a plan's beats).
+- **The essay kit: built** (20 Dec, src/sketch.ts `ESSAY_KIT`; the upgrade
+  list's second swing). Six designs of Sketch's own beside the canvas's
+  fourteen, drawn in the same engine, moving, inside the frame: a post (who,
+  what they wrote, typed in, when and how far it went), a headline (the
+  outlet, the headline with a highlighter laid under its first line, the
+  line under it, the date), a document (a page with the passage lit, then
+  read out large), a map (pins dropped in order and joined: a diagram of the
+  order, said to be not to scale), a name card, and two numbers counting up
+  with bars. Sketch reaches for all six. A post's text, a headline and a
+  passage read as somebody's words, so four in five of their words must
+  already be in the shot, its line or its scene, or the drawing is refused
+  as a made-up number is (`unbackedQuote`). Not built: filling them from
+  Scout's finds (a post's real author and date from the source it was found
+  in), a map of real places, a picture in the name card, and the canvas's
+  own drawings of any of them.
+
 - **Traced: built** (20 Dec, src/scout-trace.ts). After each verify step a
   quote verified in a compilation or a re-upload is matched against the
   other verified quotes of the run — the same unbroken run of at least five

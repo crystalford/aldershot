@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { cardDrawing, DESIGN_IDS, DESIGNS, drawingMotion, drawingMotionData, drawingSvg, DrawingShapeError, parseDrawing, shapes, SKETCH_PICKS, stillAt, type DesignId, type Drawing } from "../src/sketch.ts";
+import { ESSAY_KIT, cardDrawing, DESIGN_IDS, DESIGNS, drawingMotion, drawingMotionData, drawingSvg, DrawingShapeError, parseDrawing, shapes, SKETCH_PICKS, stillAt, type DesignId, type Drawing } from "../src/sketch.ts";
 import { DRAW_SCHEMA, drawSystem, drawUser, readDrawing, unbackedNumbers, type ShotBrief } from "../src/sketch-draw.ts";
 import { briefFor, drawFailures, drawingNow, drawingRules, filmDrawings, runFilmDraw, STALE_MS, startDrawings, type Choose } from "../src/film-drawings.ts";
 import { addFilmRule, filmFrom, filmNow, getFilmPlan, openSampleFilm, sampleFilmPlan } from "../src/film-store.ts";
@@ -50,6 +50,12 @@ const WORDS: Record<DesignId, Record<string, string>> = {
   receipt: { claim: "The first pictures were printed by a newspaper's fax.", source: "Daily Express, 1966", verdict: "attributed" },
   captions: { text: "So this isn't a film about whether to believe it. It's about what kind of belief a message asks for." },
   compare: { left: "Raw", right: "Coloured", caption: "Same frame" },
+  post: { platform: "X", name: "Mission Control", handle: "@nasa", text: "We have received a signal from Voyager 1 for the first time in five months.", when: "20 Apr 2024", stat: "48K likes" },
+  headline: { outlet: "Daily Express", headline: "The first pictures from the Moon, printed here", deck: "Received by a fax machine in Manchester", when: "4 February 1966" },
+  document: { title: "Mishap Investigation Board, Phase I Report", passage: "The output from the SM_FORCES application code was in English units of pound-seconds.", page: "p. 16" },
+  map: { places: "Jodrell Bank\nManchester\nMoscow", caption: "Where the pictures went" },
+  person: { name: "Bernard Lovell", role: "Director, Jodrell Bank", note: "His telescope picked up Luna 9 before anyone else in the West." },
+  versus: { leftLabel: "Planned", left: "327.6", rightLabel: "Spent", right: "193.1", caption: "Mars Climate Orbiter, in millions of dollars" },
 };
 
 test("the drawing code is the canvas's: the same marks, design by design, moment by moment", () => {
@@ -69,7 +75,8 @@ test("the drawing code is the canvas's: the same marks, design by design, moment
   const r2 = (v: unknown) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v);
 
   assert.deepEqual([...DESIGN_IDS].sort(), Object.keys(WORDS).sort(), "every design is tried");
-  for (const t of DESIGN_IDS) {
+  /* The essay kit is this repo's own (test/essay-kit.test.ts); every other design is the canvas's. */
+  for (const t of DESIGN_IDS.filter((x) => !ESSAY_KIT.includes(x))) {
     for (const d of [4, 15, 45]) {
       for (const lt of [0, 0.5, 1.3, 2.7, 6, d - 0.01]) {
         const want = canvas(t, WORDS[t], lt, d);
@@ -177,7 +184,7 @@ test("the drawing engine survives the bundler that ships it", async () => {
 });
 
 test("the designs are the canvas's, in its words", () => {
-  for (const id of DESIGN_IDS) {
+  for (const id of DESIGN_IDS.filter((x) => !ESSAY_KIT.includes(x))) {
     const d = DESIGNS[id];
     const row = new RegExp(`\\b${id}:\\s*\\{ name: "${d.name}",\\s*line: "${d.line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}", fields: \\[([^\\n]*)\\] \\}`).exec(studio);
     assert.ok(row, id);

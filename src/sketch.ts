@@ -59,10 +59,25 @@ export const DESIGNS = {
   receipt: { name: "Receipt", line: "A claim on screen with its source and what backs it.", fields: [f("claim", "The claim", true), f("source", "Its source"), f("verdict", "Checked, attributed, single, or unsourced")] },
   captions: { name: "Captions", line: "Just the words, big, as they’re said.", fields: [f("text", "The words", true)] },
   compare: { name: "Side by side", line: "Two pictures next to each other, so the difference shows.", fields: [f("left", "Left"), f("right", "Right"), f("caption", "Caption")] },
+  /*
+   * THE ESSAY KIT (20 Dec, the upgrade list's second swing): the graphics a
+   * video essay is made of when there is little footage — what somebody
+   * posted, what a paper printed, the passage in a document, where things
+   * are, who someone is, and two numbers set against each other. Not the
+   * canvas's; drawn in the same engine, on the same frame, by the same rules.
+   */
+  post: { name: "Post", line: "Something someone posted, as a card: who, what they wrote, and when.", fields: [f("platform", "Where (X, Reddit, YouTube, TikTok)"), f("name", "Name"), f("handle", "Handle"), f("text", "What they wrote", true), f("when", "When"), f("stat", "Likes or views")] },
+  headline: { name: "Headline", line: "A newspaper or site's headline, as it ran.", fields: [f("outlet", "Paper or site"), f("headline", "The headline", true), f("deck", "The line under it"), f("when", "When")] },
+  document: { name: "Document", line: "A page of a document, with the passage that matters lit and read out.", fields: [f("title", "The document"), f("passage", "The passage", true), f("page", "Page or section")] },
+  map: { name: "Map", line: "Places as pins, joined in order. A diagram, not to scale.", fields: [f("places", "The places, one a line", true), f("caption", "Caption")] },
+  person: { name: "Name card", line: "Who someone is: their name and what they are.", fields: [f("name", "Name"), f("role", "What they are"), f("note", "One line about them")] },
+  versus: { name: "Two numbers", line: "Two figures side by side, counting up, with bars to compare them.", fields: [f("leftLabel", "Left label"), f("left", "Left figure"), f("rightLabel", "Right label"), f("right", "Right figure"), f("caption", "Caption")] },
 } as const satisfies Record<string, Design>;
 
 export type DesignId = keyof typeof DESIGNS;
 export const DESIGN_IDS = Object.keys(DESIGNS) as DesignId[];
+/** The essay kit's designs, which are this file's own and not ported from the canvas. */
+export const ESSAY_KIT: DesignId[] = ["post", "headline", "document", "map", "person", "versus"];
 
 /**
  * The designs Sketch reaches for on his own when a shot just says what it
@@ -71,7 +86,7 @@ export const DESIGN_IDS = Object.keys(DESIGNS) as DesignId[];
  * receipt in particular says what backs a claim, which is a verdict Sketch
  * has no business drawing.
  */
-export const SKETCH_PICKS: DesignId[] = ["signal", "rings", "count", "noise", "path", "quote", "layers", "print", "timeline", "chart", "wave"];
+export const SKETCH_PICKS: DesignId[] = ["signal", "rings", "count", "noise", "path", "quote", "layers", "print", "timeline", "chart", "wave", "post", "headline", "document", "map", "person", "versus"];
 
 export interface Drawing {
   design: DesignId;
@@ -152,6 +167,8 @@ export interface Shapes { paths: PathMark[]; circles: CircleMark[]; texts: TextM
 export function drawingEngine() {
   const MGI = "#ECECF1";
   const MGF = "rgba(236,236,241,0.35)";
+  /* The house light (src/house.ts, HOUSE.light): the essay kit's one accent. Written here because this function closes over nothing. */
+  const ACC = "#8FB4FF";
 
   const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3));
   const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -292,6 +309,79 @@ export function drawingEngine() {
       });
       path("M 480 100 L 480 380", { stroke: MGI, w: 2, draw: k });
       text(480, 490, fw.caption, { id: "caption", size: 26, ...SERIF, op: p(1.2, 2) });
+    } else if (t === "post") {
+      /* A card rising into place; the avatar, name and handle; the words typed in; then when, and how far it went. */
+      const rise = p(0, 0.7), lines = wrap(fw.text, 40).slice(0, 5), x0 = 170, ww = 620, hh = 150 + lines.length * 40, y0 = 270 - hh / 2 + 24 * (1 - rise);
+      rect(x0, y0, ww, hh, { fill: "#17181F", op: rise, rx: 16, stroke: MGF });
+      circ(x0 + 52, y0 + 52, 24, { fill: "rgba(143,180,255,0.18)", stroke: ACC, w: 1.5, op: rise });
+      text(x0 + 52, y0 + 60, String(fw.name || fw.handle || "?").replace(/^@/, "").slice(0, 1).toUpperCase(), { id: "initial", size: 22, weight: 600, fill: ACC, op: rise });
+      text(x0 + 90, y0 + 46, fw.name, { id: "name", size: 21, weight: 600, anchor: "start", op: rise });
+      text(x0 + 90, y0 + 72, fw.handle, { id: "handle", size: 17, anchor: "start", fill: "rgba(236,236,241,0.55)", op: rise });
+      text(x0 + ww - 28, y0 + 46, fw.platform, { id: "platform", size: 16, anchor: "end", fill: ACC, op: rise });
+      const total = lines.join(" ").length, k = Math.min(total, Math.floor(Math.max(0, lt - 0.6) * Math.max(24, total / Math.max(1.2, d * 0.45)))); let used = 0;
+      lines.forEach((ln, i) => { const show = Math.max(0, Math.min(ln.length, k - used)); used += ln.length + 1; text(x0 + 32, y0 + 122 + i * 40, ln.slice(0, show), { id: "text", size: 26, anchor: "start" }); });
+      const after = k >= total ? p(0.6 + total / Math.max(24, total / Math.max(1.2, d * 0.45)), 1.4 + total / Math.max(24, total / Math.max(1.2, d * 0.45))) : 0;
+      path("M " + (x0 + 32) + " " + (y0 + hh - 52) + " L " + (x0 + ww - 32) + " " + (y0 + hh - 52), { stroke: MGF, w: 1.5, draw: after });
+      text(x0 + 32, y0 + hh - 22, fw.when, { id: "when", size: 17, anchor: "start", fill: "rgba(236,236,241,0.55)", op: after });
+      text(x0 + ww - 32, y0 + hh - 22, fw.stat, { id: "stat", size: 17, anchor: "end", fill: "rgba(236,236,241,0.75)", weight: 600, op: after });
+    } else if (t === "headline") {
+      /* The outlet's name, a rule drawn under it, the headline line by line, a light swept under its first line, then the line beneath and the date. */
+      const lines = wrap(fw.headline, 26).slice(0, 4), top = 250 - (lines.length - 1) * 30;
+      text(110, 120, String(fw.outlet || "").toUpperCase(), { id: "outlet", size: 18, weight: 600, anchor: "start", fill: ACC, op: p(0, 0.5) });
+      path("M 110 142 L 850 142", { stroke: MGF, w: 1.5, draw: p(0.2, 1) });
+      lines.forEach((ln, i) => text(110, top + i * 60, ln, { id: "headline", size: 52, weight: 600, anchor: "start", op: p(0.6 + i * 0.35, 1.1 + i * 0.35) }));
+      const lit = p(0.9 + lines.length * 0.35, 1.8 + lines.length * 0.35);
+      /* A highlighter's band behind the first line, laid left to right. */
+      if (lines[0]) rect(100, top - 44, Math.max(0.01, Math.min(760, lines[0].length * 26.5 + 20) * lit), 58, { fill: ACC, op: 0.2 * lit, rx: 4 });
+      const below = top + (lines.length - 1) * 60 + 64;
+      text(110, below, fw.deck, { id: "deck", size: 24, ...SERIF, anchor: "start", fill: "rgba(236,236,241,0.72)", op: p(1.4 + lines.length * 0.35, 2.2 + lines.length * 0.35) });
+      text(110, below + 46, fw.when, { id: "when", size: 17, anchor: "start", fill: "rgba(236,236,241,0.5)", op: p(1.6 + lines.length * 0.35, 2.4 + lines.length * 0.35) });
+    } else if (t === "document") {
+      /* A page with its lines, the passage among them lit by a band that sweeps across, then the passage read out large beside it. */
+      const px = 90, py = 70, pw = 330, ph = 410, rows = 18, hit = 9, sweep = p(0.9, 1.9);
+      rect(px, py, pw, ph, { fill: "#E9EAEF", op: 0.1 * p(0, 0.5) + 0.02, rx: 4, stroke: MGF });
+      text(px + 24, py + 40, (wrap(fw.title, 34)[0] || "") + (wrap(fw.title, 34).length > 1 ? "…" : ""), { id: "title", size: 15, weight: 600, anchor: "start", fill: "rgba(236,236,241,0.8)", op: p(0, 0.6) });
+      for (let i = 0; i < rows; i++) { const lw = (pw - 48) * (i % 5 === 4 ? 0.6 : 0.85 + 0.15 * hash(i)); rect(px + 24, py + 70 + i * 18, lw, 6, { fill: MGI, op: (i >= hit && i < hit + 3 ? 0.35 : 0.14) * p(0.1 + i * 0.02, 0.5 + i * 0.02), rx: 3 }); }
+      rect(px + 16, py + 62 + hit * 18, (pw - 32) * sweep + 0.01, 3 * 18 + 4, { fill: ACC, op: 0.28 * sweep, rx: 3 });
+      text(px + pw - 20, py + ph - 18, fw.page, { id: "page", size: 14, anchor: "end", fill: "rgba(236,236,241,0.5)", op: p(0, 0.6) });
+      path("M " + (px + pw + 8) + " " + (py + 70 + hit * 18 + 26) + " L 486 " + (py + 70 + hit * 18 + 26), { stroke: ACC, w: 1.5, draw: p(1.6, 2.2), op: 0.8 });
+      const said = wrap(fw.passage, 24).slice(0, 7), sk = p(2, 2.8);
+      said.forEach((ln, i) => text(500, 270 - (said.length - 1) * 19 + i * 38, ln, { id: "passage", size: 28, ...SERIF, anchor: "start", op: sk }));
+    } else if (t === "map") {
+      /* A faint grid; each place a pin dropping in turn at its own spot, a route drawn from one to the next, and the names beside them. Where each pin goes is from its name, not its place on Earth: said so in the design's line. */
+      for (let i = 0; i < 9; i++) { path("M 80 " + (90 + i * 48) + " L 880 " + (90 + i * 48), { stroke: "rgba(236,236,241,0.07)", w: 1, draw: p(0, 0.8) }); }
+      for (let j = 0; j < 17; j++) { path("M " + (80 + j * 50) + " 90 L " + (80 + j * 50) + " 474", { stroke: "rgba(236,236,241,0.07)", w: 1, draw: p(0, 0.8) }); }
+      const names = String(fw.places || "").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 5), n = Math.max(1, names.length), each = Math.max(0.5, (d * 0.6 - 0.6) / n);
+      const pts = names.map((nm, i) => { let h = 0; for (let c = 0; c < nm.length; c++) h = (h * 31 + nm.charCodeAt(c)) % 9973; return [140 + (n === 1 ? 340 : i * 680 / (n - 1)), 150 + 260 * hash(h + i * 7)]; });
+      pts.forEach(([x, y], i) => {
+        const a = 0.6 + i * each, k = p(a, a + 0.5);
+        if (i > 0) { const [x0, y0] = pts[i - 1]; path("M " + x0 + " " + y0 + " Q " + ((x0 + x) / 2) + " " + (Math.min(y0, y) - 60) + " " + x + " " + y, { stroke: ACC, w: 2, dots: true, draw: p(a - 0.4, a) }); }
+        circ(x, y - 18 * (1 - k), 9 * k + 0.01, { fill: ACC, stroke: "none" });
+        circ(x, y, 22 * k + 0.01, { stroke: ACC, w: 1.5, op: 0.35 * k });
+        text(x, y + 40, names[i], { id: "place" + i, size: 20, weight: 600, op: k });
+      });
+      text(480, 520, fw.caption, { id: "caption", size: 22, ...SERIF, fill: "rgba(236,236,241,0.72)", op: p(0.4, 1.2) });
+    } else if (t === "person") {
+      /* A ring drawn round their initials, their name, what they are, and one line about them. */
+      const initials = String(fw.name || "").split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
+      path("M 250 200 m -80 0 a 80 80 0 1 0 160 0 a 80 80 0 1 0 -160 0", { stroke: ACC, w: 2.5, draw: p(0, 1) });
+      text(250, 222, initials, { id: "initials", size: 56, weight: 600, fill: ACC, op: p(0.4, 1) });
+      text(380, 200, fw.name, { id: "name", size: 48, weight: 600, anchor: "start", op: p(0.5, 1.1) });
+      path("M 380 226 L 600 226", { stroke: MGF, w: 1.5, draw: p(0.8, 1.5) });
+      text(380, 266, fw.role, { id: "role", size: 24, anchor: "start", fill: "rgba(236,236,241,0.75)", op: p(1, 1.6) });
+      wrap(fw.note, 34).slice(0, 3).forEach((ln, i) => text(380, 340 + i * 34, ln, { id: "note", size: 24, ...SERIF, anchor: "start", fill: "rgba(236,236,241,0.7)", op: p(1.5, 2.3) }));
+    } else if (t === "versus") {
+      /* Two figures counting up to themselves at once, and under each a bar its size against the larger. */
+      const num = (raw: string) => parseFloat(String(raw || "").replace(/[^\d.]/g, "")) || 0, a = num(fw.left), b = num(fw.right), max = Math.max(a, b, 1e-9), k = p(0.3, Math.max(1.4, Math.min(3, d * 0.45)));
+      const shown = (raw: string, v: number) => { const s0 = String(raw || ""), m = s0.match(/[\d.,]+/); if (!m) return s0; const dec = (m[0].split(".")[1] || "").length; return s0.replace(m[0], (v * k).toFixed(dec).replace(/\B(?=(\d{3})+(?!\d))/g, m[0].includes(",") ? "," : "")); };
+      ([[250, fw.left, a, fw.leftLabel, "leftLabel"], [710, fw.right, b, fw.rightLabel, "rightLabel"]] as Array<[number, string, number, string, string]>).forEach(([x, raw, v, lab, id], i) => {
+        text(x, 220, shown(raw, v), { id: i ? "right" : "left", size: 84, weight: 600, fill: i ? ACC : MGI });
+        text(x, 270, lab, { id, size: 22, fill: "rgba(236,236,241,0.7)", op: p(0.2, 0.8) });
+        rect(x - 150, 320, Math.max(0.01, 300 * (v / max) * k), 14, { fill: i ? ACC : MGI, op: 0.85, rx: 7 });
+        rect(x - 150, 320, 300, 14, { fill: MGI, op: 0.08, rx: 7 });
+      });
+      path("M 480 140 L 480 360", { stroke: MGF, w: 1.5, draw: p(0, 0.8) });
+      text(480, 450, fw.caption, { id: "caption", size: 26, ...SERIF, op: p(1.2, 2) });
     }
     return { paths: P, circles: C, texts: X, rects: R };
   }

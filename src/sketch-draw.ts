@@ -95,6 +95,8 @@ export function drawSystem(): string {
     "- Keep each field short: a few words, as they would sit on screen. A caption is one line.",
     "- For a timeline or a chart, put one item per line in the items field, as `year: what` or `label: number`.",
     "- A chart's unit is a symbol or one word, like % or km: it sits after every number.",
+    "- A post, a headline or a document's passage shows words as somebody wrote them. Use one only when the shot or its line gives those words, and copy them as given.",
+    "- A map's places go one per line. It is a diagram of the order, not a map to scale.",
     "- Fill every field the design needs. Leave a field out rather than invent something for it.",
     "",
     "Answer with the design and its words as JSON.",
@@ -175,11 +177,35 @@ export function wordNumbers(text: string): string[] {
   return out;
 }
 
+/**
+ * WORDS THAT READ AS SOMEBODY'S, BACKED THE SAME WAY NUMBERS ARE.
+ *
+ * A post's text, a headline and a document's passage are on screen as what
+ * somebody wrote — a quote, with a name and a date beside it. Made up, they
+ * are a fabricated quote with a byline, which is worse than a made-up number
+ * (invariant 4). So the words of those three fields must already be in the
+ * shot, its line or its scene: at least QUOTE_BACKED of them, compared as
+ * plain lowercase words, so a dropped "the" or a changed comma passes and a
+ * sentence of Sketch's own does not.
+ */
+export const QUOTE_FIELDS: Partial<Record<Drawing["design"], string>> = { post: "text", headline: "headline", document: "passage" };
+export const QUOTE_BACKED = 0.8;
+export function unbackedQuote(dr: Drawing, s: ShotBrief): string | null {
+  const field = QUOTE_FIELDS[dr.design];
+  const said = field ? (dr.words[field] ?? "").trim() : "";
+  if (!said) return null;
+  const words = (t: string) => t.toLowerCase().replace(/[’‘]/g, "'").match(/[\p{L}\p{N}']+/gu) ?? [];
+  const have = new Set([s.what, s.line, s.scene].flatMap(words));
+  const used = words(said);
+  return used.filter((w) => have.has(w)).length >= QUOTE_BACKED * used.length ? null : said;
+}
+
 /** Why a drawing that came back can't be used, in a sentence, or null when it can. */
 export function refuseDrawing(dr: Drawing, s: ShotBrief): string | null {
   if (!Object.values(dr.words).some((v) => v.trim())) return "Sketch came back with a drawing that has no words in it.";
   const extra = unbackedNumbers(dr, s);
   if (extra.length) return `Sketch put ${extra.length === 1 ? "a number" : "numbers"} in the drawing that the shot doesn't have: ${extra.join(", ")}.`;
+  if (unbackedQuote(dr, s)) return "Sketch wrote words as if somebody had posted or printed them, and the shot doesn't have those words.";
   return null;
 }
 
