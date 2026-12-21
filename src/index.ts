@@ -121,6 +121,7 @@ import { askFilm } from "./film-ask.ts";
 import { answerOffer, filmNotes, filmTalk, sayToFilm } from "./film-talk-store.ts";
 import { clearDirection, directionProgress, filmDirections, goDirection, settleDirections } from "./film-direction-store.ts";
 import { settleAway } from "./film-away.ts";
+import { stageJob } from "./film-direct-run.ts";
 import { DEFAULT_BUDGET } from "./scout-stop.ts";
 import { isWaiting, lookQuery, readLook, skipKey } from "./film-look.ts";
 import { addCuts, fillerCuts, findPhrase, isSegmentCut, isWordCut, parseCuts, pauseCuts, phraseCuts, serialiseCuts, timeSaved, toggleSegment, toggleWord, type Cut } from "./cuts.ts";
@@ -2164,7 +2165,9 @@ app.get("/p/:id/film", async (c) => {
   const shown = directions.find((d) => !d.cleared);
   const direction = shown ? { id: shown.id, text: shown.text, done: !!shown.doneAt, progress: directionProgress(shown, now.runs, now.finds, now.drawings) } : null;
   const liveParts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })) };
-  const live = { stamp: filmStamp(liveParts), waiting: filmWaiting(liveParts) };
+  /* The director at work counts as something under way: the page keeps asking until his line arrives (src/film-direct-run.ts). */
+  const staging = await stageJob(c.env.DB, project.id);
+  const live = { stamp: filmStamp(liveParts), waiting: filmWaiting(liveParts) || staging.running };
   const lens = isLens(c.req.query("lens")) ? (c.req.query("lens") as Lens) : "film";
   /* Today's sitting: planned the first time To do is opened, then kept, so it can be ticked off (src/film-sitting.ts). */
   const sitting = lens === "todo" ? ((await getSitting(c.env.DB, project.id))?.items ?? (await planNewSitting(c.env.DB, project.id, now))) : null;
@@ -2188,7 +2191,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
+      renderFilm({ projectId: project.id, title: project.title, plan, stage: staging, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
     ),
   );
 });
@@ -2208,7 +2211,7 @@ app.get("/p/:id/film", async (c) => {
 async function liveOf(db: D1Database, projectId: string, now: Awaited<ReturnType<typeof filmNow>>): Promise<{ stamp: string; waiting: boolean }> {
   const [talk, directions, render] = await Promise.all([filmTalk(db, projectId), filmDirections(db, projectId), latestFilmRender(db, projectId)]);
   const parts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })), render };
-  return { stamp: filmStamp(parts), waiting: filmWaiting(parts) };
+  return { stamp: filmStamp(parts), waiting: filmWaiting(parts) || (await stageJob(db, projectId)).running };
 }
 
 app.get("/p/:id/film/stamp", async (c) => {
@@ -2229,6 +2232,24 @@ app.get("/p/:id/film/stamp", async (c) => {
  * the conversation where it was. src/film-talk.ts decides the answer, from
  * the film as it stands and nothing else.
  */
+/**
+ * DIRECT THE FILM (src/film-director.ts): the director decides what is on
+ * screen for every shot nobody has touched, as a job, and says what he did
+ * in the conversation. One at a time: a press while one runs is that one.
+ */
+app.post("/p/:id/film/direct", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  if (!(await getFilmPlan(c.env.DB, project.id))) return c.redirect(`/p/${project.id}/film`, 303);
+  if (!(await stageJob(c.env.DB, project.id)).running) {
+    const job = await createJob(c.env.DB, { user_id: user.id, type: "stage", ref_id: project.id });
+    await dispatch(c.env, c.executionCtx, { type: "stage", jobId: job.id, userId: user.id, projectId: project.id });
+  }
+  return c.redirect(`/p/${project.id}/film#direct`, 303);
+});
+
 app.post("/p/:id/film/talk", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);

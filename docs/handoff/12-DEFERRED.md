@@ -917,6 +917,23 @@ nobody can check.
   rush nor the bed; the frames under the finish are still drawn on flat
   near-black (the finish lights them); the cut room's renders and shorts
   don't get it; and no one has watched a long film with it.
+- **The director: built** (20 Dec, src/film-director.ts; the upgrade list's
+  third swing). "Direct the film", beside Fill, reads every line of the
+  script at once (forty shots a call, each part told what the parts before
+  it decided) and says for every shot still the script's "A drawing for …"
+  what is on screen: a graphic Sketch draws, something real Scout goes out
+  for, a labelled depiction (only where the film may have one: a maker, a
+  budget that spends, not Strict) or the line itself as words that move.
+  Its answer is read closed (known ids, a known choice, a sentence, and no
+  quotation the line doesn't have), then held to rules in code: words only
+  for a line of sixteen words or fewer, once a section, never twice
+  running; a depiction at most one shot in four; something to find at most
+  one in three, spread. Each decision is a shot rule, as the shot's page
+  writes it; shots the person changed are left alone. It runs as a job and
+  says what it did in the film's conversation. Not built: shorter shots
+  (a script's shot is still up to eighteen seconds), music cues, a
+  direction from the conversation ("direct the film"), and doing it when a
+  film is made from a script without a press.
 
 - **Traced: built** (20 Dec, src/scout-trace.ts). After each verify step a
   quote verified in a compilation or a re-upload is matched against the

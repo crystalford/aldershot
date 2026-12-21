@@ -916,6 +916,24 @@ async function main() {
       + (missed.length ? `; missed: ${missed.map((x) => `"${x.line}"`).join(' ')}` : '') + (wrong.length ? `; wrongly: ${wrong.map((x) => `"${x.line}"`).join(' ')}` : '');
   });
 
+  /* THE DIRECTOR (src/film-director.ts), on the real model: a pasted script, directed, every shot decided by a rule of its own. */
+  await step('a pasted script is directed: every shot is decided, by the real model, and the conversation says so', async () => {
+    const script = ['# The launch', 'On the fourth of October a ball of aluminium went up from Baikonur. It beeped.', 'Newspapers ran the story the next morning under enormous headlines.', '# The reply', 'Engineers in America were told to catch up.', 'They did it in four months, and nobody remembers how close it was.'].join('\n\n');
+    const made = await page.request.post(`${BASE}/film/new`, { form: { title: 'The beep', claim: '', script }, maxRedirects: 0 });
+    const id = (/\/p\/([^/]+)\/film/.exec(made.headers()['location'] || '') || [])[1];
+    if (!id) throw new Error(`the form answered ${made.status()} and went nowhere`);
+    const t = Date.now();
+    await page.request.post(`${BASE}/p/${id}/film/direct`, { form: {}, maxRedirects: 0 });
+    const job = () => one("SELECT state, error FROM jobs WHERE ref_id=? AND type='stage' ORDER BY created_at DESC LIMIT 1", id);
+    await until(() => job() && (job().state === 'ready' || job().state === 'failed'), { limit: 5 * 60000, say: () => (job() ? job().state : 'no job yet') });
+    if (job().state !== 'ready') throw new Error(`directing failed: ${job().error || 'no reason written down'}`);
+    const rules = all("SELECT rule FROM film_rules WHERE project_id=?", id).map((r) => JSON.parse(r.rule || '{}'));
+    const said = one("SELECT text FROM film_talk WHERE project_id=? ORDER BY created_at DESC LIMIT 1", id);
+    if (!said || !/^Directed \d+ shots?: /.test(said.text)) throw new Error(`the conversation says "${said ? said.text : 'nothing'}"`);
+    const kinds = rules.filter((r) => r.picture).map((r) => r.picture.kind);
+    return `${secs(Date.now() - t)}: ${rules.length} rules (${['sketch', 'wanted', 'gen'].map((k) => `${kinds.filter((x) => x === k).length} ${k}`).join(', ')}, ${rules.filter((r) => r.device === 'kinetic').length} as words); "${said.text}"`;
+  });
+
   /* PODCASTS YOU ADD (src/podcast-feeds.ts): a public show's feed, read off the wire, its transcripts searchable under Highlights → External. Counts only in the log. */
   await step('a podcast\'s feed is added, its published transcripts read, and a line found by what was said', async () => {
     const res = await page.request.post(`${BASE}/podcasts`, { form: { feed: 'https://podcast.darknetdiaries.com' }, maxRedirects: 0, timeout: 120000 });

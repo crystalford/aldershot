@@ -49,6 +49,7 @@ import { runRender } from "./render-job.ts";
 import { runScore } from "./begin.ts";
 import { runReactions, runOutline } from "./pass-jobs.ts";
 import { hasMoreToDo, runScoutPhase } from "./scout-job.ts";
+import { runStage } from "./film-direct-run.ts";
 
 /**
  * HOW MANY DELIVERIES A MESSAGE GETS, and it must equal `max_retries` on the
@@ -164,6 +165,8 @@ export type JobMessage =
      shot being drawn is stored before this is sent (src/film-drawings.ts). */
   | { type: "film-draw"; jobId: string; userId: string; projectId: string; ids: string[] }
   | { type: "loop"; jobId: string; userId: string; planId: string }
+  /* The director deciding what is on screen for every untouched shot of a film (src/film-direct-run.ts). */
+  | { type: "stage"; jobId: string; userId: string; projectId: string }
   /* Reading how deep one generated still is (src/film-depth.ts). The row says a reading was asked for before this is sent. */
   | { type: "film-depth"; jobId: string; userId: string; projectId: string; id: string }
   /* Listening for the beat of a film's music (src/film-tempo.ts). The track's row says a listening was asked for before this is sent. */
@@ -424,6 +427,17 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       } catch (err) {
         console.log(`[loop] ${msg.planId}: ${err instanceof Error ? err.message : String(err)}`);
         return void (await failJob(env.DB, msg.jobId, "The round stopped before it finished. Run it again."));
+      }
+      await finishJob(env.DB, msg.jobId);
+      return;
+    }
+    case "stage": {
+      await startJob(env.DB, msg.jobId, "directing the film");
+      try {
+        await runStage(env, msg.userId, msg.projectId);
+      } catch (err) {
+        console.log(`[stage] ${msg.projectId}: ${err instanceof Error ? err.message : String(err)}`);
+        return void (await failJob(env.DB, msg.jobId, "Directing stopped before it finished. Press it again."));
       }
       await finishJob(env.DB, msg.jobId);
       return;
