@@ -102,13 +102,15 @@ test("where Scout came back without a shot, each says how it can still have a pi
 test("from the store: a find knows it came from an article and when, and so does the board's dossier", async () => {
   const { DatabaseSync } = await import("node:sqlite");
   const { readFileSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  const { dirname, join } = await import("node:path");
   const { fakeD1 } = await import("./helpers/fake-d1.ts");
   const { crewFinds } = await import("../src/film-crew.ts");
   const { boardFor } = await import("../src/scout-board-data.ts");
-  const schema = readFileSync(new URL("../migrations/schema.sql", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const schema = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../migrations/schema.sql"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const d = new DatabaseSync(":memory:");
   for (const name of ["v2_users", "sources", "v2_projects", "scout_runs", "scout_beats", "scout_searches", "scout_sources", "scout_ledger", "scout_missions", "scout_attributions", "scout_watch", "plans", "plan_beats", "quote_pointers", "quote_index", "scout_traces"]) {
-    d.exec(schema.split(";").find((s) => new RegExp(`create table if not exists ${name}\\b`, "i").test(s))! + ";");
+    d.exec(schema.split(";").find((s: string) => new RegExp(`create table if not exists ${name}\\b`, "i").test(s))! + ";");
   }
   d.prepare("INSERT INTO v2_users (id, email, created_at) VALUES ('u1', 'a@b.c', 1)").run();
   d.prepare("INSERT INTO v2_projects (id, user_id, title, kind, created_at, updated_at) VALUES ('p1', 'u1', 'P', 'cut', 1, 1)").run();
@@ -122,4 +124,10 @@ test("from the store: a find knows it came from an article and when, and so does
   assert.equal(findDrawing(f)?.design, "document");
   const board = await boardFor(db, "p1");
   assert.equal(board.dossier?.when[0].items[0].host, "gdelt_news");
+});
+
+test("a headline card draws the headline as the page wrote it when the checked words are all of it", () => {
+  const f = { ...article, title: "Rents fell in three cities after the tax change", quote: "Rents Fell In Three Cities After The Tax Change" };
+  assert.equal(findDrawing(f)!.words.headline, "Rents Fell In Three Cities After The Tax Change");
+  assert.equal(findDrawing({ ...f, quote: "rents fell in three cities after the tax" })!.words.headline, f.title, "part of it: the headline GDELT gave");
 });

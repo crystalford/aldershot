@@ -65,6 +65,22 @@ export function seenDate(v: unknown): number | undefined {
 }
 
 /**
+ * A headline as GDELT writes it, put back as it ran: GDELT spaces out its
+ * punctuation ("up to 8 . 25 % interest", "India : Trump", "Trump ' s").
+ * Read on the live API from CI on 21 Dec 2026.
+ */
+export function tidyTitle(t: string): string {
+  return t
+    .replace(/ ' (s|t|re|ve|ll|d|m)\b/gi, "'$1")
+    .replace(/(\d) \. (\d)/g, "$1.$2")
+    .replace(/(\d) , (\d{3})/g, "$1,$2")
+    .replace(/ ([.,:;!?%)\]’'])(?=\s|$|[a-z])/gi, (_, p: string) => p)
+    .replace(/([(\[]) /g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
  * The API's answer, as candidates. An article that isn't on http(s) or has no
  * headline is dropped; one address is one article. An answer that isn't the
  * documented shape throws, saying what it was — including GDELT's own
@@ -84,7 +100,7 @@ export function parseArticles(body: string): SourceCandidate[] {
   const seen = new Set<string>();
   for (const a of list as Array<Record<string, unknown>>) {
     const url = str(a.url);
-    const title = str(a.title);
+    const title = tidyTitle(str(a.title));
     if (!/^https?:\/\/[^\s/]+\.[^\s/]+/.test(url) || !title || seen.has(url)) continue;
     seen.add(url);
     const when = seenDate(a.seendate);
@@ -261,15 +277,25 @@ export function newsAdapter(opts: NewsOptions = {}): ScoutAdapter {
   const now = opts.now ?? Date.now;
   const name: AdapterName = "gdelt_news";
   let last = 0;
+  const turn = async () => {
+    const wait = last + NEWS_GAP_MS - now();
+    if (last && wait > 0) await sleep(wait);
+    last = now();
+  };
   return {
     name,
     quota: NEWS_QUOTA,
     async search(query: string, _family: Family): Promise<SourceCandidate[]> {
       if (!query.trim()) return [];
-      const wait = last + NEWS_GAP_MS - now();
-      if (last && wait > 0) await sleep(wait);
-      last = now();
-      const res = await get(newsUrl(query), { signal: AbortSignal.timeout(20_000) });
+      await turn();
+      let res = await get(newsUrl(query), { signal: AbortSignal.timeout(20_000) });
+      /* Too soon for GDELT, whoever else on this address asked (CI's first
+         probe met this): one more try, a full turn later, then the refusal. */
+      if (res.status === 429) {
+        last = now() + NEWS_GAP_MS;
+        await turn();
+        res = await get(newsUrl(query), { signal: AbortSignal.timeout(20_000) });
+      }
       if (!res.ok) throw new Error(`GDELT news: HTTP ${res.status}`);
       return parseArticles(await res.text());
     },

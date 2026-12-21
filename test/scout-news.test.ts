@@ -7,7 +7,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ARTICLE, ARTICLE_FAMILIES, articleParts, articleVtt, forgetRobots, NEWS_GAP_MS, NEWS_QUOTA, newsAdapter, newsUrl, parseArticles, readArticle, robotsAllow, seenDate } from "../src/scout-news.ts";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { tidyTitle, ARTICLE, ARTICLE_FAMILIES, articleParts, articleVtt, forgetRobots, NEWS_GAP_MS, NEWS_QUOTA, newsAdapter, newsUrl, parseArticles, readArticle, robotsAllow, seenDate } from "../src/scout-news.ts";
 import { transcriptText } from "../src/scout-gdelt.ts";
 import { vttToWords } from "../src/vtt.ts";
 import { verifyQuote } from "../src/scout-verify.ts";
@@ -154,9 +156,32 @@ test("one search every five seconds, as GDELT asks", async () => {
 });
 
 test("Scout asks the news for the subject's own words and its counter, and an article he can't read is not read again", () => {
-  const job = readFileSync(new URL("../src/scout-job.ts", import.meta.url), "utf8");
+  const job = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scout-job.ts"), "utf8");
   assert.match(job, /\["gdelt_news", newsAdapter\(\)\]/);
   assert.match(job, /\.\.\.\(ARTICLE_FAMILIES\.includes\(q\.family\) \? \[\{ adapter: "gdelt_news" as const, \.\.\.one \}\] : \[\]\)/);
-  const scan = readFileSync(new URL("../src/scout-scan-run.ts", import.meta.url), "utf8");
+  const scan = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scout-scan-run.ts"), "utf8");
   assert.match(scan, /if \(\(res\.status >= 400 && res\.status < 500\) \|\| opts\.source\.transcriptUrl\.startsWith\(ARTICLE\)\) await markScanned\(env\.DB, opts\.source\.id, 0\);/);
+});
+
+test("a headline as it ran, not as GDELT spaces it out (read on the live API, 21 Dec 2026)", () => {
+  assert.equal(tidyTitle("FD rates by major banks : Know where you can earn up to 8 . 25 % interest"), "FD rates by major banks: Know where you can earn up to 8.25% interest");
+  assert.equal(tidyTitle("Trump ' s plan ( again ) , and why it won ' t work !"), "Trump's plan (again), and why it won't work!");
+  assert.equal(tidyTitle("Rents up 1 , 200 dollars"), "Rents up 1,200 dollars");
+  assert.equal(tidyTitle("Grow 15 - 20 %"), "Grow 15 - 20%", "a dash stays as it was");
+  assert.equal(parseArticles(JSON.stringify({ articles: [{ ...ART, title: "Rents : down" }] }))[0].title, "Rents: down");
+});
+
+test("too soon for GDELT: one more try a full turn later, then the refusal", async () => {
+  let clock = 0;
+  const waits: number[] = [];
+  const answers = [429, 200];
+  const a = newsAdapter({
+    fetch: (async () => { const st = answers.shift() ?? 429; return st === 200 ? page(JSON.stringify({ articles: [ART] }), "application/json") : page("slow down", "text/plain", st); }) as typeof fetch,
+    now: () => clock,
+    sleep: async (ms) => { waits.push(ms); clock += ms; },
+  });
+  assert.equal((await a.search("rents", "direct")).length, 1);
+  assert.deepEqual(waits, [NEWS_GAP_MS * 2], "a whole turn more than usual");
+  const b = newsAdapter({ fetch: (async () => page("slow down", "text/plain", 429)) as typeof fetch, now: () => clock, sleep: async (ms) => { clock += ms; } });
+  await assert.rejects(() => b.search("rents", "direct"), /GDELT news: HTTP 429/);
 });

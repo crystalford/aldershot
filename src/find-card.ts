@@ -72,7 +72,8 @@ export function findDrawing(f: Find): Drawing | null {
   if (isArticle(f.adapter)) {
     const site = siteOf(f).slice(0, 80);
     const headline = (f.title ?? "").trim().slice(0, 200);
-    if (headline && isHeadline(quote, headline)) return { design: "headline", words: { outlet: site, headline, when } };
+    /* The checked words are the headline as the page wrote it; when they are all of it, they are what is drawn. */
+    if (headline && isHeadline(quote, headline)) return { design: "headline", words: { outlet: site, headline: wordsOf(quote).length >= wordsOf(headline).length ? quote.slice(0, 200) : headline, when } };
     if (wrap(quote, PASSAGE_WIDTH).length <= PASSAGE_LINES) return { design: "document", words: { title: headline || site, passage: quote, page: [site, when].filter(Boolean).join(", ") } };
     return { design: "quote", words: { text: quote, who: [site, headline, when].filter(Boolean).join(", ").slice(0, 160) } };
   }
