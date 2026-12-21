@@ -37,6 +37,7 @@
  * pointer costs one press of "Not a claim". 12-DEFERRED has the argument.
  */
 
+import { wasTruncated } from "./llm.ts";
 import type { Env } from "./env.ts";
 import { callRouted } from "./breaker.ts";
 import { assistantText, usageTokens } from "./grounding.ts";
@@ -227,7 +228,10 @@ export async function readClaims(env: Env, userId: string, projectId: string, li
   const model = resolveFor("classify", env);
   return readClaimsWith(
     async (system, user) => {
-      const out = await callRouted(env, "classify", model, { system, user, maxTokens: CLAIM_READ_TOKENS, schema: CLAIM_READ_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: CLAIM_READ_VERSION, where: "claim-read" });
+      const ask = (room: number) => callRouted(env, "classify", model, { system, user, maxTokens: room, schema: CLAIM_READ_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: CLAIM_READ_VERSION, where: "claim-read" });
+      let out = await ask(CLAIM_READ_TOKENS);
+      /* CUT OFF BEFORE IT FINISHED: once more, with twice the room — what Sketch does (src/sketch-draw.ts). The real run on the models found this one in two of four runs: a model that thinks first spent the whole allowance thinking, and the press said the answer couldn't be read. A cut-off answer is never cached, so the second ask is a real one. */
+      if (wasTruncated(usageTokens(out.raw).tokensOut, CLAIM_READ_TOKENS)) out = await ask(CLAIM_READ_TOKENS * 2);
       const used = usageTokens(out.raw);
       await meter(env.DB, { user_id: userId, job_type: "pass", tokens_in: used.tokensIn, tokens_out: used.tokensOut, provider: model.provider === "anthropic" ? "anthropic" : "workers-ai", outcome: "found" }).catch(() => undefined);
       return out.raw;
