@@ -945,7 +945,9 @@ nobody can check.
   film as it stands (claim, scenes and lines up to about 9,000 characters,
   shots made, voice recorded), the last ten lines of the conversation, and
   the words and buttons that act here; it can't change anything itself.
-  Claude on the person's own key or ours, the platform's model otherwise. A
+  Claude on the person's own key or ours, otherwise glm-5.3 with its
+  thinking kept low (the reasoning default took 250 seconds to say one reply
+  on the first real run); a stream quiet for 30 seconds is called stopped. A
   reply that ran out of budget says so at its end. The form without script
   still posts to /film/talk as before. Not built: the cut room's
   conversation (`/api/ask`) is still the old one; a reply can't propose an

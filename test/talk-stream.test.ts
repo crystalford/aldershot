@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { deltaOf, stopOf, streamText, talkModel, sse, ANTHROPIC_TALK, CUT_SAYS } from "../src/talk-stream.ts";
+import { deltaOf, stopOf, streamText, talkModel, sse, ANTHROPIC_TALK, CUT_SAYS, TALK_PLATFORM } from "../src/talk-stream.ts";
 import { chatTurns, filmChatSystem, SCRIPT_CHARS, CAN_SAY } from "../src/film-chat.ts";
 import { filmNow, getFilmPlan, openSampleFilm } from "../src/film-store.ts";
 import { filmTalk, filmNotes, sayToFilm, type TalkLine } from "../src/film-talk-store.ts";
@@ -33,7 +33,8 @@ test("text is read out of either provider's stream, and a model's thinking is no
 test("Claude talks when there's a key, the person's own first; the platform's model otherwise", () => {
   assert.deepEqual(talkModel({ OWN_ANTHROPIC_KEY: "own", ANTHROPIC_API_KEY: "ours" } as never), { provider: "anthropic", id: ANTHROPIC_TALK, key: "own" });
   assert.deepEqual(talkModel({ ANTHROPIC_API_KEY: "ours" } as never), { provider: "anthropic", id: ANTHROPIC_TALK, key: "ours" });
-  assert.deepEqual(talkModel({} as never), { provider: "workers-ai", id: REASON.id });
+  assert.deepEqual(talkModel({} as never), { provider: "workers-ai", id: TALK_PLATFORM });
+  assert.notEqual(TALK_PLATFORM, REASON.id, "the reasoning default took 250 seconds to say one reply");
 });
 
 test("a stream cut anywhere, even mid-line, comes out as the same text in pieces", async () => {
@@ -53,6 +54,7 @@ test("a stream cut anywhere, even mid-line, comes out as the same text in pieces
   for await (const p of pieces) got.push(p);
   assert.deepEqual(got, ["The open", "ing is ", "quiet."]);
   assert.equal(asked.stream, true);
+  assert.equal(asked.reasoning_effort, "low", "thinking kept low, so the reply starts at once");
   assert.deepEqual((asked.messages as Array<{ role: string }>).map((m) => m.role), ["system", "user"]);
   assert.equal(sse({ t: "a\nb" }), 'data: {"t":"a\\nb"}\n\n', "a newline inside a piece can't end the event");
 });
@@ -70,6 +72,18 @@ test("a reply that ran out of budget says so at the end, from either provider", 
   };
   assert.deepEqual(await run('data: {"choices":[{"delta":{"content":"The open"}}]}\ndata: {"choices":[{"delta":{},"finish_reason":"length"}]}\ndata: [DONE]\n'), ["The open", CUT_SAYS]);
   assert.deepEqual(await run('data: {"choices":[{"delta":{"content":"Done."},"finish_reason":"stop"}]}\n'), ["Done."]);
+});
+
+test("a stream that goes quiet is called stopped rather than left hanging", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const body = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new TextEncoder().encode('data: {"response":"The"}\n')); } });
+  const env = { AI: { run: async () => body } } as unknown as Env;
+  const it = (await streamText(env, "s", [{ role: "user", content: "hi" }])).pieces[Symbol.asyncIterator]();
+  assert.equal((await it.next()).value, "The");
+  const next = it.next();
+  await Promise.resolve();
+  t.mock.timers.tick(30_001);
+  await assert.rejects(next, /went quiet/);
 });
 
 test("a stream that isn't one fails loudly instead of answering nothing", async () => {

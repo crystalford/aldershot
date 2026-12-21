@@ -17,12 +17,21 @@
  */
 
 import type { Env } from "./env.ts";
-import { REASON } from "./models.ts";
+import { REASON_UPGRADE } from "./models.ts";
 import { ANTHROPIC_VERSION } from "./llm.ts";
 
 /** Claude for talking: quick enough to start at once, and good at it. */
 export const ANTHROPIC_TALK = "claude-sonnet-5-5";
 export const TALK_TOKENS = 900;
+/**
+ * The platform's model for talking: the quick one. The first real run talked
+ * on the reasoning default (inkling) and the reply took 250 seconds to finish,
+ * spent thinking where nobody sees it; glm-5.3 answered the drawing trial in
+ * 1.9 s (src/models.ts). Thinking kept low, so a reply starts at once.
+ */
+export const TALK_PLATFORM = REASON_UPGRADE.id;
+/** How long the stream may go quiet before the reply is called stopped. */
+export const QUIET_MS = 30_000;
 
 export interface TalkTurn {
   role: "user" | "assistant";
@@ -75,7 +84,7 @@ export const CUT_SAYS = "… (That ran long and stopped there. Say “go on” f
 /** Which provider and model talk for this account: Claude on a key, the platform's model otherwise. */
 export function talkModel(env: Pick<Env, "ANTHROPIC_API_KEY" | "OWN_ANTHROPIC_KEY">): { provider: "anthropic"; id: string; key: string } | { provider: "workers-ai"; id: string } {
   const key = env.OWN_ANTHROPIC_KEY?.trim() || env.ANTHROPIC_API_KEY?.trim();
-  return key ? { provider: "anthropic", id: ANTHROPIC_TALK, key } : { provider: "workers-ai", id: REASON.id };
+  return key ? { provider: "anthropic", id: ANTHROPIC_TALK, key } : { provider: "workers-ai", id: TALK_PLATFORM };
 }
 
 /** The provider's raw event stream for a reply. */
@@ -93,6 +102,7 @@ async function providerStream(env: Env, system: string, turns: TalkTurn[]): Prom
   const out = (await (env.AI as unknown as { run(model: string, input: Record<string, unknown>): Promise<unknown> }).run(m.id, {
     messages: [{ role: "system", content: system }, ...turns],
     max_tokens: TALK_TOKENS,
+    reasoning_effort: "low",
     stream: true,
   })) as ReadableStream<Uint8Array>;
   if (!out || typeof (out as { getReader?: unknown }).getReader !== "function") throw new Error("the model sent no stream");
@@ -112,7 +122,11 @@ export async function streamText(env: Env, system: string, turns: TalkTurn[]): P
     let held = "";
     let cut = false;
     for (;;) {
-      const { done, value } = await reader.read();
+      let quiet: ReturnType<typeof setTimeout> | undefined;
+      const { done, value } = await Promise.race([
+        reader.read(),
+        new Promise<never>((_, no) => (quiet = setTimeout(() => no(new Error(`the model went quiet for ${QUIET_MS / 1000} seconds`)), QUIET_MS))),
+      ]).finally(() => clearTimeout(quiet));
       if (done) break;
       held += dec.decode(value, { stream: true });
       const lines = held.split("\n");

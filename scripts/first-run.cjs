@@ -952,6 +952,8 @@ async function main() {
     const text = pieces.map((e) => e.t).join('');
     if (pieces.length < 3 || text.trim().length < 20) throw new Error(`${pieces.length} pieces, "${text.slice(0, 120)}"`);
     if (/<think>|<\/think>/.test(text)) throw new Error('the model\'s thinking was streamed to the page');
+    /* A conversation that takes a minute to say a few sentences isn't one: the first try took 250 seconds. */
+    if (Date.now() - t > 60000) throw new Error(`a reply of ${text.length} characters took ${secs(Date.now() - t)}`);
     await until(() => one("SELECT COUNT(*) AS n FROM film_talk WHERE project_id=? AND who='you' AND text LIKE 'honestly%'", id).n > 0, { limit: 15000, say: () => 'not kept yet' });
     return `${secs(Date.now() - t)}: ${pieces.length} pieces, ${text.length} characters, kept`;
   });
