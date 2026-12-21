@@ -31,7 +31,14 @@ export interface FilmNewData {
   fromHome?: boolean;
   /** What is said above a draft that has just been put in the script box (src/film-draft.ts). */
   drafted?: string | null;
+  /** From the room's essay door (src/door.ts): the draft is asked for as the page opens. */
+  drafting?: boolean;
 }
+
+/** Said while the first draft is being written, from the essay door. */
+export const DRAFTING = "Writing a first draft of the script from your sentence. It takes a few seconds, and you read it before anything is made.";
+/** The choice under a script, to have it directed and filled as soon as it is laid out (src/film-crew-send.ts). */
+export const MAKE_IT = "Then direct it and fill it: every shot is decided, Scout looks for the real things and Sketch draws the rest.";
 
 export function renderFilmNew(d: FilmNewData = {}): string {
   const field = `width:100%;box-sizing:border-box;font-family:${FONT.ui};font-size:${SIZE.body};line-height:1.5;color:${C.ink};background:#141418;border:none;border-radius:8px;padding:10px 12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1)`;
@@ -39,10 +46,11 @@ export function renderFilmNew(d: FilmNewData = {}): string {
   return `<div style="max-width:720px;margin:0 auto">
     <div style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Start from your script</div>
     <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Paste the words you’ll say. They’re laid out as scenes and shots, each timed by how long it takes to say, and nothing in them is changed.</div>
-    <form method="post" action="/film/draft" style="margin:18px 0 0;padding:14px 16px;border-radius:10px;background:#141418">
+    <form method="post" action="/film/draft" id="film-draft-form" style="margin:18px 0 0;padding:14px 16px;border-radius:10px;background:#141418">
       <label for="film-topic" style="display:block;font-size:${SIZE.secondary};font-weight:600">Or start from a sentence</label>
       <div style="margin-top:4px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Say what the film is about and a first draft of the script is written into the box below, for you to read and change. Nothing becomes a film until you lay it out.</div>
       ${d.fromHome ? `<div class="film-from-home" role="status" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">There’s no footage in your library yet, so this starts as a film you write. Press Draft a script, or paste your own below.</div>` : ""}
+      ${d.drafting ? `<div class="film-drafting" role="status" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">${esc(DRAFTING)}</div>` : ""}
       ${d.topicProblem ? `<div data-content role="alert" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">${esc(d.topicProblem)}</div>` : ""}
       <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <input id="film-topic" name="topic" type="text" required maxlength="600" value="${esc(d.topic ?? "")}" style="${field};flex:1 1 280px;width:auto;background:${C.canvas}">
@@ -59,10 +67,19 @@ export function renderFilmNew(d: FilmNewData = {}): string {
       <label for="film-script" style="${name}">The script</label>
       <textarea id="film-script" name="script" required rows="18" style="${field};resize:vertical">${esc(d.script ?? "")}</textarea>
       <div style="margin-top:8px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">A line starting with # names a scene. A line like “Act 2: The bill” starts an act. With neither, scenes are made about a minute and a half long.</div>
+      <label style="margin-top:16px;display:flex;gap:9px;align-items:flex-start;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70};cursor:pointer">
+        <input type="checkbox" name="make" value="1"${d.drafted ? " checked" : ""} style="margin-top:3px">
+        <span>${esc(MAKE_IT)}</span>
+      </label>
       <div style="margin-top:18px;display:flex;gap:10px;align-items:center">
         <button type="submit" style="font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};border:none;background:${C.ink};color:${C.canvas};cursor:pointer">Lay it out</button>
         <a href="/" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">Back</a>
       </div>
     </form>
-  </div>`;
+  </div>${
+    /* The draft asked for as the page opens, once per sentence: coming back to this page doesn't ask again. */
+    d.drafting
+      ? `<script>(() => { const f = document.getElementById("film-draft-form"); const k = "drafted:" + (f.topic.value || ""); try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); } catch {} f.requestSubmit(); })();</script>`
+      : ""
+  }`;
 }

@@ -3464,15 +3464,16 @@ if (composer) {
   composer.addEventListener("submit", async (e) => {
     e.preventDefault();
 
-    /* A SCRIPT GOES STRAIGHT TO A FILM: no "Which video?", because it isn't about a video. */
-    if (!picked && doorNow() === "film") {
+    /* A SCRIPT GOES STRAIGHT TO A FILM, AND A SUBJECT TO AN ESSAY: no "Which video?", because neither is about one video. */
+    const door = picked ? "" : doorNow();
+    if (door === "film" || door === "essay") {
       const button = composer.querySelector('button[type="submit"]');
       button.disabled = true;
       try {
         const res = await fetch("/api/begin", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ sourceId: "", brief: brief.value, door: "film" }),
+          body: JSON.stringify({ sourceId: "", brief: brief.value, door: door }),
         });
         const done = await res.json().catch(() => ({}));
         if (!res.ok || !done.href) throw new Error(done.error || "That didn't start");

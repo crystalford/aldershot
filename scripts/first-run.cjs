@@ -985,6 +985,24 @@ async function main() {
     return `${secs(Date.now() - t)}: ${rules.length} rules (${['sketch', 'wanted', 'gen'].map((k) => `${kinds.filter((x) => x === k).length} ${k}`).join(', ')}, ${rules.filter((r) => r.device === 'kinetic').length} as words); "${said.text}"`;
   });
 
+  /* AN ESSAY FROM ONE SENTENCE (src/film-crew-send.ts): laid out with "Then direct it and fill it", the film is directed by the
+     real model and the crew goes out after, with no other press. */
+  await step('a film laid out with "then direct it and fill it" is directed, then filled, with no other press', async () => {
+    const script = ['# The launch', 'On the fourth of October a ball of aluminium went up from Baikonur. It beeped.', 'The sound went round the world on the radio that night.', '# The reply', 'Engineers in America were told to catch up, and the papers said so every morning.'].join('\n\n');
+    const t = Date.now();
+    const made = await page.request.post(`${BASE}/film/new`, { form: { title: 'The beep, made whole', claim: '', script, make: '1' }, maxRedirects: 0 });
+    const id = (/\/p\/([^/]+)\/film/.exec(made.headers()['location'] || '') || [])[1];
+    if (!id) throw new Error(`the form answered ${made.status()} and went nowhere`);
+    const stage = () => one("SELECT state, error FROM jobs WHERE ref_id=? AND type='stage' ORDER BY created_at DESC LIMIT 1", id);
+    await until(() => stage() && ['ready', 'failed'].includes(stage().state), { limit: 4 * 60000, say: () => (stage() ? stage().state : 'no director') });
+    if (stage().state !== 'ready') throw new Error(`directing ended "${stage().state}": ${stage().error || 'no reason'}`);
+    const crew = () => one("SELECT (SELECT COUNT(*) FROM jobs WHERE ref_id=? AND type='draw') + (SELECT COUNT(*) FROM jobs j JOIN scout_runs r ON r.id = j.ref_id WHERE r.project_id=? AND j.type='scout') AS n", id, id).n;
+    await until(() => crew() > 0, { limit: 60000, say: () => 'the crew was not sent' });
+    const drawn = () => one("SELECT COUNT(*) AS n FROM film_drawings WHERE project_id=? AND state='done'", id).n;
+    await until(() => drawn() > 0, { limit: 5 * 60000, say: () => `${drawn()} drawn` });
+    return `${secs(Date.now() - t)}: directed, the crew sent (${crew()} job${crew() === 1 ? '' : 's'}), ${drawn()} drawn so far`;
+  });
+
   /* THE CONVERSATION, STREAMED (src/talk-stream.ts), on the real model: a remark nothing catches is answered in words, in pieces, and kept. */
   await step('a remark to the film is answered as it is written, in pieces, by the real model, and kept in the conversation', async () => {
     const script = ['# The launch', 'On the fourth of October a ball of aluminium went up from Baikonur. It beeped.', '# The reply', 'Engineers in America were told to catch up.'].join('\n\n');
