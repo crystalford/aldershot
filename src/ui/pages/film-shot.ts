@@ -125,6 +125,8 @@ export function wayNow(b: Pick<ComputedBlock, "picture">): string {
 }
 
 export interface ShotPageData {
+  /** What crosses this shot's cuts, as the film plays it (src/film-joins.ts, `joinSays`). */
+  joins?: string[];
   /** The film's music has a beat that was found (src/film-tempo.ts): a montage can be cut on its bars. */
   beat?: boolean;
   /** The files on the shot, pictures and videos, oldest first (src/film-clips.ts, `piecesOn`): held, the newest is its picture; a montage cuts through them. */
@@ -378,8 +380,14 @@ function onTop(d: ShotPageData, head: string): string {
   return `<div id="on-top" style="${head}"><span style="font-size:13px;font-weight:600">On top, and in and out</span></div>
       <div style="margin-top:6px;font-size:11.5px;color:${C.ink45}">Defaults come from Rules; change any of them here, for this shot.</div>
       <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">${credit}${captions}</div>
-      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="width:72px;font-size:12px;color:rgba(236,236,241,0.55)">Coming in</span>${way("cut", "Cut")}${way("dissolve", "Dissolve")}<input type="hidden" name="tin_was" value="${tin}">${own.tin !== undefined ? `<span style="font-size:11.5px;color:${C.ink45}">${mine}</span>` : ""}</div>`;
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="width:72px;font-size:12px;color:rgba(236,236,241,0.55)">Coming in</span>${way("cut", "Cut")}${way("dissolve", "Dissolve")}<input type="hidden" name="tin_was" value="${tin}">${own.tin !== undefined ? `<span style="font-size:11.5px;color:${C.ink45}">${mine}</span>` : ""}</div>${
+        /* What crosses this shot's cuts (src/film-joins.ts), a sentence each, and where it comes from. */
+        d.joins?.length ? `<div data-joins style="margin-top:8px;font-size:12px;line-height:1.55;color:${C.ink70}">${d.joins.map((j) => `<div data-content>${esc(j)}</div>`).join("")}<div style="font-size:11.5px;color:${C.ink45}">${JOINS_FROM}</div></div>` : ""
+      }`;
 }
+
+/** Where the joins come from, and where they switch off. */
+export const JOINS_FROM = "From a rule: carry sound and motion across the cuts. It switches off under Rules.";
 
 /**
  * A GENERATED SHOT NOT MADE YET: who would make it and what it costs, and

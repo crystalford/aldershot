@@ -242,7 +242,36 @@ function mount(root, dataEl, drive) {
     f.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0";
     embedEl.appendChild(f); embedEl.hidden = false; embedFor = k;
   };
-  const stopAudio = () => { if (audio) { audio.pause(); audio = null; } if (clipEl) clipEl.pause(); if (insetEl) insetEl.pause(); stopEmbed(); };
+  /* THE JOINS (src/film-joins.ts): a clip's own sound heard across a cut — rising under the shot before it from where
+     its file is that much earlier, or falling away under the shot after it — from its own file, on the film's clock,
+     as the render lays it. One at a time; anything else stops it. */
+  const carries = new Map();
+  let carrying = null;
+  const stopCarry = () => { if (carrying) { carrying.pause(); carrying = null; } };
+  const carryNow = () => {
+    const k = shotAt(shots, T), sh = shots[k], next = shots[k + 1], prev = shots[k - 1];
+    if (next && next.lead && next.clip && T >= next.startS - next.lead) {
+      const left = next.startS - T;
+      return { src: next.clip.src, at: next.clip.fromS - left, vol: 1 - left / next.lead };
+    }
+    if (prev && prev.tail && prev.clip && T < sh.startS + prev.tail) {
+      const gone = T - sh.startS;
+      return { src: prev.clip.src, at: prev.clip.fromS + prev.dur + gone, vol: 1 - gone / prev.tail };
+    }
+    return null;
+  };
+  const carryStep = () => {
+    const want = playing ? carryNow() : null;
+    if (!want) { stopCarry(); return; }
+    let a = carries.get(want.src);
+    if (!a) { a = new Audio(want.src); a.preload = "auto"; carries.set(want.src, a); }
+    if (carrying && carrying !== a) carrying.pause();
+    carrying = a;
+    a.volume = Math.max(0, Math.min(1, want.vol));
+    if (Math.abs((a.currentTime || 0) - want.at) > 0.3) { try { a.currentTime = Math.max(0, want.at); } catch (e) {} }
+    if (a.paused) a.play().catch(() => {});
+  };
+  const stopAudio = () => { if (audio) { audio.pause(); audio = null; } if (clipEl) clipEl.pause(); if (insetEl) insetEl.pause(); stopEmbed(); stopCarry(); };
   const startAudio = (sh, lt) => {
     stopAudio();
     if (!sh.sound.take) return;
@@ -474,6 +503,7 @@ function mount(root, dataEl, drive) {
       else if (nx !== null) { reel.idx = nx; T = reel.items[nx].from + 0.01; T0 = T; t0 = now; last = -1; tuneTo(T); reel.step(nx); }
     }
     render();
+    carryStep();
     if (playing) tuneStep(shotAt(shots, T), now);
     if (playing) requestAnimationFrame(tick);
   };

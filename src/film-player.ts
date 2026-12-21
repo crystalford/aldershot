@@ -51,6 +51,7 @@ import { depthSrc } from "./film-depth.ts";
 import { needsDepth } from "./depth-move.ts";
 import { cardDrawing, type Drawing } from "./sketch.ts";
 import { findDrawing } from "./find-card.ts";
+import { withJoins } from "./film-joins.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
 import { DEPICTION_LABEL } from "./pictures.ts";
@@ -117,6 +118,11 @@ export interface PlayShot {
   embed?: string | null;
   /** How it comes in: the first shot of a section dissolves when the rule is on. */
   tin: "dissolve" | "cut";
+  /** THE JOINS (src/film-joins.ts), when the film's rule is on: how long a clip's own sound comes in before its picture, and runs on after it. */
+  lead?: number;
+  tail?: number;
+  /** A still with no camera of its own, drifting the way the shot before it was. */
+  carried?: "left" | "right";
   /** The credit line on the picture, when this shot is credited on screen. */
   credit: string | null;
   /** Who the shot is credited to, wherever the credit is shown: on the picture, or in the roll at the end. */
@@ -300,6 +306,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
   const newestTake = new Map<string, FilmTake>();
   for (const t of parts.takes ?? []) newestTake.set(`${t.ref.section}:${t.ref.i}`, t);
   const out: PlayShot[] = [];
+  /* The way the last shot's picture was drifting, for a still with no camera of its own to carry on (the joins). */
+  let drift: "left" | "right" | null = null;
   for (const s of film.sections) {
     s.blocks.forEach((b, i) => {
       const ref = { section: s.id, i };
@@ -363,6 +371,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const onScreen = edges ? stills.slice(0, edges.length) : stills;
       const montage = isMontage ? { cuts: onScreen.map((c, k) => ({ image: clipSrc(c), credit: creditOn ? cutCredits[k] : null, ...(c.stock ? { stock: c.stock } : {}), ...(isPhoto(c) ? {} : { video: true as const, from: Math.max(0, c.fromMs) / 1000 }) })), ...(b.montage?.glitch ? { glitch: true as const } : {}), ...(b.montage?.count ? { count: true as const } : {}), ...(b.montage?.beeps ? { beeps: true as const } : {}), ...(edges ? { edges } : {}) } : null;
       const montageBy = isMontage ? [...new Set(cutCredits.filter((c): c is string => Boolean(c)).map((c) => c.replace(/^Credit: /, "")))] : [];
+      /* THE JOINS: a still whose camera nobody chose keeps the eye moving the way the shot before it was (src/film-joins.ts). */
+      const carried = wide.joins && look === "picture" && !ramp && !isMontage && !b.camera && drift ? drift : null;
       out.push({
         section: s.id,
         sceneTitle: s.title,
@@ -384,7 +394,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         ...(file?.stock ? { stock: file.stock } : {}),
         made: (look === "picture" || look === "globe") && picture ? { maker: picture.maker, model: picture.model } : null,
         /* Under a speed ramp the still is held: the clock is what moves. */
-        camera: look === "picture" && (ramp || isMontage) ? { move: "still", x: 0.5, y: 0.5 } : look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
+        camera: look === "picture" && (ramp || isMontage) ? { move: "still", x: 0.5, y: 0.5 } : carried ? { move: carried, x: 0.5, y: 0.5 } : look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
+        ...(carried ? { carried } : {}),
         depth: look === "picture" && !ramp && !isMontage ? depth : null,
         inset,
         clip: filmed ? { src: `/media/${filmed.r2Key}`, durS: filmed.durMs ? filmed.durMs / 1000 : null, fromS: 0, sound: false } : clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, sound: clip.ownSound && mode === "sync" } : null,
@@ -409,6 +420,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
           take: take ? `/media/${take.r2Key}` : null,
         },
       });
+      const cam = out[out.length - 1].camera?.move;
+      drift = cam === "left" || cam === "right" ? cam : null;
     });
   }
   /* Credits not on any picture roll together at the end, after the last
@@ -444,7 +457,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       sound: { mode: "silence", says: "Credits", text: "", take: null },
     });
   }
-  return out;
+  /* And a clip's own sound carried across its cuts, where the rule is on. */
+  return wide.joins ? withJoins(out) : out;
 }
 
 /**

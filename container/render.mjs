@@ -1178,6 +1178,42 @@ function render(plan, res) {
         return c && c.svg ? `${line}\nduration ${Math.max(0.1, c.end_s - c.start_s).toFixed(3)}` : line;
       }).join("\n"));
 
+      /*
+       * THE JOINS (src/film-joins.ts): a clip's own sound heard across a cut,
+       * coming in before its picture or running on after it. Each is read
+       * from the clip's own file, the stretch just outside the shot, faded
+       * in to full at the cut or out from full after it, so it meets the
+       * shot's own sound at the level the shot has; laid at its moment in
+       * the film and mixed in. Done on the parts joined as they are, before
+       * captions, the clean-up and the loudness pass, which then treat it
+       * as the film's own sound: mixed in after them, it came in 10 dB under
+       * the clip it carries on from (measured on the encoder, 21 Dec). The
+       * picture is a stream copy, and the list below becomes the one file.
+       */
+      const carries = (Array.isArray(plan.carries) ? plan.carries : [])
+        .map((x) => ({ cut: Number(x && x.cut), from: Number(x && x.from), at: Number(x && x.at), dur: Number(x && x.dur), fade: x && x.fade === "out" ? "out" : "in" }))
+        .filter((x) => Number.isInteger(x.cut) && cuts[x.cut] && cuts[x.cut].url && x.from >= 0 && x.at >= 0 && x.dur > 0 && x.dur <= 5)
+        .slice(0, 200);
+      if (carries.length) {
+        job.stage = "carrying the sound across the cuts";
+        const args = ["-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES), "-f", "concat", "-safe", "0", "-i", listPath];
+        carries.forEach((x) => args.push("-ss", x.from.toFixed(3), "-t", x.dur.toFixed(3), "-i", at(cuts[x.cut].url)));
+        const g = carries.map((x, k) => {
+          const ms = Math.round(x.at * 1000);
+          return `[${k + 1}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,afade=t=${x.fade}:st=0:d=${x.dur.toFixed(3)},adelay=${ms}|${ms}[c${k}]`;
+        });
+        g.push("[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[main];[main]" + carries.map((_, k) => `[c${k}]`).join("") + `amix=inputs=${carries.length + 1}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]`);
+        const joined = `${dir}/joined.mp4`;
+        await runFfmpeg([
+          ...args,
+          "-filter_complex", g.join(";"),
+          "-map", "0:v", "-map", "[a]",
+          "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+          "-movflags", "+faststart", "-y", joined,
+        ]);
+        writeFileSync(listPath, `file '${joined.replace(/'/g, "'\\''")}'`);
+      }
+
       const outPath = `${dir}/out.mp4`;
       const cues = Array.isArray(plan.captions) ? plan.captions : [];
       const wantCaptions = cues.length > 0 && plan.captionStyle && plan.captionStyle !== "None";

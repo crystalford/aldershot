@@ -912,6 +912,23 @@ nobody can check.
   of five read (one site turns bots away). Not built: posts (X's API is
   paid; Reddit's terms), a site's proper name in place of its address
   ("theguardian.com"), and a find from an article older than three months.
+- **The joins: built** (21 Dec, src/film-joins.ts; the upgrade list's
+  twelfth swing, from the owner's "each shot looked great … but the full
+  video had no flow"). A film-wide rule, on by default: a clip heard in its
+  own sound comes in 1.5 s before its picture (the labs' Exhibit), rising
+  under the shot before, and runs on after it, fading, 0.8 s under a picture
+  with nothing said over it and 0.4 s under a voice; each only as long as
+  the file has sound for and never more than half the shot it crosses into;
+  none between two clips' own sounds, or into the credits. A still with no
+  camera of its own drifts the way the shot before it was drifting. The
+  player plays the carried sound from the clip's own file on the film's
+  clock; the encoder lays it before the clean-up and loudness pass (laid
+  after, it came in 10 dB under the clip; measured on the encoder locally,
+  21 Dec). Each shot's page says its joins. Not built: a J-cut between two
+  of the person's own lines (one voice, so the research's "on speaker
+  change" doesn't call for one), match cuts (the research's "frame
+  embeddings as suggestions"), a sound bridge of music across a section's
+  cut, and cutting on motion within a clip.
 - **The house look: built** (20 Dec, src/house.ts; the first swing of the
   upgrade list, "a level of quality that is just there from the start"). A
   film-wide rule, on by default: a cool light from the top left, a fainter

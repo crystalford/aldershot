@@ -36,6 +36,7 @@
  * because their sound is theirs and isn't fetched.
  */
 
+import { soundCarries } from "./film-joins.ts";
 import { housePlan, type HousePlan } from "./house.ts";
 import { plainWhy, RENDER_FAILED } from "./plain-why.ts";
 import type { ComputedFilm } from "./film-plan.ts";
@@ -313,6 +314,13 @@ export interface FilmRenderPlan {
   /** The house look (src/house.ts): the finish and grade over the picture, the chapter marks, and the sound under it. Absent when the rule is off. */
   house?: HousePlan;
   /**
+   * THE JOINS (src/film-joins.ts): a clip's own sound heard across a cut,
+   * read from the clip's own file (the cut it is the clip of), `from`
+   * seconds in, laid at `at` in the film for `dur`, rising in or falling
+   * out. Absent when nothing crosses a cut.
+   */
+  carries?: Array<{ cut: number; from: number; at: number; dur: number; fade: "in" | "out" }>;
+  /**
    * The drawing engine's own source, sent once, as the page is sent it
    * (src/sketch.ts, `drawingMotion`): the encoder draws each moment of a
    * moving drawing with the code the player draws it with. Absent when no
@@ -395,6 +403,8 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(s.inset ? { inset: { key: s.inset.src.replace(/^\/media\//, ""), layout: s.inset.layout } } : {}),
     };
   });
+  /* A clip's own sound across its cuts, read from the clip the encoder is sent for that shot. */
+  const carries = soundCarries(shots).map((c) => ({ cut: c.shot, from: c.from, at: c.at, dur: c.dur, fade: c.fade }));
   const moves = cuts.some((c) => c.motion);
   const pushes = cuts.some((c) => c.push);
   const globes = cuts.some((c) => c.globe);
@@ -416,6 +426,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     ...(globes ? { globe: globeEngine.toString(), globeFps: PUSH_FPS } : {}),
     ...(deeps ? { deep: depthEngine.toString(), deepFps: PUSH_FPS } : {}),
     ...(captions.length ? { captions, captionStyle: "Clean" as const } : {}),
+    ...(carries.length ? { carries } : {}),
     ...(beeps.length ? { beeps: { times: beeps, hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL, end: playTotal(shots) } } : {}),
     ...(house ? { house: housePlan(shots, { music: house.music, font: FONT.ui }) } : {}),
   };
