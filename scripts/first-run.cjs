@@ -1000,7 +1000,10 @@ async function main() {
     await until(() => crew() > 0, { limit: 60000, say: () => 'the crew was not sent' });
     const drawn = () => one("SELECT COUNT(*) AS n FROM film_drawings WHERE project_id=? AND state='done'", id).n;
     await until(() => drawn() > 0, { limit: 5 * 60000, say: () => `${drawn()} drawn` });
-    return `${secs(Date.now() - t)}: directed, the crew sent (${crew()} job${crew() === 1 ? '' : 's'}), ${drawn()} drawn so far`;
+    /* And the crew comes home: every job it was sent with is finished, one way or another, before the run's last check. */
+    const out = () => one("SELECT (SELECT COUNT(*) FROM jobs WHERE ref_id=? AND type='draw' AND state IN ('queued','running')) + (SELECT COUNT(*) FROM jobs j JOIN scout_runs r ON r.id = j.ref_id WHERE r.project_id=? AND j.type='scout' AND j.state IN ('queued','running')) AS n", id, id).n;
+    await until(() => out() === 0, { limit: 10 * 60000, say: () => `${out()} of the crew still out` });
+    return `${secs(Date.now() - t)}: directed, the crew sent (${crew()} job${crew() === 1 ? '' : 's'}) and back, ${drawn()} drawn`;
   });
 
   /* THE CONVERSATION, STREAMED (src/talk-stream.ts), on the real model: a remark nothing catches is answered in words, in pieces, and kept. */
