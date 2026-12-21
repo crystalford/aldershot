@@ -1403,7 +1403,29 @@ function render(plan, res) {
           g.push(`[${last}][c${k}]overlay=eof_action=pass:format=auto[f${k + 1}]`);
           last = `f${k + 1}`;
         });
-        g.push(`[${last}]${grade},format=yuv420p[v]`);
+        /*
+         * The shadows' blue (src/house.ts, HOUSE_SHADOWS): the frame tinted in
+         * its colour-difference planes, laid over itself through a mask that
+         * is strong in black and gone from 255/below up, so the highlights
+         * stay neutral. In YUV throughout: colorbalance turned every pixel
+         * into RGB and back and was most of a long film's finishing time.
+         * Then the grain, on brightness only. Absent from an older plan,
+         * whose grade carries its own.
+         */
+        const sh = house.shadows && typeof house.shadows === "object" ? house.shadows : null;
+        const tintU = sh ? clamp(sh.u, -20, 20, 0) : 0, tintV = sh ? clamp(sh.v, -20, 20, 0) : 0, below = sh ? clamp(sh.below, 1, 10, 2.2) : 2.2;
+        const grainS = clamp(house.grain, 0, 30, 0);
+        if (sh && (tintU || tintV)) {
+          g.push(
+            `[${last}]${grade},format=yuv444p,split=3[ga][gb][gc]`,
+            `[gb]lutyuv=u=val+${tintU}:v=val+${tintV}[gt]`,
+            `[gc]lutyuv=y='clip(255-val*${below},0,255)':u=128:v=128,extractplanes=y,format=gray,split=3[m1][m2][m3]`,
+            "[m1][m2][m3]mergeplanes=0x001020:yuv444p[gm]",
+            `[ga][gt][gm]maskedmerge${grainS ? `,noise=c0s=${grainS}:c0f=t+u` : ""},format=yuv420p[v]`,
+          );
+        } else {
+          g.push(`[${last}]${grade}${grainS ? `,noise=c0s=${grainS}:c0f=t+u` : ""},format=yuv420p[v]`);
+        }
 
         const mixes = ["[main]"];
         g.push("[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,asplit=2[main][sc]");

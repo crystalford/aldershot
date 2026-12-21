@@ -63,10 +63,33 @@ export const GRAIN_SVG =
 
 /**
  * The grade, as the encoder's filters: contrast up a touch, colour down a
- * touch, shadows a little blue and highlights left neutral (warming them is
- * the amber this look avoids), and a fine grain that moves.
+ * touch. Then the shadows a little blue and the highlights left neutral
+ * (warming them is the amber this look avoids), and a fine grain that
+ * moves — each its own part of the plan (`HOUSE_SHADOWS`, `HOUSE_GRAIN`).
+ *
+ * WHY IN PARTS. This was one filter list, with ffmpeg's colorbalance for the
+ * blue and a grain on every plane, and it was the slow end of a long film:
+ * a twenty-minute film took 45 minutes to finish on the encoder's two-core
+ * twin (21 Dec), because colorbalance turns every pixel into RGB and back
+ * (49 s a minute of 1080p, against 22 s for the encode itself) and the
+ * grain on the colour planes cost 22 s more. The blue now goes into the
+ * colour-difference planes through a mask made from how dark each pixel
+ * is, so it is still the shadows and not the highlights; the grain is on
+ * brightness only. The same frame, graded both ways, differs by one level
+ * in 255 on average; the grade costs 45 s a minute of 1080p instead of 113,
+ * and two minutes of the sample film finished in 168 s instead of 281.
  */
-export const HOUSE_GRADE = "eq=contrast=1.06:saturation=0.9:gamma=0.98,colorbalance=bs=0.05:bm=0.02,noise=alls=5:allf=t";
+export const HOUSE_GRADE = "eq=contrast=1.06:saturation=0.9:gamma=0.98";
+
+/**
+ * The shadows' blue: `u` added to the blue-difference plane and `v` to the
+ * red-difference plane, at full strength in black and none from a
+ * brightness of 255/`below` up.
+ */
+export const HOUSE_SHADOWS = { u: 4, v: -1, below: 2.2 } as const;
+
+/** The grain: how strong, on brightness only, moving every frame. */
+export const HOUSE_GRAIN = 5;
 
 /** How long a chapter mark stays, and how long it takes to come and go. */
 export const CHAPTER_S = 3.2;
@@ -126,6 +149,10 @@ export interface HousePlan {
   finish: string;
   /** The encoder's grade. */
   grade: string;
+  /** The shadows' blue, through a mask of how dark each pixel is (`HOUSE_SHADOWS`). */
+  shadows: { u: number; v: number; below: number };
+  /** The grain's strength, on brightness only (`HOUSE_GRAIN`). */
+  grain: number;
   chapters: HouseChapter[];
   chapterS: number;
   fadeS: number;
@@ -148,6 +175,8 @@ export function housePlan(shots: PlayShot[], o: { music: boolean; font: string }
   return {
     finish: FINISH_SVG,
     grade: HOUSE_GRADE,
+    shadows: { ...HOUSE_SHADOWS },
+    grain: HOUSE_GRAIN,
     /* A section shorter than its mark would carry the mark into the next one: it gets none. */
     chapters: firsts.filter((s) => sectionLength(shots, s.section) >= CHAPTER_S + 0.5).map((s) => ({ start: s.startS, svg: chapterSvg(s.sceneN, s.sceneTitle, o.font) })),
     chapterS: CHAPTER_S,

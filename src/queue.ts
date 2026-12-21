@@ -178,7 +178,7 @@ export type JobMessage =
   /* Measuring the sound of videos read before sound was measured (src/moment-sound.ts), asked for by a cut told to run calmest first. */
   | { type: "sound"; jobId: string; userId: string; sourceIds: string[] }
   /* The film, rendered (src/film-render.ts): a render row of kind 'film', made before this is sent. */
-  | { type: "film-render"; jobId: string; userId: string; projectId: string; renderId: string }
+  | { type: "film-render"; jobId: string; userId: string; projectId: string; renderId: string; /** Taken on from an earlier job (src/encode.ts, StillEncoding): the encoder's id for the render, and when it began. */ encodeId?: string; since?: number }
   | { type: "reactions"; jobId: string; userId: string; projectId: string; about: string }
   | { type: "outline"; jobId: string; userId: string; projectId: string; topic: string }
   /*
@@ -419,10 +419,13 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       if (take.verdict !== "matches") console.log(`[film-take] ${msg.takeId}: ${take.verdict} — ${take.reason}`);
       return;
     }
-    case "film-render":
-      await runFilmRender(env, { userId: msg.userId, projectId: msg.projectId, renderId: msg.renderId, jobId: msg.jobId });
+    case "film-render": {
+      const on = await runFilmRender(env, { userId: msg.userId, projectId: msg.projectId, renderId: msg.renderId, jobId: msg.jobId, ...(msg.encodeId ? { encodeId: msg.encodeId, since: msg.since } : {}) });
+      /* Still going on the encoder after as long as one job may wait: a new job takes it on, and this one ends (src/encode.ts, StillEncoding). */
+      if (on) return void (await dispatch(env, { waitUntil: () => undefined }, { ...msg, encodeId: on.encodeId, since: on.since }));
       await tellRenderFinished(env, msg.userId, msg.renderId, env.APP_ORIGIN);
       return;
+    }
     case "loop": {
       /* A step of a plan's loop (src/loop-run.ts): starting it, or one round. Said on the plan page while it runs. */
       await startJob(env.DB, msg.jobId, "looking again");
