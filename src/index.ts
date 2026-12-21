@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { isService, isTestable, removeServiceKey, saveServiceKey, serviceKeyShown, serviceSays, testKey } from "./service-keys.ts";
 import { sendCrew } from "./film-crew-send.ts";
 import { doorOf, scriptTitle } from "./door.ts";
 import { markShortsDoor, shortsDoorOnce } from "./door-run.ts";
@@ -9385,6 +9386,35 @@ app.post("/settings/picture-key/off", async (c) => {
   return c.redirect(`/settings?pk=${maker}&said=off#pk-${maker}`, 303);
 });
 
+/* Integrations (src/service-keys.ts): a library's key, checked before it is saved, and taken off. */
+app.post("/settings/service-key", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const f = await c.req.parseBody();
+  if (!isService(f.service)) return c.redirect("/settings#integrations", 303);
+  const out = await saveServiceKey(c.env, user.id, f.service, typeof f.key === "string" ? f.key : "");
+  return c.redirect(`/settings?sk=${f.service}&said=${out.code}#sk-${f.service}`, 303);
+});
+
+app.post("/settings/service-key/off", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const f = await c.req.parseBody();
+  if (!isService(f.service)) return c.redirect("/settings#integrations", 303);
+  await removeServiceKey(c.env.DB, user.id, f.service);
+  return c.redirect(`/settings?sk=${f.service}&said=off#sk-${f.service}`, 303);
+});
+
+/* Test it: the key that is on, asked again, nothing saved or changed (src/service-keys.ts, testKey). */
+app.post("/api/key-test", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const b = await c.req.json<{ which?: string }>().catch(() => null);
+  if (!isTestable(b?.which)) return c.json({ ok: false, says: "There’s nothing by that name to test." }, 400);
+  const out = await testKey(c.env, user.id, b.which);
+  return c.json({ ok: out.ok, says: out.says });
+});
+
 app.delete("/api/own-key", async (c) => {
   const user = await requireUser(c);
   await removeOwnKey(c.env.DB, user.id);
@@ -9623,6 +9653,14 @@ app.get("/settings", async (c) => {
           last_import_at: x.last_import_at,
         })),
         ownKey: await ownKey(c.env, user.id),
+        pixabay: {
+          key: await serviceKeyShown(c.env, user.id, "pixabay"),
+          said: (() => {
+            const code = c.req.query("said") ?? "";
+            const says = c.req.query("sk") === "pixabay" ? serviceSays("pixabay", code) : null;
+            return says ? { ok: code === "ok" || code === "off", says } : null;
+          })(),
+        },
         webhook: { row: await webhookOf(c.env.DB, user.id), said: WEBHOOK_SAID[c.req.query("webhook") ?? ""] ?? null, secret: c.req.query("secret") === "show" ? await webhookSecret(c.env, user.id) : null },
         arrivals: { on: await mailsArrivals(c.env.DB, user.id), canSend: Boolean(c.env.EMAIL && c.env.MAIL_FROM && c.env.APP_ORIGIN) },
         /* Who makes this account's generated pictures, by the function the job asks (src/maker-keys.ts). */
