@@ -252,7 +252,7 @@ export const ANTHROPIC_REASON = ANTHROPIC_BEST;
  * `loadBearing` is the word that decides. It does not mean important; it
  * means an invariant depends on the answer being right.
  */
-export type Capability = "judge" | "classify" | "direct" | "read" | "name" | "arrange" | "draw" | "route" | "rules";
+export type Capability = "judge" | "classify" | "direct" | "read" | "name" | "arrange" | "draw" | "route" | "rules" | "stage";
 
 /**
  * HOW HARD THE MODEL THINKS, which is a second axis and was not being used.
@@ -422,6 +422,15 @@ export const CAPABILITIES: Record<Capability, CapabilitySpec> = {
        same way twice — which also lets the call cache answer it. "Draw
        another" is a different question rather than a re-roll: it names the
        drawings already tried, so it gets a different answer on purpose. */
+    temperature: 0,
+  },
+  stage: {
+    why: "Decides what is on screen for each shot of a film: a graphic, something real to find, a depiction or the words. Code holds it to the rhythm rules after (src/film-director.ts), and only shots nobody has touched are decided.",
+    loadBearing: false,
+    longContext: false,
+    /* A choice of four per shot and a sentence, over a whole script at once: the order matters, so it is one call per forty shots rather than one per shot. */
+    effort: "medium",
+    /* The same film should be directed the same way twice, which also lets the call cache answer a second press. */
     temperature: 0,
   },
   route: {

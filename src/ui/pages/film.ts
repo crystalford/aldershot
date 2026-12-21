@@ -44,6 +44,7 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
+import { stageShots } from "../../film-director.ts";
 import { maybeClaims } from "../../film-claim-looks.ts";
 import { readWhys, spokenLines, unreadCount, type ClaimReads } from "../../film-claim-read.ts";
 import type { ClaimSearch } from "../../claim-scout.ts";
@@ -53,7 +54,7 @@ import { beatOf, tempoNow, tempoSays } from "../../film-tempo.ts";
 import { milestones, sittingView, type SitItem } from "../../film-sitting.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
-import type { ComputedBlock, ComputedSection, FilmPlan, SectionRule } from "../../film-plan.ts";
+import type { ComputedBlock, ComputedFilm, ComputedSection, FilmPlan, SectionRule } from "../../film-plan.ts";
 import { pictureNeed, planFill, sectionNeed, type BlockRef, type PictureNeed } from "../../film-needs.ts";
 import type { Find } from "../../film-crew.ts";
 import type { FilmTake } from "../../film-takes.ts";
@@ -227,6 +228,8 @@ export interface FilmPageData {
   direction?: DirectionShown | null;
   /** Where the film-wide rules stand (src/film-wide.ts). */
   wide?: Wide;
+  /** Whether the director is at work on the film, and why the last time stopped (src/film-direct-run.ts). */
+  stage?: { running: boolean; failed: string | null };
   /** The look the film's generated pictures are made in (src/picture-look.ts). */
   look?: Look;
   /** What the pictures can cost, for the card at the top of Rules (src/film-budget.ts). */
@@ -296,6 +299,22 @@ const mmss = (ms: number): string => `${Math.floor(ms / 60000)}:${String(Math.fl
  * track; the words are ours and say what the track will do before it is
  * chosen, and what it is doing once it is there (src/film-music.ts).
  */
+/*
+ * DIRECT THE FILM (src/film-director.ts): beside Fill, while any shot is
+ * still the script's "A drawing for …". It decides what each of those shows;
+ * Fill then makes them. While it works, the button says so; when it stopped,
+ * the reason is said under it.
+ */
+export const DIRECT_PRESS = "Direct the film";
+export const DIRECT_WHY = "Decides what’s on screen for every shot you haven’t changed: a graphic, something real to find, a depiction, or the words themselves.";
+export const DIRECTING = "Directing the film. It takes about a minute; this page will show what changed.";
+function directButton(d: FilmPageData, film: ComputedFilm): string {
+  const left = stageShots(film).filter((s) => s.ask).length;
+  if (d.stage?.running) return `<span id="direct" data-content style="display:inline-block;font-size:${SIZE.secondary};padding:9px 4px;color:${C.ink70}">${DIRECTING}</span>`;
+  if (!left) return "";
+  return `<form id="direct" method="post" action="/p/${esc(d.projectId)}/film/direct" style="margin:0;display:inline-block"><button type="submit" title="${esc(DIRECT_WHY)}" style="font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};border:none;background:transparent;color:${C.ink};box-shadow:inset 0 0 0 1px ${C.ink32};cursor:pointer">${DIRECT_PRESS}</button></form>${d.stage?.failed ? `<span data-content style="font-size:${SIZE.meta};color:${ACCENT.red};align-self:center">${esc(d.stage.failed)}</span>` : ""}`;
+}
+
 /** The press that listens for a track's beat again. */
 export const TEMPO_AGAIN = "Listen for its beat";
 function musicCard(projectId: string, music: FilmMusic | null, shots: PlayShot[], now = Date.now()): string {
@@ -449,7 +468,7 @@ export function renderFilm(d: FilmPageData): string {
       wait ? `<a href="/p/${esc(d.projectId)}/film/look" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Look through what came back</a>` : ""
     }${
       sendable.length ? `<a href="/p/${esc(d.projectId)}/film/fill" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};${wait ? `background:transparent;color:${C.ink};box-shadow:inset 0 0 0 1px ${C.ink32}` : `background:${C.ink};color:${C.canvas}`};text-decoration:none">Fill the film</a>` : ""
-    }<a href="/p/${esc(d.projectId)}/film/scenes" title="One scene at a time: the rough cut beside what it’s becoming" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);text-decoration:none">Scene by scene</a></div>
+    }${directButton(d, film)}<a href="/p/${esc(d.projectId)}/film/scenes" title="One scene at a time: the rough cut beside what it’s becoming" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);text-decoration:none">Scene by scene</a></div>
     ${
       /* The crew's news, never silent: a run that failed, and shots a
          finished run came back without (the board says what he tried). */
