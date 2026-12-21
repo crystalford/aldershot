@@ -195,6 +195,40 @@ export interface ScoutAdapter {
 
 /* ── Running searches ───────────────────────────────────────────────────── */
 
+/** Each source as a person would name it. */
+export const SOURCE_NAMES: Record<AdapterName, string> = {
+  youtube: "YouTube",
+  twitch: "Twitch",
+  websearch: "Web search",
+  podcast: "Podcasts",
+  gdelt_tv: "GDELT television",
+  gdelt_news: "GDELT news",
+  user_captures: "Your captures",
+};
+export const sourceName = (name: string): string => SOURCE_NAMES[name as AdapterName] ?? name;
+
+/**
+ * A search that never reached its source. Workerd says so as "internal
+ * error; reference = …" when the address can't be looked up or connected
+ * to (tried 21 Dec: an address that doesn't resolve throws exactly that,
+ * and the runtime prints it), or "Network connection lost" when it is
+ * dropped. Every real run's Scout logged dozens of those lines, and each
+ * failed search kept the reference as its reason, which said nothing.
+ */
+export const isUnreached = (e: unknown): boolean =>
+  e instanceof Error && (/internal error; reference =/.test(e.message) || /network connection lost/i.test(e.message) || /fetch failed/i.test(e.message));
+const isTimeout = (e: unknown): boolean => e instanceof Error && (e.name === "TimeoutError" || /timed out|timeout/i.test(e.message));
+
+/** After this many searches in a row that couldn't reach a source, its round stops: the next would wait to fail the same way. */
+export const UNREACHED_STOP = 2;
+
+/** Why a search failed, in words: unreachable, too slow, or what the source said. */
+export function failSays(name: string, e: unknown): string {
+  if (isUnreached(e)) return `${sourceName(name)} couldn't be reached`;
+  if (isTimeout(e)) return `${sourceName(name)} didn't answer in time`;
+  return e instanceof Error ? e.message : String(e);
+}
+
 export interface SearchRequest {
   adapter: AdapterName;
   beatId: string | null;
@@ -323,9 +357,16 @@ export async function runSearches(
   await Promise.all(
     [...byAdapter].map(async ([name, indices]) => {
       const adapter = adapters.get(name)!;
+      /* How many of this adapter's searches in a row couldn't reach it. */
+      let unreached = 0;
       for (const i of indices) {
         const req = requests[i];
         const row = rows[i];
+        if (unreached >= UNREACHED_STOP) {
+          row.outcome = "failed";
+          row.failReason = `${sourceName(name)} couldn't be reached on ${UNREACHED_STOP} searches in a row, so it wasn't asked again this round`;
+          continue;
+        }
         const free = adapter.freeSearch?.(req.query, req.family) === true;
         const units = free ? 0 : adapter.quota.perSearch;
 
@@ -367,8 +408,11 @@ export async function runSearches(
           } else {
             row.outcome = "failed";
           }
-          row.failReason = e instanceof Error ? e.message : String(e);
+          row.failReason = failSays(name, e);
+          unreached = isUnreached(e) ? unreached + 1 : 0;
+          continue;
         }
+        unreached = 0;
       }
     }),
   );
