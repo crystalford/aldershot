@@ -756,6 +756,20 @@ async function main() {
     });
   }
 
+  /* ONE BOX, THREE DOORS (src/door.ts). In the room: a script pasted in says it becomes a film, and Run it makes the film, with no "Which video?". */
+  await press("a script pasted in the room's box says it becomes a film, and Run it makes the film", async () => {
+    await go(BASE + "/");
+    const box = page.locator("#composer #brief");
+    if (!(await box.count())) return "the room has no box";
+    await box.fill("# The launch\n\nOn the fourth of October a ball of aluminium went up from Baikonur. It beeped.\n\n# The reply\n\nEngineers in America were told to catch up, and the papers said so, every morning, for a year.");
+    const says = await until(async () => /becomes a film/.test(await page.locator("#doorSays").innerText({ timeout: 2000 }).catch(() => "")) || "the line under the box doesn't say it becomes a film");
+    if (says !== true) return says;
+    await page.locator('#composer button[type="submit"]').click();
+    const went = await until(async () => /\/p\/[^/]+\/film$/.test(new URL(page.url()).pathname) || "it stayed on " + page.url().replace(BASE, ""), 15000);
+    if (went !== true) return went;
+    return (await page.locator("text=The launch").count()) > 0 || "the film has no scene from the script";
+  });
+
   await browser.close();
   if (bad.length) {
     console.log("\n✘ presses — " + bad.length + " didn't do what it is for:");

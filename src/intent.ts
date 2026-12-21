@@ -16,7 +16,8 @@
 export type Intent = "extract" | "shorts" | "tighten" | "compose" | "react" | "essay";
 export type IntentRead = Intent | "unclear";
 
-const PATTERNS: Array<[IntentRead, RegExp]> = [
+/** Exported for the page's own reading of the box (src/door.ts, DOOR_SCRIPT), so the two read the same words. */
+export const INTENT_PATTERNS: Array<[IntentRead, RegExp]> = [
   ["react", /\b(react|reaction|respond|commentary|talk over)\b/],
   ["essay", /\b(essay|documentary|argument about|video about)\b/],
   ["shorts", /\b(shorts?|tiktok|reels?|vertical|9:16)\b/],
@@ -29,7 +30,7 @@ const PATTERNS: Array<[IntentRead, RegExp]> = [
 export function readIntent(brief: string): IntentRead {
   const t = (brief || "").toLowerCase();
   if (!t.trim()) return "compose";
-  for (const [kind, re] of PATTERNS) if (re.test(t)) return kind;
+  for (const [kind, re] of INTENT_PATTERNS) if (re.test(t)) return kind;
   return "unclear";
 }
 

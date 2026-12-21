@@ -8,6 +8,7 @@
  * is worse than not having a cap.
  */
 
+import { openShortsDoor } from "./door-run.ts";
 import { verifyReads } from "./home-fetch.ts";
 import { verifyQuote } from "./scout-verify.ts";
 import { setVerification } from "./scout-store.ts";
@@ -266,6 +267,17 @@ export async function readSource(env: Env, src: Source, opts: IngestOpts): Promi
         }, opts.ctx);
       } catch (err) {
         console.log(`[ingest] couldn't start "${src.brief}": ${err instanceof Error ? err.message : String(err)}`);
+      }
+    } else if (opts.ctx) {
+      /* Came in by the shorts door (src/door-run.ts): its cut is opened now, for its page to go to once. */
+      const ctx = opts.ctx;
+      try {
+        await openShortsDoor(env.DB, src.id, async () => {
+          const r = await begin(env, { userId: src.user_id, sourceId: src.id, brief: "", sourceTitle: src.title, fresh: true }, ctx);
+          return "projectId" in r && typeof r.projectId === "string" ? r.projectId : null;
+        });
+      } catch (err) {
+        console.log(`[ingest] couldn't open the shorts for ${src.id}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
 

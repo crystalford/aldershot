@@ -133,7 +133,7 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE sources (id TEXT PRIMARY KEY, user_id TEXT, title TEXT, filename TEXT,
       origin TEXT, r2_key TEXT, proxy_r2_key TEXT, sound_r2_key TEXT, stream_uid TEXT,
       duration_s INTEGER, width INTEGER, height INTEGER,
-      transcript_state TEXT, poster_r2_key TEXT, cut_title TEXT, brief TEXT, bytes INTEGER,
+      transcript_state TEXT, poster_r2_key TEXT, cut_title TEXT, brief TEXT, door TEXT, bytes INTEGER,
       timing_source TEXT, aligned_at INTEGER,
       connection_id TEXT, foreign_id TEXT, recorded_at INTEGER, starts_at_s REAL, fetched_from TEXT,
       created_at INTEGER, deleted_at INTEGER);

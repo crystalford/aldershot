@@ -3442,8 +3442,47 @@ if (composer) {
     }
   };
 
+  /*
+   * WHICH DOOR (src/door.ts). What is in the box decides what it makes, and
+   * the line under it says which as you type, attach or clear: a video with
+   * nothing typed is your shorts, a script is a film, a subject is an essay.
+   * window.doorOf is the server's own reading, built from the same words.
+   */
+  const doorLine = $("#doorSays");
+  const doorNow = () => (window.doorOf ? window.doorOf({ text: brief.value, video: Boolean(picked) }) : "cut");
+  const sayDoor = () => {
+    if (!doorLine || !window.DOOR_SAYS) return;
+    const says = window.DOOR_SAYS[doorNow()] || "";
+    doorLine.textContent = says;
+    doorLine.hidden = !says;
+  };
+  brief.addEventListener("input", sayDoor);
+  composer.addEventListener("change", sayDoor);
+  composer.addEventListener("drop", () => setTimeout(sayDoor, 0));
+  $("#clearFile")?.addEventListener("click", () => setTimeout(sayDoor, 0));
+
   composer.addEventListener("submit", async (e) => {
     e.preventDefault();
+
+    /* A SCRIPT GOES STRAIGHT TO A FILM: no "Which video?", because it isn't about a video. */
+    if (!picked && doorNow() === "film") {
+      const button = composer.querySelector('button[type="submit"]');
+      button.disabled = true;
+      try {
+        const res = await fetch("/api/begin", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ sourceId: "", brief: brief.value, door: "film" }),
+        });
+        const done = await res.json().catch(() => ({}));
+        if (!res.ok || !done.href) throw new Error(done.error || "That didn't start");
+        location.href = done.href;
+      } catch (err) {
+        button.disabled = false;
+        toast((err && err.message) || "That didn't start");
+      }
+      return;
+    }
 
     /*
      * NEVER SILENTLY NOTHING.
@@ -3483,6 +3522,8 @@ if (composer) {
           contentType: picked.type || "video/mp4",
           bytes: picked.size,
           brief: brief.value.trim(),
+          /* Nothing typed: the shorts door. The server reads it again (src/door-run.ts). */
+          door: doorNow() === "shorts" ? "shorts" : null,
         }),
       }).then((r) => r.json());
       if (start.error) throw new Error(start.error);
@@ -3543,6 +3584,7 @@ if (composer) {
         picked = null;
         attached.hidden = true;
         brief.value = "";
+        sayDoor();
         return;
       }
 
@@ -5495,6 +5537,41 @@ document.querySelectorAll(".short-skip").forEach((btn) => {
  * the values are read off the pressed buttons at the moment of the request,
  * so there is no second copy of the choice to drift from what is on screen.
  */
+/*
+ * MAKE THESE, ALL AT ONCE (src/ui/pages/cut.ts, makeAll). Each is made as
+ * "Make it" makes one, one after another, and the button counts them as they
+ * are asked for. What didn't start is said, with how many.
+ */
+document.querySelectorAll(".shorts-make-all").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    if (btn.disabled) return;
+    /* A second press makes only what didn't start the first time. */
+    const started = btn.startedIds || (btn.startedIds = new Set());
+    const ids = (btn.getAttribute("data-blocks") || "").split(",").filter((x) => x && !started.has(x));
+    const label = btn.querySelector("span") || btn;
+    const was = label.textContent;
+    btn.disabled = true;
+    let made = 0, failed = 0;
+    for (const id of ids) {
+      label.textContent = "Starting " + (made + failed + 1) + " of " + ids.length + "…";
+      try {
+        const res = await fetch("/api/projects/" + btn.getAttribute("data-project") + "/blocks/short", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ block: id, aspect: "9:16", captionStyle: "Bold", reframe: "Follow the speaker" }),
+        });
+        if (res.ok) { made += 1; started.add(id); } else failed += 1;
+      } catch { failed += 1; }
+    }
+    label.textContent = made ? "Making " + made + (made === 1 ? " short" : " shorts") : was;
+    btn.disabled = failed === 0 && made > 0;
+    window.toast(
+      (made ? "Making " + made + (made === 1 ? " short" : " shorts") + ". They land in Footage, under Exports." : "") +
+      (failed ? (made ? " " : "") + failed + " didn't start; press it again for those." : ""),
+    );
+  });
+});
+
 document.querySelectorAll(".short-make").forEach((btn) => {
   btn.addEventListener("click", async () => {
     const panel = btn.closest(".short-focus");

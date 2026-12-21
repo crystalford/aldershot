@@ -1103,6 +1103,7 @@ ALTER TABLE sources ADD COLUMN foreign_id TEXT;
 ALTER TABLE sources ADD COLUMN recorded_at INTEGER;
 ALTER TABLE sources ADD COLUMN starts_at_s REAL;
 ALTER TABLE sources ADD COLUMN fetched_from TEXT;
+ALTER TABLE sources ADD COLUMN door TEXT;
 ALTER TABLE home_fetch_jobs ADD COLUMN mission_id TEXT;
 ALTER TABLE renders ADD COLUMN promised_s INTEGER;
 ALTER TABLE v2_clips ADD COLUMN start_word INTEGER;
