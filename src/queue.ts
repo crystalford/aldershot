@@ -23,6 +23,7 @@
  * stale copy of a project the user has since edited.
  */
 
+import { fillOnceDirected } from "./film-crew-send.ts";
 import { tellRenderFinished } from "./webhook.ts";
 import { accountEnv } from "./own-key.ts";
 import type { Env } from "./env.ts";
@@ -167,7 +168,8 @@ export type JobMessage =
   | { type: "film-draw"; jobId: string; userId: string; projectId: string; ids: string[] }
   | { type: "loop"; jobId: string; userId: string; planId: string }
   /* The director deciding what is on screen for every untouched shot of a film (src/film-direct-run.ts). */
-  | { type: "stage"; jobId: string; userId: string; projectId: string }
+  /* thenFill: once directed, send the crew as Fill would (src/film-crew-send.ts) — a film made from one sentence. */
+  | { type: "stage"; jobId: string; userId: string; projectId: string; thenFill?: boolean }
   /* Reading how deep one generated still is (src/film-depth.ts). The row says a reading was asked for before this is sent. */
   | { type: "film-depth"; jobId: string; userId: string; projectId: string; id: string }
   /* Listening for the beat of a film's music (src/film-tempo.ts). The track's row says a listening was asked for before this is sent. */
@@ -441,6 +443,14 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
         return void (await failJob(env.DB, msg.jobId, "Directing stopped before it finished. Press it again."));
       }
       await finishJob(env.DB, msg.jobId);
+      /* Asked to fill once directed: the crew goes out for what each shot now shows. A failure here is the fill's, said on the film, never the direction's. */
+      if (msg.thenFill) {
+        try {
+          await fillOnceDirected(env, { waitUntil: () => {} }, msg.userId, msg.projectId);
+        } catch (err) {
+          console.log(`[stage] ${msg.projectId}: the fill after directing didn't start: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
       return;
     }
     case "film-draw": {

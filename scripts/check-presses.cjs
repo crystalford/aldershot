@@ -770,6 +770,20 @@ async function main() {
     return (await page.locator("text=The launch").count()) > 0 || "the film has no scene from the script";
   });
 
+  /* AN ESSAY FROM ONE SENTENCE (src/film-crew-send.ts): Lay it out with "Then direct it and fill it" ticked sends the director at once.
+     Here there is no model, so the press is that the film opens with the director at work, or saying why it stopped. */
+  await press("Lay it out with “then direct it and fill it” opens the film with the director sent", async () => {
+    await go(BASE + "/film/new");
+    await page.fill("#film-title", "Directed at once");
+    await page.fill("#film-script", "# One\n\nThe kettle was in the last box.\n\n# Two\n\nWe left at six.");
+    await page.locator('input[name="make"]').check();
+    await page.locator('form[action="/film/new"] button[type="submit"]').click();
+    const went = await until(async () => /\/p\/[^/]+\/film$/.test(new URL(page.url()).pathname) || "it stayed on " + page.url().replace(BASE, ""), 15000);
+    if (went !== true) return went;
+    const text = await page.locator("body").innerText();
+    return /The film is being directed\.|Directing stopped before it finished|Directing the film\./.test(text) || "the film doesn't say the director was sent";
+  });
+
   await browser.close();
   if (bad.length) {
     console.log("\n✘ presses — " + bad.length + " didn't do what it is for:");

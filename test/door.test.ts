@@ -101,9 +101,9 @@ test("the routes take each door from the box and check it again", () => {
   assert.match(idx, /const toShorts = await shortsDoorOnce\(c\.env\.DB, src\.id\);\s*if \(toShorts\) return c\.redirect\(toShorts, 302\);/);
   assert.match(readFileSync("src/ingest.ts", "utf8"), /await openShortsDoor\(env\.DB, src\.id, async \(\) => \{/);
   const client = readFileSync("src/ui/client.ts", "utf8");
-  assert.match(client, /if \(!picked && doorNow\(\) === "film"\) \{/);
+  assert.match(client, /const door = picked \? "" : doorNow\(\);\s*if \(door === "film" \|\| door === "essay"\) \{/);
   assert.match(client, /door: doorNow\(\) === "shorts" \? "shorts" : null,/);
-  assert.match(client, /body: JSON\.stringify\(\{ sourceId: "", brief: brief\.value, door: "film" \}\),/);
+  assert.match(client, /body: JSON\.stringify\(\{ sourceId: "", brief: brief\.value, door: door \}\),/);
 });
 
 test("the landing page says the same three doors, before anyone signs in", () => {

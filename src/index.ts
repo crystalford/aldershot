@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { sendCrew } from "./film-crew-send.ts";
 import { doorOf, scriptTitle } from "./door.ts";
 import { markShortsDoor, shortsDoorOnce } from "./door-run.ts";
 import { addCutExchange, cutChatSystem, cutTalk, cutTurns, notFoundSays, quotesNotFound, talkOrChange } from "./cut-chat.ts";
@@ -113,11 +114,11 @@ import { renderFill } from "./ui/pages/fill.ts";
 import { renderBooth } from "./ui/pages/booth.ts";
 import { marksFor, showsSaid } from "./cut-marks.ts";
 import { addFilmTake, boothLine, filmTakes, lineKey, nextUnrecorded, readLine, setTakeLayout, takeFile, takeLayout } from "./film-takes.ts";
-import { fillBeats, isReal, readLink } from "./film-crew.ts";
+import { isReal, readLink } from "./film-crew.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
-import { MAX_SHOT_S, MIN_BLOCK_S, strictShots, type ComputedFilm, type FilmPlan } from "./film-plan.ts";
+import { MAX_SHOT_S, MIN_BLOCK_S, strictShots } from "./film-plan.ts";
 import type { GenRoom } from "./film-direction.ts";
-import { designDrawing, isHandDesign, offerFits, pictureOffer, rewordDrawing, seedWords, startDrawings } from "./film-drawings.ts";
+import { designDrawing, isHandDesign, offerFits, pictureOffer, rewordDrawing, seedWords } from "./film-drawings.ts";
 import { askDepth } from "./film-depth.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
 import { budgetView, getBudget, isBudget, recFor, setBudget, stillPrice, type RecWay } from "./film-budget.ts";
@@ -2674,52 +2675,6 @@ async function genRoom(env: Env, user: { id: string; plan?: string | null }, pro
   };
 }
 
-/**
- * SEND THE CREW: one drawing job for the shots that are Sketch's, its rows
- * written first so the shots read as being drawn before the job has started
- * (src/film-drawings.ts), and one Scout run for the real things, with the
- * shots written as his beats so he looks for exactly those
- * (src/film-crew.ts). Fill's press and a direction's Go both send the crew
- * through here, so the two can't send it differently.
- */
-async function sendCrew(
-  env: Env,
-  ctx: ExecutionContext,
-  userId: string,
-  projectId: string,
-  plan: FilmPlan,
-  film: ComputedFilm,
-  scoutRefs: BlockRef[],
-  drawRefs: BlockRef[],
-  /* "fill" when a person pressed Fill or Go; "standing" for the night's look (src/scout-night.ts). */
-  trigger: "fill" | "standing" = "fill",
-): Promise<{ runId: string | null; drawingIds: string[] }> {
-  let drawingIds: string[] = [];
-  if (drawRefs.length) {
-    drawingIds = await startDrawings(env.DB, projectId, drawRefs);
-    const job = await createJob(env.DB, { user_id: userId, type: "draw", ref_id: projectId });
-    await dispatch(env, ctx, { type: "film-draw", jobId: job.id, userId, projectId, ids: drawingIds });
-  }
-  let runId: string | null = null;
-  if (scoutRefs.length) {
-    const brief = plan.claim;
-    runId = await createRun(env.DB, { projectId, trigger, brief });
-    await writeBeats(env.DB, { runId, projectId, beats: fillBeats(film, scoutRefs) });
-    const job = await createJob(env.DB, { user_id: userId, type: "scout", ref_id: runId });
-    await dispatch(env, ctx, {
-      type: "scout",
-      jobId: job.id,
-      userId,
-      runId,
-      projectId,
-      /* Who it's about, which the crowd and seed families hang off: the
-         film's own sentence, as the plan route does with a brief. */
-      subject: brief.split(/\s+/).slice(0, 4).join(" "),
-      brief,
-    });
-  }
-  return { runId, drawingIds };
-}
 
 /**
  * The press. One Scout run for every real thing the plan says is still
@@ -4103,7 +4058,9 @@ app.get("/film/new", async (c) => {
   const user = await requireUser(c);
   /* A sentence sent here from Home (POST /api/begin, an essay with no footage to plan from) arrives in the box it would have been typed in. */
   const topic = (c.req.query("topic") ?? "").slice(0, TOPIC_MAX);
-  return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew(topic ? { topic, fromHome: true } : {})));
+  /* From the room's essay door (src/door.ts): the draft is asked for at once, so one sentence is all it took. */
+  const go = Boolean(topic) && c.req.query("go") === "1";
+  return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew(topic ? { topic, fromHome: !go, drafting: go } : {})));
 });
 
 app.post("/film/new", async (c) => {
@@ -4114,6 +4071,11 @@ app.post("/film/new", async (c) => {
   const input = { title: text("title").slice(0, 140), claim: text("claim").slice(0, 300), script: text("script") };
   try {
     const id = await createFilmFromScript(c.env.DB, user.id, input);
+    /* "Then direct it and fill it": the director decides what every shot shows, and the crew goes out for it after (src/film-crew-send.ts). */
+    if (text("make") === "1") {
+      const job = await createJob(c.env.DB, { user_id: user.id, type: "stage", ref_id: id });
+      await dispatch(c.env, c.executionCtx, { type: "stage", jobId: job.id, userId: user.id, projectId: id, thenFill: true });
+    }
     return c.redirect(`/p/${id}/film`, 303);
   } catch (e) {
     if (!(e instanceof ScriptError)) throw e;
@@ -10237,7 +10199,7 @@ app.post("/api/begin", async (c) => {
      */
     if (readIntent(brief) === "essay") {
       if (!scope && !(await listMoments(c.env.DB, user.id, 1)).length) {
-        return c.json({ intent: "essay", projectId: null, jobId: null, href: `/film/new?topic=${encodeURIComponent(brief.slice(0, TOPIC_MAX))}` });
+        return c.json({ intent: "essay", projectId: null, jobId: null, href: `/film/new?topic=${encodeURIComponent(brief.slice(0, TOPIC_MAX))}&go=1` });
       }
       const draft = await draftPlan(c.env, brief);
       if (draft.beats.length) {

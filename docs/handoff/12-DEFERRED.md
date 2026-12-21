@@ -934,6 +934,17 @@ nobody can check.
   (a script's shot is still up to eighteen seconds), music cues, a
   direction from the conversation ("direct the film"), and doing it when a
   film is made from a script without a press.
+- **An essay from one sentence: built** (21 Dec, src/film-crew-send.ts;
+  the upgrade list's ninth swing). A subject typed in the room's box goes
+  straight to a film's first draft, asked for as the page opens (no "Which
+  video?", no second press); the person reads it. "Lay it out" with "Then
+  direct it and fill it" (ticked for a draft, offered for your own script)
+  makes the film, has the director decide every shot, and once that job is
+  finished sends the crew out exactly as Fill does with nothing chosen:
+  drawings and Scout, never a generated picture. Sending the crew moved to
+  its own module so the queue and the routes share it. Not built: a subject
+  with footage in the library still goes to the plan and its loop, as
+  before; the claims are read and backed only as the film's own steps do.
 - **One box, three doors: built** (21 Dec, src/door.ts, src/door-run.ts;
   the upgrade list's eighth swing, as the owner chose it: "one box that
   reads what you bring", over clipping as the only front door). Under the
