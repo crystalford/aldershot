@@ -160,7 +160,7 @@ test("the two players: the scene from its own start, and the rough beside it —
   assert.ok(s3.every((x) => x.section === "s3"));
   assert.deepEqual(sceneShots(all, "nope"), []);
   const now = sceneShots(all, "s1"), rough = roughShots(now);
-  assert.equal(now[0].look, "framed");
+  assert.deepEqual([now[0].look, now[0].cited], ["drawing", true], "a find drawn as what it says");
   assert.ok(now[0].find && now[0].credit, "the film as it stands: found, kept, credited");
   assert.deepEqual([rough[0].look, rough[0].label, rough[0].faint, rough[0].find, rough[0].credit], ["ghost", "A sketch of what goes here", true, null, null]);
   assert.deepEqual(rough.map((x) => [x.startS, x.dur]), now.map((x) => [x.startS, x.dur]), "in step");

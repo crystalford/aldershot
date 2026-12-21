@@ -106,6 +106,12 @@ export interface PlayShot {
   stock?: { credit: string; url: string; licence: string };
   /** For a framed shot with a find: where it is. */
   find: { url: string; source: string; atS: number } | null;
+  /**
+   * A find drawn as what it says (`citedDrawing`): Scout's verified words,
+   * typed out with whose they are, where the footage itself isn't here.
+   * Its label stays on — it is somebody else's, said so.
+   */
+  cited?: boolean;
   /** For a cleared find with no file behind it: the platform's own player for it (src/find-embed.ts). Shown only while the film plays. */
   embed?: string | null;
   /** How it comes in: the first shot of a section dissolves when the rule is on. */
@@ -272,6 +278,18 @@ export interface ShotCamera { move: CameraMove; x: number; y: number }
 export const cameraOf = (c: Camera | undefined): ShotCamera => ({ move: c?.move ?? "in", x: c?.focus?.x ?? 0.5, y: c?.focus?.y ?? 0.5 });
 
 /**
+ * A FIND AS WHAT IT SAYS: the words Scout checked against the source, typed
+ * out as a quote, and whose they are under them. Only a find of Scout's —
+ * one he verified — and only with words to show: a link the person pasted
+ * has had nothing checked, and stays a card saying where it is.
+ */
+export function citedDrawing(f: Find): Drawing | null {
+  if (f.yours || !f.quote.trim()) return null;
+  const who = [f.channel, f.title].filter(Boolean)[0] ?? "";
+  return { design: "quote", words: { text: f.quote.trim().slice(0, 400), who: who.slice(0, 160) } };
+}
+
+/**
  * `claimed` is the shots whose line is marked as a claim, as "section:i"
  * (src/film-claims.ts) — what makes a generated picture over one a depiction.
  */
@@ -313,8 +331,11 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const stills = b.device === "montage" && file ? piecesOn(parts.clips ?? [], ref, MONTAGE_MOST) : [];
       const isMontage = stills.length >= MONTAGE_LEAST;
       const clip = file && !photo && !isMontage ? file : null;
-      const look: ShotLook = clip || filmed ? "clip" : photo || isMontage ? "picture" : drawing ? "drawing" : picture && !ghost ? (b.shape === "globe" ? "globe" : "picture") : kind === "you" ? "you" : kind === "hold" ? "hold" : ghost && (kind === "sketch" || kind === "gen") ? "ghost" : "framed";
+      const plainLook: ShotLook = clip || filmed ? "clip" : photo || isMontage ? "picture" : drawing ? "drawing" : picture && !ghost ? (b.shape === "globe" ? "globe" : "picture") : kind === "you" ? "you" : kind === "hold" ? "hold" : ghost && (kind === "sketch" || kind === "gen") ? "ghost" : "framed";
       const f = kind === "found" || kind === "wanted" || kind === "archive" ? (parts.finds ?? []).find((x) => x.ref.section === s.id && x.ref.i === i) : undefined;
+      /* FINISHING FOR EVERYONE (the upgrade list's fourth swing): a find whose footage isn't here is drawn as what it says — Scout's checked words, typed, with whose they are — rather than a card saying where it is. */
+      const cited = plainLook === "framed" && f ? citedDrawing(f) : null;
+      const look: ShotLook = cited ? "drawing" : plainLook;
       const mode = b.sound.mode;
       /* A found shot is credited once it is in the film — kept, or there
          from the start — and not while it is still a preview to check. */
@@ -356,7 +377,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         /* A motion graphic told as a speed ramp is made: the ramp is its picture, and nothing says "not made yet" over it. */
         label: filmed || (ramp && kind === "sketch") ? "" : photo?.stock ? STOCK_LABEL : clip?.stock?.licence === FETCHED_TERMS ? FETCHED_LABEL : clip?.stock ? STOCK_CLIP_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
         faint: !filmed && ((ghost && !(ramp && kind === "sketch")) || kind === "hold"),
-        drawing,
+        drawing: cited ?? drawing,
+        ...(cited ? { cited: true } : {}),
         image: photo ? clipSrc(photo) : (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,
         photo: Boolean(photo),
         ...(file?.stock ? { stock: file.stock } : {}),

@@ -889,6 +889,18 @@ nobody can check.
   in), a map of real places, a picture in the name card, and the canvas's
   own drawings of any of them.
 
+- **Finishing for everyone: first half built** (20 Dec, `citedDrawing` in
+  src/film-player.ts; the upgrade list's fourth swing). A shot Scout found
+  whose footage isn't here was a card saying what it shows and "Linked, not
+  downloaded"; for anyone without the home downloader that was most of a
+  film. It is now drawn as what it says: Scout's checked words, typed out as
+  a quote, and whose they are under them, with its label and its credit as
+  before, in the player and the file alike. A link the person pasted (nothing
+  checked) and a find with no words stay cards. Not built: a post or a
+  headline card filled from the find (its author and date where the source
+  is a post or an article), and stock or a depiction standing in where
+  Scout found nothing.
+
 - **Traced: built** (20 Dec, src/scout-trace.ts). After each verify step a
   quote verified in a compilation or a re-upload is matched against the
   other verified quotes of the run — the same unbroken run of at least five

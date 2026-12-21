@@ -264,9 +264,12 @@ export function sceneShots(shots: PlayShot[], sid: string): PlayShot[] {
  */
 export function roughShots(shots: PlayShot[]): PlayShot[] {
   return shots.map((s) => {
-    const drawn = s.look === "drawing" && s.drawing;
+    /* A find drawn as what it says was found: on day one nothing was. */
+    const drawn = s.look === "drawing" && s.drawing && !s.cited;
     return {
       ...s,
+      cited: false,
+      drawing: drawn ? s.drawing : null,
       look: drawn ? "drawing" : "ghost",
       label: drawn ? "Drawn in code" : "A sketch of what goes here",
       faint: !drawn,

@@ -74,9 +74,11 @@ test("what each frame says: a ghost that it's a ghost, someone else's shot whose
   assert.ok(shotFrame(ghost).includes(">A ghost — not made yet</text>"), "a ghost goes out labelled");
   const card = list.find((s) => s.look === "drawing" && s.faint);
   if (card) assert.ok(shotFrame(card).includes(">A ghost — not made yet</text>") && shotFrame(card).includes('<g opacity="0.45">'), "a card Sketch hasn't made is a ghost, faint and said");
+  /* Someone else's shot Scout found is drawn as what it says: his checked words, and whose they are. */
   const found = at(list, "s6", 1);
+  assert.deepEqual([found.look, found.cited], ["drawing", true]);
   const f = shotFrame(found);
-  assert.ok(f.includes("Linked, not downloaded — "), "linked, not downloaded");
+  assert.ok(f.includes(">Disney &amp; Co</text>"), "whose words, escaped");
   assert.ok(f.includes(">Credit: Disney &amp; Co</text>"), "credited, escaped");
   assert.ok(!f.includes(">Checked</text>"), "a kept shot carries its credit, not the reviewer's label");
   const you = list.find((s) => s.look === "you")!;
