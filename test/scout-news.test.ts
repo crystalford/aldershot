@@ -196,6 +196,7 @@ test("a phrase of up to five words; longer, the few words that carry its meaning
   assert.equal(gdeltWords('one two "three" four five'), '"one two three four five"');
   assert.equal(gdeltWords("rents"), "rents");
   assert.equal(gdeltWords("why did the rents fall in three Canadian cities after the tax"), "rents fall three Canadian", "none too short, none too common, four at most");
+  assert.equal(gdeltWords("what people said about their rents before winter"), "rents winter", "long enough, and still too common to ask for");
   assert.equal(gdeltWords("a long-term rent isn't cheap"), "long term rent cheap", "a hyphen and an apostrophe each make two words, so it is past five");
   assert.equal(gdeltWords("to be or not to be"), '"to be or not to"', "nothing telling in it: its first five, as a phrase");
   assert.equal(new URL(newsUrl("why did the rents fall in three cities")).searchParams.get("query"), "rents fall three cities sourcelang:english");
