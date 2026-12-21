@@ -171,6 +171,9 @@ jobs:
             *) echo "wrangler.jsonc could not be parsed, so the auth-bypass check could not run. Fix the config."; exit 1 ;;
           esac
 
+          echo "==> Can the database be put back?"
+          bash scripts/check-restore.sh
+
           echo "==> Deploying"
           npx wrangler deploy
 
