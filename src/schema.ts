@@ -382,6 +382,18 @@ const STATEMENTS: string[] = [
      project_id TEXT PRIMARY KEY REFERENCES v2_projects(id),
      seen_at INTEGER NOT NULL
    )`,
+  /* What went wrong, grouped and counted: the site's own error log (src/site-errors.ts). */
+  `CREATE TABLE IF NOT EXISTS site_errors (
+     fingerprint TEXT PRIMARY KEY,
+     where_ TEXT NOT NULL,
+     message TEXT NOT NULL,
+     stack TEXT,
+     path TEXT,
+     user_id TEXT,
+     count INTEGER NOT NULL,
+     first_at INTEGER NOT NULL,
+     last_at INTEGER NOT NULL
+   )`,
   /* The cut's conversation in words: what was said and the reply, beside its passes (src/cut-chat.ts). */
   `CREATE TABLE IF NOT EXISTS cut_talk (
      id TEXT PRIMARY KEY,

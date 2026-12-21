@@ -912,6 +912,19 @@ nobody can check.
   of five read (one site turns bots away). Not built: posts (X's API is
   paid; Reddit's terms), a site's proper name in place of its address
   ("theguardian.com"), and a find from an article older than three months.
+- **What went wrong: built** (21 Dec, src/site-errors.ts; the launch list's
+  "add error tracking"). Every error that reaches the site's code is kept in
+  `site_errors`, grouped by where it happened and its message with ids,
+  numbers and references taken out, and counted: a request that threw
+  (`app.onError`), a job that failed however it failed (`failJob`, the
+  queue's catch, the dead-letter queue), and a page that threw in a browser
+  (`/api/page-error`, five a page load, thirty an hour a person; a
+  ResizeObserver settling and another site's "Script error." are not sent).
+  No address, token, key or query string is kept; closing an account takes
+  its id off its rows. The owner sees the last week under "What went wrong"
+  in Settings. Not built: an alert when something new or loud appears (it
+  is read, not pushed), and workerd's own "internal error; reference"
+  lines, which are printed by the runtime and never reach the code.
 - **The joins: built** (21 Dec, src/film-joins.ts; the upgrade list's
   twelfth swing, from the owner's "each shot looked great … but the full
   video had no flow"). A film-wide rule, on by default: a clip heard in its

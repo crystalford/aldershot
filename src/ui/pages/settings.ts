@@ -17,6 +17,7 @@ import { esc } from "../shell.ts";
 import { agoWords, MAX_TRIES, online, type FetcherStatus } from "../../home-fetch.ts";
 import type { TrashRow } from "../../library-ops.ts";
 import { isPlan, PAID, PLANS, type Plan } from "../../plans.ts";
+import type { KeptError } from "../../site-errors.ts";
 
 export interface Meter {
   label: string;
@@ -90,6 +91,8 @@ export interface SettingsData {
     pools: Reading;
     poolRows: Array<{ pool: string; verdict: string; failures: number; lastSays: string | null }>;
   } | null;
+  /** What went wrong in the last week, grouped (src/site-errors.ts). Owner-only, null for everyone else. */
+  errors?: KeptError[] | null;
   meters: Meter[];
   /** The monthly limit and what it has been charged this month. src/spend.ts. */
   limit: { usd: number; chargedUsd: number };
@@ -452,6 +455,30 @@ function sloPanel(d: NonNullable<SettingsData["slo"]>): string {
   <div style="margin-top:16px;display:flex;flex-direction:column;gap:6px">
     ${line(d.canary)}${line(d.jobs)}${line(d.items)}${line(d.pools)}${pools}
   </div>`;
+}
+
+/** Under "Whether it is working": what went wrong, the last week, as the site's own log kept it. */
+export const ERRORS_HEAD = "What went wrong";
+export const ERRORS_SAYS = "The last week of errors that reached the site: requests that failed, jobs that failed, and pages that threw in someone’s browser. One mistake made many times is one row, with how many times.";
+export const ERRORS_NONE = "Nothing has gone wrong in the last week that reached the site’s log.";
+
+function errorsPanel(rows: KeptError[], now: number): string {
+  const ago = (ms: number) => {
+    const m = Math.max(0, Math.round((now - ms) / 60_000));
+    return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
+  };
+  const row = (r: KeptError) => `<details data-error style="padding:10px 14px;border-radius:${RADIUS.card};background:${C.surface}">
+      <summary style="display:flex;gap:12px;align-items:baseline;cursor:pointer;list-style:none">
+        <span data-content style="flex:none;font-family:${FONT.mono};font-size:${SIZE.meta};color:${C.ink45}">${esc(r.where)}</span>
+        <span data-content style="flex:1;min-width:0;font-size:${SIZE.secondary};color:${C.ink};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.message)}</span>
+        <span data-content style="flex:none;font-size:${SIZE.meta};color:${r.count > 1 ? ACCENT.red : C.ink45};font-variant-numeric:tabular-nums">${r.count === 1 ? "once" : `${r.count} times`}, ${esc(ago(r.lastAt))}</span>
+      </summary>
+      <div data-content style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70};white-space:pre-wrap;word-break:break-word">${esc(r.message)}${r.path ? `\n${esc(r.path)}` : ""}${r.count > 1 ? `\nFirst seen ${esc(ago(r.firstAt))}.` : ""}</div>
+      ${r.stack ? `<pre data-content style="margin:8px 0 0;font-size:11.5px;line-height:1.5;color:${C.ink45};white-space:pre-wrap;word-break:break-word;font-family:${FONT.mono}">${esc(r.stack)}</pre>` : ""}
+    </details>`;
+  return `<div style="margin-top:28px;font-size:${SIZE.body};font-weight:600;color:${C.ink45}">${ERRORS_HEAD}</div>
+  <div style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink45};line-height:1.55;max-width:640px">${ERRORS_SAYS}</div>
+  <div data-errors style="margin-top:12px;display:flex;flex-direction:column;gap:6px">${rows.length ? rows.map(row).join("") : `<div style="padding:12px 14px;border-radius:${RADIUS.card};background:${C.surface};font-size:${SIZE.secondary};color:${C.ink45}">${ERRORS_NONE}</div>`}</div>`;
 }
 
 /**
@@ -938,5 +965,5 @@ ${integrationsBlock(d)}
 ${connectionsBlock(d.connections)}
 ${trashBlock(d.trash)}
 ${d.cost ? costPanel(d.cost) : ""}
-${d.slo ? sloPanel(d.slo) : ""}`;
+${d.slo ? sloPanel(d.slo) : ""}${d.errors ? errorsPanel(d.errors, Date.now()) : ""}`;
 }

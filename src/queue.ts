@@ -23,6 +23,7 @@
  * stale copy of a project the user has since edited.
  */
 
+import { keepError } from "./site-errors.ts";
 import { fillOnceDirected } from "./film-crew-send.ts";
 import { tellRenderFinished } from "./webhook.ts";
 import { accountEnv } from "./own-key.ts";
@@ -597,6 +598,8 @@ export async function consume(batch: MessageBatch<JobMessage>, env: Env): Promis
       message.ack();
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
+      /* Thrown out to the queue: kept in the site's error log, each time (src/site-errors.ts). */
+      await keepError(env.DB, { where: `job ${message.body?.type ?? "unknown"}`, message: reason, stack: err instanceof Error ? err.stack ?? null : null, userId: message.body?.userId ?? null });
 
       // `attempts` counts this delivery, so on the last allowed one there is
       // no retry left to wait for and the job has to be closed out honestly.
@@ -665,6 +668,7 @@ export async function consumeDeadLetter(batch: MessageBatch<JobMessage>, env: En
          silently" is about the operator as much as the user, and
          10-OPERATIONS-AND-PRICING.md pages on ANY dead-letter message. */
       console.error(`dead-letter: job ${jobId} (${message.body.type}) exhausted its retries`);
+      await keepError(env.DB, { where: `dead-letter ${message.body.type}`, message: "exhausted its retries", userId: message.body.userId ?? null });
       message.ack();
     } catch (err) {
       /* The one write failed. Retried, because a busy database in a consumer

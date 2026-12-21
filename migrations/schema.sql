@@ -270,6 +270,18 @@ CREATE TABLE IF NOT EXISTS film_visits (
     seen_at INTEGER NOT NULL
   );
 
+CREATE TABLE IF NOT EXISTS site_errors (
+    fingerprint TEXT PRIMARY KEY,
+    where_ TEXT NOT NULL,
+    message TEXT NOT NULL,
+    stack TEXT,
+    path TEXT,
+    user_id TEXT,
+    count INTEGER NOT NULL,
+    first_at INTEGER NOT NULL,
+    last_at INTEGER NOT NULL
+  );
+
 CREATE TABLE IF NOT EXISTS cut_talk (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES v2_projects(id),

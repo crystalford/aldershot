@@ -31,6 +31,8 @@ export const LIMITS = {
   upload: { max: 20, windowS: 3600 },
   /* Anything that spends money at a model. */
   ai: { max: 40, windowS: 3600 },
+  /* A page's own error reports (src/site-errors.ts): a page throwing in a loop is one bug, said a few times. */
+  pageError: { max: 30, windowS: 3600 },
 } as const;
 
 export interface RateResult {

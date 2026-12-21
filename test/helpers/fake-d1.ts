@@ -240,6 +240,7 @@ export function schema(db: DatabaseSync): void {
       block INTEGER NOT NULL, state TEXT NOT NULL, drawing TEXT, why TEXT, model TEXT, created_at INTEGER NOT NULL,
       picture TEXT, mime TEXT, maker TEXT, depth TEXT, depth_why TEXT, depth_at INTEGER, look TEXT);
     CREATE TABLE cut_talk (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, who TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL);
+    CREATE TABLE site_errors (fingerprint TEXT PRIMARY KEY, where_ TEXT NOT NULL, message TEXT NOT NULL, stack TEXT, path TEXT, user_id TEXT, count INTEGER NOT NULL, first_at INTEGER NOT NULL, last_at INTEGER NOT NULL);
     CREATE TABLE film_talk (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, who TEXT NOT NULL, text TEXT NOT NULL,
       scene TEXT, pinned INTEGER NOT NULL DEFAULT 0, offer TEXT, done TEXT, created_at INTEGER NOT NULL, answer TEXT);
     CREATE TABLE film_directions (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, talk_id TEXT, text TEXT NOT NULL, where_name TEXT NOT NULL,

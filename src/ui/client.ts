@@ -12,6 +12,23 @@
  */
 
 export const CLIENT_JS = String.raw`
+/* WHAT WENT WRONG ON THIS PAGE (src/site-errors.ts): an error nothing caught, and a promise nobody waited on, sent to
+   the site's own log as it happens. Five at most a page: a page throwing in a loop is one bug. Another site's script
+   says only "Script error.", which says nothing, and is not sent. */
+(() => {
+  let sent = 0;
+  const report = (message, source, line, stack) => {
+    if (sent >= 5 || !message || message === "Script error." || String(message).indexOf("ResizeObserver loop") === 0) return;
+    sent++;
+    try {
+      const body = JSON.stringify({ message: String(message).slice(0, 500), source: source || "", line: line || 0, stack: stack ? String(stack).slice(0, 2000) : "", path: location.pathname });
+      if (navigator.sendBeacon) navigator.sendBeacon("/api/page-error", body);
+      else fetch("/api/page-error", { method: "POST", body, keepalive: true }).catch(() => {});
+    } catch (e) {}
+  };
+  window.addEventListener("error", (e) => report(e.message, e.filename, e.lineno, e.error && e.error.stack));
+  window.addEventListener("unhandledrejection", (e) => { const r = e.reason; report(r && r.message ? r.message : String(r), "", 0, r && r.stack); });
+})();
 const $ = (s, r = document) => r.querySelector(s);
 
 function inField(el) {

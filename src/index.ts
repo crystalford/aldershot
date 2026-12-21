@@ -109,6 +109,7 @@ import { voiceInFilm, filmChecks, filmPackage, slug, zip } from "./film-export.t
 import { renderFilmExport } from "./ui/pages/film-export.ts";
 import { playTotal, shotsNow } from "./film-player.ts";
 import { joinSays } from "./film-joins.ts";
+import { keepError, pageReport, recentErrors, routeOf } from "./site-errors.ts";
 import { latestFilmRender, filmRenders, filmStands } from "./film-render.ts";
 import type { Receipt } from "./film-plan.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
@@ -262,6 +263,13 @@ app.onError((err, c) => {
   if (err instanceof HTTPException) return err.getResponse();
   const path = new URL(c.req.url).pathname;
   console.error(`[error] ${c.req.method} ${path}: ${err instanceof Error ? `${err.name}: ${err.message}` : String(err)}`);
+  /* And kept, grouped by what it was (src/site-errors.ts). */
+  const kept = keepError(c.env.DB, { where: `${c.req.method} ${routeOf(path)}`, message: err instanceof Error ? `${err.name}: ${err.message}` : String(err), stack: err instanceof Error ? err.stack ?? null : null, path });
+  try {
+    c.executionCtx.waitUntil(kept);
+  } catch {
+    /* No execution context (a test): the write goes on by itself. */
+  }
   if (path.startsWith("/api/") || (c.req.header("accept") ?? "").includes("application/json")) return c.json({ error: WENT_WRONG }, 500);
   /* A page of its own, with nothing of the app's shell in it: if the shell is what threw, this still answers. */
   return c.html(
@@ -9736,6 +9744,8 @@ app.get("/settings", async (c) => {
          * providers and our jobs, not about anybody's account.
          */
         slo: user.is_owner ? await sloFor(c.env.DB) : null,
+        /* And what went wrong, the last week of it (src/site-errors.ts). Owner-only, like the readings. */
+        errors: user.is_owner ? await recentErrors(c.env.DB) : null,
         billingReady: billingReady(c.env),
         trash: await listTrash(c.env.DB, user.id),
       }),
@@ -10386,6 +10396,28 @@ app.get("/api/jobs", async (c) => {
  * customer's business and the absence of a key is a small map of where to
  * push.
  */
+/**
+ * A PAGE THAT THREW, in someone's browser (src/site-errors.ts): sent by the
+ * page as it goes wrong (src/ui/client.ts), signed in only, a few an hour,
+ * and kept with the rest. Answers nothing worth reading: the page has
+ * already gone wrong, and is not waiting.
+ */
+app.post("/api/page-error", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const gate = await rateLimit(c.env.DB, `page-error:${user.id}`, LIMITS.pageError);
+  if (!gate.ok) return c.body(null, 204);
+  let body: unknown = null;
+  try {
+    body = JSON.parse((await c.req.text()).slice(0, 8000));
+  } catch {
+    body = null;
+  }
+  const r = pageReport(body);
+  if (r) await keepError(c.env.DB, { where: `page ${routeOf(r.path)}`, message: r.message, stack: r.stack, path: r.path, userId: user.id });
+  return c.body(null, 204);
+});
+
 app.get("/api/preflight", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
