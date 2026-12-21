@@ -66,6 +66,26 @@ export class EncodeError extends Error {}
 export class Cancelled extends Error {}
 
 /**
+ * NOT FINISHED, AND NOT FAILED: the render is still going on the encoder,
+ * and this job has waited as long as one job may.
+ *
+ * A queue consumer gets fifteen minutes of wall clock (Cloudflare's limit,
+ * checked 21 Dec 2026), and the film's render waited up to twenty-five
+ * inside one: a render that ran past fifteen was cut off with it, retried,
+ * and started again from nothing. Now the job hands the render on — the
+ * encoder's id for it and when it began — to a new job that goes on
+ * waiting on the same render, on the same encoder.
+ */
+export class StillEncoding extends Error {
+  readonly id: string;
+  constructor(id: string) {
+    super(`still encoding ${id}`);
+    this.name = "StillEncoding";
+    this.id = id;
+  }
+}
+
+/**
  * Runs one encode and hands back the response holding the mp4.
  *
  * `onProgress` is called with the container's own measured fraction, and only
@@ -82,6 +102,12 @@ export async function encode(
   plan: unknown,
   opts: {
     deadlineMs: number;
+    /** When the whole render began, for a job that took it on from another: the deadline counts from here. */
+    since?: number;
+    /** The encoder's id for a render already going: waited on, not started again. */
+    resume?: string;
+    /** How long this job waits before handing the render on (`StillEncoding`). Absent: it waits to the deadline. */
+    handOffMs?: number;
     onProgress?: (status: EncodeStatus) => void | Promise<void>;
     /*
      * Has the user given up on this?
@@ -100,19 +126,23 @@ export async function encode(
   const sleep = opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
   const now = opts.now ?? Date.now;
   const startedAt = now();
+  const since = opts.since ?? startedAt;
 
-  const started = await encoder.fetch("http://container/render", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(plan),
-    signal: AbortSignal.timeout(60_000),
-  });
-  if (!started.ok) {
-    const detail = await started.text().catch(() => "");
-    throw new EncodeError(detail.slice(0, 200) || `The encoder wouldn't start it (${started.status})`);
+  let id = opts.resume;
+  if (!id) {
+    const started = await encoder.fetch("http://container/render", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(plan),
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!started.ok) {
+      const detail = await started.text().catch(() => "");
+      throw new EncodeError(detail.slice(0, 200) || `The encoder wouldn't start it (${started.status})`);
+    }
+    id = ((await started.json()) as { id?: string }).id;
+    if (!id) throw new EncodeError("The encoder didn't say what it was working on.");
   }
-  const { id } = (await started.json()) as { id?: string };
-  if (!id) throw new EncodeError("The encoder didn't say what it was working on.");
 
   let lastPct = -1;
   /* A Worker gets a bounded number of subrequests, and a clock that misbehaves
@@ -120,10 +150,12 @@ export async function encode(
   let polls = 0;
   for (;;) {
     const elapsed = now() - startedAt;
-    if (elapsed > opts.deadlineMs || ++polls > MAX_POLLS) {
+    if (now() - since > opts.deadlineMs || ++polls > MAX_POLLS) {
       throw new EncodeError("The encoder didn't finish in time. It may be busy — try the export again.");
     }
-    await sleep(elapsed < FAST_FOR_MS ? POLL_FAST_MS : POLL_SLOW_MS);
+    /* This job has waited its share: the next one takes it on. */
+    if (opts.handOffMs !== undefined && elapsed > opts.handOffMs) throw new StillEncoding(id);
+    await sleep(now() - since < FAST_FOR_MS ? POLL_FAST_MS : POLL_SLOW_MS);
 
     const res = await encoder.fetch(`http://container/render/status?id=${id}`, {
       signal: AbortSignal.timeout(30_000),

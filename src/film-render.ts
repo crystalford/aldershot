@@ -51,7 +51,7 @@ import { depthEngine, needsDepth } from "./depth-move.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { presignGet } from "./r2sign.ts";
 import { advance, failJob, finishJob, startJob } from "./jobs.ts";
-import { Cancelled, encode, EncodeError, encoderFor } from "./encode.ts";
+import { Cancelled, encode, EncodeError, encoderFor, StillEncoding, type EncodeStatus } from "./encode.ts";
 import { putFromResponse } from "./r2stream.ts";
 import { meter } from "./usage.ts";
 import { parseLoudnorm } from "./loudness.ts";
@@ -518,15 +518,36 @@ export async function latestFilmRender(db: D1Database, projectId: string, opts: 
  * encoder, the file kept in storage beside the cut's renders. Every failure
  * says what failed and is metered, as a cut's render is.
  */
-export async function runFilmRender(env: Env, opts: { userId: string; projectId: string; renderId: string; jobId: string }): Promise<void> {
+export async function runFilmRender(env: Env, opts: { userId: string; projectId: string; renderId: string; jobId: string; encodeId?: string; since?: number }): Promise<{ encodeId: string; since: number } | void> {
   const { jobId, renderId } = opts;
   const t0 = Date.now();
+  /* When the render began, across every job that has waited on it. */
+  const since = opts.since ?? t0;
+  const cancelled = async () => {
+    const row = await env.DB.prepare(`SELECT state FROM jobs WHERE id=?`).bind(jobId).first<{ state: string }>();
+    return !row || row.state === "failed";
+  };
+  const waiting = {
+    deadlineMs: FILM_RENDER_DEADLINE_MS,
+    since,
+    handOffMs: HAND_OFF_MS,
+    cancelled,
+    onProgress: (st: EncodeStatus) => advance(env.DB, jobId, 10 + Math.round((st.pct / 100) * 75), st.total > 1 && st.done > 0 ? `${st.stage} — ${st.done} of ${st.total}` : st.stage),
+  };
   const fail = async (message: string) => {
     await failJob(env.DB, jobId, message);
     await env.DB.prepare(`UPDATE renders SET state='failed', error=? WHERE id=?`).bind(message, renderId).run();
     await meter(env.DB, { user_id: opts.userId, job_id: jobId, job_type: "render", cpu_ms: Date.now() - t0, outcome: "failed" }).catch(() => undefined);
   };
   try {
+    /* TAKEN ON FROM ANOTHER JOB (`StillEncoding`): the render is already going on its encoder; this waits on it, and collects it. */
+    if (opts.encodeId) {
+      const encoder = encoderFor(env, `render-${renderId}`);
+      if (!encoder) return void (await fail("Rendering isn't available yet — the encoder isn't running."));
+      const row = await env.DB.prepare(`SELECT duration_s FROM renders WHERE id=?`).bind(renderId).first<{ duration_s: number | null }>();
+      const res = await encode(encoder, null, { ...waiting, resume: opts.encodeId });
+      return void (await collect(res, row?.duration_s ?? 0));
+    }
     const owned = await env.DB.prepare(`SELECT id FROM v2_projects WHERE id=? AND user_id=? AND deleted_at IS NULL`).bind(opts.projectId, opts.userId).first();
     const plan = owned ? await getFilmPlan(env.DB, opts.projectId) : null;
     if (!plan) return void (await fail("That film isn't there any more."));
@@ -588,15 +609,18 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     if (!encoder) return void (await fail("Rendering isn't available yet — the encoder isn't running."));
     await advance(env.DB, jobId, 10, "putting it together");
 
-    const res = await encode(encoder, withUrls, {
-      deadlineMs: 25 * 60 * 1000,
-      cancelled: async () => {
-        const row = await env.DB.prepare(`SELECT state FROM jobs WHERE id=?`).bind(jobId).first<{ state: string }>();
-        return !row || row.state === "failed";
-      },
-      onProgress: (st) => advance(env.DB, jobId, 10 + Math.round((st.pct / 100) * 75), st.total > 1 && st.done > 0 ? `${st.stage} — ${st.done} of ${st.total}` : st.stage),
-    });
+    const res = await encode(encoder, withUrls, waiting);
+    await collect(res, built.durationS);
+  } catch (err) {
+    if (err instanceof StillEncoding) return { encodeId: err.id, since };
+    if (err instanceof Cancelled) return;
+    if (err instanceof EncodeError) return void (await fail(plainWhy(err, RENDER_FAILED, `film render ${renderId}`)));
+    const timedOut = err instanceof Error && /timeout|abort/i.test(err.name + err.message);
+    await fail(timedOut ? "The encoder didn't finish in time. It may be busy — try again." : plainWhy(err, RENDER_FAILED, `film render ${renderId}`));
+  }
 
+  /** The finished file, kept, and the render and its job closed out. */
+  async function collect(res: Response, promisedS: number): Promise<void> {
     await advance(env.DB, jobId, 88, "saving it");
     const key = `u/${opts.userId}/renders/${renderId}.mp4`;
     const size = await putFromResponse(env.MEDIA, key, res, { contentType: "video/mp4" });
@@ -605,14 +629,21 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     const { lufs, truePeak } = parseLoudnorm(res.headers.get("x-loudness") ?? "");
     await env.DB
       .prepare(`UPDATE renders SET state='ready', r2_key=?, bytes=?, duration_s=?, promised_s=?, lufs=?, true_peak=? WHERE id=?`)
-      .bind(key, size, measuredS || Math.round(built.durationS), Math.round(built.durationS), lufs, truePeak, renderId)
+      .bind(key, size, measuredS || Math.round(promisedS), Math.round(promisedS), lufs, truePeak, renderId)
       .run();
-    await meter(env.DB, { user_id: opts.userId, job_id: jobId, job_type: "render", cpu_ms: Date.now() - t0, bytes_stored: size, outcome: "found" });
+    await meter(env.DB, { user_id: opts.userId, job_id: jobId, job_type: "render", cpu_ms: Date.now() - since, bytes_stored: size, outcome: "found" });
     await finishJob(env.DB, jobId);
-  } catch (err) {
-    if (err instanceof Cancelled) return;
-    if (err instanceof EncodeError) return void (await fail(plainWhy(err, RENDER_FAILED, `film render ${renderId}`)));
-    const timedOut = err instanceof Error && /timeout|abort/i.test(err.name + err.message);
-    await fail(timedOut ? "The encoder didn't finish in time. It may be busy — try again." : plainWhy(err, RENDER_FAILED, `film render ${renderId}`));
   }
 }
+
+/**
+ * How long a film's render may take in all, and how long one job waits on
+ * it before handing it on (`StillEncoding`): under the queue's fifteen
+ * minutes, with room to collect the file. The sample film, twenty minutes
+ * and forty-nine shots, took 56 minutes on a two-core run of the encoder
+ * (21 Dec): 11 to cut and join, 45 to finish the look over it. Production's
+ * encoder has four cores, and the grade now costs 40% less (src/house.ts),
+ * which still leaves a twenty-minute film past one job's fifteen minutes.
+ */
+export const FILM_RENDER_DEADLINE_MS = 60 * 60 * 1000;
+export const HAND_OFF_MS = 11 * 60 * 1000;

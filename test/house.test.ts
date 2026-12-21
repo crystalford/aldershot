@@ -6,7 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHAPTER_S, FINISH_SVG, HOUSE, HOUSE_GRADE, WHOOSH_LEAD_S, chapterSvg, housePlan } from "../src/house.ts";
+import { CHAPTER_S, FINISH_SVG, HOUSE, HOUSE_GRADE, WHOOSH_LEAD_S, chapterSvg, housePlan, HOUSE_SHADOWS, HOUSE_GRAIN } from "../src/house.ts";
 import { filmRenderPlan } from "../src/film-render.ts";
 import { filmFrom, sampleFilmPlan } from "../src/film-store.ts";
 import { playerShots } from "../src/film-player.ts";
@@ -63,9 +63,10 @@ test("everything it lays over the picture is code, and none of it is amber", () 
     const [r, g, b] = [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16));
     assert.ok(b > r && b > g, `${c} is cool`);
   }
-  /* The grade nudges the shadows blue and leaves the highlights alone: warming them is the amber this look avoids. */
-  assert.match(HOUSE_GRADE, /colorbalance=bs=0\.\d+/);
-  assert.doesNotMatch(HOUSE_GRADE, /rh=0?\.\d|rm=0?\.\d/);
+  /* The grade nudges the shadows blue and leaves the highlights alone: warming them is the amber this look avoids. In YUV: colorbalance went through RGB and was most of a long film's finishing time. */
+  assert.doesNotMatch(HOUSE_GRADE, /colorbalance|rh=|rm=|noise=/);
+  assert.ok(HOUSE_SHADOWS.u > 0 && HOUSE_SHADOWS.v <= 0 && HOUSE_SHADOWS.below > 1, "blue added, red taken, and only in the dark");
+  assert.ok(HOUSE_GRAIN > 0 && HOUSE_GRAIN < 15);
   /* The encoder takes only a filter list made of these characters (container/render.mjs). */
   assert.match(HOUSE_GRADE, /^[a-z0-9=:.,_ /-]+$/i);
 });

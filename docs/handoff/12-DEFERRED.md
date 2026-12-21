@@ -912,6 +912,23 @@ nobody can check.
   of five read (one site turns bots away). Not built: posts (X's API is
   paid; Reddit's terms), a site's proper name in place of its address
   ("theguardian.com"), and a find from an article older than three months.
+- **Long films: rendered** (21 Dec; the launch list's "render ten- and
+  twenty-minute films"). The sample film, twenty minutes and forty-nine
+  shots, was rendered whole on a two-core run of the encoder: 1200.07 s,
+  the right length, in 56 minutes (11 to cut and join, 45 to finish the
+  look). Two things it found, both fixed. A queue job gets fifteen minutes
+  and the film's render waited up to twenty-five inside one, so a long
+  render was cut off and started again from nothing: a job now hands the
+  render on after eleven minutes (`StillEncoding`, src/encode.ts) to a new
+  job that waits on the same render, within an hour in all. And the grade
+  was most of the finishing time, because colorbalance goes through RGB:
+  it is YUV now, the shadows' blue through a mask of how dark each pixel is
+  and the grain on brightness only (src/house.ts), the same frame within
+  one level in 255, the finishing pass 40% quicker. Not built: finishing
+  each part as it is first encoded, which would take the second encode of
+  the whole film away (the rest of the finishing time); a cut's export,
+  which waits the same twenty-five minutes inside one job and is usually
+  far shorter.
 - **What went wrong: built** (21 Dec, src/site-errors.ts; the launch list's
   "add error tracking"). Every error that reaches the site's code is kept in
   `site_errors`, grouped by where it happened and its message with ids,
