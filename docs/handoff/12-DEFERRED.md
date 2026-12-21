@@ -934,6 +934,23 @@ nobody can check.
   (a script's shot is still up to eighteen seconds), music cues, a
   direction from the conversation ("direct the film"), and doing it when a
   film is made from a script without a press.
+- **The conversation, streamed: built** (20 Dec, src/talk-stream.ts,
+  src/film-chat.ts; the upgrade list's sixth swing, first part). What the
+  film's conversation catches still goes its own way — a rule switches, a
+  direction is planned, a question about the footage is answered with timed
+  lines. What it doesn't catch, which used to get "I didn't follow" or
+  "Noted", is answered in words, streamed into the conversation as the
+  model writes them (POST /p/:id/film/chat, server-sent events), then kept
+  with what was said (a remark still kept as a note). The model is told the
+  film as it stands (claim, scenes and lines up to about 9,000 characters,
+  shots made, voice recorded), the last ten lines of the conversation, and
+  the words and buttons that act here; it can't change anything itself.
+  Claude on the person's own key or ours, the platform's model otherwise. A
+  reply that ran out of budget says so at its end. The form without script
+  still posts to /film/talk as before. Not built: the cut room's
+  conversation (`/api/ask`) is still the old one; a reply can't propose an
+  action as a button (it says the words); and the reply isn't told the
+  Scout board or the finds.
 
 - **Traced: built** (20 Dec, src/scout-trace.ts). After each verify step a
   quote verified in a compilation or a re-upload is matched against the

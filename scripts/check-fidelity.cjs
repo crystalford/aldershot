@@ -356,6 +356,14 @@ function checkRoom() {
      * wrong about the name.
      */
     if (/\brunRead\s*\(/.test(code) || /\bcall(?:Reason|Routed)\s*\(/.test(code)) continue;
+    /*
+     * A STREAMED REPLY WATCHES ITS OWN STOP. src/talk-stream.ts answers in
+     * pieces as they are written, so it can't go through callReason, which
+     * waits for the whole answer. It reads the provider's stop reason off the
+     * stream instead (`stopOf`) and says the reply was cut off when it was.
+     * Both have to be there: the reading and the saying.
+     */
+    if (/(?<!function\s+)\bstopOf\s*\(/.test(code) && /\byield\s+CUT_SAYS\b/.test(code)) continue;
     bad.push(
       `${rel(f)} — sets a token budget and reaches none of runRead, callReason or callRouted, ` +
         `so a truncated answer there is indistinguishable from an empty one`,

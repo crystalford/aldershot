@@ -143,7 +143,7 @@ export class ModelCallFailed extends Error {
 
 /* ── Calling them ───────────────────────────────────────────────────────── */
 
-const ANTHROPIC_VERSION = "2023-06-01";
+export const ANTHROPIC_VERSION = "2023-06-01";
 
 /**
  * Anthropic's Messages API.

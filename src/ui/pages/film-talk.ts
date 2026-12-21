@@ -417,6 +417,72 @@ if (talk) {
     document.dispatchEvent(new Event("film-redrawn"));
     return true;
   };
+  /*
+   * ANSWERED AS IT'S WRITTEN (src/talk-stream.ts). What the box says goes to
+   * /film/chat. What the conversation catches comes back as where to go, and
+   * goes there the way it always has. Anything else is answered in words,
+   * and the reply grows in the conversation as the model writes it, piece by
+   * piece. When it ends, the film is brought up to date from the page.
+   */
+  const reply = () => {
+    const w = document.createElement("div");
+    w.style.cssText = "display:flex;gap:10px;align-items:flex-start";
+    const markEl = talk.querySelector('[title="Aldershot"]');
+    if (markEl) w.appendChild(markEl.cloneNode(true));
+    const b = document.createElement("div");
+    b.setAttribute("data-content", "");
+    b.setAttribute("aria-live", "polite");
+    b.style.cssText = "min-width:0;flex:1;font-size:13px;line-height:1.55;color:rgba(236,236,241,0.85);white-space:pre-wrap";
+    w.appendChild(b);
+    return { w, b };
+  };
+  const chat = async (body, dots) => {
+    const talkPath = new URL(form.action, location.href).pathname;
+    const chatUrl = talkPath.slice(0, talkPath.length - "/talk".length) + "/chat";
+    const res = await fetch(chatUrl, { method: "POST", body });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const type = res.headers.get("content-type") || "";
+    if (!type.includes("text/event-stream")) {
+      const out = await res.json();
+      const next = await fetch(out.go, { headers: { "x-film-flow": "1" } });
+      if (!next.ok) throw new Error("HTTP " + next.status);
+      await redraw(next);
+      return;
+    }
+    const r = reply();
+    let started = false, failed = "";
+    const read = res.body.getReader();
+    const dec = new TextDecoder();
+    const gap = String.fromCharCode(10, 10);
+    let buf = "";
+    for (;;) {
+      const { value, done } = await read.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let cut;
+      while ((cut = buf.indexOf(gap)) >= 0) {
+        const ev = buf.slice(0, cut);
+        buf = buf.slice(cut + 2);
+        if (!ev.startsWith("data: ")) continue;
+        let m;
+        try { m = JSON.parse(ev.slice(6)); } catch (e) { continue; }
+        if (m.t) {
+          if (!started) { started = true; dots.replaceWith(r.w); }
+          r.b.textContent += m.t;
+          scroll.scrollTop = scroll.scrollHeight;
+        } else if (m.error) failed = m.error;
+      }
+    }
+    if (!started) {
+      dots.remove();
+      const e = new Error(failed || "nothing came back");
+      e.said = failed;
+      throw e;
+    }
+    /* What was said is kept now: the page's own drawing of it takes over, so there is still one renderer. */
+    const page = await fetch(location.pathname + location.search, { headers: { "x-film-flow": "1" } });
+    if (page.ok) await redraw(page);
+  };
   let sending = false;
   document.addEventListener("submit", async (e) => {
     const f = e.target;
@@ -439,15 +505,18 @@ if (talk) {
     const buttons = Array.from(f.querySelectorAll("button"));
     for (const b of buttons) b.disabled = true;
     try {
-      const res = await fetch(f.action, { method: "POST", body, headers: { "x-film-flow": "1" } });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      await redraw(res);
+      if (f === form) await chat(body, dots);
+      else {
+        const res = await fetch(f.action, { method: "POST", body, headers: { "x-film-flow": "1" } });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        await redraw(res);
+      }
     } catch (err) {
       dots.remove();
       const note = document.createElement("div");
       note.setAttribute("role", "alert");
       note.style.cssText = "font-size:12px;color:#EF5B4F";
-      note.textContent = "That didn’t send. Try again.";
+      note.textContent = (err && err.said) || "That didn’t send. Try again.";
       list().appendChild(note);
       if (f === form) { box.value = typed; grow(); }
     } finally {
