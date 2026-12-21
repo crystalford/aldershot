@@ -108,6 +108,7 @@ import { claimsOf, readReceipt, receiptFromFind, receiptProblem, RECEIPT_PROBLEM
 import { voiceInFilm, filmChecks, filmPackage, slug, zip } from "./film-export.ts";
 import { renderFilmExport } from "./ui/pages/film-export.ts";
 import { playTotal, shotsNow } from "./film-player.ts";
+import { joinSays } from "./film-joins.ts";
 import { latestFilmRender, filmRenders, filmStands } from "./film-render.ts";
 import type { Receipt } from "./film-plan.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
@@ -3675,6 +3676,8 @@ app.get("/p/:id/film/shot", async (c) => {
         clip: clipOf(now.clips, ref),
         stills: piecesOn(now.clips, ref),
         beat: Boolean(now.beat),
+        /* What crosses this shot's cuts as the film plays it (src/film-joins.ts). */
+        joins: ((x) => (x ? joinSays(x) : []))(shotsNow(now).find((x) => x.section === ref.section && x.shot === ref.i + 1)),
         /* Moments of footage already read, offered for a shot a clip can be the picture of: the ones that say the shot's words, or what was searched for. */
         moments: CLIP_KINDS.includes(section.blocks[ref.i].picture.kind)
           ? await (async () => {

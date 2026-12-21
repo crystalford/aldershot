@@ -113,7 +113,7 @@ test("the page: a place for the player above everything on the stage, empty unti
 test("the player's script: made when the shot comes up while playing, at where the film is in the shot, and taken away when it stops", () => {
   const js = playerScript();
   assert.match(js, /if \(k !== last\) \{ show\(k, sh\); if \(playing\) \{ startAudio\(sh, lt\); startEmbed\(k, sh, lt\); \} else stopEmbed\(\); last = k; \}/);
-  assert.match(js, /const stopAudio = \(\) => \{[^\n]*stopEmbed\(\); \};/, "pausing, and the film ending, both stop the shot's sound, and the player goes with it");
+  assert.match(js, /const stopAudio = \(\) => \{[^\n]*stopEmbed\(\); stopCarry\(\); \};/, "pausing, and the film ending, both stop the shot's sound, and the player goes with it");
   assert.match(js, /const from = Math\.max\(0, Math\.floor\(sh\.find\.atS \+ Math\.max\(0, lt\)\)\);/);
   assert.match(js, /f\.src = sh\.embed \+ "&start=" \+ from \+ "&end=" \+ Math\.ceil\(sh\.find\.atS \+ sh\.dur\);/);
   assert.match(js, /if \(!embedEl \|\| !sh\.embed \|\| !sh\.find\) return;/);

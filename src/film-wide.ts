@@ -39,12 +39,12 @@
 
 import { ulid } from "./id.ts";
 
-export const WIDE_RULES = ["house", "facts", "credits", "dissolve", "captions", "strict", "read"] as const;
+export const WIDE_RULES = ["house", "joins", "facts", "credits", "dissolve", "captions", "strict", "read"] as const;
 export type WideRule = (typeof WIDE_RULES)[number];
 export type Wide = Record<WideRule, boolean>;
 
 /** The canvas's defaults (`rule(id)`). */
-export const WIDE_DEFAULT: Wide = { house: true, facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false };
+export const WIDE_DEFAULT: Wide = { house: true, joins: true, facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false };
 
 /** Each rule in the canvas's words (`RL`). */
 export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
@@ -52,6 +52,11 @@ export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
     /* Not the canvas's: the owner's ask of 20 Dec, a look every film has from the start (src/house.ts). */
     name: "The house look",
     line: "A cool light and soft edges over every shot, a fine grain, each section opening with its number and title, a rush of air into each new section, and a quiet bed under the voice when there's no music. Off, the film is its shots and nothing over them.",
+  },
+  joins: {
+    /* Not the canvas's: the owner's ask of 21 Dec, "each shot looked great … but the full video had no flow" (src/film-joins.ts). */
+    name: "Carry sound and motion across the cuts",
+    line: "A clip’s own sound comes in a moment before its picture and runs on a moment after it, fading, and a still drifts the way the shot before it was moving. Each shot’s page says what crosses its cuts. Off, every cut is clean.",
   },
   facts: {
     name: "Check the facts",
@@ -128,6 +133,9 @@ export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
   /* "I read every line about him before it goes out", "nothing goes out unread" — and "stop making me read every line". */
   if (/\bread\b.{0,24}\b(every|each|all)\b.{0,24}\blines?\b/.test(t) || /\b(nothing|none of it)\b.{0,16}\bgoes out\b.{0,12}\bunread\b/.test(t)) return { rule: "read", on: !OFF.test(t) };
   if (/\b(hard cuts?|cut everywhere|cuts everywhere|straight cuts?)\b/.test(t)) return { rule: "dissolve", on: false };
+  /* "J-cuts", "carry the sound across the cuts", "split edits" — and "clean cuts", "no J-cuts". */
+  if (/\b(clean cuts?|cut clean)\b/.test(t)) return { rule: "joins", on: false };
+  if (/\b([jl]-?cuts?|split edits?|the joins|sound bridges?)\b/.test(t) || /\bcarry\b.{0,24}\b(sound|motion|movement)\b/.test(t)) return { rule: "joins", on: !OFF.test(t) };
   /* "Drop the house look", "no grain", "take the chapter titles off" — and "put the house look back". */
   if (/\b(house look|house style|the look|grain|chapter (marks?|titles?|cards?))\b/.test(t)) return { rule: "house", on: !OFF.test(t) };
   return null;
@@ -135,6 +143,7 @@ export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
 
 const STANDS: Record<WideRule, [on: string, off: string]> = {
   house: ["The film has the house look: the light, the grain, the chapter marks and the sound.", "The film is its shots, with nothing laid over them."],
+  joins: ["A clip’s own sound comes in before its picture and runs on after it, and a still keeps drifting the way the last shot moved.", "Every cut is clean: nothing carries across."],
   facts: ["The film checks its facts: every claim is traced to a source.", "The film doesn’t ask about sources."],
   captions: ["Captions are on for every spoken line.", "Captions are off."],
   credits: ["Every found shot is credited on screen.", "Found shots are credited together at the end."],
