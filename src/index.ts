@@ -85,6 +85,7 @@ import { readIntent } from "./intent.ts";
 import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlanProject } from "./plan-store.ts";
 import { DEFAULT_LIMIT_USD, setLimit, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
+import { renderProjects, type ProjectCard } from "./ui/pages/home-projects.ts";
 import { isLens, renderAddPart, renderFilm, type Lens } from "./ui/pages/film.ts";
 import { getWide, isWideRule } from "./film-wide.ts";
 import { atMoment, renderLook } from "./ui/pages/look.ts";
@@ -95,7 +96,7 @@ import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-a
 import { AGENT_VERSION, askLonger, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, queueRead, queueWanted, retryMission, retryShot, shotSays, wantedOf, wholeClipS, FETCHED_TERMS } from "./home-fetch.ts";
 import { archiveRow, archiveSearch, archiveVideo } from "./stock-archive.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
-import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmPoster, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -903,8 +904,28 @@ app.get("/", async (c) => {
    */
   await ensureV2Schema(c.env.DB);
   const visitor = await currentUser(c.env, c.req.header("cookie"));
-  return visitor ? roomHandler(c) : homeHandler(c);
+  if (!visitor) return homeHandler(c);
+  /* Home is your projects (src/ui/pages/projects.ts). The room's own links still say which of its tabs, search or attached footage they mean, and get the room. */
+  if (c.req.query("tab") === "projects") return c.redirect("/", 303);
+  return ["tab", "q", "attach", "ext", "who", "mode", "podcast"].some((k) => c.req.query(k) !== undefined) ? roomHandler(c) : projectsHandler(c, visitor.id, visitor.email);
 });
+/* NEW: the room, with your footage and the box to say what to make of it. */
+app.get("/make", (c) => roomHandler(c));
+
+/** Home: what you were making, as pictures. A film's length and parts come from the film as it stands; a cut's as its card always had them. */
+async function projectsHandler(c: Ctx, userId: string, email: string) {
+  const db = c.env.DB, rows = await editRows(db, userId), films = new Set((await listFilms(db, userId)).map((f) => f.id)), jobs = await activeJobs(db, userId);
+  const cards = await Promise.all(rows.map(async (p, i): Promise<ProjectCard> => {
+    const base = { id: p.id, title: p.title || "Untitled", updatedAt: p.updated_at, poster: p.poster_r2_key ? `/media/${p.poster_r2_key}` : null };
+    if (!films.has(p.id)) return { ...base, kind: "Cut", secs: p.runtime_s, parts: null };
+    /* The newest few are worked out; past those, a card says less rather than the page taking longer. */
+    const plan = i < 24 ? await getFilmPlan(db, p.id).catch(() => null) : null, now = plan ? await filmNow(db, p.id, plan) : null;
+    return { ...base, kind: "Film", secs: now?.film.totalS ?? null, parts: now?.film.sections.length ?? null, poster: base.poster ?? (now ? filmPoster(now) : null) };
+  }));
+  const names = new Map(rows.map((p) => [p.id, p.title])), working = [...new Set(jobs.filter((j) => j.state !== "failed" && j.ref_id && names.has(j.ref_id)).map((j) => `“${names.get(j.ref_id!)}”`))];
+  return c.html(page({ title: "Projects — Aldershot", view: "projects", screenLabel: "Projects", email }, renderProjects({ projects: cards, working })));
+}
+
 
 /**
  * The edits, shaped for a card.
@@ -973,7 +994,7 @@ async function editRows(db: D1Database, userId: string) {
  * bookmarks and one of somebody's, it costs a line, and it lands on the same
  * list. 303 and not 302 — this is "that page is now over here", permanently.
  */
-app.get("/projects", (c) => c.redirect("/?tab=projects", 303));
+app.get("/projects", (c) => c.redirect("/", 303));
 
 /**
  * THE ROOM — One Take's front door, with no project open.
@@ -1202,7 +1223,7 @@ const roomHandler = async (c: Ctx) => {
 
   return c.html(
     page(
-      { title: "Your footage — Aldershot", view: "room", screenLabel: "The room", email: user.email },
+      { title: "New — Aldershot", view: "room", at: "new", screenLabel: "The room", email: user.email },
       renderRoom({
         recipes: (await recipesOf(c.env.DB, user.id)).map((r) => ({ id: r.id, name: r.name, rules: r.rules.length })),
         recipeSaid: RECIPE_SAID[c.req.query("recipe") ?? ""] ?? null,

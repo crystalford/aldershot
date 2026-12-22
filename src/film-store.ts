@@ -15,7 +15,7 @@ import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
 import { linesWithClips, shotOfLine, type FilmScene } from "./film-staged.ts";
 import { OPENING_SAMPLE } from "./sample-scene2.ts";
 import { needsDepth } from "./depth-move.ts";
-import { CLIP_KINDS, clipRules, clipSoundAt, filmClips, piecesOn, withClipSound, type FilmClip } from "./film-clips.ts";
+import { isPhoto, CLIP_KINDS, clipRules, clipSoundAt, filmClips, piecesOn, withClipSound, type FilmClip } from "./film-clips.ts";
 import { isLook, LOOK_NAME, type Look } from "./picture-look.ts";
 import { depthToRead, drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
 import { ulid } from "./id.ts";
@@ -175,14 +175,16 @@ export async function openSampleScene(db: D1Database, userId: string, sample: Sc
   if (have) return have.id;
   const plan = sample.plan();
   const section = plan.sections[0].id;
-  /* The version before, if the person has done no more than bring its clip (a link pasted and a shot's length are rules, and stay): the new words and scene go on that film, so a clip already on it isn't asked for twice. The old scene keeps its row. */
+  /* The version before, if the person has done no more than bring its clip (a link pasted and a shot's length are rules, and stay): the new words and scene go on that film, so a clip already on it isn't asked for twice. What is done to other parts is no reason not to. The old scene keeps its row. */
   const old = sample.was
     ? await db
       .prepare(
         `SELECT p.id FROM v2_projects p JOIN film_scenes s ON s.project_id = p.id
           WHERE p.user_id = ? AND s.made_by = ? AND p.deleted_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM film_scenes n WHERE n.project_id = p.id AND n.section = s.section AND n.created_at > s.created_at)
             AND NOT EXISTS (
               SELECT 1 FROM film_rules r WHERE r.project_id = p.id
+                AND COALESCE(json_extract(r.rule, '$.section'), s.section) = s.section
                 AND json_extract(r.rule, '$.kind') <> 'link'
                 AND NOT (json_extract(r.rule, '$.kind') = 'shot' AND json_extract(r.rule, '$.secs') IS NOT NULL AND json_extract(r.rule, '$.device') IS NULL))
           ORDER BY p.created_at DESC LIMIT 1`,
@@ -191,7 +193,9 @@ export async function openSampleScene(db: D1Database, userId: string, sample: Sc
       .first<{ id: string }>()
     : null;
   if (old) {
-    await saveFilmPlan(db, old.id, plan);
+    /* Only its own part is written again: a part the person has added since stays as it is. */
+    const was = (await getPlannedFilm(db, old.id)) ?? plan;
+    await saveFilmPlan(db, old.id, { ...was, sections: was.sections.map((x) => (x.id === section ? plan.sections[0] : x)) });
     await saveFilmScene(db, old.id, { section, scene: sample.scene, pictures: sample.pictures }, sample.by);
     return old.id;
   }
@@ -207,6 +211,14 @@ function scenesMade(film: ComputedFilm, scenes: FilmScene[]): ComputedFilm {
   /* The newest scene on a section is the one that plays, and the shot whose clip it has a window for still wants its clip: only a file makes that one made. */
   const told = new Map(scenes.map((s) => [s.section, s.scene]));
   return { ...film, sections: film.sections.map((s) => (told.has(s.id) ? { ...s, blocks: s.blocks.map((b, i) => (linesWithClips(told.get(s.id)).some((l) => shotOfLine(s.blocks, l) === i) && CLIP_KINDS.includes(b.picture.kind) ? b : { ...b, picture: { ...b.picture, status: "approved" as const } })) } : s)) };
+}
+
+/** A picture to know a film by: a photo of the person's own, a photo a scene brought in, or one of the app's. Null while it has none. */
+export function filmPoster(now: { clips: FilmClip[]; scenes: FilmScene[] }): string | null {
+  const own = now.clips.find((c) => isPhoto(c));
+  if (own) return `/media/${own.key}`;
+  const told = now.scenes.flatMap((s) => Object.entries(s.pictures)), brought = told.find(([, p]) => p.startsWith("/media/")), app = told.find(([n]) => ["first", "moon", "bootprint"].includes(n));
+  return brought?.[1] ?? app?.[1] ?? null;
 }
 
 /** The film's scenes that are on, oldest first: the newest on a section is the one that plays. */

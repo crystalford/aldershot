@@ -654,6 +654,13 @@ const protoRaw = normalise(PROTO);
  * would have hidden the next paraphrase along with this one.
  */
 const SIGNED_OFF = new Map([
+  /* HOME IS YOUR PROJECTS (src/ui/pages/home-projects.ts). The owner, 22 Dec: "hard to navigate. i gotta go back go to footage go to projects… try to make it a more cohesive platform". The design's Home is a list of videos; a film made from a script has none. */
+  ["From a script", "Home, the first way to start: a film from words."],
+  ["Paste what you'll say. It becomes a film, a part at a time.", "What that does."],
+  ["From footage", "Home, the second way: the room at /make."],
+  ["A cut, shorts, an essay or a reaction, from videos you've recorded.", "What can be made there."],
+  ["Bring videos in now and decide what to make later.", "Home, the third way: the footage page."],
+  ["Or open a sample:", "Before the two sample films' names, on Home."],
   /*
    * FROM OUTSIDE YOUR FOOTAGE, where the canvas and the build part.
    *

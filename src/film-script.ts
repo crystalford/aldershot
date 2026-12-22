@@ -42,6 +42,9 @@ export const SCENE_S = 90;
 /** Sentences are gathered into a shot until it runs about this long. */
 export const SHOT_S = 18;
 
+/** What a part added to a film is given before its first word and after its last. */
+export const ROOM_IN_S = 4, ROOM_OUT_S = 5;
+
 export class ScriptError extends Error {}
 
 /**
@@ -168,7 +171,9 @@ export function addToPlan(plan: FilmPlan, script: string): { plan: FilmPlan; add
   const stand = "\u0000", more = scriptToPlan({ title: stand, script }), own = more.acts[0] !== stand || more.acts.length > 1;
   const acts = own ? [...plan.acts, ...more.acts.map((a) => (a === stand ? plan.acts.at(-1)! : a))] : plan.acts, from = own ? plan.acts.length : plan.acts.length - 1;
   let n = Math.max(0, ...plan.sections.map((s) => Number(/^s(\d+)$/.exec(s.id)?.[1] ?? 0)));
-  const sections = more.sections.map((s) => ({ ...s, id: `s${++n}`, act: from + s.act }));
+  /* A part arrives and leaves: a moment before anything is said and one after, for the picture to come up in and go. */
+  const room = (dur: number, what: string): PlanBlock => ({ dur, picture: { kind: "sketch", what, status: "have" }, sound: { mode: "breathe", text: what, status: "" } });
+  const sections = more.sections.map((s) => ({ ...s, id: `s${++n}`, act: from + s.act, blocks: [room(ROOM_IN_S, "The picture comes up"), ...s.blocks, room(ROOM_OUT_S, "It holds, and goes")] }));
   const all = [...plan.sections, ...sections], total = all.reduce((k, s) => k + s.blocks.reduce((m, b) => m + b.dur, 0), 0);
   return { plan: parseFilmPlan({ ...plan, acts, sections: all, targetS: Math.max(plan.targetS, Math.ceil(total / 60) * 60) }), added: sections.map((s) => s.id) };
 }

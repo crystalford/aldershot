@@ -227,7 +227,7 @@ const EXPECTED_OFF = ['Move earlier', 'Move later', 'Remove \u201Cum\u201D and \
     await page.context().addCookies([
       { name: 'as_session', value: await devSession(EMPTY_USER), url: BASE, httpOnly: true, sameSite: 'Lax' },
     ]);
-    await go('/');
+    await go('/make');
     const who = await page.evaluate(() => fetch('/api/projects').then((r) => r.status));
     if (who !== 200) {
       console.log('✘ --fresh could not sign in as the empty account (/api/projects said ' + who + ').');
@@ -257,14 +257,14 @@ const EXPECTED_OFF = ['Move earlier', 'Move later', 'Remove \u201Cum\u201D and \
       return sources.length;
     });
     if (left) console.log(`(cleared ${left} source(s) left by an earlier run)\n`);
-    await go('/');
+    await go('/make');
 
     let uploaded = 'found no way to upload';
     console.log('── the first run, as somebody who just signed up\n');
     for (const [label, path] of [
-      ['the room, nothing in it', '/'],
+      ['home, no projects', '/'],
+      ['new', '/make'],
       ['  · Highlights', '/?tab=highlights'],
-      ['  · Projects', '/?tab=projects'],
       ['everything you have', '/footage'],
       ['  · moments', '/footage?tab=moments'],
       ['  · edits', '/footage?tab=edits'],
@@ -326,7 +326,7 @@ const EXPECTED_OFF = ['Move earlier', 'Move later', 'Remove \u201Cum\u201D and \
 
     /* The one thing the front door asks you to do. */
     console.log('\n── the upload, pressed');
-    await go('/');
+    await go('/make');
     const file = page.locator('input[type="file"]').first();
     if (!(await file.count())) {
       console.log('   ⚠ no file input on the front door — there is no way in');
@@ -400,7 +400,7 @@ const EXPECTED_OFF = ['Move earlier', 'Move later', 'Remove \u201Cum\u201D and \
          * Every check before this one ran on an account where every source
          * had already been read, so the two were always the same number.
          */
-        await go('/');
+        await go('/make');
         const claims = await page.evaluate(() => {
           const t = document.body.innerText;
           return {

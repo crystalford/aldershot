@@ -110,7 +110,8 @@ export function accentBg(hex: string): string {
  * where the prototype read teal, because gold is what `home` mapped to and
  * teal is where that visit's cycle happened to be.
  */
-export const MARK_PALETTE = [ACCENT.cyan, ACCENT.green, ACCENT.red, ACCENT.gold] as const;
+/* The prototype's four without its gold: the owner won't have amber (22 Dec). */
+export const MARK_PALETTE = [ACCENT.cyan, ACCENT.green, ACCENT.red] as const;
 
 /** What the server paints before the client knows where the cycle is. */
 export const MARK_LEAD_DEFAULT = MARK_PALETTE[0];

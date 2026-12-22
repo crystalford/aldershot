@@ -2693,7 +2693,7 @@ if (switcherBtn && switcherPanel) {
  * all still gets a mark; this moves it to wherever the cycle had got to, and
  * hovering steps it on.
  */
-const MARK_PALETTE = ["#5EB8C9", "#5EC98F", "#E06A6A", "#D9B36A"];
+const MARK_PALETTE = ["#5EB8C9", "#5EC98F", "#E06A6A"];
 const markEl = document.querySelector("[data-mark]");
 if (markEl) {
   const bars = markEl.querySelectorAll(".mark-bar");

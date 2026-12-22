@@ -437,10 +437,13 @@ async function main() {
       if (!(await open.count())) return "Home doesn't offer it";
       await Promise.all([page.waitForURL(/\/p\/[^/]+\/film/), open.first().click()]);
       const shots = await page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).shots.map((s) => ({ at: s.scene && s.scene.at, start: s.startS, label: s.label })));
-      const off = shots.find((s) => typeof s.at !== "number" || Math.abs(s.at - s.start) > 0.01);
+      /* A press further down adds a part to this same film, and a second run on one database finds it there. */
+      const own = shots.slice(0, shots.map((s) => typeof s.at === "number").lastIndexOf(true) + 1);
+      if (own.length < 10) return "its scene covers only " + own.length + " shots";
+      const off = own.find((s) => typeof s.at !== "number" || Math.abs(s.at - s.start) > 0.01);
       if (off) return "a shot isn't the stretch of the scene it covers: " + JSON.stringify(off);
-      /* It opens on a point of light in the dark: look where the moon is up. */
-      for (let k = 0; k < 6; k++) await page.locator(".now-next").click();
+      /* It opens in the dark: look where the moon is up. */
+      for (let k = 0; k < 9; k++) await page.locator(".now-next").click();
       const seen = () => page.locator(".now-scene").evaluate((c) => {
         /* On the page, at a size a person can see: drawn into a canvas no wide at all, it is blank to everyone but this script. */
         const r = c.getBoundingClientRect(), f = c.closest(".now-frame").getBoundingClientRect();
@@ -913,7 +916,7 @@ async function main() {
 
   /* ONE BOX, THREE DOORS (src/door.ts). In the room: a script pasted in says it becomes a film, and Run it makes the film, with no "Which video?". */
   await press("a script pasted in the room's box says it becomes a film, and Run it makes the film", async () => {
-    await go(BASE + "/");
+    await go(BASE + "/make");
     const box = page.locator("#composer #brief");
     if (!(await box.count())) return "the room has no box";
     await box.fill("# The launch\n\nOn the fourth of October a ball of aluminium went up from Baikonur. It beeped.\n\n# The reply\n\nEngineers in America were told to catch up, and the papers said so, every morning, for a year.");

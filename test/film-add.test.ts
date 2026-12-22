@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { addToPlan, scriptToPlan, ScriptError } from "../src/film-script.ts";
+import { addToPlan, ROOM_IN_S, ROOM_OUT_S, scriptToPlan, ScriptError } from "../src/film-script.ts";
 import { addToFilm, editShot, filmNow, getFilmPlan, openSampleScene } from "../src/film-store.ts";
 import { ADD_PART, renderAddPart, renderFilm } from "../src/ui/pages/film.ts";
 import { shotsNow } from "../src/film-player.ts";
@@ -22,6 +22,7 @@ test("a part goes after what is there, in the last act, named by its heading; wh
   const was = base(), { plan, added } = addToPlan(was, "# The novel\n\nHe wrote a novel. Nobody would publish it.");
   assert.deepEqual([plan.sections.slice(0, 1), plan.acts, plan.claim], [was.sections, was.acts, was.claim]);
   assert.deepEqual([added, plan.sections[1].id, plan.sections[1].title, plan.sections[1].act], [["s2"], "s2", "The novel", 0]);
+  assert.deepEqual([plan.sections[1].blocks.at(0)!, plan.sections[1].blocks.at(-1)!].map((b) => [b.sound.mode, b.dur]), [["breathe", ROOM_IN_S], ["breathe", ROOM_OUT_S]], "with room to arrive and to go");
   const twice = addToPlan(plan, "# Three\n\nWords here.\n\n# Four\n\nMore words here.");
   assert.deepEqual(twice.added, ["s3", "s4"]);
   const acts = addToPlan(plan, "Act 2: The machine\n\nThe act has words.");

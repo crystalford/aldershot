@@ -43,7 +43,7 @@ test("every sound is something on screen: a window opening, closing or filling t
   assert.deepEqual(sounds(scene([body([[8, 80], [10, 1]])], { views: [{ from: 0, view: { layers: [] } }, { from: 20, view: { layers: [body([[8, 80], [10, 1]])] } }] })), [[20, "turn"]]);
 });
 
-test("the opening's music: chords turn as lines start and are held, home at both ends; the moon arrives, the touchdown lands; it is worked out from the scene each time", () => {
+test("the opening's music: chords turn as lines start and are held, home at both ends; the picture turning is what is heard, the touchdown on its word; it is worked out from the scene each time", () => {
   const shots = opening(), { at, score } = filmScores(shots).s1, st = shots[0].stage!.scene;
   assert.equal(at, 0);
   assert.equal(score.dur, st.dur);
@@ -55,22 +55,23 @@ test("the opening's music: chords turn as lines start and are held, home at both
     assert.ok(c.at + 0.6 - score.chords[i].at >= CHORD_LEAST_S - 0.01);
   }
   const word = (n: number, w: string): number => st.lines[n - 1].words.find((x) => x.s.toLowerCase().startsWith(w))!.t;
-  const first = (s: ScoreSound): number => score.events.find((e) => e.sound === s)!.at;
-  assert.ok(Math.abs(first("arrive") - word(5, "moon") - 0.4) < 0.05, "the swell is on the moon");
-  assert.ok(Math.abs(first("flood") - word(8, "touchdown")) < 0.3, "the floor comes up on the touchdown");
-  assert.ok(Math.abs(first("numbers") - word(9, "music")) < 0.05);
+  /* It has no window opening and nothing flying up any more (the owner: slower, more deliberate), so what is heard is one picture becoming the next. */
+  const turn = (sc: Score, at: number): number | undefined => sc.events.find((e) => e.sound === "turn" && Math.abs(e.at - at) < 0.3)?.at, touch = word(8, "touchdown") - 1;
+  assert.ok(turn(score, touch), "the floor comes up on the touchdown");
+  assert.deepEqual(score.events.filter((e) => e.sound !== "turn"), []);
+  assert.ok(score.events.length >= 6);
   const later = shotsNow({ film: filmFrom((() => { const p = OPENING_SAMPLE.plan(); p.sections[0].blocks[1].dur = 14; return p; })(), {}), rules: [], scenes: [{ id: "x", section: "s1", scene: OPENING_SCENE, pictures: OPENING_PICTURE_AT, at: 1 }] } as never);
-  assert.ok(Math.abs(filmScores(later).s1.score.events.find((e) => e.sound === "flood")!.at - (first("flood") - 14)) < 0.05, "a shorter clip brings it along");
+  assert.ok(turn(filmScores(later).s1.score, touch - 14), "a shorter clip brings it along");
 });
 
 test("it is low under a recording and under a clip that is heard, full where a line isn't recorded yet, and silent in a silence", () => {
   const shots = opening();
   const levels = (over: Record<number, object>): Score["levels"] => filmScores(shots.map((s, i) => (over[i] ? { ...s, ...over[i] } : s)) as PlayShot[]).s1.score.levels;
   assert.deepEqual(levels({}), [[0, SCORE_FULL]]);
-  assert.deepEqual(levels({ 1: { clip: { src: "x", durS: 28, fromS: 0, sound: true } } }), [[0, SCORE_FULL], [3, SCORE_UNDER], [31, SCORE_FULL]]);
+  assert.deepEqual(levels({ 1: { clip: { src: "x", durS: 28, fromS: 0, sound: true } } }), [[0, SCORE_FULL], [11, SCORE_UNDER], [39, SCORE_FULL]]);
   assert.deepEqual(levels({ 1: { clip: { src: "x", durS: 28, fromS: 0, sound: false } } }), [[0, SCORE_FULL]], "a clip nobody hears");
-  assert.deepEqual(levels({ 2: { sound: { ...shots[2].sound, take: "/media/t.webm" } } }), [[0, SCORE_FULL], [31, SCORE_UNDER], [35, SCORE_FULL]]);
-  assert.deepEqual(levels({ 0: { sound: { ...shots[0].sound, mode: "silence" } } }), [[0, SCORE_NONE], [3, SCORE_FULL]]);
+  assert.deepEqual(levels({ 3: { sound: { ...shots[3].sound, take: "/media/t.webm" } } }), [[0, SCORE_FULL], [42, SCORE_UNDER], [48, SCORE_FULL]]);
+  assert.deepEqual(levels({ 0: { sound: { ...shots[0].sound, mode: "silence" } } }), [[0, SCORE_NONE], [11, SCORE_FULL]]);
 });
 
 test("the instrument: the same samples every time, on its own source alone, no click, no clipping; it drops for a voice, stops for a silence, and each thing seen is heard", () => {
@@ -113,7 +114,7 @@ test("nothing in it can clash: above the bass only five notes that never sit a s
 test("a film that is one scene goes round: the join is as smooth and as loud as either side of it; a scene in a longer film begins and ends", () => {
   const shots = opening(), { score } = filmScores(shots).s1;
   assert.equal(score.loop, true);
-  const more = { ...shots[0], section: "s2", startS: 93, scene: undefined, stage: undefined } as PlayShot;
+  const more = { ...shots[0], section: "s2", startS: 142, scene: undefined, stage: undefined } as PlayShot;
   assert.equal(filmScores([...shots, more]).s1.score.loop, undefined);
   assert.ok(scoreEngine.toString().includes(`Math.min(${LOOP_TAIL_S},`) || scoreEngine.toString().includes(`Math.min(${LOOP_TAIL_S} `));
   const x = scoreEngine().make(score, RATE)[0], once = scoreEngine().make({ ...score, loop: undefined }, RATE)[0];
@@ -129,8 +130,9 @@ test("a film that is one scene goes round: the join is as smooth and as loud as 
 test("it is an underscore: what the picture does lifts it a little and never strikes", () => {
   const { score } = filmScores(opening()).s1, make = (s: Score): Float32Array => scoreEngine().make(s, RATE)[0];
   const whole = make(score), bed = make({ ...score, events: [] }), db = (a: number): number => 20 * Math.log10(loud(whole, a, a + 2) / loud(bed, a, a + 2));
-  const flood = score.events.find((e) => e.sound === "flood")!.at, arrive = score.events.find((e) => e.sound === "arrive")!.at;
-  for (const at of [flood, arrive]) assert.ok(db(at) > 0.3 && db(at) < 7, `${at}: ${db(at)} dB over the chords`);
+  const turns = score.events.map((e) => e.at);
+  assert.ok(turns.length > 3);
+  assert.ok(Math.max(...turns.map(db)) > 0.1 && turns.every((at) => Math.abs(db(at)) < 7), turns.map(db).join(" "));
   /* Nothing jumps: from one tenth of a second to the next it never gets more than twice as loud, once it is going. */
   for (let t = 4; t < score.dur - 2; t += 0.1) assert.ok(loud(whole, t + 0.1, t + 0.2) < 2.2 * loud(whole, t, t + 0.1) + 0.004, `at ${t.toFixed(1)}`);
 });
@@ -142,7 +144,7 @@ test("the page and the file both get it by the film's rule: never beside a track
   assert.deepEqual(plan.house!.bed!.silent, shots.map((s) => [s.startS, s.startS + s.dur]));
   assert.deepEqual([filmRenderPlan(shots, pics, { music: false }).scores, housePlan(shots, { music: false, font: "x" }).bed!.silent], [undefined, []]);
   assert.equal(filmRenderPlan(shots.map((s) => ({ ...s, stage: undefined, scene: undefined })), pics, undefined, true).scores, undefined);
-  const data = (o: object): Record<string, unknown> => JSON.parse(/class="film-play" id="film-play">([\s\S]*?)<\/script>/.exec(renderNow("p", shots, 93, o))![1]);
+  const data = (o: object): Record<string, unknown> => JSON.parse(/class="film-play" id="film-play">([\s\S]*?)<\/script>/.exec(renderNow("p", shots, 142, o))![1]);
   assert.deepEqual(data({ score: true }).scores, JSON.parse(JSON.stringify(filmScores(shots))));
   assert.equal(data({}).scores, undefined);
   const film = readFileSync(new URL("../src/ui/pages/film.ts", import.meta.url).pathname, "utf8"), js = playerScript();

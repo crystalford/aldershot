@@ -133,7 +133,14 @@ export interface SettingsData {
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
 function sectionLabel(text: string): string {
-  return `<div style="margin-top:40px;font-size:${SIZE.body};font-weight:600;color:${C.ink45}">${text}</div>`;
+  return `<h2 id="${anchor(text)}" class="set-part" style="margin:40px 0 0;font-size:${SIZE.body};font-weight:600;color:${C.ink45};scroll-margin-top:96px">${text}</h2>`;
+}
+const anchor = (text: string): string => `set-${text.toLowerCase().replace(/&amp;/g, "").replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "")}`;
+
+/** What is on the page, as links down it: it is as long as six screens, and nothing said what was on it. Read from the page itself, so it can't name a part that isn't there. */
+function contents(body: string): string {
+  const parts = [...body.matchAll(/<h2 id="(set-[^"]+)" class="set-part"[^>]*>([^<]+)<\/h2>/g)];
+  return `<nav aria-label="Settings" style="display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:18px">${parts.map((m) => `<a data-content href="#${m[1]}" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(236,236,241,0.25)">${m[2]}</a>`).join("")}</nav>`;
 }
 
 function account(name: string | null, email: string): string {
@@ -854,7 +861,7 @@ function fetcherBlock(f: NonNullable<SettingsData["fetcher"]>, now = Date.now())
         st.recent.length
           ? `<div style="margin-top:12px;display:flex;flex-direction:column;gap:1px;border-radius:${RADIUS.button};overflow:hidden">${st.recent
               .map(
-                (r) => `<a href="${r.section === "mission" ? `/p/${esc(r.project_id)}/cut?view=footage#outside` : `/p/${esc(r.project_id)}/film/shot?at=${encodeURIComponent(`${r.section}:${r.block}`)}#fetch`}" style="display:flex;gap:12px;align-items:baseline;padding:8px 12px;background:${C.canvas};text-decoration:none;color:${C.ink}">
+                (r) => `<a href="${r.section === "mission" ? `/p/${esc(r.project_id)}/cut?view=footage#outside` : `/p/${esc(r.project_id)}/film/shot?at=${encodeURIComponent(`${r.section}:${r.block}`)}${r.status === "done" ? "" : "#fetch"}`}" style="display:flex;gap:12px;align-items:baseline;padding:8px 12px;background:${C.canvas};text-decoration:none;color:${C.ink}">
                   <span style="flex:none;width:118px;font-size:${SIZE.meta};color:${r.status === "failed" ? ACCENT.red : r.status === "done" ? ACCENT.green : C.ink70}">${STATE_SAYS[r.status] ?? esc(r.status)}</span>
                   <span data-content style="flex:1;min-width:0;font-size:${SIZE.secondary};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc([r.channel, r.title].filter(Boolean).join(" · ") || r.url)}${r.status === "failed" && r.error ? ` <span style="color:${C.ink45}">${esc(r.error)}</span>` : ""}</span>
                   <span data-content style="flex:none;font-size:${SIZE.meta};color:${C.ink45}">${agoWords(r.created_at, now)}</span>
@@ -952,9 +959,7 @@ function arrivalsBlock(a: NonNullable<SettingsData["arrivals"]>, email: string):
 }
 
 export function renderSettings(d: SettingsData): string {
-  return `<div style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Settings</div>
-<div style="font-size:${SIZE.body};color:rgba(236,236,241,0.42);margin-top:6px">Defaults, storage, and the deleted pile. Nothing here changes work you've already made.</div>
-${account(d.name, d.email)}
+  const body = `${account(d.name, d.email)}
 ${planBlock(d.plan, d.meters, d.billingReady, d.meters.find((m) => m.label === "Footage read")?.used ?? 0, d.isOwner)}
 ${limitBlock(d.limit)}
 ${d.arrivals ? arrivalsBlock(d.arrivals, d.email) : ""}
@@ -966,4 +971,8 @@ ${connectionsBlock(d.connections)}
 ${trashBlock(d.trash)}
 ${d.cost ? costPanel(d.cost) : ""}
 ${d.slo ? sloPanel(d.slo) : ""}${d.errors ? errorsPanel(d.errors, Date.now()) : ""}`;
+  return `<h1 style="margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Settings</h1>
+<div style="font-size:${SIZE.body};color:rgba(236,236,241,0.42);margin-top:6px">Defaults, storage, and the deleted pile. Nothing here changes work you've already made.</div>
+${contents(body)}
+${body}`;
 }

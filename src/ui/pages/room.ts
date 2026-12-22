@@ -220,16 +220,12 @@ const GROW: Array<{ tag: string; name: string; what: string; say: string }> = [
  * centre column and the tabs inside it, which made the centre do the job of
  * the chrome and left the product with no visible top-level navigation.
  *
- * BLOCKS, WORDS AND SHORTS ARE NOT CONTROLS HERE. They are what the centre
- * becomes once a project is open, and with none open there is nothing for
- * them to show. Rendered as dim text rather than as links, because a link
- * that goes nowhere is the failure this codebase keeps catching — and they
- * are not permanently disabled, they are simply a state away.
+ * THE FOUR TABS ARE GONE FROM HERE (22 Dec). Cut, Words and Shorts are what a
+ * project has, and with none open they were dim words that did nothing when
+ * pressed: the owner's "so many links (some not even working)". A project
+ * still has them.
  */
 function titleRow(d: RoomData): string {
-  const tab = (name: string, on: boolean) =>
-    `<span data-content style="font-size:${SIZE.secondary};font-weight:${on ? 600 : 500};padding:4px 11px;border-radius:${RADIUS.button};background:${on ? C.raised : "transparent"};color:${on ? C.ink : C.ink32}">${name}</span>`;
-
   return `<div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
     <!-- The prototype's title is a SWITCHER, not a label: "Your footage ▾"
          here and the project's name inside one, with the same list behind
@@ -237,9 +233,6 @@ function titleRow(d: RoomData): string {
     ${switcher("Your footage", d.switch, null)}
     <span data-content style="flex:1 1 auto;min-width:0;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45}">${esc(countLine({ sources: d.counts.sources, moments: d.counts.moments, threads: d.threads }))}</span>
     <a href="/?tab=videos" style="flex:none;font-size:${SIZE.meta};padding:5px 11px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};text-decoration:none">+ Add</a>
-    <span style="flex:none;display:flex;gap:2px;align-items:center">
-      ${tab("Cut", false)}${tab("Words", false)}${tab("Footage", true)}${tab("Shorts", false)}
-    </span>
   </div>`;
 }
 

@@ -20,7 +20,7 @@ import { linesOf, linesWithClips, SCENE_FACES, SPEAK_IN, withScenes } from "../s
 import { LOOK_SAMPLE, SAMPLE_PICTURE_AT, SAMPLE_SCENE, sampleScenePlan } from "../src/sample-scene.ts";
 import { addFilmClip } from "../src/film-clips.ts";
 import { OPENING_PICTURE_AT, OPENING_SCENE } from "../src/sample-scene2.ts";
-import { addFilmRule, editShot, pasteLink, filmFrom, filmNow, filmScenes, getFilmPlan, openSampleScene, saveFilmScene } from "../src/film-store.ts";
+import { addFilmRule, addToFilm, editShot, pasteLink, filmFrom, filmNow, filmScenes, getFilmPlan, openSampleScene, saveFilmScene } from "../src/film-store.ts";
 import { shotsNow, type PlayShot } from "../src/film-player.ts";
 import { filmRenderPlan, pictureUri } from "../src/film-render.ts";
 import type { FilmClip } from "../src/film-clips.ts";
@@ -254,6 +254,16 @@ test("one line is gone before the next is there, so two are never set over each 
   assert.deepEqual(drawn(s, 3.6, kit), drawn({ ...s, lines: [] }, 3.6, kit), "and at the moment the next starts to come, nothing is");
 });
 
+test("a view comes up over the one before it: at first all the old, halfway some of each, and then only the new; without a fade it cuts", () => {
+  const glow = (x: number) => ({ layers: [{ kind: "glow", x, y: 540, rx: 300, ry: 300, tint: "white", a: 1 }] }), kit = kitOf({}), raw = (fade?: number) => ({ views: [{ from: "start", view: glow(400) }, { from: "start+4", ...(fade ? { fade } : {}), view: glow(1500) }] });
+  const s = readScene(raw(2), [], 10, new Set()), cut = readScene(raw(), [], 10, new Set()), left = (d: Uint8ClampedArray) => bright(d, 300, 440, 500, 640), right = (d: Uint8ClampedArray) => bright(d, 1400, 440, 1600, 640);
+  const [a, m, z] = [4.02, 5, 6.1].map((t) => drawn(s, t, kit));
+  assert.ok(left(a) > 20 && right(a) < 5, `${left(a)} ${right(a)}`);
+  assert.ok(left(m) > 0.25 * left(a) && left(m) < 0.8 * left(a) && right(m) > 0.25 * right(z) && right(m) < 0.8 * right(z));
+  assert.ok(left(z) < 5 && right(z) > 20);
+  assert.ok(left(drawn(cut, 4.02, kit)) < 5);
+});
+
 test("a line of several sentences is written one at a time: the first is gone before the next is up, and never more than two rows", () => {
   const raw = one({ kind: "glow", x: 0, y: 0, rx: 1, ry: 1, tint: "cool", a: 0 }), kit = kitOf({});
   const long = "In 1947 he worked for the U.S. Army of that day. He had built the rocket for somebody else entirely, and all of that time the only thing he really wanted was to go to Mars himself, and to take everyone along. So he wrote one.";
@@ -313,7 +323,7 @@ test("the encoder reads the clip forward for the stretch it draws, puts every cl
   assert.match(playerScript(), /if \(st\) sceneClips\(st, sh\.scene\.at \+ lt\);\s*if \(st\) SC\.draw\(/);
 });
 
-test("ACCEPTANCE: the scene Home opens: every cue finds its word, every picture is there, it asks for one clip, and it ends on the point of light it began on", async () => {
+test("ACCEPTANCE: the scene Home opens: every cue finds its word, every picture is there, it asks for one clip, and it ends on the edge it began on, which is there to see before it plays", async () => {
   const w = await open(), id = await openSampleScene(w.db, "u1");
   assert.notEqual(id, w.id, "beside the one before it, which stays");
   assert.equal(await openSampleScene(w.db, "u1"), id);
@@ -323,8 +333,14 @@ test("ACCEPTANCE: the scene Home opens: every cue finds its word, every picture 
   assert.deepEqual(linesWithClips(OPENING_SCENE), ["l1"]);
   for (const p of Object.values(OPENING_PICTURE_AT)) assert.ok(existsSync(join(root, "public", p)), p);
   const kit = kitOf(Object.fromEntries(Object.keys(OPENING_PICTURE_AT).map((n) => [n, paint(64, 36, [150, 150, 150])])));
-  const light = (t: number) => { const d = drawn(st.scene, t, kit); return bright(d, 900, 420, 1020, 540) > 5 && bright(d, 100, 100, 800, 900) + bright(d, 1120, 100, 1800, 900) < 20; }; /* a few stars either side */
-  assert.deepEqual([light(0.8), light(st.scene.dur - 0.05), light(70.6)], [true, true, false]);
+  const light = (t: number) => { const d = drawn(st.scene, t, kit); return bright(d, 0, 0, 1920, 1080); };
+  const a = light(0), z = light(st.scene.dur - 0.02);
+  assert.ok(a > 3 && a < 40 && Math.abs(a - z) < 4 && light(120) > 60, `${a} ${z} ${light(120)}`);
+  /* All of what he said is there to read, not the end of it, and nothing in it is a hard cut or gone in a moment. */
+  const views = OPENING_SCENE.views as Array<{ fade: number; view: { layers?: Array<{ text?: string }> } }>;
+  const said = now.film.sections[0].blocks[1].sound.text;
+  assert.ok(views.some((v) => v.view.layers?.some((l) => l.text === `“${said}”`)));
+  assert.ok(views.slice(1).every((v) => v.fade >= 2) && st.scene.views.every((v, i, a) => (a[i + 1]?.from ?? st.scene.dur) - v.from >= 5));
 });
 
 test("the opening's older film gets the whole clip's words and length, and keeps the clip on it; one the person has worked on is left, and a new one opens", async () => {
@@ -336,17 +352,27 @@ test("the opening's older film gets the whole clip's words and length, and keeps
   const p0 = (await getFilmPlan(w.db, old))!;
   await pasteLink(w.db, old, p0, { section: "s1", i: 1 }, { url: "https://www.youtube.com/watch?v=abc123def45" });
   await addFilmRule(w.db, old, { kind: "shot", section: "s1", block: 1, secs: 28, text: "As long as its clip." }, p0.acts.length);
+  /* And a part added to it since is the person's, whatever is done to it. */
+  await addToFilm(w.db, old, "A second part.\n\nIt has a line of its own.");
+  await addFilmRule(w.db, old, { kind: "shot", section: "s2", block: 1, secs: 9, device: "kinetic", text: "Told with words that move." }, p0.acts.length);
+  const added = (await getFilmPlan(w.db, old))!.sections.slice(1);
+  assert.equal(added[0].blocks[1].dur, 9);
   assert.equal(await openSampleScene(w.db, "u1"), old, "the same film");
+  assert.deepEqual((await getFilmPlan(w.db, old))!.sections.slice(1), added);
   assert.equal(await openSampleScene(w.db, "u1"), old);
   const now = await filmNow(w.db, old, (await getFilmPlan(w.db, old))!), b = now.film.sections[0].blocks[1];
-  assert.deepEqual([b.dur, b.sound.text.startsWith("I’m simply mentioning as a simple fact"), now.clips.length, now.scenes.length, now.rules.length], [28, true, 1, 2, 2]);
+  assert.deepEqual([b.dur, b.sound.text.startsWith("I’m simply mentioning as a simple fact"), now.clips.length, now.scenes.length, now.rules.length], [28, true, 1, 2, 3]);
   const st = shotsNow(now)[0].stage!;
   assert.ok(st);
   const id2 = await openSampleScene(w.db, "u2", before);
-  await editShot(w.db, id2, (await getFilmPlan(w.db, id2))!, { section: "s1", i: 2 }, { line: "My own words." });
+  await editShot(w.db, id2, (await getFilmPlan(w.db, id2))!, { section: "s1", i: 3 }, { line: "My own words." });
   assert.notEqual(await openSampleScene(w.db, "u2"), id2);
   assert.equal((await filmScenes(w.db, id2)).length, 1);
   const id3 = await openSampleScene(w.db, "u3", before);
   await addFilmRule(w.db, id3, { kind: "shot", section: "s1", block: 2, secs: 9, device: "kinetic", text: "Told with words that move." }, p0.acts.length);
   assert.notEqual(await openSampleScene(w.db, "u3"), id3, "a length that came with another way of telling it is their work");
+  const id4 = await openSampleScene(w.db, "u4", before);
+  await saveFilmScene(w.db, id4, { section: "s1", scene: OPENING_SCENE, pictures: OPENING_PICTURE_AT }, "someone's own");
+  await w.db.prepare("UPDATE film_scenes SET created_at = created_at + 9 WHERE made_by = ?").bind("someone's own").run();
+  assert.notEqual(await openSampleScene(w.db, "u4"), id4, "so is a scene made over the sample's");
 });
