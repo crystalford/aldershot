@@ -151,7 +151,7 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
     .map((b) => `<span style="width:14px;height:3px;border-radius:2px;background:${MARK[pictureNeed(b)]}"></span>`)
     .join("");
   return `<details data-scene="${esc(s.id)}"${open ? " open" : ""} style="scroll-margin-top:96px;border-radius:${RADIUS.card};background:${C.surface}">
-    <summary style="list-style:none;cursor:pointer;display:flex;gap:14px;align-items:center;padding:14px 16px">
+    <summary id="${esc(s.id)}" style="scroll-margin-top:96px;list-style:none;cursor:pointer;display:flex;gap:14px;align-items:center;padding:14px 16px">
       <span data-content style="flex:none;width:22px;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink32}">${s.n}</span>
       <span style="flex:1;min-width:0">
         <span data-content style="display:block;font-size:${SIZE.body};font-weight:600">${esc(s.title)}</span>
@@ -174,6 +174,17 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
     </div>
   </details>`;
 }
+
+/** THE NEXT PART: more of the film's words, pasted under what is there and laid out as the next section. */
+export const ADD_PART = "Add the next part", ADD_WHAT = "Paste more of what you’ll say. It’s laid out as the next section, and nothing already in the film changes. Start it with a line like “# The novel” to name it.", ADD_GO = "Add it";
+const addPart = (projectId: string, script = "", open = false): string =>
+  `<details class="film-add"${open ? " open" : ""} style="border-radius:${RADIUS.card};background:${C.surface}"><summary style="list-style:none;cursor:pointer;padding:14px 16px;font-size:${SIZE.body};font-weight:600">${ADD_PART}</summary>
+    <form method="post" action="/p/${esc(projectId)}/film/add" style="margin:0;padding:0 16px 16px"><div style="font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">${ADD_WHAT}</div>
+      <textarea name="script" required rows="8" aria-label="${ADD_PART}" style="display:block;box-sizing:border-box;width:100%;margin-top:10px;padding:12px 13px;border-radius:${RADIUS.button};border:1px solid ${C.hairline};background:${C.canvas};color:${C.ink};font-family:inherit;font-size:16px;line-height:1.55;resize:vertical">${esc(script)}</textarea>
+      <button type="submit" style="margin-top:10px;font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};border:none;background:${C.ink};color:${C.canvas};cursor:pointer">${ADD_GO}</button></form></details>`;
+/** The same box on a page of its own, when what was pasted can't be laid out: the words kept, and why. */
+export const renderAddPart = (d: { projectId: string; title: string; script: string; problem: string }): string =>
+  `<div style="max-width:760px"><a href="/p/${esc(d.projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink70}">${esc(d.title)}</a><div data-content role="alert" style="margin:18px 0 12px;font-size:${SIZE.body};line-height:1.6">${esc(d.problem)}</div>${addPart(d.projectId, d.script, true)}</div>`;
 
 /**
  * "MAKE THIS A SCENE" on a section (src/scene-write.ts): the press with what it does and costs; for one that has a scene, what should be
@@ -565,6 +576,7 @@ export function renderFilm(d: FilmPageData): string {
     ${filmNotes.length ? `<div style="margin-top:14px">${filmNotes.map(note).join("")}</div>` : ""}
 
     ${acts}
+    <div style="margin-top:26px">${addPart(d.projectId)}</div>
   </div>
   </div>
   ${TALK_SCRIPT}

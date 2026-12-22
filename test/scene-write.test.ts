@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { applyEdits, bare, faultsOf, leaveOut, madeSays, mendSystem, NoScene, picturesSystem, readSearches, runScene, SCENE_AGAIN, SCENE_KEY_ADD, SCENE_MAKE, SCENE_OFF, SCENE_PROBLEMS, sceneSays, sceneSystem, SHELF, shelfPath, withCredits, writeScene, type Ask, type Held } from "../src/scene-write.ts";
+import { applyEdits, bare, faultsOf, leaveOut, madeSays, mendSystem, NoScene, picturesSystem, readSearches, runScene, SCENE_AGAIN, SCENE_KEY_ADD, SCENE_MAKE, SCENE_OFF, SCENE_PROBLEMS, sceneSays, sceneSystem, shapeSays, SHELF, shelfPath, withCredits, writeScene, type Ask, type Held } from "../src/scene-write.ts";
 import { lineOf, readScene } from "../src/scene-read.ts";
 import { OPENING_PICTURE_AT, OPENING_SAMPLE, OPENING_SCENE } from "../src/sample-scene2.ts";
 import { createFilmFromScript, dropFilmScene, filmFrom, filmNow, filmScenes, getFilmPlan, openSampleScene } from "../src/film-store.ts";
@@ -24,7 +24,7 @@ import { fakeD1, schema } from "./helpers/fake-d1.ts";
 const LINES = ["The rocket left the pad that morning.", "Nobody at the launch had seen the Moon up close.", "Three men went to look at it for us."];
 const held = (o: Partial<Held> = {}): Held => ({ lines: LINES.map((t, i) => lineOf(t, 1 + i * 6, 6 + i * 6)), dur: 20, pictures: { ...SHELF, n1: { says: "The rocket on the pad", credit: "Liftoff. NASA", nasa: "x" } }, clips: [], film: new Set(["buzz", "1969", ...LINES.join(" ").toLowerCase().replace(/\./g, "").split(" ")]), ...o });
 const PHOTO = { photo: "n1", at: [[["start", 0.4], ["l1.pad", 0.6]], 0.5], close: [["start", 0.9], ["l1.end", 0.5]] };
-const MOON = { kind: "body", img: "moon", x: 960, y: 480, w: [["l2.seen", 300], ["l3", 700], ["end", 760]], far: [["l2", 80], ["l2.moon", 1]], in: "l2" };
+const MOON = { kind: "body", img: "moon", x: 960, y: 480, w: [["l2.seen", 300], ["l3", 700], ["end", 760]], far: [["l2", 80], ["l2.launch", 1]], in: "l2" };
 const GOOD = (): Record<string, unknown> => ({ views: [{ from: "start", view: PHOTO }, { from: "l2", view: { layers: [{ kind: "stars" }, MOON] } }, { from: "l3", view: { layers: [{ kind: "stars" }, MOON, { kind: "words", text: "Three men went to look at it", x: 180, y: 300, px: 90, in: "l3" }] } }] });
 const says = (raw: unknown, h = held()): string[] => faultsOf(raw, h).map((f) => `${f.view}${f.layer ? `.${f.layer}` : ""} ${f.says}`);
 const withLayer = (l: unknown): unknown => { const g = GOOD() as { views: Array<{ view: { layers: unknown[] } }> }; g.views[1].view.layers = [{ kind: "stars" }, MOON, l]; return g; };
@@ -71,6 +71,33 @@ test("what plays and is poor is sent back too: a long stretch with nothing new, 
   assert.match(says({ views: [{ from: "start", view: { layers: [{ kind: "stars" }] } }] }).join("\n"), /nothing new happens for 20 seconds/);
   assert.match(says({ ...GOOD(), told: ["l1"] }).join("\n"), /l1 is in told and none of its words/);
   assert.match(says(GOOD(), held({ clips: ["l2"] })).join("\n"), /l2 is a clip of somebody saying it, and no window/);
+});
+
+test("a frame with nothing in it is wrong; so is a stretch with nothing to look at, and a photo gone nearer to than it has pixels for", () => {
+  const win = (o: object) => ({ kind: "window", x: 960, y: 400, w: [["l2", 14], ["l2.launch", 500], ["l3", 520]], h: 300, round: 0.05, ...o });
+  assert.match(says(withLayer(win({})))[0], /^2\.3 .*a frame with nothing in it/);
+  assert.deepEqual(says(withLayer(win({ round: 1 }))), [], "a ring is a move");
+  assert.deepEqual(says(withLayer(win({ w: [["l2", 14], ["l2.launch", 2040]] }))), [], "and so is one that opens over everything");
+  assert.deepEqual(says(withLayer(win({ view: PHOTO }))), []);
+  const dark = (from: string): string => { const g = GOOD() as { views: Array<{ view: { layers: unknown[] } }> }; g.views[1].view.layers = [{ kind: "stars" }, { ...MOON, far: 1, in: from }]; return says(g).join(); };
+  assert.match(dark("l2.moon"), /2 there is nothing to look at for \d seconds, around l2/);
+  assert.doesNotMatch(dark("l2+0.5"), /nothing to look at/);
+  const small = (size: [number, number], view: object = {}): string => says(GOOD(), held({ pictures: { ...SHELF, n1: { says: "x", credit: "y", size } } })).join() + JSON.stringify(view);
+  assert.match(small([1000, 800]), /“n1” is gone too near to and will be soft: close 0\.5 where it is no less than 0\.86/);
+  assert.match(small([640, 480]), /too small to be this big at all/);
+  assert.doesNotMatch(small([2400, 1600]), /soft/);
+  const inside = says(withLayer(win({ view: { photo: "n1", at: [0.5, 0.5], close: [["l2", 0.5], ["l3", 0.6]] } })), held({ pictures: { ...SHELF, n1: { says: "x", credit: "y", size: [1000, 800] } } })).filter((x) => x.startsWith("2"));
+  assert.deepEqual(inside, [], "in a small window it can be gone nearer to");
+  assert.match(shapeSays([1000, 1250]), /takes in all its width and 45% of its height; close no less than 0\.86/);
+});
+
+test("it is shown the photographs it is offered, by name, and one that can't be had is known by its words", async () => {
+  const seen: string[][] = [], find = async () => [{ id: "a", title: "A", credit: "NASA", thumb: "t/a", size: [2000, 1500] as [number, number] }, { id: "b", title: "B", credit: "NASA", thumb: "t/b" }];
+  const ask: Ask = async (what, _s, user, images) => { if (what === "scene") { seen.push((images ?? []).map((i) => i.name)); assert.match(user, /n1 \(photo, at close 1/); assert.match(user, /n2 \(photo\): B/); } return asks({ scene: GOOD() })(what, _s, user); };
+  await writeScene(ask, q, held(), { ...SHELF }, find, undefined, async (p) => (p.thumb === "t/a" ? { mime: "image/jpeg", base64: "AA" } : Promise.reject(new Error("gone"))));
+  assert.deepEqual(seen, [["n1"]]);
+  const llm = readFileSync(new URL("../src/llm.ts", import.meta.url).pathname, "utf8");
+  assert.ok(llm.includes('{ type: "image", source: { type: "base64", media_type: p.mime, data: p.base64 } }') && llm.includes("{ type: \"text\", text: `${p.name}:` }"));
 });
 
 test("edits go where they say, counted as the list was; what still can't play is left out, and a scene with nothing left is none", () => {
@@ -135,7 +162,7 @@ test("ACCEPTANCE: a press makes the section play as a scene, its picture copied 
   assert.equal(shot.stage!.scene.views[0].credit!.text, "Apollo 11 on the pad. NASA");
   const key = one.pictures.n1.replace("/media/", "");
   assert.match(key, new RegExp(`^u/u1/films/${id}/scene/[0-9A-Z]+\\.jpg$`));
-  assert.deepEqual([[...files], one.pictures.moon, one.about], [[[key, { httpMetadata: { contentType: "image/jpeg" } }]], shelfPath("moon"), { n1: { says: "Apollo 11 on the pad. 1969. The rocket", credit: "Apollo 11 on the pad. NASA", nasa: "as11" } }]);
+  assert.deepEqual([[...files], one.pictures.moon, one.about], [[[key, { httpMetadata: { contentType: "image/jpeg" } }]], shelfPath("moon"), { n1: { says: "Apollo 11 on the pad. 1969. The rocket", credit: "Apollo 11 on the pad. NASA", nasa: "as11", thumb: "https://images-assets.nasa.gov/image/as11/as11~thumb.jpg" } }]);
   const log: string[] = [];
   await runScene(env, "u1", id, sec, "More of the Moon", "", undefined, get, asks({ scene }, log));
   assert.match(log[1], /THE SCENE AS IT IS:\n\{"views"/); assert.match(log[1], /WHAT THE PERSON WANTS DIFFERENT: More of the Moon/);

@@ -38,6 +38,8 @@ export interface ReasonCall {
    * since the two providers do not share a parameter for this.
    */
   schema?: Record<string, unknown>;
+  /** Pictures to look at, each named as the words name it. Claude only: another provider is sent the words, which say what each is. */
+  images?: Array<{ name: string; mime: string; base64: string }>;
 }
 
 export interface ReasonResult {
@@ -195,7 +197,7 @@ async function callAnthropic(
        * read cost a fraction of the first.
        */
       system: [{ type: "text", text: system, cache_control: { type: "ephemeral", ttl } }],
-      messages: [{ role: "user", content: call.user }],
+      messages: [{ role: "user", content: call.images?.length ? [...call.images.flatMap((p) => [{ type: "text", text: `${p.name}:` }, { type: "image", source: { type: "base64", media_type: p.mime, data: p.base64 } }]), { type: "text", text: call.user }] : call.user }],
       /*
        * HOW HARD TO THINK, named rather than defaulted.
        *

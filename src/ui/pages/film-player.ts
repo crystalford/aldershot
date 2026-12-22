@@ -84,6 +84,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <span class="now-where" data-content style="color:rgba(236,236,241,0.62);overflow:hidden;text-overflow:ellipsis">${esc(first.sceneTitle)}</span>
       <span class="now-state">paused</span>
     </div>
+    <div class="now-theatre">
     <div class="now-frame" style="margin-top:10px;position:relative;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border-radius:10px;background:#0B0B0E;box-shadow:inset 0 0 0 1px ${o.ring ?? "rgba(255,255,255,0.08)"}">
       <div class="now-pic" style="position:absolute;inset:0;opacity:${first.faint ? 0.4 : 1}">
         <div class="now-draw"${first.look === "drawing" ? "" : " hidden"} style="position:absolute;inset:0">${poster}</div>
@@ -109,12 +110,20 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <button type="button" class="now-big" title="Play" aria-label="Play" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:14cqw;height:14cqw;border-radius:50%;border:none;background:rgba(236,236,241,0.92);color:#101013;display:flex;align-items:center;justify-content:center;font-size:5cqw;cursor:pointer;padding-left:0.6cqw">▶</button>
       <div class="now-embed" hidden style="position:absolute;inset:0;z-index:5;background:#000"></div>
     </div>
+    <div class="now-bar" hidden>
+      <button type="button" class="now-bar-play" title="Play" aria-label="Play">▶</button>
+      <input class="now-bar-at" type="range" min="0" max="${Math.round(totalS * 10) / 10}" step="0.1" value="0" aria-label="Where in the film">
+      <span class="now-bar-clock" data-content>0:00 / ${fmt(Math.floor(totalS))}</span>
+      <button type="button" class="now-bar-close">Close</button>
+    </div>
+    </div>
     <div style="margin-top:12px;min-height:64px">
       <div class="now-says" data-content style="font-size:${SIZE.meta};font-weight:600;color:rgba(236,236,241,0.7)">${esc(first.sound.says)}</div>
       <div style="margin-top:4px;font-size:${first.sound.mode === "vo" ? "17px" : "13.5px"};line-height:1.4" class="now-words"><span class="now-shown" data-content style="color:rgba(236,236,241,0.7)">${esc(words)}</span><span class="now-rest" style="color:rgba(236,236,241,0.25)"></span></div>
     </div>
     <div style="margin-top:12px;display:flex;align-items:center;gap:8px">
       ${button("now-prev", "Previous block", "‹")}${button("now-play", "Play (space)", "▶", true)}${button("now-next", "Next block", "›")}
+      <button type="button" class="now-full" style="flex:none;height:30px;padding:0 11px;border-radius:6px;border:none;background:#17171B;color:${C.ink};font-family:inherit;font-size:12px;font-weight:600;cursor:pointer">Full screen</button>
       <span class="now-clock" data-content style="margin-left:auto;font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">0:00 / ${fmt(Math.floor(totalS))}</span>
     </div>
     <div style="margin-top:10px;display:flex;gap:10px;align-items:baseline">
@@ -672,6 +681,48 @@ function mount(root, dataEl, drive) {
   el.big.addEventListener("click", () => drive("play"));
   q("now-prev").addEventListener("click", () => { const k = shotAt(shots, T); drive("seek", T - shots[k].startS > 1 ? shots[k].startS : shots[Math.max(0, k - 1)].startS); });
   q("now-next").addEventListener("click", () => { const k = shotAt(shots, T); if (k + 1 < shots.length) drive("seek", shots[k + 1].startS); });
+  /* FULL SCREEN: the whole film, big, with its sound, and nothing to export first. The frame goes over the page, and into
+     the browser's own full screen where there is one; an iPhone has none for anything but a bare video, so there it is the
+     whole of the page. A scene is drawn at the size it is shown, up to 1280 across, which a laptop keeps up with. */
+  const theatre = q("now-theatre"), bar = q("now-bar"), full = q("now-full");
+  if (theatre && bar && full) {
+    const at = q("now-bar-at"), barPlay = q("now-bar-play"), barClock = q("now-bar-clock"), frame = q("now-frame");
+    let wide = false, seen = 0, step = 0;
+    const home = document.createElement("div");
+    const size = (w) => { if (sceneEl && sceneEl.width !== w) { sceneEl.width = w; sceneEl.height = Math.round((w * 9) / 16); } };
+    const still = () => { if (wide) theatre.classList.toggle("now-idle", playing && performance.now() - seen > 2600); };
+    const stirred = () => { seen = performance.now(); still(); };
+    const follow = () => {
+      if (!wide) return;
+      if (document.activeElement !== at || playing) at.value = String(T);
+      barPlay.textContent = playing ? "❚❚" : "▶"; barPlay.title = playing ? "Pause" : "Play"; barPlay.setAttribute("aria-label", barPlay.title);
+      barClock.textContent = fmt(Math.floor(T)) + " / " + fmt(Math.floor(totalS));
+      still(); step = requestAnimationFrame(follow);
+    };
+    const close = () => {
+      if (!wide) return;
+      wide = false; cancelAnimationFrame(step);
+      theatre.classList.remove("now-idle", "now-wide"); home.replaceWith(theatre); document.documentElement.classList.remove("now-still"); bar.hidden = true; size(960); render();
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      full.focus();
+    };
+    full.addEventListener("click", () => {
+      wide = true; theatre.classList.add("now-wide");
+      /* Out to the page itself while it is big: inside the column it would sit under whatever the page puts on top. */
+      theatre.replaceWith(home); document.body.appendChild(theatre); document.documentElement.classList.add("now-still"); bar.hidden = false; at.max = String(totalS);
+      const on = () => { size(Math.max(960, Math.min(1280, Math.round((frame.clientWidth * (window.devicePixelRatio || 1)) / 16) * 16))); render(); };
+      if (theatre.requestFullscreen) theatre.requestFullscreen().then(on, on); else on();
+      stirred(); follow(); barPlay.focus(); drive("play");
+    });
+    q("now-bar-close").addEventListener("click", close);
+    barPlay.addEventListener("click", () => { stirred(); drive("toggle"); });
+    at.addEventListener("input", () => { stirred(); drive("seek", Number(at.value)); });
+    /* A press on the picture stops and starts it, as anywhere; on a phone the first one only brings the controls back. */
+    frame.addEventListener("click", (e) => { if (!wide || e.target.closest("button, a")) return; const hid = theatre.classList.contains("now-idle"); stirred(); if (!hid) drive("toggle"); });
+    for (const k of ["pointermove", "keydown"]) theatre.addEventListener(k, stirred);
+    document.addEventListener("fullscreenchange", () => { if (wide && !document.fullscreenElement && theatre.requestFullscreen) close(); });
+    document.addEventListener("keydown", (e) => { if (wide && e.key === "Escape") close(); });
+  }
   render();
   const watch = (items, step, done) => { stopReel(false); pause(); reel = { items, idx: 0, step, done }; seek(items[0].from + 0.01); step(0); play(); };
   return { root, pair: root.getAttribute("data-pair"), play, pause, seek, reload, isPlaying: () => playing, shots: () => shots, watch, stopReel };

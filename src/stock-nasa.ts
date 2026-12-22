@@ -93,6 +93,8 @@ export interface StockPicture {
   page: string;
   /** What the library says of it, shortened. */
   about?: string;
+  /** The size of the copy that would be taken, when the library says. */
+  size?: [number, number];
 }
 
 type Fetcher = (url: string, init?: { signal?: AbortSignal; method?: string }) => Promise<{ ok: boolean; status: number; headers: { get(name: string): string | null }; json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer>; body?: ReadableStream<Uint8Array> | null }>;
@@ -125,7 +127,7 @@ export function marked(data: Record<string, unknown>): boolean {
 interface Item {
   picture: StockPicture;
   /** The files the library lists for it, as it listed them. */
-  links: Array<{ href: string; width: number | null; size: number | null }>;
+  links: Array<{ href: string; width: number | null; size: number | null; height?: number | null }>;
 }
 
 /** One item of the library's answer, or why it isn't offered: "theirs" for one marked as somebody else's, null for one that isn't a still this can use. */
@@ -141,13 +143,14 @@ function readItem(v: unknown, media: StockMedia = "image"): Item | "theirs" | nu
   if (marked(data)) return "theirs";
   const links = (Array.isArray(o!.links) ? (o!.links as Array<Record<string, unknown>>) : [])
     .filter((l) => l && typeof l === "object" && (l.render === undefined || l.render === "image"))
-    .map((l) => ({ href: nasaUrl(l.href, NASA_FILES), rel: l.rel, width: typeof l.width === "number" ? l.width : null, size: typeof l.size === "number" ? l.size : null }))
-    .filter((l): l is { href: string; rel: unknown; width: number | null; size: number | null } => l.href !== null && /\.(jpe?g|png)$/i.test(new URL(l.href).pathname));
+    .map((l) => ({ href: nasaUrl(l.href, NASA_FILES), rel: l.rel, width: typeof l.width === "number" ? l.width : null, height: typeof l.height === "number" ? l.height : null, size: typeof l.size === "number" ? l.size : null }))
+    .filter((l): l is { href: string; rel: unknown; width: number | null; height: number | null; size: number | null } => l.href !== null && /\.(jpe?g|png)$/i.test(new URL(l.href).pathname));
   const thumb = links.find((l) => l.rel === "preview") ?? links.find((l) => /~thumb\./.test(l.href)) ?? links.find((l) => /~small\./.test(l.href));
   if (!thumb) return null;
   const made = tidy(data.secondary_creator, 80);
   const year = /^(\d{4})-/.exec(typeof data.date_created === "string" ? data.date_created : "")?.[1] ?? null;
-  return { picture: { id, title, year, credit: /\bNASA\b/.test(made) ? made : "NASA", thumb: thumb.href, page: nasaPage(id), ...(tidy(data.description, 240) ? { about: tidy(data.description, 240) } : {}) }, links: links.map(({ href, width, size }) => ({ href, width, size })) };
+  const taken = pickFile(links.map(({ href, width, size }) => ({ href, width, size }))), of = links.find((l) => l.href === taken);
+  return { picture: { id, title, year, credit: /\bNASA\b/.test(made) ? made : "NASA", thumb: thumb.href, page: nasaPage(id), ...(tidy(data.description, 240) ? { about: tidy(data.description, 240) } : {}), ...(of?.width && of.height ? { size: [of.width, of.height] as [number, number] } : {}) }, links: links.map(({ href, width, size }) => ({ href, width, size })) };
 }
 
 const itemsOf = (json: unknown): unknown[] | null => {

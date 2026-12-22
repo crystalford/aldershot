@@ -273,9 +273,37 @@ export function sceneEngine() {
     for (let k = 0; k < 9; k++) { const mid = (lo + hi) / 2; if (set(mid).length > first.length) lo = mid; else hi = mid; }
     return set(hi);
   }
+  /**
+   * A line as it is written on the frame: a sentence at a time, and a long
+   * sentence in two or three at its commas, so there is never more up than
+   * two rows and the picture keeps the frame. The next is there as soon as
+   * the last is gone.
+   */
+  const MOST = 92;
+  const split = new WeakMap<object, Array<SceneLine & { after?: boolean; before?: boolean }>>();
+  function parts(l: SceneLine): Array<SceneLine & { after?: boolean; before?: boolean }> {
+    const had = split.get(l);
+    if (had) return had;
+    const len = (ws: SceneLine["words"]): number => ws.reduce((n, w) => n + w.s.length + 1, 0), runs: Array<SceneLine["words"]> = [];
+    let run: SceneLine["words"] = [];
+    for (const w of l.words) { run.push(w); if (/[.!?…]["”’')\]]*$/.test(w.s) && !/^(Mr|Mrs|Ms|Dr|St|[A-Z]|([A-Z]\.)+[A-Z]?)\.$/.test(w.s)) { runs.push(run); run = []; } }
+    if (run.length) runs.push(run);
+    /* One or two words alone are read with what they follow. */
+    const whole: Array<SceneLine["words"]> = [];
+    for (const r of runs) { const last = whole[whole.length - 1]; if (last && (r.length < 3 || last.length < 3) && len(last) + len(r) <= MOST) last.push(...r); else whole.push([...r]); }
+    const cut = (r: SceneLine["words"]): Array<SceneLine["words"]> => {
+      if (len(r) <= MOST) return [r];
+      let best = -1, score = -1e9;
+      for (let i = 2; i < r.length - 2; i++) { const s = (/[,;:—–]["”’')]*$/.test(r[i].s) ? 40 : 0) - Math.abs(len(r.slice(0, i + 1)) - len(r) / 2); if (s > score) { score = s; best = i; } }
+      return best < 0 ? [r] : [...cut(r.slice(0, best + 1)), ...cut(r.slice(best + 1))];
+    };
+    const all = whole.flatMap(cut), made = all.map((ws, i) => ({ text: "", words: ws, end: i < all.length - 1 ? all[i + 1][0].t : l.end, before: i > 0, after: i < all.length - 1 }));
+    split.set(l, made);
+    return made;
+  }
   /** A line as it is said: whole from just before its first word, each word brighter as it is reached. */
-  function said(c: Ctx, kit: SceneKit, l: SceneLine, t: number, next: number): void {
-    const a = l.words[0]?.t ?? 0, gone = Math.min(l.end + 0.75, next - 0.5), A = out(sg(t, a - 0.45, a + 0.1)) * (1 - ss(sg(t, gone - 0.4, gone)));
+  function said(c: Ctx, kit: SceneKit, l: SceneLine & { after?: boolean; before?: boolean }, t: number, next: number): void {
+    const a = l.words[0]?.t ?? 0, gone = l.after ? l.end - 0.12 : Math.min(l.end + 0.75, next - 0.5), A = out(l.before ? sg(t, a - 0.12, a + 0.14) : sg(t, a - 0.45, a + 0.1)) * (1 - ss(sg(t, gone - (l.after ? 0.16 : 0.4), gone)));
     if (A <= 0) return;
     const px = 62, x = 150, lh = px * 1.2, R = rows(c, l.words.map((w) => w.s), px, 1420, kit.faces.say, 500, -0.02), y0 = 948 - (R.length - 1) * lh;
     over(c); c.globalAlpha = 1;
@@ -283,7 +311,7 @@ export function sceneEngine() {
     g.addColorStop(0, `rgba(5,4,14,${0.82 * A})`); g.addColorStop(0.55, `rgba(5,4,14,${0.46 * A})`); g.addColorStop(1, "rgba(5,4,14,0)");
     c.fillStyle = g; c.fillRect(0, 0, W, H);
     R.forEach((r, j) => r.at.forEach(([i, dx]) => {
-      const w = l.words[i], u = ss(sg(t, w.t - 0.16, w.t + 0.34)), hot = u * (1 - ss(sg(t, w.t + 0.3, w.t + 1.1))), en = out(sg(t, a - 0.5 + i * 0.018, a + 0.15 + i * 0.018)), y = y0 + j * lh + 16 * (1 - en) - 2 * u;
+      const w = l.words[i], u = ss(sg(t, w.t - 0.16, w.t + 0.34)), hot = u * (1 - ss(sg(t, w.t + 0.3, w.t + 1.1))), en = l.before ? 1 : out(sg(t, a - 0.5 + i * 0.018, a + 0.15 + i * 0.018)), y = y0 + j * lh + 16 * (1 - en) - 2 * u;
       type(c, w.s, x + dx, y, px, kit.faces.say, { a: A * en * mix(0.42, 1, u), soft: (1 - en) * 6, shade: 0.55 });
       if (hot > 0.05) { add(c); type(c, w.s, x + dx, y, px, kit.faces.say, { a: A * hot * 0.32, soft: 9, rgb: "190,210,255" }); over(c); }
     }));
@@ -576,7 +604,7 @@ export function sceneEngine() {
     const v = s.views[n];
     c.globalAlpha = 1; over(c); view(c, T, v.view, t, false);
     finish(c, T, self, "photo" in v.view ? 0.35 : 1);
-    s.lines.forEach((l, i) => { if (!l.told && l.words.length) said(c, T.kit, l, t, s.lines.slice(i + 1).find((x) => !x.told && x.words.length)?.words[0].t ?? 1e9); });
+    s.lines.forEach((l, i) => { if (!l.told && l.words.length) { const next = s.lines.slice(i + 1).find((x) => !x.told && x.words.length)?.words[0].t ?? 1e9; for (const p of parts(l)) said(c, T.kit, p, t, next); } });
     for (const q of s.views) if (q.credit) {
       const a = Math.min(sg(t, q.credit.from, q.credit.from + 0.4), 1 - sg(t, q.credit.to - 0.4, q.credit.to));
       if (a > 0) { c.save(); face(c, 28, T.kit.faces.say, 400, 0); const m = c.measureText(q.credit.text).width; c.restore(); type(c, q.credit.text, W - 60 - m, 64, 28, T.kit.faces.say, { a: 0.7 * a, weight: 400, track: 0, shade: 0.9 }); }
