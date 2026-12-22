@@ -47,8 +47,17 @@ export function assistantText(res: unknown): string {
   const r = res as {
     response?: unknown;
     choices?: { message?: { content?: unknown } }[];
+    content?: unknown;
   };
   if (typeof r.response === "string") return r.response;
+  /*
+   * CLAUDE'S OWN SHAPE: a list of blocks, of which the ones of type "text"
+   * are the answer and the thinking is not. Nothing here read it, so from
+   * the day a person could bring their own key (21 Dec) every answer on one
+   * — the judge's, the director's, Sketch's — came back as no words at all,
+   * and the tests stood in for the model in the other provider's shape.
+   */
+  if (Array.isArray(r.content)) return r.content.map((p: { type?: unknown; text?: unknown } | null) => (p?.type === "text" && typeof p.text === "string" ? p.text : "")).join("");
   const content = r.choices?.[0]?.message?.content;
   if (typeof content === "string") return content;
   // Some models return content as an array of parts.

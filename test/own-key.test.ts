@@ -200,11 +200,11 @@ test("Settings shows the key by its last four, and never more", () => {
   assert.match(off, /Your own Anthropic key/);
   assert.match(off, /Paste your key/);
   assert.match(off, /Check and save/);
-  assert.match(off, /class="own-key" data-on="0"/);
+  assert.match(off, /class="own-key" id="claude-key" data-on="0"/);
   const on = renderSettings({ ...base, ownKey: { tail: "WXYZ", perMinute: 80000, unreadable: false } });
   assert.match(on, /Connected &middot; ends WXYZ/);
   assert.match(on, /about 80,000 tokens a minute/);
-  assert.match(on, /class="own-key" data-on="1"/);
+  assert.match(on, /class="own-key" id="claude-key" data-on="1"/);
   const broken = renderSettings({ ...base, ownKey: { tail: "WXYZ", perMinute: null, unreadable: true } });
   assert.match(broken, /Can’t be read any more/);
   assert.match(broken, /data-on="0"/, "an unreadable key is not shown as on");

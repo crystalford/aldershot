@@ -52,6 +52,7 @@ import { maybeClaims } from "../../film-claim-looks.ts";
 import { readWhys, spokenLines, unreadCount, type ClaimReads } from "../../film-claim-read.ts";
 import type { ClaimSearch } from "../../claim-scout.ts";
 import { arrivedSays, type ClipMoment, type FilmClip } from "../../film-clips.ts";
+import { SCENE_AGAIN, SCENE_ASK, SCENE_KEY, SCENE_KEY_ADD, SCENE_MAKE, SCENE_OFF, sceneSays } from "../../scene-write.ts";
 import { musicSays, musicSrc, type FilmMusic } from "../../film-music.ts";
 import { beatOf, tempoNow, tempoSays } from "../../film-tempo.ts";
 import { milestones, sittingView, type SitItem } from "../../film-sitting.ts";
@@ -127,7 +128,7 @@ const firstUnrecorded = (s: ComputedSection) => {
 const note = (n: TalkLine) =>
   `<div style="margin-top:6px;display:flex;gap:8px;align-items:baseline;font-size:${SIZE.meta};color:${C.ink70}"><span style="flex:none;color:${C.ink}">◆</span><span data-content style="min-width:0">“${esc(n.text)}”</span><span style="flex:none;font-weight:600;color:rgba(236,236,241,0.6)">Note</span></div>`;
 
-function scene(s: ComputedSection, open: boolean, projectId: string, busy: ReadonlySet<string>, canFill: boolean, notes: TalkLine[], claimsOpen: ReadonlySet<string>): string {
+function scene(s: ComputedSection, open: boolean, projectId: string, busy: ReadonlySet<string>, canFill: boolean, notes: TalkLine[], claimsOpen: ReadonlySet<string>, making = ""): string {
   const need = sectionNeed(s, busy, claimsOpen);
   const firstClaim = s.blocks.findIndex((_, i) => claimsOpen.has(`${s.id}:${i}`));
   /* Look through and Fill have buttons. Fill only when Scout has something
@@ -167,10 +168,29 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
         /* A scene laid out from a pasted script has a question only when it asks one (src/film-script.ts). */
         s.question.text ? `<div data-content style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};padding-bottom:10px">${esc(s.question.text)}</div>` : ""
       }
+      ${making}
       ${notes.length ? `<div style="padding-bottom:10px">${notes.map(note).join("")}</div>` : ""}
       ${s.blocks.map((b, i) => shot(b, projectId, `${s.id}:${i}`)).join("")}
     </div>
   </details>`;
+}
+
+/**
+ * "MAKE THIS A SCENE" on a section (src/scene-write.ts): the press with what it does and costs; for one that has a scene, what should be
+ * different and the way back. Not on a section with nothing said, and with no Claude key the way to add one.
+ */
+function sceneMaker(d: FilmPageData, s: ComputedSection): string {
+  const m = d.sceneMaking;
+  if (!m || !s.blocks.some((b) => (b.sound.mode === "vo" || b.sound.mode === "sync") && b.sound.text.trim())) return "";
+  const has = (d.scenes ?? []).some((x) => x.section === s.id), quiet = `flex:none;font-family:inherit;font-size:${SIZE.meta};font-weight:600;padding:8px 13px;border-radius:${RADIUS.button};border:none;cursor:pointer`;
+  const says = (t: string, ink: string = C.ink45): string => `<div data-content style="margin-top:7px;font-size:${SIZE.meta};line-height:1.5;color:${ink}">${esc(t)}</div>`;
+  const wrap = (inner: string): string => `<div class="scene-make" style="margin:2px 0 12px;padding:12px 14px;border-radius:10px;background:${C.canvas}">${inner}</div>`;
+  const post = (inner: string): string => `<form method="post" action="/p/${esc(d.projectId)}/film/scene" style="margin:0;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input type="hidden" name="section" value="${esc(s.id)}">${inner}</form>`;
+  const off = has ? `<div style="margin-top:8px">${post(`<input type="hidden" name="do" value="off"><button type="submit" style="${quiet};padding-left:0;background:transparent;color:${C.ink45}">${SCENE_OFF}</button>`)}</div>` : "";
+  if (m.job.running) return wrap(says(m.job.step ?? "Waiting to start.", C.ink70).replace("margin-top:7px;", ""));
+  if (!m.can) return wrap(`${says(SCENE_KEY).replace("margin-top:7px;", "")}<a href="/settings#claude-key" style="display:inline-block;margin-top:7px;font-size:${SIZE.meta};font-weight:600;color:${C.ink}">${SCENE_KEY_ADD}</a>${off}`);
+  const press = `<button type="submit" style="${quiet};background:${C.ink};color:${C.canvas}">${has ? SCENE_AGAIN : SCENE_MAKE}</button>`;
+  return wrap(`${post(has ? `<input name="note" maxlength="600" autocomplete="off" placeholder="${esc(SCENE_ASK)}" aria-label="${esc(SCENE_ASK)}" style="flex:1 1 240px;min-width:0;font-family:inherit;font-size:16px;padding:8px 11px;border-radius:${RADIUS.button};border:1px solid ${C.hairline};background:${C.surface};color:${C.ink}">${press}` : press)}${says(sceneSays())}${m.job.failed ? says(m.job.failed, C.ink) : ""}${off}`);
 }
 
 export interface FilmPageData {
@@ -232,6 +252,8 @@ export interface FilmPageData {
   scope?: string | null;
   /** Who is at work on the film and the step each is on (src/job-steps.ts), said under the film's progress. */
   atWork?: Array<{ lead: string; job: JobNow }>;
+  /** Whether this person can have a scene made (a Claude key of their own), and the one being made or why the last wasn't (src/scene-write.ts). */
+  sceneMaking?: { can: boolean; job: JobNow };
   /** Now, for how long each has been at it. */
   at?: number;
   /** The direction under way, shown beside the conversation. */
@@ -455,7 +477,7 @@ export function renderFilm(d: FilmPageData): string {
           <span data-content style="font-size:${SIZE.body};font-weight:600">${esc(a.name)}</span>
           <span data-content style="margin-left:auto;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(a.startS)} to ${fmt(a.endS)}</span>
         </div>
-        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, fillIn.has(s.id), notesOf(s.id), open)).join("")}</div>
+        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, fillIn.has(s.id), notesOf(s.id), open, sceneMaker(d, s))).join("")}</div>
       </div>`;
     })
     .join("");

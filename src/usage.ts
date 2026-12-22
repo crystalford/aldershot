@@ -173,6 +173,8 @@ export type JobType =
   /* A step of a plan's loop (src/loop-run.ts): a model reading and retrieval per beat, no footage minutes. */
   | "loop"
   | "stage"
+  /* One section written as a scene (src/scene-write.ts): the person's own key. */
+  | "scene"
   /* Forced alignment over one source. Container minutes on a machine
      carrying a 1.26 GB model, charged — like the proxy — whether it worked
      or not, because the time was spent either way. */

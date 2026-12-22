@@ -95,7 +95,7 @@ import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-a
 import { AGENT_VERSION, askLonger, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, queueRead, queueWanted, retryMission, retryShot, shotSays, wantedOf, wholeClipS, FETCHED_TERMS } from "./home-fetch.ts";
 import { archiveRow, archiveSearch, archiveVideo } from "./stock-archive.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
-import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, createFilmFromScript, dropFilmScene, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -133,6 +133,7 @@ import { addExchange, answerOffer, filmNotes, filmTalk, sayToFilm } from "./film
 import { clearDirection, directionProgress, filmDirections, goDirection, settleDirections } from "./film-direction-store.ts";
 import { settleAway } from "./film-away.ts";
 import { stageJob } from "./film-direct-run.ts";
+import { sceneJob } from "./scene-write.ts";
 import { DEFAULT_BUDGET } from "./scout-stop.ts";
 import { isWaiting, lookQuery, readLook, skipKey } from "./film-look.ts";
 import { addCuts, fillerCuts, findPhrase, isSegmentCut, isWordCut, parseCuts, pauseCuts, phraseCuts, serialiseCuts, timeSaved, toggleSegment, toggleWord, type Cut } from "./cuts.ts";
@@ -2209,6 +2210,7 @@ app.get("/p/:id/film", async (c) => {
   const staging = await stageJob(c.env.DB, project.id);
   /* Who is at work, and the step each is on: the page moves on with each step (src/job-steps.ts). */
   const atWork = await filmAtWork(c.env.DB, project.id);
+  const making = await sceneJob(c.env.DB, project.id), claude = await ownKey(c.env, user.id);
   const live = { stamp: `${filmStamp(liveParts)}|${atWork.map((w) => stampOf(w.job)).join(",")}`, waiting: filmWaiting(liveParts) || staging.running || atWork.length > 0 };
   const lens = isLens(c.req.query("lens")) ? (c.req.query("lens") as Lens) : "film";
   /* Today's sitting: planned the first time To do is opened, then kept, so it can be ticked off (src/film-sitting.ts). */
@@ -2233,7 +2235,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, stage: staging, atWork, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
+      renderFilm({ projectId: project.id, title: project.title, plan, stage: staging, atWork, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
     ),
   );
 });
@@ -2291,6 +2293,22 @@ app.post("/p/:id/film/direct", async (c) => {
     await dispatch(c.env, c.executionCtx, { type: "stage", jobId: job.id, userId: user.id, projectId: project.id });
   }
   return c.redirect(`/p/${project.id}/film#direct`, 303);
+});
+
+/** A section made a scene, or made again with what the person wants different (src/scene-write.ts). On their own Claude key, so not without one. */
+app.post("/p/:id/film/scene", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), section = typeof f.section === "string" ? f.section : "", plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan || !plan.sections.some((s) => s.id === section)) return c.redirect(`/p/${project.id}/film`, 303);
+  if (f.do === "off") await dropFilmScene(c.env.DB, project.id, section);
+  else if ((await ownKey(c.env, user.id)) && !(await sceneJob(c.env.DB, project.id)).running) {
+    const job = await createJob(c.env.DB, { user_id: user.id, type: "scene", ref_id: project.id });
+    await dispatch(c.env, c.executionCtx, { type: "scene", jobId: job.id, userId: user.id, projectId: project.id, section, note: (typeof f.note === "string" ? f.note : "").trim().slice(0, 600) });
+  }
+  return c.redirect(`/p/${project.id}/film?scene=${encodeURIComponent(section)}`, 303);
 });
 
 app.post("/p/:id/film/talk", async (c) => {

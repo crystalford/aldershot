@@ -203,18 +203,23 @@ function scenesMade(film: ComputedFilm, scenes: FilmScene[]): ComputedFilm {
 /** The film's scenes that are on, oldest first: the newest on a section is the one that plays. */
 export async function filmScenes(db: D1Database, projectId: string): Promise<FilmScene[]> {
   const { results } = await db
-    .prepare("SELECT id, section, scene, pictures, created_at FROM film_scenes WHERE project_id = ? AND off_at IS NULL ORDER BY created_at, rowid")
+    .prepare("SELECT id, section, scene, pictures, about, created_at FROM film_scenes WHERE project_id = ? AND off_at IS NULL ORDER BY created_at, rowid")
     .bind(projectId)
-    .all<{ id: string; section: string; scene: string; pictures: string; created_at: number }>();
-  return (results ?? []).map((r) => ({ id: r.id, section: r.section, scene: JSON.parse(r.scene), pictures: JSON.parse(r.pictures) as Record<string, string>, at: r.created_at }));
+    .all<{ id: string; section: string; scene: string; pictures: string; about: string | null; created_at: number }>();
+  return (results ?? []).map((r) => ({ id: r.id, section: r.section, scene: JSON.parse(r.scene), pictures: JSON.parse(r.pictures) as Record<string, string>, ...(r.about ? { about: JSON.parse(r.about) as FilmScene["about"] } : {}), at: r.created_at }));
 }
 
 /** A scene put on a section. A new row: the ones before it stay. */
-export async function saveFilmScene(db: D1Database, projectId: string, s: { section: string; scene: unknown; pictures: Record<string, string> }, by: string | null = null, now = Date.now()): Promise<void> {
+export async function saveFilmScene(db: D1Database, projectId: string, s: { section: string; scene: unknown; pictures: Record<string, string>; about?: FilmScene["about"] }, by: string | null = null, now = Date.now()): Promise<void> {
   await db
-    .prepare("INSERT INTO film_scenes (id, project_id, section, scene, pictures, made_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .bind(ulid(now), projectId, s.section, JSON.stringify(s.scene), JSON.stringify(s.pictures), by, now)
+    .prepare("INSERT INTO film_scenes (id, project_id, section, scene, pictures, about, made_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(ulid(now), projectId, s.section, JSON.stringify(s.scene), JSON.stringify(s.pictures), s.about && Object.keys(s.about).length ? JSON.stringify(s.about) : null, by, now)
     .run();
+}
+
+/** A section's scene taken off: every one it has had, so an older one doesn't come back. They keep their rows. Says how many were on. */
+export async function dropFilmScene(db: D1Database, projectId: string, section: string, now = Date.now()): Promise<number> {
+  return Number((await db.prepare("UPDATE film_scenes SET off_at = ? WHERE project_id = ? AND section = ? AND off_at IS NULL").bind(now, projectId, section).run()).meta?.changes ?? 0);
 }
 
 /**

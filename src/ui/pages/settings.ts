@@ -719,7 +719,7 @@ function ownKeyBlock(k: SettingsData["ownKey"]): string {
   const carries = k && !k.unreadable && k.perMinute
     ? `<div style="margin-top:6px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">Anthropic lets it send about ${esc(k.perMinute.toLocaleString("en-US"))} tokens a minute.</div>`
     : "";
-  return `<div class="own-key" data-on="${on && !k?.unreadable ? "1" : "0"}" style="margin-top:12px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};display:flex;gap:14px;align-items:flex-start">
+  return `<div class="own-key" id="claude-key" data-on="${on && !k?.unreadable ? "1" : "0"}" style="margin-top:12px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};display:flex;gap:14px;align-items:flex-start">
     <div style="flex:1;min-width:0">
       <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:${SIZE.body};font-weight:600">Your own Anthropic key</span>${status}</div>
       <div style="margin-top:3px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70};max-width:620px">${OWN_KEY_WHAT}</div>

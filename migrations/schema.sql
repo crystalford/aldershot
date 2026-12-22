@@ -415,6 +415,7 @@ CREATE TABLE IF NOT EXISTS film_scenes (
     section TEXT NOT NULL,
     scene TEXT NOT NULL,
     pictures TEXT NOT NULL,
+    about TEXT,
     made_by TEXT,
     off_at INTEGER,
     created_at INTEGER NOT NULL
@@ -1203,6 +1204,7 @@ ALTER TABLE film_clips ADD COLUMN licence TEXT;
 ALTER TABLE film_drawings ADD COLUMN depth_why TEXT;
 ALTER TABLE film_drawings ADD COLUMN depth_at INTEGER;
 ALTER TABLE film_wide_rules ADD COLUMN value TEXT;
+ALTER TABLE film_scenes ADD COLUMN about TEXT;
 ALTER TABLE film_drawings ADD COLUMN look TEXT;
 
 -- Indexes over those columns (ADDED_INDEXES; created after the ALTERs).

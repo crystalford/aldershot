@@ -185,3 +185,13 @@ test("the kept blocks never overlap, whatever the model returns", () => {
     );
   }
 });
+
+test("an answer from Claude is read: its text, and none of its thinking", async () => {
+  const { assistantText } = await import("../src/grounding.ts");
+  const claude = (text: string) => ({ content: [{ type: "thinking", thinking: "hmm {\"no\":1}", text: "hmm", signature: "s" }, { type: "text", text }], stop_reason: "end_turn", usage: { input_tokens: 3, output_tokens: 4 } });
+  assert.equal(assistantText(claude('{"a":1}')), '{"a":1}');
+  assert.equal(assistantText({ content: [] }), "");
+  /* And through the readers the key switches over to Claude, in the shape it really answers in. */
+  const { readClaimAnswer } = await import("../src/film-claim-read.ts");
+  assert.deepEqual([...readClaimAnswer(claude('{"claims":[{"n":1,"kind":"is"}]}'), 1)!], [[0, "is"]]);
+});

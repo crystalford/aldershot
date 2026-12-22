@@ -564,6 +564,7 @@ const STATEMENTS: string[] = [
      section TEXT NOT NULL,
      scene TEXT NOT NULL,
      pictures TEXT NOT NULL,
+     about TEXT,
      made_by TEXT,
      off_at INTEGER,
      created_at INTEGER NOT NULL
@@ -2114,6 +2115,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
    * And the look each generated picture was made in, on its own row.
    */
   { table: "film_wide_rules", column: "value", ddl: "ALTER TABLE film_wide_rules ADD COLUMN value TEXT" },
+  /* What each picture a made scene brought in is, and whose (src/scene-write.ts). */
+  { table: "film_scenes", column: "about", ddl: "ALTER TABLE film_scenes ADD COLUMN about TEXT" },
   { table: "film_drawings", column: "look", ddl: "ALTER TABLE film_drawings ADD COLUMN look TEXT" },
 ];
 
