@@ -166,13 +166,16 @@ export async function openSampleScene(db: D1Database, userId: string, sample: Sc
   if (have) return have.id;
   const plan = sample.plan();
   const section = plan.sections[0].id;
-  /* The version before, if the person hasn't worked on it: the new words and scene go on that film, so a clip already on it isn't asked for twice. The old scene keeps its row. */
+  /* The version before, if the person has done no more than bring its clip (a link pasted and a shot's length are rules, and stay): the new words and scene go on that film, so a clip already on it isn't asked for twice. The old scene keeps its row. */
   const old = sample.was
     ? await db
       .prepare(
         `SELECT p.id FROM v2_projects p JOIN film_scenes s ON s.project_id = p.id
           WHERE p.user_id = ? AND s.made_by = ? AND p.deleted_at IS NULL
-            AND NOT EXISTS (SELECT 1 FROM film_rules r WHERE r.project_id = p.id)
+            AND NOT EXISTS (
+              SELECT 1 FROM film_rules r WHERE r.project_id = p.id
+                AND json_extract(r.rule, '$.kind') <> 'link'
+                AND NOT (json_extract(r.rule, '$.kind') = 'shot' AND json_extract(r.rule, '$.secs') IS NOT NULL AND json_extract(r.rule, '$.device') IS NULL))
           ORDER BY p.created_at DESC LIMIT 1`,
       )
       .bind(userId, sample.was)
