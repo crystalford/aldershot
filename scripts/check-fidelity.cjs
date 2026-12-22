@@ -654,6 +654,11 @@ const protoRaw = normalise(PROTO);
  * would have hidden the next paraphrase along with this one.
  */
 const SIGNED_OFF = new Map([
+  /* THE FILM'S STYLE (src/film-style.ts; the owner, 22 Dec: "how to tell it to, you know, change the style… could you tell it to make it professional"). On Rules, for a film with a part told as a scene. */
+  ["How the scenes look and move", "The style card's name, at the top of Rules."],
+  ["In your own words: the pace, the mood, a film it should feel like. Every scene made from now on is made to it.", "What it is, under the name."],
+  ["Keep it", "The card's button."],
+  ["Clear it", "Beside it, when a style is kept: a new row that says nothing, as every rule here is switched."],
   /* THE NEW SCREEN, ONE BOX FIRST (decision 56; the owner, 22 Dec: "you actually have to scroll down to even type… all this noise everywhere… take notes from your own platform"). */
   ["What do you want to make?", "The one heading on the screen for starting something, over the box."],
   ["Add video", "The box's file picker. It said \"+ Video\"."],

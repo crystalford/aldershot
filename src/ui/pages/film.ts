@@ -79,6 +79,7 @@ import { shotsNow, type PlayShot } from "../../film-player.ts";
 import { fmt } from "../../rules.ts";
 import { STRICT_CHOICES, WIDE_DEFAULT, WIDE_RULES, WIDE_TEXT, type Wide } from "../../film-wide.ts";
 import { LOOK_DEFAULT, LOOK_NAME, LOOK_RULE, LOOKS, type Look } from "../../picture-look.ts";
+import { STYLE_MAX, STYLE_RULE } from "../../film-style.ts";
 import { BUDGET_HEAD, BUDGET_TEXT, BUDGETS, type Budget, type BudgetView } from "../../film-budget.ts";
 
 /**
@@ -275,6 +276,8 @@ export interface FilmPageData {
   stage?: { running: boolean; failed: string | null };
   /** The look the film's generated pictures are made in (src/picture-look.ts). */
   look?: Look;
+  /** The film's style in the person's words (src/film-style.ts), on Rules. Absent: the card isn't drawn (a film with no part told as a scene). */
+  style?: string | null;
   /** What the pictures can cost, for the card at the top of Rules (src/film-budget.ts). */
   money?: BudgetCard;
   /** The film's stamp as drawn, and whether anything is under way: the page keeps itself up to date (src/film-live.ts). */
@@ -384,7 +387,24 @@ function musicCard(projectId: string, music: FilmMusic | null, shots: PlayShot[]
   </div>`;
 }
 
-function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard | null, music = ""): string {
+/**
+ * The film's style, at the top of Rules (src/film-style.ts): what the person
+ * said about how the scenes should look and move, to read, change or clear.
+ * It is also said in the conversation; this is where it can be seen.
+ */
+function styleCard(projectId: string, style: string): string {
+  return `<div id="style-rule" style="padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:96px">
+      <div style="font-size:13.5px;font-weight:600;color:${C.ink}">${STYLE_RULE.name}</div>
+      <div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${STYLE_RULE.line}</div>
+      <form method="post" action="/p/${esc(projectId)}/film/style" style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">
+        <textarea name="style" rows="2" maxlength="${STYLE_MAX}" aria-label="${STYLE_RULE.name}" placeholder="${esc(STYLE_RULE.placeholder)}" style="flex:1 1 280px;min-width:0;box-sizing:border-box;resize:vertical;font-family:inherit;font-size:16px;line-height:1.5;padding:9px 11px;border-radius:${RADIUS.button};border:1px solid ${C.hairline};background:${C.surface};color:${C.ink}">${esc(style)}</textarea>
+        <button type="submit" style="flex:none;font-family:inherit;font-size:12.5px;font-weight:600;padding:9px 14px;border-radius:${RADIUS.button};border:none;cursor:pointer;background:${C.ink};color:${C.canvas}">${STYLE_RULE.save}</button>
+        ${style ? `<button type="submit" name="do" value="clear" style="flex:none;font-family:inherit;font-size:12.5px;font-weight:600;padding:9px 6px;border:none;cursor:pointer;background:transparent;color:${C.ink45}">${STYLE_RULE.clear}</button>` : ""}
+      </form>
+    </div>`;
+}
+
+function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard | null, music = "", style: string | null = null): string {
   const rows = WIDE_RULES.map((id) => {
     const on = wide[id];
     /* "Generated pictures and the facts" is a choice of two in the canvas, not something that is on or off: two buttons, the one it stands on marked. */
@@ -418,6 +438,7 @@ function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard 
   }).join("");
   return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">Rules</div>
     <div style="margin-top:6px;max-width:620px;font-size:13px;line-height:1.55;color:${C.ink45}">How this film is made. Change one and the film changes with it.</div>
+    ${style !== null ? `<div style="margin-top:22px">${styleCard(projectId, style)}</div>` : ""}
     ${money ? budgetCard(projectId, money) : ""}
     <div style="margin-top:22px;display:flex;flex-direction:column;gap:2px">${rows}${music}</div>`;
 }
@@ -518,7 +539,7 @@ export function renderFilm(d: FilmPageData): string {
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing, d.now)) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, scriptLints(film))}
+    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing, d.now), d.style ?? null) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, scriptLints(film))}
   </div>
   </div>
   ${TALK_SCRIPT}

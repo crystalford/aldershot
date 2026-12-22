@@ -172,7 +172,7 @@ export type JobMessage =
   | { type: "loop"; jobId: string; userId: string; planId: string }
   /* The director deciding what is on screen for every untouched shot of a film (src/film-direct-run.ts). */
   /* thenFill: once directed, send the crew as Fill would (src/film-crew-send.ts) — a film made from one sentence. */
-  | { type: "scene"; jobId: string; userId: string; projectId: string; section: string; note?: string }
+  | { type: "scene"; jobId: string; userId: string; projectId: string; section: string; note?: string; /** Parts to make after this one, in the same job (the film's style, asked of every scene). */ more?: string[] }
   | { type: "stage"; jobId: string; userId: string; projectId: string; thenFill?: boolean }
   /* Reading how deep one generated still is (src/film-depth.ts). The row says a reading was asked for before this is sent. */
   | { type: "film-depth"; jobId: string; userId: string; projectId: string; id: string }
@@ -444,7 +444,9 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
     case "scene": {
       await startJob(env.DB, msg.jobId, "making the scene");
       try {
-        await runScene(env, msg.userId, msg.projectId, msg.section, msg.note ?? "", msg.jobId, stepper(env.DB, msg.jobId, 5, 95));
+        /* One after another: a scene is one long ask of a model, and two at once on one key is how a key is refused. What is made stays made if a later one isn't; the job says which stopped (invariant 7). */
+        const all = [msg.section, ...(msg.more ?? [])];
+        for (const [i, section] of all.entries()) await runScene(env, msg.userId, msg.projectId, section, msg.note ?? "", msg.jobId, stepper(env.DB, msg.jobId, 5 + Math.round((90 * i) / all.length), 5 + Math.round((90 * (i + 1)) / all.length)));
       } catch (err) {
         console.log(`[scene] ${msg.projectId}: ${err instanceof Error ? err.name : "failed"}`);
         /* Its own sentence where there is one: why there is no scene, or what the model's provider said. */

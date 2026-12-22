@@ -6,6 +6,7 @@
  * its credits are written from where the pictures came from, what it gets
  * wrong is put right or left out and said, and the one before it is kept.
  */
+import { setStyle } from "../src/film-style.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -178,7 +179,10 @@ test("ACCEPTANCE: a press makes the section play as a scene, its picture copied 
   assert.match(key, new RegExp(`^u/u1/films/${id}/scene/[0-9A-Z]+\\.jpg$`));
   assert.deepEqual([[...files], one.pictures.moon, one.about], [[[key, { httpMetadata: { contentType: "image/jpeg" } }]], shelfPath("moon"), { n1: { says: "Apollo 11 on the pad. 1969. The rocket", credit: "Apollo 11 on the pad. NASA", nasa: "as11", thumb: "https://images-assets.nasa.gov/image/as11/as11~thumb.jpg" } }]);
   const log: string[] = [];
+  /* The film's style (src/film-style.ts), kept since the first was made: the next one is made to it, in the person's own words. */
+  assert.ok(await setStyle(db, id, "Slow and dark, like the opening of Dune"));
   await runScene(env, "u1", id, sec, "More of the Moon", "", undefined, get, asks({ scene }, log));
+  assert.match(log[1], /THE FILM'S STYLE, in the words of the person making it\.[^\n]*: Slow and dark, like the opening of Dune\n/);
   assert.match(log[1], /THE SCENE AS IT IS:\n\{"views"/); assert.match(log[1], /WHAT THE PERSON WANTS DIFFERENT: More of the Moon/);
   assert.ok(!log[1].includes('"credit"') && log[1].includes("n1 (photo): Apollo 11 on the pad"));
   assert.equal(files.size, 1, "a picture it has isn't copied in twice");
