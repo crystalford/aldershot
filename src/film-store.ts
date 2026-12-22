@@ -20,7 +20,7 @@ import { isLook, LOOK_NAME, type Look } from "./picture-look.ts";
 import { depthToRead, drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
 import { ulid } from "./id.ts";
 import type { LinkCheck } from "./link-check.ts";
-import { scriptToPlan, type ScriptIn } from "./film-script.ts";
+import { addToPlan, scriptToPlan, type ScriptIn } from "./film-script.ts";
 import { getWide, setWide, type Wide, type WideRule } from "./film-wide.ts";
 import { planSitting, readSitting, type SitItem } from "./film-sitting.ts";
 import { claimsOf, unbacked } from "./film-claims.ts";
@@ -124,6 +124,15 @@ export async function createFilmFromScript(db: D1Database, userId: string, input
   const project: Project = await createProject(db, { user_id: userId, title: input.title.trim(), kind: "essay", brief: plan.claim });
   await saveFilmPlan(db, project.id, plan);
   return project.id;
+}
+
+/** More of a film's script, laid out and put after what is there (src/film-script.ts, `addToPlan`). Onto the plan as stored: the rules lie on it as they did. Answers with the new sections' ids; throws ScriptError with nothing written. */
+export async function addToFilm(db: D1Database, projectId: string, script: string): Promise<string[]> {
+  const stored = await getPlannedFilm(db, projectId);
+  if (!stored) return [];
+  const { plan, added } = addToPlan(stored, script);
+  await saveFilmPlan(db, projectId, plan);
+  return added;
 }
 
 /**

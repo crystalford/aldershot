@@ -507,6 +507,44 @@ async function main() {
       return none || "switched off, it is still made";
     });
 
+    /* FULL SCREEN (src/ui/pages/film-player.ts): the film fills the window and plays, is drawn finer, its bar stops, moves and leaves it — and where a browser has
+       no full screen of its own, as an iPhone hasn't, it still fills the page. */
+    await press("Full screen fills the window with the film and plays it; its bar stops it, moves it and closes it; and it works where the browser has none", async () => {
+      const fills = () => page.locator(".now-frame").evaluate((f) => { const r = f.getBoundingClientRect(); return r.width >= Math.min(innerWidth, (innerHeight * 16) / 9) - 2 && document.elementFromPoint(innerWidth / 2, innerHeight / 2) !== null && f.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 3)); });
+      const clock = () => page.evaluate(() => document.querySelector(".now-bar-clock").textContent.trim());
+      for (const none of [false, true]) {
+        if (none) await page.evaluate(() => { document.querySelector(".now-theatre").requestFullscreen = undefined; });
+        await page.locator(".now-full").click();
+        if ((await until(fills, 8000)) !== true) return (none ? "without the browser's own, " : "") + "it doesn't fill the window";
+        if ((await until(async () => !/^0:00/.test(await clock()), 8000)) !== true) return "it doesn't play";
+        if ((await page.locator(".now-scene").evaluate((c) => c.width)) <= 960) return "the scene isn't drawn finer";
+        await page.mouse.move(300, 300);
+        await page.locator(".now-bar-play").click();
+        const stood = await clock();
+        await page.waitForTimeout(1300);
+        if ((await clock()) !== stood) return "its bar doesn't stop it";
+        await page.locator(".now-bar-at").evaluate((r) => { r.value = "40"; r.dispatchEvent(new Event("input", { bubbles: true })); });
+        if ((await until(async () => /^0:40/.test(await clock()), 4000)) !== true) return "its bar doesn't move it: " + (await clock());
+        await page.locator(".now-bar-close").click();
+        if ((await until(async () => !(await fills()), 4000)) !== true) return "it doesn't close";
+        if ((await page.locator(".now-scene").evaluate((c) => c.width)) !== 960 || (await page.locator(".now-bar").isVisible())) return "it leaves itself behind";
+      }
+      return true;
+    });
+
+    /* The next part (src/film-script.ts, addToPlan), pasted into a film with a scene. */
+    await press("the next part is pasted into the film and comes after what is there, whose scene still plays; with nothing to lay out, it says so and keeps the words", async () => {
+      const sid = page.url().split("/p/")[1].split("/")[0], had = await page.locator("details[data-scene]").count();
+      await page.locator(".film-add summary").click();
+      await page.locator(".film-add textarea").fill("# A part more\n\nIt says one more thing about it.");
+      await Promise.all([page.waitForNavigation(), page.locator(".film-add button").click()]);
+      if ((await page.locator("details[data-scene]").count()) !== had + 1) return "there is no new section";
+      if (!/A part more/.test(await page.locator("details[data-scene]").last().innerText())) return "it isn't last, or isn't named";
+      if (!(await page.evaluate(() => Boolean(JSON.parse(document.getElementById("film-play").textContent).shots[0].stage)))) return "the scene before it is gone";
+      const bad = await page.request.post(BASE + "/p/" + sid + "/film/add", { form: { script: "It cost [check: how much]." } });
+      return (bad.status() === 422 && /It cost \[check: how much\]/.test(await bad.text())) || "what can't be laid out isn't said: " + bad.status();
+    });
+
     /* A photo on a table (src/photo-table.ts). A real photograph goes on a shot by upload; with nothing chosen the
        player draws it on the canvas and it moves; and Slow push in, chosen on the shot's page, reaches the film:
        it was the one camera a photo couldn't be given, since the rule for it was dropped on the way back. */

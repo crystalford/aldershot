@@ -25,7 +25,7 @@ export interface FilmScene {
   /** Its pictures: the name the scene uses, and where each is. */
   pictures: Record<string, string>;
   /** What each picture it brought in is, and whose, for the next time it is made (src/scene-write.ts). */
-  about?: Record<string, { says: string; credit: string; nasa?: string }>;
+  about?: Record<string, { says: string; credit: string; nasa?: string; size?: [number, number]; thumb?: string }>;
   at: number;
 }
 

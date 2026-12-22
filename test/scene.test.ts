@@ -254,6 +254,19 @@ test("one line is gone before the next is there, so two are never set over each 
   assert.deepEqual(drawn(s, 3.6, kit), drawn({ ...s, lines: [] }, 3.6, kit), "and at the moment the next starts to come, nothing is");
 });
 
+test("a line of several sentences is written one at a time: the first is gone before the next is up, and never more than two rows", () => {
+  const raw = one({ kind: "glow", x: 0, y: 0, rx: 1, ry: 1, tint: "cool", a: 0 }), kit = kitOf({});
+  const long = "In 1947 he worked for the U.S. Army of that day. He had built the rocket for somebody else entirely, and all of that time the only thing he really wanted was to go to Mars himself, and to take everyone along. So he wrote one.";
+  const s = readScene(raw, [lineOf(long, 1, 13)], 15, new Set()), alone = (text: string, from: number, to: number) => { const l = s.lines[0].words.filter((w) => w.t >= from && w.t < to); assert.equal(l.map((w) => w.s).join(" "), text); return { ...s, lines: [{ text, words: l, end: to }] }; };
+  const at = (w: string): number => s.lines[0].words.find((x) => x.s === w)!.t, he = at("He"), so = at("So");
+  const rows = (d: Uint8ClampedArray): number => { let n = 0; for (let y = 600; y < 1080; y += 4) if (bright(d, 150, y, 1500, y + 4) > 3) n++; return n; };
+  assert.ok(rows(drawn(s, he - 1, kit)) > 0);
+  assert.deepEqual(drawn(s, he - 1, kit), drawn(alone("In 1947 he worked for the U.S. Army of that day.", 0, he), he - 1, kit), "only the first sentence");
+  assert.notDeepEqual(drawn(s, 2, kit), drawn(alone("In 1947 he worked for the U.S.", 0, at("Army")), 2, kit), "and U.S. doesn't end it");
+  assert.ok(Math.max(...[2, 4, 6, 8, 10].map((t) => rows(drawn(s, t, kit)))) <= 40, "two rows of it at most");
+  assert.ok(rows(drawn(s, so + 0.8, kit)) > 0 && rows(drawn(s, so + 0.8, kit)) < 24, "and the last is short");
+});
+
 test("the picture's box always has a right edge: with none it is no width, and the whole preview is blank", () => {
   assert.match(playerScript(), /el\.pic\.style\.right = ins && ins\.layout === "side" \? "50%" : "0";/);
 });

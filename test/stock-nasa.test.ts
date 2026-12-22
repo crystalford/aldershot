@@ -74,8 +74,8 @@ test("a search asks the library for stills by the words typed, and reads back wh
     q: "voyager golden record",
     theirs: 0,
     list: [
-      { id: "PIA21741", title: "Voyager: PIA21741", year: "2017", credit: "NASA/JPL-Caltech", thumb: file("PIA21741", "thumb"), page: nasaPage("PIA21741"), about: "The Golden Record is prepared for installation." },
-      { id: "PIA00452", title: "Voyager at Jupiter", year: "1996", credit: "NASA", thumb: file("PIA00452", "thumb"), page: nasaPage("PIA00452"), about: "The Golden Record is prepared for installation." },
+      { id: "PIA21741", title: "Voyager: PIA21741", year: "2017", credit: "NASA/JPL-Caltech", thumb: file("PIA21741", "thumb"), page: nasaPage("PIA21741"), about: "The Golden Record is prepared for installation.", size: [1760, 2227] },
+      { id: "PIA00452", title: "Voyager at Jupiter", year: "1996", credit: "NASA", thumb: file("PIA00452", "thumb"), page: nasaPage("PIA00452"), about: "The Golden Record is prepared for installation.", size: [1760, 2227] },
     ],
   });
   /* No words, no call. */

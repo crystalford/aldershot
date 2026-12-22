@@ -158,6 +158,22 @@ export interface ScriptIn {
 }
 
 /**
+ * MORE OF THE FILM: a part pasted into one that is already under way, laid
+ * out as a pasted script is and put after what is there. Nothing there
+ * changes, not a line, a shot or its place, so every rule, take and scene
+ * goes on meaning what it did. It goes in the last act, unless it brings
+ * acts of its own.
+ */
+export function addToPlan(plan: FilmPlan, script: string): { plan: FilmPlan; added: string[] } {
+  const stand = "\u0000", more = scriptToPlan({ title: stand, script }), own = more.acts[0] !== stand || more.acts.length > 1;
+  const acts = own ? [...plan.acts, ...more.acts.map((a) => (a === stand ? plan.acts.at(-1)! : a))] : plan.acts, from = own ? plan.acts.length : plan.acts.length - 1;
+  let n = Math.max(0, ...plan.sections.map((s) => Number(/^s(\d+)$/.exec(s.id)?.[1] ?? 0)));
+  const sections = more.sections.map((s) => ({ ...s, id: `s${++n}`, act: from + s.act }));
+  const all = [...plan.sections, ...sections], total = all.reduce((k, s) => k + s.blocks.reduce((m, b) => m + b.dur, 0), 0);
+  return { plan: parseFilmPlan({ ...plan, acts, sections: all, targetS: Math.max(plan.targetS, Math.ceil(total / 60) * 60) }), added: sections.map((s) => s.id) };
+}
+
+/**
  * The plan for a pasted script, through the closed schema like any other.
  * Throws ScriptError, as a sentence the page can show, when there is nothing
  * to lay out.

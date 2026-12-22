@@ -85,7 +85,7 @@ import { readIntent } from "./intent.ts";
 import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlanProject } from "./plan-store.ts";
 import { DEFAULT_LIMIT_USD, setLimit, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
-import { isLens, renderFilm, type Lens } from "./ui/pages/film.ts";
+import { isLens, renderAddPart, renderFilm, type Lens } from "./ui/pages/film.ts";
 import { getWide, isWideRule } from "./film-wide.ts";
 import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { checkLink } from "./link-check.ts";
@@ -95,7 +95,7 @@ import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-a
 import { AGENT_VERSION, askLonger, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, queueRead, queueWanted, retryMission, retryShot, shotSays, wantedOf, wholeClipS, FETCHED_TERMS } from "./home-fetch.ts";
 import { archiveRow, archiveSearch, archiveVideo } from "./stock-archive.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
-import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, createFilmFromScript, dropFilmScene, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -2293,6 +2293,22 @@ app.post("/p/:id/film/direct", async (c) => {
     await dispatch(c.env, c.executionCtx, { type: "stage", jobId: job.id, userId: user.id, projectId: project.id });
   }
   return c.redirect(`/p/${project.id}/film#direct`, 303);
+});
+
+/** The next part of a film, pasted into it (src/film-script.ts, `addToPlan`): laid out after what is there. Words that can't be laid out come back in the box with why. */
+app.post("/p/:id/film/add", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), script = typeof f.script === "string" ? f.script : "";
+  try {
+    const added = await addToFilm(c.env.DB, project.id, script);
+    return c.redirect(`/p/${project.id}/film${added[0] ? `?scene=${encodeURIComponent(added[0])}#${encodeURIComponent(added[0])}` : ""}`, 303);
+  } catch (e) {
+    if (!(e instanceof ScriptError)) throw e;
+    return c.html(page({ title: project.title, view: "room", screenLabel: "Film", email: user.email }, renderAddPart({ projectId: project.id, title: project.title, script: script.slice(0, SCRIPT_MAX), problem: e.message })), 422);
+  }
 });
 
 /** A section made a scene, or made again with what the person wants different (src/scene-write.ts). On their own Claude key, so not without one. */

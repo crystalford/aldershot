@@ -430,6 +430,17 @@ p,div{text-wrap:pretty}
 .film-talk{grid-area:talk}
 .film-main{grid-area:main;min-width:0}
 .film-now{grid-area:now;position:sticky;top:88px}
+/* Full screen (src/ui/pages/film-player.ts): the frame over everything, as big as its shape allows, its controls gone while it plays untouched. */
+.now-still{overflow:hidden}
+.now-theatre.now-wide{position:fixed;inset:0;z-index:9999;background:#000;display:flex;align-items:center;justify-content:center}
+.now-wide .now-frame{margin:0!important;width:min(100vw,177.78vh);width:min(100dvw,177.78dvh);border-radius:0!important;box-shadow:none!important;flex:none}
+.now-bar[hidden]{display:none}
+.now-bar{position:absolute;left:0;right:0;bottom:0;z-index:10;display:flex;align-items:center;gap:12px;padding:34px max(18px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));background:linear-gradient(transparent,rgba(0,0,0,0.78));transition:opacity 0.25s}
+.now-bar button{flex:none;height:40px;min-width:40px;padding:0 12px;border-radius:8px;border:none;background:rgba(236,236,241,0.14);color:#ECECF1;font:600 13px inherit;font-family:inherit;cursor:pointer}
+.now-bar-at{flex:1 1 auto;min-width:0;height:40px;accent-color:#ECECF1}
+.now-bar-clock{flex:none;font-size:12.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.8)}
+.now-idle{cursor:none}
+.now-idle .now-bar{opacity:0;pointer-events:none}
 .film-talk{position:sticky;top:88px;height:calc(100vh - 128px);min-height:420px;display:flex;flex-direction:column;min-width:0}
 .film-talk-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;display:flex;flex-direction:column}
 /* Scene by scene's two players, the rough beside the film as it stands (src/ui/pages/film-scenes.ts): side by side, stacked on a phone, never pinned. */

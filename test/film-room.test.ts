@@ -108,7 +108,7 @@ test("ACCEPTANCE: the page draws every act and scene, each scene with its one ne
     assert.ok(html.includes(s.title.replace(/&/g, "&amp;")), s.title);
     assert.ok(html.includes(sectionNeed(s).says), `${s.title}: ${sectionNeed(s).says}`);
   }
-  assert.equal((html.match(/<details/g) ?? []).length, film.sections.length);
+  assert.equal((html.match(/<details data-scene/g) ?? []).length, film.sections.length);
   assert.match(html, /Video essay, 20 minutes/);
 });
 
@@ -141,7 +141,8 @@ test("every button goes where its need says: Look through, Fill, Record", () => 
   const plan = sampleFilmPlan();
   /* The film's own column: the conversation beside it has its own forms (test/film-talk.test.ts). */
   const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] }).split('<div class="film-main">')[1].split('<script type="module">')[0];
-  assert.doesNotMatch(html, /<button|<form|<input/);
+  /* The one box in it is for the film's next part (test/film-add.test.ts). */
+  assert.doesNotMatch(html.replace(/<details class="film-add"[\s\S]*?<\/details>/, ""), /<button|<form|<input/);
   const links = [...html.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]);
   assert.ok(links.length > 0);
   for (const [href, label] of links) {
