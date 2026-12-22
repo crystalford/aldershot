@@ -20,7 +20,7 @@ import { linesOf, linesWithClips, SCENE_FACES, SPEAK_IN, withScenes } from "../s
 import { LOOK_SAMPLE, SAMPLE_PICTURE_AT, SAMPLE_SCENE, sampleScenePlan } from "../src/sample-scene.ts";
 import { addFilmClip } from "../src/film-clips.ts";
 import { OPENING_PICTURE_AT, OPENING_SCENE } from "../src/sample-scene2.ts";
-import { editShot, filmFrom, filmNow, filmScenes, getFilmPlan, openSampleScene, saveFilmScene } from "../src/film-store.ts";
+import { addFilmRule, editShot, pasteLink, filmFrom, filmNow, filmScenes, getFilmPlan, openSampleScene, saveFilmScene } from "../src/film-store.ts";
 import { shotsNow, type PlayShot } from "../src/film-player.ts";
 import { filmRenderPlan, pictureUri } from "../src/film-render.ts";
 import type { FilmClip } from "../src/film-clips.ts";
@@ -319,14 +319,21 @@ test("the opening's older film gets the whole clip's words and length, and keeps
   const before = { ...OPENING_SAMPLE, by: OPENING_SAMPLE.was!, was: undefined, plan: () => { const p = OPENING_SAMPLE.plan(); p.sections[0].blocks[1].dur = 14; p.sections[0].blocks[1].sound.text = "cheap science fiction."; return p; } };
   const old = await openSampleScene(w.db, "u1", before);
   await addFilmClip(w.db, { projectId: old, ref: { section: "s1", i: 1 }, key: "u/u1/clip.mp4", mime: "video/mp4", durMs: 28000 });
+  /* Bringing the clip is what the film asked for: the link pasted, and the length the clip gave its shot. */
+  const p0 = (await getFilmPlan(w.db, old))!;
+  await pasteLink(w.db, old, p0, { section: "s1", i: 1 }, { url: "https://www.youtube.com/watch?v=abc123def45" });
+  await addFilmRule(w.db, old, { kind: "shot", section: "s1", block: 1, secs: 28, text: "As long as its clip." }, p0.acts.length);
   assert.equal(await openSampleScene(w.db, "u1"), old, "the same film");
   assert.equal(await openSampleScene(w.db, "u1"), old);
   const now = await filmNow(w.db, old, (await getFilmPlan(w.db, old))!), b = now.film.sections[0].blocks[1];
-  assert.deepEqual([b.dur, b.sound.text.startsWith("I’m simply mentioning as a simple fact"), now.clips.length, now.scenes.length, now.rules.length], [28, true, 1, 2, 0]);
+  assert.deepEqual([b.dur, b.sound.text.startsWith("I’m simply mentioning as a simple fact"), now.clips.length, now.scenes.length, now.rules.length], [28, true, 1, 2, 2]);
   const st = shotsNow(now)[0].stage!;
   assert.ok(st);
   const id2 = await openSampleScene(w.db, "u2", before);
   await editShot(w.db, id2, (await getFilmPlan(w.db, id2))!, { section: "s1", i: 2 }, { line: "My own words." });
   assert.notEqual(await openSampleScene(w.db, "u2"), id2);
   assert.equal((await filmScenes(w.db, id2)).length, 1);
+  const id3 = await openSampleScene(w.db, "u3", before);
+  await addFilmRule(w.db, id3, { kind: "shot", section: "s1", block: 2, secs: 9, device: "kinetic", text: "Told with words that move." }, p0.acts.length);
+  assert.notEqual(await openSampleScene(w.db, "u3"), id3, "a length that came with another way of telling it is their work");
 });
