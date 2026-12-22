@@ -2096,8 +2096,8 @@ function rulesLens(d: CutData): string {
 
 /** The canvas's words for saving a cut's rules under a name (Editor.dc.html, the recipe panel). */
 export const SAVE_RECIPE = "Save the recipe";
-export const SAVE_RECIPE_SAYS = "Save these rules under a name and any new video can start from them. It becomes a starting point on Home.";
-export const recipeSavedSays = (name: string): string => `Saved. “${name}” is now a starting point on Home.`;
+export const SAVE_RECIPE_SAYS = "Save these rules under a name and any new video can start from them. It becomes a starting point on New.";
+export const recipeSavedSays = (name: string): string => `Saved. “${name}” is now a starting point on New.`;
 
 /**
  * "SAVE THE RECIPE" (src/recipe.ts): this cut's rules, under a name. A

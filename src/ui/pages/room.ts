@@ -24,11 +24,11 @@ import { ACCENT, C, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { composer, workingRow, type FinishedJob, type WorkingJob } from "./home.ts";
 import { LINE, OUTSIDE_PREFS, PILL, type OutsidePref } from "../../outside.ts";
-import { archiveSentence, countLine } from "../../archive.ts";
+import { archiveSentence } from "../../archive.ts";
 import type { MapMoment, MapThread } from "../../thread-map.ts";
 import { closerQuote } from "../../closer.ts";
 import { type AskMode } from "../../decide.ts";
-import { switcher, type SwitchItem } from "../switcher.ts";
+import { type SwitchItem } from "../switcher.ts";
 
 export type RoomTab = "videos" | "highlights" | "projects";
 
@@ -165,175 +165,40 @@ export interface RoomData {
  * and it is one mechanism with no special cases rather than four flows where
  * two would have to apologise.
  */
-const VERBS: Array<{ tag: string; accent: keyof typeof ACCENT; name: string; what: string; say: string }> = [
-  {
-    tag: "CUT",
-    accent: "green",
-    name: "Cut — tighten a recording",
-    what: "your footage · the rules do the cutting",
-    say: "tighten this",
-  },
-  {
-    tag: "SHORTS",
-    accent: "cyan",
-    name: "Shorts — clips that stand alone",
-    what: "Strong · Worth a look · Long shot, with reasons",
-    say: "find the bits that stand alone",
-  },
-  {
-    tag: "ESSAY",
-    accent: "violet",
-    name: "Essay — a video that argues something",
-    what: "a thesis, your footage, or both · the plan first",
-    say: "a video about ",
-  },
-  {
-    tag: "REACT",
-    accent: "red",
-    name: "React — answer someone else's video",
-    what: "a link, a file, or Scout finds it",
-    say: "react to ",
-  },
+/** A way to start: what it is called, what it does in a sentence, and the words it puts in the box. */
+export interface Start { name: string; what: string; say: string }
+export const STARTS: Start[] = [
+  { name: "A video essay", what: "Say what it argues. It plans the film and looks for what backs it.", say: "a video about " },
+  { name: "Tighten a recording", what: "Takes the dead air, the repeats and the tangents out of one recording.", say: "tighten this" },
+  { name: "Shorts from a long video", what: "Finds the clips that stand on their own, with the reason for each.", say: "find the bits that stand alone" },
+  { name: "React to a video", what: "Somebody else's video, and your answers to it. Paste its link or add the file.", say: "react to " },
+  { name: "What happened, in order", what: "A story from everything you've recorded, by when it happened.", say: "what happened, in order" },
+  { name: "Every time I say…", what: "A supercut: every moment that matches a phrase, and nothing else.", say: "every time I mention " },
 ];
-
-const GROW: Array<{ tag: string; name: string; what: string; say: string }> = [
-  {
-    tag: "STORY",
-    name: "Story — what happened, in order",
-    what: "organised by time · the day on screen at each change",
-    say: "what happened, in order",
-  },
-  {
-    tag: "SUPERCUT",
-    name: "Supercut — every time",
-    what: "a phrase · every moment that matches, nothing else",
-    say: "every time I mention ",
-  },
-];
+/** The one that isn't a sentence: a page to paste a script into. */
+export const START_SCRIPT = { name: "From a script", what: "Paste what you'll say. It becomes a film, a part at a time.", href: "/film/new" } as const;
 
 /**
- * THE TITLE ROW. It did not exist, and it carries the product's main nav.
+ * THE WAYS TO START, as a row of chips under the box.
  *
- * Rendering the prototype next to the build showed this first: "Your footage"
- * with the archive's counts beside it, and on the right + Add and the four
- * tabs — Footage · Blocks · Words · Shorts. I had put the counts loose in the
- * centre column and the tabs inside it, which made the centre do the job of
- * the chrome and left the product with no visible top-level navigation.
- *
- * THE FOUR TABS ARE GONE FROM HERE (22 Dec). Cut, Words and Shorts are what a
- * project has, and with none open they were dim words that did nothing when
- * pressed: the owner's "so many links (some not even working)". A project
- * still has them.
+ * They were ten cards in a column above it (MAKE, AS YOUR ARCHIVE GROWS, THE
+ * SAMPLE FILM), each with a coloured tag and a line of small print, and the
+ * box was under all of them. A chip is a name; what it does is its title and
+ * is said under the box once it is pressed. Each still does the one true
+ * thing the cards did: it writes the sentence a person would have typed and
+ * leaves the cursor in it.
  */
-function titleRow(d: RoomData): string {
-  return `<div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
-    <!-- The prototype's title is a SWITCHER, not a label: "Your footage ▾"
-         here and the project's name inside one, with the same list behind
-         both. -->
-    ${switcher("Your footage", d.switch, null)}
-    <span data-content style="flex:1 1 auto;min-width:0;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45}">${esc(countLine({ sources: d.counts.sources, moments: d.counts.moments, threads: d.threads }))}</span>
-    <a href="/?tab=videos" style="flex:none;font-size:${SIZE.meta};padding:5px 11px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};text-decoration:none">+ Add</a>
-  </div>`;
+const CHIP = `flex:none;font-family:inherit;font-size:${SIZE.secondary};font-weight:500;padding:7px 13px;border-radius:999px;background:transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1);color:${C.ink70};border:none;cursor:pointer;text-decoration:none;white-space:nowrap`;
+function starters(recipes: NonNullable<RoomData["recipes"]>, attached: string[], said: string | null): string {
+  return `<div class="starters" style="margin-top:18px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center">
+    <a href="${START_SCRIPT.href}" title="${esc(START_SCRIPT.what)}" style="${CHIP}">${START_SCRIPT.name}</a>
+    ${STARTS.map((v) => `<button class="make-card" type="button" data-make="${esc(v.say)}" title="${esc(v.what)}" style="${CHIP}">${esc(v.name)}</button>`).join("")}
+  </div>
+  ${recipesGroup(recipes, attached, said)}`;
 }
 
-const label = (text: string) =>
-  `<div style="font-size:10.5px;font-weight:600;letter-spacing:.09em;color:${C.ink45}">${text}</div>`;
-
-function verbCard(v: { tag: string; name: string; what: string; say: string }, accent?: keyof typeof ACCENT): string {
-  const bg = accent ? accentBg(ACCENT[accent]) : "rgba(236,236,241,0.08)";
-  const fg = accent ? ACCENT[accent] : "rgba(236,236,241,0.7)";
-  return `<button class="make-card" type="button" data-make="${esc(v.say)}" style="display:flex;gap:10px;align-items:center;padding:9px 11px;border-radius:8px;background:${accent ? "#141418" : "#121216"};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05);border:none;cursor:pointer;width:100%;text-align:left;font-family:inherit;color:inherit">
-    <span style="flex:none;width:66px;font-size:10px;font-weight:600;letter-spacing:.06em;padding:2px 6px;border-radius:3px;background:${bg};color:${fg};text-align:center;white-space:nowrap">${esc(v.tag)}</span>
-    <span style="flex:1;min-width:0">
-      <span data-content style="display:block;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(v.name)}</span>
-      <span data-content style="display:block;margin-top:1px;font-size:11px;color:${C.ink45};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(v.what)}</span>
-    </span>
-  </button>`;
-}
-
-/**
- * THE SAMPLE FILM, one press away (doc 22, row 9b).
- *
- * The Studio led by a script is only drawn for a project with a film plan,
- * and nothing makes one from a sentence yet. Without this the page would be
- * reachable by typing its address and by nothing else. A form, not a
- * data-make card: this opens a project rather than filling the composer.
- */
-function sampleFilm(): string {
-  return `<div style="margin-top:8px">${label("THE SAMPLE FILM")}</div>
-    <form method="post" action="/api/film/sample" style="margin:0">
-      <button type="submit" style="display:flex;gap:10px;align-items:center;padding:9px 11px;border-radius:8px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05);border:none;cursor:pointer;width:100%;text-align:left;font-family:inherit;color:inherit">
-        <span style="flex:none;width:66px;font-size:10px;font-weight:600;letter-spacing:.06em;padding:2px 6px;border-radius:3px;background:${accentBg(ACCENT.violet)};color:${ACCENT.violet};text-align:center;white-space:nowrap">ESSAY</span>
-        <span style="flex:1;min-width:0">
-          <span style="display:block;font-size:12.5px;font-weight:600">NASA as a medium</span>
-          <span style="display:block;margin-top:1px;font-size:11px;color:${C.ink45}">Video essay, 20 minutes</span>
-        </span>
-      </button>
-    </form>
-    <form method="post" action="/api/film/scene" style="margin:6px 0 0">
-      <button type="submit" style="display:flex;gap:10px;align-items:center;padding:9px 11px;border-radius:8px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05);border:none;cursor:pointer;width:100%;text-align:left;font-family:inherit;color:inherit">
-        <span style="flex:none;width:66px;font-size:10px;font-weight:600;letter-spacing:.06em;padding:2px 6px;border-radius:3px;background:${accentBg(ACCENT.violet)};color:${ACCENT.violet};text-align:center;white-space:nowrap">SCENE</span>
-        <span style="flex:1;min-width:0">
-          <span style="display:block;font-size:12.5px;font-weight:600">The moon child</span>
-          <span style="display:block;margin-top:1px;font-size:11px;color:${C.ink45}">A section told as one scene, about a minute</span>
-        </span>
-      </button>
-    </form>
-    <a href="/film/new" style="display:block;margin-top:6px;padding:9px 11px;border-radius:8px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05);font-size:12.5px;font-weight:600;color:${C.ink};text-decoration:none">Start from your own script</a>`;
-}
-
-/**
- * The left column: what you can make, and the box you say it in.
- *
- * The composer is the bottom of this column in One Take, and it is the same
- * composer Home renders — imported rather than copied, because client.ts
- * wires it by id and two renderings that drifted would leave one surface
- * silently dead.
- *
- * It is here rather than above the columns because the verbs and the box are
- * one gesture: the cards say what can be made, the box is where you say it in
- * your own words, and splitting them put the menu and the way to order from
- * it on opposite halves of the screen.
- */
-/**
- * THE SCOUT ROW — the front door's own question about going outside.
- *
- * The prototype puts this at the foot of the MAKE column, and the build had
- * Scout only inside a project: the one place the preference could be set was
- * a place you reached by having already decided. The Manual puts him in the
- * second paragraph of what the product is — "Scout is how the video gets
- * better than your footage alone" — and a front door that never mentions him
- * is a product that is quieter about its second half than it means to be.
- *
- * THE LINE CHANGES WITH THE PILL, which is the prototype's behaviour and the
- * reason it matters: a line reading "bring him into a project" under a pill
- * reading Off is the interface disagreeing with itself.
- *
- * NO data-content ON EITHER LINE, and that is the point of the attribute.
- * It marks text the user's own footage produced — a transcript line, a
- * filename, a reason a model wrote — which cannot be in the prototype and
- * must not be flagged. Both of these are chrome, and the first version
- * carried the mark by copying the card above it: the strings rule skipped
- * the whole row, and paraphrasing the heading to "Scout improves your
- * video" passed the gate green. Every word here is in the prototype, so
- * every word here is checked.
- *
- * THE THREE STATES TRAVEL WITH THE ROW. src/ui/client.ts is one String.raw
- * template with no interpolation in it, so a client that changed the pill
- * would have to restate "On" and "Per project" and all three lines in a
- * second place — and the day one of them is reworded, the two disagree
- * depending on whether you pressed anything. The row carries every state as
- * a data attribute and the client reads the one the server named; outside.ts
- * stays the only file the words live in.
- *
- * NO GLYPH, AND THAT IS DELIBERATE. The prototype draws a Scout character
- * here through its own component, and src/ui/icons.ts holds the shapes that
- * all match the design. Inventing an eleventh — a binocular, a magnifier —
- * is exactly the defensible substitution the fidelity checks exist to catch:
- * "a missing feature is obvious in review; a swapped icon set is invisible."
- * The row works without it and the art is a thing to ask the designer for.
- */
-function scoutRow(pref: OutsidePref): string {
+/** The Scout preference (src/outside.ts). On Settings since 22 Dec: it is a default, and it was a row on the screen for starting something. */
+export function scoutRow(pref: OutsidePref): string {
   const states = OUTSIDE_PREFS.map(
     (p) => `data-pill-${p}="${esc(PILL[p])}" data-line-${p}="${esc(LINE[p])}"`,
   ).join(" ");
@@ -348,9 +213,9 @@ function scoutRow(pref: OutsidePref): string {
 }
 
 /** The heading over the person's recipes on Home, and what a row says under its name. */
-export const RECIPES_LABEL = "YOUR RECIPES";
+export const RECIPES_LABEL = "Your recipes";
 export const recipeLine = (rules: number, attached: number): string =>
-  `${rules} ${rules === 1 ? "rule" : "rules"} · ${attached ? "opens a cut of what’s attached" : "attach a video on the right first"}`;
+  `${rules} ${rules === 1 ? "rule" : "rules"} · ${attached ? "opens a cut of what’s attached" : "attach a video below first"}`;
 
 /**
  * YOUR RECIPES: sets of rules saved from a cut (the canvas: "Saved — it is
@@ -362,36 +227,17 @@ export const recipeLine = (rules: number, attached: number): string =>
  */
 function recipesGroup(recipes: NonNullable<RoomData["recipes"]>, attached: string[], said: string | null): string {
   if (!recipes.length) return "";
-  return `<div id="recipes" style="margin-top:8px;scroll-margin-top:96px">${label(RECIPES_LABEL)}</div>
-    <div style="display:flex;flex-direction:column;gap:5px">${recipes
+  return `<div id="recipes" style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;scroll-margin-top:96px">
+    <span style="font-size:${SIZE.meta};color:${C.ink45}">${RECIPES_LABEL}</span>
+    ${recipes
       .map(
         (r) => `<form method="post" action="/recipes/${esc(encodeURIComponent(r.id))}/use" style="margin:0">
         <input type="hidden" name="attach" value="${esc(attached.join(","))}">
-        <button type="submit" style="display:flex;gap:10px;align-items:center;padding:9px 11px;border-radius:8px;background:#121216;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05);border:none;cursor:pointer;width:100%;text-align:left;font-family:inherit;color:inherit">
-          <span style="flex:none;width:66px;font-size:10px;font-weight:600;letter-spacing:.06em;padding:2px 6px;border-radius:3px;background:rgba(236,236,241,0.08);color:rgba(236,236,241,0.7);text-align:center;white-space:nowrap">RECIPE</span>
-          <span style="flex:1;min-width:0">
-            <span data-content style="display:block;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name)}</span>
-            <span data-content style="display:block;margin-top:1px;font-size:11px;color:${C.ink45};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(recipeLine(r.rules, attached.length))}</span>
-          </span>
-        </button>
+        <button type="submit" data-content title="${esc(recipeLine(r.rules, attached.length))}" style="${CHIP}">${esc(r.name)}</button>
       </form>`,
       )
       .join("")}</div>
-    ${said ? `<div data-content class="recipe-said" style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.5;color:${ACCENT.red}">${esc(said)}</div>` : ""}`;
-}
-
-function direction(attached: string[], ghosts: string[], pref: OutsidePref, mode: AskMode, recipes: NonNullable<RoomData["recipes"]> = [], recipeSaid: string | null = null): string {
-  return `<div style="flex:0 0 360px;max-width:100%;display:flex;flex-direction:column;gap:8px">
-    <div style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Pick what to make, or attach footage on the right and say it. Either way this becomes the project — its read, its rules, every change with Undo.</div>
-    <div style="margin-top:6px">${label("MAKE")}</div>
-    <div style="display:flex;flex-direction:column;gap:5px">${VERBS.map((v) => verbCard(v, v.accent)).join("")}</div>
-    <div style="margin-top:8px">${label("AS YOUR ARCHIVE GROWS")}</div>
-    <div style="display:flex;flex-direction:column;gap:5px">${GROW.map((v) => verbCard(v)).join("")}</div>
-    ${recipesGroup(recipes, attached, recipeSaid)}
-    ${sampleFilm()}
-    ${scoutRow(pref)}
-    ${composer(attached, { room: true, ghosts, mode })}
-  </div>`;
+    ${said ? `<div data-content class="recipe-said" role="status" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.5;color:${ACCENT.red};text-align:center">${esc(said)}</div>` : ""}`;
 }
 
 /**
@@ -427,11 +273,13 @@ function archiveCard(d: RoomData): string {
   });
   if (!line) return "";
   return `<div style="padding:13px 15px;border-radius:${RADIUS.card};background:${C.surface}">
-    <div style="font-size:10.5px;font-weight:600;letter-spacing:.09em;color:${C.ink45}">WHAT'S IN YOUR ARCHIVE</div>
+    <div style="font-size:${SIZE.meta};font-weight:600;color:${C.ink45}">${ARCHIVE_HEAD}</div>
     <div data-content style="margin-top:7px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${esc(line)}</div>
     ${mapOf(d.threadMap ?? [])}
   </div>`;
 }
+
+export const ARCHIVE_HEAD = "What’s in your footage";
 
 /** Each thread as four things to play: three like it, and the one that isn't. Folded, so the sentence stays the card. */
 function mapOf(threads: MapThread[]): string {
@@ -571,10 +419,10 @@ function videoRow(s: RoomData["sources"][number], st: RoomState): string {
      version of this checked for "done" and "error", which the column never
      holds, so every video read as "reading" for ever. */
   const read =
-    s.transcript_state === "ready" ? "read"
+    s.transcript_state === "ready" ? ""
     : s.transcript_state === "failed" ? "couldn't read it"
-    : s.transcript_state === "running" ? "reading"
-    : "queued";
+    : s.transcript_state === "running" ? "being read"
+    : "waiting to be read";
   /*
    * TWO GESTURES, TWO CONTROLS. The row opens the transcript; the button
    * attaches. One control doing both could only ever do the wrong one half
@@ -587,14 +435,7 @@ function videoRow(s: RoomData["sources"][number], st: RoomState): string {
    * enough that nothing looked wrong, which is exactly why it survived.
    */
   const on = st.attached.includes(s.id);
-  /*
-   * HOW DEEPLY IT WAS READ, which the prototype shows as READ · WORDS +
-   * SCREEN. Ours is words only — there is no visual pass, no shot detection
-   * and no OCR — so it says WORDS, because claiming SCREEN would be claiming
-   * a reading that never happened. The badge gets its second half when the
-   * visual tier exists.
-   */
-  const depth = s.transcript_state === "ready" ? "READ · WORDS" : "";
+  /* A video that has been read says nothing about it: that is the usual thing. One that is waiting, being read or couldn't be says so. (It wore a green READ · WORDS badge, the prototype's, which told nobody anything they could act on.) */
   const mins = s.duration_s ? `${Math.floor(s.duration_s / 60)}:${String(Math.round(s.duration_s % 60)).padStart(2, "0")}` : "";
   return `<span style="display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:${RADIUS.card};background:${C.surface}">
     <a href="/sources/${esc(s.id)}" style="display:flex;gap:12px;align-items:center;flex:1;min-width:0;text-decoration:none;color:inherit">
@@ -608,17 +449,12 @@ function videoRow(s: RoomData["sources"][number], st: RoomState): string {
       }</span>
       <span style="flex:1;min-width:0">
         <span data-content style="display:block;font-size:${SIZE.body};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.title)}</span>
-        <span data-content style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45};font-family:${FONT.mono}">${esc(
+        <span data-content style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${s.transcript_state === "failed" ? ACCENT.red : C.ink45}">${esc(
         [mins, read, s.clips ? `${s.clips} moment${s.clips === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · "),
       )}</span>
       </span>
     </a>
-    ${
-      depth
-        ? `<span data-content style="flex:none;font-size:10px;font-weight:600;letter-spacing:.05em;padding:3px 7px;border-radius:3px;background:${accentBg(ACCENT.green)};color:${ACCENT.green};white-space:nowrap">${depth}</span>`
-        : ""
-    }
-    <a href="${esc(attachHref(st, s.id))}" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:5px 10px;border-radius:${RADIUS.button};background:${on ? accentBg(ACCENT.gold) : C.pill};color:${on ? ACCENT.gold : C.ink70};text-decoration:none;white-space:nowrap">${on ? "Attached" : "Attach all"}</a>
+    <a href="${esc(attachHref(st, s.id))}" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:5px 10px;border-radius:${RADIUS.button};background:${on ? accentBg(ACCENT.green) : C.pill};color:${on ? ACCENT.green : C.ink};text-decoration:none;white-space:nowrap">${on ? "Attached" : "Attach"}</a>
   </span>`;
 }
 
@@ -779,12 +615,6 @@ function momentCard(m: RoomData["moments"][number], st: RoomState): string {
   </a>`;
 }
 
-function projectRow(p: RoomData["projects"][number]): string {
-  return `<a href="/p/${esc(p.id)}/cut" style="display:flex;gap:12px;align-items:baseline;padding:10px 12px;border-radius:${RADIUS.card};background:${C.surface};text-decoration:none;color:inherit">
-    <span data-content style="flex:1;min-width:0;font-size:${SIZE.body};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.title)}</span>
-    <span data-content style="flex:none;font-size:${SIZE.meta};color:${C.ink45};font-family:${FONT.mono}">${esc(p.kind)}</span>
-  </a>`;
-}
 
 /*
  * A PODCAST, the canvas's Add footage row (Editor.dc.html): "A show's feed —
@@ -792,41 +622,56 @@ function projectRow(p: RoomData["projects"][number]): string {
  * Highlights → External." Here, the newest episodes that publish a
  * transcript, which is what can be read without paying to transcribe.
  */
-export const PODCAST_HEAD = "A podcast";
-export const PODCAST_LINE = "A show’s feed — its newest episodes that publish a transcript become searchable by what was said. Search under Highlights → External.";
+export const PODCAST_HEAD = "Search a podcast’s episodes too";
+export const PODCAST_LINE = "Paste a podcast’s feed address. Its newest episodes that publish a transcript become searchable by what was said, under Highlights. Nothing is downloaded.";
 function podcastCard(d: RoomData): string {
   const shows = d.podcasts ?? [];
-  return `<div id="podcasts" style="margin-top:18px;padding:12px 14px;border-radius:9px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">
-    <div style="font-size:13px;font-weight:600">${PODCAST_HEAD}</div>
-    <div style="margin-top:2px;font-size:11.5px;line-height:1.5;color:${C.ink45}">${PODCAST_LINE}</div>
-    ${d.podcastSaid ? `<div data-content role="status" style="margin-top:9px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">${esc(d.podcastSaid)}</div>` : ""}
-    <form method="post" action="/podcasts" style="margin:9px 0 0;display:flex;gap:6px">
-      <input name="feed" required placeholder="Paste the show’s feed" style="flex:1;min-width:0;background:#101013;border:none;outline:none;color:${C.ink};font-size:12.5px;font-family:inherit;padding:8px 11px;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07)"/>
-      <button type="submit" style="flex:none;font-size:12px;font-weight:600;padding:6px 13px;border-radius:5px;border:none;background:${C.ink};color:${C.canvas};cursor:pointer;font-family:inherit">Add</button>
-    </form>
-    ${shows.length ? `<div style="margin-top:10px;display:flex;flex-direction:column;gap:4px">${shows.map((s) => `<div style="display:flex;gap:10px;font-size:${SIZE.meta}"><span data-content style="flex:1;min-width:0;color:${C.ink70};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.title)}</span><span data-content style="flex:none;color:${C.ink45};font-family:${FONT.mono}">${s.episodes} episode${s.episodes === 1 ? "" : "s"} read</span></div>`).join("")}</div>` : ""}
-  </div>`;
+  /* Folded: it is one more place footage can come from, and it sat open in the middle of the page (the owner, 22 Dec: "i don't understand what the podcast thing is and why that's like in the center"). Open when it has just answered or has shows in it. */
+  return `<details id="podcasts" ${d.podcastSaid || shows.length ? "open" : ""} style="margin-top:22px;scroll-margin-top:96px">
+    <summary style="cursor:pointer;font-size:${SIZE.secondary};color:${C.ink45};list-style-position:inside">${PODCAST_HEAD}</summary>
+    <div style="margin-top:10px;padding:14px 16px;border-radius:${RADIUS.card};background:${C.surface}">
+      <div style="font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70};max-width:620px">${PODCAST_LINE}</div>
+      ${d.podcastSaid ? `<div data-content role="status" style="margin-top:9px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">${esc(d.podcastSaid)}</div>` : ""}
+      <form method="post" action="/podcasts" style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap">
+        <input name="feed" required aria-label="The podcast's feed address" placeholder="https://…/feed.xml" style="flex:1 1 240px;min-width:0;background:${C.canvas};border:none;outline:none;color:${C.ink};font-size:${SIZE.secondary};font-family:inherit;padding:9px 12px;border-radius:${RADIUS.input};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07)"/>
+        <button type="submit" style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:8px 16px;border-radius:${RADIUS.button};border:none;background:${C.pill};color:${C.ink};cursor:pointer;font-family:inherit">Add it</button>
+      </form>
+      ${shows.length ? `<div style="margin-top:12px;display:flex;flex-direction:column;gap:4px">${shows.map((s) => `<div style="display:flex;gap:10px;font-size:${SIZE.meta}"><span data-content style="flex:1;min-width:0;color:${C.ink70};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.title)}</span><span data-content style="flex:none;color:${C.ink45};font-family:${FONT.mono}">${s.episodes} episode${s.episodes === 1 ? "" : "s"}</span></div>`).join("")}</div>` : ""}
+    </div>
+  </details>`;
 }
 
 /** The centre column: your footage. */
+/** Said where footage would be, to somebody with none. */
+export const NO_FOOTAGE = { head: "No footage yet", line: "Add a video and it's read once. After that, every cut, short and search from it costs nothing more.", press: "Add a video" } as const;
+
 function footage(d: RoomData): string {
   const st: RoomState = { tab: d.tab, attached: d.attached, ext: d.ext, who: d.who, q: d.q, mode: d.mode };
+  /* Somebody with nothing yet is shown one thing to do, and none of the tabs, the search or the summary of an archive there isn't. */
+  const any = d.counts.sources > 0 || d.counts.moments > 0 || d.counts.external > 0 || Boolean(d.q) || d.tab === "highlights";
+  const add = (says: string, strong: boolean): string =>
+    `<label for="filePick" style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};background:${strong ? C.ink : C.pill};color:${strong ? C.canvas : C.ink};cursor:pointer;white-space:nowrap">${says}</label>`;
+  const head = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <h2 style="margin:0;font-size:${SIZE.body};font-weight:600">Your footage</h2>
+      ${d.counts.sources ? `<span data-content style="font-size:${SIZE.secondary};color:${C.ink45}">${d.counts.sources} ${d.counts.sources === 1 ? "video" : "videos"}</span>` : ""}
+      <span style="flex:1"></span>
+      ${any ? add("Add footage", false) : ""}
+    </div>`;
+  if (!any) {
+    return `<section style="margin-top:clamp(36px,7vh,64px)">${head}
+      <div style="margin-top:14px;padding:28px 24px;border-radius:${RADIUS.card};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08);text-align:center">
+        <div style="font-size:${SIZE.body};font-weight:600">${NO_FOOTAGE.head}</div>
+        <div style="margin:6px auto 0;max-width:440px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink45}">${NO_FOOTAGE.line}</div>
+        <div style="margin-top:16px;display:flex;justify-content:center">${add(NO_FOOTAGE.press, true)}</div>
+      </div>
+      ${podcastCard(d)}
+    </section>`;
+  }
   let body: string;
-  if (d.tab === "videos") {
-    body = (d.sources.length
-      ? `<div style="margin-top:14px;display:flex;flex-direction:column;gap:6px">${d.sources.map((v) => videoRow(v, st)).join("")}</div>`
-      : empty("Nothing here yet — upload a video and it starts transcribing.")) + podcastCard(d);
-  } else if (d.tab === "highlights") {
+  if (d.tab === "highlights") {
     body = d.moments.length
       ? `<div style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:14px">${d.moments.map((m) => momentCard(m, st)).join("")}</div>`
-      /*
-       * THE EMPTY LINE DEPENDS ON WHO IS BEING ASKED ABOUT.
-       *
-       * "Nothing kept yet — add a clip back" is about your own footage and is
-       * nonsense under External, where there is nothing to add back: Scout
-       * has either not run or found nothing. Saying the wrong one is how a
-       * person concludes a feature is broken.
-       */
+      /* The empty line depends on who is being asked about: "add a clip back" is nonsense under External, where Scout has either not run or found nothing. */
       : empty(
           d.q
             ? "No footage yet"
@@ -835,50 +680,46 @@ function footage(d: RoomData): string {
               : "Nothing kept yet — add a clip back.",
         );
   } else {
-    body = d.projects.length
-      ? `<div style="margin-top:14px;display:flex;flex-direction:column;gap:6px">${d.projects.map(projectRow).join("")}</div>`
-      : empty("Nothing made yet.");
+    body = (d.sources.length
+      ? `<div style="margin-top:14px;display:flex;flex-direction:column;gap:6px">${d.sources.map((v) => videoRow(v, st)).join("")}</div>`
+      : empty("Nothing here yet — upload a video and it starts transcribing.")) + podcastCard(d);
   }
-
-  /*
-   * THE ORDER IS THE PROTOTYPE'S, and it was wrong in three ways.
-   *
-   * Videos · Highlights · Projects sit at the TOP with the attach
-   * instruction beside them and + Add footage on the right — they are how you
-   * choose what to look at, so they come before the thing they choose. The
-   * archive card is next, then search, then the list. I had the counts
-   * floating, search above the tabs, and no card at all.
-   */
-  return `<div style="flex:1 1 420px;min-width:min(320px,100%);display:flex;flex-direction:column;gap:14px">
+  return `<section style="margin-top:clamp(36px,7vh,64px);display:flex;flex-direction:column;gap:14px">
+    ${head}
     <div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
       ${tabs(d.tab, d.counts, d.projects.length)}
       ${d.tab === "highlights" ? whoFilter(st, d.counts.external) : ""}
-      <span style="flex:1 1 200px;min-width:min(180px,100%);font-size:${SIZE.meta};color:${C.ink32}">Click a moment to attach it, then say what to make — or pick a type on the left.</span>
-      <a href="/?tab=videos" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:6px 12px;border-radius:${RADIUS.button};background:${C.raised};color:${C.ink};text-decoration:none;white-space:nowrap">+ Add footage</a>
+      <span style="flex:1 1 200px;min-width:min(180px,100%);font-size:${SIZE.meta};color:${C.ink32};text-align:right">${ATTACH_SAYS}</span>
     </div>
-    ${archiveCard(d)}
     ${searchBar(d.q, d.meaningUnavailable, d.mode)}
+    ${archiveCard(d)}
     ${body}
-  </div>`;
+  </section>`;
 }
+
+/** Over the list, to somebody who has footage. */
+export const ATTACH_SAYS = "Click a video or a moment to attach it to what you make.";
+export const NEW_ASKS = "What do you want to make?";
 
 export function renderRoom(d: RoomData): string {
   /*
-   * WHAT IS HAPPENING RIGHT NOW, above everything.
+   * THE BOX FIRST, in the middle, with nothing above it but the question.
    *
-   * The same row Home renders, imported rather than copied: it polls, and two
-   * renderings that drifted would leave one surface showing a progress line
-   * that never moves. It is above the columns because it is about the whole
-   * account rather than either half, and because an upload in progress is the
-   * thing a person is most likely to have come back to check.
+   * This was three columns: ten cards and then the box on the left, footage
+   * in the middle, and a row across the top saying what had finished. The
+   * owner, 22 Dec: "you actually have to scroll down to even type… all this
+   * noise everywhere… it's all very confusing". What is running or has
+   * failed still says so, under the ways to start; what merely finished is
+   * on Projects, where it went.
    */
-  return `${titleRow(d)}
-  <!-- Running work, or — when nothing is running — what finished. The
-       nav bar's bell was the only place the second of those was shown, and
-       One Take's bar has no bell. -->
-  ${d.working.length || d.finished.length ? workingRow(d.working, d.finished) : ""}
-  <div style="display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap;margin-top:20px">
-    ${direction(d.attached, d.ext, d.outsidePref, d.askMode, d.recipes ?? [], d.recipeSaid ?? null)}
+  const busy = d.working.length > 0 || d.finished.some((f) => f.failed);
+  return `<div class="new-room" style="max-width:1080px;margin:0 auto">
+    <div style="max-width:760px;margin:clamp(4px,6vh,64px) auto 0">
+      <h1 style="margin:0 0 22px;font-size:clamp(24px,3.2vw,32px);font-weight:600;letter-spacing:-0.025em;text-align:center;text-wrap:balance">${NEW_ASKS}</h1>
+      ${composer(d.attached, { room: true, ghosts: d.ext })}
+      ${starters(d.recipes ?? [], d.attached, d.recipeSaid ?? null)}
+      ${busy ? workingRow(d.working, d.finished) : ""}
+    </div>
     ${footage(d)}
   </div>`;
 }

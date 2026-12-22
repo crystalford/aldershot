@@ -17,7 +17,10 @@
  */
 import { readIntent, INTENT_PATTERNS } from "./intent.ts";
 
-export type Door = "shorts" | "film" | "essay" | "cut";
+export type Door = "shorts" | "film" | "essay" | "ask" | "cut";
+
+/** A sentence that ends in a question mark is asked of the footage, not made into anything. The box had a second button for that (Ask, beside Run it); the owner, 22 Dec: "you have +video, recommend, say it, ask, run it.. like ? wtf". */
+export const ASKS = /\?\s*$/;
 
 /** Pasted text this long is a script, whatever else it is. */
 export const SCRIPT_LONG = 600;
@@ -42,6 +45,7 @@ export function doorOf(o: { text: string; video: boolean }): Door {
   if (o.video) return !t || intent === "shorts" ? "shorts" : "cut";
   if (!t) return "cut";
   if (looksLikeScript(t)) return "film";
+  if (ASKS.test(t)) return "ask";
   return intent === "essay" ? "essay" : "cut";
 }
 
@@ -50,6 +54,7 @@ export const DOOR_SAYS: Record<Door, string> = {
   shorts: "A video, nothing typed: once it’s read, this finds your ten best shorts.",
   film: "A script: this becomes a film, scene by scene, in your words.",
   essay: "A subject: this plans an essay and looks for what backs it.",
+  ask: "A question: this answers with the lines in your footage that say it, and when.",
   cut: "",
 };
 
@@ -83,6 +88,7 @@ export const DOOR_SCRIPT = `<script>
     if (o.video) return !t || i === "shorts" ? "shorts" : "cut";
     if (!t) return "cut";
     if (script(t)) return "film";
+    if (/${ASKS.source}/.test(t)) return "ask";
     return i === "essay" ? "essay" : "cut";
   };
   window.DOOR_SAYS = ${JSON.stringify(DOOR_SAYS)};

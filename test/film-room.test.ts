@@ -7,6 +7,7 @@
  * derived is stored, pressing twice doesn't make a second copy, and the page
  * offers nothing it can't do yet.
  */
+import { renderProjects } from "../src/ui/pages/home-projects.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -196,13 +197,15 @@ test("text from the plan is escaped", () => {
   assert.ok(!html.includes("<b>R&D"));
 });
 
-test("the room offers the sample film, as a form that opens it", () => {
+test("Projects offers the sample film, as a form that opens it; the screen for starting something doesn't", () => {
   const base = {
     tab: "videos", outsidePref: "ask", askMode: "rec", attached: [], threads: [], mode: "meaning", who: "all", ext: [], q: "",
     meaningUnavailable: false, working: [], finished: [], sources: [], moments: [], projects: [], switch: [],
     counts: { sources: 0, moments: 0, external: 0 },
   } as unknown as RoomData;
-  const html = renderRoom(base);
+  /* On Projects since 22 Dec, with the other sample: the screen for starting something had ten cards above its box, and these were two of them. */
+  assert.doesNotMatch(renderRoom(base), /\/api\/film\/sample|\/api\/film\/scene/);
+  const html = renderProjects({ projects: [], working: [] });
   const form = /<form method="post" action="\/api\/film\/sample"[\s\S]*?<\/form>/.exec(html);
   assert.ok(form, "the form is there");
   assert.match(form![0], /<button type="submit"/);

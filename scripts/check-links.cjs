@@ -36,17 +36,30 @@ const SKIP = /^\/(api|media|auth|assets|fetcher)\//;
     }
   }
   if (from.size < 30) { console.log(`✘ links — only ${from.size} links found on ${pages.length} surfaces: the fixture isn't seeded.`); process.exit(1); }
-  const bad = [];
-  const list = [...from];
+  /** What an address answers: null when it leads somewhere. */
+  const ask = async (href) => {
+    try {
+      const r = await fetch(BASE + href, { redirect: "follow", signal: AbortSignal.timeout(30000) });
+      await r.arrayBuffer().catch(() => null);
+      return r.status === 404 || r.status >= 500 ? `answers ${r.status}` : null;
+    } catch (e) { return `didn't answer (${String(e).slice(0, 60)})`; }
+  };
+  const list = [...from], doubt = [];
   /* A few at a time: the dev server is one process. */
-  for (let i = 0; i < list.length; i += 6) {
-    await Promise.all(list.slice(i, i + 6).map(async ([href, on]) => {
-      try {
-        const r = await fetch(BASE + href, { redirect: "follow", signal: AbortSignal.timeout(30000) });
-        if (r.status === 404 || r.status >= 500) bad.push(`${href} answers ${r.status} — linked from ${on}`);
-        await r.arrayBuffer().catch(() => null);
-      } catch (e) { bad.push(`${href} didn't answer (${String(e).slice(0, 60)}) — linked from ${on}`); }
-    }));
+  for (let i = 0; i < list.length; i += 4) {
+    await Promise.all(list.slice(i, i + 4).map(async ([href, on]) => { if (await ask(href)) doubt.push([href, on]); }));
+  }
+  /*
+   * ASKED AGAIN, ALONE, BEFORE IT IS CALLED DEAD. Some addresses do
+   * something when opened (a video's Edit opens a cut of it), and asked for
+   * beside three others one of those answered not found once in a run and
+   * never again. A link that leads nowhere does so every time.
+   */
+  const bad = [];
+  for (const [href, on] of doubt) {
+    await new Promise((r) => setTimeout(r, 1500));
+    const says = await ask(href);
+    if (says) bad.push(`${href} ${says} — linked from ${on}`);
   }
   if (bad.length) { console.log(`✘ links — ${bad.length} lead nowhere:\n    ${bad.join("\n    ")}`); process.exit(1); }
   console.log(`✔ links — ${from.size} addresses linked from ${pages.length} surfaces, every one answers`);
