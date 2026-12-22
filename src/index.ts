@@ -2828,7 +2828,9 @@ app.post("/api/films/:id/clips", async (c) => {
   const key = `u/${user.id}/films/${project.id}/clips/${ref.section}-${ref.i}-${Date.now()}.${ext}`;
   await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mime } });
   const ms = Number(c.req.header("x-duration-ms"));
-  await addFilmClip(c.env.DB, { projectId: project.id, ref, key, mime, durMs: !photo && Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null });
+  const clipId = await addFilmClip(c.env.DB, { projectId: project.id, ref, key, mime, durMs: !photo && Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null });
+  /* A shot told in somebody's own words is their footage talking: it is heard, as one the person's computer fetched is (src/home-fetch.ts). Silent, it would be a mouth moving over nothing. */
+  if (!photo && b.sound.mode === "sync") await c.env.DB.prepare("UPDATE film_clips SET own_sound = 1 WHERE id = ?").bind(clipId).run();
   return c.json({ ok: true });
 });
 

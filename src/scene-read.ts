@@ -58,7 +58,7 @@ export function cueAt(cue: unknown, lines: SceneLine[], dur: number, where = "a 
 
 const EASES = ["both", "in", "out", "line", "late", "hold"];
 const TINTS = ["cool", "warm", "rose", "white", "deep"];
-type Kind = "key" | "key!" | "cue" | "cue!" | "cues!" | "span" | "num" | "num!" | "text" | "text!" | "img!" | "tint" | "tint!" | "flag" | "spot" | "box" | "face" | "of!" | "view" | "places!" | "road" | "into";
+type Kind = "key" | "key!" | "cue" | "cue!" | "cues!" | "span" | "num" | "num!" | "text" | "text!" | "img!" | "tint" | "tint!" | "flag" | "spot" | "box" | "face" | "of!" | "view" | "line" | "places!" | "road" | "into";
 const LIT: Record<string, Kind> = { in: "cue", out: "cue", fade: "num" };
 const FIELDS: Record<Layer["kind"], Record<string, Kind>> = {
   stars: { ...LIT, a: "key", speed: "num" },
@@ -67,7 +67,7 @@ const FIELDS: Record<Layer["kind"], Record<string, Kind>> = {
   sun: { ...LIT, x: "key!", y: "key!", a: "key!" },
   words: { ...LIT, text: "text!", x: "key!", y: "key!", px: "key!", face: "face", lead: "text", who: "text", wide: "num", a: "key", soft: "key", middle: "flag", shade: "num" },
   rings: { ...LIT, x: "key!", y: "key!", at: "cues!", tint: "tint", grow: "num" },
-  window: { ...LIT, x: "key!", y: "key!", w: "key!", h: "key!", round: "key!", lean: "key", edge: "key", tint: "tint", glow: "key", fill: "key", view: "view", empty: "text" },
+  window: { ...LIT, x: "key!", y: "key!", w: "key!", h: "key!", round: "key!", lean: "key", edge: "key", tint: "tint", glow: "key", fill: "key", view: "view", clip: "line", empty: "text" },
   road: { ...LIT, ground: "img!", go: "key!", places: "places!", named: "span", apart: "cue" },
   swarm: { ...LIT, of: "of!", start: "cue!", from: "road", into: "into" },
 };
@@ -113,6 +113,7 @@ export function readScene(raw: unknown, lines: SceneLine[], dur: number, images:
         case "flag": if (v !== true) throw new SceneError(`${at}: true, or left out.`); r[k] = true; break;
         case "spot": { const s = list(v, at, 2); if (s.length !== 2) throw new SceneError(`${at}: across and down.`); r[k] = s.map((x) => num(x, at)); break; }
         case "view": r[k] = view(v, at, deep + 1); break;
+        case "line": { const m = /^l(\d+)$/.exec(String(v)); if (!m || !lines[Number(m[1]) - 1]) throw new SceneError(`${at}: “${String(v)}” isn’t a line. Name the line whose shot has the clip, like l3.`); r[k] = v; break; }
         case "road": { const q = layer({ ...obj(v, at), kind: "road" }, at, deep); r[k] = q; break; }
         case "into": { const q = obj(v, at); known(q, at, { at: 1, img: 1, body: 1 }); const b = layer({ ...obj(q.body, at), kind: "body", img: q.img }, at, deep) as Body; r[k] = { at: cue(q.at, at), img: img(q.img, at), body: b }; break; }
         case "places": r[k] = list(v, at, 6).map((p, i): Road["places"][number] => {
@@ -128,6 +129,7 @@ export function readScene(raw: unknown, lines: SceneLine[], dur: number, images:
   function layer(v: unknown, w: string, deep: number): Layer {
     const o = obj(v, w), kind = one(o.kind, `${w}, kind`, Object.keys(FIELDS)) as Layer["kind"];
     known(o, w, { ...FIELDS[kind], kind: 1 });
+    if (kind === "window" && o.view !== undefined && o.clip !== undefined) throw new SceneError(`${w}: a window has a view in it or a clip, not both.`);
     return { kind, ...fields(o, `${w} (${kind})`, FIELDS[kind], deep) } as unknown as Layer;
   }
   function view(v: unknown, w: string, deep = 0): View {

@@ -12,7 +12,7 @@ import { type CameraMove, CAMERA_MOVES, HEARS, type Hear, MAX_SHOT_S, MIN_BLOCK_
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
-import type { FilmScene } from "./film-staged.ts";
+import { linesWithClips, shotOfLine, type FilmScene } from "./film-staged.ts";
 import { SAMPLE_PICTURE_AT, SAMPLE_SCENE, SAMPLE_SCENE_TITLE, sampleScenePlan } from "./sample-scene.ts";
 import { needsDepth } from "./depth-move.ts";
 import { CLIP_KINDS, clipRules, clipSoundAt, filmClips, piecesOn, withClipSound, type FilmClip } from "./film-clips.ts";
@@ -150,7 +150,7 @@ export async function openSampleFilm(db: D1Database, userId: string): Promise<st
 }
 
 /** Which sample the scene film is: a new one is a new number, and the old stays where it is. */
-export const SAMPLE_SCENE_BY = "mcluhan-1";
+export const SAMPLE_SCENE_BY = "mcluhan-2";
 
 /**
  * The scene film, opened: the McLuhan section told as one continuous scene
@@ -173,8 +173,9 @@ export async function openSampleScene(db: D1Database, userId: string): Promise<s
 /** A section told as one scene has its picture: none of its shots is waiting for one of its own. */
 function scenesMade(film: ComputedFilm, scenes: FilmScene[]): ComputedFilm {
   if (!scenes.length) return film;
-  const told = new Set(scenes.map((s) => s.section));
-  return { ...film, sections: film.sections.map((s) => (told.has(s.id) ? { ...s, blocks: s.blocks.map((b) => ({ ...b, picture: { ...b.picture, status: "approved" as const } })) } : s)) };
+  /* The newest scene on a section is the one that plays, and the shot whose clip it has a window for still wants its clip: only a file makes that one made. */
+  const told = new Map(scenes.map((s) => [s.section, s.scene]));
+  return { ...film, sections: film.sections.map((s) => (told.has(s.id) ? { ...s, blocks: s.blocks.map((b, i) => (linesWithClips(told.get(s.id)).some((l) => shotOfLine(s.blocks, l) === i) && CLIP_KINDS.includes(b.picture.kind) ? b : { ...b, picture: { ...b.picture, status: "approved" as const } })) } : s)) };
 }
 
 /** The film's scenes that are on, oldest first: the newest on a section is the one that plays. */

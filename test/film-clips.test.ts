@@ -159,9 +159,9 @@ test("the player's page: a video for the clip, muted, in step with the film's cl
   assert.ok(html.includes('"look":"clip"') && html.includes('"clip":{"src":"/media/u/u1/films/f/clips/a.mp4","durS":7.4,"fromS":0,"sound":false}'));
   const page = readFileSync("src/ui/pages/film-player.ts", "utf8");
   /* Shown on its shot, stopped off it and when the film pauses, and put back where the clock says when it drifts. */
-  assert.match(page, /clipEl\.hidden = sh\.look !== "clip";/);
-  assert.match(page, /if \(sh\.look !== "clip"\) clipEl\.pause\(\);/);
-  assert.match(page, /const stopAudio = \(\) => \{ if \(audio\) \{ audio\.pause\(\); audio = null; \} if \(clipEl\) clipEl\.pause\(\); if \(insetEl\) insetEl\.pause\(\); stopEmbed\(\); stopCarry\(\); \};/);
+  assert.match(page, /const plain = sh\.look === "clip" && !sh\.scene;\s*clipEl\.hidden = !plain;/);
+  assert.match(page, /if \(!plain\) clipEl\.pause\(\);/);
+  assert.match(page, /const stopAudio = \(\) => \{ if \(audio\) \{ audio\.pause\(\); audio = null; \} stopSceneClips\(\); if \(clipEl\) clipEl\.pause\(\); if \(insetEl\) insetEl\.pause\(\); stopEmbed\(\); stopCarry\(\); \};/);
   assert.match(page, /const want = \(sh\.clip\.fromS \|\| 0\) \+ Math\.min\(lt, end\);/);
   assert.match(page, /if \(off > 0\.35\) \{ try \{ clipEl\.currentTime = want; \} catch \(e\) \{\} \}/);
 });
@@ -268,7 +268,7 @@ test("ACCEPTANCE: a moment from the library on a shot plays from where the momen
   assert.equal(cut.clip!.from, 724);
   assert.equal(cut.clipKey, "u/u1/sources/s9/original.edit.mp4");
   const encoder = readFileSync("container/render.mjs", "utf8");
-  const branch = encoder.slice(encoder.indexOf("if (cut.clip && cut.url) {"), encoder.indexOf("} else if (cut.globe && globe) {"));
+  const branch = encoder.slice(encoder.indexOf("if (cut.clip && cut.url && !cut.scene) {"), encoder.indexOf("} else if (cut.globe && globe) {"));
   assert.match(branch, /\.\.\.\(Number\(cut\.clip\.from\) > 0 \? \["-ss", Number\(cut\.clip\.from\)\.toFixed\(3\)\] : \[\]\),\s*"-i", at\(cut\.url\),/);
   /* The player's clock adds where it comes in. */
   assert.match(readFileSync("src/ui/pages/film-player.ts", "utf8"), /const want = \(sh\.clip\.fromS \|\| 0\) \+ Math\.min\(lt, end\);/);
@@ -349,7 +349,8 @@ test("ACCEPTANCE: Use its own sound — the shot is heard in the clip's sound, n
   now = await w.now();
   assert.equal(clipOf(now.clips, { section: "s9", i: 0 })!.ownSound, false);
   const b = now.film.sections.find((s) => s.id === w.you.section)!.blocks[w.you.i];
-  assert.deepEqual(b.sound, { mode: "sync", text: "", status: "have" });
+  assert.deepEqual({ ...b.sound, under: undefined }, { mode: "sync", text: "", status: "have", under: undefined });
+  assert.ok(b.sound.under, "the line it was written with is kept, for a scene timed on it");
   /* The shot is the length it was, and so is the film. */
   assert.equal(b.dur, was.dur);
   assert.equal(now.film.totalS, before.film.totalS);
@@ -419,7 +420,7 @@ test("the render and the player's page: the encoder is told the clip is heard, a
   now = await w.now();
   assert.equal(filmRenderPlan(shotsNow(now)).cuts.find((c) => c.clipKey)!.clip!.sound, true);
   const page = readFileSync("src/ui/pages/film-player.ts", "utf8");
-  assert.match(page, /clipEl\.muted = !\(sh\.look === "clip" && sh\.clip && sh\.clip\.sound\);/);
+  assert.match(page, /clipEl\.muted = !\(plain && sh\.clip && sh\.clip\.sound\);/);
   /* The encoder: heard only when asked and the file has sound; its sound padded to the shot's end, from where the clip comes in. */
   const enc = readFileSync("container/render.mjs", "utf8");
   assert.match(enc, /const own = cut\.clip\.sound === true && \(await probeHasAudio\(at\(cut\.url\)\)\);/);
