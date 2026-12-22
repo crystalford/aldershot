@@ -49,6 +49,8 @@ import { DISSOLVE_DEPTH, DISSOLVE_S, isGenerated, playTotal, READ_DIM, readBand,
 import { globeEngine } from "./globe.ts";
 import { depthEngine, needsDepth } from "./depth-move.ts";
 import { tableEngine } from "./photo-table.ts";
+import { sceneEngine, type TimedScene } from "./scene.ts";
+import { SCENE_FACES } from "./film-staged.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { presignGet } from "./r2sign.ts";
 import { advance, failJob, finishJob, startJob } from "./jobs.ts";
@@ -70,6 +72,9 @@ function lines(list: string[], x: number, y: number, size: number, fill: string,
     .map((t, k) => `<text x="${x}" y="${Math.round(top + k * lead)}" text-anchor="middle" dominant-baseline="middle" font-family="${esc(FONT.ui)}" font-size="${size}" fill="${fill}"${extra}>${esc(t)}</text>`)
     .join("");
 }
+
+/** Nothing at all: what is laid over a cut that draws everything itself. */
+const CLEAR_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" width="${FW}" height="${FH}"></svg>`;
 
 /** The largest size a line fits the frame at with every word there. */
 export function wholeLine(text: string): { rows: string[]; size: number } {
@@ -260,6 +265,8 @@ export interface FilmCut {
    */
   deep?: { tex: string; depth: string; over: string; dur: number; move: string; x: number; y: number };
   /** A photo filmed on a table (src/photo-table.ts): the picture as a data URI, for the plan's `table` engine to draw every frame from; what sits on top (`over`); the shot's length; and the point it is lit and sharp at. */
+  /** This cut is a stretch of a section's scene: which, and how far into it the cut starts. */
+  scene?: { key: string; at: number };
   table?: { tex: string; over: string; dur: number; x: number; y: number };
   /**
    * A generated picture that moves: the frame's two halves, and between them
@@ -368,6 +375,12 @@ export interface FilmRenderPlan {
   /** The engine that films a photo on a table, as its own source (src/photo-table.ts, `tableEngine`), sent the same way. Absent when no shot is one. */
   table?: string;
   tableFps?: number;
+  /** The sections told as one scene (src/scene.ts), by section: each scene with its times in, and its pictures as data URIs. */
+  scenes?: Record<string, { scene: TimedScene; pictures: Record<string, string> }>;
+  /** The scene engine as its own source, how many moments a second it draws, and the faces it sets words in. */
+  scene?: string;
+  sceneFps?: number;
+  sceneFaces?: { say: string; quote: string; count: string };
 }
 
 /** Moments a second of a moving drawing. The player draws about thirty; twelve reads as motion and keeps a twenty-minute film to a few thousand frames. */
@@ -381,8 +394,15 @@ export const PUSH_FPS = 30;
 
 /** The player's film as the encoder's plan. `pictures` is every generated picture the shots use (`Pictures`). */
 export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house?: { music: boolean }): FilmRenderPlan {
+  const scenes: NonNullable<FilmRenderPlan["scenes"]> = {};
+  for (const s of shots) if (s.stage) scenes[s.section] = { scene: s.stage.scene, pictures: Object.fromEntries(Object.entries(s.stage.pictures).map(([name, path]) => [name, pictures[path] ?? ""])) };
+  const staged = Object.keys(scenes).length > 0;
   const cuts: FilmCut[] = shots.map((s) => {
     const voiceKey = s.sound.take ? s.sound.take.replace(/^\/media\//, "") : null;
+    /* Part of a section told as one scene: this shot is a stretch of it, with its own voice under it. */
+    if (s.scene && scenes[s.scene.key]) {
+      return { svg: CLEAR_SVG, start_s: 0, end_s: s.dur, scene: { ...s.scene }, ...(voiceKey ? { voiceKey } : {}), ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}) };
+    }
     const clipKey = s.look === "clip" && s.clip ? s.clip.src.replace(/^\/media\//, "") : null;
     const f = frameParts(s, pictures);
     /* Words that move push the whole picture themselves in the player, and the render holds theirs still; so does this. */
@@ -444,7 +464,8 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     ...(pushes ? { push: pushSource(), pushFps: PUSH_FPS } : {}),
     ...(globes ? { globe: globeEngine.toString(), globeFps: PUSH_FPS } : {}),
     ...(deeps ? { deep: depthEngine.toString(), deepFps: PUSH_FPS } : {}),
-    ...(tables ? { table: tableEngine.toString(), tableFps: PUSH_FPS } : {}),
+    ...(tables || staged ? { table: tableEngine.toString(), tableFps: PUSH_FPS } : {}),
+    ...(staged ? { scenes, scene: sceneEngine.toString(), sceneFps: PUSH_FPS, sceneFaces: { ...SCENE_FACES } } : {}),
     ...(captions.length ? { captions, captionStyle: "Clean" as const } : {}),
     ...(carries.length ? { carries } : {}),
     ...(beeps.length ? { beeps: { times: beeps, hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL, end: playTotal(shots) } } : {}),
@@ -453,12 +474,21 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
 }
 
 /** A generated picture as a data URI, from the path a shot names it with; null when it isn't there or isn't a picture. */
-export async function pictureUri(env: Pick<Env, "MEDIA">, path: string): Promise<string | null> {
+export async function pictureUri(env: Pick<Env, "MEDIA"> & Partial<Pick<Env, "ASSETS">>, path: string): Promise<string | null> {
+  /* One of the app's own pictures, which the sample's scene is told with. */
+  if (path.startsWith("/assets/")) {
+    const res = await env.ASSETS?.fetch(new Request(`https://assets.local${path}`)).catch(() => null);
+    const type = res?.headers.get("content-type") ?? "";
+    return res?.ok && /^image\/(png|jpeg|webp)$/.test(type) ? dataUri(type, new Uint8Array(await res.arrayBuffer())) : null;
+  }
   const object = await env.MEDIA.get(path.replace(/^\/media\//, "")).catch(() => null);
   if (!object) return null;
   const mime = object.httpMetadata?.contentType ?? "";
   if (!/^image\/(png|jpeg|webp)$/.test(mime)) return null;
-  const bytes = new Uint8Array(await object.arrayBuffer());
+  return dataUri(mime, new Uint8Array(await object.arrayBuffer()));
+}
+
+function dataUri(mime: string, bytes: Uint8Array): string {
   let bin = "";
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return `data:${mime};base64,${btoa(bin)}`;
@@ -583,13 +613,13 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     /* Every generated picture in the film, read once and set into its frames. One that can't be read stops the render: a film that plays a picture mustn't go out without it. */
     const pictures: Record<string, string> = {};
     /* A montage's video cuts aren't pictures to read: their files are signed below, as a clip's is. */
-    for (const path of new Set(shots.flatMap((s) => [s.image, ...(s.montage?.cuts.filter((c) => !c.video).map((c) => c.image) ?? [])]).filter((p): p is string => Boolean(p)))) {
+    for (const path of new Set(shots.flatMap((s) => s.scene ? Object.values(s.stage?.pictures ?? {}) : [s.image, ...(s.montage?.cuts.filter((c) => !c.video).map((c) => c.image) ?? [])]).filter((p): p is string => Boolean(p)))) {
       const uri = await pictureUri(env, path);
       if (!uri) return void (await fail("Couldn't read one of the film's pictures."));
       pictures[path] = uri;
     }
     /* And the depth of every still whose camera needs it, the same way and as loudly: a shot that plays with parallax mustn't go out pushed in because a file went missing. */
-    for (const path of new Set(shots.map((s) => s.depth).filter((p): p is string => Boolean(p)))) {
+    for (const path of new Set(shots.map((s) => (s.scene ? null : s.depth)).filter((p): p is string => Boolean(p)))) {
       const uri = await pictureUri(env, path);
       if (!uri) return void (await fail("Couldn't read the depth of one of the film's generated pictures."));
       pictures[path] = uri;

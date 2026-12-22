@@ -409,6 +409,19 @@ CREATE TABLE IF NOT EXISTS film_fits_meant (
     PRIMARY KEY (project_id, shot)
   );
 
+CREATE TABLE IF NOT EXISTS film_scenes (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    section TEXT NOT NULL,
+    scene TEXT NOT NULL,
+    pictures TEXT NOT NULL,
+    made_by TEXT,
+    off_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS idx_film_scenes_project ON film_scenes(project_id, created_at);
+
 CREATE TABLE IF NOT EXISTS film_fit_no (
     project_id TEXT NOT NULL REFERENCES v2_projects(id),
     shot TEXT NOT NULL,

@@ -19,8 +19,10 @@ the app.
 3. **Words are whole sentences**, each word brighter as it is said. In the app:
    `kineticAt` in `src/film-player.ts`.
 4. **One thing turns into the next.** The picture shrinks to a point, the point
-   opens into a frame, "rear-view mirror" becomes a mirror. Not in the app yet.
-5. **Fast moves blur**, the way a shutter blurs them. Not in the app yet.
+   opens into a frame, "rear-view mirror" becomes a mirror. In the app:
+   `src/scene.ts`, a section told as one scene. `src/sample-scene.ts` is this
+   piece written in its language, and Home opens it.
+5. **Fast moves blur**, the way a shutter blurs them. In the app, in a scene.
 6. **Every sound belongs to something seen**, and the loudest moment is followed
    by the quietest. Not in the app yet.
 

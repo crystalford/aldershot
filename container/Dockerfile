@@ -110,6 +110,22 @@ RUN /opt/venv/bin/pip install --no-cache-dir fonttools brotli \
   && fc-list | grep -qi "Instrument Sans" \
   && fc-list | grep -qi "IBM Plex Mono"
 
+# ── A section told as one scene ───────────────────────────────
+#
+# src/scene.ts draws on a canvas, in the page and here. @napi-rs/canvas is
+# that canvas: Skia, MIT, one 35 MB binary, against three hundred for a
+# browser. Two files, pinned and checked by hash as the models are; there is
+# no npm in this image and nothing else here needs one.
+RUN mkdir -p /app/node_modules/@napi-rs/canvas /app/node_modules/@napi-rs/canvas-linux-x64-gnu \
+  && curl -fsSL -o /tmp/c.tgz https://registry.npmjs.org/@napi-rs/canvas/-/canvas-1.2.1.tgz \
+  && curl -fsSL -o /tmp/b.tgz https://registry.npmjs.org/@napi-rs/canvas-linux-x64-gnu/-/canvas-linux-x64-gnu-1.2.1.tgz \
+  && echo "75314960a8b8784f58afd1652e2ee137f43ed795559a99c0d47aca913cc642e5a2570e4c5812f6ade2d701a5d4304366ccac6d96a602b42a75348790ab1fae10  /tmp/c.tgz" | sha512sum -c - \
+  && echo "d7fef2f18c79f3d3dc404f17baf73464b47012c8c0d45a277d5f995944b8b3ea7023a01ae62f951d4840bfea51d7af7603e9888ee687e45a47f3df8214ad0d9e  /tmp/b.tgz" | sha512sum -c - \
+  && tar -xzf /tmp/c.tgz -C /app/node_modules/@napi-rs/canvas --strip-components=1 \
+  && tar -xzf /tmp/b.tgz -C /app/node_modules/@napi-rs/canvas-linux-x64-gnu --strip-components=1 \
+  && rm /tmp/c.tgz /tmp/b.tgz \
+  && node -e "const {createCanvas}=require('@napi-rs/canvas');const c=createCanvas(8,8);c.getContext('2d').fillRect(0,0,8,8);if(c.getContext('2d').getImageData(4,4,1,1).data[3]!==255)process.exit(1)"
+
 COPY align.py .
 COPY depth.py .
 COPY faces.py .

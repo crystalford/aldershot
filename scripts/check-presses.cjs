@@ -428,6 +428,33 @@ async function main() {
       return true;
     });
 
+    /* A section told as one scene (src/scene.ts). Opened from Home the way a person opens it, played, and looked at:
+       the canvas is on, what is on it changes, and the scene is one scene across the shots, not one that begins
+       again at each. */
+    await press("the scene film opens from Home and plays as one scene: drawn, moving, and running on across its shots", async () => {
+      await go(BASE + "/");
+      const open = page.locator('form[action="/api/film/scene"] button');
+      if (!(await open.count())) return "Home doesn't offer it";
+      await Promise.all([page.waitForURL(/\/p\/[^/]+\/film/), open.first().click()]);
+      const shots = await page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).shots.map((s) => ({ at: s.scene && s.scene.at, start: s.startS, label: s.label })));
+      const off = shots.find((s) => typeof s.at !== "number" || Math.abs(s.at - s.start) > 0.01);
+      if (off) return "a shot isn't the stretch of the scene it covers: " + JSON.stringify(off);
+      const seen = () => page.locator(".now-scene").evaluate((c) => {
+        /* On the page, at a size a person can see: drawn into a canvas no wide at all, it is blank to everyone but this script. */
+        const r = c.getBoundingClientRect(), f = c.closest(".now-frame").getBoundingClientRect();
+        if (c.hidden || r.width < f.width * 0.95 || r.height < f.height * 0.95) return null;
+        const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+        let n = 0, lit = 0; for (let i = 0; i < d.length; i += 4004) { n = (n * 31 + d[i] + d[i + 1]) % 1000003; if (d[i] + d[i + 1] + d[i + 2] > 90) lit++; }
+        return { n, lit };
+      });
+      if ((await until(async () => { const s = await seen(); return s !== null && s.lit > 20; }, 25000)) !== true) return "its canvas never showed a picture: " + JSON.stringify(await seen());
+      await page.locator(".now-play").click();
+      const first = await seen();
+      if ((await until(async () => (await seen()).n !== first.n, 20000)) !== true) return "it is drawn and it doesn't move";
+      await page.locator(".now-next").click();
+      return (await until(async () => { const s = await seen(); return s !== null && s.lit > 5; }, 20000)) === true || "the next shot lost it";
+    });
+
     /* A photo on a table (src/photo-table.ts). A real photograph goes on a shot by upload; with nothing chosen the
        player draws it on the canvas and it moves; and Slow push in, chosen on the shot's page, reaches the film:
        it was the one camera a photo couldn't be given, since the rule for it was dropped on the way back. */
@@ -447,7 +474,8 @@ async function main() {
       if (was !== "table") return "with nothing chosen its camera is " + was;
       await page.locator(".now-play").click();
       const seen = () => page.locator(".now-deep").evaluate((c) => {
-        if (c.hidden) return null;
+        const r = c.getBoundingClientRect(), f = c.closest(".now-frame").getBoundingClientRect();
+        if (c.hidden || r.width < f.width * 0.95 || r.height < f.height * 0.95) return null;
         const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
         let n = 0; for (let i = 0; i < d.length; i += 4004) n = (n * 31 + d[i] + d[i + 1]) % 1000003;
         return n;

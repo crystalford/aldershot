@@ -4,6 +4,8 @@ import type { AudioContainer, RenderContainer } from "./render.ts";
 export interface Env {
   AI: Ai;
   MEDIA: R2Bucket;
+  /** The app's own static pictures (public/), which the sample's scene is told with. */
+  ASSETS?: Fetcher;
   DB: D1Database;
   // (no static-asset binding — every surface is server-rendered)
   // ffmpeg container — probe, frames, audio extraction, and (pending the model

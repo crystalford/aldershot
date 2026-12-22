@@ -44,6 +44,7 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
+import type { FilmScene } from "../../film-staged.ts";
 import type { JobNow } from "../../job-steps.ts";
 import { workLine } from "./at-work.ts";
 import { stageShots } from "../../film-director.ts";
@@ -179,6 +180,8 @@ export interface FilmPageData {
   /** Empty shots a moment already in the library fits, as "section:index" (src/film-clips.ts, footageFits). Worked out for the To do lens only. */
   /** The film's music, when it has one (src/film-music.ts). */
   music?: FilmMusic | null;
+  /** The sections told as one scene (src/film-staged.ts). */
+  scenes?: FilmScene[];
   /** The time the page is drawn at, for a test that needs a listening to have gone stale. */
   now?: number;
   fits?: ReadonlyMap<string, ClipMoment & { more?: number }>;
@@ -471,7 +474,7 @@ export function renderFilm(d: FilmPageData): string {
         ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}"><span data-content>${arrivedSays(d.fresh.size)}</span> <a href="/p/${esc(d.projectId)}/film?lens=todo" style="font-weight:600;color:${C.ink};text-decoration:none">See them in To do</a></div>`
         : ""
     }`;
-  const playing = shotsNow({ film, rules: d.rules, drawings: d.drawings, finds: d.finds, takes: d.takes, clips: d.clips, wide, beat: beatOf(d.music ?? null) });
+  const playing = shotsNow({ film, rules: d.rules, drawings: d.drawings, finds: d.finds, takes: d.takes, clips: d.clips, wide, beat: beatOf(d.music ?? null), scenes: d.scenes });
   const now = renderNow(d.projectId, playing, film.totalS, { music: d.music ? musicSrc(d.music) : null, house: wide.house });
   if (lens !== "film") {
     return `<div class="film-room">

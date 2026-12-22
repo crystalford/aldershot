@@ -277,6 +277,15 @@ function sampleFilm(): string {
         </span>
       </button>
     </form>
+    <form method="post" action="/api/film/scene" style="margin:6px 0 0">
+      <button type="submit" style="display:flex;gap:10px;align-items:center;padding:9px 11px;border-radius:8px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05);border:none;cursor:pointer;width:100%;text-align:left;font-family:inherit;color:inherit">
+        <span style="flex:none;width:66px;font-size:10px;font-weight:600;letter-spacing:.06em;padding:2px 6px;border-radius:3px;background:${accentBg(ACCENT.violet)};color:${ACCENT.violet};text-align:center;white-space:nowrap">SCENE</span>
+        <span style="flex:1;min-width:0">
+          <span style="display:block;font-size:12.5px;font-weight:600">What he meant</span>
+          <span style="display:block;margin-top:1px;font-size:11px;color:${C.ink45}">A section told as one scene, about a minute</span>
+        </span>
+      </button>
+    </form>
     <a href="/film/new" style="display:block;margin-top:6px;padding:9px 11px;border-radius:8px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05);font-size:12.5px;font-weight:600;color:${C.ink};text-decoration:none">Start from your own script</a>`;
 }
 

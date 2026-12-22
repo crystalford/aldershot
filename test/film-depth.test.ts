@@ -570,7 +570,7 @@ test("the cue sheet names the model that read a still's depth, and only for a st
 
 test("the render job reads each still's depth from storage as loudly as its picture, and the encoder draws every frame with the engine", () => {
   const job = readFileSync(join(import.meta.dirname, "..", "src", "film-render.ts"), "utf8");
-  assert.ok(job.includes("for (const path of new Set(shots.map((s) => s.depth).filter((p): p is string => Boolean(p)))) {"));
+  assert.ok(job.includes("for (const path of new Set(shots.map((s) => (s.scene ? null : s.depth)).filter((p): p is string => Boolean(p)))) {"));
   assert.ok(job.includes(`if (!uri) return void (await fail("Couldn't read the depth of one of the film's generated pictures."));`));
   const enc = readFileSync(join(import.meta.dirname, "..", "container", "render.mjs"), "utf8");
   assert.ok(enc.includes('deep = new Function("__name", "return (" + plan.deep + ")()")((f) => f);'));

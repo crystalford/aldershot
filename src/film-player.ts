@@ -52,6 +52,7 @@ import { needsDepth } from "./depth-move.ts";
 import { cardDrawing, type Drawing } from "./sketch.ts";
 import { findDrawing } from "./find-card.ts";
 import { withJoins } from "./film-joins.ts";
+import { withScenes, type FilmScene, type Stage } from "./film-staged.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
 import { DEPICTION_LABEL } from "./pictures.ts";
@@ -78,6 +79,10 @@ export interface PlayShot {
   startS: number;
   dur: number;
   look: ShotLook;
+  /** The section is told as one scene (src/film-staged.ts): which, and how far into it this shot starts. It plays instead of the shot's own picture. */
+  scene?: { key: string; at: number };
+  /** The scene itself, on the section's first shot. */
+  stage?: Stage;
   /** What the shot shows, in the plan's words. */
   what: string;
   /** The small label over the picture, in the canvas's words. */
@@ -470,9 +475,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
  * is one whether or not the film is checking its facts just now: the label
  * errs toward saying more.
  */
-export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide; beat?: Beat | null }): PlayShot[] {
+export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide; beat?: Beat | null; scenes?: FilmScene[] }): PlayShot[] {
   const claimed = new Set(claimsOf(now.film, now.rules).map((c) => `${c.ref.section}:${c.ref.i}`));
-  return playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed, beat: now.beat ?? null }, now.wide ?? WIDE_DEFAULT);
+  return withScenes(playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed, beat: now.beat ?? null }, now.wide ?? WIDE_DEFAULT), now.scenes ?? []);
 }
 
 /** How long the player's film runs: to the end of its last shot, the credits included. */

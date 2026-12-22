@@ -12,6 +12,8 @@ import { type CameraMove, CAMERA_MOVES, HEARS, type Hear, MAX_SHOT_S, MIN_BLOCK_
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
+import type { FilmScene } from "./film-staged.ts";
+import { SAMPLE_PICTURE_AT, SAMPLE_SCENE, SAMPLE_SCENE_TITLE, sampleScenePlan } from "./sample-scene.ts";
 import { needsDepth } from "./depth-move.ts";
 import { CLIP_KINDS, clipRules, clipSoundAt, filmClips, piecesOn, withClipSound, type FilmClip } from "./film-clips.ts";
 import { isLook, LOOK_NAME, type Look } from "./picture-look.ts";
@@ -145,6 +147,51 @@ export async function openSampleFilm(db: D1Database, userId: string): Promise<st
   const project: Project = await createProject(db, { user_id: userId, title: SAMPLE_TITLE, kind: "essay", brief: plan.claim });
   await saveFilmPlan(db, project.id, plan, { sample: true });
   return project.id;
+}
+
+/** Which sample the scene film is: a new one is a new number, and the old stays where it is. */
+export const SAMPLE_SCENE_BY = "mcluhan-1";
+
+/**
+ * The scene film, opened: the McLuhan section told as one continuous scene
+ * (src/sample-scene.ts), the standard in design/look/ made by the app. One a
+ * person, however often it is asked for.
+ */
+export async function openSampleScene(db: D1Database, userId: string): Promise<string> {
+  const have = await db
+    .prepare("SELECT p.id FROM v2_projects p JOIN film_scenes s ON s.project_id = p.id WHERE p.user_id = ? AND s.made_by = ? AND p.deleted_at IS NULL ORDER BY p.created_at DESC LIMIT 1")
+    .bind(userId, SAMPLE_SCENE_BY)
+    .first<{ id: string }>();
+  if (have) return have.id;
+  const plan = sampleScenePlan();
+  const project: Project = await createProject(db, { user_id: userId, title: SAMPLE_SCENE_TITLE, kind: "essay", brief: plan.claim });
+  await saveFilmPlan(db, project.id, plan);
+  await saveFilmScene(db, project.id, { section: plan.sections[0].id, scene: SAMPLE_SCENE, pictures: SAMPLE_PICTURE_AT }, SAMPLE_SCENE_BY);
+  return project.id;
+}
+
+/** A section told as one scene has its picture: none of its shots is waiting for one of its own. */
+function scenesMade(film: ComputedFilm, scenes: FilmScene[]): ComputedFilm {
+  if (!scenes.length) return film;
+  const told = new Set(scenes.map((s) => s.section));
+  return { ...film, sections: film.sections.map((s) => (told.has(s.id) ? { ...s, blocks: s.blocks.map((b) => ({ ...b, picture: { ...b.picture, status: "approved" as const } })) } : s)) };
+}
+
+/** The film's scenes that are on, oldest first: the newest on a section is the one that plays. */
+export async function filmScenes(db: D1Database, projectId: string): Promise<FilmScene[]> {
+  const { results } = await db
+    .prepare("SELECT id, section, scene, pictures, created_at FROM film_scenes WHERE project_id = ? AND off_at IS NULL ORDER BY created_at, rowid")
+    .bind(projectId)
+    .all<{ id: string; section: string; scene: string; pictures: string; created_at: number }>();
+  return (results ?? []).map((r) => ({ id: r.id, section: r.section, scene: JSON.parse(r.scene), pictures: JSON.parse(r.pictures) as Record<string, string>, at: r.created_at }));
+}
+
+/** A scene put on a section. A new row: the ones before it stay. */
+export async function saveFilmScene(db: D1Database, projectId: string, s: { section: string; scene: unknown; pictures: Record<string, string> }, by: string | null = null, now = Date.now()): Promise<void> {
+  await db
+    .prepare("INSERT INTO film_scenes (id, project_id, section, scene, pictures, made_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(ulid(now), projectId, s.section, JSON.stringify(s.scene), JSON.stringify(s.pictures), by, now)
+    .run();
 }
 
 /**
@@ -302,6 +349,8 @@ export async function setFilmRule(db: D1Database, projectId: string, ruleId: str
 
 
 export interface FilmNow {
+  /** The sections told as one scene (src/film-staged.ts). */
+  scenes: FilmScene[];
   film: ComputedFilm;
   rules: SectionRule[];
   finds: Find[];
@@ -335,16 +384,16 @@ export interface FilmNow {
  * things in a different order. Sketch's ghosts first, then the drawings, the
  * person's rules, the takes and the crew's finds, by time.
  */
-export function filmFrom(base: FilmPlan, parts: { rules?: SectionRule[]; finds?: Find[]; takes?: FilmTake[]; drawings?: FilmDrawing[]; clips?: FilmClip[] } = {}): ComputedFilm {
-  const p = stillTrue(parts);
+export function filmFrom(base: FilmPlan, parts: { rules?: SectionRule[]; finds?: Find[]; takes?: FilmTake[]; drawings?: FilmDrawing[]; clips?: FilmClip[]; scenes?: FilmScene[] } = {}): ComputedFilm {
+  const p = stillTrue(parts), scenes = parts.scenes ?? [];
   /* A shot heard in its clip's own sound is that in the plan, and a take of its line sizes nothing and marks nothing (src/film-clips.ts, `withClipSound`). */
   const own = clipSoundAt(base, p.clips);
   const plan = withClipSound(base, p.clips);
   const takes = own.size ? p.takes.filter((t) => !own.has(`${t.ref.section}:${t.ref.i}`)) : p.takes;
   const rules = [...drawingRules(plan, p.drawings), ...p.rules, ...pickKeeps(p.rules, p.drawings), ...takeRules(takes, plan, shotEditTimes(p.rules).length)];
   /* A clip fills the shot it is on, where that shot is still one a clip can fill: worked out on the film as it stands without clips (src/film-clips.ts, `clipRules`). */
-  if (!p.clips.length) return computeFilm(plan, withFinds(rules, p.finds));
-  return computeFilm(plan, withFinds([...rules, ...clipRules(computeFilm(plan, withFinds(rules, p.finds)), p.clips)], p.finds));
+  if (!p.clips.length) return scenesMade(computeFilm(plan, withFinds(rules, p.finds)), scenes);
+  return scenesMade(computeFilm(plan, withFinds([...rules, ...clipRules(computeFilm(plan, withFinds(rules, p.finds)), p.clips)], p.finds)), scenes);
 }
 
 /** The pick that stands for each shot, of one kind: the newest that is on. */
@@ -670,7 +719,7 @@ export async function shotBack(db: D1Database, projectId: string, ref: BlockRef,
 
 /** Everything a film page draws from, worked out from what is stored. One place, so the three pages can't disagree. */
 export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan): Promise<FilmNow> {
-  const [rules, scouted, runs, takes, drawings, wide, checks, watched, clips, music] = await Promise.all([
+  const [rules, scouted, runs, takes, drawings, wide, checks, watched, clips, music, scenes] = await Promise.all([
     getFilmRules(db, projectId, plan.acts.length),
     crewFinds(db, projectId),
     fillRuns(db, projectId),
@@ -681,17 +730,18 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan)
     watchedScenes(db, projectId),
     filmClips(db, projectId),
     filmMusic(db, projectId),
+    filmScenes(db, projectId),
   ]);
   /* Scout's finds and the links the person pasted, one a shot, the newest — a link with what checking it found (src/link-check.ts). */
   const finds = newestFinds([...scouted, ...linkFinds(rules).map((f) => (checks.has(f.url) ? { ...f, check: checks.get(f.url)! } : f))]);
   /* The person's rules, the crew's finds, the takes and Sketch's drawings, in
      the order they happened. */
-  const film = filmFrom(plan, { rules, finds, takes, drawings, clips });
+  const film = filmFrom(plan, { rules, finds, takes, drawings, clips, scenes });
   /* What every page is handed is what is still true: nothing made for a shot
      before it was edited (`stillTrue`). The rules are all of them, on and off. */
   const now = stillTrue({ rules, finds, takes, drawings, clips });
   const busy = new Set([...busyShots(runs), ...drawingNow(now.drawings)]);
-  return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: drawFailures(now.drawings), wide, watched, beat: beatOf(music) };
+  return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: drawFailures(now.drawings), wide, watched, beat: beatOf(music), scenes };
 }
 
 /**

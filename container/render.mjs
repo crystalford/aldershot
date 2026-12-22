@@ -590,6 +590,52 @@ function render(plan, res) {
       }
       const TABLE_FPS = Math.max(1, Math.min(30, Number(plan.tableFps) || 30));
 
+      /*
+       * A SECTION TOLD AS ONE SCENE (src/scene.ts): the same again, on a
+       * canvas. The engine draws a moment of a scene on a canvas it is
+       * given; here that is @napi-rs/canvas, which draws what the page's
+       * canvas draws, in the faces the page uses.
+       *
+       * IF IT WILL NOT LOAD THE RENDER STOPS. A scene is a whole section:
+       * there is no held frame that would stand in for one, and a film that
+       * went out black where its best minute should be is worse than one
+       * that says it couldn't be made.
+       */
+      const stages = new Map();
+      let sceneDraw = null, sceneCanvas = null;
+      if (plan.scenes && typeof plan.scene === "string" && Object.keys(plan.scenes).length) {
+        const { createCanvas, loadImage, GlobalFonts } = await import("@napi-rs/canvas");
+        for (const d of [process.env.FONTS_DIR, "/usr/local/share/fonts/aldershot"]) if (d && existsSync(d)) GlobalFonts.loadFontsFromDir(d);
+        if (!table) throw new Error("a scene needs the photo engine, and it didn't load");
+        sceneDraw = new Function("__name", "return (" + plan.scene + ")()")((f) => f);
+        sceneCanvas = createCanvas(w, h);
+        for (const [key, s] of Object.entries(plan.scenes)) {
+          const images = new Map(), pixels = new Map();
+          for (const [name, uri] of Object.entries(s.pictures || {})) {
+            const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(uri || ""));
+            if (!m) throw new Error("the scene's picture " + name + " isn't a picture");
+            images.set(name, await loadImage(Buffer.from(m[2], "base64")));
+          }
+          stages.set(key, {
+            scene: s.scene,
+            kit: {
+              canvas: createCanvas, table, faces: plan.sceneFaces || { say: "sans-serif", quote: "serif", count: "monospace" },
+              image: (name) => images.get(name) || null,
+              pixels: (name) => {
+                const have = pixels.get(name), im = images.get(name);
+                if (have || !im) return have || null;
+                const c = createCanvas(im.width, im.height), x = c.getContext("2d");
+                x.drawImage(im, 0, 0);
+                const got = { w: im.width, h: im.height, data: x.getImageData(0, 0, im.width, im.height).data };
+                pixels.set(name, got);
+                return got;
+              },
+            },
+          });
+        }
+      }
+      const SCENE_FPS = Math.max(1, Math.min(30, Number(plan.sceneFps) || 30));
+
       /* ffmpeg, fed frames on its stdin: `feed` writes them, a frame at a time, and waits when the pipe is full. */
       const runFfmpegFed = (args, feed) =>
         new Promise((resolve, reject) => {
@@ -672,6 +718,8 @@ function render(plan, res) {
         ], async (write) => {
           for (let k = 0; k < n; k++) {
             draw(k / fps, buf);
+            /* Drawing holds this process, and a pipe that is never full never lets go of it: whoever asks how far along the render is has to be answered between frames, or it looks dead and is given up on. */
+            await new Promise((next) => setImmediate(next));
             /* A copy: the engine fills the same buffer for the next frame. */
             if (!(await write(Buffer.from(buf)))) break;
           }
@@ -792,6 +840,16 @@ function render(plan, res) {
           const fw = Math.min(w, 1280), fh = Math.max(2, Math.round((fw * h) / w / 2) * 2);
           const cam = { move: String(g.move), x: Number(g.x), y: Number(g.y) };
           await drawnShot(cut, i, out, g.over, fw, fh, DEEP_FPS, (lt, buf) => deep.frame(tex, dep, fw, fh, lt, g.dur, cam, buf));
+        } else if (cut.scene) {
+          // A STRETCH OF A SCENE: this cut starts `at` seconds into its
+          // section's scene, so the scene runs on across the cuts.
+          const st = stages.get(String(cut.scene.key));
+          if (!st) throw new Error("a cut names a scene the plan doesn't have");
+          const from = Number(cut.scene.at) || 0;
+          await drawnShot(cut, i, out, cut.svg, w, h, SCENE_FPS, (lt, buf) => {
+            sceneDraw.draw(sceneCanvas, st.scene, from + lt, st.kit);
+            buf.set(sceneCanvas.getContext("2d").getImageData(0, 0, w, h).data);
+          });
         } else if (cut.table && table) {
           // A PHOTO ON A TABLE, every frame drawn by the engine the player
           // draws it with. At the film's own size: a photograph has the

@@ -170,7 +170,8 @@ export interface HousePlan {
  * frames are set in.
  */
 export function housePlan(shots: PlayShot[], o: { music: boolean; font: string }): HousePlan {
-  const firsts = shots.filter((s, i) => i === 0 || s.section !== shots[i - 1].section);
+  /* A section told as one scene opens on its own picture: no title is laid over it, and no rush of air (src/film-staged.ts). */
+  const firsts = shots.filter((s, i) => (i === 0 || s.section !== shots[i - 1].section) && !s.scene);
   const end = shots.length ? shots[shots.length - 1].startS + shots[shots.length - 1].dur : 0;
   return {
     finish: FINISH_SVG,
@@ -181,7 +182,7 @@ export function housePlan(shots: PlayShot[], o: { music: boolean; font: string }
     chapters: firsts.filter((s) => sectionLength(shots, s.section) >= CHAPTER_S + 0.5).map((s) => ({ start: s.startS, svg: chapterSvg(s.sceneN, s.sceneTitle, o.font) })),
     chapterS: CHAPTER_S,
     fadeS: CHAPTER_FADE_S,
-    whooshes: firsts.slice(1).map((s) => Math.max(0, Math.round((s.startS - WHOOSH_LEAD_S) * 1000) / 1000)),
+    whooshes: firsts.filter((s) => s !== shots[0]).map((s) => Math.max(0, Math.round((s.startS - WHOOSH_LEAD_S) * 1000) / 1000)),
     whooshS: WHOOSH_S,
     /* The bed is the film's music when it has none, so it keeps the music's one rule about silence: it stops under a shot planned as silence (src/film-music.ts, musicLevel). */
     bed: o.music || end <= 0 ? null : { level: BED_LEVEL, end, silent: shots.filter((s) => s.sound.mode === "silence").map((s): [number, number] => [s.startS, s.startS + s.dur]) },

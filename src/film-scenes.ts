@@ -268,6 +268,9 @@ export function roughShots(shots: PlayShot[]): PlayShot[] {
     const drawn = s.look === "drawing" && s.drawing && !s.cited;
     return {
       ...s,
+      /* Nor is there a scene yet (src/film-staged.ts). */
+      scene: undefined,
+      stage: undefined,
       cited: false,
       drawing: drawn ? s.drawing : null,
       look: drawn ? "drawing" : "ghost",

@@ -557,6 +557,18 @@ const STATEMENTS: string[] = [
      more TEXT,
      PRIMARY KEY (project_id, shot)
    )`,
+  /* A section told as one scene (src/scene.ts), as it was written: a row for each, the newest on a section being the one that plays, and `off_at` when it was taken off. `pictures` is where each picture it names is. `made_by` says which sample it is, for the one the app opens. */
+  `CREATE TABLE IF NOT EXISTS film_scenes (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     section TEXT NOT NULL,
+     scene TEXT NOT NULL,
+     pictures TEXT NOT NULL,
+     made_by TEXT,
+     off_at INTEGER,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_film_scenes_project ON film_scenes(project_id, created_at)`,
   /* A fit the person said is wrong: that moment isn't offered for that shot again (src/film-clips.ts, "Not this"). */
   `CREATE TABLE IF NOT EXISTS film_fit_no (
      project_id TEXT NOT NULL REFERENCES v2_projects(id),
