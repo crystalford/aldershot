@@ -158,6 +158,8 @@ export interface PlayShot {
     /** "Your voice, recorded" — the canvas's line over the words. */
     says: string;
     text: string;
+    /** The line the shot was written with, while its clip is heard instead: a scene still counts it, and finds its words. */
+    under?: string;
     /** The take to play under the shot, as a media path; null when nothing is recorded. */
     take: string | null;
   };
@@ -424,6 +426,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
              film's are) says so, rather than "recorded" over silence. */
           says: clip?.ownSound && mode === "sync" ? CLIP_SOUND_NAME : SOUND_NAME[mode] + (mode === "vo" ? (take ? ", recorded" : b.sound.status === "rec" ? ", marked recorded — no take here to play" : ", not recorded yet") : ""),
           text: b.sound.text,
+          ...(b.sound.under ? { under: b.sound.under } : {}),
           take: take ? `/media/${take.r2Key}` : null,
         },
       });

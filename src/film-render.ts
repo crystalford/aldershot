@@ -376,7 +376,7 @@ export interface FilmRenderPlan {
   table?: string;
   tableFps?: number;
   /** The sections told as one scene (src/scene.ts), by section: each scene with its times in, and its pictures as data URIs. */
-  scenes?: Record<string, { scene: TimedScene; pictures: Record<string, string> }>;
+  scenes?: Record<string, { scene: TimedScene; pictures: Record<string, string>; /** Its lines' clips: which cut has the file, and when it plays and shows. */ clips?: Record<string, { cut: number; from: number; at: number; dur: number; shown: [number, number] }> }>;
   /** The scene engine as its own source, how many moments a second it draws, and the faces it sets words in. */
   scene?: string;
   sceneFps?: number;
@@ -395,13 +395,15 @@ export const PUSH_FPS = 30;
 /** The player's film as the encoder's plan. `pictures` is every generated picture the shots use (`Pictures`). */
 export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house?: { music: boolean }): FilmRenderPlan {
   const scenes: NonNullable<FilmRenderPlan["scenes"]> = {};
-  for (const s of shots) if (s.stage) scenes[s.section] = { scene: s.stage.scene, pictures: Object.fromEntries(Object.entries(s.stage.pictures).map(([name, path]) => [name, pictures[path] ?? ""])) };
+  for (const s of shots) if (s.stage) scenes[s.section] = { scene: s.stage.scene, pictures: Object.fromEntries(Object.entries(s.stage.pictures).map(([name, path]) => [name, pictures[path] ?? ""])), ...(s.stage.clips ? { clips: Object.fromEntries(Object.entries(s.stage.clips).map(([line, c]) => [line, { cut: c.shot, from: c.fromS, at: c.at, dur: c.dur, shown: c.shown }])) } : {}) };
   const staged = Object.keys(scenes).length > 0;
   const cuts: FilmCut[] = shots.map((s) => {
     const voiceKey = s.sound.take ? s.sound.take.replace(/^\/media\//, "") : null;
     /* Part of a section told as one scene: this shot is a stretch of it, with its own voice under it. */
     if (s.scene && scenes[s.scene.key]) {
-      return { svg: CLEAR_SVG, start_s: 0, end_s: s.dur, scene: { ...s.scene }, ...(voiceKey ? { voiceKey } : {}), ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}) };
+      /* Its clip's file goes with the cut it is on: the scene draws the picture, this cut carries the sound, and whose it is is written over it. */
+      const own = s.clip ? { clipKey: s.clip.src.replace(/^\/media\//, ""), clip: { over: CLEAR_SVG, from: s.clip.fromS, sound: s.clip.sound } } : {};
+      return { svg: s.credit ? frameWith({ ...s, label: "", sound: { ...s.sound, text: "" } }, pictures, true) : CLEAR_SVG, start_s: 0, end_s: s.dur, scene: { ...s.scene }, ...own, ...(voiceKey ? { voiceKey } : {}), ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}) };
     }
     const clipKey = s.look === "clip" && s.clip ? s.clip.src.replace(/^\/media\//, "") : null;
     const f = frameParts(s, pictures);

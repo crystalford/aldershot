@@ -116,3 +116,7 @@ Three departures, each argued rather than assumed:
   the owner, of shots with effects on them: "nowhere near the clip that you
   sent me". What he liked in that piece was one thing turning into the next,
   and nothing laid over separate shots does that. No model writes one yet.
+  A window can hold a real clip (`clip: "l3"`): the scene names the line, and
+  the film says which file is on that line's shot, so one that was uploaded,
+  picked from the library or fetched plays there the same way, with its sound
+  and its credit.

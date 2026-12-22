@@ -602,13 +602,14 @@ function render(plan, res) {
        * that says it couldn't be made.
        */
       const stages = new Map();
-      let sceneDraw = null, sceneCanvas = null;
+      let sceneDraw = null, sceneCanvas = null, stageCanvas = null;
       if (plan.scenes && typeof plan.scene === "string" && Object.keys(plan.scenes).length) {
         const { createCanvas, loadImage, GlobalFonts } = await import("@napi-rs/canvas");
         for (const d of [process.env.FONTS_DIR, "/usr/local/share/fonts/aldershot"]) if (d && existsSync(d)) GlobalFonts.loadFontsFromDir(d);
         if (!table) throw new Error("a scene needs the photo engine, and it didn't load");
         sceneDraw = new Function("__name", "return (" + plan.scene + ")()")((f) => f);
         sceneCanvas = createCanvas(w, h);
+        stageCanvas = createCanvas;
         for (const [key, s] of Object.entries(plan.scenes)) {
           const images = new Map(), pixels = new Map();
           for (const [name, uri] of Object.entries(s.pictures || {})) {
@@ -616,9 +617,12 @@ function render(plan, res) {
             if (!m) throw new Error("the scene's picture " + name + " isn't a picture");
             images.set(name, await loadImage(Buffer.from(m[2], "base64")));
           }
+          /* The frame of each line's clip that is on at this moment, put here before it is asked for (`clipReel`). */
+          const now = new Map();
           stages.set(key, {
-            scene: s.scene,
+            scene: s.scene, clips: Object.entries(s.clips || {}), now,
             kit: {
+              clip: (line) => now.get(line) || null,
               canvas: createCanvas, table, faces: plan.sceneFaces || { say: "sans-serif", quote: "serif", count: "monospace" },
               image: (name) => images.get(name) || null,
               pixels: (name) => {
@@ -703,13 +707,16 @@ function render(plan, res) {
         const overPath = await rasterise(over, i);
         const n = Math.max(1, Math.ceil(holdS * fps));
         const buf = new Uint8ClampedArray(fw * fh * 4);
+        /* The clip's own sound, from where it comes in, when that is the shot's sound. */
+        const own = cut.scene && cut.clip && cut.clip.sound === true && cut.url && (await probeHasAudio(at(cut.url)));
+        const heard = own ? [...(Number(cut.clip.from) > 0 ? ["-ss", Number(cut.clip.from).toFixed(3)] : []), "-i", at(cut.url)] : cut.voiceUrl ? ["-i", at(cut.voiceUrl)] : null;
         const pic = fw === w && fh === h ? "[0:v]" : `[0:v]scale=${w}:${h}:flags=bicubic[p];[p]`;
         await runFfmpegFed([
           "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
           "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${fw}x${fh}`, "-framerate", String(fps), "-i", "pipe:0",
           "-i", overPath,
-          ...(cut.voiceUrl
-            ? ["-i", at(cut.voiceUrl), "-filter_complex", pic + "[1:v]overlay=format=auto,format=yuv420p[v];[2:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
+          ...(heard
+            ? [...heard, "-filter_complex", pic + "[1:v]overlay=format=auto,format=yuv420p[v];[2:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
             : ["-f", "lavfi", "-t", holdS.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-filter_complex", pic + "[1:v]overlay=format=auto,format=yuv420p[v]", "-map", "[v]", "-map", "2:a"]),
           "-r", "30",
           "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
@@ -717,13 +724,57 @@ function render(plan, res) {
           "-t", holdS.toFixed(3), "-avoid_negative_ts", "make_zero", "-y", out,
         ], async (write) => {
           for (let k = 0; k < n; k++) {
-            draw(k / fps, buf);
+            await draw(k / fps, buf);
             /* Drawing holds this process, and a pipe that is never full never lets go of it: whoever asks how far along the render is has to be answered between frames, or it looks dead and is given up on. */
             await new Promise((next) => setImmediate(next));
             /* A copy: the engine fills the same buffer for the next frame. */
             if (!(await write(Buffer.from(buf)))) break;
           }
         });
+      };
+
+      /*
+       * A CLIP IN A SCENE'S WINDOW (src/film-staged.ts, StageClip): the file
+       * read forward as raw frames, at the rate the scene is drawn, only for
+       * the stretch this cut draws. Asked for a moment, it reads on to that
+       * frame; before the clip's own shot that is its first frame and after
+       * it its last, so the window can open and close on it. A file that
+       * gives no picture stops the render: the window is there to show it.
+       */
+      const clipReel = (line, c, from, holdS) => {
+        const url = cuts[c.cut] && cuts[c.cut].url, shape = shapes.get(url);
+        if (!url || !shape || !shape.w) throw new Error("the clip in the scene couldn't be read");
+        const k = Math.min(1, w / shape.w, h / shape.h) || 1, fw = Math.max(2, Math.round((shape.w * k) / 2) * 2), fh = Math.max(2, Math.round((shape.h * k) / 2) * 2), size = fw * fh * 4;
+        const clamp = (t) => Math.max(0, Math.min(c.dur, t - c.at));
+        const a = clamp(from), len = clamp(from + holdS) - a + 2 / SCENE_FPS;
+        const ff = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-ss", (Number(c.from) + a).toFixed(3), "-i", at(url), "-t", len.toFixed(3), "-an", "-vf", `fps=${SCENE_FPS},scale=${fw}:${fh},setsar=1`, "-f", "rawvideo", "-pix_fmt", "rgba", "-"], { stdio: ["ignore", "pipe", "ignore"] });
+        job.running.add(ff);
+        ff.on("close", () => job.running.delete(ff));
+        ff.on("error", () => job.running.delete(ff));
+        const chunks = ff.stdout[Symbol.asyncIterator]();
+        let have = [], held = 0, got = -1, over = false, canvas = null;
+        const next = async () => {
+          while (held < size && !over) { const x = await chunks.next(); if (x.done) over = true; else { have.push(x.value); held += x.value.length; } }
+          if (held < size) return null;
+          const all = Buffer.concat(have); have = [all.subarray(size)]; held -= size;
+          return all.subarray(0, size);
+        };
+        return {
+          line,
+          async frame(t) {
+            const want = Math.max(0, Math.round((clamp(t) - a) * SCENE_FPS));
+            let data = null;
+            while (got < want) { const f = await next(); if (!f) break; data = f; got++; }
+            if (data) {
+              canvas = canvas || stageCanvas(fw, fh);
+              const x = canvas.getContext("2d"), im = x.createImageData(fw, fh);
+              im.data.set(data); x.putImageData(im, 0, 0);
+            }
+            if (!canvas) throw new Error("the clip in the scene gave no picture");
+            return { image: canvas, width: fw, height: fh };
+          },
+          close() { ff.kill("SIGKILL"); },
+        };
       };
 
       /*
@@ -781,7 +832,7 @@ function render(plan, res) {
         const out = `${dir}/part-${String(i).padStart(4, "0")}.mp4`;
         const vf = await frameFor(cut, i);
 
-        if (cut.clip && cut.url) {
+        if (cut.clip && cut.url && !cut.scene) {
           // A CLIP OF THE PERSON'S OWN ON A FILM'S SHOT (src/film-clips.ts).
           //
           // Real footage as the shot's picture. It plays from its start for
@@ -846,10 +897,15 @@ function render(plan, res) {
           const st = stages.get(String(cut.scene.key));
           if (!st) throw new Error("a cut names a scene the plan doesn't have");
           const from = Number(cut.scene.at) || 0;
-          await drawnShot(cut, i, out, cut.svg, w, h, SCENE_FPS, (lt, buf) => {
+          const holdS = Math.max(0.1, cut.end_s - cut.start_s);
+          const reels = st.clips.filter(([, c]) => c.shown[1] > from && c.shown[0] < from + holdS).map(([line, c]) => clipReel(line, c, from, holdS));
+          try { await drawnShot(cut, i, out, cut.svg, w, h, SCENE_FPS, async (lt, buf) => {
+            /* All read first, then put in place and drawn in one go: another cut of the same scene may be drawing between waits. */
+            const at = []; for (const r of reels) at.push([r.line, await r.frame(from + lt)]);
+            for (const [line, f] of at) st.now.set(line, f);
             sceneDraw.draw(sceneCanvas, st.scene, from + lt, st.kit);
             buf.set(sceneCanvas.getContext("2d").getImageData(0, 0, w, h).data);
-          });
+          }); } finally { for (const r of reels) r.close(); }
         } else if (cut.table && table) {
           // A PHOTO ON A TABLE, every frame drawn by the engine the player
           // draws it with. At the film's own size: a photograph has the

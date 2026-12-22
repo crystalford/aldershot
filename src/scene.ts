@@ -72,6 +72,8 @@ export interface Window extends Lit {
   lean?: Keyed;
   edge?: Keyed; tint?: Tint; glow?: Keyed; fill?: Keyed;
   view?: View;
+  /** Real footage in it: the clip that is on a line's own shot, by the line ("l3"). The scene names the line; the film says which file, and where in it to start (src/film-staged.ts). */
+  clip?: string;
   /** Said in the window while it has nothing in it. */
   empty?: string;
 }
@@ -131,6 +133,8 @@ export interface SceneKit {
   /** An image to draw, and its pixels; null while it hasn't arrived. */
   image(id: string): { width: number; height: number } | null;
   pixels(id: string): TablePicture | null;
+  /** The moment of a line's clip that is on now, for whoever is drawing to have ready; no size while it is still arriving, and null when there is no clip. */
+  clip?(line: string): { image: unknown; width: number; height: number } | null;
   faces: { say: string; quote: string; count: string };
 }
 
@@ -357,6 +361,7 @@ export function sceneEngine() {
     const w = key(l.w, t, 0), h = key(l.h, t, 0);
     if (A <= 0 || w < 1 || h < 1) return;
     const x = key(l.x, t, W / 2), y = key(l.y, t, H / 2), lean = cl(key(l.lean, t, 0)), r = key(l.round, t, 0.03) * (Math.min(w, h) / 2), edge = key(l.edge, t, 1), rgb = TINT[l.tint ?? "white"], glow = key(l.glow, t, 0), fill = key(l.fill, t, l.view ? 1 : 0.8);
+    const film = l.clip && T.kit.clip ? T.kit.clip(l.clip) : null;
     /* Small enough, it is a point of light. */
     const point = 1 - sg(Math.max(w, h), 16, 90);
     c.save(); c.globalAlpha = A * fill * (1 - point);
@@ -368,7 +373,11 @@ export function sceneEngine() {
       const k = Math.max(w / W, h / H, 0.02);
       c.translate(x, y); c.scale(k, k); c.translate(-W / 2, -H / 2);
       view(c, T, l.view, t, true); c.restore();
-    } else if (l.empty) {
+    } else if (film && film.width > 0 && point < 1) {
+      /* Real footage: it keeps its shape and covers the window from the middle. */
+      const k = Math.max(w / film.width, h / film.height), fw = film.width * k, fh = film.height * k;
+      c.save(); outline(c, x, y, w, h, r, lean); c.clip(); c.globalAlpha = A * (1 - point); c.drawImage(pic(film.image), x - fw / 2, y - fh / 2, fw, fh); c.restore();
+    } else if (l.empty && !film) {
       c.save(); outline(c, x, y, w, h, r, lean); c.clip(); add(c); blob(c, x, y - h * 0.1, w * 0.58, h * 0.62, "60,84,140", 0.3 * A * (1 - point)); over(c); c.restore();
       type(c, l.empty, x, y + 12, 46, T.kit.faces.say, { a: 0.62 * A * sg(w, 500, 1000), middle: true });
     }

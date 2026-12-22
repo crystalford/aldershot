@@ -26,6 +26,8 @@ const ROWS: Array<[number, "vo" | "sync" | "breathe", string]> = [
   [2, "breathe", "Room to go round again"],
 ];
 export const SAMPLE_SCENE_TITLE = "What he meant";
+/** The one shot the scene can't draw: it has a window for the clip, and the clip is the person's to bring. */
+export const SAMPLE_CLIP = "McLuhan on NASA, the clip";
 
 export function sampleScenePlan(): FilmPlan {
   return parseFilmPlan({
@@ -34,7 +36,7 @@ export function sampleScenePlan(): FilmPlan {
     acts: [SAMPLE_SCENE_TITLE],
     sections: [{
       id: "s1", act: 0, title: SAMPLE_SCENE_TITLE, question: { kind: "answers", text: "" },
-      blocks: ROWS.map(([dur, mode, text]) => ({ dur, picture: { kind: "sketch", what: "Part of the section’s one scene", status: "have" }, sound: { mode, text, status: mode === "sync" ? "have" : "draft" } })),
+      blocks: ROWS.map(([dur, mode, text]) => ({ dur, picture: mode === "sync" ? { kind: "wanted", what: SAMPLE_CLIP, status: "wanted" } : { kind: "sketch", what: "Part of the section’s one scene", status: "have" }, sound: { mode, text, status: mode === "sync" ? "wanted" : "draft" } })),
     }],
   });
 }
@@ -88,7 +90,7 @@ export const SAMPLE_SCENE = {
         { ...EDGE, x: [["l3-2.6", 1080], ["l6.end+1.4", 1720]], y: [["l3-2.6", 2560], ["l6.end+1.4", 2130]], turn: [["l3-2.6", -0.07, "line"], ["l6.end+1.4", -0.17]], in: "l3-2.8", fade: 2.6 },
         { kind: "window", x: 960, y: [["l2.end+2", 540], ["l3-1.5", 497]], w: [["l2.end+2", 1990], ["l3-1.5", 14]], h: [["l2.end+2", 1090], ["l3-1.5", 14]], round: [["l2.end+2", 0], ["l3-2", 0.06], ["l3-1.5", 1]], edge: 0, glow: [["l2.end+2", 0], ["l2.end+2.9", 1], ["l3-1.5", 0.4]], tint: "rose", view: FLAT, out: "l3-0.9", fade: 0.5 },
         { kind: "rings", x: 960, y: 497, at: ["l3-1.6", "l3-1.25"], tint: "rose", grow: 1000 },
-        { kind: "window", x: 960, y: [["l3-1", 497], ["l3", 457]], w: [["l3-1.5", 14, "in"], ["l3-0.8", 190, "both"], ["l3", 1200]], h: [["l3-1.5", 14, "in"], ["l3-0.8", 190, "both"], ["l3", 675]], round: [["l3-1.2", 1], ["l3", 0.055]], fill: 0.75, empty: "Your McLuhan clip plays here", in: "l3-1.5", out: "l4", fade: 0.4 },
+        { kind: "window", x: 960, y: [["l3-1", 497], ["l3", 457]], w: [["l3-1.5", 14, "in"], ["l3-0.8", 190, "both"], ["l3", 1200]], h: [["l3-1.5", 14, "in"], ["l3-0.8", 190, "both"], ["l3", 675]], round: [["l3-1.2", 1], ["l3", 0.055]], fill: 0.75, clip: "l3", empty: "Your McLuhan clip plays here", in: "l3-1.5", out: "l4", fade: 0.4 },
         { kind: "words", face: "quote", text: "“18th-century types… never been through the real course… cheap science fiction.”", who: "Marshall McLuhan", x: 960, y: 900, px: 56, wide: 1760, middle: true, in: "l3+0.1", out: "l4" },
       ] },
     },

@@ -19,7 +19,9 @@
  * shot's sound is the clip's: the film reads the shot as one heard in its
  * own words (`withClipSound`), so nothing asks for the line to be recorded,
  * a take of the line isn't played over it, and the shot keeps its length.
- * The choice is on the clip's row: a new clip on the shot starts without it.
+ * The choice is on the clip's row: a new clip on the shot starts without it,
+ * unless the shot is told in somebody's own words, where there is nothing
+ * else to hear.
  * Switching it back puts the line where it was; nothing was changed to lose.
  *
  * KEPT, NEVER DELETED (invariant 6). Every clip uploaded to a shot is a row.
@@ -471,7 +473,7 @@ export function withClipSound(plan: FilmPlan, clips: FilmClip[]): FilmPlan {
     ...plan,
     sections: plan.sections.map((s) => ({
       ...s,
-      blocks: s.blocks.map((b, i) => (at.has(`${s.id}:${i}`) ? { ...b, sound: { mode: "sync" as const, text: "", status: "have" as const } } : b)),
+      blocks: s.blocks.map((b, i) => (at.has(`${s.id}:${i}`) ? { ...b, sound: { mode: "sync" as const, text: "", status: "have" as const, ...(b.sound.text.trim() ? { under: b.sound.text } : {}) } } : b)),
     })),
   };
 }

@@ -162,7 +162,7 @@ export interface PlanBlock {
   /** Whole seconds. A target the solver fits, never a place on a timeline. */
   dur: number;
   picture: { kind: PictureKind; what: string; status: PictureState };
-  sound: { mode: SoundMode; text: string; status: SoundState };
+  sound: { mode: SoundMode; text: string; status: SoundState; /** The line this shot was written with, while its clip's own sound is heard instead (src/film-clips.ts, withClipSound). Never in a stored plan. */ under?: string };
   /** Set by a shot rule, never stored: a person made this shot music or silence, and it has a line to go back to (HEARS). */
   heard?: "music" | "silence";
 }

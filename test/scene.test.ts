@@ -16,11 +16,12 @@ import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
 import { cueAt, LAG_S, lineOf, readScene, SceneError } from "../src/scene-read.ts";
 import { sceneEngine, type SceneKit, type TimedScene } from "../src/scene.ts";
 import { tableEngine, TABLE, type TablePicture } from "../src/photo-table.ts";
-import { linesOf, SCENE_FACES, SPEAK_IN, withScenes } from "../src/film-staged.ts";
+import { linesOf, linesWithClips, SCENE_FACES, SPEAK_IN, withScenes } from "../src/film-staged.ts";
 import { SAMPLE_PICTURE_AT, SAMPLE_SCENE, sampleScenePlan } from "../src/sample-scene.ts";
 import { filmFrom, filmNow, filmScenes, getFilmPlan, openSampleScene, saveFilmScene } from "../src/film-store.ts";
 import { shotsNow, type PlayShot } from "../src/film-player.ts";
 import { filmRenderPlan, pictureUri } from "../src/film-render.ts";
+import type { FilmClip } from "../src/film-clips.ts";
 import { pictureNeed } from "../src/film-needs.ts";
 import { housePlan } from "../src/house.ts";
 import { renderFilm } from "../src/ui/pages/film.ts";
@@ -139,6 +140,25 @@ test("the same moment twice is the same frame, and the engine closes over nothin
   assert.notDeepEqual(drawn(s, 7.3, kitOf(pics)), drawn(s, 8.3, kitOf(pics)));
 });
 
+// ── a clip in the window ───────────────────────────────────────────────
+
+test("a window plays the clip of the line it names: filling it, only inside it, and its words only while there is none", () => {
+  const layer = { kind: "window", x: 960, y: 540, w: 800, h: 450, round: 0, edge: 0, clip: "l2", empty: "The clip plays here" };
+  const s = read({ told: ["l1", "l2"], ...one(layer) });
+  const tall = createCanvas(40, 90), x = tall.getContext("2d"); x.fillStyle = "rgb(30,200,40)"; x.fillRect(0, 0, 40, 90);
+  const asked: string[] = [], kit = (c: unknown) => ({ ...kitOf({}), clip: (line: string) => { asked.push(line); return c; } }) as SceneKit;
+  const on = drawn(s, 3, kit({ image: tall, width: 40, height: 90 })), green = (px: number, py: number) => { const p = at(on, px, py); return p[1] > 90 && p[1] > p[0] * 2; };
+  assert.deepEqual([green(960, 540), green(590, 340), green(1330, 740)], [true, true, true], "a tall clip covers a wide window to its corners");
+  assert.deepEqual([green(500, 540), green(960, 250)], [false, false], "and nothing outside it");
+  assert.ok(asked.every((l) => l === "l2") && asked.length > 0);
+  const words = (d: Uint8ClampedArray) => bright(d, 700, 480, 1220, 600);
+  assert.ok(words(drawn(s, 3, kit(null))) > 0, "with no clip it says what goes there");
+  assert.equal(words(drawn(s, 3, kit({ image: tall, width: 0, height: 0 }))), 0, "and says nothing while one is arriving");
+  says(() => read(one({ ...layer, clip: "l9" })), /“l9” isn’t a line/);
+  says(() => read(one({ ...layer, clip: "clip.mp4" })), /isn’t a line/);
+  says(() => read(one({ ...layer, view: { layers: [{ kind: "stars" }] } })), /a view in it or a clip, not both/);
+});
+
 // ── in a film ──────────────────────────────────────────────────────────
 
 const open = async () => {
@@ -153,7 +173,8 @@ const open = async () => {
 test("ACCEPTANCE: the McLuhan section opens as a film told as one scene, once a person, every cue finding its word and every picture there", async () => {
   const w = await open();
   assert.equal(await openSampleScene(w.db, "u1"), w.id);
-  assert.ok((await w.now()).film.sections[0].blocks.every((b) => pictureNeed(b) === "done"), "nothing on the page asks for its shots to be made");
+  const needs = (await w.now()).film.sections[0].blocks.map((b) => pictureNeed(b));
+  assert.deepEqual(needs.map((x, i) => (x === "done" ? -1 : i)).filter((i) => i >= 0), [3], "the one thing the page asks for is the clip the scene has a window for");
   assert.notEqual(await openSampleScene(w.db, "u2"), w.id);
   const shots = shotsNow(await w.now());
   assert.ok(shots.every((s) => s.scene?.key === "s1" && s.label === ""), shots[0].label);
@@ -211,7 +232,7 @@ test("the player draws it with the same engine on a canvas of its own; the encod
   /* The film's own page works its shots out itself, and once left the scene behind; day one's sketches have none. */
   const n = await w.now(), film = renderFilm({ projectId: w.id, title: "t", plan: (await getFilmPlan(w.db, w.id))!, rules: n.rules, scenes: n.scenes } as never);
   assert.match(film, /class="now-scene"/);
-  assert.doesNotMatch(film, /still a sketch/);
+  assert.match(film, /One shot is still a sketch/, "only the clip that isn't here yet");
   assert.match(readFileSync(join(root, "src/index.ts"), "utf8"), /renderFilm\(\{[^\n]*scenes: now\.scenes/);
   assert.ok(roughShots(shots).every((s) => !s.scene && !s.stage));
   assert.match(page, /<canvas class="now-scene" width="960" height="540"/);
@@ -233,4 +254,46 @@ test("one line is gone before the next is there, so two are never set over each 
 
 test("the picture's box always has a right edge: with none it is no width, and the whole preview is blank", () => {
   assert.match(playerScript(), /el\.pic\.style\.right = ins && ins\.layout === "side" \? "50%" : "0";/);
+});
+
+const CLIP: FilmClip = { id: "c1", ref: { section: "s1", i: 3 }, key: "u/u1/fetched/m.mp4", mime: "video/mp4", durMs: 20000, at: 1, fromMs: 3000, sourceId: null, note: null, ownSound: true, stock: null };
+
+test("ACCEPTANCE: a clip put on the line's shot plays in the scene's window, from where it comes in, heard, and the page stops asking for it", async () => {
+  const w = await open(), bare = shotsNow(await w.now());
+  assert.equal(bare[0].stage!.clips, undefined);
+  await w.db.prepare("INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, created_at, start_ms, own_sound) VALUES ('c1', ?, 's1', 3, ?, 'video/mp4', 20000, 1, 3000, 1)").bind(w.id, CLIP.key).run();
+  const now = await w.now(), shots = shotsNow(now), st = shots[0].stage!, at = shots[3].startS;
+  assert.ok(now.film.sections[0].blocks.every((b) => pictureNeed(b) === "done"));
+  assert.deepEqual({ ...st.clips!.l3, shown: null }, { src: `/media/${CLIP.key}`, durS: 20, fromS: 3, sound: true, at, dur: shots[3].dur, shot: 3, shown: null });
+  const [a, b] = st.clips!.l3.shown;
+  assert.ok(a < at && a > at - 4 && b > at + shots[3].dur - 1 && b <= at + shots[3].dur, `ready from ${a} to ${b} around ${at}`);
+  assert.ok(shots.every((s, i) => (i === 3) === Boolean(s.clip)));
+  const pics = Object.fromEntries(Object.values(SAMPLE_PICTURE_AT).map((p) => [p, "data:image/webp;base64,AAAA"])), plan = filmRenderPlan(shots, pics);
+  assert.deepEqual(plan.scenes!.s1.clips, { l3: { cut: 3, from: 3, at, dur: shots[3].dur, shown: [a, b] } });
+  assert.deepEqual([plan.cuts[3].clipKey, plan.cuts[3].clip!.sound, plan.cuts[3].scene], [CLIP.key, true, shots[3].scene]);
+  assert.ok(plan.cuts.every((c, i) => i === 3 || !c.clipKey));
+  assert.ok(!/McLuhan|18th/.test(plan.cuts[3].svg), "its words are the scene's to show");
+});
+
+test("whose footage it is stays on it while it plays; a clip the scene has no window for isn't in the film at all", async () => {
+  const w = await open(), n = await w.now();
+  const mine = { ...CLIP, stock: { credit: "A channel", url: "https://example.org/v", licence: "x" } };
+  const on = (clip: FilmClip, scenes = n.scenes) => shotsNow({ ...n, clips: [clip], scenes } as never);
+  const shots = on(mine);
+  assert.equal(shots[3].credit, "Credit: A channel");
+  assert.ok(shots.every((s, i) => i === 3 || s.credit === null));
+  assert.match(filmRenderPlan(shots, {}).cuts[3].svg, /A channel/);
+  assert.ok(!/18th/.test(filmRenderPlan(shots, {}).cuts[3].svg), "and the line is not written a second time over the scene's own");
+  const blind = JSON.parse(JSON.stringify(SAMPLE_SCENE).replace('"clip":"l3",', ""));
+  assert.deepEqual(linesWithClips(SAMPLE_SCENE), ["l3"]); assert.deepEqual(linesWithClips(blind), []);
+  const without = on(mine, [{ ...n.scenes[0], scene: blind }]);
+  assert.deepEqual([without[0].label, without[3].clip, without[3].credit, without[0].stage!.clips], ["", null, null, undefined]);
+});
+
+test("the encoder reads the clip forward for the stretch it draws, puts every clip in place before it draws, and stops if there is no picture", () => {
+  const enc = readFileSync(join(root, "container/render.mjs"), "utf8");
+  assert.match(enc, /at\.push\(\[r\.line, await r\.frame\(from \+ lt\)\]\);\s*for \(const \[line, f\] of at\) st\.now\.set\(line, f\);\s*sceneDraw\.draw\(/, "nothing waits between putting them there and drawing");
+  assert.ok(enc.includes('if (!canvas) throw new Error("the clip in the scene gave no picture");'));
+  assert.match(enc, /const own = cut\.scene && cut\.clip && cut\.clip\.sound === true && cut\.url/);
+  assert.match(playerScript(), /if \(st\) sceneClips\(st, sh\.scene\.at \+ lt\);\s*if \(st\) SC\.draw\(/);
 });

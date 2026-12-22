@@ -215,12 +215,22 @@ function mount(root, dataEl, drive) {
       im.src = st.pictures[name];
     }
     if (document.fonts && document.fonts.load) Promise.all(["500 62px " + SCENE_FACES.say, "400 40px " + SCENE_FACES.say, "400 90px " + SCENE_FACES.quote].map((f) => document.fonts.load(f))).then(() => render(), () => {});
+    /* Its lines' clips: a player each, whose moment is drawn into the scene's window. */
+    const clips = {};
+    for (const line of Object.keys(st.clips || {})) {
+      const v = document.createElement("video");
+      v.playsInline = true; v.muted = true; v.preload = "auto";
+      v.addEventListener("loadeddata", () => render()); v.addEventListener("seeked", () => { if (!playing) render(); });
+      v.src = st.clips[line].src;
+      clips[line] = { v: v, c: st.clips[line] };
+    }
     return (stages[key] = {
-      scene: st.scene,
+      scene: st.scene, clips,
       kit: {
         canvas: (w, h) => { const c = document.createElement("canvas"); c.width = Math.round(w); c.height = Math.round(h); return c; },
         table: TB, faces: SCENE_FACES,
         image: (name) => have[name] || null,
+        clip: (line) => { const x = clips[line]; return x ? { image: x.v, width: x.v.readyState >= 2 ? x.v.videoWidth : 0, height: x.v.videoHeight } : null; },
         pixels: (name) => {
           const im = have[name];
           if (read[name] || !im) return read[name] || null;
@@ -314,7 +324,24 @@ function mount(root, dataEl, drive) {
     if (Math.abs((a.currentTime || 0) - want.at) > 0.3) { try { a.currentTime = Math.max(0, want.at); } catch (e) {} }
     if (a.paused) a.play().catch(() => {});
   };
-  const stopAudio = () => { if (audio) { audio.pause(); audio = null; } if (clipEl) clipEl.pause(); if (insetEl) insetEl.pause(); stopEmbed(); stopCarry(); };
+  /* A scene's clips keep the film's clock, each on its own shot's stretch: playing there, and still on its first or last moment outside it. */
+  const stopSceneClips = () => { for (const k of Object.keys(stages)) for (const l of Object.keys(stages[k].clips)) stages[k].clips[l].v.pause(); };
+  const sceneClips = (st, t) => {
+    for (const l of Object.keys(st.clips)) {
+      const v = st.clips[l].v, c = st.clips[l].c, lt = t - c.at, end = Math.min(c.dur, c.durS ? Math.max(0, c.durS - 0.05) : Infinity);
+      const want = (c.fromS || 0) + Math.max(0, Math.min(lt, end)), off = Math.abs((v.currentTime || 0) - want);
+      if (playing && lt >= 0 && lt < end) {
+        v.muted = !c.sound;
+        if (off > 0.35) { try { v.currentTime = want; } catch (e) {} }
+        /* A browser that won't start it with its sound on still shows it. */
+        if (v.paused) v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+      } else {
+        if (!v.paused) v.pause();
+        if (off > 0.05 && !v.seeking) { try { v.currentTime = want; } catch (e) {} }
+      }
+    }
+  };
+  const stopAudio = () => { if (audio) { audio.pause(); audio = null; } stopSceneClips(); if (clipEl) clipEl.pause(); if (insetEl) insetEl.pause(); stopEmbed(); stopCarry(); };
   const startAudio = (sh, lt) => {
     stopAudio();
     if (!sh.sound.take) return;
@@ -368,11 +395,13 @@ function mount(root, dataEl, drive) {
     el.you.hidden = sh.look !== "you";
     /* A clip of the person's own: the file, from the media route, set when it changes. Leaving the shot stops it. */
     if (clipEl) {
-      clipEl.hidden = sh.look !== "clip";
-      if (sh.look === "clip" && sh.clip && clipEl.getAttribute("src") !== sh.clip.src) clipEl.setAttribute("src", sh.clip.src);
-      if (sh.look !== "clip") clipEl.pause();
+      /* In a scene, the clip is the scene's. */
+      const plain = sh.look === "clip" && !sh.scene;
+      clipEl.hidden = !plain;
+      if (plain && sh.clip && clipEl.getAttribute("src") !== sh.clip.src) clipEl.setAttribute("src", sh.clip.src);
+      if (!plain) clipEl.pause();
       /* Heard only where the shot's sound is the clip's own ("Use its own sound"). */
-      clipEl.muted = !(sh.look === "clip" && sh.clip && sh.clip.sound);
+      clipEl.muted = !(plain && sh.clip && sh.clip.sound);
     }
     const isFramed = sh.look === "framed" || sh.look === "ghost" || sh.look === "hold";
     el.framed.hidden = !isFramed;
@@ -394,6 +423,7 @@ function mount(root, dataEl, drive) {
     if (sceneEl) {
       const st = sh.scene ? stageOf(sh.scene.key) : null;
       sceneEl.hidden = !st;
+      if (st) sceneClips(st, sh.scene.at + lt);
       if (st) SC.draw(sceneEl, st.scene, sh.scene.at + lt, st.kit, true);
     }
     /* The camera on a still: where its move has it at this moment. Words that move push the whole picture themselves. */
@@ -441,7 +471,7 @@ function mount(root, dataEl, drive) {
     /* A clip plays from its start for the shot's length, in step with the film's clock: put back where the clock
        says when it has drifted, and left on its last frame when it is shorter than the shot. Paused, it stands on
        the moment the clock is at. */
-    if (sh.look === "clip" && clipEl && sh.clip) {
+    if (sh.look === "clip" && clipEl && sh.clip && !sh.scene) {
       const end = sh.clip.durS ? Math.max(0, sh.clip.durS - 0.05) : Infinity;
       /* From where it comes in: the start of an upload, the moment's start in a video from the library. */
       const want = (sh.clip.fromS || 0) + Math.min(lt, end);
