@@ -352,7 +352,7 @@ const EXPECTED_OFF = ['Move earlier', 'Move later', 'Remove \u201Cum\u201D and \
        */
       const say = page.locator('textarea').first();
       if (await say.count()) await say.fill('keep the parts where I am working something out');
-      const run = page.locator('button:has-text("Run it")').first();
+      const run = page.locator('#composer button[type="submit"]').first();
       if (await run.count()) {
         await run.click();
         await page.waitForTimeout(4000);

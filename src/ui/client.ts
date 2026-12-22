@@ -3477,9 +3477,13 @@ if (composer) {
   const doorNow = () => (window.doorOf ? window.doorOf({ text: brief.value, video: Boolean(picked) }) : "cut");
   const sayDoor = () => {
     if (!doorLine || !window.DOOR_SAYS) return;
-    const says = window.DOOR_SAYS[doorNow()] || "";
+    const door = doorNow();
+    const says = window.DOOR_SAYS[door] || "";
     doorLine.textContent = says;
     doorLine.hidden = !says;
+    /* The one button says what it is about to do: a question is asked, anything else is made. */
+    const go = composer.querySelector('button[type="submit"][data-make]');
+    if (go && !go.disabled) go.textContent = door === "ask" ? go.getAttribute("data-ask") : go.getAttribute("data-make");
   };
   brief.addEventListener("input", sayDoor);
   composer.addEventListener("change", sayDoor);
@@ -3491,6 +3495,11 @@ if (composer) {
 
     /* A SCRIPT GOES STRAIGHT TO A FILM, AND A SUBJECT TO AN ESSAY: no "Which video?", because neither is about one video. */
     const door = picked ? "" : doorNow();
+    /* AND A QUESTION IS ANSWERED, where it was asked: the box had a second button for this, and nothing said which of the two a sentence wanted. */
+    if (door === "ask" && window.askFootage) {
+      await window.askFootage(brief.value.trim(), composer.querySelector('button[type="submit"]'));
+      return;
+    }
     if (door === "film" || door === "essay") {
       const button = composer.querySelector('button[type="submit"]');
       button.disabled = true;
@@ -4117,7 +4126,6 @@ document.querySelectorAll(".short-line").forEach((btn) => {
  * renderHits above.
  */
 {
-  const askBtn = document.getElementById("askBtn");
   const askPanel = document.getElementById("askPanel");
   const askLead = document.getElementById("askLead");
   const askLines = document.getElementById("askLines");
@@ -4142,10 +4150,11 @@ document.querySelectorAll(".short-line").forEach((btn) => {
     );
   }
 
-  if (askBtn && askPanel && askLead && askLines && briefBox) {
-    askBtn.addEventListener("click", async () => {
-      const q = briefBox.value.trim();
+  if (askPanel && askLead && askLines && briefBox) {
+    /* Asked from the box's own button (the composer's submit, above), which is handed in so it can't be pressed twice. */
+    window.askFootage = async (q, askBtn) => {
       if (!q) { window.toast("Ask a question about your footage."); return; }
+      if (!askBtn) return;
 
       askPanel.hidden = false;
       askLead.textContent = "Reading your footage…";
@@ -4177,7 +4186,7 @@ document.querySelectorAll(".short-line").forEach((btn) => {
         askBtn.disabled = false;
         askBtn.style.opacity = "1";
       }
-    });
+    };
   }
 }
 
@@ -5380,7 +5389,8 @@ if (roomComposer) {
     dot: roomComposer.querySelector(".asst-mic-dot"),
     label: roomComposer.querySelector(".asst-mic-label"),
     hint: null,
-    idleLabel: "Say it",
+    /* A microphone and no word while it waits; "Stop" while it listens. */
+    idleLabel: "",
   });
 }
 

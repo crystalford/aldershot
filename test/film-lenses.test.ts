@@ -160,7 +160,7 @@ test("on the film page: four lenses on the bar, each with the conversation and t
     const name = { film: "Film", todo: "To do", script: "Script", rules: "Rules" }[lens];
     assert.match(html, new RegExp(`<a href="/p/p1/film${lens === "film" ? "" : `\\?lens=${lens}`}"[^>]*aria-current="page"[^>]*>${name}</a>`));
     assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
-    assert.ok(html.includes('class="film-talk"') && html.includes('id="film-play"'));
+    assert.ok(/class="film-talk( film-talk-new)?" id="talk"/.test(html) && html.includes('id="film-play"'));
   }
   const main = (lens: "todo" | "script") => renderFilm({ projectId: "p1", title: "t", plan, rules: [], lens }).split('<div class="film-main">')[1];
   assert.ok(main("todo").includes("Yours to record") && !main("todo").includes("<details"));

@@ -494,11 +494,14 @@ export function renderFilm(d: FilmPageData): string {
     .join("");
 
   const filmNotes = notesOf(null);
-  const top = `<div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
-      <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.title)}</span>
-      <span${minutes === 1 ? " data-content" : ""} style="font-size:${SIZE.secondary};color:${C.ink45}">Video essay, ${minutes} ${minutes === 1 ? "minute" : "minutes"}</span>
-      ${lensBar(d.projectId, lens, wide.facts)}
+  /* Two rows: the film's name with Export at its end, then what it is with the ways of looking at it. They were one row that wrapped wherever the name's length put the break, and Export was usually alone on the second line. */
+  const top = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <h1 data-content style="flex:1 1 200px;min-width:0;margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em;text-wrap:balance">${esc(d.title)}</h1>
       <a href="/p/${esc(d.projectId)}/film/export" style="flex:none;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:5px;background:${C.ink};color:${C.canvas};text-decoration:none;white-space:nowrap">Export</a>
+    </div>
+    <div style="margin-top:10px;display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap">
+      <span${minutes === 1 ? " data-content" : ""} style="flex:1 1 auto;font-size:${SIZE.secondary};color:${C.ink45}">Video essay, ${minutes} ${minutes === 1 ? "minute" : "minutes"}</span>
+      ${lensBar(d.projectId, lens, wide.facts)}
     </div>
     ${d.live ? liveMarker(d.projectId, d.live.stamp, d.live.waiting) : ""}
     ${

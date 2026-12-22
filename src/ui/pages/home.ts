@@ -19,7 +19,7 @@
 
 import { DOOR_SCRIPT } from "../../door.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE } from "../tokens.ts";
-import { iconPlus } from "../icons.ts";
+import { iconMic, iconPlus } from "../icons.ts";
 import { esc } from "../shell.ts";
 import { hms } from "./footage.ts";
 import { ASK_MODES, DEFAULT_MODE, MODE_LABEL, modeHint, type AskMode } from "../../decide.ts";
@@ -147,10 +147,62 @@ function roomMic(): string {
     style="flex:none;display:flex;align-items:center;gap:5px;font-size:${SIZE.secondary};font-weight:500;padding:6px 10px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap"><span class="asst-mic-dot" hidden style="width:6px;height:6px;border-radius:50%;background:${ACCENT.red};animation:blip 1.1s ease-in-out infinite"></span><span class="asst-mic-label">Say it</span></button>`;
 }
 
+/** What the box's one button says: what it will do with what is in it (src/door.ts). */
+export const BOX_MAKE = "Make it", BOX_ASK = "Ask";
+export const BOX_PLACEHOLDER = "Describe the video you want, paste a script, or ask about your footage";
+
+/**
+ * THE BOX: where everything starts. One field, and three things on it.
+ *
+ * The owner, 22 Dec, with a screenshot of the one before: "you actually have
+ * to scroll down to even type… you have +video, recommend, say it, ask, run
+ * it.. like ? wtf.. that's not user friendly.. take notes from your own
+ * platform". It was at the foot of a column of ten cards and had five
+ * controls. Two of them were the same press with different meanings (Ask
+ * and Run it), and one was a setting (how much the assistant decides).
+ *
+ * So: add a video, say it, and one button. The button does what the words
+ * are: a question is answered, anything else is made (src/door.ts decides,
+ * and the line under the box says which before it is pressed). The setting
+ * is in Settings.
+ */
+function theBox(attached: string[], ghosts: string[]): string {
+  const carry =
+    attached.map((id) => `<input type="hidden" name="sourceIds" value="${esc(id)}"/>`).join("") +
+    /* An attached find is a ledger id, not a source: its own field, or the ownership check drops it without a word. */
+    ghosts.map((id) => `<input type="hidden" name="ledgerIds" value="${esc(id)}"/>`).join("");
+  const quiet = `flex:none;display:flex;align-items:center;gap:7px;height:36px;padding:0 12px;border-radius:9px;background:transparent;color:${C.ink70};border:none;cursor:pointer;font-family:${FONT.ui};font-size:${SIZE.secondary};font-weight:500;white-space:nowrap`;
+  return `<form id="composer" method="POST" action="/api/begin" style="position:relative;background:${C.raised};border-radius:16px;padding:6px;box-shadow:0 0 0 1px rgba(255,255,255,0.08),0 18px 50px rgba(0,0,0,0.35)">${carry}
+    <div id="dropHint" hidden style="position:absolute;inset:0;border-radius:16px;box-shadow:inset 0 0 0 2px ${C.ink};background:rgba(236,236,241,0.06);pointer-events:none;display:flex;align-items:center;justify-content:center;z-index:2">
+      <span style="font-size:${SIZE.body};font-weight:600;color:${C.ink}">Drop it here</span>
+    </div>
+    <textarea name="brief" id="brief" rows="3" autofocus aria-label="What do you want to make?" placeholder="${BOX_PLACEHOLDER}" style="display:block;width:100%;box-sizing:border-box;background:transparent;border:none;outline:none;color:${C.ink};font-size:16px;padding:16px 16px 8px;resize:none;line-height:1.5;font-family:${FONT.ui}"></textarea>
+    <div id="attached" hidden style="display:flex;align-items:center;gap:10px;margin:0 8px 4px 12px;padding:7px 9px;border-radius:${RADIUS.input};background:#111114">
+      <div style="flex:none;width:46px;aspect-ratio:16/9;border-radius:4px;overflow:hidden;background:#07070a;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)"></div>
+      <span id="attachedName" style="flex:1;min-width:0;font-size:${SIZE.secondary};color:rgba(236,236,241,0.8);font-family:${FONT.mono};overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
+      <span id="attachedMeta" style="flex:none;font-size:${SIZE.meta};color:rgba(236,236,241,0.35);font-family:${FONT.mono}"></span>
+      <div tabindex="0" role="button" id="clearFile" aria-label="Take the video off" style="flex:none;cursor:pointer;color:rgba(236,236,241,0.4);font-size:15px;line-height:1;padding:2px 5px">×</div>
+    </div>
+    <div style="display:flex;gap:4px;align-items:center;padding:4px 4px 4px 6px">
+      <label style="${quiet}">
+        ${iconPlus({ size: 15 })}
+        <span>Add video</span>
+        <input type="file" accept="video/*" multiple id="filePick" style="display:none"/>
+      </label>
+      <span style="flex:1"></span>
+      <button type="button" class="asst-mic" aria-label="Say it instead of typing" title="Say it instead of typing" style="${quiet}"><span class="asst-mic-dot" hidden style="width:6px;height:6px;border-radius:50%;background:${ACCENT.red};animation:blip 1.1s ease-in-out infinite"></span>${iconMic({ size: 16 })}<span class="asst-mic-label"></span></button>
+      <button type="submit" data-make="${BOX_MAKE}" data-ask="${BOX_ASK}" style="flex:none;height:36px;padding:0 18px;border-radius:9px;background:${C.ink};color:#131316;border:none;cursor:pointer;font-family:${FONT.ui};font-size:${SIZE.secondary};font-weight:600;white-space:nowrap">${BOX_MAKE}</button>
+    </div>
+  </form>
+  <div id="doorSays" data-content aria-live="polite" hidden style="margin:10px 6px 0;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70};text-align:center"></div>${DOOR_SCRIPT}
+  ${answerPanel()}`;
+}
+
 export function composer(
   attached: string[] = [],
   opts: { room?: boolean; ghosts?: string[]; mode?: AskMode } = {},
 ): string {
+  if (opts.room) return theBox(attached, opts.ghosts ?? []);
   const chips = TRY_CHIPS.map(
     (t) =>
       `<div tabindex="0" role="button" data-chip="${esc(t)}" style="font-size:${SIZE.secondary};padding:5px 10px;border-radius:${RADIUS.button};background:${C.raised};color:${C.ink};cursor:pointer;white-space:nowrap">${esc(t)}</div>`,

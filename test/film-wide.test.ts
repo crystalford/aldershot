@@ -201,7 +201,7 @@ test("the Rules lens: each rule with its switch, a form that says where it shoul
   assert.match(main, /<a href="\/p\/p1\/film\?lens=rules"[^>]*aria-current="page"[^>]*>Rules<\/a>/);
   assert.doesNotMatch(main, /<details/);
   /* The conversation and the player stay beside it, and the player plays by the rules as they stand. */
-  assert.ok(html.includes('class="film-talk"') && html.includes('id="film-play"'));
+  assert.ok(/class="film-talk( film-talk-new)?" id="talk"/.test(html) && html.includes('id="film-play"'));
   const play = JSON.parse(/<script type="application\/json" class="film-play" id="film-play">([\s\S]*?)<\/script>/.exec(html)![1]);
   assert.ok(play.shots.every((s: { tin: string }) => s.tin === "cut"), "dissolve is off, so every shot cuts");
   /* The Film lens is the default, with the bar on it. */

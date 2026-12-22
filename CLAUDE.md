@@ -93,6 +93,8 @@ the cut and fills shots (`src/scout-*.ts`). What is left of each is in
 - One footage set, one engine: everything in the room calls the same `compute()`.
 - Copy is sentences someone would say; see `15-DESIGN-LANGUAGE.md`. Use the glossary's words in code and commits (moment, block, beat, rule, ghost, mission, receipt).
 - UI follows the prototype; new UI follows `15-DESIGN-LANGUAGE.md`. Inline styles and the two fonts; gold means the system.
+  Where the owner has said a screen is confusing, his words win over the prototype and the change is a decision
+  (56: the screen for starting something is one box, first). Fewer controls, plain names, the thing to do first.
 - Simplest thing that passes the phase's acceptance tests. No speculative abstractions.
 
 ## Commands

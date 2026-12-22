@@ -460,7 +460,7 @@ p,div{text-wrap:pretty}
  * player, film, conversation — and nothing is pinned, for the scroll trap
  * the editor's column describes. No backticks in here either.
  */
-.film-room{display:grid;gap:28px 32px;align-items:start;grid-template-columns:340px minmax(0,760px) minmax(260px,300px);grid-template-areas:"talk main now"}
+.film-room{display:grid;gap:28px 32px;align-items:start;grid-template-columns:320px minmax(0,760px) minmax(280px,380px);grid-template-areas:"talk main now"}
 .film-talk{grid-area:talk}
 .film-main{grid-area:main;min-width:0}
 .film-now{grid-area:now;position:sticky;top:88px}
@@ -490,6 +490,9 @@ p,div{text-wrap:pretty}
 .now-idle .now-bar{opacity:0;pointer-events:none}
 .film-talk{position:sticky;top:88px;height:calc(100vh - 128px);min-height:420px;display:flex;flex-direction:column;min-width:0}
 .film-talk-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;display:flex;flex-direction:column}
+/* Nothing said yet: what the column is, and the box right under it. */
+.film-talk-new{height:auto;min-height:0}
+.film-talk-new .film-talk-scroll{flex:none}
 /* Scene by scene's two players, the rough beside the film as it stands (src/ui/pages/film-scenes.ts): side by side, stacked on a phone, never pinned. */
 .film-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;align-items:start}
 .film-pair .film-now{grid-area:auto;position:static;max-width:none}

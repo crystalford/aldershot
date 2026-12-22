@@ -17,6 +17,10 @@ import { esc } from "../shell.ts";
 import { agoWords, MAX_TRIES, online, type FetcherStatus } from "../../home-fetch.ts";
 import type { TrashRow } from "../../library-ops.ts";
 import { isPlan, PAID, PLANS, type Plan } from "../../plans.ts";
+import { ASK_MODES, MODE_DOES, type AskMode } from "../../decide.ts";
+import type { OutsidePref } from "../../outside.ts";
+import { dial } from "./home.ts";
+import { scoutRow } from "./room.ts";
 import type { KeptError } from "../../site-errors.ts";
 
 export interface Meter {
@@ -46,6 +50,8 @@ export interface CostLine {
 }
 
 export interface SettingsData {
+  /** How much the assistant decides by itself, and whether Scout looks outside your footage. They were on the screen for starting something; they are defaults, so they are here. Absent: the block isn't shown. */
+  prefs?: { askMode: AskMode; outsidePref: OutsidePref };
   /** The home downloader (src/home-fetch.ts), the owner's alone for now: where it is, and the site's address for the line that removes it. Absent: the block isn't drawn. */
   fetcher?: { status: FetcherStatus; site: string; removed?: boolean };
   /** The person's key for an agent (src/agent.ts): its last four characters and when it was last used, or null for none. Absent: the block isn't drawn. */
@@ -942,6 +948,24 @@ export const ARRIVALS_LINE = "When a video you add has a moment that fits an emp
 export const ARRIVALS_CANT = "This copy of Aldershot isn’t set up to send email, so nothing will arrive yet.";
 
 /** The one email this product sends unasked-for by a press: off until switched on here. */
+export const PREFS_HEAD = "How it works with you";
+export const PREFS_DECIDES = "When there’s a choice to make in a cut";
+
+/** The two defaults that used to be controls beside the box (src/ui/pages/room.ts): each is the same control it was there, so the page's script works it unchanged. */
+function prefsBlock(p: NonNullable<SettingsData["prefs"]>): string {
+  return `${sectionLabel(PREFS_HEAD)}
+  <div style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface}">
+    <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">
+      <div style="flex:1 1 280px;min-width:0">
+        <div style="font-size:${SIZE.secondary};font-weight:600">${PREFS_DECIDES}</div>
+        <ul style="margin:6px 0 0;padding:0;list-style:none;font-size:${SIZE.meta};line-height:1.7;color:${C.ink45}">${ASK_MODES.map((m) => `<li>${esc(MODE_DOES[m])}</li>`).join("")}</ul>
+      </div>
+      ${dial(p.askMode)}
+    </div>
+    ${scoutRow(p.outsidePref)}
+  </div>`;
+}
+
 function arrivalsBlock(a: NonNullable<SettingsData["arrivals"]>, email: string): string {
   return `${sectionLabel("Email")}
   <div id="arrivals" style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};display:flex;gap:14px;align-items:flex-start;scroll-margin-top:96px">
@@ -962,6 +986,7 @@ export function renderSettings(d: SettingsData): string {
   const body = `${account(d.name, d.email)}
 ${planBlock(d.plan, d.meters, d.billingReady, d.meters.find((m) => m.label === "Footage read")?.used ?? 0, d.isOwner)}
 ${limitBlock(d.limit)}
+${d.prefs ? prefsBlock(d.prefs) : ""}
 ${d.arrivals ? arrivalsBlock(d.arrivals, d.email) : ""}
 ${d.webhook ? webhookBlock(d.webhook) : ""}
 ${d.fetcher ? fetcherBlock(d.fetcher) : ""}

@@ -221,10 +221,17 @@ export interface TalkData {
   wide?: Wide;
 }
 
+/** Over the box before anything has been said, and what its button says. */
+export const TALK_HELLO = { head: "Talk to your film", line: "Say what to change, or ask about the film. It answers here." } as const;
+export const TALK_SEND = "Send";
+
 export function renderTalk(d: TalkData): string {
   const scopes = ["", ...d.film.sections.map((s) => s.id)];
   const now = d.scope ?? "";
-  return `<aside class="film-talk" id="talk">
+  /* Before anything has been said, the column says what it is and the box is under that, at the top: it was an empty column with a box at the foot of the window, which read as nothing being there. Once there is a conversation it is one, pinned, with the box under its lines. */
+  const fresh = d.talk.length === 0 && !d.direction;
+  return `<aside class="film-talk${fresh ? " film-talk-new" : ""}" id="talk">
+    ${fresh ? `<div class="film-talk-hello" style="padding:2px 2px 14px"><div style="font-size:${SIZE.body};font-weight:600">${TALK_HELLO.head}</div><div style="margin-top:5px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink45}">${TALK_HELLO.line}</div></div>` : ""}
     <div class="film-talk-scroll">
       <div style="margin-top:auto;display:flex;flex-direction:column;gap:16px;padding:6px 2px 14px">
         ${d.talk.map((m) => line(d.projectId, m)).join("")}
@@ -239,9 +246,9 @@ export function renderTalk(d: TalkData): string {
         <input type="hidden" name="scope" value="${esc(now)}">
         <textarea name="text" rows="2" maxlength="2000" required placeholder="${esc(d.scope ? PLACEHOLDER.scene : PLACEHOLDER.film)}" aria-label="Say something to Aldershot" style="display:block;width:100%;box-sizing:border-box;resize:none;font-family:${FONT.ui};font-size:${SIZE.body};line-height:1.55;padding:12px 15px 4px;border-radius:10px;border:none;outline:none;background:transparent;color:${C.ink}"></textarea>
         <div style="display:flex;align-items:center;gap:6px;padding:0 10px 10px">
-          <button type="button" class="film-mic" title="Talk — it lands at the playhead" style="flex:none;display:flex;align-items:center;gap:7px;height:30px;padding:0 11px;border-radius:6px;border:none;background:#141418;color:rgba(236,236,241,0.82);cursor:pointer;font-family:inherit;font-size:11.5px;font-weight:600">${iconMic({ size: 13 })}<span class="film-mic-label">Talk</span></button>
+          <button type="button" class="film-mic" title="Say it instead of typing. It lands at the playhead." aria-label="Say it instead of typing" style="flex:none;display:flex;align-items:center;gap:7px;height:32px;padding:0 10px;border-radius:8px;border:none;background:#141418;color:rgba(236,236,241,0.82);cursor:pointer;font-family:inherit;font-size:11.5px;font-weight:600">${iconMic({ size: 15 })}<span class="film-mic-label"></span></button>
           <span class="film-mic-at" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">at 0:00</span>
-          <button type="submit" style="flex:none;margin-left:auto;font-family:inherit;font-size:12.5px;font-weight:500;padding:6px 14px;border-radius:${RADIUS.button};border:none;background:${C.ink};color:${C.canvas};cursor:pointer;white-space:nowrap">Run it</button>
+          <button type="submit" style="flex:none;margin-left:auto;font-family:inherit;font-size:12.5px;font-weight:500;padding:6px 14px;border-radius:${RADIUS.button};border:none;background:${C.ink};color:${C.canvas};cursor:pointer;white-space:nowrap">${TALK_SEND}</button>
         </div>
       </form>
     </div>
@@ -311,7 +318,8 @@ if (talk) {
   }
   let rec = null, stream = null, chunks = [];
   const micIdle = (say) => {
-    if (micLabel) micLabel.textContent = say || "Talk";
+    /* A microphone and no word while it waits. */
+    if (micLabel) micLabel.textContent = say || "";
     mic.style.background = "#141418";
     mic.style.color = "rgba(236,236,241,0.82)";
     mic.disabled = false;
@@ -398,6 +406,10 @@ if (talk) {
     if (!nt) { location.href = res.url; return false; }
     const before = list().children.length;
     scroll.innerHTML = nt.querySelector(".film-talk-scroll").innerHTML;
+    /* The first thing said makes it a conversation: the words over the box go, and the column is pinned with the box under its lines. */
+    talk.className = nt.className;
+    const hello = talk.querySelector(".film-talk-hello");
+    if (hello && !nt.querySelector(".film-talk-hello")) hello.remove();
     talk.querySelector(".film-talk-above").innerHTML = nt.querySelector(".film-talk-above").innerHTML;
     scopeIn.value = nt.querySelector("form.film-say input[name=scope]").value;
     box.placeholder = nt.querySelector("form.film-say textarea").placeholder;

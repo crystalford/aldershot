@@ -3416,7 +3416,7 @@ app.post("/p/:id/rules/save", async (c) => {
 });
 
 /** What Home says for each way a recipe can make no cut. */
-const RECIPE_SAID: Record<string, string> = { attach: "Attach a video on the right first, then press the recipe.", none: NO_MOMENTS, nothing: NOTHING_KEPT, gone: "That recipe isn’t on your list any more." };
+const RECIPE_SAID: Record<string, string> = { attach: "Attach a video below first, then press the recipe.", none: NO_MOMENTS, nothing: NOTHING_KEPT, gone: "That recipe isn’t on your list any more." };
 
 /**
  * A RECIPE, OPENED ON WHAT IS ATTACHED (src/recipe.ts). Home sends the ids
@@ -9782,6 +9782,7 @@ app.get("/settings", async (c) => {
       "Settings",
       "Settings — Aldershot",
       renderSettings({
+        prefs: { askMode: await readMode(c.env.DB, user.id), outsidePref: await readPref(c.env.DB, user.id) },
         name: user.name,
         email: user.email,
         plan: user.plan,

@@ -200,20 +200,20 @@ test("a recipe opens a cut of what is attached; off the list it opens nothing an
   assert.equal(await recipeOf(w.db, "u1", "hand"), null);
 });
 
-test("Home lists the recipes under what to make, each a form that sends what is attached; the cut's Rules has the box to save one", () => {
+test("New lists the recipes under the ways to start, each a form that sends what is attached; the cut's Rules has the box to save one", () => {
   const base = { tab: "videos", outsidePref: "ask", askMode: "rec", attached: [], threads: [], mode: "meaning", who: "all", ext: [], q: "", meaningUnavailable: false, working: [], finished: [], sources: [], moments: [], projects: [], switch: [], counts: { sources: 0, moments: 0, external: 0 } } as unknown as RoomData;
-  assert.doesNotMatch(renderRoom(base), /YOUR RECIPES|id="recipes"/);
-  assert.equal(RECIPES_LABEL, "YOUR RECIPES");
-  assert.deepEqual([recipeLine(1, 0), recipeLine(4, 2)], ["1 rule · attach a video on the right first", "4 rules · opens a cut of what’s attached"]);
-  const html = renderRoom({ ...base, attached: ["s1", "s2"], recipes: [{ id: "rcp_1", name: "My <vlog> cut", rules: 4 }], recipeSaid: "Attach a video on the right first, then press the recipe." });
+  assert.doesNotMatch(renderRoom(base), /Your recipes|id="recipes"/);
+  assert.equal(RECIPES_LABEL, "Your recipes");
+  assert.deepEqual([recipeLine(1, 0), recipeLine(4, 2)], ["1 rule · attach a video below first", "4 rules · opens a cut of what’s attached"]);
+  const html = renderRoom({ ...base, attached: ["s1", "s2"], recipes: [{ id: "rcp_1", name: "My <vlog> cut", rules: 4 }], recipeSaid: "Attach a video below first, then press the recipe." });
   assert.match(html, /<form method="post" action="\/recipes\/rcp_1\/use" style="margin:0">\s*<input type="hidden" name="attach" value="s1,s2">/);
   assert.ok(html.includes("My &lt;vlog&gt; cut") && html.includes("4 rules · opens a cut of what’s attached"));
-  assert.match(html, /class="recipe-said"[^>]*>Attach a video on the right first, then press the recipe\.</);
-  /* Before the sample film, after the verbs. */
-  assert.ok(html.indexOf("YOUR RECIPES") > html.indexOf("AS YOUR ARCHIVE GROWS") && html.indexOf("YOUR RECIPES") < html.indexOf("THE SAMPLE FILM"));
+  assert.match(html, /class="recipe-said"[^>]*>Attach a video below first, then press the recipe\.</);
+  /* Under the ways to start, over the footage. */
+  assert.ok(html.indexOf("Your recipes") > html.indexOf('class="starters"') && html.indexOf("Your recipes") < html.indexOf(">Your footage<"));
   assert.deepEqual([SAVE_RECIPE, RECIPE_REMOVE], ["Save the recipe", "Take it off the list"]);
-  assert.equal(recipeSavedSays("My vlog cut"), "Saved. “My vlog cut” is now a starting point on Home.");
-  assert.ok(SAVE_RECIPE_SAYS.includes("starting point on Home"));
+  assert.equal(recipeSavedSays("My vlog cut"), "Saved. “My vlog cut” is now a starting point on New.");
+  assert.ok(SAVE_RECIPE_SAYS.includes("starting point on New"));
   const cut = readFileSync("src/ui/pages/cut.ts", "utf8");
   assert.match(cut, /\$\{rulesPanel\(d\.rules, d\.moments\)\}\$\{saveRecipeForm\(d\)\}\$\{useRulesForm\(d\)\}/);
   assert.match(cut, /if \(!d\.rules\.some\(\(r\) => !r\.hand\)\) return "";\s*return `<form id="save-recipe" method="post" action="\/p\/\$\{esc\(d\.projectId\)\}\/rules\/save"/);

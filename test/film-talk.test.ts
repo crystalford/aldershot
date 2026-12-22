@@ -19,7 +19,7 @@ import { pictureNeed } from "../src/film-needs.ts";
 import { answer, lengthAnswer, saysWholeFilm, sceneCounts, sceneNeedAnswer, suggestions, talkBack, talkHref, voiceLeft } from "../src/film-talk.ts";
 import { answerOffer, filmNotes, filmTalk, sayToFilm } from "../src/film-talk-store.ts";
 import { renderFilm } from "../src/ui/pages/film.ts";
-import { TALK_SCRIPT } from "../src/ui/pages/film-talk.ts";
+import { renderTalk, TALK_HELLO, TALK_SCRIPT, TALK_SEND } from "../src/ui/pages/film-talk.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
 const studio = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Studio.dc.html"), "utf8");
@@ -341,9 +341,10 @@ test("Talk, at the playhead: the button and where the playhead is, heard once an
   const p = (await getFilmPlan(db, id))!;
   const page = renderFilm({ projectId: id, title: "t", plan: p, rules: [], talk: [], notes: [], scope: null });
   const form = page.slice(page.indexOf('<form class="film-say"'), page.indexOf("</form>", page.indexOf('<form class="film-say"')));
-  assert.match(form, /<button type="button" class="film-mic" title="Talk — it lands at the playhead"[^>]*>[\s\S]*?<span class="film-mic-label">Talk<\/span><\/button>/);
+  assert.match(form, /<button type="button" class="film-mic" title="Say it instead of typing\. It lands at the playhead\." aria-label="Say it instead of typing"[^>]*>[\s\S]*?<span class="film-mic-label"><\/span><\/button>/);
   assert.match(form, /<span class="film-mic-at" data-content[^>]*>at 0:00<\/span>/);
-  assert.ok(form.indexOf("film-mic") < form.indexOf('type="submit"'), "Talk sits before Run it, as on the canvas");
+  assert.ok(form.indexOf("film-mic") < form.indexOf('type="submit"'), "the microphone sits before Send");
+  assert.match(form, new RegExp(`<button type="submit"[^>]*>${TALK_SEND}</button>`));
   /* Heard by the product's one capability, put in the box, landed in the playhead's scene, then sent. */
   const script = TALK_SCRIPT;
   assert.match(script, /fetch\("\/api\/dictate", \{ method: "POST"/);
@@ -356,4 +357,25 @@ test("Talk, at the playhead: the button and where the playhead is, heard once an
   /* The player says where it is. */
   const player = readFileSync(join(import.meta.dirname, "..", "src", "ui", "pages", "film-player.ts"), "utf8");
   assert.match(player, /if \(document\.body\) \{\s*document\.body\.dataset\.filmAt = String\(Math\.floor\(T\)\);\s*document\.body\.dataset\.filmScene = sh\.section;/);
+});
+
+
+test("before anything is said the column says what it is, with the box right under it; once there is a conversation it is pinned with the box under its lines", async () => {
+  const raw = new DatabaseSync(":memory:");
+  schema(raw);
+  const db = fakeD1(raw) as unknown as D1Database;
+  const id = await openSampleFilm(db, "u1");
+  const film = filmFrom((await getFilmPlan(db, id))!, {});
+  const base = { projectId: id, film, busy: new Set<string>(), scope: null };
+  const fresh = renderTalk({ ...base, talk: [] });
+  assert.match(fresh, /<aside class="film-talk film-talk-new" id="talk">/);
+  assert.ok(fresh.includes(TALK_HELLO.head) && fresh.includes(TALK_HELLO.line));
+  assert.ok(fresh.indexOf("film-talk-hello") < fresh.indexOf("film-talk-scroll") && fresh.indexOf("film-talk-scroll") < fresh.indexOf('class="film-say"'));
+  const going = renderTalk({ ...base, talk: [{ id: "t1", who: "you", text: "Make it shorter", at: 1 } as never] });
+  assert.match(going, /<aside class="film-talk" id="talk">/);
+  assert.ok(!going.includes("film-talk-hello"));
+  /* And the first thing said turns the one into the other without the page being opened again. */
+  assert.match(TALK_SCRIPT, /talk\.className = nt\.className;\s*const hello = talk\.querySelector\("\.film-talk-hello"\);\s*if \(hello && !nt\.querySelector\("\.film-talk-hello"\)\) hello\.remove\(\);/);
+  const css = readFileSync("src/ui/shell.ts", "utf8");
+  assert.ok(css.includes(".film-talk-new{height:auto;min-height:0}") && css.includes(".film-talk-new .film-talk-scroll{flex:none}"));
 });
