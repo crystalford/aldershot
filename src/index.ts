@@ -4305,6 +4305,23 @@ app.post("/p/:id/footage/finds/:ledgerId/:move", async (c) => {
   );
 });
 
+/**
+ * A PROJECT'S OWN ADDRESS: /p/<id>, and it opens whatever the project is.
+ *
+ * Home's cards have linked here since they were made (22 Dec), and there was
+ * no such route: every card led to "nothing at this address", so nobody
+ * could open a project from the page built for opening projects. Nothing
+ * pressed one. scripts/check-presses.cjs does now, and scripts/check-links.cjs
+ * follows every link on every surface.
+ */
+app.get("/p/:id", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id"), user.id);
+  if (!project) return c.notFound();
+  return c.redirect(`/p/${project.id}/${(await getFilmPlan(c.env.DB, project.id)) ? "film" : "cut"}`, 302);
+});
+
 app.get("/p/:id/:stagePath", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
