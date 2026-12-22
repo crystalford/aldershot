@@ -439,6 +439,8 @@ async function main() {
       const shots = await page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).shots.map((s) => ({ at: s.scene && s.scene.at, start: s.startS, label: s.label })));
       const off = shots.find((s) => typeof s.at !== "number" || Math.abs(s.at - s.start) > 0.01);
       if (off) return "a shot isn't the stretch of the scene it covers: " + JSON.stringify(off);
+      /* It opens on a point of light in the dark: look where the moon is up. */
+      for (let k = 0; k < 6; k++) await page.locator(".now-next").click();
       const seen = () => page.locator(".now-scene").evaluate((c) => {
         /* On the page, at a size a person can see: drawn into a canvas no wide at all, it is blank to everyone but this script. */
         const r = c.getBoundingClientRect(), f = c.closest(".now-frame").getBoundingClientRect();
@@ -459,19 +461,19 @@ async function main() {
        a video uploaded to that shot has to reach the window, and move in it, in the film's own player. */
     await press("a clip put on the scene's shot plays in the scene's window", async () => {
       const sid = page.url().split("/p/")[1].split("/")[0];
-      const plan = () => page.evaluate(() => { const all = JSON.parse(document.getElementById("film-play").textContent).shots; return { clips: all[0].stage && all[0].stage.clips, label: all[0].label, start: all[3].startS }; });
+      const plan = () => page.evaluate(() => { const all = JSON.parse(document.getElementById("film-play").textContent).shots; return { clips: all[0].stage && all[0].stage.clips, label: all[0].label, start: all[1].startS }; });
       /* The film is opened once a person, so on a machine this has run on before there is already one; the newest is the one that plays. */
-      const had = ((await plan()).clips || {}).l3;
-      const up = await page.request.post(BASE + "/api/films/" + sid + "/clips?at=s1:3", { headers: { "content-type": "video/mp4", "x-duration-ms": "2000" }, data: Buffer.from(MP4, "base64") });
+      const had = ((await plan()).clips || {}).l1;
+      const up = await page.request.post(BASE + "/api/films/" + sid + "/clips?at=s1:1", { headers: { "content-type": "video/mp4", "x-duration-ms": "2000" }, data: Buffer.from(MP4, "base64") });
       if (up.status() !== 200) return "the clip wasn't taken: " + up.status();
       await go(BASE + "/p/" + sid + "/film");
       const p = await plan();
-      if (!p.clips || !p.clips.l3 || !p.clips.l3.sound) return "the window wasn't given the clip, heard: " + JSON.stringify(p);
-      if (had && had.src === p.clips.l3.src) return "the clip just given isn't the one in the window";
+      if (!p.clips || !p.clips.l1 || !p.clips.l1.sound) return "the window wasn't given the clip, heard: " + JSON.stringify(p);
+      if (had && had.src === p.clips.l1.src) return "the clip just given isn't the one in the window";
       /* Paused at the shot's start the window stands open on the clip's first moment, for as long as a slow machine needs. */
-      for (let k = 0; k < 3; k++) await page.locator(".now-next").click();
-      /* The middle of the window, where the test pattern's colours are, and the scene draws nothing coloured: measured, 0.45 of it with the clip and 0.02 without. */
-      const mid = () => page.locator(".now-scene").evaluate((c) => { const d = c.getContext("2d").getImageData(c.width * 0.25, c.height * 0.2, c.width * 0.5, c.height * 0.4).data; let n = 0, lit = 0; for (let i = 0; i < d.length; i += 404) { n = (n * 31 + d[i] + d[i + 2]) % 1000003; if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 70) lit++; } return { n, share: lit / (d.length / 404) }; });
+      await page.locator(".now-next").click();
+      /* The middle of the window, where the test pattern's colours are, and the scene draws nothing coloured (over a wider area, 0.45 of it with the clip and 0.02 without). */
+      const mid = () => page.locator(".now-scene").evaluate((c) => { const d = c.getContext("2d").getImageData(c.width * 0.4, c.height * 0.3, c.width * 0.2, c.height * 0.25).data; let n = 0, lit = 0; for (let i = 0; i < d.length; i += 404) { n = (n * 31 + d[i] + d[i + 2]) % 1000003; if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 70) lit++; } return { n, share: lit / (d.length / 404) }; });
       if ((await until(async () => (await mid()).share > 0.25, 20000)) !== true) return "the clip isn't in the window: " + JSON.stringify(await mid());
       const was = await mid();
       await page.locator(".now-play").click();

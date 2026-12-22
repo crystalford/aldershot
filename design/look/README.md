@@ -21,7 +21,8 @@ the app.
 4. **One thing turns into the next.** The picture shrinks to a point, the point
    opens into a frame, "rear-view mirror" becomes a mirror. In the app:
    `src/scene.ts`, a section told as one scene. `src/sample-scene.ts` is this
-   piece written in its language, and Home opens it.
+   piece written in its language. Home opens `src/sample-scene2.ts`, the opening
+   of the essay.
 5. **Fast moves blur**, the way a shutter blurs them. In the app, in a scene.
 6. **Every sound belongs to something seen**, and the loudest moment is followed
    by the quietest. Not in the app yet.

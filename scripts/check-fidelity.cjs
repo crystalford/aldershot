@@ -2027,7 +2027,7 @@ const SIGNED_OFF = new Map([
   ["The last week of errors that reached the site: requests that failed, jobs that failed, and pages that threw in someone's browser. One mistake made many times is one row, with how many times.", "What the owner's error panel holds, and that one mistake is one row with a count."],
   ["Nothing has gone wrong in the last week that reached the site's log.", "The owner's error panel when it is empty."],
   ["SCENE", "The badge on the scene film on Home, beside the sample film's ESSAY (src/ui/pages/room.ts)."],
-  ["What he meant", "The scene film's name (src/sample-scene.ts): the McLuhan section of the canvas's own essay, told as one scene, after the owner's piece in design/look."],
+  ["The moon child", "The scene film's name (src/sample-scene2.ts): the opening of the owner's NASA essay, 22 Dec, told as one scene."],
   ["A section told as one scene, about a minute", "What the scene film on Home is, in the place the sample film says Video essay, 20 minutes (src/ui/pages/room.ts)."],
   ["Film real photos like a documentary", "A film-wide rule of the owner's, 22 Dec, after the look in design/look: \"let's just see it through the ALDERSHOT system\". Not the canvas's; the Rules lens lists it after the joins (src/photo-table.ts, src/film-wide.ts)."],
   ["A photo or a scan lies on a table under a light, and the camera drifts over it, sharp where it's looking, with dust in the air. Choose another camera on any shot's page. Off, a photo fills the frame and pushes in slowly.", "The photo rule's line on the Rules lens: what it does, where one shot is changed, and what off means."],

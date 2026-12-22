@@ -17,7 +17,8 @@ import { cueAt, LAG_S, lineOf, readScene, SceneError } from "../src/scene-read.t
 import { sceneEngine, type SceneKit, type TimedScene } from "../src/scene.ts";
 import { tableEngine, TABLE, type TablePicture } from "../src/photo-table.ts";
 import { linesOf, linesWithClips, SCENE_FACES, SPEAK_IN, withScenes } from "../src/film-staged.ts";
-import { SAMPLE_PICTURE_AT, SAMPLE_SCENE, sampleScenePlan } from "../src/sample-scene.ts";
+import { LOOK_SAMPLE, SAMPLE_PICTURE_AT, SAMPLE_SCENE, sampleScenePlan } from "../src/sample-scene.ts";
+import { OPENING_PICTURE_AT, OPENING_SCENE } from "../src/sample-scene2.ts";
 import { filmFrom, filmNow, filmScenes, getFilmPlan, openSampleScene, saveFilmScene } from "../src/film-store.ts";
 import { shotsNow, type PlayShot } from "../src/film-player.ts";
 import { filmRenderPlan, pictureUri } from "../src/film-render.ts";
@@ -165,17 +166,17 @@ const open = async () => {
   const raw = new DatabaseSync(":memory:");
   schema(raw);
   const db = fakeD1(raw) as unknown as D1Database;
-  const id = await openSampleScene(db, "u1");
+  const id = await openSampleScene(db, "u1", LOOK_SAMPLE);
   const now = async () => filmNow(db, id, (await getFilmPlan(db, id))!);
   return { db, id, now };
 };
 
 test("ACCEPTANCE: the McLuhan section opens as a film told as one scene, once a person, every cue finding its word and every picture there", async () => {
   const w = await open();
-  assert.equal(await openSampleScene(w.db, "u1"), w.id);
+  assert.equal(await openSampleScene(w.db, "u1", LOOK_SAMPLE), w.id);
   const needs = (await w.now()).film.sections[0].blocks.map((b) => pictureNeed(b));
   assert.deepEqual(needs.map((x, i) => (x === "done" ? -1 : i)).filter((i) => i >= 0), [3], "the one thing the page asks for is the clip the scene has a window for");
-  assert.notEqual(await openSampleScene(w.db, "u2"), w.id);
+  assert.notEqual(await openSampleScene(w.db, "u2", LOOK_SAMPLE), w.id);
   const shots = shotsNow(await w.now());
   assert.ok(shots.every((s) => s.scene?.key === "s1" && s.label === ""), shots[0].label);
   assert.ok(shots[0].stage && shots.slice(1).every((s) => !s.stage), "the scene is sent once");
@@ -296,4 +297,18 @@ test("the encoder reads the clip forward for the stretch it draws, puts every cl
   assert.ok(enc.includes('if (!canvas) throw new Error("the clip in the scene gave no picture");'));
   assert.match(enc, /const own = cut\.scene && cut\.clip && cut\.clip\.sound === true && cut\.url/);
   assert.match(playerScript(), /if \(st\) sceneClips\(st, sh\.scene\.at \+ lt\);\s*if \(st\) SC\.draw\(/);
+});
+
+test("ACCEPTANCE: the scene Home opens: every cue finds its word, every picture is there, it asks for one clip, and it ends on the point of light it began on", async () => {
+  const w = await open(), id = await openSampleScene(w.db, "u1");
+  assert.notEqual(id, w.id, "beside the one before it, which stays");
+  assert.equal(await openSampleScene(w.db, "u1"), id);
+  const now = await filmNow(w.db, id, (await getFilmPlan(w.db, id))!), shots = shotsNow(now), st = shots[0].stage;
+  assert.ok(st, shots[0].label);
+  assert.deepEqual(now.film.sections[0].blocks.map((b) => pictureNeed(b)).flatMap((x, i) => (x === "done" ? [] : [i])), [1]);
+  assert.deepEqual(linesWithClips(OPENING_SCENE), ["l1"]);
+  for (const p of Object.values(OPENING_PICTURE_AT)) assert.ok(existsSync(join(root, "public", p)), p);
+  const kit = kitOf(Object.fromEntries(Object.keys(OPENING_PICTURE_AT).map((n) => [n, paint(64, 36, [150, 150, 150])])));
+  const light = (t: number) => { const d = drawn(st.scene, t, kit); return bright(d, 900, 420, 1020, 540) > 5 && bright(d, 100, 100, 800, 900) + bright(d, 1120, 100, 1800, 900) < 20; }; /* a few stars either side */
+  assert.deepEqual([light(0.8), light(st.scene.dur - 0.05), light(56.6)], [true, true, false]);
 });
