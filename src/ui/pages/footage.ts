@@ -167,12 +167,13 @@ function tabs(active: FootTab, counts: Partial<Record<FootTab, number>>): string
      */
     .filter(([id]) => id !== "find" || active === "find");
 
-  return `<div style="margin-top:18px;display:flex;gap:4px;border-bottom:1px solid ${C.hairline}">${items
+  /* More tabs than a phone is wide: the strip scrolls within itself, where it used to run off the side with the last three out of reach. */
+  return `<div class="tab-strip" style="margin-top:18px;display:flex;gap:4px;border-bottom:1px solid ${C.hairline};overflow-x:auto;scrollbar-width:none">${items
     .map(([id, label]) => {
       const n = counts[id];
       return `<a href="/footage?tab=${id}" style="font-size:${SIZE.body};font-weight:500;padding:9px 14px;color:${
         id === active ? C.ink : C.ink45
-      };border-bottom:2px solid ${id === active ? C.ink : "transparent"};margin-bottom:-1px;white-space:nowrap">${label}${n == null ? "" : ` · ${n}`}</a>`;
+      };border-bottom:2px solid ${id === active ? C.ink : "transparent"};white-space:nowrap;flex:none">${label}${n == null ? "" : ` · ${n}`}</a>`;
     })
     .join("")}</div>`;
 }

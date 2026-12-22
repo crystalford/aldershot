@@ -46,7 +46,7 @@ export function esc(s: unknown): string {
 function wordmark(): string {
   const bar = (opacity: string) =>
     `<span class="mark-bar" style="width:5.5px;height:11px;background:${MARK_LEAD_DEFAULT};${opacity}border-radius:2px;transition:background-color .35s ease"></span>`;
-  return `<a href="/" data-mark="true" title="Your projects" style="display:flex;align-items:baseline;gap:4px;font-weight:600;font-size:${SIZE.wordmark};letter-spacing:-0.01em;cursor:pointer;color:${C.ink};text-decoration:none">aldershot<span style="display:inline-flex;align-items:flex-end;gap:2.5px;transform:translateY(-1px)">${bar("")}${bar("opacity:.5;")}${bar("opacity:.22;")}</span></a>`;
+  return `<a href="/" data-mark="true" title="Your projects" style="display:flex;align-items:baseline;gap:4px;font-weight:600;font-size:${SIZE.wordmark};letter-spacing:-0.01em;cursor:pointer;color:${C.ink};text-decoration:none" aria-label="Aldershot: your projects"><span class="mark-word">aldershot</span><span style="display:inline-flex;align-items:flex-end;gap:2.5px;transform:translateY(-1px)">${bar("")}${bar("opacity:.5;")}${bar("opacity:.22;")}</span></a>`;
 }
 
 /**
@@ -98,6 +98,31 @@ function initialFor(email: string | null | undefined): string {
  */
 export type NavAt = "projects" | "footage" | "new" | null;
 const PLACES: ReadonlyArray<[Exclude<NavAt, null>, string, string]> = [["projects", "/", "Projects"], ["footage", "/footage", "Footage"], ["new", "/make", "New"]];
+/**
+ * THE INITIAL OPENS WHAT IS YOURS: Settings, how it works, and the way out.
+ *
+ * It went straight to Settings, which left two things with no way to them:
+ * the manual, linked only from the page shown to somebody signed out, and
+ * signing out, a button a long way down a long page. A list that opens from
+ * the initial is where anybody looks for those (the owner, 22 Dec: "make it
+ * user-friendly… ready as an SaaS"). It is a details element, so it opens
+ * with no script at all; the script only closes it (src/ui/client.ts).
+ */
+function account(email: string | null): string {
+  const face = `width:28px;height:28px;border-radius:50%;background:${C.pill};display:flex;align-items:center;justify-content:center;font-size:${SIZE.secondary};font-weight:600;color:${C.ink};text-decoration:none;cursor:pointer`;
+  if (!email) return `<a href="/signin" style="font-size:${SIZE.secondary};font-weight:600;color:${C.ink70};text-decoration:none">Sign in</a>`;
+  const row = `display:block;width:100%;box-sizing:border-box;padding:9px 12px;border-radius:7px;font-family:inherit;font-size:${SIZE.secondary};font-weight:500;color:${C.ink};text-decoration:none;text-align:left;background:transparent;border:none;cursor:pointer`;
+  return `<details class="acct" style="position:relative">
+        <summary aria-label="Your account" title="Your account" style="${face};list-style:none">${initialFor(email)}</summary>
+        <div class="acct-menu" style="position:absolute;right:0;top:38px;z-index:20;min-width:210px;padding:6px;border-radius:${RADIUS.card};background:${C.surface};box-shadow:0 12px 32px rgba(0,0,0,0.5),inset 0 0 0 1px rgba(255,255,255,0.08)">
+          <div data-content style="padding:8px 12px 9px;font-size:${SIZE.meta};color:${C.ink45};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px">${esc(email)}</div>
+          <a href="/settings" style="${row}">Settings</a>
+          <a href="/manual" style="${row}">How it works</a>
+          <form method="POST" action="/auth/signout" style="margin:0"><button type="submit" style="${row};color:${C.ink70}">Sign out</button></form>
+        </div>
+      </details>`;
+}
+
 function nav(email: string | null, column: string, here: NavAt): string {
   /*
    * THE BAR IS AS WIDE AS THE PAGE UNDER IT.
@@ -109,11 +134,11 @@ function nav(email: string | null, column: string, here: NavAt): string {
    * that a page never declares its own width — not that every surface is
    * 960 — so the shell hands the bar the same measure it hands the body.
    */
-  return `<div style="border-bottom:1px solid rgba(255,255,255,0.06);position:sticky;top:0;background:rgba(16,16,19,0.86);backdrop-filter:blur(14px);z-index:5;padding:0 ${LAYOUT.gutter}"><div style="display:flex;align-items:center;gap:22px;width:${column};margin:0 auto;height:52px">
+  return `<div style="border-bottom:1px solid rgba(255,255,255,0.06);position:sticky;top:0;background:rgba(16,16,19,0.86);backdrop-filter:blur(14px);z-index:5;padding:0 ${LAYOUT.gutter}"><div class="bar-row" style="display:flex;align-items:center;width:${column};margin:0 auto;height:52px">
     ${wordmark()}
     ${email ? `<nav class="bar-places" aria-label="Aldershot">${PLACES.map(([id, href, name]) => `<a href="${href}"${id === here ? ` aria-current="page"` : ""}>${name}</a>`).join("")}</nav>` : ""}
     <div style="flex:1;display:flex;gap:18px;justify-content:flex-end;align-items:center">
-      <a href="/settings" title="${esc(email ?? "Settings")}" style="width:28px;height:28px;border-radius:50%;background:${C.pill};display:flex;align-items:center;justify-content:center;font-size:${SIZE.secondary};font-weight:600;color:${C.ink};text-decoration:none;cursor:pointer">${initialFor(email)}</a>
+      ${account(email)}
     </div>
   </div>
   </div>`;
@@ -440,13 +465,18 @@ p,div{text-wrap:pretty}
 .film-main{grid-area:main;min-width:0}
 .film-now{grid-area:now;position:sticky;top:88px}
 /* The bar's places, and Home (src/ui/pages/projects.ts). */
+.bar-row{gap:22px}
+.acct summary::-webkit-details-marker{display:none}
+.acct-menu a:hover,.acct-menu button:hover{background:rgba(236,236,241,0.07)}
 .bar-places{display:flex;gap:4px;align-items:center}
 .bar-places a{font-size:13px;font-weight:500;padding:7px 11px;border-radius:7px;color:rgba(236,236,241,0.6);text-decoration:none;white-space:nowrap}
 .bar-places a:hover{color:#ECECF1}
 .bar-places a[aria-current]{color:#ECECF1;font-weight:600;background:rgba(236,236,241,0.08)}
 .proj-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:26px 20px}
 .start-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-@media (max-width: 520px){.bar-places a{padding:7px 8px}.proj-grid{grid-template-columns:1fr}}
+@media (max-width: 520px){.bar-row{gap:10px}.bar-places{gap:2px}.bar-places a{padding:7px 8px}.proj-grid{grid-template-columns:1fr}}
+/* The narrowest phones: the mark without the word, so the places and the initial both fit. */
+@media (max-width: 400px){.mark-word{display:none}}
 /* Full screen (src/ui/pages/film-player.ts): the frame over everything, as big as its shape allows, its controls gone while it plays untouched. */
 .now-still{overflow:hidden}
 .now-theatre.now-wide{position:fixed;inset:0;z-index:9999;background:#000;display:flex;align-items:center;justify-content:center}
@@ -636,6 +666,8 @@ img{opacity:1;animation:imgIn .22s ease}
 @media (prefers-reduced-motion: reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 ::selection{background:rgba(217,179,106,0.3)}
 html{scrollbar-gutter:stable}
+/* The browser's own controls (a sound player, a date, a scrollbar) are drawn for a dark page: the sound player in a cut was a white pill. */
+:root{color-scheme:dark}
 *{scrollbar-width:thin;scrollbar-color:#2A2A31 transparent}
 ::-webkit-scrollbar{width:9px;height:9px}
 ::-webkit-scrollbar-thumb{background:#2A2A31;border-radius:99px;border:2px solid ${C.canvas}}

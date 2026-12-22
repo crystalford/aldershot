@@ -450,7 +450,7 @@ export function workingRow(jobs: WorkingJob[], done: FinishedJob[] = []): string
       ? `background:${ACCENT.red}`
       : `background:${C.ink32}`;
   const line = running ? workingLine(jobs) : finishedLine(done);
-  return `<div id="workingRow" style="margin-top:16px;display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:${RADIUS.card};background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.04)">
+  return `<div id="workingRow" style="margin-top:16px;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:12px 16px;border-radius:${RADIUS.card};background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.04)">
     <span style="width:6px;height:6px;border-radius:50%;${dot};flex:none"></span>
     <!-- data-content: this sentence is assembled around the user's own video
          titles, so it can never match the prototype's fixed wording. It was

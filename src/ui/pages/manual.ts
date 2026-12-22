@@ -42,7 +42,7 @@ const ROSE = "#E3A29B";
 const SCOL: Record<string, string> = { A: "#D8CFB8", B: "#8FA3B8", C: "#9A8FD0" };
 
 export interface ManualData {
-  /** Signed in: the bar goes Home. Signed out: Sign in and Start a film. */
+  /** Signed in: the bar has the app's three places. Signed out: Sign in and Start a film. */
   signedIn: boolean;
   /** The person's monthly limit for generated things, in dollars; the default for a visitor. */
   limitUsd: number;
@@ -266,7 +266,7 @@ export function renderManual(d: ManualData): string {
 <div style="min-height:100vh;background:#101013;color:${INK};font-family:'Instrument Sans',sans-serif;-webkit-font-smoothing:antialiased">
   <div style="display:flex;align-items:center;gap:22px;height:52px;padding:0 24px;border-bottom:1px solid rgba(255,255,255,0.06)">
     <a href="/" aria-label="Aldershot home" style="display:inline-flex;align-items:baseline;gap:4px;font-weight:600;font-size:15.5px;letter-spacing:-0.01em">aldershot<span aria-hidden="true" style="display:inline-flex;align-items:flex-end;gap:2.5px;transform:translateY(-1px)"><span style="width:5.5px;height:11px;background:${INK};border-radius:2px"></span><span style="width:5.5px;height:11px;background:${INK};opacity:.5;border-radius:2px"></span><span style="width:5.5px;height:11px;background:${INK};opacity:.22;border-radius:2px"></span></span></a>
-    ${d.signedIn ? `<div style="display:flex;gap:18px;font-size:13px"><a href="/" style="color:rgba(236,236,241,0.55)">Home</a></div>` : ""}
+    ${d.signedIn ? `<div style="display:flex;gap:18px;font-size:13px;color:rgba(236,236,241,0.55)"><a href="/">Projects</a><a href="/footage">Footage</a><a href="/make">New</a></div>` : ""}
     <div style="flex:1"></div>
     ${d.signedIn ? "" : `<a href="/signin" style="font-size:13px;color:rgba(236,236,241,0.7)">Sign in</a><a href="/#start" style="font-size:13px;font-weight:600;padding:7px 13px;border-radius:7px;background:${INK};color:#101013">Start a film</a>`}
   </div>
@@ -284,7 +284,7 @@ export function renderManual(d: ManualData): string {
         ${p("Two of the examples below are live — the same engine as the Studio, running on the sample vlogs.", "font-size:13.5px;color:rgba(236,236,241,0.5)")}
 
         ${ch("start", 1, "Start with a sentence", `
-          ${p("Home is where you say what you want to make, in your own words — “a twenty-minute essay about NASA as a medium”, “cut my three vlogs about moving down to six minutes”. Aldershot reads it as one of six kinds and opens the right project. Attach footage and it reads that too.")}
+          ${p("New is where you say what you want to make, in your own words — “a twenty-minute essay about NASA as a medium”, “cut my three vlogs about moving down to six minutes”. Aldershot reads it as one of six kinds and opens the right project. Attach footage and it reads that too.")}
           <div style="margin-top:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">
             ${KINDS.map(([name, what, op]) => `<div style="${card};padding:14px 15px;opacity:${op}"><div style="font-size:14px;font-weight:600">${name}</div><div style="margin-top:4px;font-size:12.5px;line-height:1.5;color:rgba(236,236,241,0.6)">${what}</div></div>`).join("")}
           </div>`)}

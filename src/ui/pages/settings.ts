@@ -499,8 +499,8 @@ function errorsPanel(rows: KeptError[], now: number): string {
 function trashBlock(rows: TrashRow[]): string {
   const when = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
-  const row = (t: TrashRow) => `<div data-item-row style="display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:${RADIUS.card};background:${C.surface}">
-    <span data-content style="flex:1;min-width:0;font-size:${SIZE.secondary};color:${C.ink};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.label)}</span>
+  const row = (t: TrashRow) => `<div data-item-row style="display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:11px 14px;border-radius:${RADIUS.card};background:${C.surface}">
+    <span data-content style="flex:1 1 160px;min-width:0;font-size:${SIZE.secondary};color:${C.ink};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.label)}</span>
     <span data-content style="flex:none;font-size:${SIZE.meta};color:${C.ink45};font-family:${FONT.mono}">${esc(t.entity === "source" ? "video" : "edit")} · ${esc(when(t.deleted_at))}</span>
     <button class="trash-restore" data-kind="${t.entity === "source" ? "sources" : "projects"}" data-id="${esc(t.entity_id)}" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:6px 12px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};border:none;cursor:pointer;font-family:${FONT.ui}">Put it back</button>
     <!-- The only control in this product that removes a byte from R2. It asks

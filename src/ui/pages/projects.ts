@@ -10,6 +10,7 @@
  * reading a list.
  */
 
+import { allProjectsSays, LIST_SHOWS } from "./home-projects.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { itemMenu } from "../item-menu.ts";
@@ -165,7 +166,9 @@ export function editList(projects: ProjectRow[]): string {
    * position should mean "when did I last work on this", not a rank the
    * product invented.
    */
-  const [first, ...rest] = [...projects].sort((a, b) => b.updated_at - a.updated_at);
+  const [first, ...every] = [...projects].sort((a, b) => b.updated_at - a.updated_at);
+  /* The newest, and the way to all of them: this list ran to as many screens as there were projects, and Projects is where all of them are. */
+  const rest = every.slice(0, LIST_SHOWS - 1);
 
   return `${hero(first)}
   ${
@@ -173,6 +176,7 @@ export function editList(projects: ProjectRow[]): string {
       ? `<div style="margin-top:32px">
           <div style="font-size:${SIZE.body};font-weight:600;color:rgba(236,236,241,0.5);padding-left:2px">Everything else</div>
           <div style="margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:8px">${rest.map(card).join("")}</div>
+          ${every.length > rest.length ? `<div style="margin-top:18px"><a href="/?all=1" data-content style="font-size:${SIZE.secondary};font-weight:600;color:${C.ink70};text-underline-offset:3px">${allProjectsSays(projects.length)}</a></div>` : ""}
           ${selectBar("edit")}
         </div>`
       : ""

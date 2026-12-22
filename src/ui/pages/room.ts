@@ -457,7 +457,8 @@ const TABS: Array<[RoomTab, string]> = [
 
 function tabs(active: RoomTab, counts: RoomData["counts"], projects: number): string {
   const n = (t: RoomTab) => (t === "videos" ? counts.sources : t === "highlights" ? counts.moments : projects);
-  return `<div style="display:flex;gap:16px;align-items:baseline;flex-wrap:wrap">${TABS.map(
+  /* Projects is on the bar now, on every page; here it was a third way to the same list, and pressing it left the room. */
+  return `<div style="display:flex;gap:16px;align-items:baseline;flex-wrap:wrap">${TABS.filter(([t]) => t !== "projects").map(
     ([t, name]) =>
       `<a href="/?tab=${t}" style="font-size:${SIZE.body};text-decoration:none;color:${t === active ? C.ink : C.ink45};font-weight:${t === active ? 600 : 500}">${name}<span data-content style="margin-left:6px;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink32}">${n(t)}</span></a>`,
   ).join("")}</div>`;

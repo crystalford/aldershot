@@ -26,37 +26,44 @@ import { page } from "../src/ui/shell.ts";
 const render = (email: string | null) =>
   page({ title: "t", view: "cut", screenLabel: "Cutting room", email }, "<p>body</p>");
 
-test("a signed-in page shows the signed-in initial", () => {
-  const html = render("chris@example.com");
-  /* The avatar is the last thing in the nav's right-hand group. Asserted on
-     the link to Settings, so this cannot pass on a stray C elsewhere. */
-  assert.match(html, /href="\/settings"[^>]*>C</, "the avatar must carry the initial");
-  assert.match(html, /title="chris@example\.com"/, "and name the account it belongs to");
+/* The bar, from <body> to where the page starts. */
+const barOf = (html: string): string => { const from = html.indexOf("<body>"); return html.slice(from, html.indexOf("data-screen-label", from)); };
+
+test("a signed-in page shows the signed-in initial, and it opens what is theirs: Settings, how it works, and the way out", () => {
+  const bar = barOf(render("chris@example.com"));
+  assert.match(bar, /<details class="acct"[^>]*>\s*<summary aria-label="Your account"[^>]*>C<\/summary>/, "the initial, on the thing that opens the list");
+  const menu = /<div class="acct-menu"[\s\S]*?<\/details>/.exec(bar)![0];
+  assert.match(menu, />chris@example\.com</, "and the list names the account it belongs to");
+  assert.deepEqual([...menu.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]), [["/settings", "Settings"], ["/manual", "How it works"]]);
+  assert.match(menu, /<form method="POST" action="\/auth\/signout"[^>]*><button type="submit"[^>]*>Sign out<\/button><\/form>/);
+  /* It opens with no script (a details element); the script only closes it. */
+  const client = readFileSync(join(import.meta.dirname, "..", "src/ui/client.ts"), "utf8");
+  assert.ok(client.includes('document.querySelectorAll("details.acct[open]").forEach((d) => { if (!d.contains(e.target)) d.removeAttribute("open"); });'));
+  assert.ok(client.includes('if (e.key === "Escape") document.querySelectorAll("details.acct[open]")'));
 });
 
 test("the initial comes from the address, whatever shape the address is", () => {
   /* The product never asks for a name, so the address is the only name it has.
      Leading digits and punctuation are not an initial. */
-  assert.match(render("7hazel@example.com"), /href="\/settings"[^>]*>H</);
-  assert.match(render("  Bea@Example.com "), /href="\/settings"[^>]*>B</);
+  assert.match(barOf(render("7hazel@example.com")), /<summary[^>]*>H<\/summary>/);
+  assert.match(barOf(render("  Bea@Example.com ")), /<summary[^>]*>B<\/summary>/);
 });
 
-test("signed out is a bullet, and that is the only time a bullet is right", () => {
+test("signed out, the bar offers the way in and names nobody", () => {
   /* Passing null is a statement. The bug was reaching this state by omission,
-     on pages where somebody WAS signed in. */
-  assert.match(render(null), /href="\/settings"[^>]*>•</);
-  /*
-   * ON THE AVATAR'S OWN TITLE, not on the page having no titles at all.
-   *
-   * It used to assert that nothing anywhere carried a title, which was true
-   * only because nothing else did. The wordmark now carries the prototype's
-   * — "Close the project — back to your footage" — and that assertion went
-   * red for a reason that has nothing to do with what it was protecting.
-   * The claim is that a signed-out page does not name an account.
-   */
-  const anon = render(null).match(/href="\/settings"[^>]*title="([^"]*)"/);
-  assert.ok(anon, "the avatar must still say what it is");
-  assert.equal(anon[1], "Settings", "and name nobody");
+     on pages where somebody WAS signed in; it showed a bullet that went to
+     Settings, which for somebody signed out is a page they can't open. */
+  const bar = barOf(render(null));
+  assert.match(bar, /<a href="\/signin"[^>]*>Sign in<\/a>/);
+  assert.ok(!bar.includes("acct") && !bar.includes("/settings") && !bar.includes("@"));
+});
+
+test("a picture that didn't arrive leaves its place empty, and the browser's own controls are drawn dark", () => {
+  const client = readFileSync(join(import.meta.dirname, "..", "src/ui/client.ts"), "utf8"), html = render("chris@example.com");
+  assert.ok(client.includes('document.addEventListener("error", (e) => { if (e.target && e.target.tagName === "IMG") noPicture(e.target); }, true);'), "caught on the way down: an error on a picture doesn't bubble");
+  assert.ok(client.includes('if (img.complete && img.naturalWidth === 0 && img.getAttribute("src")) noPicture(img);'), "and one that failed before the script ran");
+  assert.ok(html.includes(":root{color-scheme:dark}"));
+  assert.ok(html.includes("@media (max-width: 400px){.mark-word{display:none}}") && html.includes('<span class="mark-word">aldershot</span>'), "the narrowest phones get the mark without the word");
 });
 
 test("the page cannot be rendered without saying who is signed in", () => {

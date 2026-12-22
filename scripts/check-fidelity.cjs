@@ -654,6 +654,20 @@ const protoRaw = normalise(PROTO);
  * would have hidden the next paraphrase along with this one.
  */
 const SIGNED_OFF = new Map([
+  /* THE ONCE-OVER, 22 Dec (the owner: "audit it… nice and polished and ready as an SaaS"). */
+  ["There's nothing at this address.", "A wrong address, a deleted project or somebody else's: the page a bare \"404 Not Found\" used to be (src/ui/pages/not-found.ts). The design has no such page."],
+  ["The link may be wrong, or what it led to has been deleted.", "Under it. The same words for all three cases, so the page never says a thing exists to somebody it isn't for."],
+  ["Your projects", "The way off the not-found page for somebody signed in; also the wordmark's title."],
+  ["Back to the start", "The same for somebody signed out; the error page already says it."],
+  ["How it works", "The manual, in the list the initial opens: nothing in the app led to it once signed in."],
+  ["Sign out", "In that list as well as on Settings."],
+  ["Your account", "What the initial is called, for a screen reader and on hover."],
+  /* THE DOSSIER on the Scout board (src/ui/pages/board.ts, docs/labs/DOSSIER.md): shown once a run has verified finds, which the fixture has only after the presses have run on it, so a second gate on one database met these unsigned. */
+  ["The dossier", "The folded record at the foot of the Scout board (DOSSIER_TITLE)."],
+  ["When it was said", "The dossier's first table: the finds by the date their source was published."],
+  ["Every verified find, by the date its source was published.", "The line under it."],
+  ["What each beat has, by year", "The dossier's second table."],
+  ["Try again", "On a find the home downloader couldn't fetch, in a cut's Footage (src/ui/pages/cut.ts): asks it again. Shown only after a failed fetch."],
   /* HOME IS YOUR PROJECTS (src/ui/pages/home-projects.ts). The owner, 22 Dec: "hard to navigate. i gotta go back go to footage go to projects… try to make it a more cohesive platform". The design's Home is a list of videos; a film made from a script has none. */
   ["From a script", "Home, the first way to start: a film from words."],
   ["Paste what you'll say. It becomes a film, a part at a time.", "What that does."],

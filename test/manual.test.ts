@@ -118,9 +118,9 @@ test("the bar and the limit: a visitor is offered the way in, and someone signed
   assert.match(out, /href="\/signin"[^>]*>Sign in</);
   assert.match(out, /href="\/#start"[^>]*>Start a film</);
   assert.match(out, />\$50</);
-  assert.doesNotMatch(out, />Home</);
+  assert.doesNotMatch(out, /href="\/make"/);
   const none = page(true, 0);
-  assert.match(none, />Home</);
+  assert.deepEqual([...none.matchAll(/<a href="(\/|\/footage|\/make)">([^<]+)<\/a>/g)].map((m) => m[2]), ["Projects", "Footage", "New"], "the app's own three places");
   assert.doesNotMatch(none, />Sign in</);
   assert.match(none, />None</);
   assert.ok(none.includes("You’ve set no generated pictures at all."));
