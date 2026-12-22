@@ -92,7 +92,7 @@ import { checkLink } from "./link-check.ts";
 import { spanIn } from "./film-ramp.ts";
 import { askTempo } from "./film-tempo.ts";
 import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-agent.ts";
-import { AGENT_VERSION, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, queueRead, queueWanted, retryMission, retryShot, shotSays, wantedOf } from "./home-fetch.ts";
+import { AGENT_VERSION, askLonger, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, queueRead, queueWanted, retryMission, retryShot, shotSays, wantedOf, wholeClipS, FETCHED_TERMS } from "./home-fetch.ts";
 import { archiveRow, archiveSearch, archiveVideo } from "./stock-archive.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
 import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, createFilmFromScript, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
@@ -3129,9 +3129,18 @@ app.post("/fetcher/:id/:step{begin|finish|fail}", async (c) => {
   const b = now?.film.sections.find((s) => s.id === j.section)?.blocks[j.block];
   let find = null;
   for (const f of now?.finds ?? []) if (f.ref.section === j.section && f.ref.i === j.block && (!find || f.at >= find.at)) find = f;
-  const put = b && now
-    ? await attachFetched(c.env.DB, j, { find, kind: b.picture.kind, hasClip: !!clipOf(now.clips, { section: j.section, i: j.block }), sync: b.sound.mode === "sync" })
+  const ref = { section: j.section, i: j.block }, on = now ? clipOf(now.clips, ref) : null;
+  /* The shorter stretch of the same video, fetched before this one, gives way to it; anything else on the shot is the person's and stays. */
+  const longer = Boolean(on && on.stock?.licence === FETCHED_TERMS && on.stock.url === j.url);
+  const put = b && now && plan
+    ? await attachFetched(c.env.DB, j, { find, kind: b.picture.kind, hasClip: Boolean(on) && !longer, sync: b.sound.mode === "sync" })
     : { onShot: false, why: "The film isn't there any more." };
+  if (put.onShot && on) await dropFilmClip(c.env.DB, j.project_id, ref, on.id);
+  /* Somebody speaking, and all of it is here: the shot is as long as they speak for, as a rule that can be switched off. A length set by hand is left. */
+  const whole = put.onShot && b?.sound.mode === "sync" ? wholeClipS(j) : null;
+  if (whole && now && plan && whole !== b!.dur && !now.rules.some((r) => r.on && r.kind === "shot" && r.section === ref.section && r.block === ref.i && r.secs)) {
+    await addFilmRule(c.env.DB, j.project_id, { kind: "shot", section: ref.section, block: ref.i, secs: whole, text: `“${now.film.sections.find((s) => s.id === ref.section)!.title}”, shot ${ref.i + 1}: as long as its clip, ${whole} seconds.` }, plan.acts.length);
+  }
   return c.json({ ok: true, line: `${done.line} ${put.why}` });
 });
 app.put("/fetcher/:id/part/:n{[0-9]{1,5}}", async (c) => {
@@ -3249,6 +3258,7 @@ async function queueFinds(db: D1Database, user: { id: string; is_owner?: number 
   const st = await fetcherStatus(db, user.id);
   if (!st.on) return null;
   await queueWanted(db, user.id, projectId, wantedOf(now.film, now.finds, now.clips));
+  await askLonger(db, user.id, projectId, now.film, now.clips);
   return { seenAt: st.seenAt };
 }
 

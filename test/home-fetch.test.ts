@@ -17,7 +17,7 @@ import { DatabaseSync } from "node:sqlite";
 import {
   AGENT_VERSION, agoWords, attachFetched, beginUpload, claimNext, CLAIM_TIMEOUT_MIN, dropFetcher, failFetch, fetchable, fetcherStatus, fetcherUser, FETCHED_TERMS, finishUpload, jobForAgent, jobForShot,
   LEAD_S, LEAST_S, MAX_TRIES, mayFetch, MOST_S, newFetcherKey, ONLINE_MS, PART_BYTES, putPart, queueWanted, retryShot, shotSays, TAIL_S, upcomingWait, wantedOf, windowOf, type FetchJob,
-  fetchedSource, jobsForMissions, missionSays, missionsWanted, queueMissions, retryMission,
+  fetchedSource, jobsForMissions, askLonger, endedEarly, SPOKEN_S, wholeClipS, missionSays, missionsWanted, queueMissions, retryMission,
 } from "../src/home-fetch.ts";
 import { outsideFootage } from "../src/ui/pages/cut.ts";
 import { agentPs1, installLine, installPs1, siteOf, UNINSTALL_PS1 } from "../src/home-fetch-agent.ts";
@@ -253,7 +253,7 @@ test("the upload goes in numbered parts and is finished only when every part it 
   assert.deepEqual(await putPart(db, b, "u1", job.id, 1, new ArrayBuffer(3)), { ok: false, line: "Begin the upload first." });
   assert.deepEqual(await beginUpload(db, b, "u2", job.id), { ok: false, line: "No such job waiting." }, "another person's key reaches nothing");
   assert.equal((await beginUpload(db, b, "u1", job.id)).ok, true);
-  const key = `u/u1/films/${id}/clips/${ref.section}-0-home-${job.id}.mp4`;
+  const key = `u/u1/films/${id}/clips/${ref.section}-0-home-${job.id}-${Math.round(job.to_s!)}.mp4`;
   assert.equal((raw.prepare("SELECT r2_key FROM home_fetch_jobs").get() as { r2_key: string }).r2_key, key, "kept where the person's own clips are");
   for (const n of [0, -1, 1.5, 10_001]) assert.deepEqual(await putPart(db, b, "u1", job.id, n, new ArrayBuffer(1)), { ok: false, line: "Bad part number." }, String(n));
   await putPart(db, b, "u1", job.id, 1, new Uint8Array([1, 2, 3]).buffer as ArrayBuffer);
@@ -281,6 +281,50 @@ test("the upload goes in numbered parts and is finished only when every part it 
   const shot = shotsNow({ ...(await filmNow(db, id, plan)), finds: [f] })[0];
   assert.deepEqual([shot.look, shot.label, shot.by], ["clip", FETCHED_LABEL, "Credit: NASA"]);
   assert.ok(FETCHED_TERMS.includes("for your own use") && FETCHED_TERMS.includes("Not cleared for publishing"));
+});
+
+test("somebody speaking is fetched for the whole thought, not the shot's planned length; one cut off is asked for once more, and the shot can take the clip's length", async () => {
+  assert.equal(SPOKEN_S, 60);
+  assert.deepEqual([windowOf(0, 14, true), windowOf(125.4, 14, true)], [{ from: 0, to: 63 }, { from: 122.4, to: 185.4 }], "a minute past where the words start, whatever the shot was planned at");
+  const { raw, db } = fresh();
+  const { id, ref } = await filmWithFind(db);
+  const f = find(ref, { startS: 0 }), key = "u/u1/films/x/clips/short.mp4";
+  let now = await filmNow(db, id, (await getFilmPlan(db, id))!);
+  assert.equal(wantedOf(now.film, [f], now.clips)[0].spoken, false, "a voice over it isn't somebody speaking in it");
+  now.film.sections[0].blocks[0].sound.mode = "sync";
+  const w = wantedOf(now.film, [f], now.clips);
+  assert.equal(w[0].spoken, true);
+  await queueWanted(db, "u1", id, w, T0);
+  const row = () => ({ ...(raw.prepare("SELECT status, from_s, to_s FROM home_fetch_jobs").get() as object) });
+  assert.deepEqual(row(), { status: "queued", from_s: 0, to_s: 63 });
+  /* One fetched before this, at the shot's own length: 21 of 28 seconds. */
+  const was = (over: string) => raw.prepare(`UPDATE home_fetch_jobs SET status = 'done', to_s = 21, seconds = 21.02, r2_key = '${key}' ${over}`).run();
+  was("");
+  await addFilmClip(db, { projectId: id, ref, key, mime: "video/mp4", durMs: 21020, stock: { credit: "x", url: f.url, licence: FETCHED_TERMS, note: "x" } }, T0 + 1);
+  const ask = async (user = "u1") => askLonger(db, user, id, now.film, await filmClips(db, id));
+  assert.equal(await ask(), 0, "not heard, so nobody is cut off");
+  raw.prepare("UPDATE film_clips SET own_sound = 1").run();
+  assert.equal(await ask("u2"), 0, "nobody else's");
+  was(", seconds = 15");
+  assert.equal(await ask(), 0, "the video was over by then: that is all of it");
+  was(", r2_key = 'another.mp4'");
+  assert.equal(await ask(), 0, "the clip on the shot isn't the one this fetched");
+  was("");
+  assert.equal(await ask(), 1);
+  assert.deepEqual(row(), { status: "queued", from_s: 0, to_s: 63 });
+  assert.equal(await ask(), 0, "already asked for");
+  raw.prepare("UPDATE home_fetch_jobs SET status = 'done', seconds = 63").run();
+  assert.equal(await ask(), 0, "once: a minute is all that is asked for");
+  /* The length it gives the shot. */
+  const j = (o: Partial<FetchJob>) => ({ from_s: 0, to_s: 63, at_s: 0, seconds: 28.1, ...o }) as FetchJob;
+  assert.equal(wholeClipS(j({})), 28);
+  assert.equal(wholeClipS(j({ seconds: 28.4 })), 29, "a word at the end isn't lost to the rounding");
+  assert.equal(wholeClipS(j({ from_s: 7, to_s: 70, at_s: 10, seconds: 23 })), 20, "counted from where the words start");
+  assert.equal(wholeClipS(j({ seconds: 63 })), null, "there is more of the video than was fetched");
+  assert.equal(wholeClipS(j({ to_s: 21, seconds: 21.02 })), null, "nor when only the shot's own stretch was");
+  assert.equal(wholeClipS(j({ seconds: null })), null);
+  assert.equal(wholeClipS(j({ seconds: 0.4 })), null);
+  assert.equal(endedEarly({ from_s: 0, to_s: 21, seconds: 20.98 }), false, "a file a frame short isn't a video that ended");
 });
 
 test("a fetched file goes on its shot only if the shot is still waiting for that find", async () => {
@@ -388,11 +432,14 @@ test("the routes: outside the login and open only to a key whose person still ha
   }
   assert.ok(doors.includes('if (!(await fetcherFor(c, key))) return c.text("That key isn\'t one. Make a new one in Settings.", 403);'));
   assert.equal((doors.match(/JOB_ID\.test\(id\)/g) ?? []).length, 2);
-  assert.ok(doors.includes("attachFetched(c.env.DB, j, { find, kind: b.picture.kind, hasClip: !!clipOf(now.clips, { section: j.section, i: j.block }), sync: b.sound.mode === \"sync\" })"));
+  assert.ok(doors.includes("attachFetched(c.env.DB, j, { find, kind: b.picture.kind, hasClip: Boolean(on) && !longer, sync: b.sound.mode === \"sync\" })"));
+  /* A longer stretch takes the place of the shorter one of the same video, and of nothing else; the shot takes the clip's length unless one was set. */
+  assert.ok(doors.includes("const longer = Boolean(on && on.stock?.licence === FETCHED_TERMS && on.stock.url === j.url);") && doors.includes("if (put.onShot && on) await dropFilmClip(c.env.DB, j.project_id, ref, on.id);"));
+  assert.ok(doors.includes('const whole = put.onShot && b?.sound.mode === "sync" ? wholeClipS(j) : null;') && doors.includes("!now.rules.some((r) => r.on && r.kind === \"shot\" && r.section === ref.section && r.block === ref.i && r.secs)"));
   /* Both pages put the film's finds on the list, for the owner with a key. */
   assert.equal((index.match(/await queueFinds\(c\.env\.DB, user, project\.id, now\);/g) ?? []).length, 2);
   const q = index.slice(index.indexOf("async function queueFinds("), index.indexOf("/** A shot whose fetch failed"));
-  assert.ok(q.includes("if (!mayFetch(user)) return null;") && q.includes("if (!st.on) return null;"));
+  assert.ok(q.includes("if (!mayFetch(user)) return null;") && q.includes("if (!st.on) return null;") && q.includes("await askLonger(db, user.id, projectId, now.film, now.clips);"));
   const settings = index.slice(index.indexOf('app.post("/settings/fetcher"'), index.indexOf("/**", index.indexOf('app.post("/settings/fetcher"')));
   assert.ok(settings.includes("const user = await requireUser(c);\n  if (!mayFetch(user)) return c.redirect(\"/settings\", 303);"));
   const again = index.slice(index.indexOf('app.post("/p/:id/film/shot/fetch"'), index.indexOf("\n});", index.indexOf('app.post("/p/:id/film/shot/fetch"')));
