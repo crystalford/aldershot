@@ -131,7 +131,7 @@ test("the camera is a shot rule, closed: one of the five moves, and a point only
   assert.equal(cam([]), undefined);
   assert.deepEqual(cam([r(1, { move: "left" })]), { move: "left" });
   assert.deepEqual(cam([r(2, { move: "punch", focus: { x: 0.1, y: 0.2 } }), r(1, { move: "left" })]), { move: "punch", focus: { x: 0.1, y: 0.2 } });
-  assert.equal(cam([r(1, { move: "left" }), r(2, { move: "in" })]), undefined);
+  assert.deepEqual(cam([r(1, { move: "left" }), r(2, { move: "in" })]), { move: "in" }, "the slow push is a choice, and holds like one");
   assert.equal(cam([r(1, { move: "left" }, false)]), undefined, "switched off, it is as planned");
   /* A stored plan never carries one. */
   assert.ok(!JSON.stringify(plan).includes('"camera"'));
@@ -175,7 +175,7 @@ test("ACCEPTANCE: the shot's page sets the move, only a change is written, and a
   assert.deepEqual(MOVES.map((m) => MOVE_SAYS[m]), ["pushes in slowly", "drifts left", "drifts right", "punches in to a detail", "holds still", "slides past, near things moving more than far ones", "pulls focus"]);
   /* Back to the slow push is a rule too, and leaves the shot as it started. */
   assert.equal(await set({ move: "in" }), 1);
-  assert.equal((await f.plan()).sections.find((s) => s.id === "s3")!.blocks[1].camera, undefined);
+  assert.deepEqual((await f.plan()).sections.find((s) => s.id === "s3")!.blocks[1].camera, { move: "in" });
   /* Not a move: nothing. */
   assert.equal(await set({ move: "spin" }), 0);
 
@@ -250,7 +250,7 @@ test("the shot's page: Camera on a generated shot, the move it has checked; once
   };
   /* Made, the slow push: the five in the canvas's order, the hint, the script, and no dot. */
   let html = page(undefined, true);
-  assert.deepEqual([...html.matchAll(/<input type="radio" name="move" value="(\w+)"( checked)?/g)].map((m) => [m[1], Boolean(m[2])]), [["in", true], ["left", false], ["right", false], ["punch", false], ["still", false], ["parallax", false], ["rack", false], ["reveal", false]]);
+  assert.deepEqual([...html.matchAll(/<input type="radio" name="move" value="(\w+)"( checked)?/g)].map((m) => [m[1], Boolean(m[2])]), [["in", true], ["left", false], ["right", false], ["punch", false], ["still", false], ["parallax", false], ["rack", false], ["reveal", false], ["table", false]]);
   for (const m of MOVES) assert.ok(html.includes(`>${MOVE_TEXT[m]}</label>`));
   assert.ok(html.includes("Click the picture where the punch-in should land."));
   assert.ok(studio.includes('"Click the picture where the punch-in should land."'));
@@ -280,6 +280,6 @@ test("the moves are a closed list everywhere they are named", () => {
   /* The canvas's seven, and after them the one that is ours: "read", for a page the person brought (test/film-read.test.ts). */
   assert.deepEqual([...MOVES], all);
   /* And "reveal", the canvas's Archive reveal, which on a still is a camera move (test/film-pitch.test.ts). */
-  assert.deepEqual(Object.keys(MOVE_TEXT), [...all, "read", "reveal"]);
-  assert.deepEqual(Object.keys(MOVE_SAYS), [...all, "read", "reveal"]);
+  assert.deepEqual(Object.keys(MOVE_TEXT), [...all, "read", "reveal", "table"]);
+  assert.deepEqual(Object.keys(MOVE_SAYS), [...all, "read", "reveal", "table"]);
 });

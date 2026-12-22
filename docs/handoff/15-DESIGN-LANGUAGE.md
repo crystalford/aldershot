@@ -103,3 +103,9 @@ Three departures, each argued rather than assumed:
   (`kineticAt`). *Why:* the owner watched one made the old way, muted: "all it
   says is like information … that's not how it should work". Most people meet a
   film muted.
+- **A real photo is a thing on a table, not a slide.** It lies tilted under a
+  light and the camera drifts over it, sharp where it is aimed
+  (`src/photo-table.ts`), from the film-wide rule "Film real photos like a
+  documentary". Any other camera can be chosen for a shot, and holds. *Why:*
+  `design/look/` is the standard the owner set, and most of what separates it
+  from a slideshow is this.

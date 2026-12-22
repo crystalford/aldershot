@@ -428,6 +428,43 @@ async function main() {
       return true;
     });
 
+    /* A photo on a table (src/photo-table.ts). A real photograph goes on a shot by upload; with nothing chosen the
+       player draws it on the canvas and it moves; and Slow push in, chosen on the shot's page, reaches the film:
+       it was the one camera a photo couldn't be given, since the rule for it was dropped on the way back. */
+    await press("a photo is filmed on a table: the player draws it and it moves; Slow push in, chosen and saved, holds", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, a photo", script: "Mars came back as numbers, and they coloured the numbers in by hand." }, maxRedirects: 0 });
+      const mid = String(made.headers()["location"] || "").split("/")[2];
+      if (!mid) return "no film was made";
+      await page.request.post(BASE + "/p/" + mid + "/film/shot", { form: { at: "s1:0", kind: "wanted", what: "The first picture of Mars" }, maxRedirects: 0 });
+      const jpg = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "design", "look", "eng.jpg"));
+      const up = await page.request.post(BASE + "/api/films/" + mid + "/clips?at=s1:0", { headers: { "content-type": "image/jpeg" }, data: jpg });
+      if (up.status() !== 200) return "the photo wasn't taken: " + up.status() + " " + (await up.text()).slice(0, 80);
+      const camera = async () => {
+        await go(BASE + "/p/" + mid + "/film");
+        return page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).shots[0].camera.move);
+      };
+      const was = await camera();
+      if (was !== "table") return "with nothing chosen its camera is " + was;
+      await page.locator(".now-play").click();
+      const seen = () => page.locator(".now-deep").evaluate((c) => {
+        if (c.hidden) return null;
+        const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+        let n = 0; for (let i = 0; i < d.length; i += 4004) n = (n * 31 + d[i] + d[i + 1]) % 1000003;
+        return n;
+      });
+      if ((await until(async () => (await seen()) !== null, 15000)) !== true) return "the film played and the photo was never drawn on the canvas";
+      if (await page.locator(".now-img").isVisible()) return "the flat photo is still showing under it";
+      const first = await seen();
+      if ((await until(async () => { const n = await seen(); return n !== null && n !== first; }, 8000)) !== true) return "it was drawn and it doesn't move";
+      await go(BASE + "/p/" + mid + "/film/shot?at=s1:0");
+      const slow = page.locator('input[name="move"][value="in"]');
+      if (!(await page.locator('input[name="move"][value="table"]').isChecked())) return "the shot's page doesn't show the camera it has";
+      await slow.check();
+      await Promise.all([page.waitForLoadState("load"), page.locator('form:has(input[name="move"]) button[type="submit"]').first().click()]);
+      const now = await camera();
+      return now === "in" || "Slow push in was chosen and saved, and the film's camera is " + now;
+    });
+
     await press("three pictures on a shot can be told as a montage: the film cuts from the first to the second, with room for all three, and one press puts it back", async () => {
       const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, montage", script: "The kettle was in a box marked books.\n\nNext time I label the boxes." }, maxRedirects: 0 });
       const mid = String(made.headers()["location"] || "").split("/")[2];

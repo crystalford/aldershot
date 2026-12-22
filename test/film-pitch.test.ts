@@ -56,7 +56,7 @@ test("the pull back starts where a punch in ends, on the point, and finishes on 
 
 test("it is a camera move beside the canvas's seven, aimed at a point, with a name and a sentence", () => {
   assert.deepEqual([...MOVES], ["in", "left", "right", "punch", "still", "parallax", "rack"]);
-  assert.deepEqual([...CAMERA_MOVES], [...MOVES, "read", "reveal"]);
+  assert.deepEqual([...CAMERA_MOVES], [...MOVES, "read", "reveal", "table"]);
   assert.equal(aimed("reveal"), true);
   assert.equal(MOVE_TEXT.reveal, "Pull back from a detail");
   assert.equal(MOVE_SAYS.reveal, "pulls back from a detail");
@@ -179,10 +179,10 @@ test("ACCEPTANCE: on the sample film a photo on a shot is pitched the pull back;
   assert.match(b.n.rules.at(-1)!.text ?? "", /: the camera pulls back from a detail\.$/);
   /* Taking it twice writes nothing. */
   assert.equal(await editShot(db, id, await plan(), ref, tellEdit("reveal", true)), 0);
-  assert.equal(await editShot(db, id, await plan(), ref, tellEdit("reveal", false)), 1);
+  assert.equal(await editShot(db, id, await plan(), ref, tellEdit("reveal", false, undefined, undefined, "table")), 1);
   const c = await scene();
   assert.equal(c.ways.find((p) => p.way === "reveal")!.on, false);
-  assert.equal(shotsNow(c.n).find((x) => x.section === ref.section && x.shot === ref.i + 1)!.camera?.move, "in");
+  assert.equal(shotsNow(c.n).find((x) => x.section === ref.section && x.shot === ref.i + 1)!.camera?.move, "table");
   /* And words that move, on a line of the sample's: on, then held again. */
   const k = c.ways.find((p) => p.way === "kinetic");
   if (k) {
@@ -244,7 +244,7 @@ test("the route takes only a way this scene is offered now, on the shot it is of
   assert.match(route, /const project = await getProject\(c\.env\.DB, c\.req\.param\("id"\) \?\? "", user\.id\);\n  if \(!project\) return c\.notFound\(\);/);
   assert.ok(route.includes("const pitch = sec && isWay(way) ? pitchesFor(sec, photoOn(now.clips, sec)).find((p) => p.way === way && p.i === ref.i) : undefined;\n  if (!pitch) return c.redirect(back, 303);"));
   /* Only a change is written: pressing a stale page twice does nothing the second time. */
-  assert.ok(route.includes("if (on !== pitch.on) {\n    await editShot(c.env.DB, project.id, plan, ref, tellEdit(pitch.way, on, sec!.blocks[ref.i].camera?.focus, sec!.blocks[ref.i]));"));
+  assert.ok(route.includes("if (on !== pitch.on) {\n    await editShot(c.env.DB, project.id, plan, ref, tellEdit(pitch.way, on, sec!.blocks[ref.i].camera?.focus, sec!.blocks[ref.i], now.wide.photos && photoOn(now.clips, sec!)(ref.i) ? \"table\" : \"in\"));"));
   assert.ok(route.includes("/film/scenes?scene=${encodeURIComponent(ref.section)}#ways"));
   assert.ok(index.includes("ways: ((sec) => (sec ? pitchesFor(sec, photoOn(now.clips, sec)) : []))(now.film.sections.find((x) => x.id === v.scene.id)),"));
 });

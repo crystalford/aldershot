@@ -52,12 +52,12 @@ test("ACCEPTANCE: a photo on a shot is that shot's picture, held with a still's 
   await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...photo() }, Date.now());
   const { sh, b, n } = await w.shot(w.you);
   assert.equal(isPhoto(clipOf(n.clips, w.you)!), true);
-  /* A still, not a clip that plays: no video for the player, the picture's path, and the slow push a still gets. */
+  /* A still, not a clip that plays: no video for the player, the picture's path, and filmed on a table, which the film's rule for photos says (src/photo-table.ts). */
   assert.equal(sh.look, "picture");
   assert.equal(sh.clip, null);
   assert.equal(sh.image, SRC);
   assert.equal(sh.photo, true);
-  assert.deepEqual(sh.camera, { move: "in", x: 0.5, y: 0.5 });
+  assert.deepEqual(sh.camera, { move: "table", x: 0.5, y: 0.5 });
   assert.equal(sh.depth, null);
   /* The shot is the length it was and the film has its picture. */
   assert.equal(sh.dur, before.sh.dur);
@@ -85,11 +85,11 @@ test("it is the person's own, so nothing calls it made with AI — in the player
   assert.ok(frame.includes('href="data:image/jpeg;base64,AAAA"'), "the photo isn't in its frame");
   assert.ok(!frame.includes(MADE_LABEL), "a photo of the person's own was labelled as generated");
   assert.doesNotMatch(frame, /<text/, "something is written over the photo");
-  /* The render moves it as it moves a still: a push, with the picture in both halves of the frame. */
+  /* The render is sent the photo for the table engine, and nothing else that would move it. */
   const k = shots.indexOf(sh);
   const cut = filmRenderPlan(shots, PICTURES).cuts[k];
-  assert.ok(cut.push, "the photo isn't pushed in");
-  assert.equal(cut.push!.move, "in");
+  assert.ok(cut.table, "the photo isn't filmed on a table");
+  assert.equal(cut.push, undefined);
   assert.equal(cut.clipKey, undefined);
   assert.equal(cut.clip, undefined);
   /* And the render job reads every shot's picture by its path, a photo's included, and stops with a sentence if one is missing. */
@@ -214,7 +214,7 @@ test("a photo has no depth: parallax and rack focus aren't taken for it, and no 
   assert.equal(await editShot(w.db, w.id, await plan(), w.you, { ...same, move: "left", still: false }), 0);
   await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...photo() }, Date.now() - 60_000);
   for (const move of ["parallax", "rack"]) assert.equal(await editShot(w.db, w.id, await plan(), w.you, { ...same, move, still: true }), 0, move);
-  assert.equal((await w.shot(w.you)).sh.camera!.move, "in");
+  assert.equal((await w.shot(w.you)).sh.camera!.move, "table");
   /* The picture changed in the same save: the photo was the other picture's, so only the picture rule is written. */
   assert.equal(await editShot(w.db, w.id, await plan(), w.you, { kind: "you", what: "Somewhere else entirely", move: "left", still: true }), 1);
   /* The route says whether the shot has a photo by looking, not by being told. */
@@ -235,10 +235,11 @@ test("the shot's page with a photo: the photo to aim on, and Camera with the fiv
   await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...photo() }, Date.now() - 60_000);
   html = await page();
   assert.match(html, new RegExp(`<img class="shot-made" src="${SRC}"`));
-  assert.match(html, /id="shot-dot" hidden/);
+  assert.match(html, /id="shot-dot" style="position:absolute;left:50\.0%;top:50\.0%/);
   assert.match(html, /id="camera"/);
   for (const m of ["in", "left", "right", "punch", "still"] as const) assert.match(html, new RegExp(`name="move" value="${m}"[^>]*>${MOVE_TEXT[m]}<`), m);
-  assert.match(html, /name="move" value="in" checked/);
+  assert.match(html, /name="move" value="table" checked/);
+  assert.match(html, /name="move_was" value="table"/);
   assert.doesNotMatch(html, /name="move" value="(parallax|rack)"/);
   assert.ok(!html.includes(DEPTH_LINE) && !html.includes("rack focus"));
   assert.ok(html.includes("Click the picture where the punch-in should land."));

@@ -83,7 +83,7 @@ export const SHAPE_TEXT: Record<Shape, { name: string; line: string }> = {
  * (src/depth-move.ts), which the canvas doesn't draw and are named as people
  * who shoot name them.
  */
-export const MOVE_TEXT: Record<CameraMove, string> = { in: "Slow push in", left: "Drift left", right: "Drift right", punch: "Punch in to a detail", still: "Still", parallax: "Parallax", rack: "Rack focus", read: "Read it", reveal: "Pull back from a detail" };
+export const MOVE_TEXT: Record<CameraMove, string> = { in: "Slow push in", left: "Drift left", right: "Drift right", punch: "Punch in to a detail", still: "Still", parallax: "Parallax", rack: "Rack focus", read: "Read it", reveal: "Pull back from a detail", table: "On a table, lit" };
 
 /** Each way as it reads after "Aldershot recommends". */
 export const REC_SAYS: Record<RecWay, string> = { you: "you, on camera", wanted: "something real, found by Scout", card: "a title card", hold: "holding the last frame", sketch: "a motion graphic", gen: "a generated still" };
@@ -443,9 +443,10 @@ function lookForm(b: ComputedBlock, film: Look, made: ShotPicture | null, head: 
       ${was && was !== now ? `<div data-content style="margin-top:6px;font-size:11.5px;color:${C.ink45}">This picture is ${LOOK_NAME[was]}. The next one made for this shot will be ${LOOK_NAME[now]}.</div>` : ""}`;
 }
 
-function cameraForm(b: ComputedBlock, made: boolean, head: string, projectId: string, depth: DepthNow | null, quiet: string, flat = false): string {
+function cameraForm(b: ComputedBlock, made: boolean, head: string, projectId: string, depth: DepthNow | null, quiet: string, flat = false, rest: CameraMove = "in"): string {
   /* A photo of the person's own (`flat`) has no depth read, so it is offered the moves that need none; one left over from another picture reads as the slow push the shot does. */
-  const set = b.camera?.move ?? "in";
+  /* What it does with no camera of its own: the slow push, or for a photo the film's rule (`rest`). */
+  const set = b.camera?.move ?? rest;
   const now = flat && needsDepth(set) ? "in" : set;
   /* "Read it" is a photo's: a page or a screenshot the person brought (src/film-player.ts, READ_BAND). */
   const moves: readonly CameraMove[] = flat ? CAMERA_MOVES.filter((m) => !needsDepth(m)) : CAMERA_MOVES.filter((m) => m !== "read");
@@ -460,8 +461,9 @@ function cameraForm(b: ComputedBlock, made: boolean, head: string, projectId: st
     `<label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;padding:5px 10px;border-radius:99px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);cursor:pointer"><input type="radio" name="move" value="${id}"${id === now ? " checked" : ""} style="margin:0;accent-color:${C.ink}">${MOVE_TEXT[id]}</label>`;
   return `<div id="camera" style="${head}"><span style="font-size:13px;font-weight:600">Camera</span></div>
       <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${moves.map(chip).join("")}</div>
+      <input type="hidden" name="move_was" value="${rest}">
       <input type="hidden" id="shot-fx" name="focus_x" value="${b.camera?.focus ? b.camera.focus.x : ""}"><input type="hidden" id="shot-fy" name="focus_y" value="${b.camera?.focus ? b.camera.focus.y : ""}">
-      ${made ? `<div style="margin-top:6px;font-size:11.5px;color:${C.ink45}">Click the picture where the punch-in should land.${flat ? ` <span>${READ_HINT}</span>` : " <span>A rack focus ends up sharp there too.</span>"} <span>A pull back starts there.</span></div>` : ""}
+      ${made ? `<div style="margin-top:6px;font-size:11.5px;color:${C.ink45}">Click the picture where the punch-in should land.${flat ? ` <span>${READ_HINT}</span>` : " <span>A rack focus ends up sharp there too.</span>"} <span>A pull back starts there, and a photo on a table is lit and sharpest there.</span></div>` : ""}
       ${flat ? "" : `<div style="margin-top:4px;font-size:11.5px;color:${C.ink45}">${DEPTH_LINE}</div>`}
       ${state}`;
 }
@@ -486,7 +488,8 @@ const FOCUS_SCRIPT = `<script>
     var read = document.querySelector('input[name="move"][value="read"]');
     var punch = document.querySelector('input[name="move"][value="punch"]');
     var reveal = document.querySelector('input[name="move"][value="reveal"]');
-    if (!(rack && rack.checked) && !(read && read.checked) && !(reveal && reveal.checked) && punch) punch.checked = true;
+    var table = document.querySelector('input[name="move"][value="table"]');
+    if (!(table && table.checked) && !(rack && rack.checked) && !(read && read.checked) && !(reveal && reveal.checked) && punch) punch.checked = true;
     dot.hidden = false; dot.style.left = (x * 100) + "%"; dot.style.top = (y * 100) + "%";
   });
 })();
@@ -983,7 +986,7 @@ export function renderShot(d: ShotPageData): string {
             <div style="position:absolute;left:4%;top:5%;font-size:2.4cqw;color:#ECECF1;background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw">${madeLabel}</div>`
           : photoOn
           ? `<img class="shot-made" src="${esc(clipSrc(photoOn))}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
-            <div id="shot-dot"${aimed(b.camera?.move ?? "in") && !needsDepth(b.camera?.move ?? "in") ? "" : " hidden"} style="position:absolute;left:${((b.camera?.focus?.x ?? 0.5) * 100).toFixed(1)}%;top:${((b.camera?.focus?.y ?? 0.5) * 100).toFixed(1)}%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;box-shadow:0 0 0 2px #ECECF1, 0 0 0 4px rgba(0,0,0,0.5);pointer-events:none"></div>`
+            <div id="shot-dot"${aimed(b.camera?.move ?? (d.wide?.photos ? "table" : "in")) && !needsDepth(b.camera?.move ?? "in") ? "" : " hidden"} style="position:absolute;left:${((b.camera?.focus?.x ?? 0.5) * 100).toFixed(1)}%;top:${((b.camera?.focus?.y ?? 0.5) * 100).toFixed(1)}%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;box-shadow:0 0 0 2px #ECECF1, 0 0 0 4px rgba(0,0,0,0.5);pointer-events:none"></div>`
           : drawn
           ? `<div style="position:absolute;inset:0;opacity:${pictureNeed(b) === "empty" ? 0.4 : 1}">${drawingSvg(drawn, stillAt(b.dur), b.dur)}</div>`
           : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 12%;text-align:center"><span data-content style="font-size:3.2cqw;line-height:1.4;color:rgba(236,236,241,0.6)">${esc(b.picture.what)}</span></div>`
@@ -1052,7 +1055,7 @@ export function renderShot(d: ShotPageData): string {
           ? cameraForm(b, Boolean(made), head, d.projectId, made ? depthOfShot(d.drawings, { section: d.section.id, i: d.i }, d.now ?? Date.now()) : null, quiet)
           : photoOn
             ? /* And a photo of the person's own: the canvas's "photo (with how it moves)". */
-              cameraForm(b, true, head, d.projectId, null, quiet, true)
+              cameraForm(b, true, head, d.projectId, null, quiet, true, d.wide?.photos ? "table" : "in")
             : ""
       }
       ${onTop(d, head)}
