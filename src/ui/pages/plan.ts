@@ -125,7 +125,7 @@ function beatRow(b: PlanData["beats"][number], state: PlanData["state"]): string
    * did before the judge existed.
    */
   const thin = b.kept && (b.backed ?? b.found) < 2;
-  return `<div style="display:flex;gap:12px;align-items:baseline;padding:11px 13px;border-radius:${RADIUS.card};background:${C.surface};opacity:${b.kept ? "1" : ".5"}">
+  return `<div style="display:flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap;padding:11px 13px;border-radius:${RADIUS.card};background:${C.surface};opacity:${b.kept ? "1" : ".5"}">
     <span data-content style="flex:none;font-size:10px;font-weight:600;letter-spacing:.06em;padding:2px 6px;border-radius:3px;background:${accentBg(accent)};color:${accent};white-space:nowrap">${esc(ROLE_NAME[b.role])}</span>
     ${
       /* Whose sentence this is. Worth a mark because the two are not the same

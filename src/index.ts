@@ -42,6 +42,8 @@ import { ensureV2Schema } from "./schema.ts";
 import { clearCookie, consumeToken, mintSession, sessionCookie, startLogin } from "./auth.ts";
 import { renderConfirm, renderLanding, renderSignIn } from "./ui/pages/landing.ts";
 import { renderManual } from "./ui/pages/manual.ts";
+import { renderNotFound } from "./ui/pages/not-found.ts";
+import { renderReceiptsAdmin } from "./ui/pages/receipts-admin.ts";
 import { clearStateCookie, finishGoogle, googleConfigured, startGoogle, stateCookie, stateFrom, stateMatches } from "./oauth.ts";
 import { noDevNotes, page, type View } from "./ui/shell.ts";
 import { readSays, renderBoard, type BoardData } from "./ui/pages/board.ts";
@@ -281,6 +283,25 @@ app.onError((err, c) => {
       <p style="margin:0"><a href="/" style="color:${C.ink};font-size:14px">Back to the start</a></p></div></body></html>`),
     500,
   );
+});
+
+/**
+ * A WRONG ADDRESS GETS A PAGE (src/ui/pages/not-found.ts), with the bar on it
+ * for somebody signed in. A program asking gets JSON, as it did from every
+ * route that already said so itself.
+ */
+app.notFound(async (c) => {
+  const path = new URL(c.req.url).pathname;
+  if (path.startsWith("/api/") || path.startsWith("/media/") || (c.req.header("accept") ?? "").includes("application/json") || /\.[a-z0-9]{2,5}$/i.test(path)) return c.json({ error: "not found" }, 404);
+  /* Who is asking, if that can be known: a database that can't answer is no reason for this page not to. */
+  let user: Awaited<ReturnType<typeof currentUser>> = null;
+  try {
+    await ensureV2Schema(c.env.DB);
+    user = await currentUser(c.env, c.req.header("cookie"));
+  } catch {
+    /* Nobody, then: the page is the same, with the way in on its bar. */
+  }
+  return c.html(page({ title: "Not found — Aldershot", view: "projects", at: null, screenLabel: "Not found", email: user?.email ?? null }, renderNotFound(Boolean(user))), 404);
 });
 
 /** The request context, as every route in this file sees it. */
@@ -883,7 +904,11 @@ const homeHandler = async (c: Ctx) => {
  * Signed out, / is still the landing site, which is Home's own branch: a
  * shared link has to work for someone with no account.
  */
-app.get("/home", homeHandler);
+/* /home was a second Home ("What are we making today?") that nothing linked to once the bar had Projects on it. Signed in, it leads to the one there is; signed out it is still the landing page, as a link shared from there expects. */
+app.get("/home", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  return (await currentUser(c.env, c.req.header("cookie"))) ? c.redirect("/", 303) : homeHandler(c);
+});
 app.get("/", async (c) => {
   /*
    * THE SCHEMA FIRST, BECAUSE THIS ROUTE ASKS A QUESTION BEFORE DELEGATING.
@@ -923,7 +948,7 @@ async function projectsHandler(c: Ctx, userId: string, email: string) {
     return { ...base, kind: "Film", secs: now?.film.totalS ?? null, parts: now?.film.sections.length ?? null, poster: base.poster ?? (now ? filmPoster(now) : null) };
   }));
   const names = new Map(rows.map((p) => [p.id, p.title])), working = [...new Set(jobs.filter((j) => j.state !== "failed" && j.ref_id && names.has(j.ref_id)).map((j) => `“${names.get(j.ref_id!)}”`))];
-  return c.html(page({ title: "Projects — Aldershot", view: "projects", screenLabel: "Projects", email }, renderProjects({ projects: cards, working })));
+  return c.html(page({ title: "Projects — Aldershot", view: "projects", screenLabel: "Projects", email }, renderProjects({ projects: cards, working, all: c.req.query("all") === "1" })));
 }
 
 
@@ -6348,7 +6373,7 @@ app.get("/eval", async (c) => {
 
   return c.html(
     page(
-      { title: "What backs what — Aldershot", view: "archive", screenLabel: "Labelling", email: user.email },
+      { title: "What backs what — Aldershot", view: "archive", at: null, screenLabel: "Labelling", email: user.email },
       renderEval({
         claim,
         candidates,
@@ -7666,7 +7691,7 @@ const receiptsAdmin = async (c: Ctx) => {
   const user = await requireUser(c);
   /* string | undefined on a standalone handler, string on an inline one. */
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
-  if (!project) return c.json({ error: "not found" }, 404);
+  if (!project) return c.notFound();
 
   const row = await c.env.DB
     .prepare(`SELECT token, revoked_at FROM receipt_pages WHERE project_id=? AND user_id=?`)
@@ -7674,44 +7699,7 @@ const receiptsAdmin = async (c: Ctx) => {
     .first<{ token: string; revoked_at: number | null }>();
   const live = row && row.revoked_at === null ? row.token : null;
   const url = live ? new URL(`/r/${live}`, c.req.url).toString() : null;
-  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-
-  const body = noDevNotes(`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Receipts for viewers — ${esc(project.title || "Untitled")}</title>
-<style>
-  body{margin:0;padding:40px 20px;background:#131316;color:#ececf1;
-       font:16px/1.65 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-  main{max-width:620px;margin:0 auto}
-  h1{font-size:22px;letter-spacing:-0.02em;margin:0 0 10px}
-  p{color:rgba(236,236,241,0.6)}
-  code{display:block;padding:12px 14px;margin:18px 0;border-radius:8px;
-       background:rgba(255,255,255,0.05);word-break:break-all;color:#d8b96a}
-  button{font:inherit;font-weight:600;padding:9px 18px;border:0;border-radius:8px;cursor:pointer}
-  .go{background:#ececf1;color:#131316}
-  .stop{background:rgba(255,255,255,0.08);color:#ececf1}
-  a{color:#d8b96a}
-</style></head><body><main>
-<h1>Receipts for viewers</h1>
-${
-  url
-    ? `<p>This page is live. Anyone with the link can read what this video quoted and where from — nothing else about your footage is on it.</p>
-       <code>${esc(url)}</code>
-       <p><a href="${esc(url)}">Open it &nearr;</a></p>
-       <form method="post" action="/api/projects/${esc(project.id)}/receipts">
-         <input type="hidden" name="do" value="revoke">
-         <button class="stop" type="submit">Take it down</button>
-       </form>
-       <p>Taking it down stops the link working. Publishing again makes a new link, so the old one stays dead.</p>`
-    : `<p>Publish a page your viewers can read: every clip in this cut that came from somebody else, the words, the link to the original, and whether it was checked. It does not list your own footage, your rules or anything you cut.</p>
-       <form method="post" action="/api/projects/${esc(project.id)}/receipts">
-         <input type="hidden" name="do" value="publish">
-         <button class="go" type="submit">Publish it</button>
-       </form>
-       <p>Nothing is public until you press this.</p>`
-}
-</main></body></html>`);
-  return new Response(body, { headers: { "content-type": "text/html; charset=utf-8" } });
+  return c.html(page({ title: `Receipts for viewers — ${project.title || "Untitled"}`, view: "projects", screenLabel: "Receipts for viewers", email: user.email }, renderReceiptsAdmin({ projectId: project.id, title: project.title, url })));
 };
 
 /* The old address, which export.ts linked to. 303, like the Scout board's. */

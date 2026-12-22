@@ -94,6 +94,8 @@ test("attaching toggles, and survives a page load in the URL", () => {
   };
 
   const none = renderRoom(base);
+  assert.doesNotMatch(none, /tab=projects/, "Projects is on the bar, not a third tab here");
+  assert.match(none, /href="\/\?tab=highlights/);
   /* &amp;, because the href is HTML-escaped — which is correct, and the thing
      a test written against the source rather than the output gets wrong. */
   assert.match(none, /href="\/\?tab=videos&amp;attach=srcA"/, "attaching adds it");

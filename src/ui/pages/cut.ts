@@ -18,6 +18,7 @@
  * and export. The video sits beside it and any block plays itself.
  */
 
+import { allProjectsSays, LIST_SHOWS } from "./home-projects.ts";
 import { saidIn } from "../../thread-line.ts";
 import { shownWhy } from "../../plain-why.ts";
 import type { ThreadHead } from "../../cut-threads.ts";
@@ -479,7 +480,7 @@ export function recordBand(d: CutData): string {
 
 function cutNotes(d: CutData, view: CutView = "blocks"): string {
   const note = (text: string, color: string, dot: string) =>
-    `<span title="${esc(text)}" style="flex:none;display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:${color};white-space:nowrap"><span style="width:5px;height:5px;border-radius:50%;background:${dot}"></span><span data-content>${esc(text)}</span></span>`;
+    `<span title="${esc(text)}" style="flex:0 1 auto;min-width:0;max-width:100%;display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:${color};white-space:nowrap"><span style="flex:none;width:5px;height:5px;border-radius:50%;background:${dot}"></span><span data-content style="min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(text)}</span></span>`;
 
   const out: string[] = [];
 
@@ -1329,7 +1330,7 @@ function shortsList(d: CutData): string {
             const where = [letter ? `${letter} ${hms(b.start_ms / 1000)}` : hms(b.start_ms / 1000), hms((b.end_ms - b.start_ms) / 1000)]
               .filter(Boolean)
               .join(" · ");
-            return `<div style="display:flex;gap:12px;align-items:baseline;padding:9px 12px;border-radius:${RADIUS.card};background:${C.surface}">
+            return `<div style="display:flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap;padding:9px 12px;border-radius:${RADIUS.card};background:${C.surface}">
               <span data-content style="flex:none;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink32};white-space:nowrap">${esc(where)}</span>
               <span style="flex:1 1 200px;min-width:min(200px,100%)">
                 <span data-content style="display:block;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${esc(b.text)}</span>
@@ -1352,7 +1353,7 @@ function shortsList(d: CutData): string {
          become a short from a line, so it carries no index and no button. */
       const seg = b.id.startsWith("s:") ? b.id.slice(2) : "";
       const skipped = skips.has(b.id);
-      return `<div data-short-row="${esc(b.id)}" style="display:flex;gap:12px;align-items:baseline;padding:11px 13px;border-radius:${RADIUS.card};background:${C.surface}${skipped ? ";opacity:.5" : ""}">
+      return `<div data-short-row="${esc(b.id)}" style="display:flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap;padding:11px 13px;border-radius:${RADIUS.card};background:${C.surface}${skipped ? ";opacity:.5" : ""}">
         ${skipped ? `<span style="flex:none;font-size:10px;font-weight:600;letter-spacing:.06em;padding:2px 6px;border-radius:3px;background:${C.pill};color:${C.ink45};white-space:nowrap">SKIPPED</span>` : ""}
         <span data-content style="flex:none;font-size:10px;font-weight:600;letter-spacing:.06em;padding:2px 6px;border-radius:3px;background:${accentBg(accent)};color:${accent};white-space:nowrap">${esc(GRADE_NAME[g.grade].toUpperCase())}</span>
         <span style="flex:1 1 220px;min-width:min(200px,100%)">
@@ -1802,7 +1803,7 @@ function scoutPanel(projectId: string, hasBrief = true): string {
     "and searches for each and for its opposite. " +
     SCOUT_STOPS;
   return (
-    `<section title="${esc(why)}" style="margin-top:12px;padding:8px 11px;border-radius:${RADIUS.card};background:${C.surface};display:flex;align-items:center;gap:9px;flex-wrap:wrap">` +
+    `<section title="${esc(why)}" style="flex:none;margin-top:12px;padding:8px 11px;border-radius:${RADIUS.card};background:${C.surface};display:flex;align-items:center;gap:9px;flex-wrap:wrap">` +
     `<div style="flex:1 1 120px;min-width:0;font:600 ${SIZE.secondary} ${FONT.ui};color:${C.ink};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Look outside this project</div>` +
     `<form method="post" action="/api/projects/${esc(projectId)}/scout/runs" style="margin:0;${hasBrief ? "flex:none" : "flex:1 1 100%;order:2;display:flex;gap:8px;align-items:center;flex-wrap:wrap"}">` +
     /* A cut with no sentence of its own (a cut of one video): Scout goes by one, so the panel asks for it here, and the browser won't send the form without it. */
@@ -2793,7 +2794,7 @@ function videosInCut(d: CutData): string {
  * second way to open one.
  */
 function projectsBeside(d: CutData): string {
-  const others = (d.projects ?? []).filter((p) => p.id !== d.projectId);
+  const every = (d.projects ?? []).filter((p) => p.id !== d.projectId), others = every.slice(0, LIST_SHOWS);
   if (!others.length) {
     return `<div style="margin-top:20px;font-size:${SIZE.secondary};color:${C.ink45}">This is your only project so far.</div>`;
   }
@@ -2809,7 +2810,7 @@ function projectsBeside(d: CutData): string {
         <span style="flex:none;font-size:${SIZE.meta};color:${C.ink45}">Open</span>
       </a>`,
     )
-    .join("")}</div>`;
+    .join("")}${every.length > others.length ? `<a href="/?all=1" data-content style="margin-top:8px;font-size:${SIZE.secondary};font-weight:600;color:${C.ink70};text-underline-offset:3px">${allProjectsSays(every.length + 1)}</a>` : ""}</div>`;
 }
 
 /** Footage inside a project: the tabs, then whichever one is open. */
@@ -3125,7 +3126,7 @@ function momentsThroughRules(d: CutData): string {
       const dur = m.durMs === undefined ? "" : hms(m.durMs / 1000);
       return `<button class="moment-hand" type="button" data-moment="${esc(m.id)}" data-in="${m.in ? 1 : 0}"
         data-thread="${esc(m.thread ?? "")}"
-        style="display:flex;gap:12px;align-items:baseline;padding:10px 12px;border-radius:${RADIUS.card};background:${C.surface};opacity:${m.in ? "1" : ".62"};width:100%;text-align:left;border:none;cursor:pointer;font-family:inherit">
+        style="display:flex;gap:4px 12px;align-items:baseline;flex-wrap:wrap;padding:10px 12px;border-radius:${RADIUS.card};background:${C.surface};opacity:${m.in ? "1" : ".62"};width:100%;text-align:left;border:none;cursor:pointer;font-family:inherit">
         ${
           at
             ? `<span data-content style="flex:none;min-width:52px;font-size:${SIZE.meta};font-family:${FONT.mono};color:${colour}">${esc(at)}</span>`

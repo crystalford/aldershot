@@ -403,12 +403,12 @@ function renderGaps(gaps: Gap[]): string {
   const rows = gaps
     .map(
       (g) =>
-        `<div style="display:flex;align-items:flex-start;gap:10px;padding:7px 0">` +
+        `<div style="display:flex;align-items:flex-start;gap:6px 10px;padding:7px 0;flex-wrap:wrap">` +
         `<span data-content style="font:500 ${SIZE.meta} ${FONT.mono};color:${C.ink45};flex:none;width:22px">${esc(g.beatId)}</span>` +
-        `<div style="flex:1;min-width:0">` +
+        `<div style="flex:1 1 220px;min-width:0">` +
         `<div data-content style="font:600 ${SIZE.body} ${FONT.ui};color:${C.ink}">${esc(g.name)}</div>` +
         `<div data-content style="font:400 ${SIZE.secondary} ${FONT.ui};color:${C.ink70};margin-top:2px">${esc(g.why)}</div></div>` +
-        `<div style="display:flex;gap:6px;flex:none">` +
+        `<div style="display:flex;gap:6px;flex-wrap:wrap">` +
         ["Try an interview", "Bring the capture", "Your voice"]
           .map(
             (label) =>
@@ -423,7 +423,7 @@ function renderGaps(gaps: Gap[]): string {
   return (
     `<section style="border:1px solid ${accentBg(ACCENT.gold)};border-radius:${RADIUS.card};` +
     `background:${accentBg(ACCENT.gold)};padding:12px 14px;margin-bottom:14px">` +
-    `<div style="display:flex;align-items:baseline;gap:10px;margin-bottom:4px">` +
+    `<div style="display:flex;align-items:baseline;gap:6px 10px;margin-bottom:4px;flex-wrap:wrap">` +
     chip({ label: `GAPS · ${gaps.length}`, color: ACCENT.gold, bg: accentBg(ACCENT.gold) }) +
     `<span style="font:400 ${SIZE.secondary} ${FONT.ui};color:${C.ink70}">` +
     `what's missing comes first — it's the next thing to do. Each says what was tried, so you can tell ` +
@@ -725,11 +725,11 @@ export function renderBoard(d: BoardData & { took?: string | null }): string {
     : "no brief run yet";
 
   const header =
-    `<div style="display:flex;align-items:flex-start;gap:16px;margin-bottom:14px">` +
-    `<div style="flex:1;min-width:0">` +
+    `<div style="display:flex;align-items:flex-start;gap:12px 16px;margin-bottom:14px;flex-wrap:wrap">` +
+    `<div style="flex:1 1 260px;min-width:0">` +
     `<div style="font:600 ${SIZE.pageTitle} ${FONT.ui};color:${C.ink}">The Scout board</div>` +
     `<div data-content style="font:400 ${SIZE.meta} ${FONT.mono};color:${C.ink45};margin-top:2px">${esc(meta)}</div></div>` +
-    `<div style="display:flex;gap:18px;flex:none;padding-top:4px">` +
+    `<div style="display:flex;gap:8px 18px;flex-wrap:wrap;padding-top:4px">` +
     renderMeter(sourcedMeter(d.beats)) +
     renderMeter(balanceMeter(d.beats)) +
     `</div></div>`;

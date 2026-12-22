@@ -7037,4 +7037,26 @@ function wireMic(mic, field, parts) {
   });
 }
 
+
+/*
+ * THE ACCOUNT LIST CLOSES when anything else is pressed, or on Escape. It
+ * opens by itself: it is a details element (src/ui/shell.ts).
+ */
+document.addEventListener("click", (e) => {
+  document.querySelectorAll("details.acct[open]").forEach((d) => { if (!d.contains(e.target)) d.removeAttribute("open"); });
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") document.querySelectorAll("details.acct[open]").forEach((d) => d.removeAttribute("open"));
+});
+
+/*
+ * A PICTURE THAT DIDN'T ARRIVE LEAVES ITS PLACE EMPTY. A browser draws a
+ * torn-page icon in an outlined box for one, and a thumbnail that isn't
+ * made yet, or a file that has gone, put that on Footage, the edits and the
+ * shorts. Its place stays the size it was; only the icon goes.
+ */
+const noPicture = (img) => { img.style.visibility = "hidden"; img.setAttribute("data-missing", "1"); };
+document.addEventListener("error", (e) => { if (e.target && e.target.tagName === "IMG") noPicture(e.target); }, true);
+document.querySelectorAll("img").forEach((img) => { if (img.complete && img.naturalWidth === 0 && img.getAttribute("src")) noPicture(img); });
+
 `;

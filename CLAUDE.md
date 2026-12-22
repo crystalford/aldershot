@@ -106,7 +106,12 @@ the cut and fills shots (`src/scout-*.ts`). What is left of each is in
 - `npm test` — unit and engine tests. The `footage.js` port must reproduce the
   sample cut (8 of 14 moments, 5:59, 4 to-camera gaps) when it lands.
 - `npm run check` — **the gate.** Typecheck, tests, container, editor, the
-  ten fidelity checks, the walk, then the presses. Nothing merges red.
+  ten fidelity checks, the walk, the phone, then the presses. Nothing merges red.
+- `npm run check:phone` — every surface at 390, 360 and 320 wide, failing
+  when anything is past the right edge. The shell clips what overflows, so a
+  row too wide for a phone is cut off rather than scrolled, and nothing saw
+  it: six surfaces were, the public landing page among them. A row of
+  `display:flex` with a `flex:none` child and no `flex-wrap` is the usual cause.
 - `npm run check:presses` — presses real controls on a cut and a film it
   makes for itself, and fails when a press didn't do what it is for or the
   page threw. Three bugs in one day were found only by a person pressing

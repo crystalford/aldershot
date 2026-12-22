@@ -78,6 +78,12 @@ stage fidelity node scripts/check-fidelity.cjs
 echo "── walk"
 stage walk node scripts/check-walk.cjs
 
+# Every surface again, at a phone's width: nothing a person can see is past
+# the right edge. Six surfaces were, and the shell clips what overflows, so
+# what was past the edge was cut off and no check measured it.
+echo "── phone"
+stage phone node scripts/check-phone.cjs
+
 # The checks above look; this one presses. A short list of real controls, on
 # a cut and a film it makes for itself, each passing only when the thing it
 # is for has happened where a person would see it and the page threw nothing.

@@ -437,6 +437,8 @@ export function renderLanding(d: LandingData): string {
   .ln-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center}
   .ln-rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:rgba(255,255,255,0.06);border-radius:14px;overflow:hidden}
   .ln-rules>div{background:#121216;padding:20px 22px}
+  /* Its display is here and not on the element: an inline one outranked the rule below that takes it off a phone, so it never left, and Sign in and Start a film were pushed off the side of the screen. */
+  .nav-anchor{display:flex;gap:24px;font-size:13.5px;color:rgba(236,236,241,0.6)}
   .nav-anchor a:hover{color:${INK}}
   details summary{list-style:none;cursor:pointer}
   details summary::-webkit-details-marker{display:none}
@@ -445,16 +447,18 @@ export function renderLanding(d: LandingData): string {
      scroll. Sign in and Start a film stay — Sign in is not in this class,
      and test/sign-in-link.test.ts holds it to that. */
   @media (max-width:960px){.ln-hero,.ln-2{grid-template-columns:1fr}.nav-anchor{display:none}}
+  .ln-bar{gap:28px}
   @media (max-width:720px){.ln-rules{grid-template-columns:1fr}}
+  @media (max-width:420px){.ln-bar{gap:14px}}
 </style>
 </head>
 <body>
 <div id="top" style="min-height:100vh;background:#0E0E11;color:${INK};font-family:'Instrument Sans',sans-serif;-webkit-font-smoothing:antialiased">
 
   <div style="position:sticky;top:0;z-index:30;background:rgba(14,14,17,0.82);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid rgba(255,255,255,0.05)">
-    <div class="ln-w" style="display:flex;align-items:center;gap:28px;height:60px">
+    <div class="ln-w ln-bar" style="display:flex;align-items:center;height:60px">
       <a href="#top" aria-label="Aldershot" style="display:inline-flex;align-items:baseline;gap:4px;font-weight:600;font-size:16px;letter-spacing:-0.01em">aldershot${mark(15.5, INK)}</a>
-      <nav class="nav-anchor" style="display:flex;gap:24px;font-size:13.5px;color:rgba(236,236,241,0.6)"><a href="#rough">The rough cut</a><a href="#direct">Directing</a><a href="#scout">Scout</a><a href="#promises">Promises</a><a href="#pricing">Pricing</a></nav>
+      <nav class="nav-anchor"><a href="#rough">The rough cut</a><a href="#direct">Directing</a><a href="#scout">Scout</a><a href="#promises">Promises</a><a href="#pricing">Pricing</a></nav>
       <div style="flex:1"></div>
       <a href="/signin" style="font-size:13.5px;color:rgba(236,236,241,0.7);white-space:nowrap">Sign in</a>
       <a href="#start" style="font-size:13.5px;font-weight:600;padding:8px 15px;border-radius:8px;background:${INK};color:#0E0E11;white-space:nowrap">Start a film</a>

@@ -59,12 +59,18 @@ function card(p: ProjectCard, now: number): string {
 const sample = (action: string, name: string): string =>
   `<form method="post" action="${action}" style="margin:0;display:inline"><button type="submit" style="font-family:inherit;font-size:${SIZE.meta};font-weight:600;padding:0;border:none;background:transparent;color:${C.ink70};text-decoration:underline;text-underline-offset:3px;cursor:pointer">${name}</button></form>`;
 
-export function renderProjects(d: { projects: ProjectCard[]; working: string[]; now?: number }): string {
-  const now = d.now ?? Date.now(), any = d.projects.length > 0;
+/** How many projects Home shows before it is asked for all of them: four rows of three. */
+export const HOME_SHOWS = 12;
+/** The same for the lists of projects elsewhere (Footage's Edits, a cut's Projects), which lead here for the rest. */
+export const LIST_SHOWS = 12;
+export const allProjectsSays = (n: number): string => `Show all ${n} projects`;
+
+export function renderProjects(d: { projects: ProjectCard[]; working: string[]; now?: number; all?: boolean }): string {
+  const now = d.now ?? Date.now(), any = d.projects.length > 0, shown = d.all ? d.projects : d.projects.slice(0, HOME_SHOWS), more = d.projects.length - shown.length;
   return `<div class="home-projects">
     <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><h1 style="flex:1;margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Projects</h1></div>
     ${d.working.length ? `<div data-content style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink70}">Working on ${esc(d.working.join(", "))}.</div>` : ""}
-    ${any ? `<div class="proj-grid" style="margin-top:20px">${d.projects.map((p) => card(p, now)).join("")}</div>` : `<div style="margin-top:12px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">Nothing yet. Start one below, and it’s here whenever you come back.</div>`}
+    ${any ? `<div class="proj-grid" style="margin-top:20px">${shown.map((p) => card(p, now)).join("")}</div>${more > 0 ? `<div style="margin-top:22px"><a href="/?all=1" data-content style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${allProjectsSays(d.projects.length)}</a></div>` : ""}` : `<div style="margin-top:12px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">Nothing yet. Start one below, and it’s here whenever you come back.</div>`}
     <h2 style="margin:${any ? "44px" : "28px"} 0 0;font-size:${SIZE.body};font-weight:600">Start something</h2>
     <div class="start-grid" style="margin-top:14px">${STARTS.map(
       (s) => `<a href="${s.href}" style="display:block;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};color:${C.ink};text-decoration:none"><span style="display:block;font-size:${SIZE.body};font-weight:600">${s.name}</span><span style="display:block;margin-top:5px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink45}">${s.what}</span></a>`,
