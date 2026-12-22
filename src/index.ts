@@ -128,6 +128,7 @@ import type { GenRoom } from "./film-direction.ts";
 import { designDrawing, isHandDesign, offerFits, pictureOffer, rewordDrawing, seedWords } from "./film-drawings.ts";
 import { askDepth } from "./film-depth.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
+import { getStyle, setStyle, type SceneRoom } from "./film-style.ts";
 import { budgetView, getBudget, isBudget, recFor, setBudget, stillPrice, type RecWay } from "./film-budget.ts";
 import type { BudgetCard } from "./ui/pages/film.ts";
 import { talkBack, talkHref } from "./film-talk.ts";
@@ -136,7 +137,7 @@ import { addExchange, answerOffer, filmNotes, filmTalk, sayToFilm } from "./film
 import { clearDirection, directionProgress, filmDirections, goDirection, settleDirections } from "./film-direction-store.ts";
 import { settleAway } from "./film-away.ts";
 import { stageJob } from "./film-direct-run.ts";
-import { sceneJob } from "./scene-write.ts";
+import { sceneCents, sceneJob } from "./scene-write.ts";
 import { DEFAULT_BUDGET } from "./scout-stop.ts";
 import { isWaiting, lookQuery, readLook, skipKey } from "./film-look.ts";
 import { addCuts, fillerCuts, findPhrase, isSegmentCut, isWordCut, parseCuts, pauseCuts, phraseCuts, serialiseCuts, timeSaved, toggleSegment, toggleWord, type Cut } from "./cuts.ts";
@@ -2281,7 +2282,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, stage: staging, atWork, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
+      renderFilm({ projectId: project.id, title: project.title, plan, stage: staging, atWork, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
     ),
   );
 });
@@ -2373,6 +2374,35 @@ app.post("/p/:id/film/scene", async (c) => {
   return c.redirect(`/p/${project.id}/film?scene=${encodeURIComponent(section)}`, 303);
 });
 
+/** What a direction could do to this film's scenes (src/film-style.ts): which parts are told as one, whether this account can have one made, and what one costs. */
+async function sceneRoom(env: Env, userId: string, scenes: Array<{ section: string }>): Promise<SceneRoom> {
+  const key = scenes.length ? await ownKey(env, userId) : null;
+  return { told: new Set(scenes.map((x) => x.section)), can: Boolean(key && !key.unreadable), cents: sceneCents() };
+}
+
+/** Parts made again as scenes, one after another in one job: by the conversation's offer, on the person's own key. Nothing while one is being made, or without the key. */
+async function remakeScenes(c: Ctx, userId: string, projectId: string, sections: string[], note: string): Promise<void> {
+  const plan = await getFilmPlan(c.env.DB, projectId), todo = sections.filter((id) => plan?.sections.some((s) => s.id === id));
+  const key = await ownKey(c.env, userId);
+  if (!todo.length || !key || key.unreadable || (await sceneJob(c.env.DB, projectId)).running) return;
+  const job = await createJob(c.env.DB, { user_id: userId, type: "scene", ref_id: projectId });
+  await dispatch(c.env, c.executionCtx, { type: "scene", jobId: job.id, userId, projectId, section: todo[0], note: note.slice(0, 600), ...(todo.length > 1 ? { more: todo.slice(1) } : {}) });
+}
+
+/**
+ * The film's style, kept or cleared from the Rules lens (src/film-style.ts).
+ * Free: it changes what the next scene is made to, and makes nothing.
+ */
+app.post("/p/:id/film/style", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  await setStyle(c.env.DB, project.id, f.do === "clear" ? "" : typeof f.style === "string" ? f.style : "");
+  return c.redirect(`/p/${project.id}/film?lens=rules#style-rule`, 303);
+});
+
 app.post("/p/:id/film/talk", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -2385,7 +2415,7 @@ app.post("/p/:id/film/talk", async (c) => {
   const out = await sayToFilm(
     c.env.DB,
     project.id,
-    { film: now.film, stills: (sec) => photoOn(now.clips, sec), targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, wide: now.wide, gen: await genRoom(c.env, user, project.id, now), ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q), route: (t, sc) => routeFilm(c.env, user.id, now.film, t, sc) },
+    { film: now.film, stills: (sec) => photoOn(now.clips, sec), targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, wide: now.wide, gen: await genRoom(c.env, user, project.id, now), ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q), route: (t, sc) => routeFilm(c.env, user.id, now.film, t, sc), scenes: await sceneRoom(c.env, user.id, now.scenes) },
     typeof f.text === "string" ? f.text : "",
     typeof f.scope === "string" && f.scope ? f.scope : null,
   );
@@ -2417,7 +2447,7 @@ app.post("/p/:id/film/chat", async (c) => {
   const out = await sayToFilm(
     c.env.DB,
     project.id,
-    { film: now.film, stills: (sec) => photoOn(now.clips, sec), targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, wide: now.wide, gen: await genRoom(c.env, user, project.id, now), ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q), route: (t, sc) => routeFilm(c.env, user.id, now.film, t, sc), defer: true },
+    { film: now.film, stills: (sec) => photoOn(now.clips, sec), targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, wide: now.wide, gen: await genRoom(c.env, user, project.id, now), ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q), route: (t, sc) => routeFilm(c.env, user.id, now.film, t, sc), scenes: await sceneRoom(c.env, user.id, now.scenes), defer: true },
     typeof f.text === "string" ? f.text : "",
     typeof f.scope === "string" && f.scope ? f.scope : null,
   );
@@ -2460,6 +2490,10 @@ app.post("/p/:id/film/talk/:mid/:answer", async (c) => {
   if (!project) return c.notFound();
   const out = await answerOffer(c.env.DB, project.id, c.req.param("mid") ?? "", c.req.param("answer") === "yes");
   if (!out) return c.redirect(talkBack(project.id, null), 303);
+  if (out.scene) {
+    await remakeScenes(c, user.id, project.id, out.scene.sections, out.scene.note);
+    return c.redirect(`/p/${project.id}/film${out.scene.sections.length === 1 ? `?scene=${encodeURIComponent(out.scene.sections[0])}` : ""}`, 303);
+  }
   if (out.direction) {
     /* GO: send the crew for what in the plan is still waiting, and keep the
        direction with the ids of what it sent, so its list can say where it's

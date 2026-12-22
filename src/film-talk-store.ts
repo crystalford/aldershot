@@ -12,13 +12,15 @@
  */
 
 import type { Still } from "./film-pitch.ts";
+import { sceneDirection, setStyle, SCENE_OFFER, type SceneRoom } from "./film-style.ts";
+import { isDirection } from "./film-direction.ts";
 import { canonical, type Route } from "./film-route.ts";
 import type { Wide } from "./film-wide.ts";
 import { switchWide } from "./film-store.ts";
 import { ulid } from "./id.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import type { GenRoom } from "./film-direction.ts";
-import { answer, SAY_MAX, type TalkGo, type TalkOffer } from "./film-talk.ts";
+import { answer, SAY_MAX, type TalkAnswer, type TalkGo, type TalkOffer } from "./film-talk.ts";
 import { filmAnswerLead, type FilmAnswer, type FilmLine } from "./film-ask.ts";
 
 export type TalkWho = "you" | "story";
@@ -43,7 +45,7 @@ const readOffer = (raw: string | null): TalkOffer | null => {
   if (!raw) return null;
   try {
     const o = JSON.parse(raw) as TalkOffer;
-    return (o.kind === "look" || o.kind === "fill" || o.kind === "direction" || o.kind === "note" || o.kind === "away") && typeof o.head === "string" ? o : null;
+    return (o.kind === "look" || o.kind === "fill" || o.kind === "direction" || o.kind === "note" || o.kind === "away" || o.kind === "scene") && typeof o.head === "string" ? o : null;
   } catch {
     return null;
   }
@@ -156,6 +158,8 @@ export async function sayToFilm(
     ask?: (question: string) => Promise<FilmAnswer>;
     /** Reading what was meant when the patterns don't (src/film-route.ts) — passed in, as it calls a model. */
     route?: (text: string, scope: string | null) => Promise<Route | null>;
+    /** The parts told as one scene and whether one can be made (src/film-style.ts): where there are some, a direction about look or feel is theirs. */
+    scenes?: SceneRoom;
     /**
      * Leave what nothing caught to be answered in conversation (src/talk-stream.ts):
      * a remark or something not followed is handed back unwritten, with whether
@@ -170,7 +174,13 @@ export async function sayToFilm(
   const text = said.trim().slice(0, SAY_MAX);
   const scope = asked && film.film.sections.some((s) => s.id === asked) ? asked : null;
   if (!text) return { go: null, scope };
-  let a = answer(film.film, film.targetS, text, scope, film.busy, film.ceilingUsd, film.wide, undefined, film.gen, film.stills);
+  let a: TalkAnswer & { style?: string } = answer(film.film, film.targetS, text, scope, film.busy, film.ceilingUsd, film.wide, undefined, film.gen, film.stills);
+  /* A direction, in a film told as scenes, is about the scenes (src/film-style.ts): the open one made again that way, or the whole film's style. Where a part it covers is told as shots, it is planned as it always was. */
+  const staged = (words: string, sc: string | null): void => {
+    const s = film.scenes?.told.size ? sceneDirection(film.film, words, sc, film.scenes) : null;
+    if (s) a = s;
+  };
+  if (isDirection(text)) staged(text, scope);
   /*
    * WHAT THE PATTERNS DIDN'T CATCH, READ BY A MODEL (src/film-route.ts). It
    * picks one of the conversation's own actions; the conversation answers
@@ -185,7 +195,7 @@ export async function sayToFilm(
     const again = (words: string, force?: "direction" | "note") => answer(film.film, film.targetS, words, sc, film.busy, film.ceilingUsd, film.wide, force, film.gen, film.stills);
     if (!r || r.intent === "unclear" || r.intent === "talk") { /* as it was */ }
     else if (r.intent === "question") a = { ...again(text), ask: true, offer: null, pin: false, says: "" };
-    else if (r.intent === "direction") a = again(text, "direction");
+    else if (r.intent === "direction") { a = again(text, "direction"); staged(text, sc); }
     else if (r.intent === "note") a = again(text, "note");
     else if (canonical(r)) a = again(canonical(r)!);
   }
@@ -193,6 +203,8 @@ export async function sayToFilm(
   if (film.defer && a.unrouted && !a.ask) return { go: null, scope, chat: { text, about: a.about, pin: a.pin } };
   /* A rule asked for is switched before it is said to be. */
   if (a.rule) await switchWide(db, projectId, a.rule.rule, a.rule.on, now);
+  /* And the film's style is kept before it is said to be. */
+  if (a.style) await setStyle(db, projectId, a.style, now);
   if (a.ask) {
     /* A question: answered with the lines and their receipts, the lead
        sentence above them. With nothing to ask it with, it is "couldn't
@@ -219,10 +231,16 @@ export async function answerOffer(
   projectId: string,
   id: string,
   yes: boolean,
-): Promise<{ go: TalkGo | null; scope: string | null; direction?: { talkId: string; plan: NonNullable<TalkOffer["plan"]> } } | null> {
+): Promise<{ go: TalkGo | null; scope: string | null; direction?: { talkId: string; plan: NonNullable<TalkOffer["plan"]> }; scene?: { sections: string[]; note: string } } | null> {
   const line = await talkLine(db, projectId, id);
   if (!line || !line.offer) return null;
   const o = line.offer;
+  if (o.kind === "scene") {
+    /* Made again by the caller, which has the worker (src/index.ts): once, however often it is pressed. */
+    const go = yes && !line.done && (o.sections?.length ?? 0) > 0;
+    await settleOffer(db, projectId, line.id, yes ? SCENE_OFFER.going : SCENE_OFFER.left);
+    return { go: null, scope: o.scene, ...(go ? { scene: { sections: o.sections!, note: o.note ?? "" } } : {}) };
+  }
   if (o.kind === "direction") {
     if (!yes) {
       await settleOffer(db, projectId, line.id, "Not now. The plan stays here if you change your mind — or say it differently.");

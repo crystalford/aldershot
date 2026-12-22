@@ -44,9 +44,10 @@ import { clipOf, isPhoto, PHOTO_MAX_BYTES } from "./film-clips.ts";
 import { COMMONS_AGENT, COMMONS_FILES, commonsSearch } from "./stock-commons.ts";
 import { filmNow, getFilmPlan, saveFilmScene } from "./film-store.ts";
 import { nasaFetch, nasaSearch, type StockPicture } from "./stock-nasa.ts";
+import { getStyle } from "./film-style.ts";
 import { OPENING_SCENE, openingPlan } from "./sample-scene2.ts";
 
-export const SCENE_WRITE_VERSION = "scene-write-3";
+export const SCENE_WRITE_VERSION = "scene-write-4";
 
 /** A picture it may use: what is in it, whose it is, and whether it is a cut-out (a thing with nothing behind it) or a whole photo. */
 export interface Offered { says: string; credit: string; cut?: boolean; path?: string; nasa?: string; /** Its size, when known: how close it can be gone to before it is soft. */ size?: [number, number]; /** A small copy to look at. */ thumb?: string; /** Where its copy is, for one that isn't NASA's. */ file?: string }
@@ -159,6 +160,8 @@ export interface SceneAsk {
   pictures: Record<string, Offered>;
   /** The scene as it stands and what the person wants changed. */
   was?: { scene: unknown; note: string };
+  /** The film's style, in the person's own words (src/film-style.ts): how every scene of it should look and move. */
+  style?: string;
 }
 export function sceneUser(q: SceneAsk): string {
   const pics = Object.entries(q.pictures).map(([n, p]) => `  ${n}${p.cut ? " (cut-out)" : ` (photo${p.size && !p.cut ? `, ${shapeSays(p.size)}` : ""})`}: ${p.says}`);
@@ -168,6 +171,8 @@ export function sceneUser(q: SceneAsk): string {
     ...q.lines.map((l, i) => `l${i + 1}${q.clips.includes(`l${i + 1}`) ? " (a clip of somebody saying it: give it a window with \"clip\")" : ""}, ${(l.end - (l.words[0]?.t ?? 0)).toFixed(0)} seconds: ${l.text}`),
     `Before l1 there ${gap(q.lines[0]?.words[0]?.t ?? 0)}; after the last line there ${gap(q.dur - (q.lines.at(-1)?.end ?? 0))}.`,
     `THE PICTURES, and there are no others:\n${pics.join("\n")}`,
+    /* Their words, as they said them (invariant 10): what they mean is the writer's to work out, inside everything above. */
+    ...(q.style ? [`THE FILM'S STYLE, in the words of the person making it. Every scene of this film is made to it, as far as the language above allows: ${q.style}`] : []),
     ...(q.was ? [`THE SCENE AS IT IS:\n${JSON.stringify(q.was.scene)}`, `WHAT THE PERSON WANTS DIFFERENT: ${q.was.note || "Another way of doing it, better than this one."}\nChange what that asks for and keep what it doesn't. Answer with the whole scene.`] : ["Write the scene."]),
   ].join("\n");
 }
@@ -487,7 +492,8 @@ export async function runScene(env: Env, userId: string, projectId: string, sect
     await meter(env.DB, { user_id: userId, job_type: "pass", tokens_in: used.tokensIn, tokens_out: used.tokensOut, provider: model.provider === "anthropic" ? "anthropic" : "workers-ai", outcome: "found" }).catch(() => undefined);
     return out.raw;
   });
-  const w = await writeScene(ask, { title: sec.title, claim: plan.claim, lines, dur, clips, ...(old ? { was: { scene: bare(old.scene), note } } : {}) }, { lines, dur, clips, film }, offered,
+  const style = await getStyle(env.DB, projectId);
+  const w = await writeScene(ask, { title: sec.title, claim: plan.claim, lines, dur, clips, ...(old ? { was: { scene: bare(old.scene), note } } : {}), ...(style ? { style } : {}) }, { lines, dur, clips, film }, offered,
     async (words) => {
       const [n, c] = await Promise.all([nasaSearch(get as never, words), commonsSearch(get, words)]), nasa = "list" in n ? n.list : [];
       const as = (p: StockPicture & { file?: string }): Found => ({ id: p.id, title: p.title, description: [p.year, p.about].filter(Boolean).join(". "), credit: p.credit, size: p.size, thumb: p.thumb, ...(p.file ? { file: p.file } : {}) });
