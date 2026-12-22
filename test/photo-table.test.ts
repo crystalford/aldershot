@@ -77,6 +77,14 @@ test("lit and sharp where it is aimed, darker and softer away from it", () => {
   assert.ok(edge(px, 0.02, 0.2) > edge(px, 0.8, 0.98) * 1.3, `${edge(px, 0.02, 0.2)} where it is aimed, ${edge(px, 0.8, 0.98)} away from it`);
 });
 
+test("the same softness on the screen however close the camera is, whichever it was drawn at first", () => {
+  const stripes = paint(500, 282, (x) => { const v = Math.floor(x * 125) % 2 ? 210 : 60; return [v, v, v]; });
+  const near = { close: 0.2, pitch: -0.5, light: 0, dust: 0 };
+  const fresh = TABLE.frame(paint(500, 282, (x) => { const v = Math.floor(x * 125) % 2 ? 210 : 60; return [v, v, v]; }), 320, 180, 3, 8, { x: 0.5, y: 0.5 }, undefined, near);
+  TABLE.frame(stripes, 320, 180, 3, 8, { x: 0.5, y: 0.5 }, undefined, { ...near, close: 0.9 });
+  assert.deepEqual(TABLE.frame(stripes, 320, 180, 3, 8, { x: 0.5, y: 0.5 }, undefined, near), fresh);
+});
+
 test("a large photograph is brought down before it is drawn, so its detail doesn't crawl", () => {
   /* One-pixel black and white: brought down it is an even grey, and drawn from full size it is noise. */
   const fine = paint(2048, 1024, (x, y) => { const v = (Math.floor(x * 2048) + Math.floor(y * 1024)) % 2 ? 255 : 0; return [v, v, v]; });

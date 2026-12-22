@@ -303,7 +303,7 @@ test("the file draws it with the player's function, every picture read for it; a
   assert.equal((still.match(/Credit: NASA</g) ?? []).length, 1, "its credit once: drawn with the cut, not by the frame as well");
   /* The render reads every picture a montage cuts through, and fails loudly when one can't be read. */
   const job = src("src", "film-render.ts");
-  assert.ok(job.includes("for (const path of new Set(shots.flatMap((s) => [s.image, ...(s.montage?.cuts.filter((c) => !c.video).map((c) => c.image) ?? [])]).filter((p): p is string => Boolean(p)))) {"));
+  assert.ok(job.includes("for (const path of new Set(shots.flatMap((s) => s.scene ? Object.values(s.stage?.pictures ?? {}) : [s.image, ...(s.montage?.cuts.filter((c) => !c.video).map((c) => c.image) ?? [])]).filter((p): p is string => Boolean(p)))) {"));
   /* A picture missing from what was read draws nothing rather than a broken address. */
   assert.equal(montageShot(sh, {}).cuts[0].image, "");
   /* In the package: the shot's credit names both, and the credits give each picture's page and terms. */

@@ -16,6 +16,9 @@ import ibm_plex_mono_600_latin_ext from "./fonts/ibm-plex-mono-600-latin-ext.wof
 import ibm_plex_mono_600_latin from "./fonts/ibm-plex-mono-600-latin.woff2";
 import instrument_sans_400_700_latin_ext from "./fonts/instrument-sans-400-700-latin-ext.woff2";
 import instrument_sans_400_700_latin from "./fonts/instrument-sans-400-700-latin.woff2";
+import crimson_text_400_latin from "./fonts/crimson-text-400-latin.woff2";
+import inter_display_400_latin from "./fonts/inter-display-400-latin.woff2";
+import inter_display_500_latin from "./fonts/inter-display-500-latin.woff2";
 
 /** name -> bytes, for the /fonts route. */
 export const FONT_FILES: Record<string, ArrayBuffer> = {
@@ -27,5 +30,8 @@ export const FONT_FILES: Record<string, ArrayBuffer> = {
   "ibm-plex-mono-600-latin.woff2": ibm_plex_mono_600_latin,
   "instrument-sans-400-700-latin-ext.woff2": instrument_sans_400_700_latin_ext,
   "instrument-sans-400-700-latin.woff2": instrument_sans_400_700_latin,
+  "crimson-text-400-latin.woff2": crimson_text_400_latin,
+  "inter-display-400-latin.woff2": inter_display_400_latin,
+  "inter-display-500-latin.woff2": inter_display_500_latin,
 };
 

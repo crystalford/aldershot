@@ -38,6 +38,9 @@ import { BEEP_HZ, BEEP_LEVEL, BEEP_S, MONTAGE_LOOK, montageCuts, montageMarks } 
 import { GLOBE_PAGE, globeEngine } from "../../globe.ts";
 import { DEPTH_PAGE, depthEngine } from "../../depth-move.ts";
 import { TABLE_PAGE, tableEngine } from "../../photo-table.ts";
+import { sceneEngine } from "../../scene.ts";
+import { SCENE_FACES } from "../../film-staged.ts";
+import { FILM_FONT_CSS } from "../fontfaces.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
 import { atMoment } from "./look.ts";
 import { GRAIN_SVG, housePlan } from "../../house.ts";
@@ -87,6 +90,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
         <canvas class="now-globe" width="${GLOBE_PAGE.w}" height="${GLOBE_PAGE.h}"${first.look === "globe" ? "" : " hidden"} style="position:absolute;inset:0;width:100%;height:100%"></canvas>
         <canvas class="now-deep" width="${DEPTH_PAGE.w}" height="${DEPTH_PAGE.h}" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></canvas>
         <video class="now-clip" muted playsinline preload="metadata"${first.look === "clip" && first.clip ? ` src="${esc(first.clip.src)}"` : " hidden"} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>
+        ${shots.some((x) => x.stage) ? `<style>${FILM_FONT_CSS}</style><canvas class="now-scene" width="960" height="540" hidden style="position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover"></canvas>` : ""}
         ${youSvg("now-you", first.look !== "you")}
         <div class="now-framed"${first.look === "framed" || first.look === "ghost" || first.look === "hold" ? "" : " hidden"} style="position:absolute;left:14%;top:12%;width:72%;aspect-ratio:16/9;border-radius:1cqw;background:${first.look === "framed" ? "#121216" : "transparent"};border:1.5px ${first.look === "framed" ? "solid" : "dashed"} rgba(236,236,241,0.5);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6%;text-align:center">${framed(first)}</div>
       </div>
@@ -163,6 +167,8 @@ const GLOBE_W = ${GLOBE_PAGE.w}, GLOBE_H = ${GLOBE_PAGE.h};
 const D = (${depthEngine.toString()})();
 const DEEP_W = ${DEPTH_PAGE.w}, DEEP_H = ${DEPTH_PAGE.h};
 const TB = (${tableEngine.toString()})();
+const SC = (${sceneEngine.toString()})();
+const SCENE_FACES = ${JSON.stringify(SCENE_FACES)};
 const TABLE_W = ${TABLE_PAGE.w}, TABLE_H = ${TABLE_PAGE.h};
 /* A picture's pixels, read out of it once: a globe's surface for the engine to wrap, a still and its depth for the engine to move. Asked for again while it loads, it answers null; when it arrives, every player draws again. */
 const surfaces = new Map();
@@ -195,6 +201,38 @@ const CAPS_WPS = ${WORDS_PER_S}, CAPS_WORDS = ${CAPS_WORDS}, DISSOLVE_S = ${DISS
 function mount(root, dataEl, drive) {
   let { shots, totalS, scenes: told, music, house } = JSON.parse(dataEl.textContent);
   const chapterEl = root.querySelector(".now-chapter");
+  /* The sections told as one scene (src/scene.ts): each with its pictures, asked for once, and what the engine draws with. */
+  const sceneEl = root.querySelector(".now-scene");
+  const stages = {};
+  const stageOf = (key) => {
+    if (stages[key]) return stages[key];
+    const st = (shots.find((s) => s.section === key && s.stage) || {}).stage;
+    if (!st) return null;
+    const have = {}, read = {};
+    for (const name of Object.keys(st.pictures)) {
+      const im = new Image();
+      im.onload = () => { have[name] = im; render(); };
+      im.src = st.pictures[name];
+    }
+    if (document.fonts && document.fonts.load) Promise.all(["500 62px " + SCENE_FACES.say, "400 40px " + SCENE_FACES.say, "400 90px " + SCENE_FACES.quote].map((f) => document.fonts.load(f))).then(() => render(), () => {});
+    return (stages[key] = {
+      scene: st.scene,
+      kit: {
+        canvas: (w, h) => { const c = document.createElement("canvas"); c.width = Math.round(w); c.height = Math.round(h); return c; },
+        table: TB, faces: SCENE_FACES,
+        image: (name) => have[name] || null,
+        pixels: (name) => {
+          const im = have[name];
+          if (read[name] || !im) return read[name] || null;
+          const c = document.createElement("canvas"), by = Math.min(1, 2048 / im.naturalWidth);
+          c.width = Math.round(im.naturalWidth * by); c.height = Math.round(im.naturalHeight * by);
+          const x = c.getContext("2d");
+          x.drawImage(im, 0, 0, c.width, c.height);
+          return (read[name] = { w: c.width, h: c.height, data: x.getImageData(0, 0, c.width, c.height).data });
+        },
+      },
+    });
+  };
   const q = (c) => root.querySelector("." + c);
   const el = { pic: q("now-pic"), img: q("now-img"), globe: q("now-globe"), deep: q("now-deep"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit"), kin: q("now-kin"), ramp: q("now-ramp") };
   const g = () => el.draw.querySelector("g[data-marks]");
@@ -313,8 +351,8 @@ function mount(root, dataEl, drive) {
         insetBox.style.cssText = "position:absolute;overflow:hidden;background:#15151A;pointer-events:none;" + (INSET_AT[ins.layout] || INSET_AT.corner);
         if (insetEl.getAttribute("src") !== ins.src) insetEl.setAttribute("src", ins.src);
       } else insetEl.pause();
-      /* Side by side, the shot's own picture keeps the left half. */
-      el.pic.style.right = ins && ins.layout === "side" ? "50%" : "";
+      /* Side by side, the shot's own picture keeps the left half; otherwise all of it. Put back to nothing, the picture has no right edge and is no width at all: from 19 to 22 December every film's preview was blank. */
+      el.pic.style.right = ins && ins.layout === "side" ? "50%" : "0";
     }
     /* An SVG has no "hidden" of its own to set. */
     el.ramp.style.display = sh.ramp || sh.montage ? "block" : "none";
@@ -352,6 +390,12 @@ function mount(root, dataEl, drive) {
        the way the walk-through does; playing, it draws itself in. */
     const at = !playing && lt < 0.05 ? Math.max(sh.dur, 6) - 0.01 : lt;
     if (sh.look === "drawing" && sh.drawing && !sh.ramp && g()) g().innerHTML = E.marks(sh.drawing.design, sh.drawing.words, at, sh.dur, FONT);
+    /* A section told as one scene: this moment of it, over whatever the shot would have shown. */
+    if (sceneEl) {
+      const st = sh.scene ? stageOf(sh.scene.key) : null;
+      sceneEl.hidden = !st;
+      if (st) SC.draw(sceneEl, st.scene, sh.scene.at + lt, st.kit, true);
+    }
     /* The camera on a still: where its move has it at this moment. Words that move push the whole picture themselves. */
     if (sh.look === "picture") {
       const c = sh.camera || { move: "in", x: 0.5, y: 0.5 };

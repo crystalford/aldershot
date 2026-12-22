@@ -109,3 +109,10 @@ Three departures, each argued rather than assumed:
   documentary". Any other camera can be chosen for a shot, and holds. *Why:*
   `design/look/` is the standard the owner set, and most of what separates it
   from a slideshow is this.
+- **A section can be one scene, not a row of shots.** `src/scene.ts` draws a
+  scene written in a closed language (`src/scene-read.ts`): views, layers, and
+  a window that can be a point, a frame, a mirror or the screen with anything
+  inside it. Everything in it happens on a word; it never says a time. *Why:*
+  the owner, of shots with effects on them: "nowhere near the clip that you
+  sent me". What he liked in that piece was one thing turning into the next,
+  and nothing laid over separate shots does that. No model writes one yet.
