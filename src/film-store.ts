@@ -13,7 +13,7 @@ import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, misse
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
 import { linesWithClips, shotOfLine, type FilmScene } from "./film-staged.ts";
-import { SAMPLE_PICTURE_AT, SAMPLE_SCENE, SAMPLE_SCENE_TITLE, sampleScenePlan } from "./sample-scene.ts";
+import { OPENING_SAMPLE } from "./sample-scene2.ts";
 import { needsDepth } from "./depth-move.ts";
 import { CLIP_KINDS, clipRules, clipSoundAt, filmClips, piecesOn, withClipSound, type FilmClip } from "./film-clips.ts";
 import { isLook, LOOK_NAME, type Look } from "./picture-look.ts";
@@ -150,23 +150,24 @@ export async function openSampleFilm(db: D1Database, userId: string): Promise<st
 }
 
 /** Which sample the scene film is: a new one is a new number, and the old stays where it is. */
-export const SAMPLE_SCENE_BY = "mcluhan-2";
+/** A scene that opens as a film of its own: what it is called, its plan, the scene and its pictures. `by` marks the film made from it, so it opens once a person; a new one opens beside the old, which stays. */
+export interface SceneSample { by: string; title: string; plan: () => FilmPlan; scene: unknown; pictures: Record<string, string> }
 
 /**
  * The scene film, opened: the McLuhan section told as one continuous scene
  * (src/sample-scene.ts), the standard in design/look/ made by the app. One a
  * person, however often it is asked for.
  */
-export async function openSampleScene(db: D1Database, userId: string): Promise<string> {
+export async function openSampleScene(db: D1Database, userId: string, sample: SceneSample = OPENING_SAMPLE): Promise<string> {
   const have = await db
     .prepare("SELECT p.id FROM v2_projects p JOIN film_scenes s ON s.project_id = p.id WHERE p.user_id = ? AND s.made_by = ? AND p.deleted_at IS NULL ORDER BY p.created_at DESC LIMIT 1")
-    .bind(userId, SAMPLE_SCENE_BY)
+    .bind(userId, sample.by)
     .first<{ id: string }>();
   if (have) return have.id;
-  const plan = sampleScenePlan();
-  const project: Project = await createProject(db, { user_id: userId, title: SAMPLE_SCENE_TITLE, kind: "essay", brief: plan.claim });
+  const plan = sample.plan();
+  const project: Project = await createProject(db, { user_id: userId, title: sample.title, kind: "essay", brief: plan.claim });
   await saveFilmPlan(db, project.id, plan);
-  await saveFilmScene(db, project.id, { section: plan.sections[0].id, scene: SAMPLE_SCENE, pictures: SAMPLE_PICTURE_AT }, SAMPLE_SCENE_BY);
+  await saveFilmScene(db, project.id, { section: plan.sections[0].id, scene: sample.scene, pictures: sample.pictures }, sample.by);
   return project.id;
 }
 

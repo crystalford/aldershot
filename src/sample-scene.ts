@@ -152,3 +152,6 @@ export const SAMPLE_SCENE = {
     },
   ],
 };
+
+/** The piece in design/look/, kept as the one the engine is held to (test/scene.test.ts). Home opens src/sample-scene2.ts. */
+export const LOOK_SAMPLE = { by: "mcluhan-2", title: SAMPLE_SCENE_TITLE, plan: sampleScenePlan, scene: SAMPLE_SCENE, pictures: SAMPLE_PICTURE_AT };
