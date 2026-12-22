@@ -103,3 +103,15 @@ test("the landing page's section links leave a phone, so Sign in and Start a fil
   assert.ok(html.includes(".nav-anchor{display:flex;"));
   assert.ok(html.indexOf(".nav-anchor{display:flex;") < html.indexOf(".nav-anchor{display:none}"), "and the rule that hides them comes after the one that shows them");
 });
+
+
+test("the cut editor's box is the same three things: the words, a microphone and Send; how much it decides is on Settings", () => {
+  const cut = src("src/ui/pages/cut.ts"), at = cut.indexOf('<form class="pass-form"'), form = cut.slice(at, cut.indexOf("</form>", at));
+  assert.ok(at > 0);
+  assert.equal((form.match(/<button /g) ?? []).length, 2, "a microphone and one button");
+  assert.ok(form.includes('class="asst-mic" aria-label="${BOX_SAY}"') && form.includes('<span class="asst-mic-label"></span>'), "the microphone has no word on it while it waits");
+  assert.ok(form.includes('>${BOX_SEND}</button>') && !form.includes("Run it") && !form.includes("dial("));
+  assert.ok(form.includes('<span class="asst-hint"'), "and somewhere to say it is listening");
+  const client = src("src/ui/client.ts");
+  assert.match(client, /hint: assist\.querySelector\("\.asst-hint"\),\s*idleLabel: "",/);
+});

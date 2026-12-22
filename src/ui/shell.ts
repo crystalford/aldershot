@@ -489,10 +489,8 @@ p,div{text-wrap:pretty}
 .now-idle{cursor:none}
 .now-idle .now-bar{opacity:0;pointer-events:none}
 .film-talk{position:sticky;top:88px;height:calc(100vh - 128px);min-height:420px;display:flex;flex-direction:column;min-width:0}
-.film-talk-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;display:flex;flex-direction:column}
-/* Nothing said yet: what the column is, and the box right under it. */
-.film-talk-new{height:auto;min-height:0}
-.film-talk-new .film-talk-scroll{flex:none}
+/* The lines take the room they need and no more, so the box is right under the last of them: at the top while the conversation is short, at the foot of the window once it is long, when the lines scroll. It used to be held at the foot always, and a conversation of one line was a tall empty column with a box under it. */
+.film-talk-scroll{flex:0 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;display:flex;flex-direction:column}
 /* Scene by scene's two players, the rough beside the film as it stands (src/ui/pages/film-scenes.ts): side by side, stacked on a phone, never pinned. */
 .film-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;align-items:start}
 .film-pair .film-now{grid-area:auto;position:static;max-width:none}

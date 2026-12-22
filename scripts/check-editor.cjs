@@ -420,7 +420,8 @@ async function main() {
     await $(() => {
       const mic = document.querySelector(".asst-mic");
       if (!mic) return false;
-      return mic.offsetParent !== null && /say it/i.test(mic.textContent);
+      /* It is a microphone with its name on it for a screen reader and on hover (decision 56: every box has the same three things). It read "Say it", in type, when this check was written, and the check read the type. */
+      return mic.offsetParent !== null && /say it/i.test(mic.getAttribute("aria-label") || "") && !!mic.querySelector("svg");
     }),
     "you can say the instruction instead of typing it",
   );

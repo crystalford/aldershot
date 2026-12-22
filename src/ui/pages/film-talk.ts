@@ -228,12 +228,12 @@ export const TALK_SEND = "Send";
 export function renderTalk(d: TalkData): string {
   const scopes = ["", ...d.film.sections.map((s) => s.id)];
   const now = d.scope ?? "";
-  /* Before anything has been said, the column says what it is and the box is under that, at the top: it was an empty column with a box at the foot of the window, which read as nothing being there. Once there is a conversation it is one, pinned, with the box under its lines. */
+  /* Before anything has been said, the column says what it is and the box is under that. Once there is a conversation its lines are there instead, and the box under the last of them (src/ui/shell.ts, .film-talk-scroll). */
   const fresh = d.talk.length === 0 && !d.direction;
   return `<aside class="film-talk${fresh ? " film-talk-new" : ""}" id="talk">
     ${fresh ? `<div class="film-talk-hello" style="padding:2px 2px 14px"><div style="font-size:${SIZE.body};font-weight:600">${TALK_HELLO.head}</div><div style="margin-top:5px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink45}">${TALK_HELLO.line}</div></div>` : ""}
     <div class="film-talk-scroll">
-      <div style="margin-top:auto;display:flex;flex-direction:column;gap:16px;padding:6px 2px 14px">
+      <div style="display:flex;flex-direction:column;gap:16px;padding:${d.talk.length ? "2px 2px 16px" : "0"}">
         ${d.talk.map((m) => line(d.projectId, m)).join("")}
       </div>
     </div>

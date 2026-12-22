@@ -377,5 +377,7 @@ test("before anything is said the column says what it is, with the box right und
   /* And the first thing said turns the one into the other without the page being opened again. */
   assert.match(TALK_SCRIPT, /talk\.className = nt\.className;\s*const hello = talk\.querySelector\("\.film-talk-hello"\);\s*if \(hello && !nt\.querySelector\("\.film-talk-hello"\)\) hello\.remove\(\);/);
   const css = readFileSync("src/ui/shell.ts", "utf8");
-  assert.ok(css.includes(".film-talk-new{height:auto;min-height:0}") && css.includes(".film-talk-new .film-talk-scroll{flex:none}"));
+  /* The lines take only the room they need, so the box is under the last of them: a conversation of one line isn't a tall empty column with a box at its foot. */
+  assert.ok(css.includes(".film-talk-scroll{flex:0 1 auto;min-height:0;overflow-y:auto;") && !css.includes(".film-talk-scroll{flex:1 1 auto"));
+  assert.ok(!/class="film-talk-scroll">\s*<div style="margin-top:auto/.test(going), "and nothing pushes them to the foot");
 });
