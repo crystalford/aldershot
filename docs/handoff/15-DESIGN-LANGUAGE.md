@@ -96,3 +96,10 @@ Three departures, each argued rather than assumed:
   *Why:* the owner's verdict on the first one-room draw was "quite cluttered",
   and every badge removed was a fact also available one click down. Folding
   detail until asked for is the working-memory argument in doc 21 Part three.
+- **What is on screen in a film makes sense with the sound off.** Words over a
+  picture are a whole sentence or a whole quote, never a few words of one, and
+  each brightens as it is said. A quote stands with who said it. A long line is
+  set smaller, never cut. This replaces the canvas's three words at a time
+  (`kineticAt`). *Why:* the owner watched one made the old way, muted: "all it
+  says is like information … that's not how it should work". Most people meet a
+  film muted.

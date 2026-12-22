@@ -70,6 +70,14 @@ function lines(list: string[], x: number, y: number, size: number, fill: string,
     .join("");
 }
 
+/** The largest size a line fits the frame at with every word there. */
+export function wholeLine(text: string): { rows: string[]; size: number } {
+  for (let size = 40; ; size -= 2) {
+    const rows = wrap(text, Math.round((30 * 40) / size));
+    if (rows.length * Math.round(size * 1.3) <= FH * 0.72 || size <= 12) return { rows, size };
+  }
+}
+
 const INK = "rgba(236,236,241,0.85)";
 const DIM = "rgba(236,236,241,0.5)";
 const FAINT = "rgba(236,236,241,0.32)";
@@ -211,10 +219,11 @@ function frameWith(s: PlayShot, pictures: Pictures, over = false): string {
   if (s.sound.mode === "sync" && s.sound.text && s.look !== "credits" && !s.ramp) {
     parts.push(lines(wrap(s.sound.text, 64).slice(0, 3), cx, FH - 92, 19, INK, ` font-style="italic"`));
   }
-  /* Words that move, held: the line, big, over the picture pushed back. */
+  /* Words that move, held: the line, big, over the picture pushed back. Every word of it: a long line is set smaller, never cut. */
   if (s.kinetic && s.sound.text) {
     parts.push(`<rect width="${FW}" height="${FH}" fill="#0E0E11" opacity="0.6"/>`);
-    parts.push(lines(wrap(s.sound.text, 30).slice(0, 4), cx, FH / 2, 40, "#ECECF1", ` font-weight="600"`));
+    const big = wholeLine(s.sound.text);
+    parts.push(lines(big.rows, cx, FH / 2, big.size, "#ECECF1", ` font-weight="600"`));
   }
   if (labelShown(s)) {
     /* Over a generated picture the label sits on a dark plate: it has to be read whatever the picture is. */

@@ -155,7 +155,7 @@ function stage(search = "", list: PlayShot[] = shots, reels: unknown[] | null = 
     style: (n: string, k: string) => String((els[n] as unknown as { style: Record<string, string> }).style[k]),
     caps: () => String(((els["now-caps"] as Record<string, unknown>).firstElementChild as { textContent: string }).textContent),
     html: (n: string) => String((els[n] as unknown as { innerHTML: string }).innerHTML),
-    kin: () => (els["now-kin"] as Record<string, unknown>).firstElementChild as { textContent: string; style: Record<string, string> },
+    kin: () => (els["now-kin"] as Record<string, unknown>).firstElementChild as { textContent: string; innerHTML: string; style: Record<string, string> },
   };
 }
 
@@ -389,21 +389,31 @@ test("Edit this block opens the shot that is playing, and the credits are not a 
 
 /* ── words that move ──────────────────────────────────────────────────── */
 
-test("words that move: three at a time, each group an equal share of the shot, arriving and settling — the canvas's numbers", () => {
-  const line = "one two three four five six seven";
-  /* Seven words are three groups; nine seconds is three each. */
-  assert.deepEqual([0, 2.9, 3, 5.9, 6, 8.9, 50].map((t) => kineticAt(line, t, 9).chunk), ["one two three", "one two three", "four five six", "four five six", "seven", "seven", "seven"]);
-  /* A group arrives: invisible and large and to one side at its start, settled by 0.6s. */
-  const start = kineticAt(line, 0, 9), settled = kineticAt(line, 0.7, 9);
-  assert.deepEqual([start.op, start.scale, start.dx], [0, 1.08, -18]);
-  assert.deepEqual([settled.op, settled.scale, settled.dx], [1, 1, -0]);
-  assert.equal(kineticAt(line, 3, 9).dx, 18, "the next group comes from the other side");
-  /* The picture is pushed in slowly over the whole shot. */
+test("words that move: whatever is on screen is a whole sentence, at every moment, and every sentence is reached", () => {
+  const line = "NASA thought of space as a road with places on it. He thought the electric age had turned space into something else: information, all around us, arriving.";
+  const [one, two] = [line.slice(0, 50), line.slice(51)];
+  const seen = new Set<string>();
+  for (let t = 0; t <= 12; t += 0.05) seen.add(kineticAt(line, t, 12).chunk);
+  assert.deepEqual([...seen], [one, two]);
+  /* Said and still to come are the sentence, word for word; it starts with a word lit and ends with all of them. */
+  for (let t = 0; t <= 12; t += 0.05) {
+    const k = kineticAt(line, t, 12);
+    assert.equal(k.said + k.rest, k.chunk);
+    assert.ok(k.rest === "" || k.rest.startsWith(" "), "a word is never lit halfway");
+  }
+  assert.equal(kineticAt(line, 0, 12).said, "NASA");
+  assert.equal(kineticAt(line, 11.99, 12).rest, "");
+  /* A shot too short to say them still reaches the last one. */
+  assert.equal(kineticAt(line, 0.79, 0.8).chunk, two);
+  /* A word or two isn't a screen of its own, before or after; an initial and a title don't end a sentence. */
+  assert.equal(kineticAt("No. Never. He said it twice.", 0, 5).chunk, "No. Never. He said it twice.".slice(0, 28));
+  assert.equal(kineticAt("He said it twice. Never.", 4.9, 5).chunk, "He said it twice. Never.");
+  assert.equal(kineticAt("They gave it to Dr. Pickering at the lab.", 0, 5).chunk, "They gave it to Dr. Pickering at the lab.");
+  /* It arrives and settles; a longer sentence is set smaller; the picture is pushed in over the whole shot. */
+  assert.deepEqual([kineticAt(line, 0, 12).op, kineticAt(line, 0, 12).scale, kineticAt(line, 0.7, 12).op, kineticAt(line, 0.7, 12).scale], [0, 1.03, 1, 1]);
+  assert.ok(kineticAt(line, 11, 12).size < kineticAt(line, 1, 12).size);
   assert.deepEqual([kineticAt(line, 0, 9).push, kineticAt(line, 9, 9).push], [1.12, 1]);
-  assert.ok(Math.abs(kineticAt(line, 4.5, 9).push - 1.06) < 1e-9);
-  /* A short shot with many words: a group is never on for less than 0.9s, so the last ones aren't reached rather than flashed. */
-  assert.equal(kineticAt("a b c d e f g h i", 1.7, 1.8).chunk, "d e f");
-  assert.equal(kineticAt("", 1, 5).chunk, "");
+  assert.deepEqual([kineticAt("", 1, 5).chunk, kineticAt("", 1, 5).said], ["", ""]);
 });
 
 test("a shot is told with words that move by a rule, only where the words are yours, and put back by one", () => {
@@ -424,7 +434,7 @@ test("a shot is told with words that move by a rule, only where the words are yo
   assert.ok(list.filter((x) => x !== sh).every((x) => !x.kinetic));
   assert.ok(list.some((x) => x.captions), "the other lines keep their captions");
 
-  /* On the page: the group the clock is in, moving while it plays; gone on the next shot, with the picture back to its size. */
+  /* On the page: the sentence the clock is in, moving while it plays; gone on the next shot, with the picture back to its size. */
   const p = stage("", list);
   assert.equal(p.hidden("now-kin"), true);
   p.els["now-play"].fire("click");
@@ -432,8 +442,9 @@ test("a shot is told with words that move by a rule, only where the words are yo
   p.run(100);
   assert.equal(p.hidden("now-kin"), false);
   const k = kineticAt(sh.sound.text, 0.11, sh.dur);
-  assert.equal(p.kin().textContent, k.chunk);
-  assert.match(p.kin().style.transform, /^translateX\(-?\d+\.\d\dpx\) scale\(1\.\d{3}\)$/);
+  assert.equal(p.kin().innerHTML.replace(/<[^>]+>/g, "").replace(/&quot;/g, '"'), k.chunk, "the whole sentence");
+  assert.ok(p.kin().innerHTML.startsWith(`${k.said}<span`), "what has been said is lit");
+  assert.match(p.kin().style.transform, /^scale\(1\.\d{3}\)$/);
   assert.match(p.style("now-pic", "transform"), /^scale\(1\.1\d\d\)$/, "the picture under them is pushed in");
   const next = list[list.indexOf(sh) + 1];
   p.clickPlayFrom(next.startS);

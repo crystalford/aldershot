@@ -91,7 +91,7 @@ test("the ways are the five that are built, named as the canvas names them", () 
 test("words that move: the first line of yours that isn't over you on camera; over you when that is all there is; short lines fit better", () => {
   const s = sec([blk("you", "You, at the desk", "vo", "Hello."), blk("archive", "The page", "breathe", "Music"), blk("sketch", "A map", "vo", "It was made of numbers."), blk("sketch", "A chart", "vo", "Later.")]);
   const [p] = pitchesFor(s, none);
-  assert.deepEqual(p, { way: "kinetic", name: "Words that move", why: "Say shot 3 in big moving type over a slow push on the picture, three words at a time — the promo style. It lands a line you want remembered.", i: 2, fit: 3, on: false });
+  assert.deepEqual(p, { way: "kinetic", name: "Words that move", why: "Say shot 3 in big moving type over a slow push on the picture, a whole sentence at a time, each word brighter as it’s said. It lands a line you want remembered.", i: 2, fit: 3, on: false });
   assert.equal(pitchesFor(sec([blk("you", "You", "vo", "Hello there.")]), none)[0].i, 0);
   const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
   assert.equal(pitchesFor(sec([blk("sketch", "x", "vo", words(22))]), none)[0].fit, 3);

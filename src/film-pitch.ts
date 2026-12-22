@@ -86,7 +86,7 @@ export function pitchesFor(s: ComputedSection, photo: Still): Pitch[] {
   const vi = first >= 0 ? first : rows.findIndex(vo);
   if (vi >= 0) {
     const words = rows[vi].sound.text.trim().split(/\s+/).length;
-    add("kinetic", vi, words <= KINETIC_SHORT ? 3 : 2, `Say shot ${vi + 1} in big moving type over a slow push on the picture, three words at a time — the promo style. It lands a line you want remembered.`);
+    add("kinetic", vi, words <= KINETIC_SHORT ? 3 : 2, `Say shot ${vi + 1} in big moving type over a slow push on the picture, a whole sentence at a time, each word brighter as it’s said. It lands a line you want remembered.`);
   }
 
   /* A photo that isn't the one being read: reading and pulling back are both the camera's, and a shot has one camera. */
