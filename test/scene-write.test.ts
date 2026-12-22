@@ -23,9 +23,9 @@ import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
 const LINES = ["The rocket left the pad that morning.", "Nobody at the launch had seen the Moon up close.", "Three men went to look at it for us."];
 const held = (o: Partial<Held> = {}): Held => ({ lines: LINES.map((t, i) => lineOf(t, 1 + i * 6, 6 + i * 6)), dur: 20, pictures: { ...SHELF, n1: { says: "The rocket on the pad", credit: "Liftoff. NASA", nasa: "x" } }, clips: [], film: new Set(["buzz", "1969", ...LINES.join(" ").toLowerCase().replace(/\./g, "").split(" ")]), ...o });
-const PHOTO = { photo: "n1", at: [[["start", 0.4], ["l1.pad", 0.6]], 0.5], close: [["start", 0.9], ["l1.end", 0.5]] };
+const PHOTO = { photo: "n1", at: [[["start", 0.4], ["l1.pad", 0.6]], 0.5], close: [["start", 0.9], ["l1.end", 0.7]] };
 const MOON = { kind: "body", img: "moon", x: 960, y: 480, w: [["l2.seen", 300], ["l3", 700], ["end", 760]], far: [["l2", 80], ["l2.launch", 1]], in: "l2" };
-const GOOD = (): Record<string, unknown> => ({ views: [{ from: "start", view: PHOTO }, { from: "l2", view: { layers: [{ kind: "stars" }, MOON] } }, { from: "l3", view: { layers: [{ kind: "stars" }, MOON, { kind: "words", text: "Three men went to look at it", x: 180, y: 300, px: 90, in: "l3" }] } }] });
+const GOOD = (): Record<string, unknown> => ({ views: [{ from: "start", view: PHOTO }, { from: "l2", fade: 2, view: { layers: [{ kind: "stars" }, MOON] } }, { from: "l3", fade: 2, view: { layers: [{ kind: "stars" }, MOON, { kind: "words", text: "Three men went to look at it", x: 180, y: 300, px: 90, in: "l3" }] } }] });
 const says = (raw: unknown, h = held()): string[] => faultsOf(raw, h).map((f) => `${f.view}${f.layer ? `.${f.layer}` : ""} ${f.says}`);
 const withLayer = (l: unknown): unknown => { const g = GOOD() as { views: Array<{ view: { layers: unknown[] } }> }; g.views[1].view.layers = [{ kind: "stars" }, MOON, l]; return g; };
 
@@ -77,18 +77,32 @@ test("a frame with nothing in it is wrong; so is a stretch with nothing to look 
   const win = (o: object) => ({ kind: "window", x: 960, y: 400, w: [["l2", 14], ["l2.launch", 500], ["l3", 520]], h: 300, round: 0.05, ...o });
   assert.match(says(withLayer(win({})))[0], /^2\.3 .*a frame with nothing in it/);
   assert.deepEqual(says(withLayer(win({ round: 1 }))), [], "a ring is a move");
-  assert.deepEqual(says(withLayer(win({ w: [["l2", 14], ["l2.launch", 2040]] }))), [], "and so is one that opens over everything");
+  assert.deepEqual(says(withLayer(win({ w: [["l2", 14], ["l2.end", 2040]] }))), [], "and so is one that opens over everything");
   assert.deepEqual(says(withLayer(win({ view: PHOTO }))), []);
   const dark = (from: string): string => { const g = GOOD() as { views: Array<{ view: { layers: unknown[] } }> }; g.views[1].view.layers = [{ kind: "stars" }, { ...MOON, far: 1, in: from }]; return says(g).join(); };
   assert.match(dark("l2.moon"), /2 there is nothing to look at for \d seconds, around l2/);
   assert.doesNotMatch(dark("l2+0.5"), /nothing to look at/);
   const small = (size: [number, number], view: object = {}): string => says(GOOD(), held({ pictures: { ...SHELF, n1: { says: "x", credit: "y", size } } })).join() + JSON.stringify(view);
-  assert.match(small([1000, 800]), /“n1” is gone too near to and will be soft: close 0\.5 where it is no less than 0\.86/);
+  assert.match(small([1000, 800]), /“n1” is gone too near to and will be soft: close 0\.7 where it is no less than 0\.86/);
   assert.match(small([640, 480]), /too small to be this big at all/);
   assert.doesNotMatch(small([2400, 1600]), /soft/);
   const inside = says(withLayer(win({ view: { photo: "n1", at: [0.5, 0.5], close: [["l2", 0.5], ["l3", 0.6]] } })), held({ pictures: { ...SHELF, n1: { says: "x", credit: "y", size: [1000, 800] } } })).filter((x) => x.startsWith("2"));
   assert.deepEqual(inside, [], "in a small window it can be gone nearer to");
   assert.match(shapeSays([1000, 1250]), /takes in all its width and 45% of its height; close no less than 0\.86/);
+});
+
+test("it is held to a slow film: nothing opens, closes or closes in fast, a view is on long enough to look at, and the same move or a hard cut isn't made twice", () => {
+  const g = (fn: (v: Array<Record<string, unknown> & { view: Record<string, unknown> & { layers?: unknown[] } }>) => void): string => { const x = structuredClone(GOOD()) as { views: never[] }; fn(x.views as never); return says(x).join("\n"); };
+  const win = (w: unknown) => ({ kind: "window", x: 960, y: 400, w, h: 300, round: 0.05, view: PHOTO });
+  assert.match(g((v) => { v[0].view.close = [["start", 0.9], ["l1.end", 0.45]]; }), /1 the camera closes in on “n1” too fast/);
+  assert.match(g((v) => v[1].view.layers!.push(win([["l2", 14], ["l2+1.5", 900]]))), /2 a frame opens in 1\.5 seconds/);
+  assert.match(g((v) => v[1].view.layers!.push(win([["l2", 900], ["l2+1.5", 14]]))), /2 a frame closes in 1\.5 seconds/);
+  assert.doesNotMatch(g((v) => v[1].view.layers!.push(win([["l2", 14], ["l2.end", 900]]))), /frame/);
+  assert.match(g((v) => { v[1].view.layers!.push(win([["l2", 14], ["l2.end", 900]])); v[2].view.layers!.push(win([["l3", 14], ["l3.end", 900]])); }), /grows out of a point 2 times/);
+  assert.match(g((v) => { delete v[1].fade; delete v[2].fade; }), /2 views cut in hard/);
+  assert.doesNotMatch(g((v) => { delete v[2].fade; }), /cut in hard/, "one may");
+  assert.match(g((v) => { v[1].from = "l3-1"; }), /2 it is on for only 1\.0 seconds/);
+  assert.match(says({ views: [{ from: "start", view: PHOTO }, { from: "l2", fade: 9, view: PHOTO }] })[0], /comes up over 0 to 5 seconds/);
 });
 
 test("it is shown the photographs it is offered, by name, and one that can't be had is known by its words", async () => {
@@ -113,7 +127,7 @@ test("edits go where they say, counted as the list was; what still can't play is
 });
 
 test("credits are written from where each picture came from, once while the same picture stays", () => {
-  const g = GOOD() as { views: unknown[] }; g.views.splice(1, 0, { from: "l1.pad", view: PHOTO });
+  const g = GOOD() as { views: unknown[] }; g.views.splice(1, 0, { from: "l1.pad", fade: 1, view: PHOTO });
   const v = (withCredits(g, held().pictures).views as Array<{ credit?: unknown }>).map((x) => x.credit);
   assert.deepEqual(v, [{ text: "Liftoff. NASA", from: "start", to: "l1.pad" }, undefined, undefined, undefined]);
   readScene(withCredits(GOOD(), held().pictures), held().lines, 20, new Set(Object.keys(held().pictures)));
@@ -156,7 +170,7 @@ test("ACCEPTANCE: a press makes the section play as a scene, its picture copied 
   const scene = { views: [{ from: "start", view: photo }, { from: cue("Moon"), view: { layers: [{ kind: "stars" }, { kind: "body", img: "moon", x: 960, y: 480, w: 600 }] } }] };
   raw.prepare("INSERT INTO model_calls (id, user_id, job_id, work, model, provider, paid_by, tokens_in, tokens_out, cache_read, cache_write, unit_prices, cost_usd, at) VALUES ('c1','u1','j1','x','m','anthropic','user',1,1,0,0,'{}',0.314,1)").run();
   const said = await runScene(env, "u1", id, sec, "", "j1", undefined, get, asks({ scene }));
-  assert.match(said, /^“.*” is a scene now: 2 views, with 1 picture from NASA’s library\. It cost 31¢ on your Claude key\. Play it, and say what should change\.$/);
+  assert.match(said, /^“.*” is a scene now: 2 views, with 1 picture from the archives\. It cost 31¢ on your Claude key\. Play it, and say what should change\.$/);
   const now = await filmNow(db, id, plan), shot = shotsNow(now)[0], one = now.scenes[0];
   assert.ok(shot.stage, shot.label);
   assert.equal(shot.stage!.scene.views[0].credit!.text, "Apollo 11 on the pad. NASA");

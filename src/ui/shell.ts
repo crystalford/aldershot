@@ -46,7 +46,7 @@ export function esc(s: unknown): string {
 function wordmark(): string {
   const bar = (opacity: string) =>
     `<span class="mark-bar" style="width:5.5px;height:11px;background:${MARK_LEAD_DEFAULT};${opacity}border-radius:2px;transition:background-color .35s ease"></span>`;
-  return `<a href="/" data-mark="true" title="Close the project &mdash; back to your footage" style="display:flex;align-items:baseline;gap:4px;font-weight:600;font-size:${SIZE.wordmark};letter-spacing:-0.01em;cursor:pointer;color:${C.ink};text-decoration:none">aldershot<span style="display:inline-flex;align-items:flex-end;gap:2.5px;transform:translateY(-1px)">${bar("")}${bar("opacity:.5;")}${bar("opacity:.22;")}</span></a>`;
+  return `<a href="/" data-mark="true" title="Your projects" style="display:flex;align-items:baseline;gap:4px;font-weight:600;font-size:${SIZE.wordmark};letter-spacing:-0.01em;cursor:pointer;color:${C.ink};text-decoration:none">aldershot<span style="display:inline-flex;align-items:flex-end;gap:2.5px;transform:translateY(-1px)">${bar("")}${bar("opacity:.5;")}${bar("opacity:.22;")}</span></a>`;
 }
 
 /**
@@ -90,7 +90,15 @@ function initialFor(email: string | null | undefined): string {
  * None of that is a route being deleted. Every one of them still answers;
  * they are just no longer chrome on every page.
  */
-function nav(email: string | null, column: string): string {
+/**
+ * AND, SINCE 22 DEC, THREE PLACES TO GO. The owner couldn't find his way
+ * round: "i gotta go back go to footage go to projects". One room with
+ * nothing in the bar was the design's answer and it was wrong in use, so
+ * the bar says where things are, on every page, and which of them this is.
+ */
+export type NavAt = "projects" | "footage" | "new" | null;
+const PLACES: ReadonlyArray<[Exclude<NavAt, null>, string, string]> = [["projects", "/", "Projects"], ["footage", "/footage", "Footage"], ["new", "/make", "New"]];
+function nav(email: string | null, column: string, here: NavAt): string {
   /*
    * THE BAR IS AS WIDE AS THE PAGE UNDER IT.
    *
@@ -103,6 +111,7 @@ function nav(email: string | null, column: string): string {
    */
   return `<div style="border-bottom:1px solid rgba(255,255,255,0.06);position:sticky;top:0;background:rgba(16,16,19,0.86);backdrop-filter:blur(14px);z-index:5;padding:0 ${LAYOUT.gutter}"><div style="display:flex;align-items:center;gap:22px;width:${column};margin:0 auto;height:52px">
     ${wordmark()}
+    ${email ? `<nav class="bar-places" aria-label="Aldershot">${PLACES.map(([id, href, name]) => `<a href="${href}"${id === here ? ` aria-current="page"` : ""}>${name}</a>`).join("")}</nav>` : ""}
     <div style="flex:1;display:flex;gap:18px;justify-content:flex-end;align-items:center">
       <a href="/settings" title="${esc(email ?? "Settings")}" style="width:28px;height:28px;border-radius:50%;background:${C.pill};display:flex;align-items:center;justify-content:center;font-size:${SIZE.secondary};font-weight:600;color:${C.ink};text-decoration:none;cursor:pointer">${initialFor(email)}</a>
     </div>
@@ -430,6 +439,14 @@ p,div{text-wrap:pretty}
 .film-talk{grid-area:talk}
 .film-main{grid-area:main;min-width:0}
 .film-now{grid-area:now;position:sticky;top:88px}
+/* The bar's places, and Home (src/ui/pages/projects.ts). */
+.bar-places{display:flex;gap:4px;align-items:center}
+.bar-places a{font-size:13px;font-weight:500;padding:7px 11px;border-radius:7px;color:rgba(236,236,241,0.6);text-decoration:none;white-space:nowrap}
+.bar-places a:hover{color:#ECECF1}
+.bar-places a[aria-current]{color:#ECECF1;font-weight:600;background:rgba(236,236,241,0.08)}
+.proj-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:26px 20px}
+.start-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+@media (max-width: 520px){.bar-places a{padding:7px 8px}.proj-grid{grid-template-columns:1fr}}
 /* Full screen (src/ui/pages/film-player.ts): the frame over everything, as big as its shape allows, its controls gone while it plays untouched. */
 .now-still{overflow:hidden}
 .now-theatre.now-wide{position:fixed;inset:0;z-index:9999;background:#000;display:flex;align-items:center;justify-content:center}
@@ -716,6 +733,8 @@ function overlays(editing: boolean): string {
 
 export interface PageOpts {
   title: string;
+  /** Which of the bar's places this is, when it isn't the one its view is in: a project's own pages are under Projects. */
+  at?: NavAt;
   view: View;
   /** Screen label, used by the reference screenshots and the fidelity diff. */
   screenLabel: string;
@@ -793,7 +812,7 @@ ${GLOBAL_CSS}</style>
 </head>
 <body>
 <div style="min-height:100vh;background:${C.canvas};color:${C.ink};font-family:${FONT.ui}">
-${nav(opts.email, column)}
+${nav(opts.email, column, opts.at !== undefined ? opts.at : view === "archive" ? "footage" : view === "settings" ? null : "projects")}
 <div data-screen-label="${esc(screenLabel)}" style="display:flex;justify-content:center;padding:0 ${LAYOUT.gutter}">
   <div style="width:${column};padding:${LAYOUT.pagePad}">
 ${body}

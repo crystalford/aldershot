@@ -113,7 +113,7 @@ export function scoreOf(scene: TimedScene, said: Array<{ at: number; dur: number
   scene.views.forEach((v, i) => {
     const to = scene.views[i + 1]?.from ?? scene.dur;
     if ("layers" in v.view) for (const l of v.view.layers) all.push(...heard(l, v.from, to));
-    if (i) all.push({ at: r2(v.from), sound: "turn", dur: 2, gain: 0.5, pan: 0, why: "the picture turns" });
+    if (i) all.push({ at: r2(v.from), sound: "turn", dur: r2(2 + (v.fade ?? 0)), gain: r2(Math.min(1, 0.5 + 0.17 * (v.fade ?? 0))), pan: 0, why: "the picture turns" });
   });
   all.sort((a, b) => a.at - b.at || b.gain - a.gain);
   /* The same thing kept over from the view before is one thing, and the big sounds stand apart. */
@@ -256,7 +256,7 @@ export function scoreEngine() {
       if (e.sound === "glass") bloom(e.at, up[Math.floor(rnd() * up.length)] + 12, 0.03 * e.gain, e.pan, 1.8);
       else if (e.sound === "open") air(e.at - 0.6, e.dur + 2, 220, 1300, 0.55, 0.035 * e.gain);
       else if (e.sound === "close") air(e.at, e.dur + 1, 1200, 180, 0.4, 0.035 * e.gain);
-      else if (e.sound === "turn") air(e.at - 1.2, 2.8, 240, 700, 0.45, 0.022);
+      else if (e.sound === "turn") air(e.at - 1.2, e.dur + 0.8, 240, 700, 0.45, 0.08 * e.gain * e.gain);
       else if (e.sound === "flood") {
         /* The floor comes up under it and the chord opens, over a second or so: felt, not struck. */
         air(e.at - 2, 3.6, 200, 1700, 0.62, 0.05 * e.gain);

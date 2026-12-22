@@ -89,35 +89,16 @@ test("the page cannot be rendered without saying who is signed in", () => {
  * prototype's own markup, which is a 52px row holding the mark on the left
  * and one circle on the right.
  */
-test("the bar carries the mark and the initial, and nothing else", () => {
-  const html = render("chris@example.com");
-  /* FROM <body>, not from the start of the document — data-screen-label
-     also appears up in the stylesheet, so slicing to its first occurrence
-     took a window that ended before the bar began and the assertions all
-     failed on an empty string. */
-  const from = html.indexOf("<body>");
-  const bar = html.slice(from, html.indexOf("data-screen-label", from));
-
-  assert.match(bar, /aldershot/, "the mark");
-  assert.match(bar, /href="\/settings"/, "the initial");
-
-  for (const gone of [">Home<", ">Editor<", ">Footage<", "navSearch", "navKeys", "navNotif"]) {
-    assert.ok(!bar.includes(gone), `the bar must not carry ${gone}`);
-  }
-  /* Exactly two links in it. A third is a nav item growing back. */
-  assert.equal((bar.match(/<a /g) ?? []).length, 2, "two controls, not three");
-});
-
-test("the wordmark says what pressing it does", () => {
-  /*
-   * In One Take it is not a logo that happens to link home — it is the way
-   * OUT of a project, and the prototype's title says exactly that. There is
-   * one room and two states, so leaving the project is the only navigation
-   * the product has.
-   */
-  const html = render("chris@example.com");
-  assert.match(html, /data-mark="true"[^>]*title="Close the project &mdash; back to your footage"/);
-  assert.match(html, /<a href="\/" data-mark="true"/, "and it goes to the room");
+test("the bar says where things are, on every page, and which of them this is", () => {
+  /* The design's bar had the mark and the initial and nothing else. The owner, 22 Dec: "i gotta go back go to footage go to projects". */
+  const bar = (view: string, at?: string | null): string => { const html = page({ title: "t", view, screenLabel: "x", email: "chris@example.com", ...(at !== undefined ? { at } : {}) } as never, ""), from = html.indexOf("<body>"); return html.slice(from, html.indexOf("data-screen-label", from)); };
+  const places = (b: string) => [...b.matchAll(/<a href="([^"]+)"( aria-current="page")?>([^<]+)<\/a>/g)].map((m) => [m[1], m[3], Boolean(m[2])]);
+  assert.deepEqual(places(bar("room")), [["/", "Projects", true], ["/footage", "Footage", false], ["/make", "New", false]], "a film is under Projects");
+  assert.deepEqual(places(bar("archive")).map((p) => p[2]), [false, true, false]);
+  assert.deepEqual(places(bar("room", "new")).map((p) => p[2]), [false, false, true]);
+  assert.deepEqual(places(bar("settings")).map((p) => p[2]), [false, false, false]);
+  assert.ok(!/bar-places/.test(render(null).split("<body>")[1]), "nobody signed in has nowhere to go yet");
+  assert.match(bar("room"), /<a href="\/" data-mark="true" title="Your projects"/);
 });
 
 test("the mark's bars start on the palette's first colour, not on a surface's", () => {

@@ -40,15 +40,16 @@ import { readScene, SceneError } from "./scene-read.ts";
 import type { Keyed, Layer, SceneLine, TimedScene, View, Words } from "./scene.ts";
 import { linesOf, shotOfLine } from "./film-staged.ts";
 import { shotsNow } from "./film-player.ts";
-import { clipOf, isPhoto } from "./film-clips.ts";
+import { clipOf, isPhoto, PHOTO_MAX_BYTES } from "./film-clips.ts";
+import { COMMONS_AGENT, COMMONS_FILES, commonsSearch } from "./stock-commons.ts";
 import { filmNow, getFilmPlan, saveFilmScene } from "./film-store.ts";
-import { nasaFetch, nasaSearch } from "./stock-nasa.ts";
+import { nasaFetch, nasaSearch, type StockPicture } from "./stock-nasa.ts";
 import { OPENING_SCENE, openingPlan } from "./sample-scene2.ts";
 
-export const SCENE_WRITE_VERSION = "scene-write-2";
+export const SCENE_WRITE_VERSION = "scene-write-3";
 
 /** A picture it may use: what is in it, whose it is, and whether it is a cut-out (a thing with nothing behind it) or a whole photo. */
-export interface Offered { says: string; credit: string; cut?: boolean; path?: string; nasa?: string; /** Its size, when known: how close it can be gone to before it is soft. */ size?: [number, number]; /** A small copy to look at. */ thumb?: string }
+export interface Offered { says: string; credit: string; cut?: boolean; path?: string; nasa?: string; /** Its size, when known: how close it can be gone to before it is soft. */ size?: [number, number]; /** A small copy to look at. */ thumb?: string; /** Where its copy is, for one that isn't NASA's. */ file?: string }
 
 /** The app's own: all NASA's, public domain, served from /assets/scene. */
 export const SHELF: Record<string, Offered> = {
@@ -67,7 +68,7 @@ export const shelfPath = (name: string): string => `/assets/scene/${name}.webp`;
 
 /** The longest section it is asked for, and the most lines: past these the answer doesn't fit in one. */
 export const SCENE_MOST_S = 180, SCENE_MOST_LINES = 24;
-export const SEARCHES_MOST = 6, FOUND_EACH = 4, FETCH_MOST = 12, LOOK_MOST = 26, LOOK_BYTES = 900_000;
+export const SEARCHES_MOST = 6, FOUND_EACH = 5, FETCH_MOST = 12, LOOK_MOST = 26, LOOK_BYTES = 900_000;
 const ROOM = 32000, MEND_ROOM = 16000;
 
 // ── what could be shown ──────────────────────────────────────────────────
@@ -75,9 +76,9 @@ const ROOM = 32000, MEND_ROOM = 16000;
 export const PICTURES_SCHEMA = { type: "object", additionalProperties: false, required: ["searches"], properties: { searches: { type: "array", items: { type: "string" } } } } as const;
 export const picturesSystem = (): string => [
   "You are given the lines of one section of a video essay. Real photographs will be shown while they are said.",
-  `Give up to ${SEARCHES_MOST} searches for NASA's public image library, each two to four plain words, for photographs that show what these lines are about: the things, machines, rooms, people at work and places they name, and the time they are from.`,
+  `Give up to ${SEARCHES_MOST} searches, each two to four plain words, for photographs that show what these lines are about: the people they name, by their full names, and the things, machines, rooms and places, and the time they are from. They are looked for in NASA's library and in Wikimedia Commons, which has the public archives' photographs of people and places.`,
   "Search for what can be photographed. Not a feeling, not an idea, not a word of the argument.",
-  'Answer with JSON only: {"searches": ["…"]}. An empty list is a good answer when nothing NASA photographed belongs here.',
+  'Answer with JSON only: {"searches": ["…"]}. An empty list is a good answer when nothing anybody photographed belongs here.',
 ].join("\n");
 export function readSearches(raw: unknown): string[] {
   const o = jsonIn(assistantText(raw)) as { searches?: unknown } | null;
@@ -99,7 +100,7 @@ A word in a cue must be a word of that line, spelled as it is there, without its
 
 A NUMBER THAT CHANGES is a list of keys, [cue, value, ease], in time order: [["l2", 0.8], ["l2.end", 0.4]]. The ease says how it leaves that key: "both" (soft, the usual), "in", "out", "line" (even), "late", "hold" (stays, then jumps). At most 16 keys. A number that stays is just the number.
 
-VIEWS follow one another; each is on from its "from" until the next one's. {"from": cue, "view": VIEW}. The first is from "start".
+VIEWS follow one another; each is on from its "from" until the next one's. {"from": cue, "fade": seconds, "view": VIEW}. The first is from "start". fade, 0 to 5, is how long it takes to come up over the one before.
 A VIEW is either
   A PHOTO filled to the frame, filmed as if it lay on a table under a light:
     {"photo": name, "at": [across, down], "close": k, "pitch", "yaw", "roll", "light", "dust"}
@@ -121,15 +122,17 @@ told: the lines whose words a view already carries, as ["l3"]. Every other line 
 fast: stretches where something moves quickly, as [cue, cue], so it is blurred as a camera would.`;
 
 const HOW = `WHAT MAKES IT GOOD.
-- It is made of many different things. Change what is on screen often: something arrives, opens, turns or leaves at least every four or five seconds, and a new picture about every seven. One picture held through three sentences is a slide. Use most of the good photographs you are given.
-- Something is always moving, slowly: every photo has keys on at and close, every window and body drifts.
-- One thing turns into the next. Before you cut, ask whether the point of light, the ring or the frame that is already there can become the next thing.
+- It is slow. Think of the opening of Dune or Blade Runner: large, dark, deliberate, each picture given time to be looked at. A picture is on for eight to fourteen seconds and in that time does one thing, one long even drift, in or across, that you notice only afterwards.
+- One picture becomes the next by dissolving. Give every view a "fade" of 1.5 to 3 seconds; the one before goes on moving under it. A hard cut (no fade) is for one moment in the whole section, if any.
+- Photographs fill the frame. That is the usual thing, and most of a section. A window, a cut-out coming out of the dark, a ring or a swarm is an event: one or two in a section, for the thing that deserves it. A frame that grows out of a point is used once at most. Never the same move twice in a row, and never one picture after another arriving the same way.
+- Nothing snaps. A window takes at least four seconds to open or close. A photo's close changes by a quarter at most over the whole time it is on.
+- What somebody says in a clip is written under them in full by itself, so leave a clip's line out of told and never put part of it up as words.
 - What happens, happens on the word it belongs to. Put the arrival on the noun, not on the start of the line.
 - You can see the photographs. Look at each before you use it. Frame it on what matters: a person's whole head and what they hold, the machine and not the sky. at is the middle of the frame, so with close 0.5 and at [0.5, 0.3] the frame runs from a quarter to three quarters across, and its top is the picture's top. A frame that cuts a head off is wrong. Pass over a photograph that is blurred, a scan of a page, a logo, or not what its words say.
 - A photo is used for what is in it, where the line is about that. Go close to the part that matters. Never use one because it is pretty, and never let one stand for something it isn't a picture of.
 - Leave room round one thing at a time, and nothing over somebody's face. But never leave the frame with only stars and a caption for more than two seconds: something you can look at is always there, or arriving.
 - Words are big, few and whole: a sentence or a clause that makes sense with the sound off, never one stray word. Only for a line worth stopping on, two or three in a section. Never the same sentence twice.
-- The parts of the film run on from one another. Each begins with a point of light near the middle and ends on one, so the end of one part is the start of the next, and the last goes round to the first.
+- The parts of the film run on from one another. Begin and end quietly: a dark frame with stars, or a photograph coming up out of it.
 
 WHAT YOU MAY NOT DO.
 - Put words on screen that aren't the script's. A words layer's text is a run of words from the lines, in their order, with … where you leave some out. lead and who are only names, dates and plain words from the script.
@@ -252,7 +255,9 @@ export function faultsOf(raw: unknown, held: Held): Fault[] {
 }
 
 /** The longest anything may be left with nothing new, and a view held. */
-export const STILL_MOST_S = 7, VIEW_MOST_S = 16, DARK_MOST_S = 2.5;
+export const STILL_MOST_S = 14, VIEW_MOST_S = 24, DARK_MOST_S = 3;
+/** And the other way, since the first ones rushed (the owner, 22 Dec: "it seems like it's rushing… slower, more deliberate"): the least a view is on, the least a frame takes to open or close and how many may, how fast a camera may close in, and how many hard cuts there may be. */
+export const VIEW_LEAST_S = 5, OPEN_LEAST_S = 3, OPENS_MOST = 1, PUSH_MOST = 0.06, CUTS_MOST = 1;
 const most = (k: Keyed): number => (typeof k === "number" ? k : Math.max(...k.map((x) => x[1])));
 /** A keyed number at a moment, evenly between its keys: near enough to say whether a thing is there. */
 const near = (k: Keyed | undefined, t: number, none = 0): number => { if (k === undefined) return none; if (typeof k === "number") return k; if (t <= k[0][0]) return k[0][1]; for (let i = 1; i < k.length; i++) if (t < k[i][0]) return k[i - 1][1] + ((k[i][1] - k[i - 1][1]) * (t - k[i - 1][0])) / (k[i][0] - k[i - 1][0] || 1); return k[k.length - 1][1]; };
@@ -295,6 +300,27 @@ function poorer(raw: Obj, s: TimedScene, held: Held): Fault[] {
     for (const l of v.layers) if (l.kind === "window" && l.view) soft(l.view, Math.min(FRAME, most(l.w)), n);
   };
   s.views.forEach((v, i) => soft(v.view, FRAME, i + 1));
+  /* Too fast, and the same thing again. */
+  let opens = 0, cuts = 0;
+  const hurry = (v: View, a: number, b: number, n: number): void => {
+    if ("photo" in v) {
+      const k = Array.isArray(v.close) ? v.close.map(([t]) => t).filter((t) => t > a && t < b) : [], at = [a, ...k, b], c = at.map((t) => near(v.close, t));
+      for (let i = 1; i < at.length; i++) { const rate = Math.abs(Math.log(c[i] / c[i - 1])) / Math.max(0.1, at[i] - at[i - 1]); if (rate > PUSH_MOST) { out.push({ view: n, says: `the camera closes in on “${v.photo}” too fast. Change close less, or over longer.`, hard: false }); break; } }
+      return;
+    }
+    for (const l of v.layers) if (l.kind === "window") {
+      if (Array.isArray(l.w)) for (let i = 1; i < l.w.length; i++) { const [t0, w0] = l.w[i - 1], [t1, w1] = l.w[i]; if (Math.min(w0, w1) <= 300 && Math.max(w0, w1) >= 600 && t1 > a && t0 < b) { if (w1 > w0) opens++; if (t1 - t0 < OPEN_LEAST_S) out.push({ view: n, says: `a frame ${w1 > w0 ? "opens" : "closes"} in ${(t1 - t0).toFixed(1)} seconds. Take at least ${OPEN_LEAST_S + 1}.`, hard: false }); } }
+      if (l.view) hurry(l.view, a, b, n);
+    }
+  };
+  s.views.forEach((v, i) => {
+    const to = s.views[i + 1]?.from ?? s.dur;
+    hurry(v.view, v.from, to, i + 1);
+    if (to - v.from < VIEW_LEAST_S) out.push({ view: i + 1, says: `it is on for only ${(to - v.from).toFixed(1)} seconds. Give it ${VIEW_LEAST_S} at least, or take it out.`, hard: false });
+    if (i && (v.fade ?? 0) < 0.8) cuts++;
+  });
+  if (cuts > CUTS_MOST) out.push({ view: 0, says: `${cuts} views cut in hard. Give all but one a fade of 1.5 to 3.`, hard: false });
+  if (opens > OPENS_MOST) out.push({ view: 0, says: `a frame grows out of a point ${opens} times. Once at most: bring the others in as whole views that dissolve.`, hard: false });
   /* Stretches with nothing to look at: a photo, a cut-out, a window with something in it, words, numbers, a road. A caption at the foot isn't something to look at. */
   const seen = (l: Layer, t: number): boolean => {
     if (t < (l.in ?? -1) + (l.in === undefined ? 0 : 0.2) || t > (l.out ?? 1e9) - 0.2) return false;
@@ -403,14 +429,17 @@ export const SCENE_PROBLEMS = {
 } as const;
 export class NoScene extends Error {}
 
-export async function writeScene(ask: Ask, q: Omit<SceneAsk, "pictures">, held: Omit<Held, "pictures">, offered: Record<string, Offered>, search: (q: string) => Promise<Array<{ id: string; title: string; description?: string | null; credit: string; size?: [number, number]; thumb?: string }>>, say: Say = quiet, look: (p: Offered) => Promise<Omit<Look, "name"> | null> = async () => null): Promise<Written> {
+/** A picture a search found. `file` is where its copy is, for a library that isn't asked by an id. */
+export interface Found { id: string; title: string; description?: string | null; credit: string; size?: [number, number]; thumb?: string; file?: string }
+
+export async function writeScene(ask: Ask, q: Omit<SceneAsk, "pictures">, held: Omit<Held, "pictures">, offered: Record<string, Offered>, search: (q: string) => Promise<Found[]>, say: Say = quiet, look: (p: Offered) => Promise<Omit<Look, "name"> | null> = async () => null): Promise<Written> {
   await say("Looking for pictures of what it is about");
   const pictures: Record<string, Offered> = { ...offered };
   const words = readSearches(await ask("pictures", picturesSystem(), q.lines.map((l) => l.text).join("\n") + (q.was?.note ? `\n\nThe person also asked: ${q.was.note}` : "")).catch(() => null));
   let n = Math.max(0, ...Object.keys(pictures).map((k) => Number(/^n(\d+)$/.exec(k)?.[1] ?? 0)));
   const ids = new Set(Object.values(pictures).map((p) => p.nasa).filter(Boolean));
   for (const list of await Promise.all(words.map((w) => search(w).catch(() => []))))
-    for (const p of list.slice(0, FOUND_EACH)) if (!ids.has(p.id)) { ids.add(p.id); pictures[`n${++n}`] = { nasa: p.id, says: `${p.title}${p.description ? `. ${p.description.replace(/\s+/g, " ").slice(0, 220)}` : ""}`, credit: `${p.title.slice(0, 90)}. ${p.credit}`, ...(p.size ? { size: p.size } : {}), ...(p.thumb ? { thumb: p.thumb } : {}) }; }
+    for (const p of list.slice(0, FOUND_EACH)) if (!ids.has(p.id)) { ids.add(p.id); pictures[`n${++n}`] = { nasa: p.id, says: `${p.title}${p.description ? `. ${p.description.replace(/\s+/g, " ").slice(0, 220)}` : ""}`, credit: `${p.title.length > 56 ? `${p.title.slice(0, 54).replace(/\s+\S*$/, "")}…` : p.title}. ${p.credit}`, ...(p.size ? { size: p.size } : {}), ...(p.thumb ? { thumb: p.thumb } : {}), ...(p.file ? { file: p.file } : {}) }; }
   const all: Held = { ...held, pictures };
   await say("Looking at the pictures");
   const images = (await Promise.all(Object.entries(pictures).filter(([, p]) => !p.cut && (p.thumb || p.path)).slice(0, LOOK_MOST).map(async ([name, p]): Promise<Look | null> => { const got = await look(p).catch(() => null); return got && { name, ...got }; }))).filter((x): x is Look => x !== null);
@@ -459,10 +488,15 @@ export async function runScene(env: Env, userId: string, projectId: string, sect
     return out.raw;
   });
   const w = await writeScene(ask, { title: sec.title, claim: plan.claim, lines, dur, clips, ...(old ? { was: { scene: bare(old.scene), note } } : {}) }, { lines, dur, clips, film }, offered,
-    async (words) => { const r = await nasaSearch(get as never, words); return "list" in r ? r.list.map((p) => ({ id: p.id, title: p.title, description: [p.year, p.about].filter(Boolean).join(". "), credit: p.credit, size: p.size, thumb: p.thumb })) : []; }, say,
+    async (words) => {
+      const [n, c] = await Promise.all([nasaSearch(get as never, words), commonsSearch(get, words)]), nasa = "list" in n ? n.list : [];
+      const as = (p: StockPicture & { file?: string }): Found => ({ id: p.id, title: p.title, description: [p.year, p.about].filter(Boolean).join(". "), credit: p.credit, size: p.size, thumb: p.thumb, ...(p.file ? { file: p.file } : {}) });
+      /* One from each in turn, so neither library fills the list. */
+      return Array.from({ length: Math.max(nasa.length, c.length) }, (_, i) => [c[i], nasa[i]]).flat().filter(Boolean).map(as);
+    }, say,
     async (p) => {
       /* The library's small copy, or the person's own photo out of their storage. One too big to send, or gone, is known by its words. */
-      const file = p.thumb ? await get(p.thumb, { signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.arrayBuffer().then((b) => ({ bytes: b, mime: r.headers.get("content-type") ?? "" })) : null)) : await env.MEDIA.get(p.path!.replace(/^\/media\//, "")).then((o) => (o ? o.arrayBuffer().then((b) => ({ bytes: b, mime: o.httpMetadata?.contentType ?? "" })) : null));
+      const file = p.thumb ? await get(p.thumb, { headers: { "user-agent": COMMONS_AGENT }, signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.arrayBuffer().then((b) => ({ bytes: b, mime: r.headers.get("content-type") ?? "" })) : null)) : await env.MEDIA.get(p.path!.replace(/^\/media\//, "")).then((o) => (o ? o.arrayBuffer().then((b) => ({ bytes: b, mime: o.httpMetadata?.contentType ?? "" })) : null));
       const mime = file?.mime.split(";")[0].trim() ?? "";
       return file && /^image\/(jpeg|png|webp)$/.test(mime) && file.bytes.byteLength <= LOOK_BYTES ? { mime, base64: base64(new Uint8Array(file.bytes)) } : null;
     });
@@ -473,8 +507,8 @@ export async function runScene(env: Env, userId: string, projectId: string, sect
     if (p.path) have[name] = p.path;
     else if (name in SHELF) have[name] = shelfPath(name);
     else if (p.nasa && Object.keys(have).filter((k) => /^n\d/.test(k)).length < FETCH_MOST) {
-      const got = await nasaFetch(get as never, p.nasa);
-      if ("problem" in got) continue;
+      const got = p.file ? await copyOf(get, p.file) : await nasaFetch(get as never, p.nasa);
+      if (!got || "problem" in got) continue;
       const key = `u/${userId}/films/${projectId}/scene/${ulid()}.${got.mime === "image/png" ? "png" : "jpg"}`;
       await env.MEDIA.put(key, got.bytes, { httpMetadata: { contentType: got.mime } });
       have[name] = `/media/${key}`;
@@ -491,6 +525,14 @@ export async function runScene(env: Env, userId: string, projectId: string, sect
   await env.DB.prepare("INSERT INTO film_talk (id, project_id, who, text, scene, offer, created_at) VALUES (?, ?, 'story', ?, NULL, NULL, ?)").bind(ulid(), projectId, says, Date.now()).run();
   return says;
 }
+/** A free photograph, copied: a JPEG or PNG a film's photo may be, or null. */
+async function copyOf(get: typeof fetch, file: string): Promise<{ bytes: ArrayBuffer; mime: "image/jpeg" | "image/png" } | null> {
+  if (new URL(file).hostname !== COMMONS_FILES) return null;
+  const r = await get(file, { headers: { "user-agent": COMMONS_AGENT }, signal: AbortSignal.timeout(25_000) }).catch(() => null), mime = (r?.headers.get("content-type") ?? "").split(";")[0].trim();
+  if (!r?.ok || (mime !== "image/jpeg" && mime !== "image/png")) return null;
+  const bytes = await r.arrayBuffer();
+  return bytes.byteLength && bytes.byteLength <= PHOTO_MAX_BYTES ? { bytes, mime } : null;
+}
 const base64 = (b: Uint8Array): string => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 const project = (plan: { claim: string; acts: string[] }): string => [plan.claim, ...plan.acts].join(" ");
 
@@ -506,7 +548,7 @@ export const sceneSays = (cents = sceneCents()): string => `Aldershot finds pict
 export function madeSays(d: { title: string; views: number; found: number; out: number; usd: number | null; again: boolean }): string {
   const many = (n: number, one: string, more: string): string => `${n} ${n === 1 ? one : more}`;
   return [
-    `“${d.title}” ${d.again ? "has a new scene" : "is a scene now"}: ${many(d.views, "view", "views")}${d.found ? `, with ${many(d.found, "picture", "pictures")} from NASA’s library` : ""}.`,
+    `“${d.title}” ${d.again ? "has a new scene" : "is a scene now"}: ${many(d.views, "view", "views")}${d.found ? `, with ${many(d.found, "picture", "pictures")} from the archives` : ""}.`,
     ...(d.out ? [`${many(d.out, "thing in it", "things in it")} couldn’t play and ${d.out === 1 ? "was" : "were"} left out.`] : []),
     ...(d.usd ? [`It cost ${d.usd < 1 ? `${Math.max(1, Math.round(d.usd * 100))}¢` : `$${d.usd.toFixed(2)}`} on your Claude key.`] : []),
     "Play it, and say what should change.",

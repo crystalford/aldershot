@@ -155,13 +155,15 @@ export function readScene(raw: unknown, lines: SceneLine[], dur: number, images:
   let was = -Infinity;
   const views = list(o.views, "the scene", VIEWS_MOST).map((v, i) => {
     const q = obj(v, `view ${i + 1}`), w = `view ${i + 1}`;
-    known(q, w, { from: 1, view: 1, credit: 1 });
+    known(q, w, { from: 1, view: 1, credit: 1, fade: 1 });
     const from = cue(q.from, w);
     if (from < was) throw new SceneError(`${w} comes before the one ahead of it.`);
     was = from;
     let credit;
     if (q.credit !== undefined) { const k = obj(q.credit, `${w}, credit`); known(k, `${w}, credit`, { text: 1, from: 1, to: 1 }); credit = { text: text(k.text, `${w}, credit`), from: cue(k.from, `${w}, credit`), to: cue(k.to, `${w}, credit`) }; }
-    return { from, view: view(q.view, w), ...(credit ? { credit } : {}) };
+    const fade = q.fade === undefined ? undefined : num(q.fade, `${w}, fade`);
+    if (fade !== undefined && (fade < 0 || fade > 5)) throw new SceneError(`${w}: a view comes up over 0 to 5 seconds.`);
+    return { from, view: view(q.view, w), ...(fade ? { fade } : {}), ...(credit ? { credit } : {}) };
   });
   const told = new Set((o.told === undefined ? [] : list(o.told, "told", 60)).map((x) => { const m = /^l(\d+)$/.exec(String(x)); if (!m || !lines[Number(m[1]) - 1]) throw new SceneError(`told: “${String(x)}” isn’t a line.`); return Number(m[1]) - 1; }));
   const fast = (o.fast === undefined ? [] : list(o.fast, "fast", 20)).map((x): [number, number] => { const s = list(x, "fast", 2); return [cue(s[0], "fast"), cue(s[1], "fast")]; });

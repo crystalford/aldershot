@@ -385,6 +385,11 @@ test("a shot's page says where its fetch is, and offers to try again only when i
   assert.ok(html.includes("Your computer is on and asking for work.") && html.includes("Key ending 9f3a") && html.includes("This week: 5 fetched, 2 waiting, 1 couldn't be fetched"));
   assert.ok(html.includes('href="/p/p1/film/shot?at=s1%3A2#fetch"') && html.includes("NASA · Launch") && html.includes("Video &lt;gone&gt;") && html.includes("Couldn't get it"));
   assert.ok(html.includes("Make a new key") && html.includes("Turn it off"));
+  const there = [...html.matchAll(/<nav aria-label="Settings"[\s\S]*?<\/nav>/g)][0][0].match(/href="#[^"]+"/g)!;
+  assert.ok(there.length >= 5 && there.every((h) => html.includes(`id="${h.slice(7, -1)}"`)), "Settings says what is on it, and every one is there");
+  assert.equal((html.match(/class="set-part"/g) ?? []).length, there.length);
+  html = renderSettings({ ...(base as object), fetcher: { status: st({ seenAt: 1, recent: [{ project_id: "p1", section: "s1", block: 2, url: "https://x.example", status: "done", error: null, created_at: 1, title: "Launch", channel: "NASA" }] }), site: "https://a.example" } } as never);
+  assert.ok(html.includes('href="/p/p1/film/shot?at=s1%3A2"'), "once it is fetched there is no note on the shot to go to");
   html = renderSettings({ ...(base as object), fetcher: { status: st({ seenAt: Date.now() - 3 * 3600_000 }), site: "https://a.example", removed: true } } as never);
   assert.ok(html.includes("Your computer last asked for work 3 hours ago.") && html.includes("irm 'https://a.example/fetcher/uninstall.ps1' | iex"));
   /* The key page: the line, and every step. */

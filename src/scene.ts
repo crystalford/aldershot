@@ -119,7 +119,7 @@ export interface SceneLine {
 export interface TimedScene {
   lines: SceneLine[];
   /** A view, from when it is on. It is on until the next one is. */
-  views: Array<{ from: number; view: View; credit?: { text: string; from: number; to: number } }>;
+  views: Array<{ from: number; view: View; /** Seconds it takes to come up over the one before it. */ fade?: number; credit?: { text: string; from: number; to: number } }>;
   /** Stretches where things move fast enough for a shutter to blur them. */
   fast: Array<[number, number]>;
   dur: number;
@@ -186,7 +186,7 @@ export function sceneEngine() {
   const rnd = (i: number, k: number): number => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 
   // ── what is drawn with ───────────────────────────────────────────────
-  interface Tools { kit: SceneKit; dots: Map<string, [unknown, unknown]>; digits: unknown[][]; a: Surface; b: Surface; acc: Surface; photo: Surface; ground: Surface; blurs: boolean; tiny(from: unknown): unknown }
+  interface Tools { kit: SceneKit; dots: Map<string, [unknown, unknown]>; digits: unknown[][]; a: Surface; b: Surface; acc: Surface; photo: Surface; ground: Surface; under: Surface | null; blurs: boolean; tiny(from: unknown): unknown }
   interface Surface { c: { width: number; height: number }; x: Ctx }
   const tools = new WeakMap<object, Tools>();
   const surface = (kit: SceneKit, w: number, h: number): Surface => { const c = kit.canvas(w, h); return { c, x: c.getContext("2d") as Ctx }; };
@@ -216,7 +216,7 @@ export function sceneEngine() {
         return s.c;
       }));
     }
-    const made: Tools = { kit, dots, digits, a: surface(kit, W / 4, H / 4), b: surface(kit, W / 8, H / 8), acc: surface(kit, W, H), photo: surface(kit, 16, 9), ground: surface(kit, W / 2, H / 2), blurs: false, tiny: (from) => from };
+    const made: Tools = { kit, dots, digits, a: surface(kit, W / 4, H / 4), b: surface(kit, W / 8, H / 8), acc: surface(kit, W, H), photo: surface(kit, 16, 9), ground: surface(kit, W / 2, H / 2), under: null, blurs: false, tiny: (from) => from };
     made.blurs = typeof (made.a.x as { filter?: unknown }).filter === "string";
     const wee = surface(kit, W / 64, H / 64);
     made.tiny = (from) => { wee.x.globalCompositeOperation = "copy"; wee.x.drawImage(pic(from), 0, 0, W * 2, H * 2); return wee.c; };
@@ -307,9 +307,10 @@ export function sceneEngine() {
     if (A <= 0) return;
     const px = 62, x = 150, lh = px * 1.2, R = rows(c, l.words.map((w) => w.s), px, 1420, kit.faces.say, 500, -0.02), y0 = 948 - (R.length - 1) * lh;
     over(c); c.globalAlpha = 1;
-    const cy = y0 + ((R.length - 1) * lh) / 2, g = c.createRadialGradient(x + 380, cy, 50, x + 380, cy, 1250);
+    const cy = y0 + ((R.length - 1) * lh) / 2, g = c.createRadialGradient(0, 0, 50, 0, 0, 1250);
     g.addColorStop(0, `rgba(5,4,14,${0.82 * A})`); g.addColorStop(0.55, `rgba(5,4,14,${0.46 * A})`); g.addColorStop(1, "rgba(5,4,14,0)");
-    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    /* Wide and low: it is behind the line, and leaves what is above it alone. */
+    c.save(); c.translate(x + 380, cy); c.scale(1, 0.26); c.fillStyle = g; c.fillRect(-W, -H * 3, W * 2, H * 6); c.restore();
     R.forEach((r, j) => r.at.forEach(([i, dx]) => {
       const w = l.words[i], u = ss(sg(t, w.t - 0.16, w.t + 0.34)), hot = u * (1 - ss(sg(t, w.t + 0.3, w.t + 1.1))), en = l.before ? 1 : out(sg(t, a - 0.5 + i * 0.018, a + 0.15 + i * 0.018)), y = y0 + j * lh + 16 * (1 - en) - 2 * u;
       type(c, w.s, x + dx, y, px, kit.faces.say, { a: A * en * mix(0.42, 1, u), soft: (1 - en) * 6, shade: 0.55 });
@@ -603,6 +604,14 @@ export function sceneEngine() {
     while (n + 1 < s.views.length && t >= s.views[n + 1].from) n += 1;
     const v = s.views[n];
     c.globalAlpha = 1; over(c); view(c, T, v.view, t, false);
+    /* A slow dissolve: the view before goes on moving underneath while this one comes up, and is laid over it, going. */
+    const u = v.fade && n > 0 ? sg(t, v.from, v.from + v.fade) : 1;
+    if (u < 1) {
+      const size = (self as Img).width, under = T.under && T.under.c.width === size ? T.under : (T.under = surface(T.kit, size, Math.round((size * H) / W)));
+      under.x.setTransform(size / W, 0, 0, size / W, 0, 0); under.x.globalAlpha = 1; over(under.x);
+      view(under.x, T, s.views[n - 1].view, t, false);
+      c.globalAlpha = 1 - ss(u); over(c); c.drawImage(pic(under.c), 0, 0, W, H); c.globalAlpha = 1;
+    }
     finish(c, T, self, "photo" in v.view ? 0.35 : 1);
     s.lines.forEach((l, i) => { if (!l.told && l.words.length) { const next = s.lines.slice(i + 1).find((x) => !x.told && x.words.length)?.words[0].t ?? 1e9; for (const p of parts(l)) said(c, T.kit, p, t, next); } });
     for (const q of s.views) if (q.credit) {
