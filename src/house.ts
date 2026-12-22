@@ -169,7 +169,7 @@ export interface HousePlan {
  * first, and the bed unless the film has music. `font` is the face the
  * frames are set in.
  */
-export function housePlan(shots: PlayShot[], o: { music: boolean; font: string }): HousePlan {
+export function housePlan(shots: PlayShot[], o: { music: boolean; font: string; /** The scenes have music of their own (src/scene-score.ts): the bed stops for them. */ scored?: boolean }): HousePlan {
   /* A section told as one scene opens on its own picture: no title is laid over it, and no rush of air (src/film-staged.ts). */
   const firsts = shots.filter((s, i) => (i === 0 || s.section !== shots[i - 1].section) && !s.scene);
   const end = shots.length ? shots[shots.length - 1].startS + shots[shots.length - 1].dur : 0;
@@ -185,7 +185,7 @@ export function housePlan(shots: PlayShot[], o: { music: boolean; font: string }
     whooshes: firsts.filter((s) => s !== shots[0]).map((s) => Math.max(0, Math.round((s.startS - WHOOSH_LEAD_S) * 1000) / 1000)),
     whooshS: WHOOSH_S,
     /* The bed is the film's music when it has none, so it keeps the music's one rule about silence: it stops under a shot planned as silence (src/film-music.ts, musicLevel). */
-    bed: o.music || end <= 0 ? null : { level: BED_LEVEL, end, silent: shots.filter((s) => s.sound.mode === "silence").map((s): [number, number] => [s.startS, s.startS + s.dur]) },
+    bed: o.music || end <= 0 ? null : { level: BED_LEVEL, end, silent: shots.filter((s) => s.sound.mode === "silence" || (o.scored && s.scene)).map((s): [number, number] => [s.startS, s.startS + s.dur]) },
   };
 }
 

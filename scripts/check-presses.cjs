@@ -480,6 +480,33 @@ async function main() {
       return (await until(async () => { const m = await mid(); return m.share > 0.25 && m.n !== was.n; }, 8000)) === true || "it is in the window and stands still";
     });
 
+    /* The scene's own music (src/scene-score.ts): made in a worker once the page is up, and played on the film's clock. Nothing on the page shows it, so
+       what is asked to play is caught, and has to be where the film is, move with it, follow a jump, and stop with it. Off under Rules, none is made. */
+    await press("a scene's own music plays in step with the film, stops with it, and is off when its rule is", async () => {
+      const sid = page.url().split("/p/")[1].split("/")[0], on = (v) => page.request.post(BASE + "/p/" + sid + "/film/wide/score", { form: { on: v }, maxRedirects: 0 });
+      await on("1");
+      await go(BASE + "/p/" + sid + "/film");
+      if ((await until(() => page.evaluate(() => document.getElementById("now").getAttribute("data-score") === "ready"), 60000)) !== true) return "it was never made";
+      await page.evaluate(() => { const p = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { if (/^blob:/.test(this.src)) window.__air = this; return p.call(this); }; });
+      const air = () => page.evaluate(() => { const a = window.__air, c = document.querySelector(".now-clock").textContent.split("/")[0].trim().split(":"); return a ? { t: a.currentTime, off: a.paused, len: a.duration, film: Number(c[0]) * 60 + Number(c[1]) } : null; });
+      await page.locator(".now-play").click();
+      if ((await until(async () => { const a = await air(); return a && !a.off && a.t > 1; }, 20000)) !== true) return "it doesn't play: " + JSON.stringify(await air());
+      const total = await page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).scores.s1.score.dur);
+      let a = await air();
+      if (Math.abs(a.len - total) > 0.1) return "it is " + a.len + " s for a scene of " + total;
+      if (a.t - a.film < -0.6 || a.t - a.film > 1.6) return "it isn't where the film is: " + JSON.stringify(a);
+      await page.locator(".now-next").click(); await page.locator(".now-next").click();
+      if ((await until(async () => { a = await air(); return a.film >= 17 && a.t - a.film > -0.6 && a.t - a.film < 1.6; }, 15000)) !== true) return "it didn't follow the jump: " + JSON.stringify(a);
+      await page.locator(".now-play").click();
+      if (!(await air()).off) return "it plays on after the film is stopped";
+      await on("0");
+      await go(BASE + "/p/" + sid + "/film");
+      const none = await page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).scores === undefined);
+      await on("1");
+      await go(BASE + "/p/" + sid + "/film");
+      return none || "switched off, it is still made";
+    });
+
     /* A photo on a table (src/photo-table.ts). A real photograph goes on a shot by upload; with nothing chosen the
        player draws it on the canvas and it moves; and Slow push in, chosen on the shot's page, reaches the film:
        it was the one camera a photo couldn't be given, since the rule for it was dropped on the way back. */

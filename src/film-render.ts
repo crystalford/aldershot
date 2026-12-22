@@ -50,6 +50,7 @@ import { globeEngine } from "./globe.ts";
 import { depthEngine, needsDepth } from "./depth-move.ts";
 import { tableEngine } from "./photo-table.ts";
 import { sceneEngine, type TimedScene } from "./scene.ts";
+import { filmScores, scoreEngine, type Score } from "./scene-score.ts";
 import { SCENE_FACES } from "./film-staged.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { presignGet } from "./r2sign.ts";
@@ -326,6 +327,9 @@ export interface FilmRenderPlan {
   captionStyle?: "Clean";
   /** The final mix cleaned up and brought to −14 LUFS, peaks under −1 dB (container/render.mjs, ENHANCE_FILTERS): the canvas's Sound line. */
   enhance: true;
+  /** The scenes' own music: when each starts in the film, what sounds, and the instrument's source (src/scene-score.ts). */
+  scores?: Array<{ at: number; score: Score }>;
+  scoreEngine?: string;
   /** The film's music, when it has one (src/film-music.ts): where the encoder reads it, and how loud it is over each run of the film. */
   music?: { url: string; spans: Array<{ start: number; end: number; level: number }>; ramp: number; /** Where the film ends, and how many seconds before that the music starts fading out. */ end: number; out: number };
   /** The telemetry beeps of the montages that ask for them (src/film-montage.ts): when each is heard, in film seconds, and the tone. Absent when none does. */
@@ -393,10 +397,12 @@ const IN: ShotCamera = { move: "in", x: 0.5, y: 0.5 };
 export const PUSH_FPS = 30;
 
 /** The player's film as the encoder's plan. `pictures` is every generated picture the shots use (`Pictures`). */
-export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house?: { music: boolean }): FilmRenderPlan {
+export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house?: { music: boolean }, scored = false): FilmRenderPlan {
   const scenes: NonNullable<FilmRenderPlan["scenes"]> = {};
   for (const s of shots) if (s.stage) scenes[s.section] = { scene: s.stage.scene, pictures: Object.fromEntries(Object.entries(s.stage.pictures).map(([name, path]) => [name, pictures[path] ?? ""])), ...(s.stage.clips ? { clips: Object.fromEntries(Object.entries(s.stage.clips).map(([line, c]) => [line, { cut: c.shot, from: c.fromS, at: c.at, dur: c.dur, shown: c.shown }])) } : {}) };
   const staged = Object.keys(scenes).length > 0;
+  /* The scenes' own music (src/scene-score.ts), when the film's rule is on and it has no track of its own. */
+  const scores = scored && staged ? filmScores(shots) : {};
   const cuts: FilmCut[] = shots.map((s) => {
     const voiceKey = s.sound.take ? s.sound.take.replace(/^\/media\//, "") : null;
     /* Part of a section told as one scene: this shot is a stretch of it, with its own voice under it. */
@@ -468,10 +474,11 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     ...(deeps ? { deep: depthEngine.toString(), deepFps: PUSH_FPS } : {}),
     ...(tables || staged ? { table: tableEngine.toString(), tableFps: PUSH_FPS } : {}),
     ...(staged ? { scenes, scene: sceneEngine.toString(), sceneFps: PUSH_FPS, sceneFaces: { ...SCENE_FACES } } : {}),
+    ...(Object.keys(scores).length ? { scores: Object.values(scores), scoreEngine: scoreEngine.toString() } : {}),
     ...(captions.length ? { captions, captionStyle: "Clean" as const } : {}),
     ...(carries.length ? { carries } : {}),
     ...(beeps.length ? { beeps: { times: beeps, hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL, end: playTotal(shots) } } : {}),
-    ...(house ? { house: housePlan(shots, { music: house.music, font: FONT.ui }) } : {}),
+    ...(house ? { house: housePlan(shots, { music: house.music, font: FONT.ui, scored }) } : {}),
   };
 }
 
@@ -627,7 +634,8 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
       pictures[path] = uri;
     }
     /* The house look over the whole film, unless the rule is off (src/house.ts): its bed only where the film has no music. */
-    const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(await filmMusic(env.DB, opts.projectId)) } : undefined);
+    const track = await filmMusic(env.DB, opts.projectId);
+    const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(track) } : undefined, now.wide.score && !track);
 
     const sign = async (key: string) => (await presignGet(env, key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
     const voiceUrls = await Promise.all(built.cuts.map((c) => (c.voiceKey ? sign(c.voiceKey) : null)));
@@ -641,7 +649,6 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     const insetUrls = await Promise.all(built.cuts.map((c) => (c.inset ? sign(c.inset.key) : null)));
     if (built.cuts.some((c, i) => c.inset && !insetUrls[i])) return void (await fail("Couldn't give the encoder a way to read your recording."));
     /* The film's music, laid under the finished timeline by the encoder (src/film-music.ts). */
-    const track = await filmMusic(env.DB, opts.projectId);
     const musicUrl = track ? await sign(track.key) : null;
     if (track && !musicUrl) return void (await fail("Couldn't give the encoder a way to read the film's music."));
     const withUrls = {

@@ -260,6 +260,18 @@ nobody can check.
     before the next line. Nothing
     cuts picture to the beat. And a
     library to choose music from waits on a licence.
+  - **A scene's own music: built** (22 Dec, `src/scene-score.ts`). A
+    section told as one scene has slow synthesiser music written from its
+    picture, in code: no model, no licence, no cost. Every sound is a thing
+    seen or a line starting, and says which. The page and the encoder run
+    the same source. A rule, on by default ("Music made from the picture");
+    the person's own track takes its place. Limits. One sound world and one
+    set of chords for every scene; only sections that have a scene get it;
+    it can't be downloaded on its own. A film that is one scene goes round:
+    its music carries over the join. **Next:** music from a model, on the
+    person's own key or through Cloudflare (Lyria, MiniMax and ElevenLabs
+    are all in its catalogue, checked 22 Dec), as "Make music" beside the
+    upload, with the price said before it runs.
   - **A photo as a shot: built** (9 Dec). "Upload a photo" on the page of
     any shot a clip can go on. It is the shot's picture as a still, with
     the slow push in a generated still gets, in the player and in the
