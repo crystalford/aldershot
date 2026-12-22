@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createCanvas } from "@napi-rs/canvas";
+import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
 import { cueAt, LAG_S, lineOf, readScene, SceneError } from "../src/scene-read.ts";
 import { sceneEngine, type SceneKit, type TimedScene } from "../src/scene.ts";
 import { tableEngine, TABLE, type TablePicture } from "../src/photo-table.ts";
@@ -29,6 +29,10 @@ import { playerScript, renderNow } from "../src/ui/pages/film-player.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
 const root = join(import.meta.dirname, "..");
+/* The app's own faces, not whatever this machine has: the first run on another machine had none of them. */
+for (const [file, name] of [["inter-display-400-latin", "Inter Display"], ["inter-display-500-latin", "Inter Display"], ["crimson-text-400-latin", "Crimson Text"], ["ibm-plex-mono-500-latin", "IBM Plex Mono"]]) {
+  assert.ok(GlobalFonts.registerFromPath(join(root, "src/ui/fonts", `${file}.woff2`), name), file);
+}
 const LINES = [lineOf("The kettle was in a box marked books.", 1, 5), lineOf("The box said the kettle’s name, and nobody read it.", 6, 10)];
 const read = (raw: unknown, images: string[] = ["a", "b"], lines = LINES, dur = 12) => readScene(raw, lines, dur, new Set(images));
 const says = (f: () => unknown, re: RegExp) => assert.throws(f, (e: unknown) => e instanceof SceneError && re.test(e.message), String(re));
