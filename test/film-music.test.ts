@@ -153,7 +153,7 @@ test("the routes: whose film, what kind of file and how big before the body is r
   const off = src.slice(src.indexOf('app.post("/p/:id/film/music/off"'));
   assert.match(off.slice(0, 600), /if \(!project\) return c\.notFound\(\);\s+await dropFilmMusic\(c\.env\.DB, project\.id\);/);
   const job = readFileSync("src/film-render.ts", "utf8");
-  assert.match(job, /const track = await filmMusic\(env\.DB, opts\.projectId\);\s+const musicUrl = track \? await sign\(track\.key\) : null;\s+if \(track && !musicUrl\) return void \(await fail\("Couldn't give the encoder a way to read the film's music\."\)\);/);
+  assert.match(job, /const track = await filmMusic\(env\.DB, opts\.projectId\);[\s\S]+?const musicUrl = track \? await sign\(track\.key\) : null;\s+if \(track && !musicUrl\) return void \(await fail\("Couldn't give the encoder a way to read the film's music\."\)\);/);
   assert.match(job, /\.\.\.\(musicUrl \? \{ music: \{ url: musicUrl, spans: musicSpans\(shots\), ramp: MUSIC_RAMP_S, end: built\.durationS, out: MUSIC_OUT_S \} \} : \{\}\),/);
   /* The encoder: a curve from the spans, the track looped, ending with the film, the picture untouched, before loudness is measured. */
   const enc = readFileSync("container/render.mjs", "utf8");

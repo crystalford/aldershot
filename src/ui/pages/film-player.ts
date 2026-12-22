@@ -39,6 +39,7 @@ import { GLOBE_PAGE, globeEngine } from "../../globe.ts";
 import { DEPTH_PAGE, depthEngine } from "../../depth-move.ts";
 import { TABLE_PAGE, tableEngine } from "../../photo-table.ts";
 import { sceneEngine } from "../../scene.ts";
+import { filmScores, scoreEngine } from "../../scene-score.ts";
 import { SCENE_FACES } from "../../film-staged.ts";
 import { FILM_FONT_CSS } from "../fontfaces.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
@@ -63,7 +64,7 @@ const CAPS_WORDS = 7;
  * scene puts two side by side, named for what they show and sharing a
  * `pair`, so they play in step (src/ui/pages/film-scenes.ts).
  */
-export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean } = {}): string {
+export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** The scenes play the music made from their picture. */ score?: boolean } = {}): string {
   const id = o.id === undefined ? "now" : o.id;
   /* How many scenes the film has, for "Section N of M": the shots' own, unless a player shows only some of them. */
   const scenes = o.scenes ?? new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
@@ -120,7 +121,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
     <div class="now-pos" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">Section ${first.sceneN} of ${scenes}, block ${first.shot} of ${first.shots}</div>
       <a class="now-edit" href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}" style="margin-left:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7);text-decoration:none">Edit this block</a>
     </div>
-    <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S, out: MUSIC_OUT_S } } : {}), ...(house ? { house: { chapters: house.chapters, chapterS: house.chapterS, fadeS: house.fadeS } } : {}) }).replace(/</g, "\\u003c")}</script>
+    <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S, out: MUSIC_OUT_S } } : {}), ...(o.score && shots.some((x) => x.stage) ? { scores: filmScores(shots) } : {}), ...(house ? { house: { chapters: house.chapters, chapterS: house.chapterS, fadeS: house.fadeS } } : {}) }).replace(/</g, "\\u003c")}</script>
   </aside>`;
 }
 
@@ -168,6 +169,7 @@ const D = (${depthEngine.toString()})();
 const DEEP_W = ${DEPTH_PAGE.w}, DEEP_H = ${DEPTH_PAGE.h};
 const TB = (${tableEngine.toString()})();
 const SC = (${sceneEngine.toString()})();
+const SCORE = ${JSON.stringify(scoreEngine.toString()).replace(/</g, "\\u003c")}, SCORE_RATE = 48000;
 const SCENE_FACES = ${JSON.stringify(SCENE_FACES)};
 const TABLE_W = ${TABLE_PAGE.w}, TABLE_H = ${TABLE_PAGE.h};
 /* A picture's pixels, read out of it once: a globe's surface for the engine to wrap, a still and its depth for the engine to move. Asked for again while it loads, it answers null; when it arrives, every player draws again. */
@@ -199,7 +201,7 @@ const CAPS_WPS = ${WORDS_PER_S}, CAPS_WORDS = ${CAPS_WORDS}, DISSOLVE_S = ${DISS
    in step, the rough and the film as it stands, which share a data-pair and
    play, pause and seek together. */
 function mount(root, dataEl, drive) {
-  let { shots, totalS, scenes: told, music, house } = JSON.parse(dataEl.textContent);
+  let { shots, totalS, scenes: told, music, house, scores } = JSON.parse(dataEl.textContent);
   const chapterEl = root.querySelector(".now-chapter");
   /* The sections told as one scene (src/scene.ts): each with its pictures, asked for once, and what the engine draws with. */
   const sceneEl = root.querySelector(".now-scene");
@@ -276,7 +278,53 @@ function mount(root, dataEl, drive) {
     tune.volume = Math.max(0, Math.min(1, v < want ? Math.min(want, v + step) : Math.max(want, v - step)));
   };
   /* The music stops when the film stops, and not when a shot's own sound does: a new shot ends the last one's take, and the track runs on under both. */
-  const stopTune = () => { if (tune) tune.pause(); };
+  const stopTune = () => { if (tune) tune.pause(); stopAirs(); };
+  /* THE SCENES' OWN MUSIC (src/scene-score.ts): made here, off to one side in a worker, as a file the browser plays on
+     the film's clock. Made again when the film changes under the player and what it should sound like did too. */
+  const airs = {};
+  const airMade = (key, buf) => {
+    const a = airs[key];
+    if (!a || !buf) return;
+    a.el = new Audio(URL.createObjectURL(new Blob([buf], { type: "audio/wav" })));
+    a.el.preload = "auto";
+    root.setAttribute("data-score", "ready");
+  };
+  const makeAir = (src, score, rate) => {
+    const [l, r] = new Function("__name", "return (" + src + ")()")((f) => f).make(score, rate);
+    const n = l.length, v = new DataView(new ArrayBuffer(44 + n * 4)), s = (at, t) => { for (let i = 0; i < t.length; i++) v.setUint8(at + i, t.charCodeAt(i)); };
+    s(0, "RIFF"); v.setUint32(4, 36 + n * 4, true); s(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 4, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); s(36, "data"); v.setUint32(40, n * 4, true);
+    for (let i = 0; i < n; i++) { v.setInt16(44 + i * 4, l[i] * 32767, true); v.setInt16(46 + i * 4, r[i] * 32767, true); }
+    return v.buffer;
+  };
+  const makeAirs = () => {
+    for (const key of Object.keys(airs)) if (!scores || !scores[key]) { if (airs[key].el) airs[key].el.pause(); delete airs[key]; }
+    for (const key of Object.keys(scores || {})) {
+      const is = JSON.stringify(scores[key].score);
+      if (airs[key] && airs[key].is === is) { airs[key].at = scores[key].at; continue; }
+      if (airs[key] && airs[key].el) airs[key].el.pause();
+      const mine = (airs[key] = { is: is, at: scores[key].at, dur: scores[key].score.dur, el: null });
+      const here = () => setTimeout(() => { if (airs[key] === mine) airMade(key, makeAir(SCORE, scores[key].score, SCORE_RATE)); }, 0);
+      try {
+        const u = URL.createObjectURL(new Blob(["const make = " + makeAir.toString() + "; onmessage = (e) => { const b = make(e.data.src, e.data.score, e.data.rate); postMessage(b, [b]); };"], { type: "text/javascript" }));
+        const w = new Worker(u);
+        w.onmessage = (e) => { if (airs[key] === mine) airMade(key, e.data); w.terminate(); URL.revokeObjectURL(u); };
+        w.onerror = () => { w.terminate(); here(); };
+        w.postMessage({ src: SCORE, score: scores[key].score, rate: SCORE_RATE });
+      } catch (e) { here(); }
+    }
+  };
+  /* Each on its own stretch of the film; one that has drifted, or was sought past, is put back in step. */
+  const airStep = () => {
+    for (const key of Object.keys(airs)) {
+      const a = airs[key], t = T - a.at;
+      if (!a.el) continue;
+      if (t < 0 || t >= a.dur - 0.02) { if (!a.el.paused) a.el.pause(); continue; }
+      if (Math.abs(a.el.currentTime - t) > 0.25) { try { a.el.currentTime = t; } catch (e) {} }
+      if (a.el.paused) a.el.play().catch(() => {});
+    }
+  };
+  const stopAirs = () => { for (const key of Object.keys(airs)) if (airs[key].el) airs[key].el.pause(); };
+  if (scores && typeof Worker === "function") makeAirs();
   /* A cleared find, in the platform's own player (src/find-embed.ts): made when its shot comes up while the film plays, and
      taken away when the shot ends or the film stops, so a paused page asks the platform for nothing. Above everything on the
      stage: nothing of ours is drawn in front of somebody else's player. */
@@ -591,7 +639,7 @@ function mount(root, dataEl, drive) {
     }
     render();
     carryStep();
-    if (playing) tuneStep(shotAt(shots, T), now);
+    if (playing) { tuneStep(shotAt(shots, T), now); airStep(); }
     if (playing) requestAnimationFrame(tick);
   };
   const play = () => {
@@ -613,6 +661,8 @@ function mount(root, dataEl, drive) {
       shots = next.shots; totalS = next.totalS; last = -1;
       if (house && next.house) house = next.house;
       if (music && next.music) music.levels = next.music.levels;
+      scores = next.scores;
+      if (typeof Worker === "function") makeAirs();
       T = Math.min(T, Math.max(0, totalS - 0.01));
       render();
     } catch (e) {}

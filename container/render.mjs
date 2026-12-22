@@ -1459,6 +1459,45 @@ function render(plan, res) {
       }
 
       /*
+       * THE SCENES' OWN MUSIC (src/scene-score.ts), laid under the finished
+       * timeline as a track would be. The Worker sends what sounds and when,
+       * and the instrument's source; the samples are made here, by the same
+       * code the page plays. How far it drops under a voice is already in
+       * them. A plan carries this or a track, never both.
+       */
+      const scores = Array.isArray(plan.scores) && typeof plan.scoreEngine === "string" ? plan.scores.slice(0, 40) : [];
+      if (scores.length) {
+        job.stage = "making the music";
+        const instrument = new Function("__name", "return (" + plan.scoreEngine + ")()")((f) => f);
+        const files = [];
+        for (const [k, s] of scores.entries()) {
+          const at = Number(s && s.at);
+          if (!Number.isFinite(at) || at < 0 || !(Number(s.score && s.score.dur) > 0) || s.score.dur > 900) throw new Error("a scene's music has no place in the film");
+          const [l, r] = instrument.make(s.score, 48000);
+          const raw = new Float32Array(l.length * 2);
+          for (let i = 0; i < l.length; i++) { raw[i * 2] = l[i]; raw[i * 2 + 1] = r[i]; }
+          const path = `${dir}/score-${k}.f32`;
+          writeFileSync(path, Buffer.from(raw.buffer));
+          files.push({ path, ms: Math.round(at * 1000) });
+        }
+        const scored = `${dir}/out-score.mp4`;
+        await runFfmpeg([
+          "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES),
+          "-i", outPath,
+          ...files.flatMap((f) => ["-f", "f32le", "-ar", "48000", "-ac", "2", "-i", f.path]),
+          "-filter_complex",
+          files.map((f, k) => `[${k + 1}:a]adelay=${f.ms}|${f.ms}[s${k}];`).join("") +
+            `[0:a]${files.map((_, k) => `[s${k}]`).join("")}amix=inputs=${files.length + 1}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]`,
+          "-map", "0:v", "-map", "[a]",
+          "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+          "-shortest", "-movflags", "+faststart", "-y", scored,
+        ]);
+        for (const f of files) await unlink(f.path).catch(() => {});
+        await unlink(outPath).catch(() => {});
+        await rename(scored, outPath);
+      }
+
+      /*
        * THE TELEMETRY BEEPS of a montage that asks for them (src/film-montage.ts):
        * a short tone at each time the Worker sends, its volume rising and
        * falling over its length as half a sine so it starts and stops without
