@@ -46,7 +46,7 @@
 import { sha256 } from "./auth.ts";
 import { addFilmClip, CLIP_KINDS, clipOf, type FilmClip } from "./film-clips.ts";
 import type { Find } from "./film-crew.ts";
-import type { ComputedFilm } from "./film-plan.ts";
+import { MIN_BLOCK_S, type ComputedFilm } from "./film-plan.ts";
 
 /** The program's version: one that asks with an older one is sent the new one. */
 export const AGENT_VERSION = "1";
@@ -66,6 +66,13 @@ export const TAIL_S = 4;
 export const LEAST_S = 15;
 /** The most, whatever the shot: a shot is not a broadcast. */
 export const MOST_S = 180;
+/**
+ * And past where the words start, when the shot is someone speaking. A clip
+ * of somebody talking is a thought, and the shot was planned before anybody
+ * knew how long the thought was: asked for only the shot's length, McLuhan
+ * was cut off seven seconds before "cheap science fiction" (22 Dec).
+ */
+export const SPOKEN_S = 60;
 /** What a fetched clip's row says its terms are. Not a licence: what was done, and for whom. */
 export const FETCHED_TERMS = "Fetched by your computer from its page, for your own use. Not cleared for publishing.";
 /** A job's id: 16 hex. */
@@ -147,10 +154,10 @@ export async function dropFetcher(db: D1Database, userId: string): Promise<void>
  * to a few seconds past the shot's length, at least LEAST_S and at most
  * MOST_S. Seconds into the source, to a tenth.
  */
-export function windowOf(atS: number, shotS: number): { from: number; to: number } {
+export function windowOf(atS: number, shotS: number, spoken = false): { from: number; to: number } {
   const at = Math.max(0, Number.isFinite(atS) ? atS : 0);
   const from = Math.max(0, at - LEAD_S);
-  const want = Math.max(LEAST_S, (Number.isFinite(shotS) ? shotS : 0) + LEAD_S + TAIL_S);
+  const want = Math.max(spoken ? SPOKEN_S + LEAD_S : LEAST_S, (Number.isFinite(shotS) ? shotS : 0) + LEAD_S + TAIL_S);
   const to = from + Math.min(MOST_S, want);
   return { from: Math.round(from * 10) / 10, to: Math.round(to * 10) / 10 };
 }
@@ -170,6 +177,8 @@ export interface Wanted {
   ref: { section: string; i: number };
   find: Find;
   shotS: number;
+  /** The shot is somebody speaking. */
+  spoken: boolean;
 }
 
 /** Every shot of a film that is a find with no footage: what the home downloader is for. */
@@ -185,7 +194,7 @@ export function wantedOf(film: ComputedFilm, finds: Find[], clips: FilmClip[]): 
       for (const f of finds) if (f.ref.section === s.id && f.ref.i === i && (!find || f.at >= find.at)) find = f;
       /* A pasted link its check found gone has nothing to fetch. */
       if (!find || !fetchable(find.url) || find.check?.state === "gone") return;
-      out.push({ ref, find, shotS: b.dur });
+      out.push({ ref, find, shotS: b.dur, spoken: b.sound.mode === "sync" });
     });
   }
   return out;
@@ -200,7 +209,7 @@ export async function queueWanted(db: D1Database, userId: string, projectId: str
   );
   const res = await db.batch(
     wanted.map((w) => {
-      const win = windowOf(w.find.startS, w.shotS);
+      const win = windowOf(w.find.startS, w.shotS, w.spoken);
       /* Whose and what: Scout's own words for his finds, and what checking a pasted link found for a link. */
       return ins.bind(hex(8), userId, projectId, w.ref.section, w.ref.i, w.find.url, win.from, win.to, Math.max(0, w.find.startS), w.find.channel ?? w.find.check?.who ?? null, w.find.title ?? w.find.check?.title ?? null, now);
     }),
@@ -250,6 +259,46 @@ export async function queueMissions(db: D1Database, userId: string, projectId: s
     }),
   );
   return res.reduce((n, r) => n + (r.meta?.changes ?? 0), 0);
+}
+
+/**
+ * A CLIP OF SOMEBODY SPEAKING THAT WAS CUT OFF, asked for again with room for
+ * the whole thought. Only one this program fetched, still on its shot, heard,
+ * whose file ran right up to the end of the stretch it was asked for: one
+ * that ended sooner is all there was. Each is asked for again once, since the
+ * longer stretch isn't shorter than itself. Returns how many.
+ */
+export async function askLonger(db: D1Database, userId: string, projectId: string, film: ComputedFilm, clips: FilmClip[]): Promise<number> {
+  let n = 0;
+  for (const s of film.sections)
+    for (const [i, b] of s.blocks.entries()) {
+      const c = b.sound.mode === "sync" ? clipOf(clips, { section: s.id, i }) : null;
+      if (!c?.ownSound || c.stock?.licence !== FETCHED_TERMS) continue;
+      const j = await jobForShot(db, projectId, { section: s.id, i });
+      if (!j || j.user_id !== userId || j.status !== "done" || j.r2_key !== c.key || j.to_s === null) continue;
+      const win = windowOf(j.at_s, b.dur, true);
+      if (endedEarly(j) || win.to <= j.to_s) continue;
+      const r = await db
+        .prepare("UPDATE home_fetch_jobs SET status = 'queued', to_s = ?, tries = 0, error = NULL, not_before = NULL, claimed_at = NULL, upload_id = NULL, parts = NULL WHERE id = ? AND status = 'done'")
+        .bind(win.to, j.id)
+        .run();
+      n += r.meta?.changes ?? 0;
+    }
+  return n;
+}
+/** The video was over before the stretch asked for was: what came is all of it from there. */
+export const endedEarly = (j: Pick<FetchJob, "from_s" | "to_s" | "seconds">): boolean => j.seconds !== null && j.to_s !== null && j.seconds < j.to_s - (j.from_s ?? 0) - 1;
+
+/**
+ * How long a shot has to be to play the whole of a clip somebody speaks in:
+ * from where the words start to the end of the video, in whole seconds, when
+ * all of it came and it is short enough to be one shot. Otherwise null, and
+ * the shot keeps the length it was planned with.
+ */
+export function wholeClipS(j: FetchJob): number | null {
+  if (!endedEarly(j) || j.seconds === null) return null;
+  const s = Math.ceil(j.seconds - Math.max(0, j.at_s - (j.from_s ?? 0)) - 0.25);
+  return s >= MIN_BLOCK_S && s <= SPOKEN_S ? s : null;
 }
 
 /**
@@ -452,9 +501,9 @@ export async function claimNext(db: D1Database, userId: string, version: string,
 const mine = (db: D1Database, userId: string, id: string) =>
   db.prepare("SELECT * FROM home_fetch_jobs WHERE id = ? AND user_id = ?").bind(id, userId).first<FetchJob>();
 
-/* A film's shot keeps its file with the film's clips; a mission's is a source in the library, kept where uploads are. */
-const keyOf = (j: Pick<FetchJob, "user_id" | "project_id" | "section" | "block" | "id" | "mission_id" | "ledger_id">) =>
-  j.mission_id || j.ledger_id ? `u/${j.user_id}/sources/${crypto.randomUUID()}/original.mp4` : `u/${j.user_id}/films/${j.project_id}/clips/${j.section}-${j.block}-home-${j.id}.mp4`;
+/* A film's shot keeps its file with the film's clips, named with where the stretch ends so a longer one never replaces the file a player has already kept; a mission's is a source in the library, kept where uploads are. */
+const keyOf = (j: Pick<FetchJob, "user_id" | "project_id" | "section" | "block" | "id" | "to_s" | "mission_id" | "ledger_id">) =>
+  j.mission_id || j.ledger_id ? `u/${j.user_id}/sources/${crypto.randomUUID()}/original.mp4` : `u/${j.user_id}/films/${j.project_id}/clips/${j.section}-${j.block}-home-${j.id}-${Math.round(j.to_s ?? 0)}.mp4`;
 
 type Bucket = Pick<R2Bucket, "createMultipartUpload" | "resumeMultipartUpload">;
 

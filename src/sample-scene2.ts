@@ -8,10 +8,14 @@
 
 import { parseFilmPlan, type FilmPlan } from "./film-plan.ts";
 
+/** All of what he says in the clip, as its captions have it: 28 seconds, whole. */
+const SAID = "I’m simply mentioning as a simple fact that the NASA people are 18th-century types, pre-Jules Verne, pre-H.G. Wells. They live in a kind of nursery world, like a yellow submarine. NASA is a very old-fashioned bunch, semi-literate, never been through the real course. Anyway, the stuff they put out is cheap science fiction.";
+const SAID_S = 28;
+
 /** What is said, or a gap with nothing said, and for how long. */
 const ROWS: Array<[number, "vo" | "sync" | "breathe", string]> = [
   [3, "breathe", "A point of light opens"],
-  [14, "sync", "18th-century types… never been through the real course… cheap science fiction."],
+  [SAID_S, "sync", SAID],
   [4, "vo", "People hear that and start explaining it."],
   [5, "vo", "I’d like to leave it the way he said it."],
   [8, "vo", "In June 1969, a month before the landing, he wrote an essay for Newsweek. It never ran."],
@@ -30,7 +34,7 @@ export const OPENING_CLIP = "McLuhan on NASA, the clip";
 export function openingPlan(): FilmPlan {
   return parseFilmPlan({
     claim: "McLuhan called what NASA puts out cheap science fiction, and wrote that Apollo 11 was landing on his birthday.",
-    targetS: 60,
+    targetS: 90,
     acts: [OPENING_TITLE],
     sections: [{
       id: "s1", act: 0, title: OPENING_TITLE, question: { kind: "answers", text: "" },
@@ -56,6 +60,15 @@ const MOON = {
   turn: [["l5", -0.16, "line"], ["l8.end", 0.16]], bright: [["l5.scheduled", 1.2], ["l5.moon", 0.95], ["l6", 0.95], ["l7.month", 0.72], ["l8.capsule+0.9", 1]],
 };
 
+/** What he is saying, a sentence at a time under the picture, as he says it. */
+const under = (text: string, from: string, to: string, px = 50, who = "") => ({ kind: "words", face: "quote", text, x: 960, y: 912, px, wide: 1800, middle: true, in: from, out: to, fade: 0.35, ...(who ? { who } : {}) });
+const HEARD = [
+  under("“…as a simple fact that the NASA people are 18th-century types, pre-Jules Verne, pre-H.G. Wells.", "l1+0.4", "l1.nursery-3", 44, "Marshall McLuhan"),
+  under("They live in a kind of nursery world, like a yellow submarine.", "l1.nursery-2.6", "l1.bunch-1.8"),
+  under("NASA is a very old-fashioned bunch, semi-literate, never been through the real course.", "l1.bunch-1.4", "l1.anyway-0.5"),
+  under("Anyway, the stuff they put out is cheap science fiction.”", "l1.anyway-0.1", "l2"),
+];
+
 export const OPENING_SCENE = {
   told: ["l1", "l3", "l4"],
   fast: [["start", "l1+0.3"], ["l2.explaining-0.2", "l3+0.4"], ["l5.scheduled-0.6", "l5.moon+0.6"], ["l8.calls", "l8.touchdown+1.4"], ["l10.images-0.8", "end"]],
@@ -72,7 +85,7 @@ export const OPENING_SCENE = {
           h: [["l1-1.3", 14, "in"], ["l1-0.7", 220, "both"], ["l1+0.2", 720, "line"], ["l1.end", 748], ["l2.start", 748, "both"], ["l2.explaining+0.6", 130, "in"], ["l2.end+0.3", 10]],
           round: [["l1-0.9", 1], ["l1+0.2", 0.05]], fill: 0.75, glow: 0.5, tint: "cool", edge: 0.8, out: "l3+0.1", fade: 0.4,
         },
-        { kind: "words", face: "quote", text: "“18th-century types… never been through the real course… cheap science fiction.”", who: "Marshall McLuhan", x: 960, y: 912, px: 54, wide: 1760, middle: true, in: "l1+0.4", out: "l2" },
+        ...HEARD,
       ] },
     },
     {
@@ -137,5 +150,5 @@ export const OPENING_SCENE = {
   ],
 };
 
-/** The scene Home opens. */
-export const OPENING_SAMPLE = { by: "moon-child-1", title: OPENING_TITLE, plan: openingPlan, scene: OPENING_SCENE, pictures: OPENING_PICTURE_AT };
+/** The scene Home opens. A film made from the one before gets this on it, with the clip already on its shot kept. */
+export const OPENING_SAMPLE = { by: "moon-child-2", was: "moon-child-1", title: OPENING_TITLE, plan: openingPlan, scene: OPENING_SCENE, pictures: OPENING_PICTURE_AT };

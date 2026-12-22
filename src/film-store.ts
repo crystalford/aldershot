@@ -151,7 +151,7 @@ export async function openSampleFilm(db: D1Database, userId: string): Promise<st
 
 /** Which sample the scene film is: a new one is a new number, and the old stays where it is. */
 /** A scene that opens as a film of its own: what it is called, its plan, the scene and its pictures. `by` marks the film made from it, so it opens once a person; a new one opens beside the old, which stays. */
-export interface SceneSample { by: string; title: string; plan: () => FilmPlan; scene: unknown; pictures: Record<string, string> }
+export interface SceneSample { by: string; title: string; plan: () => FilmPlan; scene: unknown; pictures: Record<string, string>; /** The sample this one is the better version of, shot for shot. */ was?: string }
 
 /**
  * The scene film, opened: the McLuhan section told as one continuous scene
@@ -165,6 +165,24 @@ export async function openSampleScene(db: D1Database, userId: string, sample: Sc
     .first<{ id: string }>();
   if (have) return have.id;
   const plan = sample.plan();
+  const section = plan.sections[0].id;
+  /* The version before, if the person hasn't worked on it: the new words and scene go on that film, so a clip already on it isn't asked for twice. The old scene keeps its row. */
+  const old = sample.was
+    ? await db
+      .prepare(
+        `SELECT p.id FROM v2_projects p JOIN film_scenes s ON s.project_id = p.id
+          WHERE p.user_id = ? AND s.made_by = ? AND p.deleted_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM film_rules r WHERE r.project_id = p.id)
+          ORDER BY p.created_at DESC LIMIT 1`,
+      )
+      .bind(userId, sample.was)
+      .first<{ id: string }>()
+    : null;
+  if (old) {
+    await saveFilmPlan(db, old.id, plan);
+    await saveFilmScene(db, old.id, { section, scene: sample.scene, pictures: sample.pictures }, sample.by);
+    return old.id;
+  }
   const project: Project = await createProject(db, { user_id: userId, title: sample.title, kind: "essay", brief: plan.claim });
   await saveFilmPlan(db, project.id, plan);
   await saveFilmScene(db, project.id, { section: plan.sections[0].id, scene: sample.scene, pictures: sample.pictures }, sample.by);
