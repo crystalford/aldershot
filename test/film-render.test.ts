@@ -88,6 +88,10 @@ test("what each frame says: a ghost that it's a ghost, someone else's shot whose
   const kinetic = at(list, "s3", 2);
   assert.equal(kinetic.kinetic, true);
   assert.ok(shotFrame(kinetic).includes('font-weight="600"'), "words that move, held big");
+  /* Every word of it, however long the line: it was cut at four rows, and said nothing about it. */
+  const long = Array.from({ length: 70 }, (_, n) => `word${n}`).join(" ");
+  const frame = shotFrame({ ...kinetic, sound: { ...kinetic.sound, text: long } });
+  assert.deepEqual([...frame.matchAll(/word(\d+)\b/g)].map((m) => Number(m[1])).filter((n, i, a) => a.indexOf(n) === i), Array.from({ length: 70 }, (_, n) => n));
   /* A finished drawing is the picture, with nothing written on it. */
   const drawn = at(list, "s4", 2);
   assert.deepEqual([drawn.look, drawn.faint], ["drawing", false]);

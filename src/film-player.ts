@@ -129,7 +129,7 @@ export interface PlayShot {
   by: string | null;
   /** The spoken words are burned into the picture as they're said. */
   captions: boolean;
-  /** Told with words that move: the line, big, a few words at a time, over the picture (the canvas's "kinetic"). */
+  /** Told with words that move: the line, big, a sentence at a time, over the picture (the canvas's "kinetic"). */
   kinetic: boolean;
   /**
    * Told as a speed ramp (src/film-ramp.ts): the stretch it races through,
@@ -480,25 +480,60 @@ export function playTotal(shots: PlayShot[]): number {
 }
 
 /**
- * WORDS THAT MOVE, at `lt` seconds into a shot `d` seconds long — the
- * canvas's `beatDraw` for "kinetic", number for number: three words at a
- * time, each group given an equal share of the shot (never under 0.9s),
- * arriving a little large and from alternate sides and settling, over a
- * picture that is pushed in slowly. Sent to the page as its own source, so
- * the page moves the words the way this says.
+ * WORDS THAT MOVE, at `lt` seconds into a shot `d` seconds long: the sentence
+ * being said, WHOLE, over a picture that is pushed in slowly. Each word
+ * brightens as it is reached; the ones still to come are there to read, dimmer.
+ *
+ * It was three words at a time, the canvas's `beatDraw` number for number, and
+ * the owner watched a film made like that with the sound off: "all it says is
+ * like information … that's not how it should work". Most people see a film
+ * muted first, so whatever is on screen has to make sense on its own.
+ *
+ * A sentence has the share of the shot its letters are of the line, so every
+ * one is reached. One under three words ("No. Never.") stays with the next.
+ * A long one is set smaller (`size`, in hundredths of the frame's width) and
+ * never cut. Sent to the page as its own source, so the page moves the words
+ * the way this says.
  */
-export function kineticAt(text: string, lt: number, d: number): { chunk: string; scale: number; dx: number; op: number; push: number } {
+export function kineticAt(text: string, lt: number, d: number): { chunk: string; said: string; rest: string; size: number; scale: number; op: number; push: number } {
   const e = (v: number) => (v <= 0 ? 0 : v >= 1 ? 1 : 1 - Math.pow(1 - v, 3));
-  const words = String(text || "").split(/\s+/).filter(Boolean), per = 3;
-  const groups = Math.max(1, Math.ceil(words.length / per));
-  const each = Math.max(0.9, d / groups);
-  const ci = Math.min(groups - 1, Math.max(0, Math.floor(lt / each)));
-  const local = lt - ci * each;
+  const line = String(text || "").replace(/\s+/g, " ").trim();
+  const count = (t: string) => t.split(" ").filter(Boolean).length;
+  const held: string[] = [];
+  let run = "";
+  for (const w of line.split(" ")) {
+    run = run ? run + " " + w : w;
+    const ends = /[.!?…]["”’')\]]*$/.test(w) && !/(^|["“‘'(])([A-Z]|Mr|Mrs|Ms|Dr|Prof|St|Sr|Jr|vs|etc|No|Fig)\.$/.test(w);
+    if (ends && count(run) >= 3) {
+      held.push(run);
+      run = "";
+    }
+  }
+  if (run && count(run) < 3 && held.length) held[held.length - 1] += " " + run;
+  else if (run) held.push(run);
+  const all = held.reduce((n, t) => n + t.length, 0) || 1;
+  const dur = Math.max(0.01, d);
+  let k = 0, from = 0;
+  while (k < held.length - 1 && lt >= from + (dur * held[k].length) / all - 1e-9) {
+    from += (dur * held[k].length) / all;
+    k += 1;
+  }
+  const chunk = held[k] || "";
+  const each = (dur * chunk.length) / all;
+  /* The words are all said a little before the sentence goes. */
+  const letters = each ? ((lt - from) / (each * 0.92)) * chunk.length : 0;
+  let said = "";
+  for (const w of chunk.split(" ")) {
+    if (said.length > letters) break;
+    said = said ? said + " " + w : w;
+  }
   return {
-    chunk: words.slice(ci * per, ci * per + per).join(" "),
-    scale: 1.08 - 0.08 * e(local / 0.5),
-    dx: (ci % 2 ? 18 : -18) * (1 - e(local / 0.6)),
-    op: e(local / 0.25),
+    chunk,
+    said,
+    rest: chunk.slice(said.length),
+    size: Math.max(3, Math.min(6.4, 64 / Math.sqrt(Math.max(1, chunk.length)))),
+    scale: 1.03 - 0.03 * e((lt - from) / 0.6),
+    op: e((lt - from) / 0.3),
     push: 1.12 - 0.12 * Math.min(1, lt / Math.max(1, d)),
   };
 }

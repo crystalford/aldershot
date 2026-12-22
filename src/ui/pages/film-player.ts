@@ -94,7 +94,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-credit" data-content${first.credit ? "" : " hidden"} style="position:absolute;right:3%;bottom:4%;max-width:60%;font-size:2.2cqw;color:rgba(236,236,241,0.8);text-shadow:0 1px 3px rgba(0,0,0,0.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">${esc(first.credit ?? "")}</div>
       <div class="now-caps"${first.captions ? "" : " hidden"} style="position:absolute;left:10%;right:10%;bottom:9%;text-align:center;pointer-events:none"><span data-content style="font-size:3.6cqw;font-weight:600;line-height:1.3;color:#FFFFFF;background:rgba(0,0,0,0.6);padding:0.3cqw 1cqw;box-decoration-break:clone;-webkit-box-decoration-break:clone">${esc(words.split(/\s+/).filter(Boolean)[0] ?? "")}</span></div>
       ${rampStage("now-ramp")}
-      <div class="now-kin" hidden style="position:absolute;inset:0;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;padding:0 8%;text-align:center;pointer-events:none"><span data-content style="display:inline-block;font-size:8.1cqw;font-weight:700;line-height:1.1;color:#FFFFFF"></span></div>
+      <div class="now-kin" hidden style="position:absolute;inset:0;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;padding:0 8%;text-align:center;pointer-events:none"><span data-content style="display:inline-block;font-size:6.4cqw;font-weight:600;line-height:1.2;letter-spacing:-0.02em;text-wrap:balance;color:#FFFFFF"></span></div>
       <div class="now-read-a" hidden style="position:absolute;left:0;right:0;top:0;background:rgba(0,0,0,${READ_DIM});pointer-events:none"></div>
       <div class="now-read-b" hidden style="position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,${READ_DIM});pointer-events:none"></div>
       <div class="now-black" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none"></div>
@@ -428,11 +428,12 @@ function mount(root, dataEl, drive) {
     }
     const ws = String(sh.sound.text || "").split(/\\s+/).filter(Boolean);
     if (sh.kinetic) {
-      /* Words that move: playing, the words arrive group by group; paused, the group the clock is in stands still. */
+      /* Words that move: the sentence being said, whole, each word brighter once it is reached; paused, all of it stands lit. */
       const k = kineticAt(sh.sound.text, lt, sh.dur), w = el.kin.firstElementChild;
-      w.textContent = k.chunk;
+      w.innerHTML = playing ? esc(k.said) + '<span style="opacity:0.42">' + esc(k.rest) + "</span>" : esc(k.chunk);
+      w.style.fontSize = k.size.toFixed(2) + "cqw";
       w.style.opacity = String(playing ? k.op.toFixed(3) : 1);
-      w.style.transform = playing ? "translateX(" + k.dx.toFixed(2) + "px) scale(" + k.scale.toFixed(3) + ")" : "";
+      w.style.transform = playing ? "scale(" + k.scale.toFixed(3) + ")" : "";
       el.pic.style.transform = "scale(" + (playing ? k.push : 1).toFixed(3) + ")";
     }
     /* A speed ramp: the clock where the film's clock has it, playing or stopped. */
