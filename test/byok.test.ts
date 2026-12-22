@@ -19,8 +19,8 @@ const OWN = { OWN_ANTHROPIC_KEY: "sk-ant-x" };
 test("with a person's own key, which work runs on Claude and which stays where it measured best", () => {
   const caps = Object.keys(CAPABILITIES) as Capability[];
   const on = caps.filter((c) => resolveFor(c, OWN).provider === "anthropic").sort();
-  assert.deepEqual(on, ["arrange", "classify", "direct", "draw", "judge", "rules", "stage"]);
-  for (const c of ON_KEY) assert.equal(resolveFor(c, OWN).id, ANTHROPIC_WORK, c);
+  assert.deepEqual(on, ["arrange", "classify", "direct", "draw", "judge", "rules", "scene", "stage"]);
+  for (const c of ON_KEY) assert.equal(resolveFor(c, OWN).id, c === "scene" ? ANTHROPIC_BEST : ANTHROPIC_WORK, c);
   for (const c of ["judge", "classify", "direct"] as const) assert.equal(resolveFor(c, OWN).id, ANTHROPIC_BEST, c);
   for (const c of ["route", "name", "read"] as const) assert.equal(resolveFor(c, OWN).provider, "workers-ai", `${c} stays`);
   /* Without a key, all of it is the open model's, as before. */

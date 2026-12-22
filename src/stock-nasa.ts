@@ -91,6 +91,8 @@ export interface StockPicture {
   thumb: string;
   /** The item's own page in the library. */
   page: string;
+  /** What the library says of it, shortened. */
+  about?: string;
 }
 
 type Fetcher = (url: string, init?: { signal?: AbortSignal; method?: string }) => Promise<{ ok: boolean; status: number; headers: { get(name: string): string | null }; json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer>; body?: ReadableStream<Uint8Array> | null }>;
@@ -145,7 +147,7 @@ function readItem(v: unknown, media: StockMedia = "image"): Item | "theirs" | nu
   if (!thumb) return null;
   const made = tidy(data.secondary_creator, 80);
   const year = /^(\d{4})-/.exec(typeof data.date_created === "string" ? data.date_created : "")?.[1] ?? null;
-  return { picture: { id, title, year, credit: /\bNASA\b/.test(made) ? made : "NASA", thumb: thumb.href, page: nasaPage(id) }, links: links.map(({ href, width, size }) => ({ href, width, size })) };
+  return { picture: { id, title, year, credit: /\bNASA\b/.test(made) ? made : "NASA", thumb: thumb.href, page: nasaPage(id), ...(tidy(data.description, 240) ? { about: tidy(data.description, 240) } : {}) }, links: links.map(({ href, width, size }) => ({ href, width, size })) };
 }
 
 const itemsOf = (json: unknown): unknown[] | null => {

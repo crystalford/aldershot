@@ -191,7 +191,7 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE revisions (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, plan_id TEXT NOT NULL, claim TEXT NOT NULL, why TEXT NOT NULL, keeps TEXT NOT NULL, created_at INTEGER NOT NULL, accepted_at INTEGER, new_plan_id TEXT, run_id TEXT);
     CREATE TABLE same_sound (a_source TEXT NOT NULL, b_source TEXT NOT NULL, a_ms INTEGER NOT NULL, b_ms INTEGER NOT NULL, dur_ms INTEGER NOT NULL, user_id TEXT NOT NULL, found_at INTEGER NOT NULL, PRIMARY KEY (a_source, b_source, a_ms));
     CREATE TABLE arrival_mail (user_id TEXT PRIMARY KEY, on_ INTEGER NOT NULL DEFAULT 0, changed_at INTEGER NOT NULL, sent_at INTEGER);
-    CREATE TABLE film_scenes (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL, scene TEXT NOT NULL, pictures TEXT NOT NULL, made_by TEXT, off_at INTEGER, created_at INTEGER NOT NULL);
+    CREATE TABLE film_scenes (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL, scene TEXT NOT NULL, pictures TEXT NOT NULL, about TEXT, made_by TEXT, off_at INTEGER, created_at INTEGER NOT NULL);
     CREATE TABLE film_fit_no (project_id TEXT NOT NULL, shot TEXT NOT NULL, clip_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (project_id, shot, clip_id));
     CREATE TABLE film_fits_meant (project_id TEXT NOT NULL, shot TEXT NOT NULL, said TEXT NOT NULL, clip_id TEXT, at INTEGER NOT NULL, more TEXT, PRIMARY KEY (project_id, shot));
     CREATE TABLE film_music (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, r2_key TEXT NOT NULL, mime TEXT NOT NULL, name TEXT, dur_ms INTEGER, off INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL,

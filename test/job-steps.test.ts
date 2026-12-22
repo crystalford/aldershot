@@ -197,6 +197,7 @@ const STEPS: Record<string, { in: string } | { quick: string }> = {
   judge: { in: "src/queue.ts" },
   loop: { in: "src/loop-run.ts" },
   stage: { in: "src/film-direct-run.ts" },
+  scene: { in: "src/scene-write.ts" },
   "film-draw": { in: "src/film-drawings.ts" },
   "film-render": { in: "src/film-render.ts" },
   sound: { in: "src/moment-sound.ts" },

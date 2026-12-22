@@ -70,14 +70,15 @@ export async function jobNow(db: D1Database, type: string, ref: string, failedSa
 export const stampOf = (j: JobNow): string => (j.running ? `r:${j.pct}:${j.step ?? ""}` : j.failed ? `f:${j.failed}` : "-");
 
 /** Who is at work on a film, and the step each is on: Scout on the newest run, Sketch drawing, the director. */
-export const FILM_LEADS = { scout: "Scout is out.", draw: "Sketch is at work.", stage: "The film is being directed." } as const;
+export const FILM_LEADS = { scout: "Scout is out.", draw: "Sketch is at work.", stage: "The film is being directed.", scene: "A scene is being made." } as const;
 
 export async function filmAtWork(db: D1Database, projectId: string): Promise<Array<{ lead: string; job: JobNow }>> {
   const run = await db.prepare("SELECT id FROM scout_runs WHERE project_id = ? ORDER BY created_at DESC LIMIT 1").bind(projectId).first<{ id: string }>();
-  const [scout, draw, stage] = await Promise.all([run ? jobNow(db, "scout", run.id) : Promise.resolve(NONE), jobNow(db, "draw", projectId), jobNow(db, "stage", projectId)]);
+  const [scout, draw, stage, scene] = await Promise.all([run ? jobNow(db, "scout", run.id) : Promise.resolve(NONE), jobNow(db, "draw", projectId), jobNow(db, "stage", projectId), jobNow(db, "scene", projectId)]);
   return [
     { lead: FILM_LEADS.scout, job: scout },
     { lead: FILM_LEADS.draw, job: draw },
     { lead: FILM_LEADS.stage, job: stage },
+    { lead: FILM_LEADS.scene, job: scene },
   ].filter((w) => w.job.running);
 }

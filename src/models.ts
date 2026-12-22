@@ -247,7 +247,7 @@ export const ANTHROPIC_REASON = ANTHROPIC_BEST;
  * for them; `read` stays on the 1M window.
  */
 export const ANTHROPIC_WORK = "claude-sonnet-5-5";
-export const ON_KEY: readonly Capability[] = ["stage", "draw", "arrange", "rules"];
+export const ON_KEY: readonly Capability[] = ["stage", "draw", "arrange", "rules", "scene"];
 
 /* ── What a call is FOR, which is what decides the model ─────────────────── */
 
@@ -269,7 +269,7 @@ export const ON_KEY: readonly Capability[] = ["stage", "draw", "arrange", "rules
  * `loadBearing` is the word that decides. It does not mean important; it
  * means an invariant depends on the answer being right.
  */
-export type Capability = "judge" | "classify" | "direct" | "read" | "name" | "arrange" | "draw" | "route" | "rules" | "stage";
+export type Capability = "judge" | "classify" | "direct" | "read" | "name" | "arrange" | "draw" | "route" | "rules" | "stage" | "scene";
 
 /**
  * HOW HARD THE MODEL THINKS, which is a second axis and was not being used.
@@ -450,6 +450,15 @@ export const CAPABILITIES: Record<Capability, CapabilitySpec> = {
     /* The same film should be directed the same way twice, which also lets the call cache answer a second press. */
     temperature: 0,
   },
+  scene: {
+    why: "Writes a whole section as one scene in the scene language (src/scene-write.ts): what is on screen, and on which word. The reader refuses what can't play, and code holds the words, the credits and the clips.",
+    loadBearing: false,
+    longContext: false,
+    /* The most a model is asked to make here, from a page of language and a worked example. The best there is, at the middle depth: the example carries most of it, and a person is waiting. */
+    effort: "medium",
+    /* Made again, it should be made differently. */
+    temperature: null,
+  },
   route: {
     why: "Reads what was said in the film's conversation, when the patterns don't, and picks one of the conversation's own actions. It directs; the film acts.",
     loadBearing: false,
@@ -544,7 +553,8 @@ export function resolveFor(cap: Capability, env: { ANTHROPIC_API_KEY?: string; O
    */
   /* The writing work, on Claude when there is a key (ANTHROPIC_WORK says why). */
   if ((ON_KEY as readonly string[]).includes(cap) && (env.ANTHROPIC_API_KEY || env.OWN_ANTHROPIC_KEY)) {
-    return { provider: "anthropic", id: ANTHROPIC_WORK, context: 200_000, jsonSchema: true, diarizes: false, effort: spec.effort };
+    /* A scene is made once and looked at for as long as the film is: the best there is. */
+    return { provider: "anthropic", id: cap === "scene" ? ANTHROPIC_BEST : ANTHROPIC_WORK, context: 200_000, jsonSchema: true, diarizes: false, effort: spec.effort };
   }
 
   if (cap === "route") {

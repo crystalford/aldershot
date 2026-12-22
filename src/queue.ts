@@ -53,6 +53,8 @@ import { runScore } from "./begin.ts";
 import { runReactions, runOutline } from "./pass-jobs.ts";
 import { hasMoreToDo, runScoutPhase } from "./scout-job.ts";
 import { runStage } from "./film-direct-run.ts";
+import { NoScene, runScene } from "./scene-write.ts";
+import { ModelCallFailed } from "./llm.ts";
 
 /**
  * HOW MANY DELIVERIES A MESSAGE GETS, and it must equal `max_retries` on the
@@ -170,6 +172,7 @@ export type JobMessage =
   | { type: "loop"; jobId: string; userId: string; planId: string }
   /* The director deciding what is on screen for every untouched shot of a film (src/film-direct-run.ts). */
   /* thenFill: once directed, send the crew as Fill would (src/film-crew-send.ts) — a film made from one sentence. */
+  | { type: "scene"; jobId: string; userId: string; projectId: string; section: string; note?: string }
   | { type: "stage"; jobId: string; userId: string; projectId: string; thenFill?: boolean }
   /* Reading how deep one generated still is (src/film-depth.ts). The row says a reading was asked for before this is sent. */
   | { type: "film-depth"; jobId: string; userId: string; projectId: string; id: string }
@@ -434,6 +437,18 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       } catch (err) {
         console.log(`[loop] ${msg.planId}: ${err instanceof Error ? err.message : String(err)}`);
         return void (await failJob(env.DB, msg.jobId, "The round stopped before it finished. Run it again."));
+      }
+      await finishJob(env.DB, msg.jobId);
+      return;
+    }
+    case "scene": {
+      await startJob(env.DB, msg.jobId, "making the scene");
+      try {
+        await runScene(env, msg.userId, msg.projectId, msg.section, msg.note ?? "", msg.jobId, stepper(env.DB, msg.jobId, 5, 95));
+      } catch (err) {
+        console.log(`[scene] ${msg.projectId}: ${err instanceof Error ? err.name : "failed"}`);
+        /* Its own sentence where there is one: why there is no scene, or what the model's provider said. */
+        return void (await failJob(env.DB, msg.jobId, err instanceof NoScene || err instanceof ModelCallFailed ? err.message : "Making the scene stopped before it finished. Press it again."));
       }
       await finishJob(env.DB, msg.jobId);
       return;
