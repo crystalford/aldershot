@@ -27,7 +27,7 @@ import { ghostRefusal, type CutFind } from "../../scout-external.ts";
 import type { GhostPlace } from "../../ghost-place.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
-import { iconArrowDown, iconArrowUp, iconPause, iconPlay, iconPlus, iconSearch } from "../icons.ts";
+import { iconArrowDown, iconArrowUp, iconMic, iconPause, iconPlay, iconPlus, iconSearch } from "../icons.ts";
 import { hms, tc } from "./footage.ts";
 import { itemMenu } from "../item-menu.ts";
 import { wordStruck, type Block } from "../../blocks.ts";
@@ -50,8 +50,8 @@ import {
   type Graded,
 } from "../../shorts.ts";
 import { ASPECTS, CAPTION_STYLES, REFRAME_SAYS, REFRAMES } from "../../render-job.ts";
-import { dial } from "./home.ts";
-import { DEFAULT_MODE, type AskMode } from "../../decide.ts";
+import { BOX_SAY, BOX_SEND } from "./home.ts";
+import { type AskMode } from "../../decide.ts";
 import { blockStrip, CHIP_COLOURS, keyHints, letterFor, sourceChips, switcher, type ChipSource, type SwitchItem } from "../switcher.ts";
 
 /**
@@ -2590,7 +2590,7 @@ function assistant(d: CutData, player: string): string {
         </div>
       </div>
       <form class="pass-form" style="position:relative;background:${C.raised};border-radius:${RADIUS.composer};padding:6px;box-shadow:0 0 0 1px rgba(255,255,255,0.06), 0 12px 40px rgba(0,0,0,0.3)">
-        <textarea name="instruction" rows="2" placeholder="Ask for a change…"
+        <textarea name="instruction" rows="2" placeholder="Say what to change, or ask about the cut"
           style="display:block;width:100%;box-sizing:border-box;background:transparent;border:none;outline:none;resize:none;padding:9px 10px 4px;color:${C.ink};font-size:${SIZE.body};line-height:1.5;font-family:${FONT.ui}"></textarea>
         <div style="display:flex;align-items:center;gap:8px;padding:0 4px 2px">
           <!--
@@ -2603,21 +2603,11 @@ function assistant(d: CutData, player: string): string {
             blinking red dot is the recorder's, because it means the same
             thing in both places.
           -->
-          <button type="button" class="asst-mic"
-            style="flex:none;display:flex;align-items:center;gap:5px;font-size:${SIZE.meta};font-weight:500;padding:6px 10px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap"><span class="asst-mic-dot" hidden style="width:6px;height:6px;border-radius:50%;background:${ACCENT.red};animation:blip 1.1s ease-in-out infinite"></span><span class="asst-mic-label">Say it</span></button>
-          ${dial(d.askMode ?? DEFAULT_MODE)}
-          <!--
-            ONE LINE, ELLIPSIZED. The dial went in beside the mic and this
-            hint wrapped, which grew the footer by a row and pushed the
-            composer under the export bar — caught by check-editor.cjs, which
-            exists for exactly that overlap and has caught it before.
-            
-            Truncating this is the right thing to lose: the blinking red dot
-            and the button's own label already carry the recorder's state, as
-            the note above says, so the sentence is the third copy of it.
-          -->
-          <span class="asst-hint" style="flex:1 1 40px;min-width:0;font-size:${SIZE.meta};color:${C.ink32};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">It reads the whole transcript.</span>
-          <button type="submit" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:7px 14px;border-radius:${RADIUS.button};background:${C.ink};color:#131316;border:none;cursor:pointer;font-family:${FONT.ui}">Run it</button>
+          <!-- The same three things as every other box (decision 56): a microphone, what it is hearing while it listens, and one button. How much it decides is on Settings. -->
+          <button type="button" class="asst-mic" aria-label="${BOX_SAY}" title="${BOX_SAY}"
+            style="flex:none;display:flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:8px;background:transparent;color:${C.ink70};border:none;cursor:pointer;font-family:${FONT.ui};font-size:${SIZE.meta};font-weight:500;white-space:nowrap"><span class="asst-mic-dot" hidden style="width:6px;height:6px;border-radius:50%;background:${ACCENT.red};animation:blip 1.1s ease-in-out infinite"></span>${iconMic({ size: 15 })}<span class="asst-mic-label"></span></button>
+          <span class="asst-hint" style="flex:1 1 40px;min-width:0;font-size:${SIZE.meta};color:${C.ink32};white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span>
+          <button type="submit" style="flex:none;height:32px;padding:0 16px;border-radius:8px;background:${C.ink};color:#131316;border:none;cursor:pointer;font-family:${FONT.ui};font-size:${SIZE.meta};font-weight:600">${BOX_SEND}</button>
         </div>
       </form>
     </div>

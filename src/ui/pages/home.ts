@@ -149,6 +149,8 @@ function roomMic(): string {
 
 /** What the box's one button says: what it will do with what is in it (src/door.ts). */
 export const BOX_MAKE = "Make it", BOX_ASK = "Ask";
+/** A box inside a project sends what is in it; and what every box's microphone is called. */
+export const BOX_SEND = "Send", BOX_SAY = "Say it instead of typing";
 export const BOX_PLACEHOLDER = "Describe the video you want, paste a script, or ask about your footage";
 
 /**
@@ -190,7 +192,7 @@ function theBox(attached: string[], ghosts: string[]): string {
         <input type="file" accept="video/*" multiple id="filePick" style="display:none"/>
       </label>
       <span style="flex:1"></span>
-      <button type="button" class="asst-mic" aria-label="Say it instead of typing" title="Say it instead of typing" style="${quiet}"><span class="asst-mic-dot" hidden style="width:6px;height:6px;border-radius:50%;background:${ACCENT.red};animation:blip 1.1s ease-in-out infinite"></span>${iconMic({ size: 16 })}<span class="asst-mic-label"></span></button>
+      <button type="button" class="asst-mic" aria-label="${BOX_SAY}" title="${BOX_SAY}" style="${quiet}"><span class="asst-mic-dot" hidden style="width:6px;height:6px;border-radius:50%;background:${ACCENT.red};animation:blip 1.1s ease-in-out infinite"></span>${iconMic({ size: 16 })}<span class="asst-mic-label"></span></button>
       <button type="submit" data-make="${BOX_MAKE}" data-ask="${BOX_ASK}" style="flex:none;height:36px;padding:0 18px;border-radius:9px;background:${C.ink};color:#131316;border:none;cursor:pointer;font-family:${FONT.ui};font-size:${SIZE.secondary};font-weight:600;white-space:nowrap">${BOX_MAKE}</button>
     </div>
   </form>

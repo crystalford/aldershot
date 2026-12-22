@@ -2363,7 +2363,7 @@ if (assist) {
     dot: assist.querySelector(".asst-mic-dot"),
     label: assist.querySelector(".asst-mic-label"),
     hint: assist.querySelector(".asst-hint"),
-    idleLabel: "Say it",
+    idleLabel: "",
   });
 
   /* Show me what it changed. goToBlock is published by the editor so this and
