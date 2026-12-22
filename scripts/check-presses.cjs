@@ -431,6 +431,25 @@ async function main() {
     /* A section told as one scene (src/scene.ts). Opened from Home the way a person opens it, played, and looked at:
        the canvas is on, what is on it changes, and the scene is one scene across the shots, not one that begins
        again at each. */
+    /* Home's cards led to an address with no route for a day (22 Dec): every one said "nothing at this address", and no check pressed one. */
+    await press("each kind of project opens from its card on Home: a film on its film page, a cut in the editor", async () => {
+      await go(BASE + "/?all=1");
+      const cards = await page.evaluate(() => [...document.querySelectorAll(".proj-grid > a")].map((a) => ({ href: a.getAttribute("href"), film: /Film/.test(a.textContent) })));
+      if (!cards.length) return "Home has no cards";
+      for (const want of [true, false]) {
+        const c = cards.find((x) => x.film === want);
+        if (!c) return "the fixture has no " + (want ? "film" : "cut") + " to open";
+        const kind = want ? "film" : "cut";
+        await go(BASE + "/");
+        await go(BASE + "/?all=1");
+        await Promise.all([page.waitForURL(new RegExp("/p/[^/]+/" + kind + "$"), { timeout: 15000 }).catch(() => null), page.locator('.proj-grid > a[href="' + c.href + '"]').first().click()]);
+        const at = new URL(page.url()).pathname, title = await page.title();
+        if (!at.endsWith("/" + kind)) return "a " + kind + "'s card led to " + at;
+        if (/Not found/.test(title) || (await page.locator("[data-screen-label='Not found']").count())) return "a " + kind + "'s card led to the not-found page";
+      }
+      return true;
+    });
+
     await press("the scene film opens from Home and plays as one scene: drawn, moving, and running on across its shots", async () => {
       await go(BASE + "/");
       const open = page.locator('form[action="/api/film/scene"] button');

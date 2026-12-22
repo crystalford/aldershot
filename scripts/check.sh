@@ -78,6 +78,11 @@ stage fidelity node scripts/check-fidelity.cjs
 echo "── walk"
 stage walk node scripts/check-walk.cjs
 
+# Every link on every surface, followed. Home's cards led to an address with
+# no route for a day, and it took a person pressing one to find out.
+echo "── links"
+stage links node scripts/check-links.cjs
+
 # Every surface again, at a phone's width: nothing a person can see is past
 # the right edge. Six surfaces were, and the shell clips what overflows, so
 # what was past the edge was cut off and no check measured it.
