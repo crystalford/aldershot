@@ -3750,6 +3750,7 @@ app.post("/p/:id/film/shot", async (c) => {
     own: { credit: ticked("credit"), captions: ticked("captions"), tin },
     /* The camera on a generated shot's still, or on a photo of the person's own, and the point a punch lands on when the picture was clicked. */
     move: text("move"),
+    moveWas: text("move_was"),
     still: text("move") ? Boolean(((x) => x && isPhoto(x))(clipOf((await filmNow(c.env.DB, project.id, plan)).clips, ref))) : false,
     shape: text("shape"),
     /* Its own look, against the film's that the page showed. */
@@ -3971,7 +3972,7 @@ app.post("/p/:id/film/tell", async (c) => {
   if (!pitch) return c.redirect(back, 303);
   const on = text("on") !== "0";
   if (on !== pitch.on) {
-    await editShot(c.env.DB, project.id, plan, ref, tellEdit(pitch.way, on, sec!.blocks[ref.i].camera?.focus, sec!.blocks[ref.i]));
+    await editShot(c.env.DB, project.id, plan, ref, tellEdit(pitch.way, on, sec!.blocks[ref.i].camera?.focus, sec!.blocks[ref.i], now.wide.photos && photoOn(now.clips, sec!)(ref.i) ? "table" : "in"));
   }
   return c.redirect(back, 303);
 });

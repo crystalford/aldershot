@@ -48,6 +48,7 @@ import { cues } from "./film-export.ts";
 import { DISSOLVE_DEPTH, DISSOLVE_S, isGenerated, playTotal, READ_DIM, readBand, stillMove, shotsNow, type PlayShot, type ShotCamera } from "./film-player.ts";
 import { globeEngine } from "./globe.ts";
 import { depthEngine, needsDepth } from "./depth-move.ts";
+import { tableEngine } from "./photo-table.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { presignGet } from "./r2sign.ts";
 import { advance, failJob, finishJob, startJob } from "./jobs.ts";
@@ -258,6 +259,8 @@ export interface FilmCut {
    * the point a rack focus ends up sharp on.
    */
   deep?: { tex: string; depth: string; over: string; dur: number; move: string; x: number; y: number };
+  /** A photo filmed on a table (src/photo-table.ts): the picture as a data URI, for the plan's `table` engine to draw every frame from; what sits on top (`over`); the shot's length; and the point it is lit and sharp at. */
+  table?: { tex: string; over: string; dur: number; x: number; y: number };
   /**
    * A generated picture that moves: the frame's two halves, and between them
    * each moment what the plan's `push` function answers for this cut at that
@@ -362,6 +365,9 @@ export interface FilmRenderPlan {
    */
   deep?: string;
   deepFps?: number;
+  /** The engine that films a photo on a table, as its own source (src/photo-table.ts, `tableEngine`), sent the same way. Absent when no shot is one. */
+  table?: string;
+  tableFps?: number;
 }
 
 /** Moments a second of a moving drawing. The player draws about thirty; twelve reads as motion and keeps a twenty-minute film to a few thousand frames. */
@@ -389,14 +395,16 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     /* A still moved with its depth: the picture, its depth and what sits on top. Both pictures have to be here; a shot whose depth isn't goes out with the slow push, as it plays. Words that move hold it still. */
     const still = s.look === "picture" && s.image ? pictures[s.image] : undefined, far = s.depth ? pictures[s.depth] : undefined;
     const deep = still && far && !s.kinetic && needsDepth(cam.move) ? { tex: still, depth: far, over: frameWith(s, pictures, true), dur: s.dur, move: cam.move, x: cam.x, y: cam.y } : null;
-    const flat: ShotCamera = needsDepth(cam.move) ? IN : cam;
+    /* A photo filmed on a table (src/photo-table.ts): the picture and what sits on top. Words that move hold it still. */
+    const table = still && !s.kinetic && cam.move === "table" ? { tex: still, over: frameWith(s, pictures, true), dur: s.dur, x: cam.x, y: cam.y } : null;
+    const flat: ShotCamera = needsDepth(cam.move) || cam.move === "table" ? IN : cam;
     /* A speed ramp goes out the same way a pushed still does: two halves of a frame, and between them what the plan's function answers each moment. For a ramp that is its marks, and the cut carries what they are drawn from. */
     /* A montage with a video among its cuts: the frame keeps no background of its own, so the video laid under it shows where the marks leave the frame clear. */
     const withVideo = Boolean(s.montage?.cuts.some((c) => c.video));
     const montageClips = withVideo && s.montage
       ? { starts: montageCuts(s.dur, s.montage.cuts.length, s.montage.edges), pieces: s.montage.cuts.map((c) => (c.video ? { key: c.image.replace(/^\/media\//, ""), from: c.from ?? 0 } : null)) }
       : null;
-    const push = s.montage ? { prefix: withVideo ? f.prefix.replace(`<rect width="${FW}" height="${FH}" fill="#0E0E11"/>`, "") : f.prefix, suffix: f.suffix, ...montageShot(s, pictures), x: 0.5, y: 0.5 } : s.ramp ? { prefix: f.prefix, suffix: f.suffix, ...rampShot(s), x: 0.5, y: 0.5 } : f.push && !deep && !s.kinetic && flat.move !== "still" ? { prefix: f.prefix, suffix: f.suffix, dur: s.dur, move: flat.move, x: flat.x, y: flat.y } : null;
+    const push = s.montage ? { prefix: withVideo ? f.prefix.replace(`<rect width="${FW}" height="${FH}" fill="#0E0E11"/>`, "") : f.prefix, suffix: f.suffix, ...montageShot(s, pictures), x: 0.5, y: 0.5 } : s.ramp ? { prefix: f.prefix, suffix: f.suffix, ...rampShot(s), x: 0.5, y: 0.5 } : f.push && !deep && !table && !s.kinetic && flat.move !== "still" ? { prefix: f.prefix, suffix: f.suffix, dur: s.dur, move: flat.move, x: flat.x, y: flat.y } : null;
     return {
       svg: shotFrame(s, pictures),
       start_s: 0,
@@ -405,6 +413,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(push ? { push } : {}),
       ...(globe ? { globe } : {}),
       ...(deep ? { deep } : {}),
+      ...(table ? { table } : {}),
       ...(voiceKey ? { voiceKey } : {}),
       ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true), from: s.clip!.fromS, sound: s.clip!.sound } } : {}),
       ...(montageClips ? { montageClips } : {}),
@@ -418,6 +427,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
   const pushes = cuts.some((c) => c.push);
   const globes = cuts.some((c) => c.globe);
   const deeps = cuts.some((c) => c.deep);
+  const tables = cuts.some((c) => c.table);
   /* A beep at the start of every cut of a montage that asks for one, in film time. */
   const beeps = shots.flatMap((s) => (s.montage?.beeps ? montageCuts(s.dur, s.montage.cuts.length, s.montage.edges).map((t) => Math.round((s.startS + t) * 1000) / 1000) : []));
   const captions = shots
@@ -434,6 +444,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     ...(pushes ? { push: pushSource(), pushFps: PUSH_FPS } : {}),
     ...(globes ? { globe: globeEngine.toString(), globeFps: PUSH_FPS } : {}),
     ...(deeps ? { deep: depthEngine.toString(), deepFps: PUSH_FPS } : {}),
+    ...(tables ? { table: tableEngine.toString(), tableFps: PUSH_FPS } : {}),
     ...(captions.length ? { captions, captionStyle: "Clean" as const } : {}),
     ...(carries.length ? { carries } : {}),
     ...(beeps.length ? { beeps: { times: beeps, hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL, end: playTotal(shots) } } : {}),

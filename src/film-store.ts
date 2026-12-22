@@ -408,7 +408,7 @@ export const SHOT_KINDS = ["sketch", "wanted", "you", "card", "hold", "gen"] as 
 export type ShotKind = (typeof SHOT_KINDS)[number];
 
 /** What a rule says the camera does, to finish "the camera …". */
-export const MOVE_SAYS: Record<CameraMove, string> = { in: "pushes in slowly", left: "drifts left", right: "drifts right", punch: "punches in to a detail", still: "holds still", parallax: "slides past, near things moving more than far ones", rack: "pulls focus", read: "moves in on a passage to read", reveal: "pulls back from a detail" };
+export const MOVE_SAYS: Record<CameraMove, string> = { in: "pushes in slowly", left: "drifts left", right: "drifts right", punch: "punches in to a detail", still: "holds still", parallax: "slides past, near things moving more than far ones", rack: "pulls focus", read: "moves in on a passage to read", reveal: "pulls back from a detail", table: "drifts over it, lying on a table under a light" };
 
 /** What the shot page asks of a shot's own choices: each as it was shown, and as it was left. */
 export interface OwnAsk {
@@ -428,7 +428,7 @@ export async function editShot(
   projectId: string,
   plan: FilmPlan,
   ref: BlockRef,
-  to: { kind?: string; what?: string; line?: string; device?: string; /** For a speed ramp: the stretch it races through, in the person's words, and the day it starts on (src/film-ramp.ts). */ rampSpan?: string; rampFrom?: string; /** For a montage: whether its cuts arrive torn, and whether it counts down (src/film-montage.ts). */ montage?: { glitch?: boolean; count?: boolean; music?: boolean; beeps?: boolean }; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; focus?: { x: number; y: number }; noGen?: boolean; /** What is heard on it: "line", "music" or "silence". */ hear?: string; /** The shot has a photo of the person's own on it (src/film-clips.ts). */ still?: boolean; shape?: string; look?: string; lookWas?: string },
+  to: { kind?: string; what?: string; line?: string; device?: string; /** For a speed ramp: the stretch it races through, in the person's words, and the day it starts on (src/film-ramp.ts). */ rampSpan?: string; rampFrom?: string; /** For a montage: whether its cuts arrive torn, and whether it counts down (src/film-montage.ts). */ montage?: { glitch?: boolean; count?: boolean; music?: boolean; beeps?: boolean }; secs?: number; secsWas?: number; own?: OwnAsk; move?: string; /** What the page showed the camera doing, for a shot with none of its own. */ moveWas?: string; focus?: { x: number; y: number }; noGen?: boolean; /** What is heard on it: "line", "music" or "silence". */ hear?: string; /** The shot has a photo of the person's own on it (src/film-clips.ts). */ still?: boolean; shape?: string; look?: string; lookWas?: string },
   now = Date.now(),
 ): Promise<number> {
   const sec = plan.sections.find((s) => s.id === ref.section);
@@ -522,7 +522,8 @@ export async function editShot(
   const move = (CAMERA_MOVES as readonly string[]).includes(to.move ?? "") ? (to.move as CameraMove) : null;
   /* "Read it" is for a page or a screenshot the person brought, so it is taken for a photo and not for a generated picture. */
   if (move && (((kind ?? b.picture.kind) === "gen" && move !== "read") || (to.still === true && !repictured && !needsDepth(move)))) {
-    const was = { move: b.camera?.move ?? "in", x: b.camera?.focus?.x ?? 0.5, y: b.camera?.focus?.y ?? 0.5 };
+    /* What the shot does with no camera of its own is what the page showed: the slow push, or for a photo the film's rule (`moveWas`). Against anything else, choosing the slow push for a photo would read as no change. */
+    const was = { move: b.camera?.move ?? ((CAMERA_MOVES as readonly string[]).includes(to.moveWas ?? "") ? to.moveWas : "in"), x: b.camera?.focus?.x ?? 0.5, y: b.camera?.focus?.y ?? 0.5 };
     const part = (v: number | undefined, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000 : d);
     const x = part(to.focus?.x, was.x), y = part(to.focus?.y, was.y);
     if (move !== was.move || (aimed(move) && (x !== was.x || y !== was.y))) {

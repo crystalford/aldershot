@@ -37,6 +37,7 @@ import { RAMP_LOOK, rampMarks, rampStage } from "../../film-ramp.ts";
 import { BEEP_HZ, BEEP_LEVEL, BEEP_S, MONTAGE_LOOK, montageCuts, montageMarks } from "../../film-montage.ts";
 import { GLOBE_PAGE, globeEngine } from "../../globe.ts";
 import { DEPTH_PAGE, depthEngine } from "../../depth-move.ts";
+import { TABLE_PAGE, tableEngine } from "../../photo-table.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
 import { atMoment } from "./look.ts";
 import { GRAIN_SVG, housePlan } from "../../house.ts";
@@ -84,7 +85,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
         <div class="now-draw"${first.look === "drawing" ? "" : " hidden"} style="position:absolute;inset:0">${poster}</div>
         <img class="now-img" alt=""${first.look === "picture" && first.image ? ` src="${esc(first.image)}"` : " hidden"} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:50% 50%">
         <canvas class="now-globe" width="${GLOBE_PAGE.w}" height="${GLOBE_PAGE.h}"${first.look === "globe" ? "" : " hidden"} style="position:absolute;inset:0;width:100%;height:100%"></canvas>
-        <canvas class="now-deep" width="${DEPTH_PAGE.w}" height="${DEPTH_PAGE.h}" hidden style="position:absolute;inset:0;width:100%;height:100%"></canvas>
+        <canvas class="now-deep" width="${DEPTH_PAGE.w}" height="${DEPTH_PAGE.h}" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></canvas>
         <video class="now-clip" muted playsinline preload="metadata"${first.look === "clip" && first.clip ? ` src="${esc(first.clip.src)}"` : " hidden"} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>
         ${youSvg("now-you", first.look !== "you")}
         <div class="now-framed"${first.look === "framed" || first.look === "ghost" || first.look === "hold" ? "" : " hidden"} style="position:absolute;left:14%;top:12%;width:72%;aspect-ratio:16/9;border-radius:1cqw;background:${first.look === "framed" ? "#121216" : "transparent"};border:1.5px ${first.look === "framed" ? "solid" : "dashed"} rgba(236,236,241,0.5);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6%;text-align:center">${framed(first)}</div>
@@ -161,9 +162,11 @@ const G = (${globeEngine.toString()})();
 const GLOBE_W = ${GLOBE_PAGE.w}, GLOBE_H = ${GLOBE_PAGE.h};
 const D = (${depthEngine.toString()})();
 const DEEP_W = ${DEPTH_PAGE.w}, DEEP_H = ${DEPTH_PAGE.h};
+const TB = (${tableEngine.toString()})();
+const TABLE_W = ${TABLE_PAGE.w}, TABLE_H = ${TABLE_PAGE.h};
 /* A picture's pixels, read out of it once: a globe's surface for the engine to wrap, a still and its depth for the engine to move. Asked for again while it loads, it answers null; when it arrives, every player draws again. */
 const surfaces = new Map();
-const surface = (src, then) => {
+const surface = (src, then, most) => {
   const have = surfaces.get(src);
   if (have) return have.data ? have : null;
   surfaces.set(src, { data: null });
@@ -171,9 +174,11 @@ const surface = (src, then) => {
   img.onload = () => {
     try {
       const c = document.createElement("canvas");
-      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      /* A photograph can be four thousand pixels across, and a phone can't hold several read out whole: no wider than was asked for. */
+      const by = most && img.naturalWidth > most ? most / img.naturalWidth : 1;
+      c.width = Math.round(img.naturalWidth * by); c.height = Math.round(img.naturalHeight * by);
       const x = c.getContext("2d");
-      x.drawImage(img, 0, 0);
+      x.drawImage(img, 0, 0, c.width, c.height);
       surfaces.set(src, { w: c.width, h: c.height, data: x.getImageData(0, 0, c.width, c.height).data });
       then();
     } catch (e) { console.error("a picture couldn't be read", e); }
@@ -358,9 +363,16 @@ function mount(root, dataEl, drive) {
         D.frame(tex, dep, DEEP_W, DEEP_H, lt, sh.dur, c, im.data);
         x.putImageData(im, 0, 0);
       }
-      el.deep.hidden = !(tex && dep);
+      /* A photo on a table: this moment of it, drawn by the engine the render draws it with, on the same canvas. */
+      const laid = c.move === "table" && sh.image && !sh.kinetic ? surface(sh.image, () => render(), TABLE_W * 2) : null;
+      if (laid) {
+        const x = el.deep.getContext("2d"), im = x.createImageData(TABLE_W, TABLE_H);
+        TB.frame(laid, TABLE_W, TABLE_H, lt, sh.dur, c, im.data);
+        x.putImageData(im, 0, 0);
+      }
+      el.deep.hidden = !(tex && dep) && !laid;
       /* A montage draws its own pictures, in the picture over the stage. */
-      el.img.hidden = Boolean(tex && dep) || Boolean(sh.montage);
+      el.img.hidden = Boolean(tex && dep) || Boolean(laid) || Boolean(sh.montage);
       /* Under the canvas while the two arrive, the picture pushes in: a move stillMove doesn't know is the slow push. */
       const m = stillMove(c.move, c.x, c.y, lt, sh.dur);
       el.img.style.transform = sh.kinetic ? "" : "translate(" + (m.x * 100).toFixed(3) + "%," + (m.y * 100).toFixed(3) + "%) scale(" + m.k.toFixed(4) + ")";

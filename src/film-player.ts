@@ -372,7 +372,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const montage = isMontage ? { cuts: onScreen.map((c, k) => ({ image: clipSrc(c), credit: creditOn ? cutCredits[k] : null, ...(c.stock ? { stock: c.stock } : {}), ...(isPhoto(c) ? {} : { video: true as const, from: Math.max(0, c.fromMs) / 1000 }) })), ...(b.montage?.glitch ? { glitch: true as const } : {}), ...(b.montage?.count ? { count: true as const } : {}), ...(b.montage?.beeps ? { beeps: true as const } : {}), ...(edges ? { edges } : {}) } : null;
       const montageBy = isMontage ? [...new Set(cutCredits.filter((c): c is string => Boolean(c)).map((c) => c.replace(/^Credit: /, "")))] : [];
       /* THE JOINS: a still whose camera nobody chose keeps the eye moving the way the shot before it was (src/film-joins.ts). */
-      const carried = wide.joins && look === "picture" && !ramp && !isMontage && !b.camera && drift ? drift : null;
+      const carried = wide.joins && look === "picture" && !ramp && !isMontage && !b.camera && drift && !(photo && wide.photos) ? drift : null;
+      /* A REAL PHOTO is filmed on a table unless its shot says how (src/photo-table.ts), while the film's rule for them is on. */
+      const tabled = photo && wide.photos && !b.camera ? cameraOf({ move: "table" }) : null;
       out.push({
         section: s.id,
         sceneTitle: s.title,
@@ -394,7 +396,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         ...(file?.stock ? { stock: file.stock } : {}),
         made: (look === "picture" || look === "globe") && picture ? { maker: picture.maker, model: picture.model } : null,
         /* Under a speed ramp the still is held: the clock is what moves. */
-        camera: look === "picture" && (ramp || isMontage) ? { move: "still", x: 0.5, y: 0.5 } : carried ? { move: carried, x: 0.5, y: 0.5 } : look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
+        camera: look === "picture" && (ramp || isMontage) ? { move: "still", x: 0.5, y: 0.5 } : carried ? { move: carried, x: 0.5, y: 0.5 } : tabled ? tabled : look === "picture" ? (needsDepth(b.camera?.move ?? "in") && !depth ? cameraOf(undefined) : cameraOf(b.camera)) : null,
         ...(carried ? { carried } : {}),
         depth: look === "picture" && !ramp && !isMontage ? depth : null,
         inset,

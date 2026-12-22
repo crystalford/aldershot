@@ -572,6 +572,24 @@ function render(plan, res) {
       }
       const DEEP_FPS = Math.max(1, Math.min(30, Number(plan.deepFps) || 30));
 
+      /*
+       * A PHOTO ON A TABLE (src/photo-table.ts): the same again. Given the
+       * photo's pixels, a frame's size, a moment and the point it is lit at,
+       * it answers with that frame's pixels. If it will not load, the shot
+       * goes out as its held frame.
+       */
+      let table = null;
+      if (typeof plan.table === "string" && plan.table) {
+        try {
+          table = new Function("__name", "return (" + plan.table + ")()")((f) => f);
+          if (typeof table?.frame !== "function") table = null;
+        } catch (e) {
+          console.log("[render] the photo engine would not load, so photos on a table go out as their held frames: " + (e && e.message));
+          table = null;
+        }
+      }
+      const TABLE_FPS = Math.max(1, Math.min(30, Number(plan.tableFps) || 30));
+
       /* ffmpeg, fed frames on its stdin: `feed` writes them, a frame at a time, and waits when the pipe is full. */
       const runFfmpegFed = (args, feed) =>
         new Promise((resolve, reject) => {
@@ -774,6 +792,14 @@ function render(plan, res) {
           const fw = Math.min(w, 1280), fh = Math.max(2, Math.round((fw * h) / w / 2) * 2);
           const cam = { move: String(g.move), x: Number(g.x), y: Number(g.y) };
           await drawnShot(cut, i, out, g.over, fw, fh, DEEP_FPS, (lt, buf) => deep.frame(tex, dep, fw, fh, lt, g.dur, cam, buf));
+        } else if (cut.table && table) {
+          // A PHOTO ON A TABLE, every frame drawn by the engine the player
+          // draws it with. At the film's own size: a photograph has the
+          // detail for it, which a generated still doesn't.
+          const g = cut.table;
+          const tex = await pictureOf(g.tex, `table-${String(i).padStart(4, "0")}`, "the photo");
+          const on = { x: Number(g.x), y: Number(g.y) };
+          await drawnShot(cut, i, out, g.over, w, h, TABLE_FPS, (lt, buf) => table.frame(tex, w, h, lt, g.dur, on, buf));
         } else if (cut.push && pushFn && cut.montageClips && Array.isArray(cut.montageClips.pieces)) {
           // A MONTAGE WITH VIDEO IN IT (src/film-montage.ts). Underneath, each
           // cut's own picture for its share of the shot: a video from where it

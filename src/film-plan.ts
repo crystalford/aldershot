@@ -118,10 +118,15 @@ export type Move = (typeof MOVES)[number];
  * move and nothing else — a punch in, run backwards — so it is built as
  * one, aimed at the detail it starts on.
  */
-export const CAMERA_MOVES = [...MOVES, "read", "reveal"] as const;
+/**
+ * And "table": a real picture filmed lying on a table, lit, the camera
+ * drifting over it (src/photo-table.ts). What a photo does unless its shot
+ * says otherwise, while the film-wide rule "photos" is on.
+ */
+export const CAMERA_MOVES = [...MOVES, "read", "reveal", "table"] as const;
 export type CameraMove = (typeof CAMERA_MOVES)[number];
 /** The moves that are aimed at a point of the picture. */
-export const aimed = (move: string): boolean => move === "punch" || move === "rack" || move === "read" || move === "reveal";
+export const aimed = (move: string): boolean => move === "punch" || move === "rack" || move === "read" || move === "reveal" || move === "table";
 export interface Camera {
   move: CameraMove;
   /** Where a punch lands, or a rack focus ends up sharp: 0 to 1 across, 0 to 1 down. */
@@ -238,7 +243,7 @@ export interface SectionRule {
   ramp?: Ramp;
   /** shot: with device "montage", what it has beyond being one (src/film-montage.ts). Only a montage carries it. */
   montage?: Montage;
-  /** shot: how the camera moves on its still. "in" puts it back to the slow push. */
+  /** shot: how the camera moves on its still. Any choice holds, the slow push among them. */
   camera?: Camera;
   /** shot: the look its generated picture is made in, when it isn't the film's (src/picture-look.ts). */
   look?: Look;
@@ -488,7 +493,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
       r.camera = { move };
       if (c.focus !== undefined) {
         /* A point is a punch's, to land on, or a rack focus's, to end up sharp on; on any other move it would be a setting that does nothing. */
-        if (!aimed(move)) fail("rule.camera.focus", "only a punch in, a pull back, a rack focus or a passage to read is aimed at a point");
+        if (!aimed(move)) fail("rule.camera.focus", "only a punch in, a pull back, a rack focus, a photo on a table or a passage to read is aimed at a point");
         const f = exactKeys(c.focus, "rule.camera.focus", ["x", "y"]);
         for (const k of ["x", "y"] as const) if (typeof f[k] !== "number" || !Number.isFinite(f[k]) || (f[k] as number) < 0 || (f[k] as number) > 1) fail(`rule.camera.focus.${k}`, "expected a number from 0 to 1");
         r.camera.focus = { x: f.x as number, y: f.y as number };
@@ -599,10 +604,9 @@ export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
         next = { ...rest, sound: r.hear === "music" ? { mode: "breathe", text: MUSIC_TEXT, status: "" } : { mode: "silence", text: "", status: "" }, ...(had ? { heard: r.hear } : {}) };
       }
     }
-    /* The camera: the slow push in is what a still does anyway, so choosing it leaves nothing on the shot. */
+    /* The camera, whichever it is. The slow push in used to leave nothing on the shot, as what a still does anyway; a photo is filmed on a table and a still can carry on the last shot's drift, so choosing the slow push has to hold like any other choice. */
     if (r.camera) {
-      const { camera: _was, ...rest } = next;
-      next = r.camera.move === "in" ? rest : { ...rest, camera: r.camera };
+      next = { ...next, camera: r.camera };
     }
     sec.blocks[i] = next;
   }

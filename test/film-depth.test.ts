@@ -636,7 +636,7 @@ test("ACCEPTANCE: the shot's page — the two moves among the others; reading sa
   assert.ok(!html.includes('id="depth-reading"') && !html.includes('id="depth-not"'));
   /* A rack focus shows where it is aimed, and a click keeps it a rack focus. */
   assert.match(html, /<div id="shot-dot" style="position:absolute;left:30\.0%;top:60\.0%/);
-  assert.ok(html.includes("if (!(rack && rack.checked) && !(read && read.checked) && !(reveal && reveal.checked) && punch) punch.checked = true;"));
+  assert.ok(html.includes("if (!(table && table.checked) && !(rack && rack.checked) && !(read && read.checked) && !(reveal && reveal.checked) && punch) punch.checked = true;"));
   assert.ok(html.includes("Click the picture where the punch-in should land. <span>A rack focus ends up sharp there too.</span>"));
   /* Parallax has no point to show. */
   assert.match(page({ move: "parallax" }, NONE), /<div id="shot-dot" hidden/);
@@ -676,7 +676,7 @@ test("the player: a still with depth is drawn into its own canvas by the engine,
   assert.ok(script.includes("const tex = sh.depth && sh.image && !sh.kinetic ? surface(sh.image, () => render()) : null;"));
   assert.ok(script.includes("const dep = tex ? surface(sh.depth, () => render()) : null;"));
   assert.ok(script.includes("D.frame(tex, dep, DEEP_W, DEEP_H, lt, sh.dur, c, im.data);"));
-  assert.ok(script.includes("el.deep.hidden = !(tex && dep);") && script.includes("el.img.hidden = Boolean(tex && dep) || Boolean(sh.montage);"));
+  assert.ok(script.includes("el.deep.hidden = !(tex && dep) && !laid;") && script.includes("el.img.hidden = Boolean(tex && dep) || Boolean(laid) || Boolean(sh.montage);"));
   /* Under it, the still's own camera doesn't know these two moves, and gives the slow push. */
   assert.deepEqual(stillMove("parallax", 0.5, 0.5, 3, 6), stillMove("in", 0.5, 0.5, 3, 6));
   assert.deepEqual(stillMove("rack", 0.2, 0.9, 3, 6), stillMove("in", 0.5, 0.5, 3, 6));

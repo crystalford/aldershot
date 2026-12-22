@@ -379,6 +379,6 @@ test("a scene is offered it where a still's own words name a stretch, and one pr
   await editShot(db, id, p, RADIO, { device: "held" }, 4000);
   assert.ok(pitchesFor({ ...scene(p), blocks: [{ ...b, picture: { ...b.picture, kind: "archive" as const } }] }, (i) => i === 0).some((x) => x.way === "ramp"));
   /* The route hands the press the shot, so the stretch comes from its words. */
-  assert.ok(src("src", "index.ts").includes("tellEdit(pitch.way, on, sec!.blocks[ref.i].camera?.focus, sec!.blocks[ref.i])"));
+  assert.ok(src("src", "index.ts").includes("tellEdit(pitch.way, on, sec!.blocks[ref.i].camera?.focus, sec!.blocks[ref.i], now.wide.photos"));
   assert.ok(src("src", "film-direction-store.ts").includes("tellEdit(t.way, true, b.camera?.focus, b)"));
 });

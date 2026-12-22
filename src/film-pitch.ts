@@ -156,14 +156,14 @@ export function tellLabel(picks: Array<{ pitch: Pitch }>): string {
 }
 
 /** What taking a way, or going back to the plan, asks of the shot's own save (`editShot`'s fields). */
-export function tellEdit(way: Way, on: boolean, focus?: { x: number; y: number }, b?: ComputedBlock): { device?: "kinetic" | "held" | "ramp" | "montage"; rampSpan?: string; move?: "read" | "reveal" | "in"; still?: true; focus?: { x: number; y: number } } {
+export function tellEdit(way: Way, on: boolean, focus?: { x: number; y: number }, b?: ComputedBlock, /** What the shot's camera does with nothing chosen: a photo's is the film's rule for photos. */ rest: "in" | "table" = "in"): { device?: "kinetic" | "held" | "ramp" | "montage"; rampSpan?: string; move?: "read" | "reveal" | "in" | "table"; still?: true; focus?: { x: number; y: number } } {
   if (way === "kinetic") return { device: on ? "kinetic" : "held" };
   /* A speed ramp is taken with the stretch the shot's own words name. */
   if (way === "ramp") return on ? { device: "ramp", rampSpan: (b && stretchSaid(b)) ?? "" } : { device: "held" };
   /* A montage is taken plain; the shot's own page adds the tear and the countdown. */
   if (way === "montage") return { device: on ? "montage" : "held" };
   /* The point it is aimed at is the shot's own, when it has one; the middle until the picture is clicked. */
-  return on ? { move: way, still: true, ...(focus ? { focus } : {}) } : { move: "in", still: true };
+  return on ? { move: way, still: true, ...(focus ? { focus } : {}) } : { move: rest, still: true };
 }
 
 export const TELL_IT = "Tell it this way";
