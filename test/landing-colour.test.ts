@@ -14,7 +14,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { landingEngine, LANDING_STILL_S } from "../src/landing-film.ts";
-import { renderLanding, SHOW_IT } from "../src/ui/pages/landing.ts";
+import { CLOSE_HEAD, renderLanding, SHOW_IT } from "../src/ui/pages/landing.ts";
 import { ACCENT } from "../src/ui/tokens.ts";
 
 const L = landingEngine();
@@ -75,7 +75,7 @@ test("the still the page opens on is the moon by day, made, and it stays up long
 test("the page closes on the bay, the film is first on a phone, and Directing says the look can be said or shown", () => {
   const end = html.slice(html.lastIndexOf('<div class="ln-sec" style="text-align:center">'));
   assert.match(end, /<div aria-hidden="true" style="[^"]*aspect-ratio:16\/5[^"]*"><svg viewBox="0 150 960 300"/);
-  assert.ok(end.includes('<linearGradient id="ln-place-water"') && end.indexOf("ln-place-water") < end.indexOf("Say what your film is about. Watch it come together."));
+  assert.ok(end.includes('<linearGradient id="ln-place-water"') && end.indexOf("ln-place-water") < end.indexOf(CLOSE_HEAD) && end.includes(CLOSE_HEAD));
   assert.equal((html.match(/-refl"/g) ?? []).length, 2, "and the bay is on the page once: its one gradient, made and used");
   assert.ok(html.includes("@media (max-width:960px){.ln-hero > :last-child{order:-1}}"));
   assert.equal(L.ASKS[2], "Slower and darker, like the opening of Dune");

@@ -253,7 +253,7 @@ export function landingEngine() {
     const devSecs = 284 + SHOTS.reduce((a, s, i) => a + (made(i) ? s[0] : 0), 0) * 1.2;
     return {
       pic: markup(pic(sh[1], t, ghost, sh[3]), "ln-hero-blur"),
-      clock: fmt(Math.min(total, devSecs)) + " of 20:00 developed",
+      clock: fmt(Math.min(total, devSecs)) + " of 20:00 made",
       line: sh[2],
       tag: ghost ? "Waiting · " + (sh[1] === "you" ? "yours to shoot" : sh[1] === "found" ? "Scout is looking" : "a sketch for now") : KIND[sh[1]],
       tagColor: ghost ? "rgba(236,236,241,0.7)" : "#ECECF1",
@@ -267,7 +267,7 @@ export function landingEngine() {
     };
   }
   const LEGEND = [
-    { name: "Not made yet — shows as a sketch", bg: "transparent", ring: EMPTY },
+    { name: "Not made yet", bg: "transparent", ring: EMPTY },
     { name: "Found", bg: THUMB.found, ring: "none" },
     { name: "Drawn", bg: THUMB.sketch, ring: "none" },
     { name: "Yours", bg: THUMB.you, ring: "none" },
@@ -294,7 +294,7 @@ export function landingEngine() {
     const P = PLANS[ask] || PLANS[0], pt = since % 9, doneN = Math.min(P[1].length, Math.max(0, Math.floor((pt - 1.5) / 1.6) + 1)), running = pt > 1.5, all = doneN === P[1].length;
     const steps = P[1].map(([label, n], i) => {
       const d = running && i < doneN, w = running && i === doneN;
-      return '<div style="display:flex;gap:11px;align-items:baseline;font-size:13.5px;line-height:1.45"><span style="flex:none;width:8px;height:8px;border-radius:50%;background:' + (d ? GREEN : w ? WORK : "transparent") + ";box-shadow:" + (d || w ? "none" : "inset 0 0 0 1.5px rgba(236,236,241,0.3)") + ";transform:translateY(-1px);animation:" + (w ? "lnPulse 1s ease infinite" : "none") + '"></span><span data-content style="flex:1;color:' + (d ? "rgba(236,236,241,0.6)" : "#ECECF1") + '">' + esc(label) + '</span><span data-content style="flex:none;font-size:12px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.45)">' + (n ? (d ? n + "/" + n : "0/" + n) : d ? "✓" : "") + "</span></div>";
+      return '<div style="display:flex;gap:11px;align-items:baseline"><span style="flex:none;width:8px;height:8px;border-radius:50%;background:' + (d ? GREEN : w ? WORK : "transparent") + ";box-shadow:" + (d || w ? "none" : "inset 0 0 0 1.5px rgba(236,236,241,0.3)") + ";transform:translateY(-1px);animation:" + (w ? "lnPulse 1s ease infinite" : "none") + '"></span><span data-content style="flex:1;color:' + (d ? "rgba(236,236,241,0.6)" : "#ECECF1") + '">' + esc(label) + '</span><span data-content style="flex:none;font-variant-numeric:tabular-nums">' + (n ? (d ? n + "/" + n : "0/" + n) : d ? "✓" : "") + "</span></div>";
     }).join("");
     return {
       head: P[0], steps, note: P[2],
