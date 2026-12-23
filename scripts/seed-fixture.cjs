@@ -1136,6 +1136,8 @@ async function main() {
       `INSERT OR REPLACE INTO film_reels (id, user_id, project_id, item_id, title, credit, from_url, licence, bytes, seconds, cut, shots, asked_at, created_at)
        SELECT ${q("fixture-reel-" + sampleId)}, user_id, id, 'fixture', 'A newsreel', 'A public archive', 'https://archive.org/details/fixture', 'Public domain (https://creativecommons.org/publicdomain/mark/1.0/)', 0, 43, 1, ${q(JSON.stringify(shots))}, ${Date.now()}, ${Date.now()} FROM v2_projects WHERE id = ${q(sampleId)};`,
     );
+    /* And looked at, so what each shot shows and the find box are crawled (src/film-reel-see.ts). */
+    d1(`UPDATE film_reels SET sees = ${q(JSON.stringify({ seen: Object.fromEntries(shots.slice(1).map((s) => [String(s.from), { says: "A field with a fence", size: "wide", words: false }])), picks: null, usd: 0 }))} WHERE id = ${q("fixture-reel-" + sampleId)};`);
     d1(
       `INSERT OR REPLACE INTO film_reels (id, user_id, project_id, item_id, title, credit, from_url, licence, bytes, asked_at, created_at)
        SELECT ${q("fixture-reel-wait-" + sampleId)}, user_id, id, 'fixture-wait', 'Another newsreel', 'A public archive', 'https://archive.org/details/fixture-wait', 'Public domain (https://creativecommons.org/publicdomain/mark/1.0/)', 0, ${Date.now()}, ${Date.now()} FROM v2_projects WHERE id = ${q(sampleId)};`,

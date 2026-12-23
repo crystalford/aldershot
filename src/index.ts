@@ -103,6 +103,7 @@ import { AGENT_VERSION, askLonger, attachFetched, beginUpload, claimNext, dropFe
 import { archiveItem, archiveRow, archiveSearch, archiveVideo } from "./stock-archive.ts";
 import { askReel, filmReel, filmReels, judgeShots, REEL_MAX_BYTES, reelStart } from "./film-reels.ts";
 import { renderReel } from "./ui/pages/film-reel.ts";
+import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-see.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
 import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmPoster, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
@@ -3270,13 +3271,34 @@ app.get("/p/:id/film/reel", async (c) => {
   const b = now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
   if (!b) return c.redirect(`/p/${project.id}/film`, 303);
   const on = now.clips.filter((x) => x.ref.section === ref.section && x.ref.i === ref.i);
-  const job = await jobNow(c.env.DB, "shots", reel.id);
+  const job = await jobNow(c.env.DB, "shots", reel.id), looking = await jobNow(c.env.DB, "see", reel.id);
+  const key = await ownKey(c.env, user.id), sees = readSeen(reel.sees ?? null), all = judgeShots(reel.shots ?? []);
+  const said = b.sound.text.trim(), lines = reelLines(now.film).map((l) => ({ at: l.at, said: l.said, picks: picksFor(sees, l.at, l.said)?.length ?? null }));
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Shots", email: user.email },
-      renderReel({ projectId: project.id, at: `${ref.section}:${ref.i}`, shotS: b.dur, shotName: stockWords(b.picture.what), reel, step: job.running ? job.step : null, used: new Set(on.filter((x) => x.key === reel.key && x.tillMs).map((x) => x.tillMs as number)), onShot: CLIP_KINDS.includes(b.picture.kind) ? on.length : 0 }),
+      renderReel({ projectId: project.id, at: `${ref.section}:${ref.i}`, shotS: b.dur, shotName: stockWords(b.picture.what), reel, step: job.running ? job.step : null, used: new Set(on.filter((x) => x.key === reel.key && x.tillMs).map((x) => x.tillMs as number)), onShot: CLIP_KINDS.includes(b.picture.kind) ? on.length : 0,
+        see: { can: Boolean(key && !key.unreadable), running: looking.running, step: looking.step, stopped: looking.running ? null : looking.failed, cents: seeCents(all.filter((s) => s.still && !sees.seen[String(s.from)]).length, all.length), seen: sees.seen, usd: sees.usd, picks: picksFor(sees, `${ref.section}:${ref.i}`, said), lines, said } }),
     ),
   );
+});
+
+/** "Look at every shot": what each shows and which suit each line (src/film-reel-see.ts). On their own Claude key, so not without one; and once at a time. */
+app.post("/p/:id/film/reel/see", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const reel = await filmReel(c.env.DB, project.id, text("reel")), ref = shotRef(text("at"));
+  if (!reel?.shots || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  const key = await ownKey(c.env, user.id);
+  if (key && !key.unreadable && !(await jobNow(c.env.DB, "see", reel.id)).running) {
+    const job = await createJob(c.env.DB, { user_id: user.id, type: "see", ref_id: reel.id });
+    await dispatch(c.env, c.executionCtx, { type: "film-reel-see", jobId: job.id, userId: user.id, projectId: project.id, id: reel.id });
+  }
+  return c.redirect(`/p/${project.id}/film/reel?id=${reel.id}&at=${encodeURIComponent(`${ref.section}:${ref.i}`)}`, 303);
 });
 
 /** One shot's still, out of the film's one file of them. */

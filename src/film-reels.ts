@@ -80,6 +80,8 @@ export interface Reel {
   shots: ReelShot[] | null;
   /** Where the picture is in the frame, for a film with black at its sides: left, top, right, bottom, as parts of it. Kept for the slow push, which has to fill the frame. */
   box: [number, number, number, number] | null;
+  /** What each shot shows and what was picked for each line, as kept (src/film-reel-see.ts). */
+  sees?: string | null;
   why: string | null;
   askedAt: number;
 }
@@ -193,10 +195,10 @@ export function readShots(v: unknown): { seconds: number; cut: boolean; shots: R
 
 // ── kept ────────────────────────────────────────────────────────────────
 
-type Row = { id: string; project_id: string; item_id: string; title: string; credit: string; from_url: string; licence: string; r2_key: string | null; stills_key: string | null; seconds: number | null; cut: number | null; shots: string | null; box: string | null; why: string | null; asked_at: number };
-const COLS = "id, project_id, item_id, title, credit, from_url, licence, r2_key, stills_key, seconds, cut, shots, box, why, asked_at";
+type Row = { id: string; project_id: string; item_id: string; title: string; credit: string; from_url: string; licence: string; r2_key: string | null; stills_key: string | null; seconds: number | null; cut: number | null; shots: string | null; box: string | null; sees: string | null; why: string | null; asked_at: number };
+const COLS = "id, project_id, item_id, title, credit, from_url, licence, r2_key, stills_key, seconds, cut, shots, box, sees, why, asked_at";
 const reelOf = (r: Row): Reel => ({
-  id: r.id, projectId: r.project_id, itemId: r.item_id, title: r.title, credit: r.credit, url: r.from_url, licence: r.licence, key: r.r2_key, stillsKey: r.stills_key, seconds: r.seconds, cut: Boolean(r.cut), shots: r.shots ? (JSON.parse(r.shots) as ReelShot[]) : null, box: r.box ? (JSON.parse(r.box) as Reel["box"]) : null, why: r.why, askedAt: r.asked_at,
+  id: r.id, projectId: r.project_id, itemId: r.item_id, title: r.title, credit: r.credit, url: r.from_url, licence: r.licence, key: r.r2_key, stillsKey: r.stills_key, seconds: r.seconds, cut: Boolean(r.cut), shots: r.shots ? (JSON.parse(r.shots) as ReelShot[]) : null, box: r.box ? (JSON.parse(r.box) as Reel["box"]) : null, sees: r.sees, why: r.why, askedAt: r.asked_at,
 });
 
 /** The films gone through for this one, newest first. */

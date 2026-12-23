@@ -344,6 +344,7 @@ const STATEMENTS: string[] = [
      cut INTEGER,
      shots TEXT,
      box TEXT,
+     sees TEXT,
      why TEXT,
      asked_at INTEGER NOT NULL,
      created_at INTEGER NOT NULL
@@ -2131,6 +2132,7 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "film_clips", column: "credit", ddl: "ALTER TABLE film_clips ADD COLUMN credit TEXT" },
   { table: "film_clips", column: "from_url", ddl: "ALTER TABLE film_clips ADD COLUMN from_url TEXT" },
   { table: "film_clips", column: "licence", ddl: "ALTER TABLE film_clips ADD COLUMN licence TEXT" },
+  { table: "film_reels", column: "sees", ddl: "ALTER TABLE film_reels ADD COLUMN sees TEXT" },
   { table: "film_clips", column: "reel_id", ddl: "ALTER TABLE film_clips ADD COLUMN reel_id TEXT" },
   { table: "film_drawings", column: "depth_why", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_why TEXT" },
   { table: "film_drawings", column: "depth_at", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_at INTEGER" },

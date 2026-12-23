@@ -248,6 +248,7 @@ CREATE TABLE IF NOT EXISTS film_reels (
     cut INTEGER,
     shots TEXT,
     box TEXT,
+    sees TEXT,
     why TEXT,
     asked_at INTEGER NOT NULL,
     created_at INTEGER NOT NULL
@@ -1224,6 +1225,7 @@ ALTER TABLE film_music ADD COLUMN tempo_at INTEGER;
 ALTER TABLE film_clips ADD COLUMN credit TEXT;
 ALTER TABLE film_clips ADD COLUMN from_url TEXT;
 ALTER TABLE film_clips ADD COLUMN licence TEXT;
+ALTER TABLE film_reels ADD COLUMN sees TEXT;
 ALTER TABLE film_clips ADD COLUMN reel_id TEXT;
 ALTER TABLE film_drawings ADD COLUMN depth_why TEXT;
 ALTER TABLE film_drawings ADD COLUMN depth_at INTEGER;

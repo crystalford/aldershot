@@ -4698,6 +4698,17 @@ document.querySelectorAll(".clip-here").forEach((btn) => {
       });
     });
   }
+  /* Find a shot by what is in it: every word typed has to be on the card. A long shot that matches is shown without opening its group. */
+  const find = document.getElementById("reel-find");
+  if (find) find.addEventListener("input", () => {
+    const want = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+    document.querySelectorAll(".reel-group").forEach((g) => {
+      let any = 0;
+      g.querySelectorAll(".reel-card").forEach((k) => { const on = want.every((w) => (k.dataset.find || "").includes(w)); k.style.display = on ? "flex" : "none"; if (on) any++; });
+      g.style.display = any ? "" : "none";
+      if (g.tagName === "DETAILS") g.open = want.length > 0 && any > 0;
+    });
+  });
   if (document.getElementById("reel-wait")) setTimeout(() => location.reload(), 6000);
 }
 
