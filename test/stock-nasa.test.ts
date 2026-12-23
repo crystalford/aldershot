@@ -276,7 +276,7 @@ test("the shot's page: a search that starts from what the shot shows, results wi
 test("the routes: the search is made only when asked for, the picture is fetched by its id, and a drawn shot is turned before the file goes on", () => {
   const index = src("src", "index.ts");
   /* The search itself, with the library's video beside it, is pinned in test/stock-video.test.ts. */
-  assert.ok(index.includes('stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, stockWhy: c.req.query("stockwhy") ?? null,'));
+  assert.ok(index.includes('stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null,'));
   const route = index.slice(index.indexOf('app.post("/p/:id/film/shot/stock"'), index.indexOf('app.post("/p/:id/film/shot/stock/video"'));
   assert.match(route, /const project = await getProject\(c\.env\.DB, c\.req\.param\("id"\) \?\? "", user\.id\);\n  if \(!project\) return c\.notFound\(\);/);
   assert.ok(route.includes("if (!b || !STOCK_KINDS.includes(b.picture.kind)) return c.redirect(back, 303);"));

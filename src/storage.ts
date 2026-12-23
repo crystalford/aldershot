@@ -72,7 +72,13 @@ export async function storedBytes(db: D1Database, userId: string): Promise<numbe
     .bind(userId)
     .first<{ b: number | null }>();
 
-  return (sources?.b ?? 0) + (renders?.b ?? 0) + (pending?.b ?? 0);
+  /* Old films copied in to be gone through (src/film-reels.ts): hundreds of megabytes each. */
+  const reels = await db
+    .prepare(`SELECT COALESCE(SUM(bytes),0) AS b FROM film_reels WHERE user_id=?`)
+    .bind(userId)
+    .first<{ b: number | null }>();
+
+  return (sources?.b ?? 0) + (renders?.b ?? 0) + (pending?.b ?? 0) + (reels?.b ?? 0);
 }
 
 const gb = (bytes: number) => Math.round((bytes / GB) * 10) / 10;

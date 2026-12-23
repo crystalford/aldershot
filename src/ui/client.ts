@@ -4675,6 +4675,32 @@ document.querySelectorAll(".clip-here").forEach((btn) => {
   });
 });
 
+/* An old film's shots (src/ui/pages/film-reel.ts): a press on a still plays that shot, from its best moment to where it
+   ends, in the one player at the top; and while the film is still being gone through, the page asks again. */
+{
+  const v = document.getElementById("reel-video");
+  let till = Infinity, asked = 0;
+  if (v) {
+    v.addEventListener("timeupdate", () => { if (v.currentTime >= till - 0.08) v.pause(); });
+    document.querySelectorAll(".reel-play").forEach((b) => {
+      b.addEventListener("click", () => {
+        const mine = ++asked, from = Number(b.dataset.from) || 0;
+        const go = () => {
+          if (mine !== asked) return;
+          v.pause();
+          till = Number(b.dataset.to) || Infinity;
+          v.currentTime = from;
+          v.play().catch(() => {});
+        };
+        document.querySelectorAll(".reel-play").forEach((x) => { x.style.boxShadow = x === b ? "0 0 0 2px #ECECF1" : ""; });
+        if (v.readyState >= 1) go();
+        else { v.addEventListener("loadedmetadata", go, { once: true }); v.preload = "metadata"; v.load(); }
+      });
+    });
+  }
+  if (document.getElementById("reel-wait")) setTimeout(() => location.reload(), 6000);
+}
+
 /* The film's music (src/film-music.ts): one audio file, sent as it is, with its name and its length for the page. */
 document.querySelectorAll(".music-file").forEach((input) => {
   input.addEventListener("change", async () => {

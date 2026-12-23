@@ -289,7 +289,7 @@ export interface FilmCut {
    * frame if the file runs out first.
    */
   clipKey?: string;
-  clip?: { over: string; from: number; sound: boolean };
+  clip?: { over: string; from: number; till?: number; sound: boolean };
   url?: string;
   /**
    * A MONTAGE WITH VIDEO IN IT (src/film-montage.ts, since 18 Dec). Its marks
@@ -300,7 +300,7 @@ export interface FilmCut {
    * marks draw themselves. `starts` are when each cut begins, in seconds
    * into the shot.
    */
-  montageClips?: { starts: number[]; pieces: Array<{ key: string; from: number; url?: string } | null> };
+  montageClips?: { starts: number[]; pieces: Array<{ key: string; from: number; till?: number; url?: string } | null> };
   /**
    * The first shot of a section when the dissolve rule is on: black over the
    * picture, clearing as the player clears it — from `depth` dark, eased out
@@ -408,7 +408,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     /* Part of a section told as one scene: this shot is a stretch of it, with its own voice under it. */
     if (s.scene && scenes[s.scene.key]) {
       /* Its clip's file goes with the cut it is on: the scene draws the picture, this cut carries the sound, and whose it is is written over it. */
-      const own = s.clip ? { clipKey: s.clip.src.replace(/^\/media\//, ""), clip: { over: CLEAR_SVG, from: s.clip.fromS, sound: s.clip.sound } } : {};
+      const own = s.clip ? { clipKey: s.clip.src.replace(/^\/media\//, ""), clip: { over: CLEAR_SVG, from: s.clip.fromS, ...(s.clip.tillS ? { till: s.clip.tillS } : {}), sound: s.clip.sound } } : {};
       return { svg: s.credit ? frameWith({ ...s, label: "", sound: { ...s.sound, text: "" } }, pictures, true) : CLEAR_SVG, start_s: 0, end_s: s.dur, scene: { ...s.scene }, ...own, ...(voiceKey ? { voiceKey } : {}), ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}) };
     }
     const clipKey = s.look === "clip" && s.clip ? s.clip.src.replace(/^\/media\//, "") : null;
@@ -430,7 +430,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     /* A montage with a video among its cuts: the frame keeps no background of its own, so the video laid under it shows where the marks leave the frame clear. */
     const withVideo = Boolean(s.montage?.cuts.some((c) => c.video));
     const montageClips = withVideo && s.montage
-      ? { starts: montageCuts(s.dur, s.montage.cuts.length, s.montage.edges), pieces: s.montage.cuts.map((c) => (c.video ? { key: c.image.replace(/^\/media\//, ""), from: c.from ?? 0 } : null)) }
+      ? { starts: montageCuts(s.dur, s.montage.cuts.length, s.montage.edges), pieces: s.montage.cuts.map((c) => (c.video ? { key: c.image.replace(/^\/media\//, ""), from: c.from ?? 0, ...(c.till ? { till: c.till } : {}) } : null)) }
       : null;
     const push = s.montage ? { prefix: withVideo ? f.prefix.replace(`<rect width="${FW}" height="${FH}" fill="#0E0E11"/>`, "") : f.prefix, suffix: f.suffix, ...montageShot(s, pictures), x: 0.5, y: 0.5 } : s.ramp ? { prefix: f.prefix, suffix: f.suffix, ...rampShot(s), x: 0.5, y: 0.5 } : f.push && !deep && !table && !s.kinetic && flat.move !== "still" ? { prefix: f.prefix, suffix: f.suffix, dur: s.dur, move: flat.move, x: flat.x, y: flat.y } : null;
     return {
@@ -443,7 +443,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(deep ? { deep } : {}),
       ...(table ? { table } : {}),
       ...(voiceKey ? { voiceKey } : {}),
-      ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true), from: s.clip!.fromS, sound: s.clip!.sound } } : {}),
+      ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true), from: s.clip!.fromS, ...(s.clip!.tillS ? { till: s.clip!.tillS } : {}), sound: s.clip!.sound } } : {}),
       ...(montageClips ? { montageClips } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
       ...(s.inset ? { inset: { key: s.inset.src.replace(/^\/media\//, ""), layout: s.inset.layout } } : {}),

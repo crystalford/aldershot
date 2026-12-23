@@ -39,6 +39,7 @@ function db(isOwner: number, usedMinutes: number) {
             source_minutes REAL, bytes INTEGER, created_at INTEGER)`);
   d.exec(`CREATE TABLE sources (id TEXT, user_id TEXT, bytes INTEGER, deleted_at INTEGER)`);
   d.exec(`CREATE TABLE renders (user_id TEXT, bytes INTEGER, state TEXT)`);
+  d.exec(`CREATE TABLE film_reels (user_id TEXT, bytes INTEGER)`);
   d.exec(`CREATE TABLE uploads (user_id TEXT, source_id TEXT, total_bytes INTEGER, state TEXT)`);
   /* A fixture address, not the owner's own: this file is public now, and the
      row that matters here is is_owner, never which address set it. */

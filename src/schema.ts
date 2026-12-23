@@ -326,6 +326,30 @@ const STATEMENTS: string[] = [
    )`,
   `CREATE INDEX IF NOT EXISTS film_clips_by_project ON film_clips(project_id, created_at)`,
 
+  /* An old film copied in and gone through shot by shot (src/film-reels.ts):
+     what it is, whose, under what licence, and where each of its shots is. */
+  `CREATE TABLE IF NOT EXISTS film_reels (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     item_id TEXT NOT NULL,
+     title TEXT NOT NULL,
+     credit TEXT NOT NULL,
+     from_url TEXT NOT NULL,
+     licence TEXT NOT NULL,
+     r2_key TEXT,
+     stills_key TEXT,
+     bytes INTEGER NOT NULL DEFAULT 0,
+     seconds REAL,
+     cut INTEGER,
+     shots TEXT,
+     box TEXT,
+     why TEXT,
+     asked_at INTEGER NOT NULL,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_reels_by_project ON film_reels(project_id, created_at)`,
+
   `CREATE TABLE IF NOT EXISTS film_takes (
      id TEXT PRIMARY KEY,
      project_id TEXT NOT NULL REFERENCES v2_projects(id),
@@ -2107,6 +2131,7 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "film_clips", column: "credit", ddl: "ALTER TABLE film_clips ADD COLUMN credit TEXT" },
   { table: "film_clips", column: "from_url", ddl: "ALTER TABLE film_clips ADD COLUMN from_url TEXT" },
   { table: "film_clips", column: "licence", ddl: "ALTER TABLE film_clips ADD COLUMN licence TEXT" },
+  { table: "film_clips", column: "reel_id", ddl: "ALTER TABLE film_clips ADD COLUMN reel_id TEXT" },
   { table: "film_drawings", column: "depth_why", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_why TEXT" },
   { table: "film_drawings", column: "depth_at", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_at INTEGER" },
   /*

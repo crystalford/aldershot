@@ -97,7 +97,7 @@ export interface MontageShot extends Omit<Montage, "music"> {
    * `from` seconds into its file, by the page's player or by the encoder,
    * and the marks leave that cut's frame clear for it.
    */
-  cuts: Array<{ image: string; credit: string | null; video?: true; from?: number }>;
+  cuts: Array<{ image: string; credit: string | null; video?: true; from?: number; /** Where in its file it stops and holds, for a shot of an old film (src/film-reels.ts). */ till?: number }>;
   ink: string;
   /** The dark behind the number and under the credit, so both read over a bright picture. */
   shade: string;
