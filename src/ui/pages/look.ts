@@ -26,6 +26,7 @@
  * here depends on client code; the drawing moving is the one thing a script
  * adds, and the page reads the same without it.
  */
+import { hasWords } from "../../film-plan.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { ComputedFilm } from "../../film-plan.ts";
@@ -100,7 +101,7 @@ function shot(d: LookPageData, ref: BlockRef): string {
   const find = found ? d.finds?.find((f) => f.ref.section === ref.section && f.ref.i === ref.i) : undefined;
   /* A generated shot's picture, under the label it carries wherever it plays. */
   const made = !found && b.picture.kind === "gen" ? pictureOf(d.drawings ?? [], ref) : null;
-  const madeLabel = (b.sound.mode === "vo" || b.sound.mode === "sync") && d.claimed?.has(`${ref.section}:${ref.i}`) ? DEPICTION_LABEL : MADE_LABEL;
+  const madeLabel = hasWords(b) && d.claimed?.has(`${ref.section}:${ref.i}`) ? DEPICTION_LABEL : MADE_LABEL;
   const madeBy = made && (MAKERS as readonly string[]).includes(made.maker) ? MAKER_TEXT[made.maker as Maker].modelName : "";
   const who = find?.yours ? "You linked this for" : found ? "Scout found this for" : made ? "Generated for" : "Sketch drew this for";
   const drawn = found || made ? null : drawingOf(d.drawings ?? [], ref)?.drawing ?? null;

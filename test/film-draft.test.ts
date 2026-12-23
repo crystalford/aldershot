@@ -131,7 +131,7 @@ test("on the page: a sentence and Draft a script, above the script box; the draf
   const route = src.slice(src.indexOf('app.post("/film/draft"'), src.indexOf('app.post("/api/film/sample"'));
   assert.ok(route.indexOf("underAsk(c.env.DB, user.id)") > 0 && route.indexOf("underAsk(c.env.DB, user.id)") < route.indexOf("draftFilm("), "the brake is before the model");
   assert.doesNotMatch(route, /createFilmFromScript|createProject|saveFilmPlan|\.run\(\)/, "a draft is not a film");
-  assert.match(route, /renderFilmNew\(\{ topic, \.\.\.d \}\)/);
+  assert.match(route, /renderFilmNew\(\{ topic, told: toldAsked\(f\.told\), \.\.\.d \}\)/);
 });
 
 test("an essay sentence typed on Home, with no footage in the library, arrives in the sentence box with why", () => {
@@ -144,12 +144,12 @@ test("an essay sentence typed on Home, with no footage in the library, arrives i
      since the ninth swing (an essay from one sentence) it sends go=1, and the page asks for the draft as it opens, for the person to read
      before anything is made (test/essay-one-sentence.test.ts). */
   const begin = src.slice(src.indexOf('if (readIntent(brief) === "essay") {'), src.indexOf("const made = await assembleFromLibrary(c.env, { userId: user.id, brief, scope });"));
-  assert.match(begin, /if \(!scope && !\(await listMoments\(c\.env\.DB, user\.id, 1\)\)\.length\) \{\s+return c\.json\(\{ intent: "essay", projectId: null, jobId: null, href: `\/film\/new\?topic=\$\{encodeURIComponent\(brief\.slice\(0, TOPIC_MAX\)\)\}&go=1` \}\);/);
+  assert.match(begin, /if \(!scope && !\(await listMoments\(c\.env\.DB, user\.id, 1\)\)\.length\) \{\s+return c\.json\(\{ intent: "essay", projectId: null, jobId: null, href: `\/film\/new\?topic=\$\{encodeURIComponent\(brief\.slice\(0, TOPIC_MAX\)\)\}&go=1&told=\$\{toldAsked\(\(b as \{ told\?: unknown \}\)\.told\)\}` \}\);/);
   assert.ok(begin.indexOf("/film/new?topic=") < begin.indexOf("draftPlan(c.env, brief)"), "before a plan is paid for");
   assert.ok(!begin.slice(0, begin.indexOf("draftPlan(")).includes("draftFilm("));
   /* The page reads the sentence from the address, held to the most taken. */
   const get = src.slice(src.indexOf('app.get("/film/new"'), src.indexOf('app.post("/film/new"'));
   assert.match(get, /const topic = \(c\.req\.query\("topic"\) \?\? ""\)\.slice\(0, TOPIC_MAX\);/);
-  assert.match(get, /renderFilmNew\(topic \? \{ topic, fromHome: !go, drafting: go \} : \{\}\)/);
+  assert.match(get, /renderFilmNew\(topic \? \{ topic, fromHome: !go, drafting: go, told: toldAsked\(c\.req\.query\("told"\)\) \} : \{ told: toldAsked\(c\.req\.query\("told"\)\) \}\)/);
   assert.doesNotMatch(get, /draftFilm\(|underLimit/, "arriving is not a press");
 });

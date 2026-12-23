@@ -716,7 +716,7 @@ export function renderRoom(d: RoomData): string {
   return `<div class="new-room" style="max-width:1080px;margin:0 auto">
     <div style="max-width:760px;margin:clamp(4px,6vh,64px) auto 0">
       <h1 style="margin:0 0 22px;font-size:clamp(24px,3.2vw,32px);font-weight:600;letter-spacing:-0.025em;text-align:center;text-wrap:balance">${NEW_ASKS}</h1>
-      ${composer(d.attached, { room: true, ghosts: d.ext })}
+      ${composer(d.attached, { room: true, ghosts: d.ext, noFootage: d.counts.moments === 0 })}
       ${starters(d.recipes ?? [], d.attached, d.recipeSaid ?? null)}
       ${busy ? workingRow(d.working, d.finished) : ""}
     </div>

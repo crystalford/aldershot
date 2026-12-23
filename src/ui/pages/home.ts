@@ -18,6 +18,7 @@
  */
 
 import { DOOR_SCRIPT } from "../../door.ts";
+import { toldChoice } from "../../film-wide.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { iconMic, iconPlus } from "../icons.ts";
 import { esc } from "../shell.ts";
@@ -168,7 +169,7 @@ export const BOX_PLACEHOLDER = "Describe the video you want, paste a script, or 
  * and the line under the box says which before it is pressed). The setting
  * is in Settings.
  */
-function theBox(attached: string[], ghosts: string[]): string {
+function theBox(attached: string[], ghosts: string[], noFootage: boolean): string {
   const carry =
     attached.map((id) => `<input type="hidden" name="sourceIds" value="${esc(id)}"/>`).join("") +
     /* An attached find is a ledger id, not a source: its own field, or the ownership check drops it without a word. */
@@ -185,6 +186,7 @@ function theBox(attached: string[], ghosts: string[]): string {
       <span id="attachedMeta" style="flex:none;font-size:${SIZE.meta};color:rgba(236,236,241,0.35);font-family:${FONT.mono}"></span>
       <div tabindex="0" role="button" id="clearFile" aria-label="Take the video off" style="flex:none;cursor:pointer;color:rgba(236,236,241,0.4);font-size:15px;line-height:1;padding:2px 5px">×</div>
     </div>
+    ${/* A subject becomes a film only where there is no footage to plan it from (POST /api/begin); with footage it becomes a plan, which this choice says nothing about. A pasted script is always a film. */ ""}<div id="toldRow" hidden data-subject="${noFootage && !attached.length ? 1 : 0}" style="margin:2px 12px 6px">${toldChoice()}</div>
     <div style="display:flex;gap:4px;align-items:center;padding:4px 4px 4px 6px">
       <label style="${quiet}">
         ${iconPlus({ size: 15 })}
@@ -202,9 +204,9 @@ function theBox(attached: string[], ghosts: string[]): string {
 
 export function composer(
   attached: string[] = [],
-  opts: { room?: boolean; ghosts?: string[]; mode?: AskMode } = {},
+  opts: { room?: boolean; ghosts?: string[]; mode?: AskMode; /** Nothing in the library yet. */ noFootage?: boolean } = {},
 ): string {
-  if (opts.room) return theBox(attached, opts.ghosts ?? []);
+  if (opts.room) return theBox(attached, opts.ghosts ?? [], opts.noFootage ?? false);
   const chips = TRY_CHIPS.map(
     (t) =>
       `<div tabindex="0" role="button" data-chip="${esc(t)}" style="font-size:${SIZE.secondary};padding:5px 10px;border-radius:${RADIUS.button};background:${C.raised};color:${C.ink};cursor:pointer;white-space:nowrap">${esc(t)}</div>`,

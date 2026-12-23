@@ -15,6 +15,7 @@
  * and its shot keeps the planned length.
  */
 
+import { hasWords } from "./film-plan.ts";
 import { ulid } from "./id.ts";
 import type { ComputedBlock, ComputedFilm, FilmPlan, SectionRule } from "./film-plan.ts";
 import { WORDS_PER_S } from "./film-plan.ts";
@@ -154,7 +155,7 @@ export function takeRules(takes: FilmTake[], plan: FilmPlan, setAt: Map<string, 
   /* A take is of a line. A shot that has been made music or silence since (src/film-plan.ts, HEARS) has no line for it to be of: the take waits, and is the line's again if the line comes back. */
   const said = (t: FilmTake) => {
     const b = plan.sections.find((s) => s.id === t.ref.section)?.blocks[t.ref.i];
-    return !b || b.sound.mode === "vo" || b.sound.mode === "sync";
+    return !b || hasWords(b);
   };
   return [...newest.values()].filter(said).map((t) => {
     const planned = plan.sections.find((s) => s.id === t.ref.section)?.blocks[t.ref.i];

@@ -32,6 +32,7 @@
  * than indexed; when the embedder doesn't answer, words alone.
  */
 
+import { ownLine } from "./film-plan.ts";
 import type { Env } from "./env.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import type { Find } from "./film-crew.ts";
@@ -82,7 +83,7 @@ export function filmPassages(film: ComputedFilm, finds: Find[]): Passage[] {
          of what the source says ("The broadcast commentary, 30 seconds")
          until Scout finds it, and a description is not a line anybody said;
          the words arrive with the find, below. */
-      const said = b.sound.mode === "vo" && b.sound.text.trim();
+      const said = ownLine(b) && b.sound.text.trim();
       if (said) out.push({ id: `line:${s.id}:${i}`, quote: b.sound.text.trim(), receipt: { kind: "film", section: s.id, sceneTitle: s.title, shot: i + 1, atS: b.startS } });
     });
   }

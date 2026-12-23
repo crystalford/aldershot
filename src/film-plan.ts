@@ -42,7 +42,9 @@ export const PICTURES = ["you", "archive", "sketch", "found", "wanted", "card", 
    (Studio.dc.html, `DRAWN`). No plan arrives with it; src/film-drawings.ts
    derives it for every sketch and card Sketch hasn't drawn. */
 export const PICTURE_STATES = ["have", "found", "wanted", "figures", "drafted", "approved", "ghost"] as const;
-export const SOUNDS = ["vo", "sync", "breathe", "silence"] as const;
+/* "words" is a line nobody says: it is shown on the picture, a sentence at a
+   time, and there is nothing to record (decision 61, `toldPlan`). */
+export const SOUNDS = ["vo", "sync", "breathe", "silence", "words"] as const;
 /**
  * WHAT A PERSON CAN SAY A SHOT IS HEARD AS, from its page. A plan gives each
  * shot a sound; this is the person changing it: "music" makes it a shot the
@@ -142,6 +144,17 @@ export interface Camera {
  */
 export const SHAPES = ["flat", "globe"] as const;
 export type Shape = (typeof SHAPES)[number];
+
+/**
+ * THE TWO QUESTIONS ASKED OF A SHOT'S SOUND, here once. A line of the
+ * person's own is theirs whether it is said or shown as words on the picture
+ * (decision 61): it can be rewritten, directed for, and moved. And a shot has
+ * words when anybody's are on it, said or shown: those can be a claim, name
+ * someone, and need a receipt. Only what is about a VOICE (recording it, a
+ * take, captions, the voice's length) asks for "vo" by name.
+ */
+export const ownLine = (b: { sound: { mode: string } }): boolean => b.sound.mode === "vo" || b.sound.mode === "words";
+export const hasWords = (b: { sound: { mode: string } }): boolean => ownLine(b) || b.sound.mode === "sync";
 
 /** One row of the two-column script. */
 export interface PlanBlock {
@@ -557,9 +570,9 @@ export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
       const kind = r.picture.kind === "found" ? "wanted" : r.picture.kind;
       next = { ...next, picture: { kind, what: r.picture.what, status: kind === "wanted" || kind === "you" ? "wanted" : "have" } };
     }
-    if (r.line && b.sound.mode === "vo") {
+    if (r.line && ownLine(b)) {
       const room = Math.max(0, b.dur - wordSecs(b.sound.text));
-      next = { ...next, dur: Math.max(MIN_BLOCK_S, wordSecs(r.line) + room), sound: { mode: "vo", text: r.line, status: "draft" } };
+      next = { ...next, dur: Math.max(MIN_BLOCK_S, wordSecs(r.line) + room), sound: { mode: b.sound.mode, text: r.line, status: b.sound.mode === "vo" ? "draft" : "" } };
     }
     /* Its own choices add up, key by key: a later rule about captions leaves the credit as it was chosen. */
     if (r.own) next = { ...next, own: { ...next.own, ...r.own } };
@@ -569,7 +582,7 @@ export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
     if (r.device) {
       const { device: _was, ...rest } = next;
       const { ramp: _ramp, montage: _montage, ...bare } = rest;
-      next = r.device === "kinetic" && bare.sound.mode === "vo" ? { ...bare, device: "kinetic" } : r.device === "ramp" && r.ramp ? { ...bare, device: "ramp", ramp: r.ramp } : r.device === "montage" ? { ...bare, device: "montage", montage: r.montage ?? {} } : bare;
+      next = r.device === "kinetic" && ownLine(bare) ? { ...bare, device: "kinetic" } : r.device === "ramp" && r.ramp ? { ...bare, device: "ramp", ramp: r.ramp } : r.device === "montage" ? { ...bare, device: "montage", montage: r.montage ?? {} } : bare;
     }
     /* What its generated picture is for: a picture to look at is what one is anyway, so choosing it leaves nothing on the shot. */
     if (r.shape) {
@@ -596,7 +609,7 @@ export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
           lines.delete(at);
         }
       } else {
-        if (next.sound.mode === "vo") lines.set(at, next.sound);
+        if (ownLine(next)) lines.set(at, next.sound);
         /* Words that move need the line; a speed ramp and a montage don't, and stay. */
         const { device: _d, ...bare } = next;
         const rest = next.device === "ramp" || next.device === "montage" ? next : bare;
@@ -611,6 +624,53 @@ export function applyShotRules(plan: FilmPlan, rules: SectionRule[]): FilmPlan {
     sec.blocks[i] = next;
   }
   return { ...plan, sections };
+}
+
+// ── how the film is told ─────────────────────────────────────────────────
+
+/**
+ * How a film is told (decision 61): whether the person's voice is in it, and
+ * whether the person is in it on camera. The two film-wide rules "voice" and
+ * "camera" (src/film-wide.ts); both on is how every film was told before.
+ */
+export interface Told {
+  voice: boolean;
+  camera: boolean;
+}
+
+/**
+ * THE PLAN AS THE FILM IS TOLD. The stored plan is written for a person who
+ * speaks and can be filmed. Told another way, the same plan reads differently
+ * and nothing in storage changes (invariants 1 and 6):
+ *
+ *   - with the camera off, a shot planned as the person on camera is a shot
+ *     Scout looks for, showing what its line is about. Nothing waits for the
+ *     person to film it;
+ *   - with the voice off, a line the person would say is words on the
+ *     picture, and nothing waits to be recorded.
+ *
+ * It is applied to the stored plan BEFORE the shot rules, so a shot the person
+ * has since changed by hand keeps their choice: the pattern a shot's own
+ * choice against a film-wide rule already follows (`ShotOwn`). The plan
+ * itself is returned when both are on.
+ */
+export function toldPlan(plan: FilmPlan, told: Told): FilmPlan {
+  if (told.voice && told.camera) return plan;
+  return {
+    ...plan,
+    sections: plan.sections.map((s) => ({
+      ...s,
+      blocks: s.blocks.map((b) => {
+        let next = b;
+        if (!told.camera && b.picture.kind === "you") {
+          const about = b.sound.mode === "vo" && b.sound.text.trim() ? b.sound.text.trim() : b.picture.what;
+          next = { ...next, picture: { kind: "wanted", what: about, status: "wanted" } };
+        }
+        if (!told.voice && b.sound.mode === "vo") next = { ...next, sound: { mode: "words", text: b.sound.text, status: "" } };
+        return next;
+      }),
+    })),
+  };
 }
 
 // ── Strict ───────────────────────────────────────────────────────────────
@@ -641,7 +701,7 @@ export function strictShots(plan: FilmPlan, rules: SectionRule[]): Map<string, S
   for (const s of base.sections) {
     s.blocks.forEach((b, i) => {
       const k = key(s.id, i);
-      if (claimed.has(k) && (b.sound.mode === "vo" || b.sound.mode === "sync")) out.set(k, "claim");
+      if (claimed.has(k) && hasWords(b)) out.set(k, "claim");
       else if (REAL_KINDS.includes(b.picture.kind)) out.set(k, "real");
     });
   }

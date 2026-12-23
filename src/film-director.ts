@@ -33,6 +33,7 @@
  * and switched off there.
  */
 
+import { ownLine } from "./film-plan.ts";
 import type { Env } from "./env.ts";
 import { resolveFor } from "./models.ts";
 import { callRouted } from "./breaker.ts";
@@ -117,8 +118,8 @@ export function stageShots(film: ComputedFilm): StageShot[] {
       id: `r${++n}`,
       ref: { section: s.id, i },
       scene: s.title,
-      line: b.sound.mode === "vo" ? b.sound.text : "",
-      ask: b.picture.kind === "sketch" && UNTOUCHED.test(b.picture.what) && b.sound.mode === "vo" && Boolean(b.sound.text.trim()),
+      line: ownLine(b) ? b.sound.text : "",
+      ask: b.picture.kind === "sketch" && UNTOUCHED.test(b.picture.what) && ownLine(b) && Boolean(b.sound.text.trim()),
     })),
   );
 }

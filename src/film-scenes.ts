@@ -25,6 +25,7 @@
  * the shot's own page says what would be needed.
  */
 
+import { hasWords, ownLine } from "./film-plan.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection } from "./film-plan.ts";
 import { pictureNeed, whoFills, type BlockRef } from "./film-needs.ts";
 import { fmt } from "./rules.ts";
@@ -175,7 +176,7 @@ export function shotCard(s: ComputedSection, i: number, busy: ReadonlySet<string
     acts = [{ label: "Back it", kind: "go", href: "claim", primary: true }];
     why = "Nothing backs this yet.";
   }
-  const spoken = (b.sound.mode === "vo" || b.sound.mode === "sync") && b.sound.text.trim() ? b.sound.text : null;
+  const spoken = hasWords(b) && b.sound.text.trim() ? b.sound.text : null;
   return {
     ref: { section: s.id, i },
     at: fmt(Math.floor(b.startS - s.startS)),
@@ -183,7 +184,7 @@ export function shotCard(s: ComputedSection, i: number, busy: ReadonlySet<string
     pic: b.picture.what,
     state,
     line: spoken,
-    lineYours: b.sound.mode === "vo",
+    lineYours: ownLine(b),
     lineRecorded: b.sound.mode === "vo" && b.sound.status === "rec",
     dot: pic && !voNeed ? "done" : out || check ? "work" : "open",
     busy: out ? (whoFills(b) === "scout" ? "Scout is looking" : whoFills(b) === "gen" ? "Generating" : "Sketch is drawing") : null,

@@ -181,5 +181,5 @@ export function scriptRec(film: ComputedFilm): { label: string; btn: string; nex
 /** One line of the script as the canvas writes it: your words as they are, and everything else said to be what it is. */
 export function scriptLine(b: Pick<ComputedBlock, "sound">): string {
   const m = b.sound.mode;
-  return m === "vo" ? b.sound.text : m === "sync" ? `In their words: ${b.sound.text}` : m === "breathe" ? `♪ ${b.sound.text}` : "— silence —";
+  return m === "vo" || m === "words" ? b.sound.text : m === "sync" ? `In their words: ${b.sound.text}` : m === "breathe" ? `♪ ${b.sound.text}` : "— silence —";
 }

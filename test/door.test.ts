@@ -106,7 +106,7 @@ test("the routes take each door from the box and check it again", () => {
   assert.match(client, /if \(door === "ask" && window\.askFootage\) \{\s*await window\.askFootage\(brief\.value\.trim\(\), composer\.querySelector\('button\[type="submit"\]'\)\);\s*return;\s*\}/);
   assert.ok(client.indexOf('if (door === "ask" && window.askFootage)') < client.indexOf('if (door === "film" || door === "essay") {'));
   assert.match(client, /door: doorNow\(\) === "shorts" \? "shorts" : null,/);
-  assert.match(client, /body: JSON\.stringify\(\{ sourceId: "", brief: brief\.value, door: door \}\),/);
+  assert.match(client, /body: JSON\.stringify\(\{ sourceId: "", brief: brief\.value, door: door, told: \(composer\.querySelector\('input\[name="told"\]:checked'\) \|\| \{\}\)\.value \|\| "" \}\),/);
 });
 
 test("the landing page says the same three doors, before anyone signs in", () => {

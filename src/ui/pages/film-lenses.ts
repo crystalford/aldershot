@@ -451,8 +451,8 @@ export function scriptLens(projectId: string, film: ComputedFilm, review?: Revie
       <div style="margin-top:4px;display:flex;flex-direction:column">${s.blocks
         .map((b, i) => {
           const m = b.sound.mode;
-          const size = m === "vo" ? "17px" : m === "sync" ? "13.5px" : "11.5px";
-          const color = m === "vo" ? (b.sound.status === "rec" ? C.ink : "rgba(236,236,241,0.85)") : m === "sync" ? "rgba(236,236,241,0.9)" : "rgba(236,236,241,0.4)";
+          const size = m === "vo" || m === "words" ? "17px" : m === "sync" ? "13.5px" : "11.5px";
+          const color = m === "words" ? C.ink : m === "vo" ? (b.sound.status === "rec" ? C.ink : "rgba(236,236,241,0.85)") : m === "sync" ? "rgba(236,236,241,0.9)" : "rgba(236,236,241,0.4)";
           return `<div style="display:flex;gap:12px;align-items:baseline;padding:6px 0">
             ${playFrom(projectId, "script", b.startS)}
             <a href="/p/${esc(projectId)}/film/shot?at=${at({ section: s.id, i })}" data-content style="flex:1;min-width:0;font-size:${size};line-height:1.45;color:${color};text-decoration:none;text-wrap:pretty">${esc(scriptLine(b))}</a>

@@ -73,7 +73,7 @@ export function recFor(planned: Pick<ComputedBlock, "picture" | "sound"> | { pic
   if (kind === "found" || kind === "wanted") return { way: "wanted", why: "Something real goes here. The archives have it — free, and credited on screen." };
   if (kind === "card") return { way: "card", why: "Words on screen do this best, and they’re free." };
   if (kind === "hold") return { way: "hold", why: "A held frame gives the line room." };
-  const spoken = mode === "vo" || mode === "sync";
+  const spoken = mode === "vo" || mode === "sync" || mode === "words";
   const mood = kind === "sketch" && (mode === "breathe" || mode === "silence") && !(claimed && spoken);
   if (!mood) return { way: "sketch", why: claimed && spoken ? "It carries a claim — a diagram drawn from the facts says it best, and it’s free." : "A diagram says this best — drawn in code, free, at any budget." };
   if (budget === "free") return { way: "sketch", why: "On a free film: drawn in code, moving, costs nothing." };

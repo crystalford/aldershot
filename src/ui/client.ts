@@ -3481,6 +3481,9 @@ if (composer) {
     const says = window.DOOR_SAYS[door] || "";
     doorLine.textContent = says;
     doorLine.hidden = !says;
+    /* How the film is told is asked only when a film is what the box will make (decision 61). */
+    const toldRow = $("#toldRow");
+    if (toldRow) toldRow.hidden = !(door === "film" || (door === "essay" && toldRow.dataset.subject === "1"));
     /* The one button says what it is about to do: a question is asked, anything else is made. */
     const go = composer.querySelector('button[type="submit"][data-make]');
     if (go && !go.disabled) go.textContent = door === "ask" ? go.getAttribute("data-ask") : go.getAttribute("data-make");
@@ -3507,7 +3510,7 @@ if (composer) {
         const res = await fetch("/api/begin", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ sourceId: "", brief: brief.value, door: door }),
+          body: JSON.stringify({ sourceId: "", brief: brief.value, door: door, told: (composer.querySelector('input[name="told"]:checked') || {}).value || "" }),
         });
         const done = await res.json().catch(() => ({}));
         if (!res.ok || !done.href) throw new Error(done.error || "That didn't start");

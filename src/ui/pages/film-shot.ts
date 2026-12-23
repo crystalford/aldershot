@@ -22,6 +22,7 @@
  * A TAKE OF THE OLD WORDS is said to be one, in the canvas's sentence, with
  * its two ways out: record it again, or put the old words back.
  */
+import { hasWords } from "../../film-plan.ts";
 import { PIXABAY_HEAD, PIXABAY_NO_KEY, PIXABAY_NONE, PIXABAY_PROBLEMS, PIXABAY_SAYS, PIXABAY_USE, type PixFound, type PixProblem } from "../../stock-pixabay.ts";
 import { CLIP_ASK, CLIP_KINDS, CLIP_REAL, isPhoto, PHOTO_ASK, clipEndText, clipRunsOut, clipSrc, clipStartText, clipWhen, type ClipMoment, type FilmClip } from "../../film-clips.ts";
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
@@ -924,7 +925,7 @@ export function renderShot(d: ShotPageData): string {
   const made = b.picture.kind === "gen" && pictureNeed(b) !== "empty" ? pictureOf(d.drawings, { section: d.section.id, i: d.i }) : null;
   /* A photo of the person's own on the shot (src/film-clips.ts): the page shows it where it shows a made picture, to aim the camera on. */
   const photoOn = d.clip && isPhoto(d.clip) && CLIP_KINDS.includes(b.picture.kind) ? d.clip : null;
-  const madeLabel = d.claimed && (b.sound.mode === "vo" || b.sound.mode === "sync") ? DEPICTION_LABEL : MADE_LABEL;
+  const madeLabel = d.claimed && hasWords(b) ? DEPICTION_LABEL : MADE_LABEL;
   /* The ways this shot can be told: words that move need a line of yours; a speed ramp needs a still or someone else's shot under it. */
   /* And a montage needs two stills on the shot to cut between. */
   const stills = d.stills ?? [];
@@ -954,10 +955,10 @@ export function renderShot(d: ShotPageData): string {
   const hears =
     b.sound.mode === "sync"
       ? ""
-      : `<div id="hear" style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${(b.sound.mode === "vo" || b.heard ? (["line", "music", "silence"] as const) : (["music", "silence"] as const)).map(hearChip).join("")}</div>
+      : `<div id="hear" style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${(b.sound.mode === "vo" || b.sound.mode === "words" || b.heard ? (["line", "music", "silence"] as const) : (["music", "silence"] as const)).map(hearChip).join("")}</div>
          ${hearNow === "line" ? "" : `<div style="margin-top:6px;font-size:11.5px;color:${C.ink45}">${HEAR_SAYS[hearNow]}</div>`}`;
   const sound =
-    b.sound.mode === "vo"
+    b.sound.mode === "vo" || b.sound.mode === "words"
       ? `<label for="shot-line" style="${head};font-size:13px;font-weight:600">Words</label>
         <textarea data-content id="shot-line" name="line" rows="4" maxlength="2000" style="${field};margin-top:8px;resize:vertical">${esc(b.sound.text)}</textarea>
         <div data-content style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">${words} ${words === 1 ? "word" : "words"}, about ${Math.max(1, Math.round(words / WORDS_PER_S))}s to say. The shot runs ${fmt(b.dur)}.</div>
@@ -996,7 +997,7 @@ export function renderShot(d: ShotPageData): string {
     ${d.gen ? genForm(d.projectId, at, b.dur, d.gen, button, b.look ?? d.look ?? LOOK_DEFAULT) : ""}
     ${
       /* The canvas's note on the shot panel, where it is true: a generated picture over a line marked as a claim. */
-      b.picture.kind === "gen" && d.claimed && (b.sound.mode === "vo" || b.sound.mode === "sync")
+      b.picture.kind === "gen" && d.claimed && hasWords(b)
         ? `<div style="margin-top:12px;font-size:12.5px;line-height:1.5;color:${C.ink70}">Over a claim, a generated picture is a depiction: it says “Depiction” on screen, and the claim keeps its receipt.</div>`
         : ""
     }
@@ -1091,7 +1092,7 @@ export function renderShot(d: ShotPageData): string {
     ${pickForm(d.projectId, at, d)}
     ${d.fetching ? fetchBlock(d.projectId, at, d.fetching, quiet) : ""}
     ${d.link && isReal(b.picture.kind) ? linkForm(d.projectId, at, d.link, field, button) : ""}
-    ${d.claim && (b.sound.mode === "vo" || b.sound.mode === "sync") ? claimForm(d.projectId, at, d.claim, field, button) : ""}
+    ${d.claim && hasWords(b) ? claimForm(d.projectId, at, d.claim, field, button) : ""}
     ${made && b.shape === "globe" ? globeStillScript() : made || photoOn ? FOCUS_SCRIPT : ""}
   </div>`;
 }

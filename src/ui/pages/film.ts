@@ -44,6 +44,7 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
+import { hasWords } from "../../film-plan.ts";
 import type { FilmScene } from "../../film-staged.ts";
 import type { JobNow } from "../../job-steps.ts";
 import { workLine } from "./at-work.ts";
@@ -100,11 +101,11 @@ export const waitingS = (blocks: ComputedBlock[]): number =>
   blocks.filter((b) => pictureNeed(b) === "waiting").reduce((a, b) => a + b.dur, 0);
 
 /** What a shot's sound is, when it isn't words: the description is the sound. */
-const SOUND_LABEL: Record<string, string> = { breathe: "Breathe", silence: "Silence", sync: "In their words", vo: "Your line" };
+const SOUND_LABEL: Record<string, string> = { breathe: "Breathe", silence: "Silence", sync: "In their words", vo: "Your line", words: "Words on the picture" };
 
 function shot(b: ComputedBlock, projectId: string, at: string): string {
   const need = pictureNeed(b);
-  const words = b.sound.mode === "vo" || b.sound.mode === "sync";
+  const words = hasWords(b);
   return `<div style="display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-top:1px solid ${C.hairline}">
     <span style="flex:none;width:7px;height:7px;margin-top:6px;border-radius:50%;background:${MARK[need]}"></span>
     <div style="flex:1;min-width:0">
@@ -193,7 +194,7 @@ export const renderAddPart = (d: { projectId: string; title: string; script: str
  */
 function sceneMaker(d: FilmPageData, s: ComputedSection): string {
   const m = d.sceneMaking;
-  if (!m || !s.blocks.some((b) => (b.sound.mode === "vo" || b.sound.mode === "sync") && b.sound.text.trim())) return "";
+  if (!m || !s.blocks.some((b) => hasWords(b) && b.sound.text.trim())) return "";
   const has = (d.scenes ?? []).some((x) => x.section === s.id), quiet = `flex:none;font-family:inherit;font-size:${SIZE.meta};font-weight:600;padding:8px 13px;border-radius:${RADIUS.button};border:none;cursor:pointer`;
   const says = (t: string, ink: string = C.ink45): string => `<div data-content style="margin-top:7px;font-size:${SIZE.meta};line-height:1.5;color:${ink}">${esc(t)}</div>`;
   const wrap = (inner: string): string => `<div class="scene-make" style="margin:2px 0 12px;padding:12px 14px;border-radius:10px;background:${C.canvas}">${inner}</div>`;
@@ -586,7 +587,7 @@ export function renderFilm(d: FilmPageData): string {
       <span style="width:${pct(dev)};background:${ACCENT.green}"></span>
       <span style="width:${pct(wait)};background:${ACCENT.cyan}"></span>
     </div>
-    <div data-content style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Your voice: ${fmt(film.voice.recordedS)} recorded of ${fmt(film.voice.totalS)}.${wait ? ` ${fmt(wait)} is waiting for your eye.` : ""}</div>
+    <div data-content style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${film.voice.totalS ? `Your voice: ${fmt(film.voice.recordedS)} recorded of ${fmt(film.voice.totalS)}.` : "Nothing to record in this film."}${wait ? ` ${fmt(wait)} is waiting for your eye.` : ""}</div>
     <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">${
       wait ? `<a href="/p/${esc(d.projectId)}/film/look" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Look through what came back</a>` : ""
     }${

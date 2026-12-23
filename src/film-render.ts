@@ -214,8 +214,8 @@ function frameWith(s: PlayShot, pictures: Pictures, over = false): string {
     const line = `fill="none" stroke="rgba(236,236,241,0.75)" stroke-width="3"`;
     parts.push(`<circle cx="480" cy="170" r="54" ${line}/><path d="M 340 390 C 352 290 410 248 480 246 C 550 248 608 290 620 390" ${line}/>`);
     if (s.what.trim().toLowerCase() !== s.label.trim().toLowerCase()) parts.push(lines(wrap(s.what, 52).slice(0, 2), cx, 460, 20, DIM));
-  } else {
-    /* A ghost, a hold, or someone else's shot: what it shows, in words. */
+  } else if (!(s.kinetic && s.look !== "framed")) {
+    /* A ghost, a hold, or someone else's shot: what it shows, in words. Not under words already on the picture, as in the player. */
     const what = wrap(s.what, 40).slice(0, 4);
     parts.push(lines(what, cx, s.find ? FH / 2 - 30 : FH / 2, 32, s.faint ? FAINT : INK));
     if (s.find) parts.push(lines([`Linked, not downloaded — ${s.find.source}`], cx, FH / 2 + 22 + what.length * 21, 17, DIM));

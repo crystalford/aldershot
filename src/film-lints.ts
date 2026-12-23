@@ -29,6 +29,7 @@
  * PURE.
  */
 
+import { hasWords } from "./film-plan.ts";
 import { shortLine, type ArgItem } from "./film-argument.ts";
 import type { BlockRef } from "./film-needs.ts";
 import type { ComputedFilm } from "./film-plan.ts";
@@ -70,7 +71,7 @@ function linesOf(film: ComputedFilm): Line[] {
   const out: Line[] = [];
   film.sections.forEach((s, sceneAt) => {
     s.blocks.forEach((b, i) => {
-      if ((b.sound.mode !== "vo" && b.sound.mode !== "sync") || !b.sound.text.trim()) return;
+      if (!hasWords(b) || !b.sound.text.trim()) return;
       out.push({ ref: { section: s.id, i }, startS: b.startS, sceneAt, sceneN: s.n, text: b.sound.text, words: words(b.sound.text) });
     });
   });

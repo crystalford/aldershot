@@ -26,6 +26,7 @@
  * Rules lens, switched off there, and undone here with "As planned".
  */
 
+import { hasWords } from "./film-plan.ts";
 import type { ComputedBlock, ComputedSection } from "./film-plan.ts";
 import { spanIn, spanSays } from "./film-ramp.ts";
 import { MONTAGE_LEAST, MONTAGE_MOST } from "./film-montage.ts";
@@ -66,7 +67,7 @@ export const picName = (what: string): string => what.split(" — ")[0].trim();
 const isOn = (b: ComputedBlock, way: Way): boolean => (way === "kinetic" ? b.device === "kinetic" : way === "ramp" ? b.device === "ramp" : way === "montage" ? b.device === "montage" : (b.camera?.move ?? "in") === way);
 
 /** The stretch of time a shot's own words name ("five months", "11 minutes 22 seconds"), as they were said: its line first, then what its picture shows. Null when neither names one. */
-export const stretchSaid = (b: ComputedBlock): string | null => (spanIn(b.sound.mode === "vo" || b.sound.mode === "sync" ? b.sound.text : "") ?? spanIn(b.picture.what))?.said ?? null;
+export const stretchSaid = (b: ComputedBlock): string | null => (spanIn(hasWords(b) ? b.sound.text : "") ?? spanIn(b.picture.what))?.said ?? null;
 
 /**
  * The scene's pitches, best fit first. `photo(i)` says whether shot `i` has

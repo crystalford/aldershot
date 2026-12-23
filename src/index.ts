@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { hasWords } from "./film-plan.ts";
 import { pixabayPhoto, pixabayRow, pixabaySearch, pixabayVideo } from "./stock-pixabay.ts";
 import { isService, isTestable, removeServiceKey, saveServiceKey, serviceKey, serviceKeyShown, serviceSays, testKey } from "./service-keys.ts";
 import { sendCrew } from "./film-crew-send.ts";
@@ -90,6 +91,9 @@ import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { renderProjects, type ProjectCard } from "./ui/pages/home-projects.ts";
 import { isLens, renderAddPart, renderFilm, type Lens } from "./ui/pages/film.ts";
 import { getWide, isWideRule } from "./film-wide.ts";
+import { isToldWay, setTold, TOLD_FIRST, type ToldWay } from "./film-wide.ts";
+/** The way of telling a form or the box asked for, or the first choice when it asked for none. */
+const toldAsked = (v: unknown): ToldWay => (isToldWay(v) ? v : TOLD_FIRST);
 import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { checkLink } from "./link-check.ts";
 import { spanIn } from "./film-ramp.ts";
@@ -3708,7 +3712,7 @@ app.post("/p/:id/film/shot/design", async (c) => {
   /* A drawn shot only: a design is how a drawing is drawn, and a shot that is footage or a generated picture has none. */
   if (!b || b.picture.kind !== "sketch") return back("");
   const claim = claimsOf(now.film, now.rules).find((x) => x.ref.section === ref.section && x.ref.i === ref.i);
-  const id = await designDrawing(c.env.DB, project.id, ref, f.design, seedWords(f.design, b.sound.mode === "vo" || b.sound.mode === "sync" ? b.sound.text : "", b.picture.what, claim?.receipt ?? null));
+  const id = await designDrawing(c.env.DB, project.id, ref, f.design, seedWords(f.design, hasWords(b) ? b.sound.text : "", b.picture.what, claim?.receipt ?? null));
   return back(id ? "&words=yes" : "&words=no");
 });
 
@@ -4300,7 +4304,7 @@ app.get("/film/new", async (c) => {
   const topic = (c.req.query("topic") ?? "").slice(0, TOPIC_MAX);
   /* From the room's essay door (src/door.ts): the draft is asked for at once, so one sentence is all it took. */
   const go = Boolean(topic) && c.req.query("go") === "1";
-  return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew(topic ? { topic, fromHome: !go, drafting: go } : {})));
+  return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew(topic ? { topic, fromHome: !go, drafting: go, told: toldAsked(c.req.query("told")) } : { told: toldAsked(c.req.query("told")) })));
 });
 
 app.post("/film/new", async (c) => {
@@ -4311,6 +4315,8 @@ app.post("/film/new", async (c) => {
   const input = { title: text("title").slice(0, 140), claim: text("claim").slice(0, 300), script: text("script") };
   try {
     const id = await createFilmFromScript(c.env.DB, user.id, input);
+    /* How it is told, chosen on the form: two film-wide rules, there to read and switch under Rules (decision 61). */
+    await setTold(c.env.DB, id, toldAsked(f.told));
     /* "Then direct it and fill it": the director decides what every shot shows, and the crew goes out for it after (src/film-crew-send.ts). */
     if (text("make") === "1") {
       const job = await createJob(c.env.DB, { user_id: user.id, type: "stage", ref_id: id });
@@ -4319,7 +4325,7 @@ app.post("/film/new", async (c) => {
     return c.redirect(`/p/${id}/film`, 303);
   } catch (e) {
     if (!(e instanceof ScriptError)) throw e;
-    return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew({ ...input, script: input.script.slice(0, SCRIPT_MAX), problem: e.message })), 422);
+    return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew({ ...input, script: input.script.slice(0, SCRIPT_MAX), problem: e.message, told: toldAsked(f.told) })), 422);
   }
 });
 
@@ -4334,7 +4340,7 @@ app.post("/film/draft", async (c) => {
   const f = await c.req.parseBody();
   const topic = (typeof f.topic === "string" ? f.topic : "").slice(0, TOPIC_MAX);
   const show = (d: Parameters<typeof renderFilmNew>[0], status: 200 | 400 | 402 | 503 = 200) =>
-    c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew({ topic, ...d })), status);
+    c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew({ topic, told: toldAsked(f.told), ...d })), status);
   /* A model call the person asked for: the same brake as the others (a free account's is the brake itself, src/spend.ts). */
   const limit = await underAsk(c.env.DB, user.id);
   if (!limit.allowed) return show({ topicProblem: limit.says }, 402);
@@ -10412,6 +10418,7 @@ app.post("/api/begin", async (c) => {
       const script = String(b.brief ?? "");
       try {
         const id = await createFilmFromScript(c.env.DB, user.id, { title: scriptTitle(script), claim: "", script });
+        await setTold(c.env.DB, id, toldAsked((b as { told?: unknown }).told));
         return c.json({ intent: "film", projectId: id, jobId: null, href: `/p/${id}/film` });
       } catch (e) {
         if (e instanceof ScriptError) return c.json({ error: e.message }, 422);
@@ -10481,7 +10488,7 @@ app.post("/api/begin", async (c) => {
      */
     if (readIntent(brief) === "essay") {
       if (!scope && !(await listMoments(c.env.DB, user.id, 1)).length) {
-        return c.json({ intent: "essay", projectId: null, jobId: null, href: `/film/new?topic=${encodeURIComponent(brief.slice(0, TOPIC_MAX))}&go=1` });
+        return c.json({ intent: "essay", projectId: null, jobId: null, href: `/film/new?topic=${encodeURIComponent(brief.slice(0, TOPIC_MAX))}&go=1&told=${toldAsked((b as { told?: unknown }).told)}` });
       }
       const draft = await draftPlan(c.env, brief);
       if (draft.beats.length) {

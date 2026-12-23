@@ -169,8 +169,8 @@ export function filmTimeline(title: string, film: ComputedFilm, p: TimelineParts
     const placeholder = !["have", "approved", "figures"].includes(x.b.picture.status);
     const out = [`${kw[0]}, ${STW[x.b.picture.status] ?? x.b.picture.status}.`];
     if (["found", "archive", "wanted"].includes(x.b.picture.kind)) out.push(`Source: ${p.credits.get(x.key) ?? x.b.picture.what}. Linked, not downloaded.`);
-    if ((x.b.sound.mode === "vo" || x.b.sound.mode === "sync") && x.b.sound.text) {
-      out.push(`${x.b.sound.mode === "vo" ? (x.b.sound.status === "rec" ? "Your voice: " : "Your line, not recorded yet: ") : "Their words: "}“${x.b.sound.text}”`);
+    if ((x.b.sound.mode === "vo" || x.b.sound.mode === "sync" || x.b.sound.mode === "words") && x.b.sound.text) {
+      out.push(`${x.b.sound.mode === "vo" ? (x.b.sound.status === "rec" ? "Your voice: " : "Your line, not recorded yet: ") : x.b.sound.mode === "words" ? "Words on the picture: " : "Their words: "}“${x.b.sound.text}”`);
     }
     const c = claimsAt.get(x.key);
     if (c) out.push(c.receipt ? `A claim, backed: “${c.receipt.says}” — ${c.receipt.url || c.receipt.from}` : "A claim. Nothing backs this.");
@@ -211,7 +211,7 @@ export function filmTimeline(title: string, film: ComputedFilm, p: TimelineParts
     markers: markerEdl(title, [...tlMarks, ...shotMarks].sort((a, b) => a.at - b.at), 25),
     edl: edl(
       title,
-      blocks.map((x) => ({ reel: REEL[x.b.picture.kind] ?? "AX", src: 0, dur: x.b.dur, name: x.s.title, notes: [x.b.picture.what, `${x.b.sound.mode === "vo" ? "Your voice: " : "Sound: "}${x.b.sound.text || ""}`] })),
+      blocks.map((x) => ({ reel: REEL[x.b.picture.kind] ?? "AX", src: 0, dur: x.b.dur, name: x.s.title, notes: [x.b.picture.what, `${x.b.sound.mode === "vo" ? "Your voice: " : x.b.sound.mode === "words" ? "Words on the picture: " : "Sound: "}${x.b.sound.text || ""}`] })),
     ),
     shots: blocks.length,
     markerCount: tlMarks.length + blocks.length,

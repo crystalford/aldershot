@@ -22,6 +22,7 @@
  * "NOT A CLAIM" is kept with the line's own words (film_claim_no), so a
  * line that is rewritten is looked at again.
  */
+import { hasWords } from "./film-plan.ts";
 import type { ComputedFilm, SectionRule } from "./film-plan.ts";
 import type { BlockRef } from "./film-needs.ts";
 
@@ -66,7 +67,7 @@ export function maybeClaims(
   const out: MaybeClaim[] = [];
   for (const s of film.sections)
     s.blocks.forEach((b, i) => {
-      if (b.sound.mode !== "vo" && b.sound.mode !== "sync") return;
+      if (!hasWords(b)) return;
       const at = `${s.id}:${i}`;
       if (decided.has(at) || refused.get(at)?.has(b.sound.text)) return;
       /* The pattern's reason first: it is a fact about the words. Then what the reading said of the line in these words. */
