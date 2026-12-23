@@ -509,6 +509,7 @@ p,div{text-wrap:pretty}
  * gone as soon as the page moved. Where there isn't room for a rail they are
  * that row.
  */
+.scn-f{container-type:inline-size;transition:background .15s ease}.scn-f:hover{background:rgba(236,236,241,0.16)!important}@container (max-width:20px){.scn-n{display:none}}
 .set-wrap{display:grid;grid-template-columns:150px minmax(0,1fr);gap:0 44px;align-items:start}
 .set-rail{position:sticky;top:96px;display:flex;flex-direction:column;gap:11px;margin-top:42px}
 .set-rail a{text-decoration:none}

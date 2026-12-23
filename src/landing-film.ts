@@ -38,7 +38,25 @@ export function landingEngine() {
     [40, "archive", "America watched Ranger 9 fall into a crater, live.", "Ranger 9’s last frames"],
     [24, "you", "The probe was the camera, and the climax was its death.", "You, on camera"],
   ];
-  const KIND: Record<string, [string, string]> = { found: ["Scout found it · NASA archive", "#4F5BE8"], archive: ["Your archive", "#35C46B"], you: ["You, on camera", "#7BE66B"], card: ["Words on screen", "#ECECF1"], sketch: ["Drawn in code", "#9A7BFF"], depict: ["Depiction · made with AI", "#6F8CFF"] };
+  /*
+   * A SHOT IN THE STRIP IS A SMALL PICTURE OF ITSELF. The strip was a row of
+   * flat blocks, one colour a kind, and the owner said of it: "it looks like
+   * a palette, like a color palette that's just underneath the thumbnails…
+   * It looks pretty basic, and I'm not sure if I can sign off on that"
+   * (decision 59). So a made shot's frame is its own picture, very small:
+   * the moon over trees, the Earth over the moon, the rocket, two lines of
+   * words, the drawn lines. One not made yet is an empty frame.
+   */
+  const THUMB: Record<string, string> = {
+    found: "radial-gradient(circle closest-side at 62% 40%, #6CC8FF 0 12%, #1A6CF0 34%, transparent 38%), linear-gradient(to bottom, #01020A 0%, #0A1A5C 70%, #B4B7C6 70%, #4A4D60 100%)",
+    archive: "linear-gradient(90deg, transparent calc(50% - 1.5px), #F4F7FB calc(50% - 1.5px) calc(50% + 1.5px), transparent calc(50% + 1.5px)) 0 24%/100% 50% no-repeat, linear-gradient(to bottom, #7F9BDD 0%, #C2D3F0 72%, #86BA95 72%, #5F9C77 100%)",
+    you: "radial-gradient(circle closest-side at 60% 36%, #F7FAFF 0 38%, transparent 42%), linear-gradient(to bottom, #0A47D6 0%, #86C6FF 66%, #35BD70 66%, #17884F 100%)",
+    card: "linear-gradient(#ECECF1, #ECECF1) 50% 40%/56% 2px no-repeat, linear-gradient(rgba(236,236,241,0.5), rgba(236,236,241,0.5)) 50% 62%/32% 2px no-repeat, #1B1B21",
+    sketch: "repeating-linear-gradient(108deg, transparent 0 6px, rgba(143,123,255,0.75) 6px 7px), #14104A",
+    depict: "#2A2550",
+  };
+  const KIND: Record<string, string> = { found: "Scout found it · NASA archive", archive: "Your archive", you: "You, on camera", card: "Words on screen", sketch: "Drawn in code", depict: "Depiction · made with AI" };
+  const EMPTY = "inset 0 0 0 1px rgba(236,236,241,0.2)";
   /* What can develop here. A generated picture can't yet, so that shot waits as a sketch. */
   const MADE = (kind: string) => kind !== "depict";
 
@@ -237,20 +255,22 @@ export function landingEngine() {
       pic: markup(pic(sh[1], t, ghost, sh[3]), "ln-hero-blur"),
       clock: fmt(Math.min(total, devSecs)) + " of 20:00 developed",
       line: sh[2],
-      tag: ghost ? "Waiting · " + (sh[1] === "you" ? "yours to shoot" : sh[1] === "found" ? "Scout is looking" : "a sketch for now") : KIND[sh[1]][0],
+      tag: ghost ? "Waiting · " + (sh[1] === "you" ? "yours to shoot" : sh[1] === "found" ? "Scout is looking" : "a sketch for now") : KIND[sh[1]],
       tagColor: ghost ? "rgba(236,236,241,0.7)" : "#ECECF1",
       tagAnim: ghost ? "lnPulse 1.4s ease infinite" : "none",
+      /* Where the player is, across the strip: a line that travels through the shot it is showing. */
+      head: r1((SHOTS.slice(0, showI).reduce((a, x) => a + x[0], 0) + (((t / 2.6) % 1) * sh[0])) / SHOTS.reduce((a, x) => a + x[0], 0) * 100) + "%",
       strip: SHOTS.map((s, i) => {
         const dev = made(i), cur = i === showI;
-        return { flex: String(s[0]), title: s[3], bg: dev ? KIND[s[1]][1] : "transparent", ring: (dev ? "" : "inset 0 0 0 1.5px rgba(236,236,241,0.25)") + (cur ? (dev ? "" : ", ") + "0 0 0 2px #ECECF1" : "") || "none" };
+        return { flex: String(s[0]), title: s[3], bg: dev ? THUMB[s[1]] : "transparent", ring: [dev ? "" : EMPTY, cur ? "0 0 0 1.5px #ECECF1" : ""].filter(Boolean).join(", ") || "none" };
       }),
     };
   }
   const LEGEND = [
-    { name: "Not made yet — shows as a sketch", bg: "transparent", ring: "inset 0 0 0 1.5px rgba(236,236,241,0.3)" },
-    { name: "Found", bg: KIND.found[1], ring: "none" },
-    { name: "Drawn", bg: KIND.sketch[1], ring: "none" },
-    { name: "Yours", bg: KIND.archive[1], ring: "none" },
+    { name: "Not made yet — shows as a sketch", bg: "transparent", ring: EMPTY },
+    { name: "Found", bg: THUMB.found, ring: "none" },
+    { name: "Drawn", bg: THUMB.sketch, ring: "none" },
+    { name: "Yours", bg: THUMB.you, ring: "none" },
   ];
 
   /* The four ways a shot can go, each a little picture of itself. */
