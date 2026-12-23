@@ -57,7 +57,7 @@ export function shortLine(line: string, max = ARG_LINE_MAX): string {
   return (at > max * 0.6 ? cut.slice(0, at) : t.slice(0, max)).replace(/[\s,;:.—–-]+$/, "") + "…";
 }
 
-const spoken = (mode: string) => mode === "vo" || mode === "sync";
+const spoken = (mode: string) => mode === "vo" || mode === "sync" || mode === "words";
 
 /**
  * The checks, in the canvas's order. With no claims at all there is nothing

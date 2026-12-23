@@ -63,7 +63,7 @@ test("the new-film page asks for the draft at once from the essay door, and offe
 
 test("the routes hand on: the essay door to a draft, a draft with make=1 to a director that fills after", () => {
   const idx = readFileSync("src/index.ts", "utf8");
-  assert.match(idx, /href: `\/film\/new\?topic=\$\{encodeURIComponent\(brief\.slice\(0, TOPIC_MAX\)\)\}&go=1`/);
+  assert.match(idx, /href: `\/film\/new\?topic=\$\{encodeURIComponent\(brief\.slice\(0, TOPIC_MAX\)\)\}&go=1&told=\$\{toldAsked\(\(b as \{ told\?: unknown \}\)\.told\)\}`/);
   assert.match(idx, /const go = Boolean\(topic\) && c\.req\.query\("go"\) === "1";/);
   assert.match(idx, /if \(text\("make"\) === "1"\) \{\s*const job = await createJob\(c\.env\.DB, \{ user_id: user\.id, type: "stage", ref_id: id \}\);\s*await dispatch\(c\.env, c\.executionCtx, \{ type: "stage", jobId: job\.id, userId: user\.id, projectId: id, thenFill: true \}\);/);
 });

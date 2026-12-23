@@ -36,7 +36,7 @@
  * shot with no words, is not listed.
  */
 
-import { STANDINGS, type ComputedFilm, type Receipt, type SectionRule, type Standing } from "./film-plan.ts";
+import { hasWords, STANDINGS, type ComputedFilm, type Receipt, type SectionRule, type Standing } from "./film-plan.ts";
 import type { BlockRef } from "./film-needs.ts";
 import type { Find } from "./film-crew.ts";
 
@@ -61,7 +61,7 @@ export function claimsOf(film: ComputedFilm, rules: SectionRule[]): Claim[] {
   for (const s of film.sections) {
     s.blocks.forEach((b, i) => {
       const r = newest.get(`${s.id}:${i}`);
-      if (!r || (b.sound.mode !== "vo" && b.sound.mode !== "sync")) return;
+      if (!r || !hasWords(b)) return;
       out.push({ ref: { section: s.id, i }, startS: b.startS, line: b.sound.text, scene: s.title, receipt: r.receipt ?? null });
     });
   }

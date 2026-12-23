@@ -30,6 +30,7 @@
  * the person's own prefix.
  */
 
+import { hasWords } from "./film-plan.ts";
 import { countOf, quiet, type Say } from "./job-steps.ts";
 import { plainWhy } from "./plain-why.ts";
 import { ulid } from "./id.ts";
@@ -331,7 +332,7 @@ export function briefFor(film: ComputedFilm, ref: BlockRef, drawings: FilmDrawin
   const b = s?.blocks[ref.i];
   if (!s || !b) return null;
   const tried = drawings.filter((d) => d.state === "done" && d.drawing && key(d.ref) === key(ref)).map((d) => d.drawing!);
-  return { what: b.picture.what, line: b.sound.mode === "vo" || b.sound.mode === "sync" ? b.sound.text : "", scene: s.title, ...(tried.length ? { tried } : {}) };
+  return { what: b.picture.what, line: hasWords(b) ? b.sound.text : "", scene: s.title, ...(tried.length ? { tried } : {}) };
 }
 
 /** `choose` is the model call, passed in so a test can stand in for it. */

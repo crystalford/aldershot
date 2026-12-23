@@ -289,7 +289,7 @@ export function suggestions(film: ComputedFilm, scope: string | null, busy: Read
     return [n.waiting ? "Look through what came back" : n.empty ? "Fill this scene" : "", "What does this scene need?", doable(real) ? real : ""].filter(Boolean);
   }
   const doc = "Make act two feel like an old documentary, NASA footage wherever it exists";
-  return ["Fill the film", doable(doc) ? doc : "", "How much is left to record?"].filter(Boolean);
+  return ["Fill the film", doable(doc) ? doc : "", film.voice.totalS ? "How much is left to record?" : ""].filter(Boolean);
 }
 
 /** Where an answer opens: the Fill sheet, the walk-through or the booth, for the scene it was about. */

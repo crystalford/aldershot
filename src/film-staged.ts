@@ -109,7 +109,7 @@ export function linesWithClips(raw: unknown): string[] {
 /** Is something said over it: the shots a scene's lines are counted from. */
 type Said = { mode: string; text: string; under?: string };
 /** The shot's line. Heard in its clip's own sound, it is still the line it was written with: the scene is timed on it. */
-const lineSaid = (sound: Said): string => (sound.mode === "vo" || sound.mode === "sync" ? (sound.text.trim() ? sound.text : sound.under ?? "") : "");
+const lineSaid = (sound: Said): string => (sound.mode === "vo" || sound.mode === "sync" || sound.mode === "words" ? (sound.text.trim() ? sound.text : sound.under ?? "") : "");
 const spoken = (sound: Said): boolean => Boolean(lineSaid(sound).trim());
 /** Which of a section's shots says a scene's line, "l3": its place among them, or -1. */
 export function shotOfLine(shots: Array<{ sound: Said }>, line: string): number {

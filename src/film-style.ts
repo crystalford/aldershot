@@ -40,6 +40,7 @@
  * clearing it is a row that says nothing, and the picture itself stays in
  * storage (invariant 6).
  */
+import { hasWords } from "./film-plan.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import type { TalkAnswer, TalkOffer } from "./film-talk.ts";
 import { ulid } from "./id.ts";
@@ -91,7 +92,7 @@ export const SCENE_OFFER = { yes: "Make it again (Recommended)", yesMany: "Make 
  * this module's to answer (a part it covers is told as shots).
  */
 export function sceneDirection(film: ComputedFilm, text: string, scope: string | null, room: SceneRoom): (TalkAnswer & { style?: string }) | null {
-  const spoken = film.sections.filter((s) => s.blocks.some((b) => (b.sound.mode === "vo" || b.sound.mode === "sync") && b.sound.text.trim()));
+  const spoken = film.sections.filter((s) => s.blocks.some((b) => hasWords(b) && b.sound.text.trim()));
   const here = scope && !whole(text) ? film.sections.find((s) => s.id === scope) ?? null : null;
   const none = { go: null, pin: false, ask: false, about: here?.id ?? null };
   if (here) {

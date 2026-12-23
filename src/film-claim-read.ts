@@ -37,6 +37,7 @@
  * pointer costs one press of "Not a claim". 12-DEFERRED has the argument.
  */
 
+import { hasWords } from "./film-plan.ts";
 import { wasTruncated } from "./llm.ts";
 import type { Env } from "./env.ts";
 import { callRouted } from "./breaker.ts";
@@ -169,7 +170,7 @@ export function spokenLines(film: ComputedFilm, rules: SectionRule[], refused: R
   const out: Spoken[] = [];
   for (const s of film.sections)
     s.blocks.forEach((b, i) => {
-      if ((b.sound.mode !== "vo" && b.sound.mode !== "sync") || !b.sound.text.trim()) return;
+      if (!hasWords(b) || !b.sound.text.trim()) return;
       const shot = `${s.id}:${i}`;
       const ask = !decided.has(shot) && !refused.get(shot)?.has(b.sound.text) && claimLooks(b.sound.text) === null && !reads.get(shot)?.has(b.sound.text);
       out.push({ shot, text: b.sound.text, ask });

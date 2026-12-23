@@ -104,6 +104,6 @@ test("the page and the route: three buttons on a drawn shot only, sent to the de
   assert.match(body, /if \(!isHandDesign\(f\.design\)\) return back\(""\);/);
   assert.match(body, /if \(!b \|\| b\.picture\.kind !== "sketch"\) return back\(""\);/);
   assert.match(body, /const claim = claimsOf\(now\.film, now\.rules\)\.find\(\(x\) => x\.ref\.section === ref\.section && x\.ref\.i === ref\.i\);/);
-  assert.match(body, /seedWords\(f\.design, b\.sound\.mode === "vo" \|\| b\.sound\.mode === "sync" \? b\.sound\.text : "", b\.picture\.what, claim\?\.receipt \?\? null\)\);/);
+  assert.match(body, /seedWords\(f\.design, hasWords\(b\) \? b\.sound\.text : "", b\.picture\.what, claim\?\.receipt \?\? null\)\);/);
   assert.doesNotMatch(body, /env\.AI|chooseDrawing|startDrawings/, "no model is asked");
 });

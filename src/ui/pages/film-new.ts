@@ -14,6 +14,7 @@
  * What was typed comes back when it can't be laid out, with the reason, so
  * nothing pasted is lost to an error.
  */
+import { TOLD_FIRST, toldChoice, type ToldWay } from "../../film-wide.ts";
 import { C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 
@@ -33,6 +34,8 @@ export interface FilmNewData {
   drafted?: string | null;
   /** From the room's essay door (src/door.ts): the draft is asked for as the page opens. */
   drafting?: boolean;
+  /** How the film is told, when it was chosen before this page (src/film-wide.ts, TOLD_WAYS). */
+  told?: ToldWay;
 }
 
 /** Said while the first draft is being written, from the essay door. */
@@ -53,6 +56,7 @@ export function renderFilmNew(d: FilmNewData = {}): string {
       ${d.drafting ? `<div class="film-drafting" role="status" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">${esc(DRAFTING)}</div>` : ""}
       ${d.topicProblem ? `<div data-content role="alert" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">${esc(d.topicProblem)}</div>` : ""}
       <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <input type="hidden" name="told" value="${d.told ?? TOLD_FIRST}">
         <input id="film-topic" name="topic" type="text" required maxlength="600" value="${esc(d.topic ?? "")}" style="${field};flex:1 1 280px;width:auto;background:${C.canvas}">
         <button type="submit" style="flex:none;font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};border:none;background:${C.pill};color:${C.ink};cursor:pointer">Draft a script</button>
       </div>
@@ -67,6 +71,9 @@ export function renderFilmNew(d: FilmNewData = {}): string {
       <label for="film-script" style="${name}">The script</label>
       <textarea id="film-script" name="script" required rows="18" style="${field};resize:vertical">${esc(d.script ?? "")}</textarea>
       <div style="margin-top:8px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">A line starting with # names a scene. A line like “Act 2: The bill” starts an act. With neither, scenes are made about a minute and a half long.</div>
+      <div class="film-told" style="margin-top:18px">${toldChoice(d.told ?? TOLD_FIRST)}
+        <div style="margin-top:6px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">You can change this later under Rules.</div>
+      </div>
       <label style="margin-top:16px;display:flex;gap:9px;align-items:flex-start;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70};cursor:pointer">
         <input type="checkbox" name="make" value="1"${d.drafted ? " checked" : ""} style="margin-top:3px">
         <span>${esc(MAKE_IT)}</span>

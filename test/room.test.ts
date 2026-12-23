@@ -336,7 +336,10 @@ test("the box is the first thing on the screen, under the question and nothing e
 
 test("the box has three things on it: add a video, say it, and one button; nothing else in it can be pressed", () => {
   const form = /<form id="composer"[\s\S]*?<\/form>/.exec(renderRoom(base as never))![0];
-  const controls = [...form.matchAll(/<(button|label|textarea)\b[^>]*>/g)].map((m) => m[0]);
+  /* How a film is told (decision 61) is in the form and hidden: it shows only once what is typed will be made into a film. Everything a person sees on arriving is still three things. */
+  const told = /<div id="toldRow" hidden [\s\S]*?<\/div><\/div>/.exec(form)?.[0] ?? "";
+  assert.equal((told.match(/<input type="radio" name="told"/g) ?? []).length, 3, "hidden until it is needed");
+  const controls = [...form.replace(told, "").matchAll(/<(button|label|textarea)\b[^>]*>/g)].map((m) => m[0]);
   assert.equal(controls.length, 4, controls.join("\n"));
   assert.match(form, /<label style="[^"]*">[\s\S]*?<span>Add video<\/span>\s*<input type="file" accept="video\/\*" multiple id="filePick"/);
   assert.match(form, /<button type="button" class="asst-mic" aria-label="Say it instead of typing"/);

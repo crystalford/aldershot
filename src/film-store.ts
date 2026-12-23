@@ -8,7 +8,7 @@
  * film from this every time.
  */
 
-import { type CameraMove, CAMERA_MOVES, HEARS, type Hear, MAX_SHOT_S, MIN_BLOCK_S, aimed, SHAPES, TINS, applyShotRules, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
+import { hasWords, ownLine, type CameraMove, CAMERA_MOVES, HEARS, type Hear, MAX_SHOT_S, MIN_BLOCK_S, aimed, SHAPES, TINS, applyShotRules, toldPlan, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
@@ -69,7 +69,10 @@ export async function getPlannedFilm(db: D1Database, projectId: string): Promise
  */
 export async function getFilmPlan(db: D1Database, projectId: string): Promise<FilmPlan | null> {
   const plan = await getPlannedFilm(db, projectId);
-  return plan ? applyShotRules(plan, await getFilmRules(db, projectId, plan.acts.length)) : null;
+  if (!plan) return null;
+  /* How the film is told comes first, so a shot changed by hand since keeps the person's choice (src/film-plan.ts, `toldPlan`). */
+  const wide = await getWide(db, projectId);
+  return applyShotRules(toldPlan(plan, wide), await getFilmRules(db, projectId, plan.acts.length));
 }
 
 /**
@@ -275,7 +278,7 @@ export async function seedSampleClaims(db: D1Database, projectId: string, now = 
   let n = 0;
   for (const c of sampleClaims()) {
     const b = plan.sections.find((s) => s.id === c.section)?.blocks[c.block];
-    if (!b || (b.sound.mode !== "vo" && b.sound.mode !== "sync") || b.sound.text !== c.line) continue;
+    if (!b || !hasWords(b) || b.sound.text !== c.line) continue;
     await addFilmRule(db, projectId, c.rule, plan.acts.length, now + n++);
   }
   return n;
@@ -545,7 +548,7 @@ export async function editShot(
     n += 1;
   }
   const line = (to.line ?? "").replace(/\s+/g, " ").trim().slice(0, 2000);
-  if (line && b.sound.mode === "vo" && line !== b.sound.text) {
+  if (line && ownLine(b) && line !== b.sound.text) {
     await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, line, text: `${name}: the line is rewritten.` }, plan.acts.length, now + n);
     n += 1;
   }
@@ -559,7 +562,7 @@ export async function editShot(
   }
   /* How it's told: only your own line can move, and only a change is written. */
   const device = to.device === "kinetic" || to.device === "held" ? to.device : null;
-  if (device && (b.sound.mode === "vo" || (device === "held" && b.device)) && device !== (b.device ?? "held")) {
+  if (device && (ownLine(b) || (device === "held" && b.device)) && device !== (b.device ?? "held")) {
     await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, device, text: `${name}: ${device === "kinetic" ? "told with words that move" : "held, as planned"}.` }, plan.acts.length, now + n);
     n += 1;
   }
@@ -675,7 +678,7 @@ export async function setClaim(
 ): Promise<number> {
   const sec = plan.sections.find((s) => s.id === ref.section);
   const b = sec?.blocks[ref.i];
-  if (!sec || !b || (b.sound.mode !== "vo" && b.sound.mode !== "sync")) return 0;
+  if (!sec || !b || !hasWords(b)) return 0;
   const mine = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "claim" && r.section === ref.section && r.block === ref.i);
   if (!to.claim) {
     for (const r of mine) await setFilmRule(db, projectId, String(r.id), false);

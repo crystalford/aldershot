@@ -970,6 +970,33 @@ async function main() {
     });
   }
 
+  /* HOW A FILM IS TOLD (decision 61): hidden until a script is in the box, and what is chosen there is what the film's Rules say. */
+  await press("Words on screen, chosen in the room's box, makes a film with nothing to record and nobody on camera", async () => {
+    await go(BASE + "/make");
+    const row = page.locator("#toldRow");
+    if (await row.isVisible()) return "the choice shows before anything is typed";
+    await page.locator("#composer #brief").fill("# The grass\n\nThe grass held the soil on the plains for longer than anyone had farmed them. Then came the plow.\n\n# The dust\n\nThen the rain stopped, and the wind took the soil. They called the storms black blizzards, and families packed up and left.");
+    if ((await until(async () => await row.isVisible())) !== true) return "a script is in the box and the choice never shows";
+    await row.locator('input[value="words"]').check();
+    if (process.env.TOLD_SHOT) await page.screenshot({ path: process.env.TOLD_SHOT + "-box.png" });
+    await page.locator('#composer button[type="submit"]').click();
+    const went = await until(async () => /\/p\/[^/]+\/film$/.test(new URL(page.url()).pathname) || "it stayed on " + page.url().replace(BASE, ""), 15000);
+    if (went !== true) return went;
+    const film = page.url().split("?")[0];
+    if (process.env.TOLD_SHOT) await page.screenshot({ path: process.env.TOLD_SHOT + "-film.png" });
+    const shots = JSON.parse(await page.locator("#film-play").textContent()).shots.filter((x) => x.look !== "credits");
+    if (!shots.some((x) => x.sound.mode === "words" && x.kinetic)) return "no line is drawn on the picture";
+    if (shots.some((x) => x.sound.mode === "vo" || x.look === "you")) return "a shot still waits for a voice or for you on camera";
+    await go(film + "?lens=rules");
+    for (const rule of ["voice", "camera"]) if ((await page.locator('form[action$="/film/wide/' + rule + '"] button').getAttribute("aria-checked")) !== "false") return "the " + rule + " rule isn't off";
+    if (process.env.TOLD_SHOT) await page.screenshot({ path: process.env.TOLD_SHOT + "-rules.png" });
+    /* And back on: the same lines are said again. */
+    await page.locator('form[action$="/film/wide/voice"] button').click();
+    if ((await until(async () => (await page.locator('form[action$="/film/wide/voice"] button').getAttribute("aria-checked")) === "true")) !== true) return "the voice rule didn't switch on";
+    const back = JSON.parse(await page.locator("#film-play").textContent()).shots;
+    return back.some((x) => x.sound.mode === "vo") && !back.some((x) => x.sound.mode === "words") || "with the voice back on, the lines aren't said";
+  });
+
   /* ONE BOX, THREE DOORS (src/door.ts). In the room: a script pasted in says it becomes a film, and Run it makes the film, with no "Which video?". */
   await press("a script pasted in the room's box says it becomes a film, and Run it makes the film", async () => {
     await go(BASE + "/make");

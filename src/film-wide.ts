@@ -39,15 +39,25 @@
 
 import { ulid } from "./id.ts";
 
-export const WIDE_RULES = ["house", "score", "joins", "photos", "facts", "credits", "dissolve", "captions", "strict", "read"] as const;
+export const WIDE_RULES = ["voice", "camera", "house", "score", "joins", "photos", "facts", "credits", "dissolve", "captions", "strict", "read"] as const;
 export type WideRule = (typeof WIDE_RULES)[number];
 export type Wide = Record<WideRule, boolean>;
 
 /** The canvas's defaults (`rule(id)`). */
-export const WIDE_DEFAULT: Wide = { house: true, score: true, joins: true, photos: true, facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false };
+export const WIDE_DEFAULT: Wide = { voice: true, camera: true, house: true, score: true, joins: true, photos: true, facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false };
 
 /** Each rule in the canvas's words (`RL`). */
 export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
+  voice: {
+    /* Not the canvas's: the owner's ask of 23 Dec, a film told with no voice (decision 61; src/film-plan.ts, `toldPlan`). */
+    name: "Told in your voice",
+    line: "You read the script and your reading sets the timing. Off, every line you would say is words on the picture instead, and nothing waits to be recorded.",
+  },
+  camera: {
+    /* Not the canvas's: the owner's ask of 23 Dec, a film with no places kept for the person on camera (decision 61). */
+    name: "You appear on camera",
+    line: "The film keeps a place for each line you say to camera. Off, those shots are footage Scout looks for, and nothing waits for you to film it.",
+  },
   house: {
     /* Not the canvas's: the owner's ask of 20 Dec, a look every film has from the start (src/house.ts). */
     name: "The house look",
@@ -103,6 +113,42 @@ export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
   },
 };
 
+/**
+ * HOW A FILM IS TOLD, as the person chooses it when they start one (decision
+ * 61): one of three, and each is two of the rules above, so it can be read
+ * and changed under Rules like any other.
+ */
+export const TOLD_WAYS = ["words", "voice", "camera"] as const;
+export type ToldWay = (typeof TOLD_WAYS)[number];
+export const TOLD_TEXT: Record<ToldWay, { name: string; line: string }> = {
+  words: { name: "Words on screen", line: "No voice and no camera. The script appears over the pictures, timed to the cuts." },
+  voice: { name: "My voice", line: "You read the script through once. Your reading sets the timing of every cut." },
+  camera: { name: "Me on camera", line: "It keeps a place for each line you say to camera and cuts the footage around it." },
+};
+/** What a new film is told with when nobody says: a voice over pictures, so nothing waits for the person to film themselves. */
+export const TOLD_FIRST: ToldWay = "voice";
+export const isToldWay = (v: unknown): v is ToldWay => typeof v === "string" && (TOLD_WAYS as readonly string[]).includes(v);
+/** The two rules a way of telling is. */
+export const toldRules = (way: ToldWay): { voice: boolean; camera: boolean } => ({ voice: way !== "words", camera: way === "camera" });
+/** The way of telling the rules stand at. On camera with no voice isn't one of the three: it reads as words on screen, which is what plays. */
+export const toldOf = (w: Pick<Wide, "voice" | "camera">): ToldWay => (!w.voice ? "words" : w.camera ? "camera" : "voice");
+
+/** A new film told the way the person chose. Two switches, each a row like any other. */
+export async function setTold(db: D1Database, projectId: string, way: ToldWay, now = Date.now()): Promise<void> {
+  const r = toldRules(way);
+  await setWide(db, projectId, "voice", r.voice, now);
+  await setWide(db, projectId, "camera", r.camera, now + 1);
+}
+
+/** The choice as the two start screens draw it: three plain radio buttons and the chosen one's sentence. */
+export function toldChoice(chosen: ToldWay = TOLD_FIRST): string {
+  const opts = TOLD_WAYS.map(
+    (w) =>
+      `<label style="display:inline-flex;gap:7px;align-items:center;min-height:32px;cursor:pointer;white-space:nowrap"><input type="radio" name="told" value="${w}"${w === chosen ? " checked" : ""} title="${TOLD_TEXT[w].line}" style="margin:0;accent-color:#ECECF1">${TOLD_TEXT[w].name}</label>`,
+  ).join("");
+  return `<div role="radiogroup" aria-label="Told with" style="display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;font-size:13.5px;line-height:1.4;color:rgba(236,236,241,0.86)"><span style="color:rgba(236,236,241,0.55)">Told with</span>${opts}</div>`;
+}
+
 /** The two ways "Generated pictures and the facts" can stand, in the canvas's words: [not strict, strict]. */
 export const STRICT_CHOICES = ["Depict it, labelled", "Strict"] as const;
 
@@ -127,6 +173,11 @@ const OFF = /\b(off|no|without|remove|hide|drop|stop|lose|don'?t|never)\b/;
 export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
   const t = plain(text);
   if (/\?$/.test(t) || /^(what|why|how|when|where|who|which|is|are|does|do|did|can|could|should|would)\b/.test(t)) return null;
+  /* "Words on screen", "no voiceover", "I won't narrate it" — and "I'll narrate it", "use my voice". */
+  if (/\bwords on (the )?(screen|picture)\b/.test(t) && !/\b(no|without|not|stop|drop|lose)\b.{0,12}\bwords on\b/.test(t)) return { rule: "voice", on: false };
+  if (/\b(voice.?over|narrat\w*|my voice)\b/.test(t)) return { rule: "voice", on: !OFF.test(t) && !/\bwon'?t\b/.test(t) };
+  /* "I won't be on camera", "no shots of me", "keep me off camera" — and "put me on camera". */
+  if (/\b(on|to|off) camera\b/.test(t) || /\bshots? of me\b/.test(t)) return { rule: "camera", on: !OFF.test(t) && !/\b(won'?t|off camera|not)\b/.test(t) };
   /* "Check the facts", "trace my claims" — and "stop checking the facts". */
   if (/\b(check|checking|trace|tracing|source|sourcing)\b.{0,12}\b(facts?|claims?)\b/.test(t)) return { rule: "facts", on: !OFF.test(t) };
   if (/\b(captions?|subtitles?)\b/.test(t)) return { rule: "captions", on: !OFF.test(t) };
@@ -157,6 +208,8 @@ export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
 }
 
 const STANDS: Record<WideRule, [on: string, off: string]> = {
+  voice: ["The film is told in your voice.", "The film is told with words on the picture. There is nothing to record."],
+  camera: ["The film keeps a place for each line you say to camera.", "You are not on camera in this film. Those shots are footage Scout looks for."],
   house: ["The film has the house look: the light, the grain, the chapter marks and the sound.", "The film is its shots, with nothing laid over them."],
   score: ["A scene has its own music, made from its picture.", "A scene has no music of its own."],
   joins: ["A clip’s own sound comes in before its picture and runs on after it, and a still keeps drifting the way the last shot moved.", "Every cut is clean: nothing carries across."],

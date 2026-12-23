@@ -41,6 +41,7 @@
  * PURE. The data only; src/ui/pages/film-player.ts draws it and plays it.
  */
 
+import { hasWords } from "./film-plan.ts";
 import { FETCHED_TERMS } from "./home-fetch.ts";
 import { findEmbed } from "./find-embed.ts";
 import type { ComputedFilm, PictureState } from "./film-plan.ts";
@@ -154,7 +155,7 @@ export interface PlayShot {
   /** For the credits at the end: every credit, in the order the shots appear. */
   roll?: string[];
   sound: {
-    mode: "vo" | "sync" | "breathe" | "silence";
+    mode: "vo" | "sync" | "breathe" | "silence" | "words";
     /** "Your voice, recorded" — the canvas's line over the words. */
     says: string;
     text: string;
@@ -175,7 +176,7 @@ export const STOCK_CLIP_LABEL = "Footage from a stock library";
 export const FETCHED_LABEL = "Footage fetched by your computer";
 /** What the player says a shot heard in its clip's own sound is. */
 export const CLIP_SOUND_NAME = "The clip’s own sound";
-const SOUND_NAME = { vo: "Your voice", sync: "In their words", breathe: "Breathe", silence: "Silence" } as const;
+const SOUND_NAME = { vo: "Your voice", sync: "In their words", breathe: "Breathe", silence: "Silence", words: "Words on the picture" } as const;
 
 /**
  * THE LABEL ON A GENERATED PICTURE — invariant 8, and the canvas's two
@@ -368,7 +369,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const own = b.own ?? {};
       /* A speed ramp is drawn over a still or over the words of a shot not made yet. Its plate while it races is the stretch itself ("11 days"); what it stops on is the line, and what the picture shows where nothing is said. The plate used to be what the shot shows, and the first film rendered for real raced past the name of a stock photograph. */
       const embed = f && kind === "found" && (status === "have" || status === "approved") && !file && !filmed ? findEmbed(f.url, mode === "sync") : null;
-      const ramp = b.device === "ramp" && b.ramp && rampable(b) && RAMP_LOOKS.includes(look) && !embed ? { ...b.ramp, label: spanSays(b.ramp.span), moment: mode === "vo" || mode === "sync" ? b.sound.text : b.picture.what, solid: look !== "picture" } : null;
+      const ramp = b.device === "ramp" && b.ramp && rampable(b) && RAMP_LOOKS.includes(look) && !embed ? { ...b.ramp, label: spanSays(b.ramp.span), moment: mode === "vo" || mode === "sync" || mode === "words" ? b.sound.text : b.picture.what, solid: look !== "picture" } : null;
       const creditOn = own.credit ?? wide.credits;
       if (credit && creditOn) shown.add(credit);
       if (isMontage && creditOn) for (const c of cutCredits) if (c) shown.add(c);
@@ -394,7 +395,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         what: b.picture.what,
         /* A link of yours is a preview like Scout's find, and says whose it is. */
         /* A motion graphic told as a speed ramp is made: the ramp is its picture, and nothing says "not made yet" over it. */
-        label: filmed || (ramp && kind === "sketch") ? "" : photo?.stock ? STOCK_LABEL : clip?.stock?.licence === FETCHED_TERMS ? FETCHED_LABEL : clip?.stock ? STOCK_CLIP_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, (b.sound.mode === "vo" || b.sound.mode === "sync") && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
+        label: filmed || (ramp && kind === "sketch") ? "" : photo?.stock ? STOCK_LABEL : clip?.stock?.licence === FETCHED_TERMS ? FETCHED_LABEL : clip?.stock ? STOCK_CLIP_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, hasWords(b) && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
         faint: !filmed && ((ghost && !(ramp && kind === "sketch")) || kind === "hold"),
         drawing: cited ?? drawing,
         ...(cited ? { cited: true } : {}),
@@ -418,7 +419,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         ...(montage ? { montage } : {}),
         /* Words that move are the words on screen already: captions under them would say everything twice. */
         captions: (own.captions ?? wide.captions) && mode === "vo" && b.device !== "kinetic" && !ramp,
-        kinetic: b.device === "kinetic" && mode === "vo",
+        /* A line nobody says is always its words on the picture (decision 61). */
+        kinetic: (b.device === "kinetic" && mode === "vo") || (mode === "words" && !ramp),
         ramp,
         sound: {
           mode,

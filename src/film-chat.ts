@@ -9,6 +9,7 @@
  * person who says what it suggests gets it done.
  */
 
+import { ownLine } from "./film-plan.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import type { TalkLine } from "./film-talk-store.ts";
 import type { TalkTurn } from "./talk-stream.ts";
@@ -35,7 +36,7 @@ export function filmChatSystem(o: { title: string; claim: string; film: Computed
   const f = o.film;
   let script = "";
   for (const s of f.sections) {
-    const lines = s.blocks.map((b) => (b.sound.mode === "vo" ? b.sound.text : `[${b.picture.what}]`).slice(0, 160)).join(" / ");
+    const lines = s.blocks.map((b) => (ownLine(b) ? b.sound.text : `[${b.picture.what}]`).slice(0, 160)).join(" / ");
     const add = `${s.n}. ${s.title} — ${lines}\n`;
     if (script.length + add.length > SCRIPT_CHARS) {
       script += `… and ${f.sections.length - s.n + 1} more scenes.\n`;

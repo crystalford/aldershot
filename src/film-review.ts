@@ -40,6 +40,7 @@
  * lens (src/ui/pages/film-review.ts).
  */
 
+import { hasWords } from "./film-plan.ts";
 import type { Claim } from "./film-claims.ts";
 import type { BlockRef } from "./film-needs.ts";
 import type { ComputedFilm, SectionRule } from "./film-plan.ts";
@@ -107,7 +108,7 @@ export function reviewQueue(film: ComputedFilm, claims: Claim[], rules: SectionR
   const lines: Array<Omit<ReviewLine, "tier" | "why">> = [];
   for (const s of film.sections) {
     s.blocks.forEach((b, i) => {
-      if ((b.sound.mode !== "vo" && b.sound.mode !== "sync") || !b.sound.text.trim()) return;
+      if (!hasWords(b) || !b.sound.text.trim()) return;
       lines.push({ ref: { section: s.id, i }, scene: s.title, sceneN: s.n, startS: b.startS, text: b.sound.text });
     });
   }
