@@ -426,8 +426,8 @@ export function renderLanding(d: LandingData): string {
   const h = L.hero(LANDING_STILL_S);
   const moves = L.moves(LANDING_STILL_S);
   const plan = L.plan(0, 0);
-  /* The page ends at night: the hero's day, hours on. A still, cut to a band across the page. */
-  const night = L.markup({ rects: [], circles: [], paths: [], texts: [], art: (id: string) => L.bay(id, "night") }, "ln-night", "0 60 960 300");
+  /* The page's own picture, outside the film: the bay under the ridge, cut to a band across the page before it asks. */
+  const place = L.markup({ rects: [], circles: [], paths: [], texts: [], art: (id: string) => L.bay(id) }, "ln-place", "0 150 960 300");
   const card = "border-radius:14px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)";
   const k = (t: string) => `<div class="ln-k">${t}</div>`;
   const feat = (t: string) => `<div style="display:flex;gap:9px;font-size:13.5px;line-height:1.45;color:rgba(236,236,241,0.75)"><span style="flex:none;color:${GREEN}">✓</span><span>${t}</span></div>`;
@@ -454,6 +454,7 @@ export function renderLanding(d: LandingData): string {
   @keyframes lnGlint{0%,100%{opacity:.12}50%{opacity:1}}
   @keyframes lnTwinkle{0%,100%{opacity:1}50%{opacity:.25}}
   @keyframes lnArrive{from{opacity:0}to{opacity:1}}
+  @keyframes lnRise{from{transform:translateY(30px)}to{transform:translateY(-8px)}}
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
   .ln-w{max-width:1160px;margin:0 auto;padding:0 clamp(16px,4vw,32px)}
   .ln-sec{padding:clamp(64px,10vw,120px) 0;border-top:1px solid rgba(255,255,255,0.06)}
@@ -672,7 +673,7 @@ export function renderLanding(d: LandingData): string {
 
   <div class="ln-sec" style="text-align:center">
     <div class="ln-w">
-      <div aria-hidden="true" style="position:relative;margin:0 auto clamp(32px,5vw,56px);max-width:1096px;aspect-ratio:16/5;border-radius:16px;overflow:hidden">${night}</div>
+      <div aria-hidden="true" style="position:relative;margin:0 auto clamp(32px,5vw,56px);max-width:1096px;aspect-ratio:16/5;border-radius:16px;overflow:hidden">${place}</div>
       <div style="font-size:clamp(32px,4.8vw,56px);line-height:1.05;font-weight:700;letter-spacing:-0.035em">Say what your film is about. Watch it come together.</div>
       <div style="margin-top:28px">${signInForm("footer-form", "Start a film", true, d.google, BOTH_WAYS)}</div>
       <div style="margin-top:18px"><a href="/manual" style="display:inline-block;font-size:15px;font-weight:600;padding:12px 18px;border-radius:9px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2)">Read how it works</a></div>
