@@ -109,11 +109,9 @@ test("the routes take each door from the box and check it again", () => {
   assert.match(client, /body: JSON\.stringify\(\{ sourceId: "", brief: brief\.value, door: door, told: \(composer\.querySelector\('input\[name="told"\]:checked'\) \|\| \{\}\)\.value \|\| "" \}\),/);
 });
 
-test("the landing page says the same three doors, before anyone signs in", () => {
+test("the landing page offers the same three doors at its box, before anyone signs in", () => {
   const html = renderLanding({ sentTo: null, devLink: null, error: null, google: false } as never);
-  const at = DOORS.map(([bring, back]) => [html.indexOf(`>${bring}<`), html.indexOf(`>${back}<`)]);
-  for (const [a, b] of at) assert.ok(a > 0 && b > a, String(at));
-  /* They were a small table inside the hero, over the box. The owner, 22 Dec, of the page: "so much text and small text and then fine print"; they are the first thing under the hero now, at the size the page is read at (decision 60). */
-  assert.ok(html.indexOf(">A long video<") > html.indexOf('id="start"') && html.indexOf(">A long video<") < html.indexOf('id="rough"'), "the doors are the first thing under the hero");
-  assert.deepEqual(DOORS.map(([b]) => b), ["A long video", "A script", "A subject"], "in the order the room's box reads them: shorts, film, essay");
+  assert.deepEqual(DOORS.map(([b]) => b), ["A subject", "A script", "A long video"]);
+  for (const [i, [bring, , back]] of DOORS.entries()) assert.ok(html.includes(`data-start="${i}" aria-pressed="false"`) && html.includes(`>${bring}</button>`) && html.includes(back), bring);
+  assert.ok(html.indexOf('data-start="0"') > html.indexOf('id="start"') && html.indexOf('data-start="2"') < html.indexOf('id="how"'), "under the box, at the top");
 });

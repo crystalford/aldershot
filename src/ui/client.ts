@@ -3297,6 +3297,14 @@ if ("serviceWorker" in navigator) {
 }
 
 /* ── Home composer ────────────────────────────────────────────────────── */
+/* Signing in lands on Projects. With a sentence waiting from the front page, the start screen is where it was going. */
+try {
+  const waiting = JSON.parse(localStorage.getItem("aldershot:said") || "null");
+  if (waiting && location.pathname === "/" && !location.search) {
+    if (Date.now() - waiting.at < 3600000) location.replace("/make");
+    else localStorage.removeItem("aldershot:said");
+  }
+} catch (e) {}
 const composer = $("#composer");
 if (composer) {
   const brief = $("#brief");
@@ -3474,7 +3482,7 @@ if (composer) {
    * window.doorOf is the server's own reading, built from the same words.
    */
   const doorLine = $("#doorSays");
-  const doorNow = () => (window.doorOf ? window.doorOf({ text: brief.value, video: Boolean(picked) }) : "cut");
+  const doorNow = () => (window.doorOf ? window.doorOf({ text: brief.value, video: Boolean(picked), empty: ($("#toldRow") || { dataset: {} }).dataset.subject === "1" }) : "cut");
   const sayDoor = () => {
     if (!doorLine || !window.DOOR_SAYS) return;
     const door = doorNow();
@@ -3489,6 +3497,12 @@ if (composer) {
     if (go && !go.disabled) go.textContent = door === "ask" ? go.getAttribute("data-ask") : go.getAttribute("data-make");
   };
   brief.addEventListener("input", sayDoor);
+  /* SAID_BEFORE: the sentence typed on the front page before signing in, kept in this browser for an hour. It is put in the box once, and never over something already there. */
+  try {
+    const before = JSON.parse(localStorage.getItem("aldershot:said") || "null");
+    localStorage.removeItem("aldershot:said");
+    if (before && typeof before.text === "string" && Date.now() - before.at < 3600000 && !brief.value.trim()) { brief.value = before.text.slice(0, 600); setTimeout(sayDoor, 0); }
+  } catch (e) {}
   composer.addEventListener("change", sayDoor);
   composer.addEventListener("drop", () => setTimeout(sayDoor, 0));
   $("#clearFile")?.addEventListener("click", () => setTimeout(sayDoor, 0));

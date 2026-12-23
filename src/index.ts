@@ -1697,6 +1697,28 @@ app.post("/api/sources/:id/poster", async (c) => {
  * No requireUser() here for the same reason — it redirects, and a redirect is
  * the wrong answer to a subresource fetch.
  */
+/**
+ * THE FRONT PAGE'S FILM, in parts. It is a static file, and static files here
+ * answer a request for a part with the whole, which Safari will not play
+ * (checked live, 23 Dec: 200 and no content-range). Public, and two files.
+ */
+const SAMPLE_FILES: Record<string, string> = { "film.webm": "video/webm", "film.mp4": "video/mp4" };
+app.get("/sample/:file", async (c) => {
+  const file = c.req.param("file"), type = Object.hasOwn(SAMPLE_FILES, file) ? SAMPLE_FILES[file] : undefined;
+  if (!type) return c.notFound();
+  const got = await c.env.ASSETS?.fetch(new URL(`/assets/dust-bowl/${file}`, c.req.url));
+  if (!got?.ok) return c.notFound();
+  const all = await got.arrayBuffer(), total = all.byteLength;
+  const headers = { "content-type": type, "accept-ranges": "bytes", "cache-control": "public, max-age=86400" };
+  const m = /^bytes=(\d*)-(\d*)$/.exec((c.req.header("range") ?? "").trim());
+  if (!m || (!m[1] && !m[2])) return new Response(all, { headers: { ...headers, "content-length": String(total) } });
+  /* "bytes=-500" is the last five hundred. */
+  const from = m[1] ? Number(m[1]) : Math.max(0, total - Number(m[2]));
+  const to = m[1] && m[2] ? Math.min(Number(m[2]), total - 1) : total - 1;
+  if (from >= total || to < from) return new Response(null, { status: 416, headers: { "content-range": `bytes */${total}` } });
+  return new Response(all.slice(from, to + 1), { status: 206, headers: { ...headers, "content-range": `bytes ${from}-${to}/${total}`, "content-length": String(to - from + 1) } });
+});
+
 app.get("/media/*", async (c) => {
   const key = c.req.path.replace(/^\/media\//, "");
 
@@ -10486,6 +10508,10 @@ app.post("/api/begin", async (c) => {
      * drafts a script from it (src/film-draft.ts). Nothing is drafted by
      * arriving: that is a press, on a page that says what it does.
      */
+    /* A SUBJECT, ON AN ACCOUNT WITH NOTHING IN IT: there is no footage to cut from, so a sentence that asks for nothing else is what a film is about (src/door.ts). The front page promises this. Checked again here, never on the page's word alone. */
+    if ((b as { door?: string }).door === "essay" && !scope && doorOf({ text: brief, video: false, empty: true }) === "essay" && !(await listMoments(c.env.DB, user.id, 1)).length) {
+      return c.json({ intent: "essay", projectId: null, jobId: null, href: `/film/new?topic=${encodeURIComponent(brief.slice(0, TOPIC_MAX))}&go=1&told=${toldAsked((b as { told?: unknown }).told)}` });
+    }
     if (readIntent(brief) === "essay") {
       if (!scope && !(await listMoments(c.env.DB, user.id, 1)).length) {
         return c.json({ intent: "essay", projectId: null, jobId: null, href: `/film/new?topic=${encodeURIComponent(brief.slice(0, TOPIC_MAX))}&go=1&told=${toldAsked((b as { told?: unknown }).told)}` });
