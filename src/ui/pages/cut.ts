@@ -1171,9 +1171,9 @@ function blockRow(
         ? "position:absolute;right:0;top:2px;display:flex;align-items:center;gap:4px"
         : "flex:none;display:flex;align-items:center;gap:4px"
     }">
+      ${script ? "" : short}
       ${script ? "" : judged}
       ${script ? "" : arrow(-1, i === 0) + arrow(1, i === total - 1)}
-      ${script ? "" : short}
       ${script ? "" : picture}
       <button class="blk-strike" data-block="${esc(b.id)}"
         style="background:none;border:none;padding:0;cursor:pointer;font-family:${FONT.ui}"><span class="seg-pill" data-kept="${struck ? 0 : 1}">${struck ? "Add back" : "Cut"}</span></button>
@@ -2390,7 +2390,8 @@ function assistant(d: CutData, player: string): string {
 
   const quick = (cls: string, label: string, n: string, live: boolean, gold = false) =>
     `<button type="button" class="${cls}"${live ? "" : " disabled"} style="display:flex;align-items:baseline;gap:6px;font-size:${SIZE.meta};font-weight:500;padding:6px 10px;border-radius:${RADIUS.button};background:${C.pill};color:${
-      gold ? ACCENT.gold : "rgba(236,236,241,0.7)"
+      /* The one it leads with is brighter, not gold: the owner doesn't want amber as an accent, and a chip isn't the system speaking. */
+      gold ? C.ink : "rgba(236,236,241,0.7)"
     };border:none;cursor:${live ? "pointer" : "default"};font-family:${FONT.ui};white-space:nowrap;${live ? "" : "opacity:.4;"}">
       <span>${label}</span>${n ? `<span data-content style="font-family:${FONT.mono};color:${C.ink32}">${esc(n)}</span>` : ""}
     </button>`;
@@ -2510,7 +2511,7 @@ function assistant(d: CutData, player: string): string {
     <div class="asst-scroll">
       <div class="asst-top">${player}${d.view === "rules" ? "" : rulesDecision(d.rules, d.moments)}${copyOffer(d)}</div>
       <div class="asst-scout">${scoutPanel(d.projectId, d.hasBrief !== false)}</div>
-      <div class="asst-talk" style="display:flex;flex-direction:column;gap:16px;padding:14px 2px">
+      <div class="asst-talk${history.length || opened ? "" : " asst-talk-quiet"}" style="display:flex;flex-direction:column;gap:16px;padding:14px 2px">
         ${talk}
       </div>
     </div>
@@ -2543,14 +2544,14 @@ function assistant(d: CutData, player: string): string {
         start" over "Auto Trim Intro". A destructive button whose name does
         not say what disappears is the thing people are frightened of.
       -->
-      <div style="font-size:${SIZE.meta};font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:${C.ink32};margin-bottom:6px">Clean up</div>
+      <div style="font-size:${SIZE.meta};font-weight:600;color:${C.ink32};margin-bottom:6px">Clean up</div>
       <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px">
         ${quick("clean-fillers", "Remove “um” and “uh”", note(d.cleanups.fillers), d.cleanups.fillers.found > 0)}
         ${quick("clean-pauses", "Tighten silences", note(d.cleanups.pauses), d.cleanups.pauses.found > 0)}
         ${ask("Start where I start", "cut everything before the first real sentence — the mic check, the throat clearing, the false start")}
       </div>
 
-      <div style="font-size:${SIZE.meta};font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:${C.ink32};margin-bottom:6px">Shape it</div>
+      <div style="font-size:${SIZE.meta};font-weight:600;color:${C.ink32};margin-bottom:6px">Shape it</div>
       <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px">
         ${quick("find-good", "Keep only the good bits", "", true, true)}
         ${ask("Cut the tangents", "cut the tangents and the bits that go nowhere")}

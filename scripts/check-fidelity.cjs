@@ -654,6 +654,9 @@ const protoRaw = normalise(PROTO);
  * would have hidden the next paraphrase along with this one.
  */
 const SIGNED_OFF = new Map([
+  /* SETTINGS, GONE OVER (the owner, 22 Dec: "go through the entire UI, go through the, you know, settings… upgrade it"). */
+  ["Only you see this", "Beside what only the owner is shown. The newest design's own words for it (design/canvas/Settings.dc.html, which this check does not read): a gold badge in capitals was there."],
+  ["Whether it is working, and what went wrong", "The one line the two panels about how the product itself is running are folded under: the names of the two, joined."],
   /* THE FILM'S STYLE (src/film-style.ts; the owner, 22 Dec: "how to tell it to, you know, change the style… could you tell it to make it professional"). On Rules, for a film with a part told as a scene. */
   ["How the scenes look and move", "The style card's name, at the top of Rules."],
   ["In your own words: the pace, the mood, a film it should feel like. Every scene made from now on is made to it.", "What it is, under the name."],
