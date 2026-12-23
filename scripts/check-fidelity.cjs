@@ -568,7 +568,8 @@ function checkWiring() {
   }
   /* Hooks that exist for CSS or layout only. Each one is a deliberate
      exemption, not a way to quiet the check. */
-  const PRESENTATIONAL = new Set(['chip', 'editor-aside', 'nav-anchor', 'sel-box', 'seg-pill', 'rec-bar', 'blk-frame', 'scn-f']);
+  /* ln-page, ln-t and ln-s are the front page's type (decision 60): a link or a button there takes its size from one of them and sets none of its own. */
+  const PRESENTATIONAL = new Set(['chip', 'editor-aside', 'nav-anchor', 'sel-box', 'seg-pill', 'rec-bar', 'blk-frame', 'scn-f', 'ln-page', 'ln-t', 'ln-s']);
   const orphanClasses = [...rendered]
     .filter((c) => !PRESENTATIONAL.has(c))
     .filter((c) => !new RegExp(`["'.]${c.replace(/[-]/g, '\\-')}\\b`).test(client));
@@ -654,19 +655,35 @@ const protoRaw = normalise(PROTO);
  * would have hidden the next paraphrase along with this one.
  */
 const SIGNED_OFF = new Map([
-  /* THE FRONT PAGE IN COLOUR, SELLING WHAT CAN BE HAD (decision 58; the owner, 22 Dec: "go ahead and make it look great", after "Maybe the free is just BYOK… it's got to be prepaid too, just like Claude"). */
-  ["Or show it. Give the conversation a still from a film you like, and the scenes it makes take their light and colour from it.", "Under Directing: a picture to go by (src/film-style.ts), which the canvas has no word for."],
+  /* THE FRONT PAGE, ONE THING AT A TIME (decision 60, after 58; the owner, 22 Dec: "the landing page is actually a mess. There's so much text and small text and then fine print… Let's do better", and "i think the copy needs work too"). The canvas's words for this page were rewritten as sentences a person would say; each is signed off here. */
+  ["Say what your film is about. Aldershot builds it with you.", "The page's heading. The canvas's was one long line that had to be read twice."],
+  ["For video essays and documentaries. You get the whole film on the first day as a rough version you can play, then replace its sketches with real footage, one scene at a time.", "Under it: who it is for and what happens, in two sentences. It is also the page's description."],
+  ["Not made yet", "The key to the strip's empty frames, on a wide screen."],
+  ["What you can start with", "The heading over the three doors (DOORS), which were a small table inside the hero."],
+  ["You can watch the whole film on the first day.", "The rough cut's heading."],
+  ["Most AI video tools give you a short clip. Aldershot gives you the whole film as a rough version: every line is in place, and a sketch stands in wherever a picture is missing. Each sketch can then go one of four ways.", "Under it, leading into the four ways a shot can go."],
+  ["You ask for a change in a sentence.", "Directing's heading."],
+  ["Write the change the way you would say it to an editor. Aldershot lists the steps and what they will cost, then does the work while you do something else. You can also show it. Give the conversation a still from a film you like, and the scenes it makes take their light and colour from it.", "Under it: saying a change, and showing a look (src/film-style.ts, a picture to go by)."],
   ["Slower and darker, like the opening of Dune", "Directing's third thing to say: the film's style in a person's own words. The owner's own example."],
-  ["Free on your own keys. Credits for the rest.", "The pricing section's heading. The canvas's four monthly plans were here with a button each, and none could be bought."],
-  ["The thinking runs on your own Claude key, so it costs what Anthropic charges and nothing more. Reading footage and exporting run on our machines: a free account gets a set amount of that each month, and prepaid credits for more are on the way. Changing a cut is always free.", "Under it: who pays for what."],
-  ["Directing, scenes and the conversation on your own Claude key, with nothing added", "The free card's first line."],
-  ["1 footage-hour read a month", "Its second, from PLANS.free: what checkCap refuses past."],
-  ["About $1 of exporting a month on our machines", "Its third, from FREE_CAP_USD: what the brake stops at (decision 57)."],
-  ["Prepaid, the way an API is.", "The credits card, which is tagged Planned."],
-  ["Buy an amount once. Each job draws it down, and nothing runs at zero", "What credits will be."],
-  ["For more footage read, more exporting and 4K", "What they will be for."],
+  ["Scout finds the footage and sources you don't have.", "Scout's heading."],
+  ["Scout searches NASA's library, public archives, podcasts, the news and your own recordings. It looks for evidence for each claim and for where a clip first came from. It links to what it finds, credits it, and checks whether you are allowed to use it.", "Under it."],
+  ["No source was found. The claim stays marked on screen until one is found or you take the claim out.", "Scout's fourth state. The canvas's line turned on a dash."],
+  ["Ten things Aldershot will not do", "The promises' heading."],
+  ["Each one is checked by an automatic test. A change to Aldershot that breaks one does not ship.", "Under it."],
+  ["You get Strong, Worth a look or Long shot, with the reason for it. Tested by failing on any percentage in the app.", "The third promise, opened: what it says and how it is held. The canvas's line turned on a dash."],
+  ["What it costs", "The pricing section's heading. The canvas's four monthly plans were here with a button each, and none could be bought (decision 58)."],
+  ["Aldershot is free to use with your own Claude key. You pay Anthropic for the thinking and nothing to us. Reading footage and exporting run on our machines, and a free account includes a set amount of both each month. Changing a cut never costs anything.", "Under it: who pays for what."],
+  ["On your own keys", "Beside Free."],
+  ["Directing, scenes and the conversation run on your own Claude key", "The free card's first line."],
+  ["1 hour of footage read each month", "Its second, from PLANS.free: what checkCap refuses past."],
+  ["About $1 of exporting each month on our machines", "Its third, from FREE_CAP_USD: what the brake stops at (decision 57)."],
+  ["Export at 1080p", "Its fourth."],
+  ["Planned, not on sale yet", "Beside Credits: there is nothing to press."],
+  ["You buy an amount once, and each job draws it down. Nothing runs when it reaches zero.", "What credits will be."],
+  ["For more footage, more exporting and 4K", "What they will be for."],
   ["For voices and pictures made on our account", "And the other thing they will be for."],
-  ["Not on sale yet.", "Where the credits card's button would be: there is nothing to press."],
+  ["Questions people ask", "The heading over the six questions, which had a label and no heading."],
+  ["Start with one sentence about your film.", "The line the page closes on, over the box."],
   /* SETTINGS, GONE OVER (the owner, 22 Dec: "go through the entire UI, go through the, you know, settings… upgrade it"). */
   ["Only you see this", "Beside what only the owner is shown. The newest design's own words for it (design/canvas/Settings.dc.html, which this check does not read): a gold badge in capitals was there."],
   ["Whether it is working, and what went wrong", "The one line the two panels about how the product itself is running are folded under: the names of the two, joined."],
@@ -798,7 +815,7 @@ const SIGNED_OFF = new Map([
    */
   ...[
     "Sign in",
-    "Already have an account? Same box — we email you a link.",
+    "Already have an account? Use the same box. We email you a link.",
   ].map((t) => [
     t,
     "The returning-user path on the signed-out page. No design draws it: " +
@@ -3053,10 +3070,6 @@ const SIGNED_OFF = new Map([
     "A video is processed once, when you first add it. After that, every edit, short and change is free, and so is a second video cut from the same footage. Storage is permanent on every plan.",
     "The canvas's pricing heading and paragraph (design/canvas/Landing.dc.html, #pricing), with the paragraph's last sentence — generated pictures charged by the second — left off, because nothing here generates pictures yet, and the build's own storage sentence kept." +
       "\n\nThe second video added 20 Dec, the owner's call (plan counts footage read): the argument the 12-DEFERRED pricing note says the page has to make, that a second cut from the same footage costs nothing.",
-  ],
-  [
-    "No card. 1 footage-hour a month, on the house.",
-    "Free, which the canvas doesn't price and the owner chose to keep (2 Dec 2026, \"decide for me\"): one footage-hour a month, from PLANS (src/plans.ts).",
   ],
   [
     "1 footage-hour a month to try it",

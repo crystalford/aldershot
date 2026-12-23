@@ -36,37 +36,48 @@ const MONO = "'IBM Plex Mono',monospace";
 const INK = "#ECECF1";
 
 /*
- * THE CANVAS'S PRICING (design/canvas/Landing.dc.html), with the numbers
- * from PLANS — which is also what checkCap refuses on, so the page selling a
- * plan and the meter enforcing it are one number. The canvas's cards, in its
- * order, with its buttons; Free first, which the canvas doesn't have and this
- * build keeps (src/plans.ts says why). Each card's lines are PLANS' `what`:
- * the canvas's, less the generated seconds, queue and Scout lines nothing
- * here does yet, which the `claims` fidelity rule holds it to.
+ * THE PAGE'S WORDS (decision 60; the owner, 22 Dec: "the landing page is
+ * actually a mess. There's so much text and small text and then fine print
+ * and then other text and big text… Let's do better", and then "i think the
+ * copy needs work too"). A heading names its subject or states one plain
+ * fact. A paragraph is sentences a person would say, one thing each, with no
+ * line that needs the next one to decode it.
  */
+export const HERO_HEAD = "Say what your film is about. Aldershot builds it with you.";
+export const HERO_SAYS = "For video essays and documentaries. You get the whole film on the first day as a rough version you can play, then replace its sketches with real footage, one scene at a time.";
+export const DOORS_HEAD = "What you can start with";
+export const ROUGH_HEAD = "You can watch the whole film on the first day.";
+export const ROUGH_SAYS = "Most AI video tools give you a short clip. Aldershot gives you the whole film as a rough version: every line is in place, and a sketch stands in wherever a picture is missing. Each sketch can then go one of four ways.";
+export const DIRECT_HEAD = "You ask for a change in a sentence.";
+export const DIRECT_SAYS = "Write the change the way you would say it to an editor. Aldershot lists the steps and what they will cost, then does the work while you do something else.";
+/** Under Directing: the look can be shown as well as said (src/film-style.ts, a picture to go by). */
+export const SHOW_IT = "You can also show it. Give the conversation a still from a film you like, and the scenes it makes take their light and colour from it.";
+export const SCOUT_HEAD = "Scout finds the footage and sources you don’t have.";
+export const SCOUT_SAYS = "Scout searches NASA’s library, public archives, podcasts, the news and your own recordings. It looks for evidence for each claim and for where a clip first came from. It links to what it finds, credits it, and checks whether you are allowed to use it.";
+export const PROMISES_HEAD = "Ten things Aldershot will not do";
+export const PROMISES_SAYS = "Each one is checked by an automatic test. A change to Aldershot that breaks one does not ship.";
+export const FAQ_HEAD = "Questions people ask";
+export const CLOSE_HEAD = "Start with one sentence about your film.";
 /*
  * FREE ON YOUR OWN KEYS, CREDITS FOR THE REST (decision 58, after 57; the
  * owner, 22 Dec: "Maybe the free is just BYOK… it's got to be prepaid too,
- * just like Claude"). The four monthly plans were on this page with a button
- * each, and none of them could be bought: billing was never switched on.
- * What a free account gets is what src/spend.ts and src/plans.ts enforce,
- * read from them; credits are named as planned, because they are.
+ * just like Claude"). What a free account gets is what src/spend.ts and
+ * src/plans.ts enforce, read from them; credits are named as planned,
+ * because they are.
  */
-/** Under Directing: the look can be shown as well as said (src/film-style.ts, a picture to go by). */
-export const SHOW_IT = "Or show it. Give the conversation a still from a film you like, and the scenes it makes take their light and colour from it.";
-export const PRICE_HEAD = "Free on your own keys. Credits for the rest.";
-export const PRICE_LINE = "The thinking runs on your own Claude key, so it costs what Anthropic charges and nothing more. Reading footage and exporting run on our machines: a free account gets a set amount of that each month, and prepaid credits for more are on the way. Changing a cut is always free.";
-export const PRICE_FREE = { name: "Free", tag: "Your own keys", btn: "Start free", what: (hours: number, usd: number): string[] => [
-  "Directing, scenes and the conversation on your own Claude key, with nothing added",
-  `${hours} footage-${hours === 1 ? "hour" : "hours"} read a month`,
-  `About $${usd} of exporting a month on our machines`,
-  "1080p",
+export const PRICE_HEAD = "What it costs";
+export const PRICE_LINE = "Aldershot is free to use with your own Claude key. You pay Anthropic for the thinking and nothing to us. Reading footage and exporting run on our machines, and a free account includes a set amount of both each month. Changing a cut never costs anything.";
+export const PRICE_FREE = { name: "Free", tag: "On your own keys", btn: "Start free", what: (hours: number, usd: number): string[] => [
+  "Directing, scenes and the conversation run on your own Claude key",
+  `${hours} ${hours === 1 ? "hour" : "hours"} of footage read each month`,
+  `About $${usd} of exporting each month on our machines`,
+  "Export at 1080p",
 ] } as const;
-export const PRICE_CREDITS = { name: "Credits", tag: "Planned", line: "Prepaid, the way an API is.", what: [
-  "Buy an amount once. Each job draws it down, and nothing runs at zero",
-  "For more footage read, more exporting and 4K",
+export const PRICE_CREDITS = { name: "Credits", tag: "Planned, not on sale yet", what: [
+  "You buy an amount once, and each job draws it down. Nothing runs when it reaches zero.",
+  "For more footage, more exporting and 4K",
   "For voices and pictures made on our account",
-], note: "Not on sale yet." } as const;
+] } as const;
 
 
 /** The wordmark: three bars at falling opacity, the same mark the app uses. */
@@ -84,7 +95,7 @@ function mark(size: number, gold = GOLD): string {
  * does both jobs, and the sentence tells you about the job you did not come
  * for.
  */
-const BOTH_WAYS = "Already have an account? Same box — we email you a link.";
+const BOTH_WAYS = "Already have an account? Use the same box. We email you a link.";
 const EITHER_WAY = "No account yet? The same link makes one.";
 
 /**
@@ -132,16 +143,16 @@ function signInForm(
      * check flagged its invented hexes immediately. Google's own guidelines
      * require their real asset or nothing; nothing is the honest option.
      */
-    ? `<a href="/auth/google" style="display:inline-flex;align-items:center;justify-content:center;font-size:14.5px;font-weight:600;padding:12px 26px;border-radius:5px;background:#ECECF1;color:#131316;white-space:nowrap">Continue with Google</a>
-      <div style="font-size:12px;color:rgba(236,236,241,0.3);margin:14px 0 10px">or use your email</div>`
+    ? `<a href="/auth/google" style="display:inline-flex;align-items:center;justify-content:center;font-weight:600;padding:12px 26px;border-radius:8px;background:#ECECF1;color:#131316;white-space:nowrap">Continue with Google</a>
+      <div style="font-size:14px;color:rgba(236,236,241,0.5);margin:14px 0 10px">or use your email</div>`
     : "";
 
   return `<div style="display:flex;flex-direction:column;align-items:${align}">
     ${googleButton}
-    <form method="post" action="/auth/start" id="${id}" style="width:100%;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:${align}">
+    <form method="post" action="/auth/start" id="${id}" style="width:100%;max-width:460px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:${align}">
       ${from ? `<input type="hidden" name="from" value="${esc(from)}"/>` : ""}
-      <input name="email" type="email" required placeholder="you@example.com" aria-label="Your email" style="flex:0 1 260px;min-width:min(220px,100%);background:#1A1A1F;border:none;outline:none;color:#ECECF1;font-size:14px;padding:12px 14px;border-radius:5px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08);font-family:inherit"/>
-      <button type="submit" style="flex:none;font-size:14.5px;font-weight:600;padding:12px 26px;border-radius:5px;background:${primary && !google ? "#ECECF1" : "#232329"};color:${primary && !google ? "#131316" : "#ECECF1"};white-space:nowrap;border:none;cursor:pointer;font-family:inherit">${google ? "Email me a link" : buttonLabel}</button>
+      <input name="email" type="email" required placeholder="you@example.com" aria-label="Your email" style="flex:1 1 220px;min-width:min(220px,100%);background:#1A1A1F;border:none;outline:none;color:#ECECF1;font:inherit;padding:12px 14px;border-radius:8px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1)"/>
+      <button type="submit" style="flex:none;font:inherit;font-weight:600;padding:12px 20px;border-radius:8px;background:${primary && !google ? "#ECECF1" : "#232329"};color:${primary && !google ? "#131316" : "#ECECF1"};white-space:nowrap;border:none;cursor:pointer">${google ? "Email me a link" : buttonLabel}</button>
     </form>
     <!--
       AND THE SAME BOX IS HOW YOU COME BACK.
@@ -150,7 +161,7 @@ function signInForm(
       somebody who has used this before would reasonably assume the signup
       field is not for them. One line, where the decision is made.
     -->
-    <div style="font-size:12px;color:rgba(236,236,241,0.32);margin-top:10px">${esc(aside)}</div>
+    <div style="font-size:14px;line-height:1.5;color:rgba(236,236,241,0.5);margin-top:12px">${esc(aside)}</div>
   </div>`;
 }
 
@@ -288,32 +299,17 @@ export interface LandingData {
  * (design/canvas/Landing.dc.html, renderVals), cut where the build doesn't
  * do the thing yet — the comment at the top of this file says where.
  */
-const FORWARD = [
-  { n: "1", name: "Keep building it here", what: "Scout finds real footage, in your own library and online. Your recordings replace the written lines. Sketches stay, or get replaced. You can watch the film after every change.", tags: ["Scout", "Your library"], state: "In the app", stateColor: GREEN, badgeBg: INK, badgeInk: "#0E0E11" },
-  { n: "2", name: "Finish it in your editor", what: "Export the timeline as a file Premiere and Resolve open. Every shot is on it, and a marker on each says where it came from and what backs it. Captions and credits come too. Finish the cut by hand, in the tool you already use.", tags: ["Timeline", "Markers", "Captions", "Credits"], state: "In the app", stateColor: GREEN, badgeBg: "rgba(236,236,241,0.1)", badgeInk: INK },
-  { n: "3", name: "Publish it", what: "Send it straight to YouTube with chapters, a description, and a page listing your sources. The shorts go with it.", tags: ["YouTube", "Chapters", "Shorts"], state: "Planned", stateColor: "rgba(236,236,241,0.5)", badgeBg: "rgba(236,236,241,0.1)", badgeInk: INK },
-  { n: "4", name: "Work on it from Claude", what: "Aldershot as a tool Claude can use, so you can ask for changes to your film from anywhere you talk to Claude.", tags: ["MCP"], state: "Being researched", stateColor: "rgba(236,236,241,0.5)", badgeBg: "rgba(111,140,255,0.16)", badgeInk: "#B9C6FF" },
-];
-
-const STEPS5: Array<[string, string, string, boolean]> = [
-  ["Written", "Aldershot drafts the lines. Change any of them by asking.", "Aldershot", true],
-  ["Proven", "Each claim gets a source — or is marked as having none.", "Scout", true],
-  ["Voiced", "You read the script through. Your reading sets the timing.", "You", false],
-  ["Pictured", "Each shot goes from a sketch to the real thing, cut to your voice.", "The crew, then you", false],
-  ["Watched", "You watch the scene once, start to finish.", "You", false],
-];
-
-const SCOUT: Array<[string, string, string, string, string]> = [
-  ["Linked", GREEN, "none", "Found and checked. It’s credited on screen and plays from the original.", ""],
-  ["A ghost", "transparent", "inset 0 0 0 1.5px #E3A29B", "Not cleared yet, or not found yet. It shows in the film, but the film can’t be exported until it’s sorted out.", ""],
-  ["Traced", "#6F8CFF", "none", "The original source has been found: the programme, the publication, the date.", ""],
-  ["Nothing backs this", "#E3A29B", "none", "No source was found. The claim stays marked on screen until one is — or you take it out.", ""],
+const SCOUT: Array<[string, string, string, string]> = [
+  ["Linked", GREEN, "none", "Found and checked. It’s credited on screen and plays from the original."],
+  ["A ghost", "transparent", "inset 0 0 0 1.5px #E3A29B", "Not cleared yet, or not found yet. It shows in the film, but the film can’t be exported until it’s sorted out."],
+  ["Traced", "#6F8CFF", "none", "The original source has been found: the programme, the publication, the date."],
+  ["Nothing backs this", "#E3A29B", "none", "No source was found. The claim stays marked on screen until one is found or you take the claim out."],
 ];
 
 const PROMISES: Array<[string, string, string]> = [
   ["It won’t leave old edits behind.", "Change a rule and the cut is rebuilt from scratch, so nothing from the old version hangs around.", "Tested by rebuilding the cut from its rules alone."],
   ["AI doesn’t decide where cuts land.", "The AI suggests what should happen. Ordinary code works out the exact timing, and every edit is checked before you see it.", "Tested against every kind of answer the AI can give."],
-  ["No scores or percentages.", "You get Strong, Worth a look or Long shot instead — with the reason.", "Tested by failing on any percentage in the app."],
+  ["No scores or percentages.", "You get Strong, Worth a look or Long shot, with the reason for it.", "Tested by failing on any percentage in the app."],
   ["It tells you when nothing backs a claim.", "If no source is found, it says so. It never swaps in something that’s only close.", "Tested by checking near misses are never treated as matches."],
   ["Your footage is processed once.", "You pay to process a video once. Editing after that is free.", "Tested by a guard on the only route that processes footage."],
   ["Deleting can be undone for 30 days.", "Rules switch off instead of disappearing, and anything you remove can be restored for 30 days.", "Tested by deleting, restoring and comparing."],
@@ -418,11 +414,6 @@ export const DOORS: Array<[string, string]> = [
   ["A subject", "a researched essay, with its sources"],
 ];
 
-function threeDoors(): string {
-  return `<div style="margin-top:26px;max-width:520px;display:grid;grid-template-columns:auto 1fr;column-gap:16px;row-gap:9px;font-size:15px;line-height:1.45">
-    ${DOORS.map(([bring, back]) => `<span style="font-weight:600;color:#ECECF1;white-space:nowrap">${esc(bring)}</span><span style="color:rgba(236,236,241,0.62)">${esc(back)}</span>`).join("")}
-  </div>`;
-}
 export function renderLanding(d: LandingData): string {
   const L = landingEngine();
   const h = L.hero(LANDING_STILL_S);
@@ -431,15 +422,19 @@ export function renderLanding(d: LandingData): string {
   /* The page's own picture, outside the film: the bay under the ridge, cut to a band across the page before it asks. */
   const place = L.markup({ rects: [], circles: [], paths: [], texts: [], art: (id: string) => L.bay(id) }, "ln-place", "0 150 960 300");
   const card = "border-radius:14px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)";
-  const k = (t: string) => `<div class="ln-k">${t}</div>`;
-  const feat = (t: string) => `<div style="display:flex;gap:9px;font-size:13.5px;line-height:1.45;color:rgba(236,236,241,0.75)"><span style="flex:none;color:${GREEN}">✓</span><span>${t}</span></div>`;
+  const line = "1px solid rgba(255,255,255,0.07)";
+  const feat = (t: string) => `<div style="display:flex;gap:10px"><span style="flex:none;color:${GREEN}">✓</span><span>${t}</span></div>`;
+  const fold = (q: string, a: string, strong: boolean) => `<details style="border-bottom:${line};padding:16px 0;break-inside:avoid">
+          <summary${strong ? ' class="ln-t"' : ` style="color:${INK}"`}><span style="display:flex;gap:12px;align-items:baseline"><span class="ln-chev ln-s" aria-hidden="true" style="display:inline-block;transition:transform .2s">▶</span><span>${q}</span></span></summary>
+          <p${strong ? "" : ' class="ln-s"'} style="margin:10px 0 0 26px">${a}</p>
+        </details>`;
 
   return noDevNotes(`<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>Aldershot</title>
-<meta name="description" content="Say what your film is. Aldershot lays it out as a plan that plays from the first minute — every gap a sketch of what should go there — then fills it with you, one small thing at a time."/>
+<meta name="description" content="${esc(HERO_SAYS)}"/>
 <style>${FONT_CSS}</style>
 <style>
   *,*::before,*::after{box-sizing:border-box}
@@ -458,75 +453,74 @@ export function renderLanding(d: LandingData): string {
   @keyframes lnArrive{from{opacity:0}to{opacity:1}}
   @keyframes lnRise{from{transform:translateY(30px)}to{transform:translateY(-8px)}}
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+  /* THE PAGE'S TYPE, ALL OF IT (decision 60): two headings, one size to read, one small. Nothing on the page sets a size of its own. */
+  .ln-page{font-size:clamp(16.5px,1.3vw,18px);line-height:1.6;color:rgba(236,236,241,0.72)}
+  .ln-h1{margin:0;font-size:clamp(38px,4.8vw,64px);line-height:1.02;font-weight:700;letter-spacing:-0.04em;color:${INK}}
+  .ln-h2{margin:0;font-size:clamp(28px,3.6vw,44px);line-height:1.08;font-weight:700;letter-spacing:-0.035em;color:${INK};max-width:18em}
+  .ln-s{font-size:14px;line-height:1.5;color:rgba(236,236,241,0.5)}
+  .ln-t{font-weight:600;color:${INK}}
+  .ln-p{margin:20px 0 0;max-width:34em}
   .ln-w{max-width:1160px;margin:0 auto;padding:0 clamp(16px,4vw,32px)}
-  .ln-sec{padding:clamp(64px,10vw,120px) 0;border-top:1px solid rgba(255,255,255,0.06)}
-  .ln-k{font-size:13.5px;color:rgba(236,236,241,0.5)}
-  .ln-h2{margin:10px 0 0;font-size:clamp(30px,4.4vw,48px);line-height:1.05;font-weight:700;letter-spacing:-0.035em;max-width:780px}
-  .ln-p{margin:18px 0 0;max-width:620px;font-size:16.5px;line-height:1.6;color:rgba(236,236,241,0.66)}
-  .ln-hero{display:grid;grid-template-columns:minmax(0,0.95fr) minmax(0,1.05fr);gap:clamp(28px,5vw,64px);align-items:center}
-  .ln-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center}
-  .ln-rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:rgba(255,255,255,0.06);border-radius:14px;overflow:hidden}
-  .ln-rules>div{background:#121216;padding:20px 22px}
+  .ln-sec{padding:clamp(56px,8vw,104px) 0;border-top:${line}}
+  .ln-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,5vw,64px);align-items:center}
+  .ln-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,64px);align-items:start}
+  .ln-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(12px,2vw,24px)}
+  .ln-cols{columns:2;column-gap:clamp(24px,4vw,64px)}
   /* Its display is here and not on the element: an inline one outranked the rule below that takes it off a phone, so it never left, and Sign in and Start a film were pushed off the side of the screen. */
-  .nav-anchor{display:flex;gap:24px;font-size:13.5px;color:rgba(236,236,241,0.6)}
+  .nav-anchor{display:flex;gap:24px}
   .nav-anchor a:hover{color:${INK}}
+  .ln-legend{display:flex;gap:14px;flex-wrap:wrap}
   details summary{list-style:none;cursor:pointer}
   details summary::-webkit-details-marker{display:none}
   details[open] .ln-chev{transform:rotate(90deg)}
   /* The section anchors are what a phone needs least: the page is one
      scroll. Sign in and Start a film stay — Sign in is not in this class,
-     and test/sign-in-link.test.ts holds it to that. */
-  @media (max-width:960px){.ln-hero,.ln-2{grid-template-columns:1fr}.nav-anchor{display:none}}
+     and test/sign-in-link.test.ts holds it to that. The film's card keeps
+     its picture and its strip there, and loses the key to the strip. */
+  @media (max-width:960px){.ln-hero,.ln-2{grid-template-columns:1fr}.ln-4{grid-template-columns:repeat(2,minmax(0,1fr))}.nav-anchor{display:none}.ln-legend{display:none}}
   /* On a phone the film is first: the page's one picture in colour was a screen and a half down, under the sign-in box. */
   @media (max-width:960px){.ln-hero > :last-child{order:-1}}
   .ln-bar{gap:28px}
-  @media (max-width:720px){.ln-rules{grid-template-columns:1fr}}
+  @media (max-width:720px){.ln-cols{columns:1}}
   @media (max-width:420px){.ln-bar{gap:14px}}
 </style>
 </head>
 <body>
-<div id="top" style="min-height:100vh;background:#0E0E11;color:${INK};font-family:'Instrument Sans',sans-serif;-webkit-font-smoothing:antialiased">
+<div id="top" class="ln-page" style="min-height:100vh;background:#0E0E11;font-family:'Instrument Sans',sans-serif;-webkit-font-smoothing:antialiased">
 
-  <div style="position:sticky;top:0;z-index:30;background:rgba(14,14,17,0.82);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid rgba(255,255,255,0.05)">
+  <div class="ln-s" style="position:sticky;top:0;z-index:30;background:rgba(14,14,17,0.82);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid rgba(255,255,255,0.05)">
     <div class="ln-w ln-bar" style="display:flex;align-items:center;height:60px">
-      <a href="#top" aria-label="Aldershot" style="display:inline-flex;align-items:baseline;gap:4px;font-weight:600;font-size:16px;letter-spacing:-0.01em">aldershot${mark(15.5, INK)}</a>
+      <a href="#top" aria-label="Aldershot" class="ln-page ln-t" style="display:inline-flex;align-items:baseline;gap:4px;letter-spacing:-0.01em">aldershot${mark(15.5, INK)}</a>
       <nav class="nav-anchor"><a href="#rough">The rough cut</a><a href="#direct">Directing</a><a href="#scout">Scout</a><a href="#promises">Promises</a><a href="#pricing">Pricing</a></nav>
       <div style="flex:1"></div>
-      <a href="/signin" style="font-size:13.5px;color:rgba(236,236,241,0.7);white-space:nowrap">Sign in</a>
-      <a href="#start" style="font-size:13.5px;font-weight:600;padding:8px 15px;border-radius:8px;background:${INK};color:#0E0E11;white-space:nowrap">Start a film</a>
+      <a href="/signin" style="color:rgba(236,236,241,0.72);white-space:nowrap">Sign in</a>
+      <a href="#start" style="font-weight:600;padding:8px 15px;border-radius:8px;background:${INK};color:#0E0E11;white-space:nowrap">Start a film</a>
     </div>
   </div>
 
-  <div class="ln-w" style="padding:clamp(48px,8vw,104px) clamp(16px,4vw,32px) clamp(56px,8vw,96px)">
+  <div class="ln-w" style="padding:clamp(32px,7vw,96px) clamp(16px,4vw,32px) clamp(56px,8vw,96px)">
     <div class="ln-hero">
       <div style="animation:lnIn .6s ease both">
-        ${k("For video essays, documentaries — anything with an argument")}
-        <h1 style="margin:16px 0 0;font-size:clamp(40px,5.2vw,66px);line-height:1.02;font-weight:700;letter-spacing:-0.04em">From a sentence to a finished film you can watch all the way through.</h1>
-        <p style="margin:24px 0 0;max-width:520px;font-size:18px;line-height:1.55;color:rgba(236,236,241,0.72)">Say what your film is. Aldershot lays it out as a plan that plays from the first minute — every gap a sketch of what should go there — then fills it with you, one small thing at a time.</p>
+        <h1 class="ln-h1">${HERO_HEAD}</h1>
+        <p class="ln-p">${HERO_SAYS}</p>
         <!--
-          THE CANVAS'S TWO BUTTONS, the first one a sign-in box. "Start a
-          film" opens the app in the canvas; here the app is behind a link in
-          your inbox, so the box is where the button is and says the same.
-          /auth/start sends every outcome back to "/", so what happened is
-          said here, under it, at the top of the page.
+          THE CANVAS'S FIRST BUTTON, as a sign-in box. "Start a film" opens
+          the app in the canvas; here the app is behind a link in your inbox,
+          so the box is where the button is and says the same. /auth/start
+          sends every outcome back to "/", so what happened is said here,
+          under it, at the top of the page.
         -->
-        ${threeDoors()}
-        <div id="start" style="margin-top:26px">${signInForm("hero-form", "Start a film", true, d.google, BOTH_WAYS, "", "flex-start")}</div>
-        <div style="margin-top:16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap">
-          <a href="#rough" style="font-size:14px;font-weight:600;padding:10px 16px;border-radius:9px;background:rgba(111,140,255,0.14);color:#B9C6FF">See how a film develops</a>
-          <span style="font-size:12px;color:rgba(236,236,241,0.4)">No card. ${PLANS.free.what[0].replace(" to try it", "")}, on the house.</span>
-        </div>
-        <div style="margin-top:14px;font-size:13px;color:rgba(236,236,241,0.45)">Your footage is read once. Editing is free, however often you change your mind.</div>
+        <div id="start" style="margin-top:30px">${signInForm("hero-form", "Start a film", true, d.google, BOTH_WAYS, "", "flex-start")}</div>
         ${notice(d)}
       </div>
 
       <div style="animation:lnIn .8s .1s ease both">
         <div style="${card};padding:14px;border-radius:16px;background:#131317">
-          <div style="display:flex;gap:8px;align-items:baseline;padding:2px 4px 10px;font-size:12.5px"><span style="font-weight:600">NASA as a medium</span><span style="color:rgba(236,236,241,0.45)">video essay · 20:00</span><span id="ln-hero-clock" data-content style="margin-left:auto;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)">${esc(h.clock)}</span></div>
+          <div class="ln-s" style="display:flex;gap:12px;align-items:baseline;padding:2px 4px 10px"><span class="ln-t">NASA as a medium</span><span id="ln-hero-clock" data-content style="margin-left:auto;font-variant-numeric:tabular-nums">${esc(h.clock)}</span></div>
           <div style="position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#09090B;container-type:inline-size">
             <div id="ln-hero-pic" style="position:absolute;inset:0">${h.pic}</div>
             <div style="position:absolute;left:0;right:0;bottom:0;height:46%;background:linear-gradient(to bottom,rgba(6,8,16,0),rgba(6,8,16,0.72));pointer-events:none"></div>
-            <div style="position:absolute;left:3%;top:4.5%;display:flex;gap:6px;align-items:center;font-size:2.4cqw;font-weight:600;padding:0.5cqw 1.2cqw;border-radius:0.8cqw;background:rgba(8,8,10,0.66);color:${h.tagColor}"><span id="ln-hero-dot" style="width:1.2cqw;height:1.2cqw;border-radius:50%;background:${h.tagColor};animation:${h.tagAnim}"></span><span id="ln-hero-tag" data-content>${esc(h.tag)}</span></div>
+            <div style="position:absolute;left:3%;top:4.5%;display:flex;gap:6px;align-items:center;font-size:2.4cqw;line-height:1.5;font-weight:600;padding:0.5cqw 1.2cqw;border-radius:0.8cqw;background:rgba(8,8,10,0.66);color:${h.tagColor}"><span id="ln-hero-dot" style="width:1.2cqw;height:1.2cqw;border-radius:50%;background:${h.tagColor};animation:${h.tagAnim}"></span><span id="ln-hero-tag" data-content>${esc(h.tag)}</span></div>
             <div id="ln-hero-line" data-content style="position:absolute;left:6%;right:6%;bottom:7%;text-align:center;font-size:3.6cqw;line-height:1.3;color:#FFFFFF;text-shadow:0 1px 8px rgba(0,0,0,0.9)">${esc(h.line)}</div>
           </div>
           <div style="margin-top:12px;padding:5px;border-radius:9px;background:rgba(236,236,241,0.045);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05)">
@@ -535,27 +529,32 @@ export function renderLanding(d: LandingData): string {
               <div id="ln-hero-head" aria-hidden="true" style="position:absolute;top:-5px;bottom:-5px;left:${h.head};width:2px;margin-left:-1px;border-radius:1px;background:#FFFFFF;box-shadow:0 0 0 1px rgba(8,8,10,0.55), 0 0 10px rgba(255,255,255,0.55);pointer-events:none"></div>
             </div>
           </div>
-          <div style="margin-top:10px;display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:rgba(236,236,241,0.5)">
+          <div class="ln-legend ln-s" style="margin-top:10px">
             ${L.LEGEND.map((lg) => `<span style="display:inline-flex;gap:6px;align-items:center"><span style="width:17px;height:11px;border-radius:2.5px;background:${lg.bg};box-shadow:${lg.ring}"></span>${lg.name}</span>`).join("")}
           </div>
         </div>
-        </div>
-        <div style="margin-top:12px;font-size:12.5px;line-height:1.5;color:rgba(236,236,241,0.45)">This is the sample film the app opens with. Anything not made yet plays as a sketch.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ln-sec">
+    <div class="ln-w ln-2">
+      <h2 class="ln-h2">${DOORS_HEAD}</h2>
+      <div>
+        ${DOORS.map(([bring, back], i) => `<div style="display:grid;grid-template-columns:minmax(7.5em,auto) minmax(0,1fr);column-gap:24px;padding:16px 0;${i ? `border-top:${line}` : "padding-top:4px"}"><span class="ln-t">${esc(bring)}</span><span>${esc(back)}</span></div>`).join("")}
       </div>
     </div>
   </div>
 
   <div id="rough" class="ln-sec">
     <div class="ln-w">
-      ${k("It starts with a rough cut")}
-      <h2 class="ln-h2">You can watch the whole film on day one.</h2>
-      <p class="ln-p">Most AI editors give you a short clip to start with. Aldershot gives you the whole film, rough: every section and every line in place, and a sketch wherever a picture is still missing. Then you choose how to finish it.</p>
-      <div style="margin-top:36px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px">
-        ${FORWARD.map((f) => `<div style="${card};padding:22px 22px 24px">
-          <div style="display:flex;gap:10px;align-items:center"><span style="width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;background:${f.badgeBg};color:${f.badgeInk}">${f.n}</span><span style="font-size:17px;font-weight:600;letter-spacing:-0.01em">${f.name}</span></div>
-          <p style="margin:12px 0 0;font-size:14px;line-height:1.6;color:rgba(236,236,241,0.66)">${f.what}</p>
-          <div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:6px">${f.tags.map((t) => `<span style="font-size:12px;padding:4px 9px;border-radius:99px;background:rgba(236,236,241,0.07);color:rgba(236,236,241,0.75)">${t}</span>`).join("")}</div>
-          <div style="margin-top:14px;font-size:12px;color:${f.stateColor}">${f.state}</div>
+      <h2 class="ln-h2">${ROUGH_HEAD}</h2>
+      <p class="ln-p">${ROUGH_SAYS}</p>
+      <div class="ln-4" style="margin-top:40px">
+        ${L.MOVES.map(([name, cost, what], i) => `<div>
+          <div data-move-pic style="position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#09090B;container-type:inline-size">${moves[i]}</div>
+          <div style="margin-top:14px;display:flex;gap:8px;align-items:baseline"><span class="ln-t">${name}</span>${cost === "free" ? "" : `<span class="ln-s" style="margin-left:auto">${cost}</span>`}</div>
+          <div class="ln-s" style="margin-top:4px">${what}</div>
         </div>`).join("")}
       </div>
     </div>
@@ -564,56 +563,19 @@ export function renderLanding(d: LandingData): string {
   <div id="direct" class="ln-sec">
     <div class="ln-w ln-2">
       <div>
-        ${k("Directing")}
-        <h2 class="ln-h2">Tell it what you want, then get on with something else.</h2>
-        <p class="ln-p">Describe a change the way you’d brief an editor. Aldershot shows you the steps it will take, which shots they affect and what they’ll cost. Say go, and it works through them while you do other things. When it’s done, you can watch what changed.</p>
-        <p style="margin:12px 0 0;max-width:620px;font-size:14.5px;line-height:1.6;color:rgba(236,236,241,0.55)">${SHOW_IT}</p>
-        <div style="margin-top:22px;display:flex;flex-direction:column;gap:8px;max-width:520px">
-          ${L.ASKS.map((a, i) => `<button type="button" data-ask="${i}" aria-pressed="${i === 0}" style="text-align:left;border:none;font:inherit;padding:11px 14px;border-radius:10px;font-size:14px;line-height:1.45;background:${i === 0 ? "rgba(111,140,255,0.12)" : "#141418"};box-shadow:${i === 0 ? "inset 0 0 0 1px rgba(111,140,255,0.4)" : "inset 0 0 0 1px rgba(255,255,255,0.06)"};color:${i === 0 ? INK : "rgba(236,236,241,0.7)"};cursor:pointer;transition:background .2s">“<span>${a}</span>”</button>`).join("")}
-        </div>
+        <h2 class="ln-h2">${DIRECT_HEAD}</h2>
+        <p class="ln-p">${DIRECT_SAYS} ${SHOW_IT}</p>
       </div>
-      <div style="${card};padding:20px 20px 22px;border-radius:16px">
-        <div style="display:flex;gap:10px;align-items:flex-start"><span style="flex:none;margin-top:5px;display:inline-flex;align-items:flex-end;gap:2px;height:11px"><span style="width:3px;height:11px;border-radius:1.5px;background:${INK}"></span><span style="width:3px;height:11px;border-radius:1.5px;background:${INK};opacity:.5"></span><span style="width:3px;height:11px;border-radius:1.5px;background:${INK};opacity:.22"></span></span><div id="ln-plan-head" data-content style="font-size:14.5px;line-height:1.55;color:rgba(236,236,241,0.85)">${plan.head}</div></div>
-        <div id="ln-plan-steps" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">${plan.steps}</div>
-        <div style="margin-top:16px;height:4px;border-radius:2px;background:rgba(236,236,241,0.07);overflow:hidden"><div id="ln-plan-bar" style="height:100%;width:${plan.w};background:${plan.bar};border-radius:2px;transition:width .5s ease"></div></div>
-        <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span id="ln-plan-btn" data-content style="font-size:12.5px;font-weight:600;padding:6px 12px;border-radius:7px;background:${plan.btnBg};color:${plan.btnInk}">${plan.btn}</span><span id="ln-plan-note" data-content style="font-size:12px;color:rgba(236,236,241,0.5)">${plan.note}</span></div>
-      </div>
-    </div>
-  </div>
-
-  <div class="ln-sec">
-    <div class="ln-w">
-      ${k("Scene by scene")}
-      <h2 class="ln-h2">Work in short sittings, one scene at a time.</h2>
-      <p class="ln-p">A long video essay gets made over a week, not in one go. Each scene has five steps, and Aldershot only shows you the next one. Each day it suggests a few scenes you can finish in about twenty minutes.</p>
-      <div style="margin-top:36px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">
-        ${STEPS5.map(([name, what, who, done], i) => {
-          const work = i === 2;
-          return `<div style="${card};padding:18px 18px 20px;box-shadow:inset 0 0 0 1px ${work ? "rgba(111,140,255,0.35)" : "rgba(255,255,255,0.06)"}">
-            <div style="display:flex;gap:9px;align-items:center"><span style="width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:${done ? GREEN : work ? "#6F8CFF" : "transparent"};color:${done || work ? "#0E0E11" : "rgba(236,236,241,0.5)"};box-shadow:${done || work ? "none" : "inset 0 0 0 1.5px rgba(236,236,241,0.25)"}">${done ? "✓" : String(i + 1)}</span><span style="font-size:15px;font-weight:600">${name}</span></div>
-            <p style="margin:10px 0 0;font-size:13.5px;line-height:1.55;color:rgba(236,236,241,0.62)">${what}</p>
-            <div style="margin-top:10px;font-size:12px;color:${who === "You" ? "#EF5B4F" : "rgba(236,236,241,0.5)"}">${who}</div>
-          </div>`;
-        }).join("")}
-      </div>
-    </div>
-  </div>
-
-  <div class="ln-sec">
-    <div class="ln-w ln-2">
       <div>
-        ${k("Every shot is a choice")}
-        <h2 class="ln-h2">Every shot starts as a sketch.</h2>
-        <!-- The canvas's paragraph without its middle sentence, which offers
-             generating a picture as one of four things you can do now. -->
-        <p class="ln-p">Click a shot to see what Aldershot recommends, and why. Generated pictures are never photorealistic, and when one appears next to a factual claim it’s labelled as a depiction.</p>
-      </div>
-      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
-        ${L.MOVES.map(([name, cost, what], i) => `<div style="${card};padding:16px">
-          <div data-move-pic style="position:relative;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#09090B;container-type:inline-size">${moves[i]}</div>
-          <div style="margin-top:12px;display:flex;gap:8px;align-items:baseline"><span style="font-size:14.5px;font-weight:600">${name}</span><span style="margin-left:auto;font-size:12px;color:${cost === "free" ? "rgba(236,236,241,0.45)" : "#B9C6FF"}">${cost}</span></div>
-          <div style="margin-top:4px;font-size:12.5px;line-height:1.5;color:rgba(236,236,241,0.58)">${what}</div>
-        </div>`).join("")}
+        <div style="display:flex;flex-direction:column;gap:8px">
+          ${L.ASKS.map((a, i) => `<button type="button" data-ask="${i}" aria-pressed="${i === 0}" style="text-align:left;border:none;font:inherit;padding:11px 14px;border-radius:10px;background:${i === 0 ? "rgba(111,140,255,0.12)" : "#141418"};box-shadow:${i === 0 ? "inset 0 0 0 1px rgba(111,140,255,0.4)" : "inset 0 0 0 1px rgba(255,255,255,0.06)"};color:${i === 0 ? INK : "rgba(236,236,241,0.7)"};cursor:pointer;transition:background .2s">“<span>${a}</span>”</button>`).join("")}
+        </div>
+        <div style="${card};margin-top:12px;padding:20px 20px 22px;border-radius:16px">
+          <div style="display:flex;gap:10px;align-items:flex-start"><span style="flex:none;margin-top:8px;display:inline-flex;align-items:flex-end;gap:2px;height:11px"><span style="width:3px;height:11px;border-radius:1.5px;background:${INK}"></span><span style="width:3px;height:11px;border-radius:1.5px;background:${INK};opacity:.5"></span><span style="width:3px;height:11px;border-radius:1.5px;background:${INK};opacity:.22"></span></span><div id="ln-plan-head" data-content style="color:${INK}">${plan.head}</div></div>
+          <div id="ln-plan-steps" class="ln-s" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">${plan.steps}</div>
+          <div style="margin-top:16px;height:4px;border-radius:2px;background:rgba(236,236,241,0.07);overflow:hidden"><div id="ln-plan-bar" style="height:100%;width:${plan.w};background:${plan.bar};border-radius:2px;transition:width .5s ease"></div></div>
+          <div class="ln-s" style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span id="ln-plan-btn" data-content style="font-weight:600;padding:6px 12px;border-radius:7px;background:${plan.btnBg};color:${plan.btnInk}">${plan.btn}</span><span id="ln-plan-note" data-content>${plan.note}</span></div>
+        </div>
       </div>
     </div>
   </div>
@@ -621,58 +583,48 @@ export function renderLanding(d: LandingData): string {
   <div id="scout" class="ln-sec">
     <div class="ln-w ln-2">
       <div>
-        ${k("Scout")}
-        <h2 class="ln-h2">Scout finds what your footage is missing.</h2>
-        <p class="ln-p">Scout looks for evidence for your claims, the other side of the argument, where a clip originally came from, and other people making the same point. It searches NASA’s library, public archives, podcasts, the news and your own recordings. It links to what it finds instead of downloading it, and checks whether you’re allowed to use it.</p>
+        <h2 class="ln-h2">${SCOUT_HEAD}</h2>
+        <p class="ln-p">${SCOUT_SAYS}</p>
       </div>
-      <div style="${card};overflow:hidden">
-        ${SCOUT.map(([name, dot, ring, what, state], i) => `<div style="display:flex;gap:14px;align-items:baseline;padding:16px 20px;${i ? "border-top:1px solid rgba(255,255,255,0.05)" : ""}"><span style="flex:none;width:10px;height:10px;border-radius:50%;background:${dot};box-shadow:${ring};transform:translateY(-1px)"></span><div><div style="display:flex;gap:10px;align-items:baseline"><span style="font-size:15px;font-weight:600">${name}</span>${state ? `<span style="font-size:12px;color:rgba(236,236,241,0.5)">${state}</span>` : ""}</div><div style="margin-top:3px;font-size:13.5px;line-height:1.55;color:rgba(236,236,241,0.62)">${what}</div></div></div>`).join("")}
+      <div>
+        ${SCOUT.map(([name, dot, ring, what], i) => `<div style="display:flex;gap:14px;align-items:baseline;padding:16px 0;${i ? `border-top:${line}` : "padding-top:4px"}"><span style="flex:none;width:10px;height:10px;border-radius:50%;background:${dot};box-shadow:${ring};transform:translateY(-1px)"></span><div><span class="ln-t">${name}</span><div class="ln-s" style="margin-top:3px">${what}</div></div></div>`).join("")}
       </div>
     </div>
   </div>
 
   <div id="promises" class="ln-sec">
     <div class="ln-w">
-      ${k("What it promises")}
-      <h2 class="ln-h2">Ten things it won’t do.</h2>
-      <p class="ln-p">Each of these is tested automatically. If a change to Aldershot breaks one, the change doesn’t ship.</p>
-      <div class="ln-rules" style="margin-top:36px">
-        ${PROMISES.map(([say, why, check], i) => `<div><div style="display:flex;gap:10px;align-items:baseline"><span style="font-size:12px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">${String(i + 1).padStart(2, "0")}</span><span style="font-size:15.5px;font-weight:600;letter-spacing:-0.01em">${say}</span></div><div style="margin:6px 0 0 24px;font-size:13.5px;line-height:1.55;color:rgba(236,236,241,0.62)">${why}</div><div style="margin:8px 0 0 24px;font-size:12px;line-height:1.45;color:rgba(236,236,241,0.4)">${check}</div></div>`).join("")}
+      <h2 class="ln-h2">${PROMISES_HEAD}</h2>
+      <p class="ln-p">${PROMISES_SAYS}</p>
+      <div class="ln-cols" style="margin-top:28px">
+        ${PROMISES.map(([say, why, check]) => fold(say, `${why} ${check}`, false)).join("")}
       </div>
     </div>
   </div>
 
   <div id="pricing" class="ln-sec">
     <div class="ln-w">
-      ${k("Pricing")}
       <h2 class="ln-h2">${PRICE_HEAD}</h2>
       <p class="ln-p">${PRICE_LINE}</p>
       <div style="margin-top:36px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px;max-width:860px">
         <div style="${card};padding:24px 22px;display:flex;flex-direction:column;background:#16161D;box-shadow:inset 0 0 0 1px rgba(111,140,255,0.45)">
-          <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">${PRICE_FREE.name}</span><span style="font-size:11.5px;font-weight:600;color:#B9C6FF">${PRICE_FREE.tag}</span></div>
-          <div style="margin-top:12px;display:flex;gap:6px;align-items:baseline"><span style="font-size:36px;font-weight:700;letter-spacing:-0.03em;font-variant-numeric:tabular-nums">$0</span><span style="font-size:13px;color:rgba(236,236,241,0.5)">a month</span></div>
-          <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;flex:1">${PRICE_FREE.what(PLANS.free.footageHours, FREE_CAP_USD).map(feat).join("")}</div>
-          <a href="#start" style="display:block;text-align:center;margin-top:20px;font-size:13.5px;font-weight:600;padding:10px 12px;border-radius:8px;background:${INK};color:#0E0E11;white-space:nowrap">${PRICE_FREE.btn}</a>
+          <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><span class="ln-t">${PRICE_FREE.name}</span><span class="ln-s">${PRICE_FREE.tag}</span></div>
+          <div class="ln-s" style="margin-top:14px;display:flex;flex-direction:column;gap:8px;flex:1;color:rgba(236,236,241,0.72)">${PRICE_FREE.what(PLANS.free.footageHours, FREE_CAP_USD).map(feat).join("")}</div>
+          <a href="#start" class="ln-s" style="display:block;text-align:center;margin-top:20px;font-weight:600;padding:10px 12px;border-radius:8px;background:${INK};color:#0E0E11;white-space:nowrap">${PRICE_FREE.btn}</a>
         </div>
         <div style="${card};padding:24px 22px;display:flex;flex-direction:column">
-          <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">${PRICE_CREDITS.name}</span><span style="font-size:11.5px;font-weight:600;color:rgba(236,236,241,0.5)">${PRICE_CREDITS.tag}</span></div>
-          <div style="margin-top:12px;font-size:22px;font-weight:700;letter-spacing:-0.02em;line-height:1.25">${PRICE_CREDITS.line}</div>
-          <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;flex:1">${PRICE_CREDITS.what.map(feat).join("")}</div>
-          <div style="margin-top:20px;font-size:13px;color:rgba(236,236,241,0.5)">${PRICE_CREDITS.note}</div>
+          <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><span class="ln-t">${PRICE_CREDITS.name}</span><span class="ln-s">${PRICE_CREDITS.tag}</span></div>
+          <div class="ln-s" style="margin-top:14px;display:flex;flex-direction:column;gap:8px;flex:1;color:rgba(236,236,241,0.72)">${PRICE_CREDITS.what.map(feat).join("")}</div>
         </div>
       </div>
-      <div style="margin-top:14px;font-size:13px;color:rgba(236,236,241,0.5)">Need more room? Point sources at a bucket you own.</div>
     </div>
   </div>
 
   <div class="ln-sec">
-    <div class="ln-w">
-      ${k("Fair questions")}
-      <div style="margin-top:18px;max-width:820px">
-        ${FAQ.map(([q, a]) => `<details style="border-bottom:1px solid rgba(255,255,255,0.07);padding:18px 0">
-          <summary style="display:flex;gap:12px;align-items:baseline;font-size:17px;font-weight:600;letter-spacing:-0.01em"><span class="ln-chev" aria-hidden="true" style="display:inline-block;font-size:11px;color:rgba(236,236,241,0.45);transition:transform .2s">▶</span>${q}</summary>
-          <p style="margin:10px 0 0 23px;font-size:15px;line-height:1.65;color:rgba(236,236,241,0.66)">${a}</p>
-        </details>`).join("")}
+    <div class="ln-w ln-2">
+      <h2 class="ln-h2">${FAQ_HEAD}</h2>
+      <div>
+        ${FAQ.map(([q, a]) => fold(q, a, true)).join("")}
       </div>
     </div>
   </div>
@@ -680,12 +632,12 @@ export function renderLanding(d: LandingData): string {
   <div class="ln-sec" style="text-align:center">
     <div class="ln-w">
       <div aria-hidden="true" style="position:relative;margin:0 auto clamp(32px,5vw,56px);max-width:1096px;aspect-ratio:16/5;border-radius:16px;overflow:hidden">${place}</div>
-      <div style="font-size:clamp(32px,4.8vw,56px);line-height:1.05;font-weight:700;letter-spacing:-0.035em">Say what your film is about. Watch it come together.</div>
+      <div class="ln-h2" style="margin:0 auto">${CLOSE_HEAD}</div>
       <div style="margin-top:28px">${signInForm("footer-form", "Start a film", true, d.google, BOTH_WAYS)}</div>
-      <div style="margin-top:18px"><a href="/manual" style="display:inline-block;font-size:15px;font-weight:600;padding:12px 18px;border-radius:9px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2)">Read how it works</a></div>
+      <div class="ln-s" style="margin-top:22px"><a href="/manual" style="font-weight:600;color:${INK};text-decoration:underline;text-underline-offset:4px;text-decoration-color:rgba(236,236,241,0.3)">Read how it works</a></div>
     </div>
   </div>
-  <div style="border-top:1px solid rgba(255,255,255,0.06)"><div class="ln-w" style="display:flex;gap:22px;flex-wrap:wrap;padding:26px clamp(16px,4vw,32px) 40px;font-size:13px;color:rgba(236,236,241,0.45)"><span style="font-weight:600;color:rgba(236,236,241,0.7)">aldershot</span><a href="/manual">How it works</a><a href="/signin">Sign in</a></div></div>
+  <div style="border-top:${line}"><div class="ln-w ln-s" style="display:flex;gap:22px;flex-wrap:wrap;padding:26px clamp(16px,4vw,32px) 40px"><span class="ln-t" style="color:rgba(236,236,241,0.72)">aldershot</span><a href="/manual">How it works</a><a href="/signin">Sign in</a></div></div>
 </div>
 ${landingScript()}
 </body></html>`);

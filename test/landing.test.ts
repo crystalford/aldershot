@@ -39,7 +39,7 @@ test("the hero: the sample film develops a shot at a time, and the painted shot 
     }
   }
   /* The clock counts what's made: never the painting, never past the film. */
-  assert.equal(L.hero(25.9).clock, `${Math.floor((284 + L.SHOTS.reduce((a, s, i) => a + (i === DEPICT ? 0 : s[0]), 0) * 1.2) / 60)}:${String(Math.floor((284 + L.SHOTS.reduce((a, s, i) => a + (i === DEPICT ? 0 : s[0]), 0) * 1.2) % 60)).padStart(2, "0")} of 20:00 developed`);
+  assert.equal(L.hero(25.9).clock, `${Math.floor((284 + L.SHOTS.reduce((a, s, i) => a + (i === DEPICT ? 0 : s[0]), 0) * 1.2) / 60)}:${String(Math.floor((284 + L.SHOTS.reduce((a, s, i) => a + (i === DEPICT ? 0 : s[0]), 0) * 1.2) % 60)).padStart(2, "0")} of 20:00 made`);
   assert.ok(!L.LEGEND.some((l) => /Depiction/.test(l.name)), "no square for a kind of picture nothing makes");
 });
 
@@ -104,9 +104,8 @@ test("nothing is sold that isn't built", () => {
   /* Scout's trace: named, and built (src/scout-trace.ts), so nothing says it's planned. */
   assert.match(html, />Traced<\/span>/);
   assert.doesNotMatch(html, />Traced<\/span><span[^>]*>Planned</);
-  /* Publishing and Claude: as the canvas says them, not in the app. */
-  assert.match(html, />Publish it<[\s\S]*?>Planned</);
-  assert.match(html, />Work on it from Claude<[\s\S]*?>Being researched</);
+  /* Publishing to YouTube and working from Claude were two of four cards here, marked Planned and Being researched. The page says what can be done now, so they are off it (decision 60). */
+  assert.doesNotMatch(html, /Publish it|Work on it from Claude|Being researched/);
   /* How it works is the Manual, which a route serves (test/manual.test.ts). */
   assert.match(html, /<a href="\/manual"[^>]*>Read how it works<\/a>/);
   assert.match(html, /<a href="\/manual">How it works<\/a>/);

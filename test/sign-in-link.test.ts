@@ -92,7 +92,7 @@ test("the form says the same box signs you in, in both states", () => {
   for (const google of [false, true]) {
     assert.match(
       landing(google),
-      /Already have an account\? Same box/,
+      /Already have an account\? Use the same box\. We email you a link\./,
       `google=${google}: the form does not say it is also how you come back`,
     );
   }

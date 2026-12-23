@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { billingReady, checkoutUrl, priceParams, switchPlan } from "../src/billing.ts";
 import { renderSettings } from "../src/ui/pages/settings.ts";
-import { PRICE_CREDITS, PRICE_FREE, PRICE_HEAD, PRICE_LINE, renderLanding } from "../src/ui/pages/landing.ts";
+import { FAQ_HEAD, PRICE_CREDITS, PRICE_FREE, PRICE_HEAD, PRICE_LINE, renderLanding } from "../src/ui/pages/landing.ts";
 import { FREE_CAP_USD } from "../src/spend.ts";
 import { PLANS } from "../src/plans.ts";
 
@@ -131,15 +131,17 @@ test("Settings: your plan, then the canvas's Change plan — each tagged, and on
   assert.doesNotMatch(owner, /plan-pick|planAction|Change plan/);
 });
 
-test("the landing page sells what can be had: Free on your own keys, and credits named as planned; none of the four plans nobody can buy", () => {
+test("the landing page sells what can be had: free on your own keys, and credits named as planned; none of the four plans nobody can buy", () => {
   const html = renderLanding({ sentTo: null, devLink: null, error: null, google: false });
   /* Decision 58: billing was never switched on, and the page had a button for each of four plans. What a free account gets is read from what enforces it. */
   assert.ok(html.includes(PRICE_HEAD) && html.includes(PRICE_LINE) && !html.includes("You pay to process footage. Editing is free."));
-  const pricing = html.slice(html.indexOf('id="pricing"'), html.indexOf("Fair questions"));
+  const pricing = html.slice(html.indexOf('id="pricing"'), html.indexOf(FAQ_HEAD));
+  assert.ok(pricing.length > 500);
   for (const line of PRICE_FREE.what(PLANS.free.footageHours, FREE_CAP_USD)) assert.ok(pricing.includes(`<span>${line}</span>`), line);
-  assert.deepEqual(PRICE_FREE.what(1, 1).slice(1, 3), ["1 footage-hour read a month", "About $1 of exporting a month on our machines"]);
+  assert.deepEqual(PRICE_FREE.what(1, 1).slice(1, 3), ["1 hour of footage read each month", "About $1 of exporting each month on our machines"]);
+  assert.equal(PRICE_FREE.what(3, 1)[1], "3 hours of footage read each month");
   assert.match(pricing, /href="#start"[^>]*>Start free</);
-  assert.ok(pricing.includes(`>${PRICE_CREDITS.name}</span>`) && pricing.includes(`>${PRICE_CREDITS.tag}</span>`) && PRICE_CREDITS.tag === "Planned" && pricing.includes(PRICE_CREDITS.note) && PRICE_CREDITS.note === "Not on sale yet.");
+  assert.ok(pricing.includes(`>${PRICE_CREDITS.name}</span>`) && pricing.includes(`>${PRICE_CREDITS.tag}</span>`) && /^Planned, not on sale/.test(PRICE_CREDITS.tag));
   for (const line of PRICE_CREDITS.what) assert.ok(pricing.includes(`<span>${line}</span>`), line);
   assert.equal((pricing.match(/<a /g) ?? []).length, 1, "one button, for the one thing that can be had");
   assert.ok(!/\?plan=/.test(html) && !html.includes("Most people start here"));
