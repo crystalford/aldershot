@@ -346,6 +346,7 @@ const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const q = (s) => document.querySelector(s);
 const heroPic = q("#ln-hero-pic"), tag = q("#ln-hero-tag"), dot = q("#ln-hero-dot"), line = q("#ln-hero-line"), clock = q("#ln-hero-clock");
 const cells = [...document.querySelectorAll("[data-strip]")];
+const head = q("#ln-hero-head");
 const movePics = [...document.querySelectorAll("[data-move-pic]")];
 const asks = [...document.querySelectorAll("[data-ask]")];
 let ask = 0, askT = 0, T = ${LANDING_STILL_S};
@@ -379,7 +380,8 @@ const frame = (t) => {
   put(heroPic, h.pic);
   tag.textContent = h.tag; tag.parentNode.style.color = h.tagColor; dot.style.background = h.tagColor; dot.style.animation = h.tagAnim;
   line.textContent = h.line; clock.textContent = h.clock;
-  h.strip.forEach((s, i) => { if (cells[i]) { cells[i].style.background = s.bg; cells[i].style.boxShadow = s.ring; } });
+  h.strip.forEach((s, i) => { const c = cells[i]; if (c && c.dataset.bg !== s.bg) { c.dataset.bg = s.bg; c.style.background = s.bg; } if (c) c.style.boxShadow = s.ring; });
+  if (head) head.style.left = h.head;
   const m = L.moves(t);
   movePics.forEach((el, i) => put(el, m[i]));
   drawPlan(t - askT);
@@ -527,12 +529,16 @@ export function renderLanding(d: LandingData): string {
             <div style="position:absolute;left:3%;top:4.5%;display:flex;gap:6px;align-items:center;font-size:2.4cqw;font-weight:600;padding:0.5cqw 1.2cqw;border-radius:0.8cqw;background:rgba(8,8,10,0.66);color:${h.tagColor}"><span id="ln-hero-dot" style="width:1.2cqw;height:1.2cqw;border-radius:50%;background:${h.tagColor};animation:${h.tagAnim}"></span><span id="ln-hero-tag" data-content>${esc(h.tag)}</span></div>
             <div id="ln-hero-line" data-content style="position:absolute;left:6%;right:6%;bottom:7%;text-align:center;font-size:3.6cqw;line-height:1.3;color:#FFFFFF;text-shadow:0 1px 8px rgba(0,0,0,0.9)">${esc(h.line)}</div>
           </div>
-          <div style="margin-top:12px;display:flex;gap:3px;height:22px">
-            ${h.strip.map((b) => `<div data-strip title="${esc(b.title)}" style="flex:${b.flex};min-width:4px;border-radius:3px;background:${b.bg};box-shadow:${b.ring};transition:background .5s ease, box-shadow .5s ease"></div>`).join("")}
+          <div style="margin-top:12px;padding:5px;border-radius:9px;background:rgba(236,236,241,0.045);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05)">
+            <div style="position:relative;display:flex;gap:3px;height:clamp(30px,3.2vw,40px)">
+              ${h.strip.map((b) => `<div data-strip title="${esc(b.title)}" style="flex:${b.flex};min-width:4px;border-radius:5px;background:${b.bg};box-shadow:${b.ring};transition:box-shadow .3s ease"></div>`).join("")}
+              <div id="ln-hero-head" aria-hidden="true" style="position:absolute;top:-5px;bottom:-5px;left:${h.head};width:2px;margin-left:-1px;border-radius:1px;background:#FFFFFF;box-shadow:0 0 0 1px rgba(8,8,10,0.55), 0 0 10px rgba(255,255,255,0.55);pointer-events:none"></div>
+            </div>
           </div>
           <div style="margin-top:10px;display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:rgba(236,236,241,0.5)">
-            ${L.LEGEND.map((lg) => `<span style="display:inline-flex;gap:6px;align-items:center"><span style="width:9px;height:9px;border-radius:2px;background:${lg.bg};box-shadow:${lg.ring}"></span>${lg.name}</span>`).join("")}
+            ${L.LEGEND.map((lg) => `<span style="display:inline-flex;gap:6px;align-items:center"><span style="width:17px;height:11px;border-radius:2.5px;background:${lg.bg};box-shadow:${lg.ring}"></span>${lg.name}</span>`).join("")}
           </div>
+        </div>
         </div>
         <div style="margin-top:12px;font-size:12.5px;line-height:1.5;color:rgba(236,236,241,0.45)">This is the sample film the app opens with. Anything not made yet plays as a sketch.</div>
       </div>

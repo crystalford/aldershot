@@ -112,15 +112,29 @@ export function renderScenes(d: { projectId: string; title: string; v: SceneView
     sid
       ? `<a href="${go(sid)}" title="${title}" style="display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:rgba(236,236,241,0.07);color:${C.ink};text-decoration:none;font-size:16px">${label}</a>`
       : `<span style="display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:rgba(236,236,241,0.03);color:rgba(236,236,241,0.25);font-size:16px">${label}</span>`;
+  /*
+   * THE STRIP IS THE FILM'S TIMELINE: a rail of frames, a scene each, as wide
+   * as the scene is long. A frame carries its number; how far the scene has
+   * come is a line along its foot and a tint, and the open scene is the lit
+   * one. It was a row of flat blocks, and the owner said of the same row on
+   * the front page: "it looks like a palette, like a color palette… It looks
+   * pretty basic, and I'm not sure if I can sign off on that… if that is
+   * also in the system, then we have to change that too" (decision 59).
+   */
+  const FRAME: Record<string, { tint: string; foot: string }> = {
+    finished: { tint: "rgba(94,201,143,0.16)", foot: ACCENT.green },
+    "on its way": { tint: "rgba(111,140,255,0.16)", foot: WORK },
+    rough: { tint: "rgba(236,236,241,0.05)", foot: "transparent" },
+  };
   const strip = v.strip
     .map((x) => {
-      const bg = x.state === "finished" ? ACCENT.green : x.state === "on its way" ? "rgba(111,140,255,0.55)" : "transparent";
-      const ring = [x.state === "rough" ? "inset 0 0 0 1.5px rgba(236,236,241,0.22)" : "", x.current ? `0 0 0 2px ${C.ink}` : ""].filter(Boolean).join(", ") || "none";
-      return `<a href="${go(x.id)}" title="${esc(`${x.n}. ${x.title} — ${x.state}`)}" style="flex:${Math.max(1, Math.round(x.dur))} 1 0;min-width:6px;height:30px;border-radius:4px;background:${bg};box-shadow:${ring}"></a>`;
+      const f = FRAME[x.state];
+      return `<a class="scn-f" href="${go(x.id)}" title="${esc(`${x.n}. ${x.title} — ${x.state}`)}"${x.current ? ' aria-current="true"' : ""} style="position:relative;flex:${Math.max(1, Math.round(x.dur))} 1 0;min-width:6px;border-radius:5px;overflow:hidden;background:${x.current && x.state === "rough" ? "rgba(236,236,241,0.13)" : f.tint};box-shadow:${x.current ? `inset 0 0 0 1.5px ${C.ink}` : "none"};text-decoration:none"><span class="scn-n" data-content style="position:absolute;left:7px;top:6px;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;color:${x.current ? C.ink : "rgba(236,236,241,0.5)"}">${x.n}</span><span style="position:absolute;left:0;right:0;bottom:0;height:3px;background:${f.foot}"></span></a>`;
     })
     .join("");
-  const legend = ([["Rough", "transparent", "inset 0 0 0 1.5px rgba(236,236,241,0.35)"], ["On its way", "rgba(111,140,255,0.55)", "none"], ["Finished", ACCENT.green, "none"]] as const)
-    .map(([name, bg, ring]) => `<span style="display:inline-flex;align-items:center;gap:6px"><span style="width:9px;height:9px;border-radius:2px;background:${bg};box-shadow:${ring}"></span>${name}</span>`)
+  const filmS = v.strip.reduce((a, x) => a + x.dur, 0);
+  const legend = (["rough", "on its way", "finished"] as const)
+    .map((k) => `<span style="display:inline-flex;align-items:center;gap:6px"><span style="position:relative;width:17px;height:11px;border-radius:2.5px;overflow:hidden;background:${FRAME[k].tint};box-shadow:${k === "rough" ? "inset 0 0 0 1px rgba(236,236,241,0.2)" : "none"}"><span style="position:absolute;left:0;right:0;bottom:0;height:2px;background:${FRAME[k].foot}"></span></span>${k === "rough" ? "Rough" : k === "on its way" ? "On its way" : "Finished"}</span>`)
     .join("");
   const steps = v.steps
     .map((x, i) => {
@@ -142,8 +156,8 @@ export function renderScenes(d: { projectId: string; title: string; v: SceneView
       <a href="${p}?scene=${encodeURIComponent(s.id)}" style="font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:7px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);color:${C.ink};text-decoration:none">The whole film</a>
     </div>
 
-    <div style="margin-top:22px;display:flex;gap:4px;padding:2px">${strip}</div>
-    <div style="margin-top:10px;display:flex;gap:16px;font-size:12px;color:rgba(236,236,241,0.5)">${legend}</div>
+    <div style="margin-top:22px;padding:5px;border-radius:10px;background:rgba(236,236,241,0.045);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05)"><div style="display:flex;gap:3px;height:46px">${strip}</div></div>
+    <div style="margin-top:9px;display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:12px;color:rgba(236,236,241,0.5)">${legend}<span data-content style="margin-left:auto;font-variant-numeric:tabular-nums">${fmt(filmS)}</span></div>
 
     <div style="margin-top:30px;display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap">
       <div style="flex:1 1 360px;min-width:0">
