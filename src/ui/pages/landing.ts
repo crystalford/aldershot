@@ -247,7 +247,7 @@ export interface LandingData {
 
 
 export const HERO_HEAD = "From one sentence to a film you can watch today.";
-export const HERO_SAYS = "Say what your film is about. Aldershot writes the script with you, looks for real footage for every scene and cuts it together. You never have to be on camera.";
+export const HERO_SAYS = "Say what your film is about. Aldershot writes the script with you, looks for real footage for every scene and cuts it together.";
 /** Under the film: who made it. Aldershot cannot cut a montage yet, and a page that opened on one without saying so would be claiming it. */
 export const SAMPLE_SAYS = "The opening of The Dust Bowl. We cut this sample by hand from public-domain footage. Aldershot can’t cut a montage like this by itself yet.";
 
