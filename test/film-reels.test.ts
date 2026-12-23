@@ -108,7 +108,10 @@ test("ACCEPTANCE: a film is copied in once, gone through once, and kept with its
 test("every way it can fail says so on its row, and trying again keeps the copy already here", async () => {
   const f = await film();
   const a = await askReel(f.db, "u1", f.id, f.item, 1000);
-  assert.equal(await f.run(a.id, async () => { throw new Error("secret detail"); }), false);
+  assert.equal(await f.run(a.id, async () => { throw new Error("the machine answered 500 for https://store.example/x.mp4?X-Amz-Signature=abc"); }), false);
+  /* Why, where the owner can read it: with no address in it, and never on the person's page. */
+  const kept = f.raw.prepare("SELECT where_, message FROM site_errors").all() as Array<{ where_: string; message: string }>;
+  assert.deepEqual(kept.map((k) => [k.where_, k.message]), [["job film-reel", "the machine answered 500 for <address>"]]);
   let r = (await filmReel(f.db, f.id, a.id))!;
   assert.deepEqual(reelNow(r, 1500), { state: "failed", why: REEL_PROBLEMS.look });
   assert.equal((await askReel(f.db, "u1", f.id, f.item, 5000)).send, true);

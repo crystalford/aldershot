@@ -38,6 +38,7 @@ import { presignGet } from "./r2sign.ts";
 import { meter } from "./usage.ts";
 import { archiveOpen, archiveRow, type ArchiveItem, type ArchiveProblem, type Fetcher } from "./stock-archive.ts";
 import { stepper } from "./job-steps.ts";
+import { keepError } from "./site-errors.ts";
 
 /** The largest film copied in to be gone through: a feature's worth at a good size. */
 export const REEL_MAX_BYTES = 700 * 1024 * 1024;
@@ -288,7 +289,10 @@ export async function runReel(
     .first<Row>();
   if (!row) throw new Error("that film isn't here any more");
   if (row.shots) return true;
-  const fail = async (why: string): Promise<boolean> => {
+  /* The person gets a sentence; the reason itself goes to the log and to the owner's list of what went wrong, scrubbed. The first failure on the live site was in neither place anybody could look. */
+  const fail = async (why: string, because: string): Promise<boolean> => {
+    console.log(`[film-reel] ${msg.id}: ${because}`);
+    await keepError(db, { where: "job film-reel", message: because.replace(/https?:\/\/\S+/g, "<address>"), userId: msg.userId });
     await db.prepare("UPDATE film_reels SET why = ? WHERE id = ? AND shots IS NULL").bind(why, msg.id).run();
     return false;
   };
@@ -298,8 +302,7 @@ export async function runReel(
     await step("copying the film in", 0, 10);
     const got = await archiveOpen(get, row.item_id, REEL_MAX_BYTES);
     if ("problem" in got) {
-      console.log(`[film-reel] ${msg.id}: the Archive said ${got.problem}`);
-      return fail(REEL_PROBLEMS.copy);
+      return fail(REEL_PROBLEMS.copy, `the Archive said ${got.problem}`);
     }
     key = `u/${msg.userId}/films/${msg.projectId}/reels/${msg.id}.mp4`;
     try {
@@ -308,8 +311,7 @@ export async function runReel(
       const piped = got.body.pipeTo(exact.writable);
       await Promise.all([env.MEDIA.put(key, exact.readable, { httpMetadata: { contentType: "video/mp4" } }), piped]);
     } catch (e) {
-      console.log(`[film-reel] ${msg.id}: the copy stopped: ${e instanceof Error ? e.message : String(e)}`);
-      return fail(REEL_PROBLEMS.copy);
+      return fail(REEL_PROBLEMS.copy, `the copy stopped: ${e instanceof Error ? e.message : String(e)}`);
     }
     await db.prepare("UPDATE film_reels SET r2_key = ?, bytes = ? WHERE id = ?").bind(key, got.size, msg.id).run();
   }
@@ -320,15 +322,13 @@ export async function runReel(
   try {
     said = await look(env as Env, `shots-${msg.id}`, key);
   } catch (e) {
-    console.log(`[film-reel] ${msg.id}: ${e instanceof Error ? e.message : String(e)}`);
     if (!(e instanceof NoMachine)) await meter(db, { user_id: msg.userId, job_type: "shots", cpu_ms: Date.now() - started, outcome: "failed" }).catch(() => undefined);
-    return fail(e instanceof NoMachine ? REEL_PROBLEMS.machine : REEL_PROBLEMS.look);
+    return fail(e instanceof NoMachine ? REEL_PROBLEMS.machine : REEL_PROBLEMS.look, e instanceof Error ? e.message : String(e));
   }
   await meter(db, { user_id: msg.userId, job_type: "shots", cpu_ms: Date.now() - started, outcome: "found" }).catch(() => undefined);
   const read = readShots(said);
   if (!read) {
-    console.log(`[film-reel] ${msg.id}: the machine answered something that isn't a film's shots`);
-    return fail(REEL_PROBLEMS.look);
+    return fail(REEL_PROBLEMS.look, `the machine answered something that isn't a film's shots: ${JSON.stringify(said).slice(0, 200)}`);
   }
   let stillsKey: string | null = null;
   if (read.stills) {
