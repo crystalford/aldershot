@@ -66,7 +66,7 @@ import type { FilmTake } from "../../film-takes.ts";
 import type { FilmDrawing } from "../../film-drawings.ts";
 import { filmFrom } from "../../film-store.ts";
 import type { TalkLine } from "../../film-talk-store.ts";
-import { renderTalk, TALK_SCRIPT, type DirectionShown } from "./film-talk.ts";
+import { LOOK_SCRIPT, renderTalk, TALK_SCRIPT, type DirectionShown } from "./film-talk.ts";
 import { playerScript, renderNow } from "./film-player.ts";
 import { argumentLens, readLens, scriptLens, todoLens } from "./film-lenses.ts";
 import { heldSays, reviewQueue, unreadNames } from "../../film-review.ts";
@@ -79,7 +79,7 @@ import { shotsNow, type PlayShot } from "../../film-player.ts";
 import { fmt } from "../../rules.ts";
 import { STRICT_CHOICES, WIDE_DEFAULT, WIDE_RULES, WIDE_TEXT, type Wide } from "../../film-wide.ts";
 import { LOOK_DEFAULT, LOOK_NAME, LOOK_RULE, LOOKS, type Look } from "../../picture-look.ts";
-import { STYLE_MAX, STYLE_RULE } from "../../film-style.ts";
+import { REF_MIMES, REF_PROBLEMS, REF_RULE, STYLE_MAX, STYLE_RULE } from "../../film-style.ts";
 import { BUDGET_HEAD, BUDGET_TEXT, BUDGETS, type Budget, type BudgetView } from "../../film-budget.ts";
 
 /**
@@ -278,6 +278,12 @@ export interface FilmPageData {
   look?: Look;
   /** The film's style in the person's words (src/film-style.ts), on Rules. Absent: the card isn't drawn (a film with no part told as a scene). */
   style?: string | null;
+  /** The picture to go by, as where it is served from, or "" for none (src/film-style.ts): drawn in the style's card. */
+  styleRef?: string;
+  /** Why the last picture given wasn't taken, when it wasn't. */
+  refWhy?: keyof typeof REF_PROBLEMS | null;
+  /** Whether the conversation takes a picture of the look: where a scene can be made to it. */
+  takesLook?: boolean;
   /** What the pictures can cost, for the card at the top of Rules (src/film-budget.ts). */
   money?: BudgetCard;
   /** The film's stamp as drawn, and whether anything is under way: the page keeps itself up to date (src/film-live.ts). */
@@ -387,12 +393,30 @@ function musicCard(projectId: string, music: FilmMusic | null, shots: PlayShot[]
   </div>`;
 }
 
+/** The picture to go by, under the words: what is there, and the one control that gives or changes it. The page's script (LOOK_SCRIPT) makes it small and sends it; without a script the form sends it as it is. */
+function refRow(projectId: string, ref: string, why: keyof typeof REF_PROBLEMS | null): string {
+  const quiet = `flex:none;font-family:inherit;font-size:12.5px;font-weight:600;padding:9px 6px;border:none;cursor:pointer;background:transparent;color:${C.ink45}`;
+  return `<div style="margin-top:14px;padding-top:13px;border-top:1px solid ${C.hairline}">
+        <div style="font-size:13px;font-weight:600;color:${C.ink}">${REF_RULE.name}</div>
+        <div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${REF_RULE.line}</div>
+        <div style="margin-top:10px;display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+          ${ref ? `<img data-look-shown src="${esc(ref)}" alt="${REF_RULE.shown}" style="flex:none;display:block;width:168px;max-width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:${C.surface}">` : ""}
+          <form method="post" enctype="multipart/form-data" action="/p/${esc(projectId)}/film/style/picture" style="margin:0;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <label style="position:relative;flex:none;font-size:12.5px;font-weight:600;padding:9px 14px;border-radius:${RADIUS.button};cursor:pointer;${ref ? `box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);color:${C.ink}` : `background:${C.ink};color:${C.canvas}`}">${ref ? REF_RULE.change : REF_RULE.add}<input type="file" name="picture" accept="${REF_MIMES.join(",")}" data-look-pick="rules" data-look-to="/p/${esc(projectId)}/film/style/picture" aria-label="${ref ? REF_RULE.change : REF_RULE.add}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer"></label>
+            <noscript><button type="submit" style="${quiet};color:${C.ink}">Send it</button></noscript>
+            ${ref ? `<button type="submit" name="do" value="clear" style="${quiet}">${REF_RULE.clear}</button>` : ""}
+          </form>
+          <span data-look-says data-content role="status" style="flex:1 1 200px;min-width:0;font-size:12.5px;line-height:1.5;color:${C.ink70}">${why ? REF_PROBLEMS[why] : ""}</span>
+        </div>
+      </div>`;
+}
+
 /**
  * The film's style, at the top of Rules (src/film-style.ts): what the person
  * said about how the scenes should look and move, to read, change or clear.
  * It is also said in the conversation; this is where it can be seen.
  */
-function styleCard(projectId: string, style: string): string {
+function styleCard(projectId: string, style: string, ref = "", why: keyof typeof REF_PROBLEMS | null = null): string {
   return `<div id="style-rule" style="padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:96px">
       <div style="font-size:13.5px;font-weight:600;color:${C.ink}">${STYLE_RULE.name}</div>
       <div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${STYLE_RULE.line}</div>
@@ -401,10 +425,11 @@ function styleCard(projectId: string, style: string): string {
         <button type="submit" style="flex:none;font-family:inherit;font-size:12.5px;font-weight:600;padding:9px 14px;border-radius:${RADIUS.button};border:none;cursor:pointer;background:${C.ink};color:${C.canvas}">${STYLE_RULE.save}</button>
         ${style ? `<button type="submit" name="do" value="clear" style="flex:none;font-family:inherit;font-size:12.5px;font-weight:600;padding:9px 6px;border:none;cursor:pointer;background:transparent;color:${C.ink45}">${STYLE_RULE.clear}</button>` : ""}
       </form>
+      ${refRow(projectId, ref, why)}
     </div>`;
 }
 
-function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard | null, music = "", style: string | null = null): string {
+function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard | null, music = "", style: string | null = null, ref = "", why: keyof typeof REF_PROBLEMS | null = null): string {
   const rows = WIDE_RULES.map((id) => {
     const on = wide[id];
     /* "Generated pictures and the facts" is a choice of two in the canvas, not something that is on or off: two buttons, the one it stands on marked. */
@@ -438,7 +463,7 @@ function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard 
   }).join("");
   return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">Rules</div>
     <div style="margin-top:6px;max-width:620px;font-size:13px;line-height:1.55;color:${C.ink45}">How this film is made. Change one and the film changes with it.</div>
-    ${style !== null ? `<div style="margin-top:22px">${styleCard(projectId, style)}</div>` : ""}
+    ${style !== null ? `<div style="margin-top:22px">${styleCard(projectId, style, ref, why)}</div>` : ""}
     ${money ? budgetCard(projectId, money) : ""}
     <div style="margin-top:22px;display:flex;flex-direction:column;gap:2px">${rows}${music}</div>`;
 }
@@ -535,19 +560,20 @@ export function renderFilm(d: FilmPageData): string {
   const now = renderNow(d.projectId, playing, film.totalS, { music: d.music ? musicSrc(d.music) : null, house: wide.house, score: wide.score && !d.music });
   if (lens !== "film") {
     return `<div class="film-room">
-  ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide })}
+  ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide, takesLook: d.takesLook ?? false })}
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing, d.now), d.style ?? null) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, scriptLints(film))}
+    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing, d.now), d.style ?? null, d.styleRef ?? "", d.refWhy ?? null) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, scriptLints(film))}
   </div>
   </div>
   ${TALK_SCRIPT}
+  ${LOOK_SCRIPT}
   ${playerScript()}
   ${d.live ? liveScript() : ""}`;
   }
   return `<div class="film-room">
-  ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide })}
+  ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide, takesLook: d.takesLook ?? false })}
   ${now}
   <div class="film-main">
     ${top}
@@ -604,6 +630,7 @@ export function renderFilm(d: FilmPageData): string {
   </div>
   </div>
   ${TALK_SCRIPT}
+  ${LOOK_SCRIPT}
   ${playerScript()}
   ${d.live ? liveScript() : ""}`;
 }

@@ -128,7 +128,7 @@ import type { GenRoom } from "./film-direction.ts";
 import { designDrawing, isHandDesign, offerFits, pictureOffer, rewordDrawing, seedWords } from "./film-drawings.ts";
 import { askDepth } from "./film-depth.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
-import { getStyle, setStyle, type SceneRoom } from "./film-style.ts";
+import { getRef, getStyle, pictureKind, refGiven, refKey, refProblem, REF_BYTES, REF_PROBLEMS, REF_SAID, setRef, setStyle, type SceneRoom } from "./film-style.ts";
 import { budgetView, getBudget, isBudget, recFor, setBudget, stillPrice, type RecWay } from "./film-budget.ts";
 import type { BudgetCard } from "./ui/pages/film.ts";
 import { talkBack, talkHref } from "./film-talk.ts";
@@ -2282,7 +2282,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, stage: staging, atWork, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
+      renderFilm({ projectId: project.id, title: project.title, plan, stage: staging, atWork, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
     ),
   );
 });
@@ -2389,6 +2389,8 @@ async function remakeScenes(c: Ctx, userId: string, projectId: string, sections:
   await dispatch(c.env, c.executionCtx, { type: "scene", jobId: job.id, userId, projectId, section: todo[0], note: note.slice(0, 600), ...(todo.length > 1 ? { more: todo.slice(1) } : {}) });
 }
 
+const refWhyOf = (v: string | undefined): keyof typeof REF_PROBLEMS | null => (v === "kind" || v === "big" || v === "empty" ? v : null);
+
 /**
  * The film's style, kept or cleared from the Rules lens (src/film-style.ts).
  * Free: it changes what the next scene is made to, and makes nothing.
@@ -2401,6 +2403,51 @@ app.post("/p/:id/film/style", async (c) => {
   const f = await c.req.parseBody();
   await setStyle(c.env.DB, project.id, f.do === "clear" ? "" : typeof f.style === "string" ? f.style : "");
   return c.redirect(`/p/${project.id}/film?lens=rules#style-rule`, 303);
+});
+
+/**
+ * A picture to go by, given or taken away (src/film-style.ts). Free: it
+ * changes what the next scene is made to, and makes nothing. The page's
+ * script sends the picture as the body; a form without one sends it as a
+ * file. From the conversation it is said there too, with the offer to make
+ * the scenes again with it in view.
+ */
+app.post("/p/:id/film/style/picture", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const type = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  const scripted = !/^(multipart\/form-data|application\/x-www-form-urlencoded)$/.test(type), talk = c.req.query("from") === "talk";
+  const rules = `/p/${project.id}/film?lens=rules`;
+  const no = (why: keyof typeof REF_PROBLEMS) => (scripted ? c.json({ error: REF_PROBLEMS[why] }, why === "big" ? 413 : 415) : c.redirect(`${rules}&lookwhy=${why}#style-rule`, 303));
+  let bytes: ArrayBuffer | null = null;
+  if (scripted) {
+    /* Said before the body is read when the browser says how big it is, and checked again on what arrived. */
+    if (Number(c.req.header("content-length")) > REF_BYTES) return no("big");
+    bytes = await c.req.arrayBuffer();
+  } else {
+    const form = await c.req.formData().catch(() => null);
+    if (form?.get("do") === "clear") {
+      await setRef(c.env.DB, project.id, "");
+      return c.redirect(`${rules}#style-rule`, 303);
+    }
+    const file = form?.get("picture") as unknown;
+    if (file instanceof Blob) bytes = file.size > REF_BYTES ? new ArrayBuffer(REF_BYTES + 1) : await file.arrayBuffer();
+  }
+  const why = refProblem(bytes);
+  if (why || !bytes) return no(why ?? "kind");
+  const mime = pictureKind(bytes)!, key = refKey(user.id, project.id, ulid(), mime);
+  await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mime } });
+  await setRef(c.env.DB, project.id, key);
+  let go = `${rules}#style-rule`;
+  const plan = talk ? await getFilmPlan(c.env.DB, project.id) : null;
+  if (plan) {
+    const now = await filmNow(c.env.DB, project.id, plan), a = refGiven(now.film, await sceneRoom(c.env, user.id, now.scenes));
+    await addExchange(c.env.DB, project.id, { text: REF_SAID, scene: null, pinned: false }, { text: a.says, scene: null, offer: a.offer });
+    go = talkBack(project.id, null);
+  }
+  return scripted ? c.json({ ok: true, go }) : c.redirect(go, 303);
 });
 
 app.post("/p/:id/film/talk", async (c) => {
