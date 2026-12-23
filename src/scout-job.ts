@@ -223,7 +223,8 @@ export async function runScoutPhase(env: Env, job: ScoutJob, say: Say = quiet): 
     }
 
     case "search": {
-      const ledger = new QuotaLedger(d1QuotaStore(env.DB));
+      /* Whose run it is, so a budget the whole product has is also held to this account's share of it (src/scout-adapters.ts). */
+      const ledger = new QuotaLedger(d1QuotaStore(env.DB), Date.now(), job.userId);
       const out = await runSearches(job.queriesPending ?? [], adapters(env) as never, ledger, {
         /* Per adapter: a query asked of YouTube is still unasked of the news. */
         alreadyTried: new Set(triedBy.map((t) => `${t.adapter}\u0000${t.query}`)),

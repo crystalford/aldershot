@@ -88,6 +88,12 @@ export interface SourceCandidate {
  */
 export interface Quota {
   daily: number;
+  /**
+   * The most one account may take of it in a day, where the budget is the
+   * whole product's (decision 57). YouTube's hundred searches are everybody's:
+   * without this, one person's Scout runs could spend the day for all.
+   */
+  each?: number;
   scope: "project" | "account" | "none";
   /** Cost of one search call. YouTube's `search.list` is the expensive one. */
   perSearch: number;
@@ -102,8 +108,11 @@ export class QuotaExhausted extends Error {
   readonly adapter: AdapterName;
   readonly spent: number;
   readonly daily: number;
-  constructor(adapter: AdapterName, spent: number, daily: number, unit: string) {
-    super(`${adapter}: the daily ${unit} budget is spent (${spent} of ${daily})`);
+  /** True when it is this account's share that is spent, and the product's budget still has some. */
+  readonly own: boolean;
+  constructor(adapter: AdapterName, spent: number, daily: number, unit: string, own = false) {
+    super(own ? `${adapter}: this account’s share of the daily ${unit} budget is spent (${spent} of ${daily})` : `${adapter}: the daily ${unit} budget is spent (${spent} of ${daily})`);
+    this.own = own;
     this.name = "QuotaExhausted";
     this.adapter = adapter;
     this.spent = spent;
@@ -120,8 +129,9 @@ export class QuotaExhausted extends Error {
  * tomorrow.
  */
 export interface QuotaStore {
-  spent(adapter: AdapterName, day: string): Promise<number>;
-  add(adapter: AdapterName, day: string, units: number): Promise<void>;
+  /** With `who`, that account's own count for the day; without, everybody's. */
+  spent(adapter: AdapterName, day: string, who?: string): Promise<number>;
+  add(adapter: AdapterName, day: string, units: number, who?: string): Promise<void>;
 }
 
 /** The UTC day a spend counts against. YouTube's quota resets at midnight Pacific; */
@@ -145,10 +155,13 @@ export function quotaDay(now = Date.now()): string {
 export class QuotaLedger {
   private store: QuotaStore;
   private day: string;
+  private who: string | null;
 
-  constructor(store: QuotaStore, now = Date.now()) {
+  /** `who` is the account the searches are for: with it, a shared budget is also held to that account's share. */
+  constructor(store: QuotaStore, now = Date.now(), who: string | null = null) {
     this.store = store;
     this.day = quotaDay(now);
+    this.who = who;
   }
 
   /**
@@ -165,6 +178,11 @@ export class QuotaLedger {
     const spent = await this.store.spent(adapter, this.day);
     if (spent + units > quota.daily) {
       throw new QuotaExhausted(adapter, spent, quota.daily, quota.unit);
+    }
+    if (this.who && quota.each) {
+      const mine = await this.store.spent(adapter, this.day, this.who);
+      if (mine + units > quota.each) throw new QuotaExhausted(adapter, mine, quota.each, quota.unit, true);
+      await this.store.add(adapter, this.day, units, this.who);
     }
     await this.store.add(adapter, this.day, units);
   }
@@ -443,25 +461,25 @@ export async function runSearches(
  * same idea would be a second thing to get wrong.
  */
 export function d1QuotaStore(db: D1Database): QuotaStore {
-  const k = (adapter: AdapterName) => `scout_quota:${adapter}`;
+  const k = (adapter: AdapterName, who?: string) => (who ? `scout_quota:${adapter}:${who}` : `scout_quota:${adapter}`);
   /* The day IS the window, so the table's own (k, window_start) key does the
      bucketing and yesterday's row is simply never read again. */
   const windowStart = (day: string) => Date.parse(day + "T00:00:00Z");
   return {
-    async spent(adapter, day) {
+    async spent(adapter, day, who) {
       const row = await db
         .prepare("SELECT hits FROM rate_limits WHERE k = ? AND window_start = ?")
-        .bind(k(adapter), windowStart(day))
+        .bind(k(adapter, who), windowStart(day))
         .first<{ hits: number }>();
       return row?.hits ?? 0;
     },
-    async add(adapter, day, units) {
+    async add(adapter, day, units, who) {
       await db
         .prepare(
           "INSERT INTO rate_limits (k, window_start, hits) VALUES (?, ?, ?) " +
             "ON CONFLICT(k, window_start) DO UPDATE SET hits = hits + ?",
         )
-        .bind(k(adapter), windowStart(day), units, units)
+        .bind(k(adapter, who), windowStart(day), units, units)
         .run();
     },
   };

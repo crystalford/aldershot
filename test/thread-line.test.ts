@@ -182,8 +182,8 @@ test("on the page: a space to camera can be written for, and footage can't; the 
   const route = src.slice(src.indexOf('app.post("/api/beats/:id/write"'), src.indexOf('app.post("/api/beats/:id/tts"'));
   assert.match(route, /p\.user_id = \? AND p\.deleted_at IS NULL/, "somebody else's beat is not found");
   assert.match(route, /blocksForProject\(c\.env\.DB, project, user\.id\)[\s\S]*spaceFor\(blocks, beatId\(beat\.id\)\)/, "the cut as the page shows it");
-  assert.match(route, /underLimit\(c\.env\.DB, user\.id\)[\s\S]*402/);
-  assert.ok(route.indexOf("underLimit") < route.indexOf("writeThreadLine("), "the brake is before the model");
+  assert.match(route, /underAsk\(c\.env\.DB, user\.id\)[\s\S]*402/);
+  assert.ok(route.indexOf("underAsk(c.env.DB, user.id)") > 0 && route.indexOf("underAsk(c.env.DB, user.id)") < route.indexOf("writeThreadLine("), "the brake is before the model");
   assert.match(route, /if \("unreachable" in out\) return c\.json\(\{ error: WRITER_AWAY \}, 503\);\s+if \("needsYou" in out\) return c\.json\(\{ error: NEEDS_YOU, failed: out\.needsYou \}, 422\);\s+await c\.env\.DB\.prepare\("UPDATE beats SET text = \? WHERE id = \?"\)\.bind\(out\.line, beat\.id\)/);
   assert.equal(route.match(/UPDATE beats/g)!.length, 1);
   /* And the client puts the words in the box, marks them saved, and says why. */
