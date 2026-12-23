@@ -27,6 +27,7 @@
 import { esc, noDevNotes } from "../shell.ts";
 import { FONT_CSS } from "../fontfaces.ts";
 import { PLANS } from "../../plans.ts";
+import { FREE_CAP_USD } from "../../spend.ts";
 import { landingEngine, LANDING_STILL_S } from "../../landing-film.ts";
 
 const GOLD = "#D9B36A";
@@ -43,13 +44,29 @@ const INK = "#ECECF1";
  * the canvas's, less the generated seconds, queue and Scout lines nothing
  * here does yet, which the `claims` fidelity rule holds it to.
  */
-const PRICING = [
-  { p: "free" as const, tag: "", btn: "Start free", href: "#start", lead: false },
-  { p: "starter" as const, tag: "", btn: "Choose Starter", href: "/?plan=starter#start", lead: false },
-  { p: "creator" as const, tag: "Most people start here", btn: "Start with Creator", href: "/?plan=creator#start", lead: true },
-  { p: "studio" as const, tag: "", btn: "Choose Studio", href: "/?plan=studio#start", lead: false },
-  { p: "byok" as const, tag: "", btn: "Use your own keys", href: "/?plan=byok#start", lead: false },
-];
+/*
+ * FREE ON YOUR OWN KEYS, CREDITS FOR THE REST (decision 58, after 57; the
+ * owner, 22 Dec: "Maybe the free is just BYOK… it's got to be prepaid too,
+ * just like Claude"). The four monthly plans were on this page with a button
+ * each, and none of them could be bought: billing was never switched on.
+ * What a free account gets is what src/spend.ts and src/plans.ts enforce,
+ * read from them; credits are named as planned, because they are.
+ */
+/** Under Directing: the look can be shown as well as said (src/film-style.ts, a picture to go by). */
+export const SHOW_IT = "Or show it. Give the conversation a still from a film you like, and the scenes it makes take their light and colour from it.";
+export const PRICE_HEAD = "Free on your own keys. Credits for the rest.";
+export const PRICE_LINE = "The thinking runs on your own Claude key, so it costs what Anthropic charges and nothing more. Reading footage and exporting run on our machines: a free account gets a set amount of that each month, and prepaid credits for more are on the way. Changing a cut is always free.";
+export const PRICE_FREE = { name: "Free", tag: "Your own keys", btn: "Start free", what: (hours: number, usd: number): string[] => [
+  "Directing, scenes and the conversation on your own Claude key, with nothing added",
+  `${hours} footage-${hours === 1 ? "hour" : "hours"} read a month`,
+  `About $${usd} of exporting a month on our machines`,
+  "1080p",
+] } as const;
+export const PRICE_CREDITS = { name: "Credits", tag: "Planned", line: "Prepaid, the way an API is.", what: [
+  "Buy an amount once. Each job draws it down, and nothing runs at zero",
+  "For more footage read, more exporting and 4K",
+  "For voices and pictures made on our account",
+], note: "Not on sale yet." } as const;
 
 
 /** The wordmark: three bars at falling opacity, the same mark the app uses. */
@@ -353,15 +370,18 @@ asks.forEach((a) => a.addEventListener("click", () => {
   });
   if (still) drawPlan(9 - 0.01);
 }));
+/* A picture is drawn again only when it has changed: the pictures in colour move by the page's keyframes (src/landing-film.ts), so their markup is the same for as long as a shot is up, and writing it again would start their motion over sixty times a second. */
+const drawn = new Map();
+const put = (el, html) => { if (drawn.get(el) !== html) { drawn.set(el, html); el.innerHTML = html; } };
 const frame = (t) => {
   T = t;
   const h = L.hero(t);
-  heroPic.innerHTML = h.pic;
+  put(heroPic, h.pic);
   tag.textContent = h.tag; tag.parentNode.style.color = h.tagColor; dot.style.background = h.tagColor; dot.style.animation = h.tagAnim;
   line.textContent = h.line; clock.textContent = h.clock;
   h.strip.forEach((s, i) => { if (cells[i]) { cells[i].style.background = s.bg; cells[i].style.boxShadow = s.ring; } });
   const m = L.moves(t);
-  movePics.forEach((el, i) => { el.innerHTML = m[i]; });
+  movePics.forEach((el, i) => put(el, m[i]));
   drawPlan(t - askT);
 };
 if (!still) {
@@ -406,6 +426,8 @@ export function renderLanding(d: LandingData): string {
   const h = L.hero(LANDING_STILL_S);
   const moves = L.moves(LANDING_STILL_S);
   const plan = L.plan(0, 0);
+  /* The page ends at night: the hero's day, hours on. A still, cut to a band across the page. */
+  const night = L.markup({ rects: [], circles: [], paths: [], texts: [], art: (id: string) => L.bay(id, "night") }, "ln-night", "0 60 960 300");
   const card = "border-radius:14px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)";
   const k = (t: string) => `<div class="ln-k">${t}</div>`;
   const feat = (t: string) => `<div style="display:flex;gap:9px;font-size:13.5px;line-height:1.45;color:rgba(236,236,241,0.75)"><span style="flex:none;color:${GREEN}">✓</span><span>${t}</span></div>`;
@@ -427,6 +449,11 @@ export function renderLanding(d: LandingData): string {
   a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid ${INK};outline-offset:3px;border-radius:4px}
   @keyframes lnIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
   @keyframes lnPulse{0%,100%{opacity:1}50%{opacity:.3}}
+  /* What moves in the pictures in colour (src/landing-film.ts): clouds and a boat, the light on the water, the stars, a picture arriving. */
+  @keyframes lnDrift{from{transform:translateX(-22px)}to{transform:translateX(22px)}}
+  @keyframes lnGlint{0%,100%{opacity:.12}50%{opacity:1}}
+  @keyframes lnTwinkle{0%,100%{opacity:1}50%{opacity:.25}}
+  @keyframes lnArrive{from{opacity:0}to{opacity:1}}
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
   .ln-w{max-width:1160px;margin:0 auto;padding:0 clamp(16px,4vw,32px)}
   .ln-sec{padding:clamp(64px,10vw,120px) 0;border-top:1px solid rgba(255,255,255,0.06)}
@@ -447,6 +474,8 @@ export function renderLanding(d: LandingData): string {
      scroll. Sign in and Start a film stay — Sign in is not in this class,
      and test/sign-in-link.test.ts holds it to that. */
   @media (max-width:960px){.ln-hero,.ln-2{grid-template-columns:1fr}.nav-anchor{display:none}}
+  /* On a phone the film is first: the page's one picture in colour was a screen and a half down, under the sign-in box. */
+  @media (max-width:960px){.ln-hero > :last-child{order:-1}}
   .ln-bar{gap:28px}
   @media (max-width:720px){.ln-rules{grid-template-columns:1fr}}
   @media (max-width:420px){.ln-bar{gap:14px}}
@@ -493,6 +522,7 @@ export function renderLanding(d: LandingData): string {
           <div style="display:flex;gap:8px;align-items:baseline;padding:2px 4px 10px;font-size:12.5px"><span style="font-weight:600">NASA as a medium</span><span style="color:rgba(236,236,241,0.45)">video essay · 20:00</span><span id="ln-hero-clock" data-content style="margin-left:auto;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)">${esc(h.clock)}</span></div>
           <div style="position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#09090B;container-type:inline-size">
             <div id="ln-hero-pic" style="position:absolute;inset:0">${h.pic}</div>
+            <div style="position:absolute;left:0;right:0;bottom:0;height:46%;background:linear-gradient(to bottom,rgba(6,8,16,0),rgba(6,8,16,0.72));pointer-events:none"></div>
             <div style="position:absolute;left:3%;top:4.5%;display:flex;gap:6px;align-items:center;font-size:2.4cqw;font-weight:600;padding:0.5cqw 1.2cqw;border-radius:0.8cqw;background:rgba(8,8,10,0.66);color:${h.tagColor}"><span id="ln-hero-dot" style="width:1.2cqw;height:1.2cqw;border-radius:50%;background:${h.tagColor};animation:${h.tagAnim}"></span><span id="ln-hero-tag" data-content>${esc(h.tag)}</span></div>
             <div id="ln-hero-line" data-content style="position:absolute;left:6%;right:6%;bottom:7%;text-align:center;font-size:3.6cqw;line-height:1.3;color:#FFFFFF;text-shadow:0 1px 8px rgba(0,0,0,0.9)">${esc(h.line)}</div>
           </div>
@@ -530,6 +560,7 @@ export function renderLanding(d: LandingData): string {
         ${k("Directing")}
         <h2 class="ln-h2">Tell it what you want, then get on with something else.</h2>
         <p class="ln-p">Describe a change the way you’d brief an editor. Aldershot shows you the steps it will take, which shots they affect and what they’ll cost. Say go, and it works through them while you do other things. When it’s done, you can watch what changed.</p>
+        <p style="margin:12px 0 0;max-width:620px;font-size:14.5px;line-height:1.6;color:rgba(236,236,241,0.55)">${SHOW_IT}</p>
         <div style="margin-top:22px;display:flex;flex-direction:column;gap:8px;max-width:520px">
           ${L.ASKS.map((a, i) => `<button type="button" data-ask="${i}" aria-pressed="${i === 0}" style="text-align:left;border:none;font:inherit;padding:11px 14px;border-radius:10px;font-size:14px;line-height:1.45;background:${i === 0 ? "rgba(111,140,255,0.12)" : "#141418"};box-shadow:${i === 0 ? "inset 0 0 0 1px rgba(111,140,255,0.4)" : "inset 0 0 0 1px rgba(255,255,255,0.06)"};color:${i === 0 ? INK : "rgba(236,236,241,0.7)"};cursor:pointer;transition:background .2s">“<span>${a}</span>”</button>`).join("")}
         </div>
@@ -607,19 +638,22 @@ export function renderLanding(d: LandingData): string {
   <div id="pricing" class="ln-sec">
     <div class="ln-w">
       ${k("Pricing")}
-      <h2 class="ln-h2">You pay to process footage. Editing is free.</h2>
-      <p class="ln-p">A video is processed once, when you first add it. After that, every edit, short and change is free, and so is a second video cut from the same footage. Storage is permanent on every plan.</p>
-      <div style="margin-top:36px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:10px">
-        ${PRICING.map(({ p, tag, btn, href, lead }) => `<div style="${card};padding:22px 20px;display:flex;flex-direction:column;background:${lead ? "#16161D" : "#141418"};box-shadow:inset 0 0 0 1px ${lead ? "rgba(111,140,255,0.45)" : "rgba(255,255,255,0.06)"}">
-          <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">${PLANS[p].label}</span>${tag ? `<span style="font-size:11.5px;font-weight:600;color:#B9C6FF">${tag}</span>` : ""}</div>
-          <div style="margin-top:12px;display:flex;gap:6px;align-items:baseline"><span style="font-size:36px;font-weight:700;letter-spacing:-0.03em;font-variant-numeric:tabular-nums">$${PLANS[p].price}</span><span style="font-size:13px;color:rgba(236,236,241,0.5)">a month</span></div>
-          <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;flex:1">${PLANS[p].what.map(feat).join("")}</div>
-          <a href="${href}" style="display:block;text-align:center;margin-top:20px;font-size:13.5px;font-weight:600;padding:10px 12px;border-radius:8px;background:${lead ? INK : "rgba(236,236,241,0.08)"};color:${lead ? "#0E0E11" : INK};white-space:nowrap">${btn}</a>
-        </div>`).join("")}
+      <h2 class="ln-h2">${PRICE_HEAD}</h2>
+      <p class="ln-p">${PRICE_LINE}</p>
+      <div style="margin-top:36px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px;max-width:860px">
+        <div style="${card};padding:24px 22px;display:flex;flex-direction:column;background:#16161D;box-shadow:inset 0 0 0 1px rgba(111,140,255,0.45)">
+          <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">${PRICE_FREE.name}</span><span style="font-size:11.5px;font-weight:600;color:#B9C6FF">${PRICE_FREE.tag}</span></div>
+          <div style="margin-top:12px;display:flex;gap:6px;align-items:baseline"><span style="font-size:36px;font-weight:700;letter-spacing:-0.03em;font-variant-numeric:tabular-nums">$0</span><span style="font-size:13px;color:rgba(236,236,241,0.5)">a month</span></div>
+          <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;flex:1">${PRICE_FREE.what(PLANS.free.footageHours, FREE_CAP_USD).map(feat).join("")}</div>
+          <a href="#start" style="display:block;text-align:center;margin-top:20px;font-size:13.5px;font-weight:600;padding:10px 12px;border-radius:8px;background:${INK};color:#0E0E11;white-space:nowrap">${PRICE_FREE.btn}</a>
+        </div>
+        <div style="${card};padding:24px 22px;display:flex;flex-direction:column">
+          <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">${PRICE_CREDITS.name}</span><span style="font-size:11.5px;font-weight:600;color:rgba(236,236,241,0.5)">${PRICE_CREDITS.tag}</span></div>
+          <div style="margin-top:12px;font-size:22px;font-weight:700;letter-spacing:-0.02em;line-height:1.25">${PRICE_CREDITS.line}</div>
+          <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;flex:1">${PRICE_CREDITS.what.map(feat).join("")}</div>
+          <div style="margin-top:20px;font-size:13px;color:rgba(236,236,241,0.5)">${PRICE_CREDITS.note}</div>
+        </div>
       </div>
-      <!-- The canvas's line here prices footage past your plan and generated
-           pictures. Neither is sold: a plan's hours are its cap
-           (src/plans.ts, checkCap), and nothing generates a picture. -->
       <div style="margin-top:14px;font-size:13px;color:rgba(236,236,241,0.5)">Need more room? Point sources at a bucket you own.</div>
     </div>
   </div>
@@ -638,6 +672,7 @@ export function renderLanding(d: LandingData): string {
 
   <div class="ln-sec" style="text-align:center">
     <div class="ln-w">
+      <div aria-hidden="true" style="position:relative;margin:0 auto clamp(32px,5vw,56px);max-width:1096px;aspect-ratio:16/5;border-radius:16px;overflow:hidden">${night}</div>
       <div style="font-size:clamp(32px,4.8vw,56px);line-height:1.05;font-weight:700;letter-spacing:-0.035em">Say what your film is about. Watch it come together.</div>
       <div style="margin-top:28px">${signInForm("footer-form", "Start a film", true, d.google, BOTH_WAYS)}</div>
       <div style="margin-top:18px"><a href="/manual" style="display:inline-block;font-size:15px;font-weight:600;padding:12px 18px;border-radius:9px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2)">Read how it works</a></div>

@@ -44,7 +44,7 @@ test("the hero: the sample film develops a shot at a time, and the painted shot 
 });
 
 test("the directing card works through its plan: Go, then each step, then Watch what it did", () => {
-  assert.equal(L.ASKS.length, 2);
+  assert.equal(L.ASKS.length, 3, "the two that plan work, and the film's style said in a person's words (test/landing-colour.test.ts)");
   assert.ok(!L.ASKS.some((a) => /Generate/.test(a)), "the canvas's ask for a generated picture is not offered");
   const at = (s: number) => L.plan(0, s);
   assert.equal(at(0).btn, "Go (Recommended)");
