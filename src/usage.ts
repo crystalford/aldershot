@@ -200,6 +200,8 @@ export type JobType =
   /* Listening for the beat of a film's music (src/film-tempo.ts): a few
      container seconds, once a track. */
   | "tempo"
+  /* Claude looking at an old film’s shots and picking some for each line, on the person’s key (src/film-reel-see.ts). */
+  | "see"
   /* Going through an old film shot by shot (src/film-reels.ts): the whole
      film read once on the render machine. */
   | "shots"

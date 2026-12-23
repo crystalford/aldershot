@@ -227,7 +227,7 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE film_reels (
       id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, item_id TEXT NOT NULL, title TEXT NOT NULL,
       credit TEXT NOT NULL, from_url TEXT NOT NULL, licence TEXT NOT NULL, r2_key TEXT, stills_key TEXT, bytes INTEGER NOT NULL DEFAULT 0,
-      seconds REAL, cut INTEGER, shots TEXT, box TEXT, why TEXT, asked_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
+      seconds REAL, cut INTEGER, shots TEXT, box TEXT, sees TEXT, why TEXT, asked_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
     CREATE TABLE agent_keys (user_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, tail TEXT NOT NULL, made_at INTEGER NOT NULL, seen_at INTEGER);
     CREATE TABLE home_fetchers (user_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, tail TEXT NOT NULL, made_at INTEGER NOT NULL, seen_at INTEGER, version TEXT);
     CREATE TABLE plan_loops (plan_id TEXT PRIMARY KEY, round INTEGER NOT NULL DEFAULT 0, quiet INTEGER NOT NULL DEFAULT 0, stopped INTEGER NOT NULL DEFAULT 0, left_json TEXT, challenger TEXT, updated_at INTEGER NOT NULL);

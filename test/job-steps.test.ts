@@ -205,6 +205,7 @@ const STEPS: Record<string, { in: string } | { quick: string }> = {
   "film-take": { quick: "one recorded line, checked against its words: seconds" },
   "film-depth": { quick: "one picture's depth, one model call" },
   "film-reel": { in: "src/film-reels.ts" },
+  "film-reel-see": { in: "src/film-reel-see.ts" },
   "film-tempo": { quick: "one music file listened to once" },
   reactions: { quick: "one model call over a transcript already read" },
   outline: { quick: "one model call over a transcript already read" },
