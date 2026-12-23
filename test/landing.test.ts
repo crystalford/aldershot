@@ -114,3 +114,13 @@ test("the heading, the sentence under it and the description are the page's own 
   /* No amber: he hates it, and it was the mark on the notice for a while. */
   assert.ok(!/#D9B36A/i.test(html));
 });
+
+test("the menu, the top of the page and every section share one pair of edges", () => {
+  /* The owner, 23 Dec: "the alignment is all messed up on the home page". The top measured itself with 100vw, which counts the scrollbar, so its headline sat to the right of the logo, and the film ran off the side. */
+  const css = html.slice(html.lastIndexOf("<style>"), html.lastIndexOf("</style>"));
+  assert.ok(!/100vw/.test(css));
+  assert.match(text, /<div class="ln-w ln-bar"/);
+  assert.match(text, /<div class="ln-w hf">/);
+  assert.equal((css.match(/max-width:1280px/g) ?? []).length, 1, "one width, said once");
+  assert.ok(!/\.hf(-frame|-copy|-text)?\{[^}]*padding(-left|-right)?:/.test(css), "nothing at the top has sides of its own");
+});

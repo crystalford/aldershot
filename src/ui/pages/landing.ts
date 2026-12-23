@@ -441,7 +441,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible{o
 @keyframes lnWipe{0%,14%{clip-path:inset(0 0 0 100%)}44%,72%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(0 0 0 100%)}}
 @keyframes lnWipeBar{0%,14%{left:100%}44%,72%{left:0%}100%{left:100%}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
-.ln-w{max-width:1160px;margin:0 auto;padding:0 clamp(20px,4vw,32px)}
+.ln-w{max-width:1280px;margin:0 auto;padding:0 clamp(20px,4vw,32px)}
 .ln-sec{padding:clamp(66px,6.8vw,88px) 0;border-top:1px solid rgba(255,255,255,0.06)}
 .ln-k{font-size:14px;line-height:1.4;color:rgba(236,236,241,0.55)}
 .ln-h2{margin:12px 0 0;font-size:clamp(30px,4.2vw,50px);line-height:1.04;font-weight:700;letter-spacing:-0.038em;max-width:860px;text-wrap:balance}
@@ -457,9 +457,8 @@ a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible{o
 .ln-bar{gap:28px}
 @media (max-width:420px){.ln-bar{gap:12px}}
 [hidden]{display:none!important}
-.hf{display:grid;grid-template-columns:minmax(0,468px) minmax(0,1fr);gap:clamp(32px,4vw,56px);align-items:center;padding:clamp(36px,4.6vw,60px) 0 clamp(60px,6.4vw,84px) max(clamp(20px,4vw,32px),calc((100vw - 1160px)/2 + 32px))}
-.hf-frame{position:relative;aspect-ratio:16/9;overflow:hidden;background:#000000;border-radius:16px 0 0 16px;box-shadow:0 0 0 1px rgba(255,255,255,0.08),0 40px 120px rgba(0,0,0,0.6)}
-.hf-text{padding-right:clamp(20px,4vw,32px)}
+.hf{display:grid;grid-template-columns:minmax(0,468px) minmax(0,1fr);gap:clamp(32px,4vw,56px);align-items:start;padding-top:clamp(36px,4.6vw,60px);padding-bottom:clamp(60px,6.4vw,84px)}
+.hf-frame{position:relative;aspect-ratio:16/9;overflow:hidden;background:#000000;border-radius:16px;box-shadow:0 0 0 1px rgba(255,255,255,0.08),0 40px 120px rgba(0,0,0,0.6)}
 .hf-strip{--th:clamp(34px,3.3vw,46px);--tw:calc(var(--th)*16/9);position:relative;display:flex;gap:3px;height:var(--th)}
 .hf-th{min-width:3px;padding:0;border:none;border-radius:4px;cursor:pointer;transition:opacity .2s ease}
 .hf-th:hover{opacity:1!important}
@@ -501,10 +500,7 @@ details[open] .ln-chev{transform:rotate(90deg)}
 .ln-2{grid-template-columns:minmax(0,1fr)}
 .nav-anchor{display:none}
 .ln-say{min-height:40px}
-.hf{grid-template-columns:minmax(0,1fr);padding-left:0}
-.hf-copy{padding:0 clamp(20px,4vw,32px)}
-.hf-frame{border-radius:0}
-.hf-text{padding-left:clamp(20px,4vw,32px)}
+.hf{grid-template-columns:minmax(0,1fr)}
 .hw-5,.hw-7{grid-column:span 12}
 .hw-board{grid-template-columns:repeat(3,minmax(0,1fr))}
 .ft{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -555,7 +551,7 @@ export function renderLanding(d: LandingData): string {
     </div>
   </div>
 
-  <div class="hf">
+  <div class="ln-w hf">
     <div class="hf-copy" style="animation:lnIn .6s ease both">
       <div class="ln-k">For video essays and documentaries</div>
       <h1 style="margin:16px 0 0;font-size:clamp(38px,3.75vw,54px);line-height:1.02;font-weight:700;letter-spacing:-0.045em;text-wrap:balance">${HERO_HEAD}</h1>
