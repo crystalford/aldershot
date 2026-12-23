@@ -654,6 +654,19 @@ const protoRaw = normalise(PROTO);
  * would have hidden the next paraphrase along with this one.
  */
 const SIGNED_OFF = new Map([
+  /* THE FRONT PAGE IN COLOUR, SELLING WHAT CAN BE HAD (decision 58; the owner, 22 Dec: "go ahead and make it look great", after "Maybe the free is just BYOK… it's got to be prepaid too, just like Claude"). */
+  ["Or show it. Give the conversation a still from a film you like, and the scenes it makes take their light and colour from it.", "Under Directing: a picture to go by (src/film-style.ts), which the canvas has no word for."],
+  ["Slower and darker, like the opening of Dune", "Directing's third thing to say: the film's style in a person's own words. The owner's own example."],
+  ["Free on your own keys. Credits for the rest.", "The pricing section's heading. The canvas's four monthly plans were here with a button each, and none could be bought."],
+  ["The thinking runs on your own Claude key, so it costs what Anthropic charges and nothing more. Reading footage and exporting run on our machines: a free account gets a set amount of that each month, and prepaid credits for more are on the way. Changing a cut is always free.", "Under it: who pays for what."],
+  ["Directing, scenes and the conversation on your own Claude key, with nothing added", "The free card's first line."],
+  ["1 footage-hour read a month", "Its second, from PLANS.free: what checkCap refuses past."],
+  ["About $1 of exporting a month on our machines", "Its third, from FREE_CAP_USD: what the brake stops at (decision 57)."],
+  ["Prepaid, the way an API is.", "The credits card, which is tagged Planned."],
+  ["Buy an amount once. Each job draws it down, and nothing runs at zero", "What credits will be."],
+  ["For more footage read, more exporting and 4K", "What they will be for."],
+  ["For voices and pictures made on our account", "And the other thing they will be for."],
+  ["Not on sale yet.", "Where the credits card's button would be: there is nothing to press."],
   /* SETTINGS, GONE OVER (the owner, 22 Dec: "go through the entire UI, go through the, you know, settings… upgrade it"). */
   ["Only you see this", "Beside what only the owner is shown. The newest design's own words for it (design/canvas/Settings.dc.html, which this check does not read): a gold badge in capitals was there."],
   ["Whether it is working, and what went wrong", "The one line the two panels about how the product itself is running are folded under: the names of the two, joined."],
