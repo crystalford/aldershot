@@ -28,6 +28,7 @@ export const CAN_SAY = [
   "Film-wide rules: “captions on”, “credits at the end”, “cut everywhere”, “make it strict”, “check the facts”, “drop the house look”.",
   "A direction in plain words, like “make act two feel like an old documentary” — it is planned as steps to approve.",
   "In a film whose parts are told as scenes: how it should look and move, in their own words (“slower and darker, like the opening of Dune”). With no scene open it is kept as the film’s style and every scene made afterwards is made to it; with a scene open it offers to make that scene again that way, which costs about fifty cents on their own Claude key.",
+  "A picture of how the film should look, in the same films: given with the plus beside this box, pasted into it, or under Rules. Whoever writes the scenes looks at it for the light, the colour and how much is on screen; it is never shown in the film. You can’t see pictures yourself, so don’t describe one.",
 ];
 
 export function filmChatSystem(o: { title: string; claim: string; film: ComputedFilm; made: number; shots: number }): string {

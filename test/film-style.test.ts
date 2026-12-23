@@ -112,7 +112,7 @@ test("the writer is given the style in the person's own words, every time a scen
   assert.ok(!sceneUser(q as never).includes("STYLE"));
   assert.ok(sceneUser({ ...q, style: DUNE } as never).includes(`THE FILM'S STYLE, in the words of the person making it. Every scene of this film is made to it, as far as the language above allows: ${DUNE}`));
   const write = src("src/scene-write.ts");
-  assert.match(write, /const style = await getStyle\(env\.DB, projectId\);\s*const w = await writeScene\(ask, \{[^\n]*\.\.\.\(style \? \{ style \} : \{\}\) \},/);
+  assert.match(write, /const style = await getStyle\(env\.DB, projectId\);\n[^]*?const w = await writeScene\(ask, \{[^\n]*\.\.\.\(style \? \{ style \} : \{\}\), /);
   const queue = src("src/queue.ts");
   assert.match(queue, /const all = \[msg\.section, \.\.\.\(msg\.more \?\? \[\]\)\];\s*for \(const \[i, section\] of all\.entries\(\)\) await runScene\(env, msg\.userId, msg\.projectId, section, msg\.note \?\? "", msg\.jobId,/);
   const index = src("src/index.ts");

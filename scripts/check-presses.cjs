@@ -479,6 +479,43 @@ async function main() {
       return (await until(async () => { const s = await seen(); return s !== null && s.lit > 5; }, 20000)) === true || "the next shot lost it";
     });
 
+    /* A picture to go by (src/film-style.ts). It crosses from a file input through the page's script to a route, storage and a
+       rule, and back as a picture on Rules; from the conversation it is said there too. A file that isn't a picture is refused in words. */
+    await press("a picture given on Rules is what the film's scenes are made to: shown there, changed by one given in the conversation, and gone when it is taken away", async () => {
+      const made = await page.request.post(BASE + "/api/film/scene", { maxRedirects: 0 });
+      const lid = ((made.headers()["location"] || "").match(/\/p\/([^/]+)\/film/) || [])[1];
+      if (!lid) return "the scene film didn't open";
+      const png = { name: "look.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4oaEBAALUARkFUI+kAAAAAElFTkSuQmCC", "base64") };
+      await go(BASE + "/p/" + lid + "/film?lens=rules");
+      const pick = page.locator('#style-rule [data-look-pick="rules"]');
+      if (!(await pick.count())) return "Rules has nowhere to give one";
+      const had = await page.locator("[data-look-shown]").getAttribute("src", { timeout: 2000 }).catch(() => null);
+      await pick.setInputFiles({ name: "notes.png", mimeType: "image/png", buffer: Buffer.from("these are notes, not a picture") });
+      const refused = await until(async () => /isn.t a picture/.test(await page.locator("#style-rule [data-look-says]").innerText().catch(() => "")) || "nothing was said of a file that isn't a picture", 10000);
+      if (refused !== true) return refused;
+      /* A run before this one, stopped halfway, can have left one there: what matters is that this file changed nothing. */
+      const at = () => page.locator("[data-look-shown]").getAttribute("src", { timeout: 2000 }).catch(() => null);
+      if ((await at()) !== had) return "a file that isn't a picture was kept";
+      await pick.setInputFiles(png);
+      const drawn = () => page.locator("[data-look-shown]").evaluate((el) => el.complete && el.naturalWidth > 0).catch(() => false);
+      const shown = await until(async () => { const now = await at(); return (now !== null && now !== had && (await drawn())) || "the picture isn't shown on Rules"; }, 15000);
+      if (shown !== true) return shown;
+      const first = await at();
+      await go(BASE + "/p/" + lid + "/film");
+      const give = page.locator('#talk [data-look-pick="talk"]');
+      if (!(await give.count())) return "the conversation has nowhere to give one";
+      const before = (await page.locator("#talk").innerText()).split("what your scenes are made to now").length;
+      await give.setInputFiles(png);
+      const said = await until(async () => (await page.locator("#talk").innerText().catch(() => "")).split("what your scenes are made to now").length > before || "the conversation didn't say it was kept", 15000);
+      if (said !== true) return said;
+      await go(BASE + "/p/" + lid + "/film?lens=rules");
+      const second = await page.locator("[data-look-shown]").getAttribute("src").catch(() => null);
+      if (!second || second === first) return "the one given in the conversation isn't the one on Rules";
+      if ((await drawn()) !== true) return "the one given in the conversation can't be shown";
+      await page.locator('#style-rule form[action$="/film/style/picture"] button[value="clear"]').click();
+      return until(async () => (await page.locator("[data-look-shown]").count().catch(() => 1)) === 0 || "it is still there after Take it away", 10000);
+    });
+
     /* A clip in a scene's window (src/film-staged.ts). The scene has a window for McLuhan's clip and the shot has none:
        a video uploaded to that shot has to reach the window, and move in it, in the film's own player. */
     await press("a clip put on the scene's shot plays in the scene's window", async () => {

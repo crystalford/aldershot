@@ -31,7 +31,7 @@
  * suggestions (src/film-talk.ts says why).
  */
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
-import { iconMic } from "../icons.ts";
+import { iconMic, iconPlus } from "../icons.ts";
 import { esc } from "../shell.ts";
 import type { ComputedFilm } from "../../film-plan.ts";
 import type { TalkLine } from "../../film-talk-store.ts";
@@ -219,7 +219,12 @@ export interface TalkData {
   direction?: DirectionShown | null;
   /** Where the film-wide rules stand: a direction is suggested only where it would do something. */
   wide?: Wide;
+  /** Whether a picture of the look can be given here (src/film-style.ts): where a scene can be made to it. */
+  takesLook?: boolean;
 }
+
+/** What the picture button beside the microphone is for. */
+export const TALK_LOOK = "Show it a picture of how the film should look";
 
 /** Over the box before anything has been said, and what its button says. */
 export const TALK_HELLO = { head: "Talk to your film", line: "Say what to change, or ask about the film. It answers here." } as const;
@@ -246,6 +251,7 @@ export function renderTalk(d: TalkData): string {
         <input type="hidden" name="scope" value="${esc(now)}">
         <textarea name="text" rows="2" maxlength="2000" required placeholder="${esc(d.scope ? PLACEHOLDER.scene : PLACEHOLDER.film)}" aria-label="Say something to Aldershot" style="display:block;width:100%;box-sizing:border-box;resize:none;font-family:${FONT.ui};font-size:${SIZE.body};line-height:1.55;padding:12px 15px 4px;border-radius:10px;border:none;outline:none;background:transparent;color:${C.ink}"></textarea>
         <div style="display:flex;align-items:center;gap:6px;padding:0 10px 10px">
+          ${d.takesLook ? `<label title="${TALK_LOOK}" style="position:relative;flex:none;display:flex;align-items:center;height:32px;padding:0 10px;border-radius:8px;background:#141418;color:rgba(236,236,241,0.82);cursor:pointer">${iconPlus({ size: 15 })}<input type="file" accept="image/jpeg,image/png,image/webp" data-look-pick="talk" data-look-to="/p/${esc(d.projectId)}/film/style/picture" aria-label="${TALK_LOOK}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer"></label>` : ""}
           <button type="button" class="film-mic" title="Say it instead of typing. It lands at the playhead." aria-label="Say it instead of typing" style="flex:none;display:flex;align-items:center;gap:7px;height:32px;padding:0 10px;border-radius:8px;border:none;background:#141418;color:rgba(236,236,241,0.82);cursor:pointer;font-family:inherit;font-size:11.5px;font-weight:600">${iconMic({ size: 15 })}<span class="film-mic-label"></span></button>
           <span class="film-mic-at" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">at 0:00</span>
           <button type="submit" style="flex:none;margin-left:auto;font-family:inherit;font-size:12.5px;font-weight:500;padding:6px 14px;border-radius:${RADIUS.button};border:none;background:${C.ink};color:${C.canvas};cursor:pointer;white-space:nowrap">${TALK_SEND}</button>
@@ -259,6 +265,76 @@ export function renderTalk(d: TalkData): string {
  * The script that makes the conversation follow the open scene. No
  * backticks, no template: it is a plain string with nothing interpolated.
  */
+/**
+ * A PICTURE TO GO BY, GIVEN (src/film-style.ts). From the style's card on
+ * Rules, from the button beside the microphone, or pasted into the box. It
+ * is made small here first, so a phone's screenshot goes up in a second and
+ * is no bigger than what looks at it will take; one this browser can't draw
+ * goes as it is and the route says what is wrong with it. No backticks and
+ * no backslash: a plain string, with only its two sentences put in.
+ */
+export const LOOK_SENDING = "Sending the picture";
+export const LOOK_LOST = "The picture didn’t arrive. Try it again.";
+export const LOOK_SCRIPT = `<script type="module">
+const MOST = 1568, AS_IT_IS = 900000;
+const kinds = ["image/jpeg", "image/png", "image/webp"];
+const say = (where, text) => {
+  for (const el of document.querySelectorAll("[data-look-says]")) el.textContent = text;
+  const box = document.querySelector("#talk form.film-say textarea");
+  if (where === "talk" && box) box.placeholder = text;
+};
+const small = async (file) => {
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, MOST / Math.max(bmp.width, bmp.height));
+    if (k === 1 && file.size <= AS_IT_IS && kinds.includes(file.type)) return file;
+    const cv = document.createElement("canvas");
+    cv.width = Math.max(1, Math.round(bmp.width * k));
+    cv.height = Math.max(1, Math.round(bmp.height * k));
+    cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+    return await new Promise((ok) => cv.toBlob((b) => ok(b || file), "image/jpeg", 0.88));
+  } catch (e) {
+    return file;
+  }
+};
+let sending = false;
+const give = async (file, where, to) => {
+  if (sending || !to) return;
+  sending = true;
+  say(where, "${LOOK_SENDING}");
+  try {
+    const body = await small(file);
+    const res = await fetch(to + (where === "talk" ? "?from=talk" : ""), { method: "POST", headers: { "content-type": body.type || "application/octet-stream" }, body });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok || !out.go) { say(where, out.error || "${LOOK_LOST}"); return; }
+    const u = new URL(out.go, location.href);
+    if (where === "talk" || u.pathname + u.search === location.pathname + location.search) location.reload();
+    else location.assign(u);
+  } catch (e) {
+    say(where, "${LOOK_LOST}");
+  } finally {
+    sending = false;
+  }
+};
+/* Delegated: the film beside the conversation is redrawn in place after each thing said. */
+document.addEventListener("change", (e) => {
+  const pick = e.target.closest && e.target.closest("[data-look-pick]");
+  if (!pick || !pick.files || !pick.files[0]) return;
+  const file = pick.files[0];
+  give(file, pick.getAttribute("data-look-pick"), pick.getAttribute("data-look-to"));
+  pick.value = "";
+});
+document.addEventListener("paste", (e) => {
+  const box = e.target.closest && e.target.closest("#talk form.film-say textarea");
+  const pick = box && document.querySelector('[data-look-pick="talk"]');
+  if (!pick) return;
+  const file = Array.from((e.clipboardData && e.clipboardData.files) || []).find((f) => f.type.indexOf("image/") === 0);
+  if (!file) return;
+  e.preventDefault();
+  give(file, "talk", pick.getAttribute("data-look-to"));
+});
+</script>`;
+
 export const TALK_SCRIPT = `<script type="module">
 const talk = document.getElementById("talk");
 if (talk) {

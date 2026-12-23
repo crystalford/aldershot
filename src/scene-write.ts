@@ -44,10 +44,10 @@ import { clipOf, isPhoto, PHOTO_MAX_BYTES } from "./film-clips.ts";
 import { COMMONS_AGENT, COMMONS_FILES, commonsSearch } from "./stock-commons.ts";
 import { filmNow, getFilmPlan, saveFilmScene } from "./film-store.ts";
 import { nasaFetch, nasaSearch, type StockPicture } from "./stock-nasa.ts";
-import { getStyle } from "./film-style.ts";
+import { getRef, getStyle, REF_BYTES, REF_MIMES } from "./film-style.ts";
 import { OPENING_SCENE, openingPlan } from "./sample-scene2.ts";
 
-export const SCENE_WRITE_VERSION = "scene-write-4";
+export const SCENE_WRITE_VERSION = "scene-write-5";
 
 /** A picture it may use: what is in it, whose it is, and whether it is a cut-out (a thing with nothing behind it) or a whole photo. */
 export interface Offered { says: string; credit: string; cut?: boolean; path?: string; nasa?: string; /** Its size, when known: how close it can be gone to before it is soft. */ size?: [number, number]; /** A small copy to look at. */ thumb?: string; /** Where its copy is, for one that isn't NASA's. */ file?: string }
@@ -160,6 +160,8 @@ export interface SceneAsk {
   pictures: Record<string, Offered>;
   /** The scene as it stands and what the person wants changed. */
   was?: { scene: unknown; note: string };
+  /** A picture the person gave to go by (src/film-style.ts): shown first, and never one of the pictures. */
+  ref?: { mime: string; base64: string };
   /** The film's style, in the person's own words (src/film-style.ts): how every scene of it should look and move. */
   style?: string;
 }
@@ -173,9 +175,14 @@ export function sceneUser(q: SceneAsk): string {
     `THE PICTURES, and there are no others:\n${pics.join("\n")}`,
     /* Their words, as they said them (invariant 10): what they mean is the writer's to work out, inside everything above. */
     ...(q.style ? [`THE FILM'S STYLE, in the words of the person making it. Every scene of this film is made to it, as far as the language above allows: ${q.style}`] : []),
+    ...(q.ref ? [REF_SAYS] : []),
     ...(q.was ? [`THE SCENE AS IT IS:\n${JSON.stringify(q.was.scene)}`, `WHAT THE PERSON WANTS DIFFERENT: ${q.was.note || "Another way of doing it, better than this one."}\nChange what that asks for and keep what it doesn't. Answer with the whole scene.`] : ["Write the scene."]),
   ].join("\n");
 }
+/** What the picture a person gave to go by is called when it is shown, and what the writer is told about it. */
+export const REF_NAME = "THE PICTURE TO GO BY (not one of the pictures)";
+export const REF_SAYS = `A PICTURE TO GO BY is shown to you before the others. The person making the film gave it as how the film should look. Take from it what the language above can do: how dark it is and where its light falls, its colour (the tints, light and dust), how much is in the frame and how much is left empty, how big and how few its words are, how still it is. It is not one of the pictures and nothing of it is shown: never name it in a view. Where it and the film's style in words disagree, the words win.`;
+
 /** What a photo's shape and size mean for how it can be filmed: what a frame at close 1 takes in, and how near it can be gone to. */
 export const shapeSays = ([w, h]: [number, number]): string => {
   const asp = w / h, all = asp > 16 / 9 ? `all its height and ${Math.round(((16 / 9) / asp) * 100)}% of its width` : `all its width and ${Math.round((asp / (16 / 9)) * 100)}% of its height`;
@@ -449,7 +456,7 @@ export async function writeScene(ask: Ask, q: Omit<SceneAsk, "pictures">, held: 
   await say("Looking at the pictures");
   const images = (await Promise.all(Object.entries(pictures).filter(([, p]) => !p.cut && (p.thumb || p.path)).slice(0, LOOK_MOST).map(async ([name, p]): Promise<Look | null> => { const got = await look(p).catch(() => null); return got && { name, ...got }; }))).filter((x): x is Look => x !== null);
   await say("Writing the scene");
-  let raw = jsonIn(assistantText(await ask("scene", sceneSystem(), sceneUser({ ...q, pictures }), images)));
+  let raw = jsonIn(assistantText(await ask("scene", sceneSystem(), sceneUser({ ...q, pictures }), q.ref ? [{ name: REF_NAME, ...q.ref }, ...images] : images)));
   if (isObj(raw)) raw = tidy(raw);
   const faults = faultsOf(raw, all);
   if (faults.length && isObj(raw) && Array.isArray(raw.views)) {
@@ -493,7 +500,9 @@ export async function runScene(env: Env, userId: string, projectId: string, sect
     return out.raw;
   });
   const style = await getStyle(env.DB, projectId);
-  const w = await writeScene(ask, { title: sec.title, claim: plan.claim, lines, dur, clips, ...(old ? { was: { scene: bare(old.scene), note } } : {}), ...(style ? { style } : {}) }, { lines, dur, clips, film }, offered,
+  /* The picture to go by, out of the person's storage. One that is gone or can't be looked at is said in the scene's message: the scene is made without it, and not silently. */
+  const refAt = await getRef(env.DB, projectId), ref = refAt ? await refLook(env, refAt) : null;
+  const w = await writeScene(ask, { title: sec.title, claim: plan.claim, lines, dur, clips, ...(old ? { was: { scene: bare(old.scene), note } } : {}), ...(style ? { style } : {}), ...(ref ? { ref } : {}) }, { lines, dur, clips, film }, offered,
     async (words) => {
       const [n, c] = await Promise.all([nasaSearch(get as never, words), commonsSearch(get, words)]), nasa = "list" in n ? n.list : [];
       const as = (p: StockPicture & { file?: string }): Found => ({ id: p.id, title: p.title, description: [p.year, p.about].filter(Boolean).join(". "), credit: p.credit, size: p.size, thumb: p.thumb, ...(p.file ? { file: p.file } : {}) });
@@ -527,7 +536,7 @@ export async function runScene(env: Env, userId: string, projectId: string, sect
   readScene(scene, lines, dur, new Set(Object.keys(have)));
   await saveFilmScene(env.DB, projectId, { section, scene, pictures: have, about: Object.fromEntries(Object.entries(held).filter(([k]) => !(k in SHELF)).map(([k, p]) => [k, { says: p.says, credit: p.credit, ...(p.nasa ? { nasa: p.nasa } : {}), ...(p.size ? { size: p.size } : {}), ...(p.thumb ? { thumb: p.thumb } : {}) }])) }, `model ${SCENE_WRITE_VERSION}`);
   const cost = jobId ? (await env.DB.prepare("SELECT SUM(cost_usd) AS usd FROM model_calls WHERE job_id = ?").bind(jobId).first<{ usd: number | null }>().catch(() => null))?.usd ?? null : null;
-  const says = madeSays({ title: sec.title, views: (scene.views as unknown[]).length, found: Object.keys(have).filter((k) => /^n\d/.test(k)).length, out: w.out.length + kept.out.length, usd: cost, again: Boolean(old) });
+  const says = madeSays({ title: sec.title, views: (scene.views as unknown[]).length, found: Object.keys(have).filter((k) => /^n\d/.test(k)).length, out: w.out.length + kept.out.length, usd: cost, again: Boolean(old), ...(refAt && !ref ? { blind: true } : {}) });
   await env.DB.prepare("INSERT INTO film_talk (id, project_id, who, text, scene, offer, created_at) VALUES (?, ?, 'story', ?, NULL, NULL, ?)").bind(ulid(), projectId, says, Date.now()).run();
   return says;
 }
@@ -551,12 +560,22 @@ export const SCENE_KEY = "One picture that moves with your words, made for you. 
 export const sceneSays = (cents = sceneCents()): string => `Aldershot finds pictures and writes one moving scene to these lines, with music under it. A few minutes, and about ${cents}¢ on your Claude key.`;
 
 /** What the film's conversation says once it is made. */
-export function madeSays(d: { title: string; views: number; found: number; out: number; usd: number | null; again: boolean }): string {
+/** The picture to go by, read for the writer to look at, or null when it is gone or isn't one it can take. */
+export async function refLook(env: Pick<Env, "MEDIA">, key: string): Promise<{ mime: string; base64: string } | null> {
+  const o = await env.MEDIA.get(key).catch(() => null);
+  if (!o) return null;
+  const mime = (o.httpMetadata?.contentType ?? "").split(";")[0].trim(), bytes = await o.arrayBuffer();
+  return (REF_MIMES as readonly string[]).includes(mime) && bytes.byteLength > 0 && bytes.byteLength <= REF_BYTES ? { mime, base64: base64(new Uint8Array(bytes)) } : null;
+}
+export const MADE_BLIND = "The picture to go by couldn’t be read, so this was made without it. Give it again under Rules.";
+
+export function madeSays(d: { title: string; views: number; found: number; out: number; usd: number | null; again: boolean; blind?: boolean }): string {
   const many = (n: number, one: string, more: string): string => `${n} ${n === 1 ? one : more}`;
   return [
     `“${d.title}” ${d.again ? "has a new scene" : "is a scene now"}: ${many(d.views, "view", "views")}${d.found ? `, with ${many(d.found, "picture", "pictures")} from the archives` : ""}.`,
     ...(d.out ? [`${many(d.out, "thing in it", "things in it")} couldn’t play and ${d.out === 1 ? "was" : "were"} left out.`] : []),
     ...(d.usd ? [`It cost ${d.usd < 1 ? `${Math.max(1, Math.round(d.usd * 100))}¢` : `$${d.usd.toFixed(2)}`} on your Claude key.`] : []),
+    ...(d.blind ? [MADE_BLIND] : []),
     "Play it, and say what should change.",
   ].join(" ");
 }
