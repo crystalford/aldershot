@@ -269,7 +269,7 @@ test("ACCEPTANCE: a moment from the library on a shot plays from where the momen
   assert.equal(cut.clipKey, "u/u1/sources/s9/original.edit.mp4");
   const encoder = readFileSync("container/render.mjs", "utf8");
   const branch = encoder.slice(encoder.indexOf("if (cut.clip && cut.url && !cut.scene) {"), encoder.indexOf("} else if (cut.globe && globe) {"));
-  assert.match(branch, /\.\.\.\(Number\(cut\.clip\.from\) > 0 \? \["-ss", Number\(cut\.clip\.from\)\.toFixed\(3\)\] : \[\]\),\s*"-i", at\(cut\.url\),/);
+  assert.match(branch, /\.\.\.\(Number\(cut\.clip\.from\) > 0 \? \["-ss", Number\(cut\.clip\.from\)\.toFixed\(3\)\] : \[\]\),[^"]*\.\.\.stopAt\(cut\.clip\),\s*"-i", at\(cut\.url\),/);
   /* The player's clock adds where it comes in. */
   assert.match(readFileSync("src/ui/pages/film-player.ts", "utf8"), /const want = \(sh\.clip\.fromS \|\| 0\) \+ Math\.min\(lt, end\);/);
   /* An upload still comes in at its start. */

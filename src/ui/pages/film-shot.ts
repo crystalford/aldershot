@@ -52,7 +52,9 @@ import { findFrom, isReal, type Find } from "../../film-crew.ts";
 import { atMoment } from "./look.ts";
 import { dayField, rampable, spanIn, spanSays } from "../../film-ramp.ts";
 import { MONTAGE_BEEPS, MONTAGE_COUNT, MONTAGE_GLITCH, MONTAGE_LEAST, MONTAGE_MUSIC, stillsSay } from "../../film-montage.ts";
-import { ARCHIVE_CARE, ARCHIVE_HEAD, ARCHIVE_NONE, ARCHIVE_PROBLEMS, ARCHIVE_SAYS, ARCHIVE_USE, type ArchiveFound, type ArchiveProblem } from "../../stock-archive.ts";
+import type { Reel } from "../../film-reels.ts";
+import { reelLinks } from "./film-reel.ts";
+import { ARCHIVE_CARE, ARCHIVE_FIND, ARCHIVE_FIND_SAYS, ARCHIVE_HEAD, ARCHIVE_NONE, ARCHIVE_PROBLEMS, ARCHIVE_SAYS, ARCHIVE_USE, type ArchiveFound, type ArchiveProblem } from "../../stock-archive.ts";
 import { NASA_TERMS_URL, STOCK_CARE, STOCK_HEAD, STOCK_KINDS, STOCK_NONE, STOCK_PROBLEMS, STOCK_Q_MAX, STOCK_SAYS, STOCK_USE, STOCK_USE_VIDEO, STOCK_VIDEO_HEAD, STOCK_VIDEO_NONE, STOCK_VIDEO_SAYS, longSays, theirsSays, type StockFound } from "../../stock-nasa.ts";
 import { picName } from "../../film-pitch.ts";
 import { isArticle, OPEN_ARTICLE } from "../../find-card.ts";
@@ -139,6 +141,8 @@ export interface ShotPageData {
   stockWhy?: string | null;
   /** The same search asked of the Internet Archive (src/stock-archive.ts): public-domain and Creative Commons film. */
   archive?: ArchiveFound | null;
+  /** Old films gone through for this one (src/film-reels.ts). */
+  reels?: Reel[];
   /** Pixabay, on the person's own key (src/stock-pixabay.ts): null with no search, `false` with no key. */
   pixabay?: PixFound | null | false;
   projectId: string;
@@ -796,6 +800,7 @@ function archiveBlock(projectId: string, at: string, found: ArchiveFound | null,
         <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">${esc([p.year, `Credit: ${p.credit}`].filter(Boolean).join(" · "))}</span>
         <a data-content href="${esc(p.licenceUrl)}" rel="noreferrer" style="font-size:${SIZE.meta};color:${C.ink45}">${esc(p.licence)}</a>
         <button type="submit" style="${quiet};margin-top:auto">${ARCHIVE_USE}</button>
+        <button type="submit" formaction="/p/${esc(projectId)}/film/reel" style="${quiet}">${ARCHIVE_FIND}</button>
       </form>`,
     )
     .join("");
@@ -805,7 +810,7 @@ function archiveBlock(projectId: string, at: string, found: ArchiveFound | null,
     ${
       list
         ? list.length
-          ? `<div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${ARCHIVE_SAYS}</div>
+          ? `<div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${ARCHIVE_SAYS} ${ARCHIVE_FIND_SAYS}</div>
              <div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px">${cards}</div>
              <div style="margin-top:8px;max-width:620px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${ARCHIVE_CARE}</div>`
           : `<div style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink45}">${ARCHIVE_NONE}</div>`
@@ -1088,7 +1093,7 @@ export function renderShot(d: ShotPageData): string {
     </form>
     <div style="margin-top:16px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Edits are saved as changes to the plan, never over it.</div>
     ${CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage") : ""}
-    ${STOCK_KINDS.includes(b.picture.kind) ? stockBlock(d.projectId, at, stockWords(b.picture.what), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet) + archiveBlock(d.projectId, at, d.archive ?? null, d.stockWhy ?? null, quiet) + pixabayBlock(d.projectId, at, d.pixabay ?? null, d.stockWhy ?? null, quiet) : ""}
+    ${STOCK_KINDS.includes(b.picture.kind) ? stockBlock(d.projectId, at, stockWords(b.picture.what), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet) + archiveBlock(d.projectId, at, d.archive ?? null, d.stockWhy ?? null, quiet) + reelLinks(d.projectId, at, d.reels ?? []) + pixabayBlock(d.projectId, at, d.pixabay ?? null, d.stockWhy ?? null, quiet) : ""}
     ${pickForm(d.projectId, at, d)}
     ${d.fetching ? fetchBlock(d.projectId, at, d.fetching, quiet) : ""}
     ${d.link && isReal(b.picture.kind) ? linkForm(d.projectId, at, d.link, field, button) : ""}

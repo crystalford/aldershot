@@ -525,7 +525,7 @@ test("the file: a montage with video goes out with each video's key and where it
   /* The encoder: each video from where it comes in, filling the frame and holding its last frame; black under a still; the marks over all of it. */
   const enc = src("container", "render.mjs");
   const branch = enc.slice(enc.indexOf("} else if (cut.push && pushFn && cut.montageClips"), enc.indexOf("} else if ((cut.motion && engine) || (cut.push && pushFn)) {"));
-  assert.ok(branch.includes('inputs.push(...(Number(p.from) > 0 ? ["-ss", Number(p.from).toFixed(3)] : []), "-t", len, "-i", at(p.url));'));
+  assert.ok(branch.includes('inputs.push(...(Number(p.from) > 0 ? ["-ss", Number(p.from).toFixed(3)] : []), "-t", stopAt(p)[1] ? Math.min(Number(len), Number(stopAt(p)[1])).toFixed(3) : len, "-i", at(p.url));'));
   assert.ok(branch.includes("${fillFor(p.url)},fps=30,tpad=stop_mode=clone:stop_duration=${len},trim=duration=${len},setpts=PTS-STARTPTS[c${k}]"));
   assert.ok(branch.includes('inputs.push("-f", "lavfi", "-t", len, "-i", `color=c=black:s=${w}x${h}:r=30`);'));
   assert.ok(branch.includes("concat=n=${pieces.length}:v=1:a=0[base];") && branch.includes("[base][${over}:v]overlay=format=auto"));
@@ -545,6 +545,6 @@ test("the shot's page: its strip shows a video at the frame it comes in on, says
   assert.ok(html.includes('<video muted playsinline preload="metadata" src="/media/u/u1/films/f/clips/v1.mp4#t=2.0"') && html.includes('<img alt="" src="/media/u/u1/films/f/clips/A.jpg"'));
   assert.match(html, /name="device" value="montage"/, "the montage is offered");
   const player = src("src", "ui", "pages", "film-player.ts");
-  assert.ok(player.includes("const want = (cut.from || 0) + Math.max(0, lt - starts[on]);"));
+  assert.ok(player.includes("const want = (cut.from || 0) + Math.min(stop, Math.max(0, lt - starts[on]));"));
   assert.ok(player.includes("clipEl.hidden = !vid;") && player.includes("clipEl.muted = true;"));
 });

@@ -105,6 +105,11 @@ const ASKS = [
     want: (r) => r.status !== 404,
   },
   {
+    name: "POST /shots is really dispatched",
+    go: () => post("/shots", { url: DEAD_URL }),
+    want: (r) => r.status === 500 && /couldn't go through the film/.test(r.body),
+  },
+  {
     /*
      * /align answers its own 400 rather than falling into the shared url
      * guard, so this asks with a url and no windows — which proves the route

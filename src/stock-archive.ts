@@ -46,7 +46,7 @@ export interface ArchiveItem extends StockPicture {
   licenceUrl: string;
 }
 
-type Fetcher = (url: string, init?: { signal?: AbortSignal; method?: string }) => Promise<{ ok: boolean; status: number; url?: string; headers: { get(name: string): string | null }; json(): Promise<unknown>; body?: ReadableStream<Uint8Array> | null }>;
+export type Fetcher = (url: string, init?: { signal?: AbortSignal; method?: string }) => Promise<{ ok: boolean; status: number; url?: string; headers: { get(name: string): string | null }; json(): Promise<unknown>; body?: ReadableStream<Uint8Array> | null }>;
 
 /** An Archive identifier: letters, digits, dots, dashes and underscores. */
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
@@ -126,7 +126,9 @@ export const ARCHIVE_PROBLEMS = {
   aaway: "The Internet Archive couldn’t be reached. Try again in a minute.",
   agone: "That item isn’t on the Internet Archive any more, or it has no MP4 this can play.",
   anot: "That item doesn’t say it is public domain or under a Creative Commons licence a film may use, so it isn’t copied.",
-  abig: "The Archive keeps no MP4 of that item under 95 MB. One that long is footage to read: download it from the Archive and add it from the front door.",
+  abig: "The Archive keeps no MP4 of that item under 95 MB. Press “Find its shots” to go through a longer one.",
+  ahuge: "The Archive keeps no MP4 of that film under 700 MB, so it can’t be gone through here.",
+  aroom: "There isn’t room for that film in your storage. Delete something for good first.",
 } as const;
 
 export type ArchiveFound = { q: string; list: ArchiveItem[] } | { q: string; problem: ArchiveProblem };
@@ -148,12 +150,12 @@ export async function archiveSearch(get: Fetcher, q: string): Promise<ArchiveFou
  * be. The Archive lists its own copies ("h.264", "MPEG4", "512Kb MPEG4") beside
  * what was uploaded; any MP4 with a size it states will do.
  */
-export function pickArchiveFile(files: unknown): { name: string; size: number } | null {
+export function pickArchiveFile(files: unknown, most = CLIP_MAX_BYTES): { name: string; size: number } | null {
   if (!Array.isArray(files)) return null;
   const mp4 = files
     .map((f) => f as { name?: unknown; size?: unknown; format?: unknown })
     .map((f) => ({ name: typeof f.name === "string" ? f.name : "", size: Number(f.size), format: typeof f.format === "string" ? f.format : "" }))
-    .filter((f) => /\.mp4$/i.test(f.name) && !f.name.includes("..") && Number.isFinite(f.size) && f.size > 0 && f.size <= CLIP_MAX_BYTES)
+    .filter((f) => /\.mp4$/i.test(f.name) && !f.name.includes("..") && Number.isFinite(f.size) && f.size > 0 && f.size <= most)
     .sort((a, b) => b.size - a.size);
   return mp4[0] ? { name: mp4[0].name, size: mp4[0].size } : null;
 }
@@ -170,7 +172,10 @@ export type ArchiveClipFile = { item: ArchiveItem; body: ReadableStream<Uint8Arr
  * a file that comes from anywhere but the Archive, isn't an MP4, or isn't
  * that length is not kept.
  */
-export async function archiveVideo(get: Fetcher, id: string): Promise<ArchiveClipFile> {
+export const archiveVideo = (get: Fetcher, id: string): Promise<ArchiveClipFile> => archiveOpen(get, id, CLIP_MAX_BYTES);
+
+/** One item read again by its id: what it is, its licence, and the largest MP4 of it no bigger than `most`. Nothing is copied. */
+export async function archiveItem(get: Fetcher, id: string, most: number): Promise<{ item: ArchiveItem; name: string; size: number } | { problem: ArchiveProblem }> {
   if (!ID.test(id)) return { problem: "agone" };
   let item: ArchiveItem | null;
   let file: { name: string; size: number } | null;
@@ -183,12 +188,20 @@ export async function archiveVideo(get: Fetcher, id: string): Promise<ArchiveCli
     if (!archiveLicence(json.metadata.licenseurl)) return { problem: "anot" };
     item = readItem(json.metadata);
     files = json.files;
-    file = pickArchiveFile(files);
+    file = pickArchiveFile(files, most);
   } catch {
     return { problem: "aaway" };
   }
   if (!item) return { problem: "agone" };
   if (!file) return { problem: anyMp4(files) ? "abig" : "agone" };
+  return { item, ...file };
+}
+
+/** The same, opened to be copied: a whole film to go through (src/film-reels.ts) is the clip's copy with a higher ceiling. */
+export async function archiveOpen(get: Fetcher, id: string, most: number): Promise<ArchiveClipFile> {
+  const file = await archiveItem(get, id, most);
+  if ("problem" in file) return file;
+  const { item } = file;
   const from = archiveFile(id, file.name);
   try {
     const res = await get(from, { signal: AbortSignal.timeout(ARCHIVE_VIDEO_WAIT_MS) });
@@ -217,3 +230,6 @@ export const ARCHIVE_SAYS = "Old films, newsreels and home movies, Prelinger’s
 export const ARCHIVE_CARE = "Only items that say their licence are offered; one marked for non-commercial use, for no changes, or to share alike is left out. The Archive’s word is the item’s uploader’s: a film that earns money is worth a look at the item’s page first.";
 export const ARCHIVE_NONE = "Nothing on the Archive under those licences for those words.";
 export const ARCHIVE_USE = "Use this clip";
+/** The other press on an item: the whole film copied in and gone through shot by shot (src/film-reels.ts). */
+export const ARCHIVE_FIND = "Find its shots";
+export const ARCHIVE_FIND_SAYS = "A clip plays from the start of the film. To use a shot from the middle of one, find its shots first.";

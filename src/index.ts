@@ -100,13 +100,15 @@ import { spanIn } from "./film-ramp.ts";
 import { askTempo } from "./film-tempo.ts";
 import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-agent.ts";
 import { AGENT_VERSION, askLonger, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, queueRead, queueWanted, retryMission, retryShot, shotSays, wantedOf, wholeClipS, FETCHED_TERMS } from "./home-fetch.ts";
-import { archiveRow, archiveSearch, archiveVideo } from "./stock-archive.ts";
+import { archiveItem, archiveRow, archiveSearch, archiveVideo } from "./stock-archive.ts";
+import { askReel, filmReel, filmReels, judgeShots, REEL_MAX_BYTES, reelStart } from "./film-reels.ts";
+import { renderReel } from "./ui/pages/film-reel.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
 import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmPoster, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
-import { renderShot } from "./ui/pages/film-shot.ts";
+import { renderShot, stockWords } from "./ui/pages/film-shot.ts";
 import { filmStamp, filmWaiting, RENDER_WAIT_MS } from "./film-live.ts";
 import { livePage } from "./ui/pages/film-live.ts";
 import { routeFilm } from "./film-route.ts";
@@ -3225,6 +3227,98 @@ app.post("/p/:id/film/shot/pixabay", async (c) => {
   return c.redirect(`${back}#clip`, 303);
 });
 
+/**
+ * "Find its shots" (src/film-reels.ts): the whole film copied in and gone
+ * through, for the shot it was asked from. The item is read again by its id
+ * here, licence and all, so a film that can't be used says so at once; the
+ * copying and the going through are the job's.
+ */
+app.post("/p/:id/film/reel", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const ref = shotRef(text("at"));
+  if (!ref || !(await getFilmPlan(c.env.DB, project.id))) return c.redirect(`/p/${project.id}/film`, 303);
+  const at = encodeURIComponent(`${ref.section}:${ref.i}`);
+  const why = (problem: string) => c.redirect(`/p/${project.id}/film/shot?at=${at}&stock=${encodeURIComponent(text("stock").slice(0, STOCK_Q_MAX))}&stockwhy=${problem}#archive`, 303);
+  const got = await archiveItem((u, init) => fetch(u, init), text("aid"), REEL_MAX_BYTES);
+  if ("problem" in got) return why(got.problem === "abig" ? "ahuge" : got.problem);
+  const room = await checkStorage(c.env.DB, user.id, user.plan, got.size);
+  if (!room.ok) return why("aroom");
+  const reel = await askReel(c.env.DB, user.id, project.id, got.item);
+  if (reel.send) {
+    const job = await createJob(c.env.DB, { user_id: user.id, type: "shots", ref_id: reel.id });
+    await dispatch(c.env, c.executionCtx, { type: "film-reel", jobId: job.id, userId: user.id, projectId: project.id, id: reel.id });
+  }
+  return c.redirect(`/p/${project.id}/film/reel?id=${reel.id}&at=${at}`, 303);
+});
+
+/** An old film's shots, for one of the film's. */
+app.get("/p/:id/film/reel", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const ref = shotRef(c.req.query("at"));
+  const reel = await filmReel(c.env.DB, project.id, c.req.query("id") ?? "");
+  if (!plan || !ref || !reel) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const b = now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
+  if (!b) return c.redirect(`/p/${project.id}/film`, 303);
+  const on = now.clips.filter((x) => x.ref.section === ref.section && x.ref.i === ref.i);
+  const job = await jobNow(c.env.DB, "shots", reel.id);
+  return c.html(
+    page(
+      { title: project.title, view: "room", screenLabel: "Shots", email: user.email },
+      renderReel({ projectId: project.id, at: `${ref.section}:${ref.i}`, shotS: b.dur, shotName: stockWords(b.picture.what), reel, step: job.running ? job.step : null, used: new Set(on.filter((x) => x.key === reel.key && x.tillMs).map((x) => x.tillMs as number)), onShot: CLIP_KINDS.includes(b.picture.kind) ? on.length : 0 }),
+    ),
+  );
+});
+
+/** One shot's still, out of the film's one file of them. */
+app.get("/p/:id/film/reel/:reel/still", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await currentUser(c.env, c.req.header("cookie"));
+  const project = user ? await getProject(c.env.DB, c.req.param("id") ?? "", user.id) : null;
+  const reel = project ? await filmReel(c.env.DB, project.id, c.req.param("reel") ?? "") : null;
+  const still = reel?.shots?.find((s) => s.from === Number(c.req.query("from")))?.still;
+  if (!reel?.stillsKey || !still) return c.notFound();
+  const got = await c.env.MEDIA.get(reel.stillsKey, { range: { offset: still[0], length: still[1] } });
+  if (!got) return c.notFound();
+  return new Response(got.body, { headers: { "content-type": "image/jpeg", "content-length": String(still[1]), "cache-control": "private, max-age=31536000, immutable" } });
+});
+
+/** "Use this shot": one shot of an old film, put on the film's shot as a clip that starts at the best of it and stops where it stops. The file is the one already here. */
+app.post("/p/:id/film/reel/use", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const ref = shotRef(text("at"));
+  const reel = await filmReel(c.env.DB, project.id, text("reel"));
+  if (!plan || !ref || !reel?.key) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const b = now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
+  const shot = judgeShots(reel.shots ?? []).find((s) => s.from === Number(text("from")));
+  const back = `/p/${project.id}/film/reel?id=${reel.id}&at=${encodeURIComponent(`${ref.section}:${ref.i}`)}`;
+  if (!b || !shot || !STOCK_KINDS.includes(b.picture.kind)) return c.redirect(back, 303);
+  const onIt = now.clips.filter((x) => x.ref.section === ref.section && x.ref.i === ref.i);
+  const till = Math.round(shot.to * 1000);
+  /* Pressed twice, it is on the shot once. */
+  if (CLIP_KINDS.includes(b.picture.kind) && onIt.some((x) => x.key === reel.key && x.tillMs === till)) return c.redirect(back, 303);
+  if (!CLIP_KINDS.includes(b.picture.kind) || namedByStock(b.picture.what, onIt.map((x) => x.note))) await editShot(c.env.DB, project.id, plan, ref, stockEdit({ id: reel.itemId, title: reel.title, year: null, credit: reel.credit, thumb: "", page: reel.url }));
+  await addFilmClip(c.env.DB, { projectId: project.id, ref, key: reel.key, mime: "video/mp4", durMs: till, startMs: Math.round(reelStart(shot, b.dur) * 1000), reelId: reel.id, stock: { credit: reel.credit, url: reel.url, licence: reel.licence, note: `Internet Archive · ${reel.title}` } });
+  /* Back where they were in the list, not at the top of it. */
+  return c.redirect(`${back}#shot-${shot.n}`, 303);
+});
+
 app.post("/p/:id/film/shot/archive", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -3879,7 +3973,7 @@ app.get("/p/:id/film/shot", async (c) => {
     page(
       { title: project.title, view: "room", screenLabel: "Shot", email: user.email },
       renderShot({
-        projectId: project.id, film: now.film, section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
+        projectId: project.id, film: now.film, section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
         clip: clipOf(now.clips, ref),
         stills: piecesOn(now.clips, ref),
         beat: Boolean(now.beat),

@@ -575,6 +575,41 @@ async function main() {
         return `${ids.length} offered${tried.length ? ` (${tried.join('; ')})` : ''}; "${row.note}" copied in, ${Math.round(bytes.length / 1048576)} MB, ${Math.round(dur)}s, ${row.licence.split(' (')[0]}, credited to ${row.credit}`;
       });
 
+    /* AN OLD FILM GONE THROUGH SHOT BY SHOT (src/film-reels.ts, container/shots.mjs): a film from the Archive copied in whole,
+       its shots found by the real machine, one of them put on a shot, and the page saying so. A small Prelinger film,
+       asked for by its id, so the search's order isn't what this is testing. */
+    if (!archiveUp) skip('an old film is gone through shot by shot', 'the Internet Archive could not be reached from this runner');
+    else
+      await step('an old film is gone through shot by shot, and one of its shots is used', async () => {
+        const made = await page.request.post(`${BASE}/film/new`, { form: { title: 'Shot by shot', claim: '', script: 'The car of the future was going to drive itself.' }, maxRedirects: 0 });
+        const fid = (/\/p\/([^/]+)\/film/.exec(made.headers()['location'] || '') || [])[1];
+        if (!fid) throw new Error(`the form answered ${made.status()} and went nowhere`);
+        const at = 's1:0', tried = [];
+        const html = await (await page.request.get(`${BASE}/p/${fid}/film/shot?at=${encodeURIComponent(at)}&stock=${encodeURIComponent('car of the future')}`, { timeout: 60000 })).text();
+        let row = null;
+        for (const aid of [...html.matchAll(/name="aid" value="([^"]+)"/g)].map((m) => m[1]).slice(0, 6)) {
+          const res = await page.request.post(`${BASE}/p/${fid}/film/reel`, { form: { at, aid, stock: '' }, maxRedirects: 0, timeout: 60000 });
+          const to = String(res.headers()['location'] || ''), id = (/reel\?id=([^&]+)/.exec(to) || [])[1];
+          if (!id) { tried.push(`${aid}: ${(/stockwhy=([a-z]+)/.exec(to) || [])[1] || res.status()}`); continue; }
+          const now = () => one('SELECT title, shots, why, seconds, bytes FROM film_reels WHERE id=?', id);
+          await until(() => now().shots || now().why, { limit: 10 * 60000, say: () => 'going through it' });
+          if (now().why) { tried.push(`${aid}: ${now().why}`); continue; }
+          row = { id, ...now() };
+          break;
+        }
+        if (!row) throw new Error(`no film was gone through (${tried.join('; ') || 'the search offered none'})`);
+        const shots = JSON.parse(row.shots);
+        if (shots.length < 3) throw new Error(`"${row.title}", ${row.seconds}s long, was found to have ${shots.length} shots`);
+        await page.goto(`${BASE}/p/${fid}/film/reel?id=${row.id}&at=${encodeURIComponent(at)}`, { waitUntil: 'load' });
+        await page.waitForFunction(() => { const i = document.querySelector('.reel-play img'); return i && i.complete && i.naturalWidth > 100; }, null, { timeout: 20000 });
+        await page.screenshot({ path: path.join(OUT, 'reel.png') });
+        await page.click('form[action$="/film/reel/use"] button');
+        await page.waitForLoadState('load');
+        const clip = one("SELECT start_ms, dur_ms, licence, reel_id FROM film_clips WHERE project_id=? AND off=0", fid);
+        if (!clip || clip.reel_id !== row.id || !(clip.dur_ms > clip.start_ms) || !/^(Public domain|CC BY)/.test(clip.licence || '')) throw new Error(`the clip on the shot is ${JSON.stringify(clip)}`);
+        return `"${row.title}": ${shots.length} shots in ${Math.round(row.seconds)}s of film (${Math.round(row.bytes / 1048576)} MB); one used, ${(clip.start_ms / 1000).toFixed(1)}s to ${(clip.dur_ms / 1000).toFixed(1)}s`;
+      });
+
     /* THE SPEED RAMP (src/film-ramp.ts) on the first shot, whose line says "Eleven days": taken the way a person
        takes it, from the scene's "Ways to tell it". The render below then has to draw it, frame by frame, from the
        function it is sent; the two frames kept from inside the shot are what a person would look at. */

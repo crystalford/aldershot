@@ -359,6 +359,13 @@ export async function purge(
     .all<{ k: string }>();
   for (const t of takes ?? []) keys.push(t.k);
 
+  /* An old film copied in to be gone through (src/film-reels.ts), and its stills. */
+  if (entity === "project") {
+    const { results: reels } = await db.prepare(`SELECT r2_key, stills_key FROM film_reels WHERE project_id = ?`).bind(id).all<{ r2_key: string | null; stills_key: string | null }>();
+    for (const r of reels ?? []) for (const k of [r.r2_key, r.stills_key]) if (k) keys.push(k);
+    await db.prepare(`DELETE FROM film_reels WHERE project_id = ?`).bind(id).run();
+  }
+
   let freedBytes = 0;
   for (const key of keys) {
     try {
@@ -453,6 +460,8 @@ export async function closeAccount(
     .bind(userId)
     .all<{ k: string }>();
   for (const t of takes ?? []) keys.add(t.k);
+  const { results: reels } = await db.prepare(`SELECT r2_key, stills_key FROM film_reels WHERE user_id = ?`).bind(userId).all<{ r2_key: string | null; stills_key: string | null }>();
+  for (const r of reels ?? []) for (const k of [r.r2_key, r.stills_key]) if (k) keys.add(k);
 
   const { results: clips } = await db
     .prepare(`SELECT frame_r2_key FROM v2_clips WHERE user_id=? AND frame_r2_key IS NOT NULL AND frame_r2_key <> ''`)
@@ -476,6 +485,7 @@ export async function closeAccount(
     db.prepare(`DELETE FROM cut_talk WHERE project_id IN (SELECT id FROM v2_projects WHERE user_id=?)`).bind(userId),
     /* What went wrong stays in the site's log; whom it went wrong for goes with the account. */
     db.prepare(`UPDATE site_errors SET user_id = NULL WHERE user_id=?`).bind(userId),
+    db.prepare(`DELETE FROM film_reels WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM v2_projects WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM v2_clips WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM v2_threads WHERE user_id=?`).bind(userId),

@@ -530,7 +530,8 @@ function mount(root, dataEl, drive) {
        says when it has drifted, and left on its last frame when it is shorter than the shot. Paused, it stands on
        the moment the clock is at. */
     if (sh.look === "clip" && clipEl && sh.clip && !sh.scene) {
-      const end = sh.clip.durS ? Math.max(0, sh.clip.durS - 0.05) : Infinity;
+      /* A shot of an old film stops where that shot does: its file goes on into the next one. */
+      const end = Math.min(sh.clip.durS ? Math.max(0, sh.clip.durS - 0.05) : Infinity, sh.clip.tillS ? Math.max(0, sh.clip.tillS - sh.clip.fromS - 0.05) : Infinity);
       /* From where it comes in: the start of an upload, the moment's start in a video from the library. */
       const want = (sh.clip.fromS || 0) + Math.min(lt, end);
       const off = Math.abs((clipEl.currentTime || 0) - want);
@@ -597,9 +598,10 @@ function mount(root, dataEl, drive) {
         clipEl.muted = true;
         if (vid) {
           if (clipEl.getAttribute("src") !== cut.image) clipEl.setAttribute("src", cut.image);
-          const want = (cut.from || 0) + Math.max(0, lt - starts[on]);
+          const stop = cut.till ? Math.max(0, cut.till - (cut.from || 0) - 0.05) : Infinity;
+          const want = (cut.from || 0) + Math.min(stop, Math.max(0, lt - starts[on]));
           const off = Math.abs((clipEl.currentTime || 0) - want);
-          if (playing) {
+          if (playing && lt - starts[on] < stop) {
             if (off > 0.35) { try { clipEl.currentTime = want; } catch (e) {} }
             if (clipEl.paused) clipEl.play().catch(() => {});
           } else {

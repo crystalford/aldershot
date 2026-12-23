@@ -1123,6 +1123,24 @@ async function main() {
        VALUES (${q("fixture-drawing-" + sampleId)}, ${q(sampleId)}, 's3', 2, 'done', ${q(JSON.stringify({ design: "quote", words: { text: "haunted by this obsolete and irrelevant image of space", who: "McLuhan, 1970" } }))}, NULL, NULL, ${Date.now()});`,
     );
   }
+  /*
+   * AN OLD FILM GONE THROUGH (src/film-reels.ts), so its page is crawled with
+   * shots on it: one of each kind of answer, and black, which isn't a shot.
+   * Going through one is the render machine's, which a fixture can't start.
+   * And one asked for and not back yet.
+   */
+  if (sampleId) {
+    const shot = (from, to, more) => ({ from, to, best: from, how: "cut", light: 110, contrast: 40, sharp: 1.2, move: 0.002, panX: 0, panY: 0, jolt: 0.1, still: null, ...more });
+    const shots = [shot(0, 3, { light: 1 }), shot(3, 9), shot(9, 15, { panX: 4 }), shot(15, 24, { move: 0.1 }), shot(24, 30, { move: 0 }), shot(30, 34, { sharp: 0.3 }), shot(34, 38, { jolt: 2 }), shot(38, 42, { light: 25 }), shot(42, 42.8, { jolt: 2 })];
+    d1(
+      `INSERT OR REPLACE INTO film_reels (id, user_id, project_id, item_id, title, credit, from_url, licence, bytes, seconds, cut, shots, asked_at, created_at)
+       SELECT ${q("fixture-reel-" + sampleId)}, user_id, id, 'fixture', 'A newsreel', 'A public archive', 'https://archive.org/details/fixture', 'Public domain (https://creativecommons.org/publicdomain/mark/1.0/)', 0, 43, 1, ${q(JSON.stringify(shots))}, ${Date.now()}, ${Date.now()} FROM v2_projects WHERE id = ${q(sampleId)};`,
+    );
+    d1(
+      `INSERT OR REPLACE INTO film_reels (id, user_id, project_id, item_id, title, credit, from_url, licence, bytes, asked_at, created_at)
+       SELECT ${q("fixture-reel-wait-" + sampleId)}, user_id, id, 'fixture-wait', 'Another newsreel', 'A public archive', 'https://archive.org/details/fixture-wait', 'Public domain (https://creativecommons.org/publicdomain/mark/1.0/)', 0, ${Date.now()}, ${Date.now()} FROM v2_projects WHERE id = ${q(sampleId)};`,
+    );
+  }
   const lookPage = sampleId ? await (await fetch(BASE + "/p/" + sampleId + "/film/look?scene=s3")).text() : "";
   const drawnOk = /data-drawing=/.test(lookPage) && /<script type="module">/.test(lookPage);
   if (!drawnOk) bad += 1;

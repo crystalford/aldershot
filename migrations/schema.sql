@@ -232,6 +232,29 @@ CREATE TABLE IF NOT EXISTS film_clips (
 
 CREATE INDEX IF NOT EXISTS film_clips_by_project ON film_clips(project_id, created_at);
 
+CREATE TABLE IF NOT EXISTS film_reels (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    item_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    credit TEXT NOT NULL,
+    from_url TEXT NOT NULL,
+    licence TEXT NOT NULL,
+    r2_key TEXT,
+    stills_key TEXT,
+    bytes INTEGER NOT NULL DEFAULT 0,
+    seconds REAL,
+    cut INTEGER,
+    shots TEXT,
+    box TEXT,
+    why TEXT,
+    asked_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS film_reels_by_project ON film_reels(project_id, created_at);
+
 CREATE TABLE IF NOT EXISTS film_takes (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES v2_projects(id),
@@ -1201,6 +1224,7 @@ ALTER TABLE film_music ADD COLUMN tempo_at INTEGER;
 ALTER TABLE film_clips ADD COLUMN credit TEXT;
 ALTER TABLE film_clips ADD COLUMN from_url TEXT;
 ALTER TABLE film_clips ADD COLUMN licence TEXT;
+ALTER TABLE film_clips ADD COLUMN reel_id TEXT;
 ALTER TABLE film_drawings ADD COLUMN depth_why TEXT;
 ALTER TABLE film_drawings ADD COLUMN depth_at INTEGER;
 ALTER TABLE film_wide_rules ADD COLUMN value TEXT;

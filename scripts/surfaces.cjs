@@ -284,6 +284,9 @@ async function expand(opts) {
          and its globe (s14:1), which the page draws with the engine, and
          its rack focus (s13:0), with the move chosen and its depth read. */
       add(route, filmId ? [`/p/${filmId}/film/shot?at=s1%3A2`, `/p/${filmId}/film/shot?at=s1%3A0`, `/p/${filmId}/film/shot?at=s5%3A1`, `/p/${filmId}/film/shot?at=s14%3A1`, `/p/${filmId}/film/shot?at=s13%3A0`] : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/reel") {
+      /* An old film's shots (src/film-reels.ts): the fixture's, gone through, and one still being gone through. */
+      add(route, filmId ? [`/p/${filmId}/film/reel?id=fixture-reel-${filmId}&at=s1%3A0`, `/p/${filmId}/film/reel?id=fixture-reel-wait-${filmId}&at=s1%3A0`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/export") {
       /* The check before it goes out, and the package (src/film-export.ts). Looking at it makes nothing. */
       add(route, filmId ? [`/p/${filmId}/film/export`] : [], filmId ? null : "no film in this account");

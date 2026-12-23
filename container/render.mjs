@@ -36,6 +36,7 @@ import { readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises"
 import { alignHandler } from "./align.mjs";
 import { soundMeter, RATE as SOUND_RATE } from "./sound.mjs";
 import { tempoMeter, RATE as TEMPO_RATE } from "./tempo.mjs";
+import { shotMeter, FPS as SHOT_FPS, W as SHOT_W, H as SHOT_H } from "./shots.mjs";
 import { karaoke } from "./captions.mjs";
 import { levelGains, partLufs } from "./levels.mjs";
 import { cropX, pan, track } from "./follow.mjs";
@@ -856,6 +857,8 @@ function render(plan, res) {
             "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
             // Where it comes in: before -i, so it is a seek and the part starts on that moment.
             ...(Number(cut.clip.from) > 0 ? ["-ss", Number(cut.clip.from).toFixed(3)] : []),
+            // A shot of an old film stops where that shot does (src/film-reels.ts): the file goes on into the next one, and the last frame holds instead.
+            ...stopAt(cut.clip),
             "-i", at(cut.url),
             "-i", overPath,
             ...(own
@@ -940,7 +943,7 @@ function render(plan, res) {
           pieces.forEach((p, k) => {
             const len = lens[k].toFixed(3);
             if (p && p.url) {
-              inputs.push(...(Number(p.from) > 0 ? ["-ss", Number(p.from).toFixed(3)] : []), "-t", len, "-i", at(p.url));
+              inputs.push(...(Number(p.from) > 0 ? ["-ss", Number(p.from).toFixed(3)] : []), "-t", stopAt(p)[1] ? Math.min(Number(len), Number(stopAt(p)[1])).toFixed(3) : len, "-i", at(p.url));
               chains.push(`[${inputs.filter((x) => x === "-i").length - 1}:v]${fillFor(p.url)},fps=30,tpad=stop_mode=clone:stop_duration=${len},trim=duration=${len},setpts=PTS-STARTPTS[c${k}]`);
             } else {
               inputs.push("-f", "lavfi", "-t", len, "-i", `color=c=black:s=${w}x${h}:r=30`);
@@ -2189,6 +2192,56 @@ async function depthOf(body, res) {
   }
 }
 
+/** How much of a file to read, when what is wanted of it stops before the file does: input options, or none. */
+function stopAt(c) {
+  const long = Number(c && c.till) - (Number(c && c.from) || 0);
+  return long > 0.04 ? ["-t", long.toFixed(3)] : [];
+}
+
+/**
+ * THE SHOTS IN A FILM (shots.mjs), found in one pass over it: small grey
+ * frames down the pipe to be measured, and twice a second a small colour
+ * picture to disk, so each shot has its still without the film being opened
+ * once a shot.
+ */
+const SHOTS_MOST_S = 90 * 60;
+async function shotsIn(url, res) {
+  const t0 = Date.now(), dir = `/tmp/shots-${randomUUID()}`;
+  try {
+    mkdirSync(dir, { recursive: true });
+    const meter = shotMeter();
+    await new Promise((resolve, reject) => {
+      let err = "";
+      const ff = spawn("ffmpeg", [
+        "-hide_banner", "-loglevel", "error", "-nostdin", "-threads", String(FF_THREADS), "-t", String(SHOTS_MOST_S), "-i", url,
+        "-filter_complex", `[0:v:0]split=2[a][b];[a]fps=${SHOT_FPS},scale=${SHOT_W}:${SHOT_H}:flags=area,format=gray[g];[b]fps=2,scale=320:-2[s]`,
+        "-map", "[g]", "-f", "rawvideo", "pipe:1", "-map", "[s]", "-c:v", "mjpeg", "-q:v", "6", `${dir}/%06d.jpg`,
+      ], { stdio: ["ignore", "pipe", "pipe"] });
+      ff.stdout.on("data", (d) => meter.push(d));
+      ff.stderr.on("data", (d) => (err = (err + d).slice(-600)));
+      ff.on("error", reject);
+      ff.on("close", (code) => (code === 0 ? resolve() : reject(new Error(err || "ffmpeg could not read the film"))));
+    });
+    const m = meter.done();
+    if (!m.seconds) return jsonError(res, 500, { error: "the film has no picture in it" });
+    const parts = [];
+    let at = 0;
+    for (const s of m.shots) {
+      /* The middle of its best stretch, kept inside the shot. */
+      const t = Math.min(s.to - 0.3, s.best + Math.min(1.5, (s.to - s.best) / 2));
+      const b = await readFile(`${dir}/${String(Math.max(1, Math.round(t * 2) + 1)).padStart(6, "0")}.jpg`).catch(() => null);
+      s.still = b ? [at, b.length] : null;
+      if (b) { parts.push(b); at += b.length; }
+    }
+    console.log(`shots: ${m.seconds}s of film in ${Date.now() - t0}ms → ${m.shots.length} shots`);
+    json(res, 200, { v: 1, seconds: m.seconds, cut: m.seconds >= SHOTS_MOST_S - 1, box: m.box, shots: m.shots, stills: Buffer.concat(parts).toString("base64") });
+  } catch (e) {
+    jsonError(res, 500, { error: "couldn't go through the film: " + String((e && e.message) || e).slice(0, 400) });
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 createServer(async (req, res) => {
   const url = new URL(req.url || "/", "http://container");
   const path = url.pathname;
@@ -2275,6 +2328,7 @@ createServer(async (req, res) => {
   if (path === "/proxy") return proxy(body.url, res);
   if (path === "/sound") return sound(body.url, res);
   if (path === "/tempo") return tempo(body.url, res);
+  if (path === "/shots") return shotsIn(body.url, res);
 
   res.writeHead(404).end();
 /* 8080 is what the Container binding expects (defaultPort in src/render.ts).
