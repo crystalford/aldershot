@@ -39,14 +39,15 @@ export function looksLikeScript(text: string): boolean {
   return /^#{1,3} \S/m.test(t) && t.length >= SCRIPT_HEADED_LEAST;
 }
 
-export function doorOf(o: { text: string; video: boolean }): Door {
+/** `empty`: nothing in the library. A sentence that names no kind of thing is then a subject, since there is nothing to cut. */
+export function doorOf(o: { text: string; video: boolean; empty?: boolean }): Door {
   const t = o.text.trim();
   const intent = readIntent(t);
   if (o.video) return !t || intent === "shorts" ? "shorts" : "cut";
   if (!t) return "cut";
   if (looksLikeScript(t)) return "film";
   if (ASKS.test(t)) return "ask";
-  return intent === "essay" ? "essay" : "cut";
+  return intent === "essay" || (o.empty && intent === "unclear") ? "essay" : "cut";
 }
 
 /** What the box says it will make, before anything is pressed. */
@@ -89,7 +90,7 @@ export const DOOR_SCRIPT = `<script>
     if (!t) return "cut";
     if (script(t)) return "film";
     if (/${ASKS.source}/.test(t)) return "ask";
-    return i === "essay" ? "essay" : "cut";
+    return i === "essay" || (o.empty && i === "unclear") ? "essay" : "cut";
   };
   window.DOOR_SAYS = ${JSON.stringify(DOOR_SAYS)};
 })();

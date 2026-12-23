@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aldershot front page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;padding:0;background:#0E0E11;scroll-behavior:smooth}
+*{box-sizing:border-box}
+a{color:inherit;text-decoration:none}
+a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid #ECECF1;outline-offset:3px;border-radius:6px}
+@keyframes lnIn{from{opacity:0;transform:translateY(8px)}}
+@keyframes lnPulse{50%{opacity:.3}}
+@keyframes lnDash{to{stroke-dashoffset:-1}}
+@keyframes lnWipe{0%,14%{clip-path:inset(0 0 0 100%)}44%,72%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(0 0 0 100%)}}
+@keyframes lnWipeBar{0%,14%{left:100%}44%,72%{left:0%}100%{left:100%}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+.ln-w{max-width:1160px;margin:0 auto;padding:0 clamp(20px,4vw,32px)}
+.ln-sec{padding:clamp(66px,6.8vw,88px) 0;border-top:1px solid rgba(255,255,255,0.06)}
+.ln-k{font-size:14px;line-height:1.4;color:rgba(236,236,241,0.55)}
+.ln-h2{margin:12px 0 0;font-size:clamp(30px,4.2vw,50px);line-height:1.04;font-weight:700;letter-spacing:-0.038em;max-width:860px;text-wrap:balance}
+.ln-p{margin:20px 0 0;max-width:600px;font-size:17px;line-height:1.6;color:rgba(236,236,241,0.72)}
+.ln-card{border-radius:16px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06),inset 0 1px 0 rgba(255,255,255,0.04)}
+.ln-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,5vw,72px);align-items:center}
+.ln-rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:rgba(255,255,255,0.06);border-radius:16px;overflow:hidden}
+.ln-rules>div{background:#121216;padding:20px 24px}
+.ln-nav a:hover{color:#ECECF1}
+.ln-ground{background:radial-gradient(120% 100% at 50% 32%,#191732 0%,#0D0C18 58%,#09090F 100%)}
+.ln-say{min-height:20px}
+.hf{display:grid;grid-template-columns:minmax(0,468px) minmax(0,1fr);gap:clamp(32px,4vw,56px);align-items:center;padding:clamp(36px,4.6vw,60px) 0 clamp(60px,6.4vw,84px) max(clamp(20px,4vw,32px),calc((100vw - 1160px)/2 + 32px))}
+.hf-frame{position:relative;aspect-ratio:16/9;overflow:hidden;background:#000000;border-radius:16px 0 0 16px;box-shadow:0 0 0 1px rgba(255,255,255,0.08),0 40px 120px rgba(0,0,0,0.6)}
+.hf-text{padding-right:clamp(20px,4vw,32px)}
+.hf-strip{--th:clamp(34px,3.3vw,46px);--tw:calc(var(--th)*16/9);position:relative;display:flex;gap:3px;height:var(--th)}
+.hf-th{min-width:3px;padding:0;border:none;border-radius:4px;cursor:pointer;transition:opacity .2s ease}
+.hf-th:hover{opacity:1!important}
+.hf-btn{display:inline-flex;gap:8px;align-items:center;height:36px;padding:0 14px;border:none;border-radius:99px;cursor:pointer;font:inherit;font-size:14px;font-weight:600;color:#ECECF1;background:rgba(12,12,15,0.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.2)}
+.hf-btn:hover{background:rgba(12,12,15,0.82)}
+.hw{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px}
+.hw-5{grid-column:span 5}
+.hw-7{grid-column:span 7}
+.hw-12{grid-column:span 12}
+.hw-card{padding:26px 26px 28px;display:flex;flex-direction:column}
+.hw-num{flex:none;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#0E0E11;background:#ECECF1}
+.hw-t{font-size:20px;font-weight:600;letter-spacing:-0.02em}
+.hw-p{margin:12px 0 0;max-width:580px;font-size:15px;line-height:1.6;color:rgba(236,236,241,0.7)}
+.hw-in{margin-top:22px;border-radius:14px;background:#0E0E12;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.08)}
+.hw-chip{display:inline-flex;align-items:center;min-height:34px;padding:0 13px;border-radius:99px;font-size:14px;color:rgba(236,236,241,0.72);box-shadow:inset 0 0 0 1px rgba(236,236,241,0.16)}
+.hw-row{display:grid;grid-template-columns:104px minmax(0,1fr);gap:0 16px;align-items:center;padding:11px 16px;border-top:1px solid rgba(255,255,255,0.06)}
+.hw-board{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:18px 12px}
+.hw-fr{position:relative;aspect-ratio:16/9;border-radius:8px;overflow:hidden}
+.hw-name{margin-top:10px;display:flex;gap:8px;align-items:baseline;font-size:14px;line-height:1.35;color:#ECECF1}
+.hw-kind{margin-top:3px;display:flex;gap:7px;align-items:center;font-size:14px;line-height:1.35;color:rgba(236,236,241,0.58)}
+.hw-dot{flex:none;width:8px;height:8px;border-radius:50%}
+.hw-ways{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 24px}
+.ft{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:rgba(255,255,255,0.06);border-radius:16px;overflow:hidden}
+.ft>div{background:#121216;padding:22px 22px 24px}
+.ft-t{margin-top:14px;font-size:17px;font-weight:600;letter-spacing:-0.01em}
+.ft-p{margin-top:6px;font-size:15px;line-height:1.55;color:rgba(236,236,241,0.66)}
+.ic{width:22px;height:22px;fill:none;stroke:#B9C6FF;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ph{background-size:cover;background-position:center;background-repeat:no-repeat;background-color:#17171C}
+.ph-panhandle{background-image:url(/_blob/40833312fbfb5b4e38ba64d6e6b292dd)}
+.ph-fence{background-image:url(/_blob/1034c230883cee0b0cd25b8353e0afca)}
+.ph-stills{background-image:url(/_blob/6298df4bea048c58cea74a7476846c3a);background-repeat:no-repeat;background-size:2100% 100%;background-color:#0B0B0D}
+.ph-clean{background-image:url(/_blob/9a8e544fa1220a8923349873b83bdd10);background-repeat:no-repeat;background-size:2100% 100%;background-color:#0B0B0D}
+.hf-th.ph-clean{background-size:auto 100%}
+.sk{fill:none;stroke:#B7AEE6;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+details summary{list-style:none;cursor:pointer}
+details summary::-webkit-details-marker{display:none}
+details[open] .ln-chev{transform:rotate(90deg)}
+@media (max-width:1100px){.ft{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:960px){
+.ln-2{grid-template-columns:minmax(0,1fr)}
+.ln-nav{display:none!important}
+.ln-say{min-height:40px}
+.hf{grid-template-columns:minmax(0,1fr);padding-left:0}
+.hf-copy{padding:0 clamp(20px,4vw,32px)}
+.hf-frame{border-radius:0}
+.hf-text{padding-left:clamp(20px,4vw,32px)}
+.hw-5,.hw-7{grid-column:span 12}
+.hw-board{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ft{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:480px){.hf-in{font-size:16px!important;padding:0 8px!important}.hf-go{padding:0 14px!important}}
+@media (max-width:620px){
+.ln-rules,.ft,.hw-ways{grid-template-columns:1fr}
+.hw-board{grid-template-columns:repeat(2,minmax(0,1fr))}
+.hw-card{padding:22px 20px 24px}
+.hw-row{grid-template-columns:84px minmax(0,1fr);gap:0 12px;padding:11px 14px}
+}
+</style>
+</helmet>
+<div id="top" style="background:#0E0E11;color:#ECECF1;font-family:'Instrument Sans',sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip">
+
+  <div style="position:sticky;top:0;z-index:30;background:rgba(14,14,17,0.82);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid rgba(255,255,255,0.05)">
+    <div class="ln-w" style="display:flex;align-items:center;gap:28px;height:64px">
+      <a href="#top" aria-label="Aldershot" style="display:inline-flex;align-items:baseline;gap:4px;font-weight:600;font-size:17px;letter-spacing:-0.01em">aldershot<span aria-hidden="true" style="display:inline-flex;align-items:flex-end;gap:2.5px;transform:translateY(-1px)"><span style="width:5.5px;height:11px;background:#ECECF1;border-radius:2px"></span><span style="width:5.5px;height:11px;background:#ECECF1;opacity:.5;border-radius:2px"></span><span style="width:5.5px;height:11px;background:#ECECF1;opacity:.22;border-radius:2px"></span></span></a>
+      <nav class="ln-nav" style="display:flex;gap:26px;font-size:14px;color:rgba(236,236,241,0.62)"><a href="#how">How it works</a><a href="#direct">Directing</a><a href="#scout">Scout</a><a href="#room">Features</a><a href="#promises">Promises</a><a href="#pricing">Pricing</a></nav>
+      <div style="flex:1"></div>
+      <a href="Home.dc.html" style="font-size:14px;color:rgba(236,236,241,0.72)">Sign in</a>
+      <a href="#start" style="font-size:14px;font-weight:600;padding:9px 16px;border-radius:9px;background:#ECECF1;color:#0E0E11">Start a film</a>
+    </div>
+  </div>
+
+  <div class="hf">
+    <div class="hf-copy" style="animation:lnIn .6s ease both">
+      <div class="ln-k">For video essays and documentaries</div>
+      <h1 style="margin:16px 0 0;font-size:clamp(38px,3.75vw,54px);line-height:1.02;font-weight:700;letter-spacing:-0.045em;text-wrap:balance">From one sentence to a film you can watch today.</h1>
+      <p style="margin:22px 0 0;max-width:470px;font-size:17px;line-height:1.55;color:rgba(236,236,241,0.74)">Say what your film is about. Aldershot writes the script with you, looks for real footage for every scene and cuts it together. You never have to be on camera.</p>
+
+      <div id="start" style="margin-top:28px;max-width:470px">
+        <sc-if value="{{ box.isAsk }}" hint-placeholder-val="{{ true }}">
+          <div style="display:flex;gap:8px;align-items:center;padding:8px;border-radius:14px;background:#151519;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.18),0 20px 70px rgba(70,90,220,0.22)">
+            <label for="say" style="position:absolute;left:-9999px">What is your film about?</label>
+            <input id="say" class="hf-in" value="{{ box.said }}" onChange="{{ box.type }}" placeholder="What is your film about?" style="flex:1;min-width:0;height:48px;padding:0 12px;border:none;outline:none;background:transparent;color:#ECECF1;font:inherit;font-size:17px">
+            <button class="hf-go" onClick="{{ box.go }}" style="flex:none;height:48px;padding:0 20px;border:none;border-radius:9px;background:#ECECF1;color:#0E0E11;font:inherit;font-size:15px;font-weight:600;cursor:pointer">Start a film</button>
+          </div>
+          <div style="margin-top:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px;color:rgba(236,236,241,0.55)">
+            <span>Start from</span>
+            <sc-for list="{{ box.doors }}" as="d" hint-placeholder-count="3"><button onClick="{{ d.pick }}" style="font:inherit;cursor:pointer;min-height:36px;padding:0 14px;border-radius:99px;border:none;background:{{ d.bg }};box-shadow:{{ d.ring }};color:{{ d.ink }}">{{ d.label }}</button></sc-for>
+          </div>
+          <div style="margin-top:14px;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.55)">{{ box.note }}</div>
+        </sc-if>
+        <sc-if value="{{ box.isMail }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;gap:8px;align-items:center;padding:8px;border-radius:14px;background:#151519;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.18),0 20px 70px rgba(70,90,220,0.22)">
+            <label for="mail" style="position:absolute;left:-9999px">Your email</label>
+            <input id="mail" type="email" placeholder="you@example.com" style="flex:1;min-width:0;height:48px;padding:0 12px;border:none;outline:none;background:transparent;color:#ECECF1;font:inherit;font-size:17px">
+            <button onClick="{{ box.send }}" style="flex:none;height:48px;padding:0 20px;border:none;border-radius:9px;background:#ECECF1;color:#0E0E11;font:inherit;font-size:15px;font-weight:600;cursor:pointer">Email me a link</button>
+          </div>
+          <div style="margin-top:14px;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.55)">Your sentence is kept. The link opens your film. Already have an account? Use the same box.</div>
+        </sc-if>
+        <sc-if value="{{ box.isSent }}" hint-placeholder-val="{{ false }}">
+          <div style="padding:18px 20px;border-radius:14px;background:rgba(94,201,143,0.1);box-shadow:inset 0 0 0 1px rgba(94,201,143,0.35);font-size:17px;line-height:1.5">Check your inbox. The link opens your film.</div>
+        </sc-if>
+      </div>
+    </div>
+
+    <div style="position:relative;min-width:0;animation:lnIn .8s .1s ease both">
+      <div aria-hidden="true" style="position:absolute;inset:-14% -4% -20% -12%;background:radial-gradient(50% 50% at 44% 48%,rgba(111,140,255,0.22),rgba(111,140,255,0) 72%);pointer-events:none"></div>
+      <div class="hf-frame">
+        <div class="ph-stills" aria-hidden="true" style="position:absolute;inset:0;background-position:{{ film.stillPos }};transform:scale({{ film.stillScale }})"></div>
+        <video id="film" muted="" loop="" playsinline="" preload="auto" poster="/_blob/06f2805a0ea0cab192e7a655adb41964" aria-label="The opening of a short film about the Dust Bowl, cut from 1936 archive footage, with a few words on screen" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:{{ film.videoOp }};transition:opacity .5s ease"><source src="/_blob/41786be5834992626a240b22780e050f" type="video/webm"><source src="/_blob/061f98aa32c5138ce33e448a816c858f" type="video/mp4"></video>
+        <div style="position:absolute;right:12px;top:12px;display:flex;gap:8px">
+          <button class="hf-btn" onClick="{{ film.toggleSound }}" aria-pressed="{{ film.soundOn }}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z"></path><path d="M16 9.5l5 5M21 9.5l-5 5" style="opacity:{{ film.offOp }}"></path><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" style="opacity:{{ film.onOp }}"></path></svg>{{ film.soundText }}</button>
+          <button class="hf-btn" onClick="{{ film.togglePlay }}" aria-label="{{ film.playLabel }}" style="width:36px;padding:0;justify-content:center"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 5.5v13M15.5 5.5v13" style="opacity:{{ film.pauseOp }}"></path><path d="M8 5.5v13l11-6.5z" style="opacity:{{ film.playOp }}"></path></svg></button>
+        </div>
+      </div>
+      <div style="position:relative;margin-top:12px">
+        <div class="hf-strip">
+          <sc-for list="{{ film.thumbs }}" as="f" hint-placeholder-count="21"><button class="hf-th ph-clean" tabindex="-1" aria-label="{{ f.label }}" onClick="{{ f.seek }}" style="flex:{{ f.flex }};background-position:{{ f.pos }};box-shadow:{{ f.ring }};opacity:{{ f.op }}"></button></sc-for>
+          <div aria-hidden="true" style="position:absolute;top:-5px;bottom:-5px;left:{{ film.headLeft }};width:2px;margin-left:-1px;border-radius:1px;background:#FFFFFF;box-shadow:0 0 12px rgba(255,255,255,0.7);transition:left .1s linear;pointer-events:none"></div>
+        </div>
+        <div class="ln-say hf-text" style="margin-top:12px;display:flex;gap:10px;align-items:baseline;font-size:14px;line-height:1.4;color:rgba(236,236,241,0.78)">
+          <span aria-hidden="true" style="flex:none;width:8px;height:8px;border-radius:50%;background:#5EC98F"></span>
+          <span style="flex:1;min-width:0">{{ film.say }}</span>
+          <span style="flex:none;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">{{ film.clock }}</span>
+        </div>
+        <div class="hf-text" style="margin-top:6px;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.5)">The opening of The Dust Bowl. We cut this sample by hand from public-domain footage. Aldershot can’t cut a montage like this by itself yet.</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="how" class="ln-sec">
+    <div class="ln-w">
+      <div class="ln-k">How it works</div>
+      <h2 class="ln-h2">How a film comes together.</h2>
+      <p class="ln-p">Five steps take you from one sentence to a file you can publish. Aldershot does most of the work in each step and shows you what it did.</p>
+
+      <div class="hw" style="margin-top:44px">
+
+        <div class="ln-card hw-card hw-5">
+          <div style="display:flex;gap:12px;align-items:center"><span class="hw-num">1</span><span class="hw-t">Say what it’s about</span></div>
+          <p class="hw-p">One sentence is enough. You can also paste a script or attach a long recording. Then choose how the film is told.</p>
+          <div class="hw-in" style="padding:14px;flex:1">
+            <div style="font-size:14px;color:rgba(236,236,241,0.55)">Start from</div>
+            <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
+              <span class="hw-chip" style="background:rgba(111,140,255,0.16);box-shadow:inset 0 0 0 1px rgba(111,140,255,0.5);color:#DCE2FF">A subject</span><span class="hw-chip">A script</span><span class="hw-chip">A long video</span>
+            </div>
+            <div style="margin-top:14px;display:flex;gap:10px;align-items:center;min-height:46px;padding:6px 6px 6px 14px;border-radius:10px;background:#151519;box-shadow:inset 0 0 0 1.5px rgba(111,140,255,0.7),0 0 0 4px rgba(111,140,255,0.12)">
+              <span style="flex:1;min-width:0;font-size:15px;line-height:1.35">The Dust Bowl, and what caused it</span>
+              <span style="flex:none;font-size:14px;font-weight:600;padding:7px 13px;border-radius:8px;background:#ECECF1;color:#0E0E11">Start</span>
+            </div>
+            <div style="margin-top:16px;font-size:14px;color:rgba(236,236,241,0.55)">Kind of video</div>
+            <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
+              <span class="hw-chip" style="background:rgba(111,140,255,0.16);box-shadow:inset 0 0 0 1px rgba(111,140,255,0.5);color:#DCE2FF">Essay</span><span class="hw-chip">Cut</span><span class="hw-chip">Shorts</span><span class="hw-chip">React</span>
+            </div>
+            <div style="margin-top:16px;font-size:14px;color:rgba(236,236,241,0.55)">Told with</div>
+            <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
+              <sc-for list="{{ told }}" as="o" hint-placeholder-count="3"><button onClick="{{ o.pick }}" aria-pressed="{{ o.on }}" style="font:inherit;font-size:14px;cursor:pointer;min-height:34px;padding:0 13px;border-radius:99px;border:none;background:{{ o.bg }};box-shadow:{{ o.ring }};color:{{ o.ink }}">{{ o.label }}</button></sc-for>
+            </div>
+            <div style="margin-top:12px;min-height:42px;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.72)">{{ toldNote }}</div>
+          </div>
+        </div>
+
+        <div class="ln-card hw-card hw-7">
+          <div style="display:flex;gap:12px;align-items:center"><span class="hw-num">2</span><span class="hw-t">It writes the script with you</span></div>
+          <p class="hw-p">Each line sits beside the picture that goes with it. Each claim is checked against a source, and Aldershot tells you when nothing backs one.</p>
+          <div class="hw-in" style="overflow:hidden;flex:1">
+            <div class="hw-row" style="border-top:none;font-size:14px;color:rgba(236,236,241,0.5)"><span>Picture</span><span>Words</span></div>
+            <div class="hw-row">
+              <div class="ph-clean" role="img" aria-label="Tall grass against the sky" style="aspect-ratio:16/9;border-radius:6px;background-position:0% 0"></div>
+              <div><div style="font-size:16px;line-height:1.35;font-weight:500">The grass held the soil.</div><div style="margin-top:4px;display:flex;gap:7px;align-items:center;font-size:14px;color:#8FDDB0"><span class="hw-dot" style="background:#5EC98F"></span>2 sources back this</div></div>
+            </div>
+            <div class="hw-row">
+              <div class="ph-clean" role="img" aria-label="A plow cutting into grassland" style="aspect-ratio:16/9;border-radius:6px;background-position:15% 0"></div>
+              <div><div style="font-size:16px;line-height:1.35;font-weight:500">Then came the plow.</div><div style="margin-top:4px;display:flex;gap:7px;align-items:center;font-size:14px;color:#8FDDB0"><span class="hw-dot" style="background:#5EC98F"></span>3 sources back this</div></div>
+            </div>
+            <div class="hw-row">
+              <div class="ph-clean" role="img" aria-label="A newspaper headline: Wheat Prices Soar" style="aspect-ratio:16/9;border-radius:6px;background-position:25% 0"></div>
+              <div><div style="font-size:16px;line-height:1.35;font-weight:500">Wheat paid, so more grass was plowed under.</div><div style="margin-top:4px;display:flex;gap:7px;align-items:center;font-size:14px;color:#8FDDB0"><span class="hw-dot" style="background:#5EC98F"></span>2 sources back this</div></div>
+            </div>
+            <div class="hw-row">
+              <div class="ph-clean" role="img" aria-label="A farmer shading his eyes and looking at the sky" style="aspect-ratio:16/9;border-radius:6px;background-position:60% 0"></div>
+              <div><div style="font-size:16px;line-height:1.35;font-weight:500">Then the rain stopped for eight years.</div><div style="margin-top:4px;display:flex;gap:7px;align-items:center;font-size:14px;color:#E3A29B"><span class="hw-dot" style="box-shadow:inset 0 0 0 1.5px #E3A29B"></span>Nothing backs “eight years” yet</div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ln-card hw-card hw-12">
+          <div style="display:flex;gap:12px;align-items:center"><span class="hw-num">3</span><span class="hw-t">You watch the whole film the same day</span></div>
+          <p class="hw-p">Every scene is in place from the start. Where there is footage, you see the footage. Where there isn’t yet, a sketch stands in, so the film always plays from beginning to end.</p>
+          <div class="hw-board" style="margin-top:24px">
+
+            <div>
+              <div class="hw-fr ph-clean" role="img" aria-label="Tall grass against the sky" style="background-position:0% 0"></div>
+              <div class="hw-name"><span style="font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.4)">01</span><span>The grass</span></div>
+              <div class="hw-kind"><span class="hw-dot" style="background:#5EC98F"></span>Footage</div>
+            </div>
+            <div>
+              <div class="hw-fr ph-clean" role="img" aria-label="A plow cutting into grassland" style="background-position:15% 0"></div>
+              <div class="hw-name"><span style="font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.4)">02</span><span>The plow</span></div>
+              <div class="hw-kind"><span class="hw-dot" style="background:#5EC98F"></span>Footage</div>
+            </div>
+            <div>
+              <div class="hw-fr ln-ground">
+                <svg viewBox="0 0 960 540" style="position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 0 5px rgba(143,123,255,0.5))" aria-hidden="true">
+                  <path class="sk" style="stroke-width:7;opacity:.45" d="M150 96V420H830"></path>
+                  <path class="sk" style="stroke-width:10" d="M150 346C220 338 262 304 312 246S384 132 424 128C468 124 476 240 534 272S652 318 712 352S800 388 830 392"></path>
+                  <circle cx="424" cy="128" r="20" fill="#ECECF1"></circle>
+                  <text x="470" y="118" style="font-family:'Instrument Sans',sans-serif;font-size:62px;font-weight:600;fill:#ECECF1">1919</text>
+                </svg>
+              </div>
+              <div class="hw-name"><span style="font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.4)">03</span><span>The price of wheat</span></div>
+              <div class="hw-kind"><span class="hw-dot" style="background:#B7AEE6"></span>Drawn in code</div>
+            </div>
+            <div>
+              <div class="hw-fr ph-clean" role="img" aria-label="Disc plows throwing up dust" style="background-position:40% 0"></div>
+              <div class="hw-name"><span style="font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.4)">04</span><span>The great plow-up</span></div>
+              <div class="hw-kind"><span class="hw-dot" style="background:#5EC98F"></span>Footage</div>
+            </div>
+            <div>
+              <div class="hw-fr ph-clean" role="img" aria-label="A combine harvesting at night" style="background-position:45% 0"></div>
+              <div class="hw-name"><span style="font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.4)">05</span><span>Harvest at night</span></div>
+              <div class="hw-kind"><span class="hw-dot" style="background:#5EC98F"></span>Footage</div>
+            </div>
+            <div>
+              <div class="hw-fr ph-clean" role="img" aria-label="A farmer shading his eyes and looking at the sky" style="background-position:60% 0"></div>
+              <div class="hw-name"><span style="font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.4)">06</span><span>The rain stops</span></div>
+              <div class="hw-kind"><span class="hw-dot" style="background:#5EC98F"></span>Footage</div>
+            </div>
+            <div>
+              <div class="hw-fr ln-ground">
+                <svg viewBox="0 0 960 540" style="position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 0 5px rgba(143,123,255,0.5))" aria-hidden="true">
+                  <defs><clipPath id="bBowl"><ellipse cx="486" cy="262" rx="118" ry="88"></ellipse></clipPath></defs>
+                  <g transform="translate(-228 -150) scale(1.5)">
+                    <path class="sk" style="stroke-width:6;opacity:.8" d="M250 94H470V239H250ZM470 130H704V239H470M250 239V464M439 239V464M439 257H533V324C560 320 582 342 612 336S664 350 704 342V239M704 342V464"></path>
+                    <g clip-path="url(#bBowl)"><path class="sk" style="stroke-width:4.5;opacity:.55" d="M380 164L180 364M432 164L232 364M484 164L284 364M536 164L336 364M588 164L388 364M640 164L440 364M692 164L492 364M744 164L544 364M796 164L596 364"></path></g>
+                    <ellipse class="sk" cx="486" cy="262" rx="118" ry="88" stroke-dasharray="12 13" style="stroke:#ECECF1;stroke-width:6"></ellipse>
+                  </g>
+                </svg>
+              </div>
+              <div class="hw-name"><span style="font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.4)">07</span><span>Five states</span></div>
+              <div class="hw-kind"><span class="hw-dot" style="background:#B7AEE6"></span>Drawn in code</div>
+            </div>
+            <div>
+              <div class="hw-fr ph-clean" role="img" aria-label="A dust cloud rolling over the plains" style="background-position:70% 0"></div>
+              <div class="hw-name"><span style="font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.4)">08</span><span>Black blizzards</span></div>
+              <div class="hw-kind"><span class="hw-dot" style="background:#5EC98F"></span>Footage</div>
+            </div>
+            <div>
+              <div class="hw-fr ph-clean" role="img" aria-label="A black cloud of dust over a road in the Texas Panhandle" style="background-position:75% 0"></div>
+              <div class="hw-name"><span style="font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.4)">09</span><span>The road</span></div>
+              <div class="hw-kind"><span class="hw-dot" style="background:#5EC98F"></span>Photograph</div>
+            </div>
+            <div>
+              <div class="hw-fr ln-ground" style="outline:1.5px dashed rgba(227,162,155,0.7);outline-offset:-1.5px">
+                <svg viewBox="0 0 960 540" style="position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 0 5px rgba(143,123,255,0.5))" aria-hidden="true">
+                  <path class="sk" style="stroke-width:9" d="M0 432C190 424 360 344 548 306S850 300 960 252"></path>
+                  <path class="sk" style="stroke-width:9" d="M170 250V420M330 214V368M480 190V326M620 170V304M750 155V298"></path>
+                  <path class="sk" style="stroke-width:6;opacity:.75" d="M170 272L330 234L480 208L620 187L750 171M170 326L330 280L480 246L620 221L750 202"></path>
+                  <path class="sk" pathLength="1" stroke-dasharray="0.12 0.2" style="stroke-width:7;opacity:.45;animation:lnDash 2.4s linear infinite" d="M900 96H640M840 44H560"></path>
+                </svg>
+                <div style="position:absolute;left:6px;top:6px;font-size:12px;font-weight:600;padding:3px 8px;border-radius:5px;background:rgba(8,8,10,0.72);color:#E3A29B">Sketch</div>
+              </div>
+              <div class="hw-name"><span style="font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.4)">10</span><span>The fence line</span></div>
+              <div class="hw-kind"><span class="hw-dot" style="box-shadow:inset 0 0 0 1.5px #E3A29B;animation:lnPulse 1.4s ease infinite"></span>Scout is looking</div>
+            </div>
+            <div>
+              <div class="hw-fr ph-clean" role="img" aria-label="Farm buildings buried in drifted sand" style="background-position:90% 0"></div>
+              <div class="hw-name"><span style="font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.4)">11</span><span>Buried farms</span></div>
+              <div class="hw-kind"><span class="hw-dot" style="background:#5EC98F"></span>Footage</div>
+            </div>
+            <div>
+              <div class="hw-fr ph-clean" role="img" aria-label="A loaded truck driving away across bare land" style="background-position:95% 0"></div>
+              <div class="hw-name"><span style="font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.4)">12</span><span>Leaving</span></div>
+              <div class="hw-kind"><span class="hw-dot" style="background:#5EC98F"></span>Footage</div>
+            </div>
+
+          </div>
+          <div style="margin-top:22px;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.55)">An example with 12 scenes. 9 have footage, 2 are drawn in code, and 1 is a sketch while Scout looks for the real thing.</div>
+        </div>
+
+        <div class="ln-card hw-card hw-7">
+          <div style="display:flex;gap:12px;align-items:center"><span class="hw-num">4</span><span class="hw-t">Each sketch becomes the real thing</span></div>
+          <p class="hw-p">For each missing shot, Aldershot recommends a way to fill it and says why. Scout looks in public archives and your own library first.</p>
+          <div class="ln-ground" style="position:relative;margin-top:22px;aspect-ratio:2/1;border-radius:12px;overflow:hidden">
+            <svg viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 0 6px rgba(143,123,255,0.5))" aria-hidden="true">
+              <path class="sk" style="stroke-width:3.5;opacity:.55" d="M0 178H292"></path>
+              <path class="sk" style="stroke-width:4.5" d="M296 186C352 170 400 152 452 148C520 138 588 150 640 152C712 150 780 162 860 168L960 172"></path>
+              <path class="sk" style="stroke-width:3.5;opacity:.55" d="M316 194C420 216 520 246 610 282C720 326 830 366 960 404"></path>
+              <path class="sk" style="stroke-width:4.5" d="M482 90V160M351 84V170M417 118V148M395 128V160M366 142V162M318 150V186M306 160V184M298 168V182"></path>
+              <path class="sk" style="stroke-width:2.5;opacity:.7" d="M482 100C440 108 392 104 351 94M351 100C338 128 326 150 318 158"></path>
+              <path class="sk" style="stroke-width:3.5;opacity:.7" d="M298 196C300 300 292 420 284 540M312 196C342 300 392 430 438 540"></path>
+              <path class="sk" style="stroke-width:2.5;opacity:.7" d="M420 214l10-14l6 12l10-16l6 14M500 222l8-12l6 10l9-14l7 12M690 190l10-16l8 12l10-18l8 16"></path>
+              <path class="sk" pathLength="1" stroke-dasharray="0.1 0.18" style="stroke-width:3.5;opacity:.4;animation:lnDash 2.6s linear infinite" d="M940 96H720M900 300H700M960 440H780"></path>
+            </svg>
+            <div style="position:absolute;left:12px;bottom:12px;font-size:13px;font-weight:600;padding:5px 10px;border-radius:6px;background:rgba(8,8,10,0.72);color:#B7AEE6">The sketch</div>
+            <div style="position:absolute;inset:0;clip-path:inset(0 0 0 50%);animation:lnWipe 9s cubic-bezier(.65,0,.35,1) infinite">
+              <div class="ph ph-fence" role="img" aria-label="Sand drifted along a fence line, north of Dalhart, Texas, 1938" style="position:absolute;inset:0"></div>
+              <div style="position:absolute;right:12px;bottom:12px;display:flex;gap:7px;align-items:center;font-size:13px;font-weight:600;padding:5px 10px;border-radius:6px;background:rgba(8,8,10,0.72);color:#ECECF1"><span class="hw-dot" style="background:#5EC98F"></span>Found. Dorothea Lange, 1938</div>
+            </div>
+            <div aria-hidden="true" style="position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#FFFFFF;box-shadow:0 0 14px rgba(255,255,255,0.8);animation:lnWipeBar 9s cubic-bezier(.65,0,.35,1) infinite"></div>
+          </div>
+          <div class="hw-ways" style="margin-top:22px">
+            <div style="display:flex;gap:10px;align-items:baseline"><span class="hw-dot" style="background:#5EC98F;transform:translateY(-1px)"></span><div><div style="font-size:15px;font-weight:600">Scout finds real footage</div><div style="margin-top:2px;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.62)">Linked to the original and credited.</div></div></div>
+            <div style="display:flex;gap:10px;align-items:baseline"><span class="hw-dot" style="background:#EF5B4F;transform:translateY(-1px)"></span><div><div style="font-size:15px;font-weight:600">You record it</div><div style="margin-top:2px;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.62)">On camera, or just your voice.</div></div></div>
+            <div style="display:flex;gap:10px;align-items:baseline"><span class="hw-dot" style="background:#B7AEE6;transform:translateY(-1px)"></span><div><div style="font-size:15px;font-weight:600">It’s drawn in code</div><div style="margin-top:2px;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.62)">Maps, charts, timelines and titles.</div></div></div>
+            <div style="display:flex;gap:10px;align-items:baseline"><span class="hw-dot" style="box-shadow:inset 0 0 0 1.5px rgba(236,236,241,0.4);transform:translateY(-1px)"></span><div><div style="font-size:15px;font-weight:600">A generated picture</div><div style="margin-top:2px;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.62)">Planned. Never photorealistic, always labelled.</div></div></div>
+          </div>
+        </div>
+
+        <div class="ln-card hw-card hw-5">
+          <div style="display:flex;gap:12px;align-items:center"><span class="hw-num">5</span><span class="hw-t">It goes out with its receipts</span></div>
+          <p class="hw-p">Aldershot checks the film before it exports and tells you what is still open.</p>
+          <div class="hw-in" style="padding:6px 18px;flex:1">
+            <div style="padding:12px 0 4px;font-size:14px;color:rgba(236,236,241,0.5)">Before it goes out</div>
+            <div style="display:flex;gap:10px;align-items:baseline;padding:9px 0;font-size:15px;line-height:1.4"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#5EC98F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;transform:translateY(2px)"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span style="flex:1">Every shot is made</span><span style="font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">12 of 12</span></div>
+            <div style="display:flex;gap:10px;align-items:baseline;padding:9px 0;font-size:15px;line-height:1.4;border-top:1px solid rgba(255,255,255,0.06)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#5EC98F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;transform:translateY(2px)"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span style="flex:1">Every claim has a source</span><span style="font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">9 of 9</span></div>
+            <div style="display:flex;gap:10px;align-items:baseline;padding:9px 0;font-size:15px;line-height:1.4;border-top:1px solid rgba(255,255,255,0.06)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#5EC98F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;transform:translateY(2px)"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span style="flex:1">Every clip is cleared to use</span><span style="font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">14 of 14</span></div>
+            <div style="padding:16px 0 4px;font-size:14px;color:rgba(236,236,241,0.5);border-top:1px solid rgba(255,255,255,0.06)">What you get</div>
+            <div style="padding:7px 0;font-size:15px;line-height:1.4">The film, at 1080p</div>
+            <div style="padding:7px 0;font-size:15px;line-height:1.4;border-top:1px solid rgba(255,255,255,0.06)">A timeline Premiere and Resolve open</div>
+            <div style="padding:7px 0;font-size:15px;line-height:1.4;border-top:1px solid rgba(255,255,255,0.06)">Captions and credits</div>
+            <div style="padding:7px 0;font-size:15px;line-height:1.4;border-top:1px solid rgba(255,255,255,0.06)">A list of every source</div>
+            <div style="margin:14px 0 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="font-size:14px;font-weight:600;padding:9px 16px;border-radius:8px;background:#ECECF1;color:#0E0E11">Export</span><span style="font-size:14px;color:rgba(236,236,241,0.55)">Nothing is open.</span></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <div id="direct" class="ln-sec">
+    <div class="ln-w ln-2">
+      <div>
+        <div class="ln-k">Directing</div>
+        <h2 class="ln-h2">Tell it what you want, then get on with something else.</h2>
+        <p class="ln-p">Describe a change the way you would say it to an editor. Aldershot shows the steps it will take, the shots they affect and what they will cost. When you say go, it works through them while you do other things.</p>
+        <div style="margin-top:26px;font-size:14px;color:rgba(236,236,241,0.55)">Try one</div>
+        <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;max-width:520px">
+          <sc-for list="{{ asks }}" as="a" hint-placeholder-count="3"><button onClick="{{ a.onPick }}" style="font:inherit;text-align:left;border:none;cursor:pointer;padding:13px 16px;border-radius:11px;font-size:15px;line-height:1.45;background:{{ a.bg }};box-shadow:{{ a.ring }};color:{{ a.color }};transition:background .2s">“{{ a.text }}”</button></sc-for>
+        </div>
+      </div>
+      <div class="ln-card" style="padding:24px 24px 26px;border-radius:18px">
+        <div style="margin-left:auto;width:fit-content;max-width:88%;padding:12px 16px;border-radius:14px 14px 4px 14px;background:rgba(111,140,255,0.14);font-size:15px;line-height:1.45;color:#ECECF1">{{ plan.ask }}</div>
+        <div style="margin-top:22px;display:flex;gap:11px;align-items:flex-start"><span aria-hidden="true" style="flex:none;margin-top:6px;display:inline-flex;align-items:flex-end;gap:2px;height:12px"><span style="width:3.5px;height:12px;border-radius:1.5px;background:#ECECF1"></span><span style="width:3.5px;height:12px;border-radius:1.5px;background:#ECECF1;opacity:.5"></span><span style="width:3.5px;height:12px;border-radius:1.5px;background:#ECECF1;opacity:.22"></span></span><div style="font-size:16px;line-height:1.5;color:#ECECF1">{{ plan.head }}</div></div>
+        <div style="margin-top:16px;display:flex;flex-direction:column;gap:12px">
+          <sc-for list="{{ plan.steps }}" as="s" hint-placeholder-count="3"><div style="display:flex;gap:12px;align-items:baseline;font-size:15px;line-height:1.45"><span style="flex:none;width:9px;height:9px;border-radius:50%;background:{{ s.dot }};box-shadow:{{ s.ring }};transform:translateY(-1px);animation:{{ s.anim }}"></span><span style="flex:1;color:{{ s.color }}">{{ s.label }}</span><span style="flex:none;font-size:14px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">{{ s.meta }}</span></div></sc-for>
+        </div>
+        <div style="margin-top:20px;height:4px;border-radius:2px;background:rgba(236,236,241,0.07);overflow:hidden"><div style="height:100%;width:{{ plan.w }};background:{{ plan.barColor }};border-radius:2px;transition:width .5s ease"></div></div>
+        <div style="margin-top:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="font-size:14px;font-weight:600;padding:8px 14px;border-radius:8px;background:{{ plan.btnBg }};color:{{ plan.btnInk }}">{{ plan.btn }}</span><span style="font-size:14px;color:rgba(236,236,241,0.55)">{{ plan.note }}</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="scout" class="ln-sec">
+    <div class="ln-w ln-2">
+      <div>
+        <div class="ln-k">Scout</div>
+        <h2 class="ln-h2">Scout finds what your footage is missing.</h2>
+        <p class="ln-p">Scout looks for evidence for your claims, the other side of the argument, and where a clip first came from. It searches NASA’s library, public archives, podcasts, the news and your own recordings. It links to what it finds, credits it, and checks whether you are allowed to use it.</p>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="ln-card" style="padding:14px;border-radius:18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+          <div class="ph-clean" role="img" aria-label="A dust cloud rolling over the plains, from a 1936 film" style="flex:none;width:168px;aspect-ratio:16/9;border-radius:9px;background-position:70% 0"></div>
+          <div style="flex:1 1 240px;min-width:0">
+            <div style="font-size:16px;font-weight:600;line-height:1.35;letter-spacing:-0.01em">The Plow That Broke the Plains</div>
+            <div style="margin-top:4px;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.62)">1936, U.S. Resettlement Administration. Internet Archive, from the National Archives. Public domain.</div>
+            <div style="margin-top:8px;display:flex;gap:8px;align-items:center;font-size:14px;color:#8FDDB0"><span style="width:8px;height:8px;border-radius:50%;background:#5EC98F"></span>Linked</div>
+          </div>
+        </div>
+        <div class="ln-card" style="overflow:hidden;border-radius:18px">
+          <div style="display:flex;gap:16px;align-items:baseline;padding:16px 24px"><span style="flex:none;width:11px;height:11px;border-radius:50%;background:#5EC98F;transform:translateY(-1px)"></span><div><div style="font-size:17px;font-weight:600;letter-spacing:-0.01em">Linked</div><div style="margin-top:4px;font-size:15px;line-height:1.55;color:rgba(236,236,241,0.66)">Found and checked. It is credited on screen and plays from the original.</div></div></div>
+          <div style="display:flex;gap:16px;align-items:baseline;padding:16px 24px;border-top:1px solid rgba(255,255,255,0.06)"><span style="flex:none;width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #E3A29B;transform:translateY(-1px)"></span><div><div style="font-size:17px;font-weight:600;letter-spacing:-0.01em">A ghost</div><div style="margin-top:4px;font-size:15px;line-height:1.55;color:rgba(236,236,241,0.66)">Not cleared yet, or not found yet. It shows in the film, but the film can’t be exported until it is sorted out.</div></div></div>
+          <div style="display:flex;gap:16px;align-items:baseline;padding:16px 24px;border-top:1px solid rgba(255,255,255,0.06)"><span style="flex:none;width:11px;height:11px;border-radius:50%;background:#6F8CFF;transform:translateY(-1px)"></span><div><div style="font-size:17px;font-weight:600;letter-spacing:-0.01em">Traced</div><div style="margin-top:4px;font-size:15px;line-height:1.55;color:rgba(236,236,241,0.66)">The original source has been found: the programme, the publication, the date.</div></div></div>
+          <div style="display:flex;gap:16px;align-items:baseline;padding:16px 24px;border-top:1px solid rgba(255,255,255,0.06)"><span style="flex:none;width:11px;height:11px;border-radius:50%;background:#E3A29B;transform:translateY(-1px)"></span><div><div style="font-size:17px;font-weight:600;letter-spacing:-0.01em">Nothing backs this</div><div style="margin-top:4px;font-size:15px;line-height:1.55;color:rgba(236,236,241,0.66)">No source was found. The claim stays marked on screen until one is found or you take the claim out.</div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="room" class="ln-sec">
+    <div class="ln-w">
+      <div class="ln-k">Features</div>
+      <h2 class="ln-h2">Everything else it does.</h2>
+      <p class="ln-p">One place holds the whole film, from the first sentence to the export.</p>
+      <div class="ft" style="margin-top:40px">
+        <div><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="7" rx="1.5"></rect><rect x="13" y="4" width="8" height="7" rx="1.5"></rect><rect x="3" y="13" width="8" height="7" rx="1.5"></rect><rect x="13" y="13" width="8" height="7" rx="1.5"></rect></svg><div class="ft-t">Four kinds of video</div><div class="ft-p">An essay, a tighter cut of a recording, shorts, or a reaction to somebody else’s video.</div></div>
+        <div><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M7 10h6M7 14h10"></path></svg><div class="ft-t">Footage is read once</div><div class="ft-p">It notes what is said, who says it and what is on screen. Search it by meaning or by exact words.</div></div>
+        <div><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11v2M8 8v8M12 5v14M16 9v6M20 11v2"></path></svg><div class="ft-t">Your voice sets the timing</div><div class="ft-p">Read the script through once. The cuts follow your reading.</div></div>
+        <div><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14h16M7 15l4-5l3 3l5-7"></path></svg><div class="ft-t">Graphics are drawn in code</div><div class="ft-p">Maps, charts, timelines and titles. They change when the script changes.</div></div>
+        <div><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"></rect><path d="M11 10l3 2l-3 2z"></path></svg><div class="ft-t">Shorts from a long video</div><div class="ft-p">It finds the moments worth clipping and gives a reason for each: Strong, Worth a look or Long shot.</div></div>
+        <div><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10M4 6l1 1l2-2M4 12l1 1l2-2M4 18l1 1l2-2"></path></svg><div class="ft-t">A short list each day</div><div class="ft-p">It suggests a few scenes you can finish in about twenty minutes.</div></div>
+        <div><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="4"></rect><circle cx="16" cy="12" r="2.2"></circle></svg><div class="ft-t">Rules you can switch off</div><div class="ft-p">Every edit comes from a rule you can read. Turn one off and the cut is rebuilt.</div></div>
+        <div><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4 4.5v4h4M12 8v4.2l3 1.8"></path></svg><div class="ft-t">Nothing is thrown away</div><div class="ft-p">A change to a film is a rule you can switch back. What you delete is kept for 30 days.</div></div>
+        <div><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"></path><circle cx="7" cy="18" r="2"></circle><circle cx="17" cy="16" r="2"></circle></svg><div class="ft-t">Music that makes room</div><div class="ft-p">The music drops when someone speaks and comes back when they stop.</div></div>
+        <div><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h9M14 7h7M3 12h5M10 12h11M3 17h12M17 17h4"></path></svg><div class="ft-t">A timeline for your editor</div><div class="ft-p">Premiere and Resolve open it. Each shot carries a marker with its source.</div></div>
+        <div><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 17a8 8 0 1 1 13 0M12 13l4-4"></path></svg><div class="ft-t">Spending has a limit</div><div class="ft-p">Every account has a monthly limit, and jobs stop when it is reached. Your keys stay sealed.</div></div>
+        <div><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10c-4-2-7-5.5-7-10V6z"></path><path d="M9 12l2 2l4-4"></path></svg><div class="ft-t">Check the facts</div><div class="ft-p">Switch it on and every claim is traced to a source, and the export says what backs what.</div></div>
+      </div>
+      <div style="margin-top:18px;display:flex;gap:10px 22px;flex-wrap:wrap;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.55)"><span style="color:rgba(236,236,241,0.8)">Not built yet</span><span>Publishing to YouTube (planned)</span><span>Generated pictures (planned)</span><span>Working on a film from Claude (being researched)</span></div>
+    </div>
+  </div>
+
+  <div id="promises" class="ln-sec">
+    <div class="ln-w">
+      <div class="ln-k">What it promises</div>
+      <h2 class="ln-h2">Ten things it won’t do.</h2>
+      <p class="ln-p">Each of these is checked by an automatic test. If a change to Aldershot breaks one, the change doesn’t ship.</p>
+      <div class="ln-rules" style="margin-top:40px">
+        <div><div style="font-size:17px;font-weight:600;letter-spacing:-0.01em">It won’t leave old edits behind.</div><div style="margin-top:6px;font-size:15px;line-height:1.55;color:rgba(236,236,241,0.66)">Change a rule and the cut is rebuilt from scratch.</div></div>
+        <div><div style="font-size:17px;font-weight:600;letter-spacing:-0.01em">AI doesn’t decide where cuts land.</div><div style="margin-top:6px;font-size:15px;line-height:1.55;color:rgba(236,236,241,0.66)">The AI suggests. Ordinary code works out the timing, and every edit is checked before you see it.</div></div>
+        <div><div style="font-size:17px;font-weight:600;letter-spacing:-0.01em">No scores or percentages.</div><div style="margin-top:6px;font-size:15px;line-height:1.55;color:rgba(236,236,241,0.66)">You get Strong, Worth a look or Long shot, with the reason.</div></div>
+        <div><div style="font-size:17px;font-weight:600;letter-spacing:-0.01em">It tells you when nothing backs a claim.</div><div style="margin-top:6px;font-size:15px;line-height:1.55;color:rgba(236,236,241,0.66)">It never swaps in a source that is only close.</div></div>
+        <div><div style="font-size:17px;font-weight:600;letter-spacing:-0.01em">Your footage is processed once.</div><div style="margin-top:6px;font-size:15px;line-height:1.55;color:rgba(236,236,241,0.66)">Editing after that is free.</div></div>
+        <div><div style="font-size:17px;font-weight:600;letter-spacing:-0.01em">Deleting can be undone for 30 days.</div><div style="margin-top:6px;font-size:15px;line-height:1.55;color:rgba(236,236,241,0.66)">Rules switch off. They don’t disappear.</div></div>
+        <div><div style="font-size:17px;font-weight:600;letter-spacing:-0.01em">It won’t hide a partial failure.</div><div style="margin-top:6px;font-size:15px;line-height:1.55;color:rgba(236,236,241,0.66)">If part of a job fails, it tells you which part.</div></div>
+        <div><div style="font-size:17px;font-weight:600;letter-spacing:-0.01em">No fake footage.</div><div style="margin-top:6px;font-size:15px;line-height:1.55;color:rgba(236,236,241,0.66)">A generated picture is never photorealistic and is always labelled.</div></div>
+        <div><div style="font-size:17px;font-weight:600;letter-spacing:-0.01em">It won’t download what it shouldn’t.</div><div style="margin-top:6px;font-size:15px;line-height:1.55;color:rgba(236,236,241,0.66)">Clips from other platforms are linked and credited.</div></div>
+        <div><div style="font-size:17px;font-weight:600;letter-spacing:-0.01em">It writes in your voice.</div><div style="margin-top:6px;font-size:15px;line-height:1.55;color:rgba(236,236,241,0.66)">Where you have said something yourself, your wording is used.</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="pricing" class="ln-sec">
+    <div class="ln-w ln-2" style="align-items:start">
+      <div>
+        <div class="ln-k">Pricing</div>
+        <h2 class="ln-h2">Free with your own Claude key.</h2>
+        <p class="ln-p">You pay Anthropic for the thinking, at their price, and nothing to us. Reading footage and exporting run on our machines, and a free account includes some of both each month. Changing a cut never costs anything.</p>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="ln-card" style="padding:26px 26px 28px;background:#16161D;box-shadow:inset 0 0 0 1px rgba(111,140,255,0.45)">
+          <div style="display:flex;gap:10px;align-items:baseline"><span style="font-size:18px;font-weight:600">Free</span><span style="font-size:14px;color:#B9C6FF">on your own Claude key</span></div>
+          <div style="margin-top:18px;display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.45;color:rgba(236,236,241,0.8)">
+            <div style="display:flex;gap:10px;align-items:baseline"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#5EC98F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;transform:translateY(2px)"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>Directing, scenes and the conversation run on your key</span></div>
+            <div style="display:flex;gap:10px;align-items:baseline"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#5EC98F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;transform:translateY(2px)"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>1 hour of footage read each month</span></div>
+            <div style="display:flex;gap:10px;align-items:baseline"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#5EC98F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;transform:translateY(2px)"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>About $1 of exporting each month, at 1080p</span></div>
+          </div>
+          <a href="#start" style="display:block;margin-top:22px;text-align:center;font-size:15px;font-weight:600;padding:13px 16px;border-radius:10px;background:#ECECF1;color:#0E0E11">Start a film</a>
+        </div>
+        <div class="ln-card" style="padding:22px 26px 24px">
+          <div style="display:flex;gap:10px;align-items:baseline"><span style="font-size:18px;font-weight:600">Credits</span><span style="font-size:14px;color:rgba(236,236,241,0.55)">Planned, not on sale yet</span></div>
+          <div style="margin-top:10px;font-size:15px;line-height:1.55;color:rgba(236,236,241,0.68)">You buy an amount once and each job draws it down, for more footage, more exporting and 4K. Nothing runs when it reaches zero.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ln-sec">
+    <div class="ln-w ln-2" style="align-items:start">
+      <div>
+        <div class="ln-k">Fair questions</div>
+        <h2 class="ln-h2">What people ask first.</h2>
+      </div>
+      <div>
+        <details style="border-bottom:1px solid rgba(255,255,255,0.07);padding:16px 0">
+          <summary style="display:flex;gap:12px;align-items:center;font-size:17px;font-weight:600;letter-spacing:-0.01em"><svg class="ln-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="rgba(236,236,241,0.5)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;transition:transform .2s"><path d="M9 5l7 7-7 7"></path></svg>Do I have to be on camera?</summary>
+          <p style="margin:10px 0 0 24px;font-size:15px;line-height:1.65;color:rgba(236,236,241,0.68)">No. When you start a film you choose how it is told: with words on screen, with your voice over the pictures, or with you on camera. The sample at the top of this page is told with words on screen.</p>
+        </details>
+        <details style="border-bottom:1px solid rgba(255,255,255,0.07);padding:16px 0">
+          <summary style="display:flex;gap:12px;align-items:center;font-size:17px;font-weight:600;letter-spacing:-0.01em"><svg class="ln-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="rgba(236,236,241,0.5)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;transition:transform .2s"><path d="M9 5l7 7-7 7"></path></svg>Do I need to know how to edit?</summary>
+          <p style="margin:10px 0 0 24px;font-size:15px;line-height:1.65;color:rgba(236,236,241,0.68)">No. There is no timeline to learn. You say what you want and the film changes. When you want to adjust something yourself, click the shot. You can export to Resolve or Premiere at any point.</p>
+        </details>
+        <details style="border-bottom:1px solid rgba(255,255,255,0.07);padding:16px 0">
+          <summary style="display:flex;gap:12px;align-items:center;font-size:17px;font-weight:600;letter-spacing:-0.01em"><svg class="ln-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="rgba(236,236,241,0.5)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;transition:transform .2s"><path d="M9 5l7 7-7 7"></path></svg>How long does it take?</summary>
+          <p style="margin:10px 0 0 24px;font-size:15px;line-height:1.65;color:rgba(236,236,241,0.68)">You can watch a rough version of the whole film on the first day. Finishing it usually takes a week of short sessions, about twenty minutes each.</p>
+        </details>
+        <details style="border-bottom:1px solid rgba(255,255,255,0.07);padding:16px 0">
+          <summary style="display:flex;gap:12px;align-items:center;font-size:17px;font-weight:600;letter-spacing:-0.01em"><svg class="ln-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="rgba(236,236,241,0.5)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;transition:transform .2s"><path d="M9 5l7 7-7 7"></path></svg>What if I don’t have the footage?</summary>
+          <p style="margin:10px 0 0 24px;font-size:15px;line-height:1.65;color:rgba(236,236,241,0.68)">The film still plays. A sketch stands in for any shot that is missing, and Scout looks for real footage to replace it. Any shot can also stay as a drawing.</p>
+        </details>
+        <details style="border-bottom:1px solid rgba(255,255,255,0.07);padding:16px 0">
+          <summary style="display:flex;gap:12px;align-items:center;font-size:17px;font-weight:600;letter-spacing:-0.01em"><svg class="ln-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="rgba(236,236,241,0.5)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;transition:transform .2s"><path d="M9 5l7 7-7 7"></path></svg>Whose footage can I use?</summary>
+          <p style="margin:10px 0 0 24px;font-size:15px;line-height:1.65;color:rgba(236,236,241,0.68)">Your own, anything public domain or openly licensed, and other people’s clips by link and credit, the way commentary videos use them. Scout checks each one and tells you if something isn’t cleared.</p>
+        </details>
+        <details style="border-bottom:1px solid rgba(255,255,255,0.07);padding:16px 0">
+          <summary style="display:flex;gap:12px;align-items:center;font-size:17px;font-weight:600;letter-spacing:-0.01em"><svg class="ln-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="rgba(236,236,241,0.5)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;transition:transform .2s"><path d="M9 5l7 7-7 7"></path></svg>What does reading footage mean?</summary>
+          <p style="margin:10px 0 0 24px;font-size:15px;line-height:1.65;color:rgba(236,236,241,0.68)">Aldershot reads a recording once: what is said, who says it and what is on screen. That is the only step that is counted. Every edit after it is free.</p>
+        </details>
+        <details style="border-bottom:1px solid rgba(255,255,255,0.07);padding:16px 0">
+          <summary style="display:flex;gap:12px;align-items:center;font-size:17px;font-weight:600;letter-spacing:-0.01em"><svg class="ln-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="rgba(236,236,241,0.5)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;transition:transform .2s"><path d="M9 5l7 7-7 7"></path></svg>Can I finish it somewhere else?</summary>
+          <p style="margin:10px 0 0 24px;font-size:15px;line-height:1.65;color:rgba(236,236,241,0.68)">Yes. Export the timeline as a file Premiere and Resolve open. Each shot has a marker with its source, and captions and credits come with it.</p>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <div style="position:relative;overflow:hidden;border-top:1px solid rgba(255,255,255,0.06);text-align:center">
+    <div class="ph ph-panhandle" aria-hidden="true" style="position:absolute;inset:0;background-position:50% 78%"></div>
+    <div aria-hidden="true" style="position:absolute;inset:0;background:linear-gradient(180deg,#0E0E11 0%,rgba(14,14,17,0.72) 24%,rgba(14,14,17,0.3) 62%,rgba(14,14,17,0.5) 100%)"></div>
+    <div class="ln-w" style="position:relative;padding:clamp(84px,9vw,124px) clamp(20px,4vw,32px) clamp(130px,15vw,214px)">
+      <div style="font-size:clamp(32px,4.8vw,58px);line-height:1.04;font-weight:700;letter-spacing:-0.04em;text-shadow:0 2px 30px rgba(0,0,0,0.5)">Say what your film is about.<br>Watch it come together.</div>
+      <div style="margin-top:32px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><a href="#start" style="font-size:16px;font-weight:600;padding:14px 24px;border-radius:10px;background:#ECECF1;color:#0E0E11">Start a film</a><a href="/manual" style="font-size:16px;font-weight:600;padding:14px 22px;border-radius:10px;background:rgba(14,14,17,0.55);box-shadow:inset 0 0 0 1px rgba(236,236,241,0.28);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)">Read how it works</a></div>
+    </div>
+  </div>
+  <div style="border-top:1px solid rgba(255,255,255,0.06)"><div class="ln-w" style="display:flex;gap:12px 24px;flex-wrap:wrap;align-items:baseline;padding:28px clamp(20px,4vw,32px) 44px;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.55)"><span style="font-weight:600;color:rgba(236,236,241,0.8)">aldershot</span><a href="Home.dc.html">Sign in</a><span style="flex:1 1 420px;text-align:right">Film footage from The Plow That Broke the Plains, 1936, U.S. Resettlement Administration, National Archives. Photographs by Arthur Rothstein and Dorothea Lange, 1936 to 1938, Farm Security Administration collection, Library of Congress.</span></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":7860}}'>
+const GREEN = "#5EC98F", WORK = "#6F8CFF";
+const clamp = v => v < 0 ? 0 : v > 1 ? 1 : v;
+const fmt = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+// the sample film, shot by shot: [starts at, seconds, where the shot comes from]
+const PLOW = "The Plow That Broke the Plains, 1936. National Archives.";
+const CUTS = [[0, 3, PLOW], [3, 2.25, PLOW], [5.25, 1.25, PLOW], [6.5, 1.25, PLOW], [7.75, 0.75, PLOW], [8.5, 0.75, PLOW], [9.25, 1.25, PLOW], [10.5, 0.75, PLOW], [11.25, 0.75, PLOW], [12, 1, PLOW], [13, 0.75, PLOW], [13.75, 0.75, "A beat of black before the drought."], [14.5, 2.5, PLOW], [17, 1.75, PLOW], [18.75, 2.25, PLOW], [21, 2.25, "Photograph by Arthur Rothstein, March 1936. Library of Congress."], [23.25, 1.25, PLOW], [24.5, 2.25, "Photograph by Arthur Rothstein, April 1936. Library of Congress."], [26.75, 2, PLOW], [28.75, 2.75, PLOW], [31.5, 3.25, PLOW]];
+const DUR = 34.75, GAP = 3, MID = (CUTS.length - 1) / 2;
+class Component extends DCLogic {
+  state = { t: 0, ft: 0, ask: 0, said: "", door: -1, step: "ask", told: 0, muted: true, paused: false, live: false };
+  // the film is a real video. Until it is playing, a still of each shot stands in for it and follows the same clock.
+  hook() {
+    if (this.v) return;
+    const v = document.getElementById("film"); if (!v) return;
+    this.v = v; v.muted = true; v.loop = true; v.playsInline = true;
+    this.onPlaying = () => { this.live = true; this.setState({ live: true, paused: false }); };
+    this.onPause = () => this.setState({ paused: true });
+    this.onGone = () => { this.live = false; this.setState({ live: false }); };
+    v.addEventListener("playing", this.onPlaying); v.addEventListener("pause", this.onPause); v.addEventListener("error", this.onGone); v.addEventListener("emptied", this.onGone);
+    if (!this.still) this.tryPlay();
+  }
+  tryPlay() { const v = this.v; if (!v) return; try { const p = v.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+  componentDidMount() {
+    const mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    this.still = !!(mq && mq.matches); this.t0 = performance.now(); this.last = this.t0; this.fb = 0;
+    this.hook();
+    this.timer = setInterval(() => this.tick(), 100);
+    if (mq && mq.addEventListener) { this.onMq = () => { this.still = mq.matches; if (this.still && this.v) this.v.pause(); else this.tryPlay(); }; mq.addEventListener("change", this.onMq); this.mq = mq; }
+    this.forceUpdate();
+  }
+  componentWillUnmount() {
+    clearInterval(this.timer); if (this.mq && this.onMq) this.mq.removeEventListener("change", this.onMq);
+    const v = this.v; if (v) { v.removeEventListener("playing", this.onPlaying); v.removeEventListener("pause", this.onPause); v.removeEventListener("error", this.onGone); v.removeEventListener("emptied", this.onGone); }
+  }
+  tick() {
+    this.hook();
+    const now = performance.now(), wall = (now - this.t0) / 1000, dt = (now - this.last) / 1000, st = this.state || {}; this.last = now;
+    let ft = this.fb;
+    if (this.v && this.live) ft = this.v.currentTime;
+    else if (!this.still && !st.paused && wall > 2.5) { this.fb = (this.fb + dt) % DUR; ft = this.fb; }
+    if (this.still && !this.live) return;
+    this.setState({ t: wall, ft });
+  }
+  togglePlay() {
+    const v = this.v;
+    if (v && this.live) { if (v.paused) this.tryPlay(); else v.pause(); return; }
+    if (this.still) { this.tryPlay(); return; }
+    const paused = !(this.state || {}).paused; this.setState({ paused }); if (!paused) this.tryPlay();
+  }
+  toggleSound() { const v = this.v; if (!v) return; v.muted = !v.muted; this.setState({ muted: v.muted }); if (!v.muted && v.paused) this.tryPlay(); }
+  seek(at) { if (this.v && this.live) { try { this.v.currentTime = at + 0.02; } catch (e) {} } else this.fb = at; this.setState({ ft: at }); }
+  renderVals() {
+    const st = this.state || {}, real = Math.max(0, Number(st.t) || 0), out = {};
+    // the film: which shot is on, where the playhead is, and where the shot comes from
+    const ft = Math.max(0, Math.min(DUR - 0.01, Number(st.ft) || 0)), N = CUTS.length;
+    let cur = 0; CUTS.forEach((c, i) => { if (ft >= c[0]) cur = i; });
+    const P = ft / DUR, moving = st.live ? !st.paused : (!this.still && !st.paused);
+    out.film = {
+      stillPos: (cur / (N - 1) * 100).toFixed(3) + "% 0", stillScale: (1 + 0.05 * clamp((ft - CUTS[cur][0]) / CUTS[cur][1])).toFixed(4), videoOp: st.live || !this.fb ? 1 : 0,
+      thumbs: CUTS.map((c, i) => ({ flex: String(c[1]), label: "Shot " + (i + 1), pos: "calc(50% - " + (i - MID) + " * var(--tw)) 0", ring: i === cur ? "0 0 0 2px #ECECF1" : "none", op: i === cur ? "1" : "0.6", seek: () => this.seek(c[0]) })),
+      headLeft: "calc(" + (P * 100).toFixed(3) + "% - " + (P * GAP * (N - 1)).toFixed(2) + "px + " + (cur * GAP) + "px)",
+      say: "Shot " + (cur + 1) + " of " + N + ". " + CUTS[cur][2], clock: fmt(ft) + " / " + fmt(DUR),
+      soundOn: st.muted ? "false" : "true", soundText: st.muted ? "Sound off" : "Sound on", offOp: st.muted ? "1" : "0", onOp: st.muted ? "0" : "1",
+      playLabel: moving ? "Pause the film" : "Play the film", pauseOp: moving ? "1" : "0", playOp: moving ? "0" : "1",
+      toggleSound: () => this.toggleSound(), togglePlay: () => this.togglePlay(),
+    };
+    // the box: the product's one box, on the front page
+    const DOORS = [["A subject", "The Dust Bowl, and what caused it", "You get a researched essay, with a source beside every claim."], ["A script", "Here is my script. Make it a film.", "You get a film you can play today, with real footage wherever Scout can find it."], ["A long video", "Find the ten best short clips in this recording.", "You get your ten best short clips, ranked, captioned and cut vertical."]];
+    out.box = { said: st.said || "", isAsk: st.step === "ask", isMail: st.step === "mail", isSent: st.step === "sent",
+      type: e => this.setState({ said: e.target.value, door: -1 }), go: () => this.setState({ step: "mail" }), send: () => this.setState({ step: "sent" }),
+      doors: DOORS.map(([label, fill], i) => ({ label, pick: () => this.setState({ said: fill, door: i }), bg: st.door === i ? "rgba(111,140,255,0.16)" : "transparent", ring: st.door === i ? "inset 0 0 0 1px rgba(111,140,255,0.5)" : "inset 0 0 0 1px rgba(236,236,241,0.18)", ink: st.door === i ? "#DCE2FF" : "rgba(236,236,241,0.8)" })),
+      note: st.door >= 0 ? DOORS[st.door][2] : "Free with your own Claude key. No card." };
+    // how the film is told: chosen when a film is started
+    const TOLD = [["Words on screen", "No voice and no camera. The script appears over the pictures, timed to the cuts."], ["Your voice", "You read the script through once. Your reading sets the timing of every cut."], ["You on camera", "It keeps a place for each line you say to camera and cuts the footage around it."]];
+    const ti = st.told || 0;
+    out.told = TOLD.map(([label], i) => ({ label, on: i === ti ? "true" : "false", pick: () => this.setState({ told: i }), bg: i === ti ? "rgba(111,140,255,0.16)" : "transparent", ring: i === ti ? "inset 0 0 0 1px rgba(111,140,255,0.5)" : "inset 0 0 0 1px rgba(236,236,241,0.16)", ink: i === ti ? "#DCE2FF" : "rgba(236,236,241,0.72)" }));
+    out.toldNote = TOLD[ti][1];
+    // directing: an ask becomes a plan, and the plan runs
+    const ASKS = ["Make act two slower, and use real photographs wherever they exist", "Keep it free, and add captions", "Make every scene look like this still"];
+    const PLANS = [
+      ["Here’s the plan for act two. 3 steps.", [["Scout looks for 4 photographs in public archives and the news", "4"], ["Hold each picture for longer in act two", ""], ["Sketch draws the 2 shots that have no photograph", "2"]], "6 shots for the crew. Nothing to pay."],
+      ["Here’s the plan for the whole film. 3 steps.", [["Use only free pictures: drawings, archive footage and text", ""], ["Captions on every spoken line", ""], ["Sketch draws the 5 shots still waiting for a picture", "5"]], "5 shots for the crew. Nothing to pay."],
+      ["That’s the film’s look now.", [["Kept as a rule you can read, change or clear", ""], ["Every scene made from here on follows it", ""], ["The 2 scenes already made can be made again to match", "2"]], "Free to keep. Making a scene again runs on your own Claude key."],
+    ];
+    const ai = st.ask || 0, Q = PLANS[ai], pt = this.still ? 8.5 : (real - (this.askT || 0)) % 9, doneN = Math.min(Q[1].length, Math.max(0, Math.floor((pt - 1.5) / 1.6) + 1)), running = pt > 1.5, all = doneN === Q[1].length;
+    out.asks = ASKS.map((text, i) => ({ text, bg: i === ai ? "rgba(111,140,255,0.12)" : "#141418", ring: i === ai ? "inset 0 0 0 1px rgba(111,140,255,0.4)" : "inset 0 0 0 1px rgba(255,255,255,0.06)", color: i === ai ? "#ECECF1" : "rgba(236,236,241,0.72)", onPick: () => { this.askT = real; this.setState({ ask: i }); } }));
+    out.plan = { ask: ASKS[ai] + ".", head: Q[0], steps: Q[1].map(([label, n], i) => { const d = running && i < doneN, w = running && i === doneN; return { label, meta: n ? (d ? n + " of " + n : "0 of " + n) : d ? "done" : "", dot: d ? GREEN : w ? WORK : "transparent", ring: d || w ? "none" : "inset 0 0 0 1.5px rgba(236,236,241,0.3)", anim: w ? "lnPulse 1s ease infinite" : "none", color: d ? "rgba(236,236,241,0.62)" : "#ECECF1" }; }),
+      w: running ? (doneN / Q[1].length * 100) + "%" : "0%", barColor: all ? GREEN : WORK, btn: !running ? "Go (Recommended)" : all ? "Watch what it did" : "Working on it", btnBg: !running ? "rgba(111,140,255,0.16)" : all ? "#ECECF1" : "rgba(236,236,241,0.08)", btnInk: !running ? "#B9C6FF" : all ? "#0E0E11" : "rgba(236,236,241,0.7)", note: Q[2] };
+    return out;
+  }
+}
+</script>
+</body>
+</html>

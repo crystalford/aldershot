@@ -102,11 +102,13 @@ const CANVAS_SCENES = fs.readFileSync(path.join(ROOT, 'design/canvas/Scenes.dc.h
  * text, so the port is checked against the words the canvas holds there.
  */
 const CANVAS_LANDING = fs.readFileSync(path.join(ROOT, 'design/canvas/Landing.dc.html'), 'utf8');
+/* The front page approved on 23 Dec 2026 (decision 62). The live page is ported from it. */
+const CANVAS_FRONT = fs.readFileSync(path.join(ROOT, 'design/canvas/Front page.dc.html'), 'utf8');
 /* And the canvas's Manual, which /manual ports (src/ui/pages/manual.ts). */
 const CANVAS_MANUAL = fs.readFileSync(path.join(ROOT, 'design/canvas/Manual.dc.html'), 'utf8');
 /* The Studio's Cut lens and its conversation (22-CANVAS-TO-CODE.md row 11) are ported from this file. */
 const CANVAS_CUT = fs.readFileSync(path.join(ROOT, 'design/canvas/Cut.dc.html'), 'utf8');
-const PROTO = [APP_PROTO, LANDING_PROTO, LANDING_NOW, SETTINGS_PROTO, ONE_TAKE_PROTO, CANVAS_STUDIO, CANVAS_SCENES, CANVAS_LANDING, CANVAS_MANUAL, CANVAS_CUT].join('\n');
+const PROTO = [APP_PROTO, LANDING_PROTO, LANDING_NOW, SETTINGS_PROTO, ONE_TAKE_PROTO, CANVAS_STUDIO, CANVAS_SCENES, CANVAS_LANDING, CANVAS_FRONT, CANVAS_MANUAL, CANVAS_CUT].join('\n');
 const TOKENS = fs.readFileSync(path.join(ROOT, 'src/ui/tokens.ts'), 'utf8');
 
 let findings = 0;
@@ -569,7 +571,7 @@ function checkWiring() {
   /* Hooks that exist for CSS or layout only. Each one is a deliberate
      exemption, not a way to quiet the check. */
   /* ln-page, ln-t and ln-s are the front page's type (decision 60): a link or a button there takes its size from one of them and sets none of its own. */
-  const PRESENTATIONAL = new Set(['chip', 'editor-aside', 'nav-anchor', 'sel-box', 'seg-pill', 'rec-bar', 'blk-frame', 'scn-f', 'ln-page', 'ln-t', 'ln-s']);
+  const PRESENTATIONAL = new Set(['chip', 'editor-aside', 'nav-anchor', 'sel-box', 'seg-pill', 'rec-bar', 'blk-frame', 'scn-f', 'ln-page', 'ln-t', 'ln-s', 'hf-in', 'hf-go', 'hf-btn', 'hf-th', 'ph-clean', 'pick', 'pick-ask']);
   const orphanClasses = [...rendered]
     .filter((c) => !PRESENTATIONAL.has(c))
     .filter((c) => !new RegExp(`["'.]${c.replace(/[-]/g, '\\-')}\\b`).test(client));
@@ -2132,6 +2134,11 @@ const SIGNED_OFF = new Map([
   ["A photo or a scan lies on a table under a light, and the camera drifts over it, sharp where it's looking, with dust in the air. Choose another camera on any shot's page. Off, a photo fills the frame and pushes in slowly.", "The photo rule's line on the Rules lens: what it does, where one shot is changed, and what off means."],
   ["On a table, lit", "The name of that camera among a still's on the shot's page (src/ui/pages/film-shot.ts, MOVE_TEXT)."],
   ["A pull back starts there, and a photo on a table is lit and sharpest there.", "Under a still's cameras: what clicking the picture does for the two of ours that are aimed."],
+  ["Sign in and your film starts there.", "Decision 62: over the sign-in on the front page, once a sentence has been given to its box. The design goes straight to an email field; the app has Google too, so the step says what it is."],
+  ["“Make act two slower, and use real photographs wherever they exist”", "Decision 62, the front page: the design (design/canvas/Front page.dc.html) holds this in its script, joined to its quotation marks or full stop as it is drawn."],
+  ["“Keep it free, and add captions”", "Decision 62, the front page: the design (design/canvas/Front page.dc.html) holds this in its script, joined to its quotation marks or full stop as it is drawn."],
+  ["“Make every scene look like this still”", "Decision 62, the front page: the design (design/canvas/Front page.dc.html) holds this in its script, joined to its quotation marks or full stop as it is drawn."],
+  ["Make act two slower, and use real photographs wherever they exist.", "Decision 62, the front page: the design (design/canvas/Front page.dc.html) holds this in its script, joined to its quotation marks or full stop as it is drawn."],
   ["Told in your voice", "Decision 61 (the owner, 23 Dec: a film with no places kept for him on camera, \"maybe it's just voiceover\"): how a film is told, chosen when it is started and kept as two film-wide rules (src/film-wide.ts, TOLD_WAYS)."],
   ["You read the script and your reading sets the timing. Off, every line you would say is words on the picture instead, and nothing waits to be recorded.", "Decision 61 (the owner, 23 Dec: a film with no places kept for him on camera, \"maybe it's just voiceover\"): how a film is told, chosen when it is started and kept as two film-wide rules (src/film-wide.ts, TOLD_WAYS)."],
   ["You appear on camera", "Decision 61 (the owner, 23 Dec: a film with no places kept for him on camera, \"maybe it's just voiceover\"): how a film is told, chosen when it is started and kept as two film-wide rules (src/film-wide.ts, TOLD_WAYS)."],

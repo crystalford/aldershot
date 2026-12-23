@@ -99,7 +99,7 @@ test("there is one Home: the old one's address leads to it for somebody signed i
 test("the landing page's section links leave a phone, so Sign in and Start a film stay on it", () => {
   const html = renderLanding({ google: false, error: null, sentTo: null, devLink: null } as never);
   /* Their display was on the element, which outranks the rule that hides them: they never left. */
-  assert.match(html, /<nav class="nav-anchor">/);
+  assert.match(html, /<nav class="nav-anchor" style="(?![^"]*display)/);
   assert.ok(html.includes(".nav-anchor{display:flex;"));
   assert.ok(html.indexOf(".nav-anchor{display:flex;") < html.indexOf(".nav-anchor{display:none}"), "and the rule that hides them comes after the one that shows them");
 });
