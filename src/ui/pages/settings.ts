@@ -12,7 +12,7 @@
 
 import { AGENT_DROP, AGENT_HEAD, AGENT_MAKE, AGENT_ONCE, AGENT_REMAKE, AGENT_SAYS, type AgentKey } from "../../agent.ts";
 import { KEYED, MAKER_TEXT, type KeyedMaker, type Maker } from "../../picture-makers.ts";
-import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
+import { C, ACCENT, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { agoWords, MAX_TRIES, online, type FetcherStatus } from "../../home-fetch.ts";
 import type { TrashRow } from "../../library-ops.ts";
@@ -141,6 +141,14 @@ export interface SettingsData {
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
+/** Beside what only the owner is shown: the design's own words for it (design/canvas/Settings.dc.html), where a gold badge in capitals was. */
+export const ONLY_YOU = "Only you see this";
+/** How many of the deleted pile are listed before the rest are behind one press. */
+export const TRASH_SHOWS = 6;
+export const trashRestSays = (n: number): string => `Show the other ${n}`;
+/** The two panels that say how the product itself is running, folded: the owner opens them when something is wrong, and they were two screens of every visit. */
+export const RUNNING_FOLD = "Whether it is working, and what went wrong";
+
 function sectionLabel(text: string): string {
   return `<h2 id="${anchor(text)}" class="set-part" style="margin:40px 0 0;font-size:${SIZE.body};font-weight:600;color:${C.ink45};scroll-margin-top:96px">${text}</h2>`;
 }
@@ -149,7 +157,7 @@ const anchor = (text: string): string => `set-${text.toLowerCase().replace(/&amp
 /** What is on the page, as links down it: it is as long as six screens, and nothing said what was on it. Read from the page itself, so it can't name a part that isn't there. */
 function contents(body: string): string {
   const parts = [...body.matchAll(/<h2 id="(set-[^"]+)" class="set-part"[^>]*>([^<]+)<\/h2>/g)];
-  return `<nav aria-label="Settings" style="display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:18px">${parts.map((m) => `<a data-content href="#${m[1]}" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(236,236,241,0.25)">${m[2]}</a>`).join("")}</nav>`;
+  return `<nav class="set-rail" aria-label="Settings">${parts.map((m) => `<a data-content href="#${m[1]}" style="font-size:${SIZE.secondary};color:${C.ink70}">${m[2]}</a>`).join("")}</nav>`;
 }
 
 function account(name: string | null, email: string): string {
@@ -369,7 +377,7 @@ function costPanel(cost: NonNullable<SettingsData["cost"]>): string {
       color: C.ink,
       note: cost.finished ? `${cost.finished} rendered` : "nothing rendered yet",
     },
-    { label: "At this pace", value: `$${pace.toFixed(0)}/mo`, color: ACCENT.gold, note: "before storage compounds" },
+    { label: "At this pace", value: `$${pace.toFixed(0)}/mo`, color: C.ink, note: "before storage compounds" },
   ];
 
   const line = (l: CostLine) => `<div>
@@ -385,7 +393,7 @@ function costPanel(cost: NonNullable<SettingsData["cost"]>): string {
 
   return `<div style="margin-top:40px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
     <span style="font-size:${SIZE.body};font-weight:600;color:${C.ink45};white-space:nowrap">What it costs to run</span>
-    <span style="font-size:${SIZE.pill};font-weight:600;letter-spacing:.04em;padding:2px 7px;border-radius:4px;background:${accentBg(ACCENT.gold)};color:${ACCENT.gold};white-space:nowrap">OWNER ONLY</span>
+    <span style="font-size:${SIZE.meta};color:${C.ink32};white-space:nowrap">${ONLY_YOU}</span>
   </div>
   <div style="margin-top:6px;font-size:${SIZE.secondary};color:rgba(236,236,241,0.4);line-height:1.55;max-width:620px">Every job writes what it burned — machine time, model tokens, storage, delivery. Real spend, not a plan allowance, so pricing gets set from numbers instead of guesses.</div>
   <div style="margin-top:16px;padding:18px;border-radius:${RADIUS.card};background:${C.surface}">
@@ -465,7 +473,7 @@ function sloPanel(d: NonNullable<SettingsData["slo"]>): string {
 
   return `<div style="margin-top:48px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
     <span style="font-size:${SIZE.body};font-weight:600;color:${C.ink45};white-space:nowrap">Whether it is working</span>
-    <span style="font-size:${SIZE.pill};font-weight:600;letter-spacing:.04em;padding:2px 7px;border-radius:4px;background:${accentBg(ACCENT.gold)};color:${ACCENT.gold};white-space:nowrap">OWNER ONLY</span>
+    <span style="font-size:${SIZE.meta};color:${C.ink32};white-space:nowrap">${ONLY_YOU}</span>
   </div>
   <div style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink45};line-height:1.55;max-width:640px">The last day, from rows the product already writes. A dash means nothing happened, which is not the same as nothing going wrong.</div>
   <div style="margin-top:16px;display:flex;flex-direction:column;gap:6px">
@@ -529,7 +537,10 @@ function trashBlock(rows: TrashRow[]): string {
   </div>
   <div style="margin-top:16px;display:flex;flex-direction:column;gap:6px">${
     rows.length
-      ? rows.map(row).join("")
+      ? rows.slice(0, TRASH_SHOWS).map(row).join("") +
+        (rows.length > TRASH_SHOWS
+          ? `<details style="margin-top:2px"><summary data-content style="cursor:pointer;padding:8px 2px;font-size:${SIZE.secondary};font-weight:600;color:${C.ink70}">${trashRestSays(rows.length - TRASH_SHOWS)}</summary><div style="margin-top:6px;display:flex;flex-direction:column;gap:6px">${rows.slice(TRASH_SHOWS).map(row).join("")}</div></details>`
+          : "")
       : `<div style="padding:14px 16px;border-radius:${RADIUS.card};background:${C.surface};font-size:${SIZE.secondary};color:${C.ink45}">Nothing deleted</div>`
   }</div>
   <div style="font-size:${SIZE.meta};color:${C.ink32};margin-top:10px;line-height:1.55">Deleting is reversible until you delete for good — that removes the video and every render made from it, and gives the storage back.</div>`;
@@ -995,21 +1006,32 @@ function arrivalsBlock(a: NonNullable<SettingsData["arrivals"]>, email: string):
 }
 
 export function renderSettings(d: SettingsData): string {
-  const body = `${account(d.name, d.email)}
-${planBlock(d.plan, d.meters, d.billingReady, d.meters.find((m) => m.label === "Footage read")?.used ?? 0, d.isOwner)}
+  /*
+   * THE DESIGN'S ORDER (design/canvas/Settings.dc.html, rendered): what this
+   * month has come to first, then the limit, how it works with you, what is
+   * connected, where finished work goes, what is waiting to be deleted, and
+   * the account last. It began with the account and a way to close it.
+   */
+  const body = `${planBlock(d.plan, d.meters, d.billingReady, d.meters.find((m) => m.label === "Footage read")?.used ?? 0, d.isOwner)}
 ${limitBlock(d.limit)}
+${d.cost ? costPanel(d.cost) : ""}
 ${d.prefs ? prefsBlock(d.prefs) : ""}
-${d.arrivals ? arrivalsBlock(d.arrivals, d.email) : ""}
-${d.webhook ? webhookBlock(d.webhook) : ""}
-${d.fetcher ? fetcherBlock(d.fetcher) : ""}
-${d.agent ? agentBlock(d.agent) : ""}
 ${integrationsBlock(d)}
 ${connectionsBlock(d.connections)}
+${d.fetcher ? fetcherBlock(d.fetcher) : ""}
+${d.agent ? agentBlock(d.agent) : ""}
+${d.arrivals ? arrivalsBlock(d.arrivals, d.email) : ""}
+${d.webhook ? webhookBlock(d.webhook) : ""}
 ${trashBlock(d.trash)}
-${d.cost ? costPanel(d.cost) : ""}
-${d.slo ? sloPanel(d.slo) : ""}${d.errors ? errorsPanel(d.errors, Date.now()) : ""}`;
+${account(d.name, d.email)}`;
+  const running = `${d.slo ? sloPanel(d.slo) : ""}${d.errors ? errorsPanel(d.errors, Date.now()) : ""}`;
   return `<h1 style="margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Settings</h1>
 <div style="font-size:${SIZE.body};color:rgba(236,236,241,0.42);margin-top:6px">Defaults, storage, and the deleted pile. Nothing here changes work you've already made.</div>
+<div class="set-wrap">
 ${contents(body)}
-${body}`;
+<div class="set-body">
+${body}
+${running ? `<details style="margin-top:44px"><summary style="cursor:pointer;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span style="font-size:${SIZE.body};font-weight:600;color:${C.ink45}">${RUNNING_FOLD}</span><span style="font-size:${SIZE.meta};color:${C.ink32};white-space:nowrap">${ONLY_YOU}</span></summary>${running}</details>` : ""}
+</div>
+</div>`;
 }

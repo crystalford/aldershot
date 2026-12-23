@@ -5308,7 +5308,20 @@ if (aside) {
     /* Never taller than it is when pinned: where the columns end before the
        page does, it scrolls away above its pin, and growing as it went would
        hold its foot to the bottom of the window and the player out of sight. */
-    const pin = getComputedStyle(aside).position === "sticky" ? parseFloat(getComputedStyle(aside).top) || 0 : 0;
+    /*
+     * ONLY WHILE IT IS PINNED. Where the columns stack (a phone) or the
+     * window is short, shell.ts makes the column an ordinary block as tall
+     * as what is in it, and a height written here overrode that: on a phone
+     * the column was the height of the window with its one line at the top,
+     * the buttons at the bottom and nothing between (photographed at 390
+     * wide, 22 Dec), and with the player above it, it was 360px with the
+     * conversation cut off.
+     */
+    if (getComputedStyle(aside).position !== "sticky") {
+      if (fitted !== "") { fitted = ""; aside.style.height = ""; }
+      return;
+    }
+    const pin = parseFloat(getComputedStyle(aside).top) || 0;
     const startsAt = Math.max(pin, aside.getBoundingClientRect().top);
     /* 360 is the floor shell.ts already sets: below that the conversation
        has no room and a scrollbar is the better answer than a crush. */

@@ -414,7 +414,7 @@ p,div{text-wrap:pretty}
 /* The newest turn sits nearest the box you typed it into, the way every
    conversation does — and it means one opening line does not float in the
    middle of a column of nothing. */
-.asst-talk{justify-content:flex-end}
+.asst-talk{justify-content:flex-end;margin-top:auto}
 /* On a narrow screen the columns stack, and a column pinned to the viewport
    height in a stack is a scroll trap. It becomes an ordinary block. */
 @media (max-width: 860px){
@@ -424,6 +424,9 @@ p,div{text-wrap:pretty}
      at 390 wide, 10 Dec). So where it is capped it scrolls, from the top so
      the first turn can be reached; the client opens it on the newest. */
   .asst-talk{max-height:340px;overflow-y:auto;justify-content:flex-start}
+  /* And with nothing said yet it has no floor to hold: the floor was 150px of nothing between its one line and the
+     buttons under it (photographed at 390 wide, 22 Dec). Pinned, the floor stays: the room is there either way. */
+  .asst-talk-quiet{min-height:0}
 }
 /* A LINE OF THE CUT ON A PHONE. The row is picture, words, actions, and the
    actions never shrink: at 390 wide they took 250px and the words got 60, so
@@ -435,6 +438,14 @@ p,div{text-wrap:pretty}
   .blk{flex-wrap:wrap}
   .blk > .blk-actions:not([style*="position:absolute"]){flex:1 1 100%!important;flex-wrap:wrap;row-gap:6px}
 }
+/* AND AT ANY WIDTH, for the same arithmetic. At 1440 the row gave the actions 330px, a third of it to "Make a short",
+   which is invisible until the line is hovered, and the words 140: a ten-word line ran to five rows with 200px of
+   nothing beside it (photographed 22 Dec). The design's line is its words across the whole row and what you can do
+   with it under them, at the right (design/canvas/Cut.dc.html, rendered). */
+.blk{flex-wrap:wrap}
+.blk > .blk-actions:not([style*="position:absolute"]){flex:1 1 100%!important;flex-wrap:wrap;row-gap:6px;justify-content:flex-end}
+/* On a phone the player is first, as the design has it: under fourteen lines of a cut, nobody found it. */
+@media (max-width: 860px){.editor-player{order:-1}}
 /* A SHORT WINDOW, which is the same trap by the other axis.
    Pinned to the viewport a 720px-tall screen leaves the column 480px, and the
    verbs and the composer want 280 of it — the conversation measured 37px,
@@ -445,6 +456,7 @@ p,div{text-wrap:pretty}
 @media (min-width: 861px) and (max-height: 820px){
   .asst{position:static;height:auto}
   .asst-talk{max-height:300px;overflow-y:auto;justify-content:flex-start}
+  .asst-talk-quiet{min-height:0}
 }
 /*
  * THE FILM, ITS CONVERSATION AND ITS PLAYER (src/ui/pages/film.ts,
@@ -490,6 +502,23 @@ p,div{text-wrap:pretty}
 .now-idle .now-bar{opacity:0;pointer-events:none}
 .film-talk{position:sticky;top:88px;height:calc(100vh - 128px);min-height:420px;display:flex;flex-direction:column;min-width:0}
 /* The lines take the room they need and no more, so the box is right under the last of them: at the top while the conversation is short, at the foot of the window once it is long, when the lines scroll. It used to be held at the foot always, and a conversation of one line was a tall empty column with a box under it. */
+/*
+ * SETTINGS: its contents beside it (src/ui/pages/settings.ts). The design has
+ * them as a rail that stays while the page scrolls (design/canvas/
+ * Settings.dc.html, rendered); they were a wrapped row of links at the top,
+ * gone as soon as the page moved. Where there isn't room for a rail they are
+ * that row.
+ */
+.set-wrap{display:grid;grid-template-columns:150px minmax(0,1fr);gap:0 44px;align-items:start}
+.set-rail{position:sticky;top:96px;display:flex;flex-direction:column;gap:11px;margin-top:42px}
+.set-rail a{text-decoration:none}
+.set-rail a:hover{color:${C.ink}}
+.set-body{min-width:0}
+@media (max-width: 900px){
+  .set-wrap{display:block}
+  .set-rail{position:static;flex-direction:row;flex-wrap:wrap;gap:8px 18px;margin-top:18px}
+  .set-rail a{text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(236,236,241,0.25)}
+}
 .film-talk-scroll{flex:0 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;display:flex;flex-direction:column}
 /* Scene by scene's two players, the rough beside the film as it stands (src/ui/pages/film-scenes.ts): side by side, stacked on a phone, never pinned. */
 .film-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;align-items:start}

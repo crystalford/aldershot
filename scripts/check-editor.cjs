@@ -886,6 +886,64 @@ async function main() {
     "and the cut still spills nothing sideways with its actions under the words",
   );
 
+  /*
+   * ON A PHONE THE PLAYER IS FIRST, AND THE CONVERSATION IS AS TALL AS WHAT
+   * IS IN IT (22 Dec, photographed at 390 wide). The player was under every
+   * line of the cut, where nobody found it; the design has it at the top
+   * (design/canvas/Cut.dc.html, rendered at 390). And the page's script sized
+   * the conversation to the window whether or not it was pinned: its one line
+   * at the top, the buttons at the bottom, and nothing between.
+   */
+  const phone = await $(() => {
+    const top = (sel) => { const e = document.querySelector(sel); return e ? Math.round(e.getBoundingClientRect().top + window.scrollY) : null; };
+    const a = document.querySelector(".asst"), sc = a && a.querySelector(".asst-scroll"), ft = a && a.querySelector(".asst-foot");
+    return {
+      player: top(".editor-player"), asst: top(".asst"), line: top("#blocks .blk"),
+      pinned: a ? getComputedStyle(a).position : "", fixed: a ? a.style.height : "?",
+      slack: a && sc && ft ? Math.round(a.getBoundingClientRect().height - sc.getBoundingClientRect().height - ft.getBoundingClientRect().height) : null,
+    };
+  });
+  say(
+    phone.player !== null && phone.asst !== null && phone.line !== null && phone.player < phone.asst && phone.player < phone.line,
+    "on a phone the player is above the conversation and the cut",
+    "player at " + phone.player + ", conversation at " + phone.asst + ", first line at " + phone.line,
+  );
+  say(
+    phone.pinned !== "sticky" && phone.fixed === "" && phone.slack !== null && Math.abs(phone.slack) <= 2,
+    "and the conversation is as tall as what is in it, not as tall as the window",
+    "position " + phone.pinned + ", height set to " + JSON.stringify(phone.fixed) + ", " + phone.slack + "px in it that nothing fills",
+  );
+
+  /*
+   * AND AT 1440 A LINE'S WORDS HAVE THE ROW. Its actions sat beside the words
+   * and never shrank: 330px of them, a third of it a button nobody can see
+   * until they hover, and 140 for the words, so a twelve-word line ran to
+   * five rows with 200px of nothing beside it (22 Dec, photographed). The
+   * same measurement as at 390, with what a wide row should hold.
+   */
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(BASE + "/p/" + project.id + "/cut", { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(600);
+  const lines1440 = await $(() =>
+    [...document.querySelectorAll('#blocks[data-view="blocks"] .blk')]
+      .map((blk) => {
+        const rows = {};
+        blk.querySelectorAll(".w").forEach((w) => {
+          const top = Math.round(w.getBoundingClientRect().top);
+          rows[top] = (rows[top] || 0) + 1;
+        });
+        const counts = Object.values(rows);
+        return { words: counts.reduce((n, c) => n + c, 0), widest: Math.max(0, ...counts) };
+      })
+      .filter((l) => l.words >= 8),
+  );
+  say(lines1440.length > 0, "there are lines of eight words or more to measure at 1440px");
+  say(
+    lines1440.length > 0 && lines1440.every((l) => l.widest >= 6),
+    "a line of the cut has the row to itself at 1440px (narrowest run of words: " +
+      (lines1440.length ? Math.min(...lines1440.map((l) => l.widest)) : "none") + ")",
+  );
+
   for (const e of [...new Set(errs)]) bad.push(e);
 
   await browser.close();
