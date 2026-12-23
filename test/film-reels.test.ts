@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { askReel, filmReel, filmReels, judgeShots, readShots, REEL_MAX_BYTES, REEL_PROBLEMS, REEL_STALE_MS, REEL_STOPPED, reelNow, reelStart, runReel, type ReelShot } from "../src/film-reels.ts";
+import { askReel, filmReel, filmReels, judgeShots, OldMachine, readShots, REEL_MAX_BYTES, REEL_PROBLEMS, REEL_STALE_MS, REEL_STOPPED, reelNow, reelStart, runReel, type ReelShot } from "../src/film-reels.ts";
 import { ARCHIVE_FIND, archiveItem, readArchiveSearch, type ArchiveItem } from "../src/stock-archive.ts";
 import { addFilmClip, CLIP_MAX_BYTES, filmClips } from "../src/film-clips.ts";
 import { createFilmFromScript, editShot, filmNow, getFilmPlan } from "../src/film-store.ts";
@@ -114,6 +114,11 @@ test("every way it can fail says so on its row, and trying again keeps the copy 
   assert.deepEqual(kept.map((k) => [k.where_, k.message]), [["job film-reel", "the machine answered 500 for <address>"]]);
   let r = (await filmReel(f.db, f.id, a.id))!;
   assert.deepEqual(reelNow(r, 1500), { state: "failed", why: REEL_PROBLEMS.look });
+  /* A machine that hasn't been updated yet is said to be that, and not a film that can't be read. */
+  await askReel(f.db, "u1", f.id, f.item, 4000);
+  assert.equal(await f.run(a.id, async () => { throw new OldMachine("old"); }), false);
+  assert.equal((await filmReel(f.db, f.id, a.id))!.why, REEL_PROBLEMS.updating);
+  assert.ok(src("src", "film-reels.ts").includes("if (res.status === 404) throw new OldMachine("));
   assert.equal((await askReel(f.db, "u1", f.id, f.item, 5000)).send, true);
   assert.equal(reelNow((await filmReel(f.db, f.id, a.id))!, 5001).state, "working");
   assert.equal(await f.run(a.id, async () => ({ odd: true })), false);

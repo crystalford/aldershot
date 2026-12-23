@@ -244,6 +244,8 @@ export async function askReel(db: D1Database, userId: string, projectId: string,
 /** The call to the render machine, passed in so a test can stand in for it. */
 export type LookThrough = (env: Env, name: string, key: string) => Promise<unknown>;
 class NoMachine extends Error {}
+/** The machine answered that it has never heard of this: it is still the version from before the last update. The live site's first try met it, four times in twenty minutes. */
+export class OldMachine extends Error {}
 
 const LOOK: LookThrough = async (env, name, key) => {
   const encoder = encoderFor(env, name);
@@ -257,6 +259,7 @@ const LOOK: LookThrough = async (env, name, key) => {
       body: JSON.stringify({ url }),
       signal: AbortSignal.timeout(REEL_LOOK_MS),
     });
+    if (res.status === 404) throw new OldMachine("the render machine is still the version from before the last update");
     if (!res.ok) throw new Error(`the render machine answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
     return await res.json();
   } finally {
@@ -267,6 +270,7 @@ const LOOK: LookThrough = async (env, name, key) => {
 export const REEL_PROBLEMS = {
   copy: "The film couldn’t be copied from the Internet Archive. Try again in a minute.",
   machine: "The render machine couldn’t be reached, so the film wasn’t gone through. Try again in a minute.",
+  updating: "The render machine is being updated, so the film wasn’t gone through yet. It is copied in. Try again in half an hour.",
   look: "The film was copied in and couldn’t be read. Try again, or choose another copy of it.",
 } as const;
 
@@ -311,7 +315,8 @@ export async function runReel(
       const piped = got.body.pipeTo(exact.writable);
       await Promise.all([env.MEDIA.put(key, exact.readable, { httpMetadata: { contentType: "video/mp4" } }), piped]);
     } catch (e) {
-      return fail(REEL_PROBLEMS.copy, `the copy stopped: ${e instanceof Error ? e.message : String(e)}`);
+      const because = e instanceof Error ? e.message : String(e);
+      return fail(REEL_PROBLEMS.copy, `the copy stopped, ${because}`);
     }
     await db.prepare("UPDATE film_reels SET r2_key = ?, bytes = ? WHERE id = ?").bind(key, got.size, msg.id).run();
   }
@@ -323,7 +328,7 @@ export async function runReel(
     said = await look(env as Env, `shots-${msg.id}`, key);
   } catch (e) {
     if (!(e instanceof NoMachine)) await meter(db, { user_id: msg.userId, job_type: "shots", cpu_ms: Date.now() - started, outcome: "failed" }).catch(() => undefined);
-    return fail(e instanceof NoMachine ? REEL_PROBLEMS.machine : REEL_PROBLEMS.look, e instanceof Error ? e.message : String(e));
+    return fail(e instanceof NoMachine ? REEL_PROBLEMS.machine : e instanceof OldMachine ? REEL_PROBLEMS.updating : REEL_PROBLEMS.look, e instanceof Error ? e.message : String(e));
   }
   await meter(db, { user_id: msg.userId, job_type: "shots", cpu_ms: Date.now() - started, outcome: "found" }).catch(() => undefined);
   const read = readShots(said);
