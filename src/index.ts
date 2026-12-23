@@ -70,7 +70,7 @@ import { nameSourceCut, nameUnnamedSources } from "./naming.ts";
 import { createShortRender } from "./short-render.ts";
 import { cleanTitle, closeAccount, duplicateProject, listTrash, purge, rename, restore, softDelete } from "./library-ops.ts";
 import { renderEditorIntake } from "./ui/pages/editor-intake.ts";
-import { agentKeyPage, fetcherKeyPage, hoursOf, renderSettings } from "./ui/pages/settings.ts";
+import { agentKeyPage, fetcherKeyPage, FREE_METER, hoursOf, renderSettings } from "./ui/pages/settings.ts";
 import { ACCENT, C } from "./ui/tokens.ts";
 
 /* Named here so the cost panel's categories read as colour decisions. */
@@ -85,7 +85,7 @@ import { importFromBucket, listConnections, saveConnection, usableConnection } f
 import { ROLES, draftPlan, findForBeats, needAdvice, type Role } from "./plan.ts";
 import { readIntent } from "./intent.ts";
 import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlanProject } from "./plan-store.ts";
-import { DEFAULT_LIMIT_USD, setLimit, underLimit } from "./spend.ts";
+import { DEFAULT_LIMIT_USD, FREE_CAP_USD, isFree, setLimit, spentThisMonth, underAsk, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { renderProjects, type ProjectCard } from "./ui/pages/home-projects.ts";
 import { isLens, renderAddPart, renderFilm, type Lens } from "./ui/pages/film.ts";
@@ -4335,8 +4335,8 @@ app.post("/film/draft", async (c) => {
   const topic = (typeof f.topic === "string" ? f.topic : "").slice(0, TOPIC_MAX);
   const show = (d: Parameters<typeof renderFilmNew>[0], status: 200 | 400 | 402 | 503 = 200) =>
     c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew({ topic, ...d })), status);
-  /* A model call the person asked for: the same brake as the others. */
-  const limit = await underLimit(c.env.DB, user.id);
+  /* A model call the person asked for: the same brake as the others (a free account's is the brake itself, src/spend.ts). */
+  const limit = await underAsk(c.env.DB, user.id);
   if (!limit.allowed) return show({ topicProblem: limit.says }, 402);
   const out = await draftFilm(c.env, user.id, topic);
   if ("problem" in out) return show({ topicProblem: out.problem }, out.problem === DRAFT_PROBLEMS.away ? 503 : 400);
@@ -8376,8 +8376,8 @@ app.post("/api/beats/:id/write", async (c) => {
   if (!space) return c.json({ error: "not found" }, 404);
   if (!space.moments.length) return c.json({ error: NOTHING_TO_GO_ON }, 422);
 
-  /* A model call the person asked for: the same brake as a generated voice. */
-  const limit = await underLimit(c.env.DB, user.id);
+  /* A model call the person asked for: the same brake as a generated voice (a free account's is the brake itself, src/spend.ts). */
+  const limit = await underAsk(c.env.DB, user.id);
   if (!limit.allowed) return c.json({ error: limit.says }, 402);
 
   const out = await writeThreadLine(c.env, user.id, {
@@ -9758,6 +9758,9 @@ app.get("/settings", async (c) => {
      pass them — so a ceiling here would be a number nothing enforces. What
      they have used is the point, and it stays. */
   const uncapped = Boolean(user.is_owner);
+  /* A free account's work on our machines stops at a dollar a month (decision 57): what it has come to is shown, so the stop isn't the first the person hears of it. */
+  const free = isFree(user.plan, user.is_owner);
+  const ran = free ? await spentThisMonth(c.env.DB, user.id).catch(() => 0) : 0;
   const meters = [
     {
       /* The canvas's meter (design/canvas/Settings.dc.html): "Footage read", in hours, of the plan's hours. */
@@ -9783,7 +9786,7 @@ app.get("/settings", async (c) => {
        * quietly starting to bill for it; exports being free is also the better
        * thing to be true, so it is said out loud instead.
        */
-      note: "Spent reading your footage. Cutting and exporting from it are free. Resets on the 1st.",
+      note: free ? "Spent reading your footage. Resets on the 1st." : "Spent reading your footage. Cutting and exporting from it are free. Resets on the 1st.",
     },
     {
       label: "Storage",
@@ -9794,6 +9797,18 @@ app.get("/settings", async (c) => {
       color: ACCENT_GREEN,
       note: "Source videos are the bulk of it. Nothing expires — need more room, add storage or point sources at your own bucket below.",
     },
+    ...(free
+      ? [{
+          label: FREE_METER.label,
+          used: Math.round(ran * 100) / 100,
+          cap: FREE_CAP_USD,
+          uncapped: false,
+          unit: "",
+          text: `$${ran.toFixed(2)} of $${FREE_CAP_USD.toFixed(2)}`,
+          color: ACCENT_CYAN,
+          note: FREE_METER.note,
+        }]
+      : []),
   ];
 
   /*
@@ -9898,7 +9913,7 @@ app.get("/settings", async (c) => {
           })(),
         },
         meters,
-        limit: { usd: limit.capUsd, chargedUsd: limit.spentUsd },
+        limit: { usd: limit.capUsd, chargedUsd: limit.spentUsd, free },
         cost,
         /*
          * Owner-only: whether this product is working is a fact about our

@@ -154,9 +154,10 @@ test("nonsense spending is treated as none, not as infinity", () => {
 
 const users = () => {
   const raw = new DatabaseSync(":memory:");
-  raw.exec("CREATE TABLE v2_users(id TEXT PRIMARY KEY, spend_cap_usd REAL, gen_limit_usd REAL)");
+  /* A paying account: what a free one may spend is its own file (test/free-taps.test.ts). */
+  raw.exec("CREATE TABLE v2_users(id TEXT PRIMARY KEY, spend_cap_usd REAL, gen_limit_usd REAL, plan TEXT NOT NULL DEFAULT 'studio', is_owner INTEGER NOT NULL DEFAULT 0)");
   raw.exec(`CREATE TABLE usage_events(id TEXT, user_id TEXT, job_type TEXT, cost_usd REAL, created_at INTEGER)`);
-  raw.prepare("INSERT INTO v2_users VALUES('u1', NULL, NULL)").run();
+  raw.prepare("INSERT INTO v2_users (id) VALUES('u1')").run();
   return { raw, db: fakeD1(raw) as never };
 };
 

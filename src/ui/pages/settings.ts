@@ -23,6 +23,9 @@ import { dial } from "./home.ts";
 import { scoutRow } from "./room.ts";
 import type { KeptError } from "../../site-errors.ts";
 
+/** A free account's use of our machines, on the plan's card (src/spend.ts, FREE_CAP_USD; decision 57). */
+export const FREE_METER = { label: "Our machines", note: "What your work has cost to run this month: reading footage, exporting, shorts and sound. Free stops at a dollar and starts again on the 1st." } as const;
+
 export interface Meter {
   label: string;
   used: number;
@@ -101,7 +104,7 @@ export interface SettingsData {
   errors?: KeptError[] | null;
   meters: Meter[];
   /** The monthly limit and what it has been charged this month. src/spend.ts. */
-  limit: { usd: number; chargedUsd: number };
+  limit: { usd: number; chargedUsd: number; /** A free account: nothing is generated on our account, and there is nothing to set (decision 57). */ free?: boolean };
   /** Whether Stripe is configured. A button that cannot charge is not shown. */
   billingReady: boolean;
   /** What is in the bin, so the "deleted pile" the subtitle promises exists. */
@@ -766,7 +769,16 @@ function ownKeyBlock(k: SettingsData["ownKey"]): string {
  */
 export const LIMIT_CHOICES = [0, 25, 50, 100, 250];
 
+/** What the limit's card says on a free account, where there is no limit to set. */
+export const LIMIT_FREE = { value: "Not on Free", line: "Voices and pictures generated on our account come with a paid plan. Pictures can be made on a key of your own, under Generated pictures below. Drawings, archives and your own footage are always there." } as const;
+
 function limitBlock(lim: SettingsData["limit"]): string {
+  if (lim.free)
+    return `${sectionLabel("Your monthly limit")}
+  <div style="margin-top:16px;padding:20px 18px;border-radius:${RADIUS.card};background:${C.surface}">
+    <div data-content style="font-size:22px;font-weight:600;letter-spacing:-0.02em">${LIMIT_FREE.value}</div>
+    <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};max-width:620px">${LIMIT_FREE.line}</div>
+  </div>`;
   const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
   const left = Math.max(0, lim.usd - lim.chargedUsd);
   const value = lim.usd ? money(lim.usd) : "Nothing";

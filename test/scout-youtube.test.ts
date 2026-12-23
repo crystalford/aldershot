@@ -76,6 +76,8 @@ test("the quota is a hundred search.list calls a day, per project", () => {
    */
   assert.deepEqual(YOUTUBE_QUOTA, {
     daily: 100,
+    /* And no one account more than a fifth of them (test/free-taps.test.ts). */
+    each: 20,
     scope: "project",
     perSearch: 1,
     perMetadata: 0,

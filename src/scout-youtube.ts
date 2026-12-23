@@ -44,6 +44,8 @@ export const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
  */
 export const YOUTUBE_QUOTA: Quota = {
   daily: 100,
+  /* A fifth of the day for any one account, so five people can each have a run (decision 57). */
+  each: 20,
   scope: "project",
   perSearch: 1,
   /* `videos.list` and `commentThreads.list` are 1 unit for up to 50 ids,

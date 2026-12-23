@@ -42,6 +42,7 @@
  */
 
 import { callsSpent } from "./call-ledger.ts";
+import { isPlan } from "./plans.ts";
 
 /**
  * What an account may spend in a month before work stops, in US dollars.
@@ -52,6 +53,24 @@ import { callsSpent } from "./call-ledger.ts";
  * into a loop meets it the same day.
  */
 export const DEFAULT_CAP_USD = 400;
+
+/**
+ * WHAT A FREE ACCOUNT'S WORK MAY COST US TO RUN IN A MONTH (decision 57).
+ *
+ * The owner, 22 Dec: "the free version, you know, we shouldn't have these
+ * faucets on where they can just use up our resources… there's got to be
+ * like some hard caps on whatever the free is." The brake above was set over
+ * the dearest plan so nobody paying meets it, and nothing lowered it for
+ * somebody paying nothing: a free account stopped at $400 of our money.
+ *
+ * A dollar, at what the machines cost (src/usage.ts): about an hour of
+ * footage read and a couple of hours of exporting. Enough to try the whole
+ * product once; not enough to be a bill.
+ */
+export const FREE_CAP_USD = 1;
+
+/** Free is the plan nobody pays for, and no plan at all. The owner is never free: their work is the product's own. */
+export const isFree = (plan: unknown, owner: unknown): boolean => !owner && (!isPlan(plan) || plan === "free");
 
 /** A cap of zero is a real choice: stop everything. Null means "never set". */
 export const capOrDefault = (capUsd: number | null | undefined): number =>
@@ -80,7 +99,7 @@ const money = (n: number): string => `$${n.toFixed(2)}`;
  * gone, and letting one more job through because the sum landed on the round
  * number is the kind of off-by-one that is only ever noticed in an invoice.
  */
-export function capVerdict(o: { spentUsd: number; capUsd: number | null | undefined }): CapVerdict {
+export function capVerdict(o: { spentUsd: number; capUsd: number | null | undefined; free?: boolean }): CapVerdict {
   const capUsd = capOrDefault(o.capUsd);
   const spentUsd = Number.isFinite(o.spentUsd) ? Math.max(0, o.spentUsd) : 0;
 
@@ -89,8 +108,10 @@ export function capVerdict(o: { spentUsd: number; capUsd: number | null | undefi
       allowed: false,
       spentUsd,
       capUsd,
-      says:
-        capUsd === 0
+      says: o.free
+        ? /* Nothing to raise: a free account's brake isn't a setting, and its sentence can't point at one. */
+          `Free includes ${money(capUsd)} of our machines a month, and this month’s is used. It starts again on the 1st.`
+        : capUsd === 0
           ? "Your spend cap is set to nothing, so no jobs will run. Raise it in Settings when you want to start again."
           : `This month's work has cost ${money(spentUsd)} to run, and ${money(capUsd)} is as far as your monthly limit lets it go. Nothing else will run until you raise it in Settings.`,
     };
@@ -137,10 +158,11 @@ export async function spentThisMonth(db: D1Database, userId: string, now = Date.
  * zero there would now be a stop nobody could lift, which is the exact
  * failure setCap was written to end.
  */
-export const brakeFor = (limitUsd: number): number => DEFAULT_CAP_USD + Math.max(0, limitUsd) / CHARGE_MULTIPLE;
+export const brakeFor = (limitUsd: number, free = false): number => (free ? FREE_CAP_USD : DEFAULT_CAP_USD + Math.max(0, limitUsd) / CHARGE_MULTIPLE);
 
 export async function capFor(db: D1Database, userId: string): Promise<number> {
-  return brakeFor(await limitFor(db, userId));
+  const s = await standingOf(db, userId);
+  return brakeFor(s.limitUsd, s.free);
 }
 
 /**
@@ -154,8 +176,8 @@ export async function capFor(db: D1Database, userId: string): Promise<number> {
  */
 export async function underCap(db: D1Database, userId: string, now = Date.now()): Promise<CapVerdict> {
   try {
-    const [spentUsd, capUsd] = await Promise.all([spentThisMonth(db, userId, now), capFor(db, userId)]);
-    return capVerdict({ spentUsd, capUsd });
+    const [spentUsd, s] = await Promise.all([spentThisMonth(db, userId, now), standingOf(db, userId)]);
+    return capVerdict({ spentUsd, capUsd: brakeFor(s.limitUsd, s.free), free: s.free });
   } catch (err) {
     console.log(`[spend] could not read the cap for ${userId}: ${err instanceof Error ? err.message : err}`);
     return { allowed: true, spentUsd: 0, capUsd: DEFAULT_CAP_USD, says: "The spend cap could not be checked." };
@@ -205,13 +227,25 @@ export async function chargedThisMonth(db: D1Database, userId: string, now = Dat
   return (row?.spent ?? 0) * CHARGE_MULTIPLE;
 }
 
-export async function limitFor(db: D1Database, userId: string): Promise<number> {
+/** Where an account stands with money: the limit it set, and whether it is free. One read, for the brake and the limit both. */
+export async function standingOf(db: D1Database, userId: string): Promise<{ limitUsd: number; free: boolean }> {
   const row = await db
-    .prepare(`SELECT gen_limit_usd AS lim FROM v2_users WHERE id=?`)
+    .prepare(`SELECT gen_limit_usd AS lim, plan, is_owner AS owner FROM v2_users WHERE id=?`)
     .bind(userId)
-    .first<{ lim: number | null }>();
-  return limitOrDefault(row?.lim);
+    .first<{ lim: number | null; plan: string | null; owner: number | null }>();
+  return { limitUsd: limitOrDefault(row?.lim), free: isFree(row?.plan, row?.owner) };
 }
+
+export async function limitFor(db: D1Database, userId: string): Promise<number> {
+  return (await standingOf(db, userId)).limitUsd;
+}
+
+/**
+ * A free account has nothing generated on our account (decision 57). A
+ * picture was already a paid plan's or the person's own key's
+ * (src/maker-keys.ts); a voice was counted against a limit nothing collected.
+ */
+export const FREE_NO_GEN = "Free doesn’t include voices or pictures generated on our account. Pictures can be made on a key of your own: add one in Settings.";
 
 /**
  * May this account generate something more this month?
@@ -219,9 +253,10 @@ export async function limitFor(db: D1Database, userId: string): Promise<number> 
  * `>=`, for capVerdict's reason. And a limit of zero is a real setting with
  * its own sentence: "nothing generated" is a fine way to make a film.
  */
-export function limitVerdict(o: { chargedUsd: number; limitUsd: number | null | undefined }): CapVerdict {
-  const capUsd = limitOrDefault(o.limitUsd);
+export function limitVerdict(o: { chargedUsd: number; limitUsd: number | null | undefined; free?: boolean }): CapVerdict {
+  const capUsd = o.free ? 0 : limitOrDefault(o.limitUsd);
   const spentUsd = Number.isFinite(o.chargedUsd) ? Math.max(0, o.chargedUsd) : 0;
+  if (o.free) return { allowed: false, spentUsd, capUsd, says: FREE_NO_GEN };
   if (spentUsd >= capUsd) {
     return {
       allowed: false,
@@ -239,12 +274,23 @@ export function limitVerdict(o: { chargedUsd: number; limitUsd: number | null | 
 /** The gate in front of generation. Failing to read is not a refusal, as with underCap. */
 export async function underLimit(db: D1Database, userId: string, now = Date.now()): Promise<CapVerdict> {
   try {
-    const [chargedUsd, limitUsd] = await Promise.all([chargedThisMonth(db, userId, now), limitFor(db, userId)]);
-    return limitVerdict({ chargedUsd, limitUsd });
+    const [chargedUsd, s] = await Promise.all([chargedThisMonth(db, userId, now), standingOf(db, userId)]);
+    return limitVerdict({ chargedUsd, limitUsd: s.limitUsd, free: s.free });
   } catch (err) {
     console.log(`[spend] could not read the limit for ${userId}: ${err instanceof Error ? err.message : err}`);
     return { allowed: true, spentUsd: 0, capUsd: DEFAULT_LIMIT_USD, says: "The monthly limit could not be checked." };
   }
+}
+
+/**
+ * A MODEL CALL THE PERSON ASKED FOR, MADE IN THE REQUEST. It never reaches
+ * the dispatcher, so the brake there has never seen it; the limit stood in
+ * front of it for that reason. A free account's limit is nothing, and these
+ * calls aren't generation: for them the question is the brake's.
+ */
+export async function underAsk(db: D1Database, userId: string, now = Date.now()): Promise<CapVerdict> {
+  const free = await standingOf(db, userId).then((s) => s.free).catch(() => false);
+  return free ? underCap(db, userId, now) : underLimit(db, userId, now);
 }
 
 /**

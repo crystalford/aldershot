@@ -129,7 +129,7 @@ test("on the page: a sentence and Draft a script, above the script box; the draf
   /* The route: behind the brake, makes no project, and comes back as the page. */
   const src = readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8");
   const route = src.slice(src.indexOf('app.post("/film/draft"'), src.indexOf('app.post("/api/film/sample"'));
-  assert.ok(route.indexOf("underLimit") > 0 && route.indexOf("underLimit") < route.indexOf("draftFilm("), "the brake is before the model");
+  assert.ok(route.indexOf("underAsk(c.env.DB, user.id)") > 0 && route.indexOf("underAsk(c.env.DB, user.id)") < route.indexOf("draftFilm("), "the brake is before the model");
   assert.doesNotMatch(route, /createFilmFromScript|createProject|saveFilmPlan|\.run\(\)/, "a draft is not a film");
   assert.match(route, /renderFilmNew\(\{ topic, \.\.\.d \}\)/);
 });
