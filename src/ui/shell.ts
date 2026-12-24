@@ -538,6 +538,56 @@ p,div{text-wrap:pretty}
 .sb-script .sb-slot{padding:8px;gap:8px}
 .sb-script .sb-card:has(.film-shot.now)::after{background:#ECECF1}
 .sb-script .sb-card:has(.film-shot.now){box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07)}
+/* THE TIMELINE LENS (src/ui/pages/film-timeline.ts): the film's name, then the player with the line that is on beside it, then the strip the width of the page. */
+.film-room.film-time{grid-template-columns:288px minmax(0,1fr);grid-template-areas:"main main" "talk now" "tracks tracks"}
+.film-tracks{grid-area:tracks;min-width:0}
+.film-time .film-now{position:static;display:grid;grid-template-columns:minmax(0,560px) minmax(240px,1fr);column-gap:30px;align-content:start}
+.film-time .film-now>*{grid-column:1;min-width:0}
+.film-time .film-now>.tl-side{grid-column:2;grid-row:1/span 40;align-self:start}
+.film-time .film-talk{position:static;height:auto;min-height:0}
+.film-time .film-talk-scroll{max-height:300px}
+.tl-side .sb-stands{margin-top:22px}
+.tl-line{display:none}
+.tl-line.is-now{display:block}
+.tl-big{margin:8px 0 12px;font-size:28px;line-height:1.24;letter-spacing:-0.02em;font-weight:500;text-wrap:pretty}
+.tl-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;padding-bottom:6px}
+.tl-in{position:relative;cursor:pointer}
+.tl-ruler{position:relative;height:22px;font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.45)}
+.tl-ruler span{position:absolute;top:0;padding-left:5px}
+.tl-ruler i{position:absolute;bottom:0;width:1px;height:5px;background:rgba(236,236,241,0.32)}
+.tl-ruler i:has(+span){height:14px}
+.tl-lab{position:sticky;left:0;display:inline-block;margin:8px 0 5px;font-size:12px;color:rgba(236,236,241,0.45)}
+.tl-film{position:relative;height:78px}
+.tl-tile{position:absolute;top:0;bottom:0;box-sizing:border-box;border-radius:7px;overflow:hidden;background:rgba(0,0,0,0.5);border-left:1.5px solid #101013;border-right:1.5px solid #101013;container-type:inline-size}
+.tl-under{position:absolute;inset:0}
+.tl-under>svg,.tl-under>img,.tl-under>video{width:100%;height:100%;object-fit:cover}
+.tl-frames{position:absolute;inset:0;display:flex}
+.tl-frames canvas{flex:none;height:100%;width:auto;aspect-ratio:16/9}
+.tl-frames canvas[hidden]{display:none}
+.tl-frames canvas+canvas{box-shadow:-1px 0 0 rgba(0,0,0,0.6)}
+.tl-gap{display:grid;place-items:center;background:repeating-linear-gradient(135deg,rgba(255,255,255,0.02) 0 10px,transparent 10px 20px);border:1.5px dashed rgba(236,236,241,0.28)}
+@container (max-width:120px){.tl-gap [data-add]{display:none}}
+.tl-tile .film-shot{position:absolute;bottom:0;height:3px;background:transparent}
+.tl-tile .film-shot.now{background:#ECECF1}
+.tl-tile:has(.film-shot.now){box-shadow:inset 0 0 0 2px #ECECF1}
+.tl-voice{position:relative;height:44px}
+.tl-v{position:absolute;top:0;bottom:0;box-sizing:border-box;display:flex;align-items:center;gap:5px;padding:0 6px;border-radius:7px;overflow:hidden;border-left:1.5px solid #101013;border-right:1.5px solid #101013}
+.tl-v .sb-strip{max-width:none}
+.tl-v[data-kind=line]{background:rgba(224,106,106,0.07);box-shadow:inset 0 0 0 1.5px rgba(224,106,106,0.6);color:rgba(224,106,106,0.9)}
+.tl-v[data-kind=line]::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:#E06A6A}
+.tl-v[data-kind=recorded]{background:rgba(94,201,143,0.14);color:#5EC98F}
+.tl-v[data-kind=clip],.tl-v[data-kind=recording]{background:rgba(94,184,201,0.1);box-shadow:inset 0 0 0 1.5px rgba(94,184,201,0.3);color:#5EB8C9}
+.tl-v.is-now{outline:2px solid #ECECF1;outline-offset:-2px}
+.tl-head{position:absolute;top:16px;bottom:0;left:0;width:2px;margin-left:-1px;border-radius:1px;background:#ECECF1;pointer-events:none;z-index:3}
+.tl-head::before{content:"";position:absolute;left:-5px;top:-4px;width:12px;height:12px;border-radius:3px 3px 6px 6px;background:#ECECF1}
+@media (max-width:1100px){
+  .film-time .film-now{display:block;max-width:none}
+  .film-time .tl-side{margin-top:18px}
+}
+@media (max-width:900px){
+  .film-room.film-time{grid-template-columns:minmax(0,1fr);grid-template-areas:"main" "now" "tracks" "talk"}
+  .tl-big{font-size:23px}
+}
 /* The room gives the storyboard the width the other lenses hold back. */
 .film-room.film-board{grid-template-columns:288px minmax(0,1fr) minmax(280px,330px)}
 @media (max-width:640px),(min-width:901px) and (max-width:1060px){

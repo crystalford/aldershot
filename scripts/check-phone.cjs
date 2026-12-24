@@ -27,9 +27,15 @@ const WIDTHS = (process.env.WIDTHS || "390,360,320").split(",").map(Number);
 function spills() {
   const vw = document.documentElement.clientWidth, out = [];
   const held = (el) => {
+    /* The nearest thing that clips or scrolls decides, when it is within the screen: what is in it is cut at its edge, or reached by scrolling it.
+       When it is itself past the edge (a tile on a strip that scrolls sideways clips its own picture) it decides nothing, and then only something
+       that SCROLLS, within the screen, holds what is in it. Something that merely clips, further out, does not: the shell clips the whole page, and
+       that is the cutting-off this check exists to catch. */
+    let past = false;
     for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
-      const o = getComputedStyle(n).overflowX;
-      if (o === "auto" || o === "scroll" || o === "hidden" || o === "clip") return n.getBoundingClientRect().right <= vw + 1;
+      const o = getComputedStyle(n).overflowX, within = n.getBoundingClientRect().right <= vw + 1;
+      if (o === "auto" || o === "scroll") { if (within) return true; past = true; }
+      else if (o === "hidden" || o === "clip") { if (within) return !past; past = true; }
     }
     return false;
   };

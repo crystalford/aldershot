@@ -155,23 +155,23 @@ test("the Script lens: every line in order, how much is in your voice, and the w
   for (const s of ["Every line is in your voice", " lines in your voice", "Open the booth", "Record the rest", "Record the whole script"]) assert.ok(studio.includes(s), s);
 });
 
-test("on the film page: four lenses on the bar, each with the conversation and the player beside it", () => {
-  assert.deepEqual([...LENSES], ["film", "todo", "script", "argument", "rules"]);
+test("on the film page: five lenses on the bar, each with the conversation and the player beside it", () => {
+  assert.deepEqual([...LENSES], ["film", "todo", "script", "timeline", "argument", "rules"]);
   assert.ok(isLens("todo") && isLens("argument") && !isLens("nope") && !isLens(undefined));
   /* Argument is the film's only while it checks its facts (test/film-claims.test.ts). */
-  for (const lens of ["film", "todo", "script", "rules"] as const) {
+  for (const lens of ["film", "todo", "script", "timeline", "rules"] as const) {
     const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [], lens });
-    const name = { film: "Storyboard", todo: "To do", script: "Script", rules: "Rules" }[lens];
+    const name = { film: "Storyboard", todo: "To do", script: "Script", timeline: "Timeline", rules: "Rules" }[lens];
     /* The two ways of seeing the film itself carry a small drawing of their layout before the name. */
     assert.match(html, new RegExp(`<a href="/p/p1/film${lens === "film" ? "" : `\\?lens=${lens}`}"[^>]*aria-current="page"[^>]*>(?:<span aria-hidden="true"[^>]*>(?:<i [^>]*></i>)+</span>)?${name}</a>`));
-    assert.equal(/aria-current="page"[^>]*><span aria-hidden="true"/.test(html), lens === "film" || lens === "script", lens);
+    assert.equal(/aria-current="page"[^>]*><span aria-hidden="true"/.test(html), lens === "film" || lens === "script" || lens === "timeline", lens);
     assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
     assert.ok(/class="film-talk( film-talk-new)?" id="talk"/.test(html) && html.includes('id="film-play"'));
   }
   /* The two ways of seeing the film itself come first; Argument is on the bar only while the film checks its facts. */
   const names = (html: string) => [...html.split('class="film-lenses"')[1].split("</div>")[0].matchAll(/>([^<>]+)<\/a>/g)].map((m) => m[1]);
-  assert.deepEqual(names(renderFilm({ projectId: "p1", title: "t", plan, rules: [] })), ["Storyboard", "Script", "To do", "Rules"]);
-  assert.deepEqual(names(renderFilm({ projectId: "p1", title: "t", plan, rules: [], wide: { voice: true, camera: true, house: true, score: true, joins: true, photos: true, facts: true, credits: true, dissolve: false, captions: false, strict: false, read: false } })), ["Storyboard", "Script", "To do", "Argument", "Rules"]);
+  assert.deepEqual(names(renderFilm({ projectId: "p1", title: "t", plan, rules: [] })), ["Storyboard", "Script", "Timeline", "To do", "Rules"]);
+  assert.deepEqual(names(renderFilm({ projectId: "p1", title: "t", plan, rules: [], wide: { voice: true, camera: true, house: true, score: true, joins: true, photos: true, facts: true, credits: true, dissolve: false, captions: false, strict: false, read: false } })), ["Storyboard", "Script", "Timeline", "To do", "Argument", "Rules"]);
   const main = (lens: "todo" | "script") => renderFilm({ projectId: "p1", title: "t", plan, rules: [], lens }).split('<div class="film-main">')[1];
   assert.ok(main("todo").includes("Yours to record") && !main("todo").includes("<details"));
   assert.ok(main("script").includes("The script") && !main("script").includes("<details"));

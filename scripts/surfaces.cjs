@@ -276,7 +276,7 @@ async function expand(opts) {
          the player wraps the picture on the ball only when the clock is there.
          And on its rack focus, the one shot of "Lost in translation", from
          12:45 for thirty: the player draws a still from its depth only there. */
-      add(route, filmId ? [`/p/${filmId}/film`, `/p/${filmId}/film?lens=todo`, `/p/${filmId}/film?lens=script`, `/p/${filmId}/film?lens=argument`, `/p/${filmId}/film?lens=rules`, `/p/${filmId}/film?play=275`, `/p/${filmId}/film?play=830`, `/p/${filmId}/film?play=770`] : [], filmId ? null : "no film in this account");
+      add(route, filmId ? [`/p/${filmId}/film`, `/p/${filmId}/film?lens=todo`, `/p/${filmId}/film?lens=script`, `/p/${filmId}/film?lens=timeline`, `/p/${filmId}/film?lens=argument`, `/p/${filmId}/film?lens=rules`, `/p/${filmId}/film?play=275`, `/p/${filmId}/film?play=830`, `/p/${filmId}/film?play=770`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/shot") {
       /* One shot, edited (src/ui/pages/film-shot.ts): a line of yours, and
          someone else's words, which the page shows without a box. And the

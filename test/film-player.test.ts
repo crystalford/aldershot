@@ -117,7 +117,7 @@ function stage(search = "", list: PlayShot[] = shots, reels: unknown[] | null = 
       scrollIntoView() { (this as Record<string, unknown>).scrolled = true; },
       contains: (_x: unknown) => false,
       dispatchEvent(e: { type: string }) { (fns[e.type] ?? []).forEach((f) => f(e)); },
-      classList: ((on: Set<string>) => ({ on, add: (c: string) => void on.add(c), remove: (c: string) => void on.delete(c) }))(new Set<string>()),
+      classList: ((on: Set<string>) => ({ on, add: (c: string) => void on.add(c), remove: (c: string) => void on.delete(c), toggle: (c: string, yes: boolean) => void (yes ? on.add(c) : on.delete(c)) }))(new Set<string>()),
       getBoundingClientRect() { const top = Number((this as Record<string, unknown>).top ?? 2000); return { top, bottom: top + 60 }; },
       fire(k: string, e: unknown = {}) { (fns[k] ?? []).forEach((f) => f(e)); },
     };
@@ -132,14 +132,22 @@ function stage(search = "", list: PlayShot[] = shots, reels: unknown[] | null = 
   (els["now-you"] as unknown as { children: unknown[] }).children = [mk(), mk()];
   const root = mk("root");
   (root.attrs as Record<string, string>)["data-project"] = "p1";
+  (root as Record<string, unknown>).id = "now";
   root.querySelector = (q: unknown) => els[String(q).slice(1)] ?? null;
   const json = /<script type="application\/json" class="film-play" id="film-play">([\s\S]*?)<\/script>/.exec(renderNow("p1", list, film.totalS))![1];
   const data = { textContent: json };
   const doc = mk("doc");
   doc.getElementById = (id: string) => (id === "now" ? root : id === "film-play" ? data : null);
   /* The film's list beside the player: a row a shot, each in its section. */
-  const rows = list.filter((x) => x.look !== "credits").map((x) => { const r = mk("film-shot"); (r.attrs as Record<string, string>)["data-shot"] = `${x.section}:${x.shot - 1}`; const sec = { open: false }; r.closest = () => sec as never; return Object.assign(r, { sec }); });
-  (doc as Record<string, unknown>).querySelectorAll = (q: string) => (q === ".talk-reel" ? (reels ?? []) : q === ".film-shot" ? rows : []);
+  const rows = list.filter((x) => x.look !== "credits").map((x) => { const r = mk("film-shot"); (r.attrs as Record<string, string>)["data-shot"] = `${x.section}:${x.shot - 1}`; const sec = { open: false }; r.closest = (q: string) => (q === "details" ? sec : null) as never; return Object.assign(r, { sec }); });
+  const panels = list.filter((x) => x.look !== "credits").map((x) => { const r = mk("tl-line"); (r.attrs as Record<string, string>)["data-now-for"] = `${x.section}:${x.shot - 1}`; return r; });
+  const head = mk("tl-head"), strip = mk("tl-in");
+  /* The strip is drawn to its own length (here half the film, so the two can't be told apart by accident). */
+  (strip.attrs as Record<string, string>)["data-seek-total"] = String(film.totalS / 2);
+  strip.querySelector = (q: unknown) => (q === ".tl-head" ? head : null);
+  (strip as Record<string, unknown>).getBoundingClientRect = () => ({ left: 100, width: 1000, top: 0, bottom: 0 });
+  doc.querySelector = ((q: unknown) => (q === ".tl-in[data-seek-total]" ? strip : null)) as never;
+  (doc as Record<string, unknown>).querySelectorAll = (q: string) => (q === ".talk-reel" ? (reels ?? []) : q === ".film-shot" ? rows : q === "[data-now-for]" ? panels : []);
   const audios: Array<{ src: string; currentTime: number; playing: boolean; play: () => Promise<void>; pause: () => void; preload: string }> = [];
   class FakeAudio { src: string; currentTime = 0; playing = false; preload = ""; constructor(src: string) { this.src = src; audios.push(this); } play() { this.playing = true; return Promise.resolve(); } pause() { this.playing = false; } }
   let clock = 0;
@@ -150,7 +158,9 @@ function stage(search = "", list: PlayShot[] = shots, reels: unknown[] | null = 
   );
   const E = drawingEngine();
   return {
-    els, marks, audios, E, mk, root, rows, doc,
+    els, marks, audios, E, mk, root, rows, doc, panels, head, strip,
+    /** A press on the Timeline's strip at this many pixels across the page; on a link inside it when `onLink`. */
+    clickStrip(x: number, onLink = false) { doc.fire("click", { clientX: x, target: { closest: (q: string) => (q === ".tl-in[data-seek-total]" ? strip : q === "a, button" && onLink ? {} : null) }, preventDefault() {} }); },
     click(target: unknown) { doc.fire("click", { target, preventDefault() {} }); },
     /** Move the clock on and run the frames that were waiting. */
     run(ms: number) { clock += ms; for (const f of frames.splice(0)) f(clock); },
@@ -684,6 +694,40 @@ test("a reel in the address opens the film unscoped: the line that carries its b
 });
 
 /* ── the film's list beside the player (src/ui/pages/film.ts) ─────────── */
+
+test("the Timeline is kept in step: the line beside the player is the one that is on, the playhead is where the clock is, and a press on the strip puts the film there", () => {
+  const real = shots.filter((s) => s.look !== "credits"), at = (i: number) => `${real[i].section}:${real[i].shot - 1}`;
+  const on = (p: ReturnType<typeof stage>) => p.panels.filter((r) => (r.classList as unknown as { on: Set<string> }).on.has("is-now")).map((r) => (r.attrs as Record<string, string>)["data-now-for"]);
+  const lit = (p: ReturnType<typeof stage>) => p.rows.filter((r) => (r.classList as unknown as { on: Set<string> }).on.has("now")).map((r) => (r.attrs as Record<string, string>)["data-shot"]);
+  const left = (p: ReturnType<typeof stage>) => String((p.head.style as Record<string, string>).left);
+  const p = stage();
+  /* What a page shows only for the shot that is on: one, and it moves with the film. */
+  assert.deepEqual(on(p), [at(0)]);
+  (p.els["now-next"] as unknown as { fire: (k: string) => void }).fire("click");
+  assert.deepEqual(on(p), [at(1)]);
+  /* The playhead: how far through the film the clock is, as a share of the strip. */
+  const S = film.totalS / 2;
+  assert.equal(left(p), ((real[1].startS / S) * 100).toFixed(3) + "%", "by the strip's own length");
+  /* The strip is 1000 across and starts 100 in: a press three quarters along it is three quarters through what it is drawn to. */
+  p.clickStrip(850);
+  const T = S * 0.75, there = real.findIndex((x) => T >= x.startS && T < x.startS + x.dur);
+  assert.equal(left(p), "75.000%");
+  assert.deepEqual([lit(p), on(p)], [[at(there)], [at(there)]]);
+  assert.ok(p.text("now-clock").startsWith(`${Math.floor(T / 60)}:${String(Math.floor(T) % 60).padStart(2, "0")} / `));
+  /* Past either end is the end it is past; and a press on a link inside the strip is the link's. */
+  p.clickStrip(-400);
+  assert.deepEqual([left(p), lit(p)], ["0.000%", [at(0)]]);
+  p.clickStrip(5000);
+  assert.equal(left(p), "100.000%", "the playhead never leaves the strip");
+  p.clickStrip(350);
+  assert.equal(left(p), "25.000%");
+  p.clickStrip(600, true);
+  assert.equal(left(p), "25.000%", "left where it was");
+  /* A page with no strip has no playhead to move, and plays as it did. */
+  const body = playerScript();
+  assert.match(body, /const strip = root\.id === "now" && document\.querySelector \? document\.querySelector\("\.tl-in\[data-seek-total\]"\) : null;/);
+  assert.match(body, /if \(head\) head\.style\.left = /);
+});
 
 test("the list follows the film: the row of the shot that is on is lit, its section opened and the row brought into view", () => {
   const real = shots.filter((s) => s.look !== "credits"), at = (i: number) => `${real[i].section}:${real[i].shot - 1}`;

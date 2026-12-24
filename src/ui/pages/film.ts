@@ -71,6 +71,7 @@ import { LOOK_SCRIPT, renderTalk, TALK_SCRIPT, type DirectionShown } from "./fil
 import { playerScript, renderNow } from "./film-player.ts";
 import { argumentLens, readLens, scriptLens, todoLens } from "./film-lenses.ts";
 import { card, cardsOf, unvoiced } from "./film-board.ts";
+import { timeSide, timeTracks } from "./film-timeline.ts";
 export * from "./film-board.ts";
 import { heldSays, reviewQueue, unreadNames } from "../../film-review.ts";
 import { scriptLints, voiceLints } from "../../film-lints.ts";
@@ -264,24 +265,26 @@ export interface FilmPageData {
 
 /** The canvas's lens bar: the built lenses, the open one filled in. */
 /** The lenses that are built, in the canvas's order (its fifth, Argument, waits for claims). */
-export const LENSES = ["film", "todo", "script", "argument", "rules"] as const;
+export const LENSES = ["film", "todo", "script", "timeline", "argument", "rules"] as const;
 export type Lens = (typeof LENSES)[number];
 export const isLens = (v: unknown): v is Lens => typeof v === "string" && (LENSES as readonly string[]).includes(v);
 const LENS_TEXT: Record<Lens, [name: string, title: string]> = {
   film: ["Storyboard", "Every picture, with what is said over it"],
   todo: ["To do", "Everything left"],
   script: ["Script", "The whole film as words"],
+  timeline: ["Timeline", "The film along a line of time"],
   argument: ["Argument", "What the film stands on"],
   rules: ["Rules", "How the film is made"],
 };
-/** The two ways of seeing the film itself carry a small drawing of how they lay it out: pictures with lines beside them, and lines with pictures beside them. */
+/** The three ways of seeing the film itself carry a small drawing of how they lay it out: pictures with lines beside them, lines with pictures beside them, and a strip of pictures over a strip of voice. */
 const drawn = (boxes: Array<[x: number, y: number, w: number, h: number, r: number]>): string =>
   `<span aria-hidden="true" style="position:relative;flex:none;display:inline-block;width:20px;height:14px">${boxes.map(([x, y, w, h, r]) => `<i style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${r}px;background:currentColor"></i>`).join("")}</span>`;
 const LENS_GLYPH: Partial<Record<Lens, string>> = {
   film: drawn([[0, 0, 9, 6, 1.5], [11, 1, 9, 1.6, 0.8], [11, 3.8, 6, 1.6, 0.8], [0, 8, 9, 6, 1.5], [11, 9, 9, 1.6, 0.8], [11, 11.8, 5, 1.6, 0.8]]),
+  timeline: drawn([[0, 0, 5, 7, 1.4], [6, 0, 9, 7, 1.4], [16, 0, 4, 7, 1.4], [0, 9.5, 3, 3, 1], [4, 9.5, 7, 3, 1], [13, 9.5, 5, 3, 1]]),
   script: drawn([[0, 0, 13, 1.8, 0.9], [0, 4, 13, 1.8, 0.9], [0, 8, 13, 1.8, 0.9], [0, 12, 8, 1.8, 0.9], [15, 0, 5, 5.8, 1.3], [15, 8, 5, 5.8, 1.3]]),
 };
-const LENS_ORDER: Lens[] = ["film", "script", "todo", "argument", "rules"];
+const LENS_ORDER: Lens[] = ["film", "script", "timeline", "todo", "argument", "rules"];
 
 function lensBar(projectId: string, open: Lens, facts: boolean): string {
   const one = (id: Lens) =>
@@ -561,6 +564,7 @@ export function renderFilm(d: FilmPageData): string {
   const standsCard = standsOf(stands, film, moveHref);
   /* The Script lens is the storyboard's cards laid out words first (src/ui/pages/film-lenses.ts), with what they are drawn from; reading the script through is a list of its own. */
   const scriptOpen = lens === "script" && !(d.reading && d.reads);
+  const firstAt = playing[0] && playing[0].look !== "credits" ? `${playing[0].section}:${playing[0].shot - 1}` : "";
   const scriptWith = { shots: shotAt, music: Boolean(d.music), findable: new Set(sendable.map((r) => `${r.section}:${r.i}`)) };
   const filmNotes = notesOf(null);
   /* Two rows: the film's name with Export at its end, then what it is with the ways of looking at it. They were one row that wrapped wherever the name's length put the break, and Export was usually alone on the second line. */
@@ -579,7 +583,22 @@ export function renderFilm(d: FilmPageData): string {
         ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}"><span data-content>${arrivedSays(d.fresh.size)}</span> <a href="/p/${esc(d.projectId)}/film?lens=todo" style="font-weight:600;color:${C.ink};text-decoration:none">See them in To do</a></div>`
         : ""
     }`;
-  const now = renderNow(d.projectId, playing, film.totalS, { under: lens === "film" || scriptOpen ? standsCard : "", music: d.music ? musicSrc(d.music) : null, house: wide.house, score: wide.score && !d.music });
+  const now = renderNow(d.projectId, playing, film.totalS, { under: lens === "film" || scriptOpen ? standsCard : lens === "timeline" ? `<div class="tl-side">${timeSide(d.projectId, film, Boolean(d.music), firstAt)}${standsCard}</div>` : "", music: d.music ? musicSrc(d.music) : null, house: wide.house, score: wide.score && !d.music });
+  /* The Timeline lens has a room of its own: the film's name and the ways of seeing it, then the player with the line that is on beside it, then the strip the width of the page (src/ui/pages/film-timeline.ts). */
+  if (lens === "timeline") {
+    return `<div class="film-room film-time">
+  ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide, takesLook: d.takesLook ?? false })}
+  ${now}
+  <div class="film-main">
+    ${top}
+  </div>
+  <div class="film-tracks">${timeTracks(d.projectId, film, scriptWith, firstAt)}</div>
+  </div>
+  ${TALK_SCRIPT}
+  ${LOOK_SCRIPT}
+  ${playerScript()}
+  ${d.live ? liveScript() : ""}`;
+  }
   if (lens !== "film") {
     return `<div class="film-room${scriptOpen ? " film-board" : ""}">
   ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide, takesLook: d.takesLook ?? false })}

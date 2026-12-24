@@ -796,6 +796,49 @@ async function main() {
       await Promise.all([page.waitForLoadState("load"), rec.click()]);
       return (page.url().includes("/film/booth?line=" + encodeURIComponent(line))) || "Record on " + line + " went to " + page.url();
     });
+    /* The Timeline lens (src/ui/pages/film-timeline.ts): a strip of the film's own frames, a playhead that is where the film is, a press on the strip that puts the film there, and the line that is on beside the player with its Record. */
+    await press("on the Timeline the strip is drawn, a press on it puts the film there and shows that line beside the player, the playhead moves as it plays, and Record this line opens the booth at it", async () => {
+      const made = await page.request.post(BASE + "/api/film/scene", { maxRedirects: 0 });
+      const id = ((made.headers()["location"] || "").match(/\/p\/([^/]+)\/film/) || [])[1];
+      if (!id) return "the sample didn't open: " + made.status();
+      await go(BASE + "/p/" + id + "/film?lens=timeline");
+      const frames = page.locator(".tl-frames canvas[data-scene-frame]");
+      if ((await frames.count()) < 5) return "the strip has " + (await frames.count()) + " frames to draw";
+      const drawn = () => frames.evaluateAll((l) => l.map((c) => { if (c.hidden) return 0; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let lit = 0; for (let i = 0; i < d.length; i += 4 * 53) if (d[i] + d[i + 1] + d[i + 2] > 60) lit++; return lit; }));
+      const all = await until(async () => (await drawn()).every((x) => x > 10) || "lit pixels per frame: " + JSON.stringify(await drawn()), 15000);
+      if (all !== true) return all;
+      /* Where the playhead is, as a share of the strip. */
+      const at = () => page.evaluate(() => { const lane = document.querySelector(".tl-in").getBoundingClientRect(), h = document.querySelector(".tl-head").getBoundingClientRect(); return (h.left + h.width / 2 - lane.left) / lane.width; });
+      const shown = () => page.locator(".tl-line").evaluateAll((l) => l.filter((x) => getComputedStyle(x).display !== "none").map((x) => x.getAttribute("data-now-for")));
+      if (Math.abs(await at()) > 0.01) return "the playhead opens at " + (await at());
+      if ((await shown()).length !== 1) return "beside the player there are " + (await shown()).length + " lines";
+      /* A press in the middle of a line of the person's own on the voice strip: the film is there, and that line is the one beside the player. */
+      const block = page.locator('.tl-v[data-kind="line"]').first();
+      if (!(await block.count())) return "the voice has no line still to record";
+      const line = await block.getAttribute("data-now-for");
+      const want = await block.evaluate((b) => { const lane = document.querySelector(".tl-in").getBoundingClientRect(), r = b.getBoundingClientRect(); return (r.left + r.width / 2 - lane.left) / lane.width; });
+      await block.click();
+      const there = await until(async () => Math.abs((await at()) - want) < 0.01 || "after the press the playhead is at " + (await at()) + ", not " + want, 5000);
+      if (there !== true) return there;
+      const lit = await until(async () => JSON.stringify(await shown()) === JSON.stringify([line]) || "the line beside the player is " + JSON.stringify(await shown()) + ", not " + line, 5000);
+      if (lit !== true) return lit;
+      if ((await page.locator(".film-shot.now").getAttribute("data-shot")) !== line) return "the stretch of the strip that is lit is not that line's";
+      if (!(await block.evaluate((b) => b.classList.contains("is-now")))) return "its block of the voice is not marked";
+      /* Played, the playhead moves on. */
+      await page.locator("#now .now-play").click();
+      const moved = await until(async () => (await at()) > want + 0.004 || "playing, the playhead stayed at " + (await at()), 6000);
+      await page.locator("#now .now-play").click();
+      if (moved !== true) return moved;
+      /* Nothing on the strip is a thing to drag: it has no handles and nothing draggable. */
+      if (await page.locator(".tl [draggable=true], .tl input, .tl [role=slider]").count()) return "something on the strip can be dragged";
+      /* Its Record, where the line is still to record. */
+      await block.click();
+      await until(async () => JSON.stringify(await shown()) === JSON.stringify([line]), 5000);
+      const rec = page.locator(".tl-line.is-now [data-record]");
+      if ((await rec.count()) !== 1) return "the line beside the player has " + (await rec.count()) + " presses to record it";
+      await Promise.all([page.waitForLoadState("load"), rec.click()]);
+      return page.url().includes("/film/booth?line=" + encodeURIComponent(line)) || "Record this line on " + line + " went to " + page.url();
+    });
     /* A button that sends a form says it is working from the moment it is pressed (src/ui/client.ts); one whose form a script handles is left to that script. */
     await press("a pressed button says it is working until the page answers, and a form a script handles is left alone", async () => {
       await go(BASE + "/settings");
