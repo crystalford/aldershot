@@ -362,7 +362,8 @@ export async function runVoice(env: Pick<Env, "DB" | "MEDIA"> & Partial<Env>, ms
 // ── one line, made ready ────────────────────────────────────────────────
 
 export const CUT_WAIT_MS = 60_000;
-export type CutVoice = (env: Env, name: string, key: string, at: { from: number; to: number }) => Promise<Uint8Array>;
+/** `note` is what the machine had to do without to cut it, when it had to (container/voice.mjs, VOICE_PLAIN). */
+export type CutVoice = (env: Env, name: string, key: string, at: { from: number; to: number }) => Promise<{ bytes: Uint8Array; note: string | null }>;
 /** The render machine cuts the line, cleans it, sets it to one level and fades its ends (container/voice.mjs). */
 export const cutVoice: CutVoice = async (env, name, key, at) => {
   const encoder = encoderFor(env, name);
@@ -372,8 +373,9 @@ export const cutVoice: CutVoice = async (env, name, key, at) => {
     if (!url) throw new Error("couldn't give the machine a way to read the file");
     const res = await encoder.fetch("http://container/voice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url, ...at }), signal: AbortSignal.timeout(CUT_WAIT_MS) });
     if (res.status === 404) throw new OldMachine("the render machine is still the version from before the last update");
-    if (!res.ok) throw new Error(`the render machine answered ${res.status}: ${(await res.text()).slice(-260)}`);
-    return new Uint8Array(await res.arrayBuffer());
+    if (!res.ok) throw new Error(`the render machine answered ${res.status}: ${(await res.text()).slice(-420)}`);
+    const note = res.headers.get("x-voice-note");
+    return { bytes: new Uint8Array(await res.arrayBuffer()), note: note ? decodeURIComponent(note) : null };
   } finally {
     await encoder.release?.().catch(() => undefined);
   }

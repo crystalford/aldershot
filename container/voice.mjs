@@ -20,6 +20,21 @@ export const VOICE_MOST_S = 60;
 export const VOICE_LUFS = -18;
 export const VOICE_GAIN_MOST = 20;
 export const VOICE_CLEAN = "highpass=f=90,lowpass=f=9000,afftdn=nr=8:nf=-40";
+/**
+ * And the clean-up with only what every ffmpeg has. The render machine's
+ * ffmpeg is older than the one this was written against, and it refused the
+ * first lines cut on the live site with "Invalid argument" and no filter's
+ * name (23 Dec). So a step that fails is tried again with this, and a line
+ * that could only be cut this way says so (`x-voice-note`), which the Worker
+ * keeps where the owner can read it: a line cut plainly is better than none,
+ * and nobody finding out is worse than either (invariant 7).
+ */
+export const VOICE_PLAIN = "highpass=f=90,lowpass=f=9000";
+/** What ffmpeg said went wrong: its lines that say so, the last of them. */
+export function whyFailed(log) {
+  const lines = String(log).split(/\r?\n/).filter((l) => /error|invalid|unable|not found|cannot|no such|failed/i.test(l));
+  return (lines.length ? lines.join(" | ") : String(log)).replace(/\s+/g, " ").trim().slice(-400);
+}
 
 /**
  * How it is measured: the filter the film's own levels are measured with
@@ -28,7 +43,8 @@ export const VOICE_CLEAN = "highpass=f=90,lowpass=f=9000,afftdn=nr=8:nf=-40";
  * learned later; this machine's refused it, and the first line cut on the
  * live site failed there (23 Dec).
  */
-export const VOICE_MEASURE = `${VOICE_CLEAN},loudnorm=print_format=json`;
+export const voiceMeasure = (clean = VOICE_CLEAN) => `${clean},loudnorm=print_format=json`;
+export const VOICE_MEASURE = voiceMeasure();
 /** What was measured, out of that filter's report. Null when it heard nothing. */
 export function loudnessIn(log) {
   const block = String(log).match(/\{[^{}]*"input_i"[\s\S]*?\}/);
@@ -43,9 +59,9 @@ export function loudnessIn(log) {
 export const gainFor = (lufs) => (lufs === null ? 0 : Math.max(-VOICE_GAIN_MOST, Math.min(VOICE_GAIN_MOST, VOICE_LUFS - lufs)));
 
 /** The one pass that makes it: cleaned, moved by one amount, held under the peak, faded over the quiet at its ends. */
-export function voiceFilter(gain, seconds) {
+export function voiceFilter(gain, seconds, clean = VOICE_CLEAN) {
   const fadeOut = Math.min(0.3, seconds / 4), fadeIn = Math.min(0.12, seconds / 4);
-  return `${VOICE_CLEAN},volume=${gain.toFixed(2)}dB,alimiter=limit=0.8:level=false:attack=3:release=120,afade=t=in:d=${fadeIn.toFixed(3)},afade=t=out:st=${(seconds - fadeOut).toFixed(3)}:d=${fadeOut.toFixed(3)}`;
+  return `${clean},volume=${gain.toFixed(2)}dB,alimiter=limit=0.8:level=false:attack=3:release=120,afade=t=in:d=${fadeIn.toFixed(3)},afade=t=out:st=${(seconds - fadeOut).toFixed(3)}:d=${fadeOut.toFixed(3)}`;
 }
 
 /** Whether what was asked for is a stretch of a recording. */
