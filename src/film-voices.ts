@@ -372,7 +372,7 @@ export const cutVoice: CutVoice = async (env, name, key, at) => {
     if (!url) throw new Error("couldn't give the machine a way to read the file");
     const res = await encoder.fetch("http://container/voice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url, ...at }), signal: AbortSignal.timeout(CUT_WAIT_MS) });
     if (res.status === 404) throw new OldMachine("the render machine is still the version from before the last update");
-    if (!res.ok) throw new Error(`the render machine answered ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    if (!res.ok) throw new Error(`the render machine answered ${res.status}: ${(await res.text()).slice(-260)}`);
     return new Uint8Array(await res.arrayBuffer());
   } finally {
     await encoder.release?.().catch(() => undefined);

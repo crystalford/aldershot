@@ -21,11 +21,24 @@ export const VOICE_LUFS = -18;
 export const VOICE_GAIN_MOST = 20;
 export const VOICE_CLEAN = "highpass=f=90,lowpass=f=9000,afftdn=nr=8:nf=-40";
 
-/** What was measured, out of ffmpeg's own summary. Null when it heard nothing. */
+/**
+ * How it is measured: the filter the film's own levels are measured with
+ * (levels.mjs), which the render machine's ffmpeg is known to have. The first
+ * version asked `ebur128` to keep quiet with an option that ffmpeg only
+ * learned later; this machine's refused it, and the first line cut on the
+ * live site failed there (23 Dec).
+ */
+export const VOICE_MEASURE = `${VOICE_CLEAN},loudnorm=print_format=json`;
+/** What was measured, out of that filter's report. Null when it heard nothing. */
 export function loudnessIn(log) {
-  const all = [...String(log).matchAll(/\bI:\s*(-?\d+(?:\.\d+)?)\s*LUFS/g)];
-  const last = all.length ? Number(all[all.length - 1][1]) : NaN;
-  return Number.isFinite(last) && last > -69 ? last : null;
+  const block = String(log).match(/\{[^{}]*"input_i"[\s\S]*?\}/);
+  if (!block) return null;
+  try {
+    const n = Number(JSON.parse(block[0]).input_i);
+    return Number.isFinite(n) && n > -69 ? n : null;
+  } catch {
+    return null;
+  }
 }
 export const gainFor = (lufs) => (lufs === null ? 0 : Math.max(-VOICE_GAIN_MOST, Math.min(VOICE_GAIN_MOST, VOICE_LUFS - lufs)));
 
