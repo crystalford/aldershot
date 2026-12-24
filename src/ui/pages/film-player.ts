@@ -812,6 +812,95 @@ if (players.length) {
     act(groupOf(first), "play");
     if (getComputedStyle(first.root).position !== "sticky") first.root.scrollIntoView({ block: "start" });
   });
+  /*
+   * A SHOT OPENS BESIDE THE FILM (decision 72). A press on a shot's way in
+   * (its Edit, "Add the clip", a line in To do) opens the shot's own page in
+   * a panel under the player, with the storyboard still beside it, where
+   * the window is wide enough for both; narrower, the link goes where it
+   * says. The player goes to that shot, so the picture over the panel is the
+   * film's. The panel says which film it was drawn from (src/film-rev.ts):
+   * when something sent from it has changed the film, this page is made
+   * again from the film as it now is, and the panel comes back where it was.
+   */
+  const room = document.querySelector(".film-room:not(.film-time)");
+  const SHOT_KEY = "aldershot:shot-open:" + first.root.getAttribute("data-project");
+  const roomy = () => typeof matchMedia === "function" && matchMedia("(min-width:1180px)").matches;
+  let drawer = null, frame = null, full = null, shotLoads = 0, shotMarks = [];
+  const markShot = (at) => {
+    shotMarks.forEach((x) => x.classList.remove("shot-on"));
+    const row = at ? document.querySelector('.film-shot[data-shot="' + at + '"]') : null;
+    const card = row ? row.closest(".sb-card") : null;
+    shotMarks = [row, card].filter(Boolean);
+    if (row) row.classList.add("shot-on");
+    if (card) { card.classList.add("shot-on"); const sec = card.closest("details"); if (sec) sec.open = true; if (card.scrollIntoView) card.scrollIntoView({ block: "nearest" }); }
+    return row;
+  };
+  const closeShot = () => {
+    if (!drawer) return;
+    drawer.remove(); drawer = frame = full = null;
+    room.classList.remove("shot-open");
+    markShot(null);
+    try { sessionStorage.removeItem(SHOT_KEY); } catch (e) {}
+  };
+  const onShotLoad = () => {
+    let loc = null, doc = null;
+    try { loc = frame.contentWindow.location; doc = frame.contentDocument; } catch (e) { return; }
+    if (!loc || !doc || loc.href === "about:blank") return;
+    /* The panel was sent on to something that isn't a shot: that is a page of its own. */
+    if (!/\\/film\\/shot$/.test(loc.pathname)) { location.href = loc.href; return; }
+    const q = new URLSearchParams(loc.search), at = q.get("at") || "";
+    q.delete("panel");
+    const here = loc.pathname + "?" + q.toString() + loc.hash;
+    full.href = here;
+    try { sessionStorage.setItem(SHOT_KEY, here); } catch (e) {}
+    shotLoads += 1;
+    const theirs = doc.querySelector("[data-film-rev]"), mine = room.getAttribute("data-film-rev");
+    /* Never on the panel's first page: a page made again opens the panel again, and that one is drawn from the same film. */
+    if (shotLoads > 1 && theirs && mine && theirs.getAttribute("data-film-rev") !== mine) { location.reload(); return; }
+    const row = markShot(at);
+    if (row && row.hasAttribute("data-play-from") && !first.isPlaying()) act(groupOf(first), "seek", Number(row.getAttribute("data-play-from")) + 0.01);
+  };
+  const openShot = (href) => {
+    if (!drawer) {
+      drawer = document.createElement("div");
+      drawer.className = "shot-drawer";
+      const bar = document.createElement("div");
+      bar.className = "shot-drawer-bar";
+      const name = document.createElement("span");
+      name.textContent = "This shot";
+      full = document.createElement("a");
+      full.textContent = "Open as a full page";
+      full.setAttribute("data-shot-full", "");
+      full.addEventListener("click", () => { try { sessionStorage.removeItem(SHOT_KEY); } catch (e) {} });
+      const shut = document.createElement("button");
+      shut.type = "button";
+      shut.textContent = "Close";
+      shut.setAttribute("data-shot-close", "");
+      shut.addEventListener("click", closeShot);
+      frame = document.createElement("iframe");
+      frame.title = "This shot";
+      frame.addEventListener("load", onShotLoad);
+      bar.append(name, full, shut);
+      drawer.append(bar, frame);
+      first.root.appendChild(drawer);
+      room.classList.add("shot-open");
+    }
+    shotLoads = 0;
+    const u = new URL(href, location.href);
+    u.searchParams.set("panel", "1");
+    frame.src = u.pathname + u.search + u.hash;
+  };
+  if (room) {
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest && e.target.closest('a[href*="/film/shot?at="]');
+      if (!a || a.hasAttribute("data-shot-full") || (a.target && a.target !== "_self") || !roomy() || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      openShot(a.getAttribute("href"));
+    });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && drawer) closeShot(); });
+    if (typeof matchMedia === "function") matchMedia("(min-width:1180px)").addEventListener("change", () => { if (!roomy()) closeShot(); });
+    try { const was = sessionStorage.getItem(SHOT_KEY); if (was && roomy()) openShot(was); } catch (e) {}
+  }
   /* THE LIST FOLLOWS THE FILM. The row of the shot that is on is lit; its section is opened and the row brought into view, unless the person is reading somewhere else in the list by hand. */
   let lit = null, scrolledAt = 0;
   ["wheel", "touchmove"].forEach((k) => document.addEventListener(k, () => { scrolledAt = Date.now(); }, { passive: true, capture: true }));
@@ -856,7 +945,8 @@ if (players.length) {
   } catch (e) {}
   document.addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest('a[href*="/film/shot?at="]');
-    if (!a) return;
+    /* "You were here" is for coming back from a shot's own page: a shot opened beside the film is nobody leaving. */
+    if (!a || e.defaultPrevented) return;
     try { localStorage.setItem(hereKey, decodeURIComponent(String(a.getAttribute("href")).split("at=")[1].split("#")[0].split("&")[0])); } catch (e2) {}
   });
   /* "Watch what it did": the shots a direction brought back, one after another. */

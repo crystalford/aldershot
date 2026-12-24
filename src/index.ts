@@ -124,6 +124,7 @@ import { claimsOf, readReceipt, receiptFromFind, receiptProblem, RECEIPT_PROBLEM
 import { voiceInFilm, filmChecks, filmPackage, slug, zip } from "./film-export.ts";
 import { renderFilmExport } from "./ui/pages/film-export.ts";
 import { playTotal, shotsNow } from "./film-player.ts";
+import { filmRev } from "./film-rev.ts";
 import { standing } from "./film-standing.ts";
 import { joinSays } from "./film-joins.ts";
 import { keepError, pageReport, recentErrors, routeOf } from "./site-errors.ts";
@@ -2322,7 +2323,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ projectId: project.id, title: project.title, plan, stage: staging, atWork, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
+      renderFilm({ rev: filmRev(now), projectId: project.id, title: project.title, plan, stage: staging, atWork, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
     ),
   );
 });
@@ -4094,6 +4095,8 @@ app.get("/p/:id/film/shot", async (c) => {
   const ref = shotRef(c.req.query("at"));
   const section = ref ? now.film.sections.find((s) => s.id === ref.section) : undefined;
   if (!ref || !section || !section.blocks[ref.i]) return c.redirect(`/p/${project.id}/film`, 302);
+  /* Beside the film (decision 72): the film page asks for the shot in its panel, and whatever the panel is sent on to (every way back from a form on this page) is still in the panel — the browser says so of each request made for a frame. */
+  const panel = c.req.query("panel") === "1" || c.req.header("sec-fetch-dest") === "iframe";
   const mine = now.rules.filter((r) => r.on && r.kind === "shot" && r.section === ref.section && r.block === ref.i);
   /* A take of this line that the film no longer counts is a take of the old words. */
   const all = await filmTakes(c.env.DB, project.id);
@@ -4141,10 +4144,11 @@ app.get("/p/:id/film/shot", async (c) => {
   const pixabay = !stocky ? null : !pixKey ? false : stockQ ? await pixabaySearch((u, init) => fetch(u, init), pixKey, stockQ) : null;
   return c.html(
     page(
-      { title: project.title, view: "room", screenLabel: "Shot", email: user.email },
+      { title: project.title, view: "room", screenLabel: "Shot", email: user.email, bare: panel },
       renderShot({
         lib: { asks: librariesSay(new Set([...libOff, ...(stocky ? [] : (["nasa", "archive"] as const)), ...(talky ? [] : (["loc"] as const))]), stocky && pixKey ? ["Pixabay"] : []), q: stockQ, nasa: !libOff.has("nasa"), talk },
         voice: ((t) => (t?.voice ? { who: t.voice.who, sub: t.voice.sub, url: t.voice.url, src: `/media/${t.r2Key}` } : null))(now.takes.filter((t) => t.ref.section === ref.section && t.ref.i === ref.i).at(-1)),
+        panel, rev: filmRev(now),
         scout: now.busy.has(`${ref.section}:${ref.i}`) ? "looking" : now.missed.some((m) => m.section === ref.section && m.i === ref.i) ? "missed" : null,
         projectId: project.id, film: now.film, shots: shotsNow(now), section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
         clip: clipOf(now.clips, ref),

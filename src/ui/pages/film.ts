@@ -178,6 +178,8 @@ function sceneMaker(d: FilmPageData, s: ComputedSection): string {
 
 export interface FilmPageData {
   projectId: string;
+  /** Which film the page was drawn from (src/film-rev.ts): a shot open beside the film says its own, and when they differ the page is made again. */
+  rev?: string;
   /** Today's sitting, as planned and kept (src/film-sitting.ts). Null or absent: no plan yet. */
   sitting?: SitItem[] | null;
   /** Empty shots a moment already in the library fits, as "section:index" (src/film-clips.ts, footageFits). Worked out for the To do lens only. */
@@ -600,7 +602,7 @@ export function renderFilm(d: FilmPageData): string {
   ${d.live ? liveScript() : ""}`;
   }
   if (lens !== "film") {
-    return `<div class="film-room${scriptOpen ? " film-board" : ""}">
+    return `<div class="film-room${scriptOpen ? " film-board" : ""}"${d.rev ? ` data-film-rev="${esc(d.rev)}"` : ""}>
   ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide, takesLook: d.takesLook ?? false })}
   ${now}
   <div class="film-main">
@@ -613,7 +615,7 @@ export function renderFilm(d: FilmPageData): string {
   ${playerScript()}
   ${d.live ? liveScript() : ""}`;
   }
-  return `<div class="film-room film-board">
+  return `<div class="film-room film-board"${d.rev ? ` data-film-rev="${esc(d.rev)}"` : ""}>
   ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide, takesLook: d.takesLook ?? false })}
   ${now}
   <div class="film-main">
