@@ -42,7 +42,9 @@ import type { RecWay } from "../../film-budget.ts";
 import { depthOfShot, drawingOf, HAND_DESIGNS, pictureOf, pictureSrc, receiptStale, type HandDesign } from "../../film-drawings.ts";
 import type { DepthNow } from "../../film-depth.ts";
 import { needsDepth } from "../../depth-move.ts";
-import { CLIP_SOUND_NAME, MADE_LABEL } from "../../film-player.ts";
+import { CLIP_SOUND_NAME, MADE_LABEL, type PlayShot } from "../../film-player.ts";
+import { whoFills } from "../../film-needs.ts";
+import { isSaid, quietSays, sceneFrameAt, shotThumb, unvoiced } from "./film-board.ts";
 import { DEPICTION_LABEL } from "../../pictures.ts";
 import { cardDrawing, DESIGNS, drawingSvg, FIELD_MAX, LONG_FIELD_MAX, stillAt, type Drawing } from "../../sketch.ts";
 import { SHOT_KINDS, type ShotKind } from "../../film-store.ts";
@@ -154,6 +156,8 @@ export interface ShotPageData {
   lib?: { asks: string; q: string; nasa: boolean; talk: { search: VoiceSearch | null; voices: Voice[] } | null };
   projectId: string;
   film: ComputedFilm;
+  /** The film's shots as it plays them, for the list of them beside the page (src/film-player.ts, shotsNow). */
+  shots?: PlayShot[];
   section: ComputedSection;
   i: number;
   drawings: FilmDrawing[];
@@ -1001,6 +1005,86 @@ function stockBlock(projectId: string, at: string, shows: string, found: StockFo
   </div>`;
 }
 
+/**
+ * THE SHOT'S PAGE, IN THE ORDER A PERSON NEEDS IT (decision 71).
+ *
+ * WHY. It was every setting a shot has, in the order the plan stores them,
+ * as one form: six kinds of picture, how it's told, what is on top, its
+ * length, and only then, a screen and a half down, the ways to bring in the
+ * clip the film's own page had just sent the person here to add.
+ *
+ * WHAT IT IS NOW. What the shot needs, first, with the ways to do it, one
+ * open at a time. Then how it is made as a short list, a row a thing, each
+ * saying what it is now and opening on the controls that change it; where
+ * Aldershot recommends a picture the row says so and why, in the canvas's
+ * blue. The film's shots are listed beside the page, so the next one is a
+ * press away and nobody goes back to the film between them.
+ *
+ * Shown three drawn ways of it, the owner asked for the call to be made
+ * from what is known ("do your research, figure it out. What's the most
+ * optimal thing, and do it that way"). A list beside the thing being changed keeps
+ * the rest in view and suits things gone through one after another; what
+ * state a thing is in and the one action go at the top; the few options
+ * that matter come first and the rest are a press away; and a system that
+ * chooses for a person says why and is easy to correct.
+ */
+export const JOB = {
+  clip: "This shot is waiting for its clip",
+  picture: "This shot has no picture yet",
+  ways: "Bring it in. Pick a way:",
+  yours: "Only you can bring this one in.",
+  crew: "Aldershot finds or draws this one for you.",
+  crewGo: "Find pictures",
+  orBring: "Or bring one in yourself:",
+  look: "A new picture came back for this shot",
+  lookSays: "Nobody has looked at it yet. Keep it or pass on it.",
+  lookGo: "Check it",
+  record: "This line isn’t recorded yet",
+  recordSays: "The picture is in. The line is the last thing this shot needs.",
+  alsoRecord: "Its line isn’t recorded yet either.",
+  recordGo: "Record this line",
+  done: "This shot has everything it needs",
+  doneSays: "Anything about how it’s made can still be changed below.",
+} as const;
+type WayIn = "gen" | "upload" | "lib" | "said" | "link";
+export const WAYS_IN: Record<WayIn, readonly [string, string]> = {
+  gen: ["Have it made", "A picture made for this shot."],
+  upload: ["Upload it", "A video or photo you’re allowed to use."],
+  lib: ["Search the libraries", "Pictures and film that are free to use."],
+  said: ["Find it from what was said", "Claude searches the web, on your key."],
+  link: ["Paste a link", "It plays from where it lives."],
+};
+export const MADE_HEAD = "How this shot is made";
+export const ROW = { picture: "Picture", words: "Words", sound: "Sound", onScreen: "Text on screen", voNot: "Voiceover, not recorded yet", voRec: "Voiceover, recorded", theirs: "In their words", told: "How it’s told", look: "Look", camera: "Camera", comes: "Comes in", cut: "On a cut", dissolve: "On a dissolve", length: "Length" } as const;
+export const ROW_CHANGE = "Change";
+export const SAVE_SHOT = "Save changes";
+export const OTHER_PICTURE = "Give this shot a different picture";
+export const FILM_LIST = "The film’s shots";
+export const BACK_TO_FILM = "Back to the film";
+/**
+ * One way in is open at a time, and the page comes back on the one just used:
+ * a way back from a form lands on a place inside a way that is shut or a row
+ * that is shut, so whatever holds that place is opened. With no script every
+ * way is on the page, one under another.
+ */
+const OPEN_SCRIPT = `<script type="module">
+const bodies = [...document.querySelectorAll(".shot-bring [data-bring-body]")], tabs = [...document.querySelectorAll("a[data-bring]")];
+const show = (id) => { bodies.forEach((x) => { x.hidden = x.dataset.bringBody !== id; }); tabs.forEach((a) => { if (a.dataset.bring === id) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); }); };
+const open = () => {
+  const el = location.hash.length > 1 ? document.getElementById(location.hash.slice(1)) : null;
+  const way = el ? el.closest("[data-bring-body]") : null;
+  if (tabs.length) show(way && bodies.includes(way) ? way.dataset.bringBody : (tabs.find((a) => a.hasAttribute("aria-current")) || {dataset: {}}).dataset.bring || "");
+  if (!el) return;
+  let shut = false;
+  for (let n = el; n; n = n.parentElement) if (n.tagName === "DETAILS" && !n.open) { n.open = true; shut = true; }
+  if (shut || way) el.scrollIntoView({ block: "start" });
+};
+open(); addEventListener("hashchange", open);
+tabs.forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); show(a.dataset.bring); const b = bodies.find((x) => x.dataset.bringBody === a.dataset.bring); if (b && b.getBoundingClientRect().top > innerHeight - 160) b.scrollIntoView({ block: "start", behavior: "smooth" }); }));
+const here = document.querySelector(".shot-film [aria-current]"), list = here ? here.closest(".shot-film") : null;
+if (here && list) { list.scrollTop = here.offsetTop - list.clientHeight / 2; list.scrollLeft = here.offsetLeft - list.clientWidth / 2; }
+</script>`;
+
 export function renderShot(d: ShotPageData): string {
   const b = d.section.blocks[d.i];
   const at = `${d.section.id}:${d.i}`;
@@ -1054,16 +1138,107 @@ export function renderShot(d: ShotPageData): string {
         <div data-content style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${esc(b.sound.text)}</div>
         ${hears}`;
 
-  return `<div style="max-width:720px;margin:0 auto">
-    <a href="/p/${esc(d.projectId)}/film?scene=${encodeURIComponent(d.section.id)}" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back</a>
-    <div style="margin-top:10px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
+  /* ── THE PAGE (decision 71) ── what the shot needs, first; how it is made, as a short list that opens a row at a time; the film's shots beside it. */
+  const need = pictureNeed(b), missing = need === "empty";
+  const toRecord = unvoiced(b) && isSaid(b);
+  const real = isReal(b.picture.kind);
+  /* Who would fill it (src/film-needs.ts): a clip that plays with its own sound, a shot of the person and a picture set to be made are brought in here; the rest Aldershot finds or draws from the film's page. */
+  const filler = whoFills(b), crew = missing && b.sound.mode !== "sync" && filler !== "you" && filler !== "gen";
+  const libs = STOCK_KINDS.includes(b.picture.kind) || Boolean(ownLine(b) && d.lib?.talk);
+  /* The ways a picture is brought to this shot, each with the controls that do it: one is open at a time, and the page comes back on the one just used. */
+  const group = (id: WayIn, inner: string): string => (inner.trim() ? `<div id="way-${id}" data-bring-body="${id}" style="scroll-margin-top:96px">${inner}</div>` : "");
+  const groups: Array<[WayIn, string]> = (
+    [
+      ["gen", d.gen ? genForm(d.projectId, at, b.dur, d.gen, button, b.look ?? d.look ?? LOOK_DEFAULT) : ""],
+      ["upload", CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage") : ""],
+      [
+        "lib",
+        (libs ? stockBlock(d.projectId, at, stockWords(STOCK_KINDS.includes(b.picture.kind) ? b.picture.what : b.sound.text), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet, d.lib ?? { asks: "NASA and the Internet Archive", q: "", nasa: true }) + (d.lib?.talk ? talkGroup(d.projectId, at, d.lib.q, d.lib.talk.search, d.lib.talk.voices, d.now) : "") : "") +
+          (STOCK_KINDS.includes(b.picture.kind) ? archiveBlock(d.projectId, at, d.archive ?? null, d.stockWhy ?? null, quiet) + reelLinks(d.projectId, at, d.reels ?? []) + pixabayBlock(d.projectId, at, d.pixabay ?? null, d.stockWhy ?? null, quiet) : ""),
+      ],
+      ["said", d.link?.said && real ? saidBlock(d.projectId, at, d.link.said, field, button, quiet, d.now ?? Date.now()) : ""],
+      ["link", d.link && real ? linkForm(d.projectId, at, d.link, field, button) : ""],
+    ] as Array<[WayIn, string]>
+  ).filter(([, inner]) => inner.trim());
+  /* What is on the shot is not a way to another picture: its clip or its pictures, with their trim and their order, stay on the page. */
+  const onShot = !missing && Boolean(d.clip || (d.stills ?? []).length) ? (groups.find(([id]) => id === "upload")?.[1] ?? "") : "";
+  const waysBlocks = `${d.fetching ? fetchBlock(d.projectId, at, d.fetching, quiet) : ""}${groups.filter(([id]) => !(onShot && id === "upload")).map(([id, inner]) => group(id, inner)).join("")}${pickForm(d.projectId, at, d)}`;
+  const job = missing
+    ? { head: b.sound.mode === "sync" ? JOB.clip : JOB.picture, says: b.sound.mode === "sync" || filler === "gen" ? JOB.ways : filler === "you" ? JOB.yours : JOB.crew }
+    : need === "waiting"
+      ? { head: JOB.look, says: JOB.lookSays }
+      : toRecord
+        ? { head: JOB.record, says: JOB.recordSays }
+        : { head: JOB.done, says: JOB.doneSays };
+  const jobPress = `flex:none;display:inline-flex;align-items:center;gap:9px;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};text-decoration:none`;
+  const jobBlock = `<section id="job" data-job="${missing ? "picture" : need === "waiting" ? "look" : toRecord ? "record" : "done"}" class="shot-job">
+      <div class="shot-job-head">${missing || need === "waiting" || toRecord ? "" : `<i aria-hidden="true" class="shot-ok"></i>`}<span>${job.head}</span></div>
+      <div style="margin-top:5px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${job.says}</div>
+      ${crew ? `<div style="margin-top:12px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap"><a data-fill href="/p/${esc(d.projectId)}/film/fill" style="${jobPress};background:${C.ink};color:${C.canvas}">${JOB.crewGo}</a>${groups.length ? `<span style="font-size:${SIZE.secondary};color:${C.ink70}">${JOB.orBring}</span>` : ""}</div>` : ""}
+      ${missing && groups.length ? `<div class="shot-ways"${crew ? " data-second" : ""}>${groups.map(([id], n) => `<a href="#way-${id}" data-bring="${id}"${n === 0 && !crew ? ' aria-current="true"' : ""}><span>${WAYS_IN[id][0]}</span><span>${WAYS_IN[id][1]}</span></a>`).join("")}</div>` : ""}
+      ${need === "waiting" ? `<div style="margin-top:14px"><a href="/p/${esc(d.projectId)}/film/look?scene=${encodeURIComponent(d.section.id)}" style="${jobPress};background:${C.ink};color:${C.canvas}">${JOB.lookGo}</a></div>` : ""}
+      ${toRecord ? `<div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">${missing || need === "waiting" ? `<span style="font-size:${SIZE.secondary};color:${C.ink70}">${JOB.alsoRecord}</span>` : ""}<a data-record href="/p/${esc(d.projectId)}/film/booth?line=${encodeURIComponent(at)}" style="${jobPress};color:${C.ink};background:${C.surface};box-shadow:inset 0 0 0 1.5px rgba(224,106,106,${missing || need === "waiting" ? "0.35" : "0.75"})"><i aria-hidden="true" style="width:10px;height:10px;border-radius:50%;background:${ACCENT.red}"></i>${JOB.recordGo}</a></div>` : ""}
+    </section>`;
+  /* One thing about how the shot is made: what it is now, why where Aldershot chose it, and the controls that change it, shut until asked for. */
+  const row = (id: string, k: string, v: string, sub: string, why: string, body: string): string =>
+    body.trim()
+      ? `<details data-row="${id}">
+        <summary><span class="shot-k">${k}</span><span class="shot-v"><span data-content class="shot-val">${v}</span>${sub ? `<span data-content class="shot-sub">${sub}</span>` : ""}${why}</span><span class="shot-ch" aria-hidden="true">${ROW_CHANGE}</span></summary>
+        <div class="shot-in">${body}</div>
+      </details>`
+      : "";
+  const recWhy = d.rec ? `<span id="rec" class="shot-why"><i aria-hidden="true" style="background:#6F8CFF"></i><span><span style="color:#6F8CFF;font-weight:600">Aldershot recommends <span data-content>${REC_SAYS[d.rec.way]}</span>.</span> <span data-content>${esc(d.rec.why)}</span></span></span>` : "";
+  const tinNow = d.wide ? (b.own?.tin ?? (d.i === 0 && d.wide.dissolve ? "dissolve" : "cut")) : "cut";
+  const cam = b.camera?.move ?? (photoOn && d.wide?.photos ? "table" : "in");
+  const soundRow: [k: string, v: string, sub: string] =
+    b.sound.mode === "vo"
+      ? [ROW.words, esc(b.sound.text.trim()), unvoiced(b) ? ROW.voNot : ROW.voRec]
+      : b.sound.mode === "words"
+        ? [ROW.words, esc(b.sound.text.trim()), ROW.onScreen]
+        : b.sound.mode === "sync"
+          ? [ROW.sound, d.clip?.ownSound ? CLIP_SOUND_NAME : ROW.theirs, esc(b.sound.text.trim())]
+          : [ROW.sound, b.sound.mode === "breathe" ? HEAR_TEXT.music : HEAR_TEXT.silence, ""];
+  /* The film's shots, beside the page: where this one is among them, and the way to the next without going back. */
+  const playAt = new Map((d.shots ?? []).filter((x) => x.look !== "credits").map((x) => [`${x.section}:${x.shot - 1}`, x]));
+  const filmList = `<nav class="shot-film" aria-label="${FILM_LIST}">
+      <a href="/p/${esc(d.projectId)}/film?scene=${encodeURIComponent(d.section.id)}" data-back>‹ ${BACK_TO_FILM}</a>
+      ${d.film.sections
+        .map(
+          (sec) =>
+            `${d.film.sections.length > 1 ? `<div data-content class="shot-act">${esc(sec.title)}</div>` : ""}${sec.blocks
+              .map((x, i) => {
+                const xa = `${sec.id}:${i}`, pl = playAt.get(xa), gap = pictureNeed(x) === "empty";
+                const said = isSaid(x) || (x.sound.mode === "words" && x.sound.text.trim().length > 0);
+                return `<a href="${shotHref(xa)}"${xa === at ? ' aria-current="true"' : ""} data-shot="${esc(xa)}">
+          <span class="shot-th film-thumb"${gap ? " data-gap" : ""}>${gap ? "" : shotThumb(pl, sceneFrameAt(playAt.get(`${sec.id}:0`)?.stage, pl))}</span>
+          <span class="shot-li"><span data-content>${said ? esc(x.sound.text.trim()) : esc(quietSays(x.dur, x.sound.mode, false))}</span><span data-content>${fmt(x.startS)}${unvoiced(x) && isSaid(x) ? `<i title="${JOB.record}"></i>` : ""}</span></span>
+        </a>`;
+              })
+              .join("")}`
+        )
+        .join("")}
+    </nav>`;
+  /* A shot whose picture is in keeps the ways to another one shut, unless one of them has something to show. */
+  /* A shot of a section told as one scene: what that scene has on screen while this shot plays, as its small picture in the list has it. */
+  const seen = missing ? undefined : sceneFrameAt(playAt.get(`${d.section.id}:0`)?.stage, playAt.get(at));
+  const waysBusy = Boolean(d.stock || d.stockVideo || d.stockWhy || d.archive || d.pixabay || d.lib?.q || d.moments?.q || d.fetching || d.link?.said?.search || d.link?.problem || d.link?.linked || d.lib?.talk?.search || d.gen?.busy || d.gen?.why);
+
+  return `<div class="shot-room">
+    ${filmList}
+    <div class="shot-panel">
+    <div style="display:flex;gap:8px 14px;align-items:baseline;flex-wrap:wrap">
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.section.title)}</span>
       <span data-content style="font-size:${SIZE.secondary};color:${C.ink45};font-variant-numeric:tabular-nums">Shot ${d.i + 1} of ${d.section.blocks.length} · ${fmt(b.startS)} to ${fmt(b.endS)}</span>
+      <span class="shot-hop">
+        ${k > 0 ? `<a href="${shotHref(flat[k - 1])}">Previous shot</a>` : ""}
+        ${k + 1 < flat.length ? `<a href="${shotHref(flat[k + 1])}">Next shot</a>` : ""}
+      </span>
     </div>
     ${d.rampAsk ? `<div role="status" style="margin-top:12px;font-size:${SIZE.secondary};color:${C.ink}">${RAMP_NEEDS}</div>` : ""}
     ${d.reworded ? `<div role="status" style="margin-top:12px;font-size:${SIZE.secondary};color:${d.reworded === "yes" ? C.ink70 : C.ink}">${d.reworded === "yes" ? REWORDED : NOT_REWORDED}</div>` : ""}
     ${d.saved ? `<div data-content role="status" style="margin-top:12px;font-size:${SIZE.secondary};color:${C.ink70}">${d.saved === 1 ? "Changed. It’s a rule now, so the shot can be put back as planned." : "Changed. They’re rules now, so the shot can be put back as planned."}</div>` : ""}
-    <div style="margin-top:14px;position:relative;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border-radius:10px;background:#0B0B0E;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08)">
+    <div class="shot-top">
+    <div class="shot-see"${missing ? " data-gap" : ""} style="position:relative;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border-radius:12px;background:#0B0B0E;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08)">
       ${
         made && b.shape === "globe"
           ? `${globeCanvas(pictureSrc(made), "shot-globe")}
@@ -1077,36 +1252,49 @@ export function renderShot(d: ShotPageData): string {
             <div id="shot-dot"${aimed(b.camera?.move ?? (d.wide?.photos ? "table" : "in")) && !needsDepth(b.camera?.move ?? "in") ? "" : " hidden"} style="position:absolute;left:${((b.camera?.focus?.x ?? 0.5) * 100).toFixed(1)}%;top:${((b.camera?.focus?.y ?? 0.5) * 100).toFixed(1)}%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;box-shadow:0 0 0 2px #ECECF1, 0 0 0 4px rgba(0,0,0,0.5);pointer-events:none"></div>`
           : drawn
           ? `<div style="position:absolute;inset:0;opacity:${pictureNeed(b) === "empty" ? 0.4 : 1}">${drawingSvg(drawn, stillAt(b.dur), b.dur)}</div>`
-          : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 12%;text-align:center"><span data-content style="font-size:3.2cqw;line-height:1.4;color:rgba(236,236,241,0.6)">${esc(b.picture.what)}</span></div>`
+          : seen?.img
+          ? `<img src="${esc(seen.img)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`
+          : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 12%;text-align:center"><span data-content style="font-size:${seen?.text ? "4.4cqw;font-family:Georgia,serif;color:rgba(236,236,241,0.85)" : "3.2cqw;color:rgba(236,236,241,0.6)"};line-height:1.4">${esc(seen?.text ?? b.picture.what)}</span></div>`
       }
     </div>
-
-    ${d.gen ? genForm(d.projectId, at, b.dur, d.gen, button, b.look ?? d.look ?? LOOK_DEFAULT) : ""}
+    ${jobBlock}
+    </div>
     ${
       /* The canvas's note on the shot panel, where it is true: a generated picture over a line marked as a claim. */
       b.picture.kind === "gen" && d.claimed && hasWords(b)
         ? `<div style="margin-top:12px;font-size:12.5px;line-height:1.5;color:${C.ink70}">Over a claim, a generated picture is a depiction: it says “Depiction” on screen, and the claim keeps its receipt.</div>`
         : ""
     }
+    ${ownLine(b) ? voiceBlock(d.projectId, at, d.voice ?? null) : ""}
+    ${missing ? `<div class="shot-bring">${waysBlocks}</div>` : onShot ? `<div class="shot-bring" data-on-shot>${onShot}</div>` : ""}
     <form method="post" action="/p/${esc(d.projectId)}/film/shot" style="margin:0">
       <input type="hidden" name="at" value="${esc(at)}">
-      <div style="${head}"><span style="font-size:13px;font-weight:600">Picture</span><span data-content style="font-size:11.5px;color:rgba(236,236,241,0.5)">${esc(wayNow(b))}</span></div>
-      ${
-        /* The canvas's line over the ways: what Aldershot recommends for this shot at the film's budget, and why (src/film-budget.ts, `recFor`). */
-        d.rec ? `<div id="rec" style="margin-top:10px;padding:10px 12px;border-radius:9px;background:#141418;font-size:12.5px;line-height:1.5;color:rgba(236,236,241,0.75)"><span style="color:#6F8CFF;font-weight:600">Aldershot recommends <span data-content>${REC_SAYS[d.rec.way]}</span>.</span> <span data-content>${esc(d.rec.why)}</span></div>` : ""
-      }
+      <div class="shot-made-head">${MADE_HEAD}</div>
+      <div class="shot-rows">
+      ${row(
+        "picture",
+        ROW.picture,
+        WAY_TEXT[way].name,
+        esc(b.picture.what),
+        recWhy,
+        `<div data-content style="font-size:11.5px;color:rgba(236,236,241,0.5)">${esc(wayNow(b))}</div>
       <div style="margin-top:8px;font-size:12.5px;color:${C.ink70}">Every shot starts as a sketch. Make it…</div>
       <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">${ways}</div>
       <label for="shot-what" style="display:block;margin:14px 0 6px;font-size:12.5px;color:${C.ink70}">What it shows — for a title card, the words on it</label>
       <input id="shot-what" name="what" type="text" required maxlength="400" value="${esc(b.picture.what)}" style="${field}">
       ${inked ? wordsForm(inked, field, head) : ""}
-      ${b.picture.kind === "sketch" ? drawAs(d.projectId, quiet, inked?.drawing ?? null, d.claim?.on ? d.claim.receipt : null, head) : ""}
-      ${sound}
-      ${
+      ${b.picture.kind === "sketch" ? drawAs(d.projectId, quiet, inked?.drawing ?? null, d.claim?.on ? d.claim.receipt : null, head) : ""}`
+      )}
+      ${row("sound", soundRow[0], soundRow[1], soundRow[2], "", sound)}
+      ${row(
+        "told",
+        ROW.told,
+        DEVICE_TEXT[b.device ?? "held"].name,
+        "",
+        "",
         /* How it's told: the canvas's devices, the ones that are built. Only your own words can move; a speed ramp goes over a still or someone else's shot. */
         tellings.length > 1
-          ? `<div style="${head}"><span style="font-size:13px;font-weight:600">How it’s told</span></div>
-            <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">${tellings
+          ? `<div style="display:flex;flex-direction:column;gap:2px">${tellings
               .map(
                 (id) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-radius:8px;background:#141418;cursor:pointer">
                 <input type="radio" name="device" value="${id}"${id === (b.device ?? "held") ? " checked" : ""} style="margin:3px 0 0;accent-color:${C.ink}">
@@ -1134,10 +1322,14 @@ export function renderShot(d: ShotPageData): string {
               )
               .join("")}</div>`
           : ""
-      }
-      ${b.picture.kind === "gen" ? lookForm(b, d.look ?? LOOK_DEFAULT, made, head) : ""}
-      ${b.picture.kind === "gen" ? shapeForm(b, head) : ""}
-      ${
+      )}
+      ${row("look", ROW.look, LOOK_NAME[b.look ?? d.look ?? LOOK_DEFAULT], "", "", b.picture.kind === "gen" ? `${lookForm(b, d.look ?? LOOK_DEFAULT, made, head)}${shapeForm(b, head)}` : "")}
+      ${row(
+        "camera",
+        ROW.camera,
+        MOVE_TEXT[cam],
+        "",
+        "",
         /* The camera moves a picture. A globe turns by itself. */
         b.picture.kind === "gen" && b.shape !== "globe"
           ? cameraForm(b, Boolean(made), head, d.projectId, made ? depthOfShot(d.drawings, { section: d.section.id, i: d.i }, d.now ?? Date.now()) : null, quiet)
@@ -1145,16 +1337,16 @@ export function renderShot(d: ShotPageData): string {
             ? /* And a photo of the person's own: the canvas's "photo (with how it moves)". */
               cameraForm(b, true, head, d.projectId, null, quiet, true, d.wide?.photos ? "table" : "in")
             : ""
-      }
-      ${onTop(d, head)}
-      ${
+      )}
+      ${row("length", ROW.length, `${b.dur} ${b.dur === 1 ? "second" : "seconds"}`, esc(lengthNote(d.film)), "",
         /* The canvas's Length (its − and + set a second at a time; here it is a number, saved with the rest). */
-        `<div style="${head};align-items:center"><label for="shot-secs" style="font-size:13px;font-weight:600">Length</label>
+        `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label for="shot-secs" style="font-size:13px;font-weight:600">Length</label>
           <input id="shot-secs" name="secs" type="number" inputmode="numeric" min="${MIN_BLOCK_S}" max="${MAX_SHOT_S}" step="1" value="${b.dur}" style="${field};width:76px;text-align:center;font-variant-numeric:tabular-nums">
           <input type="hidden" name="secs_was" value="${b.dur}">
-          <span style="font-size:13px;color:${C.ink70}">seconds</span>
-          <span data-content style="font-size:11.5px;color:${C.ink45}">${esc(lengthNote(d.film))}</span></div>`
-      }
+          <span style="font-size:13px;color:${C.ink70}">seconds</span></div>`
+      )}
+      ${row("on-top", ROW.comes, tinNow === "dissolve" ? ROW.dissolve : ROW.cut, "", "", onTop(d, head))}
+      </div>
       ${
         d.oldTake
           ? `<div style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">You recorded the old words. Record these, or put the old words back.
@@ -1166,23 +1358,18 @@ export function renderShot(d: ShotPageData): string {
           : ""
       }
       <div style="margin-top:20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-        <button type="submit" style="${button};background:${C.ink};color:${C.canvas}">Change the shot</button>
+        <button type="submit" style="${button};background:${C.ink};color:${C.canvas}">${SAVE_SHOT}</button>
         ${d.edited ? `<button type="submit" formaction="/p/${esc(d.projectId)}/film/shot/back" name="which" value="all" formnovalidate style="${quiet}">Put it back as planned</button>` : ""}
-        <span style="flex:1"></span>
-        ${k > 0 ? `<a href="${shotHref(flat[k - 1])}" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">Previous shot</a>` : ""}
-        ${k + 1 < flat.length ? `<a href="${shotHref(flat[k + 1])}" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">Next shot</a>` : ""}
+        <span style="flex:1 1 200px;min-width:0;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">Edits are saved as changes to the plan, never over it.</span>
       </div>
     </form>
-    <div style="margin-top:16px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Edits are saved as changes to the plan, never over it.</div>
-    ${ownLine(b) ? voiceBlock(d.projectId, at, d.voice ?? null) : ""}
-    ${CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage") : ""}
-    ${STOCK_KINDS.includes(b.picture.kind) || (ownLine(b) && d.lib?.talk) ? stockBlock(d.projectId, at, stockWords(STOCK_KINDS.includes(b.picture.kind) ? b.picture.what : b.sound.text), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet, d.lib ?? { asks: "NASA and the Internet Archive", q: "", nasa: true }) + (d.lib?.talk ? talkGroup(d.projectId, at, d.lib.q, d.lib.talk.search, d.lib.talk.voices, d.now) : "") : ""}
-    ${STOCK_KINDS.includes(b.picture.kind) ? archiveBlock(d.projectId, at, d.archive ?? null, d.stockWhy ?? null, quiet) + reelLinks(d.projectId, at, d.reels ?? []) + pixabayBlock(d.projectId, at, d.pixabay ?? null, d.stockWhy ?? null, quiet) : ""}
-    ${pickForm(d.projectId, at, d)}
-    ${d.fetching ? fetchBlock(d.projectId, at, d.fetching, quiet) : ""}
-    ${d.link?.said && isReal(b.picture.kind) ? saidBlock(d.projectId, at, d.link.said, field, button, quiet, d.now ?? Date.now()) : ""}
-    ${d.link && isReal(b.picture.kind) ? linkForm(d.projectId, at, d.link, field, button) : ""}
+    ${
+      /* A shot whose picture is in: the ways to give it another are one press away, and open by themselves when one of them has something to show. */
+      missing || !waysBlocks.trim() ? "" : `<details data-other${waysBusy ? " open" : ""}><summary><span>${OTHER_PICTURE}</span></summary>${waysBlocks}</details>`
+    }
     ${d.claim && hasWords(b) ? claimForm(d.projectId, at, d.claim, field, button) : ""}
     ${made && b.shape === "globe" ? globeStillScript() : made || photoOn ? FOCUS_SCRIPT : ""}
+    ${OPEN_SCRIPT}
+    </div>
   </div>`;
 }
