@@ -110,7 +110,7 @@ function shot(b: ComputedBlock, projectId: string, at: string): string {
     <span style="flex:none;width:7px;height:7px;margin-top:6px;border-radius:50%;background:${MARK[need]}"></span>
     <div style="flex:1;min-width:0">
       <div data-content style="font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(b.picture.what)}</div>
-      <div style="margin-top:3px;font-size:${SIZE.meta};color:${C.ink32}">${b.sound.voiced ? "A real voice" : SOUND_LABEL[b.sound.mode]}</div>
+      <div style="margin-top:3px;font-size:${SIZE.meta};color:${C.ink32}">${b.sound.voiced ? "A recording" : SOUND_LABEL[b.sound.mode]}</div>
       <div data-content style="margin-top:2px;font-size:${words ? SIZE.body : SIZE.secondary};line-height:1.6;color:${words ? C.ink : C.ink70};text-wrap:pretty">${esc(b.sound.text)}</div>
     </div>
     <span style="flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px">

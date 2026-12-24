@@ -351,6 +351,14 @@ const STATEMENTS: string[] = [
    )`,
   `CREATE INDEX IF NOT EXISTS film_reels_by_project ON film_reels(project_id, created_at)`,
 
+  /* A library a person has switched off (src/libraries.ts): a row is off, no row is on. */
+  `CREATE TABLE IF NOT EXISTS library_off (
+     user_id TEXT NOT NULL,
+     library TEXT NOT NULL,
+     at INTEGER NOT NULL,
+     PRIMARY KEY (user_id, library)
+   )`,
+
   /* A recording of somebody talking, copied in and written down (src/film-voices.ts): whose, from where, under what terms, and each word with when it is said. */
   `CREATE TABLE IF NOT EXISTS film_voices (
      id TEXT PRIMARY KEY,

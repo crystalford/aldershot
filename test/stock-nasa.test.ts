@@ -25,7 +25,7 @@ import { pictureNeed } from "../src/film-needs.ts";
 import { filmPackage } from "../src/film-export.ts";
 import { shotFrame } from "../src/film-render.ts";
 import { FOUND_FILE_LABEL, shotsNow, STOCK_LABEL } from "../src/film-player.ts";
-import { renderShot, stockWords } from "../src/ui/pages/film-shot.ts";
+import { LIB_HEAD, renderShot, stockWords } from "../src/ui/pages/film-shot.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
 const src = (...p: string[]) => readFileSync(join(import.meta.dirname, "..", ...p), "utf8");
@@ -245,7 +245,8 @@ test("the shot's page: a search that starts from what the shot shows, results wi
   const page = (section: string, i: number, extra: object = {}) => renderShot({ projectId: id, film: now.film, section: now.film.sections.find((s) => s.id === section)!, i, drawings: [], edited: false, oldTake: false, ...extra });
   /* s15:0 is "The Pale Blue Dot, 1990": something real. */
   let html = page("s15", 0);
-  assert.ok(html.includes(STOCK_HEAD) && html.includes(STOCK_SAYS));
+  /* One box over every library (decision 66): NASA's own heading is over its results, and isn't there until there are some. */
+  assert.ok(html.includes(LIB_HEAD) && html.includes("It asks NASA and the Internet Archive.") && !html.includes(STOCK_HEAD));
   assert.match(html, new RegExp(`<form method="get" action="/p/${id}/film/shot#stock"[^>]*>\\s*<input type="hidden" name="at" value="s15:0">\\s*<input name="stock" type="search"[^>]* value="The Pale Blue Dot, 1990"`));
   assert.ok(!html.includes(STOCK_USE) && !html.includes(STOCK_CARE), "nothing searched for, nothing offered");
   /* Results. */
@@ -255,6 +256,7 @@ test("the shot's page: a search that starts from what the shot shows, results wi
   assert.ok(html.includes(`src="${file("PIA00452", "thumb")}"`) && html.includes("Solar System Portrait &lt;Earth&gt;") && html.includes("1996 · Credit: NASA/JPL") && html.includes(STOCK_USE));
   assert.ok(html.includes(theirsSays(2)) && html.includes(STOCK_CARE) && html.includes(`<a href="${NASA_TERMS_URL}" rel="noreferrer"`));
   assert.match(html, /name="stock" type="search"[^>]* value="pale blue dot"/);
+  assert.ok(html.includes(STOCK_HEAD) && html.includes(STOCK_SAYS), "NASA's results under NASA's own heading");
   /* Nothing found; the library away; a picture that couldn't be used. */
   assert.ok(page("s15", 0, { stock: { q: "zzz", theirs: 0, list: [] } }).includes(STOCK_NONE));
   assert.ok(page("s15", 0, { stock: { q: "zzz", problem: "away" } }).includes(STOCK_PROBLEMS.away));
@@ -265,8 +267,8 @@ test("the shot's page: a search that starts from what the shot shows, results wi
   assert.deepEqual([stockWords("A drawing for “Voyager left in the seventies”"), stockWords("A drawing for “Voyager left in the seventies and went on past…”"), stockWords("Kepler’s Somnium, 1634 — the title page"), stockWords("x".repeat(300)).length], ["Voyager left in the seventies", "Voyager left in the seventies and went on past", "Kepler’s Somnium, 1634", 100]);
   /* Offered for a drawing too; not for a shot of you, a title card or a hold. */
   assert.deepEqual([...STOCK_KINDS], ["sketch", "gen", "wanted", "found", "archive"]);
-  assert.ok(page("s3", 1).includes(STOCK_HEAD));
-  for (const [s, i] of [["s2", 2], ["s3", 0], ["s2", 1]] as const) assert.ok(!page(s, i).includes(STOCK_HEAD), `${s}:${i}`);
+  assert.ok(page("s3", 1).includes(LIB_HEAD));
+  for (const [s, i] of [["s2", 2], ["s3", 0], ["s2", 1]] as const) assert.ok(!page(s, i).includes(LIB_HEAD), `${s}:${i}`);
   /* A stock still on the shot says whose it is and where it came from. */
   const clip = { id: "c1", ref: { section: "s15", i: 0 }, key: "u/u1/x.jpg", mime: "image/jpeg", durMs: null, at: 1, fromMs: 0, sourceId: null, note: "NASA’s library · Solar System Portrait", ownSound: false, stock: { credit: "NASA/JPL", url: nasaPage("PIA00452"), licence: NASA_TERMS } };
   html = page("s15", 0, { clip });

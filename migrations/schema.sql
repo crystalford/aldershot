@@ -256,6 +256,13 @@ CREATE TABLE IF NOT EXISTS film_reels (
 
 CREATE INDEX IF NOT EXISTS film_reels_by_project ON film_reels(project_id, created_at);
 
+CREATE TABLE IF NOT EXISTS library_off (
+    user_id TEXT NOT NULL,
+    library TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, library)
+  );
+
 CREATE TABLE IF NOT EXISTS film_voices (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
