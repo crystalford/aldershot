@@ -16,6 +16,8 @@ import { pictureNeed } from "../src/film-needs.ts";
 import { isSaid, unvoiced } from "../src/ui/pages/film-board.ts";
 import { BACK_TO_FILM, JOB, MADE_HEAD, OTHER_PICTURE, renderShot, ROW, SAVE_SHOT, WAYS_IN, WAY_TEXT, wayOf, type ShotPageData } from "../src/ui/pages/film-shot.ts";
 import { WIDE_DEFAULT } from "../src/film-wide.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const film = computeFilm(sampleFilmPlan());
 const LINK = { find: null, said: { search: null, key: true } };
@@ -50,12 +52,14 @@ test("the sample's shots are what this test takes them for", () => {
   assert.equal(shotIs("s2:1"), "hold done silence ");
 });
 
-test("ACCEPTANCE: a shot waiting for its clip says so first, with the ways to bring it in, one open, above everything about how it is made", () => {
+test("ACCEPTANCE: a shot waiting for its clip says so first, with Scout's press and the ways to bring it in yourself, above everything about how it is made", () => {
   const html = page("s7:1", { link: LINK });
   assert.equal(jobIs(html), "picture");
-  assert.ok(job(html).includes(`<span>${JOB.clip}</span>`) && job(html).includes(`>${JOB.ways}<`));
-  /* Every way that has controls on the page, in order, the first one open. */
-  assert.deepEqual(ways(html), [["upload", "upload", true], ["lib", "lib", false], ["said", "said", false], ["link", "link", false]]);
+  assert.ok(job(html).includes(`<span>${JOB.clip}</span>`) && job(html).includes(`>${JOB.scout.unsent}<`));
+  /* Scout is the first press: a clip somebody speaks in is his to look for like any other real thing. */
+  assert.match(job(html), new RegExp(`<a data-fill href="/p/p1/film/fill\\?scene=s7"[^>]*>${JOB.scoutGo.unsent}</a><span[^>]*>${JOB.orBring}</span>`));
+  /* Every way that has controls on the page, in order, none open until one is pressed. */
+  assert.deepEqual(ways(html), [["upload", "upload", false], ["lib", "lib", false], ["said", "said", false], ["link", "link", false]]);
   for (const [id] of ways(html)) {
     assert.ok(job(html).includes(`<span>${WAYS_IN[id as "upload"][0]}</span><span>${WAYS_IN[id as "upload"][1]}</span>`), String(id));
     assert.equal(html.split(`<div id="way-${id}" data-bring-body="${id}"`).length, 2, `${id} has its controls, once`);
@@ -65,22 +69,49 @@ test("ACCEPTANCE: a shot waiting for its clip says so first, with the ways to br
   assert.ok(body("upload").includes('id="clip"') && body("lib").includes('id="stock"') && body("said").includes('id="said"') && body("link").includes('id="link"'));
   /* Above how it's made; and nothing asks for a different picture of a shot that has none. */
   assert.ok(html.indexOf('id="job"') < html.indexOf('class="shot-bring"') && html.indexOf('class="shot-bring"') < html.indexOf(MADE_HEAD));
-  assert.ok(!html.includes("data-other") && !html.includes("data-fill") && !job(html).includes("data-record"));
+  assert.ok(!html.includes("data-other") && !job(html).includes("data-record"));
   /* The picture's place is drawn as a gap. */
   assert.match(html, /<div class="shot-see" data-gap /);
+});
+
+test("ACCEPTANCE: something real says where Scout stands on it — not sent, out looking, back without it — and never that it is found while it is not", () => {
+  const at = "s7:1", b = film.sections.find((s) => s.id === "s7")!.blocks[1];
+  const row = (html: string) => (html.match(/<details data-row="picture">\s*<summary><span class="shot-k">Picture<\/span><span class="shot-v"><span data-content class="shot-val">([^<]*)</) ?? [])[1];
+  /* Not sent: the press sends him, for this shot's scene. */
+  const unsent = page(at, { link: LINK });
+  assert.equal(row(unsent), ROW.realNot.not);
+  assert.ok(!job(unsent).includes(JOB.scout.looking) && !job(unsent).includes(JOB.scout.missed));
+  /* Out looking: said, with no press to send him twice, and the ways to bring it in meanwhile. */
+  const looking = page(at, { link: LINK, scout: "looking" });
+  assert.ok(job(looking).includes(`>${JOB.scout.looking}<`) && !job(looking).includes("data-fill") && job(looking).includes(`>${JOB.orBringNow}<`) && !job(looking).includes(`>${JOB.orBring}<`));
+  assert.equal(row(looking), ROW.realNot.looking);
+  assert.equal(ways(looking).length, 4);
+  /* Back without it: said, and he can be sent again. */
+  const missed = page(at, { link: LINK, scout: "missed" });
+  assert.ok(job(missed).includes(`>${JOB.scout.missed}<`));
+  assert.match(job(missed), new RegExp(`<a data-fill href="/p/p1/film/fill\\?scene=s7"[^>]*>${JOB.scoutGo.missed}</a>`));
+  assert.equal(row(missed), ROW.realNot.not);
+  /* Found, the row says so; and where he stands is only said of a shot that is his and empty. */
+  assert.equal(row(page("s1:0", { link: LINK, scout: "missed" })), WAY_TEXT[wayOf("found")].name);
+  assert.equal(WAY_TEXT[wayOf(b.picture.kind)].name, "Found by Scout");
+  assert.ok(!job(page("s1:0", { link: LINK, scout: "looking" })).includes(JOB.scout.looking));
+  assert.ok(!job(page("s3:0", { scout: "looking" })).includes(JOB.scout.looking) && job(page("s3:0", { scout: "looking" })).includes("data-fill"));  /* The route says it from what the crew's runs say: a shot a run is out for is being looked for; one the newest finished run came back without was missed. */
+  const index = readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8");
+  assert.ok(index.includes('scout: now.busy.has(`${ref.section}:${ref.i}`) ? "looking" : now.missed.some((m) => m.section === ref.section && m.i === ref.i) ? "missed" : null,'));
 });
 
 test("a picture Aldershot would find or draw: its own press first, and the ways to bring one in second, none open", () => {
   const html = page("s5:0", { link: LINK });
   assert.equal(jobIs(html), "picture");
-  assert.ok(job(html).includes(`<span>${JOB.picture}</span>`) && job(html).includes(`>${JOB.crew}<`));
-  assert.match(job(html), new RegExp(`<a data-fill href="/p/p1/film/fill"[^>]*>${JOB.crewGo}</a><span[^>]*>${JOB.orBring}</span>`));
+  assert.ok(job(html).includes(`<span>${JOB.picture}</span>`) && job(html).includes(`>${JOB.scout.unsent}<`));
+  assert.match(job(html), new RegExp(`<a data-fill href="/p/p1/film/fill\\?scene=s5"[^>]*>${JOB.scoutGo.unsent}</a><span[^>]*>${JOB.orBring}</span>`));
   assert.ok(job(html).includes('<div class="shot-ways" data-second>'));
   assert.ok(ways(html).length >= 2 && ways(html).every(([, , on]) => !on), "none is open until one is pressed");
   /* Its line isn't recorded either: said, second. */
   assert.ok(job(html).includes(JOB.alsoRecord) && job(html).includes('data-record href="/p/p1/film/booth?line=s5%3A0"'));
   /* A title card has nothing to bring in: only the press. */
   const card = page("s3:0");
+  assert.ok(job(card).includes(`>${JOB.crew}<`) && job(card).includes(`<a data-fill href="/p/p1/film/fill" `) && job(card).includes(`>${JOB.crewGo}</a>`));
   assert.ok(job(card).includes("data-fill") && !job(card).includes("shot-ways") && !job(card).includes(JOB.orBring) && !card.includes('class="shot-bring"><div'));
   assert.ok(!job(card).includes("data-record"), "its line is recorded");
 });

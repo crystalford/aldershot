@@ -862,7 +862,10 @@ async function main() {
       await kind.check();
       await Promise.all([page.waitForNavigation(), page.locator('form[action$="/film/shot"] button[type="submit"]:not([formaction])').click()]);
       const says = (await page.locator('[data-row="picture"] .shot-val').innerText()).trim();
-      if (says !== "Found by Scout") return "saved as something real, the Picture row says “" + says + "”";
+      /* Something real that nobody has found says so: the row names what the shot is now, and Scout's press is on the page. */
+      if (says !== "Something real, not found yet") return "saved as something real, the Picture row says “" + says + "”";
+      const scout = page.locator("#job a[data-fill]");
+      if ((await scout.innerText().catch(() => "")).trim() !== "Have Scout look for it" || !/\/film\/fill\?scene=s1$/.test((await scout.getAttribute("href")) || "")) return "the shot doesn't offer to send Scout for it";
       if (!(await page.locator('[role="status"]').filter({ hasText: "Changed." }).count())) return "the page didn't say it changed";
       /* Something real can be brought in several ways: none is open until one is pressed, and then only that one. */
       const open = () => page.locator("[data-bring-body]").evaluateAll((l) => l.filter((x) => x.offsetParent !== null).map((x) => x.dataset.bringBody));

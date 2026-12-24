@@ -158,6 +158,8 @@ export interface ShotPageData {
   film: ComputedFilm;
   /** The film's shots as it plays them, for the list of them beside the page (src/film-player.ts, shotsNow). */
   shots?: PlayShot[];
+  /** Where Scout stands on this shot (src/film-crew.ts): out looking for it now, or back from the newest run without it. Absent when he hasn't been sent. */
+  scout?: "looking" | "missed" | null;
   section: ComputedSection;
   i: number;
   drawings: FilmDrawing[];
@@ -1014,7 +1016,11 @@ function stockBlock(projectId: string, at: string, shows: string, found: StockFo
  * clip the film's own page had just sent the person here to add.
  *
  * WHAT IT IS NOW. What the shot needs, first, with the ways to do it, one
- * open at a time. Then how it is made as a short list, a row a thing, each
+ * open at a time; for something real, where Scout stands on it (not sent,
+ * out looking, back without it) with the press that sends him, because a
+ * row that said "Found by Scout" over a shot with nothing on it read as a
+ * contradiction (the owner: "why would it say that the shot is waiting for
+ * a clip if down below it says that it found a clip via Scout?"). Then how it is made as a short list, a row a thing, each
  * saying what it is now and opening on the controls that change it; where
  * Aldershot recommends a picture the row says so and why, in the canvas's
  * blue. The film's shots are listed beside the page, so the next one is a
@@ -1033,7 +1039,15 @@ export const JOB = {
   picture: "This shot has no picture yet",
   ways: "Bring it in. Pick a way:",
   yours: "Only you can bring this one in.",
-  crew: "Aldershot finds or draws this one for you.",
+  crew: "Aldershot draws this one for you.",
+  /* Something real: where Scout stands on it. He finds and links; what he brings back is checked by the person before it is in the film. */
+  scout: {
+    unsent: "Scout hasn’t looked for this one yet. He searches for the real thing and brings back what he finds for you to check.",
+    looking: "Scout is looking for this one now. What he finds comes back here for you to check.",
+    missed: "Scout looked and came back without it.",
+  },
+  scoutGo: { unsent: "Have Scout look for it", missed: "Send Scout again" },
+  orBringNow: "Or bring it in yourself now:",
   crewGo: "Find pictures",
   orBring: "Or bring one in yourself:",
   look: "A new picture came back for this shot",
@@ -1055,7 +1069,7 @@ export const WAYS_IN: Record<WayIn, readonly [string, string]> = {
   link: ["Paste a link", "It plays from where it lives."],
 };
 export const MADE_HEAD = "How this shot is made";
-export const ROW = { picture: "Picture", words: "Words", sound: "Sound", onScreen: "Text on screen", voNot: "Voiceover, not recorded yet", voRec: "Voiceover, recorded", theirs: "In their words", told: "How it’s told", look: "Look", camera: "Camera", comes: "Comes in", cut: "On a cut", dissolve: "On a dissolve", length: "Length" } as const;
+export const ROW = { realNot: { not: "Something real, not found yet", looking: "Something real, Scout is looking" }, picture: "Picture", words: "Words", sound: "Sound", onScreen: "Text on screen", voNot: "Voiceover, not recorded yet", voRec: "Voiceover, recorded", theirs: "In their words", told: "How it’s told", look: "Look", camera: "Camera", comes: "Comes in", cut: "On a cut", dissolve: "On a dissolve", length: "Length" } as const;
 export const ROW_CHANGE = "Change";
 export const SAVE_SHOT = "Save changes";
 export const OTHER_PICTURE = "Give this shot a different picture";
@@ -1143,7 +1157,9 @@ export function renderShot(d: ShotPageData): string {
   const toRecord = unvoiced(b) && isSaid(b);
   const real = isReal(b.picture.kind);
   /* Who would fill it (src/film-needs.ts): a clip that plays with its own sound, a shot of the person and a picture set to be made are brought in here; the rest Aldershot finds or draws from the film's page. */
-  const filler = whoFills(b), crew = missing && b.sound.mode !== "sync" && filler !== "you" && filler !== "gen";
+  const filler = whoFills(b), crew = missing && filler !== "you" && filler !== "gen";
+  /* Something real is Scout's to find, and the page says where he stands on it: not sent, out looking, or back without it. */
+  const scout = missing && filler === "scout" ? (d.scout ?? "unsent") : null;
   const libs = STOCK_KINDS.includes(b.picture.kind) || Boolean(ownLine(b) && d.lib?.talk);
   /* The ways a picture is brought to this shot, each with the controls that do it: one is open at a time, and the page comes back on the one just used. */
   const group = (id: WayIn, inner: string): string => (inner.trim() ? `<div id="way-${id}" data-bring-body="${id}" style="scroll-margin-top:96px">${inner}</div>` : "");
@@ -1164,7 +1180,7 @@ export function renderShot(d: ShotPageData): string {
   const onShot = !missing && Boolean(d.clip || (d.stills ?? []).length) ? (groups.find(([id]) => id === "upload")?.[1] ?? "") : "";
   const waysBlocks = `${d.fetching ? fetchBlock(d.projectId, at, d.fetching, quiet) : ""}${groups.filter(([id]) => !(onShot && id === "upload")).map(([id, inner]) => group(id, inner)).join("")}${pickForm(d.projectId, at, d)}`;
   const job = missing
-    ? { head: b.sound.mode === "sync" ? JOB.clip : JOB.picture, says: b.sound.mode === "sync" || filler === "gen" ? JOB.ways : filler === "you" ? JOB.yours : JOB.crew }
+    ? { head: b.sound.mode === "sync" ? JOB.clip : JOB.picture, says: scout ? JOB.scout[scout] : filler === "gen" ? JOB.ways : filler === "you" ? JOB.yours : JOB.crew }
     : need === "waiting"
       ? { head: JOB.look, says: JOB.lookSays }
       : toRecord
@@ -1174,7 +1190,7 @@ export function renderShot(d: ShotPageData): string {
   const jobBlock = `<section id="job" data-job="${missing ? "picture" : need === "waiting" ? "look" : toRecord ? "record" : "done"}" class="shot-job">
       <div class="shot-job-head">${missing || need === "waiting" || toRecord ? "" : `<i aria-hidden="true" class="shot-ok"></i>`}<span>${job.head}</span></div>
       <div style="margin-top:5px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${job.says}</div>
-      ${crew ? `<div style="margin-top:12px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap"><a data-fill href="/p/${esc(d.projectId)}/film/fill" style="${jobPress};background:${C.ink};color:${C.canvas}">${JOB.crewGo}</a>${groups.length ? `<span style="font-size:${SIZE.secondary};color:${C.ink70}">${JOB.orBring}</span>` : ""}</div>` : ""}
+      ${crew ? `<div style="margin-top:12px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap">${scout === "looking" ? "" : `<a data-fill href="/p/${esc(d.projectId)}/film/fill${scout ? `?scene=${encodeURIComponent(d.section.id)}` : ""}" style="${jobPress};background:${C.ink};color:${C.canvas}">${scout ? JOB.scoutGo[scout] : JOB.crewGo}</a>`}${groups.length ? `<span style="font-size:${SIZE.secondary};color:${C.ink70}">${scout === "looking" ? JOB.orBringNow : JOB.orBring}</span>` : ""}</div>` : ""}
       ${missing && groups.length ? `<div class="shot-ways"${crew ? " data-second" : ""}>${groups.map(([id], n) => `<a href="#way-${id}" data-bring="${id}"${n === 0 && !crew ? ' aria-current="true"' : ""}><span>${WAYS_IN[id][0]}</span><span>${WAYS_IN[id][1]}</span></a>`).join("")}</div>` : ""}
       ${need === "waiting" ? `<div style="margin-top:14px"><a href="/p/${esc(d.projectId)}/film/look?scene=${encodeURIComponent(d.section.id)}" style="${jobPress};background:${C.ink};color:${C.canvas}">${JOB.lookGo}</a></div>` : ""}
       ${toRecord ? `<div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">${missing || need === "waiting" ? `<span style="font-size:${SIZE.secondary};color:${C.ink70}">${JOB.alsoRecord}</span>` : ""}<a data-record href="/p/${esc(d.projectId)}/film/booth?line=${encodeURIComponent(at)}" style="${jobPress};color:${C.ink};background:${C.surface};box-shadow:inset 0 0 0 1.5px rgba(224,106,106,${missing || need === "waiting" ? "0.35" : "0.75"})"><i aria-hidden="true" style="width:10px;height:10px;border-radius:50%;background:${ACCENT.red}"></i>${JOB.recordGo}</a></div>` : ""}
@@ -1274,7 +1290,7 @@ export function renderShot(d: ShotPageData): string {
       ${row(
         "picture",
         ROW.picture,
-        WAY_TEXT[way].name,
+        scout ? ROW.realNot[scout === "looking" ? "looking" : "not"] : WAY_TEXT[way].name,
         esc(b.picture.what),
         recWhy,
         `<div data-content style="font-size:11.5px;color:rgba(236,236,241,0.5)">${esc(wayNow(b))}</div>
