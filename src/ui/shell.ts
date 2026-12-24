@@ -477,8 +477,10 @@ p,div{text-wrap:pretty}
 .film-main{grid-area:main;min-width:0}
 /* A shot's row in the film's list (src/ui/pages/film.ts): its frame, small, and the row the player is on, lit. */
 .film-thumb{position:relative;flex:none;display:block;width:112px;aspect-ratio:16/9;border-radius:5px;overflow:hidden;background:rgba(0,0,0,0.4)}
-.film-thumb>svg,.film-thumb>video{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.film-thumb>svg,.film-thumb>video,.film-thumb>img{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
 .film-shot{border-radius:8px;scroll-margin:120px 0}
+.film-inscene{position:absolute;left:4px;bottom:5px;padding:0 5px;border-radius:4px;background:rgba(0,0,0,0.6);color:#ECECF1;font-size:10px;font-weight:600;line-height:15px}
+@media (max-width:560px){.film-shot-says>span:first-child{width:auto!important}.film-shot-says+div{padding-left:0!important}}
 .proj-frame{display:block;width:100%;height:100%}
 .proj-frame>svg,.proj-frame>video{display:block;width:100%;height:100%;object-fit:cover}
 .film-done{position:absolute;right:4px;top:4px;width:16px;height:16px;border-radius:50%;background:#5EC98F;color:#0E0E12;font-size:11px;font-weight:700;line-height:16px;text-align:center}
