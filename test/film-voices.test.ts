@@ -290,3 +290,45 @@ test("deleting the film takes the recording, the lines cut from it and its searc
 test("a word with no time of its own gets a share of its segment", () => {
   assert.deepEqual(heardWords([{ start: 1, end: 3, text: "two words" }]), [["two", 1, 2], ["words", 2, 3]]);
 });
+
+test("the libraries: one list, a switch each that is kept, and a sentence of the ones that are asked", async () => {
+  const { LIBRARY_IDS, LIBRARIES, librariesOff, librariesSay, setLibrary, isLibrary } = await import("../src/libraries.ts");
+  const f = await film();
+  assert.deepEqual([...(await librariesOff(f.db, "u1"))], []);
+  await setLibrary(f.db, "u1", "loc", false);
+  await setLibrary(f.db, "u1", "loc", false);
+  await setLibrary(f.db, "u2", "nasa", false);
+  assert.deepEqual([...(await librariesOff(f.db, "u1"))], ["loc"]);
+  await setLibrary(f.db, "u1", "loc", true);
+  assert.deepEqual([...(await librariesOff(f.db, "u1"))], []);
+  assert.deepEqual([isLibrary("loc"), isLibrary("pixabay"), isLibrary(undefined)], [true, false, false]);
+  assert.equal(librariesSay(new Set()), "NASA, the Internet Archive and the Library of Congress");
+  assert.equal(librariesSay(new Set(["archive"] as const), ["Pixabay"]), "NASA, the Library of Congress and Pixabay");
+  assert.equal(librariesSay(new Set(["nasa", "archive"] as const)), "the Library of Congress");
+  assert.equal(librariesSay(new Set(LIBRARY_IDS)), "");
+  for (const id of LIBRARY_IDS) assert.ok(LIBRARIES[id].name && LIBRARIES[id].has && LIBRARIES[id].terms);
+  /* Off, nothing asks it: the shot's search and Scout both read the same set. */
+  const route = src("src", "index.ts"), job = src("src", "scout-job.ts");
+  assert.ok(route.includes('libOff.has("nasa") ? null : nasaSearch(') && route.includes('libOff.has("archive") ? null : archiveSearch(') && route.includes('talky = ownLine(shotB) && !libOff.has("loc")'));
+  assert.ok(job.includes('LOC_FAMILIES.includes(q.family) && !off.has("loc")') && job.includes("const off = await librariesOff(env.DB, job.userId);"));
+});
+
+test("on a shot, recordings are one group of the libraries' search and nothing else: no block until one is used", async () => {
+  const { talkGroup, voiceBlock, TALK_HEAD, TALK_NEEDS, TALK_OPEN, VOICES_WAIT, VOICE_ON } = await import("../src/ui/pages/film-voices.ts");
+  const found = readLoc({ results: [rec("yes1", {}, { image_url: ["https://elsewhere.example/x.jpg", "https://tile.loc.gov/a/b.jpg#h=1"] }), rec("yes2", { notes: ["<b>x</b>"] }), rec("no1", { rights_advisory: "Restrictions apply." })] });
+  assert.equal(found[0].thumb, "https://tile.loc.gov/a/b.jpg#h=1");
+  assert.equal(found[1].thumb, undefined);
+  assert.equal(voiceBlock("p", "s1:0", null), "");
+  assert.ok(voiceBlock("p", "s1:0", { who: "Flora", sub: "Recorded in 1940", url: "u", src: "/media/x" }).includes(VOICE_ON));
+  assert.equal(talkGroup("p", "s1:0", "dust", null, []), "");
+  const search = (more: object) => ({ id: "s", q: "dust", asked: "dust", found: null, why: null, askedAt: Date.now(), ...more });
+  const waiting = talkGroup("p", "s1:0", "dust storm", search({}), []);
+  assert.ok(waiting.includes('id="talk-wait"') && waiting.includes(VOICES_WAIT) && waiting.includes('data-src="/p/p/film/voices?at=s1%3A0&amp;q=dust%20storm"'.replace("&amp;", "&")));
+  const h = talkGroup("p", "s1:0", "dust", search({ found }), [{ id: "v9", itemId: "yes2" } as never]);
+  assert.ok(h.includes(TALK_HEAD) && h.includes('src="https://tile.loc.gov/a/b.jpg#h=1"') && h.includes("Sound only") && !h.includes("<b>x"));
+  assert.equal(h.split(`>${TALK_OPEN}<`).length, 3, "one to listen to, one already listened to");
+  assert.ok(h.includes("/film/voices?at=s1%3A0&v=v9") && h.split(TALK_NEEDS).length === 2);
+  assert.ok(talkGroup("p", "s1:0", "dust", search({ why: "It didn’t answer." }), []).includes("It didn’t answer."));
+  /* The page asks again by itself, once the answer is in, without asking the other libraries again. */
+  assert.ok(src("src", "ui", "client.ts").includes('document.getElementById("talk-wait")'));
+});

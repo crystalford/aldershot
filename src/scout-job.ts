@@ -39,6 +39,7 @@ import { expandQueries, type Term } from "./scout-expand.ts";
 import { podcastAdapter } from "./scout-podcast.ts";
 import { gdeltShare } from "./gdelt-turn.ts";
 import { gdeltAdapter, NEWS_FAMILIES } from "./scout-gdelt.ts";
+import { librariesOff } from "./libraries.ts";
 import { LOC_FAMILIES, locAdapter, locShare } from "./scout-loc.ts";
 import { ARTICLE_FAMILIES, newsAdapter } from "./scout-news.ts";
 import { youtubeAdapter } from "./scout-youtube.ts";
@@ -207,6 +208,8 @@ export async function runScoutPhase(env: Env, job: ScoutJob, say: Say = quiet): 
         vocabulary,
         alreadyTried: tried,
       });
+      /* A library the person has switched off isn't asked (src/libraries.ts). */
+      const off = await librariesOff(env.DB, job.userId);
       const requests: SearchRequest[] = out.queries.flatMap((q) => {
         /* Every query goes to every keyless adapter it could suit. A query
            nobody can run is a query that should say so rather than vanish —
@@ -218,7 +221,7 @@ export async function runScoutPhase(env: Env, job: ScoutJob, say: Say = quiet): 
           { adapter: "youtube" as const, ...one },
           ...(NEWS_FAMILIES.includes(q.family) ? [{ adapter: "gdelt_tv" as const, ...one }] : []),
           ...(ARTICLE_FAMILIES.includes(q.family) ? [{ adapter: "gdelt_news" as const, ...one }] : []),
-          ...(LOC_FAMILIES.includes(q.family) ? [{ adapter: "loc" as const, ...one }] : []),
+          ...(LOC_FAMILIES.includes(q.family) && !off.has("loc") ? [{ adapter: "loc" as const, ...one }] : []),
         ];
       });
       const share = locShare(gdeltShare(requests));

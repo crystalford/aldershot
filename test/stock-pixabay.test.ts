@@ -110,7 +110,7 @@ test("a video used is read again and copied at the length the host says, and onl
 
 test("the shot page offers Pixabay only on a key, and says where to add one when there isn't", () => {
   const idx = readFileSync("src/index.ts", "utf8");
-  assert.match(idx, /const pixabay = !STOCK_KINDS\.includes\(shotB\.picture\.kind\) \? null : !pixKey \? false : stockQ \? await pixabaySearch\(/);
+  assert.match(idx, /const pixabay = !stocky \? null : !pixKey \? false : stockQ \? await pixabaySearch\(/);
   const route = idx.slice(idx.indexOf('app.post("/p/:id/film/shot/pixabay"'), idx.indexOf('app.post("/p/:id/film/shot/archive"'));
   assert.match(route, /const key = await serviceKey\(c\.env, user\.id, "pixabay"\);\s*if \(!key\) return why\("pkey"\);/, "the person's own key, and none, says so");
   assert.match(route, /new FixedLengthStream\(got\.size\)/);

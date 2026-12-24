@@ -1047,6 +1047,26 @@ async function main() {
     return (await page.locator("text=“").first().innerText()) === was || "the shot's line changed";
   });
 
+  /* THE LIBRARIES (src/libraries.ts): a library's switch in Settings is kept, and a shot's search then says it asks the ones left. Put back on after. */
+  await press("a library switched off in Settings is kept, a shot's search no longer names it, and on again it is back", async () => {
+    const sw = () => page.locator('.library[data-library="archive"] button[role="switch"]');
+    const state = async () => (await page.locator('.library[data-library="archive"]').getAttribute("data-on"));
+    await go(BASE + "/settings#libraries");
+    if (!(await sw().count())) return "Settings has no switch for the Internet Archive";
+    if ((await state()) !== "1") { await sw().click(); await until(async () => (await state()) === "1"); }
+    await sw().click();
+    const off = await until(async () => (await state()) === "0" || "it didn't switch off");
+    if (off !== true) return off;
+    const shot = (await SURFACES.expand({ base: BASE, fetchJson: async (u) => (await fetch(u)).json() })).urls.find((u) => /film\/shot\?at=s13%3A0/.test(u));
+    let said = "no shot to look at";
+    if (shot) { await go(BASE + shot); said = await page.locator("#stock").innerText().catch(() => ""); }
+    await go(BASE + "/settings#libraries");
+    await sw().click();
+    const on = await until(async () => (await state()) === "1" || "it didn't switch back on");
+    if (on !== true) return on;
+    return (/It asks /.test(said) && !/Internet Archive/.test(said.split("Which libraries")[0])) || "the shot's search still names it: " + said.slice(0, 120);
+  });
+
   /* INTEGRATIONS (src/service-keys.ts): Pixabay's box checks a key before anything is sent, and says why on the page it came from. */
   await press("Pixabay's key box in Integrations says what is wrong with a key that isn't one, and saves nothing", async () => {
     await go(BASE + "/settings");

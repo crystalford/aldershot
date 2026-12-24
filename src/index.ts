@@ -106,6 +106,7 @@ import { renderReel } from "./ui/pages/film-reel.ts";
 import { renderVoices } from "./ui/pages/film-voices.ts";
 import { askSearch, askVoice, cutOf, cutVoice, filmVoice, filmVoices, nameVoice, scoutVoices, voiceCredit, voiceLines, voiceSearch, voiceSub, wouldRun, VOICE_Q_MAX } from "./film-voices.ts";
 import { isLocId } from "./voices-loc.ts";
+import { isLibrary, librariesOff, librariesSay, setLibrary } from "./libraries.ts";
 import { tellingWords } from "./gdelt-turn.ts";
 import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-see.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
@@ -4115,15 +4116,28 @@ app.get("/p/:id/film/shot", async (c) => {
       }
     : undefined;
   /* A search of NASA's library, made only when asked for: its stills and its video, asked for side by side. */
-  const stockQ = STOCK_KINDS.includes(shotB.picture.kind) ? (c.req.query("stock") ?? "").trim() : "";
-  const stockFound = stockQ ? await Promise.all([nasaSearch((u, init) => fetch(u, init), stockQ), nasaVideoSearch((u, init) => fetch(u, init), stockQ), archiveSearch((u, init) => fetch(u, init), stockQ)]) : null;
+  /* ONE SEARCH, EVERY LIBRARY THAT IS ON (src/libraries.ts, decision 66). Pictures and film for a shot one can be the picture of; people talking for a shot with a line, which a sentence of theirs can take the place of. */
+  const libOff = await librariesOff(c.env.DB, user.id);
+  const stocky = STOCK_KINDS.includes(shotB.picture.kind), talky = ownLine(shotB) && !libOff.has("loc");
+  const stockQ = stocky || talky ? (c.req.query("stock") ?? "").replace(/\s+/g, " ").trim().slice(0, STOCK_Q_MAX) : "";
+  const stockFound = stockQ && stocky ? await Promise.all([libOff.has("nasa") ? null : nasaSearch((u, init) => fetch(u, init), stockQ), libOff.has("nasa") ? null : nasaVideoSearch((u, init) => fetch(u, init), stockQ), libOff.has("archive") ? null : archiveSearch((u, init) => fetch(u, init), stockQ)]) : null;
+  /* The Library of Congress takes up to a minute, so it is asked in a job and the page looks again (src/film-voices.ts). Asked once for the same words. */
+  if (stockQ && talky) {
+    const ask = await askSearch(c.env.DB, project.id, stockQ);
+    if (ask.send) {
+      const job = await createJob(c.env.DB, { user_id: user.id, type: "voice-search", ref_id: ask.id });
+      await dispatch(c.env, c.executionCtx, { type: "film-voice-search", jobId: job.id, userId: user.id, projectId: project.id, id: ask.id });
+    }
+  }
+  const talk = talky ? { search: stockQ ? await voiceSearch(c.env.DB, project.id, stockQ) : null, voices: await filmVoices(c.env.DB, project.id) } : null;
   /* Pixabay, on the person's own key (src/stock-pixabay.ts): searched beside the others when there is one; with none, the page says where to add it. */
   const pixKey = STOCK_KINDS.includes(shotB.picture.kind) ? await serviceKey(c.env, user.id, "pixabay") : null;
-  const pixabay = !STOCK_KINDS.includes(shotB.picture.kind) ? null : !pixKey ? false : stockQ ? await pixabaySearch((u, init) => fetch(u, init), pixKey, stockQ) : null;
+  const pixabay = !stocky ? null : !pixKey ? false : stockQ ? await pixabaySearch((u, init) => fetch(u, init), pixKey, stockQ) : null;
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Shot", email: user.email },
       renderShot({
+        lib: { asks: librariesSay(new Set([...libOff, ...(stocky ? [] : (["nasa", "archive"] as const)), ...(talky ? [] : (["loc"] as const))]), stocky && pixKey ? ["Pixabay"] : []), q: stockQ, nasa: !libOff.has("nasa"), talk },
         voice: ((t) => (t?.voice ? { who: t.voice.who, sub: t.voice.sub, url: t.voice.url, src: `/media/${t.r2Key}` } : null))(now.takes.filter((t) => t.ref.section === ref.section && t.ref.i === ref.i).at(-1)),
         projectId: project.id, film: now.film, section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
         clip: clipOf(now.clips, ref),
@@ -9893,6 +9907,15 @@ app.post("/settings/service-key", async (c) => {
   return c.redirect(`/settings?sk=${f.service}&said=${out.code}#sk-${f.service}`, 303);
 });
 
+/* A library switched on or off (src/libraries.ts): off, nothing asks it. */
+app.post("/settings/library", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const f = await c.req.parseBody();
+  if (isLibrary(f.library)) await setLibrary(c.env.DB, user.id, f.library, f.on === "1");
+  return c.redirect("/settings#libraries", 303);
+});
+
 app.post("/settings/service-key/off", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -10166,6 +10189,7 @@ app.get("/settings", async (c) => {
           last_import_at: x.last_import_at,
         })),
         ownKey: await ownKey(c.env, user.id),
+        librariesOff: await librariesOff(c.env.DB, user.id),
         pixabay: {
           key: await serviceKeyShown(c.env, user.id, "pixabay"),
           said: (() => {

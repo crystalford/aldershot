@@ -4737,6 +4737,18 @@ document.querySelectorAll(".clip-here").forEach((btn) => {
     f.addEventListener("submit", () => { const b = f.querySelector("button[type=submit]"); if (b) { b.textContent = "Cutting it…"; setTimeout(() => { b.disabled = true; }, 0); } });
   });
   if (document.getElementById("voice-wait")) setTimeout(() => location.reload(), 5000);
+  /* On a shot's page the Library of Congress is one group of several: the page is drawn again once, when its answer is in, and the other libraries aren't asked again while it waits. */
+  const talk = document.getElementById("talk-wait");
+  if (talk && talk.dataset.src) {
+    let tries = 0;
+    const look = async () => {
+      tries++;
+      const html = await fetch(talk.dataset.src).then((r) => (r.ok ? r.text() : "")).catch(() => "");
+      if (html && !html.includes('id="voice-wait"')) { location.hash = "talk"; location.reload(); return; }
+      if (tries < 30) setTimeout(look, 4000);
+    };
+    setTimeout(look, 4000);
+  }
 }
 
 /* The film's music (src/film-music.ts): one audio file, sent as it is, with its name and its length for the page. */

@@ -241,6 +241,7 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE film_takes (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL,
       block INTEGER NOT NULL, r2_key TEXT NOT NULL, dur_ms INTEGER, created_at INTEGER NOT NULL,
       verdict TEXT, reason TEXT, words TEXT, measured_ms INTEGER, mime TEXT, layout TEXT, voice TEXT);
+    CREATE TABLE library_off (user_id TEXT NOT NULL, library TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, library));
     CREATE TABLE film_voices (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, item_id TEXT NOT NULL, title TEXT NOT NULL, who TEXT, made TEXT, place TEXT, about TEXT,
       from_url TEXT NOT NULL, licence TEXT NOT NULL, r2_key TEXT, bytes INTEGER NOT NULL DEFAULT 0, seconds REAL, words TEXT, why TEXT, asked_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
     CREATE TABLE film_voice_searches (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, q TEXT NOT NULL, asked TEXT, found TEXT, why TEXT, asked_at INTEGER NOT NULL);

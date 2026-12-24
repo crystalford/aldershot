@@ -51,6 +51,8 @@ export interface Recording {
   url: string;
   /** Its record says there are no known restrictions on using it. */
   free: boolean;
+  /** A picture the Library shows beside it, when it has one: most recordings have none. */
+  thumb?: string;
 }
 
 const list = (v: unknown): string[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]).filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim());
@@ -121,7 +123,8 @@ export function readLoc(v: unknown): Recording[] {
     const id = /loc\.gov\/item\/([^/]+)\/?$/.exec(typeof r.id === "string" ? r.id : "")?.[1];
     if (!id || !isLocId(id) || !list(r.online_format).includes("audio") || !isTalk(r) || out.some((x) => x.id === id)) continue;
     const item = { access_restricted: r.access_restricted, location: r.location, date: r.date, description: r.description, ...((r.item ?? {}) as Record<string, unknown>) };
-    out.push(recordingOf(id, list(r.title)[0] ?? id, item));
+    const thumb = list(r.image_url).find((u) => /^https:\/\/(tile|www)\.loc\.gov\/.+\.(jpe?g|png|gif)(#.*)?$/i.test(u));
+    out.push({ ...recordingOf(id, list(r.title)[0] ?? id, item), ...(thumb ? { thumb } : {}) });
   }
   return [...out.filter((x) => x.free), ...out.filter((x) => !x.free)];
 }

@@ -10,6 +10,7 @@
  * with no events shows $0.00 rather than a plausible-looking figure.
  */
 
+import { LIBRARIES, LIBRARIES_HEAD, LIBRARIES_SAYS, LIBRARY_IDS, OWN_KEY_HEAD, SCOUT_LOOKS, SCOUT_LOOKS_HEAD, type LibraryId } from "../../libraries.ts";
 import { AGENT_DROP, AGENT_HEAD, AGENT_MAKE, AGENT_ONCE, AGENT_REMAKE, AGENT_SAYS, type AgentKey } from "../../agent.ts";
 import { KEYED, MAKER_TEXT, type KeyedMaker, type Maker } from "../../picture-makers.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE } from "../tokens.ts";
@@ -53,6 +54,8 @@ export interface CostLine {
 }
 
 export interface SettingsData {
+  /** The libraries switched off (src/libraries.ts). Absent: the list isn't drawn. */
+  librariesOff?: ReadonlySet<LibraryId>;
   /** How much the assistant decides by itself, and whether Scout looks outside your footage. They were on the screen for starting something; they are defaults, so they are here. Absent: the block isn't shown. */
   prefs?: { askMode: AskMode; outsidePref: OutsidePref };
   /** The home downloader (src/home-fetch.ts), the owner's alone for now: where it is, and the site's address for the line that removes it. Absent: the block isn't drawn. */
@@ -723,12 +726,36 @@ function laterRow(name: string, says: string): string {
   </div>`;
 }
 
+/** Every library, what it has and on what terms, with its switch; then where Scout looks, which has none: he links and never copies. */
+function librariesBlock(off: ReadonlySet<LibraryId> | undefined): string {
+  const head = `<div id="libraries" style="margin-top:22px;font-size:${SIZE.meta};font-weight:600;color:${C.ink45};scroll-margin-top:96px">${LIBRARIES_HEAD}</div>`;
+  if (!off) return head;
+  const row = (id: LibraryId): string => {
+    const on = !off.has(id), l = LIBRARIES[id];
+    return `<div class="library" data-library="${id}" data-on="${on ? "1" : "0"}" style="margin-top:8px;padding:14px 18px;border-radius:${RADIUS.card};background:${C.surface};display:flex;gap:14px;align-items:flex-start">
+      <div style="flex:1;min-width:0">
+        <div style="font-size:${SIZE.body};font-weight:600;color:${on ? C.ink : C.ink45}">${esc(l.name)}</div>
+        <div style="margin-top:3px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70};max-width:620px">${esc(l.has)}</div>
+        <div style="margin-top:2px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45};max-width:620px">${esc(l.terms)}</div>
+      </div>
+      <form method="post" action="/settings/library" style="flex:none;margin:0"><input type="hidden" name="library" value="${id}"><input type="hidden" name="on" value="${on ? "0" : "1"}">
+        <button type="submit" role="switch" aria-checked="${on}" aria-label="${esc(l.name)}" title="${on ? "On — switch off" : "Off — switch on"}" style="display:block;width:36px;height:21px;border-radius:99px;border:none;padding:0;background:${on ? ACCENT.green : "rgba(236,236,241,0.18)"};position:relative;cursor:pointer"><span style="position:absolute;top:2.5px;left:${on ? "17.5px" : "2.5px"};width:16px;height:16px;border-radius:50%;background:#FFFFFF"></span></button></form>
+    </div>`;
+  };
+  return `${head}
+  <div style="margin-top:4px;font-size:${SIZE.meta};color:${C.ink45};max-width:620px">${LIBRARIES_SAYS}</div>
+  ${LIBRARY_IDS.map(row).join("")}
+  <div style="margin-top:22px;font-size:${SIZE.meta};font-weight:600;color:${C.ink45}">${SCOUT_LOOKS_HEAD}</div>
+  ${SCOUT_LOOKS.map(([n, s]) => laterRow(n, s)).join("")}
+  <div style="margin-top:22px;font-size:${SIZE.meta};font-weight:600;color:${C.ink45}">${OWN_KEY_HEAD}</div>`;
+}
+
 function integrationsBlock(d: SettingsData): string {
   return `<div id="integrations" style="scroll-margin-top:96px">${sectionLabel("Integrations")}</div>
   <div data-content style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45};max-width:620px">${esc(INTEGRATIONS_WHAT)}</div>
   ${ownKeyBlock(d.ownKey)}
   ${picturesBlock(d.pictures)}
-  <div style="margin-top:22px;font-size:${SIZE.meta};font-weight:600;color:${C.ink45}">Libraries</div>
+  ${librariesBlock(d.librariesOff)}
   ${pixabayBlock(d.pixabay)}
   ${laterRow("Epidemic Sound", EPIDEMIC_SAYS)}
   <div style="margin-top:22px;font-size:${SIZE.meta};font-weight:600;color:${C.ink45}">Not yet</div>

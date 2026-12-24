@@ -54,7 +54,8 @@ import { dayField, rampable, spanIn, spanSays } from "../../film-ramp.ts";
 import { MONTAGE_BEEPS, MONTAGE_COUNT, MONTAGE_GLITCH, MONTAGE_LEAST, MONTAGE_MUSIC, stillsSay } from "../../film-montage.ts";
 import type { Reel } from "../../film-reels.ts";
 import { reelLinks } from "./film-reel.ts";
-import { voiceBlock } from "./film-voices.ts";
+import { talkGroup, voiceBlock } from "./film-voices.ts";
+import type { Voice, VoiceSearch } from "../../film-voices.ts";
 import { ARCHIVE_CARE, ARCHIVE_FIND, ARCHIVE_FIND_SAYS, ARCHIVE_HEAD, ARCHIVE_NONE, ARCHIVE_PROBLEMS, ARCHIVE_SAYS, ARCHIVE_USE, type ArchiveFound, type ArchiveProblem } from "../../stock-archive.ts";
 import { NASA_TERMS_URL, STOCK_CARE, STOCK_HEAD, STOCK_KINDS, STOCK_NONE, STOCK_PROBLEMS, STOCK_Q_MAX, STOCK_SAYS, STOCK_USE, STOCK_USE_VIDEO, STOCK_VIDEO_HEAD, STOCK_VIDEO_NONE, STOCK_VIDEO_SAYS, longSays, theirsSays, type StockFound } from "../../stock-nasa.ts";
 import { picName } from "../../film-pitch.ts";
@@ -148,6 +149,8 @@ export interface ShotPageData {
   pixabay?: PixFound | null | false;
   /** Whose recording tells this shot, when one does (src/film-voices.ts). */
   voice?: { who: string; sub: string; url: string; src: string } | null;
+  /** The libraries' search on this shot (src/libraries.ts): which are asked, what was asked for, and what the Library of Congress has of people talking (src/film-voices.ts). */
+  lib?: { asks: string; q: string; nasa: boolean; talk: { search: VoiceSearch | null; voices: Voice[] } | null };
   projectId: string;
   film: ComputedFilm;
   section: ComputedSection;
@@ -858,7 +861,13 @@ function pixabayBlock(projectId: string, at: string, found: PixFound | null | fa
   </div>`;
 }
 
-function stockBlock(projectId: string, at: string, shows: string, found: StockFound | null, videos: StockFound | null, why: string | null, field: string, quiet: string): string {
+/** One box asks every library that is on (src/libraries.ts, decision 66). What it is called, and what it says it searches. */
+export const LIB_HEAD = "Search the libraries";
+export const LIB_SAYS = "Pictures, film and recordings of people that a film is free to use. What you use is copied into this film and credited.";
+export const LIB_WHICH = "Which libraries";
+export const LIB_NONE_ON = "Every library is switched off.";
+
+function stockBlock(projectId: string, at: string, shows: string, found: StockFound | null, videos: StockFound | null, why: string | null, field: string, quiet: string, lib: { asks: string; q: string; nasa: boolean }): string {
   const problem = why && Object.hasOwn(STOCK_PROBLEMS, why) ? STOCK_PROBLEMS[why as keyof typeof STOCK_PROBLEMS] : found && "problem" in found ? STOCK_PROBLEMS[found.problem] : null;
   const list = found && "list" in found ? found.list : null;
   const cards = (list ?? [])
@@ -900,13 +909,15 @@ function stockBlock(projectId: string, at: string, shows: string, found: StockFo
       </div>`
     : "";
   return `<div id="stock" style="margin-top:22px;padding-top:18px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
-    <div style="font-size:13px;font-weight:600">${STOCK_HEAD}</div>
-    <div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${STOCK_SAYS}</div>
+    <div style="font-size:13px;font-weight:600">${LIB_HEAD}</div>
+    <div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${LIB_SAYS}</div>
+    <div style="margin-top:4px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}"><span data-content>${esc(lib.asks ? `It asks ${lib.asks}.` : LIB_NONE_ON)}</span> <a href="/settings#libraries" style="color:${C.ink70}">${LIB_WHICH}</a></div>
     <form method="get" action="/p/${esc(projectId)}/film/shot#stock" style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap">
       <input type="hidden" name="at" value="${esc(at)}">
-      <input name="stock" type="search" maxlength="${STOCK_Q_MAX}" value="${esc(found?.q ?? shows)}" placeholder="Search NASA’s pictures" aria-label="Search NASA’s pictures" style="${field};flex:1 1 220px;min-width:0">
+      <input name="stock" type="search" maxlength="${STOCK_Q_MAX}" value="${esc(lib.q || found?.q || shows)}" placeholder="${LIB_HEAD}" aria-label="${LIB_HEAD}" style="${field};flex:1 1 220px;min-width:0">
       <button type="submit" style="${quiet}">Search</button>
     </form>
+    ${lib.nasa && (list || problem) ? `<div id="nasa" style="margin-top:18px;font-size:13px;font-weight:600">${STOCK_HEAD}</div>${list?.length ? `<div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${STOCK_SAYS}</div>` : ""}` : ""}
     ${problem ? `<div role="status" data-content style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink}">${esc(problem)}</div>` : ""}
     ${
       list
@@ -1097,7 +1108,8 @@ export function renderShot(d: ShotPageData): string {
     <div style="margin-top:16px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Edits are saved as changes to the plan, never over it.</div>
     ${ownLine(b) ? voiceBlock(d.projectId, at, d.voice ?? null) : ""}
     ${CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage") : ""}
-    ${STOCK_KINDS.includes(b.picture.kind) ? stockBlock(d.projectId, at, stockWords(b.picture.what), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet) + archiveBlock(d.projectId, at, d.archive ?? null, d.stockWhy ?? null, quiet) + reelLinks(d.projectId, at, d.reels ?? []) + pixabayBlock(d.projectId, at, d.pixabay ?? null, d.stockWhy ?? null, quiet) : ""}
+    ${STOCK_KINDS.includes(b.picture.kind) || (ownLine(b) && d.lib?.talk) ? stockBlock(d.projectId, at, stockWords(STOCK_KINDS.includes(b.picture.kind) ? b.picture.what : b.sound.text), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet, d.lib ?? { asks: "NASA and the Internet Archive", q: "", nasa: true }) + (d.lib?.talk ? talkGroup(d.projectId, at, d.lib.q, d.lib.talk.search, d.lib.talk.voices, d.now) : "") : ""}
+    ${STOCK_KINDS.includes(b.picture.kind) ? archiveBlock(d.projectId, at, d.archive ?? null, d.stockWhy ?? null, quiet) + reelLinks(d.projectId, at, d.reels ?? []) + pixabayBlock(d.projectId, at, d.pixabay ?? null, d.stockWhy ?? null, quiet) : ""}
     ${pickForm(d.projectId, at, d)}
     ${d.fetching ? fetchBlock(d.projectId, at, d.fetching, quiet) : ""}
     ${d.link && isReal(b.picture.kind) ? linkForm(d.projectId, at, d.link, field, button) : ""}

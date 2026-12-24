@@ -17,8 +17,9 @@ import { fmt } from "../../rules.ts";
 import { closestLines, searchNow, voiceLines, voiceNow, VOICE_Q_MAX, type Voice, type VoiceLine, type VoiceSearch } from "../../film-voices.ts";
 import type { Recording } from "../../voices-loc.ts";
 
-export const VOICES_HEAD = "A real voice";
-export const VOICES_SAYS = "People who were there, recorded and kept by the Library of Congress. One line of theirs can take the place of this one, over whatever the shot shows.";
+export const VOICES_HEAD = "Recordings of people talking";
+export const VOICES_SAYS = "Interviews, oral histories and speeches kept by the Library of Congress. A recording has no picture, so one sentence from it plays over what the shot shows, in place of the shot’s line.";
+export const VOICE_ON = "Told by a recording";
 export const VOICES_FIND = "Find a recording";
 export const VOICES_ASK = "What are they talking about?";
 export const VOICES_WAIT = "Asking the Library of Congress. It takes ten seconds to a minute.";
@@ -141,7 +142,7 @@ function openVoice(d: VoicesPageData, v: Voice): string {
 export function renderVoices(d: VoicesPageData): string {
   const s = d.search ? searchNow(d.search, d.now) : null, found = d.search?.found ?? [];
   const wrap = (inner: string): string => `<div style="max-width:820px;margin:0 auto">
-    <a href="/p/${esc(d.projectId)}/film/shot?at=${encodeURIComponent(d.at)}#voice" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the shot</a>
+    <a href="/p/${esc(d.projectId)}/film/shot?at=${encodeURIComponent(d.at)}#talk" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the shot</a>
     <h1 style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${VOICES_HEAD}</h1>
     <div style="margin-top:8px;max-width:620px;${say}">${VOICES_SAYS}</div>
     <div data-content style="margin-top:14px;padding-left:12px;box-shadow:inset 2px 0 0 ${C.ink32};font-size:${SIZE.body};line-height:1.5;color:${C.ink70}">“${esc(d.line)}”</div>
@@ -166,14 +167,57 @@ export function renderVoices(d: VoicesPageData): string {
 
 /** On a shot's page: whose recording tells it, or the way to find one. */
 export function voiceBlock(projectId: string, at: string, on: { who: string; sub: string; url: string; src: string } | null): string {
-  const go = `<a href="/p/${esc(projectId)}/film/voices?at=${encodeURIComponent(at)}" style="${quiet};display:inline-block;text-decoration:none">${on ? "Find another" : VOICES_FIND}</a>`;
-  return `<div id="voice" style="margin-top:22px;scroll-margin-top:96px"><div style="font-size:13px;font-weight:600">${VOICES_HEAD}</div>
+  /* Only when one is on the shot: finding one is the libraries' search, like any other find (decision 66). */
+  if (!on) return "";
+  const go = `<a href="/p/${esc(projectId)}/film/voices?at=${encodeURIComponent(at)}" style="${quiet};display:inline-block;text-decoration:none">Choose another line</a>`;
+  return `<div id="voice" style="margin-top:22px;scroll-margin-top:96px"><div style="font-size:13px;font-weight:600">${VOICE_ON}</div>
     ${
       on
         ? `<div style="margin-top:8px;padding:12px 14px;border-radius:${RADIUS.card};background:${C.surface}"><div style="font-size:${SIZE.body}"><span data-content>${esc(on.who)}</span></div><div style="margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}"><span data-content>${esc(on.sub)}</span> · <a href="${esc(on.url)}" rel="noreferrer" style="color:${C.ink70}">its page at the Library of Congress</a></div>
             <audio controls preload="metadata" src="${esc(on.src)}" style="display:block;width:100%;max-width:460px;height:38px;margin-top:10px"></audio>
             <div style="margin-top:8px;font-size:${SIZE.meta};color:${C.ink45}">${VOICES_WORDS}</div>
             <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">${go}<form method="post" action="/p/${esc(projectId)}/film/voices/off" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><button type="submit" style="${quiet}">${VOICES_OFF}</button></form></div></div>`
-        : `<div style="margin-top:6px;max-width:620px;${say}">${VOICES_SAYS}</div><div style="margin-top:10px">${go}</div>`
+        : ""
     }</div>`;
+}
+
+/**
+ * PEOPLE TALKING, as one group of a shot's library search (src/libraries.ts):
+ * what the Library of Congress has on the words searched for. It answers
+ * slowly, so the group says it is being asked and the page looks again by
+ * itself (src/ui/client.ts). A card is a picture where the Library has one
+ * and the year where it hasn't; one that can be used opens to its words, and
+ * one that can't says so and links to its page.
+ */
+export const TALK_HEAD = "People talking, from the Library of Congress";
+export const TALK_SAYS = "Interviews, oral histories and speeches. Open one to read what is said and hear it. One sentence of it can then play over this shot, in place of its line.";
+export const TALK_OPEN = "Open it";
+export const TALK_NEEDS = "Needs permission";
+export function talkGroup(projectId: string, at: string, q: string, search: VoiceSearch | null, voices: readonly Voice[], now = Date.now()): string {
+  if (!search) return "";
+  const s = searchNow(search, now), found = search.found ?? [];
+  const wrap = (inner: string): string => `<div id="talk" style="margin-top:18px;scroll-margin-top:96px"><div style="font-size:13px;font-weight:600">${TALK_HEAD}</div>${inner}</div>`;
+  if (s.state === "working") return wrap(`<div id="talk-wait" role="status" data-src="/p/${esc(projectId)}/film/voices?at=${encodeURIComponent(at)}&q=${encodeURIComponent(q)}" style="margin-top:6px;${say}">${VOICES_WAIT}</div>`);
+  if (s.state === "failed") return wrap(`<div role="status" data-content style="margin-top:6px;${say};color:${C.ink}">${esc(s.why ?? "")}</div>`);
+  if (!found.length) return wrap(`<div style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink45}">${VOICES_NONE}</div>`);
+  const cards = found
+    .map((r) => {
+      const have = voices.find((v) => v.itemId === r.id);
+      const tile = r.thumb
+        ? `<img alt="" referrerpolicy="no-referrer" loading="lazy" src="${esc(r.thumb)}" style="display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:6px;background:#000">`
+        : `<div aria-hidden="true" style="display:flex;flex-direction:column;justify-content:flex-end;min-height:64px;padding:10px;border-radius:6px;background:${C.pill}"><span data-content style="font-size:22px;font-weight:600;letter-spacing:-0.02em;color:${C.ink70}">${esc(r.made ?? "")}</span><span style="font-size:${SIZE.meta};color:${C.ink45}">Sound only</span></div>`;
+      const press = !r.free
+        ? `<span style="margin-top:auto;padding:7px 0;font-size:${SIZE.meta};color:${C.ink45}">${TALK_NEEDS}</span>`
+        : have
+          ? `<a href="/p/${esc(projectId)}/film/voices?at=${encodeURIComponent(at)}&v=${esc(have.id)}" style="${quiet};margin-top:auto;text-align:center;text-decoration:none">${TALK_OPEN}</a>`
+          : `<form method="post" action="/p/${esc(projectId)}/film/voices/listen" style="margin:auto 0 0;display:flex"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="item" value="${esc(r.id)}"><input type="hidden" name="title" value="${esc(r.title)}"><button type="submit" style="${quiet};flex:1">${TALK_OPEN}</button></form>`;
+      return `<div style="display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:8px;background:${C.surface}">${tile}
+        <a data-content href="${esc(r.url)}" rel="noreferrer" style="font-size:${SIZE.meta};line-height:1.4;color:${C.ink70};text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(r.title)}</a>
+        ${r.who || r.place ? `<span data-content style="font-size:${SIZE.meta};color:${C.ink45}">${esc([r.who, r.place].filter(Boolean).join(" · "))}</span>` : ""}
+        ${press}</div>`;
+    })
+    .join("");
+  return wrap(`<div style="margin-top:6px;max-width:620px;${say}">${TALK_SAYS}</div>
+    <div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px">${cards}</div>
+    <div style="margin-top:8px;max-width:620px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${VOICES_CARE} ${VOICES_COUNTS}</div>`);
 }
