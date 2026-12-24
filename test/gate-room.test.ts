@@ -87,3 +87,11 @@ test("ACCEPTANCE: the real repo passes, and says how many it checked", () => {
      the broken matcher printed. */
   assert.match(line, /\d+ token budgets/);
 });
+
+test("ACCEPTANCE: a call that measures its own room passes only when it also says the answer was cut off", () => {
+  /* src/said-find.ts can't go through callReason (a provider's own tool, and turns that pause), so it hands its count to reportRoom and tells the person. Measuring without saying, or saying without measuring, is still an unwatched budget. */
+  const probe = (body: string) => (dir: string) => writeFileSync(join(dir, "src", "gate-room-probe.ts"), `import { reportRoom } from "./llm.ts";\nconst P = { cut: "It was cut off." };\nconst fail = (w: string) => w;\nexport const probe = () => { const b = { max_tokens: 100 }; ${body} return b; };\n`);
+  assert.match(roomLine(probe(`if (reportRoom("probe", 100, 100)) fail(P.cut);`)), /^✔/);
+  assert.match(roomLine(probe(`reportRoom("probe", 100, 100);`)), /^✘[\s\S]*gate-room-probe\.ts/, "measured and never said");
+  assert.match(roomLine(probe(`fail(P.cut);`)), /^✘[\s\S]*gate-room-probe\.ts/, "said and never measured");
+});

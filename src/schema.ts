@@ -394,6 +394,21 @@ const STATEMENTS: string[] = [
    )`,
   `CREATE INDEX IF NOT EXISTS film_voice_searches_by_project ON film_voice_searches(project_id, asked_at)`,
 
+  /* A line half remembered, looked for on the web from one shot (src/said-find.ts): the links kept, or why there are none, and what the search cost on the person's key. */
+  `CREATE TABLE IF NOT EXISTS film_said_searches (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     at TEXT NOT NULL,
+     said TEXT NOT NULL,
+     who TEXT NOT NULL DEFAULT '',
+     found TEXT,
+     why TEXT,
+     searches INTEGER,
+     usd REAL,
+     asked_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_said_searches_by_shot ON film_said_searches(project_id, at, asked_at)`,
+
   `CREATE TABLE IF NOT EXISTS film_takes (
      id TEXT PRIMARY KEY,
      project_id TEXT NOT NULL REFERENCES v2_projects(id),

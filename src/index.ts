@@ -96,6 +96,7 @@ import { isToldWay, setTold, TOLD_FIRST, type ToldWay } from "./film-wide.ts";
 const toldAsked = (v: unknown): ToldWay => (isToldWay(v) ? v : TOLD_FIRST);
 import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { checkLink } from "./link-check.ts";
+import { askSaid, saidSearch, tidy as tidySaid, SAID_MAX, SAID_PROBLEMS, WHO_MAX } from "./said-find.ts";
 import { spanIn } from "./film-ramp.ts";
 import { askTempo } from "./film-tempo.ts";
 import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-agent.ts";
@@ -4174,6 +4175,8 @@ app.get("/p/:id/film/shot", async (c) => {
               find: now.finds.find((f) => f.ref.section === ref.section && f.ref.i === ref.i) ?? null,
               linked: c.req.query("linked") === "1",
               problem: why === "url" ? "A link needs its web address, starting with http." : why === "when" ? "Say the moment as minutes and seconds, like 2:13." : null,
+              /* Find it from what was said (src/said-find.ts): the newest search from this shot, and whether the account has the key it runs on. */
+              said: { search: await saidSearch(c.env.DB, project.id, shotKey), key: Boolean(c.env.OWN_ANTHROPIC_KEY?.trim()), problem: why === "said" ? SAID_PROBLEMS.words : null },
             }
           : undefined,
         /* Every take of the line and every drawing of the shot that is still true of it, and the one in the film (the last, `picked`). */
@@ -4558,6 +4561,38 @@ app.post("/p/:id/film/link", async (c) => {
   /* Checked as it's pasted (src/link-check.ts): there, gone or not reached, and what it is — never its words, and nothing downloaded. A check that can't be kept doesn't lose the paste. */
   if (pasted) await recordLinkCheck(c.env.DB, project.id, read.link.url, await checkLink(read.link.url, read.link.atS ?? null)).catch((e) => console.warn(`[link] a check of a pasted link wasn't kept: ${e instanceof Error ? e.message : String(e)}`));
   return back("&linked=1");
+});
+
+/**
+ * FIND IT FROM WHAT WAS SAID (src/said-find.ts, decision 67): a line as it
+ * is remembered and who said it, looked for on the web by Claude on the
+ * person's own key. Written down first, then asked in a job; the shot's page
+ * looks again until it has an answer. With no key nothing is sent and the
+ * page says where one goes.
+ */
+app.post("/p/:id/film/said", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const ref = shotRef(text("at"));
+  if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  const shotKey = `${ref.section}:${ref.i}`;
+  const back = (q: string) => c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(shotKey)}${q}#said`, 303);
+  const shot = plan.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
+  if (!shot) return c.redirect(`/p/${project.id}/film`, 303);
+  if (!isReal(shot.picture.kind) || !c.env.OWN_ANTHROPIC_KEY?.trim()) return back("");
+  const said = tidySaid(text("said"), SAID_MAX), who = tidySaid(text("who"), WHO_MAX);
+  if (said.split(" ").filter((w) => w.length > 1).length < 3) return back("&why=said");
+  const ask = await askSaid(c.env.DB, project.id, shotKey, said, who);
+  if (ask.send) {
+    const job = await createJob(c.env.DB, { user_id: user.id, type: "said-search", ref_id: ask.id });
+    await dispatch(c.env, c.executionCtx, { type: "film-said", jobId: job.id, userId: user.id, projectId: project.id, id: ask.id });
+  }
+  return back("");
 });
 
 /** A shot put back as planned, or only its old words. The edits are switched off, never deleted. */

@@ -367,7 +367,7 @@ export async function purge(
     /* A recording copied in to be listened to (src/film-voices.ts), and the lines cut from it. */
     const { results: voices } = await db.prepare(`SELECT r2_key AS k FROM film_voices WHERE project_id = ?1 UNION SELECT r2_key FROM film_takes WHERE project_id = ?1 AND voice IS NOT NULL`).bind(id).all<{ k: string | null }>();
     for (const v of voices ?? []) if (v.k) keys.push(v.k);
-    for (const t of ["film_voices", "film_voice_searches"]) await db.prepare(`DELETE FROM ${t} WHERE project_id = ?`).bind(id).run();
+    for (const t of ["film_voices", "film_voice_searches", "film_said_searches"]) await db.prepare(`DELETE FROM ${t} WHERE project_id = ?`).bind(id).run();
   }
 
   let freedBytes = 0;
@@ -493,6 +493,7 @@ export async function closeAccount(
     db.prepare(`UPDATE site_errors SET user_id = NULL WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM film_reels WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM film_voice_searches WHERE project_id IN (SELECT id FROM v2_projects WHERE user_id=?)`).bind(userId),
+    db.prepare(`DELETE FROM film_said_searches WHERE project_id IN (SELECT id FROM v2_projects WHERE user_id=?)`).bind(userId),
     db.prepare(`DELETE FROM film_voices WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM v2_projects WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM v2_clips WHERE user_id=?`).bind(userId),

@@ -56,6 +56,7 @@ import type { Reel } from "../../film-reels.ts";
 import { reelLinks } from "./film-reel.ts";
 import { talkGroup, voiceBlock } from "./film-voices.ts";
 import type { Voice, VoiceSearch } from "../../film-voices.ts";
+import { centsSay, saidNow, SAID_MAX, SAID_SEARCHES, WHO_MAX, type SaidSearch } from "../../said-find.ts";
 import { ARCHIVE_CARE, ARCHIVE_FIND, ARCHIVE_FIND_SAYS, ARCHIVE_HEAD, ARCHIVE_NONE, ARCHIVE_PROBLEMS, ARCHIVE_SAYS, ARCHIVE_USE, type ArchiveFound, type ArchiveProblem } from "../../stock-archive.ts";
 import { NASA_TERMS_URL, STOCK_CARE, STOCK_HEAD, STOCK_KINDS, STOCK_NONE, STOCK_PROBLEMS, STOCK_Q_MAX, STOCK_SAYS, STOCK_USE, STOCK_USE_VIDEO, STOCK_VIDEO_HEAD, STOCK_VIDEO_NONE, STOCK_VIDEO_SAYS, longSays, theirsSays, type StockFound } from "../../stock-nasa.ts";
 import { picName } from "../../film-pitch.ts";
@@ -186,7 +187,7 @@ export interface ShotPageData {
    * link of the person's, and the box to paste one (the canvas's "Paste a
    * link"). Absent for any other shot.
    */
-  link?: { find: Find | null; problem?: string | null; linked?: boolean };
+  link?: { find: Find | null; problem?: string | null; linked?: boolean; said?: { search: SaidSearch | null; key: boolean; problem?: string | null } };
   /** The home downloader's word on this shot's find (src/home-fetch.ts, shotSays), for a person who has it. */
   fetching?: { line: string; failed: boolean } | null;
   /** Every take of this line still true of its words, oldest first, and which is in the film. */
@@ -270,6 +271,73 @@ function fetchBlock(projectId: string, at: string, f: { line: string; failed: bo
   return `<div id="fetch" role="status" style="margin:22px 0 0;padding:12px 14px;border-radius:8px;background:${C.surface};display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;scroll-margin-top:96px">
     <span data-content style="font-size:${SIZE.secondary};line-height:1.5;color:${f.failed ? C.ink : C.ink70};flex:1 1 260px">${esc(f.line)}</span>
     ${f.failed ? `<form method="post" action="/p/${esc(projectId)}/film/shot/fetch" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><button type="submit" style="${quiet}">${FETCH_AGAIN}</button></form>` : ""}
+  </div>`;
+}
+
+export const SAID_HEAD = "Find it from what was said";
+export const SAID_SAYS = "Type what you remember someone saying, and who said it if you know. Claude searches the web for the video or recording it is in.";
+export const SAID_COSTS = `It runs on your own Claude key: Claude’s price for the reading, and a cent each time it searches, ${SAID_SEARCHES} times at most. What it finds is linked, never downloaded.`;
+export const SAID_NO_KEY = "This runs on your own Claude key, and there isn’t one on your account.";
+export const SAID_ADD_KEY = "Add a key in Settings";
+export const SAID_WAIT = "Claude is searching the web. This takes up to a minute.";
+export const SAID_NONE = "Claude found nothing on the web that carries it. Try other words, or say who said it.";
+export const SAID_GO = "Find it";
+export const SAID_AGAIN = "Search again";
+export const SAID_USE = "Link it to this shot";
+export const SAID_UNHEARD = "Nobody here has listened to these. Open one and hear it before you keep it.";
+export const SAID_CLAUDE = "Claude:";
+export const saidSpent = (searches: number, usd: number): string => `Claude searched the web ${searches === 1 ? "once" : `${searches} times`}. It cost ${centsSay(usd)} on your key.`;
+
+/**
+ * FIND IT FROM WHAT WAS SAID (src/said-find.ts): the box, and under it the
+ * newest search from this shot — being made, its links, none, or why not.
+ * Each link is one the search itself returned and has been asked for; the
+ * sentence beside it is Claude's and is said to be.
+ */
+export function saidBlock(projectId: string, at: string, d: NonNullable<NonNullable<ShotPageData["link"]>["said"]>, field: string, button: string, quiet: string, now: number): string {
+  const s = d.search, st = s ? saidNow(s, now) : null;
+  const small = `display:block;margin:10px 0 5px;font-size:12.5px;color:${C.ink70}`;
+  const note = (t: string, alert = false) => `<div data-content role="${alert ? "alert" : "status"}" style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">${esc(t)}</div>`;
+  const cards =
+    s && st?.state === "ready"
+      ? `<div style="margin-top:6px;font-size:12.5px;line-height:1.5;color:${C.ink70}">${SAID_UNHEARD}</div>${(s.found ?? [])
+          .map(
+            (x) => `<div class="said-found" style="margin-top:12px;padding:12px 14px;border-radius:8px;background:${C.surface}">
+        <div data-content style="font-size:${SIZE.secondary};font-weight:600;line-height:1.4;overflow-wrap:anywhere">${esc(x.check.title ?? x.title ?? x.url)}</div>
+        <div data-content style="margin-top:3px;font-size:12.5px;color:${C.ink70};overflow-wrap:anywhere">${esc([x.check.where, x.check.who].filter(Boolean).join(" · "))}</div>
+        <div style="margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.cyan};font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${SAID_CLAUDE} <span data-content>${esc(x.why)}</span></div>
+        ${x.check.state === "unreached" ? `<div data-content style="margin-top:6px;font-size:12.5px;color:${ACCENT.red}">${esc(x.check.says)}</div>` : ""}
+        <div style="margin-top:10px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+          <form method="post" action="/p/${esc(projectId)}/film/link" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="url" value="${esc(x.url)}"><button type="submit" style="${quiet}">${SAID_USE}</button></form>
+          <a href="${esc(x.atS ? atMoment(x.url, x.atS) : x.url)}" target="_blank" rel="noopener" style="font-size:${SIZE.secondary};color:${C.ink};text-decoration:underline">Open it &nearr;</a>
+        </div>
+      </div>`,
+          )
+          .join("")}`
+      : "";
+  const under = !s || !st
+    ? ""
+    : st.state === "working"
+      ? `<div id="said-wait" data-src="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(at)}" role="status" style="margin-top:12px;font-size:${SIZE.secondary};color:${C.ink70}">${SAID_WAIT}</div>`
+      : st.state === "failed"
+        ? note(st.why ?? "", true)
+        : `${st.state === "none" ? note(SAID_NONE) : cards}${s.searches !== null && s.usd !== null ? `<div data-content style="margin-top:10px;font-size:12.5px;color:${C.ink70}">${esc(saidSpent(s.searches, s.usd))}</div>` : ""}`;
+  const head = `<div style="font-size:13px;font-weight:600">${SAID_HEAD}</div>
+    <div style="margin-top:6px;font-size:12.5px;line-height:1.5;color:${C.ink70}">${SAID_SAYS}</div>`;
+  const wrap = `margin:26px 0 0;padding-top:20px;border-top:1px solid ${C.hairline};scroll-margin-top:96px`;
+  if (!d.key) return `<div id="said" style="${wrap}">${head}<div style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">${SAID_NO_KEY} <a href="/settings#claude-key" style="color:${C.ink};text-decoration:underline">${SAID_ADD_KEY}</a></div></div>`;
+  return `<div id="said" style="${wrap}">${head}
+    <div style="margin-top:6px;font-size:12.5px;line-height:1.5;color:${C.ink70}">${SAID_COSTS}</div>
+    <form method="post" action="/p/${esc(projectId)}/film/said" style="margin:0">
+      <input type="hidden" name="at" value="${esc(at)}">
+      ${d.problem ? note(d.problem, true) : ""}
+      <label for="said-words" style="${small}">What was said, as you remember it</label>
+      <textarea id="said-words" name="said" required rows="2" maxlength="${SAID_MAX}" style="${field};resize:vertical">${esc(s?.said ?? "")}</textarea>
+      <label for="said-who" style="${small}">Who said it (you can leave this)</label>
+      <input id="said-who" name="who" type="text" maxlength="${WHO_MAX}" value="${esc(s?.who ?? "")}" style="${field};max-width:320px">
+      <div style="margin-top:14px"><button type="submit" style="${button};background:${C.ink};color:${C.canvas}"${st?.state === "working" ? " disabled" : ""}>${s ? SAID_AGAIN : SAID_GO}</button></div>
+    </form>
+    ${under}
   </div>`;
 }
 
@@ -1112,6 +1180,7 @@ export function renderShot(d: ShotPageData): string {
     ${STOCK_KINDS.includes(b.picture.kind) ? archiveBlock(d.projectId, at, d.archive ?? null, d.stockWhy ?? null, quiet) + reelLinks(d.projectId, at, d.reels ?? []) + pixabayBlock(d.projectId, at, d.pixabay ?? null, d.stockWhy ?? null, quiet) : ""}
     ${pickForm(d.projectId, at, d)}
     ${d.fetching ? fetchBlock(d.projectId, at, d.fetching, quiet) : ""}
+    ${d.link?.said && isReal(b.picture.kind) ? saidBlock(d.projectId, at, d.link.said, field, button, quiet, d.now ?? Date.now()) : ""}
     ${d.link && isReal(b.picture.kind) ? linkForm(d.projectId, at, d.link, field, button) : ""}
     ${d.claim && hasWords(b) ? claimForm(d.projectId, at, d.claim, field, button) : ""}
     ${made && b.shape === "globe" ? globeStillScript() : made || photoOn ? FOCUS_SCRIPT : ""}
