@@ -809,6 +809,26 @@ if (players.length) {
   /* The shot the page opened on is lit where it is; nothing is moved for it. */
   const open0 = first.root.querySelector(".now-edit");
   if (open0) light(decodeURIComponent(String(open0.href || "").split("at=")[1] || ""), false);
+  /* WHERE YOU LEFT OFF: the shot last opened from this list is marked when the list is shown again, and its section is open. Kept in this browser only; a browser that keeps nothing marks nothing. */
+  const hereKey = "aldershot-here-" + first.root.getAttribute("data-project");
+  try {
+    const was = localStorage.getItem(hereKey);
+    const row = was ? [...document.querySelectorAll(".film-shot")].find((r) => r.getAttribute("data-shot") === was) : null;
+    const line = row ? row.querySelector(".film-shot-says") : null;
+    if (line) {
+      const tag = document.createElement("span");
+      tag.className = "film-here";
+      tag.textContent = "You were here";
+      line.appendChild(tag);
+      const sec = row.closest("details");
+      if (sec) sec.open = true;
+    }
+  } catch (e) {}
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest('a[href*="/film/shot?at="]');
+    if (!a) return;
+    try { localStorage.setItem(hereKey, decodeURIComponent(String(a.getAttribute("href")).split("at=")[1].split("#")[0].split("&")[0])); } catch (e2) {}
+  });
   /* "Watch what it did": the shots a direction brought back, one after another. */
   const fmtS = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   const startReel = (a) => {

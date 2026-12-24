@@ -727,7 +727,31 @@ async function main() {
       if (back !== true) return back;
       /* Edit inside the row still goes to the shot. */
       await Promise.all([page.waitForLoadState("load"), rows.nth(1).getByRole("link", { name: "Edit" }).click()]);
-      return /\/film\/shot\?at=/.test(page.url()) || "Edit went to " + page.url();
+      if (!/\/film\/shot\?at=/.test(page.url())) return "Edit went to " + page.url();
+      /* Back on the list, the shot that was opened is where you were. */
+      await go(BASE + "/p/" + fid + "/film");
+      const here = await page.locator(".film-shot .film-here").evaluateAll((l) => l.map((x) => [x.closest(".film-shot").getAttribute("data-shot"), x.textContent]));
+      if (JSON.stringify(here) !== JSON.stringify([[second, "You were here"]])) return "where you left off is marked as " + JSON.stringify(here);
+      /* Where the film stands, and the one next move, which goes somewhere. */
+      if (!(await page.locator("#stands[data-level]").count())) return "the page doesn't say where the film stands";
+      const move = page.locator("#next-move a");
+      if ((await move.count()) !== 1) return "there are " + (await move.count()) + " next moves";
+      const to = await move.getAttribute("href");
+      const res = await page.request.get(BASE + to, { maxRedirects: 0 });
+      return res.status() === 200 || "the next move goes to " + to + ", which answers " + res.status();
+    });
+    /* A button that sends a form says it is working from the moment it is pressed (src/ui/client.ts); one whose form a script handles is left to that script. */
+    await press("a pressed button says it is working until the page answers, and a form a script handles is left alone", async () => {
+      await go(BASE + "/settings");
+      const got = await page.evaluate(async () => {
+        const make = (stop) => { const f = document.createElement("form"); f.method = "get"; f.action = "/health-nowhere"; f.target = "busy-sink"; const b = document.createElement("button"); b.type = "submit"; b.textContent = "Save it"; f.appendChild(b); if (stop) f.addEventListener("submit", (e) => e.preventDefault()); document.body.appendChild(f); return b; };
+        const sink = document.createElement("iframe"); sink.name = "busy-sink"; sink.style.display = "none"; document.body.appendChild(sink);
+        const sent = make(false), handled = make(true);
+        sent.click(); handled.click();
+        await new Promise((r) => setTimeout(r, 60));
+        return [sent.getAttribute("aria-busy"), sent.textContent, handled.getAttribute("aria-busy"), handled.textContent];
+      });
+      return JSON.stringify(got) === JSON.stringify(["true", "Save it…", null, "Save it"]) || "the buttons read " + JSON.stringify(got);
     });
     /* Find it from what was said (src/said-find.ts). It runs on the person's own Claude key and the gate has none, so
        this presses the half that spends nothing: with no key the shot offers the way to add one and no box, and a

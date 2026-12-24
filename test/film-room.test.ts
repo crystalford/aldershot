@@ -180,7 +180,8 @@ test("every button goes where its need says: Look through, Fill, Record", () => 
   /* One Look through per scene that's waiting on you, and the one at the top. */
   const f = filmFrom(plan);
   const looking = f.sections.filter((s) => sectionNeed(s).kind === "look").length;
-  assert.equal(links.filter(([, l]) => /Look through/.test(l)).length, looking + 1);
+  /* And the film's next move, when looking is it (src/film-standing.ts). */
+  assert.equal(links.filter(([, l]) => /Look through/.test(l)).length, looking + 1 + (/id="next-move" data-move="look"/.test(html) ? 1 : 0));
   /* And one Record per scene whose need is a line, pointing at its first line not yet recorded. */
   for (const s of f.sections.filter((x) => sectionNeed(x).kind === "record" && sectionNeed(x).action)) {
     const i = s.blocks.findIndex((b) => b.sound.mode === "vo" && b.sound.status !== "rec");
