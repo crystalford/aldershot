@@ -97,13 +97,13 @@ test("the player on the page: the first shot still, and the film as data a scrip
   assert.equal(JSON.parse(json).shots[0].what, "</script><script>alert(1)</script>");
   assert.equal(JSON.parse(json).shots.find((s: PlayShot) => s.find).find.href, "https://www.youtube.com/watch?v=abc&t=61s", "the find's link carries its moment");
   assert.match(html, /<span class="now-clock" data-content[^>]*>0:00 \/ 20:00<\/span>/);
-  assert.match(html, /Section 1 of 21, block 1 of 1/);
+  assert.match(html, /Section 1 of 21, shot 1 of 1/);
   assert.equal(renderNow("p1", [], 0), "", "no film, no player");
 });
 
 /* ── the script, against a stand-in page ─────────────────────────────── */
 
-function stage(search = "", list: PlayShot[] = shots, reels: unknown[] | null = null) {
+function stage(search = "", list: PlayShot[] = shots, reels: unknown[] | null = null, sticky = true) {
   const mk = (cls = "") => {
     const fns: Record<string, Array<(e: unknown) => void>> = {};
     const el: Record<string, unknown> & { fire: (k: string, e?: unknown) => void } = {
@@ -115,6 +115,10 @@ function stage(search = "", list: PlayShot[] = shots, reels: unknown[] | null = 
       querySelector: (): unknown => null,
       closest: () => null,
       scrollIntoView() { (this as Record<string, unknown>).scrolled = true; },
+      contains: (_x: unknown) => false,
+      dispatchEvent(e: { type: string }) { (fns[e.type] ?? []).forEach((f) => f(e)); },
+      classList: ((on: Set<string>) => ({ on, add: (c: string) => void on.add(c), remove: (c: string) => void on.delete(c) }))(new Set<string>()),
+      getBoundingClientRect() { const top = Number((this as Record<string, unknown>).top ?? 2000); return { top, bottom: top + 60 }; },
       fire(k: string, e: unknown = {}) { (fns[k] ?? []).forEach((f) => f(e)); },
     };
     return el;
@@ -133,18 +137,20 @@ function stage(search = "", list: PlayShot[] = shots, reels: unknown[] | null = 
   const data = { textContent: json };
   const doc = mk("doc");
   doc.getElementById = (id: string) => (id === "now" ? root : id === "film-play" ? data : null);
-  if (reels) (doc as Record<string, unknown>).querySelectorAll = (q: string) => (q === ".talk-reel" ? reels : []);
+  /* The film's list beside the player: a row a shot, each in its section. */
+  const rows = list.filter((x) => x.look !== "credits").map((x) => { const r = mk("film-shot"); (r.attrs as Record<string, string>)["data-shot"] = `${x.section}:${x.shot - 1}`; const sec = { open: false }; r.closest = () => sec as never; return Object.assign(r, { sec }); });
+  (doc as Record<string, unknown>).querySelectorAll = (q: string) => (q === ".talk-reel" ? (reels ?? []) : q === ".film-shot" ? rows : []);
   const audios: Array<{ src: string; currentTime: number; playing: boolean; play: () => Promise<void>; pause: () => void; preload: string }> = [];
   class FakeAudio { src: string; currentTime = 0; playing = false; preload = ""; constructor(src: string) { this.src = src; audios.push(this); } play() { this.playing = true; return Promise.resolve(); } pause() { this.playing = false; } }
   let clock = 0;
   const frames: Array<(t: number) => void> = [];
   const body = /^<script type="module">\n([\s\S]*)<\/script>$/.exec(playerScript())![1];
   new Function("document", "location", "performance", "requestAnimationFrame", "Audio", "getComputedStyle", "URL", body)(
-    doc, { href: `http://x/p/1/film${search}` }, { now: () => clock }, (f: (t: number) => void) => frames.push(f), FakeAudio, () => ({ position: "sticky" }), URL,
+    doc, { href: `http://x/p/1/film${search}` }, { now: () => clock }, (f: (t: number) => void) => frames.push(f), FakeAudio, () => ({ position: sticky ? "sticky" : "static" }), URL,
   );
   const E = drawingEngine();
   return {
-    els, marks, audios, E, mk, root,
+    els, marks, audios, E, mk, root, rows, doc,
     click(target: unknown) { doc.fire("click", { target, preventDefault() {} }); },
     /** Move the clock on and run the frames that were waiting. */
     run(ms: number) { clock += ms; for (const f of frames.splice(0)) f(clock); },
@@ -371,9 +377,9 @@ test("the script with the rules off: no black anywhere, and the credits come up 
   assert.equal(p.hidden("now-credit"), true);
 });
 
-test("Edit this block opens the shot that is playing, and the credits are not a shot", () => {
+test("Edit this shot opens the shot that is playing, and the credits are not a shot", () => {
   const html = renderNow("p1", shots, film.totalS);
-  assert.match(html, /<a class="now-edit" href="\/p\/p1\/film\/shot\?at=s1%3A0"[^>]*>Edit this block<\/a>/);
+  assert.match(html, /<a class="now-edit" href="\/p\/p1\/film\/shot\?at=s1%3A0"[^>]*>Edit this shot<\/a>/);
   const list = wideShots({ credits: false });
   const p = stage("", list);
   const href = () => String((p.els["now-edit"] as unknown as { href: string }).href);
@@ -522,6 +528,8 @@ test("two players sharing a pair play, pause and step together; one unpaired goe
       querySelector: (_q: string): unknown => null,
       closest: () => null,
       scrollIntoView() {},
+      dispatchEvent(e: { type: string }) { (fns[e.type] ?? []).forEach((f) => f(e)); },
+      querySelectorAll: (_q: string): unknown[] => [],
       fire(k: string, e: unknown = {}) { (fns[k] ?? []).forEach((f) => f(e)); },
     };
   };
@@ -553,7 +561,7 @@ test("two players sharing a pair play, pause and step together; one unpaired goe
     doc, { href: "http://x/p/1/film/scenes" }, { now: () => clock }, (f: (t: number) => void) => frames.push(f), FakeAudio, () => ({ position: "static" }), URL,
   );
   const run = (ms: number) => { clock += ms; for (const f of frames.splice(0)) f(clock); };
-  assert.equal(a.text("now-pos"), "Section 3 of 21, block 1 of 3", "the film's scene count, though the player shows one scene");
+  assert.equal(a.text("now-pos"), "Section 3 of 21, shot 1 of 3", "the film's scene count, though the player shows one scene");
   a.els["now-play"].fire("click");
   run(3000);
   assert.deepEqual([a.text("now-state"), b.text("now-state"), alone.text("now-state")], ["playing", "playing", "paused"]);
@@ -673,4 +681,52 @@ test("a reel none of whose shots are in the film is not offered; one asked for i
 test("a reel in the address opens the film unscoped: the line that carries its button is said to the whole film", () => {
   const src = readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8");
   assert.match(src, /const reelAsked = Boolean\(c\.req\.query\("reel"\)\);\s+const asked = reelAsked \? null : \(c\.req\.query\("scene"\) \?\? null\);/);
+});
+
+/* ── the film's list beside the player (src/ui/pages/film.ts) ─────────── */
+
+test("the list follows the film: the row of the shot that is on is lit, its section opened and the row brought into view", () => {
+  const real = shots.filter((s) => s.look !== "credits"), at = (i: number) => `${real[i].section}:${real[i].shot - 1}`;
+  const lit = (p: ReturnType<typeof stage>) => p.rows.filter((r) => (r.classList as unknown as { on: Set<string> }).on.has("now")).map((r) => (r.attrs as Record<string, string>)["data-shot"]);
+  const next = (p: ReturnType<typeof stage>) => (p.els["now-next"] as unknown as { fire: (k: string) => void }).fire("click");
+  const p = stage();
+  assert.deepEqual(lit(p), [at(0)], "the shot the page opens on is lit");
+  assert.deepEqual([p.rows[0].scrolled ?? false, p.rows[0].sec.open], [false, false], "and nothing is moved or opened for it");
+  next(p);
+  assert.deepEqual(lit(p), [at(1)], "one row, the one that is on");
+  assert.deepEqual([p.rows[1].scrolled, p.rows[1].sec.open], [true, true]);
+  next(p);
+  assert.deepEqual([lit(p), p.rows[2].sec.open], [[at(2)], true]);
+  (p.els["now-prev"] as unknown as { fire: (k: string) => void }).fire("click");
+  assert.deepEqual(lit(p), [at(1)]);
+  /* A row already in view is lit where it is. */
+  const q = stage();
+  (q.rows[1] as Record<string, unknown>).top = 300;
+  next(q);
+  assert.deepEqual([lit(q), q.rows[1].scrolled ?? false], [[at(1)], false]);
+  /* Somebody scrolling the list by hand is reading it: the row is lit, and the list left where they have it. */
+  const h = stage();
+  h.doc.fire("wheel");
+  next(h);
+  assert.deepEqual([lit(h), h.rows[1].scrolled ?? false], [[at(1)], false]);
+  /* On a phone the player is above the list: bringing a row up would take the picture off the screen. */
+  const m = stage("", shots, null, false);
+  next(m);
+  assert.deepEqual([lit(m), m.rows[1].scrolled ?? false], [[at(1)], false]);
+  /* Another player on the page (a scene's own) doesn't move the film's list. */
+  (h.doc as unknown as { dispatchEvent: (e: unknown) => void }).dispatchEvent({ type: "film-shot-now", detail: { at: at(3), root: {} } });
+  assert.deepEqual(lit(h), [at(1)]);
+});
+
+test("a row is a press that plays the film from its shot, and the Edit inside it still goes where it says", () => {
+  const real = shots.filter((s) => s.look !== "credits"), p = stage();
+  const lit = () => p.rows.filter((r) => (r.classList as unknown as { on: Set<string> }).on.has("now")).map((r) => (r.attrs as Record<string, string>)["data-shot"]);
+  const edit = {};
+  const row = { getAttribute: (k: string) => (k === "data-play-from" ? String(real[2].startS) : null), contains: (x: unknown) => x === edit };
+  let stopped = 0;
+  p.doc.fire("click", { target: { closest: (q: string) => (q === "[data-play-from]" ? row : null) }, preventDefault() { stopped++; } });
+  p.run(16);
+  assert.deepEqual([lit(), stopped, p.text("now-state")], [[`${real[2].section}:${real[2].shot - 1}`], 1, "playing"]);
+  p.doc.fire("click", { target: { closest: (q: string) => (q === "[data-play-from]" ? { ...row, getAttribute: () => "0" } : q.startsWith("a, button") ? edit : null) }, preventDefault() { stopped++; } });
+  assert.deepEqual([lit(), stopped], [[`${real[2].section}:${real[2].shot - 1}`], 1], "a press on Edit is not a press on the row");
 });

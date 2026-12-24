@@ -10,6 +10,8 @@ Use these words — in code, in copy, in commit messages. Where a word has a syn
 
 **Block** — one row of a cut: a moment, a voice beat, or a ghost. The Blocks tab. *Not* "clip" in copy (clips are what other tools have).
 
+**Shot** — one row of a film: a picture with its sound, for a length. What the film page, the player and the shot's own page all call it (decision 68). A cut's row is a block.
+
 **Brief** — the sentence the user typed, plus what the intent parse made of it. Also: the Editor's Brief button, which compiles a pasted client brief into rules.
 
 **Canvas** — retired word for the centre column; say *Footage*, *Blocks*, *Words*, *Shorts*, or *the plan*.
