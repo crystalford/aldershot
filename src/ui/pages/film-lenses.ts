@@ -8,9 +8,13 @@
  * the film page's own buttons go: the booth at that line, the walk-through or
  * Fill for that scene. The time plays the film from there.
  *
- * SCRIPT is the whole film as sound: every line in order, by act and scene,
- * your words large, someone else's said to be theirs, a breath and a silence
- * small. Each line's time plays the film from there, and each opens its shot.
+ * SCRIPT is the whole film as words (decision 70, the second of the three
+ * views the owner was shown): every line in order, by act and scene, large,
+ * with the picture it is said over small in the margin and a bar down the
+ * lines that picture covers. The cards are the Storyboard's own
+ * (src/ui/pages/film-board.ts) laid out words first, so a line, its strip,
+ * its Record and a missing picture are the same thing in both; a press on a
+ * line plays the film from there, and its Edit opens its shot.
  *
  * No script of their own: the times are the player's `data-play-from` links.
  */
@@ -19,7 +23,7 @@ import type { Milestone, SitItem, SittingView } from "../../film-sitting.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { ComputedFilm } from "../../film-plan.ts";
-import { moreSays, READ_THEM, searchNews, scriptLine, scriptRec, todo, todoStat, type TodoGroup } from "../../film-todo.ts";
+import { moreSays, READ_THEM, searchNews, scriptRec, todo, todoStat, type TodoGroup } from "../../film-todo.ts";
 import { fmt } from "../../rules.ts";
 import { claimStat, receiptSays, STANDING_SAYS, type Claim } from "../../film-claims.ts";
 import { shortLine, type ArgCheck } from "../../film-argument.ts";
@@ -28,6 +32,8 @@ import { searchSays, SEND_SCOUT, SEND_SCOUT_AGAIN, type ClaimSearch } from "../.
 import type { ScriptCheck } from "../../film-lints.ts";
 import { KIND_SAYS, READ_PRESS, READ_WHAT, unreadSays } from "../../film-claim-read.ts";
 import { reviewSays, SITTING_LINES, type Review, type ReviewLine } from "../../film-review.ts";
+import type { PlayShot } from "../../film-player.ts";
+import { card, cardsOf } from "./film-board.ts";
 
 const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
 /** A time that plays the film from there (src/ui/pages/film-player.ts). */
@@ -436,29 +442,24 @@ export function readLens(projectId: string, review: Review, claims: Claim[], hel
     ${review.read.length ? `<details data-read-done style="margin-top:22px;max-width:760px"><summary data-content style="cursor:pointer;font-size:${SIZE.secondary};color:${C.ink70}">Read (${review.read.length})</summary>${review.read.map((l) => readRow(projectId, l, undefined, true)).join("")}</details>` : ""}`;
 }
 
-export function scriptLens(projectId: string, film: ComputedFilm, review?: Review, lints: ScriptCheck[] = []): string {
+/** What the Script lens draws its cards with: each shot as the film plays it, whether the film has music, and the shots someone can be sent for. */
+export interface ScriptWith { shots: ReadonlyMap<string, PlayShot>; music: boolean; findable: ReadonlySet<string> }
+
+export function scriptLens(projectId: string, film: ComputedFilm, review?: Review, lints: ScriptCheck[] = [], w: ScriptWith = { shots: new Map(), music: false, findable: new Set() }): string {
   const rec = scriptRec(film);
   let lastAct = -1;
+  const many = new Set(film.sections.map((s) => s.act)).size > 1;
   const scenes = film.sections
     .map((s) => {
-      const head = s.act !== lastAct;
+      const head = many && s.act !== lastAct;
       lastAct = s.act;
       return `${head ? `<div data-content style="margin-top:26px;font-size:${SIZE.meta};color:${C.ink45}">Act ${s.act + 1}: ${esc(film.acts[s.act]?.name ?? "")}</div>` : ""}
-      <div style="margin-top:14px;display:flex;gap:10px;align-items:baseline">
+      <div style="margin-top:22px;display:flex;gap:10px;align-items:baseline;padding-bottom:8px;border-bottom:1px solid ${C.hairline}">
         <span data-content style="flex:none;width:22px;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink32}">${s.n}</span>
         <span data-content style="font-size:${SIZE.body};font-weight:600">${esc(s.title)}</span>
+        <span data-content style="margin-left:auto;flex:none;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(s.durS)}</span>
       </div>
-      <div style="margin-top:4px;display:flex;flex-direction:column">${s.blocks
-        .map((b, i) => {
-          const m = b.sound.mode;
-          const size = m === "vo" || m === "words" ? "17px" : m === "sync" ? "13.5px" : "11.5px";
-          const color = m === "words" ? C.ink : m === "vo" ? (b.sound.status === "rec" ? C.ink : "rgba(236,236,241,0.85)") : m === "sync" ? "rgba(236,236,241,0.9)" : "rgba(236,236,241,0.4)";
-          return `<div style="display:flex;gap:12px;align-items:baseline;padding:6px 0">
-            ${playFrom(projectId, "script", b.startS)}
-            <a href="/p/${esc(projectId)}/film/shot?at=${at({ section: s.id, i })}" data-content style="flex:1;min-width:0;font-size:${size};line-height:1.45;color:${color};text-decoration:none;text-wrap:pretty">${esc(scriptLine(b))}</a>
-          </div>`;
-        })
-        .join("")}</div>`;
+      <div class="sb sb-script" data-section="${esc(s.id)}">${cardsOf(s, w.shots).map((idx) => card(s, idx, projectId, w.shots, w.music, w.findable)).join("")}</div>`;
     })
     .join("");
   return `<div style="margin-top:22px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">

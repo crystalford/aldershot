@@ -125,9 +125,13 @@ test("the To do lens: each thing with its time, what it is, where, and the one b
 
 test("the Script lens: every line in order, how much is in your voice, and the way to record the rest", () => {
   const html = scriptLens("p1", film);
-  /* Every line of the film, in film order, as the canvas writes each kind. */
-  const lines = [...html.matchAll(/href="\/p\/p1\/film\/shot\?at=([^"]+)" data-content[^>]*>([^<]*)<\/a>/g)].map((m) => decodeURIComponent(m[1]));
+  /* Every line of the film, in film order: each a row of the storyboard's own (src/ui/pages/film-board.ts), with its Edit to its shot. */
+  const lines = [...html.matchAll(/<div class="film-shot sb-line" data-shot="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(lines, all.map((x) => x.at));
+  assert.deepEqual([...html.matchAll(/href="\/p\/p1\/film\/shot\?at=([^"]+)" title="Edit this shot"/g)].map((m) => decodeURIComponent(m[1])), all.map((x) => x.at));
+  /* Words first: one run of cards for each section, marked as the Script's so the page lays them out with the pictures in the margin. */
+  assert.deepEqual([...html.matchAll(/<div class="sb sb-script" data-section="([^"]+)">/g)].map((m) => m[1]), film.sections.map((s) => s.id));
+  assert.ok(!html.includes('<div class="sb">'));
   assert.equal(scriptLine({ sound: { mode: "vo", text: "Mine.", status: "draft" } }), "Mine.");
   assert.equal(scriptLine({ sound: { mode: "sync", text: "Theirs.", status: "have" } }), "In their words: Theirs.");
   assert.equal(scriptLine({ sound: { mode: "breathe", text: "Music", status: "" } }), "♪ Music");
