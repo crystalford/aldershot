@@ -709,6 +709,26 @@ async function main() {
       await page.request.post(BASE + "/p/" + fid + "/film/music/off", { form: {}, maxRedirects: 0 });
       return box === 0 || "the shot's page offers to cut on a beat nobody found";
     });
+    /* The film's list and the player beside it are one thing (src/ui/pages/film.ts): next lights the next shot's row, with its frame in it, and a press on a row puts the film there. */
+    await press("next under the film lights that shot's row in the list, and a press on a row plays the film from it", async () => {
+      await go(BASE + "/p/" + fid + "/film");
+      const rows = page.locator(".film-shot");
+      if ((await rows.count()) < 2) return "the list has " + (await rows.count()) + " rows";
+      if ((await page.locator(".film-shot .film-thumb svg, .film-shot .film-thumb video, .film-shot .film-thumb span").count()) < (await rows.count())) return "a row has no picture of its shot";
+      const lit = () => page.locator(".film-shot.now").evaluateAll((l) => l.map((x) => x.getAttribute("data-shot")));
+      const first = await rows.nth(0).getAttribute("data-shot"), second = await rows.nth(1).getAttribute("data-shot");
+      if (String(await lit()) !== first) return "the page opens with " + JSON.stringify(await lit()) + " lit, not " + first;
+      await page.locator("#now .now-next").click();
+      const moved = await until(async () => String(await lit()) === second || "after next, lit is " + JSON.stringify(await lit()), 5000);
+      if (moved !== true) return moved;
+      if (!/shot 2 of|Section 2 of/.test(await page.locator("#now .now-pos").innerText())) return "the player says " + (await page.locator("#now .now-pos").innerText());
+      await rows.nth(0).locator(".film-thumb").click();
+      const back = await until(async () => String(await lit()) === first || "after a press on the first row, lit is " + JSON.stringify(await lit()), 5000);
+      if (back !== true) return back;
+      /* Edit inside the row still goes to the shot. */
+      await Promise.all([page.waitForLoadState("load"), rows.nth(1).getByRole("link", { name: "Edit" }).click()]);
+      return /\/film\/shot\?at=/.test(page.url()) || "Edit went to " + page.url();
+    });
     /* Find it from what was said (src/said-find.ts). It runs on the person's own Claude key and the gate has none, so
        this presses the half that spends nothing: with no key the shot offers the way to add one and no box, and a
        search sent anyway is not made. With a key, the search, its links and its cost are test/said-find.test.ts. */

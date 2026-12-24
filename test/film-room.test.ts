@@ -120,7 +120,7 @@ test("the numbers on the page are the film's, computed", () => {
   const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
   const m = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   assert.ok(html.includes(`>${m(developedS(all))}<`), "developed");
-  assert.ok(html.includes(`of ${m(film.totalS)} developed`), "total");
+  assert.ok(html.includes(`of ${m(film.totalS)} is finished`), "total");
   assert.ok(html.includes(`Your voice: ${m(film.voice.recordedS)} recorded of ${m(film.voice.totalS)}.`), "voice");
   assert.ok(html.includes(`${m(waitingS(all))} is waiting for your eye.`), "waiting");
   /* Developed means nothing left to do: a pictured shot whose line is still

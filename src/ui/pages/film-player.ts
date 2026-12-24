@@ -123,13 +123,13 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div style="margin-top:4px;font-size:${first.sound.mode === "vo" ? "17px" : "13.5px"};line-height:1.4" class="now-words"><span class="now-shown" data-content style="color:rgba(236,236,241,0.7)">${esc(words)}</span><span class="now-rest" style="color:rgba(236,236,241,0.25)"></span></div>
     </div>
     <div style="margin-top:12px;display:flex;align-items:center;gap:8px">
-      ${button("now-prev", "Previous block", "‹")}${button("now-play", "Play (space)", "▶", true)}${button("now-next", "Next block", "›")}
+      ${button("now-prev", "Previous shot", "‹")}${button("now-play", "Play (space)", "▶", true)}${button("now-next", "Next shot", "›")}
       <button type="button" class="now-full" style="flex:none;height:30px;padding:0 11px;border-radius:6px;border:none;background:#17171B;color:${C.ink};font-family:inherit;font-size:12px;font-weight:600;cursor:pointer">Full screen</button>
       <span class="now-clock" data-content style="margin-left:auto;font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">0:00 / ${fmt(Math.floor(totalS))}</span>
     </div>
     <div style="margin-top:10px;display:flex;gap:10px;align-items:baseline">
-    <div class="now-pos" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">Section ${first.sceneN} of ${scenes}, block ${first.shot} of ${first.shots}</div>
-      <a class="now-edit" href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}" style="margin-left:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7);text-decoration:none">Edit this block</a>
+    <div class="now-pos" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">Section ${first.sceneN} of ${scenes}, shot ${first.shot} of ${first.shots}</div>
+      <a class="now-edit" href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}" style="margin-left:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7);text-decoration:none">Edit this shot</a>
     </div>
     <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S, out: MUSIC_OUT_S } } : {}), ...(o.score && shots.some((x) => x.stage) ? { scores: filmScores(shots) } : {}), ...(house ? { house: { chapters: house.chapters, chapterS: house.chapterS, fadeS: house.fadeS } } : {}) }).replace(/</g, "\\u003c")}</script>
   </aside>`;
@@ -431,8 +431,10 @@ function mount(root, dataEl, drive) {
     el.label.style.color = (sh.look === "picture" || sh.look === "globe") ? "#ECECF1" : "rgba(236,236,241,0.75)";
     el.says.textContent = sh.sound.says;
     el.words.style.fontSize = sh.sound.mode === "vo" ? "17px" : "13.5px";
-    el.pos.textContent = sh.look === "credits" ? "After the film" : "Section " + sh.sceneN + " of " + scenes + ", block " + sh.shot + " of " + sh.shots;
-    /* The shot playing is the one "Edit this block" opens; the credits are not a shot. */
+    el.pos.textContent = sh.look === "credits" ? "After the film" : "Section " + sh.sceneN + " of " + scenes + ", shot " + sh.shot + " of " + sh.shots;
+    /* The film's list lights the row of the shot that is on, and brings it into view (the script under this one). */
+    if (sh.look !== "credits") document.dispatchEvent(new CustomEvent("film-shot-now", { detail: { at: sh.section + ":" + (sh.shot - 1), root: root } }));
+    /* The shot playing is the one "Edit this shot" opens; the credits are not a shot. */
     el.edit.hidden = sh.look === "credits";
     el.edit.href = "/p/" + encodeURIComponent(root.getAttribute("data-project")) + "/film/shot?at=" + encodeURIComponent(sh.section + ":" + (sh.shot - 1));
     el.roll.hidden = sh.look !== "credits";
@@ -777,11 +779,36 @@ if (players.length) {
   document.addEventListener("click", (e) => {
     const a = e.target.closest("[data-play-from]");
     if (!a) return;
+    /* A shot's row is a press, and so is the Edit inside it: that one goes where it says. */
+    const inner = e.target.closest("a, button, input, textarea, select, label");
+    if (inner && inner !== a && a.contains(inner)) return;
     e.preventDefault();
     act(groupOf(first), "seek", Number(a.getAttribute("data-play-from")) + 0.01);
     act(groupOf(first), "play");
     if (getComputedStyle(first.root).position !== "sticky") first.root.scrollIntoView({ block: "start" });
   });
+  /* THE LIST FOLLOWS THE FILM. The row of the shot that is on is lit; its section is opened and the row brought into view, unless the person is reading somewhere else in the list by hand. */
+  let lit = null, scrolledAt = 0;
+  ["wheel", "touchmove"].forEach((k) => document.addEventListener(k, () => { scrolledAt = Date.now(); }, { passive: true, capture: true }));
+  const light = (at, follow) => {
+    const row = [...document.querySelectorAll(".film-shot")].find((r) => r.getAttribute("data-shot") === at);
+    if (row === lit) return;
+    if (lit) lit.classList.remove("now");
+    lit = row || null;
+    if (!row) return;
+    row.classList.add("now");
+    const sec = row.closest("details");
+    if (follow && sec && !sec.open) sec.open = true;
+    const r = row.getBoundingClientRect();
+    const seen = r.top >= 90 && r.bottom <= (typeof innerHeight === "number" ? innerHeight : 800) - 20;
+    /* On a phone the player is above the list: bringing the row up would take the picture off the screen. */
+    const beside = getComputedStyle(first.root).position === "sticky";
+    if (follow && !seen && beside && Date.now() - scrolledAt > 2500) row.scrollIntoView({ block: "center", behavior: "smooth" });
+  };
+  document.addEventListener("film-shot-now", (e) => { if (e.detail.root === first.root) light(e.detail.at, true); });
+  /* The shot the page opened on is lit where it is; nothing is moved for it. */
+  const open0 = first.root.querySelector(".now-edit");
+  if (open0) light(decodeURIComponent(String(open0.href || "").split("at=")[1] || ""), false);
   /* "Watch what it did": the shots a direction brought back, one after another. */
   const fmtS = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   const startReel = (a) => {

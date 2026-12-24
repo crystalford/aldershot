@@ -77,6 +77,7 @@ import { argumentChecks } from "../../film-argument.ts";
 import type { Doubt } from "../../film-doubts.ts";
 import { liveMarker, liveScript } from "./film-live.ts";
 import { shotsNow, type PlayShot } from "../../film-player.ts";
+import { shotFrame } from "../../film-render.ts";
 import { fmt } from "../../rules.ts";
 import { STRICT_CHOICES, WIDE_DEFAULT, WIDE_RULES, WIDE_TEXT, type Wide } from "../../film-wide.ts";
 import { LOOK_DEFAULT, LOOK_NAME, LOOK_RULE, LOOKS, type Look } from "../../picture-look.ts";
@@ -103,19 +104,53 @@ export const waitingS = (blocks: ComputedBlock[]): number =>
 /** What a shot's sound is, when it isn't words: the description is the sound. */
 const SOUND_LABEL: Record<string, string> = { breathe: "Breathe", silence: "Silence", sync: "In their words", vo: "Your line", words: "Words on the picture" };
 
-function shot(b: ComputedBlock, projectId: string, at: string): string {
+/* The mark between the parts of a row's second line: its own element, so each part is read as itself. */
+const DOT = `<span aria-hidden="true" data-content> · </span>`;
+
+/** What a shot still needs, in words, where it needs something. They were a coloured dot with no key. */
+export const NEEDS_PICTURE = "No picture yet", NEEDS_LOOK = "Waiting for you to look", NEEDS_VOICE = "Not recorded", IN_SCENE = "One scene";
+
+/**
+ * THE SHOT, SMALL: its own frame as the film has it (src/film-render.ts,
+ * shotFrame: the same drawing the render machine encodes), with a still or
+ * a montage's pictures asked for where they are kept; or its clip, held on
+ * the moment it plays from. A list of what a film says, with nothing of what
+ * it shows, is a list a person has to read to see their film.
+ */
+export function shotThumb(p: PlayShot | undefined): string {
+  if (!p) return "";
+  /* A section told as one scene is one moving picture across its shots: the frame of any one of them alone is its stand-in words, too small to read. */
+  if (p.scene) return `<span style="display:flex;align-items:center;justify-content:center;height:100%;font-size:11px;color:${C.ink45}">${IN_SCENE}</span>`;
+  if (p.clip && !p.montage) return `<video muted playsinline preload="metadata" tabindex="-1" aria-hidden="true" src="${esc(p.clip.src)}#t=${Math.max(0.1, p.clip.fromS)}"></video>`;
+  const pics: Record<string, string> = {};
+  if (p.image) pics[p.image] = p.image;
+  for (const c of p.montage?.cuts ?? []) if (c.image) pics[c.image] = c.image;
+  /* The words in a frame are the film's own (its lines, its drawings' words), not the page's copy: each is marked as such, as every other piece of the film on a page is. */
+  return shotFrame(p, pics).replace(/<(text|tspan)\b(?![^>]*\bdata-content\b)/g, "<$1 data-content");
+}
+
+/**
+ * ONE SHOT, ONE ROW: its picture, what is said (or, with nothing said, what
+ * is seen), and how long. The row is a press: it plays the film from this
+ * shot, and the player lights the row it is on (playerScript, "film-shot-now").
+ */
+function shot(b: ComputedBlock, projectId: string, at: string, p?: PlayShot): string {
   const need = pictureNeed(b);
-  const words = hasWords(b);
-  return `<div style="display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-top:1px solid ${C.hairline}">
-    <span style="flex:none;width:7px;height:7px;margin-top:6px;border-radius:50%;background:${MARK[need]}"></span>
+  /* What is said, or, on a shot nobody speaks over, the line that describes it. */
+  const said = b.sound.text.trim(), words = hasWords(b) && said.length > 0;
+  const sound = b.sound.voiced ? "A recording" : SOUND_LABEL[b.sound.mode];
+  /* A section told as one scene has no picture of its own per shot: the plan's stand-in words for it aren't a description. */
+  const what = p?.scene ? "" : b.picture.what;
+  const lacks = [need === "empty" ? NEEDS_PICTURE : need === "waiting" ? NEEDS_LOOK : "", unvoiced(b) ? NEEDS_VOICE : ""].filter(Boolean);
+  return `<div class="film-shot" data-shot="${esc(at)}" data-play-from="${b.startS}" style="display:flex;gap:12px;align-items:flex-start;padding:9px 8px;margin:0 -8px;border-top:1px solid ${C.hairline};cursor:pointer">
+    <span class="film-thumb" data-content style="box-shadow:inset 0 -2px 0 ${MARK[need]}">${shotThumb(p)}</span>
     <div style="flex:1;min-width:0">
-      <div data-content style="font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(b.picture.what)}</div>
-      <div style="margin-top:3px;font-size:${SIZE.meta};color:${C.ink32}">${b.sound.voiced ? "A recording" : SOUND_LABEL[b.sound.mode]}</div>
-      <div data-content style="margin-top:2px;font-size:${words ? SIZE.body : SIZE.secondary};line-height:1.6;color:${words ? C.ink : C.ink70};text-wrap:pretty">${esc(b.sound.text)}</div>
+      <div data-content style="font-size:${SIZE.body};line-height:1.5;color:${words ? C.ink : C.ink70};text-wrap:pretty">${esc(said || what || sound)}</div>
+      <div style="margin-top:3px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${[said && what && what !== said ? `<span data-content>${esc(what)}</span>` : "", said || what ? `<span>${sound}</span>` : "", ...lacks.map((l) => `<span style="color:${l === NEEDS_LOOK ? ACCENT.cyan : C.ink70}">${l}</span>`)].filter(Boolean).join(DOT)}</div>
     </div>
     <span style="flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px">
-      <span data-content style="font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink32}">${fmt(b.dur)}</span>
-      <a href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(at)}" title="Edit this block" style="font-size:${SIZE.meta};color:${C.ink45};text-decoration:none">Edit</a>
+      <span data-content style="font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(b.dur)}</span>
+      <a href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(at)}" title="Edit this shot" style="font-size:${SIZE.meta};color:${C.ink70};text-decoration:none">Edit</a>
     </span>
   </div>`;
 }
@@ -130,7 +165,7 @@ const firstUnrecorded = (s: ComputedSection) => {
 const note = (n: TalkLine) =>
   `<div style="margin-top:6px;display:flex;gap:8px;align-items:baseline;font-size:${SIZE.meta};color:${C.ink70}"><span style="flex:none;color:${C.ink}">◆</span><span data-content style="min-width:0">“${esc(n.text)}”</span><span style="flex:none;font-weight:600;color:rgba(236,236,241,0.6)">Note</span></div>`;
 
-function scene(s: ComputedSection, open: boolean, projectId: string, busy: ReadonlySet<string>, canFill: boolean, notes: TalkLine[], claimsOpen: ReadonlySet<string>, making = ""): string {
+function scene(s: ComputedSection, open: boolean, projectId: string, busy: ReadonlySet<string>, canFill: boolean, notes: TalkLine[], claimsOpen: ReadonlySet<string>, making = "", shots: ReadonlyMap<string, PlayShot> = new Map()): string {
   const need = sectionNeed(s, busy, claimsOpen);
   const firstClaim = s.blocks.findIndex((_, i) => claimsOpen.has(`${s.id}:${i}`));
   /* Look through and Fill have buttons. Fill only when Scout has something
@@ -172,7 +207,7 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
       }
       ${making}
       ${notes.length ? `<div style="padding-bottom:10px">${notes.map(note).join("")}</div>` : ""}
-      ${s.blocks.map((b, i) => shot(b, projectId, `${s.id}:${i}`)).join("")}
+      ${s.blocks.map((b, i) => shot(b, projectId, `${s.id}:${i}`, shots.get(`${s.id}:${i}`))).join("")}
     </div>
   </details>`;
 }
@@ -525,6 +560,9 @@ export function renderFilm(d: FilmPageData): string {
   const firstOpen = scope ?? film.sections.find((s) => sectionNeed(s, busy, open).kind !== "done")?.id;
   const notesOf = (id: string | null) => (d.notes ?? []).filter((n) => n.scene === id);
 
+  const playing = shotsNow({ film, rules: d.rules, drawings: d.drawings, finds: d.finds, takes: d.takes, clips: d.clips, wide, beat: beatOf(d.music ?? null), scenes: d.scenes });
+  /* Each shot as the film plays it, by where it is: its row in the list shows its frame. */
+  const shotAt = new Map(playing.filter((x) => x.look !== "credits").map((x) => [`${x.section}:${x.shot - 1}`, x]));
   const acts = film.acts
     .map((a, i) => {
       const mine = film.sections.filter((s) => s.act === i);
@@ -535,7 +573,7 @@ export function renderFilm(d: FilmPageData): string {
           <span data-content style="font-size:${SIZE.body};font-weight:600">${esc(a.name)}</span>
           <span data-content style="margin-left:auto;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(a.startS)} to ${fmt(a.endS)}</span>
         </div>
-        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, fillIn.has(s.id), notesOf(s.id), open, sceneMaker(d, s))).join("")}</div>
+        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, fillIn.has(s.id), notesOf(s.id), open, sceneMaker(d, s), shotAt)).join("")}</div>
       </div>`;
     })
     .join("");
@@ -557,7 +595,6 @@ export function renderFilm(d: FilmPageData): string {
         ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}"><span data-content>${arrivedSays(d.fresh.size)}</span> <a href="/p/${esc(d.projectId)}/film?lens=todo" style="font-weight:600;color:${C.ink};text-decoration:none">See them in To do</a></div>`
         : ""
     }`;
-  const playing = shotsNow({ film, rules: d.rules, drawings: d.drawings, finds: d.finds, takes: d.takes, clips: d.clips, wide, beat: beatOf(d.music ?? null), scenes: d.scenes });
   const now = renderNow(d.projectId, playing, film.totalS, { music: d.music ? musicSrc(d.music) : null, house: wide.house, score: wide.score && !d.music });
   if (lens !== "film") {
     return `<div class="film-room">
@@ -581,7 +618,7 @@ export function renderFilm(d: FilmPageData): string {
 
     <div style="margin-top:22px;display:flex;gap:10px;align-items:baseline">
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;font-variant-numeric:tabular-nums">${fmt(dev)}</span>
-      <span data-content style="font-size:${SIZE.secondary};color:${C.ink45}">of ${fmt(film.totalS)} developed</span>
+      <span data-content style="font-size:${SIZE.secondary};color:${C.ink45}">of ${fmt(film.totalS)} is finished</span>
     </div>
     <div style="margin-top:10px;height:4px;border-radius:2px;background:${C.pill};display:flex;overflow:hidden;max-width:420px">
       <span style="width:${pct(dev)};background:${ACCENT.green}"></span>

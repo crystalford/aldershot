@@ -475,6 +475,13 @@ p,div{text-wrap:pretty}
 .film-room{display:grid;gap:28px 32px;align-items:start;grid-template-columns:320px minmax(0,760px) minmax(280px,380px);grid-template-areas:"talk main now"}
 .film-talk{grid-area:talk}
 .film-main{grid-area:main;min-width:0}
+/* A shot's row in the film's list (src/ui/pages/film.ts): its frame, small, and the row the player is on, lit. */
+.film-thumb{flex:none;display:block;width:112px;aspect-ratio:16/9;border-radius:5px;overflow:hidden;background:rgba(0,0,0,0.4)}
+.film-thumb>svg,.film-thumb>video{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.film-shot{border-radius:8px;scroll-margin:120px 0}
+@media (max-width:560px){.film-thumb{width:92px}}
+.film-shot:hover{background:rgba(236,236,241,0.04)}
+.film-shot.now{background:rgba(236,236,241,0.08);box-shadow:inset 3px 0 0 #ECECF1}
 .film-now{grid-area:now;position:sticky;top:88px}
 /* The bar's places, and Home (src/ui/pages/projects.ts). */
 .bar-row{gap:22px}
