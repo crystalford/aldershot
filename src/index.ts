@@ -4145,6 +4145,7 @@ app.get("/p/:id/film/shot", async (c) => {
       renderShot({
         lib: { asks: librariesSay(new Set([...libOff, ...(stocky ? [] : (["nasa", "archive"] as const)), ...(talky ? [] : (["loc"] as const))]), stocky && pixKey ? ["Pixabay"] : []), q: stockQ, nasa: !libOff.has("nasa"), talk },
         voice: ((t) => (t?.voice ? { who: t.voice.who, sub: t.voice.sub, url: t.voice.url, src: `/media/${t.r2Key}` } : null))(now.takes.filter((t) => t.ref.section === ref.section && t.ref.i === ref.i).at(-1)),
+        scout: now.busy.has(`${ref.section}:${ref.i}`) ? "looking" : now.missed.some((m) => m.section === ref.section && m.i === ref.i) ? "missed" : null,
         projectId: project.id, film: now.film, shots: shotsNow(now), section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
         clip: clipOf(now.clips, ref),
         stills: piecesOn(now.clips, ref),
