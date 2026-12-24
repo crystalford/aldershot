@@ -149,7 +149,7 @@ test("the page: Length, in seconds, with what the page showed beside it and the 
   const b = section.blocks[1];
   assert.match(html, new RegExp(`<label for="shot-secs"[^>]*>Length</label>\\s*<input id="shot-secs" name="secs" type="number" inputmode="numeric" min="2" max="120" step="1" value="${b.dur}"`));
   assert.match(html, new RegExp(`<input type="hidden" name="secs_was" value="${b.dur}">`));
-  assert.ok(html.indexOf('name="secs"') < html.indexOf("Change the shot"), "saved with the rest of the shot");
+  assert.ok(html.indexOf('name="secs"') < html.indexOf(">Save changes<"), "saved with the rest of the shot");
   assert.ok(html.includes(lengthNote(film)));
   /* The note is the canvas's sentence. */
   assert.match(studio, /lenNote: "The film is " \+ fmt\(total\) \+ \(total !== TARGET \? \(total > TARGET \? ", " \+ fmt\(total - TARGET\) \+ " over the 20:00 you asked for" : ", " \+ fmt\(TARGET - total\) \+ " under 20:00"\) : ""\) \+ "\."/);

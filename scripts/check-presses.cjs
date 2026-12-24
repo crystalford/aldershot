@@ -413,6 +413,8 @@ async function main() {
       if (!(await page.locator('#stills video').count())) return "the shot's strip doesn't show the video";
       const option = page.locator('input[name="device"][value="montage"]');
       if (!(await option.count())) return "a shot of a picture and a video isn't offered the montage";
+      /* How it's told is a row of the shot's page, shut until it is opened (decision 71). */
+      await page.locator('[data-row="told"] > summary').click();
       await option.check();
       await Promise.all([page.waitForLoadState("load"), page.locator('form:has(input[name="device"][value="montage"]) button[type="submit"]').first().click()]);
       await go(BASE + "/p/" + mid + "/film");
@@ -665,6 +667,8 @@ async function main() {
       await go(BASE + "/p/" + mid + "/film/shot?at=s1:0");
       const slow = page.locator('input[name="move"][value="in"]');
       if (!(await page.locator('input[name="move"][value="table"]').isChecked())) return "the shot's page doesn't show the camera it has";
+      /* The camera is a row of the shot's page, shut until it is opened (decision 71). */
+      await page.locator('[data-row="camera"] > summary').click();
       await slow.check();
       await Promise.all([page.waitForLoadState("load"), page.locator('form:has(input[name="move"]) button[type="submit"]').first().click()]);
       const now = await camera();
@@ -838,6 +842,51 @@ async function main() {
       if ((await rec.count()) !== 1) return "the line beside the player has " + (await rec.count()) + " presses to record it";
       await Promise.all([page.waitForLoadState("load"), rec.click()]);
       return page.url().includes("/film/booth?line=" + encodeURIComponent(line)) || "Record this line on " + line + " went to " + page.url();
+    });
+    /* The shot's page (decision 71): what the shot needs is first with its ways one at a time, how it is made is rows that open, a row saved comes back said, a place inside a shut row opens it, and the film's shots beside it are the way to the next. */
+    await press("on a shot's page a row opens on its controls and saves, the ways to bring a picture in open one at a time, a link to a place in a shut row opens it, and the list beside it goes to the next shot", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, a shot", script: "The grass held the soil.\n\nThen the wind came." }, maxRedirects: 0 });
+      const id = String(made.headers()["location"] || "").split("/")[2];
+      if (!id) return "the film wasn't made: " + made.status();
+      const shot = BASE + "/p/" + id + "/film/shot?at=s1%3A0";
+      await go(shot);
+      if ((await page.locator("#job").getAttribute("data-job")) !== "picture") return "a shot with no picture opens on “" + (await page.locator("#job").getAttribute("data-job")) + "”";
+      const list = page.locator(".shot-film a[data-shot]");
+      if ((await list.count()) !== 2) return "the list beside the shot has " + (await list.count()) + " shots, of a film of two";
+      if ((await page.locator(".shot-film a[aria-current]").getAttribute("data-shot")) !== "s1:0") return "the list doesn't mark this shot";
+      /* Nothing to fill in until a row is opened; opened, its controls are there. */
+      const kind = page.locator('[data-row="picture"] input[name="kind"][value="wanted"]');
+      if (await kind.isVisible()) return "the picture's controls are showing before its row is opened";
+      await page.locator('[data-row="picture"] > summary').click();
+      if (!(await kind.isVisible())) return "opening the Picture row didn't show its controls";
+      await kind.check();
+      await Promise.all([page.waitForNavigation(), page.locator('form[action$="/film/shot"] button[type="submit"]:not([formaction])').click()]);
+      const says = (await page.locator('[data-row="picture"] .shot-val').innerText()).trim();
+      if (says !== "Found by Scout") return "saved as something real, the Picture row says “" + says + "”";
+      if (!(await page.locator('[role="status"]').filter({ hasText: "Changed." }).count())) return "the page didn't say it changed";
+      /* Something real can be brought in several ways: none is open until one is pressed, and then only that one. */
+      const open = () => page.locator("[data-bring-body]").evaluateAll((l) => l.filter((x) => x.offsetParent !== null).map((x) => x.dataset.bringBody));
+      const ways = await page.locator("a[data-bring]").evaluateAll((l) => l.map((a) => a.dataset.bring));
+      if (!ways.includes("upload") || !ways.includes("link")) return "the ways in are " + JSON.stringify(ways);
+      if ((await open()).length) return "before any way is pressed, open: " + JSON.stringify(await open());
+      for (const w of ["link", "upload"]) {
+        await page.locator('a[data-bring="' + w + '"]').click();
+        const now = await until(async () => JSON.stringify(await open()) === JSON.stringify([w]) || "after pressing " + w + ", open: " + JSON.stringify(await open()), 3000);
+        if (now !== true) return now;
+        const cur = await page.locator("a[data-bring][aria-current]").evaluateAll((l) => l.map((a) => a.dataset.bring));
+        if (JSON.stringify(cur) !== JSON.stringify([w])) return "after pressing " + w + ", the way marked is " + JSON.stringify(cur);
+      }
+      if (!(await page.locator("#way-upload input[type=file], #way-upload button, #way-upload label").first().isVisible())) return "the upload way opened on nothing to press";
+      /* A way back to a place inside a shut row opens the row. */
+      await go(shot + "#shot-secs");
+      const secs = await until(async () => (await page.locator("#shot-secs").isVisible()) || "a link to the length didn't open its row", 3000);
+      if (secs !== true) return secs;
+      if (await page.locator("#shot-what").isVisible()) return "and it opened the Picture row too";
+      /* The list is the way to the next shot. */
+      await Promise.all([page.waitForNavigation(), list.nth(1).click()]);
+      if (!/at=s1(%3A|:)1/.test(page.url())) return "the second shot in the list went to " + page.url().replace(BASE, "");
+      if ((await page.locator(".shot-film a[aria-current]").getAttribute("data-shot")) !== "s1:1") return "the list didn't move its mark to the second shot";
+      return true;
     });
     /* A button that sends a form says it is working from the moment it is pressed (src/ui/client.ts); one whose form a script handles is left to that script. */
     await press("a pressed button says it is working until the page answers, and a form a script handles is left alone", async () => {
@@ -1224,7 +1273,15 @@ async function main() {
     if (off !== true) return off;
     const shot = (await SURFACES.expand({ base: BASE, fetchJson: async (u) => (await fetch(u)).json() })).urls.find((u) => /film\/shot\?at=s13%3A0/.test(u));
     let said = "no shot to look at";
-    if (shot) { await go(BASE + shot); said = await page.locator("#stock").innerText().catch(() => ""); }
+    /* The libraries are one of the ways a picture is brought to a shot: behind a press on a shot that has one, and one way among several on a shot that has none (decision 71). */
+    if (shot) {
+      await go(BASE + shot);
+      const other = page.locator("details[data-other]:not([open]) > summary");
+      if (await other.count()) await other.click();
+      const way = page.locator('a[data-bring="lib"]');
+      if (await way.count()) await way.click();
+      said = await page.locator("#stock").innerText().catch(() => "");
+    }
     await go(BASE + "/settings#libraries");
     await sw().click();
     const on = await until(async () => (await state()) === "1" || "it didn't switch back on");

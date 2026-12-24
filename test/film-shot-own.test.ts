@@ -206,7 +206,7 @@ test("the page: each choice as the shot has it now, in the canvas's words, with 
   assert.match(chosen, /name="credit" value="1" style[^>]*><input type="hidden" name="credit_was" value="0">\s*<span[^>]*>Credit line<\/span><span[^>]*>this shot’s own choice</);
   assert.match(chosen, /name="tin" value="cut" checked[\s\S]*name="tin_was" value="cut">\s*<span[^>]*>this shot’s own choice</);
   /* Saved with the rest of the shot; and with no rules to show, not drawn at all. */
-  assert.ok(found.indexOf('id="on-top"') < found.indexOf("Change the shot"));
+  assert.ok(found.indexOf('id="on-top"') < found.indexOf(">Save changes<"));
   assert.doesNotMatch(renderShot({ projectId: "p1", film, section: film.sections[0], i: 0, drawings: [], edited: false, oldTake: false, saved: null, takes: [], versions: [], picked: null, now: 0 } as never), /id="on-top"/);
 });
 

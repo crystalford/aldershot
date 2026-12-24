@@ -1,0 +1,193 @@
+/**
+ * THE SHOT'S PAGE, IN THE ORDER A PERSON NEEDS IT (decision 71).
+ *
+ * Acceptance in the person's terms: open a shot and the first thing on the
+ * page is what the shot needs and the press that does it; under that, how
+ * the shot is made, a row a thing, each saying what it is now with its
+ * controls shut inside it; and beside it the film's shots, so the next one
+ * is a press away. Nothing a shot could be told before is gone: every
+ * control is still in the one form, saved by the one press.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { computeFilm, type ComputedBlock, type ComputedFilm } from "../src/film-plan.ts";
+import { sampleFilmPlan } from "../src/film-store.ts";
+import { pictureNeed } from "../src/film-needs.ts";
+import { isSaid, unvoiced } from "../src/ui/pages/film-board.ts";
+import { BACK_TO_FILM, JOB, MADE_HEAD, OTHER_PICTURE, renderShot, ROW, SAVE_SHOT, WAYS_IN, WAY_TEXT, wayOf, type ShotPageData } from "../src/ui/pages/film-shot.ts";
+import { WIDE_DEFAULT } from "../src/film-wide.ts";
+
+const film = computeFilm(sampleFilmPlan());
+const LINK = { find: null, said: { search: null, key: true } };
+/** The page for one shot of a film, with whatever else the route would hand it. */
+const pageOf = (f: ComputedFilm, at: string, more: Partial<ShotPageData> = {}): string => {
+  const [sid, i] = at.split(":");
+  const section = f.sections.find((s) => s.id === sid)!;
+  return renderShot({ projectId: "p1", film: f, section, i: Number(i), drawings: [], edited: false, oldTake: false, saved: null, takes: [], versions: [], picked: null, now: 0, ...more } as ShotPageData);
+};
+const page = (at: string, more: Partial<ShotPageData> = {}) => pageOf(film, at, more);
+/** The same film with one shot changed. */
+const withShot = (at: string, to: (b: ComputedBlock) => ComputedBlock): ComputedFilm => {
+  const [sid, i] = at.split(":");
+  return { ...film, sections: film.sections.map((s) => (s.id === sid ? { ...s, blocks: s.blocks.map((b, k) => (k === Number(i) ? to(b) : b)) } : s)) };
+};
+const job = (html: string) => html.slice(html.indexOf('<section id="job"'), html.indexOf("</section>", html.indexOf('<section id="job"')));
+const jobIs = (html: string) => (html.match(/<section id="job" data-job="(\w+)"/) ?? [])[1];
+const ways = (html: string) => [...job(html).matchAll(/<a href="#way-(\w+)" data-bring="(\w+)"( aria-current="true")?>/g)].map((m) => [m[1], m[2], Boolean(m[3])]);
+const shotIs = (at: string) => {
+  const [sid, i] = at.split(":");
+  const b = film.sections.find((s) => s.id === sid)!.blocks[Number(i)];
+  return [b.picture.kind, pictureNeed(b), b.sound.mode, b.sound.status ?? ""].join(" ");
+};
+
+test("the sample's shots are what this test takes them for", () => {
+  assert.equal(shotIs("s7:1"), "wanted empty sync wanted");
+  assert.equal(shotIs("s5:0"), "wanted empty vo draft");
+  assert.equal(shotIs("s3:0"), "card empty vo rec");
+  assert.equal(shotIs("s1:0"), "found waiting breathe ");
+  assert.equal(shotIs("s3:1"), "sketch done vo draft");
+  assert.equal(shotIs("s2:2"), "you done vo rec");
+  assert.equal(shotIs("s2:1"), "hold done silence ");
+});
+
+test("ACCEPTANCE: a shot waiting for its clip says so first, with the ways to bring it in, one open, above everything about how it is made", () => {
+  const html = page("s7:1", { link: LINK });
+  assert.equal(jobIs(html), "picture");
+  assert.ok(job(html).includes(`<span>${JOB.clip}</span>`) && job(html).includes(`>${JOB.ways}<`));
+  /* Every way that has controls on the page, in order, the first one open. */
+  assert.deepEqual(ways(html), [["upload", "upload", true], ["lib", "lib", false], ["said", "said", false], ["link", "link", false]]);
+  for (const [id] of ways(html)) {
+    assert.ok(job(html).includes(`<span>${WAYS_IN[id as "upload"][0]}</span><span>${WAYS_IN[id as "upload"][1]}</span>`), String(id));
+    assert.equal(html.split(`<div id="way-${id}" data-bring-body="${id}"`).length, 2, `${id} has its controls, once`);
+  }
+  /* The controls each way opens are the ones that do it. */
+  const body = (id: string) => html.slice(html.indexOf(`<div id="way-${id}"`), html.indexOf('<div id="way-', html.indexOf(`<div id="way-${id}"`) + 10) > 0 ? html.indexOf('<div id="way-', html.indexOf(`<div id="way-${id}"`) + 10) : html.indexOf('<form method="post" action="/p/p1/film/shot"'));
+  assert.ok(body("upload").includes('id="clip"') && body("lib").includes('id="stock"') && body("said").includes('id="said"') && body("link").includes('id="link"'));
+  /* Above how it's made; and nothing asks for a different picture of a shot that has none. */
+  assert.ok(html.indexOf('id="job"') < html.indexOf('class="shot-bring"') && html.indexOf('class="shot-bring"') < html.indexOf(MADE_HEAD));
+  assert.ok(!html.includes("data-other") && !html.includes("data-fill") && !job(html).includes("data-record"));
+  /* The picture's place is drawn as a gap. */
+  assert.match(html, /<div class="shot-see" data-gap /);
+});
+
+test("a picture Aldershot would find or draw: its own press first, and the ways to bring one in second, none open", () => {
+  const html = page("s5:0", { link: LINK });
+  assert.equal(jobIs(html), "picture");
+  assert.ok(job(html).includes(`<span>${JOB.picture}</span>`) && job(html).includes(`>${JOB.crew}<`));
+  assert.match(job(html), new RegExp(`<a data-fill href="/p/p1/film/fill"[^>]*>${JOB.crewGo}</a><span[^>]*>${JOB.orBring}</span>`));
+  assert.ok(job(html).includes('<div class="shot-ways" data-second>'));
+  assert.ok(ways(html).length >= 2 && ways(html).every(([, , on]) => !on), "none is open until one is pressed");
+  /* Its line isn't recorded either: said, second. */
+  assert.ok(job(html).includes(JOB.alsoRecord) && job(html).includes('data-record href="/p/p1/film/booth?line=s5%3A0"'));
+  /* A title card has nothing to bring in: only the press. */
+  const card = page("s3:0");
+  assert.ok(job(card).includes("data-fill") && !job(card).includes("shot-ways") && !job(card).includes(JOB.orBring) && !card.includes('class="shot-bring"><div'));
+  assert.ok(!job(card).includes("data-record"), "its line is recorded");
+});
+
+test("a shot of you is yours to bring; a picture set to be made is made here, first", () => {
+  const you = pageOf(withShot("s2:2", (b) => ({ ...b, picture: { ...b.picture, status: "wanted" } })), "s2:2");
+  assert.ok(job(you).includes(`>${JOB.yours}<`) && !job(you).includes("data-fill"));
+  assert.deepEqual(ways(you)[0], ["upload", "upload", true]);
+  const gen = pageOf(withShot("s5:1", (b) => ({ ...b, picture: { ...b.picture, kind: "gen", status: "ghost" } })), "s5:1", { gen: { can: true, says: "x", price: "7¢", busy: false } });
+  assert.ok(job(gen).includes(`>${JOB.ways}<`) && !job(gen).includes("data-fill"));
+  assert.deepEqual(ways(gen)[0], ["gen", "gen", true]);
+  assert.ok(gen.indexOf('<div id="way-gen"') < gen.indexOf('id="gen"') && gen.indexOf('id="gen"') < gen.indexOf(MADE_HEAD));
+});
+
+test("a new picture is checked first; then the line is recorded; then nothing is left, and each says only that", () => {
+  const look = page("s1:0", { link: LINK });
+  assert.equal(jobIs(look), "look");
+  assert.match(job(look), new RegExp(`<span>${JOB.look}</span>[\\s\\S]*>${JOB.lookSays}<[\\s\\S]*<a href="/p/p1/film/look\\?scene=s1"[^>]*>${JOB.lookGo}</a>`));
+  assert.ok(!job(look).includes("data-bring") && !job(look).includes("shot-ok"));
+  const rec = page("s3:1");
+  assert.equal(jobIs(rec), "record");
+  assert.ok(job(rec).includes(`<span>${JOB.record}</span>`) && job(rec).includes(`>${JOB.recordSays}<`) && !job(rec).includes(JOB.alsoRecord));
+  assert.match(job(rec), new RegExp(`<a data-record href="/p/p1/film/booth\\?line=s3%3A1"[^>]*>.*${JOB.recordGo}</a>`));
+  for (const at of ["s2:2", "s2:1"]) {
+    const done = page(at);
+    assert.equal(jobIs(done), "done", at);
+    assert.ok(job(done).includes(`<i aria-hidden="true" class="shot-ok"></i><span>${JOB.done}</span>`) && job(done).includes(`>${JOB.doneSays}<`));
+    assert.ok(!job(done).includes("<a "), "nothing to press");
+  }
+  /* A waiting picture whose line is unrecorded says both, the picture first. */
+  const both = page("s6:0", { link: LINK });
+  assert.equal(jobIs(both), "look");
+  assert.ok(job(both).indexOf(JOB.lookGo) < job(both).indexOf(JOB.alsoRecord));
+});
+
+test("ACCEPTANCE: how the shot is made is a short list — a row a thing, saying what it is now, with its controls shut inside, all in the one form", () => {
+  const html = page("s3:1", { wide: WIDE_DEFAULT, rec: { way: "sketch", why: "Because." } });
+  const form = html.slice(html.indexOf('<form method="post" action="/p/p1/film/shot"'), html.indexOf("</form>", html.indexOf('<form method="post" action="/p/p1/film/shot"')));
+  assert.deepEqual([...html.matchAll(/<details data-row="([\w-]+)">/g)].map((m) => m[1]), ["picture", "sound", "told", "length", "on-top"]);
+  assert.deepEqual([...form.matchAll(/<details data-row="([\w-]+)">/g)].length, 5, "every row is in the form");
+  assert.ok(html.indexOf(MADE_HEAD) < html.indexOf('data-row="picture"'));
+  const rowOf = (id: string) => form.slice(form.indexOf(`<details data-row="${id}">`), form.indexOf("</details>", form.indexOf(`<details data-row="${id}">`)));
+  const says = (id: string) => rowOf(id).slice(0, rowOf(id).indexOf("</summary>"));
+  const b = film.sections.find((s) => s.id === "s3")!.blocks[1];
+  /* What each is now, in its summary; no row is open. */
+  assert.ok(says("picture").includes(`<span class="shot-k">${ROW.picture}</span>`) && says("picture").includes(`class="shot-val">${WAY_TEXT[wayOf(b.picture.kind)].name}</span>`));
+  assert.ok(says("picture").includes('id="rec"') && says("picture").includes("Aldershot recommends <span data-content>a motion graphic</span>.") && says("picture").includes(">Because.</span>"));
+  assert.ok(says("sound").includes(`<span class="shot-k">${ROW.words}</span>`) && says("sound").includes(`class="shot-sub">${ROW.voNot}</span>`) && says("sound").includes("NASA thought of space"));
+  assert.ok(says("length").includes(`class="shot-val">${b.dur} seconds</span>`));
+  assert.ok(says("on-top").includes(`<span class="shot-k">${ROW.comes}</span>`) && says("on-top").includes(`class="shot-val">${ROW.cut}</span>`));
+  assert.ok(!/<details data-row="[\w-]+" open/.test(html));
+  /* The controls are the same ones, inside the row they belong to. */
+  assert.ok(rowOf("picture").includes('name="kind"') && rowOf("picture").includes('id="shot-what"'));
+  assert.ok(rowOf("sound").includes('id="shot-line"') && rowOf("told").includes('name="device"') && rowOf("length").includes('id="shot-secs"') && rowOf("on-top").includes('name="tin"'));
+  assert.ok(!html.includes('<div class="shot-in"></div>'), "and inside the part of the row that opens");
+  for (const id of ["picture", "sound", "told", "length", "on-top"]) assert.ok(!says(id).includes("<input") && !says(id).includes("<textarea"), `${id}: nothing to fill in until it is opened`);
+  /* One press saves them. */
+  assert.equal(html.split(`>${SAVE_SHOT}</button>`).length, 2);
+  assert.ok(form.includes(`>${SAVE_SHOT}</button>`) && form.lastIndexOf("</details>") < form.indexOf(`>${SAVE_SHOT}</button>`));
+  /* A recorded line says so; a clip's words are theirs; a quiet shot says what is heard. */
+  assert.ok(page("s2:2").includes(`class="shot-sub">${ROW.voRec}</span>`));
+  assert.ok(page("s7:1", { link: LINK }).includes(`<span class="shot-k">${ROW.sound}</span><span class="shot-v"><span data-content class="shot-val">${ROW.theirs}</span>`));
+  assert.ok(page("s2:1").includes(`<span class="shot-k">${ROW.sound}</span><span class="shot-v"><span data-content class="shot-val">Silence</span>`));
+  assert.ok(page("s1:0", { link: LINK }).includes(`class="shot-val">Music</span>`));
+  /* A first shot that dissolves in says so. */
+  assert.ok(page("s1:0", { link: LINK, wide: { ...WIDE_DEFAULT, dissolve: true } }).includes(`class="shot-val">${ROW.dissolve}</span>`));
+  assert.ok(page("s3:1", { wide: { ...WIDE_DEFAULT, dissolve: true } }).includes(`class="shot-val">${ROW.cut}</span>`), "only the first");
+  /* With no rules to show there is no row for them, and a row with nothing to change is not drawn. */
+  assert.ok(!page("s3:1").includes('data-row="on-top"') && !page("s2:1").includes('data-row="told"') && !page("s3:1").includes('data-row="look"') && !page("s3:1").includes('data-row="camera"'));
+});
+
+test("a shot whose picture is in keeps the ways to another one a press away, and open when one of them has something to show", () => {
+  const html = page("s9:0", { link: LINK });
+  assert.ok(!html.includes('class="shot-bring"'));
+  assert.match(html, new RegExp(`</form>\\s*<details data-other><summary><span>${OTHER_PICTURE}</span></summary>`));
+  const other = html.slice(html.indexOf("<details data-other"));
+  assert.ok(other.includes('id="clip"') && other.includes('id="stock"') && other.includes('id="link"'));
+  assert.ok(!job(html).includes("data-bring"), "and they are not the shot's job");
+  for (const more of [{ lib: { asks: "NASA", q: "moon", nasa: true, talk: null } }, { stockWhy: "none" }, { fetching: { line: "Fetching", failed: false } }, { link: { ...LINK, problem: "no" } }, { link: { ...LINK, linked: true } }] as Array<Partial<ShotPageData>>)
+    assert.ok(page("s9:0", { link: LINK, ...more }).includes("<details data-other open>"), JSON.stringify(more));
+  /* A shot with no way to another picture has no such press. */
+  assert.ok(!page("s2:1").includes("data-other"));
+  /* What is on the shot is not a way to another picture: its clip, with its trim, stays on the page, above how it is made. */
+  const clip = { id: "c", ref: { section: "s9", i: 0 }, key: "u/u1/films/p1/c.mp4", mime: "video/mp4", durMs: 9000, at: 1, fromMs: 0, sourceId: null, note: null };
+  const on = page("s9:0", { link: LINK, clip } as Partial<ShotPageData>);
+  const box = on.slice(on.indexOf('<div class="shot-bring" data-on-shot>'), on.indexOf(MADE_HEAD));
+  assert.ok(on.includes('<div class="shot-bring" data-on-shot>') && box.includes('id="clip"') && !box.includes("data-bring-body"));
+  const rest = on.slice(on.indexOf("<details data-other"));
+  assert.ok(!rest.includes('id="clip"') && rest.includes('id="stock"') && rest.includes('id="link"'), "and the other ways are still a press away");
+  assert.ok(!html.includes("data-on-shot"), "with nothing on it there is no such box");
+});
+
+test("ACCEPTANCE: the film's shots are beside the page — every one a link, this one marked, a gap drawn as a gap, an unrecorded line dotted", () => {
+  const html = page("s3:1");
+  const nav = html.slice(html.indexOf('<nav class="shot-film"'), html.indexOf("</nav>"));
+  const all = film.sections.flatMap((s) => s.blocks.map((b, i) => ({ at: `${s.id}:${i}`, b })));
+  assert.deepEqual([...nav.matchAll(/<a href="\/p\/p1\/film\/shot\?at=([^"]+)"( aria-current="true")? data-shot="([^"]+)">/g)].map((m) => [decodeURIComponent(m[1]), m[3], Boolean(m[2])]), all.map((x) => [x.at, x.at, x.at === "s3:1"]));
+  assert.equal(nav.split(" data-gap>").length - 1, all.filter((x) => pictureNeed(x.b) === "empty").length);
+  assert.equal(nav.split(`<i title="${JOB.record}"></i>`).length - 1, all.filter((x) => unvoiced(x.b) && isSaid(x.b)).length);
+  assert.ok(nav.includes(`<a href="/p/p1/film?scene=s3" data-back>‹ ${BACK_TO_FILM}</a>`));
+  /* What is said, or how long it is quiet; and the acts' names, where there is more than one. */
+  assert.ok(nav.includes(">NASA thought of space as a roa") && nav.includes(">5 seconds of silence<"));
+  assert.equal(nav.split('class="shot-act"').length - 1, film.sections.length);
+  const one = { ...film, sections: [film.sections[2]] };
+  assert.ok(!pageOf(one, "s3:1").includes('class="shot-act"'));
+  /* The list is beside the shot, before it; and the next and the one before are a press each at the top. */
+  assert.ok(html.indexOf('<nav class="shot-film"') < html.indexOf('<div class="shot-panel">'));
+  assert.match(html, /<span class="shot-hop">\s*<a href="\/p\/p1\/film\/shot\?at=s3%3A0">Previous shot<\/a>\s*<a href="\/p\/p1\/film\/shot\?at=s3%3A2">Next shot<\/a>/);
+  assert.ok(!page("s1:0", { link: LINK }).includes(">Previous shot<") && !page(all.at(-1)!.at).includes(">Next shot<"));
+});
