@@ -206,7 +206,7 @@ test("the Rules lens: each rule with its switch, a form that says where it shoul
   assert.ok(play.shots.every((s: { tin: string }) => s.tin === "cut"), "dissolve is off, so every shot cuts");
   /* The Film lens is the default, with the bar on it. */
   const filmHtml = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
-  assert.match(filmHtml, /<a href="\/p\/p1\/film"[^>]*aria-current="page"[^>]*>Film<\/a>/);
+  assert.match(filmHtml, /<a href="\/p\/p1\/film"[^>]*aria-current="page"[^>]*><span aria-hidden="true".*?<\/span>Storyboard<\/a>/);
   assert.ok(filmHtml.includes("<details"));
   const def = JSON.parse(/<script type="application\/json" class="film-play" id="film-play">([\s\S]*?)<\/script>/.exec(filmHtml)![1]);
   assert.ok(def.shots.some((s: { tin: string }) => s.tin === "dissolve"), "on by default");

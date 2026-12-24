@@ -9,6 +9,7 @@
  */
 import { renderProjects } from "../src/ui/pages/home-projects.ts";
 import { test } from "node:test";
+import { standing } from "../src/film-standing.ts";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
@@ -119,10 +120,12 @@ test("the numbers on the page are the film's, computed", () => {
   const all = film.sections.flatMap((s) => s.blocks);
   const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
   const m = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-  assert.ok(html.includes(`>${m(developedS(all))}<`), "developed");
-  assert.ok(html.includes(`of ${m(film.totalS)} is finished`), "total");
-  assert.ok(html.includes(`Your voice: ${m(film.voice.recordedS)} recorded of ${m(film.voice.totalS)}.`), "voice");
-  assert.ok(html.includes(`${m(waitingS(all))} is waiting for your eye.`), "waiting");
+  /* Where it stands is counted from the film and said under the player (src/film-standing.ts; the page's own test is test/film-standing.test.ts). */
+  const st = standing(film, []);
+  assert.ok(html.includes(`id="stands" data-level="${st.level}"`) && html.includes(`>${st.why.replace(/’/g, "’")}</div>`), "where it stands");
+  /* Every section says how long it is, and every picture when it starts. */
+  for (const s of film.sections) assert.ok(html.includes(`>${m(s.durS)}</span>`), s.id);
+  assert.ok(film.sections.every((s) => html.includes(`<div class="sb-at" data-content>${m(s.startS)}</div>`)), "each section's first picture is at the section's start");
   /* Developed means nothing left to do: a pictured shot whose line is still
      a draft isn't developed, and one back from the crew isn't either. */
   assert.ok(developedS(all) < film.totalS - waitingS(all));
@@ -147,25 +150,30 @@ test("every button goes where its need says: Look through, Fill, Record", () => 
   const links = [...html.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]);
   assert.ok(links.length > 0);
   for (const [href, label] of links) {
-    if (/Look through/.test(label)) {
+    if (/^Check /.test(label)) {
       assert.match(href, /^\/p\/p1\/film\/look(\?scene=[\w-]+)?$/, `${label} → ${href}`);
-      assert.match(label, /^Look through (it|them|what came back)$/);
+      assert.match(label, /^Check (1 picture|\d+ pictures|the new pictures)$/);
+    } else if (["Change the picture", "Add a picture", "Add the clip"].includes(label)) {
+      /* A picture's own presses go to the shot it is the picture of. */
+      assert.match(href, /^\/p\/p1\/film\/shot\?at=[\w-]+%3A\d+$/, `${label} → ${href}`);
+    } else if (label === "Find it for me") {
+      assert.match(href, /^\/p\/p1\/film\/fill\?scene=[\w-]+$/, href);
     } else if (label === "Export") {
       assert.equal(href, "/p/p1/film/export");
     } else if (label === "Edit") {
       /* Every shot opens its own page (src/ui/pages/film-shot.ts). */
       assert.match(href, /^\/p\/p1\/film\/shot\?at=[\w-]+%3A\d+$/, href);
-    } else if (["Film", "To do", "Script", "Rules"].includes(label)) {
-      /* The lens bar: the film, what's left, its words, and its rules. */
-      assert.equal(href, { Film: "/p/p1/film", "To do": "/p/p1/film?lens=todo", Script: "/p/p1/film?lens=script", Rules: "/p/p1/film?lens=rules" }[label]);
+    } else if (["To do", "Rules"].includes(label)) {
+      /* The lens bar: what's left, and its rules. (Storyboard and Script carry a drawing before their name: test/film-lenses.test.ts.) */
+      assert.equal(href, { "To do": "/p/p1/film?lens=todo", Rules: "/p/p1/film?lens=rules" }[label]);
     } else if (label === "Scene by scene") {
       /* The canvas's way to the second view of the same film (src/film-scenes.ts). */
       assert.equal(href, "/p/p1/film/scenes");
     } else if (label === "Watch it") {
       assert.match(href, /^\/p\/p1\/film\?play=\d+(\.\d+)?#now$/, `${label} → ${href}`);
-    } else if (/^Fill/.test(label)) {
+    } else if (/^Find /.test(label)) {
       assert.match(href, /^\/p\/p1\/film\/fill(\?scene=[\w-]+)?$/, `${label} → ${href}`);
-      assert.match(label, /^Fill (it|them|the film)$/);
+      assert.match(label, /^Find (1 picture|\d+ pictures|pictures for every shot)$/);
     } else {
       assert.equal(label, "Record the next line");
       assert.match(href, /^\/p\/p1\/film\/booth\?line=[\w-]+%3A\d+$/, href);
@@ -177,11 +185,14 @@ test("every button goes where its need says: Look through, Fill, Record", () => 
     links.filter(([, label]) => label === "Edit").map(([href]) => decodeURIComponent(href.split("at=")[1])),
     f0.sections.flatMap((s) => s.blocks.map((_, i) => `${s.id}:${i}`)),
   );
-  /* One Look through per scene that's waiting on you, and the one at the top. */
+  /* One Check per scene that's waiting on you, and the one for the whole film. */
   const f = filmFrom(plan);
   const looking = f.sections.filter((s) => sectionNeed(s).kind === "look").length;
-  /* And the film's next move, when looking is it (src/film-standing.ts). */
-  assert.equal(links.filter(([, l]) => /Look through/.test(l)).length, looking + 1 + (/id="next-move" data-move="look"/.test(html) ? 1 : 0));
+  assert.equal(links.filter(([, l]) => /^Check /.test(l)).length, looking + 1);
+  /* Every line still to record has its own Record, to its own line. */
+  const toRecord = f.sections.flatMap((s) => s.blocks.map((b, i) => ({ b, at: `${s.id}%3A${i}` }))).filter((x) => x.b.sound.mode === "vo" && x.b.sound.status !== "rec" && x.b.sound.text.trim());
+  assert.ok(toRecord.length > 0);
+  for (const x of toRecord) assert.ok(html.includes(`<a data-record href="/p/p1/film/booth?line=${x.at}"`), x.at);
   /* And one Record per scene whose need is a line, pointing at its first line not yet recorded. */
   for (const s of f.sections.filter((x) => sectionNeed(x).kind === "record" && sectionNeed(x).action)) {
     const i = s.blocks.findIndex((b) => b.sound.mode === "vo" && b.sound.status !== "rec");
@@ -221,14 +232,9 @@ test("the assembled sentences are the canvas's words: every fixed piece is in de
      checked here instead, piece by piece against the prototype that wrote it.
      A paraphrase in film-needs.ts or film.ts fails this. */
   const studio = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Studio.dc.html"), "utf8");
-  const film = readFileSync(join(import.meta.dirname, "..", "src", "ui", "pages", "film.ts"), "utf8");
   const needs = readFileSync(join(import.meta.dirname, "..", "src", "film-needs.ts"), "utf8");
   const pieces: Array<[string, string]> = [
-    [film, "Your voice: "],
-    [film, " recorded of "],
-    [film, " is waiting for your eye."],
-    [needs, " back from the crew, waiting for your eye."],
-    [needs, " still a sketch."],
+    /* What a section with pictures back or pictures missing says, and what the page said of the voice, were the canvas's too. They are the owner's words now (decision 70: "the language you're using is hard to understand", "even fill them? Like, why them?"), pinned whole in test/film-needs.test.ts. */
     [needs, "Play it once, start to finish."],
     [needs, "One shot is"],
     [needs, "shots are"],

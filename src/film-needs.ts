@@ -112,11 +112,11 @@ export function sectionNeed(s: ComputedSection, busy: ReadonlySet<string> = NONE
   if (out) return { kind: "crew", count: out, says: out === 1 ? "The crew is on one shot." : `The crew is on ${out} shots.`, action: null };
   const waiting = s.blocks.filter((b) => pictureNeed(b) === "waiting").length;
   if (waiting) {
-    return { kind: "look", count: waiting, says: `${n1(waiting, "One shot is", "shots are")} back from the crew, waiting for your eye.`, action: waiting === 1 ? "Look through it" : "Look through them" };
+    return { kind: "look", count: waiting, says: `${n1(waiting, "One new picture is", "new pictures are")} waiting for you to check.`, action: waiting === 1 ? "Check 1 picture" : `Check ${waiting} pictures` };
   }
   const crew = s.blocks.filter((b) => pictureNeed(b) === "empty" && whoFills(b) !== "you").length;
   if (crew) {
-    return { kind: "fill", count: crew, says: `${n1(crew, "One shot is", "shots are")} still a sketch.`, action: crew === 1 ? "Fill it" : "Fill them" };
+    return { kind: "fill", count: crew, says: `${n1(crew, "One shot has", "shots have")} no picture yet.`, action: crew === 1 ? "Find 1 picture" : `Find ${crew} pictures` };
   }
   const yours = s.blocks.filter((b) => pictureNeed(b) === "empty" && whoFills(b) === "you").length;
   const lines = s.blocks.filter(unrecorded).length;

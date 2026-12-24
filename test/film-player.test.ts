@@ -71,14 +71,14 @@ test("each shot shown the canvas's way, and said what it is", () => {
 
 test("what is heard: your newest take under your line, and the truth about every other line", () => {
   const recorded = at("s2", 2);
-  assert.deepEqual(recorded.sound, { mode: "vo", says: "Your voice, recorded", text: recorded.sound.text, take: "/media/u1/takes/t2.webm" }, "the newest take, as the booth and the film use");
+  assert.deepEqual(recorded.sound, { mode: "vo", says: "Voiceover, recorded", text: recorded.sound.text, take: "/media/u1/takes/t2.webm" }, "the newest take, as the booth and the film use");
   /* The sample marks lines recorded with no take behind them: said so, rather than "recorded" over silence. */
   const marked = shots.filter((s) => s.sound.mode === "vo" && !s.sound.take && /marked recorded/.test(s.sound.says));
   assert.ok(marked.length > 0);
-  assert.equal(marked[0].sound.says, "Your voice, marked recorded — no take here to play");
-  assert.ok(shots.some((s) => s.sound.says === "Your voice, not recorded yet" && s.sound.take === null));
+  assert.equal(marked[0].sound.says, "Voiceover, marked recorded — no take here to play");
+  assert.ok(shots.some((s) => s.sound.says === "Voiceover, not recorded yet" && s.sound.take === null));
   assert.ok(shots.every((s) => s.sound.mode === "vo" || (s.sound.take === null && !/,/.test(s.sound.says))), "only your line has a take");
-  assert.deepEqual([...new Set(shots.map((s) => s.sound.says.split(",")[0]))].sort(), ["Breathe", "In their words", "Silence", "Your voice"]);
+  assert.deepEqual([...new Set(shots.map((s) => s.sound.says.split(",")[0]))].sort(), ["Clip", "No voiceover", "Silence", "Voiceover"]);
 });
 
 test("a finished scene's need has its button: Watch it, from the scene's start", () => {

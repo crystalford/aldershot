@@ -476,18 +476,60 @@ p,div{text-wrap:pretty}
 .film-talk{grid-area:talk}
 .film-main{grid-area:main;min-width:0}
 /* A shot's row in the film's list (src/ui/pages/film.ts): its frame, small, and the row the player is on, lit. */
-.film-thumb{position:relative;flex:none;display:block;width:112px;aspect-ratio:16/9;border-radius:5px;overflow:hidden;background:rgba(0,0,0,0.4)}
 .film-thumb>svg,.film-thumb>video,.film-thumb>img{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
-.film-shot{border-radius:8px;scroll-margin:120px 0}
-.film-inscene{position:absolute;left:4px;bottom:5px;padding:0 5px;border-radius:4px;background:rgba(0,0,0,0.6);color:#ECECF1;font-size:10px;font-weight:600;line-height:15px}
-@media (max-width:560px){.film-shot-says>span:first-child{width:auto!important}.film-shot-says+div{padding-left:0!important}}
-.proj-frame{display:block;width:100%;height:100%}
-.proj-frame>svg,.proj-frame>video{display:block;width:100%;height:100%;object-fit:cover}
-.film-done{position:absolute;right:4px;top:4px;width:16px;height:16px;border-radius:50%;background:#5EC98F;color:#0E0E12;font-size:11px;font-weight:700;line-height:16px;text-align:center}
 .film-here{margin-left:8px;padding:1px 7px;border-radius:999px;background:rgba(236,236,241,0.12);color:#ECECF1;font-size:11px;font-weight:600;white-space:nowrap}
-@media (max-width:560px){.film-thumb{width:92px}}
-.film-shot:hover{background:rgba(236,236,241,0.04)}
-.film-shot.now{background:rgba(236,236,241,0.08);box-shadow:inset 3px 0 0 #ECECF1}
+.film-lenses{overflow-x:auto;scrollbar-width:none}
+/* THE STORYBOARD (src/ui/pages/film.ts): a rail of times down the left, a picture, and what is heard over it. */
+.sb{position:relative}
+.sb::before{content:"";position:absolute;left:21px;top:14px;bottom:14px;width:1px;background:rgba(236,236,241,0.12)}
+.sb-card{position:relative;display:grid;grid-template-columns:44px minmax(0,min(44%,440px)) minmax(0,1fr);padding:14px 14px 14px 0;border-radius:16px;scroll-margin:120px 0}
+.sb-card+.sb-card{margin-top:4px}
+.sb-at{position:relative;padding-top:24px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.45)}
+.sb-at::before{content:"";position:absolute;left:17px;top:5px;width:9px;height:9px;border-radius:50%;background:#101013;box-shadow:inset 0 0 0 1.5px rgba(236,236,241,0.32)}
+.sb-pic{min-width:0;padding-right:22px}
+.sb-frame{position:relative;display:block;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:rgba(0,0,0,0.5);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07);cursor:pointer}
+.sb-frame>canvas{position:absolute;inset:0;width:100%;height:100%}
+.sb-frame>canvas[hidden]{display:none}
+.sb-len{position:absolute;right:8px;bottom:8px;padding:2px 7px;border-radius:6px;background:rgba(0,0,0,0.62);font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;color:#ECECF1}
+.sb-slot{aspect-ratio:16/9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px;text-align:center;border-radius:10px;border:1.5px dashed rgba(236,236,241,0.26);background:repeating-linear-gradient(135deg,rgba(255,255,255,0.018) 0 10px,transparent 10px 20px)}
+.sb-says{min-width:0;align-self:center}
+.sb-line{display:grid;grid-template-columns:34px minmax(0,1fr);column-gap:14px;align-items:start;padding:12px 8px;margin:0 -8px;border-radius:10px;cursor:pointer;scroll-margin:120px 0}
+.sb-line+.sb-line{box-shadow:0 -1px 0 rgba(255,255,255,0.06)}
+.sb-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:50%}
+.sb-words{min-width:0;padding-top:4px;font-size:18px;line-height:1.42;letter-spacing:-0.008em;text-wrap:pretty}
+.sb-line[data-kind=clip] .sb-words,.sb-line[data-kind=recording] .sb-words{font-size:16px;line-height:1.5}
+.sb-under{grid-column:2;display:flex;align-items:center;gap:12px;min-width:0;min-height:22px;margin-top:8px}
+.sb-line[data-kind=quiet],.sb-line[data-kind=clip]:not(:has(.sb-words)){padding-top:6px;padding-bottom:6px}
+.sb-line[data-kind=quiet] .sb-under,.sb-line[data-kind=clip]:not(:has(.sb-words)) .sb-under{margin-top:0}
+.sb-strip{flex:1 1 auto;min-width:0;max-width:220px;height:22px;display:flex;align-items:center;gap:2px;overflow:hidden}
+.sb-strip i{flex:1 1 2px;min-width:1px;max-width:3px;border-radius:1px;background:currentColor}
+.sb-line:hover{background:rgba(236,236,241,0.04)}
+.sb-card:has(.film-shot.now){background:#17171B;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07),0 18px 50px rgba(0,0,0,0.35)}
+.sb-card:has(.film-shot.now) .sb-at{color:#ECECF1;font-weight:600}
+.sb-card:has(.film-shot.now) .sb-at::before{background:#ECECF1;box-shadow:0 0 0 5px rgba(236,236,241,0.13)}
+.sb-card:has(.film-shot.now) .sb-frame{box-shadow:0 0 0 2px #ECECF1}
+.sb-card:has(.film-shot.now) .film-shot.now{background:rgba(236,236,241,0.06)}
+.sb-stands{margin-top:18px;padding:16px;border-radius:14px;background:#17171B;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07)}
+.sb-ladder{position:relative;display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:14px}
+.sb-ladder::before{content:"";position:absolute;left:16.66%;right:16.66%;top:6px;height:2px;border-radius:1px;background:rgba(236,236,241,0.12)}
+.sb-ladder span{position:relative;padding-top:22px;text-align:center;font-size:12.5px;color:rgba(236,236,241,0.32)}
+.sb-ladder span::before{content:"";position:absolute;left:50%;top:0;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#17171B;box-shadow:inset 0 0 0 2px rgba(236,236,241,0.32)}
+.sb-ladder span.past{color:rgba(236,236,241,0.7)}
+.sb-ladder span.past::before{background:rgba(236,236,241,0.7);box-shadow:none}
+.sb-ladder span.on{color:#ECECF1;font-weight:600}
+.sb-ladder span.on::before{background:#ECECF1;box-shadow:0 0 0 5px rgba(236,236,241,0.12)}
+.sb-pips{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;width:44px}
+.sb-pips i{display:block;height:6px;border-radius:2px}
+/* The room gives the storyboard the width the other lenses hold back. */
+.film-room.film-board{grid-template-columns:288px minmax(0,1fr) minmax(280px,330px)}
+@media (max-width:640px),(min-width:901px) and (max-width:1060px){
+  .sb::before{display:none}
+  .sb-card{display:block;padding:14px 12px;margin:0 -12px}
+  .sb-at{padding:0 0 8px;text-align:left}
+  .sb-at::before{display:none}
+  .sb-pic{padding:0 0 4px}
+  .sb-words{font-size:17px}
+}
 .film-now{grid-area:now;position:sticky;top:88px}
 /* The bar's places, and Home (src/ui/pages/projects.ts). */
 .bar-row{gap:22px}
@@ -540,11 +582,11 @@ p,div{text-wrap:pretty}
 /* Narrower, the player goes above the film, beside the conversation, and
    stops being pinned so the film under it can scroll. */
 @media (max-width: 1240px){
-  .film-room{grid-template-columns:320px minmax(0,1fr);grid-template-areas:"talk now" "talk main"}
+  .film-room,.film-room.film-board{grid-template-columns:320px minmax(0,1fr);grid-template-areas:"talk now" "talk main"}
   .film-now{position:static;max-width:520px}
 }
 @media (max-width: 900px){
-  .film-room{grid-template-columns:minmax(0,1fr);grid-template-areas:"now" "main" "talk"}
+  .film-room,.film-room.film-board{grid-template-columns:minmax(0,1fr);grid-template-areas:"now" "main" "talk"}
   .film-talk{position:static;height:auto;min-height:0}
   .film-talk-scroll{max-height:420px}
 }

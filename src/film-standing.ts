@@ -50,6 +50,8 @@ export interface Counts {
   /** Shots that are real footage: the person's own, and those copied from a library. */
   own: number;
   library: number;
+  /** Shots with no picture that are a clip somebody speaks in: only the person can bring those. */
+  clips?: number;
 }
 
 const isLine = (b: ComputedBlock) => b.sound.mode === "vo";
@@ -67,6 +69,7 @@ export function countsOf(film: ComputedFilm, shots: ReadonlyArray<PlayShot>): Co
     recorded: blocks.filter((b) => isLine(b) && !unvoiced(b)).length,
     own: real.length - library,
     library,
+    clips: blocks.filter((b) => pictureNeed(b) === "empty" && b.sound.mode === "sync").length,
   };
 }
 
@@ -99,21 +102,24 @@ export function whyOf(c: Counts): string {
   return real ? `Only ${real} of its ${n(c.shots, "shot", "shots")} ${real === 1 ? "is" : "are"} real footage. The rest are drawn.` : "None of its shots is real footage. All of it is drawn.";
 }
 
-export type MoveKind = "look" | "record" | "fill" | "footage";
+export type MoveKind = "look" | "record" | "fill" | "clip" | "footage";
 export interface Move { kind: MoveKind; says: string; worth: string; label: string }
 
 /**
  * THE NEXT MOVE: each thing left to do, the film as it would stand with
  * that done, and the one that leaves it strongest. Level first; between
  * moves that reach the same level, the one a person can finish soonest:
- * looking at what came back, then recording, then filling, then footage.
+ * looking at what came back, then recording, then filling (or the clip
+ * only the person can bring), then footage.
  */
 export function movesOf(c: Counts): Move[] {
   const now = levelOf(c), noPic = c.shots - c.pictured - c.waiting, unrec = c.lines - c.recorded, short = realNeeded(c.shots) - c.own - c.library;
   const tries: Array<{ kind: MoveKind; after: Counts; says: string; label: string }> = [];
-  if (c.waiting) tries.push({ kind: "look", after: { ...c, pictured: c.pictured + c.waiting, waiting: 0 }, says: `Look through the ${n(c.waiting, "shot", "shots")} that came back.`, label: "Look through them" });
+  if (c.waiting) tries.push({ kind: "look", after: { ...c, pictured: c.pictured + c.waiting, waiting: 0 }, says: `Check the ${n(c.waiting, "new picture", "new pictures")} that came back.`, label: "Check the pictures" });
   if (unrec) tries.push({ kind: "record", after: { ...c, recorded: c.lines }, says: `Record ${unrec === c.lines ? `your ${n(unrec, "line", "lines")}` : `the ${n(unrec, "line", "lines")} left`}.`, label: c.recorded ? "Record the rest" : "Record the script" });
-  if (noPic > 0) tries.push({ kind: "fill", after: { ...c, pictured: c.pictured + noPic }, says: `Fill the ${n(noPic, "shot", "shots")} with no picture.`, label: "Fill them" });
+  /* Every shot still without a picture is a clip somebody speaks in: nothing can be found or drawn for those, and the move is the person's. */
+  if (noPic > 0 && (c.clips ?? 0) >= noPic) tries.push({ kind: "clip", after: { ...c, pictured: c.pictured + noPic }, says: noPic === 1 ? "Add the clip the film is missing." : `Add the ${noPic} clips the film is missing.`, label: noPic === 1 ? "Add the clip" : "Add the clips" });
+  else if (noPic > 0) tries.push({ kind: "fill", after: { ...c, pictured: c.pictured + noPic }, says: `Find pictures for the ${n(noPic, "shot", "shots")} that ${noPic === 1 ? "has" : "have"} none.`, label: "Find pictures" });
   if (short > 0) tries.push({ kind: "footage", after: { ...c, own: c.own + short }, says: `Put footage of your own on ${n(short, "more shot", "more shots")}.`, label: "Add footage" });
   const rank = (l: Level) => LEVELS.indexOf(l);
   return tries

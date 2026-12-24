@@ -16,23 +16,23 @@ const SAID_S = 28;
 
 /** What is said, or a gap with nothing said, and for how long. The gaps are most of what makes it slow: the owner on the one before, 22 Dec, "it seems like it's rushing… think of like the intro to a movie". */
 const ROWS: Array<[number, "vo" | "sync" | "breathe", string]> = [
-  [11, "breathe", "The moon’s edge in the dark"],
+  [11, "breathe", "The edge of the moon against a black sky"],
   [SAID_S, "sync", SAID],
-  [3, "breathe", "It goes dark"],
+  [3, "breathe", "His quote fades in on black"],
   [6, "vo", "People hear that and start explaining it."],
   [7, "vo", "I’d like to leave it the way he said it."],
-  [6, "breathe", "Everything he said, to read"],
+  [6, "breathe", "His whole quote, as text on screen"],
   [10, "vo", "In June 1969, a month before the landing, he wrote an essay for Newsweek. It never ran."],
-  [3, "breathe", "The moon, coming up"],
+  [3, "breathe", "The moon rising"],
   [9, "vo", "He says Apollo 11 is scheduled to put a man on the moon on his birthday, and he’s flattered."],
   [8, "vo", "He was born on July 21st, under Cancer, the sign the moon rules."],
   [9, "vo", "He says they chose July because it’s the moon’s month, out of the occult symbolism of the zodiac."],
-  [3, "breathe", "The moon alone"],
+  [3, "breathe", "The full moon, alone on black"],
   [9, "vo", "He calls the moon a space capsule, and says the touchdown will make a new bond of resonance with it."],
   [8, "vo", "He says it will change all the music and all the patterns on Earth for good."],
-  [4, "breathe", "The print in the dust"],
+  [4, "breathe", "A bootprint in the moon dust"],
   [9, "vo", "And he says the people doing it have no idea what their images are going to do."],
-  [9, "breathe", "It goes back to the dark"],
+  [9, "breathe", "The edge of the moon against black again"],
 ];
 export const OPENING_TITLE = "The moon child";
 /** The one shot the scene can't draw: it has a window for the clip, and the clip is the person's to bring. */

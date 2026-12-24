@@ -480,6 +480,33 @@ async function main() {
       return (await until(async () => { const s = await seen(); return s !== null && s.lit > 5; }, 20000)) === true || "the next shot lost it";
     });
 
+    /* A told section's pictures on the storyboard are the section's own frames (src/ui/pages/film.ts, card; src/ui/pages/film-player.ts, board): drawn in the page by the engine that plays it. */
+    await press("the storyboard of a film told as one scene shows the scene's own frames, drawn, and a press on one plays from it", async () => {
+      const made = await page.request.post(BASE + "/api/film/scene", { maxRedirects: 0 });
+      const id = ((made.headers()["location"] || "").match(/\/p\/([^/]+)\/film/) || [])[1];
+      if (!id) return "the sample didn't open: " + made.status();
+      await go(BASE + "/p/" + id + "/film");
+      const frames = page.locator("canvas[data-scene-frame]");
+      const n = await frames.count();
+      if (n < 5) return "the storyboard has " + n + " frames to draw";
+      const drawn = () => frames.evaluateAll((l) => l.map((c) => { if (c.hidden) return 0; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let lit = 0; for (let i = 0; i < d.length; i += 4 * 97) if (d[i] + d[i + 1] + d[i + 2] > 60) lit++; return lit; }));
+      const all = await until(async () => (await drawn()).every((x) => x > 20) || "lit pixels per frame: " + JSON.stringify(await drawn()), 15000);
+      if (all !== true) return all;
+      /* Not one picture drawn nine times. */
+      const marks = await frames.evaluateAll((l) => l.map((c) => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i += 4 * 211) h = (h * 31 + d[i]) % 1000003; return h; }));
+      if (new Set(marks).size < Math.ceil(n / 2)) return "the frames are " + new Set(marks).size + " different pictures of " + n;
+      /* Fewer pictures than shots: a picture held across several lines is one card. */
+      const cards = await page.locator(".sb-card").count(), lines = await page.locator(".film-shot").count();
+      if (!(cards < lines)) return cards + " cards for " + lines + " shots";
+      /* (The dashed frame of the clip it waits for is pinned on a clean sample in test/film-list.test.ts: the sample is one film an account keeps, and presses before this one add to it.) */
+      /* A press on a picture plays the film from that picture's first shot. */
+      const third = page.locator(".sb-card").nth(2);
+      const from = await third.locator(".film-shot").first().getAttribute("data-shot");
+      await third.locator(".sb-frame").click();
+      const lit = await until(async () => (await page.locator(".film-shot.now").getAttribute("data-shot")) === from || "after a press on the third picture, lit is " + (await page.locator(".film-shot.now").getAttribute("data-shot")), 5000);
+      await page.locator("#now .now-play").click().catch(() => {});
+      return lit;
+    });
     /* A picture to go by (src/film-style.ts). It crosses from a file input through the page's script to a route, storage and a
        rule, and back as a picture on Rules; from the conversation it is said there too. A file that isn't a picture is refused in words. */
     await press("a picture given on Rules is what the film's scenes are made to: shown there, changed by one given in the conversation, and gone when it is taken away", async () => {
@@ -709,12 +736,14 @@ async function main() {
       await page.request.post(BASE + "/p/" + fid + "/film/music/off", { form: {}, maxRedirects: 0 });
       return box === 0 || "the shot's page offers to cut on a beat nobody found";
     });
-    /* The film's list and the player beside it are one thing (src/ui/pages/film.ts): next lights the next shot's row, with its frame in it, and a press on a row puts the film there. */
-    await press("next under the film lights that shot's row in the list, and a press on a row plays the film from it", async () => {
+    /* The storyboard and the player beside it are one thing (src/ui/pages/film.ts): next lights the next shot's line, under its picture, and a press on a line puts the film there. */
+    await press("next under the film lights that shot's line on the storyboard, and a press on a line plays the film from it", async () => {
       await go(BASE + "/p/" + fid + "/film");
       const rows = page.locator(".film-shot");
       if ((await rows.count()) < 2) return "the list has " + (await rows.count()) + " rows";
-      if ((await page.locator(".film-shot .film-thumb svg, .film-shot .film-thumb video, .film-shot .film-thumb span").count()) < (await rows.count())) return "a row has no picture of its shot";
+      const cards = await page.locator(".sb-card").count(), pics = await page.locator(".sb-card .sb-pic > .sb-frame, .sb-card .sb-pic > .sb-slot").count();
+      if (!cards || pics !== cards) return cards + " cards and " + pics + " pictures: every card is a picture or the frame of one that is missing";
+      if ((await page.locator(".sb-card .film-shot").count()) !== (await rows.count())) return "a line is on no card";
       const lit = () => page.locator(".film-shot.now").evaluateAll((l) => l.map((x) => x.getAttribute("data-shot")));
       const first = await rows.nth(0).getAttribute("data-shot"), second = await rows.nth(1).getAttribute("data-shot");
       if (String(await lit()) !== first) return "the page opens with " + JSON.stringify(await lit()) + " lit, not " + first;
@@ -722,9 +751,12 @@ async function main() {
       const moved = await until(async () => String(await lit()) === second || "after next, lit is " + JSON.stringify(await lit()), 5000);
       if (moved !== true) return moved;
       if (!/shot 2 of|Section 2 of/.test(await page.locator("#now .now-pos").innerText())) return "the player says " + (await page.locator("#now .now-pos").innerText());
-      await rows.nth(0).locator(".film-thumb").click();
+      await rows.nth(0).locator(".film-shot-says").click({ position: { x: 6, y: 6 } });
       const back = await until(async () => String(await lit()) === first || "after a press on the first row, lit is " + JSON.stringify(await lit()), 5000);
       if (back !== true) return back;
+      /* The card of the line that is on is the lit one, and no other. */
+      const litCards = await page.locator(".sb-card").evaluateAll((l) => l.filter((c) => getComputedStyle(c).backgroundColor !== "rgba(0, 0, 0, 0)").map((c) => c.querySelector(".film-shot").getAttribute("data-shot")));
+      if (JSON.stringify(litCards) !== JSON.stringify([first])) return "the lit cards are " + JSON.stringify(litCards);
       /* Edit inside the row still goes to the shot. */
       await Promise.all([page.waitForLoadState("load"), rows.nth(1).getByRole("link", { name: "Edit" }).click()]);
       if (!/\/film\/shot\?at=/.test(page.url())) return "Edit went to " + page.url();

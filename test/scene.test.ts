@@ -234,7 +234,7 @@ test("the player draws it with the same engine on a canvas of its own; the encod
   /* The film's own page works its shots out itself, and once left the scene behind; day one's sketches have none. */
   const n = await w.now(), film = renderFilm({ projectId: w.id, title: "t", plan: (await getFilmPlan(w.db, w.id))!, rules: n.rules, scenes: n.scenes } as never);
   assert.match(film, /class="now-scene"/);
-  assert.match(film, /One shot is still a sketch/, "only the clip that isn't here yet");
+  assert.match(film, /One shot has no picture yet/, "only the clip that isn't here yet");
   assert.match(readFileSync(join(root, "src/index.ts"), "utf8"), /renderFilm\(\{[^\n]*scenes: now\.scenes/);
   assert.ok(roughShots(shots).every((s) => !s.scene && !s.stage));
   assert.match(page, /<canvas class="now-scene" width="960" height="540"/);
