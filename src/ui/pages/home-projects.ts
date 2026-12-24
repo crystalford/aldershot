@@ -10,7 +10,7 @@
  * The room with footage and the box to say what to make is at /make, "New"
  * on the bar. Nothing it had has gone.
  */
-import { C, RADIUS, SIZE } from "../tokens.ts";
+import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
 
@@ -25,6 +25,10 @@ export interface ProjectCard {
   secs: number | null;
   parts: number | null;
   updatedAt: number;
+  /** A film with no picture kept for it: one of its own shots, drawn small (src/ui/pages/film.ts, shotThumb). */
+  frame?: string;
+  /** Where a film stands (src/film-standing.ts): its level, what holds it there, and how much of what it needs is in. */
+  stands?: { level: string; why: string; done: number; of: number };
 }
 
 export const STARTS: ReadonlyArray<{ href: string; name: string; what: string }> = [
@@ -46,13 +50,27 @@ export function whenSays(at: number, now = Date.now()): string {
 const facts = (p: ProjectCard, now: number): string =>
   [p.kind, p.secs ? fmt(Math.floor(p.secs)) : "", p.parts && p.parts > 1 ? `${p.parts} parts` : "", whenSays(p.updatedAt, now)].filter(Boolean).join(" · ");
 
+/**
+ * WHERE THE FILM STANDS, ON ITS CARD: a bar of how much of what it needs is
+ * in, its level, and the one thing holding it there. A project is something
+ * that grows, and a card that shows only a title can't show that.
+ */
+function stands(st: NonNullable<ProjectCard["stands"]>): string {
+  const share = st.of > 0 ? Math.max(0, Math.min(1, st.done / st.of)) : 0, strong = st.level === "Strong";
+  return `<span class="proj-stands" data-level="${esc(st.level)}" style="display:block;margin-top:9px">
+      <span aria-hidden="true" style="display:block;height:3px;border-radius:2px;background:${C.hairline};overflow:hidden"><span style="display:block;height:100%;width:${(share * 100).toFixed(1)}%;background:${strong ? ACCENT.green : C.ink70}"></span></span>
+      <span style="display:block;margin-top:6px;font-size:${SIZE.meta};line-height:1.45;color:${C.ink70}"><span data-content style="font-weight:600;color:${strong ? ACCENT.green : C.ink}">${esc(st.level)}</span> <span data-content>${esc(st.why)}</span></span>
+    </span>`;
+}
+
 function card(p: ProjectCard, now: number): string {
   return `<a href="/p/${esc(p.id)}" style="display:block;color:${C.ink};text-decoration:none;min-width:0">
     <span style="display:flex;aspect-ratio:16/9;border-radius:${RADIUS.card};overflow:hidden;background:${C.surface};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06);align-items:center;justify-content:center">${
-      p.poster ? `<img src="${esc(p.poster)}" alt="" loading="lazy" decoding="async" onerror="this.remove()" style="width:100%;height:100%;object-fit:cover">` : `<span data-content aria-hidden="true" style="padding:0 12%;text-align:center;font-size:${SIZE.body};line-height:1.35;color:rgba(236,236,241,0.42)">${esc(p.title)}</span>`
+      p.poster ? `<img src="${esc(p.poster)}" alt="" loading="lazy" decoding="async" onerror="this.remove()" style="width:100%;height:100%;object-fit:cover">` : p.frame ? `<span class="proj-frame" data-content aria-hidden="true">${p.frame}</span>` : `<span data-content aria-hidden="true" style="padding:0 12%;text-align:center;font-size:${SIZE.body};line-height:1.35;color:rgba(236,236,241,0.42)">${esc(p.title)}</span>`
     }</span>
     <span data-content style="display:block;margin-top:10px;font-size:${SIZE.body};font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.title)}</span>
     <span data-content style="display:block;margin-top:3px;font-size:${SIZE.meta};color:${C.ink45}">${esc(facts(p, now))}</span>
+    ${p.stands ? stands(p.stands) : ""}
   </a>`;
 }
 

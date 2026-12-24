@@ -89,7 +89,7 @@ import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlan
 import { DEFAULT_LIMIT_USD, FREE_CAP_USD, isFree, setLimit, spentThisMonth, underAsk, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { renderProjects, type ProjectCard } from "./ui/pages/home-projects.ts";
-import { isLens, renderAddPart, renderFilm, type Lens } from "./ui/pages/film.ts";
+import { isLens, renderAddPart, renderFilm, shotThumb, type Lens } from "./ui/pages/film.ts";
 import { getWide, isWideRule } from "./film-wide.ts";
 import { isToldWay, setTold, TOLD_FIRST, type ToldWay } from "./film-wide.ts";
 /** The way of telling a form or the box asked for, or the first choice when it asked for none. */
@@ -124,6 +124,7 @@ import { claimsOf, readReceipt, receiptFromFind, receiptProblem, RECEIPT_PROBLEM
 import { voiceInFilm, filmChecks, filmPackage, slug, zip } from "./film-export.ts";
 import { renderFilmExport } from "./ui/pages/film-export.ts";
 import { playTotal, shotsNow } from "./film-player.ts";
+import { standing } from "./film-standing.ts";
 import { joinSays } from "./film-joins.ts";
 import { keepError, pageReport, recentErrors, routeOf } from "./site-errors.ts";
 import { latestFilmRender, filmRenders, filmStands } from "./film-render.ts";
@@ -959,7 +960,11 @@ async function projectsHandler(c: Ctx, userId: string, email: string) {
     if (!films.has(p.id)) return { ...base, kind: "Cut", secs: p.runtime_s, parts: null };
     /* The newest few are worked out; past those, a card says less rather than the page taking longer. */
     const plan = i < 24 ? await getFilmPlan(db, p.id).catch(() => null) : null, now = plan ? await filmNow(db, p.id, plan) : null;
-    return { ...base, kind: "Film", secs: now?.film.totalS ?? null, parts: now?.film.sections.length ?? null, poster: base.poster ?? (now ? filmPoster(now) : null) };
+    if (!now) return { ...base, kind: "Film", secs: null, parts: null };
+    /* Where it stands, and one of its own shots for a face when no picture is kept for it: the first with something drawn or shown. */
+    const shots = shotsNow(now), st = standing(now.film, shots), poster = base.poster ?? filmPoster(now);
+    const face = poster ? undefined : shots.find((x) => x.look !== "credits" && !x.scene && (x.drawing || x.image || x.clip || x.montage));
+    return { ...base, kind: "Film", secs: now.film.totalS, parts: now.film.sections.length, poster, frame: face ? shotThumb(face) : undefined, stands: { level: st.level, why: st.why, done: st.counts.pictured + st.counts.recorded, of: st.counts.shots + st.counts.lines } };
   }));
   const names = new Map(rows.map((p) => [p.id, p.title])), working = [...new Set(jobs.filter((j) => j.state !== "failed" && j.ref_id && names.has(j.ref_id)).map((j) => `“${names.get(j.ref_id!)}”`))];
   return c.html(page({ title: "Projects — Aldershot", view: "projects", screenLabel: "Projects", email }, renderProjects({ projects: cards, working, all: c.req.query("all") === "1" })));
