@@ -71,6 +71,9 @@ export type ShotLook = "drawing" | "picture" | "globe" | "clip" | "ghost" | "fra
 /** The looks a speed ramp is drawn over: a still, a shot that is still its words, and a drawing, which it covers. A clip and a globe move already, and a ramp doesn't go over them. */
 export const RAMP_LOOKS: readonly ShotLook[] = ["picture", "ghost", "framed", "drawing"];
 
+/** How a shot of an old film is framed: its picture's box, and the push. */
+export interface ReelLook { box: [number, number, number, number]; push: number }
+
 export interface PlayShot {
   section: string;
   sceneTitle: string;
@@ -106,7 +109,7 @@ export interface PlayShot {
   /** For a generated picture whose camera needs its depth: where the page reads the depth picture from. */
   depth?: string | null;
   /** For a shot that plays a clip of the person's own (src/film-clips.ts): where the page reads it from, and how long the browser said it is. */
-  clip?: { src: string; durS: number | null; fromS: number; /** Where in its file it stops and holds, for a shot of an old film. */ tillS?: number; sound: boolean } | null;
+  clip?: { src: string; durS: number | null; fromS: number; /** Where in its file it stops and holds, for a shot of an old film. */ tillS?: number; /** And for one: where its picture is in the file, and how far it is pushed in by the shot's end (`reelView`). */ view?: ReelLook; sound: boolean } | null;
   /** A take read to camera drawn over the shot's own picture: in the top right corner, or as the right half with the picture beside it (src/film-takes.ts, TAKE_LAYOUTS). Played from its start, quiet; its sound is `sound.take`. */
   inset?: { src: string; durS: number | null; layout: Exclude<TakeLayout, "full"> } | null;
   /** The still is a photo the person uploaded (src/film-clips.ts), not a generated picture: it plays the same way and is labelled as nothing. */
@@ -156,7 +159,7 @@ export interface PlayShot {
    * for one copied from a stock library, its page and terms. And the two
    * flags. Absent on every other shot.
    */
-  montage?: { cuts: Array<{ image: string; credit: string | null; stock?: { credit: string; url: string; licence: string }; /** A video cut, played from `from` seconds into its file (src/film-montage.ts). */ video?: true; from?: number; till?: number }>; glitch?: true; count?: true; beeps?: true; /** When each cut begins, when it cuts on the music's bars. */ edges?: number[] } | null;
+  montage?: { cuts: Array<{ image: string; credit: string | null; stock?: { credit: string; url: string; licence: string }; /** A video cut, played from `from` seconds into its file (src/film-montage.ts). */ video?: true; from?: number; till?: number; /** A shot of an old film fills the frame; a cut is too short to push. */ view?: ReelLook }>; glitch?: true; count?: true; beeps?: true; /** When each cut begins, when it cuts on the music's bars. */ edges?: number[] } | null;
   /** For the credits at the end: every credit, in the order the shots appear. */
   roll?: string[];
   sound: {
@@ -274,6 +277,36 @@ export function stillMove(move: string, fx: number, fy: number, lt: number, d: n
 }
 
 /**
+ * AN OLD FILM FILLS THE FRAME AND DRIFTS — the third of the montage's five
+ * parts (decision 63). An old film is nearly square, and its file often has
+ * black down both sides. Left alone it sat in the middle of a wide frame,
+ * still, with bars. Cut by hand for the front page's sample, every shot was
+ * cropped to its picture and pushed in slowly, which is most of why it
+ * looked made.
+ *
+ * `box` is where the picture is in the file's frame (src/film-reels.ts),
+ * `file` and `frame` the two shapes as width over height, and `u` how far
+ * through the shot, 0 to 1. It answers the part of the file to show, as
+ * left, top, right, bottom: the largest piece of the picture that has the
+ * frame's shape, taken a little above the middle because heads are up there,
+ * and then closed in on its own centre until, by the end, it is `push`
+ * closer.
+ *
+ * Sent to the page as its own source, and to the encoder for where the shot
+ * opens, so both show the same piece — which is why it closes over nothing.
+ */
+export const REEL_PUSH = 0.06;
+export function reelView(box: readonly number[], file: number, frame: number, u: number, push: number): [number, number, number, number] {
+  const bw = box[2] - box[0], bh = box[3] - box[1];
+  /* The picture's own shape, in real pixels. */
+  const wide = (bw * file) / bh > frame;
+  const w = wide ? (bh * frame) / file : bw, h = wide ? bh : (bw * file) / frame;
+  const l = box[0] + (bw - w) / 2, t = box[1] + (bh - h) * 0.4;
+  const k = 1 + push * Math.max(0, Math.min(1, u)), kw = w / k, kh = h / k;
+  return [l + (w - kw) / 2, t + (h - kh) / 2, l + (w + kw) / 2, t + (h + kh) / 2];
+}
+
+/**
  * READ IT — a document as a shot. A page or a screenshot is a photo with
  * something to read on it, and a viewer has to be shown where. The person
  * clicks the passage; the camera moves in on it a little and everything
@@ -387,7 +420,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* Cut on the music (src/film-tempo.ts): its cuts begin on the bar lines of the film's music that fall inside the shot, and the pictures that get a bar are the ones that get on. With no beat to cut on, it is an equal share each. */
       const edges = isMontage && b.montage?.music && parts.beat ? musicEdges(barsIn(parts.beat, b.startS, b.dur), stills.length) : null;
       const onScreen = edges ? stills.slice(0, edges.length) : stills;
-      const montage = isMontage ? { cuts: onScreen.map((c, k) => ({ image: clipSrc(c), credit: creditOn ? cutCredits[k] : null, ...(c.stock ? { stock: c.stock } : {}), ...(isPhoto(c) ? {} : { video: true as const, from: Math.max(0, c.fromMs) / 1000, ...(c.tillMs ? { till: c.tillMs / 1000 } : {}) }) })), ...(b.montage?.glitch ? { glitch: true as const } : {}), ...(b.montage?.count ? { count: true as const } : {}), ...(b.montage?.beeps ? { beeps: true as const } : {}), ...(edges ? { edges } : {}) } : null;
+      const montage = isMontage ? { cuts: onScreen.map((c, k) => ({ image: clipSrc(c), credit: creditOn ? cutCredits[k] : null, ...(c.stock ? { stock: c.stock } : {}), ...(isPhoto(c) ? {} : { video: true as const, from: Math.max(0, c.fromMs) / 1000, ...(c.tillMs ? { till: c.tillMs / 1000 } : {}), ...(c.box ? { view: { box: c.box, push: 0 } } : {}) }) })), ...(b.montage?.glitch ? { glitch: true as const } : {}), ...(b.montage?.count ? { count: true as const } : {}), ...(b.montage?.beeps ? { beeps: true as const } : {}), ...(edges ? { edges } : {}) } : null;
       const montageBy = isMontage ? [...new Set(cutCredits.filter((c): c is string => Boolean(c)).map((c) => c.replace(/^Credit: /, "")))] : [];
       /* THE JOINS: a still whose camera nobody chose keeps the eye moving the way the shot before it was (src/film-joins.ts). */
       const carried = wide.joins && look === "picture" && !ramp && !isMontage && !b.camera && drift && !(photo && wide.photos) ? drift : null;
@@ -418,7 +451,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         ...(carried ? { carried } : {}),
         depth: look === "picture" && !ramp && !isMontage ? depth : null,
         inset,
-        clip: filmed ? { src: `/media/${filmed.r2Key}`, durS: filmed.durMs ? filmed.durMs / 1000 : null, fromS: 0, sound: false } : clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, ...(clip.tillMs ? { tillS: clip.tillMs / 1000 } : {}), sound: clip.ownSound && mode === "sync" } : null,
+        clip: filmed ? { src: `/media/${filmed.r2Key}`, durS: filmed.durMs ? filmed.durMs / 1000 : null, fromS: 0, sound: false } : clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, ...(clip.tillMs ? { tillS: clip.tillMs / 1000 } : {}), ...(clip.box ? { view: { box: clip.box, push: REEL_PUSH } } : {}), sound: clip.ownSound && mode === "sync" } : null,
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         /* Cleared, and nothing of the person's to play instead: it plays from where it is. Heard only where the shot's sound is the find's own words. */
         embed,

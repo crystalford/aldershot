@@ -814,6 +814,46 @@ function render(plan, res) {
         return xs.some((x) => x !== null) ? xs : null;
       };
       job.reframe = { followed: 0, of: 0 };
+      /*
+       * A SHOT OF AN OLD FILM FILLS THE FRAME (src/film-player.ts, reelView).
+       * The plan's own function says which part of the file the shot opens
+       * on; that part is cropped out and brought to the film's size. A file
+       * whose shape couldn't be read, or a plan without the function, is
+       * fitted as any clip is.
+       */
+      let reelView = null;
+      if (typeof plan.reelView === "string") {
+        try {
+          reelView = new Function("__name", "return (" + plan.reelView + ")")((f) => f);
+          const trial = reelView([0, 0, 1, 1], 4 / 3, 16 / 9, 0, 0);
+          if (!Array.isArray(trial) || trial.length !== 4 || !trial.every(Number.isFinite)) reelView = null;
+        } catch {
+          reelView = null;
+        }
+      }
+      const viewFor = (url, view) => {
+        const shape = shapes.get(url), b = view && view.box;
+        if (!reelView || !shape || !Array.isArray(b) || b.length !== 4 || !b.every((k) => Number.isFinite(k) && k >= 0 && k <= 1)) return null;
+        const r = reelView(b, shape.w / shape.h, w / h, 0, 0);
+        const even = (n) => Math.max(2, Math.floor(n / 2) * 2);
+        const cw = even((r[2] - r[0]) * shape.w), ch = even((r[3] - r[1]) * shape.h);
+        const cx = Math.max(0, Math.min(shape.w - cw, Math.round(r[0] * shape.w))), cy = Math.max(0, Math.min(shape.h - ch, Math.round(r[1] * shape.h)));
+        return `crop=${cw}:${ch}:${cx}:${cy},scale=${w}:${h}:flags=lanczos,setsar=1`;
+      };
+      /*
+       * AND DRIFTS: pushed in on its centre, evenly, to `push` closer by the
+       * shot's end. Drawn between pixels, every frame, so a move this slow
+       * doesn't step. After the last frame is held, so a shot that outlasts
+       * its footage is still moving.
+       */
+      const driftFor = (view, holdS) => {
+        const p = Number(view && view.push);
+        if (!(p > 0) || p > 0.5) return "";
+        const n = Math.max(1, Math.round(holdS * 30));
+        const m = `(0.5-0.5/(1+${p.toFixed(4)}*min(1,on/${n})))`;
+        return `,perspective=x0='W*${m}':y0='H*${m}':x1='W-W*${m}':y1='H*${m}':x2='W*${m}':y2='H-H*${m}':x3='W-W*${m}':y3='H-H*${m}':sense=source:eval=frame:interpolation=cubic`;
+      };
+
       const frameFor = async (cut, i) => {
         const base = fillFor(cut.url);
         if (!cut.url || cut.clip) return base;
@@ -853,7 +893,8 @@ function render(plan, res) {
           const holdS = Math.max(0.1, cut.end_s - cut.start_s);
           const overPath = await rasterise(cut.clip.over, i);
           const own = cut.clip.sound === true && (await probeHasAudio(at(cut.url)));
-          const pic = "[0:v]" + vf + ",fps=30,tpad=stop_mode=clone:stop_duration=" + holdS.toFixed(3) + "[p];[p][1:v]overlay=format=auto,format=yuv420p[v]";
+          const filled = viewFor(cut.url, cut.clip.view);
+          const pic = "[0:v]" + (filled || vf) + ",fps=30,tpad=stop_mode=clone:stop_duration=" + holdS.toFixed(3) + (filled ? driftFor(cut.clip.view, holdS) : "") + "[p];[p][1:v]overlay=format=auto,format=yuv420p[v]";
           await runFfmpeg([
             "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
             // Where it comes in: before -i, so it is a seek and the part starts on that moment.
@@ -945,7 +986,7 @@ function render(plan, res) {
             const len = lens[k].toFixed(3);
             if (p && p.url) {
               inputs.push(...(Number(p.from) > 0 ? ["-ss", Number(p.from).toFixed(3)] : []), "-t", stopAt(p)[1] ? Math.min(Number(len), Number(stopAt(p)[1])).toFixed(3) : len, "-i", at(p.url));
-              chains.push(`[${inputs.filter((x) => x === "-i").length - 1}:v]${fillFor(p.url)},fps=30,tpad=stop_mode=clone:stop_duration=${len},trim=duration=${len},setpts=PTS-STARTPTS[c${k}]`);
+              chains.push(`[${inputs.filter((x) => x === "-i").length - 1}:v]${viewFor(p.url, p.view) || fillFor(p.url)},fps=30,tpad=stop_mode=clone:stop_duration=${len},trim=duration=${len},setpts=PTS-STARTPTS[c${k}]`);
             } else {
               inputs.push("-f", "lavfi", "-t", len, "-i", `color=c=black:s=${w}x${h}:r=30`);
               chains.push(`[${inputs.filter((x) => x === "-i").length - 1}:v]setsar=1,format=yuv420p[c${k}]`);
