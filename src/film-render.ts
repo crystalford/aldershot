@@ -45,7 +45,7 @@ import { filmMusic, MUSIC_OUT_S, MUSIC_RAMP_S, musicSpans } from "./film-music.t
 import type { Env } from "./env.ts";
 import { DESIGNS, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Drawing } from "./sketch.ts";
 import { cues } from "./film-export.ts";
-import { DISSOLVE_DEPTH, DISSOLVE_S, isGenerated, playTotal, READ_DIM, readBand, stillMove, shotsNow, type PlayShot, type ShotCamera } from "./film-player.ts";
+import { reelView, DISSOLVE_DEPTH, DISSOLVE_S, isGenerated, playTotal, READ_DIM, readBand, stillMove, shotsNow, type PlayShot, type ReelLook, type ShotCamera } from "./film-player.ts";
 import { globeEngine } from "./globe.ts";
 import { depthEngine, needsDepth } from "./depth-move.ts";
 import { tableEngine } from "./photo-table.ts";
@@ -292,7 +292,7 @@ export interface FilmCut {
    * frame if the file runs out first.
    */
   clipKey?: string;
-  clip?: { over: string; from: number; till?: number; sound: boolean };
+  clip?: { over: string; from: number; till?: number; sound: boolean; /** A shot of an old film: its picture's box and its push (src/film-player.ts, `reelView`). */ view?: ReelLook };
   url?: string;
   /**
    * A MONTAGE WITH VIDEO IN IT (src/film-montage.ts, since 18 Dec). Its marks
@@ -303,7 +303,7 @@ export interface FilmCut {
    * marks draw themselves. `starts` are when each cut begins, in seconds
    * into the shot.
    */
-  montageClips?: { starts: number[]; pieces: Array<{ key: string; from: number; till?: number; url?: string } | null> };
+  montageClips?: { starts: number[]; pieces: Array<{ key: string; from: number; till?: number; url?: string; view?: ReelLook } | null> };
   /**
    * The first shot of a section when the dissolve rule is on: black over the
    * picture, clearing as the player clears it — from `depth` dark, eased out
@@ -330,6 +330,8 @@ export interface FilmRenderPlan {
   captionStyle?: "Clean";
   /** The final mix cleaned up and brought to −14 LUFS, peaks under −1 dB (container/render.mjs, ENHANCE_FILTERS): the canvas's Sound line. */
   enhance: true;
+  /** How a shot of an old film is framed, as its own source (src/film-player.ts, `reelView`): the encoder asks it where each one opens. Absent when no shot is one. */
+  reelView?: string;
   /** Where somebody's recording is speaking, in film seconds: that clean-up leaves it at one level there (container/voice.mjs, enhanceArgs). Absent with none. */
   steady?: Array<[number, number]>;
   /** The scenes' own music: when each starts in the film, what sounds, and the instrument's source (src/scene-score.ts). */
@@ -435,7 +437,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     /* A montage with a video among its cuts: the frame keeps no background of its own, so the video laid under it shows where the marks leave the frame clear. */
     const withVideo = Boolean(s.montage?.cuts.some((c) => c.video));
     const montageClips = withVideo && s.montage
-      ? { starts: montageCuts(s.dur, s.montage.cuts.length, s.montage.edges), pieces: s.montage.cuts.map((c) => (c.video ? { key: c.image.replace(/^\/media\//, ""), from: c.from ?? 0, ...(c.till ? { till: c.till } : {}) } : null)) }
+      ? { starts: montageCuts(s.dur, s.montage.cuts.length, s.montage.edges), pieces: s.montage.cuts.map((c) => (c.video ? { key: c.image.replace(/^\/media\//, ""), from: c.from ?? 0, ...(c.till ? { till: c.till } : {}), ...(c.view ? { view: c.view } : {}) } : null)) }
       : null;
     const push = s.montage ? { prefix: withVideo ? f.prefix.replace(`<rect width="${FW}" height="${FH}" fill="#0E0E11"/>`, "") : f.prefix, suffix: f.suffix, ...montageShot(s, pictures), x: 0.5, y: 0.5 } : s.ramp ? { prefix: f.prefix, suffix: f.suffix, ...rampShot(s), x: 0.5, y: 0.5 } : f.push && !deep && !table && !s.kinetic && flat.move !== "still" ? { prefix: f.prefix, suffix: f.suffix, dur: s.dur, move: flat.move, x: flat.x, y: flat.y } : null;
     return {
@@ -448,7 +450,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(deep ? { deep } : {}),
       ...(table ? { table } : {}),
       ...(voiceKey ? { voiceKey } : {}),
-      ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true), from: s.clip!.fromS, ...(s.clip!.tillS ? { till: s.clip!.tillS } : {}), sound: s.clip!.sound } } : {}),
+      ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true), from: s.clip!.fromS, ...(s.clip!.tillS ? { till: s.clip!.tillS } : {}), ...(s.clip!.view ? { view: s.clip!.view } : {}), sound: s.clip!.sound } } : {}),
       ...(montageClips ? { montageClips } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
       ...(s.inset ? { inset: { key: s.inset.src.replace(/^\/media\//, ""), layout: s.inset.layout } } : {}),
@@ -473,6 +475,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     aspect: "16:9",
     durationS: playTotal(shots),
     enhance: true,
+    ...(shots.some((s) => s.clip?.view || s.montage?.cuts.some((c) => c.view)) ? { reelView: reelView.toString() } : {}),
     ...(shots.some((s) => s.voice) ? { steady: shots.filter((s) => s.voice).map((s): [number, number] => [s.startS, s.startS + s.dur]) } : {}),
     ...(moves ? { engine: drawingEngine.toString(), font: FONT.ui, fps: MOTION_FPS } : {}),
     ...(pushes ? { push: pushSource(), pushFps: PUSH_FPS } : {}),

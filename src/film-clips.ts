@@ -105,19 +105,32 @@ export interface FilmClip {
   note: string | null;
   /** Where in the file the shot it was taken from ends, for a shot found in an old film (src/film-reels.ts): the file goes on into the next one, and this clip doesn't. Null on everything else. */
   tillMs?: number | null;
+  /** For a shot of an old film: where the picture is in that film's frame, left, top, right, bottom as parts of it (src/film-reels.ts, `box`), so it can fill the film's (src/film-player.ts, `reelView`). */
+  box?: [number, number, number, number] | null;
   /** Its own sound is the shot's sound ("Use its own sound"). */
   ownSound: boolean;
   /** For a still copied from a stock library (src/stock-nasa.ts): who it is credited to, where it was copied from, and the terms it is used under. Null on everything the person brought. */
   stock?: { credit: string; url: string; licence: string } | null;
 }
 
+/** A picture box as kept: four parts of the frame, left before right and top before bottom. Anything else is the whole frame. */
+export function readBox(v: string | null | undefined): [number, number, number, number] {
+  try {
+    const b = JSON.parse(v ?? "null") as unknown;
+    if (Array.isArray(b) && b.length === 4 && b.every((k) => typeof k === "number" && k >= 0 && k <= 1) && b[0] < b[2] && b[1] < b[3]) return b as [number, number, number, number];
+  } catch {
+    /* Not a box: the whole frame. */
+  }
+  return [0, 0, 1, 1];
+}
+
 /** Every clip still on a shot, oldest first: the last of a shot's is the one in the film. */
 export async function filmClips(db: D1Database, projectId: string): Promise<FilmClip[]> {
   const { results } = await db
-    .prepare("SELECT id, section, block, r2_key, mime, dur_ms, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id FROM film_clips WHERE project_id = ? AND off = 0 ORDER BY created_at, rowid")
+    .prepare("SELECT c.id, c.section, c.block, c.r2_key, c.mime, c.dur_ms, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, r.box AS box FROM film_clips c LEFT JOIN film_reels r ON r.id = c.reel_id WHERE c.project_id = ? AND c.off = 0 ORDER BY c.created_at, c.rowid")
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null; credit: string | null; from_url: string | null; licence: string | null; reel_id: string | null }>();
-  return (results ?? []).map((r) => ({ id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound, tillMs: r.reel_id && r.dur_ms && r.dur_ms > (r.start_ms ?? 0) ? r.dur_ms : null, stock: r.credit && r.from_url ? { credit: r.credit, url: r.from_url, licence: r.licence ?? "" } : null }));
+    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null; credit: string | null; from_url: string | null; licence: string | null; reel_id: string | null; box: string | null }>();
+  return (results ?? []).map((r) => ({ id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound, tillMs: r.reel_id && r.dur_ms && r.dur_ms > (r.start_ms ?? 0) ? r.dur_ms : null, ...(r.reel_id ? { box: readBox(r.box) } : {}), stock: r.credit && r.from_url ? { credit: r.credit, url: r.from_url, licence: r.licence ?? "" } : null }));
 }
 
 /** A clip, put on a shot: the file is already stored when this is written, so a row never points at nothing. */

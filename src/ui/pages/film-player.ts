@@ -32,7 +32,7 @@ import { C, FONT, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
 import { drawingEngine, drawingSvg, emptyFrameSvg, stillAt, youSvg } from "../../sketch.ts";
-import { REEL_MOST_S, reelItems, reelNext, reelSeconds, isGenerated, kineticAt, playTotal, READ_BAND, READ_DIM, stillMove, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S } from "../../film-player.ts";
+import { REEL_MOST_S, reelItems, reelNext, reelSeconds, isGenerated, kineticAt, playTotal, READ_BAND, READ_DIM, stillMove, reelView, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S } from "../../film-player.ts";
 import { RAMP_LOOK, rampMarks, rampStage } from "../../film-ramp.ts";
 import { BEEP_HZ, BEEP_LEVEL, BEEP_S, MONTAGE_LOOK, montageCuts, montageMarks } from "../../film-montage.ts";
 import { GLOBE_PAGE, globeEngine } from "../../globe.ts";
@@ -172,6 +172,18 @@ const beep = () => {
   } catch (e) {}
 };
 const stillMove = ${stillMove.toString()};
+const reelView = ${reelView.toString()};
+/* A shot of an old film fills the frame (reelView): the part of the file to show is stretched over the whole stage. Anything else is the file as it is. */
+const frameClip = (v, view, u) => {
+  /* Kept, so the frame is put right the moment the file says what shape it is: before that there is nothing to work it out from, and a paused film isn't drawn again. */
+  v.__view = [view, u];
+  if (!v.__framed) { v.__framed = true; v.addEventListener("loadedmetadata", () => frameClip(v, v.__view[0], v.__view[1])); }
+  if (!view || !v.videoWidth || !v.videoHeight) { if (v.style.transform) { v.style.transform = ""; v.style.objectFit = "cover"; } return; }
+  const r = reelView(view.box, v.videoWidth / v.videoHeight, 16 / 9, u, view.push);
+  v.style.objectFit = "fill";
+  v.style.transformOrigin = "0 0";
+  v.style.transform = "scale(" + (1 / (r[2] - r[0])).toFixed(5) + "," + (1 / (r[3] - r[1])).toFixed(5) + ") translate(" + (-r[0] * 100).toFixed(4) + "%," + (-r[1] * 100).toFixed(4) + "%)";
+};
 const READ_BAND = ${READ_BAND};
 const G = (${globeEngine.toString()})();
 const GLOBE_W = ${GLOBE_PAGE.w}, GLOBE_H = ${GLOBE_PAGE.h};
@@ -537,6 +549,7 @@ function mount(root, dataEl, drive) {
       const end = Math.min(sh.clip.durS ? Math.max(0, sh.clip.durS - 0.05) : Infinity, sh.clip.tillS ? Math.max(0, sh.clip.tillS - sh.clip.fromS - 0.05) : Infinity);
       /* From where it comes in: the start of an upload, the moment's start in a video from the library. */
       const want = (sh.clip.fromS || 0) + Math.min(lt, end);
+      frameClip(clipEl, sh.clip.view, lt / Math.max(0.1, sh.dur));
       const off = Math.abs((clipEl.currentTime || 0) - want);
       if (playing && lt < end) {
         if (off > 0.35) { try { clipEl.currentTime = want; } catch (e) {} }
@@ -601,6 +614,7 @@ function mount(root, dataEl, drive) {
         clipEl.muted = true;
         if (vid) {
           if (clipEl.getAttribute("src") !== cut.image) clipEl.setAttribute("src", cut.image);
+          frameClip(clipEl, cut.view, 0);
           const stop = cut.till ? Math.max(0, cut.till - (cut.from || 0) - 0.05) : Infinity;
           const want = (cut.from || 0) + Math.min(stop, Math.max(0, lt - starts[on]));
           const off = Math.abs((clipEl.currentTime || 0) - want);
