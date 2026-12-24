@@ -21,6 +21,7 @@ import type { ComputedBlock, ComputedFilm, FilmPlan, SectionRule } from "./film-
 import { WORDS_PER_S } from "./film-plan.ts";
 import type { TakeVerdict } from "./take.ts";
 import type { BlockRef } from "./film-needs.ts";
+import type { TakeVoice } from "./film-voices.ts";
 
 export interface FilmTake {
   id: string;
@@ -38,6 +39,8 @@ export interface FilmTake {
   mime?: string;
   /** How a filmed take sits in its shot (`TAKE_LAYOUTS`). Null for sound, and for a take filmed before there was a choice, which filled the frame. */
   layout?: TakeLayout | null;
+  /** Somebody's recording, not the person's own reading (src/film-voices.ts): whose. */
+  voice?: TakeVoice | null;
 }
 
 /**
@@ -85,13 +88,13 @@ export function takeFile(contentType: string | null | undefined): { mime: string
 /** Store a take's row. The audio is put in storage first, by the caller, so a row never points at nothing. */
 export async function addFilmTake(
   db: D1Database,
-  t: { projectId: string; ref: BlockRef; r2Key: string; durMs: number | null; mime?: string; layout?: TakeLayout | null },
+  t: { projectId: string; ref: BlockRef; r2Key: string; durMs: number | null; mime?: string; layout?: TakeLayout | null; /** A line of somebody's recording: its length and its words are known, so it is measured already. */ voice?: TakeVoice },
   now = Date.now(),
 ): Promise<string> {
   const id = ulid(now);
   await db
-    .prepare("INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, mime, layout) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, t.projectId, t.ref.section, t.ref.i, t.r2Key, t.durMs, now, t.mime ?? "audio/webm", isFilmed({ mime: t.mime }) ? t.layout ?? TAKE_LAYOUT_FIRST : null)
+    .prepare("INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, mime, layout, voice, verdict, measured_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, t.projectId, t.ref.section, t.ref.i, t.r2Key, t.durMs, now, t.mime ?? "audio/webm", isFilmed({ mime: t.mime }) ? t.layout ?? TAKE_LAYOUT_FIRST : null, t.voice ? JSON.stringify(t.voice) : null, t.voice ? "matches" : null, t.voice ? t.durMs : null)
     .run();
   return id;
 }
@@ -100,10 +103,10 @@ export async function addFilmTake(
 export async function filmTakes(db: D1Database, projectId: string): Promise<FilmTake[]> {
   const { results } = await db
     .prepare(
-      "SELECT id, section, block, r2_key, dur_ms, created_at, verdict, reason, measured_ms, mime, layout FROM film_takes WHERE project_id = ? ORDER BY created_at, rowid",
+      "SELECT id, section, block, r2_key, dur_ms, created_at, verdict, reason, measured_ms, mime, layout, voice FROM film_takes WHERE project_id = ? ORDER BY created_at, rowid",
     )
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; r2_key: string; dur_ms: number | null; created_at: number; verdict: string | null; reason: string | null; measured_ms: number | null; mime: string | null; layout: string | null }>();
+    .all<{ id: string; section: string; block: number; r2_key: string; dur_ms: number | null; created_at: number; verdict: string | null; reason: string | null; measured_ms: number | null; mime: string | null; layout: string | null; voice: string | null }>();
   return (results ?? []).map((r) => ({
     id: r.id,
     ref: { section: r.section, i: r.block },
@@ -115,6 +118,7 @@ export async function filmTakes(db: D1Database, projectId: string): Promise<Film
     measuredMs: r.measured_ms,
     mime: r.mime || "audio/webm",
     layout: takeLayout(r.layout),
+    ...(r.voice ? { voice: JSON.parse(r.voice) as TakeVoice } : {}),
   }));
 }
 
@@ -161,7 +165,7 @@ export function takeRules(takes: FilmTake[], plan: FilmPlan, setAt: Map<string, 
     const planned = plan.sections.find((s) => s.id === t.ref.section)?.blocks[t.ref.i];
     const byHand = (setAt.get(`${t.ref.section}:${t.ref.i}`) ?? 0) > t.at;
     const secs = planned && measured(t) && !byHand ? fitSecs(planned.dur, (t.measuredMs as number) / 1000, planned.sound.text) : undefined;
-    return { id: `take:${t.id}`, on: true, kind: "sound", section: t.ref.section, block: t.ref.i, sound: "rec", at: t.at, ...(secs ? { secs } : {}) };
+    return { id: `take:${t.id}`, on: true, kind: "sound", section: t.ref.section, block: t.ref.i, sound: "rec", at: t.at, ...(t.voice ? { voiced: true as const } : {}), ...(secs ? { secs } : {}) };
   });
 }
 
@@ -196,7 +200,7 @@ export interface Line {
 /** Every line of yours in the film: narration, in film order. */
 export function linesOf(film: ComputedFilm): Line[] {
   return film.sections.flatMap((s) => {
-    const mine = s.blocks.map((b, i) => ({ b, i })).filter((x) => x.b.sound.mode === "vo");
+    const mine = s.blocks.map((b, i) => ({ b, i })).filter((x) => x.b.sound.mode === "vo" && !x.b.sound.voiced);
     return mine.map((x, k) => ({ ref: { section: s.id, i: x.i }, block: x.b, sectionTitle: s.title, act: s.act, inSection: k, ofSection: mine.length }));
   });
 }

@@ -37,6 +37,7 @@ import { alignHandler } from "./align.mjs";
 import { soundMeter, RATE as SOUND_RATE } from "./sound.mjs";
 import { tempoMeter, RATE as TEMPO_RATE } from "./tempo.mjs";
 import { shotMeter, FPS as SHOT_FPS, W as SHOT_W, H as SHOT_H } from "./shots.mjs";
+import { enhanceArgs, gainFor, loudnessIn, VOICE_CLEAN, voiceAsk, voiceFilter } from "./voice.mjs";
 import { karaoke } from "./captions.mjs";
 import { levelGains, partLufs } from "./levels.mjs";
 import { cropX, pan, track } from "./follow.mjs";
@@ -1380,7 +1381,7 @@ function render(plan, res) {
           "-vf", `subtitles=${assPath.replace(/'/g, "")}`,
           "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
           ...(plan.enhance
-            ? ["-af", ENHANCE_FILTERS, "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2", "-shortest"]
+            ? [...enhanceArgs(ENHANCE_FILTERS, plan.steady), "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2", "-shortest"]
             : ["-c:a", "copy"]),
           "-movflags", "+faststart", "-y", outPath,
         ]);
@@ -1399,7 +1400,7 @@ function render(plan, res) {
         await runFfmpeg([
           "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES),
           "-f", "concat", "-safe", "0", "-i", listPath,
-          "-af", ENHANCE_FILTERS,
+          ...enhanceArgs(ENHANCE_FILTERS, plan.steady),
           "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
           /* The chain's loudnorm hands back its tail padded — 0.4s on a
              24-second film — so the file ran past its last picture. The
@@ -2205,6 +2206,33 @@ function stopAt(c) {
  * once a shot.
  */
 const SHOTS_MOST_S = 90 * 60;
+/** One line out of a recording, cleaned, set to one level and faded over its own quiet (voice.mjs). Cut once to PCM, so what is measured is what is moved. */
+async function voiceLine(body, res) {
+  const ask = voiceAsk(body);
+  if (!ask) return jsonError(res, 400, { error: "that isn't a stretch of a recording" });
+  const raw = `/tmp/voice-${randomUUID()}.wav`, out = raw.replace(/wav$/, "m4a");
+  const run = (args) => new Promise((resolve, reject) => {
+    let log = "";
+    const ff = spawn("ffmpeg", ["-hide_banner", "-nostdin", "-y", "-threads", String(FF_THREADS), ...args], { stdio: ["ignore", "ignore", "pipe"] });
+    ff.stderr.on("data", (d) => (log = (log + d).slice(-6000)));
+    ff.on("error", reject);
+    ff.on("close", (code) => (code === 0 ? resolve(log) : reject(new Error(log.slice(-300)))));
+  });
+  try {
+    await run(["-ss", ask.from.toFixed(3), "-t", ask.seconds.toFixed(3), "-i", body.url, "-vn", "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", raw]);
+    const lufs = loudnessIn(await run(["-i", raw, "-af", `${VOICE_CLEAN},ebur128=framelog=quiet`, "-f", "null", "-"]));
+    await run(["-i", raw, "-af", voiceFilter(gainFor(lufs), ask.seconds), "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out]);
+    const bytes = await readFile(out);
+    res.writeHead(200, { "content-type": "audio/mp4", "content-length": String(bytes.length) });
+    res.end(bytes);
+  } catch (e) {
+    jsonError(res, 500, { error: `couldn't cut that line: ${String(e?.message ?? e).slice(0, 300)}` });
+  } finally {
+    await unlink(raw).catch(() => {});
+    await unlink(out).catch(() => {});
+  }
+}
+
 async function shotsIn(url, res) {
   const t0 = Date.now(), dir = `/tmp/shots-${randomUUID()}`;
   try {
@@ -2329,6 +2357,7 @@ createServer(async (req, res) => {
   if (path === "/sound") return sound(body.url, res);
   if (path === "/tempo") return tempo(body.url, res);
   if (path === "/shots") return shotsIn(body.url, res);
+  if (path === "/voice") return voiceLine(body, res);
 
   res.writeHead(404).end();
 /* 8080 is what the Container binding expects (defaultPort in src/render.ts).

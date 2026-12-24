@@ -364,6 +364,10 @@ export async function purge(
     const { results: reels } = await db.prepare(`SELECT r2_key, stills_key FROM film_reels WHERE project_id = ?`).bind(id).all<{ r2_key: string | null; stills_key: string | null }>();
     for (const r of reels ?? []) for (const k of [r.r2_key, r.stills_key]) if (k) keys.push(k);
     await db.prepare(`DELETE FROM film_reels WHERE project_id = ?`).bind(id).run();
+    /* A recording copied in to be listened to (src/film-voices.ts), and the lines cut from it. */
+    const { results: voices } = await db.prepare(`SELECT r2_key AS k FROM film_voices WHERE project_id = ?1 UNION SELECT r2_key FROM film_takes WHERE project_id = ?1 AND voice IS NOT NULL`).bind(id).all<{ k: string | null }>();
+    for (const v of voices ?? []) if (v.k) keys.push(v.k);
+    for (const t of ["film_voices", "film_voice_searches"]) await db.prepare(`DELETE FROM ${t} WHERE project_id = ?`).bind(id).run();
   }
 
   let freedBytes = 0;
@@ -462,6 +466,8 @@ export async function closeAccount(
   for (const t of takes ?? []) keys.add(t.k);
   const { results: reels } = await db.prepare(`SELECT r2_key, stills_key FROM film_reels WHERE user_id = ?`).bind(userId).all<{ r2_key: string | null; stills_key: string | null }>();
   for (const r of reels ?? []) for (const k of [r.r2_key, r.stills_key]) if (k) keys.add(k);
+  const { results: voices } = await db.prepare(`SELECT r2_key AS k FROM film_voices WHERE user_id = ?1 UNION SELECT t.r2_key FROM film_takes t JOIN v2_projects p ON p.id = t.project_id WHERE p.user_id = ?1 AND t.voice IS NOT NULL`).bind(userId).all<{ k: string | null }>();
+  for (const v of voices ?? []) if (v.k) keys.add(v.k);
 
   const { results: clips } = await db
     .prepare(`SELECT frame_r2_key FROM v2_clips WHERE user_id=? AND frame_r2_key IS NOT NULL AND frame_r2_key <> ''`)
@@ -486,6 +492,8 @@ export async function closeAccount(
     /* What went wrong stays in the site's log; whom it went wrong for goes with the account. */
     db.prepare(`UPDATE site_errors SET user_id = NULL WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM film_reels WHERE user_id=?`).bind(userId),
+    db.prepare(`DELETE FROM film_voice_searches WHERE project_id IN (SELECT id FROM v2_projects WHERE user_id=?)`).bind(userId),
+    db.prepare(`DELETE FROM film_voices WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM v2_projects WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM v2_clips WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM v2_threads WHERE user_id=?`).bind(userId),

@@ -240,6 +240,9 @@ function frameWith(s: PlayShot, pictures: Pictures, over = false): string {
   /* Over a picture the credit sits on a dark plate, as the label does: a stock photograph can be a white wall, and its terms ask for the credit to be there to read. */
   if (s.credit && plate) parts.push(`<rect x="24" y="${FH - 52}" width="${Math.round(s.credit.length * 8.6) + 24}" height="32" rx="6" fill="rgba(0,0,0,0.6)"/>`);
   if (s.credit) parts.push(`<text x="36" y="${FH - 30}" font-family="${esc(FONT.ui)}" font-size="16" fill="${plate ? "#ECECF1" : DIM}">${esc(s.credit)}</text>`);
+  /* Who is talking, the first time they are heard: their name and when, low on the left and clear of the captions, on a shade that keeps it readable over any picture. */
+  const up = s.speaker?.up ? 104 : 0;
+  if (s.speaker) parts.push(`<defs><linearGradient id="who" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.7"/></linearGradient></defs><rect x="0" y="${FH - 220 - up}" width="${FW}" height="${220 + up}" fill="url(#who)"/><text x="56" y="${FH - 112 - up}" font-family="${esc(FONT.ui)}" font-size="28" font-weight="600" fill="#ECECF1">${esc(s.speaker.name)}</text><text x="56" y="${FH - 86 - up}" font-family="${esc(FONT.ui)}" font-size="16" fill="#ECECF1" opacity="0.8">${esc(s.speaker.sub)}</text>`);
   const name = s.drawing ? DESIGNS[s.drawing.design].name : s.label || s.what;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" width="${FW}" height="${FH}" role="img" aria-label="${esc(name)}">${over ? "" : `<rect width="${FW}" height="${FH}" fill="#0E0E11"/>`}${parts.join("")}</svg>`;
 }
@@ -327,6 +330,8 @@ export interface FilmRenderPlan {
   captionStyle?: "Clean";
   /** The final mix cleaned up and brought to −14 LUFS, peaks under −1 dB (container/render.mjs, ENHANCE_FILTERS): the canvas's Sound line. */
   enhance: true;
+  /** Where somebody's recording is speaking, in film seconds: that clean-up leaves it at one level there (container/voice.mjs, enhanceArgs). Absent with none. */
+  steady?: Array<[number, number]>;
   /** The scenes' own music: when each starts in the film, what sounds, and the instrument's source (src/scene-score.ts). */
   scores?: Array<{ at: number; score: Score }>;
   scoreEngine?: string;
@@ -409,7 +414,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     if (s.scene && scenes[s.scene.key]) {
       /* Its clip's file goes with the cut it is on: the scene draws the picture, this cut carries the sound, and whose it is is written over it. */
       const own = s.clip ? { clipKey: s.clip.src.replace(/^\/media\//, ""), clip: { over: CLEAR_SVG, from: s.clip.fromS, ...(s.clip.tillS ? { till: s.clip.tillS } : {}), sound: s.clip.sound } } : {};
-      return { svg: s.credit ? frameWith({ ...s, label: "", sound: { ...s.sound, text: "" } }, pictures, true) : CLEAR_SVG, start_s: 0, end_s: s.dur, scene: { ...s.scene }, ...own, ...(voiceKey ? { voiceKey } : {}), ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}) };
+      return { svg: s.credit || s.speaker ? frameWith({ ...s, label: "", sound: { ...s.sound, text: "" } }, pictures, true) : CLEAR_SVG, start_s: 0, end_s: s.dur, scene: { ...s.scene }, ...own, ...(voiceKey ? { voiceKey } : {}), ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}) };
     }
     const clipKey = s.look === "clip" && s.clip ? s.clip.src.replace(/^\/media\//, "") : null;
     const f = frameParts(s, pictures);
@@ -468,6 +473,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     aspect: "16:9",
     durationS: playTotal(shots),
     enhance: true,
+    ...(shots.some((s) => s.voice) ? { steady: shots.filter((s) => s.voice).map((s): [number, number] => [s.startS, s.startS + s.dur]) } : {}),
     ...(moves ? { engine: drawingEngine.toString(), font: FONT.ui, fps: MOTION_FPS } : {}),
     ...(pushes ? { push: pushSource(), pushFps: PUSH_FPS } : {}),
     ...(globes ? { globe: globeEngine.toString(), globeFps: PUSH_FPS } : {}),

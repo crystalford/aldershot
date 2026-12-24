@@ -235,6 +235,8 @@ const madeWith = (m: { maker: string; model: string } | null, s: Pick<PlayShot, 
 export function filmPackage(title: string, claim: string, film: ComputedFilm, p: ExportParts, made: Date): PackageFile[] {
   const list = filmCues(film);
   const credited = p.shots.filter((s) => s.by);
+  /* And whose recordings are heard in it (src/film-voices.ts): each once, where it is first heard, with its page and its terms. */
+  const voices = p.shots.filter((s, k) => s.voice && p.shots.findIndex((x) => x.voice?.url === s.voice!.url) === k);
   const creditOf = new Map(credited.map((s) => [`${s.section}:${s.shot - 1}`, s.by!.replace(/^Credit: /, "")]));
   const claimOf = new Map(p.claims.map((c) => [`${c.ref.section}:${c.ref.i}`, c]));
   const stockOf = new Map(p.shots.filter((s) => s.stock).map((s) => [`${s.section}:${s.shot - 1}`, s.stock!]));
@@ -263,8 +265,8 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
     { name: "captions.srt", what: `${list.length} captions, timed to the lines.`, data: srt(list) },
     {
       name: "credits.md",
-      what: credited.length ? `${credited.length} ${credited.length === 1 ? "credit" : "credits"} for other people’s footage, in order.` : "Nothing from outside to credit.",
-      data: `# Credits — ${title}\n\n${credited.length ? credited.map((s) => `- ${fmt(Math.floor(s.startS))} — ${s.by!.replace(/^Credit: /, "")}  \n  ${s.what}${s.montage ? cutsCredit(s.montage.cuts) : s.stock ? `  \n  ${s.stock.url}  \n  ${s.stock.licence}` : s.find ? `  \n  ${s.find.url}` : ""}`).join("\n") : "Nothing in this film is someone else’s."}\n`,
+      what: credited.length || voices.length ? `${[credited.length ? `${credited.length} ${credited.length === 1 ? "credit" : "credits"} for other people’s footage, in order` : "", voices.length ? `${voices.length} for ${voices.length === 1 ? "a recording" : "recordings"} heard in it` : ""].filter(Boolean).join(", and ")}.` : "Nothing from outside to credit.",
+      data: `# Credits — ${title}\n\n${credited.length ? credited.map((s) => `- ${fmt(Math.floor(s.startS))} — ${s.by!.replace(/^Credit: /, "")}  \n  ${s.what}${s.montage ? cutsCredit(s.montage.cuts) : s.stock ? `  \n  ${s.stock.url}  \n  ${s.stock.licence}` : s.find ? `  \n  ${s.find.url}` : ""}`).join("\n") : voices.length ? "" : "Nothing in this film is someone else’s."}${voices.map((s) => `\n- ${fmt(Math.floor(s.startS))} — ${s.voice!.credit.replace(/^Credit: /, "")}  \n  ${s.voice!.url}  \n  ${s.voice!.licence}`).join("")}\n`,
     },
   ];
   files.push({

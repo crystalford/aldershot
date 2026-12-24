@@ -99,6 +99,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-inset" hidden style="position:absolute;overflow:hidden;background:#15151A;pointer-events:none"><video muted playsinline preload="metadata" style="display:block;width:100%;height:100%;object-fit:cover"></video></div>
       <div class="now-roll" data-content hidden style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1cqw;padding:0 10%;text-align:center;font-size:3cqw;line-height:1.4;color:rgba(236,236,241,0.8)"></div>
       <div class="now-credit" data-content${first.credit ? "" : " hidden"} style="position:absolute;right:3%;bottom:4%;max-width:60%;font-size:2.2cqw;color:rgba(236,236,241,0.8);text-shadow:0 1px 3px rgba(0,0,0,0.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">${esc(first.credit ?? "")}</div>
+      <div class="now-who" data-content${first.speaker ? "" : " hidden"} style="position:absolute;left:0;right:0;bottom:0;padding:9% 5.8% ${first.speaker?.up ? "26%" : "15%"};background:linear-gradient(transparent,rgba(0,0,0,0.7));color:#ECECF1;pointer-events:none"><div style="font-size:2.9cqw;font-weight:600;line-height:1.25">${esc(first.speaker?.name ?? "")}</div><div style="font-size:1.7cqw;line-height:1.4;opacity:0.8">${esc(first.speaker?.sub ?? "")}</div></div>
       <div class="now-caps"${first.captions ? "" : " hidden"} style="position:absolute;left:10%;right:10%;bottom:9%;text-align:center;pointer-events:none"><span data-content style="font-size:3.6cqw;font-weight:600;line-height:1.3;color:#FFFFFF;background:rgba(0,0,0,0.6);padding:0.3cqw 1cqw;box-decoration-break:clone;-webkit-box-decoration-break:clone">${esc(words.split(/\s+/).filter(Boolean)[0] ?? "")}</span></div>
       ${rampStage("now-ramp")}
       <div class="now-kin" hidden style="position:absolute;inset:0;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;padding:0 8%;text-align:center;pointer-events:none"><span data-content style="display:inline-block;font-size:6.4cqw;font-weight:600;line-height:1.2;letter-spacing:-0.02em;text-wrap:balance;color:#FFFFFF"></span></div>
@@ -255,7 +256,7 @@ function mount(root, dataEl, drive) {
     });
   };
   const q = (c) => root.querySelector("." + c);
-  const el = { pic: q("now-pic"), img: q("now-img"), globe: q("now-globe"), deep: q("now-deep"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit"), kin: q("now-kin"), ramp: q("now-ramp") };
+  const el = { pic: q("now-pic"), img: q("now-img"), globe: q("now-globe"), deep: q("now-deep"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), who: q("now-who"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit"), kin: q("now-kin"), ramp: q("now-ramp") };
   const g = () => el.draw.querySelector("g[data-marks]");
   const scenes = told || new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
   const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3));
@@ -426,6 +427,8 @@ function mount(root, dataEl, drive) {
     if (sh.look === "credits") el.roll.innerHTML = (sh.roll || []).map((c) => "<div>" + esc(c) + "</div>").join("");
     el.credit.hidden = !sh.credit;
     el.credit.textContent = sh.credit || "";
+    if (el.who) el.who.hidden = !sh.speaker;
+    if (el.who && sh.speaker) { el.who.children[0].textContent = sh.speaker.name; el.who.children[1].textContent = sh.speaker.sub; el.who.style.paddingBottom = sh.speaker.up ? "26%" : "15%"; }
     el.caps.hidden = !sh.captions;
     el.kin.hidden = !sh.kinetic;
     if (insetBox && insetEl) {

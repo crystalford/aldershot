@@ -33,6 +33,7 @@
  * the editor check. Localhost only: it writes.
  */
 const MP4 = "AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAP8bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAyZ0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAAAkAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAIAAABAAAAAAKebWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAUABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAACSW1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAglzdGJsAAAAwXN0c2QAAAAAAAAAAQAAALFhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAJABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAAN2F2Y0MBZAAK/+EAGmdkAAqscgREf58BEAAAAwAQAAADAUDxIlhGAQAGaOhDssiw/fj4AAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAABcMAAAXDAAAABhzdHRzAAAAAAAAAAEAAAAUAAAEAAAAABRzdHNzAAAAAAAAAAEAAAABAAAAgGN0dHMAAAAAAAAADgAAAAEAAAgAAAAAAQAAHAAAAAABAAAMAAAAAAIAAAAAAAAAAgAABAAAAAABAAAgAAAAAAEAAAwAAAAAAgAAAAAAAAADAAAEAAAAAAEAAAgAAAAAAQAAGAAAAAABAAAIAAAAAAEAAAAAAAAAAgAABAAAAAAcc3RzYwAAAAAAAAABAAAAAQAAABQAAAABAAAAZHN0c3oAAAAAAAAAAAAAABQAAARCAAAALQAAABMAAAARAAAAEwAAAA8AAAAPAAAANwAAAA4AAAANAAAADgAAAA8AAAAOAAAADgAAABcAAAAgAAAAEQAAAA4AAAAOAAAAEAAAABRzdGNvAAAAAAAAAAEAAAQsAAAAYnVkdGEAAABabWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAtaWxzdAAAACWpdG9vAAAAHWRhdGEAAAABAAAAAExhdmY2MC4xNi4xMDAAAAAIZnJlZQAABcttZGF0AAACvQYF//+53EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NCByMzEwOCAzMWUxOWY5IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyMyAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTEgcmVmPTE2IGRlYmxvY2s9MTowOjAgYW5hbHlzZT0weDM6MHgxMzMgbWU9dW1oIHN1Ym1lPTEwIHBzeT0xIHBzeV9yZD0xLjAwOjAuMDAgbWl4ZWRfcmVmPTEgbWVfcmFuZ2U9MjQgY2hyb21hX21lPTEgdHJlbGxpcz0yIDh4OGRjdD0xIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS0yIHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgc3RpdGNoYWJsZT0xIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz04IGJfcHlyYW1pZD0yIGJfYWRhcHQ9MiBiX2JpYXM9MCBkaXJlY3Q9MyB3ZWlnaHRiPTEgb3Blbl9nb3A9MCB3ZWlnaHRwPTIga2V5aW50PTI1MCBrZXlpbnRfbWluPTEwIHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9NjAgcmM9Y3JmIG1idHJlZT0xIGNyZj00MC4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4wMACAAAABfWWIgQAGv9QdVp08b0hu9ymcjmugPqvwq+5mm4fa7QrjEceRicSksXcEF7P5mEFjYxc+koVCZqC88OSEPU42wfHyw2/J0YvHTuxw3/eods91v+X/9CNUcH5pyCXVSL4wLSRRZ5lOJmIB2ha+ZFgdnjebdHiBNWKsjw8Ohnpc2XZCivrPLs1I60Nyd1e6nJzk7yXg/+jqpL+qWxU7hC25muwHoxgl5Vrj5Sue7ch8fHu6+JD0hT3xNHPYoO6p5eeojgui8FEJCTQmqbP7qvfuRapUSn2u2YDUZTNONQ+N+ZOClX5856namiff6ZDymtHAC5fB1HlRYukfy/TszwU/tfURNMYChIpzku7zGxAF7yK4pUX6MbmLKMhkJ2A8b97qIQ9ip99k0xzpUjGr4kNCVZqvvM0PRxf9gJBJ7KkbxlA3O4VGUYKPbZrm/ss6tCLX1nX1lRwiKlUCpWlF5033Wgh+s4ngZphbgNROkg4L5EA7w85CA0ZyYnQz/72fbwAAAClBmgjNiHP/40so+n5m9yafd7xUayWzvtKAgf/aPmzGEfIVTFpV3OBbgAAAAA9BnhBnEEn/9rP17Me8+JMAAAANAZ4YJogs//yQRqhU3AAAAA8BnhhOiCz/+NRLf/BafB0AAAALAZ4YjUgs/9UffD0AAAALAZ4YrUgs/9TK6IEAAAAzQZoZqTUCAtEymBBB//cgvX3giaBc02f+ZGlPtsT6H+ofZh2+RysiGHWkLM39nkHWPknVAAAACkGeIS3EEn/d/OAAAAAJAZ4o7aILP7WAAAAACgGeKQ2iCz/XxvEAAAALAZ4pTJILP+KEpnAAAAAKAZ4pbJILP+HvwAAAAAoBnimMkgs/4e/BAAAAE0GaKcm1AgLa0TKYAQQfncgXG0kAAAAcQZoyafwIFLa0TKYAEFn/skZfF/MFqc4wfEpOwQAAAA1BnjoM0QTf0taeaXrgAAAACgGeQezIgs/RzWAAAAAKAZ5CLPILP9MAhQAAAAwBnkJM8gs/1ayoH4A=";
+const SURFACES = require("./surfaces.cjs");
 const { chromium } = require("playwright");
 const { chromeOptions } = require("./chrome.cjs");
 
@@ -1023,6 +1024,27 @@ async function main() {
     if (went !== true) return went;
     const text = await page.locator("body").innerText();
     return /The film is being directed\.|Directing stopped before it finished|Directing the film\./.test(text) || "the film doesn't say the director was sent";
+  });
+
+  /* REAL VOICES (src/film-voices.ts): the fixture's recording, on the sample film. Typing keeps the lines that say it, a new name is kept, and with no machine to cut a line the page says so and the shot is as it was. */
+  await press("a recording's lines are found by a word, its speaker can be named, and a line that couldn't be cut changes nothing", async () => {
+    const at = (await SURFACES.expand({ base: BASE, fetchJson: async (u) => (await fetch(u)).json() })).urls.find((u) => /film\/voices\?.*v=fixture-voice-(?!wait)/.test(u));
+    if (!at) return "the fixture has no recording";
+    await go(BASE + at);
+    const seen = page.locator(".voice-line:visible"), all = await seen.count();
+    await page.fill("#voice-find", "lamp");
+    const left = await until(async () => (await seen.count()) === 1 || (await seen.count()) + " of " + all + " lines are left for “lamp”");
+    if (left !== true || all < 2) return left === true ? "the recording has one line" : left;
+    const name = "Somebody " + Date.now();
+    await page.locator('form[action$="/voices/name"] input[name="who"]').fill(name);
+    await page.locator('form[action$="/voices/name"] button').click();
+    const kept = await until(async () => (await page.locator('form[action$="/voices/name"] input[name="who"]').inputValue()) === name || "the name wasn't kept");
+    if (kept !== true) return kept;
+    const was = await page.locator("text=“").first().innerText();
+    await page.locator(".voice-use button[type=submit]").first().click();
+    const said = await until(async () => /nothing on the shot changed/i.test(await page.locator("body").innerText()) || "it doesn't say the line wasn't cut", 20000);
+    if (said !== true) return said;
+    return (await page.locator("text=“").first().innerText()) === was || "the shot's line changed";
   });
 
   /* INTEGRATIONS (src/service-keys.ts): Pixabay's box checks a key before anything is sent, and says why on the page it came from. */

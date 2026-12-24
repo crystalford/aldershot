@@ -62,6 +62,7 @@ import { claimsOf } from "./film-claims.ts";
 import type { Camera, CameraMove, SectionRule } from "./film-plan.ts";
 import { rampable, spanSays, type Ramp } from "./film-ramp.ts";
 import { MONTAGE_LEAST, MONTAGE_MOST, musicEdges } from "./film-montage.ts";
+import { CHAPTER_S } from "./house.ts";
 import { barsIn, type Beat } from "./film-tempo.ts";
 
 /* "globe" is a generated picture wrapped on a ball that code turns (src/globe.ts): `image` is its surface. */
@@ -131,6 +132,10 @@ export interface PlayShot {
   carried?: "left" | "right";
   /** The credit line on the picture, when this shot is credited on screen. */
   credit: string | null;
+  /** Whose recording is heard on it (src/film-voices.ts), for the credits: every shot that has one. */
+  voice?: { who: string; credit: string; url: string; licence: string };
+  /** And the name written on the picture: the first time that person is heard, and not again. */
+  speaker?: { name: string; sub: string; /** Raised, clear of the section's chapter mark (src/house.ts), which is up as this shot starts. */ up?: true };
   /** Who the shot is credited to, wherever the credit is shown: on the picture, or in the roll at the end. */
   by: string | null;
   /** The spoken words are burned into the picture as they're said. */
@@ -311,6 +316,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
   /* Every credit, and the ones that were on a picture somewhere: what isn't rolls at the end. */
   const credits: string[] = [];
   const shown = new Set<string>();
+  const heard = new Set<string>();
   const newestTake = new Map<string, FilmTake>();
   for (const t of parts.takes ?? []) newestTake.set(`${t.ref.section}:${t.ref.i}`, t);
   const out: PlayShot[] = [];
@@ -364,6 +370,10 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const cutCredits = stills.map((c) => (c.stock ? `Credit: ${c.stock.credit}` : null));
       if (isMontage) for (const c of cutCredits) if (c && !credits.includes(c)) credits.push(c);
       if (credit && !credits.includes(credit)) credits.push(credit);
+      /* Somebody's recording: always in the roll, because a name on the picture says who is talking and not where the tape is kept. */
+      const voice = take?.voice ?? null, meet = voice && !heard.has(voice.who) ? voice : null;
+      if (voice) heard.add(voice.who);
+      if (voice && !credits.includes(voice.credit)) credits.push(voice.credit);
       /* THE SHOT'S OWN CHOICE, where it has made one, and the film's rule
          where it hasn't (the canvas's `topsOf`). */
       const own = b.own ?? {};
@@ -417,6 +427,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         credit: montage ? null : creditOn ? credit : null,
         by: montage ? (montageBy.length ? `Credit: ${montageBy.join(", ")}` : null) : credit,
         ...(montage ? { montage } : {}),
+        ...(voice ? { voice: { who: voice.who, credit: voice.credit, url: voice.url, licence: voice.licence } } : {}),
+        ...(meet ? { speaker: { name: meet.who, sub: meet.sub, ...(b.startS < s.startS + CHAPTER_S ? { up: true as const } : {}) } } : {}),
         /* Words that move are the words on screen already: captions under them would say everything twice. */
         captions: (own.captions ?? wide.captions) && mode === "vo" && b.device !== "kinetic" && !ramp,
         /* A line nobody says is always its words on the picture (decision 61). */
@@ -426,7 +438,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
           mode,
           /* A line the plan calls recorded with no take behind it (the sample
              film's are) says so, rather than "recorded" over silence. */
-          says: clip?.ownSound && mode === "sync" ? CLIP_SOUND_NAME : SOUND_NAME[mode] + (mode === "vo" ? (take ? ", recorded" : b.sound.status === "rec" ? ", marked recorded — no take here to play" : ", not recorded yet") : ""),
+          says: clip?.ownSound && mode === "sync" ? CLIP_SOUND_NAME : voice ? `${voice.who}, a recording` : SOUND_NAME[mode] + (mode === "vo" ? (take ? ", recorded" : b.sound.status === "rec" ? ", marked recorded — no take here to play" : ", not recorded yet") : ""),
           text: b.sound.text,
           ...(b.sound.under ? { under: b.sound.under } : {}),
           take: take ? `/media/${take.r2Key}` : null,

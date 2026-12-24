@@ -71,7 +71,7 @@ import { LOOK_SCRIPT, renderTalk, TALK_SCRIPT, type DirectionShown } from "./fil
 import { playerScript, renderNow } from "./film-player.ts";
 import { argumentLens, readLens, scriptLens, todoLens } from "./film-lenses.ts";
 import { heldSays, reviewQueue, unreadNames } from "../../film-review.ts";
-import { scriptLints } from "../../film-lints.ts";
+import { scriptLints, voiceLints } from "../../film-lints.ts";
 import { claimsOf, unbacked } from "../../film-claims.ts";
 import { argumentChecks } from "../../film-argument.ts";
 import type { Doubt } from "../../film-doubts.ts";
@@ -110,7 +110,7 @@ function shot(b: ComputedBlock, projectId: string, at: string): string {
     <span style="flex:none;width:7px;height:7px;margin-top:6px;border-radius:50%;background:${MARK[need]}"></span>
     <div style="flex:1;min-width:0">
       <div data-content style="font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(b.picture.what)}</div>
-      <div style="margin-top:3px;font-size:${SIZE.meta};color:${C.ink32}">${SOUND_LABEL[b.sound.mode]}</div>
+      <div style="margin-top:3px;font-size:${SIZE.meta};color:${C.ink32}">${b.sound.voiced ? "A real voice" : SOUND_LABEL[b.sound.mode]}</div>
       <div data-content style="margin-top:2px;font-size:${words ? SIZE.body : SIZE.secondary};line-height:1.6;color:${words ? C.ink : C.ink70};text-wrap:pretty">${esc(b.sound.text)}</div>
     </div>
     <span style="flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px">
@@ -565,7 +565,7 @@ export function renderFilm(d: FilmPageData): string {
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing, d.now), d.style ?? null, d.styleRef ?? "", d.refWhy ?? null) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, scriptLints(film))}
+    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing, d.now), d.style ?? null, d.styleRef ?? "", d.refWhy ?? null) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, [...voiceLints(film, new Set((d.takes ?? []).filter((t) => t.voice).map((t) => `${t.ref.section}:${t.ref.i}`))), ...scriptLints(film)])}
   </div>
   </div>
   ${TALK_SCRIPT}

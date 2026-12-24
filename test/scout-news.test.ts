@@ -211,5 +211,5 @@ test("a round sends each GDELT source a few searches, one a shot in turn, and ev
   assert.equal(GDELT_ROUND, 5);
   assert.deepEqual(of("gdelt_tv"), ["b1.1", "b1.2", "b2.1", "b2.2", "b3.1"], "every shot has one before any has two");
   assert.deepEqual(of("gdelt_news"), of("gdelt_tv"));
-  assert.match(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scout-job.ts"), "utf8"), /const share = gdeltShare\(requests\);[\s\S]{0,260}queriesPending: share,/);
+  assert.match(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scout-job.ts"), "utf8"), /const share = locShare\(gdeltShare\(requests\)\);[\s\S]{0,330}queriesPending: share,/);
 });

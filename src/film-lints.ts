@@ -30,12 +30,13 @@
  */
 
 import { hasWords } from "./film-plan.ts";
+import { voiceRuns } from "./film-voices.ts";
 import { shortLine, type ArgItem } from "./film-argument.ts";
 import type { BlockRef } from "./film-needs.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 
 export interface ScriptCheck {
-  kind: "echo" | "opening";
+  kind: "echo" | "opening" | "voices";
   name: string;
   state: "look";
   text: string;
@@ -92,6 +93,27 @@ export function sharedRun(a: string[], b: string[]): string[] | null {
 }
 
 const sentencesOf = (text: string) => text.split(/(?<=[.!?…])\s+/).map((s) => s.trim()).filter(Boolean);
+
+/**
+ * RECORDINGS ONE AFTER ANOTHER (src/film-voices.ts, `voiceRuns`): three or
+ * more with nothing else heard between them. The owner, of the first film
+ * told by old tapes: "it gets into a bit repetitive because now it's just
+ * clip after clip of different people talking about the storm but nothing
+ * else… they could be peppered in at different parts". `voiced` is the
+ * shots told by a recording, as "section:i".
+ */
+export function voiceLints(film: ComputedFilm, voiced: ReadonlySet<string>): ScriptCheck[] {
+  const runs = voiceRuns(film, voiced);
+  if (!runs.length) return [];
+  const most = Math.max(...runs.map((r) => r.length));
+  return [{
+    kind: "voices",
+    name: "Recordings in a row",
+    state: "look",
+    text: `${runs.length === 1 ? `${most} recordings play` : `In ${runs.length} places, up to ${most} recordings play`} one after another. Put something else between them: a line of your own, or music with no words. The same voices do more spread through the film.`,
+    items: runs.slice(0, LINT_SHOWS).map((r) => ({ label: shortLine(r[0]!.text), ref: r[0]!.ref, startS: r[0]!.startS, note: `the first of ${r.length}, in scene ${r[0]!.sceneN}` })),
+  }];
+}
 
 export function scriptLints(film: ComputedFilm): ScriptCheck[] {
   const lines = linesOf(film);

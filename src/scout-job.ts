@@ -39,6 +39,7 @@ import { expandQueries, type Term } from "./scout-expand.ts";
 import { podcastAdapter } from "./scout-podcast.ts";
 import { gdeltShare } from "./gdelt-turn.ts";
 import { gdeltAdapter, NEWS_FAMILIES } from "./scout-gdelt.ts";
+import { LOC_FAMILIES, locAdapter, locShare } from "./scout-loc.ts";
 import { ARTICLE_FAMILIES, newsAdapter } from "./scout-news.ts";
 import { youtubeAdapter } from "./scout-youtube.ts";
 import { nextStep, rowFor, type RunSnapshot } from "./scout-run.ts";
@@ -73,6 +74,8 @@ export function adapters(env: Env): Map<string, ScoutAdapter> {
     ["gdelt_tv", gdeltAdapter()],
     /* News articles, searched by their words and read for quotes (src/scout-news.ts). Free and keyless; one search every five seconds. */
     ["gdelt_news", newsAdapter()],
+    /* Recordings of people talking, from the Library of Congress (src/scout-loc.ts). Free and keyless; nobody has written down what is said in them, so they are never a quote. */
+    ["loc", locAdapter()],
   ]);
 }
 
@@ -215,10 +218,11 @@ export async function runScoutPhase(env: Env, job: ScoutJob, say: Say = quiet): 
           { adapter: "youtube" as const, ...one },
           ...(NEWS_FAMILIES.includes(q.family) ? [{ adapter: "gdelt_tv" as const, ...one }] : []),
           ...(ARTICLE_FAMILIES.includes(q.family) ? [{ adapter: "gdelt_news" as const, ...one }] : []),
+          ...(LOC_FAMILIES.includes(q.family) ? [{ adapter: "loc" as const, ...one }] : []),
         ];
       });
-      const share = gdeltShare(requests);
-      if (share.length < requests.length) console.log(`[scout] ${requests.length - share.length} searches left for a later round: GDELT takes one every five seconds`);
+      const share = locShare(gdeltShare(requests));
+      if (share.length < requests.length) console.log(`[scout] ${requests.length - share.length} searches left for a later round: GDELT takes one every five seconds, and the Library of Congress three a round`);
       return { ...job, queriesPending: share, snowballed: false };
     }
 

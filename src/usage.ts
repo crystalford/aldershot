@@ -202,6 +202,9 @@ export type JobType =
   | "tempo"
   /* Claude looking at an old film’s shots and picking some for each line, on the person’s key (src/film-reel-see.ts). */
   | "see"
+  /* Asking the Library of Congress for recordings, and listening to one (src/film-voices.ts). The asking is free; the listening is metered as the "transcribe" it is. */
+  | "voice-search"
+  | "voice"
   /* Going through an old film shot by shot (src/film-reels.ts): the whole
      film read once on the render machine. */
   | "shots"

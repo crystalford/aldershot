@@ -11,7 +11,8 @@
 import { hasWords, ownLine, type CameraMove, CAMERA_MOVES, HEARS, type Hear, MAX_SHOT_S, MIN_BLOCK_S, aimed, SHAPES, TINS, applyShotRules, toldPlan, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
-import { filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
+import { addFilmTake, filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
+import type { TakeVoice } from "./film-voices.ts";
 import { linesWithClips, shotOfLine, type FilmScene } from "./film-staged.ts";
 import { OPENING_SAMPLE } from "./sample-scene2.ts";
 import { needsDepth } from "./depth-move.ts";
@@ -481,6 +482,13 @@ function pickKeeps(rules: SectionRule[], drawings: FilmDrawing[]): SectionRule[]
 
 type Parts = { rules?: SectionRule[]; finds?: Find[]; takes?: FilmTake[]; drawings?: FilmDrawing[]; clips?: FilmClip[] };
 
+/** The words an edit put on a shot, the newest that is on. A line of somebody's recording stands only while they are its own words: switch that edit off, or write another, and the recording is off the shot with nothing else to undo (src/film-voices.ts). */
+const lineNow = (rules: SectionRule[], ref: BlockRef): string | null => {
+  let on: SectionRule | null = null;
+  for (const r of rules) if (r.on && r.kind === "shot" && r.line !== undefined && r.section === ref.section && r.block === ref.i && (!on || (r.at ?? 0) >= (on.at ?? 0))) on = r;
+  return on?.line ?? null;
+};
+
 /**
  * What is still true of the film once its shots have been edited. A drawing,
  * a find or a keep made before a shot's picture was changed was for the old
@@ -498,7 +506,7 @@ export function stillTrue(parts: Parts): Required<Parts> {
     finds: (parts.finds ?? []).filter((f) => after(t.picture, f.ref, f.at)),
     /* What is still true, with the one picked put first (`picked`). */
     drawings: picked((parts.drawings ?? []).filter((d) => after(t.picture, d.ref, d.at)), rules, "drawing"),
-    takes: picked((parts.takes ?? []).filter((x) => after(t.line, x.ref, x.at)), rules, "take"),
+    takes: picked((parts.takes ?? []).filter((x) => after(t.line, x.ref, x.at) && (!x.voice || lineNow(rules, x.ref) === x.voice.says)), rules, "take"),
     /* A clip put on a shot before its picture was changed was put on another picture. */
     clips: (parts.clips ?? []).filter((c) => after(t.picture, c.ref, c.at)),
   };
@@ -660,6 +668,28 @@ export async function editShot(
     n += 1;
   }
   return n;
+}
+
+/**
+ * A LINE OF SOMEBODY'S RECORDING ON A SHOT (src/film-voices.ts): its words
+ * become the shot's, as an edit does it, and its sound is a take of them.
+ * The edit is written first and the take after, so the take is a take of
+ * those words. Answers whether the shot has a line for it to take the place of.
+ */
+export async function voiceOnShot(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, v: { key: string; ms: number; voice: TakeVoice }, now = Date.now()): Promise<boolean> {
+  const sec = plan.sections.find((s) => s.id === ref.section), b = sec?.blocks[ref.i];
+  if (!sec || !b || !ownLine(b)) return false;
+  await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, line: v.voice.says, text: `“${sec.title}”, shot ${ref.i + 1}: told by ${v.voice.who}.` }, plan.acts.length, now);
+  await addFilmTake(db, { projectId, ref, r2Key: v.key, durMs: v.ms, mime: "audio/mp4", voice: v.voice }, now + 1);
+  return true;
+}
+
+/** A recording taken off a shot: the edit that put its words there is switched off, and what was there before is back. */
+export async function voiceOffShot(db: D1Database, projectId: string, ref: BlockRef, actCount: number): Promise<boolean> {
+  const says = new Set((await filmTakes(db, projectId)).filter((t) => t.voice && t.ref.section === ref.section && t.ref.i === ref.i).map((t) => t.voice!.says));
+  const mine = (await getFilmRules(db, projectId, actCount)).filter((r) => r.on && r.kind === "shot" && r.section === ref.section && r.block === ref.i && r.line !== undefined && says.has(r.line));
+  for (const r of mine) await setFilmRule(db, projectId, String(r.id), false);
+  return mine.length > 0;
 }
 
 /**

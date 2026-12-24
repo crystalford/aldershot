@@ -1143,6 +1143,21 @@ async function main() {
        SELECT ${q("fixture-reel-wait-" + sampleId)}, user_id, id, 'fixture-wait', 'Another newsreel', 'A public archive', 'https://archive.org/details/fixture-wait', 'Public domain (https://creativecommons.org/publicdomain/mark/1.0/)', 0, ${Date.now()}, ${Date.now()} FROM v2_projects WHERE id = ${q(sampleId)};`,
     );
   }
+  /*
+   * AND A RECORDING OF SOMEBODY TALKING (src/film-voices.ts): one listened to,
+   * one not back yet, and a search with one that can be used and one that
+   * can't. The Library is somebody else's machine, so a fixture doesn't ask it.
+   */
+  if (sampleId) {
+    const said = "We looked in the north and thought it was a norther coming. The dust was so thick you could see nothing at all. And we lit the lamp and could not see one another.".split(" ").map((w, i) => [w, i * 0.4, i * 0.4 + 0.35]);
+    const rec = (id, free) => ({ id, title: free ? "Interview about dust storms" : "Interview about a harbour", who: "A farmer", made: "1940", place: "Shafter, California", about: "A farmer talks about the storms.", url: "https://www.loc.gov/item/" + id + "/", free });
+    const voice = (id, item, words, sec) =>
+      d1(`INSERT OR REPLACE INTO film_voices (id, user_id, project_id, item_id, title, who, made, place, from_url, licence, bytes, seconds, words, asked_at, created_at)
+          SELECT ${q(id)}, user_id, id, ${q(item)}, 'Interview about dust storms', 'A farmer', '1940', 'Shafter, California', ${q("https://www.loc.gov/item/" + item + "/")}, 'Library of Congress: no known restrictions on use or reproduction', 0, ${sec}, ${words}, ${Date.now()}, ${Date.now()} FROM v2_projects WHERE id = ${q(sampleId)};`);
+    voice("fixture-voice-" + sampleId, "fixture001", q(JSON.stringify(said)), 14);
+    voice("fixture-voice-wait-" + sampleId, "fixture002", "NULL", "NULL");
+    d1(`INSERT OR REPLACE INTO film_voice_searches (id, project_id, q, asked, found, asked_at) VALUES (${q("fixture-voices-" + sampleId)}, ${q(sampleId)}, 'dust storm', 'dust storm', ${q(JSON.stringify([rec("fixture001", true), rec("fixture003", true), rec("fixture004", false)]))}, ${Date.now()});`);
+  }
   const lookPage = sampleId ? await (await fetch(BASE + "/p/" + sampleId + "/film/look?scene=s3")).text() : "";
   const drawnOk = /data-drawing=/.test(lookPage) && /<script type="module">/.test(lookPage);
   if (!drawnOk) bad += 1;

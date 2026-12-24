@@ -40,6 +40,7 @@ import { loopStep } from "./loop-run.ts";
 import { runDepth } from "./film-depth.ts";
 import { runTempo } from "./film-tempo.ts";
 import { runReel } from "./film-reels.ts";
+import { runVoice, runVoiceSearch } from "./film-voices.ts";
 import { runSee, seeStopped } from "./film-reel-see.ts";
 import { measureVideos } from "./moment-sound.ts";
 import { runFilmRender } from "./film-render.ts";
@@ -183,6 +184,7 @@ export type JobMessage =
   /* Going through an old film shot by shot (src/film-reels.ts). Its row is written before this is sent. */
   | { type: "film-reel"; jobId: string; userId: string; projectId: string; id: string }
   /* What each of its shots shows, and which suit each line, on the person's own Claude key (src/film-reel-see.ts). */
+  | { type: "film-voice-search" | "film-voice"; jobId: string; userId: string; projectId: string; id: string }
   | { type: "film-reel-see"; jobId: string; userId: string; projectId: string; id: string }
   /* Measuring the sound of videos read before sound was measured (src/moment-sound.ts), asked for by a cut told to run calmest first. */
   | { type: "sound"; jobId: string; userId: string; sourceIds: string[] }
@@ -511,6 +513,19 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await startJob(env.DB, msg.jobId, "copying the film in");
       await runReel(env, msg);
       /* A film that couldn't be gone through says why on its own row and page; the job that tried is still a finished job. */
+      await finishJob(env.DB, msg.jobId);
+      return;
+    }
+    /* A recording that couldn't be found, copied or written down says why on its own row and page (src/film-voices.ts); the job that tried is a finished job. */
+    case "film-voice-search": {
+      await startJob(env.DB, msg.jobId, "asking the Library of Congress");
+      await runVoiceSearch(env, msg);
+      await finishJob(env.DB, msg.jobId);
+      return;
+    }
+    case "film-voice": {
+      await startJob(env.DB, msg.jobId, "copying the recording in");
+      await runVoice(env, msg);
       await finishJob(env.DB, msg.jobId);
       return;
     }

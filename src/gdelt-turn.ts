@@ -16,6 +16,13 @@ export const WORDS_MOST = 4;
 /** Words GDELT turns a search away for ("too short", "too common"), or that say nothing about the subject. */
 const COMMON = new Set("about above after again against almost along already also although always among another around because been before being below between both came come could does doing done down during each even ever every from gets give given goes going have having here himself herself into itself just know like made make many might more most much must never only other over people really said same says should since some something still such take than that their them then there these they thing things this those through under until upon very want were what when where which while whose will with within without would your yours".split(" "));
 
+/** The words of a sentence that say what it is about, in its order, each once. */
+export function tellingWords(text: string): string[] {
+  const telling: string[] = [];
+  for (const w of text.match(/[\p{L}\p{N}]+/gu) ?? []) if (w.length >= 4 && !COMMON.has(w.toLowerCase()) && !telling.some((t) => t.toLowerCase() === w.toLowerCase())) telling.push(w);
+  return telling;
+}
+
 /**
  * The words as GDELT takes them. Up to five go as a phrase. A longer query
  * goes as the first few of its words that carry its meaning: sent whole and
@@ -26,8 +33,7 @@ export function gdeltWords(query: string): string {
   const tokens = query.match(/[\p{L}\p{N}]+/gu) ?? [];
   if (tokens.length <= 1) return tokens.join("");
   if (tokens.length <= PHRASE_MOST) return `"${query.replace(/["()]/g, " ").replace(/\s+/g, " ").trim()}"`;
-  const telling: string[] = [];
-  for (const w of tokens) if (w.length >= 4 && !COMMON.has(w.toLowerCase()) && !telling.some((t) => t.toLowerCase() === w.toLowerCase())) telling.push(w);
+  const telling = tellingWords(query);
   return telling.length ? telling.slice(0, WORDS_MOST).join(" ") : `"${tokens.slice(0, PHRASE_MOST).join(" ")}"`;
 }
 
