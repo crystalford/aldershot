@@ -78,6 +78,7 @@ import type { Doubt } from "../../film-doubts.ts";
 import { liveMarker, liveScript } from "./film-live.ts";
 import { shotsNow, type PlayShot } from "../../film-player.ts";
 import { shotFrame } from "../../film-render.ts";
+import { countsSay, standing } from "../../film-standing.ts";
 import { fmt } from "../../rules.ts";
 import { STRICT_CHOICES, WIDE_DEFAULT, WIDE_RULES, WIDE_TEXT, type Wide } from "../../film-wide.ts";
 import { LOOK_DEFAULT, LOOK_NAME, LOOK_RULE, LOOKS, type Look } from "../../picture-look.ts";
@@ -108,7 +109,7 @@ const SOUND_LABEL: Record<string, string> = { breathe: "Breathe", silence: "Sile
 const DOT = `<span aria-hidden="true" data-content> · </span>`;
 
 /** What a shot still needs, in words, where it needs something. They were a coloured dot with no key. */
-export const NEEDS_PICTURE = "No picture yet", NEEDS_LOOK = "Waiting for you to look", NEEDS_VOICE = "Not recorded", IN_SCENE = "One scene";
+export const NEEDS_PICTURE = "No picture yet", NEEDS_LOOK = "Waiting for you to look", NEEDS_VOICE = "Not recorded", IN_SCENE = "One scene", SHOT_DONE = "Nothing left to do to this shot";
 
 /**
  * THE SHOT, SMALL: its own frame as the film has it (src/film-render.ts,
@@ -143,9 +144,9 @@ function shot(b: ComputedBlock, projectId: string, at: string, p?: PlayShot): st
   const what = p?.scene ? "" : b.picture.what;
   const lacks = [need === "empty" ? NEEDS_PICTURE : need === "waiting" ? NEEDS_LOOK : "", unvoiced(b) ? NEEDS_VOICE : ""].filter(Boolean);
   return `<div class="film-shot" data-shot="${esc(at)}" data-play-from="${b.startS}" style="display:flex;gap:12px;align-items:flex-start;padding:9px 8px;margin:0 -8px;border-top:1px solid ${C.hairline};cursor:pointer">
-    <span class="film-thumb" data-content style="box-shadow:inset 0 -2px 0 ${MARK[need]}">${shotThumb(p)}</span>
+    <span class="film-thumb" data-content style="box-shadow:inset 0 -2px 0 ${MARK[need]}">${shotThumb(p)}${need === "done" && !unvoiced(b) ? `<span class="film-done" title="${SHOT_DONE}" aria-label="${SHOT_DONE}">✓</span>` : ""}</span>
     <div style="flex:1;min-width:0">
-      <div data-content style="font-size:${SIZE.body};line-height:1.5;color:${words ? C.ink : C.ink70};text-wrap:pretty">${esc(said || what || sound)}</div>
+      <div class="film-shot-says" style="font-size:${SIZE.body};line-height:1.5;color:${words ? C.ink : C.ink70};text-wrap:pretty"><span data-content>${esc(said || what || sound)}</span></div>
       <div style="margin-top:3px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${[said && what && what !== said ? `<span data-content>${esc(what)}</span>` : "", said || what ? `<span>${sound}</span>` : "", ...lacks.map((l) => `<span style="color:${l === NEEDS_LOOK ? ACCENT.cyan : C.ink70}">${l}</span>`)].filter(Boolean).join(DOT)}</div>
     </div>
     <span style="flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px">
@@ -578,6 +579,11 @@ export function renderFilm(d: FilmPageData): string {
     })
     .join("");
 
+  /* Where the film stands (src/film-standing.ts): how finished, how strong and why, and the move that does the most. */
+  const stands = standing(film, playing);
+  const move = stands.moves[0] ?? null;
+  const unrecIn = film.sections.find((x) => x.blocks.some((b) => b.sound.mode === "vo" && b.sound.status !== "rec"));
+  const moveHref = !move ? "" : move.kind === "look" ? `/p/${d.projectId}/film/look` : move.kind === "fill" ? `/p/${d.projectId}/film/fill` : move.kind === "footage" ? "/footage" : `/p/${d.projectId}/film/booth?line=${encodeURIComponent(unrecIn ? firstUnrecorded(unrecIn) : "")}`;
   const filmNotes = notesOf(null);
   /* Two rows: the film's name with Export at its end, then what it is with the ways of looking at it. They were one row that wrapped wherever the name's length put the break, and Export was usually alone on the second line. */
   const top = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
@@ -616,14 +622,21 @@ export function renderFilm(d: FilmPageData): string {
   <div class="film-main">
     ${top}
 
-    <div style="margin-top:22px;display:flex;gap:10px;align-items:baseline">
+    <div id="stands" data-level="${stands.level}" style="margin-top:22px;display:flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap">
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;font-variant-numeric:tabular-nums">${fmt(dev)}</span>
       <span data-content style="font-size:${SIZE.secondary};color:${C.ink45}">of ${fmt(film.totalS)} is finished</span>
+      <span style="margin-left:auto;flex:none;font-size:${SIZE.meta};font-weight:600;padding:4px 11px;border-radius:999px;background:${stands.level === "Strong" ? ACCENT.green : C.pill};color:${stands.level === "Strong" ? C.canvas : C.ink}">${stands.level}</span>
     </div>
     <div style="margin-top:10px;height:4px;border-radius:2px;background:${C.pill};display:flex;overflow:hidden;max-width:420px">
       <span style="width:${pct(dev)};background:${ACCENT.green}"></span>
       <span style="width:${pct(wait)};background:${ACCENT.cyan}"></span>
     </div>
+    <div data-content style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${esc(countsSay(stands.counts).join(" · "))}</div>
+    <div style="margin-top:4px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}"><span style="font-weight:600">${stands.level}:</span> <span data-content>${esc(stands.why)}</span></div>
+    ${move ? `<div id="next-move" data-move="${move.kind}" style="margin-top:14px;padding:12px 14px;border-radius:${RADIUS.card};background:${C.surface};display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap">
+      <span style="flex:1 1 240px;min-width:0;font-size:${SIZE.secondary};line-height:1.55"><span style="font-weight:600;color:${C.ink45}">Next</span> <span data-content style="color:${C.ink}">${esc(move.says)}</span> <span data-content style="color:${C.ink70}">${esc(move.worth)}</span></span>
+      <a href="${esc(moveHref)}" style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:8px 15px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">${move.label}</a>
+    </div>` : ""}
     <div data-content style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${film.voice.totalS ? `Your voice: ${fmt(film.voice.recordedS)} recorded of ${fmt(film.voice.totalS)}.` : "Nothing to record in this film."}${wait ? ` ${fmt(wait)} is waiting for your eye.` : ""}</div>
     <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">${
       wait ? `<a href="/p/${esc(d.projectId)}/film/look" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Look through what came back</a>` : ""

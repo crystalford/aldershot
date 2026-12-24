@@ -4763,6 +4763,19 @@ document.querySelectorAll(".clip-here").forEach((btn) => {
   }
 }
 
+/* SOMETHING IS HAPPENING. A press that sends a form to the server showed nothing until the next page arrived, which on a slow job reads as a press that did nothing. The button pressed says it is working from the moment it is pressed. A form a script handles itself (it stops the send) is left alone: that script says what it is doing. */
+document.addEventListener("submit", (e) => {
+  const form = e.target;
+  const b = e.submitter || (form && form.querySelector ? form.querySelector('button[type="submit"], button:not([type])') : null);
+  setTimeout(() => {
+    if (e.defaultPrevented || !b || b.getAttribute("aria-busy") === "true") return;
+    b.setAttribute("aria-busy", "true");
+    b.style.opacity = "0.65";
+    b.style.cursor = "progress";
+    if (b.textContent && !/…$/.test(b.textContent.trim())) b.textContent = b.textContent.trim() + "…";
+  }, 0);
+});
+
 /* The film's music (src/film-music.ts): one audio file, sent as it is, with its name and its length for the page. */
 document.querySelectorAll(".music-file").forEach((input) => {
   input.addEventListener("change", async () => {
