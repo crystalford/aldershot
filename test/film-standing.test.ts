@@ -126,3 +126,17 @@ test("a film's card shows one of its own shots and where it stands; a cut's card
   assert.ok(!cards[2].includes("proj-stands") && !cards[2].includes("proj-frame") && cards[2].includes("The &lt;i&gt;moon&lt;/i&gt; child"));
   assert.doesNotMatch(html.replace(/style="[^"]*"/g, ""), /\d\s?%/, "invariant 3: the bar is a bar, and no percentage is written");
 });
+
+test("the next move is the one solid button; the other ways to work on a film are quiet presses, each with a line saying what it does", async () => {
+  const { DIRECT_WHY, FILL_WHY, SCENES_WHY, WAYS_HEAD } = await import("../src/ui/pages/film.ts");
+  const f = await film();
+  const html = renderFilm({ projectId: f.id, title: "The Dust Bowl", plan: f.plan, rules: f.now.rules } as never);
+  const ways = html.split('<div id="ways"')[1].split("</div>\n    </div>")[0];
+  assert.ok(ways.includes(WAYS_HEAD));
+  const rows = ways.split('class="film-way"').slice(1);
+  const read = rows.map((r) => [/>([^<]+)<\/(?:a|button)>/.exec(r)![1], /<span style="flex:1 1 220px[^>]*>([^<]*)<\/span>/.exec(r)?.[1] ?? ""]);
+  assert.deepEqual(read, [["Fill the film", FILL_WHY], ["Direct the film", DIRECT_WHY], ["Scene by scene", SCENES_WHY]]);
+  assert.ok(!/background:#ECECF1|background:rgb\(236/.test(ways.replace(/rgba\([^)]*\)/g, "")) && rows.every((r) => r.includes("background:transparent")), "none of them is solid: the next move is");
+  /* A section's marks give way on a narrow screen and stay under its title; they ran under the button beside them. */
+  assert.match(html, /<span class="film-marks" style="display:flex;gap:3px;min-width:0;max-width:100%;overflow:hidden">(<span style="flex:0 1 14px;min-width:3px;[^>]*><\/span>)+<\/span>/);
+});

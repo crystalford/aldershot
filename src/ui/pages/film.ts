@@ -103,13 +103,12 @@ export const waitingS = (blocks: ComputedBlock[]): number =>
   blocks.filter((b) => pictureNeed(b) === "waiting").reduce((a, b) => a + b.dur, 0);
 
 /** What a shot's sound is, when it isn't words: the description is the sound. */
-const SOUND_LABEL: Record<string, string> = { breathe: "Breathe", silence: "Silence", sync: "In their words", vo: "Your line", words: "Words on the picture" };
 
 /* The mark between the parts of a row's second line: its own element, so each part is read as itself. */
 const DOT = `<span aria-hidden="true" data-content> · </span>`;
 
 /** What a shot still needs, in words, where it needs something. They were a coloured dot with no key. */
-export const NEEDS_PICTURE = "No picture yet", NEEDS_LOOK = "Waiting for you to look", NEEDS_VOICE = "Not recorded", IN_SCENE = "One scene", SHOT_DONE = "Nothing left to do to this shot";
+export const NEEDS_PICTURE = "No picture yet", NEEDS_LOOK = "Waiting for you to look", NEEDS_VOICE = "Not recorded yet", IN_SCENE = "One scene", IN_SCENE_TAG = "Scene", SHOT_DONE = "Nothing left to do to this shot";
 
 /**
  * THE SHOT, SMALL: its own frame as the film has it (src/film-render.ts,
@@ -118,8 +117,10 @@ export const NEEDS_PICTURE = "No picture yet", NEEDS_LOOK = "Waiting for you to 
  * the moment it plays from. A list of what a film says, with nothing of what
  * it shows, is a list a person has to read to see their film.
  */
-export function shotThumb(p: PlayShot | undefined): string {
+export function shotThumb(p: PlayShot | undefined, scenePicture?: string): string {
   if (!p) return "";
+  /* A section told as one scene is one moving picture across its shots, so each of them shows one of the pictures that scene is made from, marked as the scene's. */
+  if (p.scene && scenePicture) return `<img src="${esc(scenePicture)}" alt="" loading="lazy" decoding="async" onerror="this.remove()"><span class="film-inscene">${IN_SCENE_TAG}</span>`;
   /* A section told as one scene is one moving picture across its shots: the frame of any one of them alone is its stand-in words, too small to read. */
   if (p.scene) return `<span style="display:flex;align-items:center;justify-content:center;height:100%;font-size:11px;color:${C.ink45}">${IN_SCENE}</span>`;
   if (p.clip && !p.montage) return `<video muted playsinline preload="metadata" tabindex="-1" aria-hidden="true" src="${esc(p.clip.src)}#t=${Math.max(0.1, p.clip.fromS)}"></video>`;
@@ -135,19 +136,45 @@ export function shotThumb(p: PlayShot | undefined): string {
  * is seen), and how long. The row is a press: it plays the film from this
  * shot, and the player lights the row it is on (playerScript, "film-shot-now").
  */
-function shot(b: ComputedBlock, projectId: string, at: string, p?: PlayShot): string {
+/** The pictures the scene on a section is made from: the newest scene there is the one that plays (src/film-staged.ts). */
+export const scenePicsOf = (scenes: ReadonlyArray<FilmScene>, section: string): string[] => Object.values(scenes.filter((x) => x.section === section).at(-1)?.pictures ?? {});
+
+/**
+ * WHAT A ROW'S WORDS ARE. A shot's text is one of several things, and they
+ * sat in the same place in the same type: the owner, of a list reading "It
+ * goes dark" then "People hear that and start explaining it.": "I don't
+ * know what the difference between a title, dialogue, description of the
+ * shot is… so 'it goes dark' I guess is a description, then 'people hear
+ * that' is the line". Each is now said: who or what says it, in front of it.
+ */
+export const HEARD = { vo: "You say", sync: "They say", recording: "A recording says", words: "On screen" } as const;
+export const SEEN = "Seen", NOBODY = "Nobody speaks", CLIP_SOUND = "The clip’s own sound", NOTHING_WRITTEN = "Nothing written for this shot yet";
+
+function shot(b: ComputedBlock, projectId: string, at: string, p?: PlayShot, scenePicture?: string): string {
   const need = pictureNeed(b);
-  /* What is said, or, on a shot nobody speaks over, the line that describes it. */
-  const said = b.sound.text.trim(), words = hasWords(b) && said.length > 0;
-  const sound = b.sound.voiced ? "A recording" : SOUND_LABEL[b.sound.mode];
+  const text = b.sound.text.trim(), spoken = hasWords(b) && text.length > 0;
   /* A section told as one scene has no picture of its own per shot: the plan's stand-in words for it aren't a description. */
   const what = p?.scene ? "" : b.picture.what;
+  const by = b.sound.voiced ? HEARD.recording : b.sound.mode === "vo" ? HEARD.vo : b.sound.mode === "sync" ? HEARD.sync : HEARD.words;
+  const label = (t: string) => `<span style="flex:none;width:74px;font-size:${SIZE.meta};font-weight:600;line-height:${spoken ? "1.9" : "1.75"};color:${C.ink45}">${t}</span>`;
   const lacks = [need === "empty" ? NEEDS_PICTURE : need === "waiting" ? NEEDS_LOOK : "", unvoiced(b) ? NEEDS_VOICE : ""].filter(Boolean);
-  return `<div class="film-shot" data-shot="${esc(at)}" data-play-from="${b.startS}" style="display:flex;gap:12px;align-items:flex-start;padding:9px 8px;margin:0 -8px;border-top:1px solid ${C.hairline};cursor:pointer">
-    <span class="film-thumb" data-content style="box-shadow:inset 0 -2px 0 ${MARK[need]}">${shotThumb(p)}${need === "done" && !unvoiced(b) ? `<span class="film-done" title="${SHOT_DONE}" aria-label="${SHOT_DONE}">✓</span>` : ""}</span>
+  /* On a shot nobody speaks over, its text is what the moment is: that is what is seen. */
+  const seen = spoken ? what : text || what;
+  /* A clip that carries its own sound and has no words written for it: the people in it are who is heard. */
+  const own = !spoken && b.sound.mode === "sync";
+  const first = spoken
+    ? `${label(by)}<span style="flex:1;min-width:0;font-size:${SIZE.body};line-height:1.5;color:${C.ink};text-wrap:pretty">“<span data-content>${esc(text)}</span>”</span>`
+    : `${label(own ? HEARD.sync : SEEN)}<span style="flex:1;min-width:0;font-size:${SIZE.body};line-height:1.5;color:${C.ink70};text-wrap:pretty">${own ? CLIP_SOUND : seen ? `<span data-content>${esc(seen)}</span>` : NOTHING_WRITTEN}</span>`;
+  const second = [
+    (spoken || own) && seen ? `<span>${SEEN}: <span data-content>${esc(seen)}</span></span>` : "",
+    spoken || own ? "" : `<span>${NOBODY}</span>`,
+    ...lacks.map((l) => `<span style="color:${l === NEEDS_LOOK ? ACCENT.cyan : C.ink}">${l}</span>`),
+  ].filter(Boolean).join(DOT);
+  return `<div class="film-shot" data-shot="${esc(at)}" data-play-from="${b.startS}" data-says="${spoken ? "heard" : "seen"}" style="display:flex;gap:12px;align-items:flex-start;padding:9px 8px;margin:0 -8px;border-top:1px solid ${C.hairline};cursor:pointer">
+    <span class="film-thumb" data-content style="box-shadow:inset 0 -2px 0 ${MARK[need]}">${shotThumb(p, scenePicture)}${need === "done" && !unvoiced(b) ? `<span class="film-done" title="${SHOT_DONE}" aria-label="${SHOT_DONE}">✓</span>` : ""}</span>
     <div style="flex:1;min-width:0">
-      <div class="film-shot-says" style="font-size:${SIZE.body};line-height:1.5;color:${words ? C.ink : C.ink70};text-wrap:pretty"><span data-content>${esc(said || what || sound)}</span></div>
-      <div style="margin-top:3px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${[said && what && what !== said ? `<span data-content>${esc(what)}</span>` : "", said || what ? `<span>${sound}</span>` : "", ...lacks.map((l) => `<span style="color:${l === NEEDS_LOOK ? ACCENT.cyan : C.ink70}">${l}</span>`)].filter(Boolean).join(DOT)}</div>
+      <div class="film-shot-says" style="display:flex;gap:0 8px;align-items:baseline;flex-wrap:wrap">${first}</div>
+      ${second ? `<div style="margin-top:3px;padding-left:82px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${second}</div>` : ""}
     </div>
     <span style="flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px">
       <span data-content style="font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(b.dur)}</span>
@@ -166,7 +193,7 @@ const firstUnrecorded = (s: ComputedSection) => {
 const note = (n: TalkLine) =>
   `<div style="margin-top:6px;display:flex;gap:8px;align-items:baseline;font-size:${SIZE.meta};color:${C.ink70}"><span style="flex:none;color:${C.ink}">◆</span><span data-content style="min-width:0">“${esc(n.text)}”</span><span style="flex:none;font-weight:600;color:rgba(236,236,241,0.6)">Note</span></div>`;
 
-function scene(s: ComputedSection, open: boolean, projectId: string, busy: ReadonlySet<string>, canFill: boolean, notes: TalkLine[], claimsOpen: ReadonlySet<string>, making = "", shots: ReadonlyMap<string, PlayShot> = new Map()): string {
+function scene(s: ComputedSection, open: boolean, projectId: string, busy: ReadonlySet<string>, canFill: boolean, notes: TalkLine[], claimsOpen: ReadonlySet<string>, making = "", shots: ReadonlyMap<string, PlayShot> = new Map(), scenePics: ReadonlyArray<string> = []): string {
   const need = sectionNeed(s, busy, claimsOpen);
   const firstClaim = s.blocks.findIndex((_, i) => claimsOpen.has(`${s.id}:${i}`));
   /* Look through and Fill have buttons. Fill only when Scout has something
@@ -186,7 +213,7 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
     : need.kind === "done" && need.action ? chip(`/p/${esc(projectId)}/film?play=${s.startS}#now`, need.action).replace("<a ", `<a data-play-from="${s.startS}" `)
     : "";
   const marks = s.blocks
-    .map((b) => `<span style="width:14px;height:3px;border-radius:2px;background:${MARK[pictureNeed(b)]}"></span>`)
+    .map((b) => `<span style="flex:0 1 14px;min-width:3px;height:3px;border-radius:2px;background:${MARK[pictureNeed(b)]}"></span>`)
     .join("");
   return `<details data-scene="${esc(s.id)}"${open ? " open" : ""} style="scroll-margin-top:96px;border-radius:${RADIUS.card};background:${C.surface}">
     <summary id="${esc(s.id)}" style="scroll-margin-top:96px;list-style:none;cursor:pointer;display:flex;gap:14px;align-items:center;padding:14px 16px">
@@ -194,7 +221,7 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
       <span style="flex:1;min-width:0">
         <span data-content style="display:block;font-size:${SIZE.body};font-weight:600">${esc(s.title)}</span>
         <span style="display:flex;gap:10px;align-items:center;margin-top:6px;flex-wrap:wrap">
-          <span style="display:flex;gap:3px">${marks}</span>
+          <span class="film-marks" style="display:flex;gap:3px;min-width:0;max-width:100%;overflow:hidden">${marks}</span>
           <span data-content style="font-size:${SIZE.meta};color:${need.kind === "done" ? ACCENT.green : C.ink45}">${esc(need.says)}</span>
         </span>
       </span>
@@ -208,7 +235,7 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
       }
       ${making}
       ${notes.length ? `<div style="padding-bottom:10px">${notes.map(note).join("")}</div>` : ""}
-      ${s.blocks.map((b, i) => shot(b, projectId, `${s.id}:${i}`, shots.get(`${s.id}:${i}`))).join("")}
+      ${s.blocks.map((b, i) => shot(b, projectId, `${s.id}:${i}`, shots.get(`${s.id}:${i}`), scenePics.length ? scenePics[i % scenePics.length] : undefined)).join("")}
     </div>
   </details>`;
 }
@@ -394,6 +421,19 @@ const mmss = (ms: number): string => `${Math.floor(ms / 60000)}:${String(Math.fl
  * Fill then makes them. While it works, the button says so; when it stopped,
  * the reason is said under it.
  */
+/*
+ * THE OTHER WAYS TO WORK ON A FILM, under its next move: each a quiet press
+ * with a line saying what it does. They were three or four buttons in a row,
+ * one of them solid, and nothing said how they differ. The next move is the
+ * one solid button now (src/film-standing.ts).
+ */
+export const WAYS_HEAD = "Other ways to work on this film";
+export const LOOK_WHY = "See what Scout and Sketch brought back, and keep or pass on each.";
+export const FILL_WHY = "Aldershot finds or draws a picture for every shot that has none.";
+export const SCENES_WHY = "One section at a time: the rough cut beside what it’s becoming.";
+const wayPress = `flex:none;display:inline-block;font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:7px 14px;border-radius:${RADIUS.button};border:none;background:transparent;color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);text-decoration:none;cursor:pointer`;
+const way = (press: string, says: string): string =>
+  `<div class="film-way" style="margin-top:8px;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap">${press}${says ? `<span style="flex:1 1 220px;min-width:0;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">${says}</span>` : ""}</div>`;
 export const DIRECT_PRESS = "Direct the film";
 export const DIRECT_WHY = "Decides what’s on screen for every shot you haven’t changed: a graphic, something real to find, a depiction, or the words themselves.";
 export const DIRECTING = "Directing the film.";
@@ -574,7 +614,7 @@ export function renderFilm(d: FilmPageData): string {
           <span data-content style="font-size:${SIZE.body};font-weight:600">${esc(a.name)}</span>
           <span data-content style="margin-left:auto;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(a.startS)} to ${fmt(a.endS)}</span>
         </div>
-        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, fillIn.has(s.id), notesOf(s.id), open, sceneMaker(d, s), shotAt)).join("")}</div>
+        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, fillIn.has(s.id), notesOf(s.id), open, sceneMaker(d, s), shotAt, scenePicsOf(d.scenes ?? [], s.id))).join("")}</div>
       </div>`;
     })
     .join("");
@@ -638,11 +678,15 @@ export function renderFilm(d: FilmPageData): string {
       <a href="${esc(moveHref)}" style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:8px 15px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">${move.label}</a>
     </div>` : ""}
     <div data-content style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${film.voice.totalS ? `Your voice: ${fmt(film.voice.recordedS)} recorded of ${fmt(film.voice.totalS)}.` : "Nothing to record in this film."}${wait ? ` ${fmt(wait)} is waiting for your eye.` : ""}</div>
-    <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">${
-      wait ? `<a href="/p/${esc(d.projectId)}/film/look" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Look through what came back</a>` : ""
-    }${
-      sendable.length ? `<a href="/p/${esc(d.projectId)}/film/fill" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};${wait ? `background:transparent;color:${C.ink};box-shadow:inset 0 0 0 1px ${C.ink32}` : `background:${C.ink};color:${C.canvas}`};text-decoration:none">Fill the film</a>` : ""
-    }${directButton(d, film)}<a href="/p/${esc(d.projectId)}/film/scenes" title="One scene at a time: the rough cut beside what it’s becoming" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);text-decoration:none">Scene by scene</a></div>
+    <div id="ways" style="margin-top:18px">
+      <div style="font-size:${SIZE.meta};font-weight:600;color:${C.ink45}">${WAYS_HEAD}</div>
+      ${[
+        wait ? way(`<a href="/p/${esc(d.projectId)}/film/look" style="${wayPress}">Look through what came back</a>`, LOOK_WHY) : "",
+        sendable.length ? way(`<a href="/p/${esc(d.projectId)}/film/fill" style="${wayPress}">Fill the film</a>`, FILL_WHY) : "",
+        ((b) => (b ? way(b, d.stage?.running ? "" : DIRECT_WHY) : ""))(directButton(d, film)),
+        way(`<a href="/p/${esc(d.projectId)}/film/scenes" style="${wayPress}">Scene by scene</a>`, SCENES_WHY),
+      ].join("")}
+    </div>
     ${(d.atWork ?? []).map((w) => workLine(w.lead, w.job, d.at ?? Date.now(), "data-at-work")).join("")}
     ${
       /* The crew's news, never silent: a run that failed, and shots a
