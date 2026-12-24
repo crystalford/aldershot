@@ -115,7 +115,11 @@ test("the machine sets a line to one level by one amount, and the film's last cl
   assert.equal(box.gainFor(-30), 12);
   assert.equal(box.gainFor(-60), box.VOICE_GAIN_MOST);
   assert.equal(box.gainFor(null), 0);
-  assert.equal(box.loudnessIn("  I:  -70.0 LUFS\n ... I:         -23.4 LUFS"), -23.4);
+  assert.equal(box.loudnessIn('[Parsed_loudnorm_3 @ 0x1]\n{\n\t"input_i" : "-23.40",\n\t"input_tp" : "-3.1"\n}'), -23.4);
+  assert.equal(box.loudnessIn('{ "input_i" : "-inf" }'), null);
+  assert.equal(box.loudnessIn("nothing"), null);
+  /* Only filters and options the machine's older ffmpeg has: the first cut on the live site failed on one it hadn't. */
+  assert.ok(box.VOICE_MEASURE.endsWith("loudnorm=print_format=json") && !/ebur128|framelog/.test(box.VOICE_MEASURE + src("container", "render.mjs").split("async function voiceLine")[1].split("async function shotsIn")[0]));
   const f = box.voiceFilter(6, 5);
   assert.ok(!/loudnorm|compressor|dynaudnorm/.test(f) && f.includes("volume=6.00dB") && f.includes("afade=t=out:st=4.700"), f);
   assert.deepEqual([box.voiceAsk({ from: 1, to: 5 }), box.voiceAsk({ from: 5, to: 1 }), box.voiceAsk({ from: 0, to: 500 })], [{ from: 1, seconds: 4 }, null, null]);

@@ -37,7 +37,7 @@ import { alignHandler } from "./align.mjs";
 import { soundMeter, RATE as SOUND_RATE } from "./sound.mjs";
 import { tempoMeter, RATE as TEMPO_RATE } from "./tempo.mjs";
 import { shotMeter, FPS as SHOT_FPS, W as SHOT_W, H as SHOT_H } from "./shots.mjs";
-import { enhanceArgs, gainFor, loudnessIn, VOICE_CLEAN, voiceAsk, voiceFilter } from "./voice.mjs";
+import { enhanceArgs, gainFor, loudnessIn, VOICE_MEASURE, voiceAsk, voiceFilter } from "./voice.mjs";
 import { karaoke } from "./captions.mjs";
 import { levelGains, partLufs } from "./levels.mjs";
 import { cropX, pan, track } from "./follow.mjs";
@@ -2220,13 +2220,14 @@ async function voiceLine(body, res) {
   });
   try {
     await run(["-ss", ask.from.toFixed(3), "-t", ask.seconds.toFixed(3), "-i", body.url, "-vn", "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", raw]);
-    const lufs = loudnessIn(await run(["-i", raw, "-af", `${VOICE_CLEAN},ebur128=framelog=quiet`, "-f", "null", "-"]));
+    const lufs = loudnessIn(await run(["-i", raw, "-af", VOICE_MEASURE, "-f", "null", "-"]));
     await run(["-i", raw, "-af", voiceFilter(gainFor(lufs), ask.seconds), "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out]);
     const bytes = await readFile(out);
     res.writeHead(200, { "content-type": "audio/mp4", "content-length": String(bytes.length) });
     res.end(bytes);
   } catch (e) {
-    jsonError(res, 500, { error: `couldn't cut that line: ${String(e?.message ?? e).slice(0, 300)}` });
+    /* The end of what ffmpeg said: its reason is its last line. */
+    jsonError(res, 500, { error: `couldn't cut that line: ${String(e?.message ?? e).slice(-300)}` });
   } finally {
     await unlink(raw).catch(() => {});
     await unlink(out).catch(() => {});
