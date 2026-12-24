@@ -477,6 +477,9 @@ p,div{text-wrap:pretty}
 .film-main{grid-area:main;min-width:0}
 /* A shot's row in the film's list (src/ui/pages/film.ts): its frame, small, and the row the player is on, lit. */
 .film-thumb>svg,.film-thumb>video,.film-thumb>img{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
+/* A film's card on Projects shows one of its own shots (src/ui/pages/home-projects.ts). */
+.proj-frame{display:block;width:100%;height:100%}
+.proj-frame>svg,.proj-frame>video{display:block;width:100%;height:100%;object-fit:cover}
 .film-here{margin-left:8px;padding:1px 7px;border-radius:999px;background:rgba(236,236,241,0.12);color:#ECECF1;font-size:11px;font-weight:600;white-space:nowrap}
 .film-lenses{overflow-x:auto;scrollbar-width:none}
 /* THE STORYBOARD (src/ui/pages/film.ts): a rail of times down the left, a picture, and what is heard over it. */
