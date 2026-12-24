@@ -772,6 +772,30 @@ async function main() {
       const res = await page.request.get(BASE + to, { maxRedirects: 0 });
       return res.status() === 200 || "the next move goes to " + to + ", which answers " + res.status();
     });
+    /* The Script lens is the same cards, words first (src/ui/pages/film-lenses.ts): the player lights its lines too, a line is a press, and its Record opens the booth at that line. */
+    await press("on the Script lens next lights that shot's line, a press on a line plays from it, and a line's Record opens the booth at it", async () => {
+      await go(BASE + "/p/" + fid + "/film?lens=script");
+      const rows = page.locator(".sb-script .film-shot");
+      if ((await rows.count()) < 2) return "the script has " + (await rows.count()) + " lines";
+      if ((await page.locator(".sb-script .sb-card").count()) !== (await page.locator(".sb-script .sb-card .sb-pic > .sb-frame, .sb-script .sb-card .sb-pic > .sb-slot").count())) return "a card has no picture in its margin";
+      /* Words first: a card's lines are to the left of its picture, where the page is wide enough for both. */
+      const sides = await page.locator(".sb-script .sb-card").first().evaluate((c) => [c.querySelector(".sb-says").getBoundingClientRect().left, c.querySelector(".sb-pic").getBoundingClientRect().left]);
+      if (!(sides[0] < sides[1])) return "the lines are at " + sides[0] + " and the picture at " + sides[1];
+      const lit = () => page.locator(".film-shot.now").evaluateAll((l) => l.map((x) => x.getAttribute("data-shot")));
+      const first = await rows.nth(0).getAttribute("data-shot"), second = await rows.nth(1).getAttribute("data-shot");
+      await page.locator("#now .now-next").click();
+      const moved = await until(async () => String(await lit()) === second || "after next, lit is " + JSON.stringify(await lit()), 5000);
+      if (moved !== true) return moved;
+      await rows.nth(0).locator(".film-shot-says").click({ position: { x: 6, y: 6 } });
+      const back = await until(async () => String(await lit()) === first || "after a press on the first line, lit is " + JSON.stringify(await lit()), 5000);
+      if (back !== true) return back;
+      if (!(await page.locator("#stands[data-level]").count())) return "where the film stands isn't beside the script";
+      const rec = page.locator(".sb-script [data-record]").first();
+      if (!(await rec.count())) return "no line offers to be recorded";
+      const line = await rec.evaluate((a) => a.closest(".film-shot").getAttribute("data-shot"));
+      await Promise.all([page.waitForLoadState("load"), rec.click()]);
+      return (page.url().includes("/film/booth?line=" + encodeURIComponent(line))) || "Record on " + line + " went to " + page.url();
+    });
     /* A button that sends a form says it is working from the moment it is pressed (src/ui/client.ts); one whose form a script handles is left to that script. */
     await press("a pressed button says it is working until the page answers, and a form a script handles is left alone", async () => {
       await go(BASE + "/settings");

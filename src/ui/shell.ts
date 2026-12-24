@@ -523,9 +523,34 @@ p,div{text-wrap:pretty}
 .sb-ladder span.on::before{background:#ECECF1;box-shadow:0 0 0 5px rgba(236,236,241,0.12)}
 .sb-pips{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;width:44px}
 .sb-pips i{display:block;height:6px;border-radius:2px}
+/* THE SCRIPT LENS (src/ui/pages/film-lenses.ts): the same cards, words first. The lines are the page; the picture each is said over is small in the margin, with a bar down the lines it covers. */
+.sb-script{max-width:860px}
+.sb-script::before{display:none}
+.sb-script .sb-card{grid-template-columns:minmax(0,1fr) 176px;grid-template-rows:auto 1fr;grid-template-areas:"says at" "says pic";column-gap:38px;padding:8px 10px 8px 8px;border-radius:14px}
+.sb-script .sb-card::after{content:"";position:absolute;top:10px;bottom:10px;right:203px;width:3px;border-radius:2px;background:rgba(236,236,241,0.12)}
+.sb-script .sb-says{grid-area:says;align-self:start}
+.sb-script .sb-at{grid-area:at;padding:8px 0 6px;text-align:left}
+.sb-script .sb-at::before{display:none}
+.sb-script .sb-pic{grid-area:pic;padding:0 0 8px;align-self:start;position:sticky;top:96px}
+.sb-script .sb-words{font-size:21px;line-height:1.42}
+.sb-script .sb-line[data-kind=clip] .sb-words,.sb-script .sb-line[data-kind=recording] .sb-words{font-size:18px}
+.sb-script .sb-len{right:5px;bottom:5px;font-size:11px;padding:1px 5px}
+.sb-script .sb-slot{padding:8px;gap:8px}
+.sb-script .sb-card:has(.film-shot.now)::after{background:#ECECF1}
+.sb-script .sb-card:has(.film-shot.now){box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07)}
 /* The room gives the storyboard the width the other lenses hold back. */
 .film-room.film-board{grid-template-columns:288px minmax(0,1fr) minmax(280px,330px)}
 @media (max-width:640px),(min-width:901px) and (max-width:1060px){
+  .sb-script .sb-card{display:grid;grid-template-columns:minmax(0,1fr) 88px;column-gap:20px;padding:8px 12px;margin:0 -12px}
+  .sb-script .sb-card::after{right:108px}
+  .sb-script .sb-at{padding:6px 0 4px}
+  .sb-script .sb-pic{padding:0}
+  .sb-script .sb-pic>div:not(.sb-frame):not(.sb-slot),.sb-script .sb-pic>a{display:none!important}
+  .sb-script .sb-slot{aspect-ratio:auto;padding:8px 3px;gap:6px}
+  .sb-script .sb-slot>span:first-child,.sb-script .sb-slot a+a{display:none!important}
+  .sb-script .sb-slot a{padding:6px 6px!important;font-size:11.5px!important;white-space:nowrap}
+  .sb-script .sb-words{font-size:18px}
+  .sb-script .sb-line[data-kind=clip] .sb-words,.sb-script .sb-line[data-kind=recording] .sb-words{font-size:16px}
   .sb::before{display:none}
   .sb-card{display:block;padding:14px 12px;margin:0 -12px}
   .sb-at{padding:0 0 8px;text-align:left}

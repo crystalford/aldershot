@@ -235,3 +235,28 @@ test("one act is the film: its header is not said twice; with two, each act is n
   const two = page(f, (plan) => { plan.acts = ["One", "Two"]; plan.sections[1].act = 1; });
   assert.deepEqual(acts(two), [false, false]);
 });
+
+test("the Script lens is the same cards laid out words first, with where the film stands beside it; reading the script through is not", async () => {
+  const plan = OPENING_SAMPLE.plan();
+  const scenes = [{ id: "x", section: "s1", scene: OPENING_SAMPLE.scene, pictures: OPENING_SAMPLE.pictures, at: 1 }];
+  const board = renderFilm({ projectId: "p1", title: "t", plan, rules: [], scenes } as never);
+  const script = renderFilm({ projectId: "p1", title: "t", plan, rules: [], scenes, lens: "script" } as never);
+  const main = (html: string) => html.split('<div class="film-main">')[1];
+  /* The same cards: every line, every picture and the frame each is drawn from, the missing clip and its presses. */
+  const strip = (c: ReturnType<typeof cardsIn>[number]) => ({ at: c.at, lines: c.lines.map((l) => [l.at, l.kind, l.from]), frame: /data-at="([\d.]+)"/.exec(c.pic)?.[1] ?? "", slot: c.pic.includes("sb-slot"), find: c.pic.includes(FIND_IT) });
+  assert.deepEqual(cardsIn(main(script)).map(strip), cardsIn(main(board)).map(strip));
+  assert.ok(cardsIn(main(script)).length >= 6 && cardsIn(main(script)).some((c) => c.pic.includes(FIND_IT)));
+  /* Laid out as the Script's, in the wide room, with the card of levels and moves under the player. */
+  assert.ok(main(script).includes('<div class="sb sb-script" data-section="s1">') && !main(script).includes('<div class="sb">'));
+  assert.ok(main(board).includes('<div class="sb">') && !main(board).includes("sb-script"));
+  for (const html of [board, script]) assert.ok(html.startsWith('<div class="film-room film-board">') && html.includes('<section id="stands"'));
+  assert.ok(main(script).includes("The script") && !main(script).includes("<details data-scene"), "its own head, and no sections to open");
+  /* Reading it through, and the other lenses, are as they were. */
+  const reading = renderFilm({ projectId: "p1", title: "t", plan, rules: [], scenes, lens: "script", reading: true, reads: new Map() } as never);
+  const todo = renderFilm({ projectId: "p1", title: "t", plan, rules: [], scenes, lens: "todo" } as never);
+  for (const html of [reading, todo]) assert.ok(html.startsWith('<div class="film-room">') && !html.includes('id="stands"') && !html.includes("sb-script"));
+  /* "Find it for me" is on a picture that is the one shot in ITS section someone can be sent for, however many the film has. */
+  const f = await film();
+  const two = renderFilm({ projectId: f.id, title: "t", plan: (() => { const p = structuredClone(f.plan); p.sections[0].blocks = p.sections[0].blocks.slice(0, 1); return p; })(), rules: [], lens: "script" } as never);
+  assert.equal(cardsIn(main(two)).filter((c) => c.pic.includes(FIND_IT)).length, 2, "one in each of its two sections");
+});
