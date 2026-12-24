@@ -351,6 +351,41 @@ const STATEMENTS: string[] = [
    )`,
   `CREATE INDEX IF NOT EXISTS film_reels_by_project ON film_reels(project_id, created_at)`,
 
+  /* A recording of somebody talking, copied in and written down (src/film-voices.ts): whose, from where, under what terms, and each word with when it is said. */
+  `CREATE TABLE IF NOT EXISTS film_voices (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     item_id TEXT NOT NULL,
+     title TEXT NOT NULL,
+     who TEXT,
+     made TEXT,
+     place TEXT,
+     about TEXT,
+     from_url TEXT NOT NULL,
+     licence TEXT NOT NULL,
+     r2_key TEXT,
+     bytes INTEGER NOT NULL DEFAULT 0,
+     seconds REAL,
+     words TEXT,
+     why TEXT,
+     asked_at INTEGER NOT NULL,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_voices_by_project ON film_voices(project_id, created_at)`,
+
+  /* A film's searches for them: what was asked for, and what the Library answered. Kept, so it is not asked twice. */
+  `CREATE TABLE IF NOT EXISTS film_voice_searches (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     q TEXT NOT NULL,
+     asked TEXT,
+     found TEXT,
+     why TEXT,
+     asked_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_voice_searches_by_project ON film_voice_searches(project_id, asked_at)`,
+
   `CREATE TABLE IF NOT EXISTS film_takes (
      id TEXT PRIMARY KEY,
      project_id TEXT NOT NULL REFERENCES v2_projects(id),
@@ -2134,6 +2169,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "film_clips", column: "licence", ddl: "ALTER TABLE film_clips ADD COLUMN licence TEXT" },
   { table: "film_reels", column: "sees", ddl: "ALTER TABLE film_reels ADD COLUMN sees TEXT" },
   { table: "film_clips", column: "reel_id", ddl: "ALTER TABLE film_clips ADD COLUMN reel_id TEXT" },
+  /* A take that is a line of somebody's recording, not the person's own reading: whose it is and where it came from (src/film-voices.ts). */
+  { table: "film_takes", column: "voice", ddl: "ALTER TABLE film_takes ADD COLUMN voice TEXT" },
   { table: "film_drawings", column: "depth_why", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_why TEXT" },
   { table: "film_drawings", column: "depth_at", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_at INTEGER" },
   /*

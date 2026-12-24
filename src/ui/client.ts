@@ -4712,6 +4712,33 @@ document.querySelectorAll(".clip-here").forEach((btn) => {
   if (document.getElementById("reel-wait")) setTimeout(() => location.reload(), 6000);
 }
 
+/* Real voices (src/ui/pages/film-voices.ts): a press plays one line of the recording and stops at its end; words typed keep the lines that
+   have them; cutting a line takes the machine a few seconds, so the button says so; and while a search or a listening is out, the page asks again. */
+{
+  const a = document.getElementById("voice-audio");
+  let till = Infinity;
+  if (a) {
+    a.addEventListener("timeupdate", () => { if (a.currentTime >= till) { a.pause(); till = Infinity; } });
+    a.addEventListener("seeking", () => { if (a.currentTime > till) till = Infinity; });
+    document.querySelectorAll(".voice-play").forEach((b) => {
+      b.addEventListener("click", () => {
+        const go = () => { till = Number(b.dataset.to) || Infinity; a.currentTime = Number(b.dataset.from) || 0; a.play().catch(() => {}); };
+        if (a.readyState >= 1) go();
+        else { a.addEventListener("loadedmetadata", go, { once: true }); a.load(); }
+      });
+    });
+  }
+  const find = document.getElementById("voice-find");
+  if (find) find.addEventListener("input", () => {
+    const want = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+    document.querySelectorAll(".voice-line").forEach((k) => { k.style.display = want.every((w) => (k.dataset.find || "").includes(w)) ? "" : "none"; });
+  });
+  document.querySelectorAll(".voice-use").forEach((f) => {
+    f.addEventListener("submit", () => { const b = f.querySelector("button[type=submit]"); if (b) { b.textContent = "Cutting it…"; setTimeout(() => { b.disabled = true; }, 0); } });
+  });
+  if (document.getElementById("voice-wait")) setTimeout(() => location.reload(), 5000);
+}
+
 /* The film's music (src/film-music.ts): one audio file, sent as it is, with its name and its length for the page. */
 document.querySelectorAll(".music-file").forEach((input) => {
   input.addEventListener("change", async () => {

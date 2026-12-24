@@ -175,7 +175,7 @@ export interface PlanBlock {
   /** Whole seconds. A target the solver fits, never a place on a timeline. */
   dur: number;
   picture: { kind: PictureKind; what: string; status: PictureState };
-  sound: { mode: SoundMode; text: string; status: SoundState; /** The line this shot was written with, while its clip's own sound is heard instead (src/film-clips.ts, withClipSound). Never in a stored plan. */ under?: string };
+  sound: { mode: SoundMode; text: string; status: SoundState; /** It is a line of somebody's recording, not one for the person to read (src/film-voices.ts). Never in a stored plan. */ voiced?: true; /** The line this shot was written with, while its clip's own sound is heard instead (src/film-clips.ts, withClipSound). Never in a stored plan. */ under?: string };
   /** Set by a shot rule, never stored: a person made this shot music or silence, and it has a line to go back to (HEARS). */
   heard?: "music" | "silence";
 }
@@ -288,6 +288,8 @@ export interface SectionRule {
    */
   take?: string;
   drawing?: string;
+  /** sound: the take is a line of somebody's recording (src/film-voices.ts), so it is heard even in a film told in words, and it isn't a line for the person to read. Not stored, and never parsed. */
+  voiced?: true;
   /** When it was said, from storage. Orders the person's rules among the crew's finds (src/film-crew.ts). */
   at?: number;
 }
@@ -834,7 +836,7 @@ export function computeFilm(plan: FilmPlan, rules: SectionRule[] = []): Computed
       /* A measured take also says how long its shot now is: the read, plus the
          room the shot was planned with after the words (src/film-takes.ts). */
       if (r.secs !== undefined && !(Number.isInteger(r.secs) && r.secs > 0)) { problems.push(`Rule ${r.id} gives a shot in “${sec.title}” a length that isn't whole seconds.`); continue; }
-      sec.blocks[at] = { ...sec.blocks[at], ...(r.secs ? { dur: r.secs } : {}), sound: { ...sec.blocks[at].sound, status: r.sound as SoundState } };
+      sec.blocks[at] = { ...sec.blocks[at], ...(r.secs ? { dur: r.secs } : {}), sound: { ...sec.blocks[at].sound, status: r.sound as SoundState, ...(r.voiced ? { mode: "vo" as const, voiced: true as const } : {}) } };
       continue;
     }
     if (!PICTURE_STATES.includes(r.status as PictureState)) { problems.push(`Rule ${r.id} sets a shot in “${sec.title}” to something a picture can't be.`); continue; }
@@ -896,7 +898,7 @@ export function computeFilm(plan: FilmPlan, rules: SectionRule[] = []): Computed
   });
   if (!wedged && sections.some((s, k) => k > 0 && s.act < sections[k - 1].act)) problems.push("The acts are out of order — an earlier act comes back after a later one has started.");
 
-  const vo = sections.flatMap((s) => s.blocks).filter((b) => b.sound.mode === "vo");
+  const vo = sections.flatMap((s) => s.blocks).filter((b) => b.sound.mode === "vo" && !b.sound.voiced);
   const voS = vo.reduce((a, b) => a + b.dur, 0);
   const recS = vo.filter((b) => b.sound.status === "rec").reduce((a, b) => a + b.dur, 0);
 

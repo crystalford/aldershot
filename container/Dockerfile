@@ -133,6 +133,7 @@ COPY align.mjs .
 COPY sound.mjs .
 COPY tempo.mjs .
 COPY shots.mjs .
+COPY voice.mjs .
 COPY captions.mjs .
 COPY levels.mjs .
 COPY follow.mjs .

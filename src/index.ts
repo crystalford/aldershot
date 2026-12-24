@@ -10,7 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
-import { hasWords } from "./film-plan.ts";
+import { ownLine, hasWords } from "./film-plan.ts";
 import { pixabayPhoto, pixabayRow, pixabaySearch, pixabayVideo } from "./stock-pixabay.ts";
 import { isService, isTestable, removeServiceKey, saveServiceKey, serviceKey, serviceKeyShown, serviceSays, testKey } from "./service-keys.ts";
 import { sendCrew } from "./film-crew-send.ts";
@@ -101,11 +101,15 @@ import { askTempo } from "./film-tempo.ts";
 import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-agent.ts";
 import { AGENT_VERSION, askLonger, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, queueRead, queueWanted, retryMission, retryShot, shotSays, wantedOf, wholeClipS, FETCHED_TERMS } from "./home-fetch.ts";
 import { archiveItem, archiveRow, archiveSearch, archiveVideo } from "./stock-archive.ts";
-import { askReel, filmReel, filmReels, judgeShots, REEL_MAX_BYTES, reelStart } from "./film-reels.ts";
+import { askReel, filmReel, filmReels, judgeShots, OldMachine, REEL_MAX_BYTES, reelStart } from "./film-reels.ts";
 import { renderReel } from "./ui/pages/film-reel.ts";
+import { renderVoices } from "./ui/pages/film-voices.ts";
+import { askSearch, askVoice, cutOf, cutVoice, filmVoice, filmVoices, nameVoice, scoutVoices, voiceCredit, voiceLines, voiceSearch, voiceSub, wouldRun, VOICE_Q_MAX } from "./film-voices.ts";
+import { isLocId } from "./voices-loc.ts";
+import { tellingWords } from "./gdelt-turn.ts";
 import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-see.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
-import { depthWaiting, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmPoster, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmPoster, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -3257,6 +3261,126 @@ app.post("/p/:id/film/reel", async (c) => {
   return c.redirect(`/p/${project.id}/film/reel?id=${reel.id}&at=${at}`, 303);
 });
 
+/**
+ * REAL VOICES (src/film-voices.ts): the page where a recording of somebody
+ * who was there is found, listened to, and one line of it put on a shot in
+ * place of the shot's own. Every press comes back to this page or the shot's.
+ */
+async function voicesAt(c: Context<{ Bindings: Env }>, atText: string) {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  const plan = project ? await getFilmPlan(c.env.DB, project.id) : null;
+  const ref = shotRef(atText);
+  if (!project || !plan || !ref) return null;
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const b = now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
+  /* Only a shot with a line: music and silence have nothing for a voice to take the place of. */
+  if (!b || !ownLine(b)) return null;
+  const at = `${ref.section}:${ref.i}`;
+  return { user, project, plan, ref, now, b, at, page: `/p/${project.id}/film/voices?at=${encodeURIComponent(at)}` };
+}
+const voiceWhy = (why: string | undefined): string | null => (why && Object.hasOwn(VOICE_USE_WHY, why) ? VOICE_USE_WHY[why]! : null);
+const VOICE_USE_WHY: Record<string, string> = {
+  machine: "The line couldn’t be cut from the recording, so nothing on the shot changed. Try again in a minute.",
+  updating: "The render machine is being updated, so the line wasn’t cut and nothing on the shot changed. Try again in half an hour.",
+  gone: "That line isn’t in the recording any more, so nothing on the shot changed.",
+  room: "There isn’t room left in your storage for a recording. Delete something first.",
+};
+
+app.get("/p/:id/film/voices", async (c) => {
+  const v = await voicesAt(c, c.req.query("at") ?? "");
+  if (!v) return c.redirect(`/p/${c.req.param("id")}/film`, 303);
+  const asked = (c.req.query("q") ?? "").trim().slice(0, VOICE_Q_MAX);
+  /* With nothing asked, the box starts with what the film is about. */
+  const q = asked || tellingWords(v.project.title || v.plan.claim).slice(0, 2).join(" ").toLowerCase();
+  const voiced = v.now.takes.filter((t) => t.voice);
+  const open = c.req.query("v") ? await filmVoice(c.env.DB, v.project.id, c.req.query("v")!) : null;
+  return c.html(
+    page(
+      { title: v.project.title, view: "room", screenLabel: "Real voices", email: v.user.email },
+      renderVoices({
+        projectId: v.project.id, at: v.at, line: v.b.sound.text, shows: v.b.picture.what, q, search: asked ? await voiceSearch(c.env.DB, v.project.id, asked) : null, scout: open ? [] : await scoutVoices(c.env.DB, v.project.id), voices: await filmVoices(c.env.DB, v.project.id), open,
+        step: open ? (await jobNow(c.env.DB, "voice", open.id)).step : null, why: voiceWhy(c.req.query("why")),
+        runs: wouldRun(v.now.film, new Set(voiced.map((t) => `${t.ref.section}:${t.ref.i}`)), v.ref), used: new Set(voiced.map((t) => `${t.voice!.voiceId}:${t.voice!.from}`)),
+      }),
+    ),
+  );
+});
+
+app.post("/p/:id/film/voices", async (c) => {
+  const f = await c.req.parseBody(), text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const v = await voicesAt(c, text("at"));
+  if (!v) return c.redirect(`/p/${c.req.param("id")}/film`, 303);
+  const q = text("q").replace(/\s+/g, " ").trim().slice(0, VOICE_Q_MAX);
+  if (!q) return c.redirect(v.page, 303);
+  const ask = await askSearch(c.env.DB, v.project.id, q);
+  if (ask.send) {
+    const job = await createJob(c.env.DB, { user_id: v.user.id, type: "voice-search", ref_id: ask.id });
+    await dispatch(c.env, c.executionCtx, { type: "film-voice-search", jobId: job.id, userId: v.user.id, projectId: v.project.id, id: ask.id });
+  }
+  return c.redirect(`${v.page}&q=${encodeURIComponent(q)}`, 303);
+});
+
+/** "Listen to it": copied in and written down, in a job. Whether it can be used is read from its record there, not from what the page sent. */
+app.post("/p/:id/film/voices/listen", async (c) => {
+  const f = await c.req.parseBody(), text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const v = await voicesAt(c, text("at"));
+  if (!v) return c.redirect(`/p/${c.req.param("id")}/film`, 303);
+  const item = text("item");
+  if (!isLocId(item)) return c.redirect(v.page, 303);
+  if (!(await checkStorage(c.env.DB, v.user.id, v.user.plan, 60 * 1024 * 1024)).ok) return c.redirect(`${v.page}&why=room`, 303);
+  const ask = await askVoice(c.env.DB, v.user.id, v.project.id, { id: item, title: text("title").slice(0, 180) || item, url: `https://www.loc.gov/item/${item}/` });
+  if (ask.send) {
+    const job = await createJob(c.env.DB, { user_id: v.user.id, type: "voice", ref_id: ask.id });
+    await dispatch(c.env, c.executionCtx, { type: "film-voice", jobId: job.id, userId: v.user.id, projectId: v.project.id, id: ask.id });
+  }
+  return c.redirect(`${v.page}&v=${ask.id}`, 303);
+});
+
+app.post("/p/:id/film/voices/name", async (c) => {
+  const f = await c.req.parseBody(), text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const v = await voicesAt(c, text("at"));
+  if (!v) return c.redirect(`/p/${c.req.param("id")}/film`, 303);
+  await nameVoice(c.env.DB, v.project.id, text("v"), text("who"));
+  return c.redirect(`${v.page}&v=${encodeURIComponent(text("v"))}`, 303);
+});
+
+/** "Use this line": cut from the recording on the render machine, kept, and put on the shot. Nothing on the shot changes unless the cut was made. */
+app.post("/p/:id/film/voices/use", async (c) => {
+  const f = await c.req.parseBody(), text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const v = await voicesAt(c, text("at"));
+  if (!v) return c.redirect(`/p/${c.req.param("id")}/film`, 303);
+  const rec = await filmVoice(c.env.DB, v.project.id, text("v"));
+  if (!rec?.words) return c.redirect(v.page, 303);
+  const back = (why: string) => c.redirect(`${v.page}&v=${rec.id}&why=${why}`, 303);
+  if (!rec.key) return back("machine");
+  const line = voiceLines(rec.words).find((l) => l.from === Number(text("from")));
+  if (!line) return back("gone");
+  const who = (text("who") || rec.who || "").replace(/\s+/g, " ").trim().slice(0, 80) || "Unnamed speaker";
+  const says = text("says").replace(/\s+/g, " ").trim().slice(0, 600) || line.text;
+  const at = cutOf(rec.words, line, rec.seconds ?? line.e + 1);
+  const key = `u/${v.user.id}/films/${v.project.id}/voices/${rec.id}-${line.from}-${line.to}.m4a`;
+  try {
+    /* The same line used twice is the file already cut. */
+    if (!(await c.env.MEDIA.head(key))) await c.env.MEDIA.put(key, await cutVoice(c.env, `voice-${rec.id}`, rec.key, at), { httpMetadata: { contentType: "audio/mp4" } });
+  } catch (e) {
+    const because = e instanceof Error ? e.message : String(e);
+    await keepError(c.env.DB, { where: "film voice, cutting a line", message: because.replace(/https?:\/\/\S+/g, "<address>"), userId: v.user.id });
+    return back(e instanceof OldMachine ? "updating" : "machine");
+  }
+  await voiceOnShot(c.env.DB, v.project.id, v.plan, v.ref, { key, ms: Math.round((at.to - at.from) * 1000), voice: { voiceId: rec.id, from: line.from, to: line.to, who, sub: voiceSub(rec), credit: voiceCredit({ who, made: rec.made }), url: rec.url, licence: rec.licence, says } });
+  return c.redirect(`/p/${v.project.id}/film/shot?at=${encodeURIComponent(v.at)}#voice`, 303);
+});
+
+app.post("/p/:id/film/voices/off", async (c) => {
+  const f = await c.req.parseBody();
+  const v = await voicesAt(c, typeof f.at === "string" ? f.at : "");
+  if (!v) return c.redirect(`/p/${c.req.param("id")}/film`, 303);
+  await voiceOffShot(c.env.DB, v.project.id, v.ref, v.plan.acts.length);
+  return c.redirect(`/p/${v.project.id}/film/shot?at=${encodeURIComponent(v.at)}#voice`, 303);
+});
+
 /** An old film's shots, for one of the film's. */
 app.get("/p/:id/film/reel", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -3962,7 +4086,7 @@ app.get("/p/:id/film/shot", async (c) => {
   /* A take of this line that the film no longer counts is a take of the old words. */
   const all = await filmTakes(c.env.DB, project.id);
   const counted = new Set(now.takes.map((t) => t.id));
-  const oldTake = all.some((t) => t.ref.section === ref.section && t.ref.i === ref.i && !counted.has(t.id));
+  const oldTake = all.some((t) => !t.voice && t.ref.section === ref.section && t.ref.i === ref.i && !counted.has(t.id));
   const saved = Number(c.req.query("saved")) || null;
   const reworded = c.req.query("words") === "yes" ? "yes" : c.req.query("words") === "no" ? "no" : null;
   /* While the film checks its facts: this line's claim, and Scout's finds in the scene that could back it. */
@@ -3995,6 +4119,7 @@ app.get("/p/:id/film/shot", async (c) => {
     page(
       { title: project.title, view: "room", screenLabel: "Shot", email: user.email },
       renderShot({
+        voice: ((t) => (t?.voice ? { who: t.voice.who, sub: t.voice.sub, url: t.voice.url, src: `/media/${t.r2Key}` } : null))(now.takes.filter((t) => t.ref.section === ref.section && t.ref.i === ref.i).at(-1)),
         projectId: project.id, film: now.film, section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
         clip: clipOf(now.clips, ref),
         stills: piecesOn(now.clips, ref),
