@@ -78,7 +78,7 @@ test("the player draws a line nobody says as its words, without captions under t
   assert.equal(first.sound.mode, "words");
   assert.equal(first.kinetic, true);
   assert.equal(first.captions, false);
-  assert.equal(first.sound.says, "Words on the picture");
+  assert.equal(first.sound.says, "Text on screen");
   const spoken = shotsNow({ film: filmFrom(plan, {}), rules: [], wide: WIDE_DEFAULT }).find((s) => s.sound.text === "Then came the plow.")!;
   assert.equal(spoken.kinetic, false, "a line that is said is not drawn unless a shot rule says");
 });
@@ -205,10 +205,10 @@ test("nothing outside the voice asks for a said line by name", async () => {
 test("the film's page says there is nothing to record, names the words, and never says undefined", async () => {
   const { renderFilm } = await import("../src/ui/pages/film.ts");
   const html = renderFilm({ projectId: "p1", title: "t", plan: toldPlan(plan, toldRules("words")), rules: [], wide: { ...WIDE_DEFAULT, ...toldRules("words") } } as never);
-  assert.ok(html.includes("Nothing to record in this film.") && !html.includes("recorded of"));
+  assert.ok(!html.includes("data-record") && !html.includes('data-move="record"') && !html.includes('data-kind="line"'), "nothing on the page offers to record, and no line waits for a voice");
   assert.ok(!html.includes("How much is left to record?"), "a question with no answer isn't offered");
   assert.ok(!/>\s*undefined\s*</.test(html));
-  assert.ok(html.includes("Words on the picture"));
+  assert.ok(/\d+ seconds?, text on screen</.test(html), "a shot whose words are on the picture says so where a line would be");
   const voiced = renderFilm({ projectId: "p1", title: "t", plan, rules: [], wide: WIDE_DEFAULT } as never);
-  assert.ok(voiced.includes("recorded of") && voiced.includes("How much is left to record?"));
+  assert.ok(voiced.includes("data-record") && voiced.includes('data-move="record"') && voiced.includes("How much is left to record?"));
 });

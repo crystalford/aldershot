@@ -58,9 +58,11 @@ test("ACCEPTANCE: one need per scene, in order — look, then fill, then record,
   );
   const needs = f.sections.map((s) => sectionNeed(s));
   assert.deepEqual(needs.map((n) => n.kind), ["look", "fill", "record", "done"]);
-  assert.equal(needs[0].says, "One shot is back from the crew, waiting for your eye.");
-  assert.equal(needs[0].action, "Look through it");
-  assert.equal(needs[1].action, "Fill it");
+  /* In the owner's words and not the canvas's (decision 70): "even fill them? Like, why them?". A press says what it does and how many. */
+  assert.equal(needs[0].says, "One new picture is waiting for you to check.");
+  assert.equal(needs[0].action, "Check 1 picture");
+  assert.equal(needs[1].says, "One shot has no picture yet.");
+  assert.equal(needs[1].action, "Find 1 picture");
   assert.equal(needs[2].says, "2 lines need your voice.");
   assert.equal(needs[3].action, "Watch it", "the canvas's button for the last need: play it, in the player beside the film");
 });

@@ -64,7 +64,7 @@ const CAPS_WORDS = 7;
  * scene puts two side by side, named for what they show and sharing a
  * `pair`, so they play in step (src/ui/pages/film-scenes.ts).
  */
-export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** The scenes play the music made from their picture. */ score?: boolean } = {}): string {
+export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** The scenes play the music made from their picture. */ score?: boolean; /** Something of the page's own under the player, which stays beside the film with it. */ under?: string } = {}): string {
   const id = o.id === undefined ? "now" : o.id;
   /* How many scenes the film has, for "Section N of M": the shots' own, unless a player shows only some of them. */
   const scenes = o.scenes ?? new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
@@ -132,6 +132,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <a class="now-edit" href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}" style="margin-left:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7);text-decoration:none">Edit this shot</a>
     </div>
     <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S, out: MUSIC_OUT_S } } : {}), ...(o.score && shots.some((x) => x.stage) ? { scores: filmScores(shots) } : {}), ...(house ? { house: { chapters: house.chapters, chapterS: house.chapterS, fadeS: house.fadeS } } : {}) }).replace(/</g, "\\u003c")}</script>
+    ${o.under ?? ""}
   </aside>`;
 }
 
@@ -235,10 +236,10 @@ function mount(root, dataEl, drive) {
     const have = {}, read = {};
     for (const name of Object.keys(st.pictures)) {
       const im = new Image();
-      im.onload = () => { have[name] = im; render(); };
+      im.onload = () => { have[name] = im; render(); board(); };
       im.src = st.pictures[name];
     }
-    if (document.fonts && document.fonts.load) Promise.all(["500 62px " + SCENE_FACES.say, "400 40px " + SCENE_FACES.say, "400 90px " + SCENE_FACES.quote].map((f) => document.fonts.load(f))).then(() => render(), () => {});
+    if (document.fonts && document.fonts.load) Promise.all(["500 62px " + SCENE_FACES.say, "400 40px " + SCENE_FACES.say, "400 90px " + SCENE_FACES.quote].map((f) => document.fonts.load(f))).then(() => { render(); board(); }, () => {});
     /* Its lines' clips: a player each, whose moment is drawn into the scene's window. */
     const clips = {};
     for (const line of Object.keys(st.clips || {})) {
@@ -265,6 +266,15 @@ function mount(root, dataEl, drive) {
           return (read[name] = { w: c.width, h: c.height, data: x.getImageData(0, 0, c.width, c.height).data });
         },
       },
+    });
+  };
+  /* THE STORYBOARD'S FRAMES (src/ui/pages/film.ts): each picture of a told section is that section drawn at its moment, by the engine that plays it, and drawn again as its pictures and faces arrive. Only the film's own player draws them; until one is drawn, what the page put under it shows. */
+  const board = () => {
+    if (root.id !== "now") return;
+    document.querySelectorAll("canvas[data-scene-frame]").forEach((c) => {
+      const st = stageOf(c.getAttribute("data-key"));
+      if (!st) return;
+      try { SC.draw(c, st.scene, Number(c.getAttribute("data-at")), st.kit, true); c.hidden = false; } catch (e) {}
     });
   };
   const q = (c) => root.querySelector("." + c);
@@ -746,6 +756,7 @@ function mount(root, dataEl, drive) {
     document.addEventListener("keydown", (e) => { if (wide && e.key === "Escape") close(); });
   }
   render();
+  board();
   const watch = (items, step, done) => { stopReel(false); pause(); reel = { items, idx: 0, step, done }; seek(items[0].from + 0.01); step(0); play(); };
   return { root, pair: root.getAttribute("data-pair"), play, pause, seek, reload, isPlaying: () => playing, shots: () => shots, watch, stopReel };
 }

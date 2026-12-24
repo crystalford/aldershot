@@ -156,9 +156,14 @@ test("the film page counts a take: the voice line and the scene both move", () =
   const f = computeFilm(plan);
   const line = boothLine(f, null)!;
   const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [], takes: [{ id: "t", ref: line, r2Key: "k", durMs: null, at: 1, verdict: null, reason: null, measuredMs: null }] });
-  const rec = f.voice.recordedS + f.sections.find((s) => s.id === line.section)!.blocks[line.i].dur;
-  const m = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-  assert.ok(html.includes(`Your voice: ${m(rec)} recorded of`), "the total moved");
+  /* The line's own row is a recorded line now, with nothing on it to record; without the take it is one to record. */
+  const row = (page: string) => page.split(`data-shot="${line.section}:${line.i}"`)[1].split('class="film-shot')[0];
+  assert.ok(/^[^>]*data-kind="recorded"/.test(row(html)) && !row(html).includes("data-record"), "the line moved");
+  const before = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
+  assert.ok(/^[^>]*data-kind="line"/.test(row(before)) && row(before).includes("data-record"));
+  /* And where the film stands counts it: one more of its lines is recorded. */
+  const lit = (page: string) => (page.split('id="stands"')[1].split("</section>")[0].match(/background:#5EC98F/g) ?? []).length + Number(/width:(\d+)px;background:#5EC98F/.exec(page)?.[1] ?? 0);
+  assert.ok(lit(html) > lit(before), "the count moved");
 });
 
 test("the count-in and the words: three beats before the take, the line a word at a time, lit at the pace the film plans with", () => {

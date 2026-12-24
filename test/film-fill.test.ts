@@ -240,13 +240,16 @@ test("the film page offers Fill wherever the crew has something to send", () => 
   const plan = sampleFilmPlan();
   const f = filmFrom(plan);
   const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] });
-  assert.match(html, /href="\/p\/p1\/film\/fill"[^>]*>Fill the film</);
+  assert.match(html, /href="\/p\/p1\/film\/fill"[^>]*>Find pictures for every shot</);
   const P = planFill(f);
   const sendable = new Set([...P.scout, ...P.draw, ...P.moods].map((r) => r.section));
   for (const s of f.sections) {
     const n = sectionNeed(s);
-    const hasChip = html.includes(`/film/fill?scene=${s.id}"`);
+    const hasChip = new RegExp(`/film/fill\\?scene=${s.id}"[^>]*>Find (1 picture|\\d+ pictures)</a>`).test(html);
     assert.equal(hasChip, n.kind === "fill" && sendable.has(s.id), s.id);
+    /* And on a missing picture itself, where it is the one shot in its section there is someone to send for (src/ui/pages/film.ts, card), whatever the section needs first. */
+    const mine = [...P.scout, ...P.draw, ...P.moods, ...P.gen].filter((r) => r.section === s.id);
+    assert.equal(new RegExp(`/film/fill\\?scene=${s.id}"[^>]*>Find it for me</a>`).test(html), mine.length === 1, s.id);
   }
   /* A scene whose empty shot is Sketch's is offered Fill: there is someone to send now. */
   const drawn = {

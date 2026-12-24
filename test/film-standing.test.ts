@@ -47,11 +47,11 @@ test("the next move is the one that leaves the film strongest, said with what it
   /* Rough for its pictures: filling is what lifts it, though lines are left too. */
   const rough = movesOf(c({ pictured: 2, recorded: 5 }));
   assert.deepEqual(rough.map((m) => m.kind), ["fill", "record", "footage"]);
-  assert.deepEqual([rough[0].says, rough[0].worth, rough[0].label], ["Fill the 10 shots with no picture.", "That takes it from Rough to Watchable.", "Fill them"]);
+  assert.deepEqual([rough[0].says, rough[0].worth, rough[0].label], ["Find pictures for the 10 shots that have none.", "That takes it from Rough to Watchable.", "Find pictures"]);
   assert.equal(rough[1].worth, "It stays Rough until the rest is done too.");
   /* Shots that came back count once looked at, and looking is the quickest thing there is. */
   const back = movesOf(c({ pictured: 4, waiting: 8 }));
-  assert.deepEqual([back[0].kind, back[0].says, back[0].worth], ["look", "Look through the 8 shots that came back.", "That takes it from Rough to Watchable."]);
+  assert.deepEqual([back[0].kind, back[0].says, back[0].worth], ["look", "Check the 8 new pictures that came back.", "That takes it from Rough to Watchable."]);
   assert.ok(!back.some((m) => m.kind === "fill"), "nothing is left to fill when everything missing is waiting to be looked at");
   /* Whole and drawn: only footage moves it. */
   const drawn = movesOf(c({}));
@@ -65,6 +65,13 @@ test("the next move is the one that leaves the film strongest, said with what it
   const two = movesOf(c({ pictured: 11, recorded: 5, own: 6 }));
   assert.deepEqual(two.map((m) => [m.kind, m.worth]), [["record", "It stays Watchable until the rest is done too."], ["fill", "It stays Watchable until the rest is done too."]]);
   assert.deepEqual(movesOf(c({ own: 4 })), [], "a Strong film has no next move");
+  /* Every shot still without a picture is a clip somebody speaks in: the move is to add it, and nothing offers to find pictures. */
+  const clip = movesOf(c({ pictured: 11, clips: 1 }));
+  assert.deepEqual(clip.map((m) => [m.kind, m.says, m.label]), [["clip", "Add the clip the film is missing.", "Add the clip"], ["footage", "Put footage of your own on 4 more shots.", "Add footage"]]);
+  assert.deepEqual([movesOf(c({ pictured: 9, clips: 3 }))[0].says, movesOf(c({ pictured: 9, clips: 3 }))[0].label], ["Add the 3 clips the film is missing.", "Add the clips"]);
+  /* One of several is a clip: the rest can be found, so finding is the move. */
+  assert.deepEqual(movesOf(c({ pictured: 9, clips: 1 })).map((m) => m.kind), ["fill", "footage"]);
+  assert.equal(movesOf(c({ pictured: 10, waiting: 1, clips: 1 })).filter((m) => m.kind === "fill").length, 0, "one waiting to be looked at is not one to find");
 });
 
 async function film() {
@@ -82,11 +89,15 @@ test("a film is counted as it stands: its pictures, its lines, and which shots a
   const f = await film(), all = f.now.film.sections.flatMap((s) => s.blocks);
   const counts = countsOf(f.now.film, f.shots);
   /* A film just laid out from a script: nothing drawn, nothing recorded. */
-  assert.deepEqual(counts, { shots: all.length, pictured: 0, waiting: 0, lines: all.filter((b) => b.sound.mode === "vo").length, recorded: 0, own: 0, library: 0 });
+  assert.deepEqual(counts, { shots: all.length, pictured: 0, waiting: 0, lines: all.filter((b) => b.sound.mode === "vo").length, recorded: 0, own: 0, library: 0, clips: 0 });
   const real = f.shots.map((s, i): PlayShot => (i === 0 ? { ...s, clip: { src: "/m/a.mp4", durS: 5, fromS: 0, sound: false } } : i === 2 ? { ...s, photo: true, stock: { credit: "NASA", url: "u", licence: "l" } } : i === 3 ? { ...s, photo: true } : s));
   assert.deepEqual([countsOf(f.now.film, real).own, countsOf(f.now.film, real).library], [2, 1], "a clip or a photo of your own; one with a library's credit is the library's");
   assert.deepEqual(countsSay(countsOf(f.now.film, real)), [`0 of ${all.length} shots have a picture`, `0 of ${counts.lines} lines recorded`, "3 shots are real footage, 2 of them your own"]);
   assert.deepEqual(countsSay(c({ own: 1, lines: 0 })), ["12 of 12 shots have a picture", "1 shot is real footage, your own"]);
+  /* A clip somebody speaks in that isn't in yet is counted as one only the person can bring; one that is in is not. */
+  const { filmFrom } = await import("../src/film-store.ts");
+  const withClip = (status: string) => { const plan = structuredClone(f.plan); plan.sections[0].blocks[0].sound = { ...plan.sections[0].blocks[0].sound, mode: "sync" } as never; plan.sections[0].blocks[0].picture = { kind: status === "have" ? "archive" : "wanted", what: "The clip", status } as never; return countsOf(filmFrom(plan, { rules: [] }), []).clips; };
+  assert.deepEqual([withClip("wanted"), withClip("have")], [1, 0]);
   assert.deepEqual(countsSay(c({ library: 2 })).at(-1), "2 shots are real footage, from a library");
   assert.equal(countsSay(c({})).length, 2, "no real footage is not said as a count");
 });
@@ -96,13 +107,37 @@ test("the film page says it: what was counted, the level with its reason, one ne
   const html = renderFilm({ projectId: f.id, title: "The Dust Bowl", plan: f.plan, rules: f.now.rules } as never);
   const s = standing(f.now.film, f.shots);
   assert.deepEqual([s.level, s.moves[0].kind], ["Rough", "record"]);
-  assert.ok(html.includes(`id="stands" data-level="${s.level}"`) && html.includes(countsSay(s.counts).join(" · ")));
-  assert.doesNotMatch(html.split('<div class="film-main">')[1].split("<script")[0].replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/style="[^"]*"/g, ""), /\d\s?%(?![0-9A-F]{2})/, "invariant 3: no percentage reaches a user");
-  assert.ok(html.includes(`${s.level}:</span> <span data-content>${s.why}</span>`));
-  const move = /<div id="next-move" data-move="(\w+)"[\s\S]*?<a href="([^"]+)"[^>]*>([^<]+)<\/a>/.exec(html)!;
-  assert.deepEqual([move[1], move[3]], ["record", "Record the script"]);
-  assert.match(move[2], new RegExp(`^/p/${f.id}/film/booth\\?line=[\\w-]+%3A\\d+$`));
-  assert.ok(html.includes(s.moves[0].says) && html.includes(s.moves[0].worth));
+  const page = (edit: (plan: typeof f.plan) => void) => { const plan = structuredClone(f.plan); edit(plan); return renderFilm({ projectId: f.id, title: "t", plan, rules: [] } as never); };
+  /* A card under the player, inside it, so it stays beside the film with it. */
+  const card = /<section id="stands" data-level="(\w+)" class="sb-stands">([\s\S]*?)<\/section>/.exec(html)!;
+  assert.equal(card[1], s.level);
+  assert.ok(html.indexOf('<section id="stands"') > html.indexOf('id="film-play"') && html.indexOf('<section id="stands"') < html.indexOf('<div class="film-main">'), "under the player, before the film");
+  /* The three levels as three stops, the film's own lit and the ones behind it passed. */
+  assert.deepEqual([...card[2].matchAll(/<span( class="(\w+)")?>(\w+)<\/span>/g)].slice(0, 3).map((m) => [m[3], m[2] ?? ""]), [["Rough", "on"], ["Watchable", ""], ["Strong", ""]]);
+  assert.ok(card[2].includes(`>${s.why}</div>`), "why it is there");
+  for (const scope of [card[2], html.split('<div class="film-main">')[1].split("<script")[0]]) assert.doesNotMatch(scope.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/style="[^"]*"/g, ""), /\d\s?%(?![0-9A-F]{2})/, "invariant 3: no percentage reaches a user");
+  /* The moves left, each a press that says what it does and what it changes; the one that does the most is first and is the next move. */
+  const moves = [...card[2].matchAll(/<a href="([^"]+)" data-move="(\w+)"[\s\S]*?<span data-content[^>]*>([^<]+)<\/span><span data-content[^>]*>([^<]+)<\/span>/g)].map((m) => ({ href: m[1], kind: m[2], says: m[3], worth: m[4] }));
+  assert.deepEqual(moves.map((m) => [m.kind, m.says, m.worth]), s.moves.slice(0, 2).map((m) => [m.kind, m.says, m.worth]));
+  assert.equal(moves[0].kind, "record");
+  assert.match(moves[0].href, new RegExp(`^/p/${f.id}/film/booth\\?line=[\\w-]+%3A\\d+$`));
+  assert.equal((card[2].match(/id="next-move"/g) ?? []).length, 1);
+  assert.ok(card[2].indexOf('id="next-move" data-move="record"') < card[2].indexOf(moves[0].href));
+  /* Recorded, they are green, each in its own place; and a film past Rough has that stop behind it. */
+  const some = page((plan) => { plan.sections[0].blocks[1].sound = { ...plan.sections[0].blocks[1].sound, status: "rec" } as never; });
+  const pips = [.../<span class="sb-pips">([\s\S]*?)<\/span>/.exec(some)![1].matchAll(/<i style="([^"]*)"><\/i>/g)].map((m) => m[1].startsWith("background:#5EC98F"));
+  assert.deepEqual(pips, s.counts.lines === 4 ? [false, true, false, false] : pips.map((_, i) => i === 1));
+  assert.equal(pips.length, s.counts.lines);
+  const whole = page((plan) => { for (const sec of plan.sections) for (const b of sec.blocks) { b.picture = { kind: "archive", what: "x", status: "have" } as never; b.sound = { ...b.sound, status: "rec" } as never; } });
+  assert.deepEqual([.../<div class="sb-ladder">([\s\S]*?)<\/div>/.exec(whole)![1].matchAll(/<span( class="(\w+)")?>(\w+)<\/span>/g)].map((m) => [m[3], m[2] ?? ""]), [["Rough", "past"], ["Watchable", "on"], ["Strong", ""]]);
+  /* Its lines, a mark each: none recorded, so none green. */
+  assert.equal((card[2].match(/<i style="box-shadow:inset 0 0 0 1px rgba\(224,106,106,0\.75\)"><\/i>/g) ?? []).length, s.counts.lines);
+  assert.ok(!card[2].includes("#5EC98F"));
+  /* A move goes where it says, whichever it is. */
+  const clipOnly = page((plan) => { for (const sec of plan.sections) for (const [i, b] of sec.blocks.entries()) { b.picture = { kind: "archive", what: "x", status: "have" } as never; b.sound = { ...b.sound, status: "rec" } as never; if (i === 1) { b.picture = { kind: "wanted", what: "The clip", status: "wanted" } as never; b.sound = { ...b.sound, mode: "sync" } as never; } } });
+  assert.match(clipOnly, new RegExp(`<div id="next-move" data-move="clip"[^>]*><a href="/p/${f.id}/film/shot\\?at=${f.plan.sections[0].id}%3A1" data-move="clip"`), "the clip's own shot");
+  /* The other lenses keep the player to itself. */
+  assert.ok(!renderFilm({ projectId: f.id, title: "t", plan: f.plan, rules: f.now.rules, lens: "rules" } as never).includes('id="stands"'));
 });
 
 /* ── the projects page (src/ui/pages/home-projects.ts) ───────────────── */
@@ -135,8 +170,8 @@ test("the next move is the one solid button; the other ways to work on a film ar
   assert.ok(ways.includes(WAYS_HEAD));
   const rows = ways.split('class="film-way"').slice(1);
   const read = rows.map((r) => [/>([^<]+)<\/(?:a|button)>/.exec(r)![1], /<span style="flex:1 1 220px[^>]*>([^<]*)<\/span>/.exec(r)?.[1] ?? ""]);
-  assert.deepEqual(read, [["Fill the film", FILL_WHY], ["Direct the film", DIRECT_WHY], ["Scene by scene", SCENES_WHY]]);
+  assert.deepEqual(read, [["Find pictures for every shot", FILL_WHY], ["Direct the film", DIRECT_WHY], ["Scene by scene", SCENES_WHY]]);
   assert.ok(!/background:#ECECF1|background:rgb\(236/.test(ways.replace(/rgba\([^)]*\)/g, "")) && rows.every((r) => r.includes("background:transparent")), "none of them is solid: the next move is");
-  /* A section's marks give way on a narrow screen and stay under its title; they ran under the button beside them. */
-  assert.match(html, /<span class="film-marks" style="display:flex;gap:3px;min-width:0;max-width:100%;overflow:hidden">(<span style="flex:0 1 14px;min-width:3px;[^>]*><\/span>)+<\/span>/);
+  /* They are under the film, after its last section and the box for its next part: the film is what the page opens on. */
+  assert.ok(html.indexOf('<div id="ways"') > html.lastIndexOf("</details>") && html.indexOf('<div id="ways"') > html.indexOf('class="sb-card"'));
 });

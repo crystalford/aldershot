@@ -184,7 +184,8 @@ export const STOCK_CLIP_LABEL = "Footage from a stock library";
 export const FETCHED_LABEL = "Footage fetched by your computer";
 /** What the player says a shot heard in its clip's own sound is. */
 export const CLIP_SOUND_NAME = "The clip’s own sound";
-const SOUND_NAME = { vo: "Your voice", sync: "In their words", breathe: "Breathe", silence: "Silence", words: "Words on the picture" } as const;
+/* In film words, the same ones the film's list uses (src/ui/pages/film.ts, KIND). */
+const SOUND_NAME = { vo: "Voiceover", sync: "Clip", breathe: "No voiceover", silence: "Silence", words: "Text on screen" } as const;
 
 /**
  * THE LABEL ON A GENERATED PICTURE — invariant 8, and the canvas's two
