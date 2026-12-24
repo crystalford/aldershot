@@ -206,6 +206,7 @@ const STEPS: Record<string, { in: string } | { quick: string }> = {
   "film-depth": { quick: "one picture's depth, one model call" },
   "film-reel": { in: "src/film-reels.ts" },
   "film-voice-search": { quick: "one question to the Library of Congress; the page says it is being asked (src/ui/pages/film-voices.ts, VOICES_WAIT)" },
+  "film-said": { quick: "one question to Claude with its web search on, up to a minute; the shot says it is being looked for (src/ui/pages/film-shot.ts, SAID_WAIT)" },
   "film-voice": { in: "src/film-voices.ts" },
   "film-reel-see": { in: "src/film-reel-see.ts" },
   "film-tempo": { quick: "one music file listened to once" },

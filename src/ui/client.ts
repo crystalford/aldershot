@@ -4749,6 +4749,18 @@ document.querySelectorAll(".clip-here").forEach((btn) => {
     };
     setTimeout(look, 4000);
   }
+  /* Find it from what was said (src/said-find.ts): Claude's search runs in a job, and the page is drawn again once, when its answer is in. */
+  const said = document.getElementById("said-wait");
+  if (said && said.dataset.src) {
+    let tries = 0;
+    const look = async () => {
+      tries++;
+      const html = await fetch(said.dataset.src).then((r) => (r.ok ? r.text() : "")).catch(() => "");
+      if (html && !html.includes('id="said-wait"')) { location.hash = "said"; location.reload(); return; }
+      if (tries < 45) setTimeout(look, 4000);
+    };
+    setTimeout(look, 4000);
+  }
 }
 
 /* The film's music (src/film-music.ts): one audio file, sent as it is, with its name and its length for the page. */

@@ -505,9 +505,10 @@ async function main() {
       await go(BASE + "/p/" + lid + "/film");
       const give = page.locator('#talk [data-look-pick="talk"]');
       if (!(await give.count())) return "the conversation has nowhere to give one";
-      const before = (await page.locator("#talk").innerText()).split("what your scenes are made to now").length;
-      await give.setInputFiles(png);
-      const said = await until(async () => (await page.locator("#talk").innerText().catch(() => "")).split("what your scenes are made to now").length > before || "the conversation didn't say it was kept", 15000);
+      /* The conversation shows its last forty lines (src/film-talk-store.ts, TALK_SHOWN), and this film is the account's one scene film, kept from run to run. Once forty lines are there the sentence can't be counted, and what is shown after reads the same as before. So: the picture was taken, and the sentence is the conversation's last line. That it is the one on Rules is checked next. */
+      const [took] = await Promise.all([page.waitForResponse((r) => r.request().method() === "POST" && /[?&]from=talk/.test(r.url()), { timeout: 15000 }).catch(() => null), give.setInputFiles(png)]);
+      if (!took || !took.ok()) return "the picture given in the conversation wasn't taken: " + (took ? took.status() : "nothing was sent");
+      const said = await until(async () => ((await page.evaluate(() => { const l = document.querySelector("#talk .film-talk-scroll")?.firstElementChild?.lastElementChild; return l ? l.textContent : ""; }).catch(() => "")).includes("what your scenes are made to now")) || "the conversation didn't say it was kept", 15000);
       if (said !== true) return said;
       await go(BASE + "/p/" + lid + "/film?lens=rules");
       const second = await page.locator("[data-look-shown]").getAttribute("src").catch(() => null);
@@ -707,6 +708,27 @@ async function main() {
       const box = await page.locator('input[name="montage_music"]').count();
       await page.request.post(BASE + "/p/" + fid + "/film/music/off", { form: {}, maxRedirects: 0 });
       return box === 0 || "the shot's page offers to cut on a beat nobody found";
+    });
+    /* Find it from what was said (src/said-find.ts). It runs on the person's own Claude key and the gate has none, so
+       this presses the half that spends nothing: with no key the shot offers the way to add one and no box, and a
+       search sent anyway is not made. With a key, the search, its links and its cost are test/said-find.test.ts. */
+    await press("with no Claude key, Find it from what was said offers Settings and makes no search", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, said", script: "He called the moon landing science fiction.\n\nThen the pictures came back." }, maxRedirects: 0 });
+      const sid = String(made.headers()["location"] || "").split("/")[2];
+      if (!sid) return "no film was made";
+      /* A shot of something real is where a link goes, and so where one is looked for. */
+      await page.request.post(BASE + "/p/" + sid + "/film/shot", { form: { at: "s1:0", kind: "wanted", what: "McLuhan saying it" }, maxRedirects: 0 });
+      await go(BASE + "/p/" + sid + "/film/shot?at=s1:0");
+      const said = page.locator("#said");
+      if (!(await said.count())) return "the shot's page has no Find it from what was said";
+      if (await said.locator("form").count()) return "there is a box to search with and no key to pay for it";
+      const res = await page.request.post(BASE + "/p/" + sid + "/film/said", { form: { at: "s1:0", said: "the moon landing was cheap science fiction", who: "McLuhan" }, maxRedirects: 0 });
+      const back = String(res.headers()["location"] || "");
+      if (res.status() !== 303 || !/film\/shot\?at=s1%3A0#said$/.test(back)) return "it answered " + res.status() + " and went to " + JSON.stringify(back);
+      await go(BASE + back);
+      if (await page.locator("#said-wait").count()) return "a search is being made with no key";
+      await Promise.all([page.waitForLoadState("load"), said.getByRole("link", { name: "Add a key in Settings" }).click()]);
+      return (/\/settings#claude-key$/.test(page.url()) && (await page.locator("#claude-key").count()) === 1) || "Add a key in Settings went to " + page.url();
     });
     /* A picture from NASA's library (src/stock-nasa.ts). The gate can't hang on NASA being up, so this presses the
        half that calls nobody: a picture asked for by something that isn't one of the library's ids comes back to

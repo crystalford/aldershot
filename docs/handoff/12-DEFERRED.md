@@ -19,6 +19,8 @@ None of these blocks launch. Each has been decided far enough that it can be pic
 7. **Connected accounts** — your YouTube uploads and captions, your Twitch clips (including clip-from-VOD), your Vimeo; read-only, own content.
 8. **Pexels** — only if a key is already held (new keys paused).
 
+**A line half remembered, found on the web. Built 23 Dec** (`src/said-find.ts`, decision 67): on a shot of something real, what was said and who said it, looked for by Claude with its web search on, on the person's own key; only links the search itself returned are kept, each asked for, and what the search cost is shown. Not run against a live key from here: the owner said not to test it, so the first real search is his. Not built: a search over YouTube's captions (Filmot has one with an API; it needs an account and a price nobody has seen), which would find a clip whose words are written nowhere else and give the moment from the caption; the moment itself, which the person still finds by opening the link; asking from Scout's board instead of from a shot; and the same search on OpenParliament's Hansard for a line said in the Commons.
+
 Every stored asset carries licence, source URL and credit beside its file. Searchable by words: GDELT, podcasts, the user's own captures. Everything else by title and tag. Corrections to earlier assumptions: C-SPAN forbids all unlicensed commercial use (floor proceedings excepted); Freesound and Jamendo free APIs are non-commercial; X is paid per call with no reuse; Canadian legislative footage is non-commercial without permission.
 
 ## Built, measured, and not wired (28 Oct 2026)

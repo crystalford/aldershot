@@ -27,6 +27,7 @@ import { keepError } from "./site-errors.ts";
 import { fillOnceDirected } from "./film-crew-send.ts";
 import { tellRenderFinished } from "./webhook.ts";
 import { accountEnv } from "./own-key.ts";
+import { runSaid } from "./said-find.ts";
 import type { Env } from "./env.ts";
 import type { Plan } from "./plans.ts";
 import { advance, failJob, finishJob, getJobs, startJob } from "./jobs.ts";
@@ -185,6 +186,7 @@ export type JobMessage =
   | { type: "film-reel"; jobId: string; userId: string; projectId: string; id: string }
   /* What each of its shots shows, and which suit each line, on the person's own Claude key (src/film-reel-see.ts). */
   | { type: "film-voice-search" | "film-voice"; jobId: string; userId: string; projectId: string; id: string }
+  | { type: "film-said"; jobId: string; userId: string; projectId: string; id: string }
   | { type: "film-reel-see"; jobId: string; userId: string; projectId: string; id: string }
   /* Measuring the sound of videos read before sound was measured (src/moment-sound.ts), asked for by a cut told to run calmest first. */
   | { type: "sound"; jobId: string; userId: string; sourceIds: string[] }
@@ -520,6 +522,13 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
     case "film-voice-search": {
       await startJob(env.DB, msg.jobId, "asking the Library of Congress");
       await runVoiceSearch(env, msg);
+      await finishJob(env.DB, msg.jobId);
+      return;
+    }
+    /* A search that found nothing, or couldn't be made, says so on its own row and on the shot (src/said-find.ts); the job that tried is a finished job. */
+    case "film-said": {
+      await startJob(env.DB, msg.jobId, "Claude is searching the web");
+      await runSaid(env, msg);
       await finishJob(env.DB, msg.jobId);
       return;
     }

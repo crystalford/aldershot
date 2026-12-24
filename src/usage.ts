@@ -204,6 +204,8 @@ export type JobType =
   | "see"
   /* Asking the Library of Congress for recordings, and listening to one (src/film-voices.ts). The asking is free; the listening is metered as the "transcribe" it is. */
   | "voice-search"
+  /* Claude searching the web for where a line was said, on the person’s own key (src/said-find.ts). Nothing of ours is spent. */
+  | "said-search"
   | "voice"
   /* Going through an old film shot by shot (src/film-reels.ts): the whole
      film read once on the render machine. */
