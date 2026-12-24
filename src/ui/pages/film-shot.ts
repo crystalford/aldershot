@@ -160,6 +160,10 @@ export interface ShotPageData {
   shots?: PlayShot[];
   /** Where Scout stands on this shot (src/film-crew.ts): out looking for it now, or back from the newest run without it. Absent when he hasn't been sent. */
   scout?: "looking" | "missed" | null;
+  /** Shown beside the film, in its panel (decision 72): the film page around it has the film's shots and the player, so the page leaves its list and its still picture out. */
+  panel?: boolean;
+  /** Which film the page was drawn from (src/film-rev.ts): what the film page beside it reads to know it is behind. */
+  rev?: string;
   section: ComputedSection;
   i: number;
   drawings: FilmDrawing[];
@@ -1099,6 +1103,21 @@ const here = document.querySelector(".shot-film [aria-current]"), list = here ? 
 if (here && list) { list.scrollTop = here.offsetTop - list.clientHeight / 2; list.scrollLeft = here.offsetLeft - list.clientWidth / 2; }
 </script>`;
 
+/**
+ * BESIDE THE FILM, a way out of the shot is a way out of the page around it:
+ * the booth, the film, Settings open in the whole window, and only another
+ * shot (the one before, the one after, a place on this one) opens in the
+ * panel. A form is never sent out of it.
+ */
+const PANEL_SCRIPT = `<script type="module">
+for (const a of document.querySelectorAll("a[href]")) {
+  const href = a.getAttribute("href") || "";
+  if (href.charAt(0) === "#" || a.target) continue;
+  let to = null; try { to = new URL(href, location.href); } catch (e) { continue; }
+  if (to.origin !== location.origin || !/\\/film\\/shot$/.test(to.pathname)) a.target = "_top";
+}
+</script>`;
+
 export function renderShot(d: ShotPageData): string {
   const b = d.section.blocks[d.i];
   const at = `${d.section.id}:${d.i}`;
@@ -1239,11 +1258,13 @@ export function renderShot(d: ShotPageData): string {
   const seen = missing ? undefined : sceneFrameAt(playAt.get(`${d.section.id}:0`)?.stage, playAt.get(at));
   const waysBusy = Boolean(d.stock || d.stockVideo || d.stockWhy || d.archive || d.pixabay || d.lib?.q || d.moments?.q || d.fetching || d.link?.said?.search || d.link?.problem || d.link?.linked || d.lib?.talk?.search || d.gen?.busy || d.gen?.why);
 
-  return `<div class="shot-room">
-    ${filmList}
+  /* Beside the film the picture at the top is the film's own player, on this shot: the page's still is kept only where it is something to press (a picture the camera is aimed on). */
+  const see = !d.panel || Boolean(made || photoOn);
+  return `<div class="shot-room"${d.panel ? " data-panel" : ""}${d.rev ? ` data-film-rev="${esc(d.rev)}"` : ""}>
+    ${d.panel ? "" : filmList}
     <div class="shot-panel">
-    <div style="display:flex;gap:8px 14px;align-items:baseline;flex-wrap:wrap">
-      <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.section.title)}</span>
+    <div class="shot-head" style="display:flex;gap:8px 14px;align-items:baseline;flex-wrap:wrap">
+      <span data-content class="shot-title" style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.section.title)}</span>
       <span data-content style="font-size:${SIZE.secondary};color:${C.ink45};font-variant-numeric:tabular-nums">Shot ${d.i + 1} of ${d.section.blocks.length} · ${fmt(b.startS)} to ${fmt(b.endS)}</span>
       <span class="shot-hop">
         ${k > 0 ? `<a href="${shotHref(flat[k - 1])}">Previous shot</a>` : ""}
@@ -1254,7 +1275,7 @@ export function renderShot(d: ShotPageData): string {
     ${d.reworded ? `<div role="status" style="margin-top:12px;font-size:${SIZE.secondary};color:${d.reworded === "yes" ? C.ink70 : C.ink}">${d.reworded === "yes" ? REWORDED : NOT_REWORDED}</div>` : ""}
     ${d.saved ? `<div data-content role="status" style="margin-top:12px;font-size:${SIZE.secondary};color:${C.ink70}">${d.saved === 1 ? "Changed. It’s a rule now, so the shot can be put back as planned." : "Changed. They’re rules now, so the shot can be put back as planned."}</div>` : ""}
     <div class="shot-top">
-    <div class="shot-see"${missing ? " data-gap" : ""} style="position:relative;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border-radius:12px;background:#0B0B0E;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08)">
+    <div class="shot-see"${see ? "" : " hidden"}${missing ? " data-gap" : ""} style="position:relative;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border-radius:12px;background:#0B0B0E;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08)">
       ${
         made && b.shape === "globe"
           ? `${globeCanvas(pictureSrc(made), "shot-globe")}
@@ -1386,6 +1407,7 @@ export function renderShot(d: ShotPageData): string {
     ${d.claim && hasWords(b) ? claimForm(d.projectId, at, d.claim, field, button) : ""}
     ${made && b.shape === "globe" ? globeStillScript() : made || photoOn ? FOCUS_SCRIPT : ""}
     ${OPEN_SCRIPT}
+    ${d.panel ? PANEL_SCRIPT : ""}
     </div>
   </div>`;
 }

@@ -761,8 +761,13 @@ async function main() {
       /* The card of the line that is on is the lit one, and no other. */
       const litCards = await page.locator(".sb-card").evaluateAll((l) => l.filter((c) => getComputedStyle(c).backgroundColor !== "rgba(0, 0, 0, 0)").map((c) => c.querySelector(".film-shot").getAttribute("data-shot")));
       if (JSON.stringify(litCards) !== JSON.stringify([first])) return "the lit cards are " + JSON.stringify(litCards);
-      /* Edit inside the row still goes to the shot. */
-      await Promise.all([page.waitForLoadState("load"), rows.nth(1).getByRole("link", { name: "Edit" }).click()]);
+      /* Edit inside the row still goes to the shot: to its own page where the window has no room for it beside the film (decision 72; beside the film is pressed further down). */
+      await page.setViewportSize({ width: 1100, height: 1000 });
+      try {
+        await Promise.all([page.waitForNavigation(), rows.nth(1).getByRole("link", { name: "Edit" }).click()]);
+      } finally {
+        await page.setViewportSize({ width: 1280, height: 1000 });
+      }
       if (!/\/film\/shot\?at=/.test(page.url())) return "Edit went to " + page.url();
       /* Back on the list, the shot that was opened is where you were. */
       await go(BASE + "/p/" + fid + "/film");
@@ -889,6 +894,69 @@ async function main() {
       await Promise.all([page.waitForNavigation(), list.nth(1).click()]);
       if (!/at=s1(%3A|:)1/.test(page.url())) return "the second shot in the list went to " + page.url().replace(BASE, "");
       if ((await page.locator(".shot-film a[aria-current]").getAttribute("data-shot")) !== "s1:1") return "the list didn't move its mark to the second shot";
+      return true;
+    });
+    /* A shot opens beside the film (decision 72, src/ui/pages/film-player.ts): a press on a shot's way in opens its own page under the player with the storyboard still there; the panel follows to the next shot; a change saved in it makes the film page again with the panel back where it was; Escape closes it; and in a narrower window the link goes where it says. */
+    await press("a shot opens beside the film and the film follows what is done in it: the next shot, a change saved, closing it, and a narrow window where it is a page of its own", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, beside", script: "The grass held the soil.\n\nThen the wind came." }, maxRedirects: 0 });
+      const id = String(made.headers()["location"] || "").split("/")[2];
+      if (!id) return "the film wasn't made: " + made.status();
+      const film = BASE + "/p/" + id + "/film";
+      await go(film);
+      const inPanel = () => page.frames().find((f) => f !== page.mainFrame() && /\/film\/shot\?/.test(f.url()));
+      const edit = (at) => page.locator('.sb a[href*="/film/shot?at=' + at + '"]').first();
+      if (!(await edit("s1%3A0").count())) return "the storyboard has no way in to its first shot";
+      await edit("s1%3A0").click();
+      const open = await until(async () => Boolean(inPanel()) && (await page.locator(".film-room.shot-open").count()) === 1 || "the shot didn't open beside the film", 6000);
+      if (open !== true) return open;
+      if (page.url() !== film) return "opening a shot beside the film left the film for " + page.url().replace(BASE, "");
+      let f = inPanel();
+      await f.waitForLoadState("load");
+      /* It is the shot's own page, without what the film page already has. */
+      if ((await f.locator("#job").count()) !== 1) return "the panel isn't the shot's page";
+      if (await f.locator(".shot-film, .bar-row").count()) return "the panel repeats the bar or the film's list";
+      if (await page.locator(".film-talk").isVisible()) return "the conversation is still beside it";
+      if (!(await page.locator(".film-now .now-play").isVisible())) return "the player isn't over the panel";
+      const marked = () => page.locator(".film-shot.shot-on").evaluateAll((l) => l.map((x) => x.getAttribute("data-shot")));
+      const first = await until(async () => JSON.stringify(await marked()) === '["s1:0"]' || "the storyboard marks " + JSON.stringify(await marked()) + ", not the shot that is open", 4000);
+      if (first !== true) return first;
+      /* A way out of the shot is a way out of the page; the next shot is not. */
+      const targets = await f.evaluate(() => ({ record: (document.querySelector("a[data-record]") || {}).target || "", next: [...document.querySelectorAll(".shot-hop a")].map((a) => a.target || "").join(",") }));
+      if (targets.record !== "_top" || targets.next !== "") return "in the panel, Record opens in " + JSON.stringify(targets.record) + " and Next shot in " + JSON.stringify(targets.next);
+      /* The next shot, from the panel: the panel goes, the film stays, and the storyboard follows. */
+      await f.locator(".shot-hop a", { hasText: "Next shot" }).click();
+      const next = await until(async () => JSON.stringify(await marked()) === '["s1:1"]' || "after Next shot the storyboard marks " + JSON.stringify(await marked()), 6000);
+      if (next !== true) return next;
+      if (page.url() !== film) return "Next shot in the panel moved the whole page";
+      f = inPanel();
+      if (await f.locator(".bar-row").count()) return "the next shot came into the panel as a whole page, bar and all";
+      /* A change saved in the panel: the film page is made again from the film as it now is, with the panel back on that shot saying so. */
+      const rev = () => page.locator(".film-room").getAttribute("data-film-rev");
+      const was = await rev();
+      await page.evaluate(() => { window.__before = true; });
+      await f.locator('[data-row="length"] > summary').click();
+      const secs = Number(await f.locator("#shot-secs").inputValue());
+      await f.locator("#shot-secs").fill(String(secs + 3));
+      await f.locator('form[action$="/film/shot"] button[type="submit"]:not([formaction])').click();
+      const again = await until(async () => { try { return (await page.evaluate(() => !window.__before)) && (await rev()) !== was && Boolean(inPanel()) && (await inPanel().locator('[role="status"]').filter({ hasText: "Changed." }).count()) === 1; } catch (e) { return false; } }, 12000);
+      if (again !== true) return "a change saved in the panel didn't make the film page again with the panel back saying it changed";
+      if ((await inPanel().locator('[data-row="length"] .shot-val').innerText()).trim() !== (secs + 3) + " seconds") return "the panel came back on another length";
+      if (JSON.stringify(await marked()) !== '["s1:1"]') return "the page made again marks " + JSON.stringify(await marked());
+      /* Escape closes it, and it stays closed when the page is opened again. */
+      await page.keyboard.press("Escape");
+      if ((await until(async () => !inPanel() && (await page.locator(".shot-drawer").count()) === 0 && (await page.locator(".film-talk").isVisible()))) !== true) return "Escape didn't close the shot and bring the conversation back";
+      await go(film);
+      await page.waitForTimeout(600);
+      if (await page.locator(".shot-drawer").count()) return "closed, the shot opened itself again on the next visit";
+      /* A window with no room for both: the link goes where it says. */
+      await page.setViewportSize({ width: 1000, height: 900 });
+      try {
+        await Promise.all([page.waitForNavigation(), edit("s1%3A0").click()]);
+        if (!/\/film\/shot\?at=s1(%3A|:)0/.test(page.url())) return "in a narrow window the shot's way in went to " + page.url().replace(BASE, "");
+        if (!(await page.locator(".shot-film").count())) return "the shot's own page came without its list";
+      } finally {
+        await page.setViewportSize({ width: 1280, height: 1000 });
+      }
       return true;
     });
     /* A button that sends a form says it is working from the moment it is pressed (src/ui/client.ts); one whose form a script handles is left to that script. */

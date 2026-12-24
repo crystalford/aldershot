@@ -511,6 +511,32 @@ p,div{text-wrap:pretty}
 .sb-card:has(.film-shot.now) .sb-at{color:#ECECF1;font-weight:600}
 .sb-card:has(.film-shot.now) .sb-at::before{background:#ECECF1;box-shadow:0 0 0 5px rgba(236,236,241,0.13)}
 .sb-card:has(.film-shot.now) .sb-frame{box-shadow:0 0 0 2px #ECECF1}
+/* A shot open beside the film (decision 72): the storyboard on the left, and on the right the player with the shot's own page under it. The conversation steps aside while one is open. */
+.film-room.shot-open,.film-room.film-board.shot-open{grid-template-columns:minmax(0,1fr) minmax(440px,560px);grid-template-areas:"main now"}
+.film-room.shot-open>.film-talk{display:none}
+.film-room.shot-open .film-now{display:flex;flex-direction:column;height:calc(100vh - 104px);min-height:520px}
+.film-room.shot-open .film-now>*{flex:none}
+.film-room.shot-open .film-now .now-theatre{width:min(100%,380px);margin:0 auto}
+/* What the shot says and where it is in the film are in the panel and on the storyboard: the player keeps its picture and its buttons. */
+.film-room.shot-open .film-now>div:has(>.now-words),.film-room.shot-open .film-now>div:has(>.now-pos){display:none!important}
+.film-room.shot-open .film-now>.sb-stands{display:none}
+.film-room.shot-open .film-now>.shot-drawer{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin-top:14px;border-radius:14px;overflow:hidden;background:#101013;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1),0 18px 50px rgba(0,0,0,0.35)}
+.shot-drawer-bar{flex:none;display:flex;gap:14px;align-items:center;justify-content:flex-end;padding:7px 10px 7px 16px;background:#17171B;border-bottom:1px solid rgba(255,255,255,0.06)}
+.shot-drawer-bar>span{margin-right:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7)}
+.shot-drawer-bar>a{font-size:12px;color:rgba(236,236,241,0.45);text-decoration:none}
+.shot-drawer-bar>a:hover{color:#ECECF1}
+.shot-drawer-bar>button{font-family:inherit;font-size:12px;font-weight:600;padding:5px 12px;border-radius:8px;border:none;cursor:pointer;color:#ECECF1;background:transparent;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2)}
+.shot-drawer-bar>button:hover{box-shadow:inset 0 0 0 1px rgba(236,236,241,0.5)}
+.shot-drawer>iframe{flex:1 1 auto;min-height:0;width:100%;border:0;display:block;background:#101013}
+.sb-card.shot-on{background:#17171B;box-shadow:inset 0 0 0 1.5px rgba(236,236,241,0.55)}
+.film-shot.shot-on{background:rgba(236,236,241,0.08)}
+/* The shot's page as that panel: one column, and no still where the player above it is the picture. */
+.shot-room[data-panel]{display:block}
+.shot-room[data-panel] .shot-top{margin-top:14px;grid-template-columns:minmax(0,1fr)}
+.shot-room[data-panel] .shot-title{display:none}
+.shot-room[data-panel] .shot-head{align-items:center}
+.shot-room[data-panel] .shot-head>span[data-content]:not(.shot-title){font-size:13px;color:rgba(236,236,241,0.7)}
+.shot-room[data-panel] .shot-see[hidden]{display:none}
 /* The shot's page (decision 71): the film's shots beside it, what the shot needs first, how it is made as a list of rows. */
 .shot-room{display:grid;grid-template-columns:264px minmax(0,780px);gap:0 40px;justify-content:center;align-items:start}
 .shot-film{position:sticky;top:84px;max-height:calc(100vh - 108px);overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding-right:6px;scrollbar-width:thin;scrollbar-color:rgba(236,236,241,0.14) transparent}
@@ -1010,6 +1036,8 @@ export interface PageOpts {
   view: View;
   /** Screen label, used by the reference screenshots and the fidelity diff. */
   screenLabel: string;
+  /** Shown inside another page: drawn without the bar. */
+  bare?: boolean;
   /**
    * Who is signed in. The avatar was a hardcoded "C" — the owner's initial, on
    * every account, from the first second of the first page.
@@ -1071,6 +1099,25 @@ export function noDevNotes(html: string): string {
 
 export function page(opts: PageOpts, body: string): string {
   const { title, view, screenLabel } = opts;
+  /* A page shown inside another (a shot beside its film, decision 72): no bar, since the page around it has one, and no room given to one. */
+  if (opts.bare)
+    return noDevNotes(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<style>${FONT_CSS}
+${GLOBAL_CSS}</style>
+</head>
+<body>
+<div data-screen-label="${esc(screenLabel)}" style="min-height:100vh;box-sizing:border-box;padding:18px 20px 56px;background:${C.canvas};color:${C.ink};font-family:${FONT.ui}">
+${body}
+</div>
+<div id="toasts" style="position:fixed;left:50%;transform:translateX(-50%);bottom:22px;z-index:60;display:flex;flex-direction:column;gap:8px;align-items:center"></div>
+<script src="/app.js" type="module"></script>
+</body>
+</html>`);
   const column = view === "room" || view === "cut" ? LAYOUT.room : LAYOUT.width;
   return noDevNotes(`<!doctype html>
 <html lang="en">
