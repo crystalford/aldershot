@@ -104,3 +104,25 @@ test("the film page says it: what was counted, the level with its reason, one ne
   assert.match(move[2], new RegExp(`^/p/${f.id}/film/booth\\?line=[\\w-]+%3A\\d+$`));
   assert.ok(html.includes(s.moves[0].says) && html.includes(s.moves[0].worth));
 });
+
+/* ── the projects page (src/ui/pages/home-projects.ts) ───────────────── */
+
+test("a film's card shows one of its own shots and where it stands; a cut's card is as it was", async () => {
+  const { renderProjects } = await import("../src/ui/pages/home-projects.ts");
+  const base = { title: "The <i>moon</i> child", secs: 598, parts: 39, updatedAt: 0, poster: null };
+  const frame = '<svg viewBox="0 0 960 540"><text data-content>A frame</text></svg>';
+  const html = renderProjects({ now: 1, working: [], projects: [
+    { ...base, id: "f1", kind: "Film", frame, stands: { level: "Rough", why: "114 of its 131 shots have <b>no</b> picture yet.", done: 17, of: 178 } },
+    { ...base, id: "f2", kind: "Film", poster: "/media/u/p.jpg", frame, stands: { level: "Strong", why: "Every shot has a picture.", done: 20, of: 20 } },
+    { ...base, id: "c1", kind: "Cut" },
+  ] });
+  const cards = html.split('<a href="/p/').slice(1).map((x) => x.split("</a>")[0]);
+  assert.equal(cards.length, 3);
+  assert.ok(cards[0].includes(`<span class="proj-frame" data-content aria-hidden="true">${frame}</span>`), "its own shot is its face");
+  assert.ok(cards[0].includes('class="proj-stands" data-level="Rough"') && cards[0].includes(">Rough</span>") && cards[0].includes("have &lt;b&gt;no&lt;/b&gt; picture yet.") && !cards[0].includes("<b>no"));
+  assert.ok(cards[0].includes(`width:${((17 / 178) * 100).toFixed(1)}%`), "the bar is how much of what it needs is in");
+  assert.ok(cards[1].includes('<img src="/media/u/p.jpg"') && !cards[1].includes("proj-frame"), "a picture kept for it comes first");
+  assert.ok(cards[1].includes('data-level="Strong"') && cards[1].includes("width:100.0%"));
+  assert.ok(!cards[2].includes("proj-stands") && !cards[2].includes("proj-frame") && cards[2].includes("The &lt;i&gt;moon&lt;/i&gt; child"));
+  assert.doesNotMatch(html.replace(/style="[^"]*"/g, ""), /\d\s?%/, "invariant 3: the bar is a bar, and no percentage is written");
+});
