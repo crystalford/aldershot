@@ -3363,7 +3363,12 @@ app.post("/p/:id/film/voices/use", async (c) => {
   const key = `u/${v.user.id}/films/${v.project.id}/voices/${rec.id}-${line.from}-${line.to}.m4a`;
   try {
     /* The same line used twice is the file already cut. */
-    if (!(await c.env.MEDIA.head(key))) await c.env.MEDIA.put(key, await cutVoice(c.env, `voice-${rec.id}`, rec.key, at), { httpMetadata: { contentType: "audio/mp4" } });
+    if (!(await c.env.MEDIA.head(key))) {
+      const cut = await cutVoice(c.env, `voice-${rec.id}`, rec.key, at);
+      await c.env.MEDIA.put(key, cut.bytes, { httpMetadata: { contentType: "audio/mp4" } });
+      /* Cut, but not the way it was meant to be: said where the owner reads what went wrong, so it isn't a quiet second best. */
+      if (cut.note) await keepError(c.env.DB, { where: "film voice, a line cut without its whole clean-up", message: cut.note.replace(/https?:\/\/\S+/g, "<address>"), userId: v.user.id });
+    }
   } catch (e) {
     const because = e instanceof Error ? e.message : String(e);
     await keepError(c.env.DB, { where: "film voice, cutting a line", message: because.replace(/https?:\/\/\S+/g, "<address>"), userId: v.user.id });

@@ -119,6 +119,12 @@ test("the machine sets a line to one level by one amount, and the film's last cl
   assert.equal(box.loudnessIn('{ "input_i" : "-inf" }'), null);
   assert.equal(box.loudnessIn("nothing"), null);
   /* Only filters and options the machine's older ffmpeg has: the first cut on the live site failed on one it hadn't. */
+  /* A step this ffmpeg refuses is tried again plainly, and says so. */
+  assert.ok(box.voiceMeasure(box.VOICE_PLAIN) === "highpass=f=90,lowpass=f=9000,loudnorm=print_format=json" && box.voiceFilter(0, 5, box.VOICE_PLAIN).startsWith("highpass=f=90,lowpass=f=9000,volume=0.00dB"));
+  assert.equal(box.whyFailed("frame= 1\n[afftdn @ 0x1] Invalid argument\nsize=N/A\nConversion failed!"), "[afftdn @ 0x1] Invalid argument | Conversion failed!");
+  const cutter = src("container", "render.mjs").split("async function voiceLine")[1].split("async function shotsIn")[0];
+  assert.ok(cutter.includes("clean = VOICE_PLAIN;") && cutter.includes('"x-voice-note"') && cutter.includes("if (clean === VOICE_PLAIN) throw e;"));
+  assert.ok(src("src", "index.ts").includes('if (cut.note) await keepError(') && src("src", "film-voices.ts").includes('res.headers.get("x-voice-note")'));
   assert.ok(box.VOICE_MEASURE.endsWith("loudnorm=print_format=json") && !/ebur128|framelog/.test(box.VOICE_MEASURE + src("container", "render.mjs").split("async function voiceLine")[1].split("async function shotsIn")[0]));
   const f = box.voiceFilter(6, 5);
   assert.ok(!/loudnorm|compressor|dynaudnorm/.test(f) && f.includes("volume=6.00dB") && f.includes("afade=t=out:st=4.700"), f);

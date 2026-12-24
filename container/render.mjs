@@ -37,7 +37,7 @@ import { alignHandler } from "./align.mjs";
 import { soundMeter, RATE as SOUND_RATE } from "./sound.mjs";
 import { tempoMeter, RATE as TEMPO_RATE } from "./tempo.mjs";
 import { shotMeter, FPS as SHOT_FPS, W as SHOT_W, H as SHOT_H } from "./shots.mjs";
-import { enhanceArgs, gainFor, loudnessIn, VOICE_MEASURE, voiceAsk, voiceFilter } from "./voice.mjs";
+import { enhanceArgs, gainFor, loudnessIn, VOICE_CLEAN, VOICE_PLAIN, voiceAsk, voiceFilter, voiceMeasure, whyFailed } from "./voice.mjs";
 import { karaoke } from "./captions.mjs";
 import { levelGains, partLufs } from "./levels.mjs";
 import { cropX, pan, track } from "./follow.mjs";
@@ -2257,18 +2257,37 @@ async function voiceLine(body, res) {
     const ff = spawn("ffmpeg", ["-hide_banner", "-nostdin", "-y", "-threads", String(FF_THREADS), ...args], { stdio: ["ignore", "ignore", "pipe"] });
     ff.stderr.on("data", (d) => (log = (log + d).slice(-6000)));
     ff.on("error", reject);
-    ff.on("close", (code) => (code === 0 ? resolve(log) : reject(new Error(log.slice(-300)))));
+    ff.on("close", (code) => (code === 0 ? resolve(log) : reject(new Error(whyFailed(log)))));
   });
   try {
     await run(["-ss", ask.from.toFixed(3), "-t", ask.seconds.toFixed(3), "-i", body.url, "-vn", "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", raw]);
-    const lufs = loudnessIn(await run(["-i", raw, "-af", VOICE_MEASURE, "-f", "null", "-"]));
-    await run(["-i", raw, "-af", voiceFilter(gainFor(lufs), ask.seconds), "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out]);
+    /* Each step with the whole clean-up first, and with the plain one if this ffmpeg refuses that (voice.mjs, VOICE_PLAIN). A line that can't be measured is left at the level it has. */
+    let clean = VOICE_CLEAN, lufs = null;
+    const notes = [];
+    const measured = async () => loudnessIn(await run(["-i", raw, "-af", voiceMeasure(clean), "-f", "null", "-"]));
+    try {
+      lufs = await measured();
+    } catch (e) {
+      notes.push(`measuring: ${e.message}`);
+      clean = VOICE_PLAIN;
+      lufs = await measured().catch((e2) => (notes.push(`measuring plainly: ${e2.message}`), null));
+    }
+    const made = () => run(["-i", raw, "-af", voiceFilter(gainFor(lufs), ask.seconds, clean), "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out]);
+    try {
+      await made();
+    } catch (e) {
+      if (clean === VOICE_PLAIN) throw e;
+      notes.push(`cleaning: ${e.message}`);
+      clean = VOICE_PLAIN;
+      await made();
+    }
     const bytes = await readFile(out);
-    res.writeHead(200, { "content-type": "audio/mp4", "content-length": String(bytes.length) });
+    if (notes.length) console.log(`voice: cut with ${clean === VOICE_PLAIN ? "the plain clean-up" : "the whole clean-up"} after ${notes.join("; ")}`);
+    res.writeHead(200, { "content-type": "audio/mp4", "content-length": String(bytes.length), ...(notes.length ? { "x-voice-note": encodeURIComponent(notes.join("; ").slice(0, 600)) } : {}) });
     res.end(bytes);
   } catch (e) {
     /* The end of what ffmpeg said: its reason is its last line. */
-    jsonError(res, 500, { error: `couldn't cut that line: ${String(e?.message ?? e).slice(-300)}` });
+    jsonError(res, 500, { error: `couldn't cut that line: ${String(e?.message ?? e).slice(-400)}` });
   } finally {
     await unlink(raw).catch(() => {});
     await unlink(out).catch(() => {});
