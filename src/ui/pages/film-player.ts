@@ -277,6 +277,8 @@ function mount(root, dataEl, drive) {
       try { SC.draw(c, st.scene, Number(c.getAttribute("data-at")), st.kit, true); c.hidden = false; } catch (e) {}
     });
   };
+  const strip = root.id === "now" && document.querySelector ? document.querySelector(".tl-in[data-seek-total]") : null;
+  const head = strip ? strip.querySelector(".tl-head") : null, headS = strip ? Number(strip.getAttribute("data-seek-total")) || 1 : 1;
   const q = (c) => root.querySelector("." + c);
   const el = { pic: q("now-pic"), img: q("now-img"), globe: q("now-globe"), deep: q("now-deep"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), who: q("now-who"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit"), kin: q("now-kin"), ramp: q("now-ramp") };
   const g = () => el.draw.querySelector("g[data-marks]");
@@ -655,6 +657,8 @@ function mount(root, dataEl, drive) {
     el.shown.style.color = sh.sound.mode === "vo" && sh.sound.take ? "#ECECF1" : "rgba(236,236,241,0.7)";
     el.rest.textContent = n < ws.length ? " " + ws.slice(n).join(" ") : "";
     el.clock.textContent = fmt(Math.floor(T)) + " / " + fmt(Math.floor(totalS));
+    /* The Timeline lens's playhead (src/ui/pages/film-timeline.ts): where the film is, along the strip. */
+    if (head) head.style.left = Math.min(100, (T / headS) * 100).toFixed(3) + "%";
     /* Where the playhead is, for the conversation's Talk (src/ui/pages/film-talk.ts): what is said there lands in this scene. */
     if (document.body) {
       document.body.dataset.filmAt = String(Math.floor(T));
@@ -786,6 +790,16 @@ if (players.length) {
     e.preventDefault();
     act(groupOf(first), "toggle");
   });
+  /* A press on the Timeline's strip puts the film at that moment. It moves the playhead and nothing else: nothing is placed on a timeline by hand. */
+  document.addEventListener("click", (e) => {
+    const lane = e.target.closest && e.target.closest(".tl-in[data-seek-total]");
+    if (!lane || e.target.closest("a, button")) return;
+    const r = lane.getBoundingClientRect(), total = Number(lane.getAttribute("data-seek-total")) || 0;
+    if (!(r.width > 0) || !(total > 0)) return;
+    e.preventDefault();
+    /* Past either end is that end: seeking keeps to the film. */
+    act(groupOf(first), "seek", ((e.clientX - r.left) / r.width) * total);
+  });
   /* "Watch it" on a scene: play from its start. */
   document.addEventListener("click", (e) => {
     const a = e.target.closest("[data-play-from]");
@@ -804,10 +818,15 @@ if (players.length) {
   const light = (at, follow) => {
     const row = [...document.querySelectorAll(".film-shot")].find((r) => r.getAttribute("data-shot") === at);
     if (row === lit) return;
+    /* What a page shows only for the shot that is on (the Timeline's line beside the player, and its block of the voice). */
+    document.querySelectorAll("[data-now-for]").forEach((x) => x.classList.toggle("is-now", x.getAttribute("data-now-for") === at));
     if (lit) lit.classList.remove("now");
     lit = row || null;
     if (!row) return;
     row.classList.add("now");
+    /* On a strip that scrolls sideways, the stretch that is on is kept in it. */
+    const side = row.closest(".tl-scroll");
+    if (side && follow) { const a = row.getBoundingClientRect(), b = side.getBoundingClientRect(); if (a.left < b.left || a.right > b.right) side.scrollLeft += a.left - b.left - b.width / 3; }
     const sec = row.closest("details");
     if (follow && sec && !sec.open) sec.open = true;
     const r = row.getBoundingClientRect();

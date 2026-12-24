@@ -138,7 +138,7 @@ export function cardsOf(s: ComputedSection, shots: ReadonlyMap<string, PlayShot>
 
 /* Heard, as against shown: a line of yours or a clip's words. Words on the picture are part of the picture here, on purpose (the pair is spelled through `hasWords` everywhere it means "has words at all"). */
 const HEARD = new Set(["vo", "sync"]);
-const isSaid = (b: ComputedBlock): boolean => HEARD.has(b.sound.mode) && b.sound.text.trim().length > 0;
+export const isSaid = (b: ComputedBlock): boolean => HEARD.has(b.sound.mode) && b.sound.text.trim().length > 0;
 
 const quietLink = `font-size:${SIZE.meta};color:${C.ink45};text-decoration:none`;
 
