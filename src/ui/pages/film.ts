@@ -180,6 +180,8 @@ function sceneMaker(d: FilmPageData, s: ComputedSection): string {
 
 export interface FilmPageData {
   projectId: string;
+  /** The project's own colour (src/project-tint.ts), beside its name. */
+  tint?: string;
   /** Which film the page was drawn from (src/film-rev.ts): a shot open beside the film says its own, and when they differ the page is made again. */
   rev?: string;
   /** Today's sitting, as planned and kept (src/film-sitting.ts). Null or absent: no plan yet. */
@@ -573,7 +575,7 @@ export function renderFilm(d: FilmPageData): string {
   const filmNotes = notesOf(null);
   /* Two rows: the film's name with Export at its end, then what it is with the ways of looking at it. They were one row that wrapped wherever the name's length put the break, and Export was usually alone on the second line. */
   const top = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-      <h1 data-content style="flex:1 1 200px;min-width:0;margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em;text-wrap:balance">${esc(d.title)}</h1>
+      ${d.tint ? `<i class="film-tint" aria-hidden="true" style="flex:none;width:6px;height:26px;border-radius:3px;background:${d.tint}"></i>` : ""}<h1 data-content style="flex:1 1 200px;min-width:0;margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em;text-wrap:balance">${esc(d.title)}</h1>
       <a href="/p/${esc(d.projectId)}/film/export" style="flex:none;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:5px;background:${C.ink};color:${C.canvas};text-decoration:none;white-space:nowrap">Export</a>
     </div>
     <div style="margin-top:10px;display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap">

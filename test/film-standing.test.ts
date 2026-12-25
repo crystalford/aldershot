@@ -158,7 +158,7 @@ test("a film's card shows one of its own shots and where it stands; a cut's card
   assert.ok(cards[0].includes(`width:${((17 / 178) * 100).toFixed(1)}%`), "the bar is how much of what it needs is in");
   assert.ok(cards[1].includes('<img src="/media/u/p.jpg"') && !cards[1].includes("proj-frame"), "a picture kept for it comes first");
   assert.ok(cards[1].includes('data-level="Strong"') && cards[1].includes("width:100.0%"));
-  assert.ok(!cards[2].includes("proj-stands") && !cards[2].includes("proj-frame") && cards[2].includes("The &lt;i&gt;moon&lt;/i&gt; child"));
+  assert.ok(!cards[2].includes("proj-stands") && cards[2].includes("data-cover") && cards[2].includes("The &lt;i&gt;moon&lt;/i&gt; child"));
   assert.doesNotMatch(html.replace(/style="[^"]*"/g, ""), /\d\s?%/, "invariant 3: the bar is a bar, and no percentage is written");
 });
 

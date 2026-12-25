@@ -732,7 +732,22 @@ p,div{text-wrap:pretty}
 .bar-places a{font-size:13px;font-weight:500;padding:7px 11px;border-radius:7px;color:rgba(236,236,241,0.6);text-decoration:none;white-space:nowrap}
 .bar-places a:hover{color:#ECECF1}
 .bar-places a[aria-current]{color:#ECECF1;font-weight:600;background:rgba(236,236,241,0.08)}
-.proj-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:26px 20px}
+.proj-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:18px}
+.proj-card{position:relative;border-radius:14px;min-width:0;transition:filter .15s}
+.proj-card:hover{filter:brightness(1.1)}
+.proj-card>a{display:flex;flex-direction:column;height:100%;box-sizing:border-box;padding:10px;border-radius:14px}
+.proj-face{display:block;aspect-ratio:16/9;border-radius:8px;overflow:hidden}
+.proj-face>img{display:block}
+.proj-face img,.proj-face video{width:100%;height:100%;object-fit:cover}
+.proj-says{display:block;padding:14px 6px 8px;min-width:0}
+.proj-name{display:block;font-size:19px;line-height:1.2;font-weight:600;letter-spacing:-0.01em;overflow-wrap:anywhere;text-wrap:balance}
+.proj-tag{display:inline-block;margin-bottom:8px;padding:3px 9px;border-radius:6px;font-size:12px;font-weight:600}
+.proj-menu{position:absolute;right:16px;top:16px;z-index:2;border-radius:7px;background:rgba(11,11,14,0.66)}
+.proj-big>a{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:26px;align-items:center;padding:14px}
+.proj-big .proj-says{padding:6px 18px 6px 0}
+.proj-big .proj-name{font-size:32px;line-height:1.1}
+.proj-go{display:inline-block;margin-top:18px;padding:10px 18px;border-radius:8px;font-size:14px;font-weight:600}
+@media (max-width: 760px){.proj-big>a{display:flex;gap:0;padding:10px;align-items:stretch}.proj-big .proj-says{padding:14px 6px 8px}.proj-big .proj-name{font-size:26px}}
 .start-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 @media (max-width: 520px){.bar-row{gap:10px}.bar-places{gap:2px}.bar-places a{padding:7px 8px}.proj-grid{grid-template-columns:1fr}}
 /* The narrowest phones: the mark without the word, so the places and the initial both fit. */

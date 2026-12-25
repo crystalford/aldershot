@@ -17,3 +17,14 @@ export async function filmsTouched(db: D1Database, userId: string): Promise<Map<
   const { results } = await db.prepare(`SELECT p.id AS id, ${lastWorked(tables, "p.id")} AS t FROM v2_projects p WHERE p.user_id = ? AND EXISTS (SELECT 1 FROM film_plans f WHERE f.project_id = p.id)`).bind(userId).all<{ id: string; t: number | null }>();
   return new Map((results ?? []).map((r) => [r.id, Number(r.t ?? 0)]));
 }
+
+/** When each of a person's films was last open (src/film-away.ts). */
+export async function filmVisits(db: D1Database, userId: string): Promise<Map<string, number>> {
+  const { results } = await db.prepare("SELECT v.project_id AS id, v.seen_at AS t FROM film_visits v JOIN v2_projects p ON p.id = v.project_id WHERE p.user_id = ?").bind(userId).all<{ id: string; t: number }>();
+  return new Map((results ?? []).map((r) => [r.id, Number(r.t)]));
+}
+
+/** Every project of a person's, to give each its colour among them (src/project-tint.ts). */
+export async function projectIds(db: D1Database, userId: string): Promise<string[]> {
+  return ((await db.prepare("SELECT id FROM v2_projects WHERE user_id = ? AND deleted_at IS NULL AND archived_at IS NULL").bind(userId).all<{ id: string }>()).results ?? []).map((r) => r.id);
+}

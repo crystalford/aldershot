@@ -6,8 +6,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { renderProjects, STARTS, whenSays, type ProjectCard } from "../src/ui/pages/home-projects.ts";
-import { filmNow, filmPoster, getFilmPlan, openSampleScene } from "../src/film-store.ts";
+import { chooseFace, chosenFaces, faceOf, facesOf } from "../src/film-face.ts";
+import { coverOf, SHAPES, TINTS, tintsFor } from "../src/project-tint.ts";
+import { shotsNow, type PlayShot } from "../src/film-player.ts";
+import { sceneFrameAt } from "../src/ui/pages/film-board.ts";
+import { PROJ_GO, PROJ_LANDED, PROJ_LAST, PROJ_NEW, renderProjects, STARTS, whenSays, type ProjectCard } from "../src/ui/pages/home-projects.ts";
+import { filmNow, getFilmPlan, openSampleScene } from "../src/film-store.ts";
 import { COMMONS_FILES, commonsSearch, commonsUrl, readCommons } from "../src/stock-commons.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
@@ -34,13 +38,56 @@ test("Home is the projects, its old tab leads there, and a link that means the r
   assert.doesNotMatch(room, /tab\("Words"/, "words that did nothing when pressed");
 });
 
-test("a film is known by a picture out of it", async () => {
+const shot = (o: Partial<PlayShot>): PlayShot => ({ section: "s1", shot: 1, look: "picture", faint: false, drawing: null, image: null, ...o }) as unknown as PlayShot;
+
+test("ACCEPTANCE: a film is known by a shot of its own: the one chosen, or the first real picture no project above it is showing; a shot not made is never it", async () => {
   const raw = new DatabaseSync(":memory:"); schema(raw);
-  const db = fakeD1(raw) as unknown as D1Database, id = await openSampleScene(db, "u1"), now = await filmNow(db, id, (await getFilmPlan(db, id))!);
-  assert.match(filmPoster(now)!, /^\/assets\/scene\/(first|moon|bootprint)\.webp$/);
-  assert.equal(filmPoster({ clips: [], scenes: [{ ...now.scenes[0], pictures: { moon: "/assets/scene/moon.webp", n2: "/media/a.jpg" } }] }), "/media/a.jpg");
-  assert.equal(filmPoster({ clips: [], scenes: [] }), null);
-  assert.equal(filmPoster({ ...now, clips: [{ key: "u/u1/mine.jpg", mime: "image/jpeg" }] as never }), "/media/u/u1/mine.jpg", "a photo of the person's own first");
+  const db = fakeD1(raw) as unknown as D1Database, id = await openSampleScene(db, "u1"), now = await filmNow(db, id, (await getFilmPlan(db, id))!), shots = shotsNow(now), stage = new Map(shots.filter((x) => x.stage).map((x) => [x.section, x.stage]));
+  const faces = facesOf(shots, (x) => sceneFrameAt(stage.get(x.section), x));
+  /* What is on screen as it opens, and never a picture that is only stored with it. */
+  assert.match(faceOf(faces, null)!.img!, /moon|first/);
+  assert.equal(faceOf(faces, null)!.at, "s1:0");
+  const one = faceOf(faces, null)!, two = faceOf(faces, null, new Set([one.key]))!;
+  assert.notEqual(two.key, one.key, "two films of the same pictures don't show the same one");
+  const last = faces.at(-1)!;
+  assert.equal(faceOf(faces, last.at, new Set([last.key]))!.at, last.at, "the person's choice stands, whoever else has it");
+  assert.equal(faceOf(faces, "s99:0")!.at, "s1:0", "and one that isn't in the film any more is no choice");
+  const none = () => undefined, list = facesOf([shot({ faint: true, drawing: {} as never }), shot({ shot: 2, drawing: {} as never }), shot({ shot: 3, clip: { src: "/media/a.mp4", durS: 1, fromS: 0, sound: false } }), shot({ shot: 4, image: "/media/b.jpg" }), shot({ shot: 5 }), shot({ shot: 6, look: "credits", image: "x" }), shot({ shot: 7, scene: { key: "s1", at: 0 }, image: "x" })], none);
+  assert.deepEqual(list.map((f) => [f.at, f.key, f.real]), [["s1:1", "drawn:s1:1", false], ["s1:2", "/media/a.mp4", true], ["s1:3", "/media/b.jpg", true]]);
+  assert.equal(faceOf(list, null)!.at, "s1:2", "something real before something drawn");
+  assert.equal(faceOf(list, null, new Set(["/media/a.mp4", "/media/b.jpg"]))!.at, "s1:1", "and its own drawing before somebody else's picture");
+  assert.equal(faceOf([...list].reverse(), null, new Set(["/media/a.mp4", "/media/b.jpg"]))!.at, "s1:1");
+  assert.equal(faceOf([], null), null);
+  await chooseFace(db, id, { section: "s1", i: 4 }, 1); await chooseFace(db, id, { section: "s1", i: 2 }, 2);
+  assert.deepEqual([...(await chosenFaces(db, "u1"))], [[id, "s1:2"]]);
+  assert.equal((await chosenFaces(db, "u2")).size, 0);
+});
+
+test("ACCEPTANCE: every project has a colour of its own: eight made one after another are eight colours, and one made later never changes an earlier one's", () => {
+  const ids = Array.from({ length: 40 }, (_, i) => `01M${String(i).padStart(4, "0")}${(i * 7919) % 997}`), all = tintsFor(ids);
+  for (let i = 0; i + TINTS.length <= ids.length; i++) assert.equal(new Set(ids.slice(i, i + TINTS.length).map((x) => all.get(x)!.name)).size, TINTS.length, String(i));
+  for (const n of [1, 5, 12]) for (const [id, t] of tintsFor(ids.slice(0, n))) assert.deepEqual(all.get(id), t);
+  assert.deepEqual([...tintsFor([...ids].reverse())].map(([k, t]) => [k, t.name]).sort(), [...all].map(([k, t]) => [k, t.name]).sort(), "whatever order they are asked for in");
+  /* Light enough on it to be read: 4.5 to 1. */
+  const lum = (h: string) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, k) => n + v * [0.2126, 0.7152, 0.0722][k], 0), ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const t of TINTS) assert.ok(ratio(t.lit, t.deep) >= 4.5 && ratio(t.lit, t.dark) >= 4.5 && ratio("#ECECF1", t.deep) >= 7, t.name);
+  for (let i = 0; i + SHAPES <= ids.length; i++) assert.equal(new Set(ids.slice(i, i + SHAPES).map((x) => all.get(x)!.shape)).size, SHAPES, "nor the same shape on its cover");
+  assert.equal(new Set(ids.slice(0, 8).map((id) => coverOf(id, all.get(id)!))).size, 8);
+  assert.doesNotMatch(coverOf("x", { ...TINTS[0], shape: 0 }), /<text|<image/);
+});
+
+test("ACCEPTANCE: the last one worked on is large with the way back in; what is new says so; two of one name say when each was made; what hasn't been touched for a fortnight folds away", () => {
+  const day = 86_400_000, at = (d: number, o: Partial<ProjectCard>) => p({ poster: null, updatedAt: NOW - d * day, madeAt: NOW - 40 * day, ...o });
+  const list = [at(0, { id: "a", title: "Moon", landed: 2 }), at(1, { id: "b", title: "NASA as a medium", landed: 1 }), at(2, { id: "c", title: "nasa as a medium ", madeAt: NOW - 22 * day }), at(3, { id: "d", title: "Fresh", madeAt: NOW - day }), at(15, { id: "e", title: "Old" })];
+  const html = renderProjects({ projects: list, working: [], now: NOW }), cards = Object.fromEntries(html.split('<div class="proj-card').slice(1).map((x) => [/href="\/p\/(\w+)"/.exec(x)![1], x]));
+  assert.ok(html.split("proj-big").length === 2 && cards.a.startsWith(" proj-big") && cards.a.includes(PROJ_LAST) && cards.a.includes(PROJ_GO) && cards.a.includes(PROJ_LANDED(2)));
+  assert.ok(cards.b.includes("1 new thing in it") && cards.b.includes("made 12 Nov") && cards.c.includes("made 30 Nov"));
+  assert.ok(!cards.a.includes("made ") && !cards.c.includes("proj-tag") && cards.d.includes(`>${PROJ_NEW}</span>`));
+  const older = html.slice(html.indexOf('class="proj-older"'), html.indexOf("</details>"));
+  assert.ok(older.includes('href="/p/e"') && !older.includes('href="/p/d"') && !html.includes('class="proj-older" open'));
+  assert.ok(!renderProjects({ projects: list.slice(1), working: [], now: NOW }).includes("proj-older"), "with only a few, nothing is folded");
+  assert.ok(Object.values(cards).every((x) => x.includes('class="item-rename"') && x.includes("data-cover")));
+  assert.equal(new Set(Object.values(cards).map((x) => /background:(#\w+)/.exec(x)![1])).size, 5);
 });
 
 const file = (title: string, o: object = {}, meta: object = {}) => ({ title: `File:${title}`, index: 1, imageinfo: [{ width: 2400, height: 1600, mime: "image/jpeg", url: `https://${COMMONS_FILES}/x/${title}`, thumburl: `https://${COMMONS_FILES}/t/1920px-${title}`, descriptionurl: "https://commons.wikimedia.org/wiki/x", extmetadata: { LicenseShortName: { value: "Public domain" }, Artist: { value: "<a href='x'>Bernard Gotfryd</a>" }, DateTimeOriginal: { value: "1967" }, ImageDescription: { value: "McLuhan &amp; a <b>television</b>" }, ...meta }, ...o }] });

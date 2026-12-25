@@ -111,7 +111,7 @@ import { isLibrary, librariesOff, librariesSay, setLibrary } from "./libraries.t
 import { tellingWords } from "./gdelt-turn.ts";
 import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-see.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
-import { depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmPoster, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -123,10 +123,14 @@ import { routeCut } from "./cut-route.ts";
 import { claimsOf, readReceipt, receiptFromFind, receiptProblem, RECEIPT_PROBLEMS } from "./film-claims.ts";
 import { voiceInFilm, filmChecks, filmPackage, slug, zip } from "./film-export.ts";
 import { renderFilmExport } from "./ui/pages/film-export.ts";
-import { playTotal, shotsNow } from "./film-player.ts";
+import { playTotal, shotsNow, type PlayShot } from "./film-player.ts";
 import { filmRev } from "./film-rev.ts";
 import { scriptOf } from "./film-swap.ts";
-import { filmsTouched } from "./film-touched.ts";
+import { filmsTouched, filmVisits, projectIds } from "./film-touched.ts";
+import { chooseFace, chosenFaces, faceOf, facesOf, type Face } from "./film-face.ts";
+import { tintsFor } from "./project-tint.ts";
+import { landedSince } from "./film-away.ts";
+import { sceneFrameAt } from "./ui/pages/film-board.ts";
 import { putBack, scriptsBefore, seeSwap, setAside, swapIn, useAside } from "./film-swap-store.ts";
 import { renderSwap, type SwapPageData } from "./ui/pages/film-swap.ts";
 import { cameBack, unheardLinks } from "./scout-unheard.ts";
@@ -963,17 +967,26 @@ async function projectsHandler(c: Ctx, userId: string, email: string) {
   const db = c.env.DB, worked = await filmsTouched(db, userId);
   /* A film is as new as the last thing done to it, and the last one worked on is first. */
   const rows = (await editRows(db, userId)).map((p) => ({ ...p, updated_at: Math.max(p.updated_at, worked.get(p.id) ?? 0) })).sort((a, b) => b.updated_at - a.updated_at), films = new Set((await listFilms(db, userId)).map((f) => f.id)), jobs = await activeJobs(db, userId);
-  const cards = await Promise.all(rows.map(async (p, i): Promise<ProjectCard> => {
-    const base = { id: p.id, title: p.title || "Untitled", updatedAt: p.updated_at, poster: p.poster_r2_key ? `/media/${p.poster_r2_key}` : null };
+  const [chosen, seenAt] = await Promise.all([chosenFaces(db, userId), filmVisits(db, userId)]);
+  const cards = await Promise.all(rows.map(async (p, i): Promise<ProjectCard & { faces?: Face[] }> => {
+    const base = { id: p.id, title: p.title || "Untitled", updatedAt: p.updated_at, madeAt: p.created_at, poster: p.poster_r2_key ? `/media/${p.poster_r2_key}` : null };
     if (!films.has(p.id)) return { ...base, kind: "Cut", secs: p.runtime_s, parts: null };
     /* The newest few are worked out; past those, a card says less rather than the page taking longer. */
     const plan = i < 24 ? await getFilmPlan(db, p.id).catch(() => null) : null, now = plan ? await filmNow(db, p.id, plan) : null;
     if (!now) return { ...base, kind: "Film", secs: null, parts: null };
-    /* Where it stands, and one of its own shots for a face when no picture is kept for it: the first with something drawn or shown. */
-    const shots = shotsNow(now), st = standing(now.film, shots), poster = base.poster ?? filmPoster(now);
-    const face = poster ? undefined : shots.find((x) => x.look !== "credits" && !x.scene && (x.drawing || x.image || x.clip || x.montage));
-    return { ...base, kind: "Film", secs: now.film.totalS, parts: now.film.sections.length, poster, frame: face ? shotThumb(face) : undefined, stands: { level: st.level, why: st.why, done: st.counts.pictured + st.counts.recorded, of: st.counts.shots + st.counts.lines } };
+    /* Where it stands, what has come back for it since it was last open, and every shot of it that could be its picture. */
+    const shots = shotsNow(now), st = standing(now.film, shots), was = seenAt.get(p.id);
+    return { ...base, kind: "Film", secs: now.film.totalS, parts: now.film.sections.length, faces: filmFaces(shots), landed: was ? landedSince(was, now.film, now.finds, now.drawings, []).length : 0, stands: { level: st.level, why: st.why, done: st.counts.pictured + st.counts.recorded, of: st.counts.shots + st.counts.lines } };
   }));
+  /* A frame of its own for each, from the top: the one the person chose, or the first that no project above it is showing. */
+  const taken = new Set<string>();
+  for (const x of cards) {
+    const pick = chosen.has(x.id) || !x.poster ? faceOf(x.faces ?? [], chosen.get(x.id) ?? null, taken) : null;
+    if (!pick) continue;
+    taken.add(pick.key);
+    x.poster = pick.img ?? null;
+    if (!pick.img) x.frame = shotThumb(pick.shot);
+  }
   const names = new Map(rows.map((p) => [p.id, p.title])), working = [...new Set(jobs.filter((j) => j.state !== "failed" && j.ref_id && names.has(j.ref_id)).map((j) => `“${names.get(j.ref_id!)}”`))];
   return c.html(page({ title: "Projects — Aldershot", view: "projects", screenLabel: "Projects", email }, renderProjects({ projects: cards, working, all: c.req.query("all") === "1" })));
 }
@@ -1020,7 +1033,7 @@ async function editRows(db: D1Database, userId: string) {
       const runtime = beats.reduce((n, b) => n + (b.dur_ms ?? 0), 0);
 
       return {
-        id: p.id, title: p.title, kind: p.kind, pct: p.pct,
+        id: p.id, title: p.title, kind: p.kind, pct: p.pct, created_at: p.created_at,
         runtime_s: p.runtime_s ?? (runtime ? Math.round(runtime / 1000) : null),
         next_action: p.next_action,
         poster_r2_key: posterKey, updated_at: p.updated_at,
@@ -2330,7 +2343,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ rev: filmRev(now), projectId: project.id, title: project.title, plan, stage: staging, atWork, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched }),
+      renderFilm({ rev: filmRev(now), projectId: project.id, title: project.title, plan, stage: staging, atWork, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched, tint: tintsFor(await projectIds(c.env.DB, user.id)).get(project.id)?.lit }),
     ),
   );
 });
@@ -2404,6 +2417,26 @@ app.post("/p/:id/film/add", async (c) => {
     if (!(e instanceof ScriptError)) throw e;
     return c.html(page({ title: project.title, view: "room", screenLabel: "Film", email: user.email }, renderAddPart({ projectId: project.id, title: project.title, script: script.slice(0, SCRIPT_MAX), problem: e.message })), 422);
   }
+});
+
+/** Whether a shot has something to show for the project's picture, or is the one chosen. */
+async function faceOn(db: D1Database, userId: string, projectId: string, now: Awaited<ReturnType<typeof filmNow>>, ref: { section: string; i: number }): Promise<"can" | "is" | null> {
+  const at = `${ref.section}:${ref.i}`;
+  if (!filmFaces(shotsNow(now)).some((f) => f.at === at)) return null;
+  return (await chosenFaces(db, userId)).get(projectId) === at ? "is" : "can";
+}
+/** Every shot of a film with something to show, a scene's by what is on screen while it plays. */
+const filmFaces = (shots: PlayShot[]): Face[] => { const stage = new Map(shots.filter((x) => x.stage).map((x) => [x.section, x.stage])); return facesOf(shots, (x) => sceneFrameAt(stage.get(x.section), x)); };
+/** A shot chosen as the picture the project is known by (src/film-face.ts). */
+app.post("/p/:id/film/face", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id"), user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), on = shotRef(typeof f.at === "string" ? f.at : ""), plan = await getFilmPlan(c.env.DB, project.id);
+  if (!on || !plan?.sections.find((s) => s.id === on.section)?.blocks[on.i]) return c.redirect(`/p/${project.id}/film`, 303);
+  await chooseFace(c.env.DB, project.id, on);
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${on.section}:${on.i}`)}`, 303);
 });
 
 /**
@@ -4201,7 +4234,7 @@ app.get("/p/:id/film/shot", async (c) => {
         lib: { asks: librariesSay(new Set([...libOff, ...(stocky ? [] : (["nasa", "archive"] as const)), ...(talky ? [] : (["loc"] as const))]), stocky && pixKey ? ["Pixabay"] : []), q: stockQ, nasa: !libOff.has("nasa"), talk },
         voice: ((t) => (t?.voice ? { who: t.voice.who, sub: t.voice.sub, url: t.voice.url, src: `/media/${t.r2Key}` } : null))(now.takes.filter((t) => t.ref.section === ref.section && t.ref.i === ref.i).at(-1)),
         panel, rev: filmRev(now),
-        scout: scoutOn(ref, now), ...(scoutOn(ref, now) === "missed" ? { unheard: await unheardLinks(c.env.DB, project.id, ref, section.blocks[ref.i].picture.what), scoutBack: await cameBack(c.env.DB, project.id, ref) } : {}),
+        face: await faceOn(c.env.DB, user.id, project.id, now, ref), scout: scoutOn(ref, now), ...(scoutOn(ref, now) === "missed" ? { unheard: await unheardLinks(c.env.DB, project.id, ref, section.blocks[ref.i].picture.what), scoutBack: await cameBack(c.env.DB, project.id, ref) } : {}),
         projectId: project.id, film: now.film, shots: shotsNow(now), section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
         clip: clipOf(now.clips, ref),
         stills: piecesOn(now.clips, ref),

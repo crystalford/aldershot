@@ -16,7 +16,7 @@ import type { TakeVoice } from "./film-voices.ts";
 import { linesWithClips, shotOfLine, type FilmScene } from "./film-staged.ts";
 import { OPENING_SAMPLE } from "./sample-scene2.ts";
 import { needsDepth } from "./depth-move.ts";
-import { isPhoto, CLIP_KINDS, clipRules, clipSoundAt, filmClips, piecesOn, withClipSound, type FilmClip } from "./film-clips.ts";
+import { CLIP_KINDS, clipRules, clipSoundAt, filmClips, piecesOn, withClipSound, type FilmClip } from "./film-clips.ts";
 import { isLook, LOOK_NAME, type Look } from "./picture-look.ts";
 import { depthToRead, drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
 import { ulid } from "./id.ts";
@@ -264,14 +264,6 @@ function scenesMade(film: ComputedFilm, scenes: FilmScene[], rules: SectionRule[
         : s,
     ),
   };
-}
-
-/** A picture to know a film by: a photo of the person's own, a photo a scene brought in, or one of the app's. Null while it has none. */
-export function filmPoster(now: { clips: FilmClip[]; scenes: FilmScene[] }): string | null {
-  const own = now.clips.find((c) => isPhoto(c));
-  if (own) return `/media/${own.key}`;
-  const told = now.scenes.flatMap((s) => Object.entries(s.pictures)), brought = told.find(([, p]) => p.startsWith("/media/")), app = told.find(([n]) => ["first", "moon", "bootprint"].includes(n));
-  return brought?.[1] ?? app?.[1] ?? null;
 }
 
 /** The film's scenes that are on, oldest first: the newest on a section is the one that plays. */
