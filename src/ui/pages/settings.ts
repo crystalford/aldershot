@@ -1055,7 +1055,9 @@ ${d.arrivals ? arrivalsBlock(d.arrivals, d.email) : ""}
 ${d.webhook ? webhookBlock(d.webhook) : ""}
 ${trashBlock(d.trash)}
 ${account(d.name, d.email)}`;
-  const running = `${d.slo ? sloPanel(d.slo) : ""}${d.errors ? errorsPanel(d.errors, Date.now()) : ""}`;
+  /* The owner's own page (src/materials.ts, decision 82): the way in is here, with the rest of what only the owner sees. */
+  const house = d.isOwner ? `<a href="/house" style="display:block;margin-top:28px;padding:12px 16px;border-radius:${RADIUS.card};background:${C.surface};box-shadow:inset 0 0 0 1px ${C.hairline};color:${C.ink};text-decoration:none"><span style="display:block;font-size:${SIZE.body};font-weight:600">Our own materials</span><span style="display:block;margin-top:2px;font-size:${SIZE.secondary};color:${C.ink70}">The logo, the Manual, the design canvas, and what we decided. Only you see this.</span></a>` : "";
+  const running = `${house}${d.slo ? sloPanel(d.slo) : ""}${d.errors ? errorsPanel(d.errors, Date.now()) : ""}`;
   return `<h1 style="margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Settings</h1>
 <div style="font-size:${SIZE.body};color:rgba(236,236,241,0.42);margin-top:6px">Defaults, storage, and the deleted pile. Nothing here changes work you've already made.</div>
 <div class="set-wrap">

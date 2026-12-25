@@ -54,3 +54,9 @@ eval/scout/
 # the person's decision rather than this file's. eval/example.jsonl is
 # committed, is invented, and is not the set.
 eval/set.jsonl
+
+# the house: copied by scripts/house-assets.cjs before every dev and deploy
+/public/house/canvas
+/public/house/canvas.json
+/public/house/sheet
+/public/house/docs

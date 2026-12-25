@@ -34,7 +34,13 @@
   // Surfaces are server-rendered from src/ui/; this directory holds only the
   // genuinely static brand/demo assets (the design's real frames). Thumbnails
   // for the user's OWN footage always come from R2, never from here.
-  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/house/*"] },
+
+  // The owner's own materials (/house, src/materials.ts): the canvas, the
+  // print sheet and three documents are copied into public/house before every
+  // dev and deploy, so there is one of each. They go to the Worker first
+  // (run_worker_first, above), which serves them to the owner and nobody else.
+  "build": { "command": "node scripts/house-assets.cjs" },
 
   // Workers AI — Whisper transcribe + long-context reasoning. Model choices
   // and their context-window constraints live in src/models.ts.
