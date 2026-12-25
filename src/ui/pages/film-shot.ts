@@ -159,7 +159,7 @@ export interface ShotPageData {
   /** The film's shots as it plays them, for the list of them beside the page (src/film-player.ts, shotsNow). */
   shots?: PlayShot[];
   /** Where Scout stands on this shot (src/film-crew.ts): out looking for it now, or back from the newest run without it. Absent when he hasn't been sent. */
-  scout?: "looking" | "missed" | null;
+  scout?: "looking" | "missed" | "broke" | null;
   /** Shown beside the film, in its panel (decision 72): the film page around it has the film's shots and the player, so the page leaves its list and its still picture out. */
   panel?: boolean;
   /** Which film the page was drawn from (src/film-rev.ts): what the film page beside it reads to know it is behind. */
@@ -1049,8 +1049,9 @@ export const JOB = {
     unsent: "Scout hasn’t looked for this one yet. He searches for the real thing and brings back what he finds for you to check.",
     looking: "Scout is looking for this one now. What he finds comes back here for you to check.",
     missed: "Scout looked and came back without it.",
+    broke: "Scout couldn’t look. Something broke on our side, and it’s been written down for us to fix.",
   },
-  scoutGo: { unsent: "Have Scout look for it", missed: "Send Scout again" },
+  scoutGo: { unsent: "Have Scout look for it", missed: "Send Scout again", broke: "Send Scout again" },
   orBringNow: "Or bring it in yourself now:",
   meanwhile: "Until it has one, this section’s scene plays here.",
   crewGo: "Find pictures",

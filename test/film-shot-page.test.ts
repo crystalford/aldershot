@@ -14,6 +14,7 @@ import { computeFilm, type ComputedBlock, type ComputedFilm } from "../src/film-
 import { filmNow, getFilmPlan, openSampleScene, sampleFilmPlan } from "../src/film-store.ts";
 import { pictureNeed } from "../src/film-needs.ts";
 import { cardsOf, isSaid, unvoiced } from "../src/ui/pages/film-board.ts";
+import { scoutOn } from "../src/film-crew.ts";
 import { DatabaseSync } from "node:sqlite";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 import { shotsNow } from "../src/film-player.ts";
@@ -98,9 +99,20 @@ test("ACCEPTANCE: something real says where Scout stands on it — not sent, out
   assert.equal(row(page("s1:0", { link: LINK, scout: "missed" })), WAY_TEXT[wayOf("found")].name);
   assert.equal(WAY_TEXT[wayOf(b.picture.kind)].name, "Found by Scout");
   assert.ok(!job(page("s1:0", { link: LINK, scout: "looking" })).includes(JOB.scout.looking));
-  assert.ok(!job(page("s3:0", { scout: "looking" })).includes(JOB.scout.looking) && job(page("s3:0", { scout: "looking" })).includes("data-fill"));  /* The route says it from what the crew's runs say: a shot a run is out for is being looked for; one the newest finished run came back without was missed. */
-  const index = readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8");
-  assert.ok(index.includes('scout: now.busy.has(`${ref.section}:${ref.i}`) ? "looking" : now.missed.some((m) => m.section === ref.section && m.i === ref.i) ? "missed" : null,'));
+  assert.ok(!job(page("s3:0", { scout: "looking" })).includes(JOB.scout.looking) && job(page("s3:0", { scout: "looking" })).includes("data-fill"));  /* His newest run for this shot broke: said, and he can be sent again. */
+  const broke = page(at, { link: LINK, scout: "broke" });
+  assert.ok(job(broke).includes(`>${JOB.scout.broke}<`) && !job(broke).includes(JOB.scout.unsent));
+  assert.match(job(broke), new RegExp(`<a data-fill href="/p/p1/film/fill\\?scene=s7"[^>]*>${JOB.scoutGo.broke}</a>`));
+  /* The route says it from what the crew's runs say. */
+  assert.ok(readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8").includes("scout: scoutOn(ref, now),"));
+  const ref = { section: "s7", i: 1 }, run = (status: string, refs = [ref]) => ({ id: status, status, createdAt: 1, refs }), none = { busy: new Set<string>(), missed: [], runs: [] };
+  assert.equal(scoutOn(ref, none), null);
+  assert.equal(scoutOn(ref, { ...none, busy: new Set(["s7:1"]), runs: [run("failed")] }), "looking");
+  assert.equal(scoutOn(ref, { ...none, missed: [ref] }), "missed");
+  assert.equal(scoutOn(ref, { ...none, runs: [run("failed")] }), "broke");
+  assert.equal(scoutOn(ref, { ...none, runs: [run("done"), run("failed")] }), null, "the newest run for it is the one that counts");
+  assert.equal(scoutOn(ref, { ...none, runs: [run("done", [{ section: "s7", i: 0 }]), run("failed")] }), "broke", "a later run for another shot is not about this one");
+  assert.equal(scoutOn({ section: "s7", i: 0 }, { ...none, runs: [run("failed")] }), null);
 });
 
 test("a picture Aldershot would find or draw: its own press first, and the ways to bring one in second, none open", () => {
