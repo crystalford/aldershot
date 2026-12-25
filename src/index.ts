@@ -3024,6 +3024,29 @@ app.post("/p/:id/film/fill", async (c) => {
   return c.redirect(`/p/${project.id}/film`, 303);
 });
 
+/**
+ * SEND SCOUT FOR ONE SHOT, from the shot itself (decision 84). The press is
+ * the whole of it: the most a run can cost is on the button (doc 18: shown
+ * before Run), so there is no second page to press again on, and he goes for
+ * this shot and no other. Refused, by going back with nothing started, for a
+ * shot that isn't his to find or that he is already out for: the same plan
+ * Fill's page draws decides it (src/film-needs.ts, planFill).
+ */
+app.post("/p/:id/film/shot/scout", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const ref = shotRef(typeof f.at === "string" ? f.at : "");
+  if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan);
+  const his = planFill(now.film, ref.section, now.busy).scout.filter((r) => r.section === ref.section && r.i === ref.i);
+  if (his.length) await sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, his, []);
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#job`, 303);
+});
+
 /*
  * SEND SCOUT TO SOURCE A CLAIM (src/claim-scout.ts). One run for one line,
  * of its own kind, so what he finds is evidence for the claim box and never

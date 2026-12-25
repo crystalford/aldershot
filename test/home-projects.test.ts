@@ -87,7 +87,12 @@ test("ACCEPTANCE: the last one worked on is large with the way back in; what is 
   assert.ok(older.includes('href="/p/e"') && !older.includes('href="/p/d"') && !html.includes('class="proj-older" open'));
   assert.ok(!renderProjects({ projects: list.slice(1), working: [], now: NOW }).includes("proj-older"), "with only a few, nothing is folded");
   assert.ok(Object.values(cards).every((x) => x.includes('class="item-rename"') && x.includes("data-cover")));
-  assert.equal(new Set(Object.values(cards).map((x) => /background:(#\w+)/.exec(x)![1])).size, 5);
+  /* Decision 85: every card is the app's own flat dark one; what tells them apart is the picture, and with none, a cover of its own. */
+  assert.deepEqual([...new Set(Object.values(cards).map((x) => /background:(#\w+)/.exec(x)![1]))], ["#17171B"]);
+  assert.equal(new Set(Object.values(cards).map((x) => /data-cover[^>]*>([\s\S]*?)<\/svg>/.exec(x)![1])).size, 5);
+  /* A picture that doesn't load leaves its cover, never an empty box. */
+  assert.match(renderProjects({ projects: [p()], working: [], now: NOW }), /onerror="this\.remove\(\)"[^>]*><span data-cover data-under aria-hidden="true"><svg/);
+  for (const t of TINTS) assert.ok(!html.includes(t.deep) && !html.includes(t.dark), `${t.name} fills nothing`);
 });
 
 const file = (title: string, o: object = {}, meta: object = {}) => ({ title: `File:${title}`, index: 1, imageinfo: [{ width: 2400, height: 1600, mime: "image/jpeg", url: `https://${COMMONS_FILES}/x/${title}`, thumburl: `https://${COMMONS_FILES}/t/1920px-${title}`, descriptionurl: "https://commons.wikimedia.org/wiki/x", extmetadata: { LicenseShortName: { value: "Public domain" }, Artist: { value: "<a href='x'>Bernard Gotfryd</a>" }, DateTimeOriginal: { value: "1967" }, ImageDescription: { value: "McLuhan &amp; a <b>television</b>" }, ...meta }, ...o }] });

@@ -249,7 +249,10 @@ test("the film page offers Fill wherever the crew has something to send", () => 
     assert.equal(hasChip, n.kind === "fill" && sendable.has(s.id), s.id);
     /* And on a missing picture itself, where it is the one shot in its section there is someone to send for (src/ui/pages/film.ts, card), whatever the section needs first. */
     const mine = [...P.scout, ...P.draw, ...P.moods, ...P.gen].filter((r) => r.section === s.id);
-    assert.equal(new RegExp(`/film/fill\\?scene=${s.id}"[^>]*>Find it for me</a>`).test(html), mine.length === 1, s.id);
+    const his = P.scout.some((r) => r.section === s.id);
+    assert.equal(new RegExp(`/film/fill\\?scene=${s.id}"[^>]*>Find it for me</a>`).test(html), mine.length === 1 && !his, s.id);
+    /* Scout's is sent for from the card itself, for that shot, with the most it can cost on the press (decision 84). */
+    assert.equal(mine.length === 1 && his, html.includes(`action="/p/p1/film/shot/scout" style="margin:0"><input type="hidden" name="at" value="${s.id}:${mine[0]?.i}">`), s.id);
   }
   /* A scene whose empty shot is Sketch's is offered Fill: there is someone to send now. */
   const drawn = {

@@ -373,7 +373,7 @@ test("ACCEPTANCE: a shot changed after its section's scene was made is its own a
   /* Its page says the scene plays there until it has one, and offers Scout. */
   const page = (rules: unknown[]) => { const f = film(rules); return renderShot({ projectId: "p1", film: f, shots: shotsNow({ ...n, film: f, rules: rules as never } as never), section: f.sections[0], i: AT.i, drawings: [], edited: true, oldTake: false, saved: null, takes: [], versions: [], picked: null, now: 0, link: { find: null, said: { search: null, key: true } } } as never); };
   const html = page([rule(made + 1, asked)]);
-  assert.ok(html.includes('data-job="picture"') && html.includes(JOB.scout.unsent + " " + JOB.meanwhile) && html.includes(`>${JOB.scoutGo.unsent}</a>`));
+  assert.ok(html.includes('data-job="picture"') && html.includes(JOB.scout.unsent + " " + JOB.meanwhile) && html.includes(`>${JOB.scoutGo.unsent}</button>`));
   assert.ok(!page([]).includes(JOB.meanwhile) && !page([]).includes('data-job="picture"'), "a shot that is the scene's says nothing of the kind");
   /* Only a shot changed since is cut to: one that is still the scene's stays the scene's, whatever it happens to have. */
   const flat = shotsNow({ ...n, scenes: [] } as never), has = { find: { url: "https://example.org/v", source: "An archive", atS: 4 } };

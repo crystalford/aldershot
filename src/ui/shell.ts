@@ -511,16 +511,24 @@ p,div{text-wrap:pretty}
 .sb-card:has(.film-shot.now) .sb-at{color:#ECECF1;font-weight:600}
 .sb-card:has(.film-shot.now) .sb-at::before{background:#ECECF1;box-shadow:0 0 0 5px rgba(236,236,241,0.13)}
 .sb-card:has(.film-shot.now) .sb-frame{box-shadow:0 0 0 2px #ECECF1}
-/* A shot open beside the film (decision 72): the storyboard on the left, and on the right the player with the shot's own page under it. The conversation steps aside while one is open. */
+/* A shot open beside the film (decision 72): the storyboard on the left, and on the right the player with the shot's own page under it. The conversation comes with it (decision 84): under the player, or behind a switch in the panel. */
 .film-room.shot-open,.film-room.film-board.shot-open{grid-template-columns:minmax(0,1fr) minmax(440px,560px);grid-template-areas:"main now"}
-.film-room.shot-open>.film-talk{display:none}
+.film-room.shot-wide .film-now{display:flex;flex-direction:column;height:calc(100vh - 104px);min-height:520px}
+.film-room.shot-wide .film-now>*{flex:none}
+.film-room.shot-wide .film-now>.film-talk{flex:1 1 auto;position:static;height:auto;min-height:200px;margin-top:16px}
+.shot-drawer>.film-talk{display:none;position:static;flex:1 1 auto;height:auto;min-height:0;padding:14px}
+.shot-drawer.talk-on>.film-talk{display:flex}
+.shot-drawer.talk-on>iframe{display:none}
+.shot-tabs{display:flex;gap:4px;margin-right:auto}
+.shot-tabs>button{font-family:inherit;font-size:12px;font-weight:600;padding:5px 10px;border:none;border-radius:7px;background:transparent;color:rgba(236,236,241,0.5);cursor:pointer}
+.shot-tabs>button[aria-pressed=true]{background:rgba(236,236,241,0.1);color:#ECECF1}
 .shot-drawer{min-height:0;display:flex;flex-direction:column;border-radius:14px;overflow:hidden;background:#101013;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1),0 18px 50px rgba(0,0,0,0.35)}
 /* Under the player, where the window has room for two columns: the player keeps its picture and its buttons, and what the shot says and where it is are in the panel and on the storyboard. */
 .film-room.shot-open:not(.shot-wide) .film-now{display:flex;flex-direction:column;height:calc(100vh - 104px);min-height:520px}
 .film-room.shot-open:not(.shot-wide) .film-now>*{flex:none}
 .film-room.shot-open:not(.shot-wide) .film-now .now-theatre{width:min(100%,380px,calc((100vh - 470px) * 1.78));min-width:220px;margin:0 auto}
 .film-room.shot-open:not(.shot-wide) .film-now>div:has(>.now-words),.film-room.shot-open:not(.shot-wide) .film-now>div:has(>.now-pos){display:none!important}
-.film-room.shot-open:not(.shot-wide) .film-now>.sb-stands{display:none}
+.film-room.shot-open .film-now>.sb-stands{display:none}
 .film-room.shot-open:not(.shot-wide) .film-now>.shot-drawer{flex:1 1 auto;margin-top:14px}
 /* In a column of its own, the height of the window, where there is room for three: storyboard, player, shot. */
 .film-room.shot-open.shot-wide,.film-room.film-board.shot-open.shot-wide{grid-template-columns:minmax(0,1fr) 300px minmax(420px,500px);grid-template-areas:"main now shot"}
@@ -738,6 +746,7 @@ p,div{text-wrap:pretty}
 .proj-card>a{display:flex;flex-direction:column;height:100%;box-sizing:border-box;padding:10px;border-radius:14px}
 .proj-face{display:block;aspect-ratio:16/9;border-radius:8px;overflow:hidden}
 .proj-face>img{display:block}
+.proj-face>[data-under],.proj-face>[data-under]>svg{display:block;width:100%;height:100%}
 .proj-face img,.proj-face video{width:100%;height:100%;object-fit:cover}
 .proj-says{display:block;padding:14px 6px 8px;min-width:0}
 .proj-name{display:block;font-size:19px;line-height:1.2;font-weight:600;letter-spacing:-0.01em;overflow-wrap:anywhere;text-wrap:balance}

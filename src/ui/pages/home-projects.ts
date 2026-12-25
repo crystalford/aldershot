@@ -63,11 +63,11 @@ const facts = (p: ProjectCard, now: number, twin: boolean): string =>
  * in, its level, and the one thing holding it there. A project is something
  * that grows, and a card that shows only a title can't show that.
  */
-function stands(st: NonNullable<ProjectCard["stands"]>, t: Tint): string {
+function stands(st: NonNullable<ProjectCard["stands"]>): string {
   const share = st.of > 0 ? Math.max(0, Math.min(1, st.done / st.of)) : 0;
   return `<span class="proj-stands" data-level="${esc(st.level)}" style="display:block;margin-top:12px">
-      <span aria-hidden="true" style="display:block;height:4px;border-radius:2px;background:rgba(0,0,0,0.28);overflow:hidden"><span style="display:block;height:100%;width:${(share * 100).toFixed(1)}%;background:${st.level === "Strong" ? ACCENT.green : t.lit}"></span></span>
-      <span style="display:block;margin-top:8px;font-size:${SIZE.meta};line-height:1.45;color:${t.lit}"><span data-content style="font-weight:600;color:${C.ink}">${esc(st.level)}</span> <span data-content>${esc(st.why)}</span></span>
+      <span aria-hidden="true" style="display:block;height:3px;border-radius:2px;background:rgba(236,236,241,0.1);overflow:hidden"><span style="display:block;height:100%;width:${(share * 100).toFixed(1)}%;background:${st.level === "Strong" ? ACCENT.green : C.ink70}"></span></span>
+      <span style="display:block;margin-top:8px;font-size:${SIZE.meta};line-height:1.45;color:${C.ink70}"><span data-content style="font-weight:600;color:${C.ink}">${esc(st.level)}</span> <span data-content>${esc(st.why)}</span></span>
     </span>`;
 }
 
@@ -82,22 +82,25 @@ const NEW_MS = 2 * 86_400_000;
 export const OLDER_MS = 14 * 86_400_000, OLDER_LEAST = 4;
 
 const tagOf = (p: ProjectCard, now: number): string => (p.landed ? PROJ_LANDED(p.landed) : p.madeAt && now - p.madeAt < NEW_MS ? PROJ_NEW : "");
-/** A frame of the film, or with none to show a cover drawn in its colour. */
+/** A cover's own ground: the app's dark, whoever's colour is drawn on it. */
+const COVER_GROUND = "#0E0E12", COVER_SHAPE = "#2E2E36";
+const cover = (p: ProjectCard, t: Tint): string => coverOf(p.id, { ...t, dark: COVER_GROUND, deep: COVER_SHAPE });
+/** A frame of the film, with its cover waiting under it for a picture that doesn't load; or with none to show a cover: its own shape, its colour only in what is drawn. */
 const face = (p: ProjectCard, t: Tint): string =>
-  p.poster ? `<img src="${esc(p.poster)}" alt="" loading="lazy" decoding="async" onerror="this.remove()" style="width:100%;height:100%;object-fit:cover">` : p.frame ? `<span class="proj-frame" data-content aria-hidden="true">${p.frame}</span>` : `<span class="proj-frame" data-cover aria-hidden="true">${coverOf(p.id, t)}</span>`;
+  p.poster ? `<img src="${esc(p.poster)}" alt="" loading="lazy" decoding="async" onerror="this.remove()" style="width:100%;height:100%;object-fit:cover"><span data-cover data-under aria-hidden="true">${cover(p, t)}</span>` : p.frame ? `<span class="proj-frame" data-content aria-hidden="true">${p.frame}</span>` : `<span class="proj-frame" data-cover aria-hidden="true">${cover(p, t)}</span>`;
 
 interface In { p: ProjectCard; t: Tint; now: number; twin: boolean }
-/** One project: its frame, its name and where it stands, in its colour. The first is large, with the way back into it. */
+/** One project: its frame, its name and where it stands, on the app's own flat dark card (decision 85: the owner, of cards filled with a colour each, "this looks bad… i dont think this fits for the aldershot looks"). The picture is what tells one from another. The first is large, with the way back into it. */
 function card({ p, t, now, twin }: In, big = false): string {
   const tag = big ? (p.landed ? PROJ_LANDED(p.landed) : "") : tagOf(p, now);
-  return `<div class="proj-card${big ? " proj-big" : ""}" style="background:${t.deep}"><a href="/p/${esc(p.id)}" style="color:${C.ink};text-decoration:none">
-    <span class="proj-face" style="background:${p.poster || p.frame ? "#0B0B0E" : t.dark}">${face(p, t)}</span>
-    <span class="proj-says">${big ? `<span style="display:block;margin-bottom:6px;font-size:${SIZE.meta};color:${t.lit}">${PROJ_LAST}</span>` : ""}
-    ${tag ? `<span data-content class="proj-tag" style="background:${t.lit};color:${t.dark}">${tag}</span>` : ""}
+  return `<div class="proj-card${big ? " proj-big" : ""}" style="background:${C.surface};box-shadow:inset 0 0 0 1px ${C.hairline}"><a href="/p/${esc(p.id)}" style="color:${C.ink};text-decoration:none">
+    <span class="proj-face" style="background:${COVER_GROUND}">${face(p, t)}</span>
+    <span class="proj-says">${big ? `<span style="display:block;margin-bottom:6px;font-size:${SIZE.meta};color:${C.ink45}">${PROJ_LAST}</span>` : ""}
+    ${tag ? `<span data-content class="proj-tag" style="background:rgba(94,184,201,0.14);color:${ACCENT.cyan}">${tag}</span>` : ""}
     <span data-content class="proj-name">${esc(p.title)}</span>
-    <span data-content style="display:block;margin-top:5px;font-size:${SIZE.meta};color:${t.lit}">${esc(facts(p, now, twin))}</span>
-    ${p.stands ? stands(p.stands, t) : ""}
-    ${big ? `<span class="proj-go" style="background:${t.lit};color:${t.dark}">${PROJ_GO}</span>` : ""}</span>
+    <span data-content style="display:block;margin-top:5px;font-size:${SIZE.meta};color:${C.ink45}">${esc(facts(p, now, twin))}</span>
+    ${p.stands ? stands(p.stands) : ""}
+    ${big ? `<span class="proj-go" style="background:${C.ink};color:${C.canvas}">${PROJ_GO}</span>` : ""}</span>
   </a><div class="proj-menu">${itemMenu("projects", p.id, p.title, p.kind.toLowerCase())}</div></div>`;
 }
 

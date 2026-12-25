@@ -493,6 +493,9 @@ if (talk) {
     if (main && nm) {
       const open = Array.from(main.querySelectorAll("details[data-scene]")).filter((d) => d.open).map((d) => d.getAttribute("data-scene"));
       main.innerHTML = nm.innerHTML;
+      /* Which film the page is drawn from now, for a shot open beside it (src/ui/pages/film-player.ts). */
+      const rev = doc.querySelector(".film-room[data-film-rev]"), room = document.querySelector(".film-room[data-film-rev]");
+      if (rev && room) room.setAttribute("data-film-rev", rev.getAttribute("data-film-rev"));
       for (const d of main.querySelectorAll("details[data-scene]")) if (open.includes(d.getAttribute("data-scene"))) d.open = true;
     }
     const pd = document.getElementById("film-play"), np = doc.getElementById("film-play");

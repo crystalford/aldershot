@@ -114,6 +114,12 @@ test("the film page's half: wide enough it opens the shot beside the film, follo
   /* Room for three columns: the panel has its own, and the player keeps its place. */
   assert.ok(js.includes('const three = matchMedia("(min-width:1500px)").matches;') && js.includes("(three ? room : first.root).appendChild(drawer);") && js.includes('if (three) room.classList.add("shot-wide");') && js.includes('room.classList.remove("shot-open", "shot-wide");'));
   assert.ok(js.includes('document.addEventListener("keydown", (e) => { if (e.key === "Escape" && drawer) closeShot(); });'));
+  /* The conversation comes with it (decision 84): moved, never copied, and put back where it was. */
+  assert.ok(js.includes('talkWas = document.createComment("talk"); talkCol.replaceWith(talkWas);') && js.includes("if (talkWas && talkCol) { talkWas.replaceWith(talkCol); talkWas = null; }") && js.includes("talkHome();\n    drawer.remove();"));
+  assert.ok(js.includes("if (talkCol && three) first.root.appendChild(talkCol);") && js.includes("drawer.appendChild(talkCol);"));
+  /* Something said that changes the film draws the panel again, and never over something typed in it. */
+  assert.ok(js.includes('if (!typed && theirs && theirs.getAttribute("data-film-rev") !== room.getAttribute("data-film-rev")) { shotLoads = 0; frame.contentWindow.location.reload(); }'));
+  assert.ok(!src("ui/shell.ts").includes(".film-room.shot-open>.film-talk{display:none}"));
   /* "You were here" is for coming back from a shot's own page. */
   assert.ok(js.includes("if (!a || e.defaultPrevented) return;"));
   /* The script is one template: a backtick would end it. */

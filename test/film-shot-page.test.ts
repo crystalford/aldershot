@@ -61,7 +61,7 @@ test("ACCEPTANCE: a shot waiting for its clip says so first, with Scout's press 
   assert.equal(jobIs(html), "picture");
   assert.ok(job(html).includes(`<span>${JOB.clip}</span>`) && job(html).includes(`>${JOB.scout.unsent}<`));
   /* Scout is the first press: a clip somebody speaks in is his to look for like any other real thing. */
-  assert.match(job(html), new RegExp(`<a data-fill href="/p/p1/film/fill\\?scene=s7"[^>]*>${JOB.scoutGo.unsent}</a><span[^>]*>${JOB.orBring}</span>`));
+  assert.match(job(html), new RegExp(`<form data-scout method="post" action="/p/p1/film/shot/scout"[^>]*><input type="hidden" name="at" value="s7:1"><button[^>]*>${JOB.scoutGo.unsent.replace("$", "\\$")}</button></form><span[^>]*>${JOB.orBring}</span>`));
   /* Every way that has controls on the page, in order, none open until one is pressed. */
   assert.deepEqual(ways(html), [["upload", "upload", false], ["lib", "lib", false], ["said", "said", false], ["link", "link", false]]);
   for (const [id] of ways(html)) {
@@ -87,13 +87,13 @@ test("ACCEPTANCE: something real says where Scout stands on it — not sent, out
   assert.ok(!job(unsent).includes(JOB.scout.looking) && !job(unsent).includes(JOB.scout.missed));
   /* Out looking: said, with no press to send him twice, and the ways to bring it in meanwhile. */
   const looking = page(at, { link: LINK, scout: "looking" });
-  assert.ok(job(looking).includes(`>${JOB.scout.looking}<`) && !job(looking).includes("data-fill") && job(looking).includes(`>${JOB.orBringNow}<`) && !job(looking).includes(`>${JOB.orBring}<`));
+  assert.ok(job(looking).includes(`>${JOB.scout.looking}<`) && !job(looking).includes("data-fill") && !job(looking).includes("data-scout") && job(looking).includes(`>${JOB.orBringNow}<`) && !job(looking).includes(`>${JOB.orBring}<`));
   assert.equal(row(looking), ROW.realNot.looking);
   assert.equal(ways(looking).length, 4);
   /* Back without it: said, and he can be sent again. */
   const missed = page(at, { link: LINK, scout: "missed" });
   assert.ok(job(missed).includes(`>${JOB.scout.missed}<`));
-  assert.match(job(missed), new RegExp(`<a data-fill href="/p/p1/film/fill\\?scene=s7"[^>]*>${JOB.scoutGo.missed}</a>`));
+  assert.match(job(missed), new RegExp(`name="at" value="s7:1"><button[^>]*>${JOB.scoutGo.missed.replace("$", "\\$")}</button></form>`));
   assert.equal(row(missed), ROW.realNot.not);
   /* Found, the row says so; and where he stands is only said of a shot that is his and empty. */
   assert.equal(row(page("s1:0", { link: LINK, scout: "missed" })), WAY_TEXT[wayOf("found")].name);
@@ -102,7 +102,11 @@ test("ACCEPTANCE: something real says where Scout stands on it — not sent, out
   assert.ok(!job(page("s3:0", { scout: "looking" })).includes(JOB.scout.looking) && job(page("s3:0", { scout: "looking" })).includes("data-fill"));  /* His newest run for this shot broke: said, and he can be sent again. */
   const broke = page(at, { link: LINK, scout: "broke" });
   assert.ok(job(broke).includes(`>${JOB.scout.broke}<`) && !job(broke).includes(JOB.scout.unsent));
-  assert.match(job(broke), new RegExp(`<a data-fill href="/p/p1/film/fill\\?scene=s7"[^>]*>${JOB.scoutGo.broke}</a>`));
+  assert.match(job(broke), new RegExp(`name="at" value="s7:1"><button[^>]*>${JOB.scoutGo.broke.replace("$", "\\$")}</button></form>`));
+  /* The press is the whole of it: its route sends for this shot alone, and only when it is his and nobody is out for it. */
+  const idx = readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8"), route = idx.slice(idx.indexOf('app.post("/p/:id/film/shot/scout"'), idx.indexOf("SEND SCOUT TO SOURCE A CLAIM"));
+  assert.ok(route.includes("planFill(now.film, ref.section, now.busy).scout.filter((r) => r.section === ref.section && r.i === ref.i)") && route.includes("if (his.length) await sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, his, []);"));
+  assert.match(JOB.scoutGo.unsent, /^Send Scout · up to \$\d+\.\d\d$/);
   /* The route says it from what the crew's runs say. */
   assert.ok(readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8").includes("scout: scoutOn(ref, now),"));
   const ref = { section: "s7", i: 1 }, run = (status: string, refs = [ref]) => ({ id: status, status, createdAt: 1, refs }), none = { busy: new Set<string>(), missed: [], runs: [] };
@@ -133,7 +137,7 @@ test("ACCEPTANCE: back without it but with links he can't listen to, Scout hands
   assert.ok(job(page(at, { link: LINK, scout: "missed", scoutBack })).includes(`${JOB.scout.missed} <span data-content>${says}</span>`));
   for (const s of ["looking", "broke", null] as const) assert.ok(!page(at, { link: LINK, scout: s, scoutBack }).includes("He searched"), String(s));
   /* He can still be sent again; and none of it when he is out, or broke, or found nothing like it. */
-  assert.ok(job(html).includes(`>${JOB.scoutGo.missed}</a>`));
+  assert.ok(job(html).includes(`>${JOB.scoutGo.missed}</button>`));
   for (const more of [{ scout: "looking", unheard }, { scout: "broke", unheard }, { scout: "missed", unheard: [] }, { unheard }] as Array<Partial<ShotPageData>>) assert.ok(!page(at, { link: LINK, ...more }).includes('id="unheard"'), JSON.stringify(more).slice(0, 40));
 });
 
@@ -141,7 +145,7 @@ test("a picture Aldershot would find or draw: its own press first, and the ways 
   const html = page("s5:0", { link: LINK });
   assert.equal(jobIs(html), "picture");
   assert.ok(job(html).includes(`<span>${JOB.picture}</span>`) && job(html).includes(`>${JOB.scout.unsent}<`));
-  assert.match(job(html), new RegExp(`<a data-fill href="/p/p1/film/fill\\?scene=s5"[^>]*>${JOB.scoutGo.unsent}</a><span[^>]*>${JOB.orBring}</span>`));
+  assert.match(job(html), new RegExp(`<form data-scout method="post" action="/p/p1/film/shot/scout"[^>]*><input type="hidden" name="at" value="s5:0"><button[^>]*>${JOB.scoutGo.unsent.replace("$", "\\$")}</button></form><span[^>]*>${JOB.orBring}</span>`));
   assert.ok(job(html).includes('<div class="shot-ways" data-second>'));
   assert.ok(ways(html).length >= 2 && ways(html).every(([, , on]) => !on), "none is open until one is pressed");
   /* Its line isn't recorded either: said, second. */

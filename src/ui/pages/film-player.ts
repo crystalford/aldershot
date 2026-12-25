@@ -839,6 +839,10 @@ if (players.length) {
   const SHOT_KEY = "aldershot:shot-open:" + first.root.getAttribute("data-project");
   const roomy = () => typeof matchMedia === "function" && matchMedia("(min-width:1180px)").matches;
   let drawer = null, frame = null, full = null, shotLoads = 0, shotMarks = [], shotAt = "";
+  /* THE CONVERSATION STAYS WITH AN OPEN SHOT (decision 84): under the player where the panel has a column of its own, and in the panel, behind its own switch, where it hasn't. The column itself is moved, never copied, so what is typed in it and what it is saying go with it; its place is held for when the shot closes. */
+  const talkCol = document.getElementById("talk");
+  let talkWas = null, typed = false;
+  const talkHome = () => { if (talkWas && talkCol) { talkWas.replaceWith(talkCol); talkWas = null; } };
   const markShot = (at) => {
     shotMarks.forEach((x) => x.classList.remove("shot-on"));
     const row = at ? document.querySelector('.film-shot[data-shot="' + at + '"]') : null;
@@ -850,6 +854,7 @@ if (players.length) {
   };
   const closeShot = () => {
     if (!drawer) return;
+    talkHome();
     drawer.remove(); drawer = frame = full = null; shotAt = "";
     room.classList.remove("shot-open", "shot-wide");
     markShot(null);
@@ -865,6 +870,8 @@ if (players.length) {
     const here = loc.pathname + "?" + q.toString() + loc.hash;
     full.href = here;
     shotAt = at;
+    typed = false;
+    doc.addEventListener("input", () => { typed = true; });
     shotLoads += 1;
     const theirs = doc.querySelector("[data-film-rev]"), mine = room.getAttribute("data-film-rev");
     /* Never on the panel's first page: a page made again opens the panel again, and that one is drawn from the same film. */
@@ -893,11 +900,29 @@ if (players.length) {
       frame.addEventListener("load", onShotLoad);
       bar.append(name, full, shut);
       drawer.append(bar, frame);
+      if (talkCol) { talkWas = document.createComment("talk"); talkCol.replaceWith(talkWas); }
       /* Room for three: the panel has a column to itself, the whole height of the window, and the player keeps its place. Less: it goes under the player. Chosen as it opens; a frame moved in the page loads again. */
       const three = matchMedia("(min-width:1500px)").matches;
       (three ? room : first.root).appendChild(drawer);
       room.classList.add("shot-open");
       if (three) room.classList.add("shot-wide");
+      if (talkCol && three) first.root.appendChild(talkCol);
+      else if (talkCol) {
+        drawer.appendChild(talkCol);
+        const tabs = ["This shot", "Conversation"].map((label, k) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = label;
+          b.setAttribute("data-shot-tab", k ? "talk" : "shot");
+          b.setAttribute("aria-pressed", k ? "false" : "true");
+          b.addEventListener("click", () => { drawer.classList.toggle("talk-on", !!k); tabs.forEach((x) => x.setAttribute("aria-pressed", String(x === b))); });
+          return b;
+        });
+        const pair = document.createElement("div");
+        pair.className = "shot-tabs";
+        pair.append(...tabs);
+        name.replaceWith(pair);
+      }
     }
     shotLoads = 0;
     const u = new URL(href, location.href);
@@ -914,6 +939,14 @@ if (players.length) {
       openShot(a.getAttribute("href"));
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && drawer) closeShot(); });
+    /* Something said beside an open shot can change the film: its row is marked again, and the panel is drawn again from the film as it now is, unless something is typed in it that hasn't been sent. */
+    document.addEventListener("film-redrawn", () => {
+      if (!drawer) return;
+      markShot(shotAt);
+      let theirs = null;
+      try { theirs = frame.contentDocument.querySelector("[data-film-rev]"); } catch (e) {}
+      if (!typed && theirs && theirs.getAttribute("data-film-rev") !== room.getAttribute("data-film-rev")) { shotLoads = 0; frame.contentWindow.location.reload(); }
+    });
     if (typeof matchMedia === "function") matchMedia("(min-width:1180px)").addEventListener("change", () => { if (!roomy()) closeShot(); });
     /* Only the page that made itself again for the panel opens it again, once: a visit later is a film with no shot open. */
     try { const was = sessionStorage.getItem(SHOT_KEY); sessionStorage.removeItem(SHOT_KEY); if (was && roomy()) openShot(was); } catch (e) {}

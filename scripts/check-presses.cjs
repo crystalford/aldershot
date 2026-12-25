@@ -1092,8 +1092,8 @@ async function main() {
       const says = (await page.locator('[data-row="picture"] .shot-val').innerText()).trim();
       /* Something real that nobody has found says so: the row names what the shot is now, and Scout's press is on the page. */
       if (says !== "Something real, not found yet") return "saved as something real, the Picture row says “" + says + "”";
-      const scout = page.locator("#job a[data-fill]");
-      if ((await scout.innerText().catch(() => "")).trim() !== "Have Scout look for it" || !/\/film\/fill\?scene=s1$/.test((await scout.getAttribute("href")) || "")) return "the shot doesn't offer to send Scout for it";
+      const scout = page.locator('#job form[data-scout][action$="/film/shot/scout"]');
+      if (!/^Send Scout · up to \$/.test((await scout.locator("button").innerText().catch(() => "")).trim()) || (await scout.locator('input[name="at"]').getAttribute("value")) !== "s1:0") return "the shot doesn't offer to send Scout for it, with the most it can cost";
       if (!(await page.locator('[role="status"]').filter({ hasText: "Changed." }).count())) return "the page didn't say it changed";
       /* Something real can be brought in several ways: none is open until one is pressed, and then only that one. */
       const open = () => page.locator("[data-bring-body]").evaluateAll((l) => l.filter((x) => x.offsetParent !== null).map((x) => x.dataset.bringBody));
@@ -1138,7 +1138,15 @@ async function main() {
       /* It is the shot's own page, without what the film page already has. */
       if ((await f.locator("#job").count()) !== 1) return "the panel isn't the shot's page";
       if (await f.locator(".shot-film, .bar-row").count()) return "the panel repeats the bar or the film's list";
-      if (await page.locator(".film-talk").isVisible()) return "the conversation is still beside it";
+      /* The conversation is behind the panel's switch, and what is typed in it is still there after the shot is looked at again. */
+      const say = page.locator(".shot-drawer #talk form.film-say textarea");
+      if (await say.isVisible()) return "the conversation is over the shot before it is asked for";
+      await page.locator('[data-shot-tab="talk"]').click();
+      if (!(await say.isVisible())) return "the panel's switch didn't show the conversation";
+      await say.fill("half a thought");
+      await page.locator('[data-shot-tab="shot"]').click();
+      if ((await say.isVisible()) || !(await f.locator("#job").isVisible())) return "the switch didn't go back to the shot";
+      if ((await say.inputValue()) !== "half a thought") return "what was typed in the conversation was lost";
       if (!(await page.locator(".film-now .now-play").isVisible())) return "the player isn't over the panel";
       const marked = () => page.locator(".film-shot.shot-on").evaluateAll((l) => l.map((x) => x.getAttribute("data-shot")));
       const first = await until(async () => JSON.stringify(await marked()) === '["s1:0"]' || "the storyboard marks " + JSON.stringify(await marked()) + ", not the shot that is open", 4000);
@@ -1179,6 +1187,14 @@ async function main() {
         const wide = await until(async () => Boolean(inPanel()) && (await page.locator(".film-room.shot-open.shot-wide > .shot-drawer").count()) === 1 || "in a wide window the panel isn't in a column of its own", 6000);
         if (wide !== true) return wide;
         if (!(await page.locator(".film-now .now-words").isVisible())) return "in a wide window the player lost its words to the panel";
+        /* The conversation is under the player; something said there changes the film, and the open shot is drawn again from it. */
+        const box = page.locator(".film-now > #talk form.film-say textarea");
+        if (!(await box.isVisible())) return "in a wide window the conversation isn't under the player";
+        const before = await rev();
+        await box.fill("captions on");
+        await box.press("Enter");
+        const follows = await until(async () => { try { const now = await rev(), f = inPanel(); return now !== before && Boolean(f) && (await f.locator("[data-film-rev]").first().getAttribute("data-film-rev")) === now; } catch (e) { return false; } }, 12000);
+        if (follows !== true) return "said beside an open shot, a change to the film didn't reach the shot";
         await page.locator('.film-shot[data-shot="s1:1"] .film-shot-says').click({ position: { x: 6, y: 6 } });
         const went = await until(async () => { const f = inPanel(); return Boolean(f) && new URL(f.url()).searchParams.get("at") === "s1:1" && JSON.stringify(await marked()) === '["s1:1"]'; }, 6000);
         if (went !== true) return "with a shot open, a press on another shot's line didn't take the panel to it";
