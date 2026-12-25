@@ -17,6 +17,7 @@
 import { TOLD_FIRST, toldChoice, type ToldWay } from "../../film-wide.ts";
 import { C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
+import { CUE_LIKE, CUE_SAYS, handoff } from "./handoff.ts";
 
 export interface FilmNewData {
   title?: string;
@@ -71,6 +72,8 @@ export function renderFilmNew(d: FilmNewData = {}): string {
       <label for="film-script" style="${name}">The script</label>
       <textarea id="film-script" name="script" required rows="18" style="${field};resize:vertical">${esc(d.script ?? "")}</textarea>
       <div style="margin-top:8px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">A line starting with # names a scene. A line like “Act 2: The bill” starts an act. With neither, scenes are made about a minute and a half long.</div>
+      <div style="margin-top:6px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">${CUE_SAYS}<br><span style="color:${C.ink70}">${CUE_LIKE}</span></div>
+      ${handoff()}
       <div class="film-told" style="margin-top:18px">${toldChoice(d.told ?? TOLD_FIRST)}
         <div style="margin-top:6px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">You can change this later under Rules.</div>
       </div>
