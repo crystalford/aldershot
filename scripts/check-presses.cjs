@@ -712,6 +712,29 @@ async function main() {
       await go(BASE + pid);
       return (await page.locator("#pile-into option:checked").innerText()) === "Presses, a pile" || "the pile doesn't know its film";
     });
+    await press("a loose paste in the script box is said before anything is made, goes to a pile in one press, and can still be laid out as it is", async () => {
+      const loose = "The grass held the soil. https://example.org/grass 0:30\n\nThen the wind came.";
+      await go(BASE + "/film/new");
+      await page.locator("#film-title").fill("Presses, a loose paste");
+      await page.locator("#film-script").fill(loose);
+      await Promise.all([page.waitForNavigation(), page.locator("button", { hasText: "Lay it out" }).click()]);
+      if (!/1 thing in it that isn.t words to say/.test(await page.locator(".loose").innerText())) return "it isn't said: " + page.url();
+      await Promise.all([page.waitForNavigation(), page.locator(".loose button", { hasText: "Sort it for me" }).click()]);
+      if (!/\/pile\//.test(page.url()) || !/Presses, a loose paste/.test(await page.locator(".pile-doc").innerText()) || !/1 link/.test(await page.locator(".pile-doc").innerText())) return "it isn't a pile with the paste in it: " + page.url();
+      await go(BASE + "/film/new");
+      await page.locator("#film-title").fill("Presses, a loose paste");
+      await page.locator("#film-script").fill(loose);
+      await Promise.all([page.waitForNavigation(), page.locator("button", { hasText: "Lay it out" }).click()]);
+      await Promise.all([page.waitForNavigation(), page.locator(".loose button", { hasText: "Lay it out as it is" }).click()]);
+      if (!/\/p\/.+\/film/.test(page.url())) return "as it is, it isn't a film: " + page.url();
+      const mid = page.url().split("/p/")[1].split("/")[0];
+      await go(BASE + "/p/" + mid + "/film/script");
+      await page.locator(".swap textarea[name=script]").fill(loose + "\n\nMore: https://example.org/wind");
+      await Promise.all([page.waitForNavigation(), page.locator(".swap form button", { hasText: "See what changes" }).click()]);
+      if (!/2 things/.test(await page.locator(".loose").innerText())) return "the change-script page doesn't say it";
+      await Promise.all([page.waitForNavigation(), page.locator(".loose button", { hasText: "Sort it for me" }).click()]);
+      return (/\/pile\//.test(page.url()) && (await page.locator(".pile-doc").count()) === 1) || "it didn't go to a pile from there: " + page.url();
+    });
     await press("a sorted pile: a clip beside the script is put in it, what is changed is kept, and it goes into a film there already is", async () => {
       const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, for a pile", script: "The grass held the soil for ten thousand years." }, maxRedirects: 0 }), mid = String(made.headers()["location"] || "").split("/")[2];
       const again = await page.request.get(BASE + "/pile/fix-pile-sorted");

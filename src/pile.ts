@@ -99,6 +99,17 @@ export function cutPile(docs: readonly PileDoc[]): Cut {
   return { passages, links };
 }
 
+/**
+ * How much of a script isn't one yet: links written into the words, and rows
+ * of a table. Laid out as it is, each would be read out as something said. The
+ * pages a script is pasted into count these and offer to have it sorted (the
+ * owner, 25 Dec: "aren't we using Claude too, so Claude can reason").
+ */
+export function looseIn(script: string): number {
+  const bare = script.replace(/\[[^\]\n]*\]/g, " ");
+  return new Set([...bare.matchAll(URL_IN)].map((m) => tidyUrl(m[0]))).size + bare.split("\n").filter((l) => /^\s*\|.*\|\s*$/.test(l) && !/https?:\/\//.test(l)).length;
+}
+
 /** Whether something in the pile is already a finished package: it can be used as it is, with nobody asked. */
 export function finishedIn(docs: readonly PileDoc[]): number {
   return docs.findIndex((d) => { const r = cuesIn(d.text); return !d.text.includes(HANDOFF.slice(0, 60)) && !r.problems.length && r.parts.filter((p) => p.words && (p.cues.length || p.quiet.length)).length >= 2; });

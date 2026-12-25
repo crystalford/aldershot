@@ -17,12 +17,13 @@ import type { FilmClip } from "../../film-clips.ts";
 import { isPhoto } from "../../film-clips.ts";
 import type { Has, Line, ScriptBefore, SwapSeen } from "../../film-swap-store.ts";
 import { fmt } from "../../rules.ts";
-import { handoff } from "./handoff.ts";
+import { handoff, loose } from "./handoff.ts";
 import { touched } from "./projects.ts";
 
 export const SWAP_HEAD = "Change the script";
 export const SWAP_SAYS = "This is the script as it is now. Change it here, or paste a new one over it. You’ll see what it does to the film before anything changes.";
 export const SWAP_SEE = "See what changes";
+export const SWAP_AS_IS = "See what changes as it is";
 export const SWAP_USE = "Use this script";
 export const SWAP_EDIT = "Back to the script";
 export const SWAP_SAFE = "Nothing is deleted. You can put the old script back with one press.";
@@ -58,6 +59,8 @@ export interface SwapPageData {
   /** What the script in the box would do. */
   seen: SwapSeen | null;
   problem?: string;
+  /** How many things in what was pasted aren't words to say (src/pile.ts, looseIn). */
+  loose?: number;
   put?: boolean;
 }
 
@@ -119,11 +122,12 @@ export function renderSwap(d: SwapPageData): string {
   const head = `<a href="/p/${esc(d.projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink70}">‹ Back to the film</a>
     <h1 style="margin:14px 0 0;font-size:26px;line-height:1.25;font-weight:600">${SWAP_HEAD}</h1>`;
   if (d.seen) return `<div class="swap" style="max-width:760px">${head}${preview(d, d.seen)}</div>`;
-  const post = (inner: string): string => `<form method="post" action="/p/${esc(d.projectId)}/film/script" style="margin:0">${inner}</form>`;
+  const post = (inner: string, id = ""): string => `<form method="post" action="/p/${esc(d.projectId)}/film/script"${id ? ` id="${id}"` : ""} style="margin:0">${inner}</form>`;
   return `<div class="swap" style="max-width:760px">${head}
     <div style="margin-top:8px;${say}">${SWAP_SAYS}</div>
     ${d.problem ? `<div data-content role="alert" style="margin-top:16px;font-size:${SIZE.body};line-height:1.6">${esc(d.problem)}</div>` : ""}
-    ${post(`<textarea name="script" data-content required rows="22" aria-label="${SWAP_HEAD}" style="${field};margin-top:16px">${esc(d.script)}</textarea><button type="submit" style="${strong};margin-top:12px">${SWAP_SEE}</button>`)}
+    ${d.loose ? loose(d.loose, "swap-form", SWAP_AS_IS, `<input type="hidden" form="swap-form" name="for" value="${esc(d.projectId)}"><input type="hidden" form="swap-form" name="title" value="${esc(d.title)}">`) : ""}
+    ${post(`<textarea name="script" data-content required rows="22" aria-label="${SWAP_HEAD}" style="${field};margin-top:16px">${esc(d.script)}</textarea><button type="submit" style="${strong};margin-top:12px">${SWAP_SEE}</button>`, "swap-form")}
     ${handoff()}
     <div style="margin-top:12px;${say}">Got more notes, documents and links for it? <a href="/pile?for=${esc(d.projectId)}" style="color:${C.ink}">Sort them into a script first</a></div>
     ${

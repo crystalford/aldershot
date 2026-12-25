@@ -12,13 +12,15 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { besideOf, cueLine, cutPile, finishedIn, pileAsk, pileCost, PILE_MAX, plain, putOf, readSorted, readWritten, SORT_ROOM, sortCost, sortedScript, timeIn, unbacked, writtenScript, type PileDoc } from "../src/pile.ts";
+import { besideOf, cueLine, cutPile, finishedIn, looseIn, pileAsk, pileCost, PILE_MAX, plain, putOf, readSorted, readWritten, SORT_ROOM, sortCost, sortedScript, timeIn, unbacked, writtenScript, type PileDoc } from "../src/pile.ts";
 import { askPile, getPile, makePile, PILE_PROBLEMS, PILE_STALE_MS, pileCut, pilesOf, putPileAway, runPile, saveScript, scriptOfPile, setDocs, switchDoc, working } from "../src/pile-store.ts";
 import { pasted, readPileFile, unwrapped } from "../src/pile-read.ts";
 import { cuesIn, HANDOFF } from "../src/film-cues.ts";
 import { scriptToFilm } from "../src/film-script.ts";
 import { ModelCallFailed } from "../src/llm.ts";
 import { PILE, PILE_GROUPS, renderPile, renderPiles } from "../src/ui/pages/pile.ts";
+import { LAY_AS_IS, renderFilmNew } from "../src/ui/pages/film-new.ts";
+import { LOOSE_SAYS, LOOSE_SORT } from "../src/ui/pages/handoff.ts";
 import { fakeD1 } from "./helpers/fake-d1.ts";
 
 const SQL = readFileSync(join(import.meta.dirname, "../migrations/schema.sql"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*--.*$/gm, "");
@@ -129,6 +131,18 @@ test("something put into the script by hand goes in as what it is: a link as a c
   assert.equal(one(`Words here. [photo: x | ${A}]`), `Words here. [photo: x | ${A}]`);
 });
 
+test("ACCEPTANCE: a paste that isn't a script yet is known by rule: links in the words and rows of a table, and never a cue or a mark", () => {
+  assert.equal(looseIn(`# One\n\nThe grass held.\n[clip: Grass | ${A} | 0:30]\n\nIt cost [check: how much]. He said it [laughing].`), 0);
+  assert.equal(looseIn(`The grass held. ${A} 0:30\n\nWind: [here](${B})\n\nAgain ${A}.`), 2, "each link once");
+  assert.equal(looseIn(`| What | Time |\n| Grass | 0:30 |\n| Wind | ${B} |`), 3, "a row with a link is counted as its link");
+  const page = renderFilmNew({ title: "Dust", script: `Grass ${A}`, loose: 1 });
+  assert.ok(page.includes(LOOSE_SAYS(1)) && page.includes(`formaction="/pile"`) && page.includes(LOOSE_SORT) && page.includes(`name="asis" value="1"`) && page.includes(LAY_AS_IS));
+  assert.match(page, /<form method="post" action="\/film\/new" id="film-new-form"/);
+  assert.ok(!renderFilmNew({ title: "Dust", script: "Grass." }).includes(LOOSE_SORT));
+  const src = readFileSync(join(import.meta.dirname, "../src/index.ts"), "utf8"), made = src.slice(src.indexOf('app.post("/film/new"'), src.indexOf("createFilmFromScript(c.env.DB, user.id, input)"));
+  assert.match(made, /looseIn\(input\.script\)[\s\S]*if \(notYet\) return/, "nothing is made of a paste before it is said");
+});
+
 test("a finished package in the pile is known, so nobody pays to have it sorted", () => {
   const whole = `# One\n\nThe grass held.\n[clip: Grass | ${A} | 0:30]\n\nIt went.\n[draw: Bare ground]`;
   assert.equal(finishedIn([...DOCS, { name: "f", text: whole }]), 4);
@@ -192,11 +206,14 @@ test("something left out is kept and not read, and can be put back", async () =>
 
 test("ACCEPTANCE: a file is read or said by its name: text here, the rest by the converter, with its own headings taken off", async () => {
   const file = (name: string, text: string, size = text.length) => ({ name, size, arrayBuffer: async () => new TextEncoder().encode(text).buffer as ArrayBuffer });
-  const ai = { toMarkdown: async (f: { name: string }) => (f.name === "bad.pdf" ? { format: "error", error: "x" } : { format: "markdown", data: `# ${f.name}\n## Metadata\n- PDFFormatVersion=1.4\n\n## Contents\n### Page 1\nThe grass held.\n\n### Page 2\nIt went.` }) };
+  const types: string[] = [];
+  const ai = { toMarkdown: async (f: { name: string; blob: Blob }, ...more: unknown[]) => (assert.equal(more.length, 0, "no options"), types.push(f.blob.type), f.name === "bad.pdf" ? { format: "error", error: "x" } : { format: "markdown", data: `# ${f.name}\n## Metadata\n- PDFFormatVersion=1.4\n\n## Contents\n### Page 1\nThe grass held.\n\n### Page 2\nIt went.` }) };
   assert.deepEqual(await readPileFile(ai, file("a.md", "# Hi\n\nThere")), { doc: { name: "a.md", text: "# Hi\n\nThere" } });
   assert.deepEqual(await readPileFile(ai, file("a.pdf", "%PDF")), { doc: { name: "a.pdf", text: "The grass held.\n\nIt went." } });
   assert.equal(unwrapped("# My own heading\n\nWords.\n\n## Contents of the box\n\nMore."), "# My own heading\n\nWords.\n\n## Contents of the box\n\nMore.");
-  for (const [f, why] of [[file("bad.pdf", "x"), /bad\.pdf has no words/], [file("a.png", "x"), /a\.png can’t be read here/], [file("a.txt", "x", 9e6), /a\.txt is over 8MB/], [file("e.txt", " \n"), /e\.txt has no words/]] as const) assert.match((await readPileFile(ai, f) as { problem: string }).problem, why);
+  for (const [f, why] of [[file("bad.pdf", "x"), /bad\.pdf couldn’t be read\. Copy the words/], [file("a.png", "x"), /a\.png can’t be read here/], [file("a.txt", "x", 9e6), /a\.txt is over 8MB/], [file("e.txt", " \n"), /e\.txt has no words/]] as const) assert.match((await readPileFile(ai, f) as { problem: string }).problem, why);
+  assert.deepEqual(types.slice(0, 2), ["application/pdf", "application/pdf"], "the converter is told what the file is");
+  assert.equal(((await readPileFile({ toMarkdown: async () => { throw new Error("down\n\u2019x"); } }, file("a.docx", "x"))) as { why: string }).why, "down x");
   assert.match((await readPileFile({ toMarkdown: async () => { throw new Error("down"); } }, file("a.docx", "x")) as { problem: string }).problem, /couldn’t be opened just now/);
   assert.deepEqual([pasted("  "), pasted("## The plough\nx")!.name, pasted(`${A}`)!.name], [null, "The plough", "Pasted"]);
 });

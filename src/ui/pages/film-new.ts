@@ -17,7 +17,7 @@
 import { TOLD_FIRST, toldChoice, type ToldWay } from "../../film-wide.ts";
 import { C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
-import { CUE_LIKE, CUE_SAYS, handoff } from "./handoff.ts";
+import { CUE_LIKE, CUE_SAYS, handoff, loose } from "./handoff.ts";
 
 export interface FilmNewData {
   title?: string;
@@ -37,7 +37,11 @@ export interface FilmNewData {
   drafting?: boolean;
   /** How the film is told, when it was chosen before this page (src/film-wide.ts, TOLD_WAYS). */
   told?: ToldWay;
+  /** How many things in what was pasted aren't words to say (src/pile.ts, looseIn). */
+  loose?: number;
 }
+
+export const LAY_AS_IS = "Lay it out as it is";
 
 /** Said while the first draft is being written, from the essay door. */
 export const DRAFTING = "Writing a first draft of the script from your sentence. It takes a few seconds, and you read it before anything is made.";
@@ -65,7 +69,8 @@ export function renderFilmNew(d: FilmNewData = {}): string {
     <div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Got notes, documents and links and no script yet? <a href="/pile" style="color:${C.ink}">Sort a pile into a film</a></div>
     ${d.drafted ? `<div class="film-drafted" data-content role="status" style="margin-top:14px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">${esc(d.drafted)}</div>` : ""}
     ${d.problem ? `<div data-content role="alert" style="margin-top:14px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">${esc(d.problem)}</div>` : ""}
-    <form method="post" action="/film/new" style="margin:0">
+    ${d.loose ? loose(d.loose, "film-new-form", LAY_AS_IS) : ""}
+    <form method="post" action="/film/new" id="film-new-form" style="margin:0">
       <label for="film-title" style="${name}">What it’s called</label>
       <input id="film-title" name="title" type="text" required maxlength="140" value="${esc(d.title ?? "")}" style="${field}">
       <label for="film-claim" style="${name}">What it argues, in a sentence <span style="font-weight:400;color:${C.ink45}">(you can leave this)</span></label>

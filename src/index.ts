@@ -141,7 +141,7 @@ import { latestFilmRender, filmRenders, filmStands } from "./film-render.ts";
 import type { Receipt } from "./film-plan.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { askPile, finished, getPile, makePile, pileFor, pilesOf, putPileAway, saveScript, setDocs, switchDoc } from "./pile-store.ts";
-import type { PileDoc } from "./pile.ts";
+import { looseIn, type PileDoc } from "./pile.ts";
 import { pasted, readPileFile } from "./pile-read.ts";
 import { renderPile, renderPiles, type PilePageData } from "./ui/pages/pile.ts";
 import { renderFilmNew } from "./ui/pages/film-new.ts";
@@ -2476,6 +2476,8 @@ app.post("/p/:id/film/script", async (c) => {
     return c.redirect(used ? `${at}/shot?at=${encodeURIComponent(text("at"))}` : `${at}/script#aside`, 303);
   }
   const script = text("script");
+  const notYet = f.do || text("asis") === "1" ? 0 : looseIn(script);
+  if (notYet) return scriptPage(c, project, user.email, { script: script.slice(0, SCRIPT_MAX), loose: notYet }, 422);
   try {
     if (f.do === "use") {
       await swapIn(c.env.DB, project.id, script, project.title || "Untitled");
@@ -4729,6 +4731,9 @@ app.post("/film/new", async (c) => {
   const f = await c.req.parseBody();
   const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
   const input = { title: text("title").slice(0, 140), claim: text("claim").slice(0, 300), script: text("script") };
+  /* Not a script yet: said, with the offer to have it sorted, before anything is made of it (src/pile.ts, looseIn). A pile's own script was sorted already. */
+  const notYet = text("asis") === "1" || text("pile") ? 0 : looseIn(input.script);
+  if (notYet) return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew({ ...input, script: input.script.slice(0, SCRIPT_MAX), loose: notYet, told: toldAsked(f.told) })), 422);
   try {
     const id = await createFilmFromScript(c.env.DB, user.id, input);
     /* How it is told, chosen on the form: two film-wide rules, there to read and switch under Rules (decision 61). */
@@ -4753,15 +4758,20 @@ app.post("/film/new", async (c) => {
  */
 const PILE_BODY_MAX = 40 * 1024 * 1024;
 /** What came in the box, read: each thing as words, and why for each that couldn't be. */
-async function pileIn(env: Env, f: Record<string, unknown>): Promise<{ docs: PileDoc[]; problems: string[] }> {
-  const docs: PileDoc[] = [], problems: string[] = [], files = ([] as unknown[]).concat(f.files ?? []).filter((x): x is File => x instanceof File && Boolean(x.name));
+async function pileIn(c: Ctx, f: Record<string, unknown>): Promise<{ docs: PileDoc[]; problems: string[] }> {
+  const env = c.env, docs: PileDoc[] = [], problems: string[] = [], whys: string[] = [], files = ([] as unknown[]).concat(f.files ?? []).filter((x): x is File => x instanceof File && Boolean(x.name));
   for (const file of files) {
     const r = await readPileFile(env.AI as never, file);
     if ("doc" in r) docs.push(r.doc);
-    else problems.push(r.problem);
+    else { problems.push(r.problem); if (r.why) whys.push(r.why); }
   }
+  /* Why the converter refused a file, in its own words, on the answer to the person whose file it was: the one way to see it from the page. */
+  if (whys.length) c.header("x-pile-why", whys.join(" | ").slice(0, 400));
   const typed = pasted(typeof f.text === "string" ? f.text : "");
   if (typed) docs.push(typed);
+  /* Sent on from a page a script is pasted into, as what it is called there. */
+  const script = pasted(typeof f.script === "string" ? f.script : "");
+  if (script) docs.push({ name: (typeof f.title === "string" && f.title.trim().slice(0, 140)) || script.name, text: script.text });
   if (!docs.length && !problems.length) problems.push("Choose a file or paste something first.");
   return { docs, problems };
 }
@@ -4785,7 +4795,7 @@ app.post("/pile", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
   if (pileTooBig(c)) return pilesPage(c, user, "", [PILE_TOO_BIG], 422);
-  const f = await c.req.parseBody({ all: true }), { docs, problems } = await pileIn(c.env, f), into = typeof f.for === "string" ? f.for : "";
+  const f = await c.req.parseBody({ all: true }), { docs, problems } = await pileIn(c, f), into = typeof f.for === "string" ? f.for : "";
   if (!docs.length) return pilesPage(c, user, into, problems, 422);
   const id = await makePile(c.env.DB, user.id, docs, into && (await getProject(c.env.DB, into, user.id)) ? into : null);
   /* What couldn't be read is said on the pile it isn't in. */
@@ -4808,7 +4818,7 @@ app.post("/pile/:id", async (c) => {
   const f = await c.req.parseBody({ all: true }), text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : ""), back = (q = "") => c.redirect(`/pile/${pile.id}${q}`, 303);
   switch (text("do")) {
     case "add": {
-      const { docs, problems } = await pileIn(c.env, f);
+      const { docs, problems } = await pileIn(c, f);
       if (docs.length && !(await setDocs(c.env.DB, pile, [...pile.docs, ...docs]))) problems.push("This pile has been sorted already. Start again with the same pile to add to it.");
       return problems.length ? pilePage(c, user, pile.id, { problems }, 422) : back();
     }
