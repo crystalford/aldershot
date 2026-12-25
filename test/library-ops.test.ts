@@ -16,15 +16,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 
-import { fakeD1, fakeR2, schema } from "./helpers/fake-d1.ts";
+import { fakeD1, fakeR2, realSchema } from "./helpers/fake-d1.ts";
 import { closeAccount, purge, rename, restore, softDelete } from "../src/library-ops.ts";
 
 const ME = "USER_ME";
 const THEM = "USER_THEM";
 
 function world() {
+  /*
+   * THE REAL SCHEMA, WITH ITS REFERENCES ENFORCED, as D1 enforces them. This
+   * ran on a hand-written copy that declared none, so "delete for good"
+   * passed here for months while the real database refused it for anything
+   * with a row under it (25 Dec 2026; src/erase.ts).
+   */
   const sqlite = new DatabaseSync(":memory:");
-  schema(sqlite);
+  realSchema(sqlite);
   const db = fakeD1(sqlite);
 
   const R2 = fakeR2({
@@ -44,9 +50,9 @@ function world() {
   sqlite.exec(`
     INSERT INTO v2_users (id,email,plan,is_owner,created_at) VALUES
       ('${ME}','me@example.com','free',0,1), ('${THEM}','them@example.com','free',0,1);
-    INSERT INTO sources (id,user_id,title,r2_key,poster_r2_key,created_at) VALUES
-      ('S1','${ME}','my video','u/USER_ME/sources/S1/original.mp4','u/USER_ME/sources/S1/poster.jpg',1),
-      ('S9','${THEM}','their video','u/USER_THEM/sources/S9/original.mp4',NULL,1);
+    INSERT INTO sources (id,user_id,title,origin,r2_key,poster_r2_key,created_at) VALUES
+      ('S1','${ME}','my video','upload','u/USER_ME/sources/S1/original.mp4','u/USER_ME/sources/S1/poster.jpg',1),
+      ('S9','${THEM}','their video','upload','u/USER_THEM/sources/S9/original.mp4',NULL,1);
     INSERT INTO v2_projects (id,user_id,title,kind,source_id,created_at,updated_at) VALUES
       ('P1','${ME}','edit one','cut','S1',1,1),
       ('P2','${ME}','edit two','cut','S1',1,1),

@@ -12,7 +12,7 @@ import { askClaude, askSaid, centsSay, keptOf, readSaid, runSaid, saidCost, said
 import { createFilmFromScript } from "../src/film-store.ts";
 import { purge } from "../src/library-ops.ts";
 import { saidBlock, saidSpent, SAID_ADD_KEY, SAID_NONE, SAID_NO_KEY, SAID_UNHEARD, SAID_USE, SAID_WAIT } from "../src/ui/pages/film-shot.ts";
-import { fakeD1, schema } from "./helpers/fake-d1.ts";
+import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
 
 const src = (...p: string[]) => readFileSync(join(import.meta.dirname, "..", ...p), "utf8");
 const KEY = "sk-ant-api03-THE-PERSONS-OWN-KEY-0000";
@@ -24,7 +24,7 @@ const YT = "https://www.youtube.com/watch?v=ImaH51F4HBw";
 
 async function film(key: string | null = KEY) {
   const raw = new DatabaseSync(":memory:");
-  schema(raw);
+  realSchema(raw);
   const db = fakeD1(raw) as unknown as D1Database;
   const id = await createFilmFromScript(db, "u1", { title: "The moon child", script: "He called it science fiction.\n\nThen the pictures came back." });
   return { db, id, raw, env: { DB: db, ACCOUNT_ID: "u1", ...(key ? { OWN_ANTHROPIC_KEY: key } : {}) } };
@@ -268,7 +268,6 @@ test("deleting the film takes its searches with it", async () => {
   await askSaid(f.db, f.id, "s1:0", "cheap science fiction", "McLuhan");
   const MEDIA = { delete: async () => {}, head: async () => null, put: async () => {} };
   f.raw.prepare("UPDATE v2_projects SET deleted_at = 1 WHERE id = ?").run(f.id);
-  f.raw.exec("PRAGMA foreign_keys = OFF");
   assert.equal((await purge({ DB: f.db, MEDIA } as never, "project", f.id, "u1")).ok, true);
   assert.equal((f.raw.prepare("SELECT COUNT(*) AS n FROM film_said_searches").get() as { n: number }).n, 0);
 });
