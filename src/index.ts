@@ -3303,7 +3303,7 @@ app.post("/p/:id/film/shot/stock/video", async (c) => {
   const onIt = now.clips.filter((x) => x.ref.section === ref.section && x.ref.i === ref.i).map((x) => x.note);
   if (!CLIP_KINDS.includes(b.picture.kind) || namedByStock(b.picture.what, onIt)) await editShot(c.env.DB, project.id, plan, ref, stockEdit(got.picture));
   await addFilmClip(c.env.DB, { projectId: project.id, ref, key, mime: "video/mp4", durMs: null, stock: stockRow(got.picture) });
-  return c.redirect(`${back}#clip`, 303);
+  return c.redirect(`${back}&settle=1#clip`, 303);
 });
 
 /**
@@ -3628,7 +3628,7 @@ app.post("/p/:id/film/shot/archive", async (c) => {
   const onIt = now.clips.filter((x) => x.ref.section === ref.section && x.ref.i === ref.i).map((x) => x.note);
   if (!CLIP_KINDS.includes(b.picture.kind) || namedByStock(b.picture.what, onIt)) await editShot(c.env.DB, project.id, plan, ref, stockEdit(got.item));
   await addFilmClip(c.env.DB, { projectId: project.id, ref, key, mime: "video/mp4", durMs: null, stock: archiveRow(got.item) });
-  return c.redirect(`${back}#clip`, 303);
+  return c.redirect(`${back}&settle=1#clip`, 303);
 });
 
 /*
@@ -4272,7 +4272,7 @@ app.get("/p/:id/film/shot", async (c) => {
         panel, rev: filmRev(now),
         face: await faceOn(c.env.DB, user.id, project.id, now, ref), scout: scoutOn(ref, now), ...(scoutOn(ref, now) === "missed" ? { unheard: await unheardLinks(c.env.DB, project.id, ref, section.blocks[ref.i].picture.what), scoutBack: await cameBack(c.env.DB, project.id, ref) } : {}),
         projectId: project.id, film: now.film, shots: shotsNow(now), section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
-        clip: clipOf(now.clips, ref),
+        clip: clipOf(now.clips, ref), settle: c.req.query("settle") === "1",
         stills: piecesOn(now.clips, ref),
         beat: Boolean(now.beat),
         /* What crosses this shot's cuts as the film plays it (src/film-joins.ts). */

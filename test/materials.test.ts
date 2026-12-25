@@ -6,7 +6,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
 import { HOUSE_DOCS, houseFile, isHouseDoc, mdHtml, screensFrom } from "../src/materials.ts";
 import { HOUSE, renderHouse, renderHouseDoc } from "../src/ui/pages/materials.ts";
 import { DESIGNS } from "../src/sketch.ts";
@@ -95,4 +98,17 @@ test("every way into the house asks who is asking first, and nothing under it is
   /* The copies are never committed: one of each. */
   const ignore = readFileSync(".gitignore", "utf8");
   for (const d of ["/public/house/canvas", "/public/house/canvas.json", "/public/house/sheet", "/public/house/docs"]) assert.ok(ignore.split("\n").includes(d), d);
+});
+
+test("the copy step touches nothing that is already right, puts back what changed, and takes away what no longer belongs", () => {
+  const out = join(mkdtempSync(join(tmpdir(), "house-")), "house"), run = () => execFileSync("node", ["scripts/house-assets.cjs"], { env: { ...process.env, HOUSE_OUT: out } });
+  run();
+  const words = join(out, "docs", "words.md"), was = statSync(words), stray = join(out, "docs", "gone.md");
+  writeFileSync(stray, "x");
+  run();
+  const now = statSync(words);
+  assert.deepEqual([now.ino, now.mtimeMs], [was.ino, was.mtimeMs], "a file already right is the same file, never away for a moment");
+  assert.ok(!existsSync(stray));
+  assert.equal(readFileSync(words, "utf8"), readFileSync("docs/handoff/14-GLOSSARY.md", "utf8"));
+  assert.doesNotMatch(readFileSync("scripts/house-assets.cjs", "utf8"), /recursive: true, force: true/, "no folder is cleared");
 });
