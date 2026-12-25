@@ -32,7 +32,7 @@ import { C, FONT, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
 import { drawingEngine, drawingSvg, emptyFrameSvg, stillAt, youSvg } from "../../sketch.ts";
-import { REEL_MOST_S, reelItems, reelNext, reelSeconds, isGenerated, kineticAt, playTotal, READ_BAND, READ_DIM, stillMove, reelView, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S } from "../../film-player.ts";
+import { REEL_MOST_S, reelItems, reelNext, reelSeconds, isGenerated, kineticAt, playTotal, READ_BAND, READ_DIM, stillMove, reelView, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S, LOOP_HOLD_S, LOOP_TURN_S } from "../../film-player.ts";
 import { RAMP_LOOK, rampMarks, rampStage } from "../../film-ramp.ts";
 import { BEEP_HZ, BEEP_LEVEL, BEEP_S, MONTAGE_LOOK, montageCuts, montageMarks } from "../../film-montage.ts";
 import { GLOBE_PAGE, globeEngine } from "../../globe.ts";
@@ -64,7 +64,7 @@ const CAPS_WORDS = 7;
  * scene puts two side by side, named for what they show and sharing a
  * `pair`, so they play in step (src/ui/pages/film-scenes.ts).
  */
-export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** The scenes play the music made from their picture. */ score?: boolean; /** Something of the page's own under the player, which stays beside the film with it. */ under?: string } = {}): string {
+export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** The scenes play the music made from their picture. */ score?: boolean; /** The film ends by running back into its start (the loop rule): the player holds at the end and plays again. */ loop?: boolean; /** Something of the page's own under the player, which stays beside the film with it. */ under?: string } = {}): string {
   const id = o.id === undefined ? "now" : o.id;
   /* How many scenes the film has, for "Section N of M": the shots' own, unless a player shows only some of them. */
   const scenes = o.scenes ?? new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
@@ -131,7 +131,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
     <div class="now-pos" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">Section ${first.sceneN} of ${scenes}, shot ${first.shot} of ${first.shots}</div>
       <a class="now-edit" href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}" style="margin-left:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7);text-decoration:none">Edit this shot</a>
     </div>
-    <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S, out: MUSIC_OUT_S } } : {}), ...(o.score && shots.some((x) => x.stage) ? { scores: filmScores(shots) } : {}), ...(house ? { house: { chapters: house.chapters, chapterS: house.chapterS, fadeS: house.fadeS } } : {}) }).replace(/</g, "\\u003c")}</script>
+    <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S, out: MUSIC_OUT_S } } : {}), ...(o.score && shots.some((x) => x.stage) ? { scores: filmScores(shots) } : {}), ...(house ? { house: { chapters: house.chapters, chapterS: house.chapterS, fadeS: house.fadeS } } : {}), ...(o.loop ? { loop: { hold: LOOP_HOLD_S, turn: LOOP_TURN_S } } : {}) }).replace(/</g, "\\u003c")}</script>
     ${o.under ?? ""}
   </aside>`;
 }
@@ -224,7 +224,7 @@ const CAPS_WPS = ${WORDS_PER_S}, CAPS_WORDS = ${CAPS_WORDS}, DISSOLVE_S = ${DISS
    in step, the rough and the film as it stands, which share a data-pair and
    play, pause and seek together. */
 function mount(root, dataEl, drive) {
-  let { shots, totalS, scenes: told, music, house, scores } = JSON.parse(dataEl.textContent);
+  let { shots, totalS, scenes: told, music, house, scores, loop } = JSON.parse(dataEl.textContent);
   const chapterEl = root.querySelector(".now-chapter");
   /* The sections told as one scene (src/scene.ts): each with its pictures, asked for once, and what the engine draws with. */
   const sceneEl = root.querySelector(".now-scene");
@@ -672,10 +672,17 @@ function mount(root, dataEl, drive) {
   /* The reel: stretches of the film played one after another, then a stop. Anything else the person presses ends it. */
   let reel = null;
   const stopReel = (finished) => { if (!reel) return; const done = reel.done; reel = null; done(!!finished); };
+  /* THE END RUNS BACK INTO THE START (the loop rule, src/film-wide.ts): at the end the last frame holds, as long as the file holds and turns, and then the film plays again from its first frame. The file crosses from one picture to the other; the page cuts, after the same wait. When the wait began, or 0. */
+  let tailAt = 0;
   const tick = (now) => {
     if (playing) {
       T = T0 + (now - t0) / 1000;
-      if (T >= totalS) { T = totalS - 0.01; playing = false; stopAudio(); stopTune(); }
+      if (T >= totalS && loop && !reel) {
+        if (!tailAt) { tailAt = now; stopAudio(); stopTune(); }
+        if (now - tailAt >= (loop.hold + loop.turn) * 1000) { tailAt = 0; T = 0; T0 = 0; t0 = now; last = -1; beepWas = ""; if (tune) { tuneTo(0); tuneAt = now; tune.volume = 0; tune.play().catch(() => {}); } }
+        else T = totalS - 0.01;
+      }
+      else if (T >= totalS) { T = totalS - 0.01; playing = false; stopAudio(); stopTune(); }
     }
     if (playing && reel) {
       const nx = reelNext(reel.items, reel.idx, T);
@@ -690,13 +697,13 @@ function mount(root, dataEl, drive) {
   const play = () => {
     if (T >= totalS - 0.05) T = 0;
     /* A beep heard on pressing Play belongs to no cut: start counting from the cut the clock is already in. */
-    beepWas = "";
+    beepWas = ""; tailAt = 0;
     playing = true; T0 = T; t0 = performance.now(); last = -1;
     if (tune) { tuneTo(T); tuneAt = t0; tune.volume = 0; tune.play().catch(() => {}); }
     requestAnimationFrame(tick);
   };
   const pause = () => { playing = false; stopAudio(); stopTune(); render(); };
-  const seek = (t) => { T = Math.max(0, Math.min(totalS - 0.01, t)); last = -1; if (playing) { T0 = T; t0 = performance.now(); tuneTo(T); } render(); };
+  const seek = (t) => { T = Math.max(0, Math.min(totalS - 0.01, t)); last = -1; tailAt = 0; if (playing) { T0 = T; t0 = performance.now(); tuneTo(T); } render(); };
   /* The film changed under the player (the conversation switched a rule, a
      shot was edited): the page puts the new shots in #film-play and says so,
      and the player carries on from where it is, without a reload. */
@@ -707,6 +714,7 @@ function mount(root, dataEl, drive) {
       if (house && next.house) house = next.house;
       if (music && next.music) music.levels = next.music.levels;
       scores = next.scores;
+      loop = next.loop || null;
       if (typeof Worker === "function") makeAirs();
       T = Math.min(T, Math.max(0, totalS - 0.01));
       render();

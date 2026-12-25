@@ -92,5 +92,5 @@ test("the render carries it when the rule is on, and the player lays the same fi
 test("the render job asks for it by the film's own rule, and says whether the film has music", () => {
   /* Pinned in the source: the job needs an encoder and storage to run, and no test here has either. */
   const job = readFileSync(new URL("../src/film-render.ts", import.meta.url).pathname, "utf8").split("export async function runFilmRender")[1];
-  assert.match(job, /filmRenderPlan\(shots, pictures, now\.wide\.house \? \{ music: Boolean\(track\) \} : undefined, now\.wide\.score && !track\)/);
+  assert.match(job, /filmRenderPlan\(shots, pictures, now\.wide\.house \? \{ music: Boolean\(track\) \} : undefined, now\.wide\.score && !track, now\.wide\.loop\)/);
 });
