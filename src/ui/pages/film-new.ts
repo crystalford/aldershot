@@ -62,6 +62,7 @@ export function renderFilmNew(d: FilmNewData = {}): string {
         <button type="submit" style="flex:none;font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};border:none;background:${C.pill};color:${C.ink};cursor:pointer">Draft a script</button>
       </div>
     </form>
+    <div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Got notes, documents and links and no script yet? <a href="/pile" style="color:${C.ink}">Sort a pile into a film</a></div>
     ${d.drafted ? `<div class="film-drafted" data-content role="status" style="margin-top:14px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">${esc(d.drafted)}</div>` : ""}
     ${d.problem ? `<div data-content role="alert" style="margin-top:14px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">${esc(d.problem)}</div>` : ""}
     <form method="post" action="/film/new" style="margin:0">

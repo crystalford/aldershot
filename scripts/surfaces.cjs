@@ -225,6 +225,9 @@ async function expand(opts) {
      — a page the product cannot list is a page nothing can find. */
   const planId = opts.planId ?? (await first("/api/plans", "plans"));
 
+  /* Every state a pile is in is its own page to look at: waiting, only notes, sorted, written. */
+  const piles = await (async () => { try { return ((await fetchJson(base + "/api/piles"))?.piles ?? []).map((p) => p.id); } catch { return []; } })();
+
   /*
    * One entry per DECLARED route, so a route with nothing to expand it with is
    * reported rather than silently dropped. `why` is what a person reads when a
@@ -251,6 +254,8 @@ async function expand(opts) {
           : [],
         projectId ? null : "no project in this account",
       );
+    } else if (route === "/pile/:id") {
+      add(route, piles.slice(0, 6).map((id) => `/pile/${id}`), piles.length ? null : "no pile in this account");
     } else if (route === "/plan/:id") {
       add(route, planId ? [`/plan/${planId}`] : [], planId ? null : "no plan in this account");
     } else if (route === "/p/:id/before-post") {

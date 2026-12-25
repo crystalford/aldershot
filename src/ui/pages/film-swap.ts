@@ -125,6 +125,7 @@ export function renderSwap(d: SwapPageData): string {
     ${d.problem ? `<div data-content role="alert" style="margin-top:16px;font-size:${SIZE.body};line-height:1.6">${esc(d.problem)}</div>` : ""}
     ${post(`<textarea name="script" data-content required rows="22" aria-label="${SWAP_HEAD}" style="${field};margin-top:16px">${esc(d.script)}</textarea><button type="submit" style="${strong};margin-top:12px">${SWAP_SEE}</button>`)}
     ${handoff()}
+    <div style="margin-top:12px;${say}">Got more notes, documents and links for it? <a href="/pile?for=${esc(d.projectId)}" style="color:${C.ink}">Sort them into a script first</a></div>
     ${
       d.aside.length
         ? `<section id="aside" style="margin-top:38px;scroll-margin-top:96px"><div style="font-size:${SIZE.body};font-weight:600">${LEFT_HEAD}</div><div style="margin-top:4px;${say}">${LEFT_SAYS}</div>${d.aside

@@ -231,8 +231,10 @@ test("the address check ignores case and surrounding space", async () => {
 
 test("closing takes everything, and only this account's", async () => {
   const w = world();
+  for (const u of [ME, THEM]) w.sqlite.exec(`INSERT INTO piles (id, user_id, title, docs, created_at) VALUES ('pile-${u}', '${u}', 'notes', '[]', 1)`);
   const out = await closeAccount(w.env as never, ME, "me@example.com");
   assert.equal(out.ok, true);
+  assert.deepEqual(w.sqlite.prepare("SELECT user_id FROM piles").all().map((r) => (r as { user_id: string }).user_id), [THEM], "what somebody put in a pile goes with them");
 
   for (const table of ["v2_users", "sources", "v2_projects", "jobs"]) {
     const col = table === "v2_users" ? "id" : "user_id";

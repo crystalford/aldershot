@@ -495,6 +495,7 @@ export async function closeAccount(
     db.prepare(`DELETE FROM film_voice_searches WHERE project_id IN (SELECT id FROM v2_projects WHERE user_id=?)`).bind(userId),
     db.prepare(`DELETE FROM film_said_searches WHERE project_id IN (SELECT id FROM v2_projects WHERE user_id=?)`).bind(userId),
     db.prepare(`DELETE FROM film_voices WHERE user_id=?`).bind(userId),
+    db.prepare(`DELETE FROM piles WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM v2_projects WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM v2_clips WHERE user_id=?`).bind(userId),
     db.prepare(`DELETE FROM v2_threads WHERE user_id=?`).bind(userId),

@@ -298,6 +298,25 @@ CREATE TABLE IF NOT EXISTS film_voice_searches (
 
 CREATE INDEX IF NOT EXISTS film_voice_searches_by_project ON film_voice_searches(project_id, asked_at);
 
+CREATE TABLE IF NOT EXISTS piles (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    project_id TEXT,
+    title TEXT NOT NULL,
+    docs TEXT NOT NULL,
+    sorted TEXT,
+    written TEXT,
+    scripts TEXT NOT NULL DEFAULT '{}',
+    doing TEXT,
+    why TEXT,
+    usd REAL NOT NULL DEFAULT 0,
+    asked_at INTEGER,
+    away_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS piles_by_user ON piles(user_id, created_at);
+
 CREATE TABLE IF NOT EXISTS film_said_searches (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES v2_projects(id),

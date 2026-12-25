@@ -1,0 +1,131 @@
+{
+ "docs": [
+  {
+   "name": "Dust draft 2.md",
+   "text": "# The plough\n\n**Narration:** The grass held the soil for ten\nthousand years.\n\nThen the ploughs came, and the *price* of wheat went up.\n\n> We never thought it would end.\n\n## Shots\n\n- Start on the grass, very slow\n- [ ] Ask Dana about the map\n"
+  },
+  {
+   "name": "Old draft.txt",
+   "text": "For ten thousand years the grass kept the soil where it was.\n\nThey ploughed it anyway."
+  },
+  {
+   "name": "Clips.csv",
+   "text": "| What | Link | Time | Owner | Rights |\n| --- | --- | --- | --- | --- |\n| Prairie grass moving | https://archive.org/details/plow_1936 | 0:30-0:36 | Prelinger Archives | public domain |\n| A farmer at his gate | [LOC](https://www.loc.gov/item/afc1985001/) | 1:02 to 1:10 | Library of Congress | |\n| Wind over bare ground | https://www.youtube.com/watch?v=wind_01&t=95 | | | needs permission |"
+  },
+  {
+   "name": "Research",
+   "text": "Wheat went from 93 cents to $2.10 a bushel (USDA, 1919).\n\nOne page says 1.2 million people left, another says 2.5 million. Check.\n\nThe word “dust” is in 41 songs."
+  }
+ ],
+ "sorted": {
+  "title": "The dust",
+  "claim": "The plough and the price of wheat made the dust.",
+  "sections": [
+   {
+    "name": "The plough",
+    "lines": [
+     {
+      "say": "p2",
+      "clips": [
+       {
+        "kind": "clip",
+        "what": "Prairie grass moving",
+        "from": "p10",
+        "link": 0,
+        "own": false
+       }
+      ]
+     },
+     {
+      "say": "p3",
+      "clips": []
+     }
+    ]
+   },
+   {
+    "name": "The end",
+    "lines": [
+     {
+      "say": "p4",
+      "clips": [
+       {
+        "kind": "clip",
+        "what": "A farmer at his gate",
+        "from": "p11",
+        "link": 1,
+        "own": true
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "clips": [
+   {
+    "kind": "clip",
+    "what": "Wind over bare ground",
+    "from": "p12",
+    "link": 2,
+    "own": false
+   }
+  ],
+  "sources": [
+   "p13"
+  ],
+  "notes": [
+   "p6",
+   "p7"
+  ],
+  "check": [
+   {
+    "from": "p14",
+    "why": "two different numbers"
+   }
+  ],
+  "same": [
+   {
+    "from": "p8",
+    "as": "p2"
+   }
+  ]
+ },
+ "written": {
+  "title": "The dust",
+  "claim": "The price of wheat made the dust.",
+  "scenes": [
+   {
+    "name": "The price",
+    "paragraphs": [
+     {
+      "text": "In 1919 a bushel of wheat sold for $2.10. A few years before it had been 93 cents.",
+      "from": [
+       "p13"
+      ],
+      "clips": [
+       {
+        "kind": "clip",
+        "what": "Prairie grass moving",
+        "from": "p10",
+        "link": 0,
+        "own": false
+       }
+      ]
+     },
+     {
+      "text": "So people ploughed, and 40 million acres went under. [check: 40 isn't in the notes this rests on]",
+      "from": [
+       "p3"
+      ],
+      "clips": []
+     },
+     {
+      "text": "Nobody meant to do it.",
+      "from": [],
+      "clips": []
+     }
+    ]
+   }
+  ],
+  "removed": 0
+ }
+}

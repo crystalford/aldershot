@@ -140,6 +140,10 @@ import { keepError, pageReport, recentErrors, routeOf } from "./site-errors.ts";
 import { latestFilmRender, filmRenders, filmStands } from "./film-render.ts";
 import type { Receipt } from "./film-plan.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
+import { askPile, finished, getPile, makePile, pileFor, pilesOf, putPileAway, saveScript, setDocs, switchDoc } from "./pile-store.ts";
+import type { PileDoc } from "./pile.ts";
+import { pasted, readPileFile } from "./pile-read.ts";
+import { renderPile, renderPiles, type PilePageData } from "./ui/pages/pile.ts";
 import { renderFilmNew } from "./ui/pages/film-new.ts";
 import { renderFill } from "./ui/pages/fill.ts";
 import { renderBooth } from "./ui/pages/booth.ts";
@@ -4729,6 +4733,7 @@ app.post("/film/new", async (c) => {
     const id = await createFilmFromScript(c.env.DB, user.id, input);
     /* How it is told, chosen on the form: two film-wide rules, there to read and switch under Rules (decision 61). */
     await setTold(c.env.DB, id, toldAsked(f.told));
+    if (text("pile")) await pileFor(c.env.DB, text("pile"), user.id, id);
     /* "Then direct it and fill it": the director decides what every shot shows, and the crew goes out for it after (src/film-crew-send.ts). */
     if (text("make") === "1") {
       const job = await createJob(c.env.DB, { user_id: user.id, type: "stage", ref_id: id });
@@ -4739,6 +4744,118 @@ app.post("/film/new", async (c) => {
     if (!(e instanceof ScriptError)) throw e;
     return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew({ ...input, script: input.script.slice(0, SCRIPT_MAX), problem: e.message, told: toldAsked(f.told) })), 422);
   }
+});
+
+/*
+ * A PILE, SORTED INTO A SCRIPT (src/pile.ts, decision 78). Everything done to
+ * one is a post to it. Nothing is a film until the script is sent on to
+ * /film/new, or to the change-script page of a film there already is.
+ */
+const PILE_BODY_MAX = 40 * 1024 * 1024;
+/** What came in the box, read: each thing as words, and why for each that couldn't be. */
+async function pileIn(env: Env, f: Record<string, unknown>): Promise<{ docs: PileDoc[]; problems: string[] }> {
+  const docs: PileDoc[] = [], problems: string[] = [], files = ([] as unknown[]).concat(f.files ?? []).filter((x): x is File => x instanceof File && Boolean(x.name));
+  for (const file of files) {
+    const r = await readPileFile(env.AI as never, file);
+    if ("doc" in r) docs.push(r.doc);
+    else problems.push(r.problem);
+  }
+  const typed = pasted(typeof f.text === "string" ? f.text : "");
+  if (typed) docs.push(typed);
+  if (!docs.length && !problems.length) problems.push("Choose a file or paste something first.");
+  return { docs, problems };
+}
+const pileTooBig = (c: Ctx): boolean => Number(c.req.header("content-length")) > PILE_BODY_MAX;
+const PILE_TOO_BIG = "That’s too much to send at once. Put in a few files at a time.";
+async function pilePage(c: Ctx, user: { id: string; email: string }, id: string, more: Partial<PilePageData> = {}, status: 200 | 422 = 200) {
+  const pile = await getPile(c.env.DB, id, user.id);
+  if (!pile) return c.notFound();
+  const v = c.req.query("v");
+  return c.html(page({ title: pile.title, view: "room", screenLabel: "Pile", email: user.email }, renderPile({ pile, key: Boolean(c.env.OWN_ANTHROPIC_KEY?.trim()), films: await listFilms(c.env.DB, user.id), view: v === "sort" || v === "write" ? v : null, away: c.req.query("away") === "1", ...more })), status);
+}
+async function pilesPage(c: Ctx, user: { id: string; email: string }, forId: string, problems: string[] = [], status: 200 | 422 = 200) {
+  const into = forId ? await getProject(c.env.DB, forId, user.id) : null;
+  return c.html(page({ title: "Sort a pile into a film", view: "room", screenLabel: "Piles", email: user.email }, renderPiles({ piles: await pilesOf(c.env.DB, user.id), problems, into })), status);
+}
+app.get("/pile", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  return pilesPage(c, await requireUser(c), c.req.query("for") ?? "");
+});
+app.post("/pile", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  if (pileTooBig(c)) return pilesPage(c, user, "", [PILE_TOO_BIG], 422);
+  const f = await c.req.parseBody({ all: true }), { docs, problems } = await pileIn(c.env, f), into = typeof f.for === "string" ? f.for : "";
+  if (!docs.length) return pilesPage(c, user, into, problems, 422);
+  const id = await makePile(c.env.DB, user.id, docs, into && (await getProject(c.env.DB, into, user.id)) ? into : null);
+  /* What couldn't be read is said on the pile it isn't in. */
+  return problems.length ? pilePage(c, user, id, { problems }) : c.redirect(`/pile/${id}`, 303);
+});
+/** The piles there are, for the checks to find one by (scripts/surfaces.cjs), as /api/plans is. */
+app.get("/api/piles", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  return c.json({ piles: await pilesOf(c.env.DB, (await requireUser(c)).id) });
+});
+app.get("/pile/:id", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  return pilePage(c, await requireUser(c), c.req.param("id"));
+});
+app.post("/pile/:id", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), pile = await getPile(c.env.DB, c.req.param("id"), user.id);
+  if (!pile) return c.notFound();
+  if (pileTooBig(c)) return pilePage(c, user, pile.id, { problems: [PILE_TOO_BIG] }, 422);
+  const f = await c.req.parseBody({ all: true }), text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : ""), back = (q = "") => c.redirect(`/pile/${pile.id}${q}`, 303);
+  switch (text("do")) {
+    case "add": {
+      const { docs, problems } = await pileIn(c.env, f);
+      if (docs.length && !(await setDocs(c.env.DB, pile, [...pile.docs, ...docs]))) problems.push("This pile has been sorted already. Start again with the same pile to add to it.");
+      return problems.length ? pilePage(c, user, pile.id, { problems }, 422) : back();
+    }
+    case "off":
+    case "on":
+      await setDocs(c.env.DB, pile, switchDoc(pile, Number(text("i")), text("do") === "off"));
+      return back();
+    case "sort":
+    case "write": {
+      const work = text("do") as "sort" | "write";
+      if (!c.env.OWN_ANTHROPIC_KEY?.trim()) return back();
+      const ask = await askPile(c.env.DB, pile, work);
+      if (ask.why) return pilePage(c, user, pile.id, { problems: [ask.why] }, 422);
+      if (ask.send) {
+        const job = await createJob(c.env.DB, { user_id: user.id, type: "pile", ref_id: pile.id });
+        await dispatch(c.env, c.executionCtx, { type: "pile", jobId: job.id, userId: user.id, id: pile.id, work });
+      }
+      return back();
+    }
+    case "asis": {
+      const whole = finished(pile);
+      if (whole) await saveScript(c.env.DB, pile, "sort", whole.text);
+      return back();
+    }
+    case "save":
+      await saveScript(c.env.DB, pile, text("which") === "write" ? "write" : "sort", text("script").slice(0, SCRIPT_MAX));
+      return c.body(null, 204);
+    case "same":
+      return c.redirect(`/pile/${await makePile(c.env.DB, user.id, pile.docs, pile.projectId)}`, 303);
+    case "away":
+    case "back":
+      await putPileAway(c.env.DB, pile.id, user.id, text("do") === "away");
+      return back(text("do") === "away" ? "?away=1" : "");
+    case "into": {
+      const project = await getProject(c.env.DB, text("into"), user.id), script = text("script").slice(0, SCRIPT_MAX);
+      if (!project) return back();
+      await saveScript(c.env.DB, pile, text("which") === "write" ? "write" : "sort", script);
+      await pileFor(c.env.DB, pile.id, user.id, project.id);
+      try {
+        return await scriptPage(c, project, user.email, { script, seen: await seeSwap(c.env.DB, project.id, script, project.title || "Untitled") });
+      } catch (e) {
+        if (!(e instanceof ScriptError)) throw e;
+        return scriptPage(c, project, user.email, { script, problem: e.message }, 422);
+      }
+    }
+  }
+  return back();
 });
 
 /*
