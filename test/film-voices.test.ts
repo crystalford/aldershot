@@ -21,7 +21,7 @@ import { voiceLints } from "../src/film-lints.ts";
 import { storedBytes } from "../src/storage.ts";
 import { purge } from "../src/library-ops.ts";
 import { renderVoices, VOICES_CANT, VOICES_LISTEN, VOICES_RUN } from "../src/ui/pages/film-voices.ts";
-import { fakeD1, schema } from "./helpers/fake-d1.ts";
+import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
 
 const src = (...p: string[]) => readFileSync(join(import.meta.dirname, "..", ...p), "utf8");
 const YES = "No known restrictions on use or reproduction.";
@@ -139,7 +139,7 @@ test("the machine sets a line to one level by one amount, and the film's last cl
 
 async function film() {
   const raw = new DatabaseSync(":memory:");
-  schema(raw);
+  realSchema(raw);
   const db = fakeD1(raw) as unknown as D1Database;
   const id = await createFilmFromScript(db, "u1", { title: "The Dust Bowl", script: "The grass held the soil.\n\nThen the wind came.\n\nThe cattle died.\n\nThey left." });
   const plan = (await getFilmPlan(db, id))!, s = plan.sections[0].id;
@@ -184,7 +184,7 @@ test("a recording is copied and listened to once; its record is what says who an
 
 test("a plan with no reading left is told so, and nothing is listened to", async () => {
   const f = await film();
-  f.raw.prepare("INSERT INTO usage_events (id, user_id, job_type, source_minutes, created_at) VALUES ('x', 'u1', 'transcribe', 100000, ?)").run(Date.now());
+  f.raw.prepare("INSERT INTO usage_events (id, user_id, job_type, source_minutes, unit_prices, cost_usd, created_at) VALUES ('x', 'u1', 'transcribe', 100000, '{}', 0, ?)").run(Date.now());
   const a = await askVoice(f.db, "u1", f.id, { id: "a01", title: "T", url: "x" });
   let heard = 0;
   const get: LocGet = async (u) => (u.includes("tile") ? answer(new Uint8Array(10), 200, { "content-length": "10" }) : answer({ item: { title: "I", rights_advisory: YES }, resources: [{ audio: "https://tile.loc.gov/a.mp3" }] }));
@@ -281,7 +281,6 @@ test("deleting the film takes the recording, the lines cut from it and its searc
   f.files.set(v.key, 1);
   await voiceOnShot(f.db, f.id, f.plan, f.at(1), v, 1000);
   f.raw.prepare("UPDATE v2_projects SET deleted_at = 1 WHERE id = ?").run(f.id);
-  f.raw.exec("PRAGMA foreign_keys = OFF");
   assert.equal((await purge(f.env, "project", f.id, "u1")).ok, true);
   assert.equal(f.files.size, 0);
   for (const t of ["film_voices", "film_voice_searches"]) assert.equal((f.raw.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n, 0, t);

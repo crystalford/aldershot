@@ -135,5 +135,6 @@ test("the box goes to the conversation first; a change comes back to run as a pa
   assert.match(idx, /const understood = parseRules\(text\)\.rules\.length > 0 \|\| HALF_AS_LONG\.test\(text\) \|\| editShapes\(text, \[\]\)\.length > 0 \|\| showsSaid\(text\)\.length > 0;/);
   assert.match(idx, /if \(talkOrChange\(text, understood\) === "change"\) return c\.json\(\{ change: true \}\);/);
   assert.match(idx, /const missing = quotesNotFound\(said, blocks\.map\(\(b\) => b\.text\)\);/);
-  assert.match(readFileSync("src/library-ops.ts", "utf8"), /DELETE FROM cut_talk WHERE project_id IN/, "closing an account takes the conversation with it");
+  /* Proved on real rows by test/erase.test.ts; this is that the conversation is on the list it works from. */
+  assert.match(readFileSync("src/erase.ts", "utf8"), /const OF_A_PROJECT = \[[^\]]*"cut_talk"/, "closing an account takes the conversation with it");
 });

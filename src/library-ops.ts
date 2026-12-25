@@ -19,6 +19,7 @@ import { ulid } from "./id.ts";
 import type { Env } from "./env.ts";
 import { audioKeyFor } from "./audio.ts";
 import { proxyKeyFor } from "./proxy.ts";
+import { emptyFiles, eraseSteps, filesOf } from "./erase.ts";
 
 export type Entity = "project" | "source";
 
@@ -359,15 +360,10 @@ export async function purge(
     .all<{ k: string }>();
   for (const t of takes ?? []) keys.push(t.k);
 
-  /* An old film copied in to be gone through (src/film-reels.ts), and its stills. */
+  /* An old film gone through, a recording listened to, and the lines cut from it, by the keys their own rows hold: whatever folder an older row put them in. */
   if (entity === "project") {
-    const { results: reels } = await db.prepare(`SELECT r2_key, stills_key FROM film_reels WHERE project_id = ?`).bind(id).all<{ r2_key: string | null; stills_key: string | null }>();
-    for (const r of reels ?? []) for (const k of [r.r2_key, r.stills_key]) if (k) keys.push(k);
-    await db.prepare(`DELETE FROM film_reels WHERE project_id = ?`).bind(id).run();
-    /* A recording copied in to be listened to (src/film-voices.ts), and the lines cut from it. */
-    const { results: voices } = await db.prepare(`SELECT r2_key AS k FROM film_voices WHERE project_id = ?1 UNION SELECT r2_key FROM film_takes WHERE project_id = ?1 AND voice IS NOT NULL`).bind(id).all<{ k: string | null }>();
-    for (const v of voices ?? []) if (v.k) keys.push(v.k);
-    for (const t of ["film_voices", "film_voice_searches", "film_said_searches"]) await db.prepare(`DELETE FROM ${t} WHERE project_id = ?`).bind(id).run();
+    const { results: held } = await db.prepare(`SELECT r2_key AS k FROM film_reels WHERE project_id = ?1 UNION SELECT stills_key FROM film_reels WHERE project_id = ?1 UNION SELECT r2_key FROM film_voices WHERE project_id = ?1 UNION SELECT r2_key FROM film_takes WHERE project_id = ?1 AND voice IS NOT NULL`).bind(id).all<{ k: string | null }>();
+    for (const h of held ?? []) if (h.k) keys.push(h.k);
   }
 
   let freedBytes = 0;
@@ -381,11 +377,20 @@ export async function purge(
          and it must not stop the row being removed. */
     }
   }
+  /*
+   * AND THE FOLDER. Everything a film stores is under its own folder: clips,
+   * pictures, recordings, music, old films gone through, what was fetched for
+   * it. Each used to need a line here and most never got one. A video's
+   * folder holds its original and everything made from it, and the cuts of
+   * that one video go with it (src/erase.ts), so theirs are emptied too.
+   */
+  const gone = entity === "project" ? [id] : ((await db.prepare(`SELECT id FROM v2_projects WHERE source_id = ?`).bind(id).all<{ id: string }>()).results ?? []).map((r) => r.id);
+  for (const prefix of [...gone.map((p) => filesOf.project(userId, p)), ...(entity === "source" ? [filesOf.source(userId, id)] : [])]) {
+    try { freedBytes += await emptyFiles(env.MEDIA as never, prefix); } catch (e) { console.warn(`[purge] ${prefix} could not be emptied: ${e instanceof Error ? e.message : "failed"}`); }
+  }
 
-  await db.batch([
-    db.prepare(`DELETE FROM ${TABLE[entity]} WHERE id=? AND user_id=?`).bind(id, userId),
-    db.prepare(`DELETE FROM trash WHERE user_id=? AND entity=? AND entity_id=?`).bind(userId, entity, id),
-  ]);
+  /* The row, and every row under it, or none of them (src/erase.ts). */
+  await db.batch(eraseSteps(db, { kind: entity, id }));
 
   return { ok: true, freedBytes };
 }
@@ -424,88 +429,17 @@ export async function closeAccount(
     return { ok: false, error: "That is not the address on this account." };
   }
 
-  /* Every R2 key this account owns, from the tables that hold them. */
-  const keys = new Set<string>();
-  const { results: sources } = await db
-    .prepare(`SELECT r2_key, poster_r2_key FROM sources WHERE user_id=?`)
-    .bind(userId)
-    .all<{ r2_key: string | null; poster_r2_key: string | null }>();
-  for (const s of sources ?? []) {
-    if (s.r2_key) {
-      keys.add(s.r2_key);
-      /*
-       * audioKeyFor and proxyKeyFor, not the expression written out by hand.
-       * This line used to carry its own copy of the audio scheme — the exact
-       * thing purge's comment warns against — and it had no notion of the
-       * editing copy at all, so closing an account left the largest derived
-       * file per video in the bucket. On an account that has exercised its
-       * right to be forgotten.
-       */
-      keys.add(audioKeyFor(s.r2_key));
-      keys.add(proxyKeyFor(s.r2_key));
-    }
-    if (s.poster_r2_key) keys.add(s.poster_r2_key);
-  }
-  const { results: renders } = await db
-    .prepare(`SELECT id, user_id, r2_key FROM renders WHERE user_id=?`)
-    .bind(userId)
-    .all<{ id: string; user_id: string; r2_key: string | null }>();
-  /* Both files per render. Scoped by user_id, so shorts come along even
-     though they have no project — the gap that made purge miss them. */
-  for (const k of renderKeys(renders ?? [])) keys.add(k);
+  /*
+   * EVERY FILE IS UNDER THE ACCOUNT'S OWN FOLDER (u/<id>/…), so the folder is
+   * emptied. This read the keys out of the tables that hold them, one table
+   * at a time, and each new kind of file (a film's clips, its pictures, its
+   * recordings, a document) was one more table nobody added. Files first, so
+   * a database that survives a partial failure still points at what is left.
+   */
+  await emptyFiles(env.MEDIA as never, filesOf.user(userId));
 
-  /* Recorded takes and generated voice, which nothing has ever deleted. */
-  const { results: takes } = await db
-    .prepare(
-      `SELECT b.media_r2_key AS k FROM beats b
-         JOIN v2_projects p ON p.id = b.project_id
-        WHERE p.user_id = ? AND b.media_r2_key IS NOT NULL`,
-    )
-    .bind(userId)
-    .all<{ k: string }>();
-  for (const t of takes ?? []) keys.add(t.k);
-  const { results: reels } = await db.prepare(`SELECT r2_key, stills_key FROM film_reels WHERE user_id = ?`).bind(userId).all<{ r2_key: string | null; stills_key: string | null }>();
-  for (const r of reels ?? []) for (const k of [r.r2_key, r.stills_key]) if (k) keys.add(k);
-  const { results: voices } = await db.prepare(`SELECT r2_key AS k FROM film_voices WHERE user_id = ?1 UNION SELECT t.r2_key FROM film_takes t JOIN v2_projects p ON p.id = t.project_id WHERE p.user_id = ?1 AND t.voice IS NOT NULL`).bind(userId).all<{ k: string | null }>();
-  for (const v of voices ?? []) if (v.k) keys.add(v.k);
-
-  const { results: clips } = await db
-    .prepare(`SELECT frame_r2_key FROM v2_clips WHERE user_id=? AND frame_r2_key IS NOT NULL AND frame_r2_key <> ''`)
-    .bind(userId)
-    .all<{ frame_r2_key: string }>();
-  for (const cl of clips ?? []) keys.add(cl.frame_r2_key);
-
-  for (const key of keys) {
-    /* A key that is already gone is not a reason to leave the account open. */
-    await env.MEDIA.delete(key).catch(() => {});
-  }
-
-  await db.batch([
-    db.prepare(`DELETE FROM beats WHERE project_id IN (SELECT id FROM v2_projects WHERE user_id=?)`).bind(userId),
-    db.prepare(`DELETE FROM segments WHERE source_id IN (SELECT id FROM sources WHERE user_id=?)`).bind(userId),
-    db.prepare(`DELETE FROM v2_clip_threads WHERE clip_id IN (SELECT id FROM v2_clips WHERE user_id=?)`).bind(userId),
-    db.prepare(`DELETE FROM upload_parts WHERE source_id IN (SELECT id FROM sources WHERE user_id=?)`).bind(userId),
-    db.prepare(`DELETE FROM uploads WHERE user_id=?`).bind(userId),
-    db.prepare(`DELETE FROM renders WHERE user_id=?`).bind(userId),
-    db.prepare(`DELETE FROM passes WHERE project_id IN (SELECT id FROM v2_projects WHERE user_id=?)`).bind(userId),
-    db.prepare(`DELETE FROM cut_talk WHERE project_id IN (SELECT id FROM v2_projects WHERE user_id=?)`).bind(userId),
-    /* What went wrong stays in the site's log; whom it went wrong for goes with the account. */
-    db.prepare(`UPDATE site_errors SET user_id = NULL WHERE user_id=?`).bind(userId),
-    db.prepare(`DELETE FROM film_reels WHERE user_id=?`).bind(userId),
-    db.prepare(`DELETE FROM film_voice_searches WHERE project_id IN (SELECT id FROM v2_projects WHERE user_id=?)`).bind(userId),
-    db.prepare(`DELETE FROM film_said_searches WHERE project_id IN (SELECT id FROM v2_projects WHERE user_id=?)`).bind(userId),
-    db.prepare(`DELETE FROM film_voices WHERE user_id=?`).bind(userId),
-    db.prepare(`DELETE FROM piles WHERE user_id=?`).bind(userId),
-    db.prepare(`DELETE FROM v2_projects WHERE user_id=?`).bind(userId),
-    db.prepare(`DELETE FROM v2_clips WHERE user_id=?`).bind(userId),
-    db.prepare(`DELETE FROM v2_threads WHERE user_id=?`).bind(userId),
-    db.prepare(`DELETE FROM sources WHERE user_id=?`).bind(userId),
-    db.prepare(`DELETE FROM jobs WHERE user_id=?`).bind(userId),
-    db.prepare(`DELETE FROM usage_events WHERE user_id=?`).bind(userId),
-    db.prepare(`DELETE FROM trash WHERE user_id=?`).bind(userId),
-    db.prepare(`DELETE FROM auth_tokens WHERE email=?`).bind(user.email),
-    db.prepare(`DELETE FROM v2_users WHERE id=?`).bind(userId),
-  ]);
+  /* Every row, or none (src/erase.ts). */
+  await db.batch(eraseSteps(db, { kind: "user", id: userId }));
 
   return { ok: true };
 }

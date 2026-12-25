@@ -74,7 +74,7 @@ test("a request that threw, a job thrown out to the queue, and one the dead-lett
   const queue = src("src/queue.ts");
   assert.match(queue, /const reason = err instanceof Error \? err\.message : String\(err\);\s*\/\*[^*]*\*\/\s*await keepError\(env\.DB, \{ where: `job \$\{message\.body\?\.type \?\? "unknown"\}`/);
   assert.match(queue, /await keepError\(env\.DB, \{ where: `dead-letter \$\{message\.body\.type\}`, message: "exhausted its retries"/);
-  assert.match(src("src/library-ops.ts"), /UPDATE site_errors SET user_id = NULL WHERE user_id=\?/, "an account closed takes its name off them");
+  assert.match(src("src/erase.ts"), /UPDATE site_errors SET user_id = NULL WHERE user_id = \?1/, "an account closed takes its name off them");
 });
 
 test("a page's report: its words and where, never more than so much, a few an hour from anyone", () => {

@@ -19,7 +19,7 @@ import { storedBytes } from "../src/storage.ts";
 import { purge } from "../src/library-ops.ts";
 import { renderReel, REEL_USE, REEL_USED, REEL_WAIT, reelLinks } from "../src/ui/pages/film-reel.ts";
 import { renderShot } from "../src/ui/pages/film-shot.ts";
-import { fakeD1, schema } from "./helpers/fake-d1.ts";
+import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
 
 const src = (...p: string[]) => readFileSync(join(import.meta.dirname, "..", ...p), "utf8");
 const PD = "https://creativecommons.org/publicdomain/mark/1.0/";
@@ -28,7 +28,7 @@ const said = (shots: ReelShot[], extra: object = {}) => ({ v: 1, seconds: 60, cu
 
 async function film() {
   const raw = new DatabaseSync(":memory:");
-  schema(raw);
+  realSchema(raw);
   const db = fakeD1(raw) as unknown as D1Database;
   const id = await createFilmFromScript(db, "u1", { title: "The Dust Bowl", script: "The grass held the soil.\n\nThen the wind came." });
   const p0 = (await getFilmPlan(db, id))!;
@@ -100,7 +100,6 @@ test("ACCEPTANCE: a film is copied in once, gone through once, and kept with its
   /* It takes room, and deleting the film for good gives the room back. */
   assert.equal(await storedBytes(f.db, "u1"), 3);
   f.raw.prepare("UPDATE v2_projects SET deleted_at = 1 WHERE id = ?").run(f.id);
-  f.raw.exec("PRAGMA foreign_keys = OFF");
   assert.equal((await purge({ DB: f.db, MEDIA: f.MEDIA } as never, "project", f.id, "u1")).ok, true);
   assert.deepEqual([f.files.size, await storedBytes(f.db, "u1"), (await filmReels(f.db, f.id)).length], [0, 0, 0]);
 });

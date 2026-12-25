@@ -690,6 +690,27 @@ async function main() {
       return /public domain/.test(await page.locator("body").textContent()) || "the shot doesn't say what the script says of its terms";
     });
 
+    /* Deleted for good (src/erase.ts), on the database the app really runs on, which refuses a row that anything still points at. */
+    await press("a film with a script changed, a picture chosen and a pile for it is deleted, then deleted for good, and Projects still opens without it", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, to delete for good", script: "The grass held the soil.\n\nThen the wind came and took it." }, maxRedirects: 0 }), mid = String(made.headers()["location"] || "").split("/")[2];
+      if (!mid) return "no film was made";
+      await page.request.post(BASE + "/p/" + mid + "/film/script", { form: { do: "use", script: "The grass held the soil.\n\nThen the wind came.\n\nNobody stayed." }, maxRedirects: 0 });
+      await page.request.post(BASE + "/p/" + mid + "/film/shot", { form: { at: "s1:0", kind: "wanted", what: "Grass" }, maxRedirects: 0 });
+      await page.request.post(BASE + "/pile", { multipart: { text: "Notes for it.", for: mid }, maxRedirects: 0 });
+      const early = await page.request.post(BASE + "/api/projects/" + mid + "/purge");
+      if (early.ok()) return "it was deleted for good without being in the bin";
+      const del = await page.request.post(BASE + "/api/projects/" + mid + "/delete");
+      if (!del.ok()) return "it couldn't be deleted: " + del.status();
+      const gone = await page.request.post(BASE + "/api/projects/" + mid + "/purge");
+      if (!gone.ok()) return "it couldn't be deleted for good: " + gone.status() + " " + (await gone.text()).slice(0, 160);
+      await go(BASE + "/");
+      if (/Presses, to delete for good/.test(await page.locator("body").innerText())) return "Projects still shows it";
+      const film = await page.request.get(BASE + "/p/" + mid + "/film", { maxRedirects: 0 });
+      if (film.status() !== 404) return "its page still answers: " + film.status();
+      const piles = (await (await page.request.get(BASE + "/api/piles")).json()).piles;
+      return piles.some((p) => p.title === "Notes for it." && p.projectId === null) || "its pile didn't stay, without its film";
+    });
+
     /* A pile (src/pile.ts), by hand from end to end but for Claude, whose answer is the fixture's (scripts/seed-fixture.cjs). */
     await press("a pile takes a file and a paste that keeps its links, leaves a thing out and puts it back, and a finished script in it is a film with nothing paid", async () => {
       await go(BASE + "/pile");

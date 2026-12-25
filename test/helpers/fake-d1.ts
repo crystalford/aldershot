@@ -15,6 +15,8 @@
  */
 
 import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 /** The most bound parameters D1 takes in one statement. */
 export const D1_MAX_BINDS = 100;
@@ -117,10 +119,28 @@ export function fakeR2(seed: Record<string, number> = {}) {
     async put(key: string, body: { byteLength?: number }) {
       objects.set(key, body?.byteLength ?? 0);
     },
-    async delete(key: string) {
-      objects.delete(key);
+    async delete(key: string | string[]) {
+      for (const k of [key].flat()) objects.delete(k);
+    },
+    /* A page at a time, as R2 lists: a caller that reads only the first page leaves the rest behind. */
+    async list(o: { prefix: string; cursor?: string; limit?: number }) {
+      const all = [...objects.keys()].filter((k) => k.startsWith(o.prefix)).sort(), from = o.cursor ? all.indexOf(o.cursor) + 1 : 0, page = all.slice(from, from + Math.min(o.limit ?? 1000, 2));
+      const truncated = from + page.length < all.length;
+      return { objects: page.map((key) => ({ key, size: objects.get(key) as number })), truncated, ...(truncated ? { cursor: page.at(-1) } : {}) };
     },
   };
+}
+
+/**
+ * THE WHOLE REAL SCHEMA (migrations/schema.sql), with its references enforced
+ * as D1 enforces them. What deletes for good is tested on this and never on
+ * the hand-written tables below, which declare no references: on those,
+ * "delete for good" passed while the real database refused it (src/erase.ts).
+ */
+export function realSchema(db: DatabaseSync): void {
+  const sql = readFileSync(join(import.meta.dirname, "../../migrations/schema.sql"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*--.*$/gm, "");
+  for (const q of sql.split(";")) if (q.trim()) try { db.exec(q); } catch (e) { if (!/duplicate column/.test(String(e))) throw e; }
+  db.exec("PRAGMA foreign_keys = ON");
 }
 
 /** The tables library-ops touches, in the shape src/schema.ts creates them. */
