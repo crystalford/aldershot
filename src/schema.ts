@@ -674,6 +674,14 @@ const STATEMENTS: string[] = [
      created_at INTEGER NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS film_scripts_by_film ON film_scripts(project_id, created_at)`,
+  /* Which shot a film is known by on the Projects page, when the person has chosen one (src/film-face.ts). The newest stands. */
+  `CREATE TABLE IF NOT EXISTS film_faces (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     section TEXT NOT NULL,
+     block INTEGER NOT NULL,
+     created_at INTEGER NOT NULL
+   )`,
   `CREATE TABLE IF NOT EXISTS film_keep (
      project_id TEXT PRIMARY KEY REFERENCES v2_projects(id),
      keep INTEGER NOT NULL DEFAULT 0,

@@ -437,7 +437,7 @@ async function main() {
     /* Home's cards led to an address with no route for a day (22 Dec): every one said "nothing at this address", and no check pressed one. */
     await press("each kind of project opens from its card on Home: a film on its film page, a cut in the editor", async () => {
       await go(BASE + "/?all=1");
-      const cards = await page.evaluate(() => [...document.querySelectorAll(".proj-grid > a")].map((a) => ({ href: a.getAttribute("href"), film: /Film/.test(a.textContent) })));
+      const cards = await page.evaluate(() => [...document.querySelectorAll(".proj-card > a")].map((a) => ({ href: a.getAttribute("href"), film: /Film/.test(a.textContent) })));
       if (!cards.length) return "Home has no cards";
       for (const want of [true, false]) {
         const c = cards.find((x) => x.film === want);
@@ -445,7 +445,8 @@ async function main() {
         const kind = want ? "film" : "cut";
         await go(BASE + "/");
         await go(BASE + "/?all=1");
-        await Promise.all([page.waitForURL(new RegExp("/p/[^/]+/" + kind + "$"), { timeout: 15000 }).catch(() => null), page.locator('.proj-grid > a[href="' + c.href + '"]').first().click()]);
+        await page.evaluate(() => document.querySelectorAll(".proj-older").forEach((d) => { d.open = true; }));
+        await Promise.all([page.waitForURL(new RegExp("/p/[^/]+/" + kind + "$"), { timeout: 15000 }).catch(() => null), page.locator('.proj-card > a[href="' + c.href + '"]').first().click()]);
         const at = new URL(page.url()).pathname, title = await page.title();
         if (!at.endsWith("/" + kind)) return "a " + kind + "'s card led to " + at;
         if (/Not found/.test(title) || (await page.locator("[data-screen-label='Not found']").count())) return "a " + kind + "'s card led to the not-found page";
@@ -667,6 +668,26 @@ async function main() {
       await Promise.all([page.waitForNavigation(), page.locator(".swap-before button").click()]);
       if ((await photos()) !== 2) return "the old script came back without its photos";
       return /Nobody asked what the roots/.test(await page.locator("body").textContent()) || "the old lines aren't back";
+    });
+
+    /* The picture a project is known by (src/film-face.ts), chosen on a shot's page and seen on Projects; and the film last worked on comes first. */
+    await press("a shot is made the project's picture, and Projects shows it, with that film first and large", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, its picture", script: "The grass held the soil.\n\nThen the wind came and took it." }, maxRedirects: 0 });
+      const mid = String(made.headers()["location"] || "").split("/")[2], fs = require("node:fs"), look = require("node:path").join(__dirname, "..", "design", "look", "eng.jpg");
+      
+      for (const at of ["s1:0", "s1:1"]) {
+        await page.request.post(BASE + "/p/" + mid + "/film/shot", { form: { at, kind: "wanted", what: "Something real at " + at }, maxRedirects: 0 });
+        const up = await page.request.post(BASE + "/api/films/" + mid + "/clips?at=" + at, { headers: { "content-type": "image/jpeg" }, data: fs.readFileSync(look) });
+        if (up.status() !== 200) return "the photo wasn't taken: " + up.status();
+      }
+      const shown = async () => { await go(BASE + "/"); return page.evaluate(() => { const c = document.querySelector(".proj-card"); return { big: c.classList.contains("proj-big"), href: c.querySelector("a").getAttribute("href"), html: c.querySelector(".proj-face").innerHTML }; }); };
+      const was = await shown();
+      if (!was.big || was.href !== "/p/" + mid) return "the film just worked on isn't first: " + was.href;
+      await go(BASE + "/p/" + mid + "/film/shot?at=s1%3A1");
+      await Promise.all([page.waitForNavigation(), page.locator("#shot-face button").click()]);
+      if (!/is the project/.test(await page.locator("#shot-face").innerText())) return "its page doesn't say so";
+      const now = await shown();
+      return (/\/media\//.test(now.html) && now.html !== was.html) || "Projects still shows the other one";
     });
 
     /* A photo on a table (src/photo-table.ts). A real photograph goes on a shot by upload; with nothing chosen the

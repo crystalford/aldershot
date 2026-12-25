@@ -133,7 +133,10 @@ export function wayNow(b: Pick<ComputedBlock, "picture">): string {
   return `In the film now: ${WAY_TEXT[wayOf(b.picture.kind)].name.toLowerCase()}${st === "drafted" ? ", a draft waiting for you" : st === "found" ? ", a find waiting for you" : need === "empty" ? ", not made yet" : ""}`;
 }
 
+export const FACE_GO = "Use this shot as the project’s picture", FACE_IS = "This shot is the project’s picture.";
 export interface ShotPageData {
+  /** Whether this shot can be the picture the project is known by (src/film-face.ts), or is. Absent: it has nothing to show. */
+  face?: "can" | "is" | null;
   /** What crosses this shot's cuts, as the film plays it (src/film-joins.ts, `joinSays`). */
   joins?: string[];
   /** The film's music has a beat that was found (src/film-tempo.ts): a montage can be cut on its bars. */
@@ -1339,6 +1342,7 @@ export function renderShot(d: ShotPageData): string {
     </div>
     ${jobBlock}
     </div>
+    ${d.face ? `<form method="post" action="/p/${esc(d.projectId)}/film/face" id="shot-face" style="margin:12px 0 0;font-size:12.5px;color:${C.ink45}">${d.face === "is" ? FACE_IS : `<input type="hidden" name="at" value="${esc(at)}"><button type="submit" style="font-family:inherit;font-size:12.5px;padding:0;border:none;background:none;color:${C.ink70};text-decoration:underline;text-underline-offset:3px;cursor:pointer">${FACE_GO}</button>`}</form>` : ""}
     ${
       /* The canvas's note on the shot panel, where it is true: a generated picture over a line marked as a claim. */
       b.picture.kind === "gen" && d.claimed && hasWords(b)
