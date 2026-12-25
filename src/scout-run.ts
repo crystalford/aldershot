@@ -173,15 +173,23 @@ export function nextStep(snap: RunSnapshot, budget: Budget = DEFAULT_BUDGET): St
       why: `checking ${snap.scansUnverified} quote${snap.scansUnverified === 1 ? "" : "s"} against the recording`,
     };
   }
-  if (snap.sourcesUnscanned > 0) {
+  /*
+   * READING IS WHERE THE MONEY GOES, so the money stops it. It was counted
+   * with triage and checking as "already paid for", and it is not: every
+   * window of every source is a model call. The button says Scout stops by
+   * himself at $1.50 (SCOUT_CEILING), and a run that had spent it went on
+   * reading everything it had kept. The rounds limit is about searching, and
+   * what the last round found is still read.
+   */
+  const spent = decision.stop && (decision.reason === "budget_spend" || decision.reason === "budget_sources" || decision.reason === "user");
+  if (snap.sourcesUnscanned > 0 && !spent) {
     return {
       phase: "scan",
       why: `reading ${snap.sourcesUnscanned} source${snap.sourcesUnscanned === 1 ? "" : "s"}`,
     };
   }
   if (snap.queriesPending > 0) {
-    /* Queries are the one kind of work the budget may refuse mid-round: every
-       one costs quota and money, and the three above are already paid for. */
+    /* Queries cost quota and money, so any budget refuses them mid-round. */
     if (decision.stop) {
       return { phase: "finishing", why: `${decision.why} — not issuing the ${snap.queriesPending} queries left` };
     }

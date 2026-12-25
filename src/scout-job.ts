@@ -31,7 +31,7 @@
 import { quiet, type Say } from "./job-steps.ts";
 import type { Env } from "./env.ts";
 import { traceRun } from "./scout-trace.ts";
-import { QuotaLedger, d1QuotaStore, runSearches, type ScoutAdapter, type SearchRequest } from "./scout-adapters.ts";
+import { QuotaLedger, d1QuotaStore, runSearches, type ScoutAdapter, type SearchRequest, type SourceCandidate } from "./scout-adapters.ts";
 import { decompose } from "./scout-decompose.ts";
 import { scanSource } from "./scout-scan-run.ts";
 import { verifyRun } from "./scout-verify-run.ts";
@@ -45,7 +45,15 @@ import { ARTICLE_FAMILIES, newsAdapter } from "./scout-news.ts";
 import { youtubeAdapter } from "./scout-youtube.ts";
 import { nextStep, rowFor, type RunSnapshot } from "./scout-run.ts";
 import { DEFAULT_BUDGET, coverageOf, recapture, type Point } from "./scout-stop.ts";
+import { fallbackOrder, reduce } from "./scout-reduce.ts";
+import { topPerBeat, triage } from "./scout-triage.ts";
 import { sourcesToScan,
+  sourcesToTriage,
+  setTriage,
+  SET_ASIDE,
+  beatProgress,
+  markScanned,
+  writeRanks,
   getBeats,
   queriesTried,
   searchesTried,
@@ -89,7 +97,29 @@ export interface ScoutJob {
   /** Carried between deliveries because no row holds it. See below. */
   queriesPending?: SearchRequest[];
   snowballed?: boolean;
+  /** Where reading each long source has got to, and how many times one's words couldn't be had. */
+  reading?: Record<string, { at?: number; tries?: number }>;
+  /** Deliveries so far: see MAX_STEPS. */
+  steps?: number;
 }
+
+/** What a Scout message carries from one delivery to the next, for whoever sends it on (src/queue.ts). One list, so a thing added here can't be dropped there. */
+export const carried = (job: ScoutJob): Pick<ScoutJob, "queriesPending" | "snowballed" | "reading" | "steps"> => ({
+  queriesPending: job.queriesPending,
+  snowballed: job.snowballed,
+  reading: job.reading,
+  steps: job.steps,
+});
+
+/** How often a source's words are asked for before they are let go. */
+export const TRIES = 3;
+/**
+ * More deliveries than any run needs: four rounds of six phases, and forty
+ * sources read a few at a time. The planner is what ends a run; this is what
+ * ends one the planner can't, so that a phase with nothing to do can never
+ * be asked for all night. A run that reaches it has failed, and says so.
+ */
+export const MAX_STEPS = 200;
 
 /**
  * The two things the message carries, and why they are not rows.
@@ -114,11 +144,27 @@ export const SCOUT_STEPS = {
   expand: (things: number) => `Writing searches for ${things} thing${things === 1 ? "" : "s"} to find.`,
   search: (searches: number, read: number) => `Searching: ${searches} search${searches === 1 ? "" : "es"} so far, ${read} source${read === 1 ? "" : "s"} read.`,
   scan: (searches: number, read: number) => `Reading what the searches found: ${read} source${read === 1 ? "" : "s"} read after ${searches} search${searches === 1 ? "" : "es"}.`,
+  triage: (found: number) => `Choosing which of ${found} source${found === 1 ? "" : "s"} to read.`,
+  reduce: (moments: number) => (moments === 1 ? "Finishing with one checked moment." : `Putting ${moments} checked moments in order.`),
   verify: () => "Checking each quote word for word against its source.",
   snowball: () => "Following where the sources point.",
 };
 
 export async function runScoutPhase(env: Env, job: ScoutJob, say: Say = quiet): Promise<ScoutJob | null> {
+  const steps = (job.steps ?? 0) + 1;
+  if (steps > MAX_STEPS) {
+    console.error(`[scout] run ${job.runId}: still going after ${MAX_STEPS} steps, stopped`);
+    return null;
+  }
+  const next = await onePhase(env, job, say);
+  return next && { ...next, steps };
+}
+
+/** Sources whose words couldn't be had again to check a quote against: tried enough, and their quotes left unchecked. */
+const leaveOf = (job: ScoutJob): string[] => Object.entries(job.reading ?? {}).filter(([, r]) => (r.tries ?? 0) >= TRIES).map(([id]) => id);
+const again = (job: ScoutJob, id: string): ScoutJob["reading"] => ({ ...job.reading, [id]: { ...job.reading?.[id], tries: (job.reading?.[id]?.tries ?? 0) + 1 } });
+
+async function onePhase(env: Env, job: ScoutJob, say: Say): Promise<ScoutJob | null> {
   const beats = await getBeats(env.DB, job.runId);
   const tried = await queriesTried(env.DB, job.runId);
   const triedBy = await searchesTried(env.DB, job.runId);
@@ -126,9 +172,7 @@ export async function runScoutPhase(env: Env, job: ScoutJob, say: Say = quiet): 
   /* The curve and the coverage, rebuilt from rows each time. The stopping
      rule is a measurement and a measurement held in a message is a
      measurement that drifts. */
-  const verifiedByBeat = new Map<string, number>();
-  const triedByBeat = new Map<string, number>();
-  for (const b of beats) triedByBeat.set(b.id, b.queriesTried);
+  const { verified: verifiedByBeat, tried: triedByBeat } = await beatProgress(env.DB, job.runId);
 
   /*
    * THE NUMBERS THE STOPPING RULE READS, and three of them used to be the
@@ -174,6 +218,7 @@ export async function runScoutPhase(env: Env, job: ScoutJob, say: Say = quiet): 
   const snap: RunSnapshot = await snapshot(env.DB, job.runId, {
     queriesPending: job.queriesPending?.length ?? 0,
     snowballed: job.snowballed ?? false,
+    leave: leaveOf(job),
     stop,
   });
 
@@ -186,6 +231,8 @@ export async function runScoutPhase(env: Env, job: ScoutJob, say: Say = quiet): 
       p === "decompose" ? SCOUT_STEPS.decompose()
       : p === "expand" ? SCOUT_STEPS.expand(beats.length)
       : p === "search" ? SCOUT_STEPS.search(searches, read)
+      : p === "triage" ? SCOUT_STEPS.triage(snap.candidatesUntriaged)
+      : p === "reduce" ? SCOUT_STEPS.reduce(snap.verifiedRows)
       : p === "scan" ? SCOUT_STEPS.scan(searches, read)
       : p === "verify" ? SCOUT_STEPS.verify()
       : p === "snowball" ? SCOUT_STEPS.snowball()
@@ -257,6 +304,31 @@ export async function runScoutPhase(env: Env, job: ScoutJob, say: Say = quiet): 
       return { ...job, queriesPending: [] };
     }
 
+    /*
+     * TRIAGE: WHICH OF WHAT CAME BACK IS WORTH READING.
+     *
+     * This arm did not exist either, for any run there has ever been: it was
+     * put off until there was a harvested vocabulary, which only sharpens
+     * one of its six parts. So the first search that found anything ended
+     * the run. No model here; it is the metadata, scored (src/scout-triage.ts).
+     *
+     * A source counts for the beat it suits best. The top few for each beat
+     * are read; the other readable ones are set aside; one with no words to
+     * read keeps its score, which orders the links a person is shown to
+     * listen to themselves (src/scout-unheard.ts).
+     */
+    case "triage": {
+      const waiting = await sourcesToTriage(env.DB, job.runId);
+      const all = waiting.map((w) => w.candidate), idOf = new Map(waiting.map((w) => [w.candidate, w.id]));
+      const scored = waiting.flatMap((w) => beats.map((b) => triage({ candidate: w.candidate, all, beat: { id: b.id, role: b.role, behaviour: b.behaviour } })));
+      const readable = new Set(waiting.filter((w) => w.readable).map((w) => w.candidate));
+      const kept = new Set(topPerBeat(scored.filter((t) => readable.has(t.candidate))).map((t) => t.candidate));
+      const best = new Map<SourceCandidate, number>();
+      for (const t of scored) best.set(t.candidate, Math.max(best.get(t.candidate) ?? 0, t.score));
+      await setTriage(env.DB, all.map((c) => ({ sourceId: idOf.get(c)!, score: readable.has(c) && !kept.has(c) ? SET_ASIDE : best.get(c) ?? 0 })));
+      return { ...job };
+    }
+
     case "scan": {
       /*
        * READING THE SOURCES THAT HAVE WORDS IN THEM.
@@ -274,14 +346,21 @@ export async function runScoutPhase(env: Env, job: ScoutJob, say: Say = quiet): 
       const ready = await sourcesToScan(env.DB, job.runId, 3);
       if (!ready.length) return { ...job, snowballed: false };
 
+      let reading = job.reading;
       for (const source of ready) {
-        const out = await scanSource(env, { runId: job.runId, source, beats });
+        const out = await scanSource(env, { runId: job.runId, source, beats, from: reading?.[source.id]?.at });
+        if (out.next !== undefined) reading = { ...reading, [source.id]: { ...reading?.[source.id], at: out.next } };
+        else if (out.skipped) {
+          /* Marked read if it never can be (scanSource says so itself); a bad minute is tried again, and then let go, or the run would ask for it all night. */
+          reading = again({ ...job, reading }, source.id);
+          if ((reading?.[source.id]?.tries ?? 0) >= TRIES) await markScanned(env.DB, source.id, 0);
+        }
         console.log(
           `[scout] scan ${source.id}: ${out.scanned} window(s), ${out.found} quote(s)` +
             `${out.skipped ? ` — skipped: ${out.skipped}` : ""}`,
         );
       }
-      return { ...job, snowballed: false };
+      return { ...job, reading, snowballed: false };
     }
 
     case "verify": {
@@ -300,7 +379,8 @@ export async function runScoutPhase(env: Env, job: ScoutJob, say: Say = quiet): 
        * the step that checks the model cannot be a model call, or there is
        * nothing underneath it.
        */
-      const out = await verifyRun(env, { runId: job.runId });
+      const out = await verifyRun(env, { runId: job.runId, leave: leaveOf(job) });
+      const reading = out.unreadable.reduce((r, id) => again({ ...job, reading: r }, id), job.reading);
       /* What was just verified may be the original a compilation was cut
          from, and every verified moment is owed its credit now — spec 18
          §6's "at verify time". src/scout-trace.ts; no model. */
@@ -311,7 +391,7 @@ export async function runScoutPhase(env: Env, job: ScoutJob, say: Say = quiet): 
           `${out.paraphrase} paraphrase, ${out.rejected} rejected` +
           `${out.unreadable.length ? ` — ${out.unreadable.length} source(s) unreadable, rows left for a retry` : ""}`,
       );
-      return { ...job, snowballed: false };
+      return { ...job, reading, snowballed: false };
     }
 
     /*
@@ -384,14 +464,33 @@ export async function runScoutPhase(env: Env, job: ScoutJob, say: Say = quiet): 
     }
 
     /*
-     * THE PHASE THAT NEEDS WHAT V0 HAS NOT GOT. Triage needs the harvested
-     * vocabulary.
+     * REDUCE: WHAT WAS FOUND, STRONGEST FIRST. Once, when the looking is over.
      *
-     * Returning null ENDS the chain rather than looping. A job that
-     * re-dispatched itself into a phase it cannot perform is a message that
-     * costs a delivery every few seconds for ever — and the run's row still
-     * says what it is waiting for, which is the honest state.
+     * A model is asked only where there is an order to have an opinion on:
+     * two verified moments for one beat, and money left. Otherwise, and when
+     * the ask fails, they stand in the order they were found. They were all
+     * checked before this; an opinion about them is not worth losing them.
      */
+    case "reduce": {
+      const rows = await verifiedRows(env.DB, job.runId), each = new Map<string, number>();
+      for (const r of rows) each.set(r.beatId, (each.get(r.beatId) ?? 0) + 1);
+      let ranked = fallbackOrder(rows);
+      if ([...each.values()].some((n) => n > 1) && stop.spendUsd < DEFAULT_BUDGET.maxSpendUsd) {
+        try {
+          ranked = (await reduce(env, rows)).ranked;
+        } catch (e) {
+          console.warn(`[scout] run ${job.runId}: not put in order, left as found: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+      await writeRanks(env.DB, ranked);
+      return { ...job };
+    }
+
+    /* The budget has stopped the searches still written down: they are let go, and what was found is finished off. */
+    case "finishing":
+      return job.queriesPending?.length ? { ...job, queriesPending: [] } : null;
+
+    /* DONE, or a phase nothing here can do. The run's own row says which, and whoever sends the messages closes out a run that ends without being done (src/queue.ts). */
     default:
       return null;
   }

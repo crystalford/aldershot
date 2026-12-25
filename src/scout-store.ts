@@ -253,6 +253,52 @@ export async function setTriage(
   );
 }
 
+/** A readable source looked at and left: the run's reading goes to the ones that scored higher (src/scout-triage.ts, topPerBeat). A word for a row nobody will read, where a null would mean nobody had looked. */
+export const SET_ASIDE = -1;
+
+/** The sources nobody has judged yet, as triage reads them: what came back with the search, and nothing that has to be fetched. */
+export async function sourcesToTriage(db: D1Database, runId: string): Promise<Array<{ id: string; readable: boolean; candidate: SourceCandidate }>> {
+  const { results } = await db
+    .prepare("SELECT id, adapter, external_id, url, title, channel, published_at, duration_s, kind, transcript, transcript_url, licence FROM scout_sources WHERE run_id = ? AND triage_score IS NULL ORDER BY id")
+    .bind(runId)
+    .all<Record<string, string | number | null>>();
+  return (results ?? []).map((r) => ({
+    id: String(r.id),
+    readable: r.transcript !== "none" && Boolean(r.transcript_url),
+    candidate: {
+      adapter: r.adapter as SourceCandidate["adapter"],
+      externalId: String(r.external_id),
+      url: String(r.url),
+      title: String(r.title ?? ""),
+      ...(r.channel === null ? {} : { channel: String(r.channel) }),
+      ...(r.published_at === null ? {} : { publishedAt: Number(r.published_at) }),
+      ...(r.duration_s === null ? {} : { durationS: Number(r.duration_s) }),
+      ...(r.kind === null ? {} : { kind: r.kind as SourceCandidate["kind"] }),
+      transcript: r.transcript as SourceCandidate["transcript"],
+      ...(r.licence === null ? {} : { licence: String(r.licence) }),
+    },
+  }));
+}
+
+/** How each beat is doing: verified moments, and searches made for it. By the beat's own id, as everything outside a row names it. */
+export async function beatProgress(db: D1Database, runId: string): Promise<{ verified: Map<string, number>; tried: Map<string, number> }> {
+  const by = async (sql: string) => {
+    const { results } = await db.prepare(sql).bind(runId).all<{ beat: string; n: number }>();
+    return new Map((results ?? []).map((r) => [String(r.beat).slice(runId.length + 1), Number(r.n)]));
+  };
+  const [verified, tried] = await Promise.all([
+    by("SELECT beat_id AS beat, COUNT(*) AS n FROM scout_ledger WHERE run_id = ? AND verify = 'verified' AND beat_id IS NOT NULL GROUP BY beat_id"),
+    by("SELECT beat_id AS beat, COUNT(*) AS n FROM scout_searches WHERE run_id = ? AND outcome = 'ok' AND beat_id IS NOT NULL GROUP BY beat_id"),
+  ]);
+  return { verified, tried };
+}
+
+/** The order the run's verified moments were put in, each with its line. */
+export async function writeRanks(db: D1Database, rows: Array<{ rowId: string; rank: number; why: string | null }>): Promise<void> {
+  if (!rows.length) return;
+  await db.batch(rows.map((r) => db.prepare("UPDATE scout_ledger SET rank = ?, rank_why = ? WHERE id = ?").bind(r.rank, r.why, r.rowId)));
+}
+
 export interface Scannable {
   id: string;
   url: string;
@@ -277,6 +323,7 @@ export async function sourcesToScan(db: D1Database, runId: string, limit = 5): P
          FROM scout_sources
         WHERE run_id = ? AND scanned = 0 AND transcript != 'none'
           AND transcript_url IS NOT NULL AND transcript_url != ''
+          AND COALESCE(triage_score, 0) >= 0
         ORDER BY COALESCE(triage_score, 0) DESC, id
         LIMIT ?`,
     )
@@ -385,7 +432,7 @@ export interface Unverified {
  * answer as "it is not there" — invariant 4's reachable "nothing backs this"
  * has to mean the second one.
  */
-export async function rowsToVerify(db: D1Database, runId: string, limit = 50): Promise<Unverified[]> {
+export async function rowsToVerify(db: D1Database, runId: string, limit = 50, leave: readonly string[] = []): Promise<Unverified[]> {
   const { results } = await db
     .prepare(
       `SELECT l.id, l.source_id, l.quote_exact, l.word_span_json, s.transcript_url
@@ -393,10 +440,11 @@ export async function rowsToVerify(db: D1Database, runId: string, limit = 50): P
          JOIN scout_sources s ON s.id = l.source_id
         WHERE l.run_id = ? AND l.verified_at IS NULL
           AND s.transcript_url IS NOT NULL AND s.transcript_url != ''
+          AND l.source_id NOT IN (SELECT value FROM json_each(?))
         ORDER BY l.source_id, l.id
         LIMIT ?`,
     )
-    .bind(runId, limit)
+    .bind(runId, JSON.stringify(leave), limit)
     .all<{
       id: string;
       source_id: string;
@@ -499,22 +547,28 @@ export async function setOriginalOf(db: D1Database, ledgerId: string, originalId
 export async function snapshot(
   db: D1Database,
   runId: string,
-  extra: Pick<RunSnapshot, "queriesPending" | "snowballed" | "stop"> & { degradedAccepted?: boolean },
+  extra: Pick<RunSnapshot, "queriesPending" | "snowballed" | "stop"> & { degradedAccepted?: boolean; /** Sources whose words couldn't be had again to check against (src/scout-job.ts). */ leave?: readonly string[] },
 ): Promise<RunSnapshot> {
   const one = async (sql: string): Promise<number> => {
     const row = await db.prepare(sql).bind(runId).first<{ n: number }>();
     return Number(row?.n ?? 0);
   };
 
-  const [beats, untriaged, unscanned, verifiedRows, reduced] = await Promise.all([
+  /*
+   * EACH COUNT IS OF THE SAME ROWS ITS PHASE WILL PICK UP. A row counted
+   * here and not offered there is a phase asked for again and again with
+   * nothing to do: a source said to have a transcript and no address for it
+   * was one, and so is a find whose source is one of those.
+   */
+  const [beats, untriaged, unscanned, verifiedRows, unranked] = await Promise.all([
     one("SELECT COUNT(*) AS n FROM scout_beats WHERE run_id = ?"),
     one("SELECT COUNT(*) AS n FROM scout_sources WHERE run_id = ? AND triage_score IS NULL"),
     one(
       "SELECT COUNT(*) AS n FROM scout_sources WHERE run_id = ? AND triage_score IS NOT NULL AND scanned = 0 " +
-        "AND transcript != 'none'",
+        "AND triage_score >= 0 AND transcript != 'none' AND transcript_url IS NOT NULL AND transcript_url != ''",
     ),
     one("SELECT COUNT(*) AS n FROM scout_ledger WHERE run_id = ? AND verify = 'verified'"),
-    one("SELECT COUNT(*) AS n FROM scout_ledger WHERE run_id = ? AND match_score IS NOT NULL AND verify = 'verified'"),
+    one("SELECT COUNT(*) AS n FROM scout_ledger WHERE run_id = ? AND verify = 'verified' AND rank IS NULL"),
   ]);
 
   const { results: items } = await db
@@ -524,6 +578,20 @@ export async function snapshot(
     )
     .bind(runId)
     .all<{ id: string; status: ItemStatus }>();
+  /*
+   * AND EVERY SEARCH IS AN ITEM, read off the row it already has.
+   *
+   * `completion` won't call a job with no items complete, and nothing has
+   * ever written one for a Scout run: so no run could reach `done`, whatever
+   * it had found. Its sources and its finds are counted above, and a phase
+   * is owed while any is left; what is missing is whether anything was
+   * looked for at all. A search that got an answer, empty or not, is work
+   * done. When not one did there are still none, and that is right: nobody
+   * has looked, and the run may not say it found nothing (invariant 7). One
+   * refused among others is in the diligence log, where a person reads it.
+   */
+  const { results: answered } = await db.prepare("SELECT id FROM scout_searches WHERE run_id = ? AND outcome = 'ok'").bind(runId).all<{ id: string }>();
+  const looked = (answered ?? []).map((x) => ({ id: x.id, status: "succeeded" as ItemStatus }));
 
   return {
     decomposed: beats > 0,
@@ -545,13 +613,22 @@ export async function snapshot(
      * Which makes the gap between scanning and checking a property of the
      * ROW, not of the source, and `verified_at IS NULL` is where it lives.
      */
-    scansUnverified: await one(
-      "SELECT COUNT(*) AS n FROM scout_ledger WHERE run_id = ? AND verified_at IS NULL",
+    scansUnverified: Number(
+      (
+        await db
+          .prepare(
+            "SELECT COUNT(*) AS n FROM scout_ledger l JOIN scout_sources s ON s.id = l.source_id WHERE l.run_id = ? AND l.verified_at IS NULL " +
+              "AND s.transcript_url IS NOT NULL AND s.transcript_url != '' AND l.source_id NOT IN (SELECT value FROM json_each(?))",
+          )
+          .bind(runId, JSON.stringify(extra.leave ?? []))
+          .first<{ n: number }>()
+      )?.n ?? 0,
     ),
     verifiedRows,
-    reduced: reduced > 0 && (await one("SELECT COUNT(*) AS n FROM scout_runs WHERE id = ? AND status IN ('done','stopped')")) > 0,
+    /* In order when every verified moment has a place in it. It asked whether the run was already over, which it can't be until this has happened: nothing ever put them in order, so a run that found something could never finish. */
+    reduced: unranked === 0,
     snowballed: extra.snowballed,
-    items: (items ?? []).map((i) => ({ id: i.id, status: i.status })),
+    items: [...(items ?? []).map((i) => ({ id: i.id, status: i.status })), ...looked],
     ...(extra.degradedAccepted === undefined ? {} : { degradedAccepted: extra.degradedAccepted }),
     stop: extra.stop,
   };
@@ -768,6 +845,12 @@ export async function searchCurve(db: D1Database, runId: string): Promise<Array<
     curve.push({ queries: i + 1, verified: n });
   });
   return curve;
+}
+
+/** Whether the run has come to its own end. */
+export async function runOver(db: D1Database, runId: string): Promise<boolean> {
+  const r = await db.prepare("SELECT status FROM scout_runs WHERE id = ?").bind(runId).first<{ status: string }>();
+  return r?.status === "done" || r?.status === "stopped";
 }
 
 /* ── Seeds ─────────────────────────────────────────────────────────────── */

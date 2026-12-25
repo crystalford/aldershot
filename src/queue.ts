@@ -55,7 +55,8 @@ import { runShortRender } from "./short-render.ts";
 import { runRender } from "./render-job.ts";
 import { runScore } from "./begin.ts";
 import { runReactions, runOutline } from "./pass-jobs.ts";
-import { hasMoreToDo, runScoutPhase } from "./scout-job.ts";
+import { carried, hasMoreToDo, runScoutPhase } from "./scout-job.ts";
+import { runOver } from "./scout-store.ts";
 import { runStage } from "./film-direct-run.ts";
 import { NoScene, runScene } from "./scene-write.ts";
 import { ModelCallFailed } from "./llm.ts";
@@ -211,6 +212,8 @@ export type JobMessage =
       brief: string;
       queriesPending?: unknown[];
       snowballed?: boolean;
+      reading?: Record<string, { at?: number; tries?: number }>;
+      steps?: number;
     };
 
 /**
@@ -321,17 +324,19 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
         brief: msg.brief,
         queriesPending: (msg.queriesPending ?? []) as never,
         snowballed: msg.snowballed,
+        reading: msg.reading,
+        steps: msg.steps,
       }, stepper(env.DB, msg.jobId, 0, 0));
       if (hasMoreToDo(next)) {
         await dispatch(env, { waitUntil: () => {} }, {
           ...msg,
-          queriesPending: next.queriesPending as unknown[],
-          snowballed: next.snowballed,
+          ...carried(next),
         });
         return;
       }
-      /* Nothing more to do: the run's own row already says why. */
-      return void (await finishJob(env.DB, msg.jobId));
+      /* Nothing more to do. The run's own row says it is done and why; one that ended without getting there has failed, and is closed as that, so no shot is left saying he is still out. */
+      if (await runOver(env.DB, msg.runId)) return void (await finishJob(env.DB, msg.jobId));
+      return void (await failJob(env.DB, msg.jobId, "Scout stopped partway through."));
     }
     case "align": {
       const src = await getSource(env.DB, msg.sourceId, msg.userId);

@@ -1497,6 +1497,8 @@ const STATEMENTS: string[] = [
       * two rates comparable.
       */
      verified_at INTEGER,
+     /* Its place in its beat's order once the run has stopped looking, 1 the strongest, and the line that says why. */
+     rank INTEGER, rank_why TEXT,
      created_at INTEGER NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS scout_ledger_by_beat ON scout_ledger(beat_id, verify)`,
@@ -2120,6 +2122,10 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
 
   /* Where a source's published transcript lives. See scout_sources above. */
   { table: "scout_sources", column: "transcript_url", ddl: "ALTER TABLE scout_sources ADD COLUMN transcript_url TEXT" },
+
+  /* Where a verified moment came in its shot's order, and the line that says why (src/scout-job.ts, reduce). Null until it has been put in one. */
+  { table: "scout_ledger", column: "rank", ddl: "ALTER TABLE scout_ledger ADD COLUMN rank INTEGER" },
+  { table: "scout_ledger", column: "rank_why", ddl: "ALTER TABLE scout_ledger ADD COLUMN rank_why TEXT" },
 
   /*
    * WHEN THE VERIFIER LOOKED. See scout_ledger above for what it is for.
