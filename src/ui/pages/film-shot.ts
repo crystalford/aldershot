@@ -50,6 +50,7 @@ import { DEPICTION_LABEL } from "../../pictures.ts";
 import { cardDrawing, DESIGNS, drawingSvg, FIELD_MAX, LONG_FIELD_MAX, stillAt, type Drawing } from "../../sketch.ts";
 import { SHOT_KINDS, type ShotKind } from "../../film-store.ts";
 import { SEND_SCOUT, SEND_SCOUT_AGAIN } from "../../claim-scout.ts";
+import { LOOK_S, openingAt, STEP_S } from "../../clip-opening.ts";
 import { pictureNeed } from "../../film-needs.ts";
 import { fmt } from "../../rules.ts";
 import { findFrom, isReal, type Find } from "../../film-crew.ts";
@@ -186,6 +187,8 @@ export interface ShotPageData {
   saved?: number | null;
   /** The clip of the person's own on this shot, when it has one (src/film-clips.ts). */
   clip?: FilmClip | null;
+  /** A library's clip has just been put on it: the page finds where its picture starts (src/clip-opening.ts). */
+  settle?: boolean;
   /** Moments from the person's library to offer for this shot: the matches, what was searched for, and whether there is any footage at all. */
   /** `fits`: how many at the head of the list are the shot's own choices (the ones To do offered), the rest sharing a word with it. */
   moments?: { list: ClipMoment[]; q: string; any: boolean; fits?: number };
@@ -1145,6 +1148,57 @@ if (here && list) { list.scrollTop = here.offsetTop - list.clientHeight / 2; lis
 </script>`;
 
 /**
+ * A LIBRARY'S CLIP STARTS WHERE ITS PICTURE DOES (src/clip-opening.ts,
+ * decision 86). Drawn only on the page a clip has just been put on. The
+ * start is set by the form's own route, so it is the same start a person
+ * sets, shown in the same box and changed the same way. If the browser can't
+ * look through it, the clip stays at 0:00 and the page is what it was.
+ */
+export const SETTLE_WAIT = "Finding where the picture starts…";
+const settleScript = (shotS: number): string => `<script type="module">
+  /* The bundler names the functions inside a function with a helper of its own, which this page hasn't got. */
+  const __name = (f) => f;
+  const openingAt = ${openingAt.toString()};
+  const form = document.querySelector('#clip form[action$="/clip/start"]'), shown = document.querySelector("#clip .clip-player video"), says = document.querySelector("#clip .clip-state");
+  const clean = new URL(location.href); clean.searchParams.delete("settle");
+  history.replaceState(null, "", clean);
+  if (form && shown) {
+    if (says) says.textContent = ${JSON.stringify(SETTLE_WAIT)};
+    const v = document.createElement("video"), c = document.createElement("canvas"), x = c.getContext("2d", { willReadFrequently: true });
+    c.width = 64; c.height = 36; v.muted = true; v.preload = "auto";
+    const once = (name, ms) => new Promise((ok, no) => { v.addEventListener(name, ok, { once: true }); v.addEventListener("error", no, { once: true }); setTimeout(no, ms); });
+    const run = async () => {
+      const ready = once("loadeddata", 20000);
+      v.src = shown.currentSrc.split("#")[0] || shown.src.split("#")[0];
+      await ready;
+      const until = Date.now() + 30000, looks = [];
+      let was = null;
+      for (let t = 0; t < Math.min(${LOOK_S}, v.duration - 0.1) && Date.now() < until; t += ${STEP_S}) {
+        if (t > 0) { const there = once("seeked", 8000); v.currentTime = t; await there; }
+        x.drawImage(v, 0, 0, 64, 36);
+        const d = x.getImageData(0, 0, 64, 36).data, now = new Uint8Array(64 * 36);
+        let light = 0, moved = 0;
+        for (let i = 0; i < now.length; i++) { now[i] = (d[i * 4] * 3 + d[i * 4 + 1] * 6 + d[i * 4 + 2]) / 10; light += now[i]; if (was) moved += Math.abs(now[i] - was[i]); }
+        looks.push({ t, light: light / now.length, moved: was ? moved / now.length : 0 });
+        was = now;
+        const at = openingAt(looks, v.duration, ${shotS});
+        if (at !== null) return at;
+      }
+      return 0;
+    };
+    run().catch(() => 0).then(async (at) => {
+      if (says) says.textContent = "";
+      const box = form.querySelector('[name="start"]');
+      /* Somebody has set it, or is setting it: theirs stands. */
+      if (!(at > 0) || box.value !== box.defaultValue) return;
+      const body = new FormData(form); body.set("start", String(at));
+      const res = await fetch(form.action, { method: "POST", body });
+      if (res.ok) location.reload();
+    });
+  }
+</script>`;
+
+/**
  * BESIDE THE FILM, a way out of the shot is a way out of the page around it:
  * the booth, the film, Settings open in the whole window, and only another
  * shot (the one before, the one after, a place on this one) opens in the
@@ -1457,6 +1511,7 @@ export function renderShot(d: ShotPageData): string {
     ${d.claim && hasWords(b) ? claimForm(d.projectId, at, d.claim, field, button) : ""}
     ${made && b.shape === "globe" ? globeStillScript() : made || photoOn ? FOCUS_SCRIPT : ""}
     ${OPEN_SCRIPT}
+    ${d.settle && d.clip?.stock && !isPhoto(d.clip) && d.clip.fromMs === 0 ? settleScript(b.dur) : ""}
     ${d.panel ? PANEL_SCRIPT : ""}
     </div>
   </div>`;
