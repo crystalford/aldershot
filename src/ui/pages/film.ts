@@ -505,7 +505,7 @@ function missedWays(d: FilmPageData, film: ComputedFilm): string {
  * small drawing is the thing it is about: the lines, a mark each, green for
  * the ones recorded; or a frame, dashed while it is missing.
  */
-function standsOf(st: Standing, film: ComputedFilm, hrefOf: (k: MoveKind) => string): string {
+function standsOf(st: Standing, film: ComputedFilm, hrefOf: (k: MoveKind) => string, playHref: (startS: number) => string): string {
   const lines = film.sections.flatMap((x) => x.blocks).filter((b) => b.sound.mode === "vo").map((b) => b.sound.status === "rec");
   const meter = lines.length <= 12
     ? `<span class="sb-pips">${lines.map((on) => `<i style="${on ? `background:${ACCENT.green}` : "box-shadow:inset 0 0 0 1px rgba(224,106,106,0.75)"}"></i>`).join("")}</span>`
@@ -518,6 +518,14 @@ function standsOf(st: Standing, film: ComputedFilm, hrefOf: (k: MoveKind) => str
     <div class="sb-ladder">${LEVELS.map((l, i) => `<span${i === at ? ' class="on"' : i < at ? ' class="past"' : ""}>${l}</span>`).join("")}</div>
     <div data-content style="font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">${esc(st.why)}</div>
     ${st.moves.slice(0, 2).map((m, i) => (i === 0 ? `<div id="next-move" data-move="${m.kind}" style="margin-top:12px">${press(m)}</div>` : `<div style="margin-top:8px">${press(m)}</div>`)).join("")}
+    ${st.findings.length ? `<div id="picture-checks" style="margin-top:16px;padding-top:14px;border-top:1px solid ${C.hairline}">
+      <div style="font-size:${SIZE.meta};color:${C.ink45}">How it looks</div>
+      ${st.findings.map((f) => `<div data-finding="${f.kind}" style="margin-top:12px">
+        <div style="font-size:${SIZE.body};font-weight:600">${esc(f.name)}</div>
+        <div data-content style="margin-top:2px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">${esc(f.text)}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${f.items.map((it) => `<a href="${esc(playHref(it.startS))}" data-play-from="${it.startS}" data-content style="display:inline-block;max-width:100%;padding:5px 10px;border-radius:8px;background:${C.raised};box-shadow:inset 0 0 0 1px ${C.hairline};font-size:${SIZE.meta};line-height:1.4;color:${C.ink};text-decoration:none">${esc(it.label)}<span style="margin-left:8px;color:${C.ink45}">${esc(it.note)}</span></a>`).join("")}</div>
+      </div>`).join("")}
+    </div>` : ""}
   </section>`;
 }
 
@@ -567,7 +575,7 @@ export function renderFilm(d: FilmPageData): string {
   const unrecIn = film.sections.find((x) => x.blocks.some((b) => b.sound.mode === "vo" && b.sound.status !== "rec"));
   const noClip = film.sections.flatMap((x) => x.blocks.map((b, i) => ({ b, at: `${x.id}:${i}` }))).find((x) => pictureNeed(x.b) === "empty" && x.b.sound.mode === "sync");
   const moveHref = (k: MoveKind): string => k === "look" ? `/p/${d.projectId}/film/look` : k === "fill" ? `/p/${d.projectId}/film/fill` : k === "footage" ? "/footage" : k === "clip" ? `/p/${d.projectId}/film/shot?at=${encodeURIComponent(noClip?.at ?? "")}` : `/p/${d.projectId}/film/booth?line=${encodeURIComponent(unrecIn ? firstUnrecorded(unrecIn) : "")}`;
-  const standsCard = standsOf(stands, film, moveHref);
+  const standsCard = standsOf(stands, film, moveHref, (s) => `/p/${d.projectId}/film?play=${s}#now`);
   /* The Script lens is the storyboard's cards laid out words first (src/ui/pages/film-lenses.ts), with what they are drawn from; reading the script through is a list of its own. */
   const scriptOpen = lens === "script" && !(d.reading && d.reads);
   const firstAt = playing[0] && playing[0].look !== "credits" ? `${playing[0].section}:${playing[0].shot - 1}` : "";
