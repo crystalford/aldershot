@@ -31,6 +31,7 @@
  */
 import type { ComputedBlock, ComputedFilm } from "./film-plan.ts";
 import type { PlayShot } from "./film-player.ts";
+import { pictureLints, type PictureFinding } from "./film-picture-lints.ts";
 import { pictureNeed } from "./film-needs.ts";
 
 export const LEVELS = ["Rough", "Watchable", "Strong"] as const;
@@ -52,10 +53,15 @@ export interface Counts {
   library: number;
   /** Shots with no picture that are a clip somebody speaks in: only the person can bring those. */
   clips?: number;
+  /** Things about how it looks that are worth a look (src/film-picture-lints.ts): how many kinds, not how many shots. */
+  findings?: number;
 }
 
 const isLine = (b: ComputedBlock) => b.sound.mode === "vo";
 const unvoiced = (b: ComputedBlock) => isLine(b) && b.sound.status !== "rec";
+
+/** The shots that are a text card, as "section:i" (src/film-picture-lints.ts leaves them out of one check). */
+const cardsOf = (film: ComputedFilm): Set<string> => new Set(film.sections.flatMap((s) => s.blocks.flatMap((b, i) => (b.picture.kind === "card" ? [`${s.id}:${i}`] : []))));
 
 export function countsOf(film: ComputedFilm, shots: ReadonlyArray<PlayShot>): Counts {
   const blocks = film.sections.flatMap((s) => s.blocks);
@@ -70,6 +76,7 @@ export function countsOf(film: ComputedFilm, shots: ReadonlyArray<PlayShot>): Co
     own: real.length - library,
     library,
     clips: blocks.filter((b) => pictureNeed(b) === "empty" && b.sound.mode === "sync").length,
+    findings: pictureLints(shots, cardsOf(film)).length,
   };
 }
 
@@ -79,13 +86,14 @@ export const realNeeded = (shots: number): number => Math.ceil(shots * REAL_SHAR
 /**
  * THE LEVEL, WHOLE:
  *   Rough      under half its shots have a picture, or under half its lines are recorded.
- *   Strong     every shot has a picture, every line is recorded, and a third of its shots are real footage.
+ *   Strong     every shot has a picture, every line is recorded, a third of its shots are real footage,
+ *              and nothing about how it looks is worth a look (src/film-picture-lints.ts, decision 81).
  *   Watchable  anything between.
  */
 export function levelOf(c: Counts): Level {
   if (!c.shots) return "Rough";
   if (c.pictured * 2 < c.shots || c.recorded * 2 < c.lines) return "Rough";
-  if (c.pictured === c.shots && c.recorded === c.lines && c.own + c.library >= realNeeded(c.shots)) return "Strong";
+  if (c.pictured === c.shots && c.recorded === c.lines && c.own + c.library >= realNeeded(c.shots) && !c.findings) return "Strong";
   return "Watchable";
 }
 
@@ -99,6 +107,7 @@ export function whyOf(c: Counts): string {
   if (level === "Strong") return `Every shot has a picture${c.lines ? ", every line is recorded" : ""}, and ${real} of its ${n(c.shots, "shot", "shots")} ${real === 1 ? "is" : "are"} real footage.`;
   if (noPic) return `${n(noPic, "shot still has", "shots still have")} no picture.`;
   if (unrec) return `${n(unrec, "line isn’t", "lines aren’t")} recorded yet.`;
+  if (c.findings && real >= realNeeded(c.shots)) return `Every shot has a picture${c.lines ? " and every line is recorded" : ""}. ${n(c.findings, "thing", "things")} about how it looks ${c.findings === 1 ? "is" : "are"} worth a look first.`;
   return real ? `Only ${real} of its ${n(c.shots, "shot", "shots")} ${real === 1 ? "is" : "are"} real footage. The rest are drawn.` : "None of its shots is real footage. All of it is drawn.";
 }
 
@@ -128,11 +137,11 @@ export function movesOf(c: Counts): Move[] {
     .map(({ t, to }) => ({ kind: t.kind, says: t.says, label: t.label, worth: to !== now ? `That takes it from ${now} to ${to}.` : t.kind === "footage" ? "Real footage is what makes a film Strong." : `It stays ${now} until the rest is done too.` }));
 }
 
-export interface Standing { counts: Counts; level: Level; why: string; moves: Move[] }
+export interface Standing { counts: Counts; level: Level; why: string; moves: Move[]; /** What the picture's own checks found, each a sentence with its shots. */ findings: PictureFinding[] }
 
 export function standing(film: ComputedFilm, shots: ReadonlyArray<PlayShot>): Standing {
   const counts = countsOf(film, shots);
-  return { counts, level: levelOf(counts), why: whyOf(counts), moves: movesOf(counts) };
+  return { counts, level: levelOf(counts), why: whyOf(counts), moves: movesOf(counts), findings: pictureLints(shots, cardsOf(film)) };
 }
 
 /** "17 of 125 shots have a picture · 0 of 45 lines recorded · 3 shots are real footage", as its parts. */

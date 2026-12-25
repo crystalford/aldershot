@@ -1,0 +1,120 @@
+/**
+ * THE PICTURE, CHECKED BY COUNTING (decision 81).
+ *
+ * WHY. The owner, 25 Dec 2026: "how did we set the bar for quality… what are
+ * the limitations? I don't even know." The answer was that a film's level
+ * (src/film-standing.ts) is counted from pictures, recorded lines and real
+ * footage, the script has lints of its own (src/film-lints.ts), and nothing
+ * at all looked at the picture: a film could be Strong while it played as
+ * six drawings in a row. His own bar, said before: a video is "dynamic and
+ * made of many different components", and one thing held for a long time
+ * "is not a complete video".
+ *
+ * FOUR CHECKS, each counted from the film as the player plays it
+ * (src/film-player.ts, `shotsNow`), none of them a model, and each a
+ * sentence with the shots it is about (invariant 3: a reason, no score):
+ *
+ *  ONE PICTURE FOR A LONG TIME — a still or a drawing on screen for more
+ *  than HOLD_S seconds. A clip moves and a person talking moves; a picture
+ *  with a slow push in on it is still one picture.
+ *
+ *  DRAWINGS IN A ROW — more than DRAWN_RUN drawings one after another with
+ *  nothing else between them.
+ *
+ *  THE SAME DESIGN AGAIN — SAME_RUN drawings running that are one design,
+ *  whatever plays between them: the third quote is the one a viewer
+ *  notices is a quote. A text card is left out of this one: it has one
+ *  design, and a finding nobody can act on is noise.
+ *
+ *  TOO MUCH TO READ — a drawing whose words come to more characters a
+ *  second than a caption is allowed (src/captions.ts, MAX_CPS).
+ *
+ * The numbers are this build's: there is no research behind 20 seconds or
+ * three in a row, and they are here to be moved when a real film shows
+ * they are wrong.
+ *
+ * NOT COUNTED. A shot inside a section told as one scene (src/scene.ts):
+ * the scene plays in place of the shot's own picture, and it ends a run. A
+ * shot that is not made yet (a ghost, a hold): the level already says it
+ * has no picture. Words on screen as they are said (the Captions design):
+ * that is how a film is told, and it keeps the voice's own pace.
+ *
+ * NOT HERE, and wanted: anything that needs the frame itself. Whether text
+ * is too small on a phone, whether a frame is mostly empty, whether a
+ * drawing has finished moving long before its shot ends. Those need the
+ * drawing engines run against something that measures what they draw.
+ *
+ * PURE.
+ */
+import { MAX_CPS } from "./captions.ts";
+import type { PlayShot } from "./film-player.ts";
+import { DESIGNS } from "./sketch.ts";
+
+export const HOLD_S = 20;
+export const DRAWN_RUN = 3;
+export const SAME_RUN = 3;
+/** How many of a finding's shots are named: the first few, and the sentence carries the count. */
+export const PICTURE_SHOWS = 4;
+
+export type PictureCheck = "held" | "drawn" | "design" | "read";
+export interface PictureItem { /** The shot, as "section:i". */ ref: string; startS: number; label: string; note: string }
+export interface PictureFinding { kind: PictureCheck; name: string; text: string; items: PictureItem[] }
+
+export const PICTURE_CHECKS: Record<PictureCheck, string> = {
+  held: "One picture for a long time",
+  drawn: "Drawings in a row",
+  design: "The same design again",
+  read: "Too much to read",
+};
+
+const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+const refOf = (s: PlayShot) => `${s.section}:${s.shot - 1}`;
+const short = (text: string) => { const t = text.replace(/\s+/g, " ").trim(); return t.length > 44 ? `${t.slice(0, 43).trimEnd()}…` : t; };
+const labelOf = (s: PlayShot) => short(s.what) || `Scene ${s.sceneN}, shot ${s.shot}`;
+const item = (s: PlayShot, note: string): PictureItem => ({ ref: refOf(s), startS: s.startS, label: labelOf(s), note });
+
+/** A drawing that is made and plays as itself: not a ghost drawn as its words, not inside a scene, not the words as they are said. */
+const drawn = (s: PlayShot) => s.look === "drawing" && !s.faint && !s.scene && !!s.drawing && s.drawing.design !== "captions";
+/** A picture that does not move by itself and is made: a still, or a drawing. */
+const still = (s: PlayShot) => !s.scene && (s.look === "picture" || drawn(s));
+const wordsOf = (s: PlayShot) => Object.values(s.drawing?.words ?? {}).join(" ").replace(/\s+/g, " ").trim();
+
+/** Each stretch of the list where `same(a, b)` holds from one to the next, among those `keep` lets in. A shot it doesn't let in ends a stretch only when `breaks` is set. */
+function runs(shots: ReadonlyArray<PlayShot>, keep: (s: PlayShot) => boolean, same: (a: PlayShot, b: PlayShot) => boolean, breaks: boolean): PlayShot[][] {
+  const out: PlayShot[][] = [];
+  let now: PlayShot[] = [];
+  for (const s of shots) {
+    if (!keep(s)) { if (breaks) { out.push(now); now = []; } continue; }
+    if (now.length && !same(now[now.length - 1]!, s)) { out.push(now); now = []; }
+    now.push(s);
+  }
+  out.push(now);
+  return out.filter((r) => r.length);
+}
+
+/** `cards` is the shots that are a text card, as "section:i": a card has one design and nobody can give it another, so it neither counts toward the same design again nor ends a run of it. */
+export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<string> = new Set()): PictureFinding[] {
+  const out: PictureFinding[] = [];
+  const add = (kind: PictureCheck, text: string, items: PictureItem[]) => out.push({ kind, name: PICTURE_CHECKS[kind], text, items: items.slice(0, PICTURE_SHOWS) });
+
+  const held = shots.filter((s) => still(s) && s.dur > HOLD_S);
+  if (held.length) add("held", `${n(held.length, "shot stays", "shots stay")} on one picture for more than ${HOLD_S} seconds. Split the line in two so each half gets a picture of its own.`, held.map((s) => item(s, `${Math.round(s.dur)} seconds`)));
+
+  const rows = runs(shots, drawn, () => true, true).filter((r) => r.length > DRAWN_RUN);
+  if (rows.length) {
+    const most = Math.max(...rows.map((r) => r.length));
+    add("drawn", `${rows.length === 1 ? `${most} drawings play` : `In ${rows.length} places, up to ${most} drawings play`} one after another. Put a clip, a photograph or yourself between them.`, rows.map((r) => item(r[0]!, `the first of ${r.length}`)));
+  }
+
+  const alike = runs(shots, (s) => drawn(s) && !cards.has(refOf(s)), (a, b) => a.drawing!.design === b.drawing!.design, false).filter((r) => r.length >= SAME_RUN);
+  if (alike.length) {
+    const most = alike.reduce((a, b) => (b.length > a.length ? b : a));
+    const name = DESIGNS[most[0]!.drawing!.design].name;
+    add("design", `${alike.length === 1 ? `${most.length} drawings running are` : `In ${alike.length} places, up to ${most.length} drawings running are`} the same design${alike.length === 1 ? `, ${name}` : ""}. Give one of them a different design.`, alike.map((r) => item(r[0]!, `the first of ${r.length}, ${DESIGNS[r[0]!.drawing!.design].name}`)));
+  }
+
+  const dense = shots.filter((s) => drawn(s) && s.dur > 0 && wordsOf(s).length / s.dur > MAX_CPS);
+  if (dense.length) add("read", `${n(dense.length, "drawing has", "drawings have")} more words than can be read in the time ${dense.length === 1 ? "it is" : "they are"} on screen. Cut the words, or give the shot longer.`, dense.map((s) => item(s, `${wordsOf(s).length} characters in ${Math.round(s.dur)} seconds`)));
+
+  return out;
+}

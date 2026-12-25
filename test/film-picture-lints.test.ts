@@ -1,0 +1,175 @@
+/**
+ * THE PICTURE, CHECKED BY COUNTING (src/film-picture-lints.ts, decision 81):
+ * four checks on a film as the player plays it, each a sentence with its
+ * shots; a film with one of them is not Strong; and the film's page says
+ * them under where it stands, each shot a press that plays from it.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { DRAWN_RUN, HOLD_S, PICTURE_CHECKS, PICTURE_SHOWS, SAME_RUN, pictureLints } from "../src/film-picture-lints.ts";
+import { MAX_CPS } from "../src/captions.ts";
+import { levelOf, movesOf, standing, whyOf, type Counts } from "../src/film-standing.ts";
+import { createFilmFromScript, editShot, filmFrom, filmNow, getFilmPlan } from "../src/film-store.ts";
+import { shotsNow, type PlayShot } from "../src/film-player.ts";
+import type { FilmDrawing } from "../src/film-drawings.ts";
+import { renderFilm } from "../src/ui/pages/film.ts";
+import { fakeD1, schema } from "./helpers/fake-d1.ts";
+
+/** A list of shots, each given its place and its start from the ones before it. */
+function film(...parts: Array<Partial<PlayShot>>): PlayShot[] {
+  let t = 0;
+  return parts.map((p, i) => {
+    const s = { section: "s1", sceneTitle: "One", sceneN: 1, shot: i + 1, shots: parts.length, startS: t, dur: 6, look: "clip", what: `shot ${i + 1}`, label: "", faint: false, drawing: null, image: null, made: null, camera: null, find: null, ...p } as PlayShot;
+    t += s.dur;
+    return s;
+  });
+}
+const clip = (o: Partial<PlayShot> = {}): Partial<PlayShot> => ({ look: "clip", ...o });
+const still = (o: Partial<PlayShot> = {}): Partial<PlayShot> => ({ look: "picture", image: "/x.png", ...o });
+const draw = (design: string, o: Partial<PlayShot> = {}, words: Record<string, string> = { text: "Short" }): Partial<PlayShot> => ({ look: "drawing", drawing: { design, words } as never, ...o });
+const kinds = (shots: PlayShot[]) => pictureLints(shots).map((f) => f.kind);
+const one = (shots: PlayShot[], kind: string) => pictureLints(shots).find((f) => f.kind === kind)!;
+
+test("a film of different things, none of them long, has nothing to say", () => {
+  assert.deepEqual(pictureLints(film(clip(), still(), draw("quote"), clip(), draw("chart"), still(), draw("count"))), []);
+  assert.deepEqual(pictureLints([]), []);
+});
+
+test("one picture for a long time: a still or a drawing past the limit, and only those", () => {
+  assert.deepEqual(kinds(film(still({ dur: HOLD_S }))), [], "at the limit is not over it");
+  const f = one(film(clip(), still({ dur: HOLD_S + 4, what: "The town from the hill" }), draw("chart", { dur: 31 })), "held");
+  assert.equal(f.name, PICTURE_CHECKS.held);
+  assert.equal(f.text, `2 shots stay on one picture for more than ${HOLD_S} seconds. Split the line in two so each half gets a picture of its own.`);
+  assert.deepEqual(f.items, [{ ref: "s1:1", startS: 6, label: "The town from the hill", note: "24 seconds" }, { ref: "s1:2", startS: 30, label: "shot 3", note: "31 seconds" }]);
+  assert.match(one(film(still({ dur: 25 })), "held").text, /^1 shot stays on one picture/);
+  /* What moves by itself, what isn't made, what a scene plays over, and words as they are said are not held pictures. */
+  assert.deepEqual(kinds(film(clip({ dur: 60 }))), []);
+  assert.deepEqual(kinds(film({ look: "you", dur: 60 })), []);
+  assert.deepEqual(kinds(film({ look: "ghost", faint: true, dur: 60 })), []);
+  assert.deepEqual(kinds(film(draw("quote", { faint: true, dur: 60 }))), []);
+  assert.deepEqual(kinds(film(still({ dur: 60, scene: { key: "k", at: 0 } }))), []);
+  assert.deepEqual(kinds(film(draw("captions", { dur: 60 }))), []);
+  assert.deepEqual(kinds(film(still({ look: "credits", dur: 60 }))), []);
+});
+
+test("drawings in a row: more than three with nothing between them", () => {
+  const d = (k: number) => Array.from({ length: k }, (_, i) => draw(["quote", "chart"][i % 2]!));
+  assert.deepEqual(kinds(film(...d(DRAWN_RUN))), [], "three in a row is allowed");
+  const f = one(film(clip(), ...d(4)), "drawn");
+  assert.equal(f.text, "4 drawings play one after another. Put a clip, a photograph or yourself between them.");
+  assert.deepEqual(f.items, [{ ref: "s1:1", startS: 6, label: "shot 2", note: "the first of 4" }]);
+  /* Anything else between them ends the run: a clip, a ghost, a shot a scene plays over. */
+  assert.deepEqual(kinds(film(...d(2), clip(), ...d(2))), []);
+  assert.deepEqual(kinds(film(...d(2), draw("quote", { faint: true }), ...d(2))), []);
+  assert.deepEqual(kinds(film(...d(2), draw("quote", { scene: { key: "k", at: 0 } }), ...d(2))), []);
+  assert.deepEqual(kinds(film(...d(2), draw("captions"), ...d(2))), []);
+  assert.match(one(film(...d(4), clip(), ...d(6)), "drawn").text, /^In 2 places, up to 6 drawings play one after another\./);
+});
+
+test("the same design again: three drawings running that are one design, whatever plays between them", () => {
+  assert.equal(SAME_RUN, 3);
+  assert.deepEqual(kinds(film(draw("quote"), clip(), draw("quote"))), [], "twice is allowed");
+  assert.deepEqual(kinds(film(draw("quote"), draw("chart"), draw("quote"), clip(), draw("chart"))), [], "another design between them ends it");
+  const f = one(film(draw("quote"), clip(), draw("quote"), still(), draw("quote")), "design");
+  assert.equal(f.text, "3 drawings running are the same design, Quote. Give one of them a different design.");
+  assert.deepEqual(f.items, [{ ref: "s1:0", startS: 0, label: "shot 1", note: "the first of 3, Quote" }]);
+  const two = one(film(draw("quote"), clip(), draw("quote"), clip(), draw("quote"), clip(), draw("chart"), clip(), draw("chart"), clip(), draw("chart"), clip(), draw("chart")), "design");
+  assert.equal(two.text, "In 2 places, up to 4 drawings running are the same design. Give one of them a different design.");
+  assert.deepEqual(two.items.map((i) => i.note), ["the first of 3, Quote", "the first of 4, Bar chart"]);
+  /* A text card has one design and nobody can change it: it doesn't count, and it doesn't end a run of the others. */
+  const carded = film(draw("quote"), draw("quote"), draw("quote"), clip(), draw("quote"));
+  assert.deepEqual(pictureLints(carded, new Set(["s1:0", "s1:1", "s1:2"])).map((f) => f.kind), []);
+  assert.deepEqual(pictureLints(carded, new Set(["s1:1"])).map((f) => [f.kind, f.items[0]!.note]), [["design", "the first of 3, Quote"]]);
+  /* A ghost drawn as its words is not a drawing yet, and doesn't count toward three. */
+  assert.deepEqual(kinds(film(draw("quote"), clip(), draw("quote", { faint: true }), clip(), draw("quote"))), []);
+});
+
+test("too much to read: more characters a second than a caption is allowed", () => {
+  const words = (k: number) => ({ text: "a".repeat(k - 4), who: "Bob" });
+  assert.deepEqual(kinds(film(draw("quote", { dur: 5 }, words(5 * MAX_CPS)))), [], "at a caption's speed it can be read");
+  const f = one(film(clip(), draw("quote", { dur: 5 }, words(5 * MAX_CPS + 1))), "read");
+  assert.equal(f.text, "1 drawing has more words than can be read in the time it is on screen. Cut the words, or give the shot longer.");
+  assert.deepEqual(f.items, [{ ref: "s1:1", startS: 6, label: "shot 2", note: "86 characters in 5 seconds" }]);
+  assert.match(one(film(draw("quote", { dur: 2 }, words(60)), clip(), draw("chart", { dur: 2 }, words(60))), "read").text, /^2 drawings have more words than can be read in the time they are on screen\./);
+  assert.deepEqual(kinds(film(draw("captions", { dur: 1 }, words(200)))), [], "words as they are said keep the voice's pace");
+});
+
+test("a finding names its first few shots and counts them all; a long label is cut", () => {
+  const f = one(film(...Array.from({ length: 7 }, () => still({ dur: 30, what: "A very long description of what is in this picture, far past what a small press can hold" }))), "held");
+  assert.match(f.text, /^7 shots stay/);
+  assert.equal(f.items.length, PICTURE_SHOWS);
+  assert.ok(f.items[0]!.label.length <= 44 && f.items[0]!.label.endsWith("…"));
+  assert.equal(one(film(still({ dur: 30, what: "", sceneN: 2 })), "held").items[0]!.label, "Scene 2, shot 1");
+});
+
+const c = (o: Partial<Counts>): Counts => ({ shots: 12, pictured: 12, waiting: 0, lines: 6, recorded: 6, own: 4, library: 0, ...o });
+
+test("a film with something wrong in how it looks is not Strong, and says why", () => {
+  assert.equal(levelOf(c({})), "Strong");
+  assert.equal(levelOf(c({ findings: 1 })), "Watchable");
+  assert.equal(whyOf(c({ findings: 1 })), "Every shot has a picture and every line is recorded. 1 thing about how it looks is worth a look first.");
+  assert.equal(whyOf(c({ findings: 2, lines: 0, recorded: 0 })), "Every shot has a picture. 2 things about how it looks are worth a look first.");
+  /* What holds it back first is still said first. */
+  assert.equal(whyOf(c({ findings: 2, pictured: 11 })), "1 shot still has no picture.");
+  assert.equal(whyOf(c({ findings: 2, own: 2 })), "Only 2 of its 12 shots are real footage. The rest are drawn.");
+  /* No move promises Strong while a finding stands. */
+  assert.deepEqual(movesOf(c({ findings: 1, own: 2 })).map((m) => m.worth), ["Real footage is what makes a film Strong."]);
+  assert.deepEqual(movesOf(c({ own: 2 })).map((m) => m.worth), ["That takes it from Watchable to Strong."]);
+});
+
+test("the film's page says what was found under where it stands, each shot a press that plays from it", async () => {
+  const raw = new DatabaseSync(":memory:");
+  schema(raw);
+  const db = fakeD1(raw) as unknown as D1Database;
+  const id = await createFilmFromScript(db, "u1", { title: "The Dust Bowl", script: "The grass held the soil.\n\nThen the wind came.\n\nThe cattle died.\n\nSo they went west." });
+  let plan = (await getFilmPlan(db, id))!;
+  const refs = plan.sections.flatMap((s) => s.blocks.map((_, i) => ({ section: s.id, i }))).slice(0, 3);
+  for (const ref of refs) { await editShot(db, id, plan, ref, { kind: "sketch", what: "A quote" }); plan = (await getFilmPlan(db, id))!; }
+  const stored = await filmNow(db, id, plan);
+  const drawings: FilmDrawing[] = refs.map((ref, k) => ({ id: `d${k}`, ref, state: "done", drawing: { design: "quote", words: { text: "The wind came", who: "A farmer" } }, why: null, at: Date.now() + 60_000 }));
+  /* The film as the page works it out: a shot whose drawing is done is drawn. */
+  const now = { ...stored, film: filmFrom(plan, { rules: stored.rules, drawings }) };
+  const shots = shotsNow({ ...now, drawings });
+  const st = standing(now.film, shots);
+  assert.deepEqual(st.findings.map((f) => f.kind), ["design"]);
+  assert.equal(st.counts.findings, 1);
+  const html = renderFilm({ projectId: id, title: "The Dust Bowl", plan, rules: now.rules, drawings } as never);
+  const card = /<section id="stands"[\s\S]*?<\/section>/.exec(html)![0];
+  const block = /<div id="picture-checks"[\s\S]*$/.exec(card)![0];
+  assert.ok(block.includes("How it looks") && block.includes(`data-finding="design"`) && block.includes(PICTURE_CHECKS.design));
+  assert.ok(block.includes("3 drawings running are the same design, Quote."));
+  const first = st.findings[0]!.items[0]!;
+  assert.ok(block.includes(`href="/p/${id}/film?play=${first.startS}#now" data-play-from="${first.startS}"`), "the shot is a press that plays from it");
+  assert.ok(!/\d\s?%/.test(block.replace(/style="[^"]*"/g, "")), "and never a percentage");
+  /* The same three as text cards: one design is all a card has, so there is nothing to say. */
+  for (const ref of refs) { await editShot(db, id, plan, ref, { kind: "card", what: "Title: The wind" }); plan = (await getFilmPlan(db, id))!; }
+  const asCards = await filmNow(db, id, plan);
+  /* Kept: until someone keeps a card it is a ghost, and a ghost is not counted. */
+  for (const ref of refs) asCards.film.sections.find((x) => x.id === ref.section)!.blocks[ref.i]!.picture.status = "approved";
+  const cardShots = shotsNow(asCards);
+  assert.deepEqual(cardShots.slice(0, 3).map((x) => [x.look, x.faint, x.drawing?.design]), [["drawing", false, "quote"], ["drawing", false, "quote"], ["drawing", false, "quote"]]);
+  assert.deepEqual(standing(asCards.film, cardShots).findings, []);
+  assert.equal(standing(asCards.film, cardShots).counts.findings, 0);
+  /* A film with nothing found has no such block. */
+  assert.ok(!renderFilm({ projectId: id, title: "The Dust Bowl", plan, rules: now.rules } as never).includes('id="picture-checks"'));
+});
+
+test("a card among drawings is left out by where it is in the film: the three after it are the ones named", async () => {
+  const raw = new DatabaseSync(":memory:");
+  schema(raw);
+  const db = fakeD1(raw) as unknown as D1Database;
+  const id = await createFilmFromScript(db, "u1", { title: "The Dust Bowl", script: "The grass held the soil.\n\nThen the wind came.\n\nThe cattle died.\n\nSo they went west." });
+  let plan = (await getFilmPlan(db, id))!;
+  const refs = plan.sections.flatMap((s) => s.blocks.map((_, i) => ({ section: s.id, i }))).slice(0, 4);
+  assert.equal(refs.length, 4);
+  for (const [k, ref] of refs.entries()) { await editShot(db, id, plan, ref, k === 0 ? { kind: "card", what: "Title: The wind" } : { kind: "sketch", what: "A quote" }); plan = (await getFilmPlan(db, id))!; }
+  const stored = await filmNow(db, id, plan);
+  const drawings: FilmDrawing[] = refs.slice(1).map((ref, k) => ({ id: `d${k}`, ref, state: "done", drawing: { design: "quote", words: { text: "The wind came", who: "A farmer" } }, why: null, at: Date.now() + 60_000 }));
+  const made = filmFrom(plan, { rules: stored.rules, drawings });
+  made.sections.find((x) => x.id === refs[0]!.section)!.blocks[0]!.picture.status = "approved";
+  const shots = shotsNow({ ...stored, film: made, drawings });
+  assert.deepEqual(shots.slice(0, 4).map((x) => [x.faint, x.drawing?.design]), [[false, "quote"], [false, "quote"], [false, "quote"], [false, "quote"]], "four quotes on screen, the first of them a card");
+  const found = standing(made, shots).findings.find((f) => f.kind === "design")!;
+  assert.deepEqual(found.items, [{ ref: `${refs[1]!.section}:1`, startS: shots[1]!.startS, label: "A quote", note: "the first of 3, Quote" }]);
+});
