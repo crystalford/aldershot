@@ -43,7 +43,7 @@ import { depthOfShot, drawingOf, HAND_DESIGNS, pictureOf, pictureSrc, receiptSta
 import type { DepthNow } from "../../film-depth.ts";
 import { needsDepth } from "../../depth-move.ts";
 import { CLIP_SOUND_NAME, MADE_LABEL, type PlayShot } from "../../film-player.ts";
-import type { Unheard } from "../../scout-unheard.ts";
+import type { CameBack, Unheard } from "../../scout-unheard.ts";
 import { whoFills } from "../../film-needs.ts";
 import { cardsOf, isSaid, quietSays, sceneFrameAt, shotThumb, unvoiced } from "./film-board.ts";
 import { DEPICTION_LABEL } from "../../pictures.ts";
@@ -163,6 +163,8 @@ export interface ShotPageData {
   scout?: "looking" | "missed" | "broke" | null;
   /** What Scout found for this shot and couldn't check himself (src/scout-unheard.ts). */
   unheard?: Unheard[];
+  /** Where his newest run looked, where it couldn't, and what it cost, once he is back without it. */
+  scoutBack?: CameBack | null;
   /** Shown beside the film, in its panel (decision 72): the film page around it has the film's shots and the player, so the page leaves its list and its still picture out. */
   panel?: boolean;
   /** Which film the page was drawn from (src/film-rev.ts): what the film page beside it reads to know it is behind. */
@@ -319,6 +321,10 @@ export function unheardBlock(projectId: string, at: string, links: readonly Unhe
       )
       .join("")}</div>`;
 }
+const listed = (names: readonly string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+/** Where he looked, where he couldn't, and what it cost. */
+export const scoutBackSays = (r: CameBack): string =>
+  [r.asked.length ? `He searched ${listed(r.asked)}.` : "", r.couldnt.length ? `He couldn’t search ${listed(r.couldnt)}, so it could still be there.` : "", r.usd > 0 ? `It cost ${centsSay(r.usd)} on your key.` : ""].filter(Boolean).join(" ");
 export const UNHEARD_HEAD = "What Scout found";
 export const UNHEARD_SAYS = "Nobody has listened to these. Scout found them and can’t hear what’s in them. Open one and hear it before you keep it.";
 
@@ -1236,12 +1242,13 @@ export function renderShot(d: ShotPageData): string {
       : toRecord
         ? { head: JOB.record, says: JOB.recordSays }
         : { head: JOB.done, says: JOB.doneSays };
+  const back = missing && scout === "missed" && d.scoutBack ? scoutBackSays(d.scoutBack) : "";
   /* A shot of a section told as one scene, changed since and still empty: the scene goes on playing in its place, and the page says so. */
   const covered = missing && Boolean((d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)?.scene);
   const jobPress = `flex:none;display:inline-flex;align-items:center;gap:9px;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};text-decoration:none`;
   const jobBlock = `<section id="job" data-job="${missing ? "picture" : need === "waiting" ? "look" : toRecord ? "record" : "done"}" class="shot-job">
       <div class="shot-job-head">${missing || need === "waiting" || toRecord ? "" : `<i aria-hidden="true" class="shot-ok"></i>`}<span>${job.head}</span></div>
-      <div style="margin-top:5px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${job.says}${covered ? ` ${JOB.meanwhile}` : ""}</div>
+      <div style="margin-top:5px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${job.says}${back ? ` <span data-content>${back}</span>` : ""}${covered ? ` ${JOB.meanwhile}` : ""}</div>
       ${crew ? `<div style="margin-top:12px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap">${scout === "looking" ? "" : `<a data-fill href="/p/${esc(d.projectId)}/film/fill${scout ? `?scene=${encodeURIComponent(d.section.id)}` : ""}" style="${jobPress};background:${C.ink};color:${C.canvas}">${scout ? JOB.scoutGo[scout] : JOB.crewGo}</a>`}${groups.length ? `<span style="font-size:${SIZE.secondary};color:${C.ink70}">${scout === "looking" ? JOB.orBringNow : JOB.orBring}</span>` : ""}</div>` : ""}
       ${missing && groups.length ? `<div class="shot-ways"${crew ? " data-second" : ""}>${groups.map(([id], n) => `<a href="#way-${id}" data-bring="${id}"${n === 0 && (!crew || id === "scout") ? ' aria-current="true"' : ""}><span>${WAYS_IN[id][0]}</span><span>${WAYS_IN[id][1]}</span></a>`).join("")}</div>` : ""}
       ${need === "waiting" ? `<div style="margin-top:14px"><a href="/p/${esc(d.projectId)}/film/look?scene=${encodeURIComponent(d.section.id)}" style="${jobPress};background:${C.ink};color:${C.canvas}">${JOB.lookGo}</a></div>` : ""}

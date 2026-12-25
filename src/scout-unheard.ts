@@ -38,12 +38,37 @@ export function couldBe(title: string, what: string): boolean {
 
 const PLACE: Record<string, string> = { youtube: "YouTube", podcast: "A podcast", gdelt_tv: "Television news", gdelt_news: "News", loc: "The Library of Congress" };
 
-/** What Scout's newest run for this shot found and couldn't check, best first. None while he is still out. */
-export async function unheardLinks(db: D1Database, projectId: string, ref: BlockRef, what: string, now = Date.now()): Promise<Unheard[]> {
-  const run = await db
+/** Scout's newest run for this shot. */
+const newestRun = (db: D1Database, projectId: string, ref: BlockRef) =>
+  db
     .prepare("SELECT r.id AS id, r.status AS status FROM scout_runs r JOIN scout_beats b ON b.run_id = r.id WHERE r.project_id = ? AND r.trigger IN ('fill','standing') AND b.id = r.id || ':' || ? ORDER BY r.created_at DESC, r.id DESC LIMIT 1")
     .bind(projectId, `f:${ref.section}:${ref.i}`)
     .first<{ id: string; status: string }>();
+
+/**
+ * WHERE HE LOOKED, AND WHERE HE COULDN'T. "He came back without it" reads
+ * as "it isn't out there" to somebody who doesn't know he has no way to
+ * search YouTube. The first run to finish (24 Dec 2026) was for a clip that
+ * is on YouTube many times over.
+ */
+export interface CameBack { asked: string[]; couldnt: string[]; usd: number }
+const PLACES: ReadonlyArray<readonly [string, string]> = [["loc", "the Library of Congress"], ["gdelt_tv", "television news"], ["gdelt_news", "news articles"], ["podcast", "podcasts"], ["youtube", "YouTube"]];
+export async function cameBack(db: D1Database, projectId: string, ref: BlockRef): Promise<CameBack | null> {
+  const run = await newestRun(db, projectId, ref);
+  if (!run || run.status === "queued" || run.status === "running") return null;
+  const { results } = await db.prepare("SELECT adapter, SUM(outcome = 'ok') AS ok, SUM(outcome IN ('failed','quota_exhausted')) AS no FROM scout_searches WHERE run_id = ? GROUP BY adapter").bind(run.id).all<{ adapter: string; ok: number; no: number }>();
+  const of = new Map((results ?? []).map((r) => [r.adapter, r]));
+  const paid = await db.prepare("SELECT COALESCE(SUM(m.cost_usd), 0) AS usd FROM model_calls m JOIN jobs j ON j.id = m.job_id WHERE j.ref_id = ? AND j.type = 'scout' AND m.paid_by = 'user'").bind(run.id).first<{ usd: number }>();
+  return {
+    asked: PLACES.filter(([a]) => Number(of.get(a)?.ok ?? 0) > 0).map(([, n]) => n),
+    couldnt: PLACES.filter(([a]) => of.has(a) && !Number(of.get(a)!.ok) && Number(of.get(a)!.no) > 0).map(([, n]) => n),
+    usd: Number(paid?.usd ?? 0),
+  };
+}
+
+/** What Scout's newest run for this shot found and couldn't check, best first. None while he is still out. */
+export async function unheardLinks(db: D1Database, projectId: string, ref: BlockRef, what: string, now = Date.now()): Promise<Unheard[]> {
+  const run = await newestRun(db, projectId, ref);
   if (!run || run.status === "queued" || run.status === "running") return [];
   const { results } = await db
     .prepare("SELECT url, title, channel, adapter FROM scout_sources WHERE run_id = ? AND (transcript = 'none' OR transcript_url IS NULL) AND (expires_at IS NULL OR expires_at > ?) ORDER BY COALESCE(triage_score, 0) DESC, id")

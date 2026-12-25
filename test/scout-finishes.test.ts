@@ -18,8 +18,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { carried, MAX_STEPS, runScoutPhase, TRIES, type ScoutJob } from "../src/scout-job.ts";
 import { createRun, runOver, writeBeats, writeSearches, writeSources } from "../src/scout-store.ts";
-import { couldBe, UNHEARD_KEEP, unheardLinks } from "../src/scout-unheard.ts";
+import { cameBack, couldBe, UNHEARD_KEEP, unheardLinks } from "../src/scout-unheard.ts";
 import { crewFinds } from "../src/film-crew.ts";
+import { boardFor } from "../src/scout-board-data.ts";
 import type { SourceCandidate } from "../src/scout-adapters.ts";
 import { fakeD1 } from "./helpers/fake-d1.ts";
 
@@ -150,6 +151,13 @@ test("ACCEPTANCE: two moments are put in order, and the shot is offered the stro
     assert.deepEqual(r.all("SELECT s.url, l.rank FROM scout_ledger l JOIN scout_sources s ON s.id = l.source_id ORDER BY l.rank").map((x) => [x.url, x.rank]), [[`https://example.org/${strongest}`, 1], [`https://example.org/${strongest === "a" ? "b" : "a"}`, 2]]);
     assert.equal((await crewFinds(r.db, "p1"))[0].url, `https://example.org/${strongest}`);
   }
+  /* On one set of rows, either way round: the place in the order decides, and not which came in last. */
+  const same = await out({ ...two, reduce: () => "not json" }), ids = same.all("SELECT l.id, s.url FROM scout_ledger l JOIN scout_sources s ON s.id = l.source_id");
+  for (const [first, second] of [[0, 1], [1, 0]]) {
+    same.raw.prepare("UPDATE scout_ledger SET rank = 1 WHERE id = ?").run(ids[first].id);
+    same.raw.prepare("UPDATE scout_ledger SET rank = 2 WHERE id = ?").run(ids[second].id);
+    assert.equal((await crewFinds(same.db, "p1"))[0].url, ids[first].url);
+  }
   const lost = await out({ ...two, reduce: () => { throw new Error("busy"); } });
   assert.deepEqual([lost.over, lost.all("SELECT rank FROM scout_ledger").map((x) => x.rank).sort()], [true, [1, 2]]);
 });
@@ -178,6 +186,23 @@ test("ACCEPTANCE: when not one search got an answer he doesn't say he found noth
   const some = await out({ sources: [src("a")], files: { a: vtt(12) }, pending: 1 });
   assert.ok(some.all("SELECT outcome FROM scout_searches").some((x) => x.outcome === "failed"), "the search with no key was refused, and is on the log");
   assert.deepEqual([some.over, some.status.status], [true, "done"]);
+});
+
+test("ACCEPTANCE: back without it, he says where he looked, where he couldn't, and what it cost on the person's key; and a search nobody could make isn't called one that was tried", async () => {
+  const r = await out({ sources: [src("a")], files: { a: vtt(12) }, pending: 3 }), ref = { section: "s2", i: 3 };
+  const call = (job: string, by: string, usd: number) => r.raw.prepare("INSERT INTO model_calls (id, at, user_id, job_id, work, model, provider, paid_by, unit_prices, cost_usd) VALUES (?, 1, 'u1', ?, 'expand', 'm', 'p', ?, '{}', ?)").run(`${job}${by}${usd}`, job, by, usd);
+  r.raw.prepare("INSERT INTO jobs (id, user_id, type, ref_id, state, pct, created_at) VALUES ('other','u1','scout','another run','done',0,1)").run();
+  call("j1", "user", 0.2); call("j1", "user", 0.03); call("j1", "us", 0.5); call("other", "user", 4);
+  const back = await cameBack(r.db, "p1", ref);
+  assert.deepEqual([back!.asked, back!.couldnt, back!.usd.toFixed(2)], [["podcasts"], ["YouTube"], "0.23"]);
+  /* One that answered once was searched, whatever else it refused. */
+  r.raw.prepare("UPDATE scout_searches SET outcome = 'ok' WHERE id = (SELECT MIN(id) FROM scout_searches WHERE adapter = 'youtube')").run();
+  assert.deepEqual([(await cameBack(r.db, "p1", ref))!.asked, (await cameBack(r.db, "p1", ref))!.couldnt], [["podcasts", "YouTube"], []]);
+  const n = (await boardFor(r.db, "p1")).beats[0].queriesTried;
+  assert.equal(n, r.all("SELECT id FROM scout_searches WHERE outcome = 'ok' AND beat_id IS NOT NULL").length);
+  assert.ok(n < r.all("SELECT id FROM scout_searches WHERE beat_id IS NOT NULL").length);
+  r.raw.prepare("UPDATE scout_runs SET status = 'running'").run();
+  assert.equal(await cameBack(r.db, "p1", ref), null);
 });
 
 test("ACCEPTANCE: what he found and can't listen to is handed to the person, closest first, once he is back, and only what could be it", async () => {

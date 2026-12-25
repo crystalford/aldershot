@@ -125,7 +125,7 @@ import { voiceInFilm, filmChecks, filmPackage, slug, zip } from "./film-export.t
 import { renderFilmExport } from "./ui/pages/film-export.ts";
 import { playTotal, shotsNow } from "./film-player.ts";
 import { filmRev } from "./film-rev.ts";
-import { unheardLinks } from "./scout-unheard.ts";
+import { cameBack, unheardLinks } from "./scout-unheard.ts";
 import { standing } from "./film-standing.ts";
 import { joinSays } from "./film-joins.ts";
 import { keepError, pageReport, recentErrors, routeOf } from "./site-errors.ts";
@@ -4150,7 +4150,7 @@ app.get("/p/:id/film/shot", async (c) => {
         lib: { asks: librariesSay(new Set([...libOff, ...(stocky ? [] : (["nasa", "archive"] as const)), ...(talky ? [] : (["loc"] as const))]), stocky && pixKey ? ["Pixabay"] : []), q: stockQ, nasa: !libOff.has("nasa"), talk },
         voice: ((t) => (t?.voice ? { who: t.voice.who, sub: t.voice.sub, url: t.voice.url, src: `/media/${t.r2Key}` } : null))(now.takes.filter((t) => t.ref.section === ref.section && t.ref.i === ref.i).at(-1)),
         panel, rev: filmRev(now),
-        scout: scoutOn(ref, now), unheard: scoutOn(ref, now) === "missed" ? await unheardLinks(c.env.DB, project.id, ref, section.blocks[ref.i].picture.what) : [],
+        scout: scoutOn(ref, now), ...(scoutOn(ref, now) === "missed" ? { unheard: await unheardLinks(c.env.DB, project.id, ref, section.blocks[ref.i].picture.what), scoutBack: await cameBack(c.env.DB, project.id, ref) } : {}),
         projectId: project.id, film: now.film, shots: shotsNow(now), section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
         clip: clipOf(now.clips, ref),
         stills: piecesOn(now.clips, ref),
