@@ -51,6 +51,8 @@ export interface ScanOutcome {
   found: number;
   /** Said rather than thrown, so the run can carry on past one bad feed. */
   skipped?: string;
+  /** It is longer than one pass: where the next one goes on from. Absent when it has been read to the end, or couldn't be read. */
+  next?: number;
 }
 
 /**
@@ -68,7 +70,7 @@ export interface ScanOutcome {
  */
 export async function scanSource(
   env: Env,
-  opts: { runId: string; source: Scannable; beats: StoredBeat[]; budget?: number },
+  opts: { runId: string; source: Scannable; beats: StoredBeat[]; budget?: number; /** How many of its windows, each asked for each beat, have been read already. */ from?: number },
 ): Promise<ScanOutcome> {
   const budget = opts.budget ?? CALLS_PER_PHASE;
   const beats = opts.beats.filter((b) => b.behaviour?.trim());
@@ -111,28 +113,33 @@ export async function scanSource(
     return { sourceId: opts.source.id, scanned: 0, found: 0, skipped: "the transcript has no words in it" };
   }
 
+  /*
+   * FROM WHERE THE LAST PASS STOPPED. It began at the first window every
+   * time, so a source longer than one pass was read as far as the budget
+   * went, never marked read, and read again from the start: an hour of
+   * talk was the same twenty-four questions for ever.
+   */
   const rows: LedgerIn[] = [];
-  let calls = 0;
-  for (const w of windows) {
-    for (const beat of beats) {
-      if (calls >= budget) break;
-      calls += 1;
-      const out = await scanWindow(env, w, beat.behaviour);
-      if (out.answer !== "QUOTE" || !out.quote.trim()) continue;
-      rows.push(rowFor(opts.runId, opts.source.id, beat, w, out));
-    }
-    if (calls >= budget) break;
+  const total = windows.length * beats.length, from = Math.min(Math.max(0, opts.from ?? 0), total), to = Math.min(total, from + budget);
+  for (let k = from; k < to; k++) {
+    const w = windows[Math.floor(k / beats.length)], beat = beats[k % beats.length];
+    const out = await scanWindow(env, w, beat.behaviour);
+    if (out.answer !== "QUOTE" || !out.quote.trim()) continue;
+    rows.push(rowFor(opts.runId, opts.source.id, beat, w, out));
   }
+  const calls = to - from;
 
   if (rows.length) await writeLedger(env.DB, rows);
 
   /* Only when the whole source has been read. A source marked scanned
      halfway through is a source the run will never come back to, and the
      windows it never read are the ones nobody will ever know about. */
-  const finished = calls >= windows.length * beats.length;
-  if (finished) await markScanned(env.DB, opts.source.id, rows.length);
+  if (to >= total) {
+    const all = await env.DB.prepare("SELECT COUNT(*) AS n FROM scout_ledger WHERE source_id = ?").bind(opts.source.id).first<{ n: number }>();
+    await markScanned(env.DB, opts.source.id, Number(all?.n ?? 0));
+  }
 
-  return { sourceId: opts.source.id, scanned: calls, found: rows.length };
+  return { sourceId: opts.source.id, scanned: calls, found: rows.length, ...(to < total ? { next: to } : {}) };
 }
 
 function rowFor(

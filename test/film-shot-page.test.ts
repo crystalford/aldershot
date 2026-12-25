@@ -18,7 +18,7 @@ import { scoutOn } from "../src/film-crew.ts";
 import { DatabaseSync } from "node:sqlite";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 import { shotsNow } from "../src/film-player.ts";
-import { BACK_TO_FILM, JOB, MADE_HEAD, OTHER_PICTURE, renderShot, ROW, SAME_PICTURE, SAVE_SHOT, WAYS_IN, WAY_TEXT, wayOf, type ShotPageData } from "../src/ui/pages/film-shot.ts";
+import { BACK_TO_FILM, JOB, MADE_HEAD, OTHER_PICTURE, renderShot, ROW, SAME_PICTURE, SAVE_SHOT, UNHEARD_SAYS, WAYS_IN, WAY_TEXT, wayOf, type ShotPageData } from "../src/ui/pages/film-shot.ts";
 import { WIDE_DEFAULT } from "../src/film-wide.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -113,6 +113,21 @@ test("ACCEPTANCE: something real says where Scout stands on it — not sent, out
   assert.equal(scoutOn(ref, { ...none, runs: [run("done"), run("failed")] }), null, "the newest run for it is the one that counts");
   assert.equal(scoutOn(ref, { ...none, runs: [run("done", [{ section: "s7", i: 0 }]), run("failed")] }), "broke", "a later run for another shot is not about this one");
   assert.equal(scoutOn({ section: "s7", i: 0 }, { ...none, runs: [run("failed")] }), null);
+});
+
+test("ACCEPTANCE: back without it but with links he can't listen to, Scout hands them over first, as nobody's word on what is in them; and only then", () => {
+  const at = "s7:1", unheard = [{ url: "https://www.loc.gov/item/1/?a=1&b=2", title: "Man in <Space>", who: "Disney", at: "The Library of Congress" }, { url: "https://example.org/2", title: "Von Braun, 1955", who: null, at: "YouTube" }];
+  const html = page(at, { link: LINK, scout: "missed", unheard });
+  assert.ok(job(html).includes(`>${JOB.close}<`) && !job(html).includes(JOB.scout.missed));
+  assert.deepEqual(ways(html).map((w) => [w[0], w[2]]), [["scout", true], ["upload", false], ["lib", false], ["said", false], ["link", false]]);
+  const body = html.slice(html.indexOf('<div id="way-scout"'), html.indexOf('<div id="way-upload"'));
+  assert.ok(body.includes(UNHEARD_SAYS) && body.includes("Man in &lt;Space&gt;") && body.includes("The Library of Congress · Disney"));
+  /* Each can be opened where it is, and kept only by the person's own press. */
+  assert.equal(body.split('action="/p/p1/film/link"').length, 3);
+  assert.ok(body.includes(`name="at" value="${at}"`) && body.includes('name="url" value="https://www.loc.gov/item/1/?a=1&amp;b=2"') && body.includes('<a href="https://www.loc.gov/item/1/?a=1&amp;b=2" target="_blank" rel="noopener"'));
+  /* He can still be sent again; and none of it when he is out, or broke, or found nothing like it. */
+  assert.ok(job(html).includes(`>${JOB.scoutGo.missed}</a>`));
+  for (const more of [{ scout: "looking", unheard }, { scout: "broke", unheard }, { scout: "missed", unheard: [] }, { unheard }] as Array<Partial<ShotPageData>>) assert.ok(!page(at, { link: LINK, ...more }).includes('id="unheard"'), JSON.stringify(more).slice(0, 40));
 });
 
 test("a picture Aldershot would find or draw: its own press first, and the ways to bring one in second, none open", () => {

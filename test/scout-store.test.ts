@@ -466,6 +466,9 @@ test("ACCEPTANCE: the planner's whole question can be asked of the database", as
   );
   await setTriage(D, ids.map((id) => ({ sourceId: id, score: 0.5 })));
   d.prepare("UPDATE scout_sources SET transcript = 'native' WHERE id = ?").run(ids[0]);
+  /* It says it has words, and nothing says where: nobody can read it, so it is not work, or the run would be sent to read it for ever. */
+  assert.equal((await snapshot(D, runId, { queriesPending: 4, snowballed: false, stop: stopState({ queriesIssued: 6 }) })).sourcesUnscanned, 0);
+  d.prepare("UPDATE scout_sources SET transcript_url = 'https://example.org/a.vtt' WHERE id = ?").run(ids[0]);
 
   const triaged = await snapshot(D, runId, { queriesPending: 4, snowballed: false, stop: stopState({ queriesIssued: 6 }) });
   assert.equal(triaged.candidatesUntriaged, 0);
@@ -511,7 +514,7 @@ test("ACCEPTANCE: a find nobody has checked is a verification owed", () => {
   return (async () => {
     const runId = await createRun(D, { projectId: "p1", trigger: "plan" }, NOW);
     await writeBeats(D, { runId, projectId: "p1", beats });
-    await writeSources(D, runId, [candidate()], NOW);
+    await writeSources(D, runId, [candidate({ transcript: "native", transcriptUrl: "https://example.org/v1.vtt" })], NOW);
     const src = (d.prepare("SELECT id FROM scout_sources").get() as { id: string }).id;
     await setTriage(D, [{ sourceId: src, score: 0.5 }]);
     await markScanned(D, src, 2);

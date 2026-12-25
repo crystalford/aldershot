@@ -227,22 +227,29 @@ test("a run that found nothing does not pay for a ranking", () => {
   assert.equal(nextStep(empty).phase, "done");
 });
 
-test("ACCEPTANCE: the budget refuses new queries and still finishes work in hand", () => {
+test("ACCEPTANCE: the budget refuses new queries and new reading, and still finishes work in hand", () => {
   /*
-   * Searches cost quota and money; triage, scanning and verifying are already
-   * paid for. A budget that stopped everything would leave items non-terminal
-   * for ever, and the job could never be complete — the stop would cause the
-   * silent partial failure it exists to report.
+   * Searches cost quota and money, and so does reading: each window of each
+   * source is a model call. Triage and checking cost nothing. A budget that
+   * stopped those too would leave finds nobody had checked, and the stop would
+   * cause the silent partial failure it exists to report.
+   *
+   * Reading was on the free side of this line until 24 Dec 2026, so a run
+   * that had spent the $1.50 its button promised went on reading.
    */
   const broke = stopping({
     queriesPending: 9,
     sourcesUnscanned: 6,
     stop: { ...stopping().stop, spendUsd: DEFAULT_BUDGET.maxSpendUsd },
   });
-  assert.equal(nextStep(broke).phase, "scan", "work already paid for is still finished");
+  assert.equal(nextStep({ ...broke, candidatesUntriaged: 2 }).phase, "triage", "judging is free");
+  assert.equal(nextStep({ ...broke, scansUnverified: 2 }).phase, "verify", "and so is checking what was read");
 
-  const onlyQueriesLeft = { ...broke, sourcesUnscanned: 0 };
-  const step = nextStep(onlyQueriesLeft);
+  /* The rounds limit is about searching: what the last round found is read. */
+  const lastRound = { ...broke, stop: { ...stopping().stop, rounds: DEFAULT_BUDGET.maxRounds } };
+  assert.equal(nextStep(lastRound).phase, "scan");
+
+  const step = nextStep(broke);
   assert.equal(step.phase, "finishing");
   assert.match(step.why, /not issuing the 9 queries left/);
   assert.match(step.why, /budget/);

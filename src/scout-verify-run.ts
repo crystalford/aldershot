@@ -65,9 +65,9 @@ export interface VerifyOutcome {
  */
 export async function verifyRun(
   env: Env,
-  opts: { runId: string; limit?: number },
+  opts: { runId: string; limit?: number; /** Sources tried often enough: their rows stay unchecked, and stop being asked about. */ leave?: readonly string[] },
 ): Promise<VerifyOutcome> {
-  const rows = await rowsToVerify(env.DB, opts.runId, opts.limit ?? ROWS_PER_PHASE);
+  const rows = await rowsToVerify(env.DB, opts.runId, opts.limit ?? ROWS_PER_PHASE, opts.leave);
   const out: VerifyOutcome = { checked: 0, verified: 0, paraphrase: 0, rejected: 0, unreadable: [] };
   if (!rows.length) return out;
 

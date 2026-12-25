@@ -85,6 +85,8 @@ function harness(opts: { body?: string; status?: number; answer?: "QUOTE" | "NON
         bind: (...b: unknown[]) => ({
           run: async () => undefined,
           all: async () => ({ results: [] }),
+          /* How many finds the source has in the ledger, over every pass at it. */
+          first: async () => ({ n: ledger.filter((r) => /INSERT INTO scout_ledger/.test(r.sql)).length }),
           __row: { sql, bound: b },
         }),
       }),

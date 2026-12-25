@@ -151,7 +151,8 @@ export async function crewFinds(db: D1Database, projectId: string): Promise<Find
        JOIN scout_runs r ON r.id = l.run_id
        JOIN scout_sources s ON s.id = l.source_id
        WHERE r.project_id = ? AND r.trigger = 'fill' AND l.verify = 'verified'
-       ORDER BY l.created_at, l.id`,
+       /* The last one read is the one kept: within a run, the strongest (rank 1) last, and one not in order yet before those that are. */
+       ORDER BY r.created_at, COALESCE(l.rank, 1000000) DESC, l.created_at, l.id`,
     )
     .bind(projectId)
     .all<{ id: string; beat_id: string | null; at: number; quote: string; t: number; url: string; title: string | null; channel: string | null; adapter: string | null; published: number | null }>();

@@ -1079,6 +1079,8 @@ CREATE TABLE IF NOT EXISTS scout_ledger (
      * two rates comparable.
      */
     verified_at INTEGER,
+    /* Its place in its beat's order once the run has stopped looking, 1 the strongest, and the line that says why. */
+    rank INTEGER, rank_why TEXT,
     created_at INTEGER NOT NULL
   );
 
@@ -1255,6 +1257,8 @@ ALTER TABLE v2_users ADD COLUMN billing_event_at INTEGER;
 ALTER TABLE v2_users ADD COLUMN outside_pref TEXT;
 ALTER TABLE v2_users ADD COLUMN ask_mode TEXT;
 ALTER TABLE scout_sources ADD COLUMN transcript_url TEXT;
+ALTER TABLE scout_ledger ADD COLUMN rank INTEGER;
+ALTER TABLE scout_ledger ADD COLUMN rank_why TEXT;
 ALTER TABLE scout_ledger ADD COLUMN verified_at INTEGER;
 ALTER TABLE film_takes ADD COLUMN verdict TEXT;
 ALTER TABLE film_takes ADD COLUMN reason TEXT;

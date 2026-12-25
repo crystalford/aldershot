@@ -46,6 +46,7 @@ const TABLES = [
   "scout_beats",
   "scout_sources",
   "scout_ledger",
+  "scout_searches",
 ];
 
 const VTT = `WEBVTT
