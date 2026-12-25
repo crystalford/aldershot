@@ -45,7 +45,7 @@ import { filmMusic, MUSIC_OUT_S, MUSIC_RAMP_S, musicSpans } from "./film-music.t
 import type { Env } from "./env.ts";
 import { DESIGNS, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Drawing } from "./sketch.ts";
 import { cues } from "./film-export.ts";
-import { reelView, DISSOLVE_DEPTH, DISSOLVE_S, isGenerated, playTotal, READ_DIM, readBand, stillMove, shotsNow, type PlayShot, type ReelLook, type ShotCamera } from "./film-player.ts";
+import { reelView, DISSOLVE_DEPTH, DISSOLVE_S, LOOP_HOLD_S, LOOP_TURN_S, isGenerated, playTotal, READ_DIM, readBand, stillMove, shotsNow, type PlayShot, type ReelLook, type ShotCamera } from "./film-player.ts";
 import { globeEngine } from "./globe.ts";
 import { depthEngine, needsDepth } from "./depth-move.ts";
 import { tableEngine } from "./photo-table.ts";
@@ -344,6 +344,15 @@ export interface FilmRenderPlan {
   /** The house look (src/house.ts): the finish and grade over the picture, the chapter marks, and the sound under it. Absent when the rule is off. */
   house?: HousePlan;
   /**
+   * THE END RUNS BACK INTO THE START (the loop rule, src/film-wide.ts): once
+   * everything else is done to the file, its last frame is held for `hold`
+   * seconds and then turns into the file's own first frame over `turn`, in
+   * silence, so a player that starts it again carries on from the frame it
+   * ended on. The file is `hold + turn` longer than `durationS`. Absent when
+   * the rule is off.
+   */
+  loop?: { hold: number; turn: number };
+  /**
    * THE JOINS (src/film-joins.ts): a clip's own sound heard across a cut,
    * read from the clip's own file (the cut it is the clip of), `from`
    * seconds in, laid at `at` in the film for `dur`, rising in or falling
@@ -404,7 +413,10 @@ const IN: ShotCamera = { move: "in", x: 0.5, y: 0.5 };
 export const PUSH_FPS = 30;
 
 /** The player's film as the encoder's plan. `pictures` is every generated picture the shots use (`Pictures`). */
-export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house?: { music: boolean }, scored = false): FilmRenderPlan {
+/** How long the file is: the film, and the run back into its start when it has one. */
+export const fileS = (p: Pick<FilmRenderPlan, "durationS" | "loop">): number => p.durationS + (p.loop ? p.loop.hold + p.loop.turn : 0);
+
+export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house?: { music: boolean }, scored = false, loop = false): FilmRenderPlan {
   const scenes: NonNullable<FilmRenderPlan["scenes"]> = {};
   for (const s of shots) if (s.stage) scenes[s.section] = { scene: s.stage.scene, pictures: Object.fromEntries(Object.entries(s.stage.pictures).map(([name, path]) => [name, pictures[path] ?? ""])), ...(s.stage.clips ? { clips: Object.fromEntries(Object.entries(s.stage.clips).map(([line, c]) => [line, { cut: c.shot, from: c.fromS, at: c.at, dur: c.dur, shown: c.shown }])) } : {}) };
   const staged = Object.keys(scenes).length > 0;
@@ -474,6 +486,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     format: "mp4_1080",
     aspect: "16:9",
     durationS: playTotal(shots),
+    ...(loop ? { loop: { hold: LOOP_HOLD_S, turn: LOOP_TURN_S } } : {}),
     enhance: true,
     ...(shots.some((s) => s.clip?.view || s.montage?.cuts.some((c) => c.view)) ? { reelView: reelView.toString() } : {}),
     ...(shots.some((s) => s.voice) ? { steady: shots.filter((s) => s.voice).map((s): [number, number] => [s.startS, s.startS + s.dur]) } : {}),
@@ -644,7 +657,7 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     }
     /* The house look over the whole film, unless the rule is off (src/house.ts): its bed only where the film has no music. */
     const track = await filmMusic(env.DB, opts.projectId);
-    const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(track) } : undefined, now.wide.score && !track);
+    const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(track) } : undefined, now.wide.score && !track, now.wide.loop);
 
     const sign = async (key: string) => (await presignGet(env, key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
     const voiceUrls = await Promise.all(built.cuts.map((c) => (c.voiceKey ? sign(c.voiceKey) : null)));
@@ -672,13 +685,13 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
       ...(musicUrl ? { music: { url: musicUrl, spans: musicSpans(shots), ramp: MUSIC_RAMP_S, end: built.durationS, out: MUSIC_OUT_S } } : {}),
     };
 
-    await env.DB.prepare(`UPDATE renders SET duration_s=? WHERE id=?`).bind(Math.max(1, Math.round(built.durationS)), renderId).run();
+    await env.DB.prepare(`UPDATE renders SET duration_s=? WHERE id=?`).bind(Math.max(1, Math.round(fileS(built))), renderId).run();
     const encoder = encoderFor(env, `render-${renderId}`);
     if (!encoder) return void (await fail("Rendering isn't available yet — the encoder isn't running."));
     await advance(env.DB, jobId, 10, "putting it together");
 
     const res = await encode(encoder, withUrls, waiting);
-    await collect(res, built.durationS);
+    await collect(res, fileS(built));
   } catch (err) {
     if (err instanceof StillEncoding) return { encodeId: err.id, since };
     if (err instanceof Cancelled) return;

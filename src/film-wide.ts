@@ -39,12 +39,12 @@
 
 import { ulid } from "./id.ts";
 
-export const WIDE_RULES = ["voice", "camera", "house", "score", "joins", "photos", "facts", "credits", "dissolve", "captions", "strict", "read"] as const;
+export const WIDE_RULES = ["voice", "camera", "house", "score", "joins", "photos", "facts", "credits", "dissolve", "captions", "loop", "strict", "read"] as const;
 export type WideRule = (typeof WIDE_RULES)[number];
 export type Wide = Record<WideRule, boolean>;
 
 /** The canvas's defaults (`rule(id)`). */
-export const WIDE_DEFAULT: Wide = { voice: true, camera: true, house: true, score: true, joins: true, photos: true, facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false };
+export const WIDE_DEFAULT: Wide = { voice: true, camera: true, house: true, score: true, joins: true, photos: true, facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false, loop: false };
 
 /** Each rule in the canvas's words (`RL`). */
 export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
@@ -103,6 +103,11 @@ export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
     /* The canvas's `genfacts`, its name and its line. It is a choice of two, not a switch (`STRICT_CHOICES`). */
     name: "Generated pictures and the facts",
     line: "Depict: a generated picture can show what’s being talked about, even over a claim — it’s labelled “Depiction” on screen, and the claim keeps its receipt. Strict: nothing generated goes over a claim, for work that is all evidence.",
+  },
+  loop: {
+    /* The owner's own rule for what goes on social media (25 Dec 2026, decision 83): his videos replay by themselves there, so "the ending flowing back into the start" with "breathing room at the end, not an abrupt stop". */
+    name: "End by running back into the start",
+    line: "For a film that replays by itself, the way a short does. The last picture holds for a breath, then turns into the film’s first frame, so the replay carries on from where the end left off. It adds two seconds. Off by default.",
   },
   read: {
     /* Not the canvas's: the choosing research's rule for a video about a named person (pass 4, the risk
@@ -186,6 +191,10 @@ export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
     if (/(on.?screen|each|every|as (it|they) appear)/.test(t)) return { rule: "credits", on: !OFF.test(t) };
     return null;
   }
+  /* "Make it loop", "run the end back into the start", "loopable" — and "don't loop it", "no loop". */
+  /* Asked for, not mentioned: "this section loops back on the last one" and "take me back to the start" are about something else. */
+  if (/\b(no|don'?t|stop|without|never)\b.{0,16}\bloop(s|ed|ing)?\b/.test(t)) return { rule: "loop", on: false };
+  if (/\bloopable\b/.test(t) || /^loop (it|this|the (film|video))\b/.test(t) || /\b(make|have|want|let|get|set)\b.{0,30}\bloop(s|ing)?\b/.test(t) || /\b(end|ending)\b.{0,40}\bback (in)?to the (start|beginning)\b/.test(t)) return { rule: "loop", on: true };
   if (/\bdissolv/.test(t)) return { rule: "dissolve", on: !OFF.test(t) };
   /* "Make it strict", "nothing generated over a claim" — and "depict it", "allow depictions". */
   if (/\bstrict\b/.test(t)) return { rule: "strict", on: !/\b(not|isn'?t|un)\s*strict\b/.test(t) && !/\b(off|drop|stop|lose|no more)\b.{0,12}\bstrict\b/.test(t) };
@@ -219,6 +228,7 @@ const STANDS: Record<WideRule, [on: string, off: string]> = {
   credits: ["Every found shot is credited on screen.", "Found shots are credited together at the end."],
   dissolve: ["The film dissolves into each new section and cuts within it.", "The film cuts everywhere, with no dissolves."],
   strict: ["The film is Strict: nothing generated goes over a claim.", "A generated picture can sit over a claim, labelled “Depiction”, and the claim keeps its receipt."],
+  loop: ["The film ends by running back into its start: the last picture holds, then turns into the first frame.", "The film ends on its last shot."],
   read: ["The film can’t be rendered or exported until every line that names someone is read.", "The film goes out whether or not its lines are read."],
 };
 

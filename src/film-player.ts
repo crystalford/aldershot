@@ -215,6 +215,16 @@ function labelFor(kind: string, status: PictureState, dur: number, ghost: boolea
 }
 
 /** How long a dissolve takes to clear, and how dark it starts (the canvas's 0.8s and 0.55): the player's and the render's. */
+/**
+ * THE END RUNS BACK INTO THE START (the loop rule, src/film-wide.ts, decision
+ * 83): after the film's last frame, how long it holds and how long it takes
+ * to turn into the film's first frame. The file is this much longer than
+ * the film.
+ */
+export const LOOP_HOLD_S = 1.2;
+export const LOOP_TURN_S = 0.8;
+export const loopS = (on: boolean): number => (on ? LOOP_HOLD_S + LOOP_TURN_S : 0);
+
 export const DISSOLVE_S = 0.8;
 export const DISSOLVE_DEPTH = 0.55;
 

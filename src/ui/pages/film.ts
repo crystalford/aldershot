@@ -597,7 +597,7 @@ export function renderFilm(d: FilmPageData): string {
         ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}"><span data-content>${arrivedSays(d.fresh.size)}</span> <a href="/p/${esc(d.projectId)}/film?lens=todo" style="font-weight:600;color:${C.ink};text-decoration:none">See them in To do</a></div>`
         : ""
     }`;
-  const now = renderNow(d.projectId, playing, film.totalS, { under: lens === "film" || scriptOpen ? standsCard : lens === "timeline" ? `<div class="tl-side">${timeSide(d.projectId, film, Boolean(d.music), firstAt)}${standsCard}</div>` : "", music: d.music ? musicSrc(d.music) : null, house: wide.house, score: wide.score && !d.music });
+  const now = renderNow(d.projectId, playing, film.totalS, { under: lens === "film" || scriptOpen ? standsCard : lens === "timeline" ? `<div class="tl-side">${timeSide(d.projectId, film, Boolean(d.music), firstAt)}${standsCard}</div>` : "", music: d.music ? musicSrc(d.music) : null, house: wide.house, loop: wide.loop, score: wide.score && !d.music });
   /* The Timeline lens has a room of its own: the film's name and the ways of seeing it, then the player with the line that is on beside it, then the strip the width of the page (src/ui/pages/film-timeline.ts). */
   if (lens === "timeline") {
     return `<div class="film-room film-time">

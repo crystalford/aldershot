@@ -244,7 +244,7 @@ async function main() {
     again = d.prepare("SELECT id, state, r2_key, error FROM renders WHERE project_id=? AND kind='film' ORDER BY created_at DESC LIMIT 1").get(id);
     if (again && again.r2_key !== row.r2_key && again.state !== 'queued' && again.state !== 'running') break;
   }
-  let musicLine = '';
+  let musicLine = '', loopLine = '';
   if (!again || again.state !== 'ready' || again.r2_key === row.r2_key) bad.push('the film with music ' + ((again && again.error) || 'never finished rendering'));
   else {
     const tuned = path.join(ROOT, 'film-music.mp4');
@@ -273,16 +273,53 @@ async function main() {
     if (!exportPage.includes('The film so far') || listed !== 2) bad.push(`the export page lists ${listed} renders of the film so far, and there are 2`);
     else if (!new RegExp(`${keptRows[0].made} of ${shots.length} shots made`).test(exportPage)) bad.push("the export page doesn't say what the film was when it was rendered");
     musicLine = `\n  with music: under a line ${low.toFixed(1)} dB, carrying a shot ${full.toFixed(1)} dB, in a silence ${none.toFixed(1)} dB, near the end ${late.toFixed(1)} dB, fading to ${last.toFixed(1)} dB; the file ${tunedLen.toFixed(3)}s`;
+    /*
+     * THE END RUNS BACK INTO THE START (the loop rule, src/film-wide.ts;
+     * container/render.mjs's last pass). A third render with the rule on:
+     * the file is the film and two seconds; the film's last frame holds;
+     * the file stops on the frame it starts on; and the tail is silent.
+     */
+    process.stdout.write('and again, ending by running back into its start… ');
+    await fetch(`${BASE}/p/${id}/film/wide/loop`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ on: '1' }) });
+    await fetch(`${BASE}/p/${id}/film/render`, { method: 'POST', redirect: 'manual' });
+    let third;
+    for (let i = 0; i < 180; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      third = d.prepare("SELECT id, state, r2_key, duration_s, promised_s, error FROM renders WHERE project_id=? AND kind='film' ORDER BY created_at DESC LIMIT 1").get(id);
+      if (third && third.r2_key !== again.r2_key && third.state !== 'queued' && third.state !== 'running') break;
+    }
+    if (!third || third.state !== 'ready' || third.r2_key === again.r2_key) bad.push('the film that runs back into its start ' + ((third && third.error) || 'never finished rendering'));
+    else {
+      const looped = path.join(ROOT, 'film-loop.mp4');
+      writeFileSync(looped, Buffer.from(await (await fetch(`${BASE}/media/${third.r2_key}`)).arrayBuffer()));
+      const HOLD = 1.2, TURN = 0.8;
+      const loopLen = Number(probe(looped, 'format=duration'));
+      if (Math.abs(loopLen - (total + HOLD + TURN)) > 0.12) bad.push(`ending on its start, the file is ${loopLen.toFixed(3)}s and should be the film's ${total}s and ${HOLD + TURN}s`);
+      if (third.promised_s !== Math.round(total + HOLD + TURN)) bad.push(`it was promised as ${third.promised_s}s, not the film and its run back (${Math.round(total + HOLD + TURN)}s)`);
+      /* The two ends of the film have to differ for any of this to be seen: the first frame is a dissolve's dark, the last is a lit card. */
+      const apart = frameDiff(looped, 0, total - 0.1);
+      const holds = frameDiff(looped, total - 0.1, total + HOLD - 0.3);
+      const lands = frameDiff(looped, 0, loopLen - 0.04);
+      const turning = frameDiff(looped, total + HOLD + TURN / 2, total - 0.1);
+      const tailDb = meanDb(looped, total + 0.2, loopLen - 0.05);
+      if (!(apart > 4)) bad.push(`the film's first and last frames are too alike (${apart.toFixed(2)}) for its end running into its start to be seen`);
+      if (!(holds < 1)) bad.push(`the last frame doesn't hold before the turn (it moved ${holds.toFixed(2)})`);
+      if (!(lands < apart / 8)) bad.push(`the file doesn't stop on the frame it starts on (${lands.toFixed(2)} apart, and the film's two ends are ${apart.toFixed(2)})`);
+      if (!(turning > apart / 8 && turning < apart)) bad.push(`half way through the turn the picture should be between the two frames (${turning.toFixed(2)} from the last, of ${apart.toFixed(2)})`);
+      if (!(tailDb === null || tailDb < -58)) bad.push(`there is sound in the run back into the start (${tailDb} dB)`);
+      loopLine = `\n  running back into its start: the file ${loopLen.toFixed(3)}s; the last frame held (${holds.toFixed(2)}), half way ${turning.toFixed(2)} of ${apart.toFixed(2)}, and it stops ${lands.toFixed(2)} from its first frame; the tail at ${tailDb} dB`;
+    }
   }
 
   console.log(`\n  the clip played ${played.toFixed(2)}, then held ${frozen.toFixed(2)}, at ${bright.toFixed(0)} bright; heard at ${heard.toFixed(1)} dB, then ${quiet.toFixed(1)} dB`);
   console.log(`\n  ${shots.length} shots, ${total}s; the file ${length.toFixed(3)}s; take ${under} dB, the next shot ${after} dB; the drawing moved ${moved.toFixed(2)}, the shot after ${held.toFixed(2)}; it dissolves in from ${dark.toFixed(1)} to ${clear.toFixed(1)}`);
   if (musicLine) console.log(musicLine);
+  if (loopLine) console.log(loopLine);
   if (bad.length) {
     console.log('\n✘ film render — ' + bad.join('; '));
     process.exitCode = 1;
   } else {
-    console.log('\n✔ film render — the file is the film: its length, its shots where they start, the take under its line, the drawing moving, the dissolve, a clip of your own playing and then holding, heard in its own sound, music under it at its three levels, and both renders kept and listed');
+    console.log('\n✔ film render — the file is the film: its length, its shots where they start, the take under its line, the drawing moving, the dissolve, a clip of your own playing and then holding, heard in its own sound, music under it at its three levels, both renders kept and listed, and its end run back into its start');
   }
 }
 

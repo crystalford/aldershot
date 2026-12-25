@@ -1696,6 +1696,50 @@ function render(plan, res) {
         await rename(finished, outPath);
       }
 
+      /*
+       * THE END RUNS BACK INTO THE START (plan.loop; src/film-wide.ts, the
+       * loop rule). The last thing done to the file, so the frame it turns
+       * into is the file's own first frame with everything on it: the look,
+       * the grade, a caption if one is up. The last frame is held for `hold`
+       * seconds, then the first frame comes up over it for `turn`, and is
+       * whole a few frames before the end so the file stops on exactly the
+       * frame it starts on. The first frame is made to outlast the file by a
+       * second: cut to the turn's own length it ended one frame before the
+       * held picture did, and the file's very last frame was the film's last
+       * (measured on a real render, 25 Dec 2026). The sound is padded with silence: the film's own
+       * sound has already ended. A file with no sound stays without one.
+       */
+      const loop = plan.loop;
+      if (loop && Number(loop.turn) > 0 && Number(loop.hold) >= 0) {
+        job.stage = "running the end back into the start";
+        const hold = Math.min(5, Number(loop.hold)), turn = Math.min(3, Number(loop.turn)), tail = hold + turn;
+        const probe = (args) => new Promise((resolve) => {
+          const p = spawn("ffprobe", ["-v", "error", ...args, outPath]);
+          let so = "";
+          p.stdout.on("data", (d) => { so += d; });
+          p.on("close", () => resolve(so.trim()));
+          p.on("error", () => resolve(""));
+        });
+        const filmLen = parseFloat(await probe(["-select_streams", "v:0", "-show_entries", "stream=duration", "-of", "default=noprint_wrappers=1:nokey=1"]));
+        const sounds = (await probe(["-select_streams", "a:0", "-show_entries", "stream=codec_type", "-of", "default=noprint_wrappers=1:nokey=1"])) === "audio";
+        if (!(filmLen > 0)) throw new Error("the file's length could not be read, so its end could not be run back into its start");
+        const looped = `${dir}/looped.mp4`;
+        const whole = Math.max(0.1, turn - 0.1);
+        await runFfmpeg([
+          "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES),
+          "-i", outPath,
+          "-filter_complex",
+          `[0:v]split[a][b];[a]tpad=stop_mode=clone:stop_duration=${tail.toFixed(3)}[held];` +
+          `[b]trim=end_frame=1,loop=loop=-1:size=1:start=0,trim=duration=${(turn + 1).toFixed(3)},setpts=PTS-STARTPTS,format=rgba,fade=t=in:st=0:d=${whole.toFixed(3)}:alpha=1,setpts=PTS+${(filmLen + hold).toFixed(3)}/TB[first];` +
+          `[held][first]overlay=eof_action=pass:format=auto,format=yuv420p[v]` + (sounds ? `;[0:a]apad=pad_dur=${tail.toFixed(3)}[au]` : ""),
+          "-map", "[v]", ...(sounds ? ["-map", "[au]", "-c:a", "aac", "-b:a", "192k"] : []),
+          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+          "-movflags", "+faststart", "-y", looped,
+        ]);
+        await unlink(outPath).catch(() => {});
+        await rename(looped, outPath);
+      }
+
       /* The source copies and the parts are dead weight now, and the disk is
          shared with whatever else this instance is asked to do. */
       await Promise.all(
