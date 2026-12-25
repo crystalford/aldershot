@@ -23,6 +23,7 @@ import { OPENING_PICTURE_AT, OPENING_SCENE } from "../src/sample-scene2.ts";
 import { addFilmRule, addToFilm, editShot, pasteLink, filmFrom, filmNow, filmScenes, getFilmPlan, openSampleScene, saveFilmScene } from "../src/film-store.ts";
 import { shotsNow, type PlayShot } from "../src/film-player.ts";
 import { filmRenderPlan, pictureUri } from "../src/film-render.ts";
+import { filmScores } from "../src/scene-score.ts";
 import type { FilmClip } from "../src/film-clips.ts";
 import { pictureNeed } from "../src/film-needs.ts";
 import { housePlan } from "../src/house.ts";
@@ -300,7 +301,7 @@ test("ACCEPTANCE: a clip put on the line's shot plays in the scene's window, fro
   assert.ok(!/McLuhan|18th/.test(plan.cuts[3].svg), "its words are the scene's to show");
 });
 
-test("whose footage it is stays on it while it plays; a clip the scene has no window for isn't in the film at all", async () => {
+test("whose footage it is stays on it while it plays; a clip the scene has no window for cuts in over the scene, as the shot it is (decision 73)", async () => {
   const w = await open(), n = await w.now();
   const mine = { ...CLIP, stock: { credit: "A channel", url: "https://example.org/v", licence: "x" } };
   const on = (clip: FilmClip, scenes = n.scenes) => shotsNow({ ...n, clips: [clip], scenes } as never);
@@ -312,7 +313,27 @@ test("whose footage it is stays on it while it plays; a clip the scene has no wi
   const blind = JSON.parse(JSON.stringify(SAMPLE_SCENE).replace('"clip":"l3",', ""));
   assert.deepEqual(linesWithClips(SAMPLE_SCENE), ["l3"]); assert.deepEqual(linesWithClips(blind), []);
   const without = on(mine, [{ ...n.scenes[0], scene: blind }]);
-  assert.deepEqual([without[0].label, without[3].clip, without[3].credit, without[0].stage!.clips], ["", null, null, undefined]);
+  /* The scene has no window for it, so it isn't the scene's: the film goes to the clip for that shot, seen and heard and credited as any clip is, and the shots either side are still the scene, each where the scene would be by then. */
+  assert.deepEqual([without[0].label, without[0].stage!.clips], ["", undefined]);
+  assert.deepEqual([without[3].scene, without[3].look, without[3].clip?.src, without[3].credit], [undefined, "clip", shots[3].clip!.src, "Credit: A channel"]);
+  assert.deepEqual(without.map((s) => Boolean(s.scene)), without.map((s, i) => i !== 3 && s.look !== "credits"));
+  assert.deepEqual([without[2].scene!.at, without[4].scene!.at], [shots[2].scene!.at, shots[4].scene!.at], "the scene goes on underneath");
+  /* The export plays it as the clip it is, between two stretches of the scene. */
+  const cuts = filmRenderPlan(without, {}).cuts;
+  assert.deepEqual([Boolean(cuts[2].scene), Boolean(cuts[3].scene), Boolean(cuts[4].scene), cuts[3].clipKey], [true, false, true, shots[3].clip!.src.replace(/^\/media\//, "")]);
+  /* A photo put on a shot of a scene is in the film the same way; a shot with nothing put on it stays the scene's. */
+  const photo = on({ ...mine, mime: "image/jpeg", key: mine.key.replace(/\.\w+$/, ".jpg") }, [{ ...n.scenes[0], scene: blind }]);
+  assert.deepEqual([photo[3].scene, photo[3].photo, photo[3].look, Boolean(photo[4].scene)], [undefined, true, "picture", true]);
+  assert.ok(on({ ...mine, ref: { ...mine.ref, i: 9 } }, [{ ...n.scenes[0], scene: blind }]).every((x) => x.look === "credits" || x.scene), "a clip the shot doesn't play changes nothing");
+  /* The scene's music starts where its section does, whichever shot that is. */
+  /* And so are a shot's pictures told as a montage. */
+  const film2 = { ...n.film, sections: n.film.sections.map((sec) => ({ ...sec, blocks: sec.blocks.map((b, i) => (i === 3 ? { ...b, device: "montage" as const } : b)) })) };
+  const mont = shotsNow({ ...n, film: film2, clips: [mine, { ...mine, id: "c2", at: 2, mime: "image/jpeg", key: "u/u1/b.jpg" }], scenes: [{ ...n.scenes[0], scene: blind }] } as never);
+  assert.deepEqual([mont[3].montage?.cuts.length, mont[3].scene, Boolean(mont[4].scene)], [2, undefined, true]);
+  const bare = shotsNow({ ...n, clips: [mine], scenes: [] } as never);
+  const lead = withScenes(bare.map((x, i) => (i === 0 ? { ...x, look: "clip" as const, clip: bare[3].clip } : x)), [{ ...n.scenes[0], scene: blind }]);
+  assert.deepEqual([lead[0].scene, Boolean(lead[0].stage), Boolean(lead[1].scene), lead[1].scene!.at, lead[1].stage], [undefined, true, true, bare[1].startS - bare[0].startS, undefined]);
+  assert.deepEqual(Object.keys(filmScores(lead)), [lead[0].section]);
 });
 
 test("the encoder reads the clip forward for the stretch it draws, puts every clip in place before it draws, and stops if there is no picture", () => {
