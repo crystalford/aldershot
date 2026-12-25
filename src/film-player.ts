@@ -126,6 +126,8 @@ export interface PlayShot {
   cited?: boolean;
   /** For a cleared find with no file behind it: the platform's own player for it (src/find-embed.ts). Shown only while the film plays. */
   embed?: string | null;
+  /** Its picture was changed after its section's scene was made: the person's shot again, not the scene's (src/film-store.ts, scenesMade). */
+  apart?: true;
   /** How it comes in: the first shot of a section dissolves when the rule is on. */
   tin: "dissolve" | "cut";
   /** THE JOINS (src/film-joins.ts), when the film's rule is on: how long a clip's own sound comes in before its picture, and runs on after it. */
@@ -445,6 +447,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         ...(cited ? { cited: true } : {}),
         image: photo ? clipSrc(photo) : (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,
         photo: Boolean(photo),
+        ...(b.apart ? { apart: true as const } : {}),
         ...(file?.stock ? { stock: file.stock } : {}),
         made: (look === "picture" || look === "globe") && picture ? { maker: picture.maker, model: picture.model } : null,
         /* Under a speed ramp the still is held: the clock is what moves. */

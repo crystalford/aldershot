@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { askClaude, askSaid, centsSay, keptOf, readSaid, runSaid, saidCost, saidNow, saidSearch, samePage, SAID_KEEP, SAID_MODEL, SAID_PROBLEMS, SAID_ROOM, SAID_SEARCHES, SAID_STALE_MS, SAID_SYSTEM, SAID_TOOL } from "../src/said-find.ts";
+import { askClaude, askSaid, centsSay, keptOf, readSaid, runSaid, saidCost, saidNow, saidSearch, samePage, SAID_ANSWER, SAID_ANSWER_TOOL, SAID_NUDGE, SAID_KEEP, SAID_MODEL, SAID_PROBLEMS, SAID_ROOM, SAID_SEARCHES, SAID_STALE_MS, SAID_SYSTEM, SAID_TOOL } from "../src/said-find.ts";
 import { createFilmFromScript } from "../src/film-store.ts";
 import { purge } from "../src/library-ops.ts";
 import { saidBlock, saidSpent, SAID_ADD_KEY, SAID_NONE, SAID_NO_KEY, SAID_UNHEARD, SAID_USE, SAID_WAIT } from "../src/ui/pages/film-shot.ts";
@@ -77,7 +77,8 @@ test("the call goes out on the person's key and no other, with the web search sw
   assert.equal(sent[0].url, "https://api.anthropic.com/v1/messages");
   assert.equal(sent[0].headers["x-api-key"], KEY);
   assert.ok(!JSON.stringify(sent[0].body).includes(KEY) && !sent[0].url.includes(KEY), "the key is in its header and nowhere else");
-  assert.deepEqual(sent[0].body.tools, [{ type: SAID_TOOL, name: "web_search", max_uses: SAID_SEARCHES }]);
+  assert.deepEqual(sent[0].body.tools, [{ type: SAID_TOOL, name: "web_search", max_uses: SAID_SEARCHES }, SAID_ANSWER_TOOL]);
+  assert.ok(sent.every((x) => x.body.tool_choice === undefined), "it is left to search first");
   assert.equal(sent[0].body.model, SAID_MODEL);
   assert.equal(sent[0].body.system, SAID_SYSTEM);
   assert.ok(sent[0].body.messages[0].content.includes("cheap science fiction") && sent[0].body.messages[0].content.includes("Marshall McLuhan"));
@@ -122,6 +123,43 @@ test("what is kept: the search's links that are still there, with what each plac
   assert.equal(again, 0);
 });
 
+test("ACCEPTANCE: Claude answers by calling the answer tool; when it writes what it found instead, it is asked once more for the call alone, and that is read", async () => {
+  const call = (found: unknown, id = "a1") => ({ type: "tool_use", id, name: SAID_ANSWER, input: { found } });
+  /* The call is the answer, whatever it also wrote; the last call is the one that counts; and a call that isn't the object asked for is no answer. */
+  assert.deepEqual(readSaid(reply([...searched(YT), { type: "text", text: "Here is what I found." }, call([{ url: YT, why: "He says it." }])])).picks, [{ url: YT, why: "He says it." }]);
+  assert.deepEqual(readSaid(reply([...searched(YT), call([{ url: "https://a.example/1", why: "First." }]), call([{ url: YT, why: "He says it." }], "a2")])).picks, [{ url: YT, why: "He says it." }]);
+  assert.deepEqual(readSaid(reply([...searched(YT), { type: "text", text: JSON.stringify({ found: [{ url: "https://a.example/1", why: "Written." }] }) }, call([])])).picks, [], "the call, not what was written beside it");
+  assert.equal(readSaid(reply([...searched(YT), call("nothing")])).picks, null);
+  assert.equal(readSaid(reply([...searched(YT), { type: "tool_use", id: "x", name: "other", input: { found: [] } }])).picks, null);
+  /* The tool's shape is the closed one. */
+  assert.deepEqual(SAID_ANSWER_TOOL.input_schema, { type: "object", additionalProperties: false, required: ["found"], properties: { found: { type: "array", maxItems: SAID_KEEP, items: { type: "object", additionalProperties: false, required: ["url", "why"], properties: { url: { type: "string" }, why: { type: "string" } } } } } });
+  assert.ok(SAID_SYSTEM.includes(`call the ${SAID_ANSWER} tool once`) && !SAID_SYSTEM.includes("Reply with JSON only"));
+  /* It wrote instead of calling: one more turn, with what it wrote sent back, the ask for the call, and the call required. */
+  const f = await film(KEY), sent: any[] = [];
+  const prose = [...searched(YT), { type: "text", text: "The line is from a 1955 broadcast: " + YT }];
+  const net = (async (_u: string, init: RequestInit) => {
+    sent.push(JSON.parse(String(init.body)));
+    return new Response(JSON.stringify(sent.length === 1 ? reply(prose, 1) : reply([call([{ url: YT, why: "He says it." }])], 0, { stop_reason: "tool_use" })));
+  }) as unknown as typeof fetch;
+  const a = await askSaid(f.db, f.id, "s1:0", "a practical passenger rocket within ten years", "von Braun");
+  assert.equal(await runSaid(f.env, { userId: "u1", projectId: f.id, id: a.id }, net, there as never), true);
+  assert.equal(sent.length, 2);
+  assert.deepEqual([sent[0].tool_choice, sent[1].tool_choice], [undefined, { type: "tool", name: SAID_ANSWER }]);
+  assert.deepEqual(sent[1].messages.slice(1), [{ role: "assistant", content: prose }, { role: "user", content: SAID_NUDGE }]);
+  const s = (await saidSearch(f.db, f.id, "s1:0"))!;
+  assert.deepEqual([s.found!.map((x) => x.url), s.why, s.searches], [[YT], null, 1]);
+  /* Called the first time, it is asked nothing more; and an object written out the old way is still read without asking again. */
+  for (const first of [reply([...searched(YT), call([{ url: YT, why: "He says it." }])], 1, { stop_reason: "tool_use" }), reply([...searched(YT), says([{ url: YT, why: "He says it." }])], 1)]) {
+    let n = 0;
+    const raw = await askClaude(f.env, KEY, "x y z", "", (async () => (n++, new Response(JSON.stringify(first)))) as unknown as typeof fetch);
+    assert.deepEqual([n, readSaid(raw).picks], [1, [{ url: YT, why: "He says it." }]]);
+  }
+  /* A cut-off answer is not asked again: it is said as cut off. */
+  let cutN = 0;
+  await askClaude(f.env, KEY, "x y z", "", (async () => (cutN++, new Response(JSON.stringify(reply([...searched(YT), { type: "text", text: "It is" }], 1, { stop_reason: "max_tokens" }))))) as unknown as typeof fetch);
+  assert.equal(cutN, 1);
+});
+
 test("nothing found is an answer; an answer that can't be read, a search that failed and a refused key each say so and keep nothing", async () => {
   const run = async (res: () => Response) => {
     const f = await film(), a = await askSaid(f.db, f.id, "s1:0", "it was cheap science fiction", "");
@@ -132,8 +170,10 @@ test("nothing found is an answer; an answer that can't be read, a search that fa
   assert.deepEqual([none.ok, none.s.found, saidNow(none.s).state, none.s.searches], [true, [], "none", 1]);
   const madeUp = await run(() => new Response(JSON.stringify(reply([...searched(YT), says([{ url: "https://invented.example/v", why: "x" }])]))));
   assert.deepEqual([madeUp.ok, madeUp.s.found], [true, []], "only invented links is nothing found");
-  const unread = await run(() => new Response(JSON.stringify(reply([...searched(YT), { type: "text", text: "It's this one: " + YT }]))));
-  assert.deepEqual([unread.ok, unread.s.found, unread.s.why, unread.s.searches], [false, null, SAID_PROBLEMS.unread, 1]);
+  /* Written out twice, the second time after being asked for the call alone: it can't be read, and that is said. */
+  let wrote = 0;
+  const unread = await run(() => new Response(JSON.stringify(reply([...(wrote++ ? [] : searched(YT)), { type: "text", text: "It's this one: " + YT }], wrote > 1 ? 0 : 1))));
+  assert.deepEqual([unread.ok, unread.s.found, unread.s.why, unread.s.searches, wrote], [false, null, SAID_PROBLEMS.unread, 1, 2]);
   const down = await run(() => new Response(JSON.stringify(reply([{ type: "web_search_tool_result", tool_use_id: "s", content: { type: "web_search_tool_result_error", error_code: "unavailable" } }, says([])], 0))));
   assert.deepEqual([down.ok, down.s.found, down.s.why], [false, null, SAID_PROBLEMS.searching]);
   /* An answer that ran out of room is half an object: said, and nothing read from it, even when what is there happens to parse. */

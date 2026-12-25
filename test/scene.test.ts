@@ -24,6 +24,8 @@ import { addFilmRule, addToFilm, editShot, pasteLink, filmFrom, filmNow, filmSce
 import { shotsNow, type PlayShot } from "../src/film-player.ts";
 import { filmRenderPlan, pictureUri } from "../src/film-render.ts";
 import { filmScores } from "../src/scene-score.ts";
+import { JOB, renderShot } from "../src/ui/pages/film-shot.ts";
+import { applyShotRules } from "../src/film-plan.ts";
 import type { FilmClip } from "../src/film-clips.ts";
 import { pictureNeed } from "../src/film-needs.ts";
 import { housePlan } from "../src/house.ts";
@@ -334,6 +336,50 @@ test("whose footage it is stays on it while it plays; a clip the scene has no wi
   const lead = withScenes(bare.map((x, i) => (i === 0 ? { ...x, look: "clip" as const, clip: bare[3].clip } : x)), [{ ...n.scenes[0], scene: blind }]);
   assert.deepEqual([lead[0].scene, Boolean(lead[0].stage), Boolean(lead[1].scene), lead[1].scene!.at, lead[1].stage], [undefined, true, true, bare[1].startS - bare[0].startS, undefined]);
   assert.deepEqual(Object.keys(filmScores(lead)), [lead[0].section]);
+});
+
+test("ACCEPTANCE: a shot changed after its section's scene was made is its own again: it asks for what it lacks, the scene plays in its place until it has something, and then the film cuts to it (decision 73)", async () => {
+  const w = await open(), n = await w.now(), plan = (await getFilmPlan(w.db, w.id))!;
+  const sid = n.film.sections[0].id, made = n.scenes[0].at, AT = { section: sid, i: 6 };
+  const rule = (at: number, body: Record<string, unknown>) => ({ id: `r${at}`, on: true, kind: "shot" as const, section: sid, block: AT.i, at, ...body });
+  const film = (rules: unknown[], more: Record<string, unknown> = {}) => filmFrom(applyShotRules(plan, rules as never), { rules: rules as never, scenes: n.scenes, ...more });
+  const asked = { picture: { kind: "wanted", what: "The launch, on film" } };
+  /* Before any change it is the scene's, whatever its kind. */
+  assert.deepEqual([pictureNeed(n.film.sections[0].blocks[AT.i]), n.film.sections[0].blocks[AT.i].apart], ["done", undefined]);
+  /* Changed after the scene: something real, not found, and marked. Nothing else in the section moves. */
+  const after = film([rule(made + 1, asked)]).sections[0].blocks;
+  assert.deepEqual([after[AT.i].picture.kind, pictureNeed(after[AT.i]), after[AT.i].apart], ["wanted", "empty", true]);
+  assert.deepEqual(after.map((b, i) => (i === AT.i ? "" : pictureNeed(b))), n.film.sections[0].blocks.map((b, i) => (i === AT.i ? "" : pictureNeed(b))));
+  assert.ok(after.every((b, i) => i === AT.i || !b.apart));
+  /* The same change made before the scene was the scene's to work with; one switched off is no change; and a line rewritten is not a picture changed. */
+  for (const rules of [[rule(made - 1, asked)], [rule(made, asked)], [{ ...rule(made + 1, asked), on: false }], [rule(made + 1, { line: "Other words." })]]) {
+    const b = film(rules).sections[0].blocks[AT.i];
+    assert.deepEqual([pictureNeed(b), b.apart], ["done", undefined], JSON.stringify(rules));
+  }
+  /* A scene made again after the change is the newer word, and covers it again. */
+  const again = filmFrom(applyShotRules(plan, [rule(made + 1, asked)] as never), { rules: [rule(made + 1, asked)] as never, scenes: [...n.scenes, { ...n.scenes[0], id: "later", at: made + 2 }] }).sections[0].blocks[AT.i];
+  assert.deepEqual([pictureNeed(again), again.apart], ["done", undefined]);
+  /* Played: empty, the scene goes on in its place and nothing is a hole. */
+  const play = (rules: unknown[], more: Record<string, unknown> = {}) => shotsNow({ ...n, film: film(rules, more), rules: rules as never, ...more } as never);
+  const empty = play([rule(made + 1, asked)]);
+  assert.deepEqual([Boolean(empty[AT.i].scene), empty[AT.i].apart, empty.filter((x) => x.look !== "credits").every((x) => x.scene)], [true, true, true]);
+  /* With a find kept on it, the film cuts to it; and a title card asked for in its place is drawn and cut to the same way. */
+  const find = { ref: AT, ledgerId: "f1", at: made + 5, url: "https://example.org/v", title: "The launch", channel: "An archive", quote: "Liftoff.", startS: 4 };
+  const found = play([rule(made + 1, asked)], { finds: [find] });
+  assert.deepEqual([found[AT.i].scene, Boolean(found[AT.i].find), Boolean(found[AT.i - 1].scene), Boolean(found[AT.i + 1].scene)], [undefined, true, true, true]);
+  /* A title card asked for in its place and not drawn yet is still nothing to show: the scene stays. */
+  const card = play([rule(made + 1, { picture: { kind: "card", what: "July 1969" } })]);
+  assert.deepEqual([Boolean(card[AT.i].scene), card[AT.i].apart, pictureNeed(film([rule(made + 1, { picture: { kind: "card", what: "July 1969" } })]).sections[0].blocks[AT.i])], [true, true, "empty"]);
+  /* Its page says the scene plays there until it has one, and offers Scout. */
+  const page = (rules: unknown[]) => { const f = film(rules); return renderShot({ projectId: "p1", film: f, shots: shotsNow({ ...n, film: f, rules: rules as never } as never), section: f.sections[0], i: AT.i, drawings: [], edited: true, oldTake: false, saved: null, takes: [], versions: [], picked: null, now: 0, link: { find: null, said: { search: null, key: true } } } as never); };
+  const html = page([rule(made + 1, asked)]);
+  assert.ok(html.includes('data-job="picture"') && html.includes(JOB.scout.unsent + " " + JOB.meanwhile) && html.includes(`>${JOB.scoutGo.unsent}</a>`));
+  assert.ok(!page([]).includes(JOB.meanwhile) && !page([]).includes('data-job="picture"'), "a shot that is the scene's says nothing of the kind");
+  /* Only a shot changed since is cut to: one that is still the scene's stays the scene's, whatever it happens to have. */
+  const flat = shotsNow({ ...n, scenes: [] } as never), has = { find: { url: "https://example.org/v", source: "An archive", atS: 4 } };
+  assert.ok(withScenes(flat.map((x, i) => (i === AT.i ? { ...x, ...has, faint: false } : x)), n.scenes)[AT.i].scene);
+  assert.equal(withScenes(flat.map((x, i) => (i === AT.i ? { ...x, ...has, faint: false, apart: true as const } : x)), n.scenes)[AT.i].scene, undefined);
+  assert.ok(withScenes(flat.map((x, i) => (i === AT.i ? { ...x, ...has, faint: true, apart: true as const } : x)), n.scenes)[AT.i].scene, "and a ghost is nothing to show");
 });
 
 test("the encoder reads the clip forward for the stretch it draws, puts every clip in place before it draws, and stops if there is no picture", () => {
