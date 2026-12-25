@@ -58,7 +58,9 @@ test("the page: the logo with its files, each screen of the canvas, each documen
   assert.ok(html.includes("Start &lt;here&gt;") && html.includes("How it fits &amp; more") && !html.includes("<here>"));
   assert.ok(html.includes('href="/house/sheet/Logo%20Print%20Sheet.dc.html"'));
   for (const [id, d] of Object.entries(HOUSE_DOCS)) assert.ok(html.includes(`href="/house/read/${id}"`) && html.includes(d.name), id);
-  for (const href of ["/manual", "/landing", "/signin"]) assert.ok(html.includes(`href="${href}"`), href);
+  for (const href of ["/manual", "/landing"]) assert.ok(html.includes(`href="${href}"`), href);
+  /* A page that sends a signed-in person away is not offered to the one person who can be here. */
+  assert.ok(!html.includes('href="/signin"'));
   /* Every design the engine draws, by the name and the line the engine's own table gives it. */
   const designs = /<div id="house-designs"[\s\S]*?<\/div><\/div>/.exec(html)![0];
   for (const d of Object.values(DESIGNS)) assert.ok(designs.includes(`>${d.name.replace(/&/g, "&amp;")}<`), d.name);
