@@ -1259,6 +1259,16 @@ async function main() {
     }
   }
 
+  /* A pile in each state it can be in (src/pile-store.ts): waiting with a finished script in it, only notes, sorted, written. Claude's answers are the test's own (test/pile.test.ts). */
+  {
+    const P = JSON.parse(readFileSync(join(__dirname, "pile-fixture.json"), "utf8")), none = { ...P.sorted, sections: [], clips: [] };
+    const whole = { name: "Finished script.md", text: "# One\n\nThe grass held.\n[draw: Tall grass]\n\nThen it went.\n[draw: Bare ground]" };
+    for (const [id, docs, sorted, written, why] of [["waiting", [...P.docs, whole], null, null, null], ["notes", P.docs, none, null, null], ["sorted", P.docs, P.sorted, null, null], ["written", P.docs, P.sorted, P.written, null], ["failed", P.docs, null, null, "Claude ran out of room before it finished, so nothing was kept. A smaller pile would fit."]])
+      d1(`INSERT OR REPLACE INTO piles (id, user_id, title, docs, sorted, written, why, usd, created_at) SELECT ${q("fix-pile-" + id)}, user_id, ${q(id === "waiting" ? "Dust, everything so far" : "The dust")}, ${q(JSON.stringify(docs))}, ${sorted ? q(JSON.stringify(sorted)) : "NULL"}, ${written ? q(JSON.stringify(written)) : "NULL"}, ${why ? q(why) : "NULL"}, ${sorted || why ? 0.21 : 0}, ${Date.now()} FROM v2_projects WHERE id = ${q(PROJECT_ID)};`);
+    const page = await (await fetch(BASE + "/pile/fix-pile-sorted")).text();
+    if (!page.includes('data-group="left"') || !page.includes("Prairie grass moving")) { bad += 1; console.log("  ✗ a sorted pile"); } else console.log("  ✓ a pile sorted into a script, with what wasn't placed beside it");
+  }
+
   if (bad) {
     console.log("\n    " + bad + " of the worked-on fixture did not reach the page.");
     console.log("    Read the page, not this script.");

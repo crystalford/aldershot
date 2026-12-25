@@ -28,6 +28,7 @@ import { fillOnceDirected } from "./film-crew-send.ts";
 import { tellRenderFinished } from "./webhook.ts";
 import { accountEnv } from "./own-key.ts";
 import { runSaid } from "./said-find.ts";
+import { runPile, type PileWork } from "./pile-store.ts";
 import type { Env } from "./env.ts";
 import type { Plan } from "./plans.ts";
 import { advance, failJob, finishJob, getJobs, startJob } from "./jobs.ts";
@@ -187,6 +188,8 @@ export type JobMessage =
   | { type: "film-reel"; jobId: string; userId: string; projectId: string; id: string }
   /* What each of its shots shows, and which suit each line, on the person's own Claude key (src/film-reel-see.ts). */
   | { type: "film-voice-search" | "film-voice"; jobId: string; userId: string; projectId: string; id: string }
+  /* A pile of notes sorted into a script, or one written from it, on the person's own Claude key (src/pile-store.ts). */
+  | { type: "pile"; jobId: string; userId: string; id: string; work: PileWork }
   | { type: "film-said"; jobId: string; userId: string; projectId: string; id: string }
   | { type: "film-reel-see"; jobId: string; userId: string; projectId: string; id: string }
   /* Measuring the sound of videos read before sound was measured (src/moment-sound.ts), asked for by a cut told to run calmest first. */
@@ -534,6 +537,13 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
     case "film-said": {
       await startJob(env.DB, msg.jobId, "Claude is searching the web");
       await runSaid(env, msg);
+      await finishJob(env.DB, msg.jobId);
+      return;
+    }
+    /* What went wrong is written on the pile, as with a search above. */
+    case "pile": {
+      await startJob(env.DB, msg.jobId, msg.work === "sort" ? "Claude is sorting it" : "Claude is writing a draft");
+      await runPile(env, msg);
       await finishJob(env.DB, msg.jobId);
       return;
     }

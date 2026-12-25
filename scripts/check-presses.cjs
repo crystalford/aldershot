@@ -690,6 +690,47 @@ async function main() {
       return /public domain/.test(await page.locator("body").textContent()) || "the shot doesn't say what the script says of its terms";
     });
 
+    /* A pile (src/pile.ts), by hand from end to end but for Claude, whose answer is the fixture's (scripts/seed-fixture.cjs). */
+    await press("a pile takes a file and a paste that keeps its links, leaves a thing out and puts it back, and a finished script in it is a film with nothing paid", async () => {
+      await go(BASE + "/pile");
+      await page.locator("#pile-files").setInputFiles([{ name: "Package.md", mimeType: "text/markdown", buffer: Buffer.from("# One\n\nThe grass held.\n[draw: Tall grass]\n\nThen it went.\n[draw: Bare ground]") }, { name: "photo.png", mimeType: "image/png", buffer: Buffer.from("x") }]);
+      if (!/Package\.md, photo\.png/.test(await page.locator("#pile-names").innerText())) return "it doesn't say what was chosen";
+      await page.locator("#pile-paste").evaluate((el) => { const d = new DataTransfer(); d.setData("text/html", '<h2>Clips</h2><p>The wind, <a href="https://example.org/wind">here</a></p><table><tr><th>What</th><th>Link</th></tr><tr><td>Grass</td><td><a href="https://example.org/grass">x</a></td></tr></table>'); d.setData("text/plain", "Clips"); el.focus(); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); });
+      const typed = await page.locator("#pile-paste").inputValue();
+      if (typed !== "## Clips\n\nThe wind, [here](https://example.org/wind)\n\n| What | Link |\n| Grass | [x](https://example.org/grass) |") return "the paste lost something: " + JSON.stringify(typed);
+      await Promise.all([page.waitForNavigation(), page.locator("#pile-box button").click()]);
+      if (!/photo\.png can.t be read here/.test(await page.locator("[role=alert]").innerText())) return "the file it can't read isn't said";
+      if ((await page.locator(".pile-doc").count()) !== 2 || !/2 links/.test(await page.locator(".pile-doc").nth(1).innerText())) return "the two things aren't there with their links";
+      const pid = await page.evaluate(() => document.querySelector(".pile-doc form").getAttribute("action"));
+      await Promise.all([page.waitForNavigation(), page.locator(".pile-doc button").first().click()]);
+      if (await page.locator(".pile-whole").count()) return "a thing left out is still read";
+      await Promise.all([page.waitForNavigation(), page.locator(".pile-doc button").first().click()]);
+      await Promise.all([page.waitForNavigation(), page.locator(".pile-whole button").click()]);
+      await page.locator("#pile-title").fill("Presses, a pile");
+      await Promise.all([page.waitForNavigation(), page.locator("button", { hasText: "Make it a film" }).click()]);
+      if (!/\/p\/.+\/film/.test(page.url())) return "it isn't a film: " + page.url();
+      await go(BASE + pid);
+      return (await page.locator("#pile-into option:checked").innerText()) === "Presses, a pile" || "the pile doesn't know its film";
+    });
+    await press("a sorted pile: a clip beside the script is put in it, what is changed is kept, and it goes into a film there already is", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, for a pile", script: "The grass held the soil for ten thousand years." }, maxRedirects: 0 }), mid = String(made.headers()["location"] || "").split("/")[2];
+      const again = await page.request.get(BASE + "/pile/fix-pile-sorted");
+      if (again.status() !== 200) return "the fixture's pile isn't there";
+      await go(BASE + "/pile/fix-pile-sorted");
+      const box = page.locator("#pile-script"), first = await box.inputValue();
+      await box.evaluate((el) => { el.setSelectionRange(20, 20); });
+      const [saved] = await Promise.all([page.waitForResponse((r) => r.request().method() === "POST" && /fix-pile-sorted/.test(r.url())), page.locator('[data-group="clips"] [data-put]').first().click()]);
+      if (saved.status() !== 204) return "it wasn't kept: " + saved.status();
+      await go(BASE + "/pile/fix-pile-sorted");
+      const now = await box.inputValue();
+      if (!/years\.\n\[clip: Prairie[^\n]+\]\n\[clip: Wind over bare ground/.test(now)) return "the clip isn't under the words the cursor was in: " + now.slice(0, 260);
+      await page.locator("#pile-into").selectOption(mid);
+      await Promise.all([page.waitForNavigation(), page.locator("button", { hasText: "See what changes" }).click()]);
+      if (!/1 line stays as it is/.test(await page.locator(".swap-says").innerText())) return "it doesn't say what it does to the film";
+      await page.request.post(BASE + "/pile/fix-pile-sorted", { form: { do: "save", which: "sort", script: first } });
+      return true;
+    });
+
     /* The picture a project is known by (src/film-face.ts), chosen on a shot's page and seen on Projects; and the film last worked on comes first. */
     await press("a shot is made the project's picture, and Projects shows it, with that film first and large", async () => {
       const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, its picture", script: "The grass held the soil.\n\nThen the wind came and took it." }, maxRedirects: 0 });

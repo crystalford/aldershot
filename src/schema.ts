@@ -394,6 +394,25 @@ const STATEMENTS: string[] = [
    )`,
   `CREATE INDEX IF NOT EXISTS film_voice_searches_by_project ON film_voice_searches(project_id, asked_at)`,
 
+  /* A pile of documents, notes and links, sorted into a script (src/pile-store.ts): what was put in, Claude's answer as the numbers it was, and the script as the person left it. */
+  `CREATE TABLE IF NOT EXISTS piles (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL,
+     project_id TEXT,
+     title TEXT NOT NULL,
+     docs TEXT NOT NULL,
+     sorted TEXT,
+     written TEXT,
+     scripts TEXT NOT NULL DEFAULT '{}',
+     doing TEXT,
+     why TEXT,
+     usd REAL NOT NULL DEFAULT 0,
+     asked_at INTEGER,
+     away_at INTEGER,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS piles_by_user ON piles(user_id, created_at)`,
+
   /* A line half remembered, looked for on the web from one shot (src/said-find.ts): the links kept, or why there are none, and what the search cost on the person's key. */
   `CREATE TABLE IF NOT EXISTS film_said_searches (
      id TEXT PRIMARY KEY,

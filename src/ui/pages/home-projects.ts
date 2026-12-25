@@ -39,6 +39,7 @@ export interface ProjectCard {
 
 export const STARTS: ReadonlyArray<{ href: string; name: string; what: string }> = [
   { href: "/film/new", name: "From a script", what: "Paste what you’ll say. It becomes a film, a part at a time." },
+  { href: "/pile", name: "From a pile of notes", what: "Documents, links and scraps, sorted into a script." },
   { href: "/make", name: "From footage", what: "A cut, shorts, an essay or a reaction, from videos you’ve recorded." },
   { href: "/footage", name: "Add footage", what: "Bring videos in now and decide what to make later." },
 ];
