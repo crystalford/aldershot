@@ -23,6 +23,18 @@ export const D1_MAX_LIKE = 50;
 
 type Row = Record<string, unknown>;
 
+/** D1 joins at most five selects in one statement, and SQLite here five hundred. The Projects page passed every test and was a 500 on the first real server it met (25 Dec 2026), and a film's weekly copy had never been made twice. */
+const D1_MAX_JOINED = 5;
+function joins(sql: string): void {
+  /* Counted a bracket at a time, as the limit is: a select inside another is its own. */
+  const at = [1];
+  for (const [t] of sql.replace(/--.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/'(?:[^']|'')*'/g, "''").matchAll(/[()]|\b(?:UNION|INTERSECT|EXCEPT)\b/gi)) {
+    if (t === "(") at.push(1);
+    else if (t === ")") at.pop();
+    else if (++at[at.length - 1] > D1_MAX_JOINED) throw new Error(`D1_ERROR: too many terms in compound SELECT: SQLITE_ERROR (${sql.replace(/\s+/g, " ").slice(0, 80)}…)`);
+  }
+}
+
 class Stmt {
   /* Written out longhand rather than as parameter properties: the test runner
      uses --experimental-strip-types, which cannot compile those. */
@@ -48,16 +60,19 @@ class Stmt {
       const long = args.find((a) => typeof a === "string" && a.startsWith("%") && a.endsWith("%") && new TextEncoder().encode(a).length > D1_MAX_LIKE);
       if (long !== undefined) throw new Error("D1_ERROR: LIKE or GLOB pattern too complex: SQLITE_ERROR");
     }
+    joins(this.sql);
     if (args.length > D1_MAX_BINDS) throw new Error(`D1_ERROR: too many SQL variables: ${args.length} bound, and D1 takes ${D1_MAX_BINDS} (${this.sql.replace(/\s+/g, " ").slice(0, 80)}…)`);
     return new Stmt(this.db, this.sql, args);
   }
 
   async first<T = Row>(): Promise<T | null> {
+    joins(this.sql);
     const r = this.db.prepare(this.sql).get(...(this.args as never[]));
     return (r as T) ?? null;
   }
 
   async all<T = Row>(): Promise<{ results: T[] }> {
+    joins(this.sql);
     return { results: this.db.prepare(this.sql).all(...(this.args as never[])) as T[] };
   }
 
@@ -185,6 +200,7 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE film_reads (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL, i INTEGER NOT NULL, said TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
     CREATE TABLE film_claim_no (project_id TEXT NOT NULL, shot TEXT NOT NULL, said TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (project_id, shot, said));
     CREATE TABLE film_claim_reads (project_id TEXT NOT NULL, shot TEXT NOT NULL, said TEXT NOT NULL, kind TEXT NOT NULL, model TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (project_id, shot, said));
+    CREATE TABLE film_scripts (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, script TEXT NOT NULL, was_plan TEXT NOT NULL, went_off TEXT NOT NULL, came_on TEXT NOT NULL, aside TEXT NOT NULL, created_at INTEGER NOT NULL);
     CREATE TABLE film_keep (project_id TEXT PRIMARY KEY, keep INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL);
     CREATE TABLE recipes (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, rules TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER);
     CREATE TABLE webhooks (user_id TEXT PRIMARY KEY, url TEXT NOT NULL, secret TEXT NOT NULL, on_ INTEGER NOT NULL DEFAULT 1, changed_at INTEGER NOT NULL, last_at INTEGER, last_ok INTEGER, last_says TEXT);

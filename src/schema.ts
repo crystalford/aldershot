@@ -662,6 +662,18 @@ const STATEMENTS: string[] = [
      PRIMARY KEY (project_id, shot, clip_id)
    )`,
   /* Whether a film is rendered and kept once a week by the sweep (src/film-keep.ts). No row: it isn't. */
+  /* A film's script changed for another (src/film-swap-store.ts): the plan as it was before, and which rules that switched off and on, which is all it takes to put it back. `script` is the words pasted; empty when it was an earlier one put back. */
+  `CREATE TABLE IF NOT EXISTS film_scripts (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     script TEXT NOT NULL,
+     was_plan TEXT NOT NULL,
+     went_off TEXT NOT NULL,
+     came_on TEXT NOT NULL,
+     aside TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_scripts_by_film ON film_scripts(project_id, created_at)`,
   `CREATE TABLE IF NOT EXISTS film_keep (
      project_id TEXT PRIMARY KEY REFERENCES v2_projects(id),
      keep INTEGER NOT NULL DEFAULT 0,

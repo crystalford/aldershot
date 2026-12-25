@@ -57,7 +57,7 @@ import { listMoments, listThreads, momentsByIds, searchExact, searchMeaning, thr
 import { ulid } from "./id.ts";
 import { renderSource } from "./ui/pages/source.ts";
 import { exportPanel, exportsStrip } from "./ui/pages/export.ts";
-import { blockSources, blocksForProject, cutClips, getProject, listClipsForSource, listProjects, momentForLine, overlapFraction, saveClips, saveCuts, setKept, sourcesInCut, toggleBeatStruck, scopeOf, attachedScope, createProject, titleFromBrief, madeByRules } from "./projects.ts";
+import { type Project, blockSources, blocksForProject, cutClips, getProject, listClipsForSource, listProjects, momentForLine, overlapFraction, saveClips, saveCuts, setKept, sourcesInCut, toggleBeatStruck, scopeOf, attachedScope, createProject, titleFromBrief, madeByRules } from "./projects.ts";
 import { applyEvent, billingReady, checkoutUrl, portalUrl, switchPlan, verifyWebhook } from "./billing.ts";
 import { mayReadMedia } from "./media-auth.ts";
 import { quickSearch } from "./search.ts";
@@ -125,6 +125,10 @@ import { voiceInFilm, filmChecks, filmPackage, slug, zip } from "./film-export.t
 import { renderFilmExport } from "./ui/pages/film-export.ts";
 import { playTotal, shotsNow } from "./film-player.ts";
 import { filmRev } from "./film-rev.ts";
+import { scriptOf } from "./film-swap.ts";
+import { filmsTouched } from "./film-touched.ts";
+import { putBack, scriptsBefore, seeSwap, setAside, swapIn, useAside } from "./film-swap-store.ts";
+import { renderSwap, type SwapPageData } from "./ui/pages/film-swap.ts";
 import { cameBack, unheardLinks } from "./scout-unheard.ts";
 import { standing } from "./film-standing.ts";
 import { joinSays } from "./film-joins.ts";
@@ -956,7 +960,9 @@ app.get("/make", (c) => roomHandler(c));
 
 /** Home: what you were making, as pictures. A film's length and parts come from the film as it stands; a cut's as its card always had them. */
 async function projectsHandler(c: Ctx, userId: string, email: string) {
-  const db = c.env.DB, rows = await editRows(db, userId), films = new Set((await listFilms(db, userId)).map((f) => f.id)), jobs = await activeJobs(db, userId);
+  const db = c.env.DB, worked = await filmsTouched(db, userId);
+  /* A film is as new as the last thing done to it, and the last one worked on is first. */
+  const rows = (await editRows(db, userId)).map((p) => ({ ...p, updated_at: Math.max(p.updated_at, worked.get(p.id) ?? 0) })).sort((a, b) => b.updated_at - a.updated_at), films = new Set((await listFilms(db, userId)).map((f) => f.id)), jobs = await activeJobs(db, userId);
   const cards = await Promise.all(rows.map(async (p, i): Promise<ProjectCard> => {
     const base = { id: p.id, title: p.title || "Untitled", updatedAt: p.updated_at, poster: p.poster_r2_key ? `/media/${p.poster_r2_key}` : null };
     if (!films.has(p.id)) return { ...base, kind: "Cut", secs: p.runtime_s, parts: null };
@@ -2397,6 +2403,51 @@ app.post("/p/:id/film/add", async (c) => {
   } catch (e) {
     if (!(e instanceof ScriptError)) throw e;
     return c.html(page({ title: project.title, view: "room", screenLabel: "Film", email: user.email }, renderAddPart({ projectId: project.id, title: project.title, script: script.slice(0, SCRIPT_MAX), problem: e.message })), 422);
+  }
+});
+
+/**
+ * THE WHOLE SCRIPT, CHANGED (src/film-swap.ts). The box holds the script as it
+ * is; what is sent is shown as what it would do, with nothing written; one
+ * press puts it in, and one puts the one before back.
+ */
+const scriptPage = async (c: Ctx, project: Project, email: string, more: Partial<SwapPageData>, status: 200 | 422 = 200) => {
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.redirect("/", 303);
+  const now = await filmNow(c.env.DB, project.id, plan);
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Script", email }, renderSwap({ projectId: project.id, title: project.title, script: scriptOf(now.film), film: now.film, before: (await scriptsBefore(c.env.DB, project.id))[0] ?? null, aside: await setAside(c.env.DB, project.id), seen: null, ...more })), status);
+};
+app.get("/p/:id/film/script", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id"), user.id);
+  if (!project) return c.notFound();
+  return scriptPage(c, project, user.email, { put: c.req.query("put") === "1" });
+});
+app.post("/p/:id/film/script", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id"), user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : ""), at = `/p/${project.id}/film`;
+  if (f.do === "back") {
+    await putBack(c.env.DB, project.id, text("id"));
+    return c.redirect(at, 303);
+  }
+  if (f.do === "clip") {
+    const on = shotRef(text("at")), used = on ? await useAside(c.env.DB, project.id, text("clip"), on) : false;
+    return c.redirect(used ? `${at}/shot?at=${encodeURIComponent(text("at"))}` : `${at}/script#aside`, 303);
+  }
+  const script = text("script");
+  try {
+    if (f.do === "use") {
+      await swapIn(c.env.DB, project.id, script, project.title || "Untitled");
+      return c.redirect(`${at}?lens=script`, 303);
+    }
+    return await scriptPage(c, project, user.email, { script: script.slice(0, SCRIPT_MAX), ...(f.do === "edit" ? {} : { seen: await seeSwap(c.env.DB, project.id, script, project.title || "Untitled") }) });
+  } catch (e) {
+    if (!(e instanceof ScriptError)) throw e;
+    return scriptPage(c, project, user.email, { script: script.slice(0, SCRIPT_MAX), problem: e.message }, 422);
   }
 });
 

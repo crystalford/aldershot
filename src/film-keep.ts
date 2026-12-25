@@ -19,6 +19,7 @@
  *   - at most `KEEP_PER_SWEEP` films an hour, the longest-waiting first.
  * The switch is a row, moved with the person's say and never deleted.
  */
+import { lastWorked } from "./film-touched.ts";
 
 export const KEEP_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
 export const KEEP_PER_SWEEP = 1;
@@ -56,13 +57,7 @@ export async function filmsToKeep(db: D1Database, now = Date.now(), limit = KEEP
     if (last) {
       const c = await db
         .prepare(
-          `SELECT MAX(t) AS t FROM (
-             SELECT MAX(created_at) AS t FROM film_rules WHERE project_id = ?1
-             UNION ALL SELECT MAX(created_at) FROM film_clips WHERE project_id = ?1
-             UNION ALL SELECT MAX(created_at) FROM film_takes WHERE project_id = ?1
-             UNION ALL SELECT MAX(created_at) FROM film_drawings WHERE project_id = ?1
-             UNION ALL SELECT MAX(created_at) FROM film_music WHERE project_id = ?1
-             UNION ALL SELECT updated_at FROM film_plans WHERE project_id = ?1)`,
+          `SELECT ${lastWorked(["film_rules", "film_clips", "film_takes", "film_drawings", "film_music"], "?1")} AS t`,
         )
         .bind(f.id)
         .first<{ t: number | null }>();
