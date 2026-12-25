@@ -9,6 +9,7 @@
  * there should be a certain language to describe what's going on… things
  * that show instead of tell".
  */
+import { SEND_SCOUT } from "../src/claim-scout.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -98,10 +99,10 @@ test("a picture that is missing is a dashed frame that says what goes there, wit
   assert.match(clip.pic, new RegExp(`background:#ECECF1;color:#101013;text-decoration:none">${ADD_CLIP}</a>`), "the one press only the person can make is the solid one");
   /* "Find it for me" is on a picture only where it is the one shot in its section that can be looked for; with more, the section's own press sends for all of them. */
   const one = cardsIn(page(f, (p) => { p.sections[0].blocks = p.sections[0].blocks.slice(0, 1); p.sections[0].blocks[0].picture = { kind: "wanted", what: "A plow in a dry field", status: "wanted" } as never; }))[0];
-  assert.match(one.pic, new RegExp(`<a href="/p/${f.id}/film/fill\\?scene=${sec.id}"[^>]*>${FIND_IT}</a>`));
+  assert.match(one.pic, new RegExp(`action="/p/${f.id}/film/shot/scout"[^>]*><input type="hidden" name="at" value="${sec.id}:0"><button[^>]*>${SEND_SCOUT}</button>`.replace("$1", "\\$1")));
   const two = cardsIn(page(f, (p) => { for (const b of p.sections[0].blocks) b.picture = { kind: "wanted", what: "A plow", status: "wanted" } as never; }, { rules: [] }));
-  assert.ok(two[0].pic.includes("sb-slot") && two[1].pic.includes("sb-slot") && !two.slice(0, 2).some((c) => c.pic.includes(FIND_IT)));
-  assert.ok(!cardsIn(page(f, (p) => { p.sections[0].blocks = p.sections[0].blocks.slice(0, 1); p.sections[0].blocks[0].picture = { kind: "wanted", what: "A plow", status: "wanted" } as never; }, { busy: new Set([`${sec.id}:0`]) }))[0].pic.includes(FIND_IT), "not while somebody is already out looking");
+  assert.ok(two[0].pic.includes("sb-slot") && two[1].pic.includes("sb-slot") && !two.slice(0, 2).some((c) => c.pic.match(new RegExp(`${FIND_IT}|data-scout`))));
+  assert.ok(!cardsIn(page(f, (p) => { p.sections[0].blocks = p.sections[0].blocks.slice(0, 1); p.sections[0].blocks[0].picture = { kind: "wanted", what: "A plow", status: "wanted" } as never; }, { busy: new Set([`${sec.id}:0`]) }))[0].pic.match(new RegExp(`${FIND_IT}|data-scout`)), "not while somebody is already out looking");
 });
 
 test("what is heard, by what it is: your line with its strip and the press that records it, a clip's words, a recording, and quiet with how long it lasts", async () => {
@@ -243,9 +244,9 @@ test("the Script lens is the same cards laid out words first, with where the fil
   const script = renderFilm({ projectId: "p1", title: "t", plan, rules: [], scenes, lens: "script" } as never);
   const main = (html: string) => html.split('<div class="film-main">')[1];
   /* The same cards: every line, every picture and the frame each is drawn from, the missing clip and its presses. */
-  const strip = (c: ReturnType<typeof cardsIn>[number]) => ({ at: c.at, lines: c.lines.map((l) => [l.at, l.kind, l.from]), frame: /data-at="([\d.]+)"/.exec(c.pic)?.[1] ?? "", slot: c.pic.includes("sb-slot"), find: c.pic.includes(FIND_IT) });
+  const strip = (c: ReturnType<typeof cardsIn>[number]) => ({ at: c.at, lines: c.lines.map((l) => [l.at, l.kind, l.from]), frame: /data-at="([\d.]+)"/.exec(c.pic)?.[1] ?? "", slot: c.pic.includes("sb-slot"), find: c.pic.match(new RegExp(`${FIND_IT}|data-scout`)) });
   assert.deepEqual(cardsIn(main(script)).map(strip), cardsIn(main(board)).map(strip));
-  assert.ok(cardsIn(main(script)).length >= 6 && cardsIn(main(script)).some((c) => c.pic.includes(FIND_IT)));
+  assert.ok(cardsIn(main(script)).length >= 6 && cardsIn(main(script)).some((c) => c.pic.match(new RegExp(`${FIND_IT}|data-scout`))));
   /* Laid out as the Script's, in the wide room, with the card of levels and moves under the player. */
   assert.ok(main(script).includes('<div class="sb sb-script" data-section="s1">') && !main(script).includes('<div class="sb">'));
   assert.ok(main(board).includes('<div class="sb">') && !main(board).includes("sb-script"));
@@ -258,5 +259,5 @@ test("the Script lens is the same cards laid out words first, with where the fil
   /* "Find it for me" is on a picture that is the one shot in ITS section someone can be sent for, however many the film has. */
   const f = await film();
   const two = renderFilm({ projectId: f.id, title: "t", plan: (() => { const p = structuredClone(f.plan); p.sections[0].blocks = p.sections[0].blocks.slice(0, 1); return p; })(), rules: [], lens: "script" } as never);
-  assert.equal(cardsIn(main(two)).filter((c) => c.pic.includes(FIND_IT)).length, 2, "one in each of its two sections");
+  assert.equal(cardsIn(main(two)).filter((c) => c.pic.match(new RegExp(`${FIND_IT}|data-scout`))).length, 2, "one in each of its two sections");
 });

@@ -49,6 +49,7 @@ import { cardsOf, isSaid, quietSays, sceneFrameAt, shotThumb, unvoiced } from ".
 import { DEPICTION_LABEL } from "../../pictures.ts";
 import { cardDrawing, DESIGNS, drawingSvg, FIELD_MAX, LONG_FIELD_MAX, stillAt, type Drawing } from "../../sketch.ts";
 import { SHOT_KINDS, type ShotKind } from "../../film-store.ts";
+import { SEND_SCOUT, SEND_SCOUT_AGAIN } from "../../claim-scout.ts";
 import { pictureNeed } from "../../film-needs.ts";
 import { fmt } from "../../rules.ts";
 import { findFrom, isReal, type Find } from "../../film-crew.ts";
@@ -1087,7 +1088,7 @@ export const JOB = {
     broke: "Scout couldn’t look. Something broke on our side, and it’s been written down for us to fix.",
   },
   close: "Scout found some that could be it, and can’t listen to them himself. Open one and hear it.",
-  scoutGo: { unsent: "Have Scout look for it", missed: "Send Scout again", broke: "Send Scout again" },
+  scoutGo: { unsent: SEND_SCOUT, missed: SEND_SCOUT_AGAIN, broke: SEND_SCOUT_AGAIN },
   orBringNow: "Or bring it in yourself now:",
   meanwhile: "Until it has one, this section’s scene plays here.",
   crewGo: "Find pictures",
@@ -1254,7 +1255,7 @@ export function renderShot(d: ShotPageData): string {
   const jobBlock = `<section id="job" data-job="${missing ? "picture" : need === "waiting" ? "look" : toRecord ? "record" : "done"}" class="shot-job">
       <div class="shot-job-head">${missing || need === "waiting" || toRecord ? "" : `<i aria-hidden="true" class="shot-ok"></i>`}<span>${job.head}</span></div>
       <div style="margin-top:5px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${job.says}${back ? ` <span data-content>${back}</span>` : ""}${covered ? ` ${JOB.meanwhile}` : ""}</div>
-      ${crew ? `<div style="margin-top:12px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap">${scout === "looking" ? "" : `<a data-fill href="/p/${esc(d.projectId)}/film/fill${scout ? `?scene=${encodeURIComponent(d.section.id)}` : ""}" style="${jobPress};background:${C.ink};color:${C.canvas}">${scout ? JOB.scoutGo[scout] : JOB.crewGo}</a>`}${groups.length ? `<span style="font-size:${SIZE.secondary};color:${C.ink70}">${scout === "looking" ? JOB.orBringNow : JOB.orBring}</span>` : ""}</div>` : ""}
+      ${crew ? `<div style="margin-top:12px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap">${scout === "looking" ? "" : scout ? `<form data-scout method="post" action="/p/${esc(d.projectId)}/film/shot/scout" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><button type="submit" style="${jobPress};border:none;cursor:pointer;font-family:inherit;background:${C.ink};color:${C.canvas}">${JOB.scoutGo[scout]}</button></form>` : `<a data-fill href="/p/${esc(d.projectId)}/film/fill" style="${jobPress};background:${C.ink};color:${C.canvas}">${JOB.crewGo}</a>`}${groups.length ? `<span style="font-size:${SIZE.secondary};color:${C.ink70}">${scout === "looking" ? JOB.orBringNow : JOB.orBring}</span>` : ""}</div>` : ""}
       ${missing && groups.length ? `<div class="shot-ways"${crew ? " data-second" : ""}>${groups.map(([id], n) => `<a href="#way-${id}" data-bring="${id}"${n === 0 && (!crew || id === "scout") ? ' aria-current="true"' : ""}><span>${WAYS_IN[id][0]}</span><span>${WAYS_IN[id][1]}</span></a>`).join("")}</div>` : ""}
       ${need === "waiting" ? `<div style="margin-top:14px"><a href="/p/${esc(d.projectId)}/film/look?scene=${encodeURIComponent(d.section.id)}" style="${jobPress};background:${C.ink};color:${C.canvas}">${JOB.lookGo}</a></div>` : ""}
       ${toRecord ? `<div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">${missing || need === "waiting" ? `<span style="font-size:${SIZE.secondary};color:${C.ink70}">${JOB.alsoRecord}</span>` : ""}<a data-record href="/p/${esc(d.projectId)}/film/booth?line=${encodeURIComponent(at)}" style="${jobPress};color:${C.ink};background:${C.surface};box-shadow:inset 0 0 0 1.5px rgba(224,106,106,${missing || need === "waiting" ? "0.35" : "0.75"})"><i aria-hidden="true" style="width:10px;height:10px;border-radius:50%;background:${ACCENT.red}"></i>${JOB.recordGo}</a></div>` : ""}

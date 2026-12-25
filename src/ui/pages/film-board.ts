@@ -10,7 +10,8 @@ import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { iconPlay } from "../icons.ts";
 import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedSection } from "../../film-plan.ts";
-import { pictureNeed } from "../../film-needs.ts";
+import { pictureNeed, whoFills } from "../../film-needs.ts";
+import { SEND_SCOUT } from "../../claim-scout.ts";
 import type { PlayShot } from "../../film-player.ts";
 import { shotFrame } from "../../film-render.ts";
 import { fmt } from "../../rules.ts";
@@ -187,7 +188,7 @@ export function card(s: ComputedSection, idx: number[], projectId: string, shots
         leadB.sound.mode === "sync" ? `background:${C.ink};color:${C.canvas}` : `color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2)`
       };text-decoration:none">${leadB.sound.mode === "sync" ? ADD_CLIP : ADD_PICTURE}</a>${
         /* Where this is the one shot in its section that can be looked for, the look is for it. With several, the section's own press sends for all of them. */
-        findable.has(at(lead)) && [...findable].filter((k) => k.startsWith(`${s.id}:`)).length === 1 ? `<a href="/p/${esc(projectId)}/film/fill?scene=${encodeURIComponent(s.id)}" style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:8px 15px;border-radius:${RADIUS.button};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);text-decoration:none">${FIND_IT}</a>` : ""
+        findable.has(at(lead)) && [...findable].filter((k) => k.startsWith(`${s.id}:`)).length === 1 ? (whoFills(leadB) === "scout" ? `<form data-scout method="post" action="/p/${esc(projectId)}/film/shot/scout" style="margin:0"><input type="hidden" name="at" value="${esc(at(lead))}"><button type="submit" style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:8px 15px;border-radius:${RADIUS.button};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);border:none;background:transparent;font-family:inherit;cursor:pointer">${SEND_SCOUT}</button></form>` : `<a href="/p/${esc(projectId)}/film/fill?scene=${encodeURIComponent(s.id)}" style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:8px 15px;border-radius:${RADIUS.button};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);text-decoration:none">${FIND_IT}</a>`) : ""
       }</span></div>`
     : `<div class="sb-frame film-thumb" data-content data-play-from="${first.startS}" title="Play from here">${shotThumb(leadP, frame)}${
         /* A told section's own frame, drawn by the engine that plays it (src/scene.ts) once its pictures are in; what is under it shows until then. */

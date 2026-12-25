@@ -146,7 +146,8 @@ test("every button goes where its need says: Look through, Fill, Record", () => 
   /* The film's own column: the conversation beside it has its own forms (test/film-talk.test.ts). */
   const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [] }).split('<div class="film-main">')[1].split('<script type="module">')[0];
   /* The one box in it is for the film's next part (test/film-add.test.ts). */
-  assert.doesNotMatch(html.replace(/<details class="film-add"[\s\S]*?<\/details>/, ""), /<button|<form|<input/);
+  /* And Scout's press on a picture that is his to find, which sends him for it (decision 84). */
+  assert.doesNotMatch(html.replace(/<details class="film-add"[\s\S]*?<\/details>/, "").replace(/<form data-scout method="post" action="\/p\/p1\/film\/shot\/scout"[\s\S]*?<\/form>/g, ""), /<button|<form|<input/);
   const links = [...html.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]);
   assert.ok(links.length > 0);
   for (const [href, label] of links) {
