@@ -11,6 +11,7 @@
  */
 
 import { LIBRARIES, LIBRARIES_HEAD, LIBRARIES_SAYS, LIBRARY_IDS, OWN_KEY_HEAD, SCOUT_LOOKS, SCOUT_LOOKS_HEAD, type LibraryId } from "../../libraries.ts";
+import { claudeBlock, type ClaudeData } from "./connect.ts";
 import { AGENT_DROP, AGENT_HEAD, AGENT_MAKE, AGENT_ONCE, AGENT_REMAKE, AGENT_SAYS, type AgentKey } from "../../agent.ts";
 import { KEYED, MAKER_TEXT, type KeyedMaker, type Maker } from "../../picture-makers.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE } from "../tokens.ts";
@@ -62,6 +63,8 @@ export interface SettingsData {
   fetcher?: { status: FetcherStatus; site: string; removed?: boolean };
   /** The person's key for an agent (src/agent.ts): its last four characters and when it was last used, or null for none. Absent: the block isn't drawn. */
   agent?: { key: AgentKey | null; removed?: boolean };
+  /** Claude connected to this account (src/connect-auth.ts): the address, what is connected and what it has done. Absent: the block isn't drawn. */
+  claude?: ClaudeData;
   /** The person's webhook (src/webhook.ts), what saving one answered, and the secret when they asked to see it. Absent: the block isn't drawn. */
   webhook?: { row: { url: string; on: boolean; lastAt: number | null; lastOk: boolean | null; lastSays: string | null } | null; said?: string | null; secret?: string | null };
   /** Emailed when newly read footage fits a film (src/arrival-mail.ts): whether it is on, and whether this deployment can send at all. */
@@ -1046,6 +1049,7 @@ ${d.prefs ? prefsBlock(d.prefs) : ""}
 ${integrationsBlock(d)}
 ${connectionsBlock(d.connections)}
 ${d.fetcher ? fetcherBlock(d.fetcher) : ""}
+${d.claude ? claudeBlock(d.claude, sectionLabel) : ""}
 ${d.agent ? agentBlock(d.agent) : ""}
 ${d.arrivals ? arrivalsBlock(d.arrivals, d.email) : ""}
 ${d.webhook ? webhookBlock(d.webhook) : ""}

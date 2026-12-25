@@ -68,7 +68,7 @@ export async function sha256(input: string): Promise<string> {
   return b64url(await crypto.subtle.digest("SHA-256", enc.encode(input)));
 }
 
-async function hmac(secret: string, message: string): Promise<string> {
+export async function hmac(secret: string, message: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     "raw",
     enc.encode(secret),

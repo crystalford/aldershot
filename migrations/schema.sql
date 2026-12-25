@@ -298,6 +298,62 @@ CREATE TABLE IF NOT EXISTS film_voice_searches (
 
 CREATE INDEX IF NOT EXISTS film_voice_searches_by_project ON film_voice_searches(project_id, asked_at);
 
+CREATE TABLE IF NOT EXISTS oauth_clients (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    redirect_uris TEXT NOT NULL,
+    secret_hash TEXT,
+    fetched_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+
+CREATE TABLE IF NOT EXISTS oauth_grants (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    client_id TEXT NOT NULL,
+    client_name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER,
+    revoked_at INTEGER
+  );
+
+CREATE INDEX IF NOT EXISTS oauth_grants_by_user ON oauth_grants(user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS oauth_codes (
+    code_hash TEXT PRIMARY KEY,
+    grant_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    client_id TEXT NOT NULL,
+    redirect_uri TEXT NOT NULL,
+    challenge TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER
+  );
+
+CREATE TABLE IF NOT EXISTS oauth_tokens (
+    token_hash TEXT PRIMARY KEY,
+    grant_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS oauth_tokens_by_grant ON oauth_tokens(grant_id);
+
+CREATE TABLE IF NOT EXISTS connect_log (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    grant_id TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    says TEXT NOT NULL,
+    project_id TEXT,
+    at INTEGER NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS connect_log_by_user ON connect_log(user_id, at);
+
 CREATE TABLE IF NOT EXISTS piles (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,

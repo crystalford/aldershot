@@ -51,6 +51,8 @@ function projectSteps(P: string): string[] {
     ...OF_A_PROJECT.map((t) => `DELETE FROM ${t} WHERE project_id ${P}`),
     /* A pile is the person's notes. It stays, and no longer says which film it was for. */
     `UPDATE piles SET project_id = NULL WHERE project_id ${P}`,
+    /* What a connected app did stays in its list, without the film it was done to. */
+    `UPDATE connect_log SET project_id = NULL WHERE project_id ${P}`,
     `DELETE FROM trash WHERE entity = 'project' AND entity_id ${P}`,
     `DELETE FROM v2_projects WHERE id ${P}`,
   ];
@@ -80,7 +82,7 @@ function sourceSteps(S: string, projects: string): string[] {
 /** Tables whose rows are a person's by `user_id` and nothing else hangs off, once their projects and videos are gone. */
 const OF_A_USER = [
   "v2_threads", "eval_claims", "connections", "library_off", "piles", "recipes", "webhooks", "arrival_mail", "agent_keys", "home_fetchers", "home_fetch_jobs", "own_keys", "renders",
-  "jobs", "usage_events", "trash", "uploads", "scout_watch", "documents", "receipt_pages", "podcast_lines", "podcast_episodes", "podcast_feeds", "scout_lexicon", "film_reels", "film_voices", "same_sound",
+  "jobs", "usage_events", "trash", "uploads", "scout_watch", "documents", "receipt_pages", "podcast_lines", "podcast_episodes", "podcast_feeds", "scout_lexicon", "film_reels", "film_voices", "same_sound", "oauth_codes", "oauth_tokens", "oauth_grants", "connect_log",
 ] as const;
 
 function userSteps(): string[] {

@@ -1,6 +1,6 @@
 # A Claude skill over the engine — a spike, not a build
 
-**Status:** spike only. No code. Owner's decision, 28 Oct 2026: *"just a spike
+**Status:** spike only. No code. *Amended 25 Dec 2026 by decision 80 (`docs/handoff/13-DECISIONS.md`): Claude now connects as a connector and can start a film from a script and change its script. Nothing there edits a cut; the reasoning below about a model editing a timeline stands.* Owner's decision, 28 Oct 2026: *"just a spike
 to see what it'd take"*, asked alongside the real question —
 
 > "i noticed capcut has an editing plugin for claude and a lot of people are

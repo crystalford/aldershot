@@ -22,7 +22,7 @@ type Fk = { t: string; to: string; from: string; col: string };
 /** A column that names another table's row without the schema saying so. */
 const NAMED: Record<string, string> = { user_id: "v2_users", project_id: "v2_projects", source_id: "sources", only_source_id: "sources", a_source: "sources", b_source: "sources", plan_id: "plans", new_plan_id: "plans", clip_id: "v2_clips", job_id: "jobs", run_id: "scout_runs", last_run_id: "scout_runs" };
 /** Nobody's: the site's own books, shared indexes of the public web, and SQLite's own. */
-const NOBODYS = new Set(["rate_limits", "call_cache", "canary_runs", "pool_health", "quote_pointers", "quote_index"]);
+const NOBODYS = new Set(["rate_limits", "call_cache", "canary_runs", "pool_health", "quote_pointers", "quote_index", /* an app's own name and addresses, as it gave them: no person's */ "oauth_clients"]);
 /** Kept when an account closes, with the person taken off the row. */
 const KEPT = new Set(["model_calls", "site_errors"]);
 
