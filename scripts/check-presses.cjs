@@ -635,6 +635,40 @@ async function main() {
       return (bad.status() === 422 && /It cost \[check: how much\]/.test(await bad.text())) || "what can't be laid out isn't said: " + bad.status();
     });
 
+    /* The whole script changed (src/film-swap.ts), on a film of its own: a line's photo goes where the line goes, the one with no place can go on another shot, and one press puts it all back. */
+    await press("the script is changed: the page says what stays and what has no place; used, a line's photo is where the line now is; the one left over goes on a new shot; and the old script comes back with both", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, a new script", script: "# One\n\nThe grass held the soil.\n\nThen the wind came and took it.\n\n# Two\n\nNobody asked what the roots had been doing." }, maxRedirects: 0 });
+      const mid = String(made.headers()["location"] || "").split("/")[2], jpg = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "design", "look", "eng.jpg"));
+      for (const at of ["s1:1", "s2:0"]) {
+        await page.request.post(BASE + "/p/" + mid + "/film/shot", { form: { at, kind: "wanted", what: "Something real at " + at }, maxRedirects: 0 });
+        const up = await page.request.post(BASE + "/api/films/" + mid + "/clips?at=" + at, { headers: { "content-type": "image/jpeg" }, data: jpg });
+        if (up.status() !== 200) return "the photo wasn't taken: " + up.status();
+      }
+      const photos = async () => { await go(BASE + "/p/" + mid + "/film"); return page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).shots.filter((s) => s.photo).length); };
+      if ((await photos()) !== 2) return "the film didn't start with two photos";
+      await page.locator("[data-script]").click();
+      await page.waitForLoadState();
+      if (!/The grass held the soil/.test(await page.locator("textarea[name=script]").inputValue())) return "the box doesn't hold the script";
+      await page.locator("textarea[name=script]").fill("# A new start\n\nThe banks knew before the farmers did.\n\nThen the wind came and took it.");
+      await Promise.all([page.waitForNavigation(), page.locator(".swap form button", { hasText: "See what changes" }).click()]);
+      const says = await page.locator(".swap-says").innerText();
+      if (says !== "1 line stays as it is, 1 is new and 2 are no longer in it.") return "it says: " + says;
+      if ((await photos()) !== 2) return "looking at it changed the film";
+      await go(BASE + "/p/" + mid + "/film/script");
+      await page.locator("textarea[name=script]").fill("# A new start\n\nThe banks knew before the farmers did.\n\nThen the wind came and took it.");
+      await Promise.all([page.waitForNavigation(), page.locator(".swap form button", { hasText: "See what changes" }).click()]);
+      await Promise.all([page.waitForNavigation(), page.locator(".swap form:has(input[value=use]) button").first().click()]);
+      if ((await photos()) !== 1) return "the line didn't bring its photo";
+      await go(BASE + "/p/" + mid + "/film/script");
+      if ((await page.locator(".swap-left").count()) !== 1) return "what was left over isn't there to use";
+      await Promise.all([page.waitForNavigation(), page.locator(".swap-left button").click()]);
+      if ((await photos()) !== 2) return "the one left over didn't go on the shot";
+      await go(BASE + "/p/" + mid + "/film/script");
+      await Promise.all([page.waitForNavigation(), page.locator(".swap-before button").click()]);
+      if ((await photos()) !== 2) return "the old script came back without its photos";
+      return /Nobody asked what the roots/.test(await page.locator("body").textContent()) || "the old lines aren't back";
+    });
+
     /* A photo on a table (src/photo-table.ts). A real photograph goes on a shot by upload; with nothing chosen the
        player draws it on the canvas and it moves; and Slow push in, chosen on the shot's page, reaches the film:
        it was the one camera a photo couldn't be given, since the rule for it was dropped on the way back. */

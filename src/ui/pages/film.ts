@@ -147,6 +147,8 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
   </details>`;
 }
 
+/** THE WHOLE SCRIPT, changed for another (src/ui/pages/film-swap.ts). */
+export const SCRIPT_CHANGE = "Change the script", SCRIPT_CHANGE_SAYS = "Edit all of it at once, or paste a new one. Every line that’s still there keeps its clip, its picture and its recording.";
 /** THE NEXT PART: more of the film's words, pasted under what is there and laid out as the next section. */
 export const ADD_PART = "Add the next part", ADD_WHAT = "Paste more of what you’ll say. It’s laid out as the next section, and nothing already in the film changes. Start it with a line like “# The novel” to name it.", ADD_GO = "Add it";
 const addPart = (projectId: string, script = "", open = false): string =>
@@ -655,7 +657,7 @@ export function renderFilm(d: FilmPageData): string {
     ${filmNotes.length ? `<div style="margin-top:14px">${filmNotes.map(note).join("")}</div>` : ""}
 
     ${acts}
-    <div style="margin-top:26px">${addPart(d.projectId)}</div>
+    <div style="margin-top:26px">${addPart(d.projectId)}<a href="/p/${esc(d.projectId)}/film/script" data-script style="display:block;margin-top:10px;padding:14px 16px;border-radius:${RADIUS.card};background:${C.surface};color:${C.ink};text-decoration:none"><span style="display:block;font-size:${SIZE.body};font-weight:600">${SCRIPT_CHANGE}</span><span style="display:block;margin-top:4px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">${SCRIPT_CHANGE_SAYS}</span></a></div>
     <div id="ways" style="margin-top:26px">
       <div style="font-size:${SIZE.meta};font-weight:600;color:${C.ink45}">${WAYS_HEAD}</div>
       ${[

@@ -130,11 +130,32 @@ export async function createFilmFromScript(db: D1Database, userId: string, input
   return project.id;
 }
 
+/**
+ * The highest number a section of this film has ever had. Everything on a
+ * shot is kept under its section's number, and a script changed for another
+ * leaves sections behind (src/film-swap-store.ts): one of their numbers used
+ * again would put their clips on somebody else's lines.
+ */
+export async function lastSection(db: D1Database, projectId: string): Promise<number> {
+  const row = await db
+    .prepare(
+      `SELECT MAX(CAST(SUBSTR(id, 2) AS INTEGER)) AS n FROM (
+         SELECT json_extract(s.value, '$.id') AS id FROM film_plans p, json_each(p.plan, '$.sections') s WHERE p.project_id = ?1
+         UNION ALL SELECT json_extract(s.value, '$.id') FROM film_scripts w, json_each(w.was_plan, '$.sections') s WHERE w.project_id = ?1
+         UNION ALL SELECT json_extract(rule, '$.section') FROM film_rules WHERE project_id = ?1
+         UNION ALL SELECT json_extract(rule, '$.declared.id') FROM film_rules WHERE project_id = ?1
+       ) WHERE id GLOB 's[0-9]*'`,
+    )
+    .bind(projectId)
+    .first<{ n: number | null }>();
+  return Number(row?.n ?? 0);
+}
+
 /** More of a film's script, laid out and put after what is there (src/film-script.ts, `addToPlan`). Onto the plan as stored: the rules lie on it as they did. Answers with the new sections' ids; throws ScriptError with nothing written. */
 export async function addToFilm(db: D1Database, projectId: string, script: string): Promise<string[]> {
   const stored = await getPlannedFilm(db, projectId);
   if (!stored) return [];
-  const { plan, added } = addToPlan(stored, script);
+  const { plan, added } = addToPlan(stored, script, await lastSection(db, projectId));
   await saveFilmPlan(db, projectId, plan);
   return added;
 }
@@ -359,7 +380,7 @@ export async function getFilmRules(db: D1Database, projectId: string, actCount: 
     .prepare("SELECT id, rule, active, created_at FROM film_rules WHERE project_id = ? ORDER BY created_at, rowid")
     .bind(projectId)
     .all<{ id: string; rule: string; active: number; created_at: number }>();
-  const rules = (results ?? []).map((r) => ({ ...parseSectionRule(JSON.parse(r.rule), r.id, r.active === 1, actCount), at: r.created_at }));
+  const rules = (results ?? []).map((r) => ({ .../* A rule that is off can be from a script with more acts than this one. */ parseSectionRule(JSON.parse(r.rule), r.id, r.active === 1, r.active === 1 ? actCount : Infinity), at: r.created_at }));
   /* Only a film with a rule that makes a shot generated has anything to hold. */
   if (!rules.some((r) => r.on && r.kind === "shot" && r.picture?.kind === "gen")) return rules;
   if (!(await getWide(db, projectId)).strict) return rules;
@@ -829,7 +850,7 @@ export async function shotBack(db: D1Database, projectId: string, ref: BlockRef,
 
 /** Everything a film page draws from, worked out from what is stored. One place, so the three pages can't disagree. */
 export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan): Promise<FilmNow> {
-  const [rules, scouted, runs, takes, drawings, wide, checks, watched, clips, music, scenes] = await Promise.all([
+  const [rules, scouted0, runs, takes0, drawings0, wide, checks, watched, clips0, music, scenes0] = await Promise.all([
     getFilmRules(db, projectId, plan.acts.length),
     crewFinds(db, projectId),
     fillRuns(db, projectId),
@@ -842,6 +863,10 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan)
     filmMusic(db, projectId),
     filmScenes(db, projectId),
   ]);
+  /* What is on a section this film no longer has, since its script was changed (src/film-swap-store.ts), is kept and is not in the film. */
+  const live = new Set([...plan.sections.map((s) => s.id), ...rules.flatMap((r) => (r.on && r.declared ? [r.declared.id] : []))]);
+  const here = <T extends { ref: BlockRef }>(xs: T[]): T[] => xs.filter((x) => live.has(x.ref.section));
+  const scouted = here(scouted0), takes = here(takes0), drawings = here(drawings0), clips = here(clips0), scenes = scenes0.filter((s) => live.has(s.section));
   /* Scout's finds and the links the person pasted, one a shot, the newest — a link with what checking it found (src/link-check.ts). */
   const finds = newestFinds([...scouted, ...linkFinds(rules).map((f) => (checks.has(f.url) ? { ...f, check: checks.get(f.url)! } : f))]);
   /* The person's rules, the crew's finds, the takes and Sketch's drawings, in

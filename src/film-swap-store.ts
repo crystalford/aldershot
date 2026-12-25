@@ -1,0 +1,246 @@
+/**
+ * THE SCRIPT OF A FILM, CHANGED FOR ANOTHER (src/film-swap.ts works out what
+ * goes where; this keeps it).
+ *
+ * NOTHING IS MOVED OR DELETED (invariant 6). What a line keeps is copied to
+ * its new place, a row a clip, a take, a picture, a find and a rule, with its
+ * own time on it, so everything that goes by what came first still does. The
+ * files themselves are the same files. The rows it came from stay under the
+ * old section's number, and so does everything the new script has no place
+ * for. A rule about a section that isn't in the film any more is switched
+ * off, or the film would say it can't be followed.
+ *
+ * PUTTING ONE BACK is the same thing again: the plan before is the plan,
+ * the rules that went off come on, and the ones that came on go off. It is
+ * written down the same way, so the newest script can be put back after it.
+ *
+ * ALL OR NOTHING: one batch. And one statement a table, whatever the length
+ * of the film: three hours of script is six hundred shots.
+ */
+import { ulid } from "./id.ts";
+import type { BlockRef } from "./film-needs.ts";
+import { applyShotRules, parseFilmPlan, toldPlan, type FilmPlan, type SectionRule } from "./film-plan.ts";
+import { CLIP_KINDS, clipOf, filmClips, isPhoto, type FilmClip } from "./film-clips.ts";
+import { drawingOf } from "./film-drawings.ts";
+import { getWide } from "./film-wide.ts";
+import { editShot, filmNow, getFilmPlan, getFilmRules, getPlannedFilm, lastSection } from "./film-store.ts";
+import { swapScript, type Kept, type Swap } from "./film-swap.ts";
+
+/** What a shot has on it, as the page shows it. */
+export interface Has { clip: FilmClip | null; photo: boolean; picture: boolean; take: boolean; find: boolean; claim: boolean }
+export interface Line { at: string; words: string; what: string; how: Kept | null; has: Has; /** Reworded, and there was a recording of the old words. */ again?: true }
+export interface SwapSeen {
+  swap: Swap;
+  /** The new film, a section at a time. */
+  sections: Array<{ id: string; title: string; whole: boolean; lines: Line[] }>;
+  aside: Array<Line & { section: string }>;
+  /** The film's sections as they are, in order. */
+  was: string[];
+  /** Sections told as one scene that won't be, since they aren't whole. */
+  scenes: string[];
+}
+
+const ref = (at: string): BlockRef => { const [section, i] = at.split(":"); return { section, i: Number(i) }; };
+
+/** Everything the swap is worked out from, read once. Null when there is no film. */
+async function before(db: D1Database, projectId: string) {
+  const stored = await getPlannedFilm(db, projectId), plan = stored && (await getFilmPlan(db, projectId));
+  if (!stored || !plan) return null;
+  const [rules, wide, now, past] = await Promise.all([getFilmRules(db, projectId, stored.acts.length), getWide(db, projectId), filmNow(db, projectId, plan), lastSection(db, projectId)]);
+  /* A section somebody said yes to is in the film by its rule alone; here it is one like the rest. One left out is still there to be asked for again. */
+  const all: FilmPlan = { ...stored, sections: [...stored.sections, ...rules.filter((r) => r.on && r.declared).map((r) => r.declared!).filter((d) => !stored.sections.some((s) => s.id === d.id))] };
+  /* In the order the film is in, since a line said twice is the one that comes next. */
+  const order = new Map(now.film.sections.map((s, i) => [s.id, i]));
+  const shown: FilmPlan = { ...applyShotRules(toldPlan(all, wide), rules) };
+  shown.sections = [...shown.sections].sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity) || 0);
+  return { stored, all, shown, rules, now, past };
+}
+type Before = NonNullable<Awaited<ReturnType<typeof before>>>;
+
+/** A section by its rule can't stay whole: the rule that put it there goes with the old script. */
+const work = (b: Before, script: string, title: string): Swap => {
+  const by = new Set(b.rules.filter((r) => r.on && r.declared).map((r) => r.declared!.id));
+  return swapScript(b.all, b.shown, script, title, b.past, by);
+};
+
+const hasOf = (b: Before, at: string): Has => {
+  const r = ref(at), on = <T extends { ref: BlockRef }>(xs: T[]) => xs.filter((x) => x.ref.section === r.section && x.ref.i === r.i), clip = clipOf(b.now.clips, r) ?? null;
+  return {
+    clip,
+    photo: Boolean(clip && isPhoto(clip)),
+    picture: Boolean(drawingOf(b.now.drawings, r)),
+    take: on(b.now.takes).length > 0,
+    find: on(b.now.finds).length > 0,
+    claim: b.rules.some((x) => x.on && x.kind === "claim" && x.section === r.section && x.block === r.i),
+  };
+};
+const NOTHING: Has = { clip: null, photo: false, picture: false, take: false, find: false, claim: false };
+
+/** What a new script would do to the film, with nothing written. Throws ScriptError when it can't be laid out. */
+export async function seeSwap(db: D1Database, projectId: string, script: string, title: string): Promise<SwapSeen | null> {
+  const b = await before(db, projectId);
+  return b && seen(b, work(b, script, title));
+}
+function seen(b: Before, swap: Swap): SwapSeen {
+  const from = new Map(swap.moves.map((m) => [m.to, m])), words = new Map(swap.lines.map((l) => [l.at, l.line]));
+  const was = (at: string) => b.shown.sections.find((s) => s.id === ref(at).section)!;
+  const quiet = (x: { mode: string }) => !["vo", "words", "sync"].includes(x.mode);
+  return {
+    swap,
+    was: b.now.film.sections.map((s) => s.id),
+    sections: swap.plan.sections.map((s) => ({
+      id: s.id,
+      title: s.title,
+      whole: swap.whole.includes(s.id),
+      lines: s.blocks.map((x, i) => {
+        const at = `${s.id}:${i}`, m = from.get(at), has = m ? hasOf(b, m.from) : NOTHING;
+        return { at, words: quiet(x.sound) ? "" : words.get(at) ?? x.sound.text, what: m ? was(m.from).blocks[ref(m.from).i].picture.what : x.picture.what, how: m?.how ?? null, has: m?.how === "reworded" ? { ...has, take: false } : has, ...(m?.how === "reworded" && has.take ? { again: true as const } : {}) };
+      }),
+    })),
+    aside: swap.aside.map((at) => { const s = was(at), x = s.blocks[ref(at).i]; return { at, section: s.title, words: quiet(x.sound) ? "" : x.sound.text, what: x.picture.what, how: null, has: hasOf(b, at) }; }),
+    scenes: b.now.scenes.map((s) => s.section).filter((id, i, l) => l.indexOf(id) === i && !swap.whole.includes(id)).map((id) => b.shown.sections.find((s) => s.id === id)?.title ?? id),
+  };
+}
+
+/** `“Title”, shot 3` as a rule says it, put right for where the shot now is. */
+const said = (text: string | undefined, was: string, i: number, now: string, k: number): string | undefined => {
+  const head = `“${was}”, shot ${i + 1}`;
+  return text?.startsWith(head) ? `“${now}”, shot ${k + 1}${text.slice(head.length)}` : text;
+};
+
+/** The new script, in. Says what it did, or null when there is no film; throws ScriptError with nothing written. */
+export async function swapIn(db: D1Database, projectId: string, script: string, title: string, at = Date.now()): Promise<SwapSeen | null> {
+  const b = await before(db, projectId);
+  if (!b) return null;
+  const swap = work(b, script, title), out = seen(b, swap);
+  const moved = swap.moves.filter((m) => !swap.whole.includes(ref(m.to).section)), ids = new Map<string, string>();
+  const to = new Map(moved.map((m) => [m.from, m]));
+  /* Each row to copy: which, to where, and the id its copy has. Only what is still true of the shot (src/film-store.ts, stillTrue): a take of words since rewritten, or a clip taken off, stays behind. */
+  const copies = <T extends { id: string; ref: BlockRef }>(xs: T[], keep: (m: { how: Kept }) => boolean = () => true) =>
+    [...xs].flatMap((x) => {
+      const m = to.get(`${x.ref.section}:${x.ref.i}`);
+      if (!m || !keep(m)) return [];
+      const id = ulid(at), r = ref(m.to);
+      ids.set(x.id, id);
+      return [{ from: x.id, id, s: r.section, i: r.i }];
+    });
+  const clips = copies(b.now.clips), drawings = copies(b.now.drawings), takes = copies(b.now.takes, (m) => m.how !== "reworded");
+  const finds = b.now.finds.filter((f) => !f.yours).flatMap((f) => { const m = to.get(`${f.ref.section}:${f.ref.i}`); return m ? [{ from: f.ledgerId, id: ulid(at), ...((r) => ({ s: r.section, i: r.i }))(ref(m.to)) }] : []; });
+  finds.forEach((f) => ids.set(f.from, f.id));
+
+  const cameOn: string[] = [], rows: Array<{ id: string; rule: string; at: number }> = [];
+  const titleOf = (p: FilmPlan, id: string) => p.sections.find((s) => s.id === id)?.title ?? id;
+  const write = (r: Omit<SectionRule, "id" | "on" | "at" | "held">, when: number) => { const id = ulid(at); rows.push({ id, rule: JSON.stringify(r), at: when }); cameOn.push(id); };
+  for (const { id: _id, on, at: when, held, ...r } of b.rules) {
+    const m = r.block === undefined ? undefined : to.get(`${r.section}:${r.block}`);
+    /* One a strict film is holding is still on. */
+    if ((!on && !held) || !m) continue;
+    const next = { ...r };
+    if (m.how === "reworded") {
+      /* The words are the new ones, and so is how long they take. A ramp and a montage keep the room they were given. */
+      if (r.kind === "shot") { delete next.line; if (!next.ramp && !next.montage) delete next.secs; }
+      if (r.kind === "sound") continue;
+      if (r.kind === "shot" && !Object.keys(next).some((k) => !["kind", "section", "block", "text"].includes(k))) continue;
+    }
+    /* A choice among takes or pictures is a choice of its copy; of one that stayed behind, it is no choice. */
+    if (r.kind === "pick") {
+      const picked = ids.get((r.take ?? r.drawing)!);
+      if (!picked) continue;
+      if (r.take) next.take = picked; else next.drawing = picked;
+    }
+    if (next.receipt?.find && ids.has(next.receipt.find)) next.receipt = { ...next.receipt, find: ids.get(next.receipt.find)! };
+    const now = ref(m.to), text = said(r.text, titleOf(b.shown, r.section), r.block!, titleOf(swap.plan, now.section), now.i);
+    write({ ...next, section: now.section, block: now.i, ...(text === undefined ? {} : { text }) }, when ?? at);
+  }
+  /* A line reworded in a section that stays is an edit of it, as if made on the shot's page: its recording is of the old words from here on. */
+  for (const l of swap.lines) { const r = ref(l.at); write({ kind: "shot", section: r.section, block: r.i, line: l.line, text: `“${titleOf(swap.plan, r.section)}”, shot ${r.i + 1}: the line is rewritten.` }, at); }
+
+  /* The order is the script's own now, and what it says is in the film is in it. */
+  const kept = new Set(swap.plan.sections.map((s) => s.id));
+  const off = b.rules.filter((r) => (r.on || r.held) && (["order", "drop", "declare"].includes(r.kind) || !kept.has(r.section))).map((r) => String(r.id));
+  const j = JSON.stringify, id = ulid(at);
+  const put = (sql: string, list: unknown[]): D1PreparedStatement[] => (list.length ? [db.prepare(sql).bind(j(list))] : []);
+  const V = "json_extract(m.value, '$.id')", S = "json_extract(m.value, '$.s')", I = "json_extract(m.value, '$.i')", F = "json_extract(m.value, '$.from')";
+  await db.batch([
+    db.prepare("INSERT INTO film_scripts (id, project_id, script, was_plan, went_off, came_on, aside, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(id, projectId, script, j(b.stored), j(off), j(cameOn), j(out.aside.map((x) => ({ at: x.at, words: x.words, what: x.what, section: x.section }))), at),
+    db.prepare("UPDATE film_plans SET plan = ?, updated_at = ? WHERE project_id = ?").bind(j(swap.plan), at, projectId),
+    ...put("UPDATE film_rules SET active = 0 WHERE id IN (SELECT value FROM json_each(?))", off),
+    ...(rows.length ? [db.prepare("INSERT INTO film_rules (id, project_id, rule, active, created_at) SELECT json_extract(m.value, '$.id'), ?2, json_extract(m.value, '$.rule'), 1, json_extract(m.value, '$.at') FROM json_each(?1) m ORDER BY m.key").bind(j(rows), projectId)] : []),
+    ...put(`INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id)
+            SELECT ${V}, c.project_id, ${S}, ${I}, c.r2_key, c.mime, c.dur_ms, 0, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id FROM json_each(?) m JOIN film_clips c ON c.id = ${F} ORDER BY m.key`, clips),
+    ...put(`INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, verdict, reason, words, measured_ms, mime, layout, voice)
+            SELECT ${V}, t.project_id, ${S}, ${I}, t.r2_key, t.dur_ms, t.created_at, t.verdict, t.reason, t.words, t.measured_ms, t.mime, t.layout, t.voice FROM json_each(?) m JOIN film_takes t ON t.id = ${F} ORDER BY m.key`, takes),
+    ...put(`INSERT INTO film_drawings (id, project_id, section, block, state, drawing, why, model, created_at, picture, mime, maker, depth, depth_why, depth_at, look)
+            SELECT ${V}, d.project_id, ${S}, ${I}, d.state, d.drawing, d.why, d.model, d.created_at, d.picture, d.mime, d.maker, d.depth, d.depth_why, d.depth_at, d.look FROM json_each(?) m JOIN film_drawings d ON d.id = ${F} ORDER BY m.key`, drawings.filter((d) => b.now.drawings.some((x) => x.id === d.from && x.state === "done"))),
+    /* A find is a line of Scout's ledger for a shot he was sent for: the shot it is now for, and the same line, checked as it was. */
+    ...put(`INSERT INTO scout_beats (id, run_id, project_id, plan_beat_id, idx, role, name, behaviour, inverts, need_min, counter_gap, status)
+            SELECT l.run_id || ':f:' || ${S} || ':' || ${I}, l.run_id, b.project_id, NULL, (SELECT MAX(idx) FROM scout_beats WHERE run_id = l.run_id) + 1 + m.key, b.role, b.name, b.behaviour, b.inverts, b.need_min, b.counter_gap, b.status
+            FROM json_each(?) m JOIN scout_ledger l ON l.id = ${F} JOIN scout_beats b ON b.id = l.beat_id ORDER BY m.key`, finds),
+    ...put(`INSERT INTO scout_ledger (id, run_id, beat_id, role, source_id, quote_exact, quote_norm, word_span_json, t_start_s, t_end_s, context_before, context_after, found_by_family, verify, match_score, crowd_signals_n, original_of, is_compilation_only, model_version, verified_at, rank, rank_why, created_at)
+            SELECT ${V}, l.run_id, l.run_id || ':f:' || ${S} || ':' || ${I}, l.role, l.source_id, l.quote_exact, l.quote_norm, l.word_span_json, l.t_start_s, l.t_end_s, l.context_before, l.context_after, l.found_by_family, l.verify, l.match_score, l.crowd_signals_n, l.original_of, l.is_compilation_only, l.model_version, l.verified_at, l.rank, l.rank_why, l.created_at
+            FROM json_each(?) m JOIN scout_ledger l ON l.id = ${F} ORDER BY m.key`, finds),
+  ]);
+  return out;
+}
+
+export interface ScriptBefore { id: string; at: number; /** The words pasted; empty where an earlier script was put back. */ script: string; /** How the film was before it. */ sections: number; lines: number }
+/** The scripts this film has had put in, newest first. */
+export async function scriptsBefore(db: D1Database, projectId: string): Promise<ScriptBefore[]> {
+  const { results } = await db.prepare("SELECT id, script, was_plan, created_at FROM film_scripts WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 20").bind(projectId).all<{ id: string; script: string; was_plan: string; created_at: number }>();
+  return (results ?? []).map((r) => { const p = parseFilmPlan(JSON.parse(r.was_plan)); return { id: r.id, at: r.created_at, script: r.script, sections: p.sections.length, lines: p.sections.reduce((n, s) => n + s.blocks.filter((b) => b.sound.mode === "vo" || b.sound.mode === "words" || b.sound.mode === "sync").length, 0) }; });
+}
+
+/** The script before the newest one, put back, with everything that was on it. `id` is the newest the page showed: a second press, or a page left open, does nothing. */
+export async function putBack(db: D1Database, projectId: string, id: string, at = Date.now()): Promise<boolean> {
+  const row = await db.prepare("SELECT id, was_plan, went_off, came_on FROM film_scripts WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").bind(projectId).first<{ id: string; was_plan: string; went_off: string; came_on: string }>();
+  const stored = await getPlannedFilm(db, projectId);
+  if (!row || row.id !== id || !stored) return false;
+  const back = parseFilmPlan(JSON.parse(row.was_plan)), live = new Set(back.sections.map((s) => s.id));
+  /* Off: what the swap brought, and anything said since about a section this script doesn't have. On again: what it switched off. */
+  const on = JSON.parse(row.went_off) as string[], came = new Set(JSON.parse(row.came_on) as string[]);
+  const rules = await getFilmRules(db, projectId, stored.acts.length);
+  for (const r of rules) if (on.includes(String(r.id)) && r.declared) live.add(r.declared.id);
+  const off = rules.filter((r) => (r.on || r.held) && (came.has(String(r.id)) || !live.has(r.section))).map((r) => String(r.id));
+  await db.batch([
+    db.prepare("INSERT INTO film_scripts (id, project_id, script, was_plan, went_off, came_on, aside, created_at) VALUES (?, ?, '', ?, ?, ?, '[]', ?)").bind(ulid(at), projectId, JSON.stringify(stored), JSON.stringify(off), JSON.stringify(on), at),
+    db.prepare("UPDATE film_plans SET plan = ?, updated_at = ? WHERE project_id = ?").bind(row.was_plan, at, projectId),
+    db.prepare("UPDATE film_rules SET active = 0 WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(off)),
+    db.prepare("UPDATE film_rules SET active = 1 WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(on)),
+  ]);
+  return true;
+}
+
+/** A clip set aside, put on a shot of the film as it now is: the same file, from the same place in it. A shot that was to be drawn is one with something real on it from here on. */
+export async function useAside(db: D1Database, projectId: string, clipId: string, on: BlockRef, at = Date.now()): Promise<boolean> {
+  const plan = await getFilmPlan(db, projectId), b = plan?.sections.find((s) => s.id === on.section)?.blocks[on.i];
+  if (!plan || !b || !(await setAside(db, projectId)).some((x) => x.clip.id === clipId)) return false;
+  if (!CLIP_KINDS.includes(b.picture.kind)) await editShot(db, projectId, plan, on, { kind: "wanted", what: b.picture.what }, at);
+  await db
+    .prepare(
+      `INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id)
+       SELECT ?, project_id, ?, ?, r2_key, mime, dur_ms, 0, ?, source_id, start_ms, note, 0, credit, from_url, licence, reel_id FROM film_clips WHERE id = ? AND project_id = ?`,
+    )
+    .bind(ulid(at + 1), on.section, on.i, at + 1, clipId, projectId)
+    .run();
+  return true;
+}
+
+/** What the script now in the film set aside, still there to be used: the clips on shots it has no place for. */
+export async function setAside(db: D1Database, projectId: string): Promise<Array<{ clip: FilmClip; words: string; what: string; section: string }>> {
+  const plan = await getPlannedFilm(db, projectId);
+  if (!plan) return [];
+  const live = new Set(plan.sections.map((s) => s.id)), { results } = await db.prepare("SELECT was_plan, aside FROM film_scripts WHERE project_id = ? ORDER BY created_at DESC, rowid DESC").bind(projectId).all<{ was_plan: string; aside: string }>();
+  const plans = (results ?? []).map((r) => parseFilmPlan(JSON.parse(r.was_plan)));
+  /* What the shot was when it was set aside, with the person's edits on it; or, for one that isn't in the lists, as it was planned. */
+  const then = new Map((results ?? []).slice().reverse().flatMap((r) => (JSON.parse(r.aside) as Array<{ at: string; words: string; what: string; section: string }>).map((x) => [x.at, x] as const)));
+  const clips = await filmClips(db, projectId), used = new Set(clips.filter((c) => live.has(c.ref.section)).map((c) => `${c.key}|${c.fromMs}`)), seenKeys = new Set<string>();
+  return clips.filter((c) => !live.has(c.ref.section)).reverse().flatMap((clip) => {
+    const k = `${clip.key}|${clip.fromMs}`;
+    if (used.has(k) || seenKeys.has(k)) return [];
+    seenKeys.add(k);
+    const as = then.get(`${clip.ref.section}:${clip.ref.i}`);
+    if (as) return [{ clip, words: as.words, what: as.what, section: as.section }];
+    const s = plans.map((p) => p.sections.find((x) => x.id === clip.ref.section)).find(Boolean), b = s?.blocks[clip.ref.i];
+    return [{ clip, words: b && ["vo", "words", "sync"].includes(b.sound.mode) ? b.sound.text : "", what: b?.picture.what ?? "", section: s?.title ?? "" }];
+  });
+}

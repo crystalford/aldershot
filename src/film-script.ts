@@ -131,10 +131,11 @@ function nameFrom(paragraph: string): string {
 }
 
 /** One paragraph as shots: its sentences, gathered up to about SHOT_S, in order. */
-function shots(paragraph: string): PlanBlock[] {
+const shots = (paragraph: string): PlanBlock[] => shotsOf(sentences(paragraph));
+export function shotsOf(said: string[]): PlanBlock[] {
   const out: string[] = [];
   let run = "";
-  for (const s of sentences(paragraph)) {
+  for (const s of said) {
     const next = run ? `${run} ${s}` : s;
     if (run && words(next).length / WORDS_PER_S > SHOT_S) {
       out.push(run);
@@ -153,6 +154,18 @@ function shots(paragraph: string): PlanBlock[] {
   });
 }
 
+/**
+ * How a script is laid out over a film that is already there (src/film-swap.ts):
+ * which shots a paragraph makes, where a scene with no heading over it
+ * starts, and what it is called. Absent, it is laid out as if from nothing.
+ */
+export interface Guide {
+  shots(paragraph: string): PlanBlock[];
+  /** Whether the paragraph just made into these shots starts a scene of its own. Null: the length decides. */
+  starts(next: PlanBlock[], open: PlanBlock[]): boolean | null;
+  title(blocks: PlanBlock[]): string | null;
+}
+
 export interface ScriptIn {
   title: string;
   /** What the film argues, in a sentence. The title stands in when it isn't given. */
@@ -167,10 +180,10 @@ export interface ScriptIn {
  * goes on meaning what it did. It goes in the last act, unless it brings
  * acts of its own.
  */
-export function addToPlan(plan: FilmPlan, script: string): { plan: FilmPlan; added: string[] } {
+export function addToPlan(plan: FilmPlan, script: string, /** A number no section has had yet, where one the film no longer shows had a higher one than any it does (src/film-swap-store.ts). */ past = 0): { plan: FilmPlan; added: string[] } {
   const stand = "\u0000", more = scriptToPlan({ title: stand, script }), own = more.acts[0] !== stand || more.acts.length > 1;
   const acts = own ? [...plan.acts, ...more.acts.map((a) => (a === stand ? plan.acts.at(-1)! : a))] : plan.acts, from = own ? plan.acts.length : plan.acts.length - 1;
-  let n = Math.max(0, ...plan.sections.map((s) => Number(/^s(\d+)$/.exec(s.id)?.[1] ?? 0)));
+  let n = Math.max(past, ...plan.sections.map((s) => Number(/^s(\d+)$/.exec(s.id)?.[1] ?? 0)));
   /* A part arrives and leaves: a moment before anything is said and one after, for the picture to come up in and go. */
   const room = (dur: number, what: string): PlanBlock => ({ dur, picture: { kind: "sketch", what, status: "have" }, sound: { mode: "breathe", text: what, status: "" } });
   const sections = more.sections.map((s) => ({ ...s, id: `s${++n}`, act: from + s.act, blocks: [room(ROOM_IN_S, "The picture comes up"), ...s.blocks, room(ROOM_OUT_S, "It holds, and goes")] }));
@@ -183,7 +196,7 @@ export function addToPlan(plan: FilmPlan, script: string): { plan: FilmPlan; add
  * Throws ScriptError, as a sentence the page can show, when there is nothing
  * to lay out.
  */
-export function scriptToPlan(input: ScriptIn): FilmPlan {
+export function scriptToPlan(input: ScriptIn, guide?: Guide): FilmPlan {
   const title = input.title.trim();
   if (!title) throw new ScriptError("Give the film a name.");
   if (input.script.length > SCRIPT_MAX) throw new ScriptError("That’s longer than one film takes — about three hours of speech. Paste a shorter script.");
@@ -208,7 +221,7 @@ export function scriptToPlan(input: ScriptIn): FilmPlan {
       sections.push({
         id: `s${sections.length + 1}`,
         act: open.act,
-        title: open.title ?? nameFrom(open.blocks[0].sound.text),
+        title: open.title ?? guide?.title(open.blocks) ?? nameFrom(open.blocks[0].sound.text),
         question: asked ? { kind: "raises", text: asked } : { kind: "answers", text: "" },
         blocks: open.blocks,
       });
@@ -228,11 +241,13 @@ export function scriptToPlan(input: ScriptIn): FilmPlan {
       close();
       open = { title: l.text, act: act(), blocks: [] };
     } else {
-      const made = shots(l.text);
+      const made = guide ? guide.shots(l.text) : shots(l.text);
       if (!made.length) continue;
+      const starts = open && !headed ? guide?.starts(made, open.blocks) ?? null : null;
+      if (starts) close();
       /* Without headings a scene closes once it has run about SCENE_S; with
          them, only a heading closes it. */
-      if (open && !headed && open.blocks.reduce((n, b) => n + b.dur, 0) >= SCENE_S) close();
+      if (open && !headed && starts === null && open.blocks.reduce((n, b) => n + b.dur, 0) >= SCENE_S) close();
       if (!open) open = { title: null, act: act(), blocks: [] };
       open.blocks.push(...made);
     }
