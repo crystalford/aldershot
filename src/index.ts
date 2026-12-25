@@ -149,6 +149,8 @@ import { ALLOW, renderAllow, renderConnectStop } from "./ui/pages/connect.ts";
 import { secretOf } from "./auth.ts";
 import { pasted, readPileFile } from "./pile-read.ts";
 import { renderPile, renderPiles, type PilePageData } from "./ui/pages/pile.ts";
+import { HOUSE_DOCS, houseFile, isHouseDoc, mdHtml, screensFrom } from "./materials.ts";
+import { renderHouse, renderHouseDoc } from "./ui/pages/materials.ts";
 import { renderFilmNew } from "./ui/pages/film-new.ts";
 import { renderFill } from "./ui/pages/fill.ts";
 import { renderBooth } from "./ui/pages/booth.ts";
@@ -10167,6 +10169,50 @@ app.get("/manual", async (c) => {
   const visitor = await currentUser(c.env, c.req.header("cookie"));
   const limitUsd = visitor ? (await underLimit(c.env.DB, visitor.id)).capUsd : DEFAULT_LIMIT_USD;
   return c.html(renderManual({ signedIn: !!visitor, limitUsd }));
+});
+
+/**
+ * THE OWNER'S OWN MATERIALS — /house (src/materials.ts, decision 82): the
+ * logo, the canvas, the print sheet, the decisions and the glossary, online.
+ * Everything under /house comes to the Worker before the app's files do
+ * (wrangler.jsonc, run_worker_first), and every route here asks `houseOwner`
+ * first: anyone else is told there is no such page, which is true for them.
+ */
+async function houseOwner(c: Ctx) {
+  const user = await requireUser(c);
+  return user.is_owner ? user : null;
+}
+/** A file the copy step put among the app's files (scripts/house-assets.cjs), or null when it isn't there. */
+async function houseAsset(c: Ctx, path: string): Promise<Response | null> {
+  const got = await c.env.ASSETS?.fetch(new Request(new URL(path, c.req.url), { headers: c.req.raw.headers }));
+  return got && got.status !== 404 ? got : null;
+}
+app.get("/house", async (c) => {
+  const user = await houseOwner(c);
+  if (!user) return c.notFound();
+  const list = await houseAsset(c, "/house/canvas.json");
+  const screens = screensFrom(list?.ok ? await list.json().catch(() => null) : null);
+  return c.html(page({ title: "Our own materials", view: "settings", screenLabel: "House", email: user.email }, renderHouse({ screens })));
+});
+app.get("/house/read/:doc", async (c) => {
+  const user = await houseOwner(c);
+  if (!user) return c.notFound();
+  const doc = c.req.param("doc");
+  if (!isHouseDoc(doc)) return c.notFound();
+  const got = await houseAsset(c, `/house/docs/${HOUSE_DOCS[doc].file}`);
+  if (!got?.ok) return c.notFound();
+  return c.html(page({ title: HOUSE_DOCS[doc].name, view: "settings", screenLabel: "House document", email: user.email }, renderHouseDoc({ doc, html: mdHtml(await got.text()) })));
+});
+app.get("/house/*", async (c) => {
+  const user = await houseOwner(c);
+  if (!user) return c.notFound();
+  const at = houseFile(new URL(c.req.url).pathname);
+  const got = at ? await houseAsset(c, at) : null;
+  if (!got) return c.notFound();
+  /* Yours alone, so no cache between you and it keeps a copy for anyone else. */
+  const res = new Response(got.body, got);
+  res.headers.set("cache-control", "private, no-store");
+  return res;
 });
 
 app.get("/landing", async (c) => {

@@ -257,6 +257,9 @@ async function expand(opts) {
     } else if (route === "/oauth/authorize") {
       /* The page that asks, for the fixture's own app (scripts/seed-fixture.cjs, `fix-client`). Looking at it connects nothing: that takes the press. */
       add(route, ["/oauth/authorize?response_type=code&client_id=fix-client&redirect_uri=" + encodeURIComponent("http://localhost:9123/cb") + "&state=fixture&code_challenge=" + "A".repeat(43) + "&code_challenge_method=S256"]);
+    } else if (route === "/house/read/:doc") {
+      /* The owner's documents (src/materials.ts, HOUSE_DOCS): each one read. */
+      add(route, ["/house/read/words", "/house/read/decisions", "/house/read/design-language"]);
     } else if (route === "/pile/:id") {
       add(route, piles.slice(0, 6).map((id) => `/pile/${id}`), piles.length ? null : "no pile in this account");
     } else if (route === "/plan/:id") {
