@@ -129,10 +129,11 @@ export async function boardFor(db: D1Database, projectId: string): Promise<Board
       )
       .bind(runId)
       .all<LedgerJoin>(),
+    /* Only the ones that got an answer: a search YouTube was never asked, for want of a key, was not tried. */
     db
       .prepare(
         "SELECT beat_id, COUNT(*) AS n, COUNT(DISTINCT family) AS fams " +
-          "FROM scout_searches WHERE run_id = ? GROUP BY beat_id",
+          "FROM scout_searches WHERE run_id = ? AND outcome = 'ok' GROUP BY beat_id",
       )
       .bind(runId)
       .all<{ beat_id: string | null; n: number; fams: number }>(),
