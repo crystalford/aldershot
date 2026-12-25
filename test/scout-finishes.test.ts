@@ -39,7 +39,7 @@ const stamp = (s: number) => `${String(Math.floor(s / 3600)).padStart(2, "0")}:$
 const vtt = (minutes: number, said: Record<number, string> = {}) =>
   "WEBVTT\n\n" + Array.from({ length: minutes * 6 }, (_, k) => `${stamp(k * 10)} --> ${stamp(k * 10 + 9)}\n${(k % 6 === 0 && said[k / 6]) || `minute ${Math.floor(k / 6)} part ${k % 6} of some other talk about the weather that day`}.\n`).join("\n");
 
-interface Setup { search?: string; sources?: SourceCandidate[]; files?: Record<string, string | number>; spend?: number; spendPerRead?: number; reduce?: () => string; pending?: number }
+interface Setup { search?: string; sources?: SourceCandidate[]; files?: Record<string, string | number>; spend?: number; spendPerRead?: number; reduce?: (rows: string) => string; pending?: number }
 async function out(o: Setup) {
   const raw = whole();
   const db = fakeD1(raw) as unknown as D1Database;
@@ -57,7 +57,7 @@ async function out(o: Setup) {
       run: async (_m: string, input: { messages: Array<{ content: string }> }) => {
         const [sys, user] = input.messages.map((m) => m.content), answer = (v: unknown) => ({ response: typeof v === "string" ? v : JSON.stringify(v), usage: { prompt_tokens: 1, completion_tokens: 1 } });
         if (sys.includes("writing search queries")) return asked.expand++, answer({ queries: [] });
-        if (sys.includes("putting verified evidence in order")) return asked.reduce++, answer(o.reduce ? o.reduce() : "not json");
+        if (sys.includes("putting verified evidence in order")) return asked.reduce++, answer(o.reduce ? o.reduce(user) : "not json");
         asked.scan.push(user);
         if (o.spendPerRead) pay(o.spendPerRead);
         /* The words as the model is shown them have a number every few; the quote it gives back has none. */
@@ -138,16 +138,18 @@ test("ACCEPTANCE: at $1.50 he stops reading and searching, checks and keeps what
 
 test("ACCEPTANCE: two moments are put in order, and the shot is offered the stronger; when that can't be done both are kept", async () => {
   const two = { sources: [src("a"), src("b")], files: { a: vtt(12, { 5: LINE }), b: vtt(12, { 8: LINE }) } };
-  const offered: string[] = [];
-  for (const strongest of ["r1", "r2"]) {
-    const r = await out({ ...two, reduce: () => JSON.stringify({ order: [strongest, strongest === "r1" ? "r2" : "r1"], beats: [{ beat_id: BEAT, order: [strongest, strongest === "r1" ? "r2" : "r1"] }], duplicates: [], why: [] }) });
-    const rows = r.all("SELECT l.id, l.rank, s.url FROM scout_ledger l JOIN scout_sources s ON s.id = l.source_id ORDER BY l.created_at, l.id");
+  /* Named by its source, not by its place in the list: two finds of the same moment stand in either order. */
+  for (const strongest of ["a", "b"]) {
+    const r = await out({ ...two, reduce: (rows) => {
+      const lines = rows.split("\n").filter((l) => /\br[12]\b/.test(l) && l.includes("part ")), id = (x: string) => /\b(r[12])\b/.exec(lines.find((l) => l.includes(`part ${x}`)) ?? "")?.[1];
+      const order = [id(strongest), id(strongest === "a" ? "b" : "a")];
+      assert.deepEqual([...order].sort(), ["r1", "r2"], rows);
+      return JSON.stringify({ beats: [{ beat_id: BEAT, order }], duplicates: [], why: [] });
+    } });
     assert.equal(r.asked.reduce, 1);
-    assert.deepEqual(rows.map((x) => x.rank).sort(), [1, 2]);
-    assert.equal((await crewFinds(r.db, "p1"))[0].url, rows.find((x) => x.rank === 1).url);
-    offered.push(rows.find((x) => x.rank === 1).url);
+    assert.deepEqual(r.all("SELECT s.url, l.rank FROM scout_ledger l JOIN scout_sources s ON s.id = l.source_id ORDER BY l.rank").map((x) => [x.url, x.rank]), [[`https://example.org/${strongest}`, 1], [`https://example.org/${strongest === "a" ? "b" : "a"}`, 2]]);
+    assert.equal((await crewFinds(r.db, "p1"))[0].url, `https://example.org/${strongest}`);
   }
-  assert.notEqual(offered[0], offered[1], "whichever was said to be stronger is the one offered");
   const lost = await out({ ...two, reduce: () => { throw new Error("busy"); } });
   assert.deepEqual([lost.over, lost.all("SELECT rank FROM scout_ledger").map((x) => x.rank).sort()], [true, [1, 2]]);
 });
