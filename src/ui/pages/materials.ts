@@ -35,8 +35,8 @@ export const HOUSE = {
 const PUBLIC: ReadonlyArray<[string, string, string]> = [
   ["/manual", "The Manual", "How Aldershot works, as a person reads it."],
   ["/landing", "The landing page", "The story told to a stranger."],
-  ["/signin", "Sign in", "The first screen a new person sees."],
 ];
+/* NOT HERE: /signin. It sends anyone signed in to their projects, and the only person who can open this page is signed in: on the live page the row went nowhere (found 25 Dec 2026, the day it shipped). The canvas has the screen as it was drawn. */
 
 const h2 = (text: string, says = ""): string => `<h2 style="margin:44px 0 ${says ? "4px" : "12px"};font-size:${SIZE.body};font-weight:600">${text}</h2>${says ? `<div style="margin:0 0 12px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${says}</div>` : ""}`;
 const card = `border-radius:${RADIUS.card};background:${C.surface};box-shadow:inset 0 0 0 1px ${C.hairline}`;
