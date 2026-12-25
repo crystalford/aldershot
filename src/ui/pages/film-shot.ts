@@ -1052,6 +1052,7 @@ export const JOB = {
   },
   scoutGo: { unsent: "Have Scout look for it", missed: "Send Scout again" },
   orBringNow: "Or bring it in yourself now:",
+  meanwhile: "Until it has one, this section’s scene plays here.",
   crewGo: "Find pictures",
   orBring: "Or bring one in yourself:",
   look: "A new picture came back for this shot",
@@ -1205,10 +1206,12 @@ export function renderShot(d: ShotPageData): string {
       : toRecord
         ? { head: JOB.record, says: JOB.recordSays }
         : { head: JOB.done, says: JOB.doneSays };
+  /* A shot of a section told as one scene, changed since and still empty: the scene goes on playing in its place, and the page says so. */
+  const covered = missing && Boolean((d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)?.scene);
   const jobPress = `flex:none;display:inline-flex;align-items:center;gap:9px;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};text-decoration:none`;
   const jobBlock = `<section id="job" data-job="${missing ? "picture" : need === "waiting" ? "look" : toRecord ? "record" : "done"}" class="shot-job">
       <div class="shot-job-head">${missing || need === "waiting" || toRecord ? "" : `<i aria-hidden="true" class="shot-ok"></i>`}<span>${job.head}</span></div>
-      <div style="margin-top:5px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${job.says}</div>
+      <div style="margin-top:5px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${job.says}${covered ? ` ${JOB.meanwhile}` : ""}</div>
       ${crew ? `<div style="margin-top:12px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap">${scout === "looking" ? "" : `<a data-fill href="/p/${esc(d.projectId)}/film/fill${scout ? `?scene=${encodeURIComponent(d.section.id)}` : ""}" style="${jobPress};background:${C.ink};color:${C.canvas}">${scout ? JOB.scoutGo[scout] : JOB.crewGo}</a>`}${groups.length ? `<span style="font-size:${SIZE.secondary};color:${C.ink70}">${scout === "looking" ? JOB.orBringNow : JOB.orBring}</span>` : ""}</div>` : ""}
       ${missing && groups.length ? `<div class="shot-ways"${crew ? " data-second" : ""}>${groups.map(([id], n) => `<a href="#way-${id}" data-bring="${id}"${n === 0 && !crew ? ' aria-current="true"' : ""}><span>${WAYS_IN[id][0]}</span><span>${WAYS_IN[id][1]}</span></a>`).join("")}</div>` : ""}
       ${need === "waiting" ? `<div style="margin-top:14px"><a href="/p/${esc(d.projectId)}/film/look?scene=${encodeURIComponent(d.section.id)}" style="${jobPress};background:${C.ink};color:${C.canvas}">${JOB.lookGo}</a></div>` : ""}

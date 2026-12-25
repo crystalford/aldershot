@@ -297,6 +297,13 @@ export interface SectionRule {
 export interface ComputedBlock extends PlanBlock {
   startS: number;
   endS: number;
+  /**
+   * Its picture was changed after its section's scene was made (src/film-store.ts, scenesMade):
+   * the shot is the person's again and not the scene's. Empty, it waits for
+   * its picture like any shot, while the scene goes on playing in its place;
+   * with a picture, the film cuts to it (src/film-staged.ts, decision 73).
+   */
+  apart?: true;
 }
 
 export interface ComputedSection {

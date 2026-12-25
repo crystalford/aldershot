@@ -209,12 +209,40 @@ export async function openSampleScene(db: D1Database, userId: string, sample: Sc
   return project.id;
 }
 
-/** A section told as one scene has its picture: none of its shots is waiting for one of its own. */
-function scenesMade(film: ComputedFilm, scenes: FilmScene[]): ComputedFilm {
+/**
+ * A section told as one scene has its picture: none of its shots is waiting for one of its own.
+ *
+ * EXCEPT A SHOT CHANGED SINCE (decision 73). The scene was written for the
+ * shots as they were. A shot whose picture a person changes after that is
+ * theirs again: it keeps what it has and what it lacks, so its page asks
+ * for what it needs (Scout, a clip, a drawing) and the film counts it, and
+ * it is marked `apart` for the player. It used to be called made whatever
+ * was asked of it: a shot changed to "found by Scout" in a scene said "the
+ * picture is in" over an empty frame, with no way to send Scout. A scene
+ * made again after the change is the newer word, and covers it again.
+ */
+function scenesMade(film: ComputedFilm, scenes: FilmScene[], rules: SectionRule[] = []): ComputedFilm {
   if (!scenes.length) return film;
   /* The newest scene on a section is the one that plays, and the shot whose clip it has a window for still wants its clip: only a file makes that one made. */
-  const told = new Map(scenes.map((s) => [s.section, s.scene]));
-  return { ...film, sections: film.sections.map((s) => (told.has(s.id) ? { ...s, blocks: s.blocks.map((b, i) => (linesWithClips(told.get(s.id)).some((l) => shotOfLine(s.blocks, l) === i) && CLIP_KINDS.includes(b.picture.kind) ? b : { ...b, picture: { ...b.picture, status: "approved" as const } })) } : s)) };
+  const told = new Map(scenes.map((s) => [s.section, s.scene])), madeAt = new Map(scenes.map((s) => [s.section, s.at]));
+  const changed = shotEditTimes(rules).picture;
+  return {
+    ...film,
+    sections: film.sections.map((s) =>
+      told.has(s.id)
+        ? {
+            ...s,
+            blocks: s.blocks.map((b, i) =>
+              (changed.get(`${s.id}:${i}`) ?? 0) > (madeAt.get(s.id) ?? 0)
+                ? { ...b, apart: true as const }
+                : linesWithClips(told.get(s.id)).some((l) => shotOfLine(s.blocks, l) === i) && CLIP_KINDS.includes(b.picture.kind)
+                  ? b
+                  : { ...b, picture: { ...b.picture, status: "approved" as const } },
+            ),
+          }
+        : s,
+    ),
+  };
 }
 
 /** A picture to know a film by: a photo of the person's own, a photo a scene brought in, or one of the app's. Null while it has none. */
@@ -445,8 +473,8 @@ export function filmFrom(base: FilmPlan, parts: { rules?: SectionRule[]; finds?:
   const takes = own.size ? p.takes.filter((t) => !own.has(`${t.ref.section}:${t.ref.i}`)) : p.takes;
   const rules = [...drawingRules(plan, p.drawings), ...p.rules, ...pickKeeps(p.rules, p.drawings), ...takeRules(takes, plan, shotEditTimes(p.rules).length)];
   /* A clip fills the shot it is on, where that shot is still one a clip can fill: worked out on the film as it stands without clips (src/film-clips.ts, `clipRules`). */
-  if (!p.clips.length) return scenesMade(computeFilm(plan, withFinds(rules, p.finds)), scenes);
-  return scenesMade(computeFilm(plan, withFinds([...rules, ...clipRules(computeFilm(plan, withFinds(rules, p.finds)), p.clips)], p.finds)), scenes);
+  if (!p.clips.length) return scenesMade(computeFilm(plan, withFinds(rules, p.finds)), scenes, p.rules);
+  return scenesMade(computeFilm(plan, withFinds([...rules, ...clipRules(computeFilm(plan, withFinds(rules, p.finds)), p.clips)], p.finds)), scenes, p.rules);
 }
 
 /** The pick that stands for each shot, of one kind: the newest that is on. */
