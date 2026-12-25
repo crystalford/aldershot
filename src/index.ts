@@ -142,6 +142,11 @@ import type { Receipt } from "./film-plan.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { askPile, finished, getPile, makePile, pileFor, pilesOf, putPileAway, saveScript, setDocs, switchDoc } from "./pile-store.ts";
 import { looseIn, type PileDoc } from "./pile.ts";
+import { allow, ASK_MS, askMark, askMarked, backWith, challenge, connections, didLately, disconnect, keyUser, MCP_PATH, nextCookie, nextFrom, OAuthError, protectedResource, readAsk, registerClient, serverMetadata, token } from "./connect-auth.ts";
+import { E as MCP_E, mcpAnswer } from "./connect-mcp.ts";
+import { connectServer } from "./connect-tools.ts";
+import { ALLOW, renderAllow, renderConnectStop } from "./ui/pages/connect.ts";
+import { secretOf } from "./auth.ts";
 import { pasted, readPileFile } from "./pile-read.ts";
 import { renderPile, renderPiles, type PilePageData } from "./ui/pages/pile.ts";
 import { renderFilmNew } from "./ui/pages/film-new.ts";
@@ -566,7 +571,7 @@ app.post("/auth/callback", async (c) => {
   const user = await userForEmail(c.env.DB, email, c.env.OWNER_EMAIL);
   const secure = new URL(c.req.url).protocol === "https:";
   c.header("set-cookie", sessionCookie(await mintSession(c.env, user.id), secure));
-  return c.redirect("/", 302);
+  return c.redirect(afterSignIn(c), 302);
 });
 
 /* ── Sign in with Google ───────────────────────────────────────────────
@@ -607,7 +612,7 @@ app.get("/auth/google/callback", async (c) => {
 
   const user = await userForEmail(c.env.DB, who.email, c.env.OWNER_EMAIL, who.name);
   c.header("set-cookie", sessionCookie(await mintSession(c.env, user.id), secure));
-  return c.redirect("/", 302);
+  return c.redirect(afterSignIn(c), 302);
 });
 
 app.post("/auth/signout", async (c) => {
@@ -4867,6 +4872,120 @@ app.post("/pile/:id", async (c) => {
   }
   return back();
 });
+
+/*
+ * CLAUDE, CONNECTED (decision 80). Three groups of doors, none of them under
+ * /api and none of them reading a cookie but the page that asks:
+ *
+ *   /.well-known/…   where an app finds out how to sign somebody in
+ *   /oauth/…         the sign-in itself (src/connect-auth.ts)
+ *   /mcp             what a connected app says and hears (src/connect-mcp.ts)
+ *
+ * The address an app is told is the site's one public address, never the
+ * request's own, so a key is for one thing whatever name the request came by.
+ * On a development machine it is the machine's.
+ */
+function siteOf(c: Ctx): string {
+  const u = new URL(c.req.url);
+  return (u.hostname === "localhost" || u.hostname === "127.0.0.1" ? u.origin : c.env.APP_ORIGIN || u.origin).replace(/\/+$/, "");
+}
+/*
+ * ANY PAGE MAY CALL THESE, and none can do anything by it: every one of them
+ * is answered from what is in the request (a code, a key), never from a
+ * cookie, so a page somewhere else has nothing of the person's to ride on.
+ * That is why the protocol's warning about checking where a request came from
+ * (it is about servers on a person's own machine) asks nothing more here.
+ */
+const OPEN = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, mcp-protocol-version, mcp-method, mcp-name, mcp-session-id", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-expose-headers": "www-authenticate", "cache-control": "no-store" } as const;
+for (const path of ["/.well-known/oauth-protected-resource", `/.well-known/oauth-protected-resource${MCP_PATH}`, "/.well-known/oauth-authorization-server", "/oauth/register", "/oauth/token", MCP_PATH]) app.options(path, (c) => c.body(null, 204, OPEN));
+for (const path of ["/.well-known/oauth-protected-resource", `/.well-known/oauth-protected-resource${MCP_PATH}`]) app.get(path, (c) => c.json(protectedResource(siteOf(c)), 200, OPEN));
+app.get("/.well-known/oauth-authorization-server", (c) => c.json(serverMetadata(siteOf(c)), 200, OPEN));
+
+const oauthNo = (c: Ctx, e: unknown) => {
+  if (!(e instanceof OAuthError)) throw e;
+  return c.json({ error: e.error, error_description: e.message }, e.status, { ...OPEN, ...(e.status === 401 ? { "www-authenticate": "Basic" } : {}) });
+};
+/** An app registering itself. A few an hour from one place is every honest use there is. */
+app.post("/oauth/register", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const limit = await rateLimit(c.env.DB, `oauth-register:${c.req.header("cf-connecting-ip") ?? "local"}`, { max: 30, windowS: 3600 });
+  if (!limit.ok) return c.json({ error: "temporarily_unavailable", error_description: "Too many registrations from here. Try again later." }, 429, { ...OPEN, "retry-after": String(limit.retryAfterS) });
+  try {
+    return c.json(await registerClient(c.env.DB, await c.req.json().catch(() => null)), 201, OPEN);
+  } catch (e) {
+    return oauthNo(c, e);
+  }
+});
+
+/** Where a sign-in that has just worked goes: on to the page that was asking, when there is one, and that is forgotten. */
+function afterSignIn(c: Ctx): string {
+  const to = nextFrom(c.req.header("cookie"));
+  if (to) c.header("set-cookie", nextCookie("", new URL(c.req.url).protocol === "https:"), { append: true });
+  return to ?? "/";
+}
+
+app.get("/oauth/authorize", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const url = new URL(c.req.url), user = await currentUser(c.env, c.req.header("cookie"));
+  if (!user) {
+    c.header("set-cookie", nextCookie(`${url.pathname}${url.search}`, url.protocol === "https:"));
+    return c.redirect("/signin", 302);
+  }
+  const site = siteOf(c), asked = await readAsk(c.env.DB, url.searchParams, site);
+  /* Never in a frame: a page around it could put its own button under the person's finger. */
+  const alone = { "x-frame-options": "DENY", "content-security-policy": "frame-ancestors 'none'" };
+  if ("stop" in asked) return c.html(page({ title: ALLOW.stopHead, view: "room", screenLabel: "Connect", email: user.email }, renderConnectStop(asked.stop)), 400, alone);
+  if ("back" in asked) return c.redirect(asked.back, 302);
+  const until = Date.now() + ASK_MS, query = url.searchParams.toString();
+  return c.html(page({ title: `Connect ${asked.ok.client.name}`, view: "room", screenLabel: "Connect", email: user.email }, renderAllow({ name: asked.ok.client.name, redirect: asked.ok.redirect, query, until, mark: await askMark(secretOf(c.env), user.id, query, until) })), 200, alone);
+});
+app.post("/oauth/authorize", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await currentUser(c.env, c.req.header("cookie"));
+  if (!user) return c.redirect("/signin", 302);
+  const f = await c.req.parseBody(), text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : ""), query = text("q"), site = siteOf(c);
+  const stop = (why: string) => c.html(page({ title: ALLOW.stopHead, view: "room", screenLabel: "Connect", email: user.email }, renderConnectStop(why)), 400);
+  /* The page's own mark, or it wasn't our page that was pressed. */
+  if (!(await askMarked(secretOf(c.env), user.id, query, Number(text("until")), text("mark")))) return stop(ALLOW.late);
+  const asked = await readAsk(c.env.DB, new URLSearchParams(query), site);
+  if ("stop" in asked) return stop(asked.stop);
+  if ("back" in asked) return c.redirect(asked.back, 303);
+  if (text("choice") !== "allow") return c.redirect(backWith(asked.ok.redirect, site, { error: "access_denied", error_description: "The person chose not to connect." }, asked.ok.state), 303);
+  return c.redirect(backWith(asked.ok.redirect, site, { code: await allow(c.env.DB, user.id, asked.ok) }, asked.ok.state), 303);
+});
+app.post("/oauth/token", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  try {
+    return c.json(await token(c.env.DB, new URLSearchParams(await c.req.text()), c.req.header("authorization"), siteOf(c)), 200, { ...OPEN, pragma: "no-cache" });
+  } catch (e) {
+    return oauthNo(c, e);
+  }
+});
+
+/** A connection switched off, from Settings. */
+app.post("/settings/claude", async (c) => {
+  const user = await requireUser(c), f = await c.req.parseBody();
+  const went = await disconnect(c.env.DB, user.id, typeof f.id === "string" ? f.id : "");
+  return c.redirect(`/settings${went ? "?claude=off" : ""}#claude`, 303);
+});
+
+app.post(MCP_PATH, async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const site = siteOf(c), who = await keyUser(c.env.DB, c.req.header("authorization"));
+  const rpcNo = (status: 400 | 401 | 429, code: number, message: string, more: Record<string, string> = {}) => c.json({ jsonrpc: "2.0", id: null, error: { code, message } }, status, { ...OPEN, ...more });
+  /* No key, or one that has run out or been switched off: told where to start, in the header the protocol reads. */
+  if (!who) return rpcNo(401, MCP_E.request, "Sign in to Aldershot to use this.", { "www-authenticate": challenge(site, c.req.header("authorization") ? "invalid_token" : undefined) });
+  const limit = await rateLimit(c.env.DB, `mcp:${who.userId}`, { max: 300, windowS: 300 });
+  if (!limit.ok) return rpcNo(429, MCP_E.request, "Too many requests. Wait a little.", { "retry-after": String(limit.retryAfterS) });
+  const raw = await c.req.text();
+  if (raw.length > 1_000_000) return rpcNo(400, MCP_E.request, "That message is too long.");
+  let body: unknown;
+  try { body = JSON.parse(raw); } catch { return rpcNo(400, MCP_E.parse, "Not JSON."); }
+  const out = await mcpAnswer(body, (name) => c.req.header(name), connectServer(c.env.DB, who.userId, who.grant, site));
+  return out.body === undefined ? c.body(null, out.status as 202, OPEN) : c.json(out.body, out.status as 200, OPEN);
+});
+/* Nothing is streamed and nothing is kept between requests, so there is nothing to listen to and no session to end. */
+app.on(["GET", "DELETE"], MCP_PATH, (c) => c.body(null, 405, { ...OPEN, allow: "POST" }));
 
 /*
  * A FIRST DRAFT FROM A SENTENCE (src/film-draft.ts). It comes back as the
@@ -10439,6 +10558,7 @@ app.get("/settings", async (c) => {
         isOwner: !!user.is_owner,
         /* The home downloader, the owner's alone for now (src/home-fetch.ts). */
         agent: { key: await agentKeyOf(c.env.DB, user.id), removed: c.req.query("agent") === "removed" },
+        claude: { site: siteOf(c), connections: await connections(c.env.DB, user.id), did: await didLately(c.env.DB, user.id), wentOff: c.req.query("claude") === "off" },
         fetcher: mayFetch(user) ? { status: await fetcherStatus(c.env.DB, user.id), site: new URL(c.req.url).origin, removed: c.req.query("fetcher") === "removed" } : undefined,
         connections: (await listConnections(c.env.DB, user.id)).map((x) => ({
           id: x.id,

@@ -690,6 +690,69 @@ async function main() {
       return /public domain/.test(await page.locator("body").textContent()) || "the shot doesn't say what the script says of its terms";
     });
 
+    /* Claude, connected (decision 80): the whole way an app comes in, over the real doors, as an app would. */
+    await press("an app registers, the person allows it on our page, and with its key it starts a film that Projects shows; switched off in Settings, the key stops at once", async () => {
+      const nodeCrypto = require("node:crypto"), CB = "http://localhost:9123/cb", json = { "content-type": "application/json" };
+      const meta = await (await page.request.get(BASE + "/.well-known/oauth-authorization-server")).json(), res = await (await page.request.get(BASE + "/.well-known/oauth-protected-resource/mcp")).json();
+      if (meta.authorization_endpoint !== BASE + "/oauth/authorize" || res.resource !== BASE + "/mcp" || res.authorization_servers[0] !== meta.issuer) return "an app isn't told where to start: " + JSON.stringify([meta.issuer, res.resource]);
+      const none = await page.request.post(BASE + "/mcp", { headers: json, data: { jsonrpc: "2.0", id: 1, method: "tools/list" } });
+      if (none.status() !== 401 || !/resource_metadata="[^"]+\/\.well-known\/oauth-protected-resource\/mcp"/.test(none.headers()["www-authenticate"] || "")) return "without a key it isn't told to sign in: " + none.status();
+      const reg = await (await page.request.post(BASE + "/oauth/register", { headers: json, data: { client_name: "Presses app", redirect_uris: [CB] } })).json();
+      const verifier = nodeCrypto.randomBytes(40).toString("base64url"), q = new URLSearchParams({ response_type: "code", client_id: reg.client_id, redirect_uri: CB, state: "st1", code_challenge: nodeCrypto.createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256", resource: BASE + "/mcp" });
+      const forged = await page.request.post(BASE + "/oauth/authorize", { form: { q: q.toString(), until: String(Date.now() + 60000), mark: "made-up", choice: "allow" }, maxRedirects: 0 });
+      if (forged.status() !== 400) return "Allow was taken from a page that isn't ours: " + forged.status();
+      /* The page that asks, read as a person would; then its own Allow, sent as its form sends it. Where it goes next is another site's address, so the way there is read and not followed. */
+      const allowed = async () => {
+        await go(BASE + "/oauth/authorize?" + q);
+        const asks = await page.locator("body").innerText();
+        if (!/Presses app wants to connect to your Aldershot/.test(asks) || !/running on your own computer/.test(asks) || (await page.locator('button[name="choice"][value="allow"]').innerText()) !== "Allow") return { why: "the page doesn't ask: " + asks.slice(0, 200) };
+        const field = (n) => page.locator('input[name="' + n + '"]').inputValue();
+        const sent = await page.request.post(BASE + "/oauth/authorize", { form: { q: await field("q"), until: await field("until"), mark: await field("mark"), choice: "allow" }, maxRedirects: 0 });
+        return { back: new URL(sent.headers()["location"] || "http://nowhere.invalid/"), status: sent.status() };
+      };
+      const first = await allowed();
+      if (first.why) return first.why;
+      const back = first.back, code = back.searchParams.get("code");
+      if (first.status !== 303 || back.origin + back.pathname !== CB || !code || back.searchParams.get("state") !== "st1" || back.searchParams.get("iss") !== BASE) return "it didn't come back with a code: " + first.status + " " + back.href;
+      const denied = await page.request.post(BASE + "/oauth/authorize", { form: { q: await page.locator('input[name="q"]').inputValue(), until: await page.locator('input[name="until"]').inputValue(), mark: await page.locator('input[name="mark"]').inputValue(), choice: "deny" }, maxRedirects: 0 });
+      if (!/error=access_denied/.test(denied.headers()["location"] || "")) return "Don't allow didn't go back saying so";
+      const keys = await (await page.request.post(BASE + "/oauth/token", { form: { grant_type: "authorization_code", client_id: reg.client_id, code, redirect_uri: CB, code_verifier: verifier, resource: BASE + "/mcp" } })).json();
+      if (!keys.access_token || !keys.refresh_token) return "the code bought no keys: " + JSON.stringify(keys).slice(0, 200);
+      const again = await page.request.post(BASE + "/oauth/token", { form: { grant_type: "authorization_code", client_id: reg.client_id, code, redirect_uri: CB, code_verifier: verifier } });
+      if (again.status() !== 400) return "the code worked twice";
+      /* A code used twice switches the connection off, so the rest is a connection made afresh. */
+      const code2 = (await allowed()).back.searchParams.get("code");
+      const k2 = await (await page.request.post(BASE + "/oauth/token", { form: { grant_type: "authorization_code", client_id: reg.client_id, code: code2, redirect_uri: CB, code_verifier: verifier } })).json();
+      const auth = { ...json, authorization: "Bearer " + k2.access_token };
+      const old = async (method, params) => (await page.request.post(BASE + "/mcp", { headers: { ...auth, "mcp-protocol-version": "2025-06-18" }, data: { jsonrpc: "2.0", id: 7, method, ...(params ? { params } : {}) } })).json();
+      const init = await (await page.request.post(BASE + "/mcp", { headers: auth, data: { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "presses", version: "1" } } } })).json();
+      if (init.result?.serverInfo?.name !== "aldershot" || init.result.protocolVersion !== "2025-06-18") return "the handshake wasn't answered: " + JSON.stringify(init).slice(0, 200);
+      const note = await page.request.post(BASE + "/mcp", { headers: auth, data: { jsonrpc: "2.0", method: "notifications/initialized" } });
+      if (note.status() !== 202) return "a notice wasn't taken: " + note.status();
+      const tools = (await old("tools/list")).result?.tools || [];
+      if (!tools.some((t) => t.name === "start_film")) return "the tools aren't listed";
+      const made = await old("tools/call", { name: "start_film", arguments: { title: "Presses, from a chat", script: "# One\n\nThe grass held the soil.\n[clip: Prairie grass | https://example.org/grass | 0:30-0:36 | Prelinger]\n\nThen the wind came." } });
+      const text = made.result?.content?.[0]?.text || "", mid = (text.match(/\/p\/([^/]+)\/film/) || [])[1];
+      if (made.result?.isError || !mid || !/with 1 clip linked/.test(text)) return "the film wasn't started: " + JSON.stringify(made).slice(0, 300);
+      const modern = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "presses", version: "1" }, "io.modelcontextprotocol/clientCapabilities": {} };
+      const read = await page.request.post(BASE + "/mcp", { headers: { ...auth, "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "get_film" }, data: { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "get_film", arguments: { film_id: mid }, _meta: modern } } });
+      const got = await read.json();
+      if (read.status() !== 200 || got.result?.resultType !== "complete" || !/\[clip: Prairie grass \| https:\/\/example\.org\/grass \| 0:30-0:36 \| Prelinger\]/.test(got.result.content[0].text)) return "the new way of asking wasn't answered with the film and its clip: " + JSON.stringify(got).slice(0, 300);
+      const wrong = await page.request.post(BASE + "/mcp", { headers: { ...auth, "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "list_films" }, data: { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "get_film", arguments: { film_id: mid }, _meta: modern } } });
+      if (wrong.status() !== 400) return "headers that disagree with the body were let through";
+      if ((await page.request.get(BASE + "/mcp", { headers: auth })).status() !== 405) return "GET /mcp isn't refused";
+      await go(BASE + "/");
+      if (!/Presses, from a chat/.test(await page.locator("body").innerText())) return "Projects doesn't show the film";
+      await go(BASE + "/settings");
+      const set = await page.locator("#claude").innerText();
+      if (!/Presses app/.test(set) || !/Started .Presses, from a chat./.test(set) || !new RegExp(BASE.replace(/[/.]/g, "\\$&") + "/mcp").test(set)) return "Settings doesn't show the connection and what it did: " + set.slice(0, 300);
+      await Promise.all([page.waitForNavigation(), page.locator("#claude button", { hasText: "Disconnect" }).click()]);
+      if (!/Disconnected/.test(await page.locator("#claude").innerText())) return "Settings doesn't say it is off";
+      const after = await page.request.post(BASE + "/mcp", { headers: { ...auth, "mcp-protocol-version": "2025-06-18" }, data: { jsonrpc: "2.0", id: 1, method: "tools/list" } });
+      const renew = await page.request.post(BASE + "/oauth/token", { form: { grant_type: "refresh_token", client_id: reg.client_id, refresh_token: k2.refresh_token } });
+      return (after.status() === 401 && renew.status() === 400) || "switched off, its key still works: " + after.status() + " " + renew.status();
+    });
+
     /* Deleted for good (src/erase.ts), on the database the app really runs on, which refuses a row that anything still points at. */
     await press("a film with a script changed, a picture chosen and a pile for it is deleted, then deleted for good, and Projects still opens without it", async () => {
       const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, to delete for good", script: "The grass held the soil.\n\nThen the wind came and took it." }, maxRedirects: 0 }), mid = String(made.headers()["location"] || "").split("/")[2];

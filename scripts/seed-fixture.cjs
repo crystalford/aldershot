@@ -1259,6 +1259,9 @@ async function main() {
     }
   }
 
+  /* An app that could ask to connect (src/connect-auth.ts), so the page that asks is a page the checks can open. Nothing is connected by it. */
+  d1(`INSERT OR REPLACE INTO oauth_clients (id, name, redirect_uris, secret_hash, fetched_at, created_at) VALUES ('fix-client', 'Fixture app', '["http://localhost:9123/cb"]', NULL, NULL, ${Date.now()});`);
+
   /* A pile in each state it can be in (src/pile-store.ts): waiting with a finished script in it, only notes, sorted, written. Claude's answers are the test's own (test/pile.test.ts). */
   {
     const P = JSON.parse(readFileSync(join(__dirname, "pile-fixture.json"), "utf8")), none = { ...P.sorted, sections: [], clips: [] };
