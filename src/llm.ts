@@ -22,7 +22,7 @@
  */
 
 import { workersEffort, type Effort, type Resolved } from "./models.ts";
-import { usageTokens } from "./grounding.ts";
+import { assistantText, usageTokens } from "./grounding.ts";
 import { recordCall, type LedgerEnv } from "./call-ledger.ts";
 
 /** What a reasoning call asks for. Deliberately small and provider-neutral. */
@@ -353,15 +353,31 @@ export function reportRoom(where: string, tokensOut: number, maxTokens: number):
  * returned.
  */
 export async function runRead(
-  env: { AI: { run(model: string, input: Record<string, unknown>): Promise<unknown> } } & LedgerEnv,
+  env: { AI: { run(model: string, input: Record<string, unknown>): Promise<unknown> }; ANTHROPIC_API_KEY?: string; OWN_ANTHROPIC_KEY?: string } & LedgerEnv,
   where: string,
   model: string,
   input: Record<string, unknown>,
 ): Promise<unknown> {
-  const raw = await env.AI.run(model, input);
-  /* Every call on the ledger as it is made: our account, Workers AI's own
-     word on what it cost. See src/call-ledger.ts. */
-  await recordCall(env, { work: where, model, provider: "workers-ai", paid_by: "us", raw });
+  /*
+   * A CLAUDE MODEL GOES TO CLAUDE.
+   *
+   * Every caller here resolves its model first, and on an account with its
+   * own key that is a Claude one (src/models.ts). This handed the name to
+   * Workers AI all the same, which answers "5007: No such model
+   * claude-opus-5-5". The first real Scout run on such an account (24 Dec
+   * 2026, "The moon child") died there three times over; and so would a
+   * plan, an essay, three angles, a revision and an arranged cut have.
+   */
+  const claude = model.startsWith("claude-");
+  const ask = async (i: Record<string, unknown>): Promise<unknown> => {
+    if (claude) return askClaudeAs(env, where, model, i);
+    const raw = await env.AI.run(model, i);
+    /* Every call on the ledger as it is made: our account, Workers AI's own
+       word on what it cost. See src/call-ledger.ts. */
+    await recordCall(env, { work: where, model, provider: "workers-ai", paid_by: "us", raw });
+    return raw;
+  };
+  const raw = await ask(input);
   const room = Number(input.max_tokens ?? 0);
   if (!reportRoom(where, usageTokens(raw).tokensOut, room)) return raw;
   /*
@@ -384,8 +400,7 @@ export async function runRead(
    */
   let last = raw;
   try {
-    const again = await env.AI.run(model, { ...input, max_tokens: room * 2 });
-    await recordCall(env, { work: where, model, provider: "workers-ai", paid_by: "us", raw: again });
+    const again = await ask({ ...input, max_tokens: room * 2 });
     last = again;
     if (!reportRoom(where, usageTokens(again).tokensOut, room * 2)) return again;
   } catch {
@@ -393,6 +408,27 @@ export async function runRead(
   }
   if (last && typeof last === "object") CUT_OFF.add(last);
   return last;
+}
+
+/**
+ * The same ask, put the way Claude takes it: the first system message as the
+ * system, the rest as one turn (a turn of its own already answered is quoted
+ * back, as the retry in src/scout-decompose.ts needs), the schema in words.
+ * Callers read a JSON object, so an answer with a sentence round it is
+ * handed on as the object alone.
+ */
+async function askClaudeAs(env: Parameters<typeof callReason>[0], where: string, model: string, input: Record<string, unknown>): Promise<unknown> {
+  const messages = (input.messages ?? []) as Array<{ role: string; content: string }>;
+  const system = messages.find((m) => m.role === "system")?.content ?? "";
+  const user = messages.filter((m) => m.role !== "system").map((m) => (m.role === "assistant" ? `You answered:\n${m.content}` : m.content)).join("\n\n");
+  const schema = (input.response_format as { json_schema?: Record<string, unknown> } | undefined)?.json_schema;
+  const { raw } = await callReason(env, { provider: "anthropic", id: model, context: 200_000, jsonSchema: true, diarizes: false }, { system, user, maxTokens: Number(input.max_tokens ?? 4000), ...(schema ? { schema } : {}) }, { where });
+  if (!schema) return raw;
+  const text = assistantText(raw), from = text.indexOf("{"), to = text.lastIndexOf("}");
+  if (from < 0 || to <= from) return raw;
+  const object = text.slice(from, to + 1);
+  try { JSON.parse(object); } catch { return raw; }
+  return { ...(raw as object), content: [{ type: "text", text: object }] };
 }
 
 /** Answers `runRead` handed back that were still cut off after it had asked twice. Held weakly: an answer nobody keeps is forgotten. */

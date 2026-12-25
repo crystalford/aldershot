@@ -321,9 +321,31 @@ export async function failJob(db: D1Database, id: string, error: string): Promis
     .prepare(`UPDATE jobs SET state='failed', error=?, finished_at=? WHERE id=?`)
     .bind(error, Date.now(), id)
     .run();
+  await failRunsOf(db);
   /* Every failed job is in the site's error log too, by its type (src/site-errors.ts): however it failed, this is the one door. */
   const job = await db.prepare("SELECT type, user_id FROM jobs WHERE id = ?").bind(id).first<{ type: string; user_id: string | null }>().catch(() => null);
   await keepError(db, { where: `job ${job?.type ?? "unknown"}`, message: error, userId: job?.user_id ?? null });
+}
+
+/**
+ * A SCOUT RUN WHOSE JOB FAILED HAS FAILED.
+ *
+ * The run's row is written by Scout himself as he goes, so a job that died
+ * left it saying "queued", and every page that reads it said he was out
+ * looking, for the hour until it was taken for dead (src/film-crew.ts,
+ * RUN_STALE_MS). The first real run did exactly that: over in two minutes,
+ * "Scout is looking for this one now" for the next fifty-eight.
+ */
+async function failRunsOf(db: D1Database): Promise<void> {
+  try {
+    await db
+      .prepare("UPDATE scout_runs SET status='failed', finished_at=? WHERE status IN ('queued','running') AND id IN (SELECT ref_id FROM jobs WHERE type='scout' AND state='failed' AND ref_id IS NOT NULL)")
+      .bind(Date.now())
+      .run();
+  } catch (e) {
+    /* Closing the job out comes first and has been done: this may not undo it, or the queue would send the dead job round again. It is written down, and the hour's limit is still behind it. */
+    await keepError(db, { where: "scout run left open", message: e instanceof Error ? e.message : String(e), userId: null });
+  }
 }
 
 /**
@@ -477,6 +499,8 @@ export async function reapStaleJobs(db: D1Database, userId: string): Promise<voi
     )
     .bind(userId, now - STALE_BY_TYPE.render)
     .run();
+
+  await failRunsOf(db);
 
   await db
     .prepare(

@@ -44,7 +44,7 @@ import type { DepthNow } from "../../film-depth.ts";
 import { needsDepth } from "../../depth-move.ts";
 import { CLIP_SOUND_NAME, MADE_LABEL, type PlayShot } from "../../film-player.ts";
 import { whoFills } from "../../film-needs.ts";
-import { isSaid, quietSays, sceneFrameAt, shotThumb, unvoiced } from "./film-board.ts";
+import { cardsOf, isSaid, quietSays, sceneFrameAt, shotThumb, unvoiced } from "./film-board.ts";
 import { DEPICTION_LABEL } from "../../pictures.ts";
 import { cardDrawing, DESIGNS, drawingSvg, FIELD_MAX, LONG_FIELD_MAX, stillAt, type Drawing } from "../../sketch.ts";
 import { SHOT_KINDS, type ShotKind } from "../../film-store.ts";
@@ -159,7 +159,7 @@ export interface ShotPageData {
   /** The film's shots as it plays them, for the list of them beside the page (src/film-player.ts, shotsNow). */
   shots?: PlayShot[];
   /** Where Scout stands on this shot (src/film-crew.ts): out looking for it now, or back from the newest run without it. Absent when he hasn't been sent. */
-  scout?: "looking" | "missed" | null;
+  scout?: "looking" | "missed" | "broke" | null;
   /** Shown beside the film, in its panel (decision 72): the film page around it has the film's shots and the player, so the page leaves its list and its still picture out. */
   panel?: boolean;
   /** Which film the page was drawn from (src/film-rev.ts): what the film page beside it reads to know it is behind. */
@@ -1049,8 +1049,9 @@ export const JOB = {
     unsent: "Scout hasn’t looked for this one yet. He searches for the real thing and brings back what he finds for you to check.",
     looking: "Scout is looking for this one now. What he finds comes back here for you to check.",
     missed: "Scout looked and came back without it.",
+    broke: "Scout couldn’t look. Something broke on our side, and it’s been written down for us to fix.",
   },
-  scoutGo: { unsent: "Have Scout look for it", missed: "Send Scout again" },
+  scoutGo: { unsent: "Have Scout look for it", missed: "Send Scout again", broke: "Send Scout again" },
   orBringNow: "Or bring it in yourself now:",
   meanwhile: "Until it has one, this section’s scene plays here.",
   crewGo: "Find pictures",
@@ -1080,6 +1081,7 @@ export const SAVE_SHOT = "Save changes";
 export const OTHER_PICTURE = "Give this shot a different picture";
 export const FILM_LIST = "The film’s shots";
 export const BACK_TO_FILM = "Back to the film";
+export const SAME_PICTURE = "Over the same picture";
 /**
  * One way in is open at a time, and the page comes back on the one just used:
  * a way back from a form lands on a place inside a way that is shut or a row
@@ -1243,19 +1245,20 @@ export function renderShot(d: ShotPageData): string {
   const filmList = `<nav class="shot-film" aria-label="${FILM_LIST}">
       <a href="/p/${esc(d.projectId)}/film?scene=${encodeURIComponent(d.section.id)}" data-back>‹ ${BACK_TO_FILM}</a>
       ${d.film.sections
-        .map(
-          (sec) =>
-            `${d.film.sections.length > 1 ? `<div data-content class="shot-act">${esc(sec.title)}</div>` : ""}${sec.blocks
+        .map((sec) => {
+          /* Shots the film plays over one picture, gathered as the storyboard gathers them: the picture is shown once, on the first, and the rest hang from it. The same words four times down the list read as a fault (the owner: "why is the text all the same here?"). A shot with no picture is a gap of its own, and the picture is shown again after one. */
+          const over = new Set(cardsOf(sec, playAt).flatMap((run) => run.filter((i, n) => n > 0 && pictureNeed(sec.blocks[i]) !== "empty" && pictureNeed(sec.blocks[run[n - 1]]) !== "empty")));
+          return `${d.film.sections.length > 1 ? `<div data-content class="shot-act">${esc(sec.title)}</div>` : ""}${sec.blocks
               .map((x, i) => {
                 const xa = `${sec.id}:${i}`, pl = playAt.get(xa), gap = pictureNeed(x) === "empty";
                 const said = isSaid(x) || (x.sound.mode === "words" && x.sound.text.trim().length > 0);
                 return `<a href="${shotHref(xa)}"${xa === at ? ' aria-current="true"' : ""} data-shot="${esc(xa)}">
-          <span class="shot-th film-thumb"${gap ? " data-gap" : ""}>${gap ? "" : shotThumb(pl, sceneFrameAt(playAt.get(`${sec.id}:0`)?.stage, pl))}</span>
+          <span class="shot-th film-thumb"${gap ? " data-gap" : over.has(i) ? ` data-same title="${SAME_PICTURE}"` : ""}>${gap || over.has(i) ? "" : shotThumb(pl, sceneFrameAt(playAt.get(`${sec.id}:0`)?.stage, pl))}</span>
           <span class="shot-li"><span data-content>${said ? esc(x.sound.text.trim()) : esc(quietSays(x.dur, x.sound.mode, false))}</span><span data-content>${fmt(x.startS)}${unvoiced(x) && isSaid(x) ? `<i title="${JOB.record}"></i>` : ""}</span></span>
         </a>`;
               })
-              .join("")}`
-        )
+              .join("")}`;
+        })
         .join("")}
     </nav>`;
   /* A shot whose picture is in keeps the ways to another one shut, unless one of them has something to show. */

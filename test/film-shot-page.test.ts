@@ -11,10 +11,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { computeFilm, type ComputedBlock, type ComputedFilm } from "../src/film-plan.ts";
-import { sampleFilmPlan } from "../src/film-store.ts";
+import { filmNow, getFilmPlan, openSampleScene, sampleFilmPlan } from "../src/film-store.ts";
 import { pictureNeed } from "../src/film-needs.ts";
-import { isSaid, unvoiced } from "../src/ui/pages/film-board.ts";
-import { BACK_TO_FILM, JOB, MADE_HEAD, OTHER_PICTURE, renderShot, ROW, SAVE_SHOT, WAYS_IN, WAY_TEXT, wayOf, type ShotPageData } from "../src/ui/pages/film-shot.ts";
+import { cardsOf, isSaid, unvoiced } from "../src/ui/pages/film-board.ts";
+import { scoutOn } from "../src/film-crew.ts";
+import { DatabaseSync } from "node:sqlite";
+import { fakeD1, schema } from "./helpers/fake-d1.ts";
+import { shotsNow } from "../src/film-player.ts";
+import { BACK_TO_FILM, JOB, MADE_HEAD, OTHER_PICTURE, renderShot, ROW, SAME_PICTURE, SAVE_SHOT, WAYS_IN, WAY_TEXT, wayOf, type ShotPageData } from "../src/ui/pages/film-shot.ts";
 import { WIDE_DEFAULT } from "../src/film-wide.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -95,9 +99,20 @@ test("ACCEPTANCE: something real says where Scout stands on it — not sent, out
   assert.equal(row(page("s1:0", { link: LINK, scout: "missed" })), WAY_TEXT[wayOf("found")].name);
   assert.equal(WAY_TEXT[wayOf(b.picture.kind)].name, "Found by Scout");
   assert.ok(!job(page("s1:0", { link: LINK, scout: "looking" })).includes(JOB.scout.looking));
-  assert.ok(!job(page("s3:0", { scout: "looking" })).includes(JOB.scout.looking) && job(page("s3:0", { scout: "looking" })).includes("data-fill"));  /* The route says it from what the crew's runs say: a shot a run is out for is being looked for; one the newest finished run came back without was missed. */
-  const index = readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8");
-  assert.ok(index.includes('scout: now.busy.has(`${ref.section}:${ref.i}`) ? "looking" : now.missed.some((m) => m.section === ref.section && m.i === ref.i) ? "missed" : null,'));
+  assert.ok(!job(page("s3:0", { scout: "looking" })).includes(JOB.scout.looking) && job(page("s3:0", { scout: "looking" })).includes("data-fill"));  /* His newest run for this shot broke: said, and he can be sent again. */
+  const broke = page(at, { link: LINK, scout: "broke" });
+  assert.ok(job(broke).includes(`>${JOB.scout.broke}<`) && !job(broke).includes(JOB.scout.unsent));
+  assert.match(job(broke), new RegExp(`<a data-fill href="/p/p1/film/fill\\?scene=s7"[^>]*>${JOB.scoutGo.broke}</a>`));
+  /* The route says it from what the crew's runs say. */
+  assert.ok(readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8").includes("scout: scoutOn(ref, now),"));
+  const ref = { section: "s7", i: 1 }, run = (status: string, refs = [ref]) => ({ id: status, status, createdAt: 1, refs }), none = { busy: new Set<string>(), missed: [], runs: [] };
+  assert.equal(scoutOn(ref, none), null);
+  assert.equal(scoutOn(ref, { ...none, busy: new Set(["s7:1"]), runs: [run("failed")] }), "looking");
+  assert.equal(scoutOn(ref, { ...none, missed: [ref] }), "missed");
+  assert.equal(scoutOn(ref, { ...none, runs: [run("failed")] }), "broke");
+  assert.equal(scoutOn(ref, { ...none, runs: [run("done"), run("failed")] }), null, "the newest run for it is the one that counts");
+  assert.equal(scoutOn(ref, { ...none, runs: [run("done", [{ section: "s7", i: 0 }]), run("failed")] }), "broke", "a later run for another shot is not about this one");
+  assert.equal(scoutOn({ section: "s7", i: 0 }, { ...none, runs: [run("failed")] }), null);
 });
 
 test("a picture Aldershot would find or draw: its own press first, and the ways to bring one in second, none open", () => {
@@ -227,4 +242,23 @@ test("ACCEPTANCE: the film's shots are beside the page — every one a link, thi
   assert.ok(html.indexOf('<nav class="shot-film"') < html.indexOf('<div class="shot-panel">'));
   assert.match(html, /<span class="shot-hop">\s*<a href="\/p\/p1\/film\/shot\?at=s3%3A0">Previous shot<\/a>\s*<a href="\/p\/p1\/film\/shot\?at=s3%3A2">Next shot<\/a>/);
   assert.ok(!page("s1:0", { link: LINK }).includes(">Previous shot<") && !page(all.at(-1)!.at).includes(">Next shot<"));
+});
+
+test("the list shows a picture once: shots over one picture hang from the first, and a gap is a gap wherever it is", async () => {
+  const raw = new DatabaseSync(":memory:");
+  schema(raw);
+  const db = fakeD1(raw) as unknown as D1Database, id = await openSampleScene(db, "u1");
+  const now = await filmNow(db, id, (await getFilmPlan(db, id))!), shots = shotsNow(now), sec = now.film.sections[0];
+  const list = (f: ComputedFilm) => { const h = renderShot({ projectId: "p1", film: f, shots, section: f.sections[0], i: 0, drawings: [], edited: false, oldTake: false, saved: null, takes: [], versions: [], picked: null, now: 0 } as never); const nav = h.slice(h.indexOf('<nav class="shot-film"'), h.indexOf("</nav>")); return nav.split("<a href=").slice(2).map((a) => (a.includes(" data-gap>") ? "gap" : a.includes(" data-same ") ? "same" : /<span class="shot-th film-thumb">.+<\/span>\s*<span class="shot-li">/.test(a) ? "picture" : "nothing")); };
+  /* The same gathering the storyboard has, so the two never disagree. */
+  const runs = cardsOf(sec, new Map(shots.map((x) => [`${x.section}:${x.shot - 1}`, x])));
+  assert.ok(runs.some((r) => r.length >= 3), "the sample has several shots over one picture");
+  const want = sec.blocks.map((b, i) => (pictureNeed(b) === "empty" ? "gap" : runs.some((r) => r.indexOf(i) > 0) ? "same" : "picture"));
+  assert.deepEqual(list(now.film), want);
+  assert.ok(want.includes("same") && want.includes("picture") && want.includes("gap"));
+  /* A gap in the middle of a run is drawn as one, and the picture is shown again after it. */
+  const run = runs.find((r) => r.length >= 3)!, hole = run[1];
+  const holed = { ...now.film, sections: [{ ...sec, blocks: sec.blocks.map((b, i) => (i === hole ? { ...b, picture: { ...b.picture, kind: "wanted" as const, status: "wanted" as const } } : b)) }] } as ComputedFilm;
+  assert.deepEqual(list(holed).slice(run[0], run[0] + 3), ["picture", "gap", "picture"]);
+  assert.ok(renderShot({ projectId: "p1", film: now.film, shots, section: sec, i: 0, drawings: [], edited: false, oldTake: false, takes: [], versions: [], picked: null, now: 0 } as never).includes(` data-same title="${SAME_PICTURE}"></span>`));
 });

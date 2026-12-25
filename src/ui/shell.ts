@@ -552,6 +552,12 @@ p,div{text-wrap:pretty}
 .shot-film>a[data-shot][aria-current]{background:rgba(255,255,255,0.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.09)}
 .shot-th{display:block;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:rgba(0,0,0,0.5);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07)}
 .shot-th[data-gap]{background:transparent;box-shadow:none;border:1.5px dashed rgba(236,236,241,0.28);box-sizing:border-box}
+/* Over the same picture as the shot above it: a line down from that picture, and no second copy of it. */
+.shot-th[data-same]{position:relative;aspect-ratio:auto;align-self:stretch;overflow:visible;background:none;box-shadow:none}
+.shot-th[data-same]::before{content:"";position:absolute;left:50%;top:-14px;bottom:0;width:2px;margin-left:-1px;border-radius:2px;background:rgba(236,236,241,0.22)}
+.shot-film>a[aria-current] .shot-th[data-same]::before{background:#ECECF1}
+/* Words as a small picture: from their first word, as many lines as fit. */
+.shot-th>span[data-content]{display:-webkit-box!important;-webkit-line-clamp:3;-webkit-box-orient:vertical;height:auto!important;margin:5px 5px 0;padding:0!important;font-size:8px!important;line-height:1.3!important;text-align:left!important}
 .shot-li{min-width:0;display:block}
 .shot-li>span:first-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;line-height:1.35;color:rgba(236,236,241,0.7)}
 .shot-film>a[aria-current] .shot-li>span:first-child{color:#ECECF1}
@@ -609,6 +615,9 @@ p,div{text-wrap:pretty}
   .shot-act{display:none}
   .shot-film>a[data-shot]{flex:none;display:block;width:84px;padding:4px}
   .shot-li{display:none}
+  .shot-film>a[data-shot]:has([data-same]){width:36px}
+  .shot-th[data-same]{height:43px}
+  .shot-th[data-same]::before{left:-6px;right:2px;top:50%;bottom:auto;width:auto;height:2px;margin:0}
 }
 @media (max-width:720px){
   .shot-top{grid-template-columns:minmax(0,1fr)}

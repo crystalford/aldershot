@@ -231,6 +231,14 @@ export function busyShots(runs: FillRun[]): Set<string> {
   return new Set(runs.filter((r) => !FINISHED.has(r.status)).flatMap((r) => r.refs.map((x) => `${x.section}:${x.i}`)));
 }
 
+/** Where Scout stands on one shot, for its own page: out looking, back without it, or couldn't look at all because his newest run for it broke. Null when he hasn't been sent, or has done what he was sent for. */
+export function scoutOn(ref: BlockRef, now: { busy: ReadonlySet<string>; missed: BlockRef[]; runs: FillRun[] }): "looking" | "missed" | "broke" | null {
+  const is = (r: BlockRef) => r.section === ref.section && r.i === ref.i;
+  if (now.busy.has(`${ref.section}:${ref.i}`)) return "looking";
+  if (now.missed.some(is)) return "missed";
+  return now.runs.find((r) => r.refs.some(is))?.status === "failed" ? "broke" : null;
+}
+
 /** The newest run, when it failed: said on the film page rather than left to look like nothing came back. */
 export const lastRunFailed = (runs: FillRun[]): boolean => runs[0]?.status === "failed";
 
