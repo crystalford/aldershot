@@ -948,6 +948,25 @@ async function main() {
       await go(film);
       await page.waitForTimeout(600);
       if (await page.locator(".shot-drawer").count()) return "closed, the shot opened itself again on the next visit";
+      /* Room for three: the panel has a column of its own and the player keeps its place; a press on another shot's line takes the panel with it; and a visit later is a film with no shot open, though this one was never closed. */
+      await page.setViewportSize({ width: 1600, height: 900 });
+      try {
+        await go(film);
+        await edit("s1%3A0").click();
+        const wide = await until(async () => Boolean(inPanel()) && (await page.locator(".film-room.shot-open.shot-wide > .shot-drawer").count()) === 1 || "in a wide window the panel isn't in a column of its own", 6000);
+        if (wide !== true) return wide;
+        if (!(await page.locator(".film-now .now-words").isVisible())) return "in a wide window the player lost its words to the panel";
+        await page.locator('.film-shot[data-shot="s1:1"] .film-shot-says').click({ position: { x: 6, y: 6 } });
+        const went = await until(async () => { const f = inPanel(); return Boolean(f) && new URL(f.url()).searchParams.get("at") === "s1:1" && JSON.stringify(await marked()) === '["s1:1"]'; }, 6000);
+        if (went !== true) return "with a shot open, a press on another shot's line didn't take the panel to it";
+        await page.locator("#now .now-play").click().catch(() => {});
+        await go(BASE + "/projects");
+        await go(film);
+        await page.waitForTimeout(600);
+        if (await page.locator(".shot-drawer").count()) return "left open and come back to later, the shot opened itself again";
+      } finally {
+        await page.setViewportSize({ width: 1280, height: 1000 });
+      }
       /* A window with no room for both: the link goes where it says. */
       await page.setViewportSize({ width: 1000, height: 900 });
       try {
@@ -958,6 +977,36 @@ async function main() {
         await page.setViewportSize({ width: 1280, height: 1000 });
       }
       return true;
+    });
+    /* What a person puts on a shot is in the film (decision 73, src/film-staged.ts): a clip on a shot of a section told as one scene, which the scene has no window for, plays as itself for that shot, and the scene is there again on either side. It used to be left out, seen nowhere. */
+    await press("a clip put on a shot inside a scene plays in the film: the player goes to the clip for that shot and back to the scene after it, and the storyboard shows it", async () => {
+      const made = await page.request.post(BASE + "/api/film/scene", { maxRedirects: 0 });
+      const id = ((made.headers()["location"] || "").match(/\/p\/([^/]+)\/film/) || [])[1];
+      if (!id) return "the sample didn't open: " + made.status();
+      const AT = "s1:4";
+      try {
+        await page.request.post(BASE + "/p/" + id + "/film/shot", { form: { at: AT, kind: "wanted", what: "The launch, on film" }, maxRedirects: 0 });
+        const up = await page.request.post(BASE + "/api/films/" + id + "/clips?at=" + AT, { headers: { "content-type": "video/mp4", "x-duration-ms": "2000" }, data: Buffer.from(MP4, "base64") });
+        if (up.status() !== 200) return "the clip wasn't taken: " + up.status();
+        await go(BASE + "/p/" + id + "/film");
+        const shots = await page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).shots.filter((x) => x.look !== "credits").map((x) => ({ scene: Boolean(x.scene), clip: Boolean(x.clip), look: x.look })));
+        if (shots[4].scene || !shots[4].clip || shots[4].look !== "clip") return "the shot with the clip on it is " + JSON.stringify(shots[4]);
+        if (!shots[3].scene || !shots[5].scene) return "the shots either side of it left the scene";
+        const row = page.locator('.film-shot[data-shot="' + AT + '"]');
+        if (!(await row.locator("xpath=ancestor::*[contains(@class,'sb-card')]").locator(".sb-frame video").count())) return "its card on the storyboard doesn't show the clip";
+        /* Played from that shot: the clip is what is on, and the scene is put away; one shot on, the scene is back. */
+        await row.locator(".film-shot-says").click({ position: { x: 6, y: 6 } });
+        const on = await until(async () => (await page.locator("#now .now-clip").isVisible()) && !(await page.locator("#now .now-scene").isVisible()) || "at the shot with the clip, the player shows clip=" + (await page.locator("#now .now-clip").isVisible()) + " scene=" + (await page.locator("#now .now-scene").isVisible()), 6000);
+        await page.evaluate(() => { if (document.querySelector("#now .now-state").textContent !== "paused") document.querySelector("#now .now-play").click(); });
+        if (on !== true) return on;
+        await page.locator('.film-shot[data-shot="s1:5"]').click({ position: { x: 30, y: 8 } });
+        const back = await until(async () => (await page.locator("#now .now-scene").isVisible()) && !(await page.locator("#now .now-clip").isVisible()) || "one shot on, the scene isn't back", 6000);
+        await page.evaluate(() => { if (document.querySelector("#now .now-state").textContent !== "paused") document.querySelector("#now .now-play").click(); });
+        return back;
+      } finally {
+        /* The sample is the account's one: left as it was found. */
+        await page.request.post(BASE + "/p/" + id + "/film/shot/back", { form: { at: AT, which: "all" }, maxRedirects: 0 }).catch(() => {});
+      }
     });
     /* A button that sends a form says it is working from the moment it is pressed (src/ui/client.ts); one whose form a script handles is left to that script. */
     await press("a pressed button says it is working until the page answers, and a form a script handles is left alone", async () => {

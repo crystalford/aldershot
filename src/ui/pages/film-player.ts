@@ -800,6 +800,8 @@ if (players.length) {
     /* Past either end is that end: seeking keeps to the film. */
     act(groupOf(first), "seek", ((e.clientX - r.left) / r.width) * total);
   });
+  /* The shot open beside the film, for the handlers above its own code: which it is, and the way to open another. */
+  const shotPanel = { at: () => "", open: (href) => {} };
   /* "Watch it" on a scene: play from its start. */
   document.addEventListener("click", (e) => {
     const a = e.target.closest("[data-play-from]");
@@ -810,6 +812,9 @@ if (players.length) {
     e.preventDefault();
     act(groupOf(first), "seek", Number(a.getAttribute("data-play-from")) + 0.01);
     act(groupOf(first), "play");
+    /* With a shot open beside the film, the shot pressed is the one that is open. */
+    const pressed = a.getAttribute("data-shot");
+    if (pressed && shotPanel.at() && shotPanel.at() !== pressed) shotPanel.open("/p/" + encodeURIComponent(first.root.getAttribute("data-project")) + "/film/shot?at=" + encodeURIComponent(pressed));
     if (getComputedStyle(first.root).position !== "sticky") first.root.scrollIntoView({ block: "start" });
   });
   /*
@@ -825,7 +830,7 @@ if (players.length) {
   const room = document.querySelector(".film-room:not(.film-time)");
   const SHOT_KEY = "aldershot:shot-open:" + first.root.getAttribute("data-project");
   const roomy = () => typeof matchMedia === "function" && matchMedia("(min-width:1180px)").matches;
-  let drawer = null, frame = null, full = null, shotLoads = 0, shotMarks = [];
+  let drawer = null, frame = null, full = null, shotLoads = 0, shotMarks = [], shotAt = "";
   const markShot = (at) => {
     shotMarks.forEach((x) => x.classList.remove("shot-on"));
     const row = at ? document.querySelector('.film-shot[data-shot="' + at + '"]') : null;
@@ -837,10 +842,9 @@ if (players.length) {
   };
   const closeShot = () => {
     if (!drawer) return;
-    drawer.remove(); drawer = frame = full = null;
-    room.classList.remove("shot-open");
+    drawer.remove(); drawer = frame = full = null; shotAt = "";
+    room.classList.remove("shot-open", "shot-wide");
     markShot(null);
-    try { sessionStorage.removeItem(SHOT_KEY); } catch (e) {}
   };
   const onShotLoad = () => {
     let loc = null, doc = null;
@@ -852,11 +856,11 @@ if (players.length) {
     q.delete("panel");
     const here = loc.pathname + "?" + q.toString() + loc.hash;
     full.href = here;
-    try { sessionStorage.setItem(SHOT_KEY, here); } catch (e) {}
+    shotAt = at;
     shotLoads += 1;
     const theirs = doc.querySelector("[data-film-rev]"), mine = room.getAttribute("data-film-rev");
     /* Never on the panel's first page: a page made again opens the panel again, and that one is drawn from the same film. */
-    if (shotLoads > 1 && theirs && mine && theirs.getAttribute("data-film-rev") !== mine) { location.reload(); return; }
+    if (shotLoads > 1 && theirs && mine && theirs.getAttribute("data-film-rev") !== mine) { try { sessionStorage.setItem(SHOT_KEY, here); } catch (e) {} location.reload(); return; }
     const row = markShot(at);
     if (row && row.hasAttribute("data-play-from") && !first.isPlaying()) act(groupOf(first), "seek", Number(row.getAttribute("data-play-from")) + 0.01);
   };
@@ -871,7 +875,6 @@ if (players.length) {
       full = document.createElement("a");
       full.textContent = "Open as a full page";
       full.setAttribute("data-shot-full", "");
-      full.addEventListener("click", () => { try { sessionStorage.removeItem(SHOT_KEY); } catch (e) {} });
       const shut = document.createElement("button");
       shut.type = "button";
       shut.textContent = "Close";
@@ -882,8 +885,11 @@ if (players.length) {
       frame.addEventListener("load", onShotLoad);
       bar.append(name, full, shut);
       drawer.append(bar, frame);
-      first.root.appendChild(drawer);
+      /* Room for three: the panel has a column to itself, the whole height of the window, and the player keeps its place. Less: it goes under the player. Chosen as it opens; a frame moved in the page loads again. */
+      const three = matchMedia("(min-width:1500px)").matches;
+      (three ? room : first.root).appendChild(drawer);
       room.classList.add("shot-open");
+      if (three) room.classList.add("shot-wide");
     }
     shotLoads = 0;
     const u = new URL(href, location.href);
@@ -891,6 +897,8 @@ if (players.length) {
     frame.src = u.pathname + u.search + u.hash;
   };
   if (room) {
+    shotPanel.at = () => (drawer ? shotAt : "");
+    shotPanel.open = openShot;
     document.addEventListener("click", (e) => {
       const a = e.target.closest && e.target.closest('a[href*="/film/shot?at="]');
       if (!a || a.hasAttribute("data-shot-full") || (a.target && a.target !== "_self") || !roomy() || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -899,7 +907,8 @@ if (players.length) {
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && drawer) closeShot(); });
     if (typeof matchMedia === "function") matchMedia("(min-width:1180px)").addEventListener("change", () => { if (!roomy()) closeShot(); });
-    try { const was = sessionStorage.getItem(SHOT_KEY); if (was && roomy()) openShot(was); } catch (e) {}
+    /* Only the page that made itself again for the panel opens it again, once: a visit later is a film with no shot open. */
+    try { const was = sessionStorage.getItem(SHOT_KEY); sessionStorage.removeItem(SHOT_KEY); if (was && roomy()) openShot(was); } catch (e) {}
   }
   /* THE LIST FOLLOWS THE FILM. The row of the shot that is on is lit; its section is opened and the row brought into view, unless the person is reading somewhere else in the list by hand. */
   let lit = null, scrolledAt = 0;

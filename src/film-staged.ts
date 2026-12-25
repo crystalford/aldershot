@@ -145,8 +145,18 @@ export function withScenes(shots: PlayShot[], scenes: FilmScene[]): PlayShot[] {
     const first = !began.has(s.section);
     if (first) began.set(s.section, s.startS);
     if (typeof st === "string") return first ? { ...s, label: `This section’s scene can’t play. ${st}` } : s;
-    /* A scene shows its own words and its own credits, and nothing is laid over it, except whose footage it is while a clip is in it. A clip on a shot the scene has no window for isn't in the film: not seen, so not heard either. */
     const line = Object.entries(st.clips ?? {}).find(([, c]) => c.shot === n)?.[0];
+    /*
+     * WHAT A PERSON PUT ON A SHOT IS IN THE FILM (decision 73). A clip, a
+     * photo or a run of them (a montage is its first piece's kind) on a shot the scene has no window for cuts in
+     * over the scene: the film goes to it for that shot, as the shot it is,
+     * and comes back to the scene where the scene would have been by then.
+     * It used to be left out, seen and heard nowhere, while the shot's own
+     * page said its picture was in and the film counted it as footage: the
+     * first real clip put on "The moon child" went nowhere.
+     */
+    if (!line && (s.clip || s.photo)) return { ...s, tin: first ? s.tin : "cut", ...(first ? { stage: st } : {}) };
+    /* A scene shows its own words and its own credits, and nothing is laid over it, except whose footage it is while a clip is in it. */
     return { ...s, label: line ? s.label : "", faint: false, captions: false, kinetic: false, ramp: null, montage: undefined, credit: line ? s.credit : null, ...(line ? {} : { clip: null, lead: undefined, tail: undefined }), tin: first ? s.tin : "cut", scene: { key: s.section, at: Math.round((s.startS - began.get(s.section)!) * 1000) / 1000 }, ...(first ? { stage: st } : {}) };
   });
 }

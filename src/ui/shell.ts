@@ -514,13 +514,17 @@ p,div{text-wrap:pretty}
 /* A shot open beside the film (decision 72): the storyboard on the left, and on the right the player with the shot's own page under it. The conversation steps aside while one is open. */
 .film-room.shot-open,.film-room.film-board.shot-open{grid-template-columns:minmax(0,1fr) minmax(440px,560px);grid-template-areas:"main now"}
 .film-room.shot-open>.film-talk{display:none}
-.film-room.shot-open .film-now{display:flex;flex-direction:column;height:calc(100vh - 104px);min-height:520px}
-.film-room.shot-open .film-now>*{flex:none}
-.film-room.shot-open .film-now .now-theatre{width:min(100%,380px);margin:0 auto}
-/* What the shot says and where it is in the film are in the panel and on the storyboard: the player keeps its picture and its buttons. */
-.film-room.shot-open .film-now>div:has(>.now-words),.film-room.shot-open .film-now>div:has(>.now-pos){display:none!important}
-.film-room.shot-open .film-now>.sb-stands{display:none}
-.film-room.shot-open .film-now>.shot-drawer{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin-top:14px;border-radius:14px;overflow:hidden;background:#101013;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1),0 18px 50px rgba(0,0,0,0.35)}
+.shot-drawer{min-height:0;display:flex;flex-direction:column;border-radius:14px;overflow:hidden;background:#101013;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1),0 18px 50px rgba(0,0,0,0.35)}
+/* Under the player, where the window has room for two columns: the player keeps its picture and its buttons, and what the shot says and where it is are in the panel and on the storyboard. */
+.film-room.shot-open:not(.shot-wide) .film-now{display:flex;flex-direction:column;height:calc(100vh - 104px);min-height:520px}
+.film-room.shot-open:not(.shot-wide) .film-now>*{flex:none}
+.film-room.shot-open:not(.shot-wide) .film-now .now-theatre{width:min(100%,380px,calc((100vh - 470px) * 1.78));min-width:220px;margin:0 auto}
+.film-room.shot-open:not(.shot-wide) .film-now>div:has(>.now-words),.film-room.shot-open:not(.shot-wide) .film-now>div:has(>.now-pos){display:none!important}
+.film-room.shot-open:not(.shot-wide) .film-now>.sb-stands{display:none}
+.film-room.shot-open:not(.shot-wide) .film-now>.shot-drawer{flex:1 1 auto;margin-top:14px}
+/* In a column of its own, the height of the window, where there is room for three: storyboard, player, shot. */
+.film-room.shot-open.shot-wide,.film-room.film-board.shot-open.shot-wide{grid-template-columns:minmax(0,1fr) 300px minmax(420px,500px);grid-template-areas:"main now shot"}
+.film-room.shot-wide>.shot-drawer{grid-area:shot;position:sticky;top:88px;height:calc(100vh - 104px);min-height:420px}
 .shot-drawer-bar{flex:none;display:flex;gap:14px;align-items:center;justify-content:flex-end;padding:7px 10px 7px 16px;background:#17171B;border-bottom:1px solid rgba(255,255,255,0.06)}
 .shot-drawer-bar>span{margin-right:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7)}
 .shot-drawer-bar>a{font-size:12px;color:rgba(236,236,241,0.45);text-decoration:none}

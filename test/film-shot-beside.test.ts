@@ -101,12 +101,18 @@ test("the film page's half: wide enough it opens the shot beside the film, follo
   /* Not the Timeline, whose room is laid out another way. */
   assert.ok(js.includes('const room = document.querySelector(".film-room:not(.film-time)");'));
   /* Made again from the film as it now is: never on the panel's first page, so a page made again can't make itself again. */
-  assert.ok(js.includes('if (shotLoads > 1 && theirs && mine && theirs.getAttribute("data-film-rev") !== mine) { location.reload(); return; }'));
+  assert.ok(js.includes('if (shotLoads > 1 && theirs && mine && theirs.getAttribute("data-film-rev") !== mine) { try { sessionStorage.setItem(SHOT_KEY, here); } catch (e) {} location.reload(); return; }'));
   assert.ok(js.includes("shotLoads = 0;") && js.includes("shotLoads += 1;"));
   /* Sent on to something that isn't a shot, the panel gives the whole window to it. */
   assert.ok(js.includes("if (!/\\/film\\/shot$/.test(loc.pathname)) { location.href = loc.href; return; }"));
-  /* The panel comes back where it was, until it is closed. */
-  assert.ok(js.includes("try { sessionStorage.setItem(SHOT_KEY, here); } catch (e) {}") && js.includes("try { const was = sessionStorage.getItem(SHOT_KEY); if (was && roomy()) openShot(was); } catch (e) {}"));
+  /* Only the page that made itself again opens the panel again, and only once: where it was is written down as it reloads and nowhere else, and read once. */
+  assert.equal(js.split("sessionStorage.setItem(SHOT_KEY").length, 2);
+  assert.ok(js.includes("try { const was = sessionStorage.getItem(SHOT_KEY); sessionStorage.removeItem(SHOT_KEY); if (was && roomy()) openShot(was); } catch (e) {}"));
+  /* With a shot open, a press on another shot's line opens that one; with none open it only plays. */
+  assert.ok(js.includes('if (pressed && shotPanel.at() && shotPanel.at() !== pressed) shotPanel.open("/p/" + encodeURIComponent(first.root.getAttribute("data-project")) + "/film/shot?at=" + encodeURIComponent(pressed));'));
+  assert.ok(js.includes('shotPanel.at = () => (drawer ? shotAt : "");') && js.includes("shotPanel.open = openShot;"));
+  /* Room for three columns: the panel has its own, and the player keeps its place. */
+  assert.ok(js.includes('const three = matchMedia("(min-width:1500px)").matches;') && js.includes("(three ? room : first.root).appendChild(drawer);") && js.includes('if (three) room.classList.add("shot-wide");') && js.includes('room.classList.remove("shot-open", "shot-wide");'));
   assert.ok(js.includes('document.addEventListener("keydown", (e) => { if (e.key === "Escape" && drawer) closeShot(); });'));
   /* "You were here" is for coming back from a shot's own page. */
   assert.ok(js.includes("if (!a || e.defaultPrevented) return;"));

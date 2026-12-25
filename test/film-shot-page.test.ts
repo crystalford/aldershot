@@ -202,6 +202,12 @@ test("a shot whose picture is in keeps the ways to another one a press away, and
   const rest = on.slice(on.indexOf("<details data-other"));
   assert.ok(!rest.includes('id="clip"') && rest.includes('id="stock"') && rest.includes('id="link"'), "and the other ways are still a press away");
   assert.ok(!html.includes("data-on-shot"), "with nothing on it there is no such box");
+  /* And its row says what it is, a clip or a photo, with no word of what would have been recommended in its place. */
+  const rowOf = (h: string) => h.slice(h.indexOf('<details data-row="picture">'), h.indexOf("</summary>", h.indexOf('<details data-row="picture">')));
+  const rec = { way: "sketch" as const, why: "Because." };
+  assert.ok(rowOf(page("s9:0", { link: LINK, clip, rec } as Partial<ShotPageData>)).includes(`class="shot-val">${ROW.clipOn}</span>`) && !page("s9:0", { link: LINK, clip, rec } as Partial<ShotPageData>).includes('id="rec"'));
+  assert.ok(rowOf(page("s9:0", { link: LINK, clip: { ...clip, mime: "image/jpeg" } } as Partial<ShotPageData>)).includes(`class="shot-val">${ROW.photoOn}</span>`));
+  assert.ok(rowOf(page("s9:0", { link: LINK, rec })).includes('id="rec"') && !rowOf(page("s9:0", { link: LINK, rec })).includes(ROW.clipOn));
 });
 
 test("ACCEPTANCE: the film's shots are beside the page — every one a link, this one marked, a gap drawn as a gap, an unrecorded line dotted", () => {

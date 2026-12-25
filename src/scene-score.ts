@@ -132,7 +132,8 @@ export function scoreOf(scene: TimedScene, said: Array<{ at: number; dur: number
 export function filmScores(shots: PlayShot[]): Record<string, { at: number; score: Score }> {
   const out: Record<string, { at: number; score: Score }> = {}, one = new Set(shots.map((s) => s.scene?.key ?? "")).size === 1;
   for (const s of shots) {
-    if (!s.stage || !s.scene) continue;
+    /* The scene is on its section's first shot, which may itself be a shot the film cuts away to (src/film-staged.ts): the scene still starts where the section does. */
+    if (!s.stage) continue;
     const own = shots.filter((x) => x.scene?.key === s.section);
     out[s.section] = { at: s.startS, score: { ...scoreOf((s.stage as Stage).scene, own.map((x) => ({ at: x.scene!.at, dur: x.dur, heard: Boolean(x.sound.take || x.clip?.sound), silent: x.sound.mode === "silence" }))), ...(one ? { loop: true } : {}) } };
   }

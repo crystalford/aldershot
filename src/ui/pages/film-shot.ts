@@ -1073,7 +1073,7 @@ export const WAYS_IN: Record<WayIn, readonly [string, string]> = {
   link: ["Paste a link", "It plays from where it lives."],
 };
 export const MADE_HEAD = "How this shot is made";
-export const ROW = { realNot: { not: "Something real, not found yet", looking: "Something real, Scout is looking" }, picture: "Picture", words: "Words", sound: "Sound", onScreen: "Text on screen", voNot: "Voiceover, not recorded yet", voRec: "Voiceover, recorded", theirs: "In their words", told: "How it’s told", look: "Look", camera: "Camera", comes: "Comes in", cut: "On a cut", dissolve: "On a dissolve", length: "Length" } as const;
+export const ROW = { clipOn: "A clip", photoOn: "A photo", realNot: { not: "Something real, not found yet", looking: "Something real, Scout is looking" }, picture: "Picture", words: "Words", sound: "Sound", onScreen: "Text on screen", voNot: "Voiceover, not recorded yet", voRec: "Voiceover, recorded", theirs: "In their words", told: "How it’s told", look: "Look", camera: "Camera", comes: "Comes in", cut: "On a cut", dissolve: "On a dissolve", length: "Length" } as const;
 export const ROW_CHANGE = "Change";
 export const SAVE_SHOT = "Save changes";
 export const OTHER_PICTURE = "Give this shot a different picture";
@@ -1223,6 +1223,8 @@ export function renderShot(d: ShotPageData): string {
       </details>`
       : "";
   const recWhy = d.rec ? `<span id="rec" class="shot-why"><i aria-hidden="true" style="background:#6F8CFF"></i><span><span style="color:#6F8CFF;font-weight:600">Aldershot recommends <span data-content>${REC_SAYS[d.rec.way]}</span>.</span> <span data-content>${esc(d.rec.why)}</span></span></span>` : "";
+  /* Something the person put on the shot is what its picture is: said as that, and not as the kind the plan gave it or what Aldershot would have recommended in its place. */
+  const onIt = d.clip && CLIP_KINDS.includes(b.picture.kind) && !missing ? (isPhoto(d.clip) ? ROW.photoOn : ROW.clipOn) : null;
   const tinNow = d.wide ? (b.own?.tin ?? (d.i === 0 && d.wide.dissolve ? "dissolve" : "cut")) : "cut";
   const cam = b.camera?.move ?? (photoOn && d.wide?.photos ? "table" : "in");
   const soundRow: [k: string, v: string, sub: string] =
@@ -1311,9 +1313,9 @@ export function renderShot(d: ShotPageData): string {
       ${row(
         "picture",
         ROW.picture,
-        scout ? ROW.realNot[scout === "looking" ? "looking" : "not"] : WAY_TEXT[way].name,
+        scout ? ROW.realNot[scout === "looking" ? "looking" : "not"] : onIt ?? WAY_TEXT[way].name,
         esc(b.picture.what),
-        recWhy,
+        onIt ? "" : recWhy,
         `<div data-content style="font-size:11.5px;color:rgba(236,236,241,0.5)">${esc(wayNow(b))}</div>
       <div style="margin-top:8px;font-size:12.5px;color:${C.ink70}">Every shot starts as a sketch. Make it…</div>
       <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">${ways}</div>
