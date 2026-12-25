@@ -304,7 +304,7 @@ test("ACCEPTANCE: the page says what stays, what is new, what is reworded and wh
   const script = para("# One", A, B, "# Two", "Nobody ever asked what the roots had been doing.", D, N), page = async (more: object) => renderSwap({ projectId: "p1", title: "Dust", script, film: (await f.now()).film, before: (await scriptsBefore(f.db, f.id))[0] ?? null, aside: await setAside(f.db, f.id), seen: null, ...more });
   const seen = (await seeSwap(f.db, f.id, script, "Dust"))!, html = await page({ seen });
   assert.ok(!html.includes(SWAP_READ), "nobody is told to record again what was never recorded");
-  assert.deepEqual(swapCounts(seen), { stay: 3, reworded: 1, fresh: 1, aside: 1 });
+  assert.deepEqual(swapCounts(seen), { stay: 3, reworded: 1, fresh: 1, clips: 0, aside: 1 });
   assert.ok(html.includes("3 lines stay as they are, 1 is reworded, 1 is new and 1 is no longer in it."), (/class="swap-says"[^>]*>([^<]*)/.exec(html) ?? [])[1]);
   assert.ok(html.includes("Keeps its photo") && html.indexOf('class="swap-aside"') < html.indexOf('class="swap-section"'));
   assert.equal(html.split('value="use"').length, 3, "the press is at the top and at the bottom");

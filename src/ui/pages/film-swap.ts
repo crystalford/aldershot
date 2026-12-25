@@ -16,6 +16,8 @@ import { hasWords } from "../../film-plan.ts";
 import type { FilmClip } from "../../film-clips.ts";
 import { isPhoto } from "../../film-clips.ts";
 import type { Has, Line, ScriptBefore, SwapSeen } from "../../film-swap-store.ts";
+import { fmt } from "../../rules.ts";
+import { handoff } from "./handoff.ts";
 import { touched } from "./projects.ts";
 
 export const SWAP_HEAD = "Change the script";
@@ -30,6 +32,7 @@ export const SWAP_ASIDE_SAYS = "The new script has no place for these. They’re
 export const SWAP_WHOLE = "Nothing changes here";
 export const SWAP_SCENES = "Told as one scene until now, and not any more, because its lines changed. It goes back to separate shots, and you can make it a scene again:";
 export const SWAP_TAG = { fresh: "New", reworded: "Reworded" } as const;
+export const SWAP_CLIP = "New clip";
 export const SWAP_READ = "Record it again";
 export const SWAP_HAS = { clip: "clip", photo: "photo", picture: "picture", take: "recording", find: "link", claim: "source" } as const;
 export const BACK_HEAD = "The script before this one";
@@ -67,19 +70,21 @@ const has = (h: Has, says = "Keeps its"): string => {
 const thumb = (c: FilmClip): string => (isPhoto(c) ? `<img src="/media/${esc(c.key)}" alt="" loading="lazy" style="display:block;width:100%;height:100%;object-fit:cover">` : `<video src="/media/${esc(c.key)}#t=${((c.fromMs + 400) / 1000).toFixed(1)}" muted playsinline preload="metadata" style="display:block;width:100%;height:100%;object-fit:cover"></video>`);
 
 /** What changes, counted: only the lines somebody says. */
-export function swapCounts(s: SwapSeen): { stay: number; reworded: number; fresh: number; aside: number } {
+export function swapCounts(s: SwapSeen): { stay: number; reworded: number; fresh: number; clips: number; aside: number } {
   const lines = s.sections.flatMap((x) => x.lines).filter((l) => l.words);
-  return { stay: lines.filter((l) => l.how === "same").length, reworded: lines.filter((l) => l.how === "reworded").length, fresh: lines.filter((l) => l.how === null).length, aside: s.aside.filter((l) => l.words || l.has.clip).length };
+  return { stay: lines.filter((l) => l.how === "same").length, reworded: lines.filter((l) => l.how === "reworded").length, fresh: lines.filter((l) => l.how === null).length, clips: s.sections.flatMap((x) => x.lines).filter((l) => l.link).length, aside: s.aside.filter((l) => l.words || l.has.clip).length };
 }
 /** Whether it is, line for line, the film there already is. */
-export const swapSame = (s: SwapSeen): boolean => s.sections.every((x) => x.whole) && !s.swap.lines.length && !s.aside.length && s.sections.map((x) => x.id).join() === s.was.join();
+export const swapSame = (s: SwapSeen): boolean => !s.changes && s.sections.every((x) => x.whole) && !s.swap.lines.length && !s.aside.length && s.sections.map((x) => x.id).join() === s.was.join();
 
+/** A clip the script links to: where it is, and the part to use. */
+const linkSays = (l: NonNullable<Line["link"]>): string => `from ${l.who ?? new URL(l.url).hostname.replace(/^www\./, "")}${l.atS !== undefined ? `, ${fmt(l.atS)}${l.tillS !== undefined ? ` to ${fmt(l.tillS)}` : ""}` : ""}`;
 /** The clip itself, small, so a line is known by its picture. */
 const small = (h: Has): string => (h.clip ? `<div style="flex:none;width:80px;height:45px;border-radius:5px;overflow:hidden;background:${C.canvas}">${thumb(h.clip)}</div>` : "");
 function lineRow(l: Line): string {
   const fresh = l.how === null, re = l.how === "reworded", keeps = has(l.has);
   const tag = fresh ? `<span style="color:${ACCENT.green}">${SWAP_TAG.fresh}</span>` : re ? `<span style="color:${ACCENT.cyan}">${SWAP_TAG.reworded}</span>` : "";
-  const note = [tag, keeps ? `<span data-content>${keeps}</span>` : "", l.again ? `<span>${SWAP_READ}</span>` : ""].filter(Boolean).join(`<span aria-hidden="true" style="color:${C.ink32}"> · </span>`);
+  const note = [tag, keeps ? `<span data-content>${keeps}</span>` : "", l.link ? `<span style="color:${ACCENT.cyan}">${SWAP_CLIP}</span> <span data-content>${esc(linkSays(l.link))}</span>` : "", l.again ? `<span>${SWAP_READ}</span>` : ""].filter(Boolean).join(`<span aria-hidden="true" style="color:${C.ink32}"> · </span>`);
   return `<div class="swap-line" data-how="${l.how ?? "new"}" style="display:flex;gap:14px;align-items:flex-start;padding:10px 0;border-top:1px solid ${C.hairline}"><div style="flex:1;min-width:0">
     <div data-content style="font-size:${SIZE.body};line-height:1.55;color:${fresh || re ? C.ink : C.ink70}">${l.words ? esc(l.words) : `<span style="color:${C.ink45}">${esc(l.what)}</span>`}</div>
     ${note ? `<div style="margin-top:4px;font-size:${SIZE.meta};color:${C.ink45}">${note}</div>` : ""}</div>${small(l.has)}
@@ -93,7 +98,7 @@ function preview(d: SwapPageData, s: SwapSeen): string {
       <form method="post" action="/p/${esc(d.projectId)}/film/script" style="margin:0"><input type="hidden" name="do" value="edit"><textarea name="script" data-content hidden>${esc(d.script)}</textarea><button type="submit" style="${quiet}">${SWAP_EDIT}</button></form>
     </div>`;
   if (same) return `<div style="margin-top:22px;font-size:${SIZE.body}">${SWAP_SAME}</div>${go}`;
-  const says = [`${count(n.stay, "line")} ${n.stay === 1 ? "stays" : "stay"} as ${n.stay === 1 ? "it is" : "they are"}`, n.reworded ? `${n.reworded} ${n.reworded === 1 ? "is" : "are"} reworded` : "", n.fresh ? `${n.fresh} ${n.fresh === 1 ? "is" : "are"} new` : "", n.aside ? `${n.aside} ${n.aside === 1 ? "is" : "are"} no longer in it` : ""].filter(Boolean);
+  const says = [`${count(n.stay, "line")} ${n.stay === 1 ? "stays" : "stay"} as ${n.stay === 1 ? "it is" : "they are"}`, n.reworded ? `${n.reworded} ${n.reworded === 1 ? "is" : "are"} reworded` : "", n.fresh ? `${n.fresh} ${n.fresh === 1 ? "is" : "are"} new` : "", n.aside ? `${n.aside} ${n.aside === 1 ? "is" : "are"} no longer in it` : "", n.clips ? `there ${n.clips === 1 ? "is" : "are"} ${count(n.clips, "new clip")}` : ""].filter(Boolean);
   const aside = s.aside.filter((l) => l.words || l.has.clip);
   return `<div class="swap-says" data-content style="margin-top:22px;font-size:20px;line-height:1.5;font-weight:600">${says.length > 1 ? `${says.slice(0, -1).join(", ")} and ${says.at(-1)}` : says[0]}.</div>
     <div style="margin-top:6px;${say}">${SWAP_SAFE}</div>${go}
@@ -101,8 +106,8 @@ function preview(d: SwapPageData, s: SwapSeen): string {
     ${s.scenes.length ? `<div style="margin-top:18px;${say}">${SWAP_SCENES} <span data-content>${s.scenes.map((t) => `“${esc(t)}”`).join(", ")}</span></div>` : ""}
     <div style="margin-top:26px">${s.sections
       .map((x) => {
-        const quietly = x.whole && x.lines.every((l) => l.how !== "reworded");
-        return `<details class="swap-section"${quietly ? "" : " open"} style="margin-top:10px;padding:0 18px;border-radius:${RADIUS.card};background:${C.surface}"><summary style="list-style:none;cursor:pointer;display:flex;gap:12px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;padding:14px 0"><span data-content style="font-size:${SIZE.body};font-weight:600">${esc(x.title)}</span>${quietly ? `<span style="font-size:${SIZE.meta};color:${C.ink45}">${SWAP_WHOLE}</span>` : ""}</summary>${x.lines.filter((l) => l.words || l.has.clip || l.has.picture).map(lineRow).join("")}</details>`;
+        const quietly = x.whole && x.lines.every((l) => l.how !== "reworded" && !l.link);
+        return `<details class="swap-section"${quietly ? "" : " open"} style="margin-top:10px;padding:0 18px;border-radius:${RADIUS.card};background:${C.surface}"><summary style="list-style:none;cursor:pointer;display:flex;gap:12px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;padding:14px 0"><span data-content style="font-size:${SIZE.body};font-weight:600">${esc(x.title)}</span>${quietly ? `<span style="font-size:${SIZE.meta};color:${C.ink45}">${SWAP_WHOLE}</span>` : ""}</summary>${x.lines.filter((l) => l.words || l.has.clip || l.has.picture || l.link).map(lineRow).join("")}</details>`;
       })
       .join("")}</div>${go}`;
 }
@@ -119,6 +124,7 @@ export function renderSwap(d: SwapPageData): string {
     <div style="margin-top:8px;${say}">${SWAP_SAYS}</div>
     ${d.problem ? `<div data-content role="alert" style="margin-top:16px;font-size:${SIZE.body};line-height:1.6">${esc(d.problem)}</div>` : ""}
     ${post(`<textarea name="script" data-content required rows="22" aria-label="${SWAP_HEAD}" style="${field};margin-top:16px">${esc(d.script)}</textarea><button type="submit" style="${strong};margin-top:12px">${SWAP_SEE}</button>`)}
+    ${handoff()}
     ${
       d.aside.length
         ? `<section id="aside" style="margin-top:38px;scroll-margin-top:96px"><div style="font-size:${SIZE.body};font-weight:600">${LEFT_HEAD}</div><div style="margin-top:4px;${say}">${LEFT_SAYS}</div>${d.aside

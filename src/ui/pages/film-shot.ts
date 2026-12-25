@@ -133,6 +133,8 @@ export function wayNow(b: Pick<ComputedBlock, "picture">): string {
   return `In the film now: ${WAY_TEXT[wayOf(b.picture.kind)].name.toLowerCase()}${st === "drafted" ? ", a draft waiting for you" : st === "found" ? ", a find waiting for you" : need === "empty" ? ", not made yet" : ""}`;
 }
 
+/** What the person's own script says a clip can be used under (src/film-cues.ts). */
+export const LINK_TERMS = "Your script says:";
 export const FACE_GO = "Use this shot as the project’s picture", FACE_IS = "This shot is the project’s picture.";
 export interface ShotPageData {
   /** Whether this shot can be the picture the project is known by (src/film-face.ts), or is. Absent: it has nothing to show. */
@@ -396,7 +398,7 @@ function linkForm(projectId: string, at: string, l: NonNullable<ShotPageData["li
   const now = f
     ? `<div style="margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.cyan};font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${
         f.quote ? `<span data-content>“${esc(f.quote)}”</span><br>` : ""
-      }<span data-content>${esc(findFrom(f))}</span> · <a href="${esc(atMoment(f.url, f.startS))}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline">${isArticle(f.adapter) ? OPEN_ARTICLE : `Open it at <span data-content>${fmt(Math.floor(f.startS))}</span>`} &nearr;</a>${
+      }<span data-content>${esc(findFrom(f))}</span> · <a href="${esc(atMoment(f.url, f.startS))}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline">${isArticle(f.adapter) ? OPEN_ARTICLE : `Open it at <span data-content>${fmt(Math.floor(f.startS))}</span>`} &nearr;</a>${f.terms ? `<br>${LINK_TERMS} <span data-content>${esc(f.terms)}</span>` : ""}${
         /* What checking the link found (src/link-check.ts): its own sentence, the place's own words in it. */
         f.yours && f.check ? `<br><span data-content style="font-size:12.5px;color:${f.check.state === "there" && f.check.inside !== false ? C.ink70 : ACCENT.red}">${esc(f.check.says)}</span>` : ""
       }</div>`

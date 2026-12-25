@@ -279,7 +279,7 @@ export interface SectionRule {
    * second. Linked, never downloaded (invariant 9); nothing here checks it,
    * and the film says so wherever it shows it (src/film-crew.ts, linkFinds).
    */
-  link?: { url: string; atS?: number };
+  link?: { url: string; atS?: number; /** Where the part to use ends, whose it is and on what terms, as the person's script says (src/film-cues.ts). Their word, never checked. */ tillS?: number; who?: string; terms?: string };
   /**
    * pick: which of a line's takes, or a shot's drawings, is the one in the
    * film — the canvas's "Use this one" and "Pick one to put it back". The
@@ -465,11 +465,13 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
   if (kind === "link") {
     const l = o.link as Record<string, unknown>;
     if (typeof l !== "object" || l === null || Array.isArray(l)) fail("rule.link", "expected an object");
-    for (const k of Object.keys(l)) if (!["url", "atS"].includes(k)) fail(`rule.link.${k}`, "not part of a link");
+    for (const k of Object.keys(l)) if (!["url", "atS", "tillS", "who", "terms"].includes(k)) fail(`rule.link.${k}`, "not part of a link");
     const url = str(l.url, "rule.link.url").trim();
     if (!/^https?:\/\/\S+$/i.test(url)) fail("rule.link.url", "a link has to be a web address");
     if (l.atS !== undefined && !(Number.isInteger(l.atS) && (l.atS as number) >= 0)) fail("rule.link.atS", "expected whole seconds from the start");
-    r.link = { url, ...(l.atS !== undefined ? { atS: l.atS as number } : {}) };
+    if (l.tillS !== undefined && !(Number.isInteger(l.tillS) && (l.tillS as number) > ((l.atS as number | undefined) ?? 0))) fail("rule.link.tillS", "expected whole seconds, after where it starts");
+    const who = l.who === undefined ? "" : str(l.who, "rule.link.who").trim(), terms = l.terms === undefined ? "" : str(l.terms, "rule.link.terms").trim();
+    r.link = { url, ...(l.atS !== undefined ? { atS: l.atS as number } : {}), ...(l.tillS !== undefined ? { tillS: l.tillS as number } : {}), ...(who ? { who } : {}), ...(terms ? { terms } : {}) };
   }
   if (kind === "shot") {
     if (o.picture === undefined && o.line === undefined && o.device === undefined && o.secs === undefined && o.own === undefined && o.camera === undefined && o.shape === undefined && o.look === undefined && o.hear === undefined) fail("rule", "a shot rule changes the picture, the line, how the shot is told, how long it is or what it does against a film-wide rule, and this one changes none of them");

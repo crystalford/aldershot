@@ -58,6 +58,8 @@ export interface Find {
    * on Scout's, which he verified against the source's own words.
    */
   yours?: true;
+  /** On a link of theirs: what they said it can be used under (src/film-cues.ts). Nobody here has checked it. */
+  terms?: string;
   /** For a pasted link: what checking it found (src/link-check.ts) — that it's there, what and whose; never its words. */
   check?: LinkCheck;
   /** Which of Scout's sources it came from ("gdelt_news" is an article), and when the source says it was published: what the card drawn from it shows (src/find-card.ts). */
@@ -84,8 +86,9 @@ export function linkFinds(rules: SectionRule[]): Find[] {
       at: r.at ?? 0,
       url: r.link!.url,
       title: null,
-      channel: null,
+      channel: r.link!.who ?? null,
       quote: "",
+      ...(r.link!.terms ? { terms: r.link!.terms } : {}),
       startS: r.link!.atS ?? 0,
       yours: true as const,
     }));
@@ -138,7 +141,7 @@ export const findFrom = (f: Find): string =>
   f.yours
     ? f.check?.state === "there" && (f.check.title || f.check.who)
       ? `Your link: ${[f.check.title, f.check.who].filter(Boolean).join(" · ")}`
-      : "Your link, not checked by Aldershot"
+      : f.channel ? `Your link: ${f.channel}, not checked by Aldershot` : "Your link, not checked by Aldershot"
     : [f.title, f.channel].filter(Boolean).join(" · ") || f.url;
 
 /** The latest verified find for each shot, from this project's fill runs. */

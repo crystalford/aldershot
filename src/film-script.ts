@@ -33,6 +33,7 @@
  * PURE. src/film-store.ts keeps the plan it makes.
  */
 
+import { cuesIn, quietShot, withCue, type Cue, type CueLink } from "./film-cues.ts";
 import { MIN_BLOCK_S, parseFilmPlan, WORDS_PER_S, type FilmPlan, type PlanBlock, type PlanSection } from "./film-plan.ts";
 
 /** The longest script taken in one go: about three hours of speech. */
@@ -161,6 +162,10 @@ export function shotsOf(said: string[]): PlanBlock[] {
  */
 export interface Guide {
   shots(paragraph: string): PlanBlock[];
+  /** The words a cue goes with, which are one shot however long. */
+  one(words: string, cue: Cue): PlanBlock;
+  /** A shot a cue asks for with nothing said over it. */
+  quiet(b: PlanBlock, cue: Cue): PlanBlock;
   /** Whether the paragraph just made into these shots starts a scene of its own. Null: the length decides. */
   starts(next: PlanBlock[], open: PlanBlock[]): boolean | null;
   title(blocks: PlanBlock[]): string | null;
@@ -180,15 +185,15 @@ export interface ScriptIn {
  * goes on meaning what it did. It goes in the last act, unless it brings
  * acts of its own.
  */
-export function addToPlan(plan: FilmPlan, script: string, /** A number no section has had yet, where one the film no longer shows had a higher one than any it does (src/film-swap-store.ts). */ past = 0): { plan: FilmPlan; added: string[] } {
-  const stand = "\u0000", more = scriptToPlan({ title: stand, script }), own = more.acts[0] !== stand || more.acts.length > 1;
+export function addToPlan(plan: FilmPlan, script: string, /** A number no section has had yet, where one the film no longer shows had a higher one than any it does (src/film-swap-store.ts). */ past = 0): { plan: FilmPlan; added: string[]; links: FilmOf["links"] } {
+  const stand = "\u0000", { plan: more, links } = scriptToFilm({ title: stand, script }), own = more.acts[0] !== stand || more.acts.length > 1;
   const acts = own ? [...plan.acts, ...more.acts.map((a) => (a === stand ? plan.acts.at(-1)! : a))] : plan.acts, from = own ? plan.acts.length : plan.acts.length - 1;
   let n = Math.max(past, ...plan.sections.map((s) => Number(/^s(\d+)$/.exec(s.id)?.[1] ?? 0)));
   /* A part arrives and leaves: a moment before anything is said and one after, for the picture to come up in and go. */
   const room = (dur: number, what: string): PlanBlock => ({ dur, picture: { kind: "sketch", what, status: "have" }, sound: { mode: "breathe", text: what, status: "" } });
   const sections = more.sections.map((s) => ({ ...s, id: `s${++n}`, act: from + s.act, blocks: [room(ROOM_IN_S, "The picture comes up"), ...s.blocks, room(ROOM_OUT_S, "It holds, and goes")] }));
   const all = [...plan.sections, ...sections], total = all.reduce((k, s) => k + s.blocks.reduce((m, b) => m + b.dur, 0), 0);
-  return { plan: parseFilmPlan({ ...plan, acts, sections: all, targetS: Math.max(plan.targetS, Math.ceil(total / 60) * 60) }), added: sections.map((s) => s.id) };
+  return { plan: parseFilmPlan({ ...plan, acts, sections: all, targetS: Math.max(plan.targetS, Math.ceil(total / 60) * 60) }), added: sections.map((s) => s.id), /* Past the moment the part comes up in. */ links: links.map((l) => ({ ...l, section: sections[more.sections.findIndex((s) => s.id === l.section)].id, i: l.i + 1 })) };
 }
 
 /**
@@ -196,7 +201,40 @@ export function addToPlan(plan: FilmPlan, script: string, /** A number no sectio
  * Throws ScriptError, as a sentence the page can show, when there is nothing
  * to lay out.
  */
-export function scriptToPlan(input: ScriptIn, guide?: Guide): FilmPlan {
+export const scriptToPlan = (input: ScriptIn, guide?: Guide): FilmPlan => scriptToFilm(input, guide).plan;
+
+/** One shot of these words, whatever their length. */
+export const oneShot = (words: string): PlanBlock => ({ ...shotsOf([words])[0], sound: { mode: "vo", text: words, status: "draft" } });
+
+/** A paragraph as its shots: the words a cue is under are one, seen as it says; words with none are laid out as ever. Two cues under the same words share them out, a sentence at a time, and one left over is a shot with nothing said. */
+function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock, CueLink>, problems: string[]): PlanBlock[] {
+  const read = cuesIn(text), out: PlanBlock[] = [];
+  problems.push(...read.problems);
+  const put = (b: PlanBlock, c: Cue): void => { if (c.link) links.set(b, c.link); out.push(b); };
+  const still = (c: Cue): void => { const b = quietShot(c); put(guide ? guide.quiet(b, c) : b, c); };
+  for (const { words: said, cues, quiet } of read.parts) {
+    /* A quotation marked as one is still the words. */
+    const line = said.replace(/^(?:>\s*)+/, "").trim();
+    if (!line) { [...cues, ...quiet].forEach(still); continue; }
+    if (!cues.length) out.push(...(guide ? guide.shots(line) : shots(line)));
+    else {
+      const all = sentences(line), n = Math.min(cues.length, all.length);
+      for (let k = 0; k < n; k++) {
+        const these = all.slice(Math.round((k * all.length) / n), Math.round(((k + 1) * all.length) / n)).join(" "), c = cues[k];
+        /* Somebody's own words are shown as a quotation wherever they are, so the marks round them would be there twice. */
+        const part = c.own ? these.replace(/^["“”']+|["“”']+$/g, "") : these;
+        put(guide ? guide.one(part, c) : withCue(oneShot(part), c), c);
+      }
+      cues.slice(n).forEach(still);
+    }
+    quiet.forEach(still);
+  }
+  return out;
+}
+
+export interface FilmOf { plan: FilmPlan; /** The clips the script itself links to, by the shot each is on. */ links: Array<{ section: string; i: number; link: CueLink }> }
+/** The plan for a pasted script, with the clips it names (src/film-cues.ts). */
+export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
   const title = input.title.trim();
   if (!title) throw new ScriptError("Give the film a name.");
   if (input.script.length > SCRIPT_MAX) throw new ScriptError("That’s longer than one film takes — about three hours of speech. Paste a shorter script.");
@@ -208,10 +246,16 @@ export function scriptToPlan(input: ScriptIn, guide?: Guide): FilmPlan {
         : `${open0.length} places still say [check: …], starting with ${open0[0]}. Fill each in or take it out, then lay it out.`,
     );
   }
-  const lines = read(input.script);
+  /* A cue with a blank line over it is still under the words above it. */
+  const lines = read(input.script).reduce<Line[]>((out, l) => {
+    const before = out.at(-1);
+    if (l.kind === "para" && before?.kind === "para" && /^\[\s*[a-z]+(?: [a-z]+)?\s*:/i.test(l.text)) before.text += ` ${l.text}`;
+    else out.push({ ...l });
+    return out;
+  }, []);
   if (!lines.some((l) => l.kind === "para")) throw new ScriptError("There’s nothing to lay out yet. Paste the words you’ll say.");
 
-  const acts: string[] = [];
+  const acts: string[] = [], links = new Map<PlanBlock, CueLink>(), problems: string[] = [];
   const sections: PlanSection[] = [];
   const headed = lines.some((l) => l.kind === "scene");
   let open: { title: string | null; act: number; blocks: PlanBlock[] } | null = null;
@@ -241,7 +285,7 @@ export function scriptToPlan(input: ScriptIn, guide?: Guide): FilmPlan {
       close();
       open = { title: l.text, act: act(), blocks: [] };
     } else {
-      const made = guide ? guide.shots(l.text) : shots(l.text);
+      const made = paraShots(l.text, guide, links, problems);
       if (!made.length) continue;
       const starts = open && !headed ? guide?.starts(made, open.blocks) ?? null : null;
       if (starts) close();
@@ -253,17 +297,19 @@ export function scriptToPlan(input: ScriptIn, guide?: Guide): FilmPlan {
     }
   }
   close();
+  if (problems.length) throw new ScriptError(problems.length === 1 ? problems[0] : `${problems.length} cues can’t be read. The first: ${problems[0]}`);
   if (!sections.length) throw new ScriptError("There’s nothing to lay out yet. Paste the words you’ll say.");
 
   const total = sections.reduce((n, s) => n + s.blocks.reduce((m, b) => m + b.dur, 0), 0);
   /* An act line with nothing under it would be an act with no scenes; the
      plan keeps only acts that have one, in order. */
   const used = [...new Set(sections.map((s) => s.act))].sort((a, b) => a - b);
-  return parseFilmPlan({
+  const at = sections.flatMap((s) => s.blocks.flatMap((b, i) => (links.has(b) ? [{ section: s.id, i, link: links.get(b)! }] : [])));
+  return { links: at, plan: parseFilmPlan({
     claim: input.claim?.trim() || title,
     /* What was asked for is the script as written: its own length, to the minute above. */
     targetS: Math.max(60, Math.ceil(total / 60) * 60),
     acts: used.map((i) => acts[i]),
     sections: sections.map((s) => ({ ...s, act: used.indexOf(s.act) })),
-  });
+  }) };
 }

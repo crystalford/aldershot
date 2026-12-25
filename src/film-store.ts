@@ -21,7 +21,7 @@ import { isLook, LOOK_NAME, type Look } from "./picture-look.ts";
 import { depthToRead, drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
 import { ulid } from "./id.ts";
 import type { LinkCheck } from "./link-check.ts";
-import { addToPlan, scriptToPlan, type ScriptIn } from "./film-script.ts";
+import { addToPlan, scriptToFilm, type FilmOf, type ScriptIn } from "./film-script.ts";
 import { getWide, setWide, type Wide, type WideRule } from "./film-wide.ts";
 import { planSitting, readSitting, type SitItem } from "./film-sitting.ts";
 import { claimsOf, unbacked } from "./film-claims.ts";
@@ -124,11 +124,20 @@ export const SAMPLE_TITLE = "NASA as a medium";
  * project is.
  */
 export async function createFilmFromScript(db: D1Database, userId: string, input: ScriptIn): Promise<string> {
-  const plan = scriptToPlan(input);
+  const { plan, links } = scriptToFilm(input);
   const project: Project = await createProject(db, { user_id: userId, title: input.title.trim(), kind: "essay", brief: plan.claim });
   await saveFilmPlan(db, project.id, plan);
+  await putLinks(db, project.id, plan, links);
   return project.id;
 }
+
+/** The clips a script itself names (src/film-cues.ts), each a link on its shot, as if pasted there. One statement, however many there are. */
+export async function putLinks(db: D1Database, projectId: string, plan: FilmPlan, links: FilmOf["links"], now = Date.now()): Promise<void> {
+  if (!links.length) return;
+  const rows = links.map((l) => ({ id: ulid(now), rule: JSON.stringify(linkRule(plan, l)) }));
+  await db.prepare("INSERT INTO film_rules (id, project_id, rule, active, created_at) SELECT json_extract(m.value, '$.id'), ?2, json_extract(m.value, '$.rule'), 1, ?3 FROM json_each(?1) m ORDER BY m.key").bind(JSON.stringify(rows), projectId, now).run();
+}
+export const linkRule = (plan: FilmPlan, l: FilmOf["links"][number]): RuleBody => ({ kind: "link", section: l.section, block: l.i, link: l.link, text: `“${plan.sections.find((s) => s.id === l.section)?.title ?? l.section}”, shot ${l.i + 1}: linked to ${l.link.url}.` });
 
 /**
  * The highest number a section of this film has ever had. Everything on a
@@ -155,8 +164,9 @@ export async function lastSection(db: D1Database, projectId: string): Promise<nu
 export async function addToFilm(db: D1Database, projectId: string, script: string): Promise<string[]> {
   const stored = await getPlannedFilm(db, projectId);
   if (!stored) return [];
-  const { plan, added } = addToPlan(stored, script, await lastSection(db, projectId));
+  const { plan, added, links } = addToPlan(stored, script, await lastSection(db, projectId));
   await saveFilmPlan(db, projectId, plan);
+  await putLinks(db, projectId, plan, links);
   return added;
 }
 

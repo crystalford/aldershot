@@ -670,6 +670,26 @@ async function main() {
       return /Nobody asked what the roots/.test(await page.locator("body").textContent()) || "the old lines aren't back";
     });
 
+    /* A finished package (src/film-cues.ts): what Claude is told to give, pasted into a new film as it is. */
+    await press("a package pasted into a new film puts each clip on its line at its second; one it can't read is said, and the script kept", async () => {
+      const title = "Presses, a package", script = "# One\n\nThe grass held the soil.\n[clip: Prairie grass | https://example.org/grass | 0:30-0:36 | Prelinger | public domain]\n\n[quiet: Wind in the grass | 6 seconds]\n\nThen the wind came.";
+      await go(BASE + "/film/new");
+      await page.locator(".handoff summary").click();
+      if (!/Give me the finished film/.test(await page.locator("#handoff-text").innerText())) return "the words to give Claude aren't there";
+      await page.locator("#film-title").fill(title);
+      await page.locator("#film-script").fill(script + "\n[foo: a thing]");
+      await Promise.all([page.waitForNavigation(), page.locator("button", { hasText: "Lay it out" }).click()]);
+      if (!/\[foo: a thing\]/.test(await page.locator("[role=alert]").innerText())) return "the cue it can't read isn't said";
+      if (!/Prairie grass/.test(await page.locator("#film-script").inputValue())) return "the script wasn't kept";
+      await page.locator("#film-script").fill(script);
+      await Promise.all([page.waitForNavigation(), page.locator("button", { hasText: "Lay it out" }).click()]);
+      const mid = page.url().split("/p/")[1]?.split("/")[0], shots = await page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).shots.filter((s) => s.look !== "credits").map((s) => [s.dur, s.find && s.find.url, s.find && s.find.atS]));
+      if (!mid || shots.length !== 3) return "it has " + shots.length + " shots";
+      if (shots[0][1] !== "https://example.org/grass" || shots[0][2] !== 30 || shots[1][0] !== 6) return "the clip or the quiet isn't as written: " + JSON.stringify(shots);
+      await go(BASE + "/p/" + mid + "/film/shot?at=s1%3A0");
+      return /public domain/.test(await page.locator("body").textContent()) || "the shot doesn't say what the script says of its terms";
+    });
+
     /* The picture a project is known by (src/film-face.ts), chosen on a shot's page and seen on Projects; and the film last worked on comes first. */
     await press("a shot is made the project's picture, and Projects shows it, with that film first and large", async () => {
       const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, its picture", script: "The grass held the soil.\n\nThen the wind came and took it." }, maxRedirects: 0 });

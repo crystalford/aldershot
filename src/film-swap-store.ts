@@ -18,22 +18,26 @@
  * of the film: three hours of script is six hundred shots.
  */
 import { ulid } from "./id.ts";
+import type { Cue, CueLink } from "./film-cues.ts";
+import { isReal } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { applyShotRules, parseFilmPlan, toldPlan, type FilmPlan, type SectionRule } from "./film-plan.ts";
 import { CLIP_KINDS, clipOf, filmClips, isPhoto, type FilmClip } from "./film-clips.ts";
 import { drawingOf } from "./film-drawings.ts";
 import { getWide } from "./film-wide.ts";
-import { editShot, filmNow, getFilmPlan, getFilmRules, getPlannedFilm, lastSection } from "./film-store.ts";
+import { editShot, filmNow, getFilmPlan, getFilmRules, getPlannedFilm, lastSection, linkRule } from "./film-store.ts";
 import { swapScript, type Kept, type Swap } from "./film-swap.ts";
 
 /** What a shot has on it, as the page shows it. */
 export interface Has { clip: FilmClip | null; photo: boolean; picture: boolean; take: boolean; find: boolean; claim: boolean }
-export interface Line { at: string; words: string; what: string; how: Kept | null; has: Has; /** Reworded, and there was a recording of the old words. */ again?: true }
+export interface Line { at: string; words: string; what: string; how: Kept | null; has: Has; /** Reworded, and there was a recording of the old words. */ again?: true; /** A clip the script itself links to, which the shot doesn't have yet. */ link?: CueLink }
 export interface SwapSeen {
   swap: Swap;
   /** The new film, a section at a time. */
   sections: Array<{ id: string; title: string; whole: boolean; lines: Line[] }>;
   aside: Array<Line & { section: string }>;
+  /** The script's own cues change what is seen on a shot that was there. */
+  changes: boolean;
   /** The film's sections as they are, in order. */
   was: string[];
   /** Sections told as one scene that won't be, since they aren't whole. */
@@ -41,6 +45,26 @@ export interface SwapSeen {
 }
 
 const ref = (at: string): BlockRef => { const [section, i] = at.split(":"); return { section, i: Number(i) }; };
+
+/**
+ * WHAT THE SCRIPT'S OWN CUES CHANGE ON SHOTS THAT WERE ALREADY THERE. The
+ * same clip as it has, linked or brought in, changes nothing, so a package
+ * pasted again leaves the film as it is. Another clip is a new picture for
+ * the shot. A cue with no link doesn't take a picture away from a shot that
+ * has one: it says what is seen, and that is already in.
+ */
+function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: boolean; link: boolean }> {
+  const from = new Map(swap.moves.map((m) => [m.to, m.from]));
+  return swap.cues.flatMap(({ at, cue, kept }) => {
+    if (!kept) return cue.link ? [{ at, cue, picture: false, link: true }] : [];
+    const was = from.get(at)!, r = ref(was), x = b.shown.sections.find((s) => s.id === r.section)!.blocks[r.i], has = hasOf(b, was), real = isReal(x.picture.kind);
+    const mine = b.rules.filter((q) => q.on && q.kind === "link" && q.section === r.section && q.block === r.i).at(-1)?.link, urls = [mine?.url, has.clip?.stock?.url, ...b.now.finds.filter((f) => f.ref.section === r.section && f.ref.i === r.i).map((f) => f.url)];
+    const link = Boolean(cue.link) && !(urls.includes(cue.link!.url) && (!mine || mine.url !== cue.link!.url || (mine.atS ?? 0) === (cue.link!.atS ?? 0)));
+    const other = !(cue.kind === x.picture.kind || (cue.kind === "wanted" && real)) || cue.what !== x.picture.what;
+    const picture = link ? other || Boolean(has.clip) || has.picture || !real : other && !cue.link && !has.clip && !has.picture;
+    return link || picture ? [{ at, cue, picture, link }] : [];
+  });
+}
 
 /** Everything the swap is worked out from, read once. Null when there is no film. */
 async function before(db: D1Database, projectId: string) {
@@ -84,9 +108,11 @@ export async function seeSwap(db: D1Database, projectId: string, script: string,
 function seen(b: Before, swap: Swap): SwapSeen {
   const from = new Map(swap.moves.map((m) => [m.to, m])), words = new Map(swap.lines.map((l) => [l.at, l.line]));
   const was = (at: string) => b.shown.sections.find((s) => s.id === ref(at).section)!;
+  const linked = new Map(cueWork(b, swap).filter((c) => c.link).map((c) => [c.at, c.cue.link!]));
   const quiet = (x: { mode: string }) => !["vo", "words", "sync"].includes(x.mode);
   return {
     swap,
+    changes: cueWork(b, swap).length > 0,
     was: b.now.film.sections.map((s) => s.id),
     sections: swap.plan.sections.map((s) => ({
       id: s.id,
@@ -94,7 +120,7 @@ function seen(b: Before, swap: Swap): SwapSeen {
       whole: swap.whole.includes(s.id),
       lines: s.blocks.map((x, i) => {
         const at = `${s.id}:${i}`, m = from.get(at), has = m ? hasOf(b, m.from) : NOTHING;
-        return { at, words: quiet(x.sound) ? "" : words.get(at) ?? x.sound.text, what: m ? was(m.from).blocks[ref(m.from).i].picture.what : x.picture.what, how: m?.how ?? null, has: m?.how === "reworded" ? { ...has, take: false } : has, ...(m?.how === "reworded" && has.take ? { again: true as const } : {}) };
+        return { at, words: quiet(x.sound) ? "" : words.get(at) ?? x.sound.text, what: m ? was(m.from).blocks[ref(m.from).i].picture.what : x.picture.what, how: m?.how ?? null, has: m?.how === "reworded" ? { ...has, take: false } : has, ...(m?.how === "reworded" && has.take ? { again: true as const } : {}), ...(linked.has(at) ? { link: linked.get(at)! } : {}) };
       }),
     })),
     aside: swap.aside.map((at) => { const s = was(at), x = s.blocks[ref(at).i]; return { at, section: s.title, words: quiet(x.sound) ? "" : x.sound.text, what: x.picture.what, how: null, has: hasOf(b, at) }; }),
@@ -154,6 +180,13 @@ export async function swapIn(db: D1Database, projectId: string, script: string, 
   }
   /* A line reworded in a section that stays is an edit of it, as if made on the shot's page: its recording is of the old words from here on. */
   for (const l of swap.lines) { const r = ref(l.at); write({ kind: "shot", section: r.section, block: r.i, line: l.line, text: `“${titleOf(swap.plan, r.section)}”, shot ${r.i + 1}: the line is rewritten.` }, at); }
+
+  /* And what the script says is seen: last, since it is the newest word on its shot. */
+  for (const c of cueWork(b, swap)) {
+    const r = ref(c.at), name = `“${titleOf(swap.plan, r.section)}”, shot ${r.i + 1}`;
+    if (c.picture) write({ kind: "shot", section: r.section, block: r.i, picture: { kind: c.cue.kind, what: c.cue.what }, text: `${name}: the picture is now “${c.cue.what}”.` }, at);
+    if (c.link) write(linkRule(swap.plan, { ...r, link: c.cue.link! }), at + 1);
+  }
 
   /* The order is the script's own now, and what it says is in the film is in it. */
   const kept = new Set(swap.plan.sections.map((s) => s.id));
