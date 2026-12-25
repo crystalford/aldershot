@@ -29,6 +29,18 @@ async function film(key: string | null = KEY) {
   const id = await createFilmFromScript(db, "u1", { title: "The moon child", script: "He called it science fiction.\n\nThen the pictures came back." });
   return { db, id, raw, env: { DB: db, ACCOUNT_ID: "u1", ...(key ? { OWN_ANTHROPIC_KEY: key } : {}) } };
 }
+/** The API's own rules for a turn, which a stand-in that answers anything hides: a forced call is refused by this model, a strict schema can't say how many, and a call is answered by its result in the next turn. Each was a failed search for a real person, or would have been. */
+function refuses(body: any): Response | null {
+  const no = (m: string) => new Response(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: m } }), { status: 400 });
+  if (body.tool_choice && body.tool_choice.type !== "auto") return no("tool_choice forces tool use, which this model doesn't support");
+  if (body.tools.some((t: any) => t.strict && /maxItems/.test(JSON.stringify(t)))) return no("maxItems is not supported");
+  for (const [i, m] of body.messages.entries()) {
+    const ids = m.role === "assistant" && Array.isArray(m.content) ? m.content.filter((b: any) => b.type === "tool_use").map((b: any) => b.id) : [];
+    const next = body.messages[i + 1], back = next && Array.isArray(next.content) ? next.content.filter((b: any) => b.type === "tool_result").map((b: any) => b.tool_use_id) : [];
+    if (ids.some((id: string) => !back.includes(id))) return no(`messages.${i + 1}: tool_use ids were found without tool_result blocks`);
+  }
+  return null;
+}
 const there = async (url: string, atS: number | null) => ({ state: "there" as const, where: "YouTube", title: "McLuhan on the moon", who: "CBC", lengthS: null, atS, inside: null, licence: null, says: "It’s there." });
 
 test("the same page under two spellings is one page, and a YouTube video is its id", () => {
@@ -132,20 +144,24 @@ test("ACCEPTANCE: Claude answers by calling the answer tool; when it writes what
   assert.equal(readSaid(reply([...searched(YT), call("nothing")])).picks, null);
   assert.equal(readSaid(reply([...searched(YT), { type: "tool_use", id: "x", name: "other", input: { found: [] } }])).picks, null);
   /* The tool's shape is the closed one. */
-  assert.deepEqual(SAID_ANSWER_TOOL.input_schema, { type: "object", additionalProperties: false, required: ["found"], properties: { found: { type: "array", maxItems: SAID_KEEP, items: { type: "object", additionalProperties: false, required: ["url", "why"], properties: { url: { type: "string" }, why: { type: "string" } } } } } });
+  assert.equal(SAID_ANSWER_TOOL.strict, true, "the shape is held by the API, not hoped for");
+  assert.ok(!/maxItems|minItems|minLength|maxLength|minimum|maximum/.test(JSON.stringify(SAID_ANSWER_TOOL)), "a strict schema with one of these is refused");
+  assert.deepEqual(SAID_ANSWER_TOOL.input_schema, { type: "object", additionalProperties: false, required: ["found"], properties: { found: { type: "array", items: { type: "object", additionalProperties: false, required: ["url", "why"], properties: { url: { type: "string" }, why: { type: "string" } } } } } });
   assert.ok(SAID_SYSTEM.includes(`call the ${SAID_ANSWER} tool once`) && !SAID_SYSTEM.includes("Reply with JSON only"));
-  /* It wrote instead of calling: one more turn, with what it wrote sent back, the ask for the call, and the call required. */
+  /* It wrote instead of calling: one more turn, with what it wrote sent back and the ask for the call. */
   const f = await film(KEY), sent: any[] = [];
   const prose = [...searched(YT), { type: "text", text: "The line is from a 1955 broadcast: " + YT }];
   const net = (async (_u: string, init: RequestInit) => {
     sent.push(JSON.parse(String(init.body)));
+    const no = refuses(sent.at(-1));
+    if (no) return no;
     return new Response(JSON.stringify(sent.length === 1 ? reply(prose, 1) : reply([call([{ url: YT, why: "He says it." }])], 0, { stop_reason: "tool_use" })));
   }) as unknown as typeof fetch;
   const a = await askSaid(f.db, f.id, "s1:0", "a practical passenger rocket within ten years", "von Braun");
   assert.equal(await runSaid(f.env, { userId: "u1", projectId: f.id, id: a.id }, net, there as never), true);
   assert.equal(sent.length, 2);
-  assert.deepEqual([sent[0].tool_choice, sent[1].tool_choice], [undefined, { type: "tool", name: SAID_ANSWER }]);
-  assert.deepEqual(sent[1].messages.slice(1), [{ role: "assistant", content: prose }, { role: "user", content: SAID_NUDGE }]);
+  assert.deepEqual([sent[0].tool_choice, sent[1].tool_choice], [undefined, undefined], "this model refuses a forced call");
+  assert.deepEqual(sent[1].messages.slice(1), [{ role: "assistant", content: prose }, { role: "user", content: [{ type: "text", text: SAID_NUDGE }] }]);
   const s = (await saidSearch(f.db, f.id, "s1:0"))!;
   assert.deepEqual([s.found!.map((x) => x.url), s.why, s.searches], [[YT], null, 1]);
   /* Called the first time, it is asked nothing more; and an object written out the old way is still read without asking again. */
@@ -154,6 +170,25 @@ test("ACCEPTANCE: Claude answers by calling the answer tool; when it writes what
     const raw = await askClaude(f.env, KEY, "x y z", "", (async () => (n++, new Response(JSON.stringify(first)))) as unknown as typeof fetch);
     assert.deepEqual([n, readSaid(raw).picks], [1, [{ url: YT, why: "He says it." }]]);
   }
+  /* THE SECOND REAL SEARCH: it called the tool with something that wasn't the shape. The call is answered as a call, or the API refuses the turn. */
+  const bad = [...searched(YT), { type: "tool_use", id: "bad1", name: SAID_ANSWER, input: { pages: YT } }], turns: any[] = [];
+  const mended = await askClaude(f.env, KEY, "x y z", "", (async (_u: string, init: RequestInit) => {
+    turns.push(JSON.parse(String(init.body)));
+    return refuses(turns.at(-1)) ?? new Response(JSON.stringify(turns.length === 1 ? reply(bad, 1, { stop_reason: "tool_use" }) : reply([call([{ url: YT, why: "He says it." }], "a9")], 0, { stop_reason: "tool_use" })));
+  }) as unknown as typeof fetch);
+  assert.deepEqual([turns.length, readSaid(mended).picks], [2, [{ url: YT, why: "He says it." }]]);
+  assert.deepEqual(turns[1].messages[2].content.map((b: any) => [b.type, b.tool_use_id, b.is_error]), [["tool_result", "bad1", true], ["text", undefined, undefined]]);
+  /* Refused on a later turn: the turns before it were paid for, so they are written down, the search says what it cost, and the person is told whose fault it is without the provider's error on their page. */
+  const g = await film(KEY), b2 = await askSaid(g.db, g.id, "s1:0", "a practical passenger rocket", ""), warned: string[] = [], was = console.warn;
+  console.warn = (m: string) => void warned.push(String(m));
+  try {
+    let k = 0;
+    assert.equal(await runSaid(g.env, { userId: "u1", projectId: g.id, id: b2.id }, (async () => (k++ ? new Response(`{"type":"error","error":{"message":"messages.2 is wrong ${KEY}"}}`, { status: 400 }) : new Response(JSON.stringify(reply(prose, 2))))) as unknown as typeof fetch, there as never), false);
+  } finally { console.warn = was; }
+  const gone = (await saidSearch(g.db, g.id, "s1:0"))!;
+  assert.deepEqual([gone.why, gone.searches, gone.found, gone.usd! > 0], [SAID_PROBLEMS.ours, 2, null, true]);
+  assert.equal((g.raw.prepare("SELECT COUNT(*) AS n FROM model_calls WHERE tokens_in > 0").get() as any).n, 1, "what was used is written down");
+  assert.ok(warned.some((m) => m.includes("messages.2 is wrong")) && !warned.join().includes(KEY));
   /* A cut-off answer is not asked again: it is said as cut off. */
   let cutN = 0;
   await askClaude(f.env, KEY, "x y z", "", (async () => (cutN++, new Response(JSON.stringify(reply([...searched(YT), { type: "text", text: "It is" }], 1, { stop_reason: "max_tokens" }))))) as unknown as typeof fetch);

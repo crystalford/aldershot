@@ -66,12 +66,21 @@ export const SAID_ROOM = 3000;
  * shape is the tool's own, closed, and what comes back is an object and not
  * prose to dig one out of. If it writes instead, it is asked once more for
  * the call and nothing else.
+ *
+ * `strict` is what makes the shape a promise: without it the second real
+ * search called this with something that wasn't the shape. A strict schema
+ * may not say `maxItems` (the API refuses the request), so how many are kept
+ * is held where they are read (`keptOf`). And the call is asked for in
+ * words, never forced: this model refuses a request with a forced
+ * `tool_choice` (platform.claude.com, "Define tools" and "Structured outputs
+ * schema rules", read 24 Dec 2026).
  */
 export const SAID_ANSWER = "answer";
 export const SAID_ANSWER_TOOL = {
   name: SAID_ANSWER,
+  strict: true,
   description: "Give the pages you found. Call this once, when you have finished searching, with an empty list if nothing you found carries the line.",
-  input_schema: { type: "object", additionalProperties: false, required: ["found"], properties: { found: { type: "array", maxItems: SAID_KEEP, items: { type: "object", additionalProperties: false, required: ["url", "why"], properties: { url: { type: "string" }, why: { type: "string" } } } } } },
+  input_schema: { type: "object", additionalProperties: false, required: ["found"], properties: { found: { type: "array", items: { type: "object", additionalProperties: false, required: ["url", "why"], properties: { url: { type: "string" }, why: { type: "string" } } } } } },
 } as const;
 export const SAID_NUDGE = "Call the answer tool now with what you found. Write nothing else.";
 /** A search asked this long ago with no answer isn't coming back. */
@@ -84,7 +93,15 @@ export const SAID_PROBLEMS = {
   cut: "Claude’s answer was cut off before it finished, so nothing was kept. Try again.",
   searching: "Claude couldn’t search the web just now. Nothing was kept. Try again in a minute.",
   stopped: "The search didn’t come back. Try again.",
+  ours: "Claude refused how we asked. That’s ours to fix, and trying again won’t help. Nothing was kept.",
 } as const;
+
+/** Why a call failed, for the person: their key's troubles in their own words; a request we built wrong as ours, with the provider's own error in the log and not on their page. */
+function sayFailed(e: ModelCallFailed): string {
+  if (e.blame !== "ours") return e.message;
+  console.warn(`[said] ${e.message}`);
+  return SAID_PROBLEMS.ours;
+}
 
 export const SAID_SYSTEM = `You find where something was said: the video or audio recording in which a named or unnamed person said a line that someone only half remembers.
 
@@ -204,15 +221,21 @@ export async function askClaude(env: LedgerEnv, key: string, said: string, who: 
   let raw: Record<string, unknown> = {}, searches = 0;
   const used = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
   const tools = [{ type: SAID_TOOL, name: "web_search", max_uses: SAID_SEARCHES }, SAID_ANSWER_TOOL];
-  let nudged = false;
+  let nudged = false, failed: ModelCallFailed | null = null;
   for (let turn = 0; turn < 4; turn++) {
     const res = await f("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": key, "anthropic-version": ANTHROPIC_VERSION, "content-type": "application/json" },
-      body: JSON.stringify({ model: SAID_MODEL, max_tokens: SAID_ROOM, system: SAID_SYSTEM, messages, tools, ...(nudged ? { tool_choice: { type: "tool", name: SAID_ANSWER } } : {}) }),
+      body: JSON.stringify({ model: SAID_MODEL, max_tokens: SAID_ROOM, system: SAID_SYSTEM, messages, tools }),
       signal: AbortSignal.timeout(CALL_MS),
     });
-    if (!res.ok) throw new ModelCallFailed(blameFor(res.status, redact(await res.text().catch(() => ""), key), true));
+    if (!res.ok) {
+      const failure = new ModelCallFailed(blameFor(res.status, redact(await res.text().catch(() => ""), key), true));
+      /* Refused on the first turn, nothing was used. Later, the turns before it were: they are written down and paid for, and the failure goes back with them. */
+      if (!turn) throw failure;
+      failed = failure;
+      break;
+    }
     raw = (await res.json()) as Record<string, unknown>;
     const u = record(raw.usage) ? raw.usage : {};
     for (const k of Object.keys(used) as Array<keyof typeof used>) used[k] += Number(u[k]) || 0;
@@ -222,11 +245,13 @@ export async function askClaude(env: LedgerEnv, key: string, said: string, who: 
     /* It finished with nothing that reads as its answer (it wrote, with no call and no object in what it wrote): asked once more, for the call alone. A cut-off answer is said as that, not asked again. */
     if (nudged || raw.stop_reason === "max_tokens" || readSaid({ content }).picks) break;
     nudged = true;
-    messages.push({ role: "assistant", content: raw.content }, { role: "user", content: SAID_NUDGE });
+    /* A call it made that can't be read is answered as a call, which the API requires of the turn after one. */
+    const calls = (Array.isArray(raw.content) ? (raw.content as unknown[]) : []).filter((b): b is Record<string, unknown> => record(b) && b.type === "tool_use");
+    messages.push({ role: "assistant", content: raw.content }, { role: "user", content: [...calls.map((b) => ({ type: "tool_result", tool_use_id: b.id, is_error: true, content: "That was not the shape asked for." })), { type: "text", text: SAID_NUDGE }] });
   }
   /* An answer that ran out of room is half an object, and reading half of one is a guess: it is said, here and to the person (src/llm.ts, reportRoom). The last turn's count, since each turn has the whole budget. */
   const cut = raw.stop_reason === "max_tokens" || reportRoom("said", record(raw.usage) ? Number(raw.usage.output_tokens) || 0 : 0, SAID_ROOM);
-  const whole = { ...raw, content, cut, usage: { ...used, server_tool_use: { web_search_requests: searches } } };
+  const whole = { ...raw, content, cut, failed, usage: { ...used, server_tool_use: { web_search_requests: searches } } };
   await recordCall(env, { work: "said", model: SAID_MODEL, provider: "anthropic", paid_by: "user", raw: whole });
   return whole;
 }
@@ -294,11 +319,12 @@ export async function runSaid(
     raw = await askClaude(env, key, row.said, row.who, f);
   } catch (e) {
     console.log(`[said] search ${msg.id}: ${e instanceof ModelCallFailed ? e.blame : e instanceof Error ? e.name : "failed"}`);
-    return fail(e instanceof ModelCallFailed ? e.message : SAID_PROBLEMS.searching);
+    return fail(e instanceof ModelCallFailed ? sayFailed(e) : SAID_PROBLEMS.searching);
   }
   const read = readSaid(raw);
   const usd = saidCost(raw, read.searches);
   const spent = async () => void (await env.DB.prepare("UPDATE film_said_searches SET searches = ?, usd = ? WHERE id = ?").bind(read.searches, usd, msg.id).run());
+  if (record(raw) && raw.failed instanceof ModelCallFailed) return (await spent(), fail(sayFailed(raw.failed)));
   if (read.toolError) return (await spent(), fail(SAID_PROBLEMS.searching));
   if (record(raw) && raw.cut === true) return (await spent(), fail(SAID_PROBLEMS.cut));
   if (!read.picks) return (await spent(), fail(SAID_PROBLEMS.unread));
