@@ -89,8 +89,9 @@ import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlan
 import { DEFAULT_LIMIT_USD, FREE_CAP_USD, isFree, setLimit, spentThisMonth, underAsk, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { renderProjects, type ProjectCard } from "./ui/pages/home-projects.ts";
-import { addPieces, clipJobs, clockS, isMaterialJob, isPieceKind, jobSection, materialCounts, materialOf, namePiece, pieceOf, putPieceAway, queueClips, readPiece, savePiece, type NewPiece } from "./material.ts";
+import { addPieces, clipJobs, clockS, isMaterialJob, isPieceKind, jobSection, materialCounts, materialOf, namePiece, already, pieceOf, putPieceAway, queueClips, readPiece, savePiece, type NewPiece } from "./material.ts";
 import { youtubeId } from "./find-embed.ts";
+import { cantAsk, keptPiece, questionBeat, questionSearches, subjectOf } from "./material-scout.ts";
 import { fitting, meet, usable, usePiece } from "./material-use.ts";
 import { renderCollect, renderMaterial, type MaterialPageData } from "./ui/pages/material.ts";
 import { isLens, renderAddPart, renderFilm, shotThumb, type Lens } from "./ui/pages/film.ts";
@@ -2322,6 +2323,9 @@ app.post("/collect", async (c) => {
   return c.redirect(`/p/${p.id}/material`, 303);
 });
 
+/** Whether this account has the Claude key Scout runs on. */
+const scoutKeyed = async (c: Ctx, userId: string): Promise<boolean> => { const k = await ownKey(c.env, userId); return Boolean(k && !k.unreadable); };
+
 /** The page, as things stand. Every clip nobody has fetched yet goes on the home downloader's list as it is drawn, once. */
 async function materialPage(c: Ctx, user: { id: string; email: string; is_owner?: number | boolean | null }, project: { id: string; title: string }, more: Pick<MaterialPageData, "open" | "problem" | "kept"> = {}, status: 200 | 422 = 200) {
   const db = c.env.DB, may = mayFetch(user);
@@ -2331,7 +2335,7 @@ async function materialPage(c: Ctx, user: { id: string; email: string; is_owner?
   const now = plan ? await filmNow(db, project.id, plan) : null, met = now ? meet(now, pieces, jobs) : null;
   const script = now && met ? { totalS: now.film.totalS, parts: now.film.sections.length, lines: met.lines } : null;
   const title = project.title || "Untitled";
-  return c.html(page({ title: `Material — ${title}`, view: "room", screenLabel: "Material", email: user.email }, renderMaterial({ projectId: project.id, title, pieces, jobs, fetcher: { may, on: !!st?.on, seenAt: st?.seenAt ?? null }, script, used: met?.used, ...more })), status);
+  return c.html(page({ title: `Material — ${title}`, view: "room", screenLabel: "Material", email: user.email }, renderMaterial({ projectId: project.id, title, pieces, jobs, fetcher: { may, on: !!st?.on, seenAt: st?.seenAt ?? null }, script, used: met?.used, asked: await questionSearches(db, project.id, pieces), scoutKey: await scoutKeyed(c, user.id), ...more })), status);
 }
 app.get("/p/:id/material", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -2375,6 +2379,21 @@ app.post("/p/:id/material", async (c) => {
     case "back":
       await putPieceAway(db, project.id, text("piece"), text("do") === "away");
       return back();
+    case "scout": {
+      const p = await pieceOf(db, project.id, text("piece")), s = p ? (await questionSearches(db, project.id, [p])).get(p.id) : undefined, why = cantAsk(p, s, await scoutKeyed(c, user.id));
+      if (why || !p) return materialPage(c, user, project, { open: p?.id ?? null, problem: why }, 422);
+      const runId = await createRun(db, { projectId: project.id, trigger: "question", brief: p.words });
+      await writeBeats(db, { runId, projectId: project.id, beats: [questionBeat(p)] });
+      const job = await createJob(db, { user_id: user.id, type: "scout", ref_id: runId });
+      await dispatch(c.env, c.executionCtx, { type: "scout", jobId: job.id, userId: user.id, runId, projectId: project.id, subject: subjectOf(p.words), brief: [p.words, p.note].filter(Boolean).join("\n") });
+      return back(p.id);
+    }
+    case "keep": {
+      /* Only what he brought back for this question, by its own id: never an address the page sent. */
+      const p = await pieceOf(db, project.id, text("piece")), s = p ? (await questionSearches(db, project.id, [p])).get(p.id) : undefined, kept = p && s ? keptPiece(s, text("find"), p) : null;
+      if (kept && !already(kept, await materialOf(db, project.id))) await addPieces(db, project.id, user.id, [kept]);
+      return back(text("piece"));
+    }
     case "use": {
       const ref = shotRef(text("at")), p = await pieceOf(db, project.id, text("piece")), shot = `/p/${project.id}/film/shot?at=${encodeURIComponent(text("at"))}`;
       const went = ref && p ? await usePiece(db, project.id, ref, p, (await clipJobs(db, project.id)).get(p.id)) : null;

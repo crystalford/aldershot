@@ -25,7 +25,7 @@ export interface Unheard { url: string; title: string; who: string | null; at: s
 export const UNHEARD_KEEP = 5;
 /** Words that say nothing about which recording it is. */
 const COMMON = new Set("about after also and are been before from have into its more over that the their them then there these they this was were what when where which while who with your footage video clip film picture shot showing shows talking speaking explaining interview".split(" "));
-const telling = (s: string): Set<string> => new Set(normTokens(s).filter((w) => w.length > 2 && !COMMON.has(w)));
+export const telling = (s: string): Set<string> => new Set(normTokens(s).filter((w) => w.length > 2 && !COMMON.has(w)));
 
 /** Whether a recording's own words are close enough to what the shot shows: two of its telling words, or the only one it has. */
 export function couldBe(title: string, what: string): boolean {
@@ -55,10 +55,13 @@ export interface CameBack { asked: string[]; couldnt: string[]; usd: number }
 const PLACES: ReadonlyArray<readonly [string, string]> = [["loc", "the Library of Congress"], ["gdelt_tv", "television news"], ["gdelt_news", "news articles"], ["podcast", "podcasts"], ["youtube", "YouTube"]];
 export async function cameBack(db: D1Database, projectId: string, ref: BlockRef): Promise<CameBack | null> {
   const run = await newestRun(db, projectId, ref);
-  if (!run || run.status === "queued" || run.status === "running") return null;
-  const { results } = await db.prepare("SELECT adapter, SUM(outcome = 'ok') AS ok, SUM(outcome IN ('failed','quota_exhausted')) AS no FROM scout_searches WHERE run_id = ? GROUP BY adapter").bind(run.id).all<{ adapter: string; ok: number; no: number }>();
+  return !run || run.status === "queued" || run.status === "running" ? null : cameBackOf(db, run.id);
+}
+/** The same of one run, whatever it was sent for. */
+export async function cameBackOf(db: D1Database, runId: string): Promise<CameBack> {
+  const { results } = await db.prepare("SELECT adapter, SUM(outcome = 'ok') AS ok, SUM(outcome IN ('failed','quota_exhausted')) AS no FROM scout_searches WHERE run_id = ? GROUP BY adapter").bind(runId).all<{ adapter: string; ok: number; no: number }>();
   const of = new Map((results ?? []).map((r) => [r.adapter, r]));
-  const paid = await db.prepare("SELECT COALESCE(SUM(m.cost_usd), 0) AS usd FROM model_calls m JOIN jobs j ON j.id = m.job_id WHERE j.ref_id = ? AND j.type = 'scout' AND m.paid_by = 'user'").bind(run.id).first<{ usd: number }>();
+  const paid = await db.prepare("SELECT COALESCE(SUM(m.cost_usd), 0) AS usd FROM model_calls m JOIN jobs j ON j.id = m.job_id WHERE j.ref_id = ? AND j.type = 'scout' AND m.paid_by = 'user'").bind(runId).first<{ usd: number }>();
   return {
     asked: PLACES.filter(([a]) => Number(of.get(a)?.ok ?? 0) > 0).map(([, n]) => n),
     couldnt: PLACES.filter(([a]) => of.has(a) && !Number(of.get(a)!.ok) && Number(of.get(a)!.no) > 0).map(([, n]) => n),
@@ -69,10 +72,13 @@ export async function cameBack(db: D1Database, projectId: string, ref: BlockRef)
 /** What Scout's newest run for this shot found and couldn't check, best first. None while he is still out. */
 export async function unheardLinks(db: D1Database, projectId: string, ref: BlockRef, what: string, now = Date.now()): Promise<Unheard[]> {
   const run = await newestRun(db, projectId, ref);
-  if (!run || run.status === "queued" || run.status === "running") return [];
+  return !run || run.status === "queued" || run.status === "running" ? [] : unheardOf(db, run.id, what, now);
+}
+/** The same of one run, whatever it was sent for. */
+export async function unheardOf(db: D1Database, runId: string, what: string, now = Date.now()): Promise<Unheard[]> {
   const { results } = await db
     .prepare("SELECT url, title, channel, adapter FROM scout_sources WHERE run_id = ? AND (transcript = 'none' OR transcript_url IS NULL) AND (expires_at IS NULL OR expires_at > ?) ORDER BY COALESCE(triage_score, 0) DESC, id")
-    .bind(run.id, now)
+    .bind(runId, now)
     .all<{ url: string; title: string | null; channel: string | null; adapter: string }>();
   const out: Unheard[] = [], seen = new Set<string>();
   for (const r of results ?? []) {

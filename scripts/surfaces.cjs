@@ -264,7 +264,7 @@ async function expand(opts) {
     } else if (route === "/p/:id/material") {
       /* What a project is made from (src/material.ts): one still being collected, with a piece of each kind and one open, and a film's own. */
       const kept = await (async () => { try { return ((await fetchJson(base + "/api/projects"))?.projects ?? []).filter((p) => p.kind === "collection").map((p) => p.id); } catch { return []; } })();
-      add(route, [...kept.slice(0, 2).flatMap((id) => [`/p/${id}/material`, `/p/${id}/material?piece=fixture-quote-${id}`, `/p/${id}/material?piece=fixture-clip-${id}`]), ...(filmId ? [`/p/${filmId}/material`] : [])], kept.length || filmId ? null : "no project in this account");
+      add(route, [...kept.slice(0, 2).flatMap((id) => [`/p/${id}/material`, `/p/${id}/material?piece=fixture-quote-${id}`, `/p/${id}/material?piece=fixture-clip-${id}`, `/p/${id}/material?piece=fixture-question-${id}`]), ...(filmId ? [`/p/${filmId}/material`] : [])], kept.length || filmId ? null : "no project in this account");
     } else if (route === "/pile/:id") {
       add(route, piles.slice(0, 6).map((id) => `/pile/${id}`), piles.length ? null : "no pile in this account");
     } else if (route === "/plan/:id") {

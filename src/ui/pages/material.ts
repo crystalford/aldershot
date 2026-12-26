@@ -16,6 +16,10 @@ import { MAX_TRIES, online, waitingSays, type FetchJob } from "../../home-fetch.
 import { clipBar } from "./film-shot.ts";
 import { PHOTO_EDGE, PHOTO_MAX_BYTES } from "../../film-clips.ts";
 import { face, headOf, KIND_SAYS, offerRow } from "./material-piece.ts";
+import { already } from "../../material.ts";
+import { keptPiece, type QuestionSearch } from "../../material-scout.ts";
+import { SEND_SCOUT, SEND_SCOUT_AGAIN } from "../../claim-scout.ts";
+import { scoutBackSays } from "./film-shot.ts";
 import { usable, type MaterialLine } from "../../material-use.ts";
 import { clockSays, fileOf, graphicOf, WHOLE_S, type Piece, type PieceKind } from "../../material.ts";
 
@@ -28,6 +32,9 @@ export interface MaterialPageData {
   fetcher: { may: boolean; on: boolean; seenAt: number | null };
   /** The script so far: null when nothing has been written. */
   script: { totalS: number; parts: number; lines: MaterialLine[] } | null;
+  /** Where Scout stands on each question he was sent for, by the question's id, and whether the account has the key he runs on (src/material-scout.ts). */
+  asked?: ReadonlyMap<string, QuestionSearch>;
+  scoutKey?: boolean;
   /** The pieces that are in the film, by id. */
   used?: ReadonlySet<string>;
   /** The piece that is open, by id. */
@@ -69,19 +76,51 @@ export function clipStands(p: Piece, j: FetchJob | undefined, f: MaterialPageDat
   return { tag: "Next to fetch", tone: "cyan", line: j.tries ? `It didn’t work, and your computer will try again (${j.tries} of ${MAX_TRIES}): ${j.error ?? ""}` : p.from_s === null ? `Your computer will fetch it in the next minute or so: all of it, up to ${WHOLE_S / 60} minutes.` : "Your computer will fetch it in the next minute or so." };
 }
 
+/** Scout on a question, in a few words for its card. */
+export function askedTag(s: QuestionSearch | undefined): { text: string; tone: "cyan" | "quiet" } | null {
+  if (!s) return null;
+  if (s.state === "looking") return { text: "Scout is looking", tone: "cyan" };
+  const n = s.finds.length + s.unheard.length;
+  if (n) return { text: `Scout found ${n}`, tone: "cyan" };
+  return { text: s.state === "broke" ? "Scout’s search broke" : "Scout found nothing", tone: "quiet" };
+}
+
+/** A question's own part of its panel: sending Scout, where he is, and what he brought back to keep or leave. */
+function scoutPart(p: Piece, d: MaterialPageData): string {
+  const s = d.asked?.get(p.id), base = `/p/${esc(d.projectId)}/material`, say = `font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}`;
+  const send = d.scoutKey
+    ? `<form method="post" action="${base}" data-swap style="margin:10px 0 0">${hidden("do", "scout")}${hidden("piece", p.id)}<button type="submit" style="${s ? quiet : strong}">${s ? SEND_SCOUT_AGAIN : SEND_SCOUT}</button></form>`
+    : `<div style="margin-top:8px;${say}">Scout runs on your own Claude key. <a href="/settings" style="color:${C.ink}">Add it in Settings</a></div>`;
+  const row = (id: string, title: string, sub: string, url: string, quote: string) => {
+    const kept = already(keptPiece(s!, id, p)!, d.pieces);
+    return `<div class="mat-found"><a data-content href="${esc(url)}" target="_blank" rel="noreferrer" style="display:block;font-size:${SIZE.secondary};font-weight:600;line-height:1.4;color:${C.ink}">${esc(title)}</a><div data-content style="margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">${esc(sub)}</div>${quote ? `<div data-content style="margin-top:5px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">“${esc(quote)}”</div>` : ""}${kept ? `<div style="margin-top:7px;font-size:${SIZE.meta};color:${C.ink45}">${kept.off_at ? "You put this away." : "In your material."}</div>` : `<form method="post" action="${base}" data-swap style="margin:7px 0 0">${hidden("do", "keep")}${hidden("piece", p.id)}${hidden("find", id)}<button type="submit" style="${quiet};padding:5px 11px;font-size:${SIZE.meta}">Keep it</button></form>`}</div>`;
+  };
+  const head = (t: string) => `<div style="margin-top:16px;font-size:${SIZE.secondary};font-weight:600">${t}</div>`;
+  const where = s?.back ? scoutBackSays(s.back) : "";
+  return `<div class="mat-scout" style="margin:14px 0 4px;padding-bottom:16px;border-bottom:1px solid ${C.hairline}">${
+    !s
+      ? `<div style="${say}">Scout can look for footage of this, or somebody on record who answers it. What he finds waits here for you.</div>${send}`
+      : s.state === "looking"
+        ? `<div style="${say}">Scout is looking. It takes a few minutes, and you can leave this page.</div>`
+        : `<div style="${say}">${s.state === "broke" ? "Scout’s search broke before it finished." : s.finds.length || s.unheard.length ? "Scout is back." : "Scout looked and found nothing for this."}${where ? ` <span data-content>${where}</span>` : ""}</div>${
+            s.finds.length ? `${head("He checked the words of these")}${s.finds.map((f) => row(f.id, f.title ?? f.url, [f.who, `at ${clockSays(f.fromS)}`].filter(Boolean).join(", "), f.url, f.quote)).join("")}` : ""
+          }${s.unheard.length ? `${head("Nobody has listened to these yet")}${s.unheard.map((u) => row(u.url, u.title, [u.who, u.at].filter(Boolean).join(", "), u.url, "")).join("")}` : ""}${send}`
+  }</div>`;
+}
+
 function card(p: Piece, d: MaterialPageData, now: number): string {
   const j = d.jobs.get(p.id), pic = face(p, j), g = graphicOf(p), st = p.kind === "clip" ? clipStands(p, j, d.fetcher, now) : null;
   /* A drawn quote says its words in its picture; under it goes whose they are, and what was noted. */
   const drawnQuote = p.kind === "quote" && !!pic && !!p.who;
   const under = drawnQuote ? p.note : p.kind === "quote" ? p.who : p.kind === "clip" || p.kind === "link" ? (p.title && p.note ? p.note : p.who) : p.kind === "note" || p.kind === "question" ? p.note : null;
   const part = p.kind === "clip" && p.from_s !== null && p.to_s !== null ? `<span data-content class="mat-len">${clockSays(p.to_s - p.from_s)}</span>` : "";
-  const open = d.open === p.id;
+  const open = d.open === p.id, asked = p.kind === "question" ? askedTag(d.asked?.get(p.id)) : null;
   return `<a class="mat-card" data-kind="${p.kind}" href="/p/${esc(d.projectId)}/material?piece=${esc(p.id)}" data-swap${open ? ' aria-current="true"' : ""} style="background:${open ? C.raised : C.surface};box-shadow:inset 0 0 0 1px ${open ? "rgba(236,236,241,0.32)" : C.hairline};color:${C.ink}">
     ${pic ? `<span class="mat-face">${pic}${part}</span>` : ""}
     <span class="mat-says"><span style="display:block;font-size:${SIZE.meta};color:${C.ink45}">${KIND_SAYS[p.kind]}</span>
     <span data-content class="mat-head${pic || p.kind === "link" ? "" : " mat-words"}">${esc(drawnQuote ? p.who! : headOf(p))}</span>
     ${under ? `<span data-content class="mat-under" style="color:${C.ink70}">${esc(under)}</span>` : ""}
-    ${st ? tag(st.tag, st.tone) : g ? ("drawing" in g ? tag("Graphic ready", "green") : tag("No graphic yet", "quiet")) : ""}${d.used?.has(p.id) ? ` ${tag("In the film", "quiet")}` : ""}</span>
+    ${asked ? tag(asked.text, asked.tone) : st ? tag(st.tag, st.tone) : g ? ("drawing" in g ? tag("Graphic ready", "green") : tag("No graphic yet", "quiet")) : ""}${d.used?.has(p.id) ? ` ${tag("In the film", "quiet")}` : ""}</span>
   </a>`;
 }
 
@@ -100,7 +139,7 @@ function piecePanel(p: Piece, d: MaterialPageData, now: number): string {
     ${st ? `<div data-content style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${esc(st.line)}</div>` : ""}
     ${st?.again ? `<form method="post" action="${base}" data-swap style="margin:8px 0 0">${hidden("do", "again")}${hidden("piece", p.id)}<button type="submit" style="${quiet}">Try again</button></form>` : ""}
     ${g && "why" in g ? `<div data-content style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${esc(g.why)}</div>` : ""}
-    ${d.script && usable(p) ? putOn(p, d) : ""}
+    ${d.script && usable(p) ? putOn(p, d) : ""}${p.kind === "question" ? scoutPart(p, d) : ""}
     <form method="post" action="${base}" data-swap style="margin:0">${hidden("do", "save")}${hidden("piece", p.id)}
       ${worded ? area("words", p.kind === "quote" ? "The words" : p.kind === "figures" ? "One a line, like 1990: 40" : p.kind === "question" ? "The question" : "The note", p.words, p.kind === "question" ? 3 : 5) : ""}
       ${p.kind === "figures" ? text("who", "What they’re figures of", p.who, 'maxlength="300"') : p.kind === "note" || p.kind === "question" ? "" : text("who", p.kind === "quote" ? "Who said it, and when" : "Whose it is", p.who, 'maxlength="300"')}
@@ -172,7 +211,7 @@ export function groupsOf(pieces: Piece[]): Array<{ name: string | null; pieces: 
 export function renderMaterial(d: MaterialPageData): string {
   const now = d.now ?? Date.now(), base = `/p/${esc(d.projectId)}/material`, here = d.pieces.filter((p) => !p.off_at), away = d.pieces.filter((p) => p.off_at), groups = groupsOf(here), open = d.pieces.find((p) => p.id === d.open);
   const names = groups.flatMap((g) => (g.name ? [g.name] : []));
-  const waiting = here.some((p) => p.kind === "clip" && ["queued", "claimed"].includes(d.jobs.get(p.id)?.status ?? ""));
+  const waiting = here.some((p) => p.kind === "clip" && ["queued", "claimed"].includes(d.jobs.get(p.id)?.status ?? "")) || [...(d.asked?.values() ?? [])].some((s) => s.state === "looking");
   return `<div id="material" data-project="${esc(d.projectId)}"${waiting ? " data-waiting" : ""}>
     <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap"><h1 data-content style="margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.title)}</h1><span data-content style="font-size:${SIZE.secondary};color:${C.ink45}">${here.length ? `${here.length} ${here.length === 1 ? "piece" : "pieces"} of material` : "Material"}</span></div>
     <div class="mat-cols">
@@ -198,13 +237,16 @@ export function renderMaterial(d: MaterialPageData): string {
 const SCRIPT = `<script type="module">(() => {
   const root = () => document.getElementById("material");
   const say = (t) => { const s = root().querySelector(".mat-said"); if (s) s.textContent = t; };
-  let turn = 0;
+  let turn = 0, dirty = false;
+  /* Something changed in an open piece and not saved yet: nothing takes it away. */
+  document.addEventListener("input", (e) => { if (e.target.closest && e.target.closest(".mat-piece")) dirty = true; });
   const swap = async (url, init, to) => {
     const mine = ++turn, r = await fetch(url, init), doc = new DOMParser().parseFromString(await r.text(), "text/html"), next = doc.getElementById("material");
     if (!next) { location.href = r.url || url; return; }
     if (mine !== turn) return;
     const typed = root().querySelector("[name=add]"), had = typed && init.keep ? typed.value : "", col = root().querySelector(".mat-side"), at = col && !init.show && !root().querySelector(".mat-piece") ? col.scrollTop : 0;
     root().replaceWith(document.importNode(next, true));
+    dirty = false;
     if (had) root().querySelector("[name=add]").value = had;
     const c2 = root().querySelector(".mat-side"); if (c2 && at) c2.scrollTop = at;
     history.replaceState(null, "", to || r.url || url);
@@ -268,7 +310,7 @@ const SCRIPT = `<script type="module">(() => {
   document.addEventListener("paste", (e) => { const fs = [...(e.clipboardData ? e.clipboardData.files : [])]; if (fs.length) { e.preventDefault(); send(fs); } });
   /* While the computer is fetching, look again now and then, and leave alone whatever somebody is in the middle of. */
   setInterval(() => {
-    const v = root().querySelector(".mat-play"), busy = document.hidden || root().querySelector("details[open]") || (v && !v.paused) || (root().contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) || root().querySelector(".mat-piece");
+    const v = root().querySelector(".mat-play"), busy = document.hidden || root().querySelector("details[open]") || (v && !v.paused) || (root().contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) || dirty;
     if (root().hasAttribute("data-waiting") && !busy) swap(location.href, { keep: true }).catch(() => {});
   }, 20000);
   grow();
