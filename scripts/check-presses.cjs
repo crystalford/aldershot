@@ -1731,6 +1731,19 @@ async function main() {
     return (await page.locator(".mat-card").count()) === 3 || "the film lost its material";
   });
 
+  /* SCOUT ON A QUESTION (src/material-scout.ts): the fixture's, already back. Nothing here sends him: that costs money. */
+  await press("what Scout found for a saved question is kept as a clip of the moment, once, and he isn't sent without a key", async () => {
+    await go(BASE + "/p/fix-collection/material?piece=fixture-question-fix-collection");
+    const found = page.locator(".mat-scout .mat-found");
+    if ((await found.count()) !== 2) return "his two finds aren't there";
+    if (await found.first().locator('button:text-is("Keep it")').count()) await found.first().locator('button:text-is("Keep it")').click();
+    const kept = await until(async () => /In your material/.test(await found.first().innerText()) || "it wasn't kept");
+    if (kept !== true) return kept;
+    if ((await page.locator('.mat-card[data-kind="clip"]:has-text("Inside a dark plant") .mat-len').innerText().catch(() => "")) !== "0:07") return "the clip isn't of the moment he found";
+    const r = await page.request.post(BASE + "/p/fix-collection/material", { form: { do: "scout", piece: "fixture-note-fix-collection" }, maxRedirects: 0 });
+    return r.status() === 422 || "a note sent Scout";
+  });
+
   /* INTEGRATIONS (src/service-keys.ts): Pixabay's box checks a key before anything is sent, and says why on the page it came from. */
   await press("Pixabay's key box in Integrations says what is wrong with a key that isn't one, and saves nothing", async () => {
     await go(BASE + "/settings");
