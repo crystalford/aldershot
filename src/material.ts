@@ -62,8 +62,8 @@ export interface Piece {
 /** The most one piece's words can be, and how many a project holds: a stop for a paste of a whole book. */
 export const WORDS_MAX = 12_000;
 export const PIECES_MAX = 2000;
-/** A photo kept as material can be larger than one a shot plays. */
-export const MATERIAL_PHOTO_BYTES = 15 * 1024 * 1024;
+/** The kinds that can be a shot's picture. A link, a note and a question are what the film is thought out with. */
+export const MATERIAL_USABLE: readonly PieceKind[] = ["quote", "clip", "photo", "figures"];
 const NAME_MAX = 60;
 
 // ── what was pasted ──────────────────────────────────────────────────────

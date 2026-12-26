@@ -11,6 +11,10 @@ import { addPieces, clipJobs, clockS, clockSays, fileOf, graphicOf, isVideoLink,
 import { clipStands, groupsOf, renderCollect, renderMaterial, type MaterialPageData } from "../src/ui/pages/material.ts";
 import { claimNext, retryShot } from "../src/home-fetch.ts";
 import { writeOnto, getFilmPlan, addToFilm } from "../src/film-store.ts";
+import { fitting, meet, usable, usePiece } from "../src/material-use.ts";
+import { filmNow } from "../src/film-store.ts";
+import { shotsNow } from "../src/film-player.ts";
+import { FETCHED_TERMS } from "../src/home-fetch.ts";
 import { STARTS } from "../src/ui/pages/home-projects.ts";
 
 const YT = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
@@ -197,4 +201,87 @@ test("the first part of a script makes the collection a film, and the next goes 
 test("collecting is the first way to start, and asks for a name only", () => {
   assert.equal(STARTS[0].href, "/collect");
   assert.equal((renderCollect().match(/<input|<textarea|<select/g) ?? []).length, 1);
+});
+
+test("a piece fits a line that says two of its words, or names the group it was put in; one shared word, or a word that says nothing, doesn't", () => {
+  const ps = [piece({ id: "two", words: "Robots build the line at night" }), piece({ id: "one", words: "A robot in a garden" }), piece({ id: "named", words: "x", part_of: "Robots" }), piece({ id: "small", words: "What is this when they have been there" }), piece({ id: "note", kind: "clip", url: YT, note: "a robot welding at night" })];
+  const got = fitting("The robot works the night shift. What is it when they have gone?", ps).map((p) => p.id);
+  assert.deepEqual([...got].sort(), ["named", "note", "two"]);
+  assert.deepEqual(fitting("What is it when they have gone", ps), []);
+  assert.deepEqual(fitting("A drawing of a picture", [piece({ words: "a drawing, a picture" })]), [], "what every shot's plan is called isn't what it is of");
+});
+
+test("a link, a note and a question aren't a picture; a quote is once it can be drawn", () => {
+  assert.deepEqual([piece({ kind: "note", words: "a" }), piece({ kind: "link", url: YT }), piece({ kind: "question", words: "a?" }), piece({ kind: "quote", words: "a" }), piece({ kind: "quote", words: "x".repeat(401) }), piece({ kind: "clip", url: YT }), piece({ kind: "photo" })].map(usable), [false, false, false, true, false, true, false]);
+});
+
+const SCRIPT = "# Robots\nThe robots work at night with the lights off.\n\nNobody is in the building to see it.\n\nThe line has no end.";
+async function filmed() {
+  const w = world();
+  await writeOnto(w.d1, { id: "p1", title: "Factory" }, SCRIPT);
+  const now = async () => filmNow(w.d1, "p1", (await getFilmPlan(w.d1, "p1"))!), all = () => materialOf(w.d1, "p1"), id = (await now()).film.sections[0].id;
+  const met = async () => meet(await now(), await all(), await clipJobs(w.d1, "p1")), use = async (pid: string, i: number, at?: number) => usePiece(w.d1, "p1", { section: id, i }, (await pieceOf(w.d1, "p1", pid))!, (await clipJobs(w.d1, "p1")).get(pid), at);
+  const add = async (p: Parameters<typeof addPieces>[3][number]) => (await addPieces(w.d1, "p1", "u1", [p], Date.now() - 1000))![0];
+  return { ...w, now, met, use, add, shot: async (i: number) => shotsNow(await now())[i], id };
+}
+
+test("ACCEPTANCE: a quote goes on a line as its graphic, words and all, chosen and not waiting to be looked at, and says it is in the film", async () => {
+  const w = await filmed(), q = await w.add({ kind: "quote", words: "The robots never see the lights.", who: "A Person, 1962" });
+  let m = await w.met();
+  assert.deepEqual(m.lines.map((l) => [l.need, l.fits.length]), [["empty", 1], ["empty", 0], ["empty", 0]]);
+  assert.equal(m.used.size, 0);
+  assert.equal(await w.use(q, 0), "drawn");
+  const s = await w.shot(0);
+  assert.deepEqual([s.drawing?.design, s.drawing?.words.text, s.drawing?.words.who], ["quote", "The robots never see the lights.", "A Person, 1962"]);
+  m = await w.met();
+  assert.deepEqual([m.lines[0].need, m.lines[0].fits, [...m.used]], ["done", [], [q]]);
+  assert.equal(await w.use(q, 1), "drawn", "and it can be on another line too");
+  const now = await w.now(), html = renderMaterial(data({ pieces: await materialOf(w.d1, "p1"), script: { totalS: now.film.totalS, parts: 1, lines: m.lines }, used: m.used }));
+  assert.ok(/In the film</.test(html) && !/Not in the film yet/.test(html), "what is in the film isn't listed as left out of it");
+});
+
+test("ACCEPTANCE: a fetched clip plays on the line from the part that was marked, credited, and one with no file yet goes on as its link", async () => {
+  const w = await filmed(), c = await w.add({ kind: "clip", url: YT, from_s: 134, to_s: 151, who: "A channel", title: "A plant", note: "robots at night" });
+  assert.equal(await w.use(c, 0), "linked");
+  assert.deepEqual((await w.now()).finds.map((f) => [f.url, f.startS, f.yours]), [[YT, 134, true]]);
+  assert.ok((await w.met()).used.has(c), "a link in the film is in the film");
+  await queueClips(w.d1, "u1", await materialOf(w.d1, "p1"), new Map());
+  w.db.exec("UPDATE home_fetch_jobs SET status='done', r2_key='u/u1/f.mp4', seconds=37");
+  assert.equal(await w.use(c, 1), "file");
+  const [clip] = (await w.now()).clips;
+  assert.deepEqual([clip.key, clip.fromMs, clip.durMs, clip.stock], ["u/u1/f.mp4", 10_000, 17_000, { credit: "A channel", url: YT, licence: FETCHED_TERMS }], "ten seconds into a file that starts at 2:04");
+  assert.match((await w.shot(1)).clip!.src, /^\/media\/u\/u1\/f\.mp4/);
+  assert.equal((await w.met()).lines[1].need, "done");
+});
+
+test("a photo and a file of the person's own go on as theirs, with nobody credited", async () => {
+  const w = await filmed(), ph = await w.add({ kind: "photo", note: "The gate", r2_key: "u/u1/a.jpg", mime: "image/jpeg" }), own = await w.add({ kind: "clip", who: "Me", note: "Mine", r2_key: "u/u1/b.mp4", mime: "video/mp4", from_s: 2, to_s: 5 });
+  assert.deepEqual([await w.use(ph, 0), await w.use(own, 1)], ["file", "file"]);
+  assert.deepEqual((await w.now()).clips.map((c) => [c.key, c.fromMs, c.stock ?? null]), [["u/u1/a.jpg", 0, null], ["u/u1/b.mp4", 2000, null]]);
+  assert.equal((w.db.prepare("SELECT COUNT(*) AS n FROM film_clips WHERE licence IS NOT NULL OR credit IS NOT NULL").get() as { n: number }).n, 0, "nor is their own file called fetched");
+  assert.deepEqual([...(await w.met()).used].sort(), [ph, own].sort());
+});
+
+test("what can't go on a shot changes nothing: a note, one put away, a line that isn't there", async () => {
+  const w = await filmed(), n = await w.add({ kind: "note", words: "robots at night" }), q = await w.add({ kind: "quote", words: "A line." });
+  await putPieceAway(w.d1, "p1", q, true);
+  assert.deepEqual([await w.use(n, 0), await w.use(q, 0), await w.use(n, 99)], [null, null, null]);
+  const gone = await w.add({ kind: "quote", words: "The robots never see the lights." });
+  await putPieceAway(w.d1, "p1", gone, true);
+  assert.deepEqual((await w.met()).lines[0].fits, [], "what was put away isn't offered");
+  await putPieceAway(w.d1, "p1", q, false);
+  assert.equal(await w.use(q, 99), null);
+  assert.equal((await w.now()).rules.length, 0);
+});
+
+test("the page: a line with no picture offers what fits it, one with a picture offers nothing, and what no line says is listed as not in the film", async () => {
+  const w = await filmed();
+  await w.add({ kind: "quote", words: "The robots never see the lights.", who: "A Person" });
+  const lone = await w.add({ kind: "quote", words: "Salt water ruins copper.", who: "Someone" });
+  const now = await w.now(), m = await w.met(), html = renderMaterial(data({ pieces: await materialOf(w.d1, "p1"), script: { totalS: now.film.totalS, parts: 1, lines: m.lines }, used: m.used }));
+  assert.match(html, /3 lines have no picture yet, and you have something for 1 of them\./);
+  assert.equal((html.match(/class="mat-offer" method="post"/g) ?? []).length, 1);
+  assert.match(html, new RegExp(`Not in the film yet[\\s\\S]*piece=${lone}`));
+  assert.equal((html.split("Not in the film yet")[1].match(/class="mat-offer" data-swap/g) ?? []).length, 1, "one a line has a use for isn't listed as left over");
+  assert.match(renderMaterial(data({ pieces: await materialOf(w.d1, "p1"), open: lone, script: { totalS: 1, parts: 1, lines: m.lines }, used: m.used })), /Put it on a line/);
 });

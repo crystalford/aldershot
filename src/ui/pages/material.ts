@@ -13,12 +13,11 @@ import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
 import { MAX_TRIES, online, waitingSays, type FetchJob } from "../../home-fetch.ts";
-import { youtubeId } from "../../find-embed.ts";
 import { clipBar } from "./film-shot.ts";
-import { drawingSvg, stillAt } from "../../sketch.ts";
+import { PHOTO_EDGE, PHOTO_MAX_BYTES } from "../../film-clips.ts";
+import { face, headOf, KIND_SAYS, offerRow } from "./material-piece.ts";
+import { usable, type MaterialLine } from "../../material-use.ts";
 import { clockSays, fileOf, graphicOf, WHOLE_S, type Piece, type PieceKind } from "../../material.ts";
-
-export const KIND_SAYS: Record<PieceKind, string> = { quote: "Quote", clip: "Clip", link: "Link", photo: "Photo", figures: "Figures", note: "Note", question: "Question" };
 
 export interface MaterialPageData {
   projectId: string;
@@ -28,7 +27,9 @@ export interface MaterialPageData {
   /** The home downloader: whether this person can have it, whether it is set up, and when it last asked for work. */
   fetcher: { may: boolean; on: boolean; seenAt: number | null };
   /** The script so far: null when nothing has been written. */
-  script: { totalS: number; parts: Array<{ title: string; line: string; secs: number }> } | null;
+  script: { totalS: number; parts: number; lines: MaterialLine[] } | null;
+  /** The pieces that are in the film, by id. */
+  used?: ReadonlySet<string>;
   /** The piece that is open, by id. */
   open?: string | null;
   /** Why the last thing done couldn't be. */
@@ -47,13 +48,6 @@ const side = `padding:18px;border-radius:14px;background:${C.surface};box-shadow
 const tag = (text: string, tone: "green" | "cyan" | "quiet"): string =>
   `<span data-content class="mat-tag" style="${tone === "green" ? `background:rgba(94,201,143,0.13);color:${ACCENT.green}` : tone === "cyan" ? `background:rgba(94,184,201,0.14);color:${ACCENT.cyan}` : `background:${C.pill};color:${C.ink70}`}">${esc(text)}</span>`;
 
-const hostOf = (url: string): string => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-};
 /** "2:14 to 2:31", "from 2:14", or nothing said. */
 const partSays = (p: Piece): string => (p.from_s === null ? "" : p.to_s !== null ? `${clockSays(p.from_s)} to ${clockSays(p.to_s)}` : `from ${clockSays(p.from_s)}`);
 
@@ -75,21 +69,6 @@ export function clipStands(p: Piece, j: FetchJob | undefined, f: MaterialPageDat
   return { tag: "Next to fetch", tone: "cyan", line: j.tries ? `It didn’t work, and your computer will try again (${j.tries} of ${MAX_TRIES}): ${j.error ?? ""}` : p.from_s === null ? `Your computer will fetch it in the next minute or so: all of it, up to ${WHOLE_S / 60} minutes.` : "Your computer will fetch it in the next minute or so." };
 }
 
-/** What a piece looks like, or null for one that is only words. */
-function face(p: Piece, j: FetchJob | undefined): string | null {
-  const g = graphicOf(p);
-  if (g && "drawing" in g) return drawingSvg(g.drawing, stillAt(8), 8);
-  if (p.kind === "photo" && p.r2_key) return `<img src="/media/${esc(p.r2_key)}" alt="" loading="lazy" decoding="async">`;
-  if (p.kind !== "clip") return null;
-  const file = fileOf(p, j);
-  if (file) return `<video src="/media/${esc(file.key)}#t=${Math.max(0, (p.from_s ?? 0) - file.startsAt + 0.5).toFixed(1)}" preload="metadata" muted playsinline tabindex="-1"></video>`;
-  const yt = p.url ? youtubeId(p.url) : null;
-  return yt ? `<img src="https://i.ytimg.com/vi/${yt}/hqdefault.jpg" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.remove()">` : null;
-}
-
-/** A piece's name on its card: its own words where it has them, and its page's name where it is a link. */
-const headOf = (p: Piece): string => (p.kind === "clip" || p.kind === "link" ? p.title || p.note || (p.url ? hostOf(p.url) : "A clip") : p.kind === "photo" ? p.note || "A photo" : p.kind === "figures" ? p.who || p.words.split("\n")[0] : p.words);
-
 function card(p: Piece, d: MaterialPageData, now: number): string {
   const j = d.jobs.get(p.id), pic = face(p, j), g = graphicOf(p), st = p.kind === "clip" ? clipStands(p, j, d.fetcher, now) : null;
   /* A drawn quote says its words in its picture; under it goes whose they are, and what was noted. */
@@ -102,7 +81,7 @@ function card(p: Piece, d: MaterialPageData, now: number): string {
     <span class="mat-says"><span style="display:block;font-size:${SIZE.meta};color:${C.ink45}">${KIND_SAYS[p.kind]}</span>
     <span data-content class="mat-head${pic || p.kind === "link" ? "" : " mat-words"}">${esc(drawnQuote ? p.who! : headOf(p))}</span>
     ${under ? `<span data-content class="mat-under" style="color:${C.ink70}">${esc(under)}</span>` : ""}
-    ${st ? tag(st.tag, st.tone) : g ? ("drawing" in g ? tag("Graphic ready", "green") : tag("No graphic yet", "quiet")) : ""}</span>
+    ${st ? tag(st.tag, st.tone) : g ? ("drawing" in g ? tag("Graphic ready", "green") : tag("No graphic yet", "quiet")) : ""}${d.used?.has(p.id) ? ` ${tag("In the film", "quiet")}` : ""}</span>
   </a>`;
 }
 
@@ -121,8 +100,9 @@ function piecePanel(p: Piece, d: MaterialPageData, now: number): string {
     ${st ? `<div data-content style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${esc(st.line)}</div>` : ""}
     ${st?.again ? `<form method="post" action="${base}" data-swap style="margin:8px 0 0">${hidden("do", "again")}${hidden("piece", p.id)}<button type="submit" style="${quiet}">Try again</button></form>` : ""}
     ${g && "why" in g ? `<div data-content style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${esc(g.why)}</div>` : ""}
+    ${d.script && usable(p) ? putOn(p, d) : ""}
     <form method="post" action="${base}" data-swap style="margin:0">${hidden("do", "save")}${hidden("piece", p.id)}
-      ${worded ? area("words", p.kind === "quote" ? "The words" : p.kind === "figures" ? "One a line, like 1990: 40" : p.kind === "question" ? "The question" : "The note", p.words, p.kind === "question" ? 3 : 6) : ""}
+      ${worded ? area("words", p.kind === "quote" ? "The words" : p.kind === "figures" ? "One a line, like 1990: 40" : p.kind === "question" ? "The question" : "The note", p.words, p.kind === "question" ? 3 : 5) : ""}
       ${p.kind === "figures" ? text("who", "What they’re figures of", p.who, 'maxlength="300"') : p.kind === "note" || p.kind === "question" ? "" : text("who", p.kind === "quote" ? "Who said it, and when" : "Whose it is", p.who, 'maxlength="300"')}
       ${clip ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${text("from", "Starts at", p.from_s === null ? "" : clockSays(p.from_s), 'placeholder="2:14" inputmode="numeric"')}${file ? `<button type="button" class="mat-mark" data-mark="from" style="${quiet};margin-top:6px;padding:5px 10px;font-size:${SIZE.meta}">Start here</button>` : ""}</div><div>${text("to", "Ends at", p.to_s === null ? "" : clockSays(p.to_s), 'placeholder="2:31" inputmode="numeric"')}${file ? `<button type="button" class="mat-mark" data-mark="to" style="${quiet};margin-top:6px;padding:5px 10px;font-size:${SIZE.meta}">End here</button>` : ""}</div></div>` : ""}
       ${p.kind === "note" ? "" : area("note", "Your note on it", p.note, 2)}
@@ -134,21 +114,49 @@ function piecePanel(p: Piece, d: MaterialPageData, now: number): string {
   </div>`;
 }
 
-/** The script as far as it has got, with a box for the next part of it. */
+const short = (t: string, n = 70): string => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
+/** A piece put on a line from its own side: the lines it fits first, then the rest that have no picture, then the ones that do. */
+function putOn(p: Piece, d: MaterialPageData): string {
+  const lines = d.script!.lines, fit = lines.filter((l) => l.fits.includes(p.id)), open = lines.filter((l) => l.need !== "done" && !fit.includes(l)), done = lines.filter((l) => l.need === "done");
+  const group = (says: string, ls: MaterialLine[]) => (ls.length ? `<optgroup label="${says}">${ls.map((l) => `<option data-content value="${esc(l.at)}">${esc(short(l.words))}</option>`).join("")}</optgroup>` : "");
+  return `<form class="mat-put" method="post" action="/p/${esc(d.projectId)}/material" data-swap style="margin:16px 0 4px;padding-bottom:16px;border-bottom:1px solid ${C.hairline}">${hidden("do", "use")}${hidden("piece", p.id)}
+    <label for="mat-at" style="${label};margin-top:0">Put it on a line</label>
+    <div style="display:flex;gap:8px"><select id="mat-at" name="at" style="${field};flex:1;width:auto;min-width:0">${group("Lines it fits", fit)}${group("Lines with no picture yet", open)}${group("Lines that have one", done)}</select>
+    <button type="submit" style="${quiet};flex:none">Use</button></div></form>`;
+}
+
+/** The script as far as it has got, line by line with what fits each, and a box for the next part of it. */
 function scriptPanel(d: MaterialPageData): string {
-  const s = d.script, base = `/p/${esc(d.projectId)}`;
+  const s = d.script, base = `/p/${esc(d.projectId)}`, by = new Map(d.pieces.map((p) => [p.id, p])), open = s?.lines.filter((l) => l.need === "empty") ?? [], met = open.filter((l) => l.fits.length).length;
+  const sum = !s ? "" : !open.length ? "Every line has a picture." : `${open.length === 1 ? "1 line has" : `${open.length} lines have`} no picture yet${met ? `, and you have something for ${met === open.length ? (open.length === 1 ? "it" : "all of them") : met === 1 ? "1 of them" : `${met} of them`}` : ""}.`;
+  let part = "";
+  const line = (l: MaterialLine): string => {
+    const heading = l.part === part ? "" : `<div data-content style="margin-top:20px;font-size:${SIZE.body};font-weight:600;line-height:1.4">${esc(l.part)}</div>`;
+    part = l.part;
+    return `${heading}<div class="mat-meets" data-need="${l.need}"><a data-content class="mat-line" href="${base}/film/shot?at=${encodeURIComponent(l.at)}" style="color:${l.need === "empty" ? C.ink : C.ink45}">${esc(l.words)}</a>${l.need === "empty" ? (l.fits.length ? l.fits.slice(0, FITS_SHOWN).map((id) => offerRow({ projectId: d.projectId, at: l.at, p: by.get(id)!, job: d.jobs.get(id), swap: true })).join("") : `<div style="margin-top:4px;font-size:${SIZE.meta};color:${C.ink45}">Nothing here fits it yet.</div>`) : ""}</div>`;
+  };
+  const left = s ? d.pieces.filter((p) => !p.off_at && usable(p) && !d.used?.has(p.id)) : [], fits = new Set(open.flatMap((l) => l.fits.slice(0, FITS_SHOWN))), homeless = left.filter((p) => !fits.has(p.id));
   return `<div class="mat-script" style="${side}">
     <div style="display:flex;align-items:baseline;gap:10px"><span style="flex:1;font-size:${SIZE.body};font-weight:600">Script, so far</span>${s ? `<a href="${base}/film" style="font-size:${SIZE.secondary};font-weight:600;color:${C.ink}">Open the film</a>` : ""}</div>
-    ${s ? `<div data-content style="margin-top:4px;font-size:${SIZE.meta};color:${C.ink45}">${s.parts.length} ${s.parts.length === 1 ? "part" : "parts"}, ${fmt(Math.round(s.totalS))}</div>
-    <div class="mat-parts">${s.parts.map((p) => `<div style="margin-top:14px"><div data-content style="font-size:${SIZE.body};font-weight:600;line-height:1.4">${esc(p.title)}</div><div data-content class="mat-line" style="color:${C.ink45}">${esc(p.line)}</div></div>`).join("")}</div>` : `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">Nothing yet, and it can wait. Keep collecting, and add a part here when you have one.</div>`}
-    <details class="mat-add-part"${d.kept?.script ? " open" : ""} style="margin-top:16px;padding-top:14px;border-top:1px solid ${C.hairline}"><summary style="cursor:pointer;font-size:${SIZE.secondary};font-weight:600;color:${C.ink70}">Add a part</summary>
+    ${s ? `<div data-content style="margin-top:4px;font-size:${SIZE.meta};color:${C.ink45}">${s.parts} ${s.parts === 1 ? "part" : "parts"}, ${fmt(Math.round(s.totalS))}</div><div data-content class="mat-sum" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${sum}</div>` : `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">Nothing yet, and it can wait. Keep collecting, and add a part here when you have one.</div>`}
+    <details class="mat-add-part"${d.kept?.script ? " open" : ""} style="margin-top:14px"><summary style="cursor:pointer;font-size:${SIZE.secondary};font-weight:600;color:${C.ink70}">Add a part</summary>
       <form method="post" action="${base}/material" data-swap style="margin:10px 0 0">${hidden("do", "script")}
         <textarea data-content name="script" required rows="9" aria-label="The words of this part" placeholder="# What this part is called" style="${field};resize:vertical">${esc(d.kept?.script ?? "")}</textarea>
         <div style="margin-top:6px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Write what you’ll say. A line starting with # names the part. It goes after what’s there, and you can change it later.</div>
         <button type="submit" style="${strong};margin-top:10px">Add it to the script</button>
       </form></details>
-  </div>`;
+    ${s ? s.lines.map(line).join("") : ""}
+  </div>${
+    homeless.length
+      ? `<div class="mat-left" style="${side};margin-top:14px"><div style="font-size:${SIZE.body};font-weight:600">Not in the film yet</div><div style="margin-top:4px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">No line says anything close to these. They may be a part you haven’t written.</div>${homeless
+          .slice(0, LEFT_SHOWN)
+          .map((p) => `<a class="mat-offer" data-swap href="${base}/material?piece=${esc(p.id)}" style="color:${C.ink};text-decoration:none"><span class="mat-mini" aria-hidden="true">${face(p, d.jobs.get(p.id)) ?? ""}</span><span style="flex:1;min-width:0"><span data-content class="mat-offer-name">${esc(headOf(p))}</span><span style="display:block;font-size:${SIZE.meta};color:${C.ink45}">${KIND_SAYS[p.kind]}</span></span></a>`)
+          .join("")}${homeless.length > LEFT_SHOWN ? `<div data-content style="margin-top:10px;font-size:${SIZE.meta};color:${C.ink45}">And ${homeless.length - LEFT_SHOWN} more</div>` : ""}</div>`
+      : ""
+  }`;
 }
+/** How many of the pieces that fit a line are offered on it, and how many with no line are listed. */
+const FITS_SHOWN = 3, LEFT_SHOWN = 6;
 
 /** The pieces in the groups the person named, newest group first, with the ones in no group last. */
 export function groupsOf(pieces: Piece[]): Array<{ name: string | null; pieces: Piece[] }> {
@@ -195,10 +203,10 @@ const SCRIPT = `<script type="module">(() => {
     const mine = ++turn, r = await fetch(url, init), doc = new DOMParser().parseFromString(await r.text(), "text/html"), next = doc.getElementById("material");
     if (!next) { location.href = r.url || url; return; }
     if (mine !== turn) return;
-    const typed = root().querySelector("[name=add]"), had = typed && init.keep ? typed.value : "", parts = root().querySelector(".mat-parts"), at = parts ? parts.scrollTop : 0;
+    const typed = root().querySelector("[name=add]"), had = typed && init.keep ? typed.value : "", col = root().querySelector(".mat-side"), at = col && !init.show && !root().querySelector(".mat-piece") ? col.scrollTop : 0;
     root().replaceWith(document.importNode(next, true));
     if (had) root().querySelector("[name=add]").value = had;
-    const p2 = root().querySelector(".mat-parts"); if (p2) p2.scrollTop = at;
+    const c2 = root().querySelector(".mat-side"); if (c2 && at) c2.scrollTop = at;
     history.replaceState(null, "", to || r.url || url);
     grow();
     document.dispatchEvent(new Event("page-part"));
@@ -231,12 +239,24 @@ const SCRIPT = `<script type="module">(() => {
     if (e.target.name === "add" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.target.form.requestSubmit(); }
     if (e.key === "Escape") { const c = root().querySelector(".mat-close"); if (c && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) c.click(); }
   });
+  /* A photo is sent no wider than a film shows it, so it can go straight on a shot. One the browser can't read is sent as it is, and the answer says why it won't do. */
+  const small = async (file) => {
+    if (!/^image\\//.test(file.type)) return file;
+    try {
+      const im = await createImageBitmap(file), k = ${PHOTO_EDGE} / Math.max(im.width, im.height);
+      if (k >= 1 && file.size <= ${PHOTO_MAX_BYTES}) return file;
+      const cv = document.createElement("canvas"); cv.width = Math.round(im.width * Math.min(1, k)); cv.height = Math.round(im.height * Math.min(1, k));
+      const g = cv.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0, cv.width, cv.height);
+      return (await new Promise((done) => cv.toBlob(done, "image/jpeg", 0.9))) || file;
+    } catch (e) { return file; }
+  };
   const send = async (files) => {
     const list = [...files], url = "/api/material/" + root().dataset.project, name = root().querySelector(".mat-box [name=part_of]").value;
     let put = 0, why = "";
-    for (const [i, file] of list.entries()) {
+    for (const [i, whole] of list.entries()) {
+      const file = await small(whole);
       say("Adding " + (i + 1) + " of " + list.length + "\\u2026");
-      const r = await fetch(url + "?part_of=" + encodeURIComponent(name) + "&name=" + encodeURIComponent(file.name), { method: "POST", headers: { "content-type": file.type || "application/octet-stream" }, body: file }).catch(() => null), j = r ? await r.json().catch(() => ({})) : {};
+      const r = await fetch(url + "?part_of=" + encodeURIComponent(name) + "&name=" + encodeURIComponent(whole.name), { method: "POST", headers: { "content-type": file.type || "application/octet-stream" }, body: file }).catch(() => null), j = r ? await r.json().catch(() => ({})) : {};
       if (r && r.ok) put++; else why = j.error || "That file didn\\u2019t go through. Try it again.";
     }
     if (put) await swap(location.pathname, { keep: true }).catch(failed);

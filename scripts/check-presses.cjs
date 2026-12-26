@@ -1713,7 +1713,17 @@ async function main() {
     await page.locator(".mat-script form button").click();
     const wrote = await until(async () => /1 part/.test(await page.locator(".mat-script").innerText()) || "the part didn't go in");
     if (wrote !== true) return wrote;
+    /* Its line says "line", "runs" and "dark", as the quote does: it is offered there, and one press makes it the line's picture. */
+    if ((await page.locator('.mat-meets[data-need="empty"] form.mat-offer').count()) !== 1) return "the quote wasn't offered on the line it fits";
+    await page.locator('.mat-meets form.mat-offer button').click();
+    const used = await until(async () => ((await page.locator('.mat-meets[data-need="done"]').count()) === 1 && /In the film/.test(await page.locator('.mat-card[data-kind="quote"]').innerText())) || "the quote didn't go on its line");
+    if (used !== true) return used;
     if (!(await page.evaluate(() => window.__same === true))) return "the page was loaded again";
+    const line = await page.locator(".mat-meets .mat-line").first().getAttribute("href");
+    await go(BASE + line);
+    if (!(await page.locator('[data-row="picture"]').innerText().catch(() => "")).includes("A Person")) return "the shot's own page doesn't show the quote as its picture";
+    await page.goBack();
+    await page.waitForSelector(".mat-meets");
     await page.locator('.mat-script a:text-is("Open the film")').click();
     await page.waitForURL(/\/film$/);
     await page.locator('.film-lenses a:text-is("Material")').click();

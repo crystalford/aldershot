@@ -49,6 +49,9 @@ import { cardsOf, isSaid, quietSays, sceneFrameAt, shotThumb, unvoiced } from ".
 import { DEPICTION_LABEL } from "../../pictures.ts";
 import { cardDrawing, DESIGNS, drawingSvg, FIELD_MAX, LONG_FIELD_MAX, stillAt, type Drawing } from "../../sketch.ts";
 import { SHOT_KINDS, type ShotKind } from "../../film-store.ts";
+import type { Piece } from "../../material.ts";
+import type { FetchJob } from "../../home-fetch.ts";
+import { offerRow } from "./material-piece.ts";
 import { SEND_SCOUT, SEND_SCOUT_AGAIN } from "../../claim-scout.ts";
 import { LOOK_S, openingAt, STEP_S } from "../../clip-opening.ts";
 import { pictureNeed } from "../../film-needs.ts";
@@ -139,6 +142,8 @@ export function wayNow(b: Pick<ComputedBlock, "picture">): string {
 export const LINK_TERMS = "Your script says:";
 export const FACE_GO = "Use this shot as the project’s picture", FACE_IS = "This shot is the project’s picture.";
 export interface ShotPageData {
+  /** What was collected for this film that could be this shot's picture: the ones that fit its line first, and how many do (src/material-use.ts). */
+  material?: { list: Piece[]; fits: number; more: number; jobs: ReadonlyMap<string, FetchJob> };
   /** Whether this shot can be the picture the project is known by (src/film-face.ts), or is. Absent: it has nothing to show. */
   face?: "can" | "is" | null;
   /** What crosses this shot's cuts, as the film plays it (src/film-joins.ts, `joinSays`). */
@@ -1106,9 +1111,17 @@ export const JOB = {
   done: "This shot has everything it needs",
   doneSays: "Anything about how it’s made can still be changed below.",
 } as const;
-type WayIn = "scout" | "gen" | "upload" | "lib" | "said" | "link";
+/** The pieces collected for the film, offered on a shot. */
+function materialBlock(projectId: string, at: string, m: NonNullable<ShotPageData["material"]>): string {
+  const rows = (ps: Piece[]) => ps.map((p) => offerRow({ projectId, at, p, job: m.jobs.get(p.id), from: "shot" })).join(""), fit = m.list.slice(0, m.fits), rest = m.list.slice(m.fits);
+  const head = (t: string) => `<div style="margin-top:14px;font-size:${SIZE.secondary};font-weight:600">${t}</div>`;
+  return `<div class="shot-material">${fit.length ? `${head("These fit the line")}${rows(fit)}` : ""}${rest.length ? `${head(fit.length ? "The rest of your material" : "Your material")}${rows(rest)}` : ""}<div style="margin-top:12px;font-size:${SIZE.meta};color:${C.ink45}">${m.more ? `<span data-content>${m.more} more</span> ` : ""}<a href="/p/${esc(projectId)}/material" target="_top" style="color:${C.ink70}">Open your material</a></div></div>`;
+}
+
+type WayIn = "scout" | "material" | "gen" | "upload" | "lib" | "said" | "link";
 export const WAYS_IN: Record<WayIn, readonly [string, string]> = {
   scout: ["See what Scout found", "Links nobody has listened to yet."],
+  material: ["Use what you collected", "Clips, quotes and photos for this film."],
   gen: ["Have it made", "A picture made for this shot."],
   upload: ["Upload it", "A video or photo you’re allowed to use."],
   lib: ["Search the libraries", "Pictures and film that are free to use."],
@@ -1281,6 +1294,7 @@ export function renderShot(d: ShotPageData): string {
   const groups: Array<[WayIn, string]> = (
     [
       ["scout", unheardBlock(d.projectId, at, unheard, quiet)],
+      ["material", d.material ? materialBlock(d.projectId, at, d.material) : ""],
       ["gen", d.gen ? genForm(d.projectId, at, b.dur, d.gen, button, b.look ?? d.look ?? LOOK_DEFAULT) : ""],
       ["upload", CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage") : ""],
       [
@@ -1310,7 +1324,7 @@ export function renderShot(d: ShotPageData): string {
       <div class="shot-job-head">${missing || need === "waiting" || toRecord ? "" : `<i aria-hidden="true" class="shot-ok"></i>`}<span>${job.head}</span></div>
       <div style="margin-top:5px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${job.says}${back ? ` <span data-content>${back}</span>` : ""}${covered ? ` ${JOB.meanwhile}` : ""}</div>
       ${crew ? `<div style="margin-top:12px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap">${scout === "looking" ? "" : scout ? `<form data-scout method="post" action="/p/${esc(d.projectId)}/film/shot/scout" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><button type="submit" style="${jobPress};border:none;cursor:pointer;font-family:inherit;background:${C.ink};color:${C.canvas}">${JOB.scoutGo[scout]}</button></form>` : `<a data-fill href="/p/${esc(d.projectId)}/film/fill" style="${jobPress};background:${C.ink};color:${C.canvas}">${JOB.crewGo}</a>`}${groups.length ? `<span style="font-size:${SIZE.secondary};color:${C.ink70}">${scout === "looking" ? JOB.orBringNow : JOB.orBring}</span>` : ""}</div>` : ""}
-      ${missing && groups.length ? `<div class="shot-ways"${crew ? " data-second" : ""}>${groups.map(([id], n) => `<a href="#way-${id}" data-bring="${id}"${n === 0 && (!crew || id === "scout") ? ' aria-current="true"' : ""}><span>${WAYS_IN[id][0]}</span><span>${WAYS_IN[id][1]}</span></a>`).join("")}</div>` : ""}
+      ${missing && groups.length ? `<div class="shot-ways"${crew ? " data-second" : ""}>${groups.map(([id], n) => `<a href="#way-${id}" data-bring="${id}"${n === 0 && (!crew || id === "scout" || (id === "material" && d.material!.fits > 0)) ? ' aria-current="true"' : ""}><span>${WAYS_IN[id][0]}</span><span>${WAYS_IN[id][1]}</span></a>`).join("")}</div>` : ""}
       ${need === "waiting" ? `<div style="margin-top:14px"><a href="/p/${esc(d.projectId)}/film/look?scene=${encodeURIComponent(d.section.id)}" style="${jobPress};background:${C.ink};color:${C.canvas}">${JOB.lookGo}</a></div>` : ""}
       ${toRecord ? `<div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">${missing || need === "waiting" ? `<span style="font-size:${SIZE.secondary};color:${C.ink70}">${JOB.alsoRecord}</span>` : ""}<a data-record href="/p/${esc(d.projectId)}/film/booth?line=${encodeURIComponent(at)}" style="${jobPress};color:${C.ink};background:${C.surface};box-shadow:inset 0 0 0 1.5px rgba(224,106,106,${missing || need === "waiting" ? "0.35" : "0.75"})"><i aria-hidden="true" style="width:10px;height:10px;border-radius:50%;background:${ACCENT.red}"></i>${JOB.recordGo}</a></div>` : ""}
     </section>`;
