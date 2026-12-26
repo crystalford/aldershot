@@ -7,6 +7,7 @@
  * they show their real empty states rather than a fabricated preview.
  */
 
+import type { FilmFootage } from "../../film-footage.ts";
 import type { TranscriptState } from "../../sources.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -16,7 +17,7 @@ import { itemMenu } from "../item-menu.ts";
 import { selectBar, selectBox } from "../select-bar.ts";
 import { editList, type ProjectRow } from "./projects.ts";
 
-export type FootTab = "moments" | "threads" | "sources" | "documents" | "edits" | "exports" | "find";
+export type FootTab = "all" | "films" | "moments" | "threads" | "sources" | "documents" | "edits" | "exports" | "find";
 
 export interface SourceRow {
   id: string;
@@ -98,85 +99,33 @@ function stateChip(state: SourceRow["transcript_state"]): string {
   return `<span style="flex:none;font-size:${SIZE.pill};font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:${color}">${esc(label)}</span>`;
 }
 
-/*
- * The tabs are named for what is behind them, and carry their counts:
- * "Clips · 23". They were "Moments / Threads / Sources", which is the
- * vocabulary of the data model rather than the product's — and the Find tab
- * was missing altogether. A count of null renders bare, which is why Find has
- * no number.
+/**
+ * ONE PAGE, AND NO TABS (decision 88). Six tabs, most of them at nought, and
+ * the page opened on whichever was named first: the owner, 25 Dec 2026,
+ * "when you hit up footage you are always greeted with blank… and all those
+ * little tabs.. it's confusing and empty always bugged me". Footage opens on
+ * everything there is, a section for each kind there is some of. A kind with
+ * more than fits has a page of all of it, with the way back.
  */
-function tabs(active: FootTab, counts: Partial<Record<FootTab, number>>): string {
-  const all: Array<[FootTab, string]> = [
-    ["moments", "Clips"],
-    ["threads", "Threads"],
-    ["sources", "Videos"],
-    /*
-     * DOCUMENTS — invariant 8's second tier, which had no supply.
-     *
-     * Unconditional, unlike Threads: adding one WORKS, so the tab is honest
-     * at zero. "A tab you can never fill is a lie" is about surfaces nothing
-     * can write to, and this one has a route and a picker behind it.
-     */
-    ["documents", "Documents"],
-    /*
-     * WHAT YOU HAVE FINISHED.
-     *
-     * A rendered cut lived only in the Exports strip inside the one edit that
-     * made it, so finding last week's meant remembering which edit that was.
-     * The owner said it the moment his first export worked: "that should also
-     * be saved to a place of finished or exported or whatever."
-     *
-     * Here rather than behind a fifth nav item, because Footage is already
-     * "everything you have" and a finished cut is a video you own as much as
-     * an upload is. Every extra surface has made this product feel MORE
-     * redundant, not less.
-     */
-    /*
-     * THE EDITS. They lived on /projects, a fourth surface reachable only if
-     * you knew it was there — and once the nav became Home, Editor, Footage
-     * there was no way to it at all. "All footage, clips, shorts, edits,
-     * videos, exports whatever can be found on footage page."
-     */
-    ["edits", "Edits"],
-    ["exports", "Exports"],
-    ["find", "Find"],
-  ];
-  const items = all
-    /*
-     * A tab you can never fill is a lie.
-     *
-     * NOTHING in this codebase creates a thread — the tables are read in four
-     * places and written in none — so "Threads · 0" was permanent, and it read
-     * as "you have not made any yet" rather than "this does not exist". It is
-     * blocked on the same thing meaning-search is: threads are clusters of
-     * clip embeddings, and VECTORIZE is deliberately unbound until the index
-     * is created (see wrangler.jsonc).
-     *
-     * The tab is not deleted, it is conditional — the day something writes a
-     * thread, it comes back on its own. Same rule as a clean-up chip that
-     * shows no count when it has nothing to count.
-     */
-    .filter(([id]) => id !== "threads" || (counts.threads ?? 0) > 0 || active === "threads")
-    /*
-     * And Find, by the same rule, which it had somehow escaped.
-     *
-     * Its whole content is a disabled field and the sentence "Reading captions
-     * from a link isn't switched on yet." — a top-level tab that has never
-     * been able to do anything. The panel and the route stay exactly where
-     * they are, so the day it works this is one condition to flip.
-     */
-    .filter(([id]) => id !== "find" || active === "find");
+export const KINDS: Partial<Record<FootTab, string>> = { films: "In your films", moments: "Clips", threads: "Threads", sources: "Videos", documents: "Documents", edits: "Edits", exports: "Finished videos", find: "Find" };
+export const FOOT = { says: "Everything you have to make a film from.", none: "Nothing here yet", noneSays: "Add a video of yours. What is said in it becomes words you can search and cut. Clips and photos you put in a film show up here too.", add: "Add a video", addDoc: "Add a document" } as const;
+/** How many of a kind the first page shows before it leads to the rest. */
+export const FOOT_SHOWS = 8;
+export const footAll = (n: number): string => `See all ${n}`;
 
-  /* More tabs than a phone is wide: the strip scrolls within itself, where it used to run off the side with the last three out of reach. */
-  return `<div class="tab-strip" style="margin-top:18px;display:flex;gap:4px;border-bottom:1px solid ${C.hairline};overflow-x:auto;scrollbar-width:none">${items
-    .map(([id, label]) => {
-      const n = counts[id];
-      return `<a href="/footage?tab=${id}" style="font-size:${SIZE.body};font-weight:500;padding:9px 14px;color:${
-        id === active ? C.ink : C.ink45
-      };border-bottom:2px solid ${id === active ? C.ink : "transparent"};white-space:nowrap;flex:none">${label}${n == null ? "" : ` · ${n}`}</a>`;
-    })
-    .join("")}</div>`;
+const back = (tab: FootTab): string => `<a href="/footage" style="font-size:${SIZE.secondary};color:${C.ink70}">‹ Footage</a><div style="height:12px"></div>${pageHeading(KINDS[tab] ?? "Footage")}`;
+const uploadPress = (label: string): string => `<label style="flex:none;font-size:13px;font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};background:${C.ink};color:#131316;cursor:pointer;white-space:nowrap">${label}<input type="file" accept="video/*" multiple id="footageUpload" style="display:none"/></label>`;
+
+/** A clip or a photo that is on a film's shot: a press opens that shot. */
+function filmCard(f: FilmFootage): string {
+  const media = `/media/${esc(f.key)}`, face = "display:block;width:100%;height:100%;object-fit:cover";
+  return `<a href="/p/${esc(f.projectId)}/film/shot?at=${encodeURIComponent(f.at)}" style="display:block;min-width:0;color:${C.ink};text-decoration:none">
+    <span style="display:block;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#0B0B0E">${f.mime.startsWith("image/") ? `<img src="${media}" alt="" loading="lazy" decoding="async" style="${face}">` : `<video src="${media}#t=${(f.fromS + 0.5).toFixed(1)}" muted playsinline preload="metadata" tabindex="-1" aria-hidden="true" style="${face}"></video>`}</span>
+    ${f.note ? `<span data-content style="display:block;margin-top:8px;font-size:${SIZE.secondary};line-height:1.4;overflow-wrap:anywhere">${esc(f.note)}</span>` : ""}
+    <span data-content style="display:block;margin-top:${f.note ? 3 : 8}px;font-size:${SIZE.meta};line-height:1.45;color:${C.ink45}">${esc(f.film)}</span>
+  </a>`;
 }
+const wall = (cards: string[], id = ""): string => `<div${id ? ` id="${id}"` : ""} style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:22px 16px">${cards.join("")}</div>`;
 
 /**
  * The thread filter chips above the clip grid — a coloured dot, the thread's
@@ -396,7 +345,7 @@ function searchBox(tab: FootTab, mode: SearchMode, q: string, canMean: boolean):
           <input name="q" value="${esc(q)}" placeholder="${esc(placeholder)}" style="flex:1;min-width:0;background:transparent;border:none;outline:none;color:${C.ink};font-size:${SIZE.body};font-family:${FONT.ui}"/>
         </div>
       </div>
-      <label style="flex:none;font-size:13px;font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};background:${C.ink};color:#131316;cursor:pointer;white-space:nowrap">Upload<input type="file" accept="video/*" multiple id="footageUpload" style="display:none"/></label>
+      ${uploadPress("Upload")}
     </div>
     <!-- The mode that cannot work is still offered, because it will work once
          the index exists and hiding it would hide the feature. It is dimmed,
@@ -568,6 +517,8 @@ function exportRow(r: ExportRow): string {
 export interface FootageData {
   tab: FootTab;
   sources: SourceRow[];
+  /** What is on the shots of the person's films (src/film-footage.ts). */
+  films?: FilmFootage[];
   /** The moments SHOWN — only loaded on the Clips tab. */
   moments: MomentRow[];
   /**
@@ -752,24 +703,34 @@ function findPanel(): string {
   </div>`;
 }
 
+/** Everything there is, a section for each kind there is some of; with nothing at all, the one thing to do. */
+function firstPage(d: FootageData): string {
+  const films = d.films ?? [], docs = d.documents ?? [];
+  const part = (tab: FootTab, n: number, inner: string): string =>
+    n ? `<section data-kind="${tab}" style="margin-top:38px"><div style="display:flex;align-items:baseline;gap:12px"><h2 style="margin:0;font-size:${SIZE.body};font-weight:600">${KINDS[tab]}</h2>${n > (tab === "moments" ? 6 : FOOT_SHOWS) || tab === "documents" ? `<a data-content href="/footage?tab=${tab}" style="margin-left:auto;font-size:${SIZE.secondary};color:${C.ink70}">${footAll(n)}</a>` : ""}</div>${inner}</section>` : "";
+  const list = (rows: string[]): string => `<div style="margin-top:12px;display:flex;flex-direction:column;gap:6px">${rows.join("")}</div>`;
+  const some = <T>(xs: readonly T[]): T[] => xs.slice(0, FOOT_SHOWS);
+  const parts =
+    part("sources", d.sources.length, wall(some(d.sources).map(sourceCard), "footage-grid")) +
+    part("films", films.length, wall(some(films).map(filmCard))) +
+    part("moments", d.momentCount, `<div style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:14px">${/* Two rows of three. */ d.moments.slice(0, 6).map(momentCard).join("")}</div>`) +
+    part("documents", d.documentCount, list(some(docs).map((x) => `<a href="/api/documents/${esc(x.id)}/file" target="_blank" rel="noreferrer" style="display:block;padding:12px 14px;border-radius:${RADIUS.card};background:${C.surface};color:${C.ink};text-decoration:none"><span data-content style="font-size:${SIZE.body};font-weight:500">${esc(x.title)}</span>${x.note ? `<span data-content style="display:block;margin-top:3px;font-size:${SIZE.secondary};color:${C.ink70}">${esc(x.note)}</span>` : ""}</a>`))) +
+    part("exports", d.exportCount, list(some(d.exports).map(exportRow)));
+  const addDoc = `<a href="/footage?tab=documents" style="flex:none;font-size:13px;font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);text-decoration:none;white-space:nowrap">${FOOT.addDoc}</a>`;
+  if (!parts)
+    return `${pageHeading("Footage", FOOT.says)}<div style="margin-top:28px;padding:28px 24px;border-radius:${RADIUS.card};background:${C.surface};box-shadow:inset 0 0 0 1px ${C.hairline}">
+      <div style="font-size:18px;font-weight:600">${FOOT.none}</div><div style="margin:8px 0 18px;max-width:560px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${FOOT.noneSays}</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">${uploadPress(FOOT.add)}${addDoc}</div></div>`;
+  return `<div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap"><div style="flex:1 1 260px;min-width:0">${pageHeading("Footage", FOOT.says)}</div>${uploadPress(FOOT.add)}${addDoc}</div>
+    ${d.momentCount ? searchBox("moments", d.mode, d.q, d.canMean).replace(uploadPress("Upload"), "") : ""}${parts}${d.sources.length ? selectBar("video") : ""}`;
+}
+
 export function renderFootageFull(d: FootageData): string {
-  /*
-   * Order matters and was wrong: the search field and Upload sit directly
-   * under the subtitle, ABOVE the tabs, because they act on the whole library
-   * rather than on the tab you happen to be looking at. Built below the tabs,
-   * search read as a filter for one list.
-   */
-  const head =
-    pageHeading("Footage", "Every video you've added. Search by topic, upload new ones, or ask what's in there.") +
-    searchBox(d.tab, d.mode, d.q, d.canMean) +
-    tabs(d.tab, {
-      moments: d.momentCount,
-      threads: d.threads.length,
-      sources: d.sources.length,
-      documents: d.documentCount,
-      edits: d.editsCount,
-      exports: d.exportCount,
-    });
+  if (d.tab === "all") return firstPage(d);
+  /* The search and Upload are over the lists they act on. */
+  const head = back(d.tab) + (d.tab === "moments" || d.tab === "sources" ? searchBox(d.tab, d.mode, d.q, d.canMean) : "");
+
+  if (d.tab === "films") return head + (d.films?.length ? wall(d.films.map(filmCard)) : emptyState("No clips or photos in a film yet."));
 
   if (d.tab === "find") return head + findPanel();
 

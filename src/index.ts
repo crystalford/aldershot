@@ -107,6 +107,7 @@ import { renderReel } from "./ui/pages/film-reel.ts";
 import { renderVoices } from "./ui/pages/film-voices.ts";
 import { askSearch, askVoice, cutOf, cutVoice, filmVoice, filmVoices, nameVoice, scoutVoices, voiceCredit, voiceLines, voiceSearch, voiceSub, wouldRun, VOICE_Q_MAX } from "./film-voices.ts";
 import { isLocId } from "./voices-loc.ts";
+import { filmFootage } from "./film-footage.ts";
 import { isLibrary, librariesOff, librariesSay, setLibrary } from "./libraries.ts";
 import { tellingWords } from "./gdelt-turn.ts";
 import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-see.ts";
@@ -1389,14 +1390,7 @@ app.get("/footage", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
   const t = c.req.query("tab");
-  /*
-   * Videos first, not Clips.
-   *
-   * The prototype opens on Clips; the owner's actual use is the opposite —
-   * clicking Footage is nearly always "find the video I uploaded so I can edit
-   * it", and landing on a wall of clips buries that. Their call, and a
-   * deliberate departure from the prototype rather than a slip.
-   */
+  /* Everything there is (decision 88). It opened on Videos, at the owner's word when his footage was videos; then he made films, and it opened on nothing. */
   const tab: FootTab =
     t === "threads" ? "threads"
     : t === "moments" ? "moments"
@@ -1404,7 +1398,9 @@ app.get("/footage", async (c) => {
     : t === "exports" ? "exports"
     : t === "find" ? "find"
     : t === "documents" ? "documents"
-    : "sources";
+    : t === "films" ? "films"
+    : t === "sources" ? "sources"
+    : "all";
   /*
    * Default to what actually works.
    *
@@ -1450,7 +1446,7 @@ app.get("/footage", async (c) => {
   let moments: Awaited<ReturnType<typeof listMoments>> = [];
   let meaningUnavailable = false;
 
-  if (tab === "moments") {
+  if (tab === "moments" || tab === "all") {
     if (!query) {
       moments = await listMoments(c.env.DB, user.id);
       if (thread) {
@@ -1488,6 +1484,10 @@ app.get("/footage", async (c) => {
   /* Same rule again: the count on whatever tab you are on, the list only
      where it is shown. */
   const docs = await listDocuments(c.env.DB, user.id);
+  const films = tab === "all" || tab === "films" ? await filmFootage(c.env.DB, user.id) : [];
+  /* A page of a kind there is none of is a dead end: the first page says what there is, and with nothing, what to do. A search that found nothing keeps its page, and Documents is where one is added. */
+  const counts: Partial<Record<FootTab, number>> = { films: films.length, moments: momentCount, threads: threads.length, sources: sources.length, edits: edits.length, exports: finished.length };
+  if (counts[tab] === 0 && !query) return c.redirect("/footage", 302);
 
   return c.html(
     surface(
@@ -1496,12 +1496,13 @@ app.get("/footage", async (c) => {
       "Footage — Aldershot",
       renderFootageFull({
         tab,
+        films,
         documentCount: docs.length,
         /* What the library can back, on the tab that is about the library.
            A read over plan beats and one query for which moments survive —
            no retrieval and no model call, see src/standing.ts. */
         ...(tab === "moments" ? { standing: standingLine(await standingFor(c.env.DB, user.id)) } : {}),
-        ...(tab === "documents"
+        ...(tab === "documents" || tab === "all"
           ? {
               documents: docs.map((d) => ({
                 id: d.id,
