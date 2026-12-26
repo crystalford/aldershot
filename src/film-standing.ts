@@ -67,7 +67,7 @@ const cardsOf = (film: ComputedFilm): Set<string> => new Set(film.sections.flatM
 
 export function countsOf(film: ComputedFilm, shots: ReadonlyArray<PlayShot>): Counts {
   const blocks = film.sections.flatMap((s) => s.blocks);
-  const real = shots.filter((s) => s.look !== "credits" && (Boolean(s.clip) || Boolean(s.photo) || Boolean(s.stock)));
+  const real = shots.filter((s) => s.look !== "credits" && !s.title && (Boolean(s.clip) || Boolean(s.photo) || Boolean(s.stock)));
   const library = real.filter((s) => Boolean(s.stock)).length;
   return {
     shots: blocks.length,

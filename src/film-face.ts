@@ -24,7 +24,7 @@ export function facesOf(shots: readonly PlayShot[], frame: (p: PlayShot) => { im
     const at = `${p.section}:${p.shot - 1}`, img = p.scene ? frame(p)?.img : undefined;
     if (img) return [{ at, key: img, real: true, shot: p, img }];
     if (p.scene || p.faint || p.bare) return [];
-    if (p.clip) return [{ at, key: p.clip.src, real: true, shot: p }];
+    if (p.clip && !p.title) return [{ at, key: p.clip.src, real: true, shot: p }];
     if (p.image) return [{ at, key: p.image, real: true, shot: p }];
     return p.drawing ? [{ at, key: `drawn:${at}`, real: false, shot: p }] : [];
   });

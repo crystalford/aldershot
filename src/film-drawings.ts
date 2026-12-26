@@ -36,6 +36,7 @@ import { plainWhy } from "./plain-why.ts";
 import { ulid } from "./id.ts";
 import type { ComputedFilm, FilmPlan, SectionRule } from "./film-plan.ts";
 import type { BlockRef } from "./film-needs.ts";
+import { isTitleCard } from "./film-title.ts";
 import { cardDrawing, DESIGNS, FIELD_MAX, LONG_FIELD_MAX, parseDrawing, type DesignField, type Drawing } from "./sketch.ts";
 import { chooseDrawing, type ShotBrief } from "./sketch-draw.ts";
 import type { Env } from "./env.ts";
@@ -310,6 +311,8 @@ export function drawingRules(plan: FilmPlan, drawings: FilmDrawing[]): SectionRu
   for (const s of plan.sections) {
     s.blocks.forEach((b, i) => {
       if (!isMadeKind(b.picture.kind)) return;
+      /* A title card nobody talks over is made of its own words, and is finished when they are written (src/film-title.ts). */
+      if (isTitleCard(b)) return;
       out.push({ id: `ghost:${s.id}:${i}`, on: true, kind: "picture", section: s.id, block: i, status: "ghost", at: 0 });
     });
   }

@@ -63,7 +63,7 @@ import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection, FilmPlan, SectionRule } from "../../film-plan.ts";
 import { STOCK_Q_MAX } from "../../stock-nasa.ts";
-import { pictureNeed, planFill, sectionNeed, type BlockRef } from "../../film-needs.ts";
+import { whoFills, pictureNeed, planFill, sectionNeed, type BlockRef } from "../../film-needs.ts";
 import type { Find } from "../../film-crew.ts";
 import type { FilmTake } from "../../film-takes.ts";
 import type { FilmDrawing } from "../../film-drawings.ts";
@@ -538,6 +538,12 @@ export function renderFilm(d: FilmPageData): string {
   const film = filmFrom(d.plan, d);
   const busy = d.busy ?? new Set<string>();
   const fill = planFill(film, null, busy);
+  /* What is being done about each shot: its clip on the way (src/home-arriving.ts), or somebody out for it. */
+  const ways = new Map<string, OnItsWay>(d.arriving?.shots ?? []);
+  for (const s of film.sections) s.blocks.forEach((b, i) => {
+    const at = `${s.id}:${i}`;
+    if (busy.has(at) && !ways.has(at)) ways.set(at, { state: "now", ahead: 0, says: whoFills(b) === "scout" ? "Scout is looking for this" : "Sketch is making this" });
+  });
   /* Where Fill has something to send: Scout's shots and Sketch's. */
   const sendable = [...fill.scout, ...fill.draw, ...fill.moods, ...fill.gen];
   const all = film.sections.flatMap((s) => s.blocks);
@@ -570,7 +576,7 @@ export function renderFilm(d: FilmPageData): string {
           <span data-content style="font-size:${SIZE.body};font-weight:600">${esc(a.name)}</span>
           <span data-content style="margin-left:auto;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(a.startS)} to ${fmt(a.endS)}</span>
         </div>
-        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, new Set(sendable.filter((r) => r.section === s.id).map((r) => `${r.section}:${r.i}`)), notesOf(s.id), open, sceneMaker(d, s), shotAt, Boolean(d.music), d.arriving?.shots)).join("")}</div>
+        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, new Set(sendable.filter((r) => r.section === s.id).map((r) => `${r.section}:${r.i}`)), notesOf(s.id), open, sceneMaker(d, s), shotAt, Boolean(d.music), ways)).join("")}</div>
       </div>`;
     })
     .join("");
@@ -584,7 +590,7 @@ export function renderFilm(d: FilmPageData): string {
   /* The Script lens is the storyboard's cards laid out words first (src/ui/pages/film-lenses.ts), with what they are drawn from; reading the script through is a list of its own. */
   const scriptOpen = lens === "script" && !(d.reading && d.reads);
   const firstAt = playing[0] && playing[0].look !== "credits" ? `${playing[0].section}:${playing[0].shot - 1}` : "";
-  const scriptWith = { shots: shotAt, music: Boolean(d.music), findable: new Set(sendable.map((r) => `${r.section}:${r.i}`)), ways: d.arriving?.shots };
+  const scriptWith = { shots: shotAt, music: Boolean(d.music), findable: new Set(sendable.map((r) => `${r.section}:${r.i}`)), ways };
   const filmNotes = notesOf(null);
   /* Two rows: the film's name with Export at its end, then what it is with the ways of looking at it. They were one row that wrapped wherever the name's length put the break, and Export was usually alone on the second line. */
   const top = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">

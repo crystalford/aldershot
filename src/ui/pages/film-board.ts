@@ -8,6 +8,7 @@
 import type { Stage } from "../../film-staged.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { COMING } from "../../film-scenes.ts";
+import { dataWords, isTitleCard } from "../../film-title.ts";
 import type { OnItsWay } from "../../home-arriving.ts";
 import { wayLine } from "./film-arriving.ts";
 import { iconPlay } from "../icons.ts";
@@ -41,12 +42,14 @@ export function shotThumb(p: PlayShot | undefined, frame?: SceneFrame): string {
   if (p.scene && !(frame?.clip && p.clip)) return `<span style="display:flex;align-items:center;justify-content:center;height:100%;font-size:11px;color:${C.ink45}">${frame?.clip ? NEEDS_CLIP : IN_SCENE}</span>`;
   /* A clip in a scene's window: the clip itself, a little way in, so its first frame's fade isn't its picture. */
   if (p.scene && p.clip && !p.montage) return `<video muted playsinline preload="metadata" tabindex="-1" aria-hidden="true" src="${esc(p.clip.src)}#t=${(p.clip.fromS + Math.max(0.1, Math.min(p.dur, p.clip.durS ?? p.dur) * 0.4)).toFixed(1)}"></video>`;
+  /* A title card over a clip: the clip, with its words on it (src/film-title.ts). */
+  if (p.clip && p.title) return `<video muted playsinline preload="metadata" tabindex="-1" aria-hidden="true" src="${esc(p.clip.src)}#t=${(p.clip.fromS + 0.1).toFixed(1)}"></video><span style="position:absolute;inset:0">${dataWords(p.title)}</span>`;
   if (p.clip && !p.montage) return `<video muted playsinline preload="metadata" tabindex="-1" aria-hidden="true" src="${esc(p.clip.src)}#t=${Math.max(0.1, p.clip.fromS)}"></video>`;
   const pics: Record<string, string> = {};
   if (p.image) pics[p.image] = p.image;
   for (const c of p.montage?.cuts ?? []) if (c.image) pics[c.image] = c.image;
   /* The words in a frame are the film's own (its lines, its drawings' words), not the page's copy: each is marked as such, as every other piece of the film on a page is. */
-  return shotFrame(p, pics).replace(/<(text|tspan)\b(?![^>]*\bdata-content\b)/g, "<$1 data-content");
+  return dataWords(shotFrame(p, pics));
 }
 
 /**
@@ -95,10 +98,28 @@ export function sceneFrameAt(stage: Stage | undefined, p: PlayShot | undefined):
  * a `.film-shot`, so the player lights the line that is on, and a press on a
  * line or a picture plays the film from there (src/ui/pages/film-player.ts).
  */
-export const RECORD = "Record", FIND_IT = "Find it for me", ADD_CLIP = "Add the clip", ADD_PICTURE = "Add a picture", IN_CLIP = "Said in the clip", A_RECORDING = "A recording", CLIP_SOUND = "The clip’s own sound", ON_SCREEN = "Text on screen", CHANGE_PICTURE = "Change the picture", EDIT = "Edit";
+export const RECORD = "Record", FIND_IT = "Find it for me", ADD_CLIP = "Add the clip", ADD_PICTURE = "Add a picture", IN_CLIP = "Said in the clip", A_RECORDING = "A recording", CLIP_SOUND = "The clip’s own sound", ON_SCREEN = "Text on screen", CHANGE_PICTURE = "Change the picture", CHANGE_WORDS = "Change the words", EDIT = "Edit";
 const secs = (d: number): string => { const n = Math.max(1, Math.round(d)); return `${n} ${n === 1 ? "second" : "seconds"}`; };
 /** A stretch nobody speaks over, as what is heard instead. */
-export const quietSays = (d: number, mode: string, music: boolean): string => `${secs(d)} ${mode === "silence" ? "of silence" : music ? "of music" : "of quiet"}`;
+export const quietSays = (d: number, mode: string, music: boolean): string => (mode === "silence" ? `Silence for ${secs(d)}` : music ? `Music, no talking, for ${secs(d)}` : `No talking for ${secs(d)}`);
+
+/**
+ * WHAT A SHOT IS, in the words somebody would use for it, said on every card
+ * of the storyboard (decision 97). A picture and a caption didn't say whether
+ * it was a clip, a title or something still to come.
+ */
+export function kindName(b: ComputedBlock, p: PlayShot | undefined): string {
+  if (isTitleCard(b)) return "Title card";
+  if (pictureNeed(b) === "empty") return b.sound.mode === "sync" ? "Clip needed" : b.picture.kind === "you" ? "You on camera, to film" : b.picture.kind === "wanted" || b.picture.kind === "found" || b.picture.kind === "archive" ? "Clip or photo needed" : b.picture.kind === "gen" ? "Picture to make" : b.picture.kind === "card" ? "Title card to make" : "Drawing to make";
+  if (p?.montage) return "Pictures, cut together";
+  if (p?.look === "clip") return b.picture.kind === "you" ? "You on camera" : "Clip";
+  if (p?.photo) return "Photo";
+  if (p?.bare && p.find) return "Clip, on its way";
+  const names: Record<string, string> = { you: "You on camera", card: "Text card", sketch: "Drawing", gen: "Generated picture", hold: "The last picture, held", found: "Clip", wanted: "Clip", archive: "Your footage" };
+  return names[b.picture.kind] ?? "Picture";
+}
+/** Said under a shot with no picture that nobody has been sent for, so nothing reads as on its way when it isn't. */
+export const NOBODY_LOOKING = "Nothing is looking for this yet.";
 
 /**
  * A VOICE, DRAWN, with bars of the page's own (no ninth icon: src/ui/icons.ts).
@@ -210,15 +231,18 @@ export function card(s: ComputedSection, idx: number[], projectId: string, shots
       }${lenTag}</div>`;
   /* What is seen, in words, for a shot with a picture of its own: one nobody speaks over carries its description as its text. A told section's picture is the frame itself, drawn; the plan's words for its quiet stretches belong to moments, and under a picture held across several they would name the wrong one. */
   const t0 = first.sound.text.trim(), spoken0 = isSaid(first);
-  const cap = missing || p?.scene ? "" : first.sound.mode === "words" ? ON_SCREEN : !spoken0 && t0 && !p?.bare ? t0 : first.picture.what.trim();
+  const kind = p?.scene ? "" : kindName(leadB, leadP), titled = isTitleCard(leadB);
+  const cap = titled && leadP?.title ? "Set over the clip beside it." : titled ? "" : missing || p?.scene ? "" : first.sound.mode === "words" ? ON_SCREEN : !spoken0 && t0 && !p?.bare ? t0 : first.picture.what.trim();
   return `<div class="sb-card" data-card="${esc(at(idx[0]))}"${way ? ` data-way="${esc(way.says)}"` : ""}>
     <div class="sb-at" data-content>${fmt(first.startS)}</div>
     <div class="sb-pic">
       ${pic}
-      ${cap ? `<div data-content style="margin-top:9px;font-size:${SIZE.meta};line-height:1.45;color:${C.ink45};text-wrap:pretty">${esc(cap)}</div>` : ""}
+      ${kind ? `<div data-content class="sb-kind" style="margin-top:9px;font-size:${SIZE.meta};font-weight:600;color:${C.ink70}">${kind}</div>` : ""}
+      ${missing && !way ? `<div style="margin-top:3px;font-size:${SIZE.meta};line-height:1.45;color:${C.ink45}">${NOBODY_LOOKING}</div>` : ""}
+      ${cap ? `<div data-content style="margin-top:${kind ? 3 : 9}px;font-size:${SIZE.meta};line-height:1.45;color:${C.ink45};text-wrap:pretty">${esc(cap)}</div>` : ""}
       ${need === "waiting" ? `<div style="margin-top:6px;font-size:${SIZE.meta};color:${ACCENT.cyan}">${NEEDS_LOOK}</div>` : ""}
       ${way ? wayLine(way) : need === "coming" ? `<div style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">${COMING}</div>` : ""}
-      ${missing ? "" : `<a href="${shotHref}" style="display:inline-block;margin-top:8px;${quietLink}">${CHANGE_PICTURE}</a>`}
+      ${missing ? "" : `<a href="${shotHref}" style="display:inline-block;margin-top:8px;${quietLink}">${titled ? CHANGE_WORDS : CHANGE_PICTURE}</a>`}
     </div>
     <div class="sb-says">${idx.map((i) => heard(s.blocks[i], projectId, at(i), music)).join("")}</div>
   </div>`;

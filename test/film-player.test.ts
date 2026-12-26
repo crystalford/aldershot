@@ -63,8 +63,8 @@ test("each shot shown the canvas's way, and said what it is", () => {
   const card = at("s3", 0);
   assert.deepEqual([card.look, card.bare, card.drawing!.words.text, card.faint, card.label], ["drawing", true, lineOf("s3", 0).sound.text, false, "No picture yet"], "a card nobody has drawn, with a line over it, is the line");
   /* With nothing said over it, it is its own title, whole. */
-  const title = shots.find((s) => s.drawing && !s.bare && s.drawing.design === "quote" && s.label === "Text card")!;
-  assert.deepEqual([title.faint, title.drawing!.words.text.length > 0], [false, true]);
+  const title = shots.find((s) => s.drawing && !s.bare && s.drawing.design === "title" && s.label === "Title card")!;
+  assert.deepEqual([title.faint, title.drawing!.words.title.length > 0], [false, true]);
   /* THE LINE IS THE PICTURE (decision 93): no shot is an empty box. A quiet one says in its label what it will show. */
   for (const s of shots) assert.ok(!["ghost", "framed", "you", "hold"].includes(s.look), `${s.section}:${s.shot} is ${s.look}`);
   const bare = shots.filter((s) => s.bare);
@@ -92,7 +92,7 @@ test("what is heard: your newest take under your line, and the truth about every
   assert.equal(marked[0].sound.says, "Voiceover, marked recorded — no take here to play");
   assert.ok(shots.some((s) => s.sound.says === "Voiceover, not recorded yet" && s.sound.take === null));
   assert.ok(shots.every((s) => s.sound.mode === "vo" || (s.sound.take === null && !/,/.test(s.sound.says))), "only your line has a take");
-  assert.deepEqual([...new Set(shots.map((s) => s.sound.says.split(",")[0]))].sort(), ["Clip", "No voiceover", "Silence", "Voiceover"]);
+  assert.deepEqual([...new Set(shots.map((s) => s.sound.says.split(",")[0]))].sort(), ["Clip", "No voiceover", "Silence", "Title card", "Voiceover"]);
 });
 
 test("a finished scene's need has its button: Watch it, from the scene's start", () => {

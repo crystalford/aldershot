@@ -131,7 +131,7 @@ test("what is heard, by what it is: your line with its strip and the press that 
   const music = { id: "m", key: "k", mime: "audio/mpeg", name: "t", durMs: 1000, at: 0, tempo: { bpm: null, beatS: null, askedAt: null, why: null } };
   assert.ok(first(f, "breathe", "It goes dark", {}, { music }).lines[0].html.includes(`>${quietSays(dur, "breathe", true)}</span>`));
   assert.ok(first(f, "silence", "").lines[0].html.includes(`>${quietSays(dur, "silence", false)}</span>`));
-  assert.deepEqual([quietSays(1, "breathe", false), quietSays(0.2, "breathe", false), quietSays(11, "breathe", false), quietSays(3, "breathe", true), quietSays(4, "silence", true)], ["1 second of quiet", "1 second of quiet", "11 seconds of quiet", "3 seconds of music", "4 seconds of silence"]);
+  assert.deepEqual([quietSays(1, "breathe", false), quietSays(0.2, "breathe", false), quietSays(11, "breathe", false), quietSays(3, "breathe", true), quietSays(4, "silence", true)], ["No talking for 1 second", "No talking for 1 second", "No talking for 11 seconds", "Music, no talking, for 3 seconds", "Silence for 4 seconds"]);
   assert.match(first(f, "words", "1936").lines[0].html, />\d+ seconds?, text on screen<\/span>/);
   /* None of the words a row was tagged with before. */
   for (const r of [line, said, quiet.lines[0]]) for (const tag of ["You say", "They say", "Nobody speaks", ">Seen", ">Scene<", "Voiceover", "Pause", ">Sound<", ">Picture<"]) assert.ok(!r.html.includes(tag), tag);
