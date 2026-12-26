@@ -101,7 +101,11 @@ test("the film page's half: wide enough it opens the shot beside the film, follo
   /* Not the Timeline, whose room is laid out another way. */
   assert.ok(js.includes('const room = document.querySelector(".film-room:not(.film-time)");'));
   /* Made again from the film as it now is: never on the panel's first page, so a page made again can't make itself again. */
-  assert.ok(js.includes('if (shotLoads > 1 && theirs && mine && theirs.getAttribute("data-film-rev") !== mine) { try { sessionStorage.setItem(SHOT_KEY, here); } catch (e) {} location.reload(); return; }'));
+  assert.ok(js.includes('if (shotLoads > 1 && theirs && mine && theirs.getAttribute("data-film-rev") !== mine) {'));
+  /* Where it stands, with nothing reloaded (decision 87); made again whole only when that failed or there is no conversation to do it. */
+  assert.ok(js.includes('if (talkCol) document.dispatchEvent(new CustomEvent("film-changed", { detail: { failed: again } }));\n      else { again(); return; }'));
+  assert.match(src("ui/pages/film-talk.ts"), /addEventListener\("film-changed", async \(e\) => \{\s*try \{[\s\S]*?await redraw\(res\);\s*\} catch \(err\) \{ e\.detail\.failed\(\); \}/);
+  assert.ok(src("ui/pages/film-talk.ts").includes("if (sd && ns) sd.replaceWith(ns);"));
   assert.ok(js.includes("shotLoads = 0;") && js.includes("shotLoads += 1;"));
   /* Sent on to something that isn't a shot, the panel gives the whole window to it. */
   assert.ok(js.includes("if (!/\\/film\\/shot$/.test(loc.pathname)) { location.href = loc.href; return; }"));
@@ -120,6 +124,7 @@ test("the film page's half: wide enough it opens the shot beside the film, follo
   /* Something said that changes the film draws the panel again, and never over something typed in it. */
   assert.ok(js.includes('if (!typed && theirs && theirs.getAttribute("data-film-rev") !== room.getAttribute("data-film-rev")) { shotLoads = 0; frame.contentWindow.location.reload(); }'));
   assert.ok(!src("ui/shell.ts").includes(".film-room.shot-open>.film-talk{display:none}"));
+  assert.ok(js.includes('doc.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.defaultPrevented && !typed) closeShot(); });'));
   /* "You were here" is for coming back from a shot's own page. */
   assert.ok(js.includes("if (!a || e.defaultPrevented) return;"));
   /* The script is one template: a backtick would end it. */

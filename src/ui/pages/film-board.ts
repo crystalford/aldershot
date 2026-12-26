@@ -36,6 +36,8 @@ export function shotThumb(p: PlayShot | undefined, frame?: SceneFrame): string {
   if (p.scene && frame?.img) return `<img src="${esc(frame.img)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">`;
   if (p.scene && frame?.text) return `<span data-content style="display:flex;align-items:center;justify-content:center;height:100%;padding:0 8px;font-family:Georgia,serif;font-size:10px;line-height:1.3;text-align:center;color:${C.ink70};overflow:hidden">${esc(frame.text.slice(0, 60))}</span>`;
   if (p.scene && !(frame?.clip && p.clip)) return `<span style="display:flex;align-items:center;justify-content:center;height:100%;font-size:11px;color:${C.ink45}">${frame?.clip ? NEEDS_CLIP : IN_SCENE}</span>`;
+  /* A clip in a scene's window: the clip itself, a little way in, so its first frame's fade isn't its picture. */
+  if (p.scene && p.clip && !p.montage) return `<video muted playsinline preload="metadata" tabindex="-1" aria-hidden="true" src="${esc(p.clip.src)}#t=${(p.clip.fromS + Math.max(0.1, Math.min(p.dur, p.clip.durS ?? p.dur) * 0.4)).toFixed(1)}"></video>`;
   if (p.clip && !p.montage) return `<video muted playsinline preload="metadata" tabindex="-1" aria-hidden="true" src="${esc(p.clip.src)}#t=${Math.max(0.1, p.clip.fromS)}"></video>`;
   const pics: Record<string, string> = {};
   if (p.image) pics[p.image] = p.image;
@@ -191,8 +193,8 @@ export function card(s: ComputedSection, idx: number[], projectId: string, shots
         findable.has(at(lead)) && [...findable].filter((k) => k.startsWith(`${s.id}:`)).length === 1 ? (whoFills(leadB) === "scout" ? `<form data-scout method="post" action="/p/${esc(projectId)}/film/shot/scout" style="margin:0"><input type="hidden" name="at" value="${esc(at(lead))}"><button type="submit" style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:8px 15px;border-radius:${RADIUS.button};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);border:none;background:transparent;font-family:inherit;cursor:pointer">${SEND_SCOUT}</button></form>` : `<a href="/p/${esc(projectId)}/film/fill?scene=${encodeURIComponent(s.id)}" style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:8px 15px;border-radius:${RADIUS.button};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);text-decoration:none">${FIND_IT}</a>`) : ""
       }</span></div>`
     : `<div class="sb-frame film-thumb" data-content data-play-from="${first.startS}" title="Play from here">${shotThumb(leadP, frame)}${
-        /* A told section's own frame, drawn by the engine that plays it (src/scene.ts) once its pictures are in; what is under it shows until then. */
-        p?.scene ? `<canvas data-scene-frame data-key="${esc(p.scene.key)}" data-at="${(p.scene.at + dur * 0.6).toFixed(2)}" width="640" height="360" hidden></canvas>` : ""
+        /* A told section's own frame, drawn by the engine that plays it (src/scene.ts) once its pictures are in; what is under it shows until then. Not over a clip that is in: drawn here the scene's window is empty, and it covered the clip (decision 87). */
+        p?.scene && !(frame?.clip && leadP?.clip) ? `<canvas data-scene-frame data-key="${esc(p.scene.key)}" data-at="${(p.scene.at + dur * 0.6).toFixed(2)}" width="640" height="360" hidden></canvas>` : ""
       }${lenTag}</div>`;
   /* What is seen, in words, for a shot with a picture of its own: one nobody speaks over carries its description as its text. A told section's picture is the frame itself, drawn; the plan's words for its quiet stretches belong to moments, and under a picture held across several they would name the wrong one. */
   const t0 = first.sound.text.trim(), spoken0 = isSaid(first);

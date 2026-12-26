@@ -498,16 +498,27 @@ if (talk) {
       if (rev && room) room.setAttribute("data-film-rev", rev.getAttribute("data-film-rev"));
       for (const d of main.querySelectorAll("details[data-scene]")) if (open.includes(d.getAttribute("data-scene"))) d.open = true;
     }
+    /* Where the film stands, under the player. */
+    const sd = document.getElementById("stands"), ns = doc.getElementById("stands");
+    if (sd && ns) sd.replaceWith(ns);
     const pd = document.getElementById("film-play"), np = doc.getElementById("film-play");
     if (pd && np && pd.textContent !== np.textContent) { pd.textContent = np.textContent; document.dispatchEvent(new Event("film-play-changed")); }
     /* What is new since this was sent eases in. */
-    const items = Array.from(list().children).slice(Math.max(0, before - 2));
+    const items = list().children.length > before ? Array.from(list().children).slice(Math.max(0, before - 2)) : [];
     for (const el of items) if (el.animate) el.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
     history.replaceState(null, "", url.pathname + url.search);
     scroll.scrollTop = scroll.scrollHeight;
     document.dispatchEvent(new Event("film-redrawn"));
     return true;
   };
+  /* Something saved in a shot open beside the film (src/ui/pages/film-player.ts): the film is brought up to date the same way, with nothing reloaded. */
+  document.addEventListener("film-changed", async (e) => {
+    try {
+      const res = await fetch(location.pathname + location.search);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      await redraw(res);
+    } catch (err) { e.detail.failed(); }
+  });
   /*
    * ANSWERED AS IT'S WRITTEN (src/talk-stream.ts). What the box says goes to
    * /film/chat. What the conversation catches comes back as where to go, and

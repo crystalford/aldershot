@@ -93,8 +93,8 @@ export function timeTracks(projectId: string, film: ComputedFilm, w: ScriptWith,
       const inner = missing
         ? `<a data-add href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(at(lead))}" title="${esc(wants)}" style="font-size:${SIZE.meta};font-weight:600;padding:6px 11px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none;white-space:nowrap">${leadB.sound.mode === "sync" ? ADD_CLIP : ADD_PICTURE}</a>`
         : `<span class="tl-under film-thumb" data-content>${shotThumb(leadP, frame)}</span>${
-            /* A told section's stretch of the strip is the scene at moments along it, drawn by the engine that plays it. */
-            p?.scene ? `<span class="tl-frames">${Array.from({ length: n }, (_, k) => `<canvas data-scene-frame data-key="${esc(p.scene!.key)}" data-at="${(p.scene!.at + (dur * (k + 0.5)) / n).toFixed(2)}" width="320" height="180" hidden></canvas>`).join("")}</span>` : ""
+            /* A told section's stretch of the strip is the scene at moments along it, drawn by the engine that plays it; a clip that is in shows itself (decision 87). */
+            p?.scene && !(frame?.clip && leadP?.clip) ? `<span class="tl-frames">${Array.from({ length: n }, (_, k) => `<canvas data-scene-frame data-key="${esc(p.scene!.key)}" data-at="${(p.scene!.at + (dur * (k + 0.5)) / n).toFixed(2)}" width="320" height="180" hidden></canvas>`).join("")}</span>` : ""
           }`;
       /* Each shot's own stretch of the tile: what the player lights. */
       let t = 0;
