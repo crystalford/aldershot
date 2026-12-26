@@ -261,3 +261,15 @@ test("the Script lens is the same cards laid out words first, with where the fil
   const two = renderFilm({ projectId: f.id, title: "t", plan: (() => { const p = structuredClone(f.plan); p.sections[0].blocks = p.sections[0].blocks.slice(0, 1); return p; })(), rules: [], lens: "script" } as never);
   assert.equal(cardsIn(main(two)).filter((c) => c.pic.match(new RegExp(`${FIND_IT}|data-scout`))).length, 2, "one in each of its two sections");
 });
+
+test("a clip that is in is what its card shows, on the storyboard and the Timeline, with no empty window drawn over it (decision 87)", () => {
+  const clip = { id: "c1", ref: { section: "s1", i: 1 }, key: "u/u1/films/p1/m.mp4", mime: "video/mp4", durMs: 60000, at: Date.now() + 60_000, fromMs: 5000, sourceId: null, note: null };
+  const scenes = [{ id: "x", section: "s1", scene: OPENING_SAMPLE.scene, pictures: OPENING_SAMPLE.pictures, at: 1 }];
+  const draw = (clips: unknown[], lens: string) => renderFilm({ projectId: "p1", title: "t", plan: OPENING_SAMPLE.plan(), rules: [], scenes, clips, lens } as never);
+  const own = cardsIn(draw([clip], "film")).find((c) => c.lines.some((l) => l.at === "s1:1"))!;
+  const from = Number(/<video[^>]*src="\/media\/u\/u1\/films\/p1\/m\.mp4#t=([\d.]+)"/.exec(own.pic)![1]);
+  assert.ok(from > 5 && !own.pic.includes("<canvas") && !own.pic.includes("sb-slot"), "a little way into it");
+  assert.ok(cardsIn(draw([clip], "film")).filter((c) => c !== own).some((c) => c.pic.includes("<canvas data-scene-frame")), "the scene's other cards are still the scene");
+  const tile = draw([clip], "timeline").split('<div class="tl-tile').find((t) => t.includes("m.mp4#t="))!;
+  assert.ok(tile && !tile.includes("<canvas"));
+});

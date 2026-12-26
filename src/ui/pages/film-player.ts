@@ -872,10 +872,17 @@ if (players.length) {
     shotAt = at;
     typed = false;
     doc.addEventListener("input", () => { typed = true; });
+    /* Escape closes it from inside as well, and never over something typed there that hasn't been sent. */
+    doc.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.defaultPrevented && !typed) closeShot(); });
     shotLoads += 1;
     const theirs = doc.querySelector("[data-film-rev]"), mine = room.getAttribute("data-film-rev");
     /* Never on the panel's first page: a page made again opens the panel again, and that one is drawn from the same film. */
-    if (shotLoads > 1 && theirs && mine && theirs.getAttribute("data-film-rev") !== mine) { try { sessionStorage.setItem(SHOT_KEY, here); } catch (e) {} location.reload(); return; }
+    if (shotLoads > 1 && theirs && mine && theirs.getAttribute("data-film-rev") !== mine) {
+      /* The film beside it is brought up to date where it stands (src/ui/pages/film-talk.ts, redraw). Only if that can't be done is the page made again. */
+      const again = () => { try { sessionStorage.setItem(SHOT_KEY, here); } catch (e) {} location.reload(); };
+      if (talkCol) document.dispatchEvent(new CustomEvent("film-changed", { detail: { failed: again } }));
+      else { again(); return; }
+    }
     const row = markShot(at);
     if (row && row.hasAttribute("data-play-from") && !first.isPlaying()) act(groupOf(first), "seek", Number(row.getAttribute("data-play-from")) + 0.01);
   };
