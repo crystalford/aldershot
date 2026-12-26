@@ -15,7 +15,7 @@ export const ALLOW = {
   wants: "wants to connect to your Aldershot",
   back: "Whichever you choose, you go back to",
   can: "It will be able to",
-  cans: ["See your films and where each one stands.", "Start a film from a script, and add sections to one.", "Change a film’s script. The script before is kept, and you can put it back.", "Leave notes and links for a film."],
+  cans: ["See your films and where each one stands.", "Start a film from a script, and add sections to one.", "Change a film’s script. The script before is kept, and you can put it back.", "Leave notes and links for a film.", "See what you’ve collected for a film and what Scout found, and save clips, quotes and notes to it. If your home downloader is on, it fetches those clips."],
   cant: "It won’t be able to delete anything, export, send Scout, or spend on your Claude key. You can disconnect it in Settings at any time.",
   yes: "Allow",
   no: "Don’t allow",
@@ -26,7 +26,7 @@ export const ALLOW = {
 } as const;
 export const CLAUDE = {
   head: "Claude",
-  says: "Connect Claude to your Aldershot, and any Claude chat can start a film from a script you worked out there, add to it, or change its script. It can’t delete, export, or spend on your Claude key.",
+  says: "Connect Claude to your Aldershot, and any Claude chat can start a film from a script you worked out there, add to it, or change its script. It can read what you’ve collected and what Scout found, and save clips, quotes and notes to it. It can’t delete, export, or spend on your Claude key.",
   address: "The address to give Claude",
   copy: "Copy",
   copied: "Copied",

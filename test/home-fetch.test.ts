@@ -355,7 +355,7 @@ test("a shot's page says where its fetch is, and offers to try again only when i
   assert.equal(shotSays(j({ status: "done" }), seen, T0), null, "once it's on the shot, the clip says it");
   assert.deepEqual(shotSays(j({}), seen, T0), { line: "Your computer will get this in the next minute.", failed: false });
   assert.deepEqual(shotSays(j({}), null, T0), { line: "Waiting for your computer, which last checked in never.", failed: false });
-  assert.deepEqual(shotSays(j({}), T0 - 3 * 3600_000, T0), { line: "Waiting for your computer, which last checked in 3 hours ago.", failed: false });
+  assert.deepEqual(shotSays(j({}), T0 - 3 * 3600_000, T0), { line: "Waiting for your computer, which last checked in 3 hours ago. If it’s on, the downloader on it has stopped: sign out of Windows and back in to start it.", failed: false });
   assert.deepEqual(shotSays(j({ status: "claimed" }), seen, T0), { line: "Your computer is getting this now.", failed: false });
   assert.deepEqual(shotSays(j({ tries: 1, error: "HTTP Error 403" }), seen, T0), { line: "Your computer will try again (1 of 3 tries so far): HTTP Error 403", failed: false });
   assert.deepEqual(shotSays(j({ not_before: T0 + 1, error: "Waiting: Premieres in 2 hours" }), seen, T0), { line: "Waiting until it's out: Premieres in 2 hours", failed: false });

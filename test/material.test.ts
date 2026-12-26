@@ -156,6 +156,8 @@ test("where a clip is, said truly for each way it can be", () => {
   assert.equal(clipStands(p, job({ status: "done" }), F, 2000)!.tag, "Fetched, 2:14 to 2:31");
   assert.match(clipStands(p, job({ status: "failed", error: "Private video" }), F, 2000)!.line, /Private video/);
   assert.equal(clipStands(p, job({ status: "queued" }), { ...F, seenAt: 1 }, 10_000_000)!.tag, "Waiting for your computer");
+  assert.match(clipStands(p, job({ status: "queued" }), { ...F, seenAt: 1 }, 39 * 3_600_000)!.line, /39 hours ago\. If it’s on, the downloader on it has stopped: sign out of Windows/);
+  assert.doesNotMatch(clipStands(p, job({ status: "queued" }), { ...F, seenAt: 1 }, 10 * 60_000)!.line, /stopped/, "ten minutes quiet is a computer asleep");
   assert.equal(clipStands(p, undefined, { ...F, on: false }, 2000)!.tag, "Linked");
   assert.equal(clipStands(p, undefined, { may: false, on: false, seenAt: null }, 2000), null, "nobody without it is told of it");
   assert.match(clipStands(piece({ kind: "clip", url: YT }), { ...(job({ status: "done" }) as object), from_s: 0, to_s: WHOLE_S, seconds: 300 } as never, F, 2000)!.line, /whole video/);

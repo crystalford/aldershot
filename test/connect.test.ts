@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { sha256 } from "../src/auth.ts";
 import { ACCESS_S, allow, ASK_MS, askMark, askMarked, challenge, clientOf, connections, didLately, disconnect, fetchable, keyUser, nextCookie, nextFrom, OAuthError, protectedResource, readAsk, redirectOk, REFRESH_S, registerClient, serverMetadata, STOPS, token, type Asked } from "../src/connect-auth.ts";
 import { E, headerValue, LEGACY, mcpAnswer, MODERN, type McpServer } from "../src/connect-mcp.ts";
+import { addPieces, materialOf, putPieceAway } from "../src/material.ts";
 import { connectServer, INSTRUCTIONS, TOOLS } from "../src/connect-tools.ts";
 import { ALLOW, claudeBlock, renderAllow } from "../src/ui/pages/connect.ts";
 import { getFilmPlan, filmNow, listFilms } from "../src/film-store.ts";
@@ -245,9 +246,10 @@ const U = "https://archive.org/details/plow", SCRIPT = `# The plough\n\nThe gras
 const said = (r: { content: Array<{ text: string }>; isError?: boolean }) => r.content[0].text;
 
 test("the tools are the same list every time, each says whether it changes anything, and none of them deletes, exports or spends", () => {
-  assert.deepEqual(TOOLS.map((t) => t.name), ["list_films", "get_film", "script_format", "start_film", "add_to_film", "preview_script_change", "change_script", "put_script_back", "add_notes"]);
+  assert.deepEqual(TOOLS.map((t) => t.name), ["list_films", "get_film", "script_format", "start_film", "add_to_film", "preview_script_change", "change_script", "put_script_back", "start_collecting", "read_material", "add_material", "add_notes"]);
   for (const t of TOOLS) assert.ok(/^[a-z_]{1,64}$/.test(t.name) && t.title && t.description && t.annotations.title === t.title && t.annotations.destructiveHint === false && (t.inputSchema as any).type === "object", t.name);
-  assert.deepEqual(TOOLS.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name), ["start_film", "add_to_film", "change_script", "put_script_back", "add_notes"]);
+  assert.deepEqual(TOOLS.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name), ["start_film", "add_to_film", "change_script", "put_script_back", "start_collecting", "add_material", "add_notes"]);
+  assert.match(INSTRUCTIONS, /Before writing or changing any script, call read_material/);
   assert.ok(!/delete|export|render|scout|sort_/.test(TOOLS.map((t) => t.name).join(" ")));
   assert.match(INSTRUCTIONS, /Never make one up/);
 });
@@ -326,4 +328,61 @@ test("the doors a connected app comes through never read a cookie, and the page 
   const ask = src.slice(src.indexOf('app.get("/oauth/authorize"'), src.indexOf('app.post("/oauth/token"'));
   assert.match(ask, /"x-frame-options": "DENY"/);
   assert.match(ask, /if \(!\(await askMarked\(secretOf\(c\.env\), user\.id, query, Number\(text\("until"\)\), text\("mark"\)\)\)\) return stop\(ALLOW\.late\);\s*const asked = await readAsk/);
+});
+
+test("ACCEPTANCE: a chat and the person collect into one place: it reads all of it, saves what is new, never the same thing twice, and its first part of a script makes it a film", async () => {
+  const { raw, db } = world(), s = connectServer(db, "u1", "g1", SITE), them = connectServer(db, "u2", "g2", SITE), YT = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+  assert.equal((await s.call("start_collecting", { title: " " })).isError, true);
+  const id = /\(id ([^)]+)\)/.exec(said(await s.call("start_collecting", { title: "Factory" })))![1];
+  assert.match(said(await s.call("list_films", {})), /^- Factory \(id [^)]+\), being collected with no script yet: 0 pieces/);
+  const [mine] = (await addPieces(db, id, "u1", [{ kind: "quote", words: "The line runs in the dark.", who: "A Person", note: "open on this", part_of: "Robots" }]))!;
+  assert.match(said(await s.call("read_material", { film_id: id })), /1 piece of material\. No script yet[\s\S]*Quote \[Robots\]: “The line runs in the dark\.”, A Person \| Their note: open on this/);
+  const save = { film_id: id, pieces: [{ kind: "clip", url: YT, from: "2:14", to: "2:31", title: "A plant", who: "A channel", note: "nobody in it", goes_with: "Robots" }, { kind: "quote", words: "the line runs in the dark" }, { kind: "clip", url: "https://youtu.be/dQw4w9WgXcQ", from: "2:16" }, { kind: "question", words: "Who built it?" }] };
+  const did = said(await s.call("add_material", save));
+  assert.match(did, /^Saved 2 pieces to “Factory”\.\nAlready there, so not saved again: the line runs in the dark; https:\/\/youtu\.be/);
+  assert.ok(!/will fetch/.test(did), "nobody without the downloader is told it will");
+  assert.match(said(await s.call("add_material", save)), /^Saved 0 pieces/, "the same call again saves nothing");
+  await putPieceAway(db, id, mine, true);
+  assert.match(said(await s.call("add_material", { film_id: id, pieces: [{ kind: "quote", words: "The line runs in the dark." }] })), /^Saved 0 pieces/, "what the person put away isn't brought back by a chat");
+  assert.ok(!said(await s.call("read_material", { film_id: id })).includes("runs in the dark"), "nor is it read out");
+  assert.match(said(await s.call("read_material", { film_id: id })), /Clip \[Robots\]: A plant, A channel \| https:\S+ 2:14 to 2:31 \| Their note: nobody in it \| Linked, footage not here yet\./);
+  for (const bad of [{ kind: "photo", words: "x" }, { kind: "clip" }, { kind: "quote" }, { kind: "clip", url: "ftp://x" }, { kind: "clip", url: YT, from: "soon" }, { kind: "clip", url: YT, from: "2:31", to: "2:14" }, "x"]) {
+    const r = await s.call("add_material", { film_id: id, pieces: [{ kind: "note", words: "Fine by itself" }, bad] });
+    assert.ok(r.isError && /Nothing was saved\.\nPiece 2: /.test(said(r)), JSON.stringify(bad));
+  }
+  assert.equal((await materialOf(db, id)).length, 3, "one wrong piece and none of them went in");
+  for (const tool of ["read_material", "add_material", "add_to_film"]) assert.equal((await them.call(tool, { ...save, script: "One line." })).isError, true, tool);
+  assert.match(said(await s.call("add_to_film", { film_id: id, script: "# Dark\n\nThe line runs without us." })), /is a film now/);
+  assert.match(said(await s.call("read_material", { film_id: id })), /It has a script/);
+  assert.match(said(await s.call("get_film", { film_id: id })), /The line runs without us/);
+  assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM home_fetch_jobs").get() as { n: number }).n, 0);
+  assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM model_calls").get() as { n: number }).n, 0, "nothing was spent");
+});
+
+test("a clip a chat saves goes on the owner's computer's list, and on nobody else's", async () => {
+  const { raw, db } = world(), YT = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+  for (const [u, owner] of [["u1", 1], ["u2", 0]] as const) {
+    raw.prepare("INSERT OR IGNORE INTO v2_users (id, email, created_at) VALUES (?, ?, 1)").run(u, `${u}@example.com`);
+    raw.prepare("UPDATE v2_users SET is_owner = ? WHERE id = ?").run(owner, u);
+    raw.prepare("INSERT INTO home_fetchers (user_id, token_hash, tail, made_at) VALUES (?, ?, 'abcd', 1)").run(u, `h-${u}`);
+    const s = connectServer(db, u, "g", SITE), id = /\(id ([^)]+)\)/.exec(said(await s.call("start_collecting", { title: "F" })))![1];
+    const r = said(await s.call("add_material", { film_id: id, pieces: [{ kind: "clip", url: YT, from: "2:14", to: "2:31" }] }));
+    assert.equal(/Their computer will fetch/.test(r), owner === 1, u);
+  }
+  assert.deepEqual((raw.prepare("SELECT user_id, from_s, to_s FROM home_fetch_jobs").all() as object[]).map((x) => ({ ...x })), [{ user_id: "u1", from_s: 124, to_s: 161 }]);
+});
+
+test("what Scout found for the film is read out with the material, and the person's own links aren't called his", async () => {
+  const { raw, db } = world(), s = connectServer(db, "u1", "g1", SITE);
+  await s.call("start_film", { title: "Dust", script: SCRIPT });
+  const [film] = await listFilms(db, "u1");
+  assert.ok(!/Scout/.test(said(await s.call("read_material", { film_id: film.id }))), "a pasted link is the person's");
+  raw.prepare("INSERT INTO scout_runs (id, project_id, trigger, created_at) VALUES ('r1', ?, 'fill', 1)").run(film.id);
+  /* Two on the one shot, of which the film shows only the later; the same moment again; and one whose words weren't in it. */
+  for (const [n, verify, quote] of [[1, "verified", "the older find"], [2, "verified", "the newer find"], [3, "verified", "the newer find"], [4, "failed", "never said"]] as const) {
+    raw.prepare("INSERT INTO scout_sources (id, run_id, adapter, external_id, url, title, channel, fetched_at) VALUES (?, 'r1', 'youtube', ?, ?, 'Man in Space', 'An archive', 0)").run(`src${n}`, `yt${n}`, `https://www.youtube.com/watch?v=yt${n === 3 ? 2 : n}`);
+    raw.prepare("INSERT INTO scout_ledger (id, run_id, beat_id, role, source_id, quote_exact, quote_norm, word_span_json, t_start_s, t_end_s, verify, crowd_signals_n, is_compilation_only, created_at) VALUES (?, 'r1', 'r1:f:s1:0', 'outside', ?, ?, ?, '[]', 192.4, 199, ?, 0, 0, ?)").run(`led${n}`, `src${n}`, quote, quote, verify, n);
+  }
+  assert.match(said(await s.call("read_material", { film_id: film.id })), /2 finds of Scout's[\s\S]*Found by Scout[\s\S]*- for “[^”]+”, shot 1: Man in Space, An archive, https:\S+ at 3:12\. It says: “the newer find”\n- for [\s\S]*“the older find”/);
+  assert.ok(!said(await s.call("read_material", { film_id: film.id })).includes("never said"));
 });

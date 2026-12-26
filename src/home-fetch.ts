@@ -670,6 +670,12 @@ export function agoWords(at: number | null, now = Date.now()): string {
   return `${Math.round(h / 24)} days ago`;
 }
 
+/** Quiet for this long, the program has most likely stopped, whatever the computer is doing. */
+export const STOPPED_MS = 2 * 3_600_000;
+/** Who is being waited for, and what starts it again when it has been quiet too long. It starts with Windows (src/home-fetch-agent.ts), so signing in again is what starts it. */
+export const waitingSays = (seenAt: number | null, now = Date.now()): string =>
+  `Waiting for your computer, which last checked in ${agoWords(seenAt, now)}.${seenAt !== null && now - seenAt > STOPPED_MS ? " If it’s on, the downloader on it has stopped: sign out of Windows and back in to start it." : ""}`;
+
 /** What a shot's page says of its fetch, in a sentence, or null when there is none. */
 export function shotSays(j: FetchJob | null, seenAt: number | null, now = Date.now()): { line: string; failed: boolean } | null {
   if (!j) return null;
@@ -677,6 +683,6 @@ export function shotSays(j: FetchJob | null, seenAt: number | null, now = Date.n
   if (j.status === "failed") return { line: `Your computer couldn't get this: ${j.error || "it gave no reason"}`, failed: true };
   if (j.status === "claimed") return { line: "Your computer is getting this now.", failed: false };
   if (j.not_before && j.not_before > now) return { line: `Waiting until it's out: ${(j.error || "").replace(/^Waiting: /, "")}`, failed: false };
-  if (!online(seenAt, now)) return { line: `Waiting for your computer, which last checked in ${agoWords(seenAt, now)}.`, failed: false };
+  if (!online(seenAt, now)) return { line: waitingSays(seenAt, now), failed: false };
   return { line: j.tries ? `Your computer will try again (${j.tries} of ${MAX_TRIES} tries so far): ${j.error ?? ""}` : "Your computer will get this in the next minute.", failed: false };
 }
