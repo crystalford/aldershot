@@ -35,7 +35,7 @@ type F = Awaited<ReturnType<typeof film>>;
 
 /** The page's cards, each with its time, its picture and its lines. */
 const cardsIn = (html: string) =>
-  html.split('<div class="sb-card">').slice(1).map((c) => {
+  html.split(/<div class="sb-card"[^>]*>/).slice(1).map((c) => {
     const card = c.split("</details>")[0];
     const [head, ...lines] = card.split(/<div class="film-shot sb-line"/);
     return {

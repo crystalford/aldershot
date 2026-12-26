@@ -222,6 +222,8 @@ export interface ShotPageData {
   link?: { find: Find | null; problem?: string | null; linked?: boolean; said?: { search: SaidSearch | null; key: boolean; problem?: string | null } };
   /** The home downloader's word on this shot's find (src/home-fetch.ts, shotSays), for a person who has it. */
   fetching?: { line: string; failed: boolean } | null;
+  /** What keeps this page up to date while its clip is on the way (src/ui/pages/film-live.ts). */
+  follow?: string;
   /** Every take of this line still true of its words, oldest first, and which is in the film. */
   takes?: Array<{ id: string; n: number; secs: number | null; at: number; src: string; inFilm: boolean }>;
   /** Every drawing of this shot still true of its picture, oldest first, and which is in the film. */
@@ -1567,6 +1569,7 @@ export function renderShot(d: ShotPageData): string {
     ${d.claim && hasWords(b) ? claimForm(d.projectId, at, d.claim, field, button) : ""}
     ${made && b.shape === "globe" ? globeStillScript() : made || photoOn ? FOCUS_SCRIPT : ""}
     ${OPEN_SCRIPT}
+    ${d.follow ?? ""}
     ${d.settle && d.clip?.stock && !isPhoto(d.clip) && d.clip.fromMs === 0 ? settleScript(b.dur) : ""}
     ${d.panel ? PANEL_SCRIPT : ""}
     </div>

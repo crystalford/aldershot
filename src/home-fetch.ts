@@ -78,7 +78,8 @@ export const FETCHED_TERMS = "Fetched by your computer from its page, for your o
 /** A job's id: 16 hex. */
 export const JOB_ID = /^[a-f0-9]{16}$/;
 
-export type FetchState = "queued" | "claimed" | "done" | "failed";
+/** "dropped": nothing wants it any more (src/home-arriving.ts, tidyList); kept, and back on the list if a shot does again. */
+export type FetchState = "queued" | "claimed" | "done" | "failed" | "dropped";
 
 export interface FetchJob {
   id: string;
@@ -651,7 +652,7 @@ export async function fetcherStatus(db: D1Database, userId: string, now = Date.n
     .all<{ status: string; n: number }>();
   const n = (s: string) => (counts ?? []).filter((c) => c.status === s).reduce((t, c) => t + c.n, 0);
   const { results: recent } = await db
-    .prepare("SELECT project_id, section, block, url, status, error, created_at, title, channel FROM home_fetch_jobs WHERE user_id = ? ORDER BY created_at DESC LIMIT 8")
+    .prepare("SELECT project_id, section, block, url, status, error, created_at, title, channel FROM home_fetch_jobs WHERE user_id = ? AND status != 'dropped' ORDER BY created_at DESC LIMIT 8")
     .bind(userId)
     .all<FetcherStatus["recent"][number]>();
   return { on: !!a, tail: a?.tail ?? null, seenAt: a?.seen_at ?? null, version: a?.version ?? null, waiting: n("queued") + n("claimed"), done: n("done"), failed: n("failed"), recent: recent ?? [] };
@@ -674,12 +675,12 @@ export function agoWords(at: number | null, now = Date.now()): string {
 export const STOPPED_MS = 2 * 3_600_000;
 /** Who is being waited for, and what starts it again when it has been quiet too long. It starts with Windows (src/home-fetch-agent.ts), so signing in again is what starts it. */
 export const waitingSays = (seenAt: number | null, now = Date.now()): string =>
-  `Waiting for your computer, which last checked in ${agoWords(seenAt, now)}.${seenAt !== null && now - seenAt > STOPPED_MS ? " If it’s on, the downloader on it has stopped: sign out of Windows and back in to start it." : ""}`;
+  seenAt === null ? "Waiting for your computer, which hasn’t checked in yet." : `Waiting for your computer, which last checked in ${agoWords(seenAt, now)}.${now - seenAt > STOPPED_MS ? " If it’s on, the downloader on it has stopped: sign out of Windows and back in to start it." : ""}`;
 
 /** What a shot's page says of its fetch, in a sentence, or null when there is none. */
 export function shotSays(j: FetchJob | null, seenAt: number | null, now = Date.now()): { line: string; failed: boolean } | null {
   if (!j) return null;
-  if (j.status === "done") return null;
+  if (j.status === "done" || j.status === "dropped") return null;
   if (j.status === "failed") return { line: `Your computer couldn't get this: ${j.error || "it gave no reason"}`, failed: true };
   if (j.status === "claimed") return { line: "Your computer is getting this now.", failed: false };
   if (j.not_before && j.not_before > now) return { line: `Waiting until it's out: ${(j.error || "").replace(/^Waiting: /, "")}`, failed: false };

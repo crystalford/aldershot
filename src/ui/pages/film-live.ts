@@ -22,13 +22,14 @@ import { esc } from "../shell.ts";
 /** How often it asks while something is under way, and when it slows and stops. */
 export const LIVE = { everyMs: 5000, slowAfterMs: 120_000, slowMs: 15_000, stopAfterMs: 30 * 60_000 };
 
-export function liveMarker(projectId: string, stamp: string, waiting: boolean): string {
-  return liveMarkerAt(`/p/${projectId}/film/stamp`, stamp, waiting);
+/** `way`: where the film's clips are (src/home-arriving.ts, arrivingStamp), only on the film's own page, which puts each in where it stands as it lands. */
+export function liveMarker(projectId: string, stamp: string, waiting: boolean, way?: string): string {
+  return liveMarkerAt(`/p/${projectId}/film/stamp`, stamp, waiting || Boolean(way), way);
 }
 
 /** The same marker for any page with a stamp of its own: the plan's loop, the Scout board (src/job-steps.ts). */
-export function liveMarkerAt(url: string, stamp: string, waiting: boolean): string {
-  return `<div id="film-live" data-stamp="${esc(stamp)}" data-waiting="${waiting ? "1" : "0"}" data-url="${esc(url)}" hidden style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink70}">New work is in. <a href="" class="film-live-show" style="color:${C.ink};text-decoration:underline">Show it</a></div>`;
+export function liveMarkerAt(url: string, stamp: string, waiting: boolean, way?: string): string {
+  return `<div id="film-live" data-stamp="${esc(stamp)}" data-waiting="${waiting ? "1" : "0"}" data-url="${esc(url)}"${way === undefined ? "" : ` data-way="${esc(way)}"`} hidden style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink70}">New work is in. <a href="" class="film-live-show" style="color:${C.ink};text-decoration:underline">Show it</a></div>`;
 }
 
 /** A page of the film's own, live — the walk-through, Fill and the booth: the marker, the page, and the script that asks. */
@@ -65,10 +66,46 @@ if (live) {
     const box = document.querySelector("form.film-say textarea");
     const state = document.querySelector(".now-state");
     const typed = Array.from(document.querySelectorAll("textarea, input[type=text], input[type=url], input:not([type])")).some((el) => el.value && el.value.trim() !== "" && el.defaultValue !== el.value);
-    return (box && box.value.trim() !== "") || (state && state.textContent === "playing") || !!document.querySelector('.blk-rec[data-recording="1"]') || typed;
+    /* And a choice made on the page and not saved yet. */
+    const chosen = Array.from(document.querySelectorAll("input[type=radio], input[type=checkbox]")).some((el) => el.checked !== el.defaultChecked);
+    return chosen || (box && box.value.trim() !== "") || (state && state.textContent === "playing") || !!document.querySelector('.blk-rec[data-recording="1"]') || typed;
   };
   const started = Date.now();
-  let changed = false, timer = 0;
+  let changed = false, timer = 0, ways = !!live.getAttribute("data-way");
+  /*
+   * A CLIP LANDED, or the next one started: what says so is put right where
+   * it stands, from the page the server draws, and nothing is loaded again.
+   * The strip at the top, the cards whose clip has moved on, how many each
+   * scene waits for, and what the player plays. With a clip a minute for an
+   * hour, a page that loaded itself each time couldn't be read or watched.
+   */
+  const land = async (way) => {
+    const r = await fetch(location.href);
+    if (!r.ok) return;
+    const doc = new DOMParser().parseFromString(await r.text(), "text/html");
+    const strip = document.querySelector("[data-arriving]"), next = doc.querySelector("[data-arriving]");
+    if (strip && next) strip.replaceWith(next);
+    /* And where the film stands, which counts its pictures. */
+    const sd = document.getElementById("stands"), ns = doc.getElementById("stands");
+    if (sd && ns) sd.replaceWith(ns);
+    for (const n of doc.querySelectorAll("[data-way-count]")) {
+      const o = document.querySelector('[data-way-count="' + CSS.escape(n.getAttribute("data-way-count")) + '"]');
+      if (o && o.textContent !== n.textContent) o.textContent = n.textContent;
+    }
+    /* A clip can make its shot longer, and every time after it later: then the whole film is brought up to date (src/ui/pages/film-talk.ts). */
+    const play = document.getElementById("film-play"), np = doc.getElementById("film-play");
+    const length = (el) => { try { return JSON.parse(el.textContent).totalS; } catch (e) { return null; } };
+    if (play && np && length(play) !== length(np)) document.dispatchEvent(new CustomEvent("film-changed", { detail: { failed: () => { changed = true; act(); } } }));
+    else {
+      const cards = new Map(Array.from(doc.querySelectorAll(".sb-card[data-card]")).map((n) => [n.getAttribute("data-card"), n]));
+      for (const o of document.querySelectorAll(".sb-card[data-card]")) {
+        const n = cards.get(o.getAttribute("data-card"));
+        if (n && (n.getAttribute("data-way") || "") !== (o.getAttribute("data-way") || "")) o.replaceWith(n);
+      }
+      if (play && np && play.textContent !== np.textContent) { play.textContent = np.textContent; document.dispatchEvent(new Event("film-play-changed")); }
+    }
+    cur().setAttribute("data-way", way);
+  };
   /* How long a job has been at it (src/ui/pages/at-work.ts) is counted here, so a step that stalls doesn't keep saying "for 40 seconds". */
   const tick = () => {
     for (const el of document.querySelectorAll("[data-since]")) {
@@ -93,7 +130,7 @@ if (live) {
     if (document.hidden) return;
     tick();
     const age = Date.now() - started;
-    if (age > cfg.stopAfterMs) return;
+    if (age > cfg.stopAfterMs && !ways) return;
     let waiting = true;
     if (!changed) {
       try {
@@ -102,6 +139,8 @@ if (live) {
           const j = await r.json();
           waiting = !!j.waiting;
           if (j.stamp && j.stamp !== cur().getAttribute("data-stamp")) changed = true;
+          else if (cur().hasAttribute("data-way") && (j.way || "") !== cur().getAttribute("data-way")) await land(j.way || "");
+          ways = !!j.way;
         }
       } catch (e) {}
     }

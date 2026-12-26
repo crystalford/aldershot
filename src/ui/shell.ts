@@ -123,6 +123,19 @@ function account(email: string | null): string {
       </details>`;
 }
 
+/**
+ * WHAT IS GOING ON, beside the initial (src/background.ts, decision 96): a
+ * moving dot and what it is, on every page, only while something is. With
+ * more than one it says how many, and opens to the list. Filled in by
+ * src/ui/client.ts, which asks again while there is something to say.
+ */
+function working(): string {
+  return `<details id="bar-work" class="acct" hidden style="position:relative">
+        <summary style="list-style:none;cursor:pointer;display:flex;gap:8px;align-items:center;padding:8px 6px;font-size:${SIZE.secondary};color:${C.ink70};white-space:nowrap"><span aria-hidden="true" class="way-dot" style="flex:none;width:7px;height:7px;border-radius:50%;background:#6F8CFF"></span><span id="bar-work-says" data-content role="status"></span></summary>
+        <div id="bar-work-list" class="acct-menu" data-content style="position:absolute;right:0;top:34px;z-index:20;width:300px;max-width:calc(100vw - 32px);padding:6px;border-radius:${RADIUS.card};background:${C.surface};box-shadow:0 12px 32px rgba(0,0,0,0.5),inset 0 0 0 1px rgba(255,255,255,0.08)"></div>
+      </details>`;
+}
+
 function nav(email: string | null, column: string, here: NavAt): string {
   /*
    * THE BAR IS AS WIDE AS THE PAGE UNDER IT.
@@ -138,6 +151,7 @@ function nav(email: string | null, column: string, here: NavAt): string {
     ${wordmark()}
     ${email ? `<nav class="bar-places" aria-label="Aldershot">${PLACES.map(([id, href, name]) => `<a href="${href}"${id === here ? ` aria-current="page"` : ""}>${name}</a>`).join("")}</nav>` : ""}
     <div style="flex:1;display:flex;gap:18px;justify-content:flex-end;align-items:center">
+      ${email ? working() : ""}
       ${account(email)}
     </div>
   </div>
@@ -998,6 +1012,9 @@ body:has(.sel-item:checked) .sel-box{opacity:1}
 img{opacity:1;animation:imgIn .22s ease}
 @keyframes imgIn{from{opacity:0}to{opacity:1}}
 
+.way-dot{animation:blip 1.4s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.way-dot{animation:none}}
+@media (max-width:520px){#bar-work-says{max-width:0;overflow:hidden}}
 @keyframes blip{0%,100%{opacity:.35}50%{opacity:1}}
 @keyframes viewIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
 @keyframes popIn{from{opacity:0;transform:translateX(-50%) scale(.98)}to{opacity:1;transform:translateX(-50%) scale(1)}}

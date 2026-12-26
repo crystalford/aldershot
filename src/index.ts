@@ -89,6 +89,8 @@ import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlan
 import { DEFAULT_LIMIT_USD, FREE_CAP_USD, isFree, setLimit, spentThisMonth, underAsk, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { renderProjects, type ProjectCard } from "./ui/pages/home-projects.ts";
+import { againAll, arriving, arrivingStamp, shotStamp, tidyList, type Arriving } from "./home-arriving.ts";
+import { inBackground } from "./background.ts";
 import { addPieces, clipJobs, clockS, isMaterialJob, isPieceKind, jobSection, materialCounts, materialOf, namePiece, already, pieceOf, putPieceAway, queueClips, readPiece, savePiece, type NewPiece } from "./material.ts";
 import { youtubeId } from "./find-embed.ts";
 import { cantAsk, keptPiece, questionBeat, questionSearches, subjectOf } from "./material-scout.ts";
@@ -124,7 +126,7 @@ import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
 import { renderShot, stockWords } from "./ui/pages/film-shot.ts";
 import { filmStamp, filmWaiting, RENDER_WAIT_MS } from "./film-live.ts";
-import { livePage } from "./ui/pages/film-live.ts";
+import { liveMarkerAt, livePage, liveScript } from "./ui/pages/film-live.ts";
 import { routeFilm } from "./film-route.ts";
 import { routeCut } from "./cut-route.ts";
 import { claimsOf, readReceipt, receiptFromFind, receiptProblem, RECEIPT_PROBLEMS } from "./film-claims.ts";
@@ -2455,9 +2457,10 @@ app.get("/p/:id/film", async (c) => {
   if (!project) return c.notFound();
   const plan = await getFilmPlan(c.env.DB, project.id);
   if (!plan) return c.redirect(`/p/${project.id}/${project.kind === "collection" ? "material" : "cut"}`, 302);
-  const now = await filmNow(c.env.DB, project.id, plan);
-  /* Every find on a shot with no footage goes on the home downloader's list, once (src/home-fetch.ts). */
-  await queueFinds(c.env.DB, user, project.id, now);
+  let now = await filmNow(c.env.DB, project.id, plan);
+  /* Every find on a shot with no footage goes on the home downloader's list, once (src/home-fetch.ts). A stretch already here goes straight on its shot, so the film is read again with it in. */
+  const fetchOn = await queueFinds(c.env.DB, user, project.id, now);
+  if (fetchOn?.put) now = await filmNow(c.env.DB, project.id, plan);
   /* The scene the conversation is about: the one in the address, if the film has it. */
   /* A reel is asked for of the whole film (src/film-player.ts): the line that carries its button is said to the film, and a conversation narrowed to one scene doesn't list it. So a reel in the address opens the film unscoped, whatever scene came with it. */
   const reelAsked = Boolean(c.req.query("reel"));
@@ -2476,7 +2479,8 @@ app.get("/p/:id/film", async (c) => {
   /* Who is at work, and the step each is on: the page moves on with each step (src/job-steps.ts). */
   const atWork = await filmAtWork(c.env.DB, project.id);
   const making = await sceneJob(c.env.DB, project.id), claude = await ownKey(c.env, user.id);
-  const live = { stamp: `${filmStamp(liveParts)}|${atWork.map((w) => stampOf(w.job)).join(",")}`, waiting: filmWaiting(liveParts) || staging.running || atWork.length > 0 };
+  const arriving = await clipsArriving(c.env.DB, user, project.id, now);
+  const live = { way: arrivingStamp(arriving), stamp: `${filmStamp(liveParts)}|${atWork.map((w) => stampOf(w.job)).join(",")}`, waiting: filmWaiting(liveParts) || staging.running || atWork.length > 0 };
   const lens = isLens(c.req.query("lens")) ? (c.req.query("lens") as Lens) : "film";
   /* Today's sitting: planned the first time To do is opened, then kept, so it can be ticked off (src/film-sitting.ts). */
   const sitting = lens === "todo" ? ((await getSitting(c.env.DB, project.id))?.items ?? (await planNewSitting(c.env.DB, project.id, now))) : null;
@@ -2500,7 +2504,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ rev: filmRev(now), projectId: project.id, title: project.title, plan, stage: staging, atWork, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched, tint: tintsFor(await projectIds(c.env.DB, user.id)).get(project.id)?.lit }),
+      renderFilm({ rev: filmRev(now), projectId: project.id, title: project.title, plan, stage: staging, atWork, arriving, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched, tint: tintsFor(await projectIds(c.env.DB, user.id)).get(project.id)?.lit }),
     ),
   );
 });
@@ -2532,7 +2536,27 @@ app.get("/p/:id/film/stamp", async (c) => {
   const plan = await getFilmPlan(c.env.DB, project.id);
   if (!plan) return c.json({ stamp: "", waiting: false });
   const now = await filmNow(c.env.DB, project.id, plan);
-  return c.json(await liveOf(c.env.DB, project.id, now), 200, { "cache-control": "no-store" });
+  /* A shot's own page asks only after its own clip: when it starts, when it lands, when it doesn't. */
+  const one = shotRef(c.req.query("at"));
+  if (one) return c.json(shotStamp((await clipsArriving(c.env.DB, user, project.id, now))?.shots.get(`${one.section}:${one.i}`)), 200, { "cache-control": "no-store" });
+  const [live, way] = [await liveOf(c.env.DB, project.id, now), arrivingStamp(await clipsArriving(c.env.DB, user, project.id, now))];
+  return c.json({ ...live, waiting: live.waiting || Boolean(way), way }, 200, { "cache-control": "no-store" });
+});
+
+/** What is going on in the background, for the top bar of every page (src/background.ts). */
+app.get("/working", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  return c.json({ doing: await inBackground(c.env.DB, user.id) }, 200, { "cache-control": "no-store" });
+});
+
+/** The film's clips that didn't come, all asked for again. */
+app.post("/p/:id/film/clips/again", async (c) => {
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  if (mayFetch(user)) await againAll(c.env.DB, user.id, project.id);
+  return c.redirect(`/p/${project.id}/film`, 303);
 });
 
 /**
@@ -3878,6 +3902,11 @@ app.post("/fetcher/:id/:step{begin|finish|fail}", async (c) => {
   if (whole && now && plan && whole !== b!.dur && !now.rules.some((r) => r.on && r.kind === "shot" && r.section === ref.section && r.block === ref.i && r.secs)) {
     await addFilmRule(c.env.DB, j.project_id, { kind: "shot", section: ref.section, block: ref.i, secs: whole, text: `“${now.film.sections.find((s) => s.id === ref.section)!.title}”, shot ${ref.i + 1}: as long as its clip, ${whole} seconds.` }, plan.acts.length);
   }
+  /* The file may hold what another shot is still in line for: it goes on that one too, before the computer asks for its next (src/home-arriving.ts). */
+  if (put.onShot && plan) {
+    const after = await filmNow(c.env.DB, j.project_id, plan);
+    await tidyList(c.env.DB, j.project_id, wantedOf(after.film, after.finds, after.clips), after.clips, (r) => saysWhereItEnds(after.rules, r));
+  }
   return c.json({ ok: true, line: `${done.line} ${put.why}` });
 });
 app.put("/fetcher/:id/part/:n{[0-9]{1,5}}", async (c) => {
@@ -3990,13 +4019,25 @@ app.post("/settings/fetcher", async (c) => {
  * have it (not the owner, or no key made). Idempotent: a find already
  * asked for isn't asked for again, so a page can call it on every load.
  */
-async function queueFinds(db: D1Database, user: { id: string; is_owner?: number }, projectId: string, now: Awaited<ReturnType<typeof filmNow>>): Promise<{ seenAt: number | null } | null> {
+async function queueFinds(db: D1Database, user: { id: string; is_owner?: number }, projectId: string, now: Awaited<ReturnType<typeof filmNow>>): Promise<{ seenAt: number | null; put: number } | null> {
   if (!mayFetch(user)) return null;
   const st = await fetcherStatus(db, user.id);
   if (!st.on) return null;
-  await queueWanted(db, user.id, projectId, wantedOf(now.film, now.finds, now.clips));
+  /* What is already here goes on its shot, and what no shot wants comes off the list, before anything new is asked for (src/home-arriving.ts). */
+  const wanted = wantedOf(now.film, now.finds, now.clips);
+  const put = await tidyList(db, projectId, wanted, now.clips, (ref) => saysWhereItEnds(now.rules, ref));
+  await queueWanted(db, user.id, projectId, put ? wantedOf(now.film, now.finds, (await filmNow(db, projectId, (await getFilmPlan(db, projectId))!)).clips) : wanted);
   await askLonger(db, user.id, projectId, now.film, now.clips);
-  return { seenAt: st.seenAt };
+  return { seenAt: st.seenAt, put };
+}
+
+/** Where the film's clips are, for a person with the home downloader on; null when none is on its way. Reads, and writes nothing. */
+async function clipsArriving(db: D1Database, user: { id: string; is_owner?: number }, projectId: string, now: Awaited<ReturnType<typeof filmNow>>): Promise<Arriving | null> {
+  if (!mayFetch(user)) return null;
+  const f = await db.prepare("SELECT seen_at FROM home_fetchers WHERE user_id = ?").bind(user.id).first<{ seen_at: number | null }>();
+  if (!f) return null;
+  const words = (w: { ref: { section: string; i: number }; find: { title?: string | null } }) => now.film.sections.find((s) => s.id === w.ref.section)?.blocks[w.ref.i]?.picture.what.trim() || w.find.title || "a clip";
+  return arriving(db, user.id, projectId, wantedOf(now.film, now.finds, now.clips), now.clips, f.seen_at, words);
 }
 
 /**
@@ -4408,7 +4449,10 @@ app.get("/p/:id/film/shot", async (c) => {
   const shotKey = `${ref.section}:${ref.i}`;
   /* The home downloader (src/home-fetch.ts): this shot's find on its list, and where that is. */
   const fetchOn = await queueFinds(c.env.DB, user, project.id, now);
-  const fetching = fetchOn ? shotSays(await jobForShot(c.env.DB, project.id, ref), fetchOn.seenAt) : null;
+  /* Its clip was already here, and has just been put on it: the page is read again with it. */
+  if (fetchOn?.put) return c.redirect(`${c.req.path}${new URL(c.req.url).search}`, 302);
+  const its = fetchOn ? (await clipsArriving(c.env.DB, user, project.id, now))?.shots.get(shotKey) : undefined;
+  const fetching = its && its.state !== "failed" ? { line: `${its.says}.`, failed: false } : fetchOn ? shotSays(await jobForShot(c.env.DB, project.id, ref), fetchOn.seenAt) : null;
   /* A generated shot with no picture yet: who would make one and its price, whether one is being made, and why the last try didn't. */
   const offer = shotB.picture.kind === "gen" && pictureNeed(shotB) === "empty" ? await pictureOffer(c.env, user.id, user.plan) : null;
   const claim = now.wide.facts
@@ -4448,7 +4492,7 @@ app.get("/p/:id/film/shot", async (c) => {
         voice: ((t) => (t?.voice ? { who: t.voice.who, sub: t.voice.sub, url: t.voice.url, src: `/media/${t.r2Key}` } : null))(now.takes.filter((t) => t.ref.section === ref.section && t.ref.i === ref.i).at(-1)),
         panel, rev: filmRev(now),
         face: await faceOn(c.env.DB, user.id, project.id, now, ref), scout: scoutOn(ref, now), ...(scoutOn(ref, now) === "missed" ? { unheard: await unheardLinks(c.env.DB, project.id, ref, section.blocks[ref.i].picture.what), scoutBack: await cameBack(c.env.DB, project.id, ref) } : {}),
-        projectId: project.id, film: now.film, shots: shotsNow(now), section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", commons: await commons, stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
+        projectId: project.id, film: now.film, shots: shotsNow(now), section, i: ref.i, fetching, follow: its && its.state !== "failed" ? `${liveMarkerAt(`/p/${project.id}/film/stamp?at=${encodeURIComponent(shotKey)}`, shotStamp(its).stamp, true)}${liveScript()}` : "", drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", commons: await commons, stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
         /* What was collected for this film, the pieces that fit this line first (src/material-use.ts). */
         material: await (async () => {
           const can = (await materialOf(c.env.DB, project.id)).filter((p) => !p.off_at && usable(p)), b = section.blocks[ref.i];
