@@ -758,6 +758,36 @@ p,div{text-wrap:pretty}
 .proj-go{display:inline-block;margin-top:18px;padding:10px 18px;border-radius:8px;font-size:14px;font-weight:600}
 @media (max-width: 760px){.proj-big>a{display:flex;gap:0;padding:10px;align-items:stretch}.proj-big .proj-says{padding:14px 6px 8px}.proj-big .proj-name{font-size:26px}}
 .start-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+/* Material (src/ui/pages/material.ts): the box, the pieces, and the script or the open piece beside them. */
+.mat-cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;margin-top:22px;align-items:start}
+.mat-side{position:sticky;top:76px;max-height:calc(100vh - 96px);overflow-y:auto;border-radius:14px;scrollbar-width:thin}
+.mat-box{border-radius:12px;background:#17171B;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12);padding:4px}
+.mat-box:focus-within{box-shadow:inset 0 0 0 1px rgba(236,236,241,0.32)}
+.mat-box textarea{display:block;width:100%;box-sizing:border-box;border:none;outline:none;background:transparent;resize:none;line-height:1.5;padding:11px 12px 6px;min-height:42px}
+.mat-box-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 6px 6px 12px}
+.mat-box-foot input[type=text]{flex:1 1 150px;min-width:0;border:none;outline:none;background:transparent;padding:6px 0}
+.mat-box ::placeholder{color:rgba(236,236,241,0.45);opacity:1}
+.mat-file{position:relative}.mat-file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;font-size:0}
+.mat-file:focus-within{outline:2px solid rgba(236,236,241,0.45);outline-offset:2px}
+.mat-said:not(:empty){margin-top:10px}
+.mat-empty{margin-top:28px;max-width:520px;font-size:13.5px;line-height:1.6}
+.mat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:14px;align-items:start}
+.mat-card{display:block;min-width:0;border-radius:12px;overflow:hidden;text-decoration:none;transition:filter .15s}
+.mat-card:hover{filter:brightness(1.12)}
+.mat-face{display:block;position:relative;aspect-ratio:16/9;background:#0E0E12;overflow:hidden}
+.mat-face>img,.mat-face>video,.mat-face>svg{position:absolute!important;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.mat-card .mat-face::after{content:"";position:absolute;inset:0;border-radius:12px 12px 0 0;box-shadow:inset 0 1px 0 rgba(255,255,255,0.06),inset 1px 0 0 rgba(255,255,255,0.06),inset -1px 0 0 rgba(255,255,255,0.06)}
+.mat-foot{position:sticky;bottom:0;margin:14px -18px -18px;padding:12px 18px 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.mat-len{position:absolute;right:8px;bottom:8px;font-size:11px;padding:1px 6px;border-radius:5px;background:rgba(11,11,14,0.75)}
+.mat-says{display:block;padding:12px 14px 14px}
+.mat-head{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:3px;font-size:13.5px;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+.mat-words{-webkit-line-clamp:7;font-size:15.5px;font-weight:500;white-space:pre-line}
+.mat-under{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:4px;font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
+.mat-tag{display:inline-block;margin-top:10px;font-size:11px;font-weight:600;padding:3px 8px;border-radius:5px}
+.mat-play{display:block;width:100%;margin-top:12px;border-radius:8px;background:#0E0E12;aspect-ratio:16/9}
+.mat-parts{max-height:46vh;overflow-y:auto;scrollbar-width:thin}
+.mat-line{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:3px;font-size:12.5px;line-height:1.5}
+@media (max-width: 900px){.mat-cols{grid-template-columns:minmax(0,1fr)}.mat-side{position:static;max-height:none;overflow:visible;scroll-margin-top:70px}}
 @media (max-width: 520px){.bar-row{gap:10px}.bar-places{gap:2px}.bar-places a{padding:7px 8px}.proj-grid{grid-template-columns:1fr}}
 /* The narrowest phones: the mark without the word, so the places and the initial both fit. */
 @media (max-width: 400px){.mark-word{display:none}}

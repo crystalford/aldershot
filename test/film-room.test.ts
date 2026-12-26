@@ -175,6 +175,8 @@ test("every button goes where its need says: Look through, Fill, Record", () => 
     } else if (/^Find /.test(label)) {
       assert.match(href, /^\/p\/p1\/film\/fill(\?scene=[\w-]+)?$/, `${label} → ${href}`);
       assert.match(label, /^Find (1 picture|\d+ pictures|pictures for every shot)$/);
+    } else if (label === "Material") {
+      assert.equal(href, "/p/p1/material");
     } else {
       assert.equal(label, "Record the next line");
       assert.match(href, /^\/p\/p1\/film\/booth\?line=[\w-]+%3A\d+$/, href);

@@ -7048,15 +7048,18 @@ document.addEventListener("click", (e) => {
  * one, otherwise the page's own. One rule, so a fourth surface that renders
  * the markup works without anybody remembering to add a fourth case.
  */
-const allVideos = document.querySelectorAll("video");
-document.querySelectorAll(".player").forEach((bar) => {
+const wireBars = () => document.querySelectorAll(".player").forEach((bar) => {
+  const allVideos = document.querySelectorAll("video");
   const own = (bar.parentElement || document).querySelector("video");
   /* Falling back to the page's first video is only safe when there IS only
      one. On a grid of cards it would wire one card's bar to another card's
      video, and pressing play would start something else entirely. */
   const video = own || (allVideos.length === 1 ? allVideos[0] : null);
-  if (video) players.set(video, wirePlayer(bar, video));
+  if (video && !players.has(video)) players.set(video, wirePlayer(bar, video));
 });
+wireBars();
+/* A page that changes part of itself without loading again says so, and what came in is wired like the rest (src/ui/pages/material.ts). */
+document.addEventListener("page-part", wireBars);
 
 /* ── Watching a source being read ──────────────────────────────────────
    Polls the job rather than guessing, and reloads once the transcript is

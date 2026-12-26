@@ -60,6 +60,8 @@ Use these words — in code, in copy, in commit messages. Where a word has a syn
 
 **Room** — the product's single surface. *No project* (the front door and your footage) or *a project* (the rules, the cut, the player).
 
+**Material** — what a film is made from, kept in no order before there is a script and beside it after. Each thing in it is a **piece**: a quote, a clip, a link, a photo, figures, a note or a question. Put away, never deleted. *Not* "assets" or "library".
+
 **Mission** — a card asking the user to grab one external clip: deep link at the in-point, in/out, the quote, why it matters, expiry. Generated from the cut.
 
 **Moment** — the unit of footage: a span of one source with its words, speaker, thread and timing. Two sizes: parent (topic span) and child (utterance). *Not* "clip".

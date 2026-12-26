@@ -131,6 +131,13 @@ export async function createFilmFromScript(db: D1Database, userId: string, input
   return project.id;
 }
 
+/** The first part of a script, onto a project that has been collecting (src/material.ts): the same project, a film from here on. Throws ScriptError with nothing written. */
+export async function writeOnto(db: D1Database, project: Pick<Project, "id" | "title">, script: string): Promise<void> {
+  const { plan, links } = scriptToFilm({ title: project.title || "Untitled", script });
+  await saveFilmPlan(db, project.id, plan);
+  await putLinks(db, project.id, plan, links);
+}
+
 /** The clips a script itself names (src/film-cues.ts), each a link on its shot, as if pasted there. One statement, however many there are. */
 export async function putLinks(db: D1Database, projectId: string, plan: FilmPlan, links: FilmOf["links"], now = Date.now()): Promise<void> {
   if (!links.length) return;

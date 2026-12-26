@@ -876,6 +876,28 @@ const STATEMENTS: string[] = [
    )`,
   `CREATE INDEX IF NOT EXISTS home_fetch_jobs_by_user ON home_fetch_jobs(user_id, status, created_at)`,
 
+  /* What a film is made from, kept before it has a script and beside it after (src/material.ts, decision 89). */
+  `CREATE TABLE IF NOT EXISTS material (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     user_id TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     words TEXT NOT NULL DEFAULT '',
+     who TEXT,
+     note TEXT,
+     url TEXT,
+     title TEXT,
+     from_s REAL,
+     to_s REAL,
+     part_of TEXT,
+     r2_key TEXT,
+     mime TEXT,
+     created_at INTEGER NOT NULL,
+     off_at INTEGER
+   )`,
+  `CREATE INDEX IF NOT EXISTS material_by_project ON material(project_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS material_by_user ON material(user_id, project_id)`,
+
   /* A film's music: the person's own track, newest not taken off (src/film-music.ts). */
   `CREATE TABLE IF NOT EXISTS film_music (
      id TEXT PRIMARY KEY,

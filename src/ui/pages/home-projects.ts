@@ -33,11 +33,14 @@ export interface ProjectCard {
   stands?: { level: string; why: string; done: number; of: number };
   /** How many things have come back for it since it was last open: what Scout found and what was drawn (src/film-away.ts). */
   landed?: number;
+  /** How many pieces of material it holds, for one that is still being collected (src/material.ts). */
+  pieces?: number;
   /** When it was made. Said where two projects have the same name. */
   madeAt?: number;
 }
 
 export const STARTS: ReadonlyArray<{ href: string; name: string; what: string }> = [
+  { href: "/collect", name: "Start collecting", what: "No script yet. Clips, quotes and notes as you find them, in any order." },
   { href: "/film/new", name: "From a script", what: "Paste what you’ll say. It becomes a film, a part at a time." },
   { href: "/pile", name: "From a pile of notes", what: "Documents, links and scraps, sorted into a script." },
   { href: "/make", name: "From footage", what: "A cut, shorts, an essay or a reaction, from videos you’ve recorded." },
@@ -56,7 +59,7 @@ export function whenSays(at: number, now = Date.now()): string {
 
 /** When, and where another project has the same name, when it was made: the one thing that is always different. */
 const facts = (p: ProjectCard, now: number, twin: boolean): string =>
-  [p.kind, p.secs ? fmt(Math.floor(p.secs)) : "", p.parts && p.parts > 1 ? `${p.parts} parts` : "", whenSays(p.updatedAt, now), twin && p.madeAt ? `made ${new Date(p.madeAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}` : ""].filter(Boolean).join(" · ");
+  [p.kind, p.pieces !== undefined ? `${p.pieces} ${p.pieces === 1 ? "piece" : "pieces"} so far` : "", p.secs ? fmt(Math.floor(p.secs)) : "", p.parts && p.parts > 1 ? `${p.parts} parts` : "", whenSays(p.updatedAt, now), twin && p.madeAt ? `made ${new Date(p.madeAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}` : ""].filter(Boolean).join(" · ");
 
 /**
  * WHERE THE FILM STANDS, ON ITS CARD: a bar of how much of what it needs is
