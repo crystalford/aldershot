@@ -36,7 +36,7 @@ export const C = {
  */
 export const ACCENT = {
   /** your voice, progress, attention */
-  gold: "#D9B36A",
+  gold: "#8FB4FF",
   /** clips, kept, success */
   green: "#5EC98F",
   /** another source, info */
@@ -75,7 +75,7 @@ export const HOVER = {
   /** Delete, remove, sign out. */
   danger: ACCENT.red,
   /** Gold, brightened — "your voice", progress, attention. */
-  gold: "#E2C27E",
+  gold: "#B9D0FF",
 } as const;
 
 /** Accent backgrounds are always the accent at 0.14 alpha with the accent as text. */
@@ -100,7 +100,7 @@ export function accentBg(hex: string): string {
  * the mark said which one you were on. One Take is one room, so there is no
  * surface for it to name, and the prototype does something else entirely:
  *
- *   const PAL = ["#5EB8C9", "#5EC98F", "#E06A6A", "#D9B36A"];
+ *   const PAL = ["#5EB8C9", "#5EC98F", "#E06A6A", "#8FB4FF"];
  *
  * one colour per visit, stored in localStorage and stepped on hover. The
  * mark is the product's one piece of play, not a status light. These are

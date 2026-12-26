@@ -197,7 +197,7 @@ test("a call made with it is paid for by it, blamed on it, and kept off the plat
 test("Settings shows the key by its last four, and never more", () => {
   const base = { name: null, email: "a@b.c", plan: "free", isOwner: false, meters: [], limit: { usd: 50, chargedUsd: 0 }, billingReady: false, trash: [], cost: null };
   const off = renderSettings({ ...base, ownKey: null });
-  assert.match(off, /Your own Anthropic key/);
+  assert.match(off, /Your own Claude key/);
   assert.match(off, /Paste your key/);
   assert.match(off, /Check and save/);
   assert.match(off, /class="own-key" id="claude-key" data-on="0"/);

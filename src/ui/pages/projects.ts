@@ -40,10 +40,10 @@ const STATE: Record<string, [string, string]> = {
 };
 
 const KIND: Record<string, [string, string]> = {
-  essay: ["rgba(217,179,106,0.12)", ACCENT.gold],
+  essay: ["rgba(143,180,255,0.12)", ACCENT.gold],
   cut: ["rgba(94,201,143,0.12)", ACCENT.green],
   reaction: ["rgba(224,108,96,0.12)", "#E06C60"],
-  idea: ["rgba(217,179,106,0.12)", ACCENT.gold],
+  idea: ["rgba(143,180,255,0.12)", ACCENT.gold],
 };
 
 function stateOf(p: ProjectRow): "needsyou" | "ready" | "idle" {
@@ -84,7 +84,7 @@ function hero(p: ProjectRow): string {
     <div style="font-size:${SIZE.body};font-weight:600;color:rgba(236,236,241,0.5);padding-left:2px">Pick up where you left off</div>
     <div data-item-row style="position:relative">
     <div style="position:absolute;right:10px;top:22px;z-index:5">${itemMenu("projects", p.id, p.title, "edit")}</div>
-    <a href="/p/${esc(p.id)}/cut" style="margin-top:16px;display:flex;gap:18px;padding:16px;border-radius:11px;background:${C.surface};box-shadow:inset 0 0 0 1px rgba(217,179,106,0.22);flex-wrap:wrap;align-items:center">
+    <a href="/p/${esc(p.id)}/cut" style="margin-top:16px;display:flex;gap:18px;padding:16px;border-radius:11px;background:${C.surface};box-shadow:inset 0 0 0 1px rgba(143,180,255,0.22);flex-wrap:wrap;align-items:center">
       <div style="flex:none;width:min(220px,100%);aspect-ratio:16/9;border-radius:7px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06);background:#0B0B0E;position:relative">
         ${poster(p.poster_r2_key)}${runtimeBadge(p)}
       </div>

@@ -153,7 +153,7 @@ test("ACCEPTANCE: set to Strict, a generated picture over a claim is back as pla
   assert.deepEqual(s.now.rules.filter((r) => r.held).length, 1);
   assert.equal((f.raw.prepare("SELECT COUNT(*) AS n FROM film_rules WHERE project_id = ? AND active = 1 AND rule LIKE '%\"kind\":\"gen\"%'").get(f.id) as { n: number }).n, 1);
   /* Nothing generated plays, or is in the export; the picture made for it isn't the drawing's. */
-  assert.deepEqual([s.sh.look, s.sh.image, s.sh.label], ["ghost", null, "A ghost — not made yet"]);
+  assert.deepEqual([s.sh.bare, s.sh.image, s.sh.label], [true, null, "No picture yet"]);
   assert.ok(shotsNow(s.now).every((x) => x.look !== "picture"));
   assert.equal(pictureNeed(s.b), "empty");
   assert.equal(filmChecks(s.now.film, { claims: [], wide: s.now.wide, shots: shotsNow(s.now) }).find((c) => c.name === "Generated pictures")!.line, "Nothing generated, so nothing to label. The film is set to Strict: nothing generated goes over a claim.");
@@ -170,7 +170,7 @@ test("ACCEPTANCE: set to Strict, a generated picture over a claim is back as pla
 
   /* Strict, and the line said not to be a claim: nothing keeps it off. */
   await setWide(f.db, f.id, "strict", true, 7000);
-  assert.equal((await f.state()).sh.look, "ghost");
+  assert.equal((await f.state()).sh.bare, true);
   await setClaim(f.db, f.id, (await f.state()).plan, S31, { claim: false });
   s = await f.state();
   assert.deepEqual([s.b.picture.kind, s.sh.look, s.sh.label], ["gen", "picture", "Made with AI"]);

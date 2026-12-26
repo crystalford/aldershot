@@ -29,7 +29,7 @@ import { FREE_CAP_USD } from "../../spend.ts";
 import { ART } from "../../landing-art.ts";
 import { TOLD_TEXT, TOLD_WAYS } from "../../film-wide.ts";
 
-const GOLD = "#D9B36A";
+const GOLD = "#8FB4FF";
 const MONO = "'IBM Plex Mono',monospace";
 /** The wordmark: three bars at falling opacity, the same mark the app uses. */
 function mark(size: number, gold = GOLD): string {
@@ -210,7 +210,7 @@ function notice(d: LandingData): string {
     </div>`;
   }
   if (d.devLink) {
-    return `<div style="margin:20px auto 0;max-width:640px;padding:14px 16px;border-radius:9px;background:#141418;box-shadow:inset 0 0 0 1px rgba(217,179,106,0.3);font-size:13px;color:rgba(236,236,241,0.75);line-height:1.6">
+    return `<div style="margin:20px auto 0;max-width:640px;padding:14px 16px;border-radius:9px;background:#141418;box-shadow:inset 0 0 0 1px rgba(143,180,255,0.3);font-size:13px;color:rgba(236,236,241,0.75);line-height:1.6">
       Development only — no mail provider is configured, so nothing was sent. Your link:
       <a href="${esc(d.devLink)}" style="display:block;margin-top:8px;color:${GOLD};font-family:${MONO};font-size:12px;word-break:break-all">${esc(d.devLink)}</a>
     </div>`;

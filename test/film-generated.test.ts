@@ -114,7 +114,7 @@ test("ACCEPTANCE: a person chooses Generated still on the shot's page, and the s
   assert.ok(!P.draw.some((r) => r.section === "s3" && r.i === 1), "it is not Sketch's to draw");
   /* It plays as a ghost, described and not made. */
   const sh = shotsNow(now).find((s) => s.section === "s3" && s.shot === 2)!;
-  assert.deepEqual([sh.look, sh.label, sh.image, sh.faint], ["ghost", "A ghost — not made yet", null, true]);
+  assert.deepEqual([sh.bare, sh.label.startsWith("No picture yet"), sh.image, sh.faint], [true, true, null, false]);
   /* The scene card offers it in the canvas's words. */
   assert.ok(studio.includes('gen:    { name: "Generate it", who: "sketch", line: "Drawn style, never photoreal, and labelled as generated wherever it plays."'));
   /* Nothing but the person's rule made it so: the stored plan still says a drawing. */
@@ -261,7 +261,7 @@ test("a picture made while a shot was generated is not its drawing once the shot
   const b = blockAt(s.now.film, S31);
   assert.deepEqual([b.picture.kind, pictureNeed(b)], ["sketch", "empty"]);
   const sh = shotsNow(s.now).find((x) => x.section === "s3" && x.shot === 2)!;
-  assert.deepEqual([sh.look, sh.image], ["ghost", null]);
+  assert.deepEqual([sh.bare, sh.image], [true, null]);
   /* And a drawing is never a generated shot's picture. */
   const drawing: FilmDrawing = { id: "d1", ref: S31, state: "done", drawing: { design: "quote", words: { text: "t", who: "w" } }, why: null, at: 5 };
   assert.equal(pictureOf([drawing], S31), null);

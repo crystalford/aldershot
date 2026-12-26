@@ -113,7 +113,7 @@ export const DEPTH_UNTIL = "Until then the camera pushes in slowly.";
 
 /** The ways of telling a shot that are built, in the canvas's words (`DEVICES`). */
 export const DEVICE_TEXT = {
-  held: { name: "Held", line: "One picture stays while the words carry it." },
+  held: { name: "Plain", line: "The picture plays, and you talk over it." },
   kinetic: { name: "Words that move", line: "The spoken words, big, moving with a slow push on the picture — the promo style." },
   ramp: { name: "Speed ramp", line: "A long stretch of time raced through on a clock, then slowed to normal on the moment that matters." },
   montage: { name: "Montage on a beat", line: "The shot’s pictures, cut through one after another on a rhythm, each on screen for the same time." },
@@ -359,7 +359,7 @@ export function saidBlock(projectId: string, at: string, d: NonNullable<NonNulla
             (x) => `<div class="said-found" style="margin-top:12px;padding:12px 14px;border-radius:8px;background:${C.surface}">
         <div data-content style="font-size:${SIZE.secondary};font-weight:600;line-height:1.4;overflow-wrap:anywhere">${esc(x.check.title ?? x.title ?? x.url)}</div>
         <div data-content style="margin-top:3px;font-size:12.5px;color:${C.ink70};overflow-wrap:anywhere">${esc([x.check.where, x.check.who].filter(Boolean).join(" · "))}</div>
-        <div style="margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.cyan};font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${SAID_CLAUDE} <span data-content>${esc(x.why)}</span></div>
+        <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${SAID_CLAUDE} <span data-content>${esc(x.why)}</span></div>
         ${x.check.state === "unreached" ? `<div data-content style="margin-top:6px;font-size:12.5px;color:${ACCENT.red}">${esc(x.check.says)}</div>` : ""}
         <div style="margin-top:10px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
           <form method="post" action="/p/${esc(projectId)}/film/link" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="url" value="${esc(x.url)}"><button type="submit" style="${quiet}">${SAID_USE}</button></form>
@@ -405,7 +405,7 @@ function linkForm(projectId: string, at: string, l: NonNullable<ShotPageData["li
   const f = l.find;
   const small = `display:block;margin:10px 0 5px;font-size:12.5px;color:${C.ink70}`;
   const now = f
-    ? `<div style="margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.cyan};font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${
+    ? `<div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${
         f.quote ? `<span data-content>“${esc(f.quote)}”</span><br>` : ""
       }<span data-content>${esc(findFrom(f))}</span> · <a href="${esc(atMoment(f.url, f.startS))}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline">${isArticle(f.adapter) ? OPEN_ARTICLE : `Open it at <span data-content>${fmt(Math.floor(f.startS))}</span>`} &nearr;</a>${f.terms ? `<br>${LINK_TERMS} <span data-content>${esc(f.terms)}</span>` : ""}${
         /* What checking the link found (src/link-check.ts): its own sentence, the place's own words in it. */
@@ -443,8 +443,8 @@ function claimForm(projectId: string, at: string, c: NonNullable<ShotPageData["c
     ${
       c.on
         ? r
-          ? `<div style="margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.green};font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}"><span data-content>“${esc(r.says)}”</span><br>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline"><span data-content>${esc(r.from || r.url)}</span> &nearr;</a>` : `<span data-content style="color:${C.ink}">${esc(r.from)}</span>`}<br>${r.standing ? `<span data-standing="${r.standing}" style="font-size:${SIZE.meta};font-weight:600;color:${STANDING_INK[r.standing]}">${STANDING_SAYS[r.standing]}</span><br>` : ""}<span style="font-size:${SIZE.meta};color:${C.ink45}">${receiptSays(r)}</span></div>`
-          : `<div style="margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.red};font-size:${SIZE.secondary};color:${C.ink}">Nothing backs this yet.</div>`
+          ? `<div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}"><span data-content>“${esc(r.says)}”</span><br>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline"><span data-content>${esc(r.from || r.url)}</span> &nearr;</a>` : `<span data-content style="color:${C.ink}">${esc(r.from)}</span>`}<br>${r.standing ? `<span data-standing="${r.standing}" style="font-size:${SIZE.meta};font-weight:600;color:${STANDING_INK[r.standing]}">${STANDING_SAYS[r.standing]}</span><br>` : ""}<span style="font-size:${SIZE.meta};color:${C.ink45}">${receiptSays(r)}</span></div>`
+          : `<div style="margin-top:8px;font-size:${SIZE.secondary};color:${C.ink}">Nothing backs this yet.</div>`
         : ""
     }
     <label style="display:flex;gap:10px;align-items:center;margin-top:12px;font-size:${SIZE.secondary};cursor:pointer"><input type="checkbox" name="claim" value="1"${c.on ? " checked" : ""} style="accent-color:${C.ink}">This line claims something</label>
@@ -720,7 +720,7 @@ export const CLIP_SOUND_ON = "Use its own sound";
 export const CLIP_SOUND_OFF = "Use my line instead";
 export const CLIP_LIMIT = "A video file, up to 95 MB, or a photo.";
 /** What a shot can be heard as, and what the page says under the two that aren't a line. */
-export const HEAR_TEXT = { line: "Your line", music: "Music", silence: "Silence" } as const;
+export const HEAR_TEXT = { line: "Your line", music: "No voice", silence: "Silence" } as const;
 export const HEAR_SAYS = {
   music: "The film’s music carries this shot. The track is under Rules.",
   silence: "Nothing is heard on this shot, music included.",
@@ -1336,7 +1336,8 @@ export function renderShot(d: ShotPageData): string {
         <div class="shot-in">${body}</div>
       </details>`
       : "";
-  const recWhy = d.rec ? `<span id="rec" class="shot-why"><i aria-hidden="true" style="background:#6F8CFF"></i><span><span style="color:#6F8CFF;font-weight:600">Aldershot recommends <span data-content>${REC_SAYS[d.rec.way]}</span>.</span> <span data-content>${esc(d.rec.why)}</span></span></span>` : "";
+  /* Said only where it is something other than what the shot already is: a recommendation to do what is done is noise. */
+  const recWhy = d.rec && d.rec.way !== b.picture.kind && !(d.rec.way === "wanted" && b.picture.kind === "found") ? `<span id="rec" class="shot-why"><i aria-hidden="true" style="background:#6F8CFF"></i><span><span style="color:#6F8CFF;font-weight:600">Aldershot recommends <span data-content>${REC_SAYS[d.rec.way]}</span>.</span> <span data-content>${esc(d.rec.why)}</span></span></span>` : "";
   /* Something the person put on the shot is what its picture is: said as that, and not as the kind the plan gave it or what Aldershot would have recommended in its place. */
   const onIt = d.clip && CLIP_KINDS.includes(b.picture.kind) && !missing ? (isPhoto(d.clip) ? ROW.photoOn : ROW.clipOn) : null;
   const tinNow = d.wide ? (b.own?.tin ?? (d.i === 0 && d.wide.dissolve ? "dissolve" : "cut")) : "cut";
@@ -1515,7 +1516,7 @@ export function renderShot(d: ShotPageData): string {
       <div style="margin-top:20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <button type="submit" style="${button};background:${C.ink};color:${C.canvas}">${SAVE_SHOT}</button>
         ${d.edited ? `<button type="submit" formaction="/p/${esc(d.projectId)}/film/shot/back" name="which" value="all" formnovalidate style="${quiet}">Put it back as planned</button>` : ""}
-        <span style="flex:1 1 200px;min-width:0;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">Edits are saved as changes to the plan, never over it.</span>
+        <span style="flex:1 1 200px;min-width:0;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">Your first version is kept, so you can always go back.</span>
       </div>
     </form>
     ${

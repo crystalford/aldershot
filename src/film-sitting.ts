@@ -51,7 +51,7 @@ export function milestones(film: ComputedFilm, unbacked: ReadonlySet<string> = n
   const unchecked = blocks.filter((b) => pictureNeed(b) === "waiting").length;
   const unsourced = unbacked.size;
   const ms: Array<Omit<Milestone, "state">> = [
-    { name: "The whole film plays", count: "From the first minute — ghosts and all.", done: true, go: null },
+    { name: "The whole film plays", count: "From start to finish, with your words where a picture is missing.", done: true, go: null },
     { name: "Every line in your voice", count: `${voN} of ${lines.length} lines`, done: voN === lines.length, go: { label: voN ? "Record the rest" : "Record the script", to: "booth" } },
     { name: "Every shot has a picture", count: `${picN} of ${blocks.length} shots`, done: picN === blocks.length, go: null },
     {

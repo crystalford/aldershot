@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ATTACH_SAYS, NEW_ASKS, NO_FOOTAGE, PODCAST_HEAD, renderRoom, STARTS, START_SCRIPT, type RoomData } from "../src/ui/pages/room.ts";
+import { ATTACH_SAYS, NEW_ASKS, NO_FOOTAGE, PODCAST_HEAD, renderRoom, STARTS, type RoomData } from "../src/ui/pages/room.ts";
 import { renderSettings, PREFS_HEAD } from "../src/ui/pages/settings.ts";
 import { BOX_ASK, BOX_MAKE, BOX_PLACEHOLDER, workingRow } from "../src/ui/pages/home.ts";
 import { ASKS, doorOf, DOOR_SAYS, DOOR_SCRIPT } from "../src/door.ts";
@@ -368,14 +368,16 @@ test("the one button does what the words are: a question is asked, anything else
 
 test("the ways to start are a row of names under the box; each writes its sentence in it, and the script one is a page", () => {
   const row = between(renderRoom(base as never), 'class="starters"', "</div>");
-  assert.match(row, new RegExp(`<a href="/film/new" title="[^"]+"[^>]*>${START_SCRIPT.name}</a>`));
+  assert.match(row, new RegExp(`<a href="/film/new" title="[^"]+"[^>]*>From a script</a>`));
+  /* The pages, and in Projects' own words: the two offer the same ways to start. */
+  assert.deepEqual([...row.matchAll(/<a href="([^"]+)" title="[^"]+"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]), [["/collect", "Start collecting"], ["/film/new", "From a script"], ["/pile", "From a pile of notes"]]);
   assert.deepEqual([...row.matchAll(/<button class="make-card" type="button" data-make="([^"]*)" title="([^"]+)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[3], m[1]]), STARTS.map((v) => [v.name.replace(/&/g, "&amp;"), v.say]));
   assert.equal(STARTS.length, 6);
   for (const v of STARTS) assert.ok(v.what.endsWith(".") && !/·|—/.test(v.name + v.what), `${v.name}: a sentence somebody would say`);
 });
 
 test("somebody with no footage is shown one thing to do; the tabs, the search and the podcast box wait until there is some", () => {
-  const none = renderRoom(base as never), foot = none.slice(none.indexOf(">Your footage</h2>"));
+  const none = renderRoom(base as never), foot = none.slice(none.indexOf(NO_FOOTAGE.head));
   assert.ok(foot.includes(NO_FOOTAGE.head) && foot.includes(NO_FOOTAGE.line));
   assert.match(foot, new RegExp(`<label for="filePick"[^>]*>${NO_FOOTAGE.press}</label>`), "and it opens the same picker the box has");
   for (const gone of ['type="search"', "tab=highlights", ATTACH_SAYS, "Add footage<"]) assert.ok(!foot.includes(gone), gone);

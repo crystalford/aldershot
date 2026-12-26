@@ -486,3 +486,39 @@ test("a line that says something costs nothing backs a zero beside it, and only 
   assert.deepEqual(unbackedNumbers({ design: "count" as const, words: { number: "0", unit: "left" } }, { scene: "", what: "", line: "There are none left." }), []);
   assert.deepEqual(unbackedNumbers({ design: "count" as const, words: { number: "0", unit: "left" } }, { scene: "", what: "", line: "There is no way it is not left." }), ["0"]);
 });
+
+test("the line as the picture: whole sentences, every row on the frame, no word left alone, lit as it is said (decision 93)", () => {
+  const rows = (text: string, lt: number, d: number, seed = 0) => shapes("line", { text, seed: String(seed) }, lt, d).texts.filter((x) => x.id === "text");
+  const said = (text: string, lt: number, d: number, seed = 0) => rows(text, lt, d, seed).map((x) => x.t).join(" ");
+  const TWO = "He said it like a throwaway. The Moon was cheap science fiction to him, and nobody at the time ever wrote it down at all.";
+  assert.equal(said(TWO, 0.1, 12), "He said it like a throwaway.");
+  assert.equal(said(TWO, 11.9, 12), "The Moon was cheap science fiction to him, and nobody at the time ever wrote it down at all.", "a sentence isn't broken at its comma");
+  assert.equal(said("Dr. Smith wrote it.", 0.1, 5), "Dr. Smith wrote it.");
+  assert.equal(said("“The moon shot is … cheap science fiction.”", 4, 5), "“The moon shot is … cheap science fiction.”");
+  /* A very long one is broken, and every word of it is shown at some moment. */
+  const long = Array.from({ length: 70 }, (_, n) => `word${n}`).join(" ");
+  const seen = new Set<string>();
+  for (let t = 0; t < 40; t += 0.25) for (const w of said(long, t, 40).split(" ")) seen.add(w);
+  assert.equal(seen.size, 70);
+  /* On the frame, in every layout, and never one short word alone under a full row. */
+  const LINES = [TWO, long, "It's a hill.", "A century later, Armstrong mentioned it.", "They’re translations — and the translator is us.", "The first pictures from another world are printed by strangers, on a tabloid’s fax — and they guess the proportions wrong."];
+  for (const text of LINES) for (let seed = 0; seed < 6; seed++) for (const t of [0.6, 5, 19.9]) {
+    for (const x of rows(text, t, 20, seed)) {
+      const w = x.t.length * x.size * 0.54, left = x.anchor === "start" ? x.x : x.x - w / 2;
+      assert.ok(left >= 40 && left + w <= 920 && x.y > 60 && x.y < 510, `${x.t} at ${left}, ${x.y}, size ${x.size}`);
+    }
+  }
+  assert.ok(rows("A century later, Armstrong mentioned it.", 5, 6).at(-1)!.t.length > 6);
+  /* Words light as they are said, and the ones to come are there to read. */
+  const lit = (t: number) => rows("It found Neptune before anyone had seen it.", t, 5).reduce((n, x) => n + x.lit!, 0);
+  assert.ok(lit(0.1) < lit(1.5) && lit(1.5) < lit(4.9));
+  assert.equal(said("It found Neptune before anyone had seen it.", 0.1, 5), "It found Neptune before anyone had seen it.");
+  /* The one figure in a line goes big, with the line whole under it. */
+  const fig = shapes("line", { text: "A self-published book in 1976.", seed: "0" }, 3, 5).texts;
+  assert.deepEqual([fig[0].t, fig[0].size > 150, fig.slice(1).map((x) => x.t).join(" ")], ["1976", true, "A self-published book in 1976."]);
+  assert.equal(shapes("line", { text: "From 1950 to 1970 it grew.", seed: "0" }, 3, 5).texts[0].id, "text", "two figures are nobody's headline");
+  for (const text of ["McLuhan: an 18th-century type.", "It was the V-20 rocket that flew.", "The 60s were like that."]) assert.equal(shapes("line", { text, seed: "0" }, 3, 5).texts[0].id, "text", text);
+  /* Quiet: the light alone. And it is never stored or picked. */
+  assert.equal(shapes("line", { text: "", seed: "1" }, 1, 5).texts.length, 0);
+  assert.throws(() => parseDrawing({ design: "line", words: { text: "x" } }));
+});

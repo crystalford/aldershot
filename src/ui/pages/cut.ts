@@ -531,8 +531,8 @@ function cutNotes(d: CutData, view: CutView = "blocks"): string {
     out.push(
       note(
         contestSays(contested, Object.keys(d.blockContested ?? {}).filter((id) => d.blocks.some((b) => b.id === id && !b.struck)).length),
-        "rgba(217,179,106,0.9)",
-        "rgba(217,179,106,0.6)",
+        "rgba(143,180,255,0.9)",
+        "rgba(143,180,255,0.6)",
       ),
     );
   }
@@ -1063,7 +1063,7 @@ function blockRow(
   const judge =
     judgement && !script
       ? `<div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <span data-content style="flex:1 1 200px;min-width:min(200px,100%);font-size:${SIZE.meta};line-height:1.5;color:rgba(217,179,106,0.9)">Judgement call &mdash; rule ${esc(
+          <span data-content style="flex:1 1 200px;min-width:min(200px,100%);font-size:${SIZE.meta};line-height:1.5;color:rgba(143,180,255,0.9)">Judgement call &mdash; rule ${esc(
             judgement.k,
           )} keeps it, rule ${esc(judgement.d)} takes it out. ${
             judgement.byHand

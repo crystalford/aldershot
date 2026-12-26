@@ -370,7 +370,7 @@ function costPanel(cost: NonNullable<SettingsData["cost"]>): string {
         cost.wasted.cost,
       )}</span><span> of that bought nothing &mdash; </span><span data-content>${
         cost.wasted.count
-      } attempt${cost.wasted.count === 1 ? "" : "s"}</span><span> that failed. Absorbed rather than charged on, which is what makes it worth watching.</span></div>`
+      } attempt${cost.wasted.count === 1 ? "" : "s"}</span><span> that failed. You pay for those too, so watch this number.</span></div>`
     : "";
   const max = Math.max(...cost.lines.map((l) => l.amount), 0.01);
   const perVideo = cost.finished ? cost.total / cost.finished : 0;
@@ -616,7 +616,7 @@ function connectionsBlock(list: SettingsData["connections"]): string {
  * footage stays on the 1M-window model (src/own-key.ts says why).
  */
 export const OWN_KEY_WHAT =
-  "With your key, the writing and directing, checking what your footage backs, Sketch’s drawings, Scout’s research and both conversations run on Claude. Working out what you meant and reading long footage stay on the models measured best for them, and rendering stays on ours. A key that fails never falls back to our bill.";
+  "Your key pays for the writing, the drawings, Scout’s searches, checking claims, and talking to your film. Working out what you meant and reading long footage stay on the models measured best for them, and rendering stays on ours. A key that fails never falls back to our bill.";
 
 /**
  * GENERATED PICTURES — who makes them, and the keys for the makers that run
@@ -779,7 +779,7 @@ function ownKeyBlock(k: SettingsData["ownKey"]): string {
     : "";
   return `<div class="own-key" id="claude-key" data-on="${on && !k?.unreadable ? "1" : "0"}" style="margin-top:12px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};display:flex;gap:14px;align-items:flex-start">
     <div style="flex:1;min-width:0">
-      <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:${SIZE.body};font-weight:600">Your own Anthropic key</span>${status}</div>
+      <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:${SIZE.body};font-weight:600">Your own Claude key</span>${status}</div>
       <div style="margin-top:3px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70};max-width:620px">${OWN_KEY_WHAT}</div>
       ${carries}
       ${on && !k?.unreadable ? `<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${testButton("anthropic")}</div>` : ""}
@@ -790,7 +790,7 @@ function ownKeyBlock(k: SettingsData["ownKey"]): string {
         <div class="own-key-note" style="flex-basis:100%;margin-top:2px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">Shown here only as its last four characters once saved.</div>
       </form>
     </div>
-    <button type="button" class="own-key-switch" role="switch" aria-checked="${on && !k?.unreadable ? "true" : "false"}" aria-label="Your own Anthropic key"
+    <button type="button" class="own-key-switch" role="switch" aria-checked="${on && !k?.unreadable ? "true" : "false"}" aria-label="Your own Claude key"
       style="flex:none;margin-top:2px;width:38px;height:22px;border-radius:11px;border:none;padding:0;cursor:pointer;position:relative;background:${on && !k?.unreadable ? ACCENT.green : C.active}">
       <span style="position:absolute;top:3px;left:${on && !k?.unreadable ? "19px" : "3px"};width:16px;height:16px;border-radius:50%;background:#FFFFFF"></span>
     </button>

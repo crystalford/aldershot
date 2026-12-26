@@ -156,7 +156,7 @@ export function withScenes(shots: PlayShot[], scenes: FilmScene[]): PlayShot[] {
      * first real clip put on "The moon child" went nowhere.
      */
     /* And so is a shot changed since the scene was made (src/film-store.ts, scenesMade), once it has something to show: a drawing, a picture, a find. Until then the scene goes on in its place, and nothing is a hole. */
-    const shows = s.clip || s.photo || (s.apart && !s.faint && (s.drawing || s.image || s.find));
+    const shows = s.clip || s.photo || (s.apart && !s.faint && !s.bare && (s.drawing || s.image || s.find));
     if (!line && shows) return { ...s, tin: first ? s.tin : "cut", ...(first ? { stage: st } : {}) };
     /* A scene shows its own words and its own credits, and nothing is laid over it, except whose footage it is while a clip is in it. */
     return { ...s, label: line ? s.label : "", faint: false, captions: false, kinetic: false, ramp: null, montage: undefined, credit: line ? s.credit : null, ...(line ? {} : { clip: null, lead: undefined, tail: undefined }), tin: first ? s.tin : "cut", scene: { key: s.section, at: Math.round((s.startS - began.get(s.section)!) * 1000) / 1000 }, ...(first ? { stage: st } : {}) };

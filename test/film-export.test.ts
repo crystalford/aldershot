@@ -67,7 +67,7 @@ test("before it goes out: each line a sentence, with the fix that matters first;
   assert.deepEqual(checks.map((c) => [c.name, c.state]), [["Pictures", "look"], ["Your voice", "look"], ["Claims", "stop"], ["Other people’s footage", "ok"], ["Generated pictures", "ok"], ["Captions", "ok"], ["Sound", "ok"], ["Receipts", "ok"]]);
   assert.equal(checks.find((c) => c.name === "Generated pictures")!.line, "Nothing generated, so nothing to label.");
   const by = Object.fromEntries(checks.map((c) => [c.name, c]));
-  assert.match(by.Pictures.line, /^\d+ of \d+ shots are still placeholders\. They go out labelled, so nobody mistakes them for the finished film\.$/);
+  assert.match(by.Pictures.line, /^\d+ of \d+ shots have no picture yet\. Until they do, the words you say there fill the screen\.$/);
   assert.equal(by.Pictures.fix!.label, "Show me the first");
   assert.match(by["Your voice"].line, /^\d+ of \d+ lines aren’t in your voice yet\. They’d play as words on screen, without a voice\.$/);
   assert.deepEqual([by["Your voice"].fix!.label, by["Your voice"].fix!.to], ["Record the next one", "booth"]);

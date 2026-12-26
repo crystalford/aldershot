@@ -209,7 +209,7 @@ export function receiptsHtml(p: ReceiptsPage): string {
   h2 { font-size:14px; text-transform:uppercase; letter-spacing:0.08em;
        color:rgba(236,236,241,0.45); margin:36px 0 10px; font-weight:600; }
   .lede { color:rgba(236,236,241,0.6); margin:0 0 28px; }
-  .claim { border-left:2px solid #d8b96a; padding-left:14px; margin:0 0 28px;
+  .claim { border-left:2px solid #8FB4FF; padding-left:14px; margin:0 0 28px;
            color:rgba(236,236,241,0.85); }
   ul { list-style:none; margin:0; padding:0; }
   li { padding:18px 0; border-top:1px solid rgba(255,255,255,0.08); }
@@ -220,7 +220,7 @@ export function receiptsHtml(p: ReceiptsPage): string {
   .state { margin:0 0 6px; font-size:14px; }
   .state.yes { color:#7fb98a; } .state.no { color:rgba(236,236,241,0.5); }
   .link, .how { font-size:14px; margin:0; }
-  a { color:#d8b96a; }
+  a { color:#8FB4FF; }
   .pics li { border:0; padding:6px 0; }
   footer { margin-top:44px; padding-top:18px; border-top:1px solid rgba(255,255,255,0.08);
            color:rgba(236,236,241,0.4); font-size:13px; }

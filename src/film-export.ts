@@ -133,7 +133,7 @@ export function filmChecks(film: ComputedFilm, p: ExportParts): Check[] {
     {
       name: "Pictures",
       state: ghosts.length ? "look" : "ok",
-      line: ghosts.length ? `${ghosts.length} of ${all.length} shots are still placeholders. They go out labelled, so nobody mistakes them for the finished film.` : "Every shot has its picture.",
+      line: ghosts.length ? `${ghosts.length} of ${all.length} shots have no picture yet. Until they do, the words you say there fill the screen.` : "Every shot has its picture.",
       fix: ghosts.length ? { label: "Show me the first", to: "shot", ref: ghosts[0].ref } : null,
     },
     {

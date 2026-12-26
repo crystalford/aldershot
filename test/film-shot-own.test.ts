@@ -31,7 +31,9 @@ const FIND: Find = { ref: { section: "s6", i: 0 }, ledgerId: "l1", at: 5, url: "
 const KEEP: SectionRule = { id: "k", on: true, kind: "picture", section: "s6", block: 0, status: "approved", at: 50 };
 const KEEP2: SectionRule = { id: "k2", on: true, kind: "picture", section: "s7", block: 0, status: "approved", at: 51 };
 const own = (at: number, section: string, block: number, o: SectionRule["own"], on = true): SectionRule => ({ id: `o${at}`, on, kind: "shot", section, block, at, own: o });
-const shots = (rules: SectionRule[], wide = WIDE_DEFAULT) => playerShots(filmFrom(applyShotRules(plan, rules), { rules: [KEEP, KEEP2, ...rules], finds: [FIND] }), { finds: [FIND] }, wide);
+/* A line is captioned over a picture; where there is none, it is the picture (decision 93). So the line these tests caption has a drawing. */
+const INKED = [{ id: "d1", ref: { section: "s3", i: 1 }, state: "done" as const, drawing: { design: "quote" as const, words: { text: "A road", who: "" } }, why: null, at: 1 }];
+const shots = (rules: SectionRule[], wide = WIDE_DEFAULT) => playerShots(filmFrom(applyShotRules(plan, rules), { rules: [KEEP, KEEP2, ...rules], finds: [FIND], drawings: INKED }), { finds: [FIND], drawings: INKED }, wide);
 const at = (list: ReturnType<typeof shots>, section: string, i: number) => list.find((s) => s.section === section && s.shot === i + 1)!;
 const fresh = () => {
   const raw = new DatabaseSync(":memory:");
@@ -97,7 +99,7 @@ test("captions and the way in: the shot's own answer, either way round, and neve
   /* Rule on, this line not. */
   const but = shots([own(10, "s3", 1, { captions: false })], { ...WIDE_DEFAULT, captions: true });
   assert.equal(at(but, "s3", 1).captions, false);
-  assert.ok(but.filter((s) => s.captions).length > 1);
+  assert.ok(but.filter((s) => !s.bare && s.sound.mode === "vo" && s !== at(but, "s3", 1)).every((s) => s.captions));
   /* Words that move are the words on screen already. */
   const moving = shots([{ id: "d", on: true, kind: "shot", section: "s3", block: 1, device: "kinetic", at: 5 }, own(10, "s3", 1, { captions: true })]);
   assert.equal(at(moving, "s3", 1).captions, false);
@@ -167,7 +169,7 @@ test("ACCEPTANCE: only what was changed from what the page showed is written, as
   assert.equal(await editShot(db, id, p, LINE, { own: { captions: { to: true, was: false } } }, 2000), 1);
   assert.equal(await shotBack(db, id, FOUND, "all", p.acts.length), 1);
   const back = await filmNow(db, id, (await getFilmPlan(db, id))!);
-  const again = playerShots(back.film, { finds: back.finds }, back.wide);
+  const again = playerShots(back.film, { finds: back.finds, drawings: INKED }, back.wide);
   assert.deepEqual([!!again[0].credit, again[0].tin], [true, "dissolve"]);
   assert.equal(again.find((s) => s.section === "s3" && s.shot === 2)!.captions, true, "another shot's choice is left alone");
   assert.equal(count(), 2, "switched off, not deleted");

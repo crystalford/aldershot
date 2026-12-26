@@ -7,7 +7,7 @@
  *
  *   Holds up          the doubt is right, and the film says so
  *                     ("Space travel was fiction first")
- *   Turns around      looked at closely, it points the other way
+ *   Has a point       looked at closely, it points the other way
  *                     ("Orbital mechanics is too convenient")
  *   Can't be settled  nothing could show it either way
  *                     ("Every independent check is part of the template")
@@ -33,11 +33,11 @@ import type { Claim } from "./film-claims.ts";
 export const STANDS = ["holds", "turns", "open"] as const;
 export type Stands = (typeof STANDS)[number];
 
-export const STANDS_SAYS: Record<Stands, string> = { holds: "Holds up", turns: "Turns around", open: "Can’t be settled" };
+export const STANDS_SAYS: Record<Stands, string> = { holds: "Holds up", turns: "Has a point", open: "Can’t be settled" };
 /** The same three as a choice, each saying what it means. */
 export const STANDS_ASKS: Record<Stands, string> = {
   holds: "Holds up: the doubt is right, and the film says so",
-  turns: "Turns around: looked at closely, it points the other way",
+  turns: "Has a point: looked at closely, it points the other way",
   open: "Can’t be settled: nothing could show it either way",
 };
 export const standsOf = (v: unknown): Stands | undefined => ((STANDS as readonly unknown[]).includes(v) ? (v as Stands) : undefined);
@@ -120,9 +120,9 @@ export function doubtRows(doubts: Doubt[], claims: Claim[]): DoubtRow[] {
     });
 }
 
-/** "8 doubts · 4 hold up · 3 turn around · 1 can’t be settled" — counted in things, and only the kinds there are. */
+/** "8 doubts · 4 hold up · 3 have a point · 1 can’t be settled" — counted in things, and only the kinds there are. */
 export function doubtStat(rows: DoubtRow[]): string {
   const k = (s: Stands) => rows.filter((r) => r.doubt.stands === s).length;
   const h = k("holds"), t = k("turns"), o = k("open");
-  return [n(rows.length, "doubt", "doubts"), h ? `${h} ${h === 1 ? "holds" : "hold"} up` : "", t ? `${t} ${t === 1 ? "turns" : "turn"} around` : "", o ? `${o} can’t be settled` : ""].filter(Boolean).join(" · ");
+  return [n(rows.length, "doubt", "doubts"), h ? `${h} ${h === 1 ? "holds" : "hold"} up` : "", t ? `${t} ${t === 1 ? "has" : "have"} a point` : "", o ? `${o} can’t be settled` : ""].filter(Boolean).join(" · ");
 }

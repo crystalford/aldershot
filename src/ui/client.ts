@@ -57,7 +57,7 @@ export function toast(message, onUndo) {
     undo.textContent = "Undo";
     undo.setAttribute("role", "button");
     undo.tabIndex = 0;
-    undo.style.cssText = "cursor:pointer;font-weight:600;color:#D9B36A;white-space:nowrap";
+    undo.style.cssText = "cursor:pointer;font-weight:600;color:#8FB4FF;white-space:nowrap";
     undo.onclick = () => { onUndo(); el.remove(); };
     el.appendChild(undo);
   }
@@ -2066,7 +2066,7 @@ if (blocksEl) {
             '<button class="find-hit" data-hit="' + i + '" style="' + rowStyle + '">' +
             '<span style="font-family:ui-monospace,monospace;color:rgba(236,236,241,0.32);margin-right:8px">' +
             clock(h.start_ms) + "</span>" +
-            escapeHtml(h.before) + ' <span style="color:#ECECF1;background:rgba(217,179,106,0.22)">' +
+            escapeHtml(h.before) + ' <span style="color:#ECECF1;background:rgba(143,180,255,0.22)">' +
             escapeHtml(h.hit) + "</span> " + escapeHtml(h.after) + "</button>",
         )
         .join("");
@@ -2680,7 +2680,7 @@ if (switcherBtn && switcherPanel) {
  *
  * MARK_PALETTE in tokens.ts, which is the prototype's own four:
  *
- *   const PAL = ["#5EB8C9", "#5EC98F", "#E06A6A", "#D9B36A"];
+ *   const PAL = ["#5EB8C9", "#5EC98F", "#E06A6A", "#8FB4FF"];
  *   markStart() { ... (parseInt(localStorage.getItem(k) || "-1", 10) + 1) % 4 }
  *
  * It is not a status light. The build read it as one — a lookup from the
@@ -3246,11 +3246,11 @@ if ("serviceWorker" in navigator) {
     el.style.cssText =
       "position:fixed;left:20px;bottom:20px;z-index:60;display:flex;align-items:center;gap:12px;" +
       "padding:12px 16px;border-radius:9px;background:#141418;color:#ECECF1;" +
-      "box-shadow:inset 0 0 0 1px rgba(217,179,106,0.3), 0 12px 40px rgba(0,0,0,0.45);" +
+      "box-shadow:inset 0 0 0 1px rgba(143,180,255,0.3), 0 12px 40px rgba(0,0,0,0.45);" +
       "font-size:12.5px;max-width:min(460px,calc(100vw - 40px))";
     const done = Math.round((p.parts_done * p.part_size * 100) / p.total_bytes);
     el.innerHTML =
-      '<span style="width:6px;height:6px;border-radius:50%;background:#D9B36A;flex:none"></span>' +
+      '<span style="width:6px;height:6px;border-radius:50%;background:#8FB4FF;flex:none"></span>' +
       '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
       (p.filename || "A video") + " stopped at " + Math.min(99, done) + "%</span>" +
       '<label style="flex:none;font-weight:600;padding:5px 11px;border-radius:5px;background:#1A1A1F;cursor:pointer">Finish it' +
@@ -3419,7 +3419,7 @@ if (composer) {
       list.innerHTML =
         '<button data-source="" style="display:flex;gap:12px;align-items:center;text-align:left;' +
         'padding:11px 12px;border-radius:8px;background:#1A1A1F;border:none;cursor:pointer;color:#ECECF1;' +
-        'font-family:inherit;box-shadow:inset 0 0 0 1px rgba(217,179,106,.28)">' +
+        'font-family:inherit;box-shadow:inset 0 0 0 1px rgba(143,180,255,.28)">' +
         '<span style="flex:none;width:54px;aspect-ratio:16/9;border-radius:4px;background:#0B0B0E;display:grid;place-items:center;' +
         'font-size:11px;color:rgba(236,236,241,.45)">all</span>' +
         '<span style="flex:1;min-width:0"><span style="display:block;font-size:13px">Everything I have shot</span>' +
@@ -4437,14 +4437,14 @@ document.querySelectorAll(".scout-revise").forEach((btn) => {
           const q = document.createElement("div");
           q.setAttribute("data-content", "");
           q.style.cssText =
-            "font-size:11.5px;line-height:1.45;color:rgba(236,236,241,0.4);border-left:2px solid #2E2E36;padding-left:8px";
+            "font-size:11.5px;line-height:1.45;color:rgba(236,236,241,0.4)";
           q.textContent = d.source ? d.quote + " — " + d.source : d.quote;
           card.appendChild(q);
         }
 
         const cost = document.createElement("div");
         cost.setAttribute("data-content", "");
-        cost.style.cssText = "font-size:11.5px;line-height:1.45;color:#D9B36A;margin-top:2px";
+        cost.style.cssText = "font-size:11.5px;line-height:1.45;color:#8FB4FF;margin-top:2px";
         cost.textContent = body.unplaced ? body.cost + " " + body.unplaced : body.cost;
         card.appendChild(cost);
 

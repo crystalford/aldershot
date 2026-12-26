@@ -116,6 +116,9 @@ test("what the page says above a draft: unchecked, always; and the marks and the
 
 test("on the page: a sentence and Draft a script, above the script box; the draft arrives in the box, the same Lay it out below", () => {
   const empty = renderFilmNew();
+  /* Folded for somebody with a script, open for whoever came with a sentence. */
+  assert.match(empty, /<details class="film-no-script" style/);
+  for (const d of [{ topic: "rent" }, { fromHome: true }, { topicProblem: "x" }]) assert.match(renderFilmNew(d as never), /<details class="film-no-script" open style/, JSON.stringify(d));
   assert.match(empty, /<form method="post" action="\/film\/draft"[\s\S]*<input id="film-topic" name="topic" type="text" required maxlength="600" value=""[\s\S]*>Draft a script<\/button>/);
   assert.ok(empty.indexOf('action="/film/draft"') < empty.indexOf('action="/film/new"'));
   assert.ok(!empty.includes("film-drafted") && !empty.includes('role="alert"'));

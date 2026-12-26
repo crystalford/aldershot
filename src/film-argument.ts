@@ -82,7 +82,7 @@ export function argumentChecks(film: ComputedFilm, claims: Claim[]): ArgCheck[] 
   return [
     {
       kind: "bare",
-      name: "Scenes with no claim",
+      name: "Parts that make no claim",
       /* The canvas's own bar: one is usually the thesis, which stands on the rest. More than one is a film saying things it doesn't back. */
       state: bare.length > 1 ? "stop" : bare.length ? "look" : "ok",
       text: !bare.length
@@ -94,7 +94,7 @@ export function argumentChecks(film: ComputedFilm, claims: Claim[]): ArgCheck[] 
     },
     {
       kind: "weak",
-      name: "Resting on attribution",
+      name: "Claims that need a better source",
       state: weak.length ? "look" : "ok",
       text: !weak.length
         ? "Nothing. Every claim has a source that is more than someone’s word."

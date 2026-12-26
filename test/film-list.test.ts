@@ -67,7 +67,7 @@ test("every shot is a line on the board, in the film's order, under its own pict
   const pictured = cardsIn(renderFilm({ projectId: f.id, title: "The Dust Bowl", plan: f.plan, rules: kept } as never))[1];
   const frame = new RegExp(`<div class="sb-frame film-thumb" data-content data-play-from="${s1.startS}" title="Play from here">(<svg[^]*?</svg>)<span data-content class="sb-len">${fmt(s1.dur)}</span></div>`).exec(pictured.pic);
   assert.ok(frame, "a frame, with how long it is on");
-  assert.ok(frame![1].includes('viewBox="0 0 960 540"') && frame![1].includes("A wall of dust over a town") && !frame![1].includes("The grass held"), "the shot's own, and no other's");
+  assert.ok(frame![1].includes('viewBox="0 0 960 540"') && frame![1].includes("url(#aldline") && frame![1].includes("wind") && !frame![1].includes("The grass held"), "the shot's own, and no other's");
   assert.ok(!/<(text|tspan)(?! data-content)\b/.test(frame![1]), "the words in it are the film's, and marked so");
   assert.ok(pictured.pic.includes(">A wall of dust over a town</div>"), "and says what it is a picture of");
   assert.ok(cards[1].pic.includes("sb-slot"), "which, before it was kept, was a picture the film didn't have");
@@ -211,7 +211,7 @@ test("the sample told as one scene: nine pictures for its seventeen shots, each 
 
 test("a shot's small frame is the film's own drawing of it; a still is asked for where it is kept; a clip is the clip, held where it plays from", async () => {
   const f = await film(), s = f.shots[0];
-  const marked = (svg: string) => svg.replace(/<(text|tspan)\b/g, "<$1 data-content");
+  const marked = (svg: string) => svg.replace(/<(text|tspan)(?! data-content)\b/g, "<$1 data-content");
   assert.equal(shotThumb(s), marked(shotFrame(s, {})));
   assert.ok(/<text data-content/.test(shotThumb(s)) && !/<(text|tspan)(?! data-content)\b/.test(shotThumb(s)), "the words in a frame are the film's, and marked so");
   assert.equal(shotThumb(undefined), "");

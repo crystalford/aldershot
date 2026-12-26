@@ -189,7 +189,7 @@ test("a new picture is checked first; then the line is recorded; then nothing is
 });
 
 test("ACCEPTANCE: how the shot is made is a short list — a row a thing, saying what it is now, with its controls shut inside, all in the one form", () => {
-  const html = page("s3:1", { wide: WIDE_DEFAULT, rec: { way: "sketch", why: "Because." } });
+  const html = page("s3:1", { wide: WIDE_DEFAULT, rec: { way: "gen", why: "Because." } });
   const form = html.slice(html.indexOf('<form method="post" action="/p/p1/film/shot"'), html.indexOf("</form>", html.indexOf('<form method="post" action="/p/p1/film/shot"')));
   assert.deepEqual([...html.matchAll(/<details data-row="([\w-]+)">/g)].map((m) => m[1]), ["picture", "sound", "told", "length", "on-top"]);
   assert.deepEqual([...form.matchAll(/<details data-row="([\w-]+)">/g)].length, 5, "every row is in the form");
@@ -199,7 +199,7 @@ test("ACCEPTANCE: how the shot is made is a short list — a row a thing, saying
   const b = film.sections.find((s) => s.id === "s3")!.blocks[1];
   /* What each is now, in its summary; no row is open. */
   assert.ok(says("picture").includes(`<span class="shot-k">${ROW.picture}</span>`) && says("picture").includes(`class="shot-val">${WAY_TEXT[wayOf(b.picture.kind)].name}</span>`));
-  assert.ok(says("picture").includes('id="rec"') && says("picture").includes("Aldershot recommends <span data-content>a motion graphic</span>.") && says("picture").includes(">Because.</span>"));
+  assert.ok(says("picture").includes('id="rec"') && says("picture").includes("Aldershot recommends <span data-content>a generated still</span>.") && says("picture").includes(">Because.</span>"));
   assert.ok(says("sound").includes(`<span class="shot-k">${ROW.words}</span>`) && says("sound").includes(`class="shot-sub">${ROW.voNot}</span>`) && says("sound").includes("NASA thought of space"));
   assert.ok(says("length").includes(`class="shot-val">${b.dur} seconds</span>`));
   assert.ok(says("on-top").includes(`<span class="shot-k">${ROW.comes}</span>`) && says("on-top").includes(`class="shot-val">${ROW.cut}</span>`));
@@ -216,7 +216,7 @@ test("ACCEPTANCE: how the shot is made is a short list — a row a thing, saying
   assert.ok(page("s2:2").includes(`class="shot-sub">${ROW.voRec}</span>`));
   assert.ok(page("s7:1", { link: LINK }).includes(`<span class="shot-k">${ROW.sound}</span><span class="shot-v"><span data-content class="shot-val">${ROW.theirs}</span>`));
   assert.ok(page("s2:1").includes(`<span class="shot-k">${ROW.sound}</span><span class="shot-v"><span data-content class="shot-val">Silence</span>`));
-  assert.ok(page("s1:0", { link: LINK }).includes(`class="shot-val">Music</span>`));
+  assert.ok(page("s1:0", { link: LINK }).includes(`class="shot-val">No voice</span>`));
   /* A first shot that dissolves in says so. */
   assert.ok(page("s1:0", { link: LINK, wide: { ...WIDE_DEFAULT, dissolve: true } }).includes(`class="shot-val">${ROW.dissolve}</span>`));
   assert.ok(page("s3:1", { wide: { ...WIDE_DEFAULT, dissolve: true } }).includes(`class="shot-val">${ROW.cut}</span>`), "only the first");

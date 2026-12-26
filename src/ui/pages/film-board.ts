@@ -198,7 +198,7 @@ export function card(s: ComputedSection, idx: number[], projectId: string, shots
       }${lenTag}</div>`;
   /* What is seen, in words, for a shot with a picture of its own: one nobody speaks over carries its description as its text. A told section's picture is the frame itself, drawn; the plan's words for its quiet stretches belong to moments, and under a picture held across several they would name the wrong one. */
   const t0 = first.sound.text.trim(), spoken0 = isSaid(first);
-  const cap = missing || p?.scene ? "" : first.sound.mode === "words" ? ON_SCREEN : !spoken0 && t0 ? t0 : first.picture.what.trim();
+  const cap = missing || p?.scene ? "" : first.sound.mode === "words" ? ON_SCREEN : !spoken0 && t0 && !p?.bare ? t0 : first.picture.what.trim();
   return `<div class="sb-card">
     <div class="sb-at" data-content>${fmt(first.startS)}</div>
     <div class="sb-pic">

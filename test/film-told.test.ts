@@ -76,7 +76,7 @@ test("the player draws a line nobody says as its words, without captions under t
   const shots = shotsNow({ film, rules: [], wide: { ...WIDE_DEFAULT, voice: false, camera: false, captions: true } });
   const first = shots.find((s) => s.sound.text === "Then came the plow.")!;
   assert.equal(first.sound.mode, "words");
-  assert.equal(first.kinetic, true);
+  assert.deepEqual([first.bare, first.drawing!.words.text], [true, "Then came the plow."], "with no picture, the words are the picture");
   assert.equal(first.captions, false);
   assert.equal(first.sound.says, "Text on screen");
   const spoken = shotsNow({ film: filmFrom(plan, {}), rules: [], wide: WIDE_DEFAULT }).find((s) => s.sound.text === "Then came the plow.")!;

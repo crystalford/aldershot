@@ -148,7 +148,7 @@ test("the shape is a shot rule, closed; a picture to look at unless it says; and
   let s = shotOf([GEN], [pic(2000)]);
   assert.deepEqual([s.sh.look, s.need], ["picture", "waiting"]);
   s = shotOf([GEN, shape(3000, "globe")], [pic(2000)]);
-  assert.deepEqual([s.sh.look, s.sh.image, s.need], ["ghost", null, "empty"]);
+  assert.deepEqual([s.sh.bare, s.sh.image, s.need], [true, null, "empty"]);
   /* One made after the change is its surface: the shot is a globe. */
   s = shotOf([GEN, shape(3000, "globe")], [pic(2000), pic(4000)]);
   assert.deepEqual([s.sh.look, s.sh.image, s.sh.camera, s.need], ["globe", "/media/u/u1/films/p/pictures/p4000.jpg", null, "waiting"]);
