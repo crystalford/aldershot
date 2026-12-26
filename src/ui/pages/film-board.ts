@@ -8,6 +8,8 @@
 import type { Stage } from "../../film-staged.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { COMING } from "../../film-scenes.ts";
+import type { OnItsWay } from "../../home-arriving.ts";
+import { wayLine } from "./film-arriving.ts";
 import { iconPlay } from "../icons.ts";
 import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedSection } from "../../film-plan.ts";
@@ -178,7 +180,7 @@ function heard(b: ComputedBlock, projectId: string, at: string, music: boolean):
 }
 
 /** One picture and what is heard over it. */
-export function card(s: ComputedSection, idx: number[], projectId: string, shots: ReadonlyMap<string, PlayShot>, music: boolean, findable: ReadonlySet<string>): string {
+export function card(s: ComputedSection, idx: number[], projectId: string, shots: ReadonlyMap<string, PlayShot>, music: boolean, findable: ReadonlySet<string>, ways: ReadonlyMap<string, OnItsWay> = new Map()): string {
   const at = (i: number) => `${s.id}:${i}`;
   const first = s.blocks[idx[0]], p = shots.get(at(idx[0])), stage = shots.get(at(0))?.stage;
   const dur = idx.reduce((a, i) => a + s.blocks[i].dur, 0);
@@ -186,6 +188,8 @@ export function card(s: ComputedSection, idx: number[], projectId: string, shots
   const clipI = idx.find((i) => s.blocks[i].sound.mode === "sync"), lead = clipI ?? idx[0], leadB = s.blocks[lead], leadP = shots.get(at(lead));
   const frame = sceneFrameAt(stage, leadP);
   const need = pictureNeed(leadB);
+  /* Where its clip is, while the home downloader has it to get (src/home-arriving.ts). */
+  const way = ways.get(at(lead));
   const shotHref = `/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(at(lead))}`;
   /* In a told section only the shot whose clip the scene has a window for can be without its picture (src/film-store.ts, scenesMade). */
   const missing = need === "empty";
@@ -207,13 +211,13 @@ export function card(s: ComputedSection, idx: number[], projectId: string, shots
   /* What is seen, in words, for a shot with a picture of its own: one nobody speaks over carries its description as its text. A told section's picture is the frame itself, drawn; the plan's words for its quiet stretches belong to moments, and under a picture held across several they would name the wrong one. */
   const t0 = first.sound.text.trim(), spoken0 = isSaid(first);
   const cap = missing || p?.scene ? "" : first.sound.mode === "words" ? ON_SCREEN : !spoken0 && t0 && !p?.bare ? t0 : first.picture.what.trim();
-  return `<div class="sb-card">
+  return `<div class="sb-card" data-card="${esc(at(idx[0]))}"${way ? ` data-way="${esc(way.says)}"` : ""}>
     <div class="sb-at" data-content>${fmt(first.startS)}</div>
     <div class="sb-pic">
       ${pic}
       ${cap ? `<div data-content style="margin-top:9px;font-size:${SIZE.meta};line-height:1.45;color:${C.ink45};text-wrap:pretty">${esc(cap)}</div>` : ""}
       ${need === "waiting" ? `<div style="margin-top:6px;font-size:${SIZE.meta};color:${ACCENT.cyan}">${NEEDS_LOOK}</div>` : ""}
-      ${need === "coming" ? `<div style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">${COMING}</div>` : ""}
+      ${way ? wayLine(way) : need === "coming" ? `<div style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">${COMING}</div>` : ""}
       ${missing ? "" : `<a href="${shotHref}" style="display:inline-block;margin-top:8px;${quietLink}">${CHANGE_PICTURE}</a>`}
     </div>
     <div class="sb-says">${idx.map((i) => heard(s.blocks[i], projectId, at(i), music)).join("")}</div>

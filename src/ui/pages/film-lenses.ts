@@ -18,6 +18,7 @@
  *
  * No script of their own: the times are the player's `data-play-from` links.
  */
+import type { OnItsWay } from "../../home-arriving.ts";
 import type { MaybeClaim } from "../../film-claim-looks.ts";
 import type { Milestone, SitItem, SittingView } from "../../film-sitting.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
@@ -443,7 +444,7 @@ export function readLens(projectId: string, review: Review, claims: Claim[], hel
 }
 
 /** What the Script lens draws its cards with: each shot as the film plays it, whether the film has music, and the shots someone can be sent for. */
-export interface ScriptWith { shots: ReadonlyMap<string, PlayShot>; music: boolean; findable: ReadonlySet<string> }
+export interface ScriptWith { shots: ReadonlyMap<string, PlayShot>; music: boolean; findable: ReadonlySet<string>; ways?: ReadonlyMap<string, OnItsWay> }
 
 export function scriptLens(projectId: string, film: ComputedFilm, review?: Review, lints: ScriptCheck[] = [], w: ScriptWith = { shots: new Map(), music: false, findable: new Set() }): string {
   const rec = scriptRec(film);
@@ -459,7 +460,7 @@ export function scriptLens(projectId: string, film: ComputedFilm, review?: Revie
         <span data-content style="font-size:${SIZE.body};font-weight:600">${esc(s.title)}</span>
         <span data-content style="margin-left:auto;flex:none;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(s.durS)}</span>
       </div>
-      <div class="sb sb-script" data-section="${esc(s.id)}">${cardsOf(s, w.shots).map((idx) => card(s, idx, projectId, w.shots, w.music, w.findable)).join("")}</div>`;
+      <div class="sb sb-script" data-section="${esc(s.id)}">${cardsOf(s, w.shots).map((idx) => card(s, idx, projectId, w.shots, w.music, w.findable, w.ways)).join("")}</div>`;
     })
     .join("");
   return `<div style="margin-top:22px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">

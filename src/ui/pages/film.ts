@@ -44,6 +44,8 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
+import type { Arriving, OnItsWay } from "../../home-arriving.ts";
+import { arrivingStrip, wayCount } from "./film-arriving.ts";
 import { hasWords } from "../../film-plan.ts";
 import type { FilmScene } from "../../film-staged.ts";
 import type { JobNow } from "../../job-steps.ts";
@@ -104,7 +106,7 @@ const firstUnrecorded = (s: ComputedSection) => {
 const note = (n: TalkLine) =>
   `<div style="margin-top:6px;display:flex;gap:8px;align-items:baseline;font-size:${SIZE.meta};color:${C.ink70}"><span style="flex:none;color:${C.ink}">◆</span><span data-content style="min-width:0">“${esc(n.text)}”</span><span style="flex:none;font-weight:600;color:rgba(236,236,241,0.6)">Note</span></div>`;
 
-function scene(s: ComputedSection, open: boolean, projectId: string, busy: ReadonlySet<string>, findable: ReadonlySet<string>, notes: TalkLine[], claimsOpen: ReadonlySet<string>, making = "", shots: ReadonlyMap<string, PlayShot> = new Map(), music = false): string {
+function scene(s: ComputedSection, open: boolean, projectId: string, busy: ReadonlySet<string>, findable: ReadonlySet<string>, notes: TalkLine[], claimsOpen: ReadonlySet<string>, making = "", shots: ReadonlyMap<string, PlayShot> = new Map(), music = false, ways: ReadonlyMap<string, OnItsWay> = new Map()): string {
   const need = sectionNeed(s, busy, claimsOpen);
   const firstClaim = s.blocks.findIndex((_, i) => claimsOpen.has(`${s.id}:${i}`));
   /* Look through and Fill have buttons. Fill only when Scout has something
@@ -130,6 +132,7 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
         <span data-content style="display:block;font-size:${SIZE.body};font-weight:600">${esc(s.title)}</span>
         <span style="display:flex;gap:10px;align-items:center;margin-top:6px;flex-wrap:wrap">
           <span data-content style="font-size:${SIZE.meta};color:${need.kind === "done" ? ACCENT.green : C.ink45}">${esc(need.says)}</span>
+          <span data-content data-way-count="${esc(s.id)}" style="font-size:${SIZE.meta};color:${C.ink70}">${wayCount(s.blocks.filter((_, i) => { const w = ways.get(`${s.id}:${i}`); return w && w.state !== "failed"; }).length)}</span>
         </span>
       </span>
       ${look}
@@ -141,7 +144,7 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
         s.question.text ? `<div data-content style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};padding-bottom:10px">${esc(s.question.text)}</div>` : ""
       }
       ${notes.length ? `<div style="padding-bottom:10px">${notes.map(note).join("")}</div>` : ""}
-      <div class="sb">${cardsOf(s, shots).map((idx) => card(s, idx, projectId, shots, music, findable)).join("")}</div>
+      <div class="sb">${cardsOf(s, shots).map((idx) => card(s, idx, projectId, shots, music, findable, ways)).join("")}</div>
       ${making}
     </div>
   </details>`;
@@ -264,7 +267,9 @@ export interface FilmPageData {
   /** What the pictures can cost, for the card at the top of Rules (src/film-budget.ts). */
   money?: BudgetCard;
   /** The film's stamp as drawn, and whether anything is under way: the page keeps itself up to date (src/film-live.ts). */
-  live?: { stamp: string; waiting: boolean };
+  live?: { stamp: string; waiting: boolean; way?: string };
+  /** Clips the home downloader is getting for the film, and where each is (src/home-arriving.ts). */
+  arriving?: Arriving | null;
   /** Which lens the middle column shows. */
   lens?: Lens;
 }
@@ -565,7 +570,7 @@ export function renderFilm(d: FilmPageData): string {
           <span data-content style="font-size:${SIZE.body};font-weight:600">${esc(a.name)}</span>
           <span data-content style="margin-left:auto;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(a.startS)} to ${fmt(a.endS)}</span>
         </div>
-        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, new Set(sendable.filter((r) => r.section === s.id).map((r) => `${r.section}:${r.i}`)), notesOf(s.id), open, sceneMaker(d, s), shotAt, Boolean(d.music))).join("")}</div>
+        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, new Set(sendable.filter((r) => r.section === s.id).map((r) => `${r.section}:${r.i}`)), notesOf(s.id), open, sceneMaker(d, s), shotAt, Boolean(d.music), d.arriving?.shots)).join("")}</div>
       </div>`;
     })
     .join("");
@@ -579,7 +584,7 @@ export function renderFilm(d: FilmPageData): string {
   /* The Script lens is the storyboard's cards laid out words first (src/ui/pages/film-lenses.ts), with what they are drawn from; reading the script through is a list of its own. */
   const scriptOpen = lens === "script" && !(d.reading && d.reads);
   const firstAt = playing[0] && playing[0].look !== "credits" ? `${playing[0].section}:${playing[0].shot - 1}` : "";
-  const scriptWith = { shots: shotAt, music: Boolean(d.music), findable: new Set(sendable.map((r) => `${r.section}:${r.i}`)) };
+  const scriptWith = { shots: shotAt, music: Boolean(d.music), findable: new Set(sendable.map((r) => `${r.section}:${r.i}`)), ways: d.arriving?.shots };
   const filmNotes = notesOf(null);
   /* Two rows: the film's name with Export at its end, then what it is with the ways of looking at it. They were one row that wrapped wherever the name's length put the break, and Export was usually alone on the second line. */
   const top = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
@@ -590,7 +595,8 @@ export function renderFilm(d: FilmPageData): string {
       <span${minutes === 1 ? " data-content" : ""} style="flex:1 1 auto;font-size:${SIZE.secondary};color:${C.ink45}">Video essay, ${minutes} ${minutes === 1 ? "minute" : "minutes"}</span>
       ${lensBar(d.projectId, lens, wide.facts)}
     </div>
-    ${d.live ? liveMarker(d.projectId, d.live.stamp, d.live.waiting) : ""}
+    ${d.live ? liveMarker(d.projectId, d.live.stamp, d.live.waiting, d.live.way) : ""}
+    ${arrivingStrip(d.projectId, d.arriving ?? null, d.at ?? Date.now())}
     ${
       /* Footage arrived that fits: said on every lens but To do, which is where it is shown. Opening To do is what stops it being said. */
       lens !== "todo" && d.fresh?.size

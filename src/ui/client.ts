@@ -7194,6 +7194,52 @@ document.addEventListener("keydown", (e) => {
 });
 
 /*
+ * WHAT IS GOING ON IN THE BACKGROUND, in the bar of every page
+ * (src/background.ts, decision 96): asked for once when the page opens, and
+ * again every fifteen seconds while there is something or a minute and a half
+ * while there isn't, so work begun on another page is noticed here. Never by
+ * a page nobody is looking at.
+ */
+const barWork = document.getElementById("bar-work");
+if (barWork) {
+  const says = document.getElementById("bar-work-says"), list = document.getElementById("bar-work-list");
+  let at = 0;
+  const look = async () => {
+    clearTimeout(at);
+    if (document.hidden) return;
+    let doing = null;
+    try {
+      const r = await fetch("/working", { headers: { accept: "application/json" } });
+      if (r.ok) doing = (await r.json()).doing;
+    } catch (e) {}
+    if (doing) {
+      barWork.hidden = !doing.length;
+      if (!doing.length) barWork.removeAttribute("open");
+      const text = doing.length > 1 ? doing.length + " things going on" : doing.length ? doing[0].says : "";
+      if (says.textContent !== text) says.textContent = text;
+      barWork.querySelector("summary").setAttribute("aria-label", text);
+      barWork.querySelector("summary").title = text;
+      list.replaceChildren(...doing.map((d) => {
+        const row = document.createElement(d.href ? "a" : "div");
+        if (d.href) row.href = d.href;
+        row.style.cssText = "display:block;padding:9px 12px;border-radius:7px;font-size:13px;line-height:1.45;color:#ECECF1;text-decoration:none";
+        row.textContent = d.says;
+        if (d.of) {
+          const of = document.createElement("div");
+          of.style.cssText = "margin-top:2px;font-size:12px;color:rgba(236,236,241,0.5);overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+          of.textContent = d.of;
+          row.append(of);
+        }
+        return row;
+      }));
+    }
+    at = setTimeout(look, doing && doing.length ? 15000 : 90000);
+  };
+  look();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); });
+}
+
+/*
  * A PICTURE THAT DIDN'T ARRIVE LEAVES ITS PLACE EMPTY. A browser draws a
  * torn-page icon in an outlined box for one, and a thumbnail that isn't
  * made yet, or a file that has gone, put that on Footage, the edits and the
