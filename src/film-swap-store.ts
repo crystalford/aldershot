@@ -59,7 +59,8 @@ function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: 
     if (!kept) return cue.link ? [{ at, cue, picture: false, link: true }] : [];
     const was = from.get(at)!, r = ref(was), x = b.shown.sections.find((s) => s.id === r.section)!.blocks[r.i], has = hasOf(b, was), real = isReal(x.picture.kind);
     const mine = b.rules.filter((q) => q.on && q.kind === "link" && q.section === r.section && q.block === r.i).at(-1)?.link, urls = [mine?.url, has.clip?.stock?.url, ...b.now.finds.filter((f) => f.ref.section === r.section && f.ref.i === r.i).map((f) => f.url)];
-    const link = Boolean(cue.link) && !(urls.includes(cue.link!.url) && (!mine || mine.url !== cue.link!.url || (mine.atS ?? 0) === (cue.link!.atS ?? 0)));
+    /* A shot that isn't of something real plays no link, whatever link is on it from before: it is made one, and linked again. */
+    const link = Boolean(cue.link) && !(real && urls.includes(cue.link!.url) && (!mine || mine.url !== cue.link!.url || ((mine.atS ?? 0) === (cue.link!.atS ?? 0) && (cue.link!.tillS === undefined || mine.tillS === cue.link!.tillS))));
     const other = !(cue.kind === x.picture.kind || (cue.kind === "wanted" && real)) || cue.what !== x.picture.what;
     const picture = link ? other || Boolean(has.clip) || has.picture || !real : other && !cue.link && !has.clip && !has.picture;
     return link || picture ? [{ at, cue, picture, link }] : [];
@@ -185,6 +186,8 @@ export async function swapIn(db: D1Database, projectId: string, script: string, 
   for (const c of cueWork(b, swap)) {
     const r = ref(c.at), name = `“${titleOf(swap.plan, r.section)}”, shot ${r.i + 1}`;
     if (c.picture) write({ kind: "shot", section: r.section, block: r.i, picture: { kind: c.cue.kind, what: c.cue.what }, text: `${name}: the picture is now “${c.cue.what}”.` }, at);
+    /* The same words over another stretch of the clip: as long as the stretch is. */
+    if (c.link && c.cue.own && c.cue.secs && swap.cues.some((x) => x.at === c.at && x.kept)) write({ kind: "shot", section: r.section, block: r.i, secs: c.cue.secs, text: `${name}: as long as its clip, ${c.cue.secs} seconds.` }, at);
     if (c.link) write(linkRule(swap.plan, { ...r, link: c.cue.link! }), at + 1);
   }
 

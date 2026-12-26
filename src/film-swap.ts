@@ -242,7 +242,7 @@ export function swapScript(stored: FilmPlan, now: FilmPlan, script: string, titl
         if (!r.at || r.how === "beside") return r.fresh;
         const b = stands(r.at);
         if (!said(b)) return b;
-        return { ...b, dur: r.how === "same" ? b.dur : secsFor(r.line), sound: { ...b.sound, text: r.line } };
+        return { ...b, dur: r.how === "same" ? b.dur : r.cue?.own && r.cue.secs ? r.cue.secs : secsFor(r.line), sound: { ...b.sound, text: r.line } };
       }),
     });
   }

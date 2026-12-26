@@ -163,7 +163,7 @@ import { renderFill } from "./ui/pages/fill.ts";
 import { renderBooth } from "./ui/pages/booth.ts";
 import { marksFor, showsSaid } from "./cut-marks.ts";
 import { addFilmTake, boothLine, filmTakes, lineKey, nextUnrecorded, readLine, setTakeLayout, takeFile, takeLayout } from "./film-takes.ts";
-import { isReal, readLink, scoutOn } from "./film-crew.ts";
+import { isReal, readLink, scoutOn, saysWhereItEnds } from "./film-crew.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
 import { MAX_SHOT_S, MIN_BLOCK_S, strictShots } from "./film-plan.ts";
 import type { GenRoom } from "./film-direction.ts";
@@ -3873,8 +3873,8 @@ app.post("/fetcher/:id/:step{begin|finish|fail}", async (c) => {
     ? await attachFetched(c.env.DB, j, { find, kind: b.picture.kind, hasClip: Boolean(on) && !longer, sync: b.sound.mode === "sync" })
     : { onShot: false, why: "The film isn't there any more." };
   if (put.onShot && on) await dropFilmClip(c.env.DB, j.project_id, ref, on.id);
-  /* Somebody speaking, and all of it is here: the shot is as long as they speak for, as a rule that can be switched off. A length set by hand is left. */
-  const whole = put.onShot && b?.sound.mode === "sync" ? wholeClipS(j) : null;
+  /* Somebody speaking, and all of it is here: the shot is as long as they speak for, as a rule that can be switched off. A length set by hand is left, and so is one the script gave: a clip with its own in and out plays from the one to the other (decision 95). */
+  const whole = put.onShot && b?.sound.mode === "sync" && !saysWhereItEnds(now!.rules, ref) ? wholeClipS(j) : null;
   if (whole && now && plan && whole !== b!.dur && !now.rules.some((r) => r.on && r.kind === "shot" && r.section === ref.section && r.block === ref.i && r.secs)) {
     await addFilmRule(c.env.DB, j.project_id, { kind: "shot", section: ref.section, block: ref.i, secs: whole, text: `“${now.film.sections.find((s) => s.id === ref.section)!.title}”, shot ${ref.i + 1}: as long as its clip, ${whole} seconds.` }, plan.acts.length);
   }
