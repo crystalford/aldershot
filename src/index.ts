@@ -89,6 +89,9 @@ import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlan
 import { DEFAULT_LIMIT_USD, FREE_CAP_USD, isFree, setLimit, spentThisMonth, underAsk, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { renderProjects, type ProjectCard } from "./ui/pages/home-projects.ts";
+import { addPieces, clipJobs, clockS, isMaterialJob, isPieceKind, jobSection, MATERIAL_PHOTO_BYTES, materialCounts, materialOf, namePiece, pieceOf, putPieceAway, queueClips, readPiece, savePiece, type NewPiece } from "./material.ts";
+import { youtubeId } from "./find-embed.ts";
+import { renderCollect, renderMaterial, type MaterialPageData } from "./ui/pages/material.ts";
 import { isLens, renderAddPart, renderFilm, shotThumb, type Lens } from "./ui/pages/film.ts";
 import { getWide, isWideRule } from "./film-wide.ts";
 import { isToldWay, setTold, TOLD_FIRST, type ToldWay } from "./film-wide.ts";
@@ -100,7 +103,7 @@ import { askSaid, saidSearch, tidy as tidySaid, SAID_MAX, SAID_PROBLEMS, WHO_MAX
 import { spanIn } from "./film-ramp.ts";
 import { askTempo } from "./film-tempo.ts";
 import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-agent.ts";
-import { AGENT_VERSION, askLonger, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, queueRead, queueWanted, retryMission, retryShot, shotSays, wantedOf, wholeClipS, FETCHED_TERMS } from "./home-fetch.ts";
+import { AGENT_VERSION, fetchable, askLonger, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, queueRead, queueWanted, retryMission, retryShot, shotSays, wantedOf, wholeClipS, FETCHED_TERMS } from "./home-fetch.ts";
 import { archiveItem, archiveRow, archiveSearch, archiveVideo } from "./stock-archive.ts";
 import { askReel, filmReel, filmReels, judgeShots, OldMachine, REEL_MAX_BYTES, reelStart } from "./film-reels.ts";
 import { renderReel } from "./ui/pages/film-reel.ts";
@@ -112,7 +115,7 @@ import { isLibrary, librariesOff, librariesSay, setLibrary } from "./libraries.t
 import { tellingWords } from "./gdelt-turn.ts";
 import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-see.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
-import { depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -979,9 +982,13 @@ async function projectsHandler(c: Ctx, userId: string, email: string) {
   const db = c.env.DB, worked = await filmsTouched(db, userId);
   /* A film is as new as the last thing done to it, and the last one worked on is first. */
   const rows = (await editRows(db, userId)).map((p) => ({ ...p, updated_at: Math.max(p.updated_at, worked.get(p.id) ?? 0) })).sort((a, b) => b.updated_at - a.updated_at), films = new Set((await listFilms(db, userId)).map((f) => f.id)), jobs = await activeJobs(db, userId);
-  const [chosen, seenAt] = await Promise.all([chosenFaces(db, userId), filmVisits(db, userId)]);
+  const [chosen, seenAt, material] = await Promise.all([chosenFaces(db, userId), filmVisits(db, userId), materialCounts(db, userId)]);
   const cards = await Promise.all(rows.map(async (p, i): Promise<ProjectCard & { faces?: Face[] }> => {
     const base = { id: p.id, title: p.title || "Untitled", updatedAt: p.updated_at, madeAt: p.created_at, poster: p.poster_r2_key ? `/media/${p.poster_r2_key}` : null };
+    if (!films.has(p.id) && p.kind === "collection") {
+      const m = material.get(p.id), yt = m?.clip ? youtubeId(m.clip) : null;
+      return { ...base, kind: "Collecting", secs: null, parts: null, pieces: m?.n ?? 0, poster: m?.photo ? `/media/${m.photo}` : yt ? `https://i.ytimg.com/vi/${yt}/hqdefault.jpg` : null };
+    }
     if (!films.has(p.id)) return { ...base, kind: "Cut", secs: p.runtime_s, parts: null };
     /* The newest few are worked out; past those, a card says less rather than the page taking longer. */
     const plan = i < 24 ? await getFilmPlan(db, p.id).catch(() => null) : null, now = plan ? await filmNow(db, p.id, plan) : null;
@@ -2297,6 +2304,117 @@ app.get("/p/:id/before-post", async (c) => {
 
 
 /**
+ * MATERIAL (src/material.ts, decision 89): what a project is made from, in no
+ * order. A project can start as this and nothing else, and a film with a
+ * script has one too. Registered before /p/:id/:stagePath, as the film is.
+ */
+app.get("/collect", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  return c.html(page({ title: "Start collecting", view: "projects", screenLabel: "Start collecting", email: user.email }, renderCollect()));
+});
+app.post("/collect", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), f = await c.req.parseBody(), title = (typeof f.title === "string" ? f.title : "").trim().slice(0, 140);
+  if (!title) return c.html(page({ title: "Start collecting", view: "projects", screenLabel: "Start collecting", email: user.email }, renderCollect({ problem: "Give it a name to start with. You can change it later." })), 422);
+  const p = await createProject(c.env.DB, { user_id: user.id, title, kind: "collection" });
+  return c.redirect(`/p/${p.id}/material`, 303);
+});
+
+/** The page, as things stand. Every clip nobody has fetched yet goes on the home downloader's list as it is drawn, once. */
+async function materialPage(c: Ctx, user: { id: string; email: string; is_owner?: number | boolean | null }, project: { id: string; title: string }, more: Pick<MaterialPageData, "open" | "problem" | "kept"> = {}, status: 200 | 422 = 200) {
+  const db = c.env.DB, may = mayFetch(user);
+  const [pieces, plan, st] = await Promise.all([materialOf(db, project.id), getFilmPlan(db, project.id), may ? fetcherStatus(db, user.id) : null]);
+  let jobs = await clipJobs(db, project.id);
+  if (st?.on && (await queueClips(db, user.id, pieces, jobs))) jobs = await clipJobs(db, project.id);
+  const film = plan ? (await filmNow(db, project.id, plan)).film : null;
+  const script = film ? { totalS: film.totalS, parts: film.sections.map((s) => ({ title: s.title, secs: s.blocks.reduce((n, b) => n + b.dur, 0), line: s.blocks.map((b) => b.sound.text).find((t) => t?.trim()) ?? "" })) } : null;
+  const title = project.title || "Untitled";
+  return c.html(page({ title: `Material — ${title}`, view: "room", screenLabel: "Material", email: user.email }, renderMaterial({ projectId: project.id, title, pieces, jobs, fetcher: { may, on: !!st?.on, seenAt: st?.seenAt ?? null }, script, ...more })), status);
+}
+app.get("/p/:id/material", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  return materialPage(c, user, project, { open: c.req.query("piece") ?? null });
+});
+app.post("/p/:id/material", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const db = c.env.DB, f = await c.req.parseBody(), text = (k: string, max = 600): string => (typeof f[k] === "string" ? (f[k] as string) : "").trim().slice(0, max), back = (piece = "") => c.redirect(`/p/${project.id}/material${piece ? `?piece=${encodeURIComponent(piece)}` : ""}`, 303);
+  /* A link is asked what its page calls it. A few are waited for, so they arrive named; the rest are named after. */
+  const name = async (id: string, url: string) => namePiece(db, id, url, await checkLink(url, null, fetch, 3500)).catch(() => undefined);
+  switch (text("do")) {
+    case "add": {
+      const said = typeof f.add === "string" ? f.add : "", pieces: NewPiece[] = readPiece(said).map((p) => ({ ...p, part_of: text("part_of") }));
+      if (!pieces.length) return back();
+      const ids = await addPieces(db, project.id, user.id, pieces);
+      if (!ids) return materialPage(c, user, project, { problem: "This project is as full as it gets, at 2,000 pieces.", kept: { add: said } }, 422);
+      const links = pieces.flatMap((p, i) => (p.url && fetchable(p.url) && (p.kind === "clip" || p.kind === "link") ? [name(ids[i], p.url)] : [])), asked = Promise.all(links.slice(0, 25));
+      if (links.length > 4) c.executionCtx.waitUntil(asked);
+      else await asked;
+      return back();
+    }
+    case "save": {
+      const p = await pieceOf(db, project.id, text("piece"));
+      if (!p) return back();
+      const kind = isPieceKind(f.kind) && !p.r2_key && f.kind !== "photo" ? f.kind : p.kind, url = "url" in f ? text("url") || null : p.url, clip = p.kind === "clip";
+      const from = clip && "from" in f ? (text("from") ? clockS(text("from")) : null) : p.from_s, to = clip && "to" in f ? (text("to") ? clockS(text("to")) : null) : p.to_s;
+      const wrong = url && !/^https?:\/\/\S+$/i.test(url) ? "A link needs its web address, starting with http." : clip && ((text("from") && from === null) || (text("to") && to === null)) ? "Say the times as minutes and seconds, like 2:14." : to !== null && from === null ? "Say where it starts too." : to !== null && from !== null && to <= from ? "It has to end after it starts." : null;
+      if (wrong) return materialPage(c, user, project, { open: p.id, problem: wrong }, 422);
+      /* Words a clip has none of are its note when it becomes one, and its note is its words when it becomes a note: changing what a piece is never loses what was written on it. */
+      const worded = (k: string) => k !== "clip" && k !== "link" && k !== "photo", words = "words" in f ? text("words", 12_000) : p.words, note = "note" in f ? text("note", 4000) || null : p.note;
+      const moved = !worded(kind) && words && worded(p.kind) ? { words: "", note: [words, note].filter(Boolean).join("\n") } : worded(kind) && !words && note ? { words: note, note: null } : { words, note };
+      await savePiece(db, project.id, p.id, { kind, ...moved, who: "who" in f ? text("who", 300) || null : p.who, url, from_s: from, to_s: to, part_of: text("part_of", 60) || null });
+      if (url && url !== p.url && fetchable(url)) await name(p.id, url);
+      return back(p.id);
+    }
+    case "away":
+    case "back":
+      await putPieceAway(db, project.id, text("piece"), text("do") === "away");
+      return back();
+    case "again":
+      if (mayFetch(user)) await retryShot(db, user.id, project.id, { section: jobSection(text("piece")), i: 0 });
+      return back(text("piece"));
+    case "script": {
+      const said = typeof f.script === "string" ? f.script.slice(0, SCRIPT_MAX + 1) : "";
+      try {
+        if (await getFilmPlan(db, project.id)) await addToFilm(db, project.id, said);
+        else {
+          await writeOnto(db, project, said);
+          await setTold(db, project.id, TOLD_FIRST);
+        }
+      } catch (e) {
+        if (!(e instanceof ScriptError)) throw e;
+        return materialPage(c, user, project, { problem: e.message, kept: { script: said } }, 422);
+      }
+      return back();
+    }
+  }
+  return back();
+});
+/** A file of the person's own, as a piece: a photo, or a clip. The body is the file. */
+app.post("/api/material/:id", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.json({ error: "not found" }, 404);
+  const mime = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase(), photo = PHOTO_MIMES.includes(mime);
+  if (!photo && !CLIP_MIMES.includes(mime)) return c.json({ error: "That isn’t a photo or a video this can keep. It takes a JPEG, a PNG or a WebP, and an MP4, a MOV or a WebM." }, 415);
+  const cap = photo ? MATERIAL_PHOTO_BYTES : CLIP_MAX_BYTES, over = photo ? "That photo is over 15 MB. Save a smaller copy and add that." : "That video is over 95 MB. Add it under Footage, which takes long ones.";
+  if (Number(c.req.header("content-length")) > cap) return c.json({ error: over }, 413);
+  const bytes = await c.req.arrayBuffer();
+  if (!bytes.byteLength) return c.json({ error: "That file is empty." }, 400);
+  if (bytes.byteLength > cap) return c.json({ error: over }, 413);
+  const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/quicktime": "mov", "video/webm": "webm" }[mime] ?? "mp4", key = `u/${user.id}/films/${project.id}/material/${crypto.randomUUID()}.${ext}`;
+  await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mime } });
+  const called = (c.req.query("name") ?? "").replace(/\.[a-z0-9]{2,5}$/i, "").slice(0, 200) || null;
+  const ids = await addPieces(c.env.DB, project.id, user.id, [{ kind: photo ? "photo" : "clip", note: called, part_of: c.req.query("part_of") ?? null, r2_key: key, mime }]);
+  if (!ids) return c.json({ error: "This project is as full as it gets, at 2,000 pieces." }, 422);
+  return c.json({ ok: true, id: ids[0] });
+});
+
+/**
  * THE FILM, a project led by a script (doc 22, row 9b).
  *
  * Registered before /p/:id/:stagePath so "film" is never taken for a stage.
@@ -2309,7 +2427,7 @@ app.get("/p/:id/film", async (c) => {
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.notFound();
   const plan = await getFilmPlan(c.env.DB, project.id);
-  if (!plan) return c.redirect(`/p/${project.id}/cut`, 302);
+  if (!plan) return c.redirect(`/p/${project.id}/${project.kind === "collection" ? "material" : "cut"}`, 302);
   const now = await filmNow(c.env.DB, project.id, plan);
   /* Every find on a shot with no footage goes on the home downloader's list, once (src/home-fetch.ts). */
   await queueFinds(c.env.DB, user, project.id, now);
@@ -3685,6 +3803,8 @@ app.post("/fetcher/:id/:step{begin|finish|fail}", async (c) => {
     await dispatch(c.env, c.executionCtx, { type: "transcribe", jobId: job.id, userId: user.id, sourceId, plan: user.plan });
     return c.json({ ok: true, line: `${done.line} Added to your footage and being read.` });
   }
+  /* A piece of material (src/material.ts): the piece reads its file off the job, so there is nothing to put anywhere. */
+  if (isMaterialJob(j.section)) return c.json({ ok: true, line: `${done.line} In your material.` });
   /* On the shot it was for, if that shot is still waiting for that find. */
   const plan = await getFilmPlan(c.env.DB, j.project_id);
   const now = plan ? await filmNow(c.env.DB, j.project_id, plan) : null;
@@ -5090,7 +5210,7 @@ app.get("/p/:id", async (c) => {
   const user = await requireUser(c);
   const project = await getProject(c.env.DB, c.req.param("id"), user.id);
   if (!project) return c.notFound();
-  return c.redirect(`/p/${project.id}/${(await getFilmPlan(c.env.DB, project.id)) ? "film" : "cut"}`, 302);
+  return c.redirect(`/p/${project.id}/${(await getFilmPlan(c.env.DB, project.id)) ? "film" : project.kind === "collection" ? "material" : "cut"}`, 302);
 });
 
 app.get("/p/:id/:stagePath", async (c) => {
@@ -5121,6 +5241,8 @@ app.get("/p/:id/:stagePath", async (c) => {
   /* A film is drawn on its own page. Every list in the product links a
      project to /cut, so this is where those links find it. */
   if (await getFilmPlan(c.env.DB, project.id)) return c.redirect(`/p/${project.id}/film`, 302);
+  /* And one still being collected has no cut to draw. */
+  if (project.kind === "collection") return c.redirect(`/p/${project.id}/material`, 302);
 
   const source = project.source_id ? await getSource(c.env.DB, project.source_id, user.id) : null;
 

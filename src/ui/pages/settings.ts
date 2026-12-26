@@ -10,6 +10,7 @@
  * with no events shows $0.00 rather than a plausible-looking figure.
  */
 
+import { isMaterialJob } from "../../material.ts";
 import { LIBRARIES, LIBRARIES_HEAD, LIBRARIES_SAYS, LIBRARY_IDS, OWN_KEY_HEAD, SCOUT_LOOKS, SCOUT_LOOKS_HEAD, type LibraryId } from "../../libraries.ts";
 import { claudeBlock, type ClaudeData } from "./connect.ts";
 import { AGENT_DROP, AGENT_HEAD, AGENT_MAKE, AGENT_ONCE, AGENT_REMAKE, AGENT_SAYS, type AgentKey } from "../../agent.ts";
@@ -920,7 +921,7 @@ function fetcherBlock(f: NonNullable<SettingsData["fetcher"]>, now = Date.now())
         st.recent.length
           ? `<div style="margin-top:12px;display:flex;flex-direction:column;gap:1px;border-radius:${RADIUS.button};overflow:hidden">${st.recent
               .map(
-                (r) => `<a href="${r.section === "mission" ? `/p/${esc(r.project_id)}/cut?view=footage#outside` : `/p/${esc(r.project_id)}/film/shot?at=${encodeURIComponent(`${r.section}:${r.block}`)}${r.status === "done" ? "" : "#fetch"}`}" style="display:flex;gap:12px;align-items:baseline;padding:8px 12px;background:${C.canvas};text-decoration:none;color:${C.ink}">
+                (r) => `<a href="${isMaterialJob(r.section) ? `/p/${esc(r.project_id)}/material?piece=${esc(r.section.slice(9))}` : r.section === "mission" ? `/p/${esc(r.project_id)}/cut?view=footage#outside` : `/p/${esc(r.project_id)}/film/shot?at=${encodeURIComponent(`${r.section}:${r.block}`)}${r.status === "done" ? "" : "#fetch"}`}" style="display:flex;gap:12px;align-items:baseline;padding:8px 12px;background:${C.canvas};text-decoration:none;color:${C.ink}">
                   <span style="flex:none;width:118px;font-size:${SIZE.meta};color:${r.status === "failed" ? ACCENT.red : r.status === "done" ? ACCENT.green : C.ink70}">${STATE_SAYS[r.status] ?? esc(r.status)}</span>
                   <span data-content style="flex:1;min-width:0;font-size:${SIZE.secondary};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc([r.channel, r.title].filter(Boolean).join(" · ") || r.url)}${r.status === "failed" && r.error ? ` <span style="color:${C.ink45}">${esc(r.error)}</span>` : ""}</span>
                   <span data-content style="flex:none;font-size:${SIZE.meta};color:${C.ink45}">${agoWords(r.created_at, now)}</span>

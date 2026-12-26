@@ -77,11 +77,11 @@ test("the lists of projects elsewhere show the newest and lead to Home for the r
   assert.ok(src("src/ui/pages/room.ts").includes('TABS.filter(([t]) => t !== "projects").map('));
 });
 
-test("a project has an address of its own, which Home's cards and the Receipts page lead to: it opens the film or the cut", () => {
+test("a project has an address of its own, which Home's cards and the Receipts page lead to: it opens the film, the material or the cut", () => {
   const index = src("src/index.ts"), at = index.indexOf('app.get("/p/:id", async (c) => {'), body = index.slice(at, index.indexOf("\n});", at));
   assert.ok(at > 0, "there was no such route, and every card on Home led to the not-found page");
   assert.ok(body.includes("const project = await getProject(c.env.DB, c.req.param(\"id\"), user.id);") && body.includes("if (!project) return c.notFound();"), "somebody else's is not found");
-  assert.ok(body.includes('return c.redirect(`/p/${project.id}/${(await getFilmPlan(c.env.DB, project.id)) ? "film" : "cut"}`, 302);'));
+  assert.ok(body.includes('return c.redirect(`/p/${project.id}/${(await getFilmPlan(c.env.DB, project.id)) ? "film" : project.kind === "collection" ? "material" : "cut"}`, 302);'));
   assert.ok(at < index.indexOf('app.get("/p/:id/:stagePath"'));
   const card = renderProjects({ projects: [{ id: "p9", title: "t", kind: "Film", poster: null, secs: 1, parts: 1, updatedAt: NOW }], working: [], now: NOW });
   assert.match(card, /<a href="\/p\/p9" /);

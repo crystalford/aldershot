@@ -14,7 +14,8 @@ import { parseCuts, parseWords, wordsInRange, type Cut, type StoredWord } from "
 import { getSegments } from "./sources.ts";
 import type { ScoredClip } from "./grounding.ts";
 
-export type ProjectKind = "cut" | "reaction" | "essay" | "idea";
+/** A "collection" is a project somebody is gathering material for, with no script yet (src/material.ts). Once it has one it is a film, by its plan, as any film is. */
+export type ProjectKind = "cut" | "reaction" | "essay" | "idea" | "collection";
 export type BeatKind = "clip" | "vo" | "react" | "generated" | "stock";
 
 export interface Project {

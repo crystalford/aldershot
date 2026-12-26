@@ -1262,6 +1262,16 @@ async function main() {
   /* An app that could ask to connect (src/connect-auth.ts), so the page that asks is a page the checks can open. Nothing is connected by it. */
   d1(`INSERT OR REPLACE INTO oauth_clients (id, name, redirect_uris, secret_hash, fetched_at, created_at) VALUES ('fix-client', 'Fixture app', '["http://localhost:9123/cb"]', NULL, NULL, ${Date.now()});`);
 
+  /* A project still being collected (src/material.ts): a piece of each kind, one put away, its clip never asked for (the owner's downloader isn't on here). */
+  {
+    const id = "fix-collection", at = Date.now();
+    d1(`INSERT OR REPLACE INTO v2_projects (id, user_id, title, kind, created_at, updated_at) SELECT '${id}', user_id, 'The dark factory', 'collection', ${at - 86400000 * 3}, ${at - 86400000 * 3} FROM v2_projects WHERE id = '${PROJECT_ID}'`);
+    const pieces = [["quote", "The machine doesn’t ask what the building is for.", "A Person, 1962", null, null, "Robots", null], ["clip", "", "A channel", "The part with nobody in it", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Robots", null], ["figures", "1990: 40\n2000: 62\n2010: 88", "Robots in use", null, null, "Robots", null], ["question", "Who has filmed a plant with the lights off?", null, null, null, null, null], ["note", "What gets reset, the machine or the person.", null, null, null, null, null], ["link", "", null, "To read again", "https://example.org/an-article", null, null], ["away", "A thought that didn’t hold.", null, null, null, null, at]];
+    const q = (v) => (v === null ? "NULL" : typeof v === "number" ? String(v) : "'" + String(v).replace(/'/g, "''") + "'");
+    pieces.forEach(([kind, words, who, note, url, part, off], i) => d1(`INSERT OR REPLACE INTO material (id, project_id, user_id, kind, words, who, note, url, part_of, from_s, to_s, created_at, off_at) SELECT 'fixture-${kind}-${id}', '${id}', user_id, ${q(kind === "away" ? "note" : kind)}, ${q(words)}, ${q(who)}, ${q(note)}, ${q(url)}, ${q(part)}, ${kind === "clip" ? "134, 151" : "NULL, NULL"}, ${at - i}, ${q(off)} FROM v2_projects WHERE id = '${PROJECT_ID}'`));
+    const page = await (await fetch(BASE + "/p/" + id + "/material")).text();
+    if (!page.includes("Graphic ready") || !page.includes("6 pieces of material")) { bad += 1; console.log("  ✗ a project still being collected"); } else console.log("  ✓ a project still being collected, with a piece of each kind");
+  }
   /* A pile in each state it can be in (src/pile-store.ts): waiting with a finished script in it, only notes, sorted, written. Claude's answers are the test's own (test/pile.test.ts). */
   {
     const P = JSON.parse(readFileSync(join(__dirname, "pile-fixture.json"), "utf8")), none = { ...P.sorted, sections: [], clips: [] };

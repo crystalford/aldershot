@@ -295,7 +295,7 @@ const LENS_ORDER: Lens[] = ["film", "script", "timeline", "todo", "argument", "r
 function lensBar(projectId: string, open: Lens, facts: boolean): string {
   const one = (id: Lens) =>
     `<a href="/p/${esc(projectId)}/film${id === "film" ? "" : `?lens=${id}`}" title="${LENS_TEXT[id][1]}"${id === open ? ' aria-current="page"' : ""} style="display:inline-flex;align-items:center;gap:8px;height:32px;font-size:${SIZE.secondary};font-weight:${id === open ? 600 : 500};padding:0 12px;border-radius:8px;background:${id === open ? C.active : "transparent"};color:${id === open ? C.ink : C.ink45};${id === open ? "box-shadow:inset 0 1px 0 rgba(255,255,255,0.06),0 4px 14px rgba(0,0,0,0.35);" : ""}text-decoration:none;white-space:nowrap">${LENS_GLYPH[id] ?? ""}${LENS_TEXT[id][0]}</a>`;
-  return `<div class="film-lenses" style="flex:none;max-width:100%;display:flex;gap:2px;padding:3px;border-radius:11px;background:${C.surface};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">${LENS_ORDER.filter((l) => l !== "argument" || facts).map(one).join("")}</div>`;
+  return `<div class="film-lenses" style="flex:none;max-width:100%;display:flex;gap:2px;padding:3px;border-radius:11px;background:${C.surface};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">${LENS_ORDER.filter((l) => l !== "argument" || facts).map(one).join("")}<a href="/p/${esc(projectId)}/material" title="What this film is made from, in no order" style="display:inline-flex;align-items:center;height:32px;font-size:${SIZE.secondary};font-weight:500;padding:0 12px;border-radius:8px;color:${C.ink45};text-decoration:none;white-space:nowrap">Material</a></div>`;
 }
 
 /**

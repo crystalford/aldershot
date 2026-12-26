@@ -1682,6 +1682,45 @@ async function main() {
     return (/It asks /.test(said) && !/Internet Archive/.test(said.split("Which libraries")[0])) || "the shot's search still names it: " + said.slice(0, 120);
   });
 
+  /* MATERIAL (src/material.ts): a project started with a name, collected into, and written a part at a time, with the page never loaded again. */
+  await press("a project starts with a name, takes a quote and a clip as what they are, changes one and puts it away and back, and its first part of a script makes it a film", async () => {
+    await go(BASE + "/collect");
+    await page.fill("#collect-title", "Collected by a press");
+    await page.locator('form[action="/collect"] button').click();
+    await page.waitForSelector("#material");
+    await page.evaluate(() => { window.__same = true; });
+    const add = async (text) => { await page.fill('.mat-box [name="add"]', text); await page.locator('.mat-box [name="add"]').press("Enter"); return until(async () => (await page.inputValue('.mat-box [name="add"]')) === "" || "the box still holds it", 15000); };
+    for (const t of ["“The line runs in the dark.” — A Person, 1962", "https://www.youtube.com/watch?v=dQw4w9WgXcQ 2:14 to 2:31 nobody in it"]) { const r = await add(t); if (r !== true) return r; }
+    if (!/Graphic ready/.test(await page.locator('.mat-card[data-kind="quote"]').innerText())) return "the quote wasn't drawn";
+    if ((await page.locator('.mat-card[data-kind="clip"] .mat-len').innerText()) !== "0:17") return "the clip lost the part it was given";
+    await page.setInputFiles(".mat-file input", { name: "A still.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") });
+    const photo = await until(async () => (await page.locator('.mat-card[data-kind="photo"] img').count()) === 1 || "the photo didn't arrive", 10000);
+    if (photo !== true) return photo;
+    await page.locator('.mat-card[data-kind="quote"]').click();
+    await page.fill(".mat-piece #mat-part_of", "Robots");
+    await page.locator('.mat-piece button:text-is("Save")').click();
+    const named = await until(async () => /^Robots/.test(await page.locator(".mat-main h2").first().innerText().catch(() => "")) || "the name it goes with didn't take");
+    if (named !== true) return named;
+    await page.locator('.mat-piece button:text-is("Put away")').click();
+    const away = await until(async () => ((await page.locator('.mat-card[data-kind="quote"]').count()) === 0 && (await page.locator(".mat-away").count()) === 1) || "it wasn't put away");
+    if (away !== true) return away;
+    await page.locator(".mat-away summary").click();
+    await page.locator('.mat-away button:text-is("Put back")').click();
+    const back = await until(async () => (await page.locator('.mat-card[data-kind="quote"]').count()) === 1 || "it didn't come back");
+    if (back !== true) return back;
+    await page.locator(".mat-add-part summary").click();
+    await page.fill('.mat-script [name="script"]', "# The dark factory\nThe line runs in the dark. Nobody is in the building.");
+    await page.locator(".mat-script form button").click();
+    const wrote = await until(async () => /1 part/.test(await page.locator(".mat-script").innerText()) || "the part didn't go in");
+    if (wrote !== true) return wrote;
+    if (!(await page.evaluate(() => window.__same === true))) return "the page was loaded again";
+    await page.locator('.mat-script a:text-is("Open the film")').click();
+    await page.waitForURL(/\/film$/);
+    await page.locator('.film-lenses a:text-is("Material")').click();
+    await page.waitForSelector("#material");
+    return (await page.locator(".mat-card").count()) === 3 || "the film lost its material";
+  });
+
   /* INTEGRATIONS (src/service-keys.ts): Pixabay's box checks a key before anything is sent, and says why on the page it came from. */
   await press("Pixabay's key box in Integrations says what is wrong with a key that isn't one, and saves nothing", async () => {
     await go(BASE + "/settings");
