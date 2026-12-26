@@ -200,6 +200,7 @@ export function withFinds(rules: SectionRule[], finds: Find[]): SectionRule[] {
     section: f.ref.section,
     block: f.ref.i,
     status: "found",
+    ...(f.yours ? { yours: true as const } : {}),
     at: f.at,
   }));
   return [...rules, ...found].map((r, k) => ({ r, k })).sort((a, b) => (a.r.at ?? 0) - (b.r.at ?? 0) || a.k - b.k).map((x) => x.r);

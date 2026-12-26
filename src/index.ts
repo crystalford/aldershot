@@ -116,6 +116,7 @@ import { filmFootage } from "./film-footage.ts";
 import { isLibrary, librariesOff, librariesSay, setLibrary } from "./libraries.ts";
 import { tellingWords } from "./gdelt-turn.ts";
 import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-see.ts";
+import { commonsFetch, commonsFor, commonsRow } from "./stock-commons.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
 import { writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
@@ -3012,7 +3013,7 @@ app.post("/p/:id/film/scenes", async (c) => {
       if (refs.length) await sendCrew(c.env, c.executionCtx, user.id, project.id, plan, film, [], refs);
     }
   }
-  if (sec && b && pictureNeed(b) === "waiting" && (act === "use" || act === "another")) {
+  if (sec && b && ["waiting", "coming"].includes(pictureNeed(b)) && (act === "use" || act === "another")) {
     const keep = act === "use";
     await addFilmRule(c.env.DB, project.id, { kind: "picture", section: ref.section, block: ref.i, status: keep ? "approved" : "wanted", text: `${keep ? "Keep the picture" : "Find another picture"} for shot ${ref.i + 1} of “${sec.title}”.` }, plan.acts.length);
   }
@@ -3406,6 +3407,34 @@ app.post("/p/:id/film/shot/stock", async (c) => {
   /* A drawing or a generated picture gives way to the real thing: the shot becomes one a file can be the picture of. */
   if (!CLIP_KINDS.includes(b.picture.kind)) await editShot(c.env.DB, project.id, plan, ref, stockEdit(got.picture));
   await addFilmClip(c.env.DB, { projectId: project.id, ref, key, mime: got.mime, durMs: null, stock: stockRow(got.picture) });
+  return c.redirect(`${back}#clip`, 303);
+});
+
+/**
+ * "Use this picture" under Wikimedia Commons (src/stock-commons.ts): asked for
+ * again by its name, its terms read as they are now, and copied onto the shot
+ * as a photo with who made it, its page and its licence beside it. Whose
+ * picture it is and whether to use it are the person's press.
+ */
+app.post("/p/:id/film/shot/commons", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  const f = await c.req.parseBody();
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const ref = shotRef(text("at"));
+  if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  const b = (await filmNow(c.env.DB, project.id, plan)).film.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
+  const back = `/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}`;
+  if (!b || !STOCK_KINDS.includes(b.picture.kind)) return c.redirect(back, 303);
+  const got = await commonsFetch((u, init) => fetch(u, init), text("name"), PHOTO_MAX_BYTES);
+  if ("problem" in got) return c.redirect(`${back}&stock=${encodeURIComponent(text("stock").slice(0, STOCK_Q_MAX))}&stockwhy=${got.problem}#commons`, 303);
+  const key = `u/${user.id}/films/${project.id}/clips/${ref.section}-${ref.i}-${Date.now()}.${got.mime === "image/png" ? "png" : "jpg"}`;
+  await c.env.MEDIA.put(key, got.bytes, { httpMetadata: { contentType: got.mime } });
+  if (!CLIP_KINDS.includes(b.picture.kind)) await editShot(c.env.DB, project.id, plan, ref, stockEdit(got.picture));
+  await addFilmClip(c.env.DB, { projectId: project.id, ref, key, mime: got.mime, durMs: null, stock: commonsRow(got.picture) });
   return c.redirect(`${back}#clip`, 303);
 });
 
@@ -4397,6 +4426,7 @@ app.get("/p/:id/film/shot", async (c) => {
   const libOff = await librariesOff(c.env.DB, user.id);
   const stocky = STOCK_KINDS.includes(shotB.picture.kind), talky = ownLine(shotB) && !libOff.has("loc");
   const stockQ = stocky || talky ? (c.req.query("stock") ?? "").replace(/\s+/g, " ").trim().slice(0, STOCK_Q_MAX) : "";
+  const commons = stockQ && stocky && !libOff.has("commons") ? commonsFor((u, init) => fetch(u, init), stockQ) : null;
   const stockFound = stockQ && stocky ? await Promise.all([libOff.has("nasa") ? null : nasaSearch((u, init) => fetch(u, init), stockQ), libOff.has("nasa") ? null : nasaVideoSearch((u, init) => fetch(u, init), stockQ), libOff.has("archive") ? null : archiveSearch((u, init) => fetch(u, init), stockQ)]) : null;
   /* The Library of Congress takes up to a minute, so it is asked in a job and the page looks again (src/film-voices.ts). Asked once for the same words. */
   if (stockQ && talky) {
@@ -4414,11 +4444,11 @@ app.get("/p/:id/film/shot", async (c) => {
     page(
       { title: project.title, view: "room", screenLabel: "Shot", email: user.email, bare: panel },
       renderShot({
-        lib: { asks: librariesSay(new Set([...libOff, ...(stocky ? [] : (["nasa", "archive"] as const)), ...(talky ? [] : (["loc"] as const))]), stocky && pixKey ? ["Pixabay"] : []), q: stockQ, nasa: !libOff.has("nasa"), talk },
+        lib: { asks: librariesSay(new Set([...libOff, ...(stocky ? [] : (["commons", "nasa", "archive"] as const)), ...(talky ? [] : (["loc"] as const))]), stocky && pixKey ? ["Pixabay"] : []), q: stockQ, nasa: !libOff.has("nasa"), talk },
         voice: ((t) => (t?.voice ? { who: t.voice.who, sub: t.voice.sub, url: t.voice.url, src: `/media/${t.r2Key}` } : null))(now.takes.filter((t) => t.ref.section === ref.section && t.ref.i === ref.i).at(-1)),
         panel, rev: filmRev(now),
         face: await faceOn(c.env.DB, user.id, project.id, now, ref), scout: scoutOn(ref, now), ...(scoutOn(ref, now) === "missed" ? { unheard: await unheardLinks(c.env.DB, project.id, ref, section.blocks[ref.i].picture.what), scoutBack: await cameBack(c.env.DB, project.id, ref) } : {}),
-        projectId: project.id, film: now.film, shots: shotsNow(now), section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
+        projectId: project.id, film: now.film, shots: shotsNow(now), section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", commons: await commons, stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
         /* What was collected for this film, the pieces that fit this line first (src/material-use.ts). */
         material: await (async () => {
           const can = (await materialOf(c.env.DB, project.id)).filter((p) => !p.off_at && usable(p)), b = section.blocks[ref.i];

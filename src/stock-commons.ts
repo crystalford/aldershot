@@ -23,7 +23,7 @@ const WAIT_MS = 12_000;
 export const COMMONS_AGENT = "Aldershot/1.0 (https://aldershot.io; a film editor)";
 
 /** A picture there, and where the copy that would be taken is. */
-export interface CommonsPicture extends StockPicture { file: string }
+export interface CommonsPicture extends StockPicture { file: string; /** Its page's own name there, "File:Name.jpg": what it is asked for again by. */ name: string; /** Its terms, as its record names them. */ terms: string }
 
 export const commonsUrl = (q: string): string =>
   `https://${COMMONS_API}/w/api.php?${new URLSearchParams({ action: "query", format: "json", formatversion: "2", generator: "search", gsrnamespace: "6", gsrlimit: "12", gsrsearch: `${q.replace(/\s+/g, " ").trim().slice(0, 100)} filetype:bitmap`, prop: "imageinfo", iiprop: "url|size|mime|extmetadata", iiurlwidth: "1920" })}`;
@@ -42,7 +42,7 @@ export function readCommons(json: unknown): CommonsPicture[] {
       const w = Number(i?.width), h = Number(i?.height), file = onFiles(i?.thumburl ?? i?.url), title = plain(p.title, 160).replace(/^File:/, "").replace(/\.[a-z]+$/i, "").replace(/_/g, " ");
       if (!i || !file || !title || !/^image\/(jpeg|png)$/.test(String(i.mime)) || !(w >= COMMONS_LEAST) || !(h >= 400) || !FREE.test(terms)) return [];
       const by = plain(m.Artist?.value, 60), year = /\b(1[89]\d\d|20\d\d)\b/.exec(plain(m.DateTimeOriginal?.value, 80))?.[1] ?? null, k = Math.min(1, 1920 / w), about = plain(m.ImageDescription?.value, 240);
-      return [{ id: `commons:${title}`, title: title.slice(0, 140), year, credit: [by && !/^(unknown|anonymous)/i.test(by) ? by : "", /^(public domain|pd|no restrictions)/i.test(terms) ? "public domain" : terms].filter(Boolean).join(", "), thumb: file.replace(/\/1920px-/, "/500px-"), file, page: String(i.descriptionurl ?? ""), size: [Math.round(w * k), Math.round(h * k)], ...(about ? { about } : {}) }];
+      return [{ id: `commons:${title}`, name: typeof p.title === "string" ? p.title : "", terms, title: title.slice(0, 140), year, credit: [by && !/^(unknown|anonymous)/i.test(by) ? by : "", /^(public domain|pd|no restrictions)/i.test(terms) ? "public domain" : terms].filter(Boolean).join(", "), thumb: file.replace(/\/1920px-/, "/500px-"), file, page: String(i.descriptionurl ?? ""), size: [Math.round(w * k), Math.round(h * k)], ...(about ? { about } : {}) }];
     });
 }
 
@@ -52,3 +52,53 @@ export async function commonsSearch(get: typeof fetch, q: string): Promise<Commo
   const r = await get(commonsUrl(q), { headers: { "user-agent": COMMONS_AGENT }, signal: AbortSignal.timeout(WAIT_MS) }).catch(() => null);
   return r?.ok ? readCommons(await r.json().catch(() => null)) : [];
 }
+
+// ── on a shot (decision 94) ─────────────────────────────────────────────────
+
+/** What went wrong, said on the page. */
+export type CommonsProblem = "caway" | "cgone";
+export const COMMONS_PROBLEMS: Record<CommonsProblem, string> = {
+  caway: "Wikimedia Commons didn’t answer. Try again in a minute.",
+  cgone: "That picture can’t be used any more, or its terms have changed. Pick another.",
+};
+export type CommonsFound = { q: string; list: CommonsPicture[] } | { q: string; problem: CommonsProblem };
+
+/** A search from a shot's page: what it has, or that it didn't answer. Told apart, since "nothing" and "no answer" are different things to do next. */
+export async function commonsFor(get: typeof fetch, q: string): Promise<CommonsFound> {
+  const r = await get(commonsUrl(q), { headers: { "user-agent": COMMONS_AGENT }, signal: AbortSignal.timeout(WAIT_MS) }).catch(() => null);
+  if (!r?.ok) return { q, problem: "caway" };
+  return { q, list: readCommons(await r.json().catch(() => null)) };
+}
+
+const NAMED = /^File:[^|#<>\[\]{}\n]{1,240}$/;
+export const commonsItemUrl = (name: string): string =>
+  `https://${COMMONS_API}/w/api.php?${new URLSearchParams({ action: "query", format: "json", formatversion: "2", titles: name, prop: "imageinfo", iiprop: "url|size|mime|extmetadata", iiurlwidth: "1920" })}`;
+/**
+ * ONE PICTURE, FOR A SHOT. Asked for again by what it is called, so its
+ * terms are read as they are now and nothing the page sent is taken on
+ * trust, and then its file, from Wikimedia's own file host and nowhere else.
+ */
+export async function commonsFetch(get: typeof fetch, name: string, most: number): Promise<{ picture: CommonsPicture; bytes: ArrayBuffer; mime: "image/jpeg" | "image/png" } | { problem: CommonsProblem }> {
+  if (!NAMED.test(name)) return { problem: "cgone" };
+  const asked = await get(commonsItemUrl(name), { headers: { "user-agent": COMMONS_AGENT }, signal: AbortSignal.timeout(WAIT_MS) }).catch(() => null);
+  if (!asked?.ok) return { problem: "caway" };
+  const picture = readCommons(await asked.json().catch(() => null))[0];
+  if (!picture) return { problem: "cgone" };
+  try {
+    const r = await get(picture.file, { headers: { "user-agent": COMMONS_AGENT }, signal: AbortSignal.timeout(WAIT_MS * 2) });
+    const mime = (r.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    if (!r.ok) return { problem: "caway" };
+    if (mime !== "image/jpeg" && mime !== "image/png") return { problem: "cgone" };
+    const bytes = await r.arrayBuffer();
+    return bytes.byteLength && bytes.byteLength <= most ? { picture, bytes, mime } : { problem: "cgone" };
+  } catch {
+    return { problem: "caway" };
+  }
+}
+
+export const COMMONS_NOTE = "From Wikimedia Commons: ";
+export const commonsRow = (p: CommonsPicture): { credit: string; url: string; licence: string; note: string } => ({ credit: p.credit, url: p.page, licence: p.terms, note: `${COMMONS_NOTE}${p.title}` });
+
+export const COMMONS_HEAD = "Photographs from Wikimedia Commons";
+export const COMMONS_SAYS = "Real people, places and things. Each is free to use in a film, credited to who made it.";
+export const COMMONS_NONE = "Commons has no photograph for that. Try just the name.";

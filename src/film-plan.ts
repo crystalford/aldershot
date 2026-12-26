@@ -174,8 +174,8 @@ export interface PlanBlock {
   own?: ShotOwn;
   /** Whole seconds. A target the solver fits, never a place on a timeline. */
   dur: number;
-  picture: { kind: PictureKind; what: string; status: PictureState };
-  sound: { mode: SoundMode; text: string; status: SoundState; /** It is a line of somebody's recording, not one for the person to read (src/film-voices.ts). Never in a stored plan. */ voiced?: true; /** The line this shot was written with, while its clip's own sound is heard instead (src/film-clips.ts, withClipSound). Never in a stored plan. */ under?: string };
+  picture: { kind: PictureKind; what: string; status: PictureState; /** Found by its link, and the person is who chose it. Set by a rule, never stored. */ yours?: true };
+  sound: { mode: SoundMode; text: string; status: SoundState; /** It is a line of somebody's recording, not one for the person to read (src/film-voices.ts). Never in a stored plan. */ voiced?: true; /** The line this shot was written with, while its clip's own sound is heard instead (src/film-clips.ts, withClipSound). Never in a stored plan. */ under?: string; /** What is said in the clip, as the script has it, where the shot was written as somebody's own words: shown on the page, and written on no picture. Never in a stored plan. */ said?: string };
   /** Set by a shot rule, never stored: a person made this shot music or silence, and it has a line to go back to (HEARS). */
   heard?: "music" | "silence";
 }
@@ -244,6 +244,8 @@ export interface SectionRule {
   block?: number;
   /** picture: what that shot's picture now is. "approved" is a keep; "wanted" sends it back. */
   status?: PictureState;
+  /** picture: it is a link the person chose (src/film-crew.ts, linkFinds). Worked out, never stored. */
+  yours?: true;
   /** sound: what that shot's sound now is. "rec" once a take of the line is in. */
   sound?: SoundState;
   /** shot: what the shot's picture now is — who makes it, and what it shows. */
@@ -812,6 +814,9 @@ function fit(section: PlanSection, target: number): { blocks: PlanBlock[] } | { 
   return { blocks: section.blocks.map((b, i) => (out.has(i) ? { ...b, dur: out.get(i)! } : b)) };
 }
 
+/** A picture as it is before a rule says again where it stands: whether the person chose its link goes with the rule that said so. */
+const withoutYours = ({ yours: _, ...p }: PlanBlock["picture"]): PlanBlock["picture"] => p;
+
 /** The film: the plan with every rule that is on applied, timed end to end. */
 export function computeFilm(plan: FilmPlan, rules: SectionRule[] = []): ComputedFilm {
   const problems: string[] = [];
@@ -849,7 +854,7 @@ export function computeFilm(plan: FilmPlan, rules: SectionRule[] = []): Computed
       continue;
     }
     if (!PICTURE_STATES.includes(r.status as PictureState)) { problems.push(`Rule ${r.id} sets a shot in “${sec.title}” to something a picture can't be.`); continue; }
-    sec.blocks[at] = { ...sec.blocks[at], picture: { ...sec.blocks[at].picture, status: r.status as PictureState } };
+    sec.blocks[at] = { ...sec.blocks[at], picture: { ...withoutYours(sec.blocks[at].picture), status: r.status as PictureState, ...(r.yours ? { yours: true as const } : {}) } };
   }
 
   // 2. Out, not deleted.

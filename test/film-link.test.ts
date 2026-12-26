@@ -7,15 +7,18 @@
  * anything that comes back. It is linked, never downloaded (invariant 9).
  * Nobody here has checked it, and everywhere it shows, it says so.
  */
+import { countsOf, movesOf } from "../src/film-standing.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseSectionRule, PlanShapeError, type SectionRule } from "../src/film-plan.ts";
-import { findFrom, linkFinds, newestFinds, readLink, type Find } from "../src/film-crew.ts";
-import { filmNow, getFilmPlan, getFilmRules, openSampleFilm, pasteLink, setFilmRule } from "../src/film-store.ts";
+import { findFrom, linkFinds, newestFinds, readLink, withFinds, type Find } from "../src/film-crew.ts";
+import { filmFrom, filmNow, getFilmPlan, getFilmRules, openSampleFilm, pasteLink, setFilmRule } from "../src/film-store.ts";
 import { pictureNeed } from "../src/film-needs.ts";
+import { COMING, shotCard } from "../src/film-scenes.ts";
+import { planSitting } from "../src/film-sitting.ts";
 import { todoFor } from "../src/film-todo.ts";
 import { playerShots } from "../src/film-player.ts";
 import { renderLook } from "../src/ui/pages/look.ts";
@@ -97,9 +100,23 @@ test("ACCEPTANCE: pasted, the shot waits for your eye with your link; the same l
 
   ({ now, b } = await shot());
   assert.equal(b.picture.status, "found");
-  assert.equal(pictureNeed(b), "waiting", "looked at before it is kept, like everything that comes back");
+  assert.equal(pictureNeed(b), "coming", "the person chose it: nobody asks them to check it (decision 94)");
   assert.equal(todoFor(b, "s5:0", new Set()), "record", "the line over it is yours to record first — one thing a shot");
-  assert.equal(todoFor({ ...b, sound: { ...b.sound, status: "rec" } }, "s5:0", new Set()), "check", "then the link is yours to check");
+  assert.equal(todoFor({ ...b, sound: { ...b.sound, status: "rec" } }, "s5:0", new Set()), null, "and then there is nothing to do but wait for the footage");
+  assert.equal(pictureNeed({ picture: { kind: "wanted", what: "x", status: "found" } }), "waiting", "a find of Scout's is still looked at first");
+  assert.ok(!now.film.sections.flatMap((x) => x.blocks).some((x) => pictureNeed(x) === "waiting" && x.picture.yours), "and it isn't counted as something to check");
+  assert.equal(countsOf(now.film, []).coming, 1);
+  assert.ok(movesOf(countsOf(now.film, [])).every((m) => m.kind !== "fill" || !m.says.includes(String(countsOf(now.film, []).shots - countsOf(now.film, []).pictured - countsOf(now.film, []).waiting))), "nor as one to find a picture for");
+  /* On its card and its page: the clip you chose, on its way; nothing to press about whether it is right. */
+  const sec5 = now.film.sections.find((x) => x.id === "s5")!, onCard = shotCard(sec5, 0, new Set(), new Set());
+  assert.equal(onCard.state, COMING);
+  assert.ok(!onCard.acts.some((x) => "act" in x && (x.act === "use" || x.act === "another")));
+  const shotPage = renderShot({ projectId: id, film: now.film, section: sec5, i: 0, drawings: [], edited: false, oldTake: false } as never);
+  assert.ok(shotPage.includes('data-job="coming"') && shotPage.includes("The clip you chose isn’t here yet") && shotPage.includes("Or keep it as a link"));
+  assert.ok(!planSitting({ ...now.film, sections: [sec5] } as never).some((x) => x.kind === "check" && x.ref?.section === "s5" && x.ref.i === 0), "and a sitting doesn't ask you to check it");
+  /* Kept or sent back afterwards, it is no longer the link you are waiting on. */
+  const after = filmFrom((await getFilmPlan(db, id))!, { rules: [...withFinds(rules, now.finds), { id: "z", on: true, kind: "picture", section: "s5", block: 0, status: "found", at: Date.now() + 9e9 } as never] });
+  assert.equal(after.sections.find((x) => x.id === "s5")!.blocks[0].picture.yours, undefined);
   const mine = now.finds.find((f) => f.ref.section === "s5" && f.ref.i === 0)!;
   assert.equal(mine.yours, true);
 

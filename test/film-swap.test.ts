@@ -337,3 +337,13 @@ test("the doors are the owner's of the film, and write only when told to", () =>
   assert.ok(r.indexOf('f.do === "use"') < r.indexOf("await swapIn("));
 });
 void saveFilmPlan;
+
+test("a script that writes its own quiet shots says which there are: an old one it leaves out goes, and one that writes none keeps them all (decision 94)", async () => {
+  const quiet = (...what: string[]) => what.map((w) => `[quiet: ${w} | 3 seconds]`), titles = async (f: Awaited<ReturnType<typeof film>>) => (await f.now()).film.sections.flatMap((s) => s.blocks).filter((b) => b.sound.mode === "breathe").map((b) => b.picture.what);
+  const f = await film(para("# One", A, ...quiet("The old title"), "# Two", C));
+  assert.deepEqual(await titles(f), ["The old title"]);
+  await swapIn(f.db, f.id, para("# One", A, B, "# Two", C), "Dust");
+  assert.deepEqual(await titles(f), ["The old title"], "the box doesn't show quiet shots, so a script without any isn't one that took them out");
+  await swapIn(f.db, f.id, para("# One", A, B, ...quiet("The new title"), "# Two", C), "Dust");
+  assert.deepEqual(await titles(f), ["The new title"], "one title, not two in a row");
+});

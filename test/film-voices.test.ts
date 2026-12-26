@@ -301,14 +301,14 @@ test("the libraries: one list, a switch each that is kept, and a sentence of the
   await setLibrary(f.db, "u1", "loc", true);
   assert.deepEqual([...(await librariesOff(f.db, "u1"))], []);
   assert.deepEqual([isLibrary("loc"), isLibrary("pixabay"), isLibrary(undefined)], [true, false, false]);
-  assert.equal(librariesSay(new Set()), "NASA, the Internet Archive and the Library of Congress");
-  assert.equal(librariesSay(new Set(["archive"] as const), ["Pixabay"]), "NASA, the Library of Congress and Pixabay");
-  assert.equal(librariesSay(new Set(["nasa", "archive"] as const)), "the Library of Congress");
+  assert.equal(librariesSay(new Set()), "Wikimedia Commons, NASA, the Internet Archive and the Library of Congress");
+  assert.equal(librariesSay(new Set(["archive"] as const), ["Pixabay"]), "Wikimedia Commons, NASA, the Library of Congress and Pixabay");
+  assert.equal(librariesSay(new Set(["commons", "nasa", "archive"] as const)), "the Library of Congress");
   assert.equal(librariesSay(new Set(LIBRARY_IDS)), "");
   for (const id of LIBRARY_IDS) assert.ok(LIBRARIES[id].name && LIBRARIES[id].has && LIBRARIES[id].terms);
   /* Off, nothing asks it: the shot's search and Scout both read the same set. */
   const route = src("src", "index.ts"), job = src("src", "scout-job.ts");
-  assert.ok(route.includes('libOff.has("nasa") ? null : nasaSearch(') && route.includes('libOff.has("archive") ? null : archiveSearch(') && route.includes('talky = ownLine(shotB) && !libOff.has("loc")'));
+  assert.ok(route.includes('!libOff.has("commons") ? commonsFor(') && route.includes('libOff.has("nasa") ? null : nasaSearch(') && route.includes('libOff.has("archive") ? null : archiveSearch(') && route.includes('talky = ownLine(shotB) && !libOff.has("loc")'));
   assert.ok(job.includes('LOC_FAMILIES.includes(q.family) && !off.has("loc")') && job.includes("const off = await librariesOff(env.DB, job.userId);"));
 });
 

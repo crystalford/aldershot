@@ -7,6 +7,7 @@
  */
 import type { Stage } from "../../film-staged.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
+import { COMING } from "../../film-scenes.ts";
 import { iconPlay } from "../icons.ts";
 import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedSection } from "../../film-plan.ts";
@@ -145,6 +146,11 @@ export const isSaid = (b: ComputedBlock): boolean => HEARD.has(b.sound.mode) && 
 
 const quietLink = `font-size:${SIZE.meta};color:${C.ink45};text-decoration:none`;
 
+/** What somebody says in a clip, whether the clip is here or not. */
+const clipSays = (words: string, end: string): string => `<span class="sb-mark" aria-hidden="true" style="box-shadow:inset 0 0 0 1.5px rgba(94,184,201,0.55);color:${ACCENT.cyan};font-size:22px;line-height:1;padding-top:7px">“</span>
+      <div class="sb-words film-shot-says" data-content style="color:rgba(236,236,241,0.86)">“${esc(words)}”</div>
+      <div class="sb-under"><span style="font-size:${SIZE.meta};color:${C.ink45}">${IN_CLIP}</span>${end}</div>`;
+
 /** One thing heard: a line of yours, a clip's words, or a stretch with nobody speaking. */
 function heard(b: ComputedBlock, projectId: string, at: string, music: boolean): string {
   const mode = b.sound.mode, text = b.sound.text.trim();
@@ -155,13 +161,15 @@ function heard(b: ComputedBlock, projectId: string, at: string, music: boolean):
   const end = `<span data-content style="margin-left:auto;flex:none;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(b.dur)}</span><a href="${shotHref}" title="Edit this shot" style="flex:none;${quietLink}">${EDIT}</a>`;
   const row = (kind: string, inner: string) => `<div class="film-shot sb-line" data-shot="${esc(at)}" data-play-from="${b.startS}" data-kind="${kind}">${inner}</div>`;
   if (!spoken) {
+    if (mode === "sync" && b.sound.said) return row("clip", clipSays(b.sound.said, end));
     const says = mode === "sync" ? CLIP_SOUND : mode === "words" ? `${secs(b.dur)}, ${ON_SCREEN.toLowerCase()}` : quietSays(b.dur, mode, music);
     return row(mode === "sync" ? "clip" : "quiet", `<span class="sb-mark" aria-hidden="true"><span style="width:22px;height:2px;border-radius:1px;background:${C.ink32}"></span></span><div class="sb-under film-shot-says" style="min-height:34px"><span data-content style="font-size:${SIZE.meta};color:${C.ink45}">${says}</span>${end}</div>`);
   }
-  if (mode === "sync" || b.sound.voiced)
-    return row(mode === "sync" ? "clip" : "recording", `<span class="sb-mark" aria-hidden="true" style="box-shadow:inset 0 0 0 1.5px rgba(94,184,201,0.55);color:${ACCENT.cyan};font-size:22px;line-height:1;padding-top:7px">“</span>
+  if (mode === "sync") return row("clip", clipSays(text, end));
+  if (b.sound.voiced)
+    return row("recording", `<span class="sb-mark" aria-hidden="true" style="box-shadow:inset 0 0 0 1.5px rgba(94,184,201,0.55);color:${ACCENT.cyan};font-size:22px;line-height:1;padding-top:7px">“</span>
       <div class="sb-words film-shot-says" data-content style="color:rgba(236,236,241,0.86)">“${esc(text)}”</div>
-      <div class="sb-under"><span style="font-size:${SIZE.meta};color:${C.ink45}">${mode === "sync" ? IN_CLIP : A_RECORDING}</span>${end}</div>`);
+      <div class="sb-under"><span style="font-size:${SIZE.meta};color:${C.ink45}">${A_RECORDING}</span>${end}</div>`);
   return row(toRecord ? "line" : "recorded", `${toRecord
       ? `<a data-record href="/p/${esc(projectId)}/film/booth?line=${encodeURIComponent(at)}" title="Record this line" aria-label="Record this line" style="display:grid;place-items:center;width:34px;height:34px;border-radius:50%;box-shadow:inset 0 0 0 1.5px rgba(224,106,106,0.8)"><span style="width:12px;height:12px;border-radius:50%;background:${ACCENT.red}"></span></a>`
       : `<span class="sb-mark" aria-hidden="true" style="background:${C.ink}">${iconPlay(13, C.canvas)}</span>`}
@@ -205,6 +213,7 @@ export function card(s: ComputedSection, idx: number[], projectId: string, shots
       ${pic}
       ${cap ? `<div data-content style="margin-top:9px;font-size:${SIZE.meta};line-height:1.45;color:${C.ink45};text-wrap:pretty">${esc(cap)}</div>` : ""}
       ${need === "waiting" ? `<div style="margin-top:6px;font-size:${SIZE.meta};color:${ACCENT.cyan}">${NEEDS_LOOK}</div>` : ""}
+      ${need === "coming" ? `<div style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">${COMING}</div>` : ""}
       ${missing ? "" : `<a href="${shotHref}" style="display:inline-block;margin-top:8px;${quietLink}">${CHANGE_PICTURE}</a>`}
     </div>
     <div class="sb-says">${idx.map((i) => heard(s.blocks[i], projectId, at(i), music)).join("")}</div>

@@ -139,7 +139,9 @@ export function swapScript(stored: FilmPlan, now: FilmPlan, script: string, titl
   };
   /* A shot with nothing said is the one that showed the same thing, once each. */
   const silent = now.sections.flatMap((s) => s.blocks.flatMap((b, i) => (bySaid.has(`${s.id}:${i}`) ? [] : [{ at: `${s.id}:${i}`, what: same(b.picture.what) }])));
+  let writesQuiet = false;
   const quiet = (b: PlanBlock, cue: Cue): PlanBlock => {
+    writesQuiet = true;
     const was = silent.find((x) => !used.has(x.at) && x.what === same(b.picture.what));
     if (was) { origin.set(b, was.at); used.add(was.at); }
     cued.set(b, cue);
@@ -205,7 +207,8 @@ export function swapScript(stored: FilmPlan, now: FilmPlan, script: string, titl
   const ownActs = laid.acts.length > 1 || laid.acts[0] !== title;
   for (const s of laid.sections) {
     const row: Array<{ at: string | null; how: Kept | null; line: string; fresh: PlanBlock; cue?: Cue }> = [];
-    const beside = (ats: string[] | undefined) => (ats ?? []).forEach((at) => row.push({ at, how: "beside", line: "", fresh: stands(at) }));
+    /* A script that writes its own quiet shots says which there are: an old one it leaves out is out, not kept beside the line it stood by (decision 94). */
+    const beside = (ats: string[] | undefined) => (writesQuiet ? [] : ats ?? []).forEach((at) => row.push({ at, how: "beside", line: "", fresh: stands(at) }));
     for (const b of s.blocks) {
       const cue = cued.get(made[n]), o = from[n++];
       if (o) beside(before.get(o.at));

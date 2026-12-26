@@ -91,8 +91,10 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   }
   if (!what) what = link?.who ?? (url ? new URL(url).hostname.replace(/^www\./, "") : quiet ? "Quiet" : "");
   if (!what) return { problem: `${short} doesn’t say what is seen.` };
+  /* A card or a drawing that says how many seconds it is on for is a shot of its own, with nothing said over it: a title, a date. It is never a share of the words above it (decision 94). */
+  const stands = !quiet && !link && secs !== undefined && (kind === "card" || kind === "sketch");
   const long = secs ?? (till !== undefined && from !== undefined ? till - from : undefined);
-  return { kind: quiet && link ? "wanted" : kind, what: what.slice(0, 400), ...(link ? { link } : {}), ...(own ? { own: true as const } : {}), ...(long ? { secs: Math.max(1, Math.min(CUE_MOST_S, long)) } : {}), ...(quiet ? { quiet: true as const } : {}) };
+  return { kind: quiet && link ? "wanted" : kind, what: what.slice(0, 400), ...(link ? { link } : {}), ...(own ? { own: true as const } : {}), ...(long ? { secs: Math.max(1, Math.min(CUE_MOST_S, long)) } : {}), ...(quiet || stands ? { quiet: true as const } : {}) };
 }
 
 export interface Said { words: string; cues: Cue[]; /** Its cues were all asked for with nothing said over them. */ quiet: Cue[] }
@@ -156,6 +158,8 @@ Rules:
 - A cue in square brackets goes under the words it is seen over. One clip a cue. If two clips are seen over one paragraph, put each one straight after the words it goes with.
 - The words that start a cue are clip, photo, draw, card, me or quiet. Use "me" when I'm on camera, and "card" for words on screen.
 - Give the start and end time of the part to use, as minutes and seconds. Leave the time out if you haven't checked it. Don't guess one.
-- Keep every link you found. If nothing was found for a paragraph, leave the cue out.
+- Real things first. Put a clip or a photo under every paragraph: the person, the place, the page, the post itself. After somebody speaks in a clip, let the same clip run on under what I say next.
+- Keep every link you found. If you know what real thing belongs there and have no link for it, write the cue without one and I'll find it. If you don't, leave the cue out.
+- Use draw only for a map, a chart or a timeline. A title or a date on its own is a card with its seconds, like [card: 29 October 2026 | 3 seconds].
 - Don't put anything else in the block: no notes, no table, no bold.
 - After the block, separately, list what still needs checking.`;
