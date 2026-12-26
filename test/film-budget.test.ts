@@ -220,7 +220,7 @@ test("ACCEPTANCE: a shot's page says what Aldershot recommends and why, over the
   assert.ok(html.includes('<span style="color:#6F8CFF;font-weight:600">Aldershot recommends <span data-content>a generated still</span>.</span> <span data-content>A little budget: one generated picture with a slow push in — 7¢, and only because nothing here is claimed.</span>'));
   assert.ok(html.indexOf('id="rec"') < html.indexOf("Every shot starts as a sketch. Make it…"));
   html = page(recFor(shot("sketch", "breathe"), "free", OURS) as { way: "sketch"; why: string });
-  assert.ok(html.includes("Aldershot recommends <span data-content>a motion graphic</span>.") && html.includes(">On a free film: drawn in code, moving, costs nothing.</span>"));
+  assert.ok(!html.includes('id="rec"'), "a shot that already is what would be recommended isn't told so");
   assert.ok(!page().includes('id="rec"'));
   assert.deepEqual(REC_SAYS, { you: "you, on camera", wanted: "something real, found by Scout", card: "a title card", hold: "holding the last frame", sketch: "a motion graphic", gen: "a generated still" });
 });

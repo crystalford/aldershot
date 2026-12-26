@@ -48,7 +48,7 @@ const photo = (key = KEY) => ({ key, mime: "image/jpeg", durMs: null });
 test("ACCEPTANCE: a photo on a shot is that shot's picture, held with a still's camera, and the film stops asking for it", async () => {
   const w = await open();
   const before = await w.shot(w.you);
-  assert.equal(before.sh.look, "you");
+  assert.equal(before.sh.bare, true);
   await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...photo() }, Date.now());
   const { sh, b, n } = await w.shot(w.you);
   assert.equal(isPhoto(clipOf(n.clips, w.you)!), true);
@@ -66,7 +66,7 @@ test("ACCEPTANCE: a photo on a shot is that shot's picture, held with a still's 
   /* Taken off: what it was. */
   await dropFilmClips(w.db, w.id, w.you);
   const back = await w.shot(w.you);
-  assert.equal(back.sh.look, "you");
+  assert.equal(back.sh.bare, true);
   assert.equal(back.sh.image, null);
   assert.ok(!back.sh.photo);
 });

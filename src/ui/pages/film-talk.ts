@@ -251,8 +251,8 @@ export function renderTalk(d: TalkData): string {
         <input type="hidden" name="scope" value="${esc(now)}">
         <textarea name="text" rows="2" maxlength="2000" required placeholder="${esc(d.scope ? PLACEHOLDER.scene : PLACEHOLDER.film)}" aria-label="Say something to Aldershot" style="display:block;width:100%;box-sizing:border-box;resize:none;font-family:${FONT.ui};font-size:${SIZE.body};line-height:1.55;padding:12px 15px 4px;border-radius:10px;border:none;outline:none;background:transparent;color:${C.ink}"></textarea>
         <div style="display:flex;align-items:center;gap:6px;padding:0 10px 10px">
-          ${d.takesLook ? `<label title="${TALK_LOOK}" style="position:relative;flex:none;display:flex;align-items:center;height:32px;padding:0 10px;border-radius:8px;background:#141418;color:rgba(236,236,241,0.82);cursor:pointer">${iconPlus({ size: 15 })}<input type="file" accept="image/jpeg,image/png,image/webp" data-look-pick="talk" data-look-to="/p/${esc(d.projectId)}/film/style/picture" aria-label="${TALK_LOOK}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer"></label>` : ""}
-          <button type="button" class="film-mic" title="Say it instead of typing. It lands at the playhead." aria-label="Say it instead of typing" style="flex:none;display:flex;align-items:center;gap:7px;height:32px;padding:0 10px;border-radius:8px;border:none;background:#141418;color:rgba(236,236,241,0.82);cursor:pointer;font-family:inherit;font-size:11.5px;font-weight:600">${iconMic({ size: 15 })}<span class="film-mic-label"></span></button>
+          ${d.takesLook ? `<label title="${TALK_LOOK}" style="position:relative;flex:none;display:flex;align-items:center;height:32px;padding:0 10px;border-radius:8px;background:#141418;color:rgba(236,236,241,0.82);cursor:pointer">${iconPlus({ size: 15 })}<span style="margin-left:6px;font-size:11.5px;font-weight:600">Picture</span><input type="file" accept="image/jpeg,image/png,image/webp" data-look-pick="talk" data-look-to="/p/${esc(d.projectId)}/film/style/picture" aria-label="${TALK_LOOK}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer"></label>` : ""}
+          <button type="button" class="film-mic" title="Say it instead of typing. It lands at the playhead." aria-label="Say it instead of typing" style="flex:none;display:flex;align-items:center;gap:7px;height:32px;padding:0 10px;border-radius:8px;border:none;background:#141418;color:rgba(236,236,241,0.82);cursor:pointer;font-family:inherit;font-size:11.5px;font-weight:600">${iconMic({ size: 15 })}<span class="film-mic-label">Speak</span></button>
           <span class="film-mic-at" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">at 0:00</span>
           <button type="submit" style="flex:none;margin-left:auto;font-family:inherit;font-size:12.5px;font-weight:500;padding:6px 14px;border-radius:${RADIUS.button};border:none;background:${C.ink};color:${C.canvas};cursor:pointer;white-space:nowrap">${TALK_SEND}</button>
         </div>
@@ -395,7 +395,7 @@ if (talk) {
   let rec = null, stream = null, chunks = [];
   const micIdle = (say) => {
     /* A microphone and no word while it waits. */
-    if (micLabel) micLabel.textContent = say || "";
+    if (micLabel) micLabel.textContent = say || "Speak";
     mic.style.background = "#141418";
     mic.style.color = "rgba(236,236,241,0.82)";
     mic.disabled = false;
@@ -543,7 +543,7 @@ if (talk) {
     const chatUrl = talkPath.slice(0, talkPath.length - "/talk".length) + "/chat";
     const res = await fetch(chatUrl, { method: "POST", body });
     if (!res.ok) throw new Error("HTTP " + res.status);
-    const type = res.headers.get("content-type") || "";
+    const type = res.headers.get("content-type") || "Speak";
     if (!type.includes("text/event-stream")) {
       const out = await res.json();
       const next = await fetch(out.go, { headers: { "x-film-flow": "1" } });

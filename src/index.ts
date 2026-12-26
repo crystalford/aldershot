@@ -10717,11 +10717,13 @@ app.get("/settings", async (c) => {
   let cost = null;
   if (user.is_owner) {
     const LABEL: Record<string, [string, string, string]> = {
-      transcribe: ["Transcribe + align", ACCENT_CYAN, "Whisper on a container, per source minute"],
+      transcribe: ["Writing down what is said", ACCENT_CYAN, "per minute of video"],
       pass: ["Reading it for meaning", ACCENT_GOLD, "one pass per video plus your extra passes"],
       score: ["Reading it for meaning", ACCENT_GOLD, "one pass per video plus your extra passes"],
-      render: ["Rendering", ACCENT_GREEN, "vCPU-seconds on Containers"],
-      shorts: ["Rendering", ACCENT_GREEN, "vCPU-seconds on Containers"],
+      render: ["Rendering", ACCENT_GREEN, "the machine that makes the finished file"],
+      shorts: ["Rendering", ACCENT_GREEN, "the machine that makes the finished file"],
+      proxy: ["Getting videos ready", ACCENT_CYAN, "making a light copy to edit with"],
+      tempo: ["Finding the beat in music", ACCENT_VIOLET, "once per track"],
       storage: ["Storage", ACCENT_VIOLET, "originals kept, never auto-deleted. Grows every month."],
       delivery: ["Delivery", ACCENT_RED, "Stream minutes watched, mostly your own previews"],
       /* The model calls, by what asked (src/call-ledger.ts): each at what

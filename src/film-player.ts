@@ -50,7 +50,7 @@ import { isFilmed, type FilmTake, type TakeLayout } from "./film-takes.ts";
 import { depthOfShot, drawingOf, pictureOf, pictureSrc, type FilmDrawing } from "./film-drawings.ts";
 import { depthSrc } from "./film-depth.ts";
 import { needsDepth } from "./depth-move.ts";
-import { cardDrawing, type Drawing } from "./sketch.ts";
+import { cardDrawing, lineDrawing, type Drawing, type Shown } from "./sketch.ts";
 import { findDrawing } from "./find-card.ts";
 import { withJoins } from "./film-joins.ts";
 import { withScenes, type FilmScene, type Stage } from "./film-staged.ts";
@@ -95,7 +95,7 @@ export interface PlayShot {
   /** Drawn faint: a ghost, or a hold. */
   faint: boolean;
   /** For a drawing or a card: what to draw. */
-  drawing: Drawing | null;
+  drawing: Shown | null;
   /** For a generated picture: where the page reads it from, and who made it with what. */
   image: string | null;
   made: { maker: string; model: string } | null;
@@ -124,6 +124,8 @@ export interface PlayShot {
    * Its label stays on — it is somebody else's, said so.
    */
   cited?: boolean;
+  /** It has no picture, so what is drawn is the line said over it (src/sketch.ts, lineDrawing; decision 93). Still counted, everywhere, as a shot with no picture. */
+  bare?: true;
   /** For a cleared find with no file behind it: the platform's own player for it (src/find-embed.ts). Shown only while the film plays. */
   embed?: string | null;
   /** Its picture was changed after its section's scene was made: the person's shot again, not the scene's (src/film-store.ts, scenesMade). */
@@ -198,15 +200,22 @@ const SOUND_NAME = { vo: "Voiceover", sync: "Clip", breathe: "No voiceover", sil
  */
 export const MADE_LABEL = "Made with AI";
 
+/** Over a shot with no picture, in the player: that it has none, and what a quiet one will show, since nothing else on it says. */
+export const NO_PICTURE = "No picture yet";
+function bareLabel(kind: string, what: string): string {
+  if (kind === "hold") return "";
+  return kind === "you" ? "You, on camera. Not filmed yet" : what ? `${NO_PICTURE}: ${what.length > 60 ? `${what.slice(0, 58).trimEnd()}…` : what}` : NO_PICTURE;
+}
+
 /** The canvas's label for a picture, by its kind and where it stands (`LBL`). */
 function labelFor(kind: string, status: PictureState, dur: number, ghost: boolean, claimed = false): string {
-  if (ghost) return "A ghost — not made yet";
+  if (ghost) return "No picture yet";
   switch (kind) {
     case "gen": return claimed ? DEPICTION_LABEL : MADE_LABEL;
     case "sketch": return status === "drafted" ? "Sketch, just drafted" : "Drawn by Sketch";
     case "card": return "Text card";
     case "found": return status === "have" || status === "approved" ? "Checked" : "Scout’s find, preview";
-    case "wanted": return `Wanted, ${dur} seconds`;
+    case "wanted": return "No picture yet";
     case "archive": return "Your archive";
     case "you": return "You, on camera";
     case "hold": return "Hold";
@@ -434,6 +443,11 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const edges = isMontage && b.montage?.music && parts.beat ? musicEdges(barsIn(parts.beat, b.startS, b.dur), stills.length) : null;
       const onScreen = edges ? stills.slice(0, edges.length) : stills;
       const montage = isMontage ? { cuts: onScreen.map((c, k) => ({ image: clipSrc(c), credit: creditOn ? cutCredits[k] : null, ...(c.stock ? { stock: c.stock } : {}), ...(isPhoto(c) ? {} : { video: true as const, from: Math.max(0, c.fromMs) / 1000, ...(c.tillMs ? { till: c.tillMs / 1000 } : {}), ...(c.box ? { view: { box: c.box, push: 0 } } : {}) }) })), ...(b.montage?.glitch ? { glitch: true as const } : {}), ...(b.montage?.count ? { count: true as const } : {}), ...(b.montage?.beeps ? { beeps: true as const } : {}), ...(edges ? { edges } : {}) } : null;
+      /* NO PICTURE YET, SO THE LINE IS THE PICTURE (decision 93): the words said, set large, each lighting as it is said. A quiet shot has none, and is the light alone. */
+      /* A title card nobody has approved is its title all the same; one with a line said over it shows the line, since its own words are often only a note of what it should say. */
+      const untyped = look === "drawing" && kind === "card" && ghost && !drawn && Boolean(b.sound.text) && mode !== "breathe" && mode !== "silence";
+      const bare = !cited && !ramp && !embed && (look === "ghost" || look === "framed" || look === "you" || look === "hold" || untyped);
+      const line = !bare || mode === "breathe" || mode === "silence" ? "" : b.sound.text;
       const montageBy = isMontage ? [...new Set(cutCredits.filter((c): c is string => Boolean(c)).map((c) => c.replace(/^Credit: /, "")))] : [];
       /* THE JOINS: a still whose camera nobody chose keeps the eye moving the way the shot before it was (src/film-joins.ts). */
       const carried = wide.joins && look === "picture" && !ramp && !isMontage && !b.camera && drift && !(photo && wide.photos) ? drift : null;
@@ -447,13 +461,14 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         shots: s.blocks.length,
         startS: b.startS,
         dur: b.dur,
-        look,
+        look: bare ? "drawing" : look,
+        ...(bare ? { bare: true as const } : {}),
         what: b.picture.what,
         /* A link of yours is a preview like Scout's find, and says whose it is. */
         /* A motion graphic told as a speed ramp is made: the ramp is its picture, and nothing says "not made yet" over it. */
-        label: filmed || (ramp && kind === "sketch") ? "" : photo?.stock ? STOCK_LABEL : clip?.stock?.licence === FETCHED_TERMS ? FETCHED_LABEL : clip?.stock ? STOCK_CLIP_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, hasWords(b) && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
-        faint: !filmed && ((ghost && !(ramp && kind === "sketch")) || kind === "hold"),
-        drawing: cited ?? drawing,
+        label: kind === "card" && ghost && !bare ? "Text card" : bare && !f ? bareLabel(kind, line ? "" : b.picture.what) : filmed || (ramp && kind === "sketch") ? "" : photo?.stock ? STOCK_LABEL : clip?.stock?.licence === FETCHED_TERMS ? FETCHED_LABEL : clip?.stock ? STOCK_CLIP_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, hasWords(b) && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
+        faint: !bare && !filmed && ((ghost && kind !== "card" && !(ramp && kind === "sketch")) || kind === "hold"),
+        drawing: bare ? lineDrawing(line, out.length) : cited ?? drawing,
         ...(cited ? { cited: true } : {}),
         image: photo ? clipSrc(photo) : (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,
         photo: Boolean(photo),
@@ -477,9 +492,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         ...(voice ? { voice: { who: voice.who, credit: voice.credit, url: voice.url, licence: voice.licence } } : {}),
         ...(meet ? { speaker: { name: meet.who, sub: meet.sub, ...(b.startS < s.startS + CHAPTER_S ? { up: true as const } : {}) } } : {}),
         /* Words that move are the words on screen already: captions under them would say everything twice. */
-        captions: (own.captions ?? wide.captions) && mode === "vo" && b.device !== "kinetic" && !ramp,
+        captions: (own.captions ?? wide.captions) && mode === "vo" && b.device !== "kinetic" && !ramp && !bare,
         /* A line nobody says is always its words on the picture (decision 61). */
-        kinetic: (b.device === "kinetic" && mode === "vo") || (mode === "words" && !ramp),
+        kinetic: !bare && ((b.device === "kinetic" && mode === "vo") || (mode === "words" && !ramp)),
         ramp,
         sound: {
           mode,

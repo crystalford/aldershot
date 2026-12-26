@@ -228,11 +228,11 @@ test("the strip and the chips agree about which video is which", () => {
   assert.equal(segColours[1], chipColour("A"));
 });
 
-test("a voice beat is gold, because it is not footage yet", () => {
+test("a voice beat is its own colour, because it is not footage yet", () => {
   /* It is a space you have left for yourself. Colouring it as a source
      would say it had been shot. */
   const html = blockStrip([blk({ sourceId: null }), blk({ id: "b:2" })], [src("s1", "T")]);
-  assert.match(html, /background:#D9B36A/);
+  assert.match(html, /background:#8FB4FF/);
 });
 
 test("a struck block is still drawn, quietly", () => {

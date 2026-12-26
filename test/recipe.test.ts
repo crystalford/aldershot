@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { carryRules, dropRecipe, NO_MOMENTS, NO_RULES, NOTHING_KEPT, RECIPE_NAME_MAX, recipeName, recipeOf, recipesOf, saveRecipe, useRulesOn } from "../src/recipe.ts";
-import { recipeLine, RECIPES_LABEL, renderRoom, type RoomData } from "../src/ui/pages/room.ts";
+import { NO_FOOTAGE, recipeLine, RECIPES_LABEL, renderRoom, type RoomData } from "../src/ui/pages/room.ts";
 import { RECIPE_REMOVE, recipeSavedSays, SAVE_RECIPE, SAVE_RECIPE_SAYS } from "../src/ui/pages/cut.ts";
 import { loadRules, saveRules } from "../src/rule-store.ts";
 import type { Rule } from "../src/rules.ts";
@@ -210,7 +210,7 @@ test("New lists the recipes under the ways to start, each a form that sends what
   assert.ok(html.includes("My &lt;vlog&gt; cut") && html.includes("4 rules · opens a cut of what’s attached"));
   assert.match(html, /class="recipe-said"[^>]*>Attach a video below first, then press the recipe\.</);
   /* Under the ways to start, over the footage. */
-  assert.ok(html.indexOf("Your recipes") > html.indexOf('class="starters"') && html.indexOf("Your recipes") < html.indexOf(">Your footage<"));
+  assert.ok(html.indexOf("Your recipes") > html.indexOf('class="starters"') && html.indexOf("Your recipes") < html.indexOf(NO_FOOTAGE.head));
   assert.deepEqual([SAVE_RECIPE, RECIPE_REMOVE], ["Save the recipe", "Take it off the list"]);
   assert.equal(recipeSavedSays("My vlog cut"), "Saved. “My vlog cut” is now a starting point on New.");
   assert.ok(SAVE_RECIPE_SAYS.includes("starting point on New"));

@@ -52,13 +52,15 @@ const TAKE: FilmTake = { id: "t1", ref: { section: "s2", i: 2 }, r2Key: "u/u1/fi
 const KINETIC: SectionRule = { id: "kin", on: true, kind: "shot", section: "s3", block: 1, device: "kinetic", at: 60 } as SectionRule;
 /* A sketch Sketch has drawn: the finished picture. */
 const DRAWN: FilmDrawing = { id: "d1", ref: { section: "s4", i: 1 }, state: "done", drawing: { design: "quote", words: { text: "haunted by this obsolete image", who: "McLuhan, 1970" } } as never, why: null, at: 30 };
-const shots = (wide = WIDE_DEFAULT) => playerShots(filmFrom(applyShotRules(sampleFilmPlan(), [KINETIC]), { rules: [KEEP, KINETIC], finds: [FIND], takes: [TAKE], drawings: [DRAWN] }), { finds: [FIND], takes: [TAKE], drawings: [DRAWN] }, wide);
+/* And one under the words that move. */
+const UNDER: FilmDrawing = { ...DRAWN, id: "d2", ref: { section: "s3", i: 1 } };
+const shots = (wide = WIDE_DEFAULT) => playerShots(filmFrom(applyShotRules(sampleFilmPlan(), [KINETIC]), { rules: [KEEP, KINETIC], finds: [FIND], takes: [TAKE], drawings: [DRAWN, UNDER] }), { finds: [FIND], takes: [TAKE], drawings: [DRAWN, UNDER] }, wide);
 const at = (list: PlayShot[], section: string, shot: number) => list.find((s) => s.section === section && s.shot === shot)!;
 
 test("every shot of the film is a frame the encoder can read, at the drawing's own size", () => {
   const list = [...shots(), ...shots({ ...WIDE_DEFAULT, credits: false })];
   assert.ok(list.some((s) => s.look === "credits"), "the credits roll is in it");
-  for (const look of ["drawing", "ghost", "framed", "you", "hold", "credits"] as const) assert.ok(list.some((s) => s.look === look), look);
+  for (const look of ["drawing", "credits"] as const) assert.ok(list.some((s) => s.look === look), look);
   for (const s of list) {
     const svg = shotFrame(s);
     assert.equal(wellFormed(svg), null, `${s.section}:${s.shot} (${s.look})`);
@@ -70,10 +72,15 @@ test("every shot of the film is a frame the encoder can read, at the drawing's o
 
 test("what each frame says: a ghost that it's a ghost, someone else's shot whose it is and that it's linked, a drawing nothing over it", () => {
   const list = shots();
-  const ghost = list.find((s) => s.look === "ghost")!;
-  assert.ok(shotFrame(ghost).includes(">A ghost — not made yet</text>"), "a ghost goes out labelled");
-  const card = list.find((s) => s.look === "drawing" && s.faint);
-  if (card) assert.ok(shotFrame(card).includes(">A ghost — not made yet</text>") && shotFrame(card).includes('<g opacity="0.45">'), "a card Sketch hasn't made is a ghost, faint and said");
+  /* THE LINE IS THE PICTURE (decision 93): every word of it is on the frame, lit, and the file carries no note that something is missing. */
+  const bare = list.filter((s) => s.bare && s.sound.text && s.sound.mode === "vo");
+  assert.ok(bare.length > 5);
+  for (const s of bare) {
+    const said = [...shotFrame(s).matchAll(/<text[^>]*>(.*?)<\/text>/g)].map((m) => m[1]).join(" ");
+    const last = s.sound.text.trim().split(/\s+/).at(-1)!.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+    assert.ok(said.includes(last), `${s.section}:${s.shot} ends on its last word: ${said}`);
+    assert.doesNotMatch(shotFrame(s), /No picture yet|Not filmed yet|opacity="0\.45"/);
+  }
   /* Someone else's shot Scout found is drawn as what it says: his checked words, and whose they are. */
   const found = at(list, "s6", 1);
   assert.deepEqual([found.look, found.cited], ["drawing", true]);
@@ -81,9 +88,7 @@ test("what each frame says: a ghost that it's a ghost, someone else's shot whose
   assert.ok(f.includes(">Disney &amp; Co</text>"), "whose words, escaped");
   assert.ok(f.includes(">Credit: Disney &amp; Co</text>"), "credited, escaped");
   assert.ok(!f.includes(">Checked</text>"), "a kept shot carries its credit, not the reviewer's label");
-  const you = list.find((s) => s.look === "you")!;
-  assert.ok(shotFrame(you).includes('<circle cx="480" cy="170" r="54"') && shotFrame(you).includes(">You, on camera</text>"));
-  const sync = list.find((s) => s.sound.mode === "sync" && s.sound.text)!;
+  const sync = { ...at(list, "s3", 2), kinetic: false, sound: { ...at(list, "s3", 2).sound, mode: "sync" as const, text: "Somebody said this." } };
   assert.ok(shotFrame(sync).includes('font-style="italic"'), "someone else's words are on the picture");
   const kinetic = at(list, "s3", 2);
   assert.equal(kinetic.kinetic, true);
@@ -184,7 +189,7 @@ test("a drawing moves: its frame in two halves around the marks, and the engine'
   /* The still is the moving frame at the moment the drawing has all arrived. */
   assert.equal(p.cuts[i].svg, m.prefix + drawingMarks(DRAWN.drawing!, stillAt(list[i].dur), list[i].dur) + m.suffix);
   assert.ok(p.cuts.every((c, k) => !c.motion || list[k].look === "drawing"), "only drawings move");
-  assert.ok(p.cuts.some((c) => !c.motion), "everything else holds");
+  assert.ok(list.every((s, k) => s.look !== "credits" || !p.cuts[k].motion), "the roll holds");
   /* The source runs with nothing in scope but the bundler's pass-through, and draws what the server draws. */
   const engine = new Function("__name", `return (${p.engine})()`)((f: unknown) => f) as { marks(d: string, w: Record<string, string>, lt: number, dur: number, font: string): string };
   for (const lt of [0, 0.5, 2, list[i].dur - 0.1]) assert.equal(engine.marks(m.design, m.words, lt, m.dur, p.font!), drawingMarks(DRAWN.drawing!, lt, m.dur), `at ${lt}s`);

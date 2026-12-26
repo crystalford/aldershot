@@ -478,7 +478,7 @@ function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard 
  * depiction is chosen on the shot's page and labelled there; nothing here
  * picks one, or any picture, for you.
  */
-export const MISSED_WAYS = "Each can still have a picture: one from the libraries, or a drawing.";
+export const MISSED_WAYS = "You can look in the free libraries, or have it drawn.";
 export const LOOK_IN_LIBRARIES = "Look in the libraries";
 export const DRAW_INSTEAD = "Draw it instead";
 export const MISSED_MOST = 6;
@@ -583,7 +583,7 @@ export function renderFilm(d: FilmPageData): string {
   const filmNotes = notesOf(null);
   /* Two rows: the film's name with Export at its end, then what it is with the ways of looking at it. They were one row that wrapped wherever the name's length put the break, and Export was usually alone on the second line. */
   const top = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-      ${d.tint ? `<i class="film-tint" aria-hidden="true" style="flex:none;width:6px;height:26px;border-radius:3px;background:${d.tint}"></i>` : ""}<h1 data-content style="flex:1 1 200px;min-width:0;margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em;text-wrap:balance">${esc(d.title)}</h1>
+      <h1 data-content style="flex:1 1 200px;min-width:0;margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em;text-wrap:balance">${esc(d.title)}</h1>
       <a href="/p/${esc(d.projectId)}/film/export" style="flex:none;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:5px;background:${C.ink};color:${C.canvas};text-decoration:none;white-space:nowrap">Export</a>
     </div>
     <div style="margin-top:10px;display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap">
@@ -641,7 +641,7 @@ export function renderFilm(d: FilmPageData): string {
         ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${
             d.failed ? "Scout’s last look failed before he finished. Fill again to send him back." : ""
           }${d.failed && d.missed?.length ? " " : ""}${
-            d.missed?.length ? `<span data-content>${d.missed.length === 1 ? "Scout came back without one shot." : `Scout came back without ${d.missed.length} shots.`}</span> <a href="/p/${esc(d.projectId)}/scout" style="color:${C.ink};text-decoration:underline">The board</a>` : ""
+            d.missed?.length ? `<span data-content>${d.missed.length === 1 ? "Scout couldn’t find a picture for one shot." : `Scout couldn’t find pictures for ${d.missed.length} shots.`}</span> <a href="/p/${esc(d.projectId)}/scout" style="color:${C.ink};text-decoration:underline">See where he looked</a>` : ""
           }</div>${missedWays(d, film)}`
         : ""
     }

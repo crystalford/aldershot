@@ -43,7 +43,7 @@ import type { ComputedFilm } from "./film-plan.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { filmMusic, MUSIC_OUT_S, MUSIC_RAMP_S, musicSpans } from "./film-music.ts";
 import type { Env } from "./env.ts";
-import { DESIGNS, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Drawing } from "./sketch.ts";
+import { designName, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Shown } from "./sketch.ts";
 import { cues } from "./film-export.ts";
 import { reelView, DISSOLVE_DEPTH, DISSOLVE_S, LOOP_HOLD_S, LOOP_TURN_S, isGenerated, playTotal, READ_DIM, readBand, stillMove, shotsNow, type PlayShot, type ReelLook, type ShotCamera } from "./film-player.ts";
 import { globeEngine } from "./globe.ts";
@@ -99,6 +99,8 @@ function labelShown(s: PlayShot): boolean {
   if (isGenerated(s)) return true;
   /* A drawing is the finished picture — unless it is a ghost, drawn from its words before Sketch has made it. */
   /* A find drawn as what it says is somebody else's: its label stays, as a framed find's did. */
+  /* A shot with no picture goes out as its own words, which need no label: they are what they are (decision 93). */
+  if (s.bare) return false;
   if (s.look === "drawing") return s.faint || Boolean(s.cited && s.label && s.label !== "Checked");
   /* Someone else's shot, kept: its credit says whose it is. */
   if (s.look === "framed" && s.label === "Checked") return false;
@@ -121,7 +123,7 @@ export type Pictures = Readonly<Record<string, string>>;
  * marks; for a generated picture it is where the camera has it (`push`,
  * `pushText`); for any other shot the second half is empty and nothing moves.
  */
-export function frameParts(s: PlayShot, pictures: Pictures = {}): { prefix: string; suffix: string; drawing: Drawing | null; push: boolean } {
+export function frameParts(s: PlayShot, pictures: Pictures = {}): { prefix: string; suffix: string; drawing: Shown | null; push: boolean } {
   const [prefix, suffix = ""] = frameWith(s, pictures).split(MARKS);
   /* A motion graphic told as a speed ramp is the ramp: its drawing isn't drawn under it. */
   return { prefix, suffix, drawing: s.look === "drawing" && s.drawing && !s.ramp ? s.drawing : null, push: !s.ramp && !s.montage && s.look === "picture" && Boolean(s.image && pictures[s.image]) };
@@ -243,7 +245,7 @@ function frameWith(s: PlayShot, pictures: Pictures, over = false): string {
   /* Who is talking, the first time they are heard: their name and when, low on the left and clear of the captions, on a shade that keeps it readable over any picture. */
   const up = s.speaker?.up ? 104 : 0;
   if (s.speaker) parts.push(`<defs><linearGradient id="who" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.7"/></linearGradient></defs><rect x="0" y="${FH - 220 - up}" width="${FW}" height="${220 + up}" fill="url(#who)"/><text x="56" y="${FH - 112 - up}" font-family="${esc(FONT.ui)}" font-size="28" font-weight="600" fill="#ECECF1">${esc(s.speaker.name)}</text><text x="56" y="${FH - 86 - up}" font-family="${esc(FONT.ui)}" font-size="16" fill="#ECECF1" opacity="0.8">${esc(s.speaker.sub)}</text>`);
-  const name = s.drawing ? DESIGNS[s.drawing.design].name : s.label || s.what;
+  const name = s.drawing ? designName(s.drawing.design) : s.label || s.what;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" width="${FW}" height="${FH}" role="img" aria-label="${esc(name)}">${over ? "" : `<rect width="${FW}" height="${FH}" fill="#0E0E11"/>`}${parts.join("")}</svg>`;
 }
 

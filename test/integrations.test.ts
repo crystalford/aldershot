@@ -85,7 +85,7 @@ const base = { name: null, email: "a@b.c", plan: "free", meters: [], billingRead
 test("the section: Claude, the picture makers, the libraries, then what can't connect yet and why", () => {
   const html = renderSettings({ ...base, ownKey: { tail: "WXYZ", perMinute: null, unreadable: false }, pixabay: { key: { tail: "e1f2", unreadable: false }, said: null }, pictures: { maker: null, says: "x", keys: [{ maker: "bfl", tail: "abcd", unreadable: false }], said: null } } as never);
   const at = (t: string) => html.indexOf(t);
-  const order = ['id="integrations"', "Your own Anthropic key", "Black Forest Labs", "Pixabay", "Epidemic Sound", LATER[0][0], LATER[1][0]].map(at);
+  const order = ['id="integrations"', "Your own Claude key", "Black Forest Labs", "Pixabay", "Epidemic Sound", LATER[0][0], LATER[1][0]].map(at);
   assert.ok(order.every((n) => n > 0), String(order));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
   assert.ok(html.includes(INTEGRATIONS_WHAT) && html.includes(PIXABAY_WHAT) && html.includes(EPIDEMIC_SAYS.replace("’", "’")));

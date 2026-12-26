@@ -88,6 +88,20 @@ export const ESSAY_KIT: DesignId[] = ["post", "headline", "document", "map", "pe
  */
 export const SKETCH_PICKS: DesignId[] = ["signal", "rings", "count", "noise", "path", "quote", "layers", "print", "timeline", "chart", "wave", "post", "headline", "document", "map", "person", "versus"];
 
+/**
+ * THE LINE AS THE PICTURE (decision 93): what a shot with no picture shows —
+ * the words said over it, set large, each lighting as it is said. It is the
+ * engine's, so the player and the finished file draw the same thing, and it
+ * is not a design: nobody picks it, Sketch never makes one, and nothing
+ * stores one (`parseDrawing` refuses it). A picture put on the shot replaces it.
+ */
+export type LineDesign = "line";
+export const lineDrawing = (text: string, seed: number): Shown => ({ design: "line", words: { text: text.replace(/\s+/g, " ").trim(), seed: String(seed) } });
+/** What a shot can draw: a drawing, or its own line. */
+export interface Shown { design: DesignId | LineDesign; words: Record<string, string> }
+/** What a drawing is called. */
+export const designName = (d: DesignId | LineDesign): string => (d === "line" ? "Your words" : DESIGNS[d].name);
+
 export interface Drawing {
   design: DesignId;
   /** Every field of the design, by id. A field left out is drawn as nothing. */
@@ -144,7 +158,7 @@ export const FH = 540;
 
 interface PathMark { d: string; stroke: string; w: number; fill: string; draw: number; dots: boolean; op: number }
 interface CircleMark { cx: number; cy: number; r: number; fill: string; stroke: string; w: number; op: number }
-interface TextMark { x: number; y: number; t: string; size: number; fill: string; anchor: "start" | "middle" | "end"; serif: boolean; weight: number; op: number; id: string }
+interface TextMark { x: number; y: number; t: string; size: number; fill: string; anchor: "start" | "middle" | "end"; serif: boolean; weight: number; op: number; id: string; /** How many of its letters are lit; the rest wait, dim. */ lit?: number }
 interface RectMark { x: number; y: number; w: number; h: number; fill: string; op: number; rx: number; stroke: string }
 export interface Shapes { paths: PathMark[]; circles: CircleMark[]; texts: TextMark[]; rects: RectMark[] }
 
@@ -183,11 +197,29 @@ export function drawingEngine() {
     return out;
   }
 
+  /** A line in the pieces it is shown in: a sentence at a time, a long one broken where it pauses. Every piece reads by itself. */
+  function phrases(s: string): string[] {
+    const out: string[] = [];
+    const count = (x: string) => x.split(" ").length;
+    for (const sentence of s.split(/(?<=[.!?…]["”’)]*)(?<!\b(?:Dr|Mr|Mrs|Ms|St|No|vs)\.)\s+(?=["“‘(]?[A-Z0-9])/)) {
+      const whole = sentence.trim();
+      if (!whole) continue;
+      if (count(whole) <= 26) { out.push(whole); continue; }
+      let held = "";
+      for (const part of whole.split(/(?<=[,;:—–])\s+/)) {
+        if (held && count(held) >= 8 && count(held + " " + part) > 24) { out.push(held); held = part; } else held = (held + " " + part).trim();
+      }
+      if (held) { if (count(held) < 6 && out.length) out[out.length - 1] += " " + held; else out.push(held); }
+    }
+    /* Still long, with nowhere it pauses: halved, so it can be set big. */
+    return out.flatMap((x) => { const ws = x.split(" "); if (ws.length <= 32) return [x]; const n = Math.ceil(ws.length / 24), per = Math.ceil(ws.length / n); return Array.from({ length: n }, (_, i) => ws.slice(i * per, (i + 1) * per).join(" ")).filter(Boolean); });
+  }
+
   /**
    * The marks of drawing `t` with words `w`, `lt` seconds into a shot `d`
    * seconds long. The canvas's `mgDraw`; read it beside that function.
    */
-  function shapes(t: DesignId, w: Record<string, string>, lt: number, d: number): Shapes {
+  function shapes(t: DesignId | "line", w: Record<string, string>, lt: number, d: number): Shapes {
     const P: PathMark[] = [], C: CircleMark[] = [], X: TextMark[] = [], R: RectMark[] = [];
     const p = (a: number, b: number) => ease((lt - a) / (b - a));
     const yes = (v: unknown) => /^y/i.test(String(v || ""));
@@ -198,7 +230,38 @@ export function drawingEngine() {
     const SERIF = { serif: true };
     const fw = w || {};
 
-    if (t === "signal") {
+    if (t === "line") {
+      const seed = Math.abs(parseInt(fw.seed || "0", 10) || 0);
+      rect(0, 0, 960, 540, { fill: "url(#aldline" + seed + ")" });
+      const all = phrases(String(fw.text || "").trim());
+      if (all.length) {
+        const n = all.join(" ").split(" ").length, per = Math.min(0.42, Math.max(0.12, (d - 0.3) / n)), said = Math.max(0, lt) / per;
+        let i = 0, before = 0;
+        while (i < all.length - 1 && said >= before + all[i].split(" ").length) { before += all[i].split(" ").length; i++; }
+        const ph = all[i], ws = ph.split(" "), on = Math.min(ws.length, Math.floor(said - before) + 1), lit = ws.slice(0, on).join(" ").length;
+        const since = lt - before * per, come = i || before ? ease(since / 0.35) : ease(since / 0.5), up = 14 * (1 - come);
+        /* The biggest it can be set and still fit whole. */
+        const fit = (width: number, height: number, most: number) => { let size = most, rows = wrap(ph, 99); for (; size > 30; size -= 4) { rows = wrap(ph, Math.floor(width / (size * 0.54))); if (rows.length * size * 1.16 <= height && rows.every((r) => r.length * size * 0.54 <= width)) break; } /* Then the rows evened out, so no word is left alone on the last. */ for (let c = Math.max(...rows.map((r) => r.length)) - 1; c > 8; c--) { const even = wrap(ph, c); if (even.length !== rows.length) break; rows = even; } return { size, rows }; };
+        const put = (x: number, mid: number, anchor: "start" | "middle", f: { size: number; rows: string[] }, weight: number) => {
+          let used = 0;
+          f.rows.forEach((r, j) => { text(x, mid + (j - (f.rows.length - 1) / 2) * f.size * 1.16 + f.size * 0.34 + up, r, { id: "text", size: f.size, weight, anchor, op: come, lit: Math.max(0, Math.min(r.length, lit - used)) }); used += r.length + 1; });
+        };
+        /* A year or a figure is what a line is about when it has just the one: it goes big, with the line whole under it. */
+        const nums = ph.match(/(?<![\w–-])(?:[$£€]\s?)?\d[\d,]*(?:\.\d+)?%?(?![\w–-])/g) || [];
+        const big = nums.length === 1 && nums[0].replace(/\D/g, "").length > 1 && ws.length > 2 ? nums[0].replace(/,$/, "") : "";
+        if (big) {
+          const size = Math.min(230, 800 / (big.length * 0.6));
+          text(480, 250 + up, big, { id: "figure", size, weight: 600, op: come });
+          put(480, 380, "middle", fit(760, 120, 40), 500);
+        } else {
+          const lay = ws.length <= 5 ? 0 : 1 + ((seed + i) % 3);
+          if (lay === 0) put(480, 260, "middle", fit(800, 330, 112), 600);
+          else if (lay === 1) put(84, 262, "start", fit(780, 330, 76), 600);
+          else if (lay === 2) put(480, 262, "middle", fit(780, 300, 66), 600);
+          else put(84, 360, "start", fit(620, 270, 60), 600);
+        }
+      }
+    } else if (t === "signal") {
       const ax = 190, bx = 770, y = 290, k = p(0, 1.2);
       circ(ax, y, 54 * k + 0.01); circ(bx, y, 16 * p(0.3, 1.3) + 0.01, { fill: MGI });
       path("M " + (ax + 60) + " " + y + " L " + (bx - 24) + " " + y, { stroke: MGF, w: 2, dots: true, draw: p(0.4, 1.8) });
@@ -396,9 +459,14 @@ export function drawingEngine() {
    * opacity are left out rather than written invisible, so the picture holds
    * only what is seen.
    */
-  function marks(t: DesignId, w: Record<string, string>, lt: number, d: number, font: string): string {
+  function marks(t: DesignId | "line", w: Record<string, string>, lt: number, d: number, font: string): string {
     const s = shapes(t, w, lt, d);
     const out: string[] = [];
+    /* A line's own light: one soft glow, in a different place for each shot, drifting as it is said. */
+    if (t === "line") {
+      const k = Math.abs(parseInt((w || {}).seed || "0", 10) || 0), x = 0.2 + 0.6 * hash(k + 3) + 0.05 * Math.sin(lt * 0.25 + k), y = 0.15 + 0.6 * hash(k + 11) + 0.04 * Math.cos(lt * 0.21 + k);
+      out.push(`<defs><radialGradient id="aldline${k}" cx="${n2(x)}" cy="${n2(y)}" r="0.75"><stop offset="0" stop-color="${ACC}" stop-opacity="0.2"/><stop offset="0.5" stop-color="${ACC}" stop-opacity="0.07"/><stop offset="1" stop-color="${ACC}" stop-opacity="0"/></radialGradient></defs>`);
+    }
     for (const r of s.rects) {
       if (r.op <= 0.001) continue;
       out.push(`<rect x="${n2(r.x)}" y="${n2(r.y)}" width="${n2(Math.max(0, r.w))}" height="${n2(Math.max(0, r.h))}" rx="${n2(r.rx)}" fill="${r.fill}" fill-opacity="${n2(r.op)}"${r.stroke !== "none" ? ` stroke="${r.stroke}" stroke-width="1.5"` : ""}/>`);
@@ -417,7 +485,7 @@ export function drawingEngine() {
        data's, with a value, because rsvg-convert reads these as XML. */
     for (const x of s.texts) {
       if (x.op <= 0.001 || !x.t) continue;
-      out.push(`<text data-content="" x="${n2(x.x)}" y="${n2(x.y)}" text-anchor="${x.anchor}" font-family="${esc(font)}" font-size="${x.size}" font-weight="${x.weight}" fill="${x.fill}" opacity="${n2(x.op)}">${esc(x.t)}</text>`);
+      out.push(`<text data-content="" x="${n2(x.x)}" y="${n2(x.y)}" text-anchor="${x.anchor}" font-family="${esc(font)}" font-size="${x.size}" font-weight="${x.weight}" fill="${x.fill}" opacity="${n2(x.op)}">${x.lit === undefined || x.lit >= x.t.length ? esc(x.t) : `<tspan data-content="">${esc(x.t.slice(0, x.lit))}</tspan><tspan data-content="" fill-opacity="0.3">${esc(x.t.slice(x.lit))}</tspan>`}</text>`);
     }
     return out.join("");
   }
@@ -434,7 +502,7 @@ export const wrap: (t: string, n: number) => string[] = ENGINE.wrap;
  * The marks of drawing `t` with words `w`, `lt` seconds into a shot `d`
  * seconds long. The canvas's `mgDraw`; read it beside that function.
  */
-export const shapes: (t: DesignId, w: Record<string, string>, lt: number, d: number) => Shapes = ENGINE.shapes;
+export const shapes: (t: DesignId | LineDesign, w: Record<string, string>, lt: number, d: number) => Shapes = ENGINE.shapes;
 
 const escAttr = (v: unknown): string =>
   String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -444,12 +512,12 @@ const escAttr = (v: unknown): string =>
  * shot's last moment, when everything has arrived (`stillAt`). The marks sit
  * in their own group so the page can redraw them in place (`drawingMotion`).
  */
-export function drawingSvg(dr: Drawing, lt: number, dur: number): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" role="img" aria-label="${escAttr(DESIGNS[dr.design].name)}" style="display:block;width:100%;height:auto"><rect width="${FW}" height="${FH}" fill="#0E0E11"/><g data-marks>${ENGINE.marks(dr.design, dr.words, lt, dur, FONT.ui)}</g></svg>`;
+export function drawingSvg(dr: Shown, lt: number, dur: number): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" role="img" aria-label="${escAttr(designName(dr.design))}" style="display:block;width:100%;height:auto"><rect width="${FW}" height="${FH}" fill="#0E0E11"/><g data-marks>${ENGINE.marks(dr.design, dr.words, lt, dur, FONT.ui)}</g></svg>`;
 }
 
 /** One moment of a drawing's marks alone, in the product's face: what a rendered frame puts inside its own picture (src/film-render.ts). */
-export const drawingMarks = (dr: Drawing, lt: number, dur: number): string => ENGINE.marks(dr.design, dr.words, lt, dur, FONT.ui);
+export const drawingMarks = (dr: Shown, lt: number, dur: number): string => ENGINE.marks(dr.design, dr.words, lt, dur, FONT.ui);
 
 /** An empty frame, ready for marks: what the player draws into before a drawing comes up. */
 export function emptyFrameSvg(): string {

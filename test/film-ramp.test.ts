@@ -238,7 +238,7 @@ test("in the player the shot carries its ramp: what it shows while it races, the
   assert.deepEqual(sh.ramp, { span: 682, label: "11 minutes 22 seconds", moment: b.sound.text, solid: true });
   assert.notEqual(b.picture.what, "", "what the shot shows is not what the plate says");
   assert.equal(sh.captions, false, "the plate carries the line");
-  assert.ok(list.some((x) => x.captions));
+  assert.ok(list.filter((x) => !x.bare && !x.ramp && x.sound.mode === "vo").every((x) => x.captions), "a line over a picture keeps its captions");
   /* Over a motion graphic it is the whole picture, drawn or not yet. */
   const drawn = list.find((x) => x.section === "s3" && x.shot === 2)!;
   assert.deepEqual([drawn.ramp?.span, drawn.ramp?.solid], [Math.round(10 * 365.25 * 86400), true]);

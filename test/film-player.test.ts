@@ -11,6 +11,11 @@
  * is taken from a find (invariant 9; how a cleared one plays is in
  * test/find-embed.test.ts).
  */
+import { facesOf } from "../src/film-face.ts";
+import { roughShots } from "../src/film-scenes.ts";
+import { meet } from "../src/material-use.ts";
+import { graphicOf, type Piece } from "../src/material.ts";
+import type { FilmNow } from "../src/film-store.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -24,7 +29,7 @@ import { sectionNeed } from "../src/film-needs.ts";
 import type { FilmDrawing } from "../src/film-drawings.ts";
 import type { Find } from "../src/film-crew.ts";
 import type { FilmTake } from "../src/film-takes.ts";
-import { cardDrawing, drawingEngine } from "../src/sketch.ts";
+import { drawingEngine } from "../src/sketch.ts";
 import { renderFilm } from "../src/ui/pages/film.ts";
 import { playerScript, renderNow } from "../src/ui/pages/film-player.ts";
 import { FONT } from "../src/ui/tokens.ts";
@@ -55,17 +60,26 @@ test("every shot of the film, in order, at the film's own times", () => {
 test("each shot shown the canvas's way, and said what it is", () => {
   /* A drawing Sketch made is drawn; a title card always is, from its own words. */
   assert.deepEqual([at("s4", 2).look, at("s4", 2).drawing, at("s4", 2).label], ["drawing", DRAWN.drawing, "Sketch, just drafted"]);
-  const card = at("s3", 2);
-  assert.deepEqual([card.look, card.drawing, card.faint, card.label], ["drawing", cardDrawing(lineOf("s3", 2).picture.what), true, "A ghost — not made yet"], "a card nobody has drawn is drawn from its words, faint, and said to be a ghost");
-  /* A sketch nobody has drawn is a ghost, faint, with what it will be. */
-  const ghost = shots.find((s) => s.look === "ghost")!;
-  assert.deepEqual([ghost.label, ghost.faint, ghost.drawing], ["A ghost — not made yet", true, null]);
+  const card = at("s3", 0);
+  assert.deepEqual([card.look, card.bare, card.drawing!.words.text, card.faint, card.label], ["drawing", true, lineOf("s3", 0).sound.text, false, "No picture yet"], "a card nobody has drawn, with a line over it, is the line");
+  /* With nothing said over it, it is its own title, whole. */
+  const title = shots.find((s) => s.drawing && !s.bare && s.drawing.design === "quote" && s.label === "Text card")!;
+  assert.deepEqual([title.faint, title.drawing!.words.text.length > 0], [false, true]);
+  /* THE LINE IS THE PICTURE (decision 93): no shot is an empty box. A quiet one says in its label what it will show. */
+  for (const s of shots) assert.ok(!["ghost", "framed", "you", "hold"].includes(s.look), `${s.section}:${s.shot} is ${s.look}`);
+  const bare = shots.filter((s) => s.bare);
+  assert.ok(bare.some((s) => s.sound.mode === "vo") && bare.some((s) => s.sound.mode === "breathe"));
+  for (const s of bare) {
+    const quiet = s.sound.mode === "breathe" || s.sound.mode === "silence";
+    assert.equal(s.drawing!.words.text, quiet ? "" : s.sound.text.replace(/\s+/g, " ").trim());
+    if (quiet && !s.find && s.label) assert.ok(s.label.startsWith("No picture yet: "), s.label);
+    assert.deepEqual([s.captions, s.kinetic], [false, false], "its words are on the picture once");
+  }
   /* Something real Scout found, whose footage isn't here, is drawn as what it says: his checked words, typed, with whose they are (the upgrade list's fourth swing). It still carries its source and its moment, and nothing is played from it. */
   assert.deepEqual([at("s2", 0).look, at("s2", 0).cited, at("s2", 0).find], ["drawing", true, { url: FIND.url, source: "Our World · BBC", atS: 61.5 }]);
   assert.deepEqual(at("s2", 0).drawing, { design: "quote", words: { text: FIND.quote, who: FIND.channel ?? FIND.title } });
   assert.equal(shots.filter((s) => s.find).length, 1);
-  assert.equal(shots.find((s) => s.what.startsWith("You, on camera"))!.look, "you");
-  assert.ok(shots.filter((s) => s.look === "framed" && /^Wanted, \d+ seconds$/.test(s.label)).length > 0, "a shot still wanted says how long it is");
+  assert.equal(shots.find((s) => s.what.startsWith("You, on camera"))!.label, "You, on camera. Not filmed yet");
   function lineOf(sid: string, i: number) { return film.sections.find((s) => s.id === sid)!.blocks[i]; }
 });
 
@@ -324,7 +338,7 @@ test("credits switched off the picture roll together at the end, and none is los
 test("captions: on every line in your voice when the rule is on, and on nothing else", () => {
   assert.ok(wideShots({}).every((x) => !x.captions), "off by default");
   const on = wideShots({ captions: true });
-  for (const sh of on) assert.equal(sh.captions, sh.sound.mode === "vo", `${sh.section}:${sh.shot}`);
+  for (const sh of on) assert.equal(sh.captions, sh.sound.mode === "vo" && !sh.bare, `${sh.section}:${sh.shot}`);
   assert.ok(on.some((x) => x.captions));
 });
 
@@ -444,7 +458,10 @@ test("a shot is told with words that move by a rule, only where the words are yo
   assert.throws(() => parseSectionRule({ kind: "shot", section: "s1", block: 2, device: "match" }, "r", true, 3), PlanShapeError, "a way that isn't built is refused");
 
   /* In the player: the shot says so, and captions aren't put under words that are already on screen. */
-  const list = playerShots(filmFrom(told, parts), parts, { ...WIDE_DEFAULT, captions: true });
+  /* Its motion graphic is there for the words to move over: with no picture, the line is the picture already and nothing is laid on it. */
+  const has = { ...parts, drawings: [DRAWN, { ...DRAWN, id: "d2", ref: { section: "s3", i: 1 } }] };
+  assert.deepEqual(playerShots(filmFrom(told, parts), parts).filter((x) => x.section === "s3" && x.shot === 2).map((x) => [x.bare, x.kinetic]), [[true, false]]);
+  const list = playerShots(filmFrom(told, has), has, { ...WIDE_DEFAULT, captions: true });
   const sh = list.find((x) => x.section === "s3" && x.shot === 2)!;
   assert.deepEqual([sh.kinetic, sh.captions], [true, false]);
   assert.ok(list.filter((x) => x !== sh).every((x) => !x.kinetic));
@@ -773,4 +790,18 @@ test("a row is a press that plays the film from its shot, and the Edit inside it
   assert.deepEqual([lit(), stopped, p.text("now-state")], [[`${real[2].section}:${real[2].shot - 1}`], 1, "playing"]);
   p.doc.fire("click", { target: { closest: (q: string) => (q === "[data-play-from]" ? { ...row, getAttribute: () => "0" } : q.startsWith("a, button") ? edit : null) }, preventDefault() { stopped++; } });
   assert.deepEqual([lit(), stopped], [[`${real[2].section}:${real[2].shot - 1}`], 1], "a press on Edit is not a press on the row");
+});
+
+test("a line standing in for a picture is nobody's picture: no face for the film, no drawing on day one, no piece of material used (decision 93)", () => {
+  const bare = shots.filter((s) => s.bare && s.sound.text);
+  assert.ok(bare.length > 5);
+  assert.deepEqual(facesOf(bare, () => undefined), []);
+  for (const s of roughShots(bare)) assert.deepEqual([s.look, s.drawing, s.bare], ["ghost", null, undefined]);
+  /* A quote kept in the material that happens to be the line said isn't in the film as a picture. */
+  const s = bare.find((x) => x.sound.mode === "vo")!;
+  const piece = (text: string) => ({ id: "m1", kind: "quote", words: text, title: "", who: "", off_at: null }) as unknown as Piece;
+  const now = { film, rules: [], finds: [], takes: [], drawings: [], clips: [], scenes: [], wide: WIDE_DEFAULT } as unknown as FilmNow;
+  const g = graphicOf(piece(s.sound.text));
+  assert.ok(g && "drawing" in g);
+  assert.equal(meet(now, [piece(s.sound.text)], new Map()).used.size, 0);
 });

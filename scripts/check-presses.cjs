@@ -1593,7 +1593,7 @@ async function main() {
     const film = page.url().split("?")[0];
     if (process.env.TOLD_SHOT) await page.screenshot({ path: process.env.TOLD_SHOT + "-film.png" });
     const shots = JSON.parse(await page.locator("#film-play").textContent()).shots.filter((x) => x.look !== "credits");
-    if (!shots.some((x) => x.sound.mode === "words" && x.kinetic)) return "no line is drawn on the picture";
+    if (!shots.some((x) => x.sound.mode === "words" && (x.kinetic || (x.bare && x.drawing.words.text)))) return "no line is drawn on the picture";
     if (shots.some((x) => x.sound.mode === "vo" || x.look === "you")) return "a shot still waits for a voice or for you on camera";
     await go(film + "?lens=rules");
     for (const rule of ["voice", "camera"]) if ((await page.locator('form[action$="/film/wide/' + rule + '"] button').getAttribute("aria-checked")) !== "false") return "the " + rule + " rule isn't off";

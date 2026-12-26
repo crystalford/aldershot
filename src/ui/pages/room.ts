@@ -20,6 +20,7 @@
  * would apologise is not.
  */
 
+import { STARTS as WAYS } from "./home-projects.ts";
 import { ACCENT, C, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { composer, workingRow, type FinishedJob, type WorkingJob } from "./home.ts";
@@ -175,8 +176,7 @@ export const STARTS: Start[] = [
   { name: "What happened, in order", what: "A story from everything you've recorded, by when it happened.", say: "what happened, in order" },
   { name: "Every time I say…", what: "A supercut: every moment that matches a phrase, and nothing else.", say: "every time I mention " },
 ];
-/** The one that isn't a sentence: a page to paste a script into. */
-export const START_SCRIPT = { name: "From a script", what: "Paste what you'll say. It becomes a film, a part at a time.", href: "/film/new" } as const;
+/* The ones that aren't a sentence are pages of their own, and are the same ones Projects offers (src/ui/pages/home-projects.ts): one list, so the two can't disagree about how you start. */
 
 /**
  * THE WAYS TO START, as a row of chips under the box.
@@ -191,7 +191,7 @@ export const START_SCRIPT = { name: "From a script", what: "Paste what you'll sa
 const CHIP = `flex:none;font-family:inherit;font-size:${SIZE.secondary};font-weight:500;padding:7px 13px;border-radius:999px;background:transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1);color:${C.ink70};border:none;cursor:pointer;text-decoration:none;white-space:nowrap`;
 function starters(recipes: NonNullable<RoomData["recipes"]>, attached: string[], said: string | null): string {
   return `<div class="starters" style="margin-top:18px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center">
-    <a href="${START_SCRIPT.href}" title="${esc(START_SCRIPT.what)}" style="${CHIP}">${START_SCRIPT.name}</a>
+    ${WAYS.filter((v) => v.href !== "/make" && v.href !== "/footage").map((v) => `<a href="${v.href}" title="${esc(v.what)}" style="${CHIP}">${esc(v.name)}</a>`).join("")}
     ${STARTS.map((v) => `<button class="make-card" type="button" data-make="${esc(v.say)}" title="${esc(v.what)}" style="${CHIP}">${esc(v.name)}</button>`).join("")}
   </div>
   ${recipesGroup(recipes, attached, said)}`;
@@ -643,7 +643,7 @@ function podcastCard(d: RoomData): string {
 
 /** The centre column: your footage. */
 /** Said where footage would be, to somebody with none. */
-export const NO_FOOTAGE = { head: "No footage yet", line: "Add a video and it's read once. After that, every cut, short and search from it costs nothing more.", press: "Add a video" } as const;
+export const NO_FOOTAGE = { head: "Working from your own recordings?", line: "Add a video. It is read once, and every cut you make from it after that is free.", press: "Add a video" } as const;
 
 function footage(d: RoomData): string {
   const st: RoomState = { tab: d.tab, attached: d.attached, ext: d.ext, who: d.who, q: d.q, mode: d.mode };
@@ -658,11 +658,10 @@ function footage(d: RoomData): string {
       ${any ? add("Add footage", false) : ""}
     </div>`;
   if (!any) {
-    return `<section style="margin-top:clamp(36px,7vh,64px)">${head}
-      <div style="margin-top:14px;padding:28px 24px;border-radius:${RADIUS.card};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08);text-align:center">
-        <div style="font-size:${SIZE.body};font-weight:600">${NO_FOOTAGE.head}</div>
-        <div style="margin:6px auto 0;max-width:440px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink45}">${NO_FOOTAGE.line}</div>
-        <div style="margin-top:16px;display:flex;justify-content:center">${add(NO_FOOTAGE.press, true)}</div>
+    return `<section style="max-width:760px;margin:clamp(28px,5vh,44px) auto 0">
+      <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:14px 16px;border-radius:${RADIUS.card};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08)">
+        <span style="flex:1 1 260px;min-width:0;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink45}"><b style="font-weight:600;color:${C.ink}">${NO_FOOTAGE.head}</b><br>${NO_FOOTAGE.line}</span>
+        ${add(NO_FOOTAGE.press, false)}
       </div>
       ${podcastCard(d)}
     </section>`;

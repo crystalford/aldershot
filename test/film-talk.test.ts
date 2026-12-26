@@ -341,7 +341,7 @@ test("Talk, at the playhead: the button and where the playhead is, heard once an
   const p = (await getFilmPlan(db, id))!;
   const page = renderFilm({ projectId: id, title: "t", plan: p, rules: [], talk: [], notes: [], scope: null });
   const form = page.slice(page.indexOf('<form class="film-say"'), page.indexOf("</form>", page.indexOf('<form class="film-say"')));
-  assert.match(form, /<button type="button" class="film-mic" title="Say it instead of typing\. It lands at the playhead\." aria-label="Say it instead of typing"[^>]*>[\s\S]*?<span class="film-mic-label"><\/span><\/button>/);
+  assert.match(form, /<button type="button" class="film-mic" title="Say it instead of typing\. It lands at the playhead\." aria-label="Say it instead of typing"[^>]*>[\s\S]*?<span class="film-mic-label">Speak<\/span><\/button>/);
   assert.match(form, /<span class="film-mic-at" data-content[^>]*>at 0:00<\/span>/);
   assert.ok(form.indexOf("film-mic") < form.indexOf('type="submit"'), "the microphone sits before Send");
   assert.match(form, new RegExp(`<button type="submit"[^>]*>${TALK_SEND}</button>`));

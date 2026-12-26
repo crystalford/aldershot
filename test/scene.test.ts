@@ -377,9 +377,9 @@ test("ACCEPTANCE: a shot changed after its section's scene was made is its own a
   assert.ok(!page([]).includes(JOB.meanwhile) && !page([]).includes('data-job="picture"'), "a shot that is the scene's says nothing of the kind");
   /* Only a shot changed since is cut to: one that is still the scene's stays the scene's, whatever it happens to have. */
   const flat = shotsNow({ ...n, scenes: [] } as never), has = { find: { url: "https://example.org/v", source: "An archive", atS: 4 } };
-  assert.ok(withScenes(flat.map((x, i) => (i === AT.i ? { ...x, ...has, faint: false } : x)), n.scenes)[AT.i].scene);
-  assert.equal(withScenes(flat.map((x, i) => (i === AT.i ? { ...x, ...has, faint: false, apart: true as const } : x)), n.scenes)[AT.i].scene, undefined);
-  assert.ok(withScenes(flat.map((x, i) => (i === AT.i ? { ...x, ...has, faint: true, apart: true as const } : x)), n.scenes)[AT.i].scene, "and a ghost is nothing to show");
+  assert.ok(withScenes(flat.map((x, i) => (i === AT.i ? { ...x, ...has, faint: false, bare: undefined } : x)), n.scenes)[AT.i].scene);
+  assert.equal(withScenes(flat.map((x, i) => (i === AT.i ? { ...x, ...has, faint: false, bare: undefined, apart: true as const } : x)), n.scenes)[AT.i].scene, undefined);
+  assert.ok(withScenes(flat.map((x, i) => (i === AT.i ? { ...x, ...has, faint: true, bare: undefined, apart: true as const } : x)), n.scenes)[AT.i].scene, "and a ghost is nothing to show");
 });
 
 test("the encoder reads the clip forward for the stretch it draws, puts every clip in place before it draws, and stops if there is no picture", () => {

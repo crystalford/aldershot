@@ -57,7 +57,7 @@ export const usable = (p: Piece): boolean => {
 /** The script's lines beside the material: what each still needs, what fits it, and which pieces are in the film. */
 export function meet(now: FilmNow, all: readonly Piece[], jobs: ReadonlyMap<string, FetchJob>): { lines: MaterialLine[]; used: Set<string> } {
   const pieces = all.filter((p) => !p.off_at), can = pieces.filter(usable), shots = shotsNow(now);
-  const playing = new Set(shots.flatMap((s) => [s.clip?.src, s.image].filter((x): x is string => !!x).map((x) => x.split("#")[0]))), drawn = new Set(shots.flatMap((s) => (s.drawing ? [s.drawing.words.text, s.drawing.words.items].filter(Boolean) : [])));
+  const playing = new Set(shots.flatMap((s) => [s.clip?.src, s.image].filter((x): x is string => !!x).map((x) => x.split("#")[0]))), drawn = new Set(shots.flatMap((s) => (s.drawing && !s.bare ? [s.drawing.words.text, s.drawing.words.items].filter(Boolean) : [])));
   const linked = new Set(now.finds.filter((f) => f.yours).map((f) => `${f.url} ${Math.round(f.startS)}`));
   const used = new Set(
     pieces

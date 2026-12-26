@@ -191,7 +191,7 @@ test("the wording is checked, and only the figures are exempt", () => {
   const visible = gateCanSee(html);
   for (const words of [
     "of that bought nothing &mdash;",
-    "that failed. Absorbed rather than charged on, which is what makes it worth watching.",
+    "that failed. You pay for those too, so watch this number.",
   ]) {
     assert.ok(
       visible.includes(words),

@@ -48,7 +48,7 @@
  */
 import { MAX_CPS } from "./captions.ts";
 import type { PlayShot } from "./film-player.ts";
-import { DESIGNS } from "./sketch.ts";
+import { designName } from "./sketch.ts";
 
 export const HOLD_S = 20;
 export const DRAWN_RUN = 3;
@@ -74,7 +74,7 @@ const labelOf = (s: PlayShot) => short(s.what) || `Scene ${s.sceneN}, shot ${s.s
 const item = (s: PlayShot, note: string): PictureItem => ({ ref: refOf(s), startS: s.startS, label: labelOf(s), note });
 
 /** A drawing that is made and plays as itself: not a ghost drawn as its words, not inside a scene, not the words as they are said. */
-const drawn = (s: PlayShot) => s.look === "drawing" && !s.faint && !s.scene && !!s.drawing && s.drawing.design !== "captions";
+const drawn = (s: PlayShot) => s.look === "drawing" && !s.faint && !s.bare && !s.scene && !!s.drawing && s.drawing.design !== "captions";
 /** A picture that does not move by itself and is made: a still, or a drawing. */
 const still = (s: PlayShot) => !s.scene && (s.look === "picture" || drawn(s));
 const wordsOf = (s: PlayShot) => Object.values(s.drawing?.words ?? {}).join(" ").replace(/\s+/g, " ").trim();
@@ -109,8 +109,8 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
   const alike = runs(shots, (s) => drawn(s) && !cards.has(refOf(s)), (a, b) => a.drawing!.design === b.drawing!.design, false).filter((r) => r.length >= SAME_RUN);
   if (alike.length) {
     const most = alike.reduce((a, b) => (b.length > a.length ? b : a));
-    const name = DESIGNS[most[0]!.drawing!.design].name;
-    add("design", `${alike.length === 1 ? `${most.length} drawings running are` : `In ${alike.length} places, up to ${most.length} drawings running are`} the same design${alike.length === 1 ? `, ${name}` : ""}. Give one of them a different design.`, alike.map((r) => item(r[0]!, `the first of ${r.length}, ${DESIGNS[r[0]!.drawing!.design].name}`)));
+    const name = designName(most[0]!.drawing!.design);
+    add("design", `${alike.length === 1 ? `${most.length} drawings running are` : `In ${alike.length} places, up to ${most.length} drawings running are`} the same design${alike.length === 1 ? `, ${name}` : ""}. Give one of them a different design.`, alike.map((r) => item(r[0]!, `the first of ${r.length}, ${designName(r[0]!.drawing!.design)}`)));
   }
 
   const dense = shots.filter((s) => drawn(s) && s.dur > 0 && wordsOf(s).length / s.dur > MAX_CPS);

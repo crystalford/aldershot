@@ -179,7 +179,7 @@ test("a run that came back without a shot says so; one that failed says so", asy
   assert.equal(now.busy.size, 0);
   assert.equal(now.failed, false);
   const html = renderFilm({ projectId: id, title: "t", plan, rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed });
-  assert.match(html, /Scout came back without one shot\.<\/span> <a href="\/p\/[^"]+\/scout"[^>]*>The board</);
+  assert.match(html, /Scout couldn’t find a picture for one shot\.<\/span> <a href="\/p\/[^"]+\/scout"[^>]*>See where he looked</);
 
   raw.prepare("UPDATE scout_runs SET status = 'failed' WHERE id = ?").run(runId);
   const runs = await fillRuns(db, id);

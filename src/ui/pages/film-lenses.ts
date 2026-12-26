@@ -336,8 +336,8 @@ function doubtsBlock(projectId: string, claims: Claim[], doubts: { all: Doubt[];
   const rows = doubtRows(doubts.all, claims);
   const aside = doubts.all.filter((d) => !d.on);
   return `<div id="doubts" style="margin-top:28px;scroll-margin-top:96px">
-    <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span style="font-size:12px;font-weight:600;color:${C.ink70}">The doubter’s patterns</span>${rows.length ? `<span data-content style="font-size:11.5px;font-variant-numeric:tabular-nums;color:${C.ink45}">${esc(doubtStat(rows))}</span>` : ""}</div>
-    <div style="margin-top:4px;font-size:12.5px;line-height:1.55;color:${C.ink45};text-wrap:pretty">What someone who doesn’t believe the film would say. You say which claims answer each one and how it stands; nothing here judges it.</div>
+    <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span style="font-size:12px;font-weight:600;color:${C.ink70}">What a doubter would say</span>${rows.length ? `<span data-content style="font-size:11.5px;font-variant-numeric:tabular-nums;color:${C.ink45}">${esc(doubtStat(rows))}</span>` : ""}</div>
+    <div style="margin-top:4px;font-size:12.5px;line-height:1.55;color:${C.ink45};text-wrap:pretty">Objections somebody could raise. You say which of your claims answers each one, and whether it holds.</div>
     ${doubts.why ? `<div role="alert" data-content style="margin-top:10px;font-size:12.5px;color:${ACCENT.red}">${esc(doubts.why)}</div>` : ""}
     ${rows.length ? `<div style="margin-top:10px;border-bottom:1px solid ${C.hairline}">${rows.map((r) => doubtRow(projectId, claims, r)).join("")}</div>` : ""}
     <details data-doubt-new${doubts.why ? " open" : ""} style="margin-top:12px">
@@ -370,8 +370,8 @@ export function argumentLens(projectId: string, claims: Claim[], searches: Reado
             <span data-content style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">${esc(c.scene)}</span>
             ${
               r
-                ? `<span style="display:block;margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.green};font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}"><span data-content>“${esc(r.says)}”</span><br>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline"><span data-content>${esc(r.from || r.url)}</span> &nearr;</a>` : `<span data-content style="color:${C.ink}">${esc(r.from)}</span>`}<br>${r.standing ? `<span data-standing="${r.standing}" style="font-size:${SIZE.meta};font-weight:600;color:${STANDING_INK[r.standing]}">${STANDING_SAYS[r.standing]}</span><br>` : ""}<span style="font-size:${SIZE.meta};color:${C.ink45}">${receiptSays(r)}</span></span>`
-                : `<span style="display:block;margin-top:8px;padding-left:10px;border-left:2px solid ${ACCENT.red};font-size:${SIZE.secondary};color:${C.ink}">Nothing backs this yet.${
+                ? `<span style="display:block;margin-top:8px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}"><span data-content>“${esc(r.says)}”</span><br>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline"><span data-content>${esc(r.from || r.url)}</span> &nearr;</a>` : `<span data-content style="color:${C.ink}">${esc(r.from)}</span>`}<br>${r.standing ? `<span data-standing="${r.standing}" style="font-size:${SIZE.meta};font-weight:600;color:${STANDING_INK[r.standing]}">${STANDING_SAYS[r.standing]}</span><br>` : ""}<span style="font-size:${SIZE.meta};color:${C.ink45}">${receiptSays(r)}</span></span>`
+                : `<span style="display:block;margin-top:8px;font-size:${SIZE.secondary};color:${C.ink}">Nothing backs this yet.${
                     /* Where sending Scout for it stands (src/claim-scout.ts): out, back with something to read, or back with nothing. */
                     searchSays(searches.get(`${c.ref.section}:${c.ref.i}`)) ? `<span class="claim-search" data-state="${searches.get(`${c.ref.section}:${c.ref.i}`)!.state}" style="display:block;margin-top:4px;font-size:${SIZE.meta};color:${C.ink70}">${searchSays(searches.get(`${c.ref.section}:${c.ref.i}`))}</span>` : ""
                   }</span>`

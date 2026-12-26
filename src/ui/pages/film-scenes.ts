@@ -46,7 +46,7 @@ function card(projectId: string, sid: string, c: ShotCard): string {
     <a href="/p/${esc(projectId)}/film/shot?at=${at(c.ref)}" data-content style="display:block;margin-top:6px;font-size:14px;line-height:1.5;color:${C.ink};text-decoration:none;text-wrap:pretty">${esc(c.pic)}</a>
     ${
       c.line
-        ? `<div data-content style="margin-top:8px;padding-left:10px;border-left:2px solid ${c.lineRecorded ? ACCENT.green : c.lineYours ? "rgba(236,236,241,0.25)" : "rgba(236,236,241,0.15)"};font-size:13px;line-height:1.55;color:${c.lineYours && !c.lineRecorded ? "rgba(236,236,241,0.6)" : C.ink}">${esc(c.line)}</div>`
+        ? `<div data-content style="margin-top:8px;font-size:13px;line-height:1.55;color:${c.lineYours && !c.lineRecorded ? "rgba(236,236,241,0.6)" : C.ink}">${esc(c.line)}</div>`
         : ""
     }
     ${c.busy ? `<div data-content style="margin-top:8px;font-size:12px;color:#B9C6FF">${c.busy}</div>` : ""}

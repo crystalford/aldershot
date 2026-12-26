@@ -76,7 +76,7 @@ test("resting on attribution: claims with nothing, and claims the person said re
   ];
   const weak = argumentChecks(film, claims)[1];
   assert.equal(weak.kind, "weak");
-  assert.equal(weak.name, "Resting on attribution");
+  assert.equal(weak.name, "Claims that need a better source");
   assert.deepEqual(weak.items, [
     { label: "It was made of numbers.", ref: { section: "s1", i: 1 }, startS: 20, note: "Nothing yet" },
     { label: "Published in 1634.", ref: { section: "s4", i: 1 }, startS: 130, note: "Someone’s word" },
@@ -108,9 +108,9 @@ test("a long line is cut at a word, with the mark that says it was", () => {
 test("on the page: each check with its dot, its count and its rows, every row a link to the shot's claim", () => {
   const claims = [claim("s1", 1, "It was made of numbers.", null, 20), claim("s4", 1, "Published in 1634.", receipt("confirmed"), 130)];
   const html = argumentLens("p1", claims, new Map(), argumentChecks(film, claims));
-  assert.match(html, /data-check="bare" data-state="stop"[\s\S]*Scenes with no claim<\/span><span data-content[^>]*>2<\/span>/);
+  assert.match(html, /data-check="bare" data-state="stop"[\s\S]*Parts that make no claim<\/span><span data-content[^>]*>2<\/span>/);
   assert.match(html, /href="\/p\/p1\/film\/shot\?at=s2%3A0#claim"[^>]*>2 · The thesis<\/a>/);
-  assert.match(html, /data-check="weak" data-state="look"[\s\S]*Resting on attribution<\/span><span data-content[^>]*>1<\/span>/);
+  assert.match(html, /data-check="weak" data-state="look"[\s\S]*Claims that need a better source<\/span><span data-content[^>]*>1<\/span>/);
   assert.match(html, /href="\/p\/p1\/film\/shot\?at=s1%3A1#claim"[^>]*>It was made of numbers\.<\/a><span data-content data-note[^>]*>Nothing yet<\/span>/);
   /* A scene's row has nothing to tell apart, and says nothing more. */
   assert.match(html, />2 · The thesis<\/a><\/div>/);
@@ -119,7 +119,7 @@ test("on the page: each check with its dot, its count and its rows, every row a 
   /* A check with nothing to do has its sentence and no count. */
   const fine = [claim("s1", 1, "a", receipt("confirmed")), claim("s2", 0, "b", receipt("confirmed")), claim("s4", 1, "c", receipt("confirmed")), claim("s5", 0, "d", receipt("confirmed"))];
   const quiet = argumentLens("p1", fine, new Map(), argumentChecks(film, fine));
-  assert.match(quiet, /data-check="bare" data-state="ok"[\s\S]*Scenes with no claim<\/span><\/div>/);
+  assert.match(quiet, /data-check="bare" data-state="ok"[\s\S]*Parts that make no claim<\/span><\/div>/);
   /* And a film with no claims shows none of it. */
   assert.doesNotMatch(argumentLens("p1", [], new Map(), argumentChecks(film, [])), /arg-checks/);
 });

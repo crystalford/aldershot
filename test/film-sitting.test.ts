@@ -28,7 +28,7 @@ test("milestones: what the film can do so far, counted in things, the first not 
   assert.deepEqual(ms.map((m) => m.name), ["The whole film plays", "Every line in your voice", "Every shot has a picture", "Safe to publish"]);
   const lines = all.filter((x) => x.b.sound.mode === "vo"), rec = lines.filter((x) => x.b.sound.status === "rec").length;
   const pic = all.filter((x) => pictureNeed(x.b) === "done").length, waiting = all.filter((x) => pictureNeed(x.b) === "waiting").length;
-  assert.deepEqual(ms.map((m) => m.count), ["From the first minute — ghosts and all.", `${rec} of ${lines.length} lines`, `${pic} of ${all.length} shots`, `${waiting} finds and drawings to check`]);
+  assert.deepEqual(ms.map((m) => m.count), ["From start to finish, with your words where a picture is missing.", `${rec} of ${lines.length} lines`, `${pic} of ${all.length} shots`, `${waiting} finds and drawings to check`]);
   assert.deepEqual(ms.map((m) => m.state), ["Done", "Next", "Later", "Later"]);
   assert.deepEqual(ms[1].go, { label: "Record the rest", to: "booth" });
   assert.equal(ms[0].go, null);
@@ -39,7 +39,7 @@ test("milestones: what the film can do so far, counted in things, the first not 
   const done = filmFrom(one, { rules: [{ id: "k", on: true, kind: "picture", section: "s1", block: 0, status: "approved", at: 9 }, { id: "r", on: true, kind: "sound", section: "s1", block: 0, sound: "rec", at: 9 }] as SectionRule[] });
   const finished = milestones(done);
   assert.deepEqual([finished.map((m) => m.state), finished[3].count, finished.every((m) => !m.go)], [["Done", "Done", "Done", "Done"], "Every claim backed, every find checked", true]);
-  for (const s of ["The whole film plays", "From the first minute — ghosts and all.", "Every line in your voice", "Every shot has a picture", "Safe to publish", "Every claim backed, every find checked", " finds and drawings to check", "Record the rest", "Record the script"]) assert.ok(studio.includes(s), s);
+  for (const s of ["The whole film plays", "Every line in your voice", "Every shot has a picture", "Safe to publish", "Every claim backed, every find checked", " finds and drawings to check", "Record the rest", "Record the script"]) assert.ok(studio.includes(s), s);
 });
 
 test("a sitting: about twenty minutes, eight things at most, whole scenes, nearest done first — and a line to record", () => {

@@ -47,5 +47,5 @@ test("a chat says when the open model answered, and not when Claude did; the key
   assert.equal(idx.match(/if \((?:said\.trim\(\) && )?answeredOpen\(env\)\) await w\.write\(enc\.encode\(sse\(\{ note: OPEN_SAYS \}\)\)\);/g)?.length, 2, "both conversations");
   assert.match(readFileSync("src/ui/pages/film-talk.ts", "utf8"), /else if \(m\.note && started\) note = m\.note;/);
   assert.match(readFileSync("src/ui/client.ts", "utf8"), /else if \(m\.note && started\) \{/);
-  for (const w of ["Sketch", "Scout", "conversations", "Working out what you meant", "reading long footage"]) assert.ok(OWN_KEY_WHAT.includes(w), w);
+  for (const w of ["the drawings", "Scout", "talking to your film", "Working out what you meant", "reading long footage"]) assert.ok(OWN_KEY_WHAT.includes(w), w);
 });

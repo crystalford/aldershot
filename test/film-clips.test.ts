@@ -47,7 +47,7 @@ test("ACCEPTANCE: a clip on a shot of you is that shot's picture, and the film s
   const before = await w.now();
   const b0 = before.film.sections.find((s) => s.id === w.you.section)!.blocks[w.you.i];
   assert.equal(pictureNeed(b0), "empty", "a shot only you can film starts out as something to fill");
-  assert.equal(shotOf(shotsNow(before), before.film, w.you).look, "you");
+  assert.equal(shotOf(shotsNow(before), before.film, w.you).bare, true);
 
   await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...clip() }, Date.now());
   const now = await w.now();
@@ -81,7 +81,7 @@ test("the newest clip is the one in the film; taking it off takes them all off a
   now = await w.now();
   /* The older one doesn't come back in its place. */
   assert.equal(clipOf(now.clips, w.you), null);
-  assert.equal(shotOf(shotsNow(now), now.film, w.you).look, "you");
+  assert.equal(shotOf(shotsNow(now), now.film, w.you).bare, true);
   assert.equal(pictureNeed(now.film.sections.find((s) => s.id === w.you.section)!.blocks[w.you.i]), "empty");
   /* Both rows are still there. */
   assert.equal((w.raw.prepare("SELECT COUNT(*) AS n FROM film_clips").get() as { n: number }).n, 2);
@@ -119,7 +119,7 @@ test("a clip put on a shot before its picture was changed isn't the new picture'
   await editShot(w.db, w.id, (await getFilmPlan(w.db, w.id))!, w.you, { kind: "you", what: "You, at the desk" });
   now = await w.now();
   assert.equal(now.clips.length, 0);
-  assert.equal(shotOf(shotsNow(now), now.film, w.you).look, "you");
+  assert.equal(shotOf(shotsNow(now), now.film, w.you).bare, true);
   /* A clip uploaded now is the picture again. */
   await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...clip({ key: "u/u1/films/f/clips/again.mp4" }) }, Date.now() + 10_000);
   now = await w.now();
@@ -461,8 +461,8 @@ test("ACCEPTANCE: the file of a found shot, brought by the person, plays in plac
   let now = await w.now();
   const was = shotOf(shotsNow(now), now.film, ref);
   assert.equal(now.film.sections.find((s) => s.id === "s6")!.blocks[0].picture.kind, "found");
-  assert.equal(was.look, "framed");
-  assert.equal(was.label, "Scout’s find, preview");
+  assert.equal(was.bare, true);
+  assert.equal(was.label, "No picture yet", "nothing has been found for it yet");
   assert.equal(was.by, null, "a preview isn't credited until it is in the film");
   assert.notEqual(pictureNeed(now.film.sections.find((s) => s.id === "s6")!.blocks[0]), "done");
 
@@ -494,8 +494,8 @@ test("ACCEPTANCE: the file of a found shot, brought by the person, plays in plac
   await dropFilmClips(w.db, w.id, ref);
   now = await w.now();
   const back = shotOf(shotsNow(now), now.film, ref);
-  assert.equal(back.look, "framed");
-  assert.equal(back.label, "Scout’s find, preview");
+  assert.equal(back.bare, true);
+  assert.equal(back.label, "No picture yet");
   assert.equal(back.by, null);
 });
 

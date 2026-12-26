@@ -1,7 +1,7 @@
 /**
  * Finishing for everyone (src/film-player.ts, citedDrawing): a find whose
  * footage isn't here is drawn as what it says — Scout's checked words and
- * whose they are — and a link nobody checked stays a card saying where it is.
+ * whose they are — and a link nobody checked is the line as its picture, and its label says whose link.
  */
 
 import { test } from "node:test";
@@ -26,12 +26,11 @@ test("Scout's find is its words, typed, with whose they are — labelled as some
   assert.doesNotMatch(frame, /Linked, not downloaded/);
 });
 
-test("a link the person pasted, or a find with no words, stays a card saying where it is", () => {
+test("a link the person pasted, or a find with no words, is the line as its picture, and its label says whose link", () => {
   assert.equal(citedDrawing({ ...base, yours: true }), null);
   assert.equal(citedDrawing({ ...base, quote: "  " }), null);
   const pasted = shotWith({ ...base, yours: true });
-  assert.equal(pasted.look, "framed");
-  assert.ok(shotFrame(pasted).includes("Linked, not downloaded — "));
+  assert.deepEqual([pasted.look, pasted.bare, pasted.drawing?.design, pasted.label], ["drawing", true, "line", "Your link, preview"]);
   assert.equal(citedDrawing({ ...base, channel: null, title: "Only a title" })!.words.who, "Only a title");
   assert.equal(citedDrawing({ ...base, quote: "x".repeat(900) })!.words.text.length, 400);
 });

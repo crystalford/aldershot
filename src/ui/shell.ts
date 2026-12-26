@@ -1007,7 +1007,7 @@ img{opacity:1;animation:imgIn .22s ease}
 [data-mark]:hover span span:nth-child(3){animation-delay:.24s}
 @keyframes markRead{0%,100%{filter:brightness(1)}45%{filter:brightness(1.9)}}
 @media (prefers-reduced-motion: reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
-::selection{background:rgba(217,179,106,0.3)}
+::selection{background:rgba(143,180,255,0.3)}
 html{scrollbar-gutter:stable}
 /* The browser's own controls (a sound player, a date, a scrollbar) are drawn for a dark page: the sound player in a cut was a white pill. */
 :root{color-scheme:dark}

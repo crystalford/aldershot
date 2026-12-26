@@ -30,7 +30,7 @@ const CLAIMS = [claim("s1", 0, "Kepler wrote a journey to the Moon.", receipt, 1
 
 test("the three ways a doubt stands are the canvas's, each said and each asked with what it means", () => {
   assert.deepEqual([...STANDS], ["holds", "turns", "open"]);
-  assert.deepEqual(STANDS_SAYS, { holds: "Holds up", turns: "Turns around", open: "Can’t be settled" });
+  assert.deepEqual(STANDS_SAYS, { holds: "Holds up", turns: "Has a point", open: "Can’t be settled" });
   for (const s of STANDS) assert.ok(STANDS_ASKS[s].startsWith(STANDS_SAYS[s] + ": "), s);
   assert.equal(standsOf("turns"), "turns");
   assert.equal(standsOf("toString"), undefined);
@@ -83,9 +83,9 @@ test("doubts laid against the film's claims: in the order written, answers in fi
 
 test("the count, in things, and only the kinds there are", () => {
   const rows = (kinds: Doubt["stands"][]) => doubtRows(kinds.map((k, i) => doubt(String(i), "d", k, [], i)), []);
-  assert.equal(doubtStat(rows(["holds", "holds", "holds", "holds", "turns", "turns", "turns", "open"])), "8 doubts · 4 hold up · 3 turn around · 1 can’t be settled");
+  assert.equal(doubtStat(rows(["holds", "holds", "holds", "holds", "turns", "turns", "turns", "open"])), "8 doubts · 4 hold up · 3 have a point · 1 can’t be settled");
   assert.equal(doubtStat(rows(["holds"])), "1 doubt · 1 holds up");
-  assert.equal(doubtStat(rows(["turns"])), "1 doubt · 1 turns around");
+  assert.equal(doubtStat(rows(["turns"])), "1 doubt · 1 has a point");
   assert.equal(doubtStat(rows(["open", "open"])), "2 doubts · 2 can’t be settled");
 });
 
@@ -164,12 +164,12 @@ test("the sample's eight arrive once, on a sample film that has never had a doub
 test("on the page: each doubt a row with what it comes to and how it stands, opening onto its answers and its form", () => {
   const all = [doubt("d1", "Space travel was fiction first", "holds", ["s2:1", "s3:0"], 1), doubt("d2", "Too convenient", "turns", [], 2), doubt("d3", "Part of the template", "open", [], 3), doubt("d4", "An old one", "holds", [], 4, false)];
   const html = argumentLens("p1", CLAIMS, new Map(), [], { all, why: null });
-  assert.match(html, /id="doubts"[\s\S]*The doubter’s patterns<\/span><span data-content[^>]*>3 doubts · 1 holds up · 1 turns around · 1 can’t be settled<\/span>/);
+  assert.match(html, /id="doubts"[\s\S]*What a doubter would say<\/span><span data-content[^>]*>3 doubts · 1 holds up · 1 has a point · 1 can’t be settled<\/span>/);
   assert.match(html, /<details data-doubt="d1" data-stands="holds" style[\s\S]*?>Space travel was fiction first<\/span>\s*<span data-content[^>]*>Answered by 2 claims · 1 has nothing behind it<\/span>\s*<span data-stand[^>]*>Holds up<\/span>/);
   /* Said to turn around, with nothing shown: marked. Can't be settled with nothing: not. */
   assert.match(html, /<details data-doubt="d2" data-stands="turns" data-bare /);
   assert.match(html, /<details data-doubt="d3" data-stands="open" style/);
-  assert.match(html.slice(html.indexOf('data-doubt="d2"'), html.indexOf('data-doubt="d3"')), /<span data-stand[^>]*>Turns around<\/span>/);
+  assert.match(html.slice(html.indexOf('data-doubt="d2"'), html.indexOf('data-doubt="d3"')), /<span data-stand[^>]*>Has a point<\/span>/);
   assert.match(html.slice(html.indexOf('data-doubt="d3"'), html.indexOf("data-doubt-new")), /<span data-stand[^>]*>Can’t be settled<\/span>/);
   /* Its answers, each a link to the shot's claim; the one with nothing behind it says so. */
   const d1 = html.slice(html.indexOf('data-doubt="d1"'), html.indexOf('data-doubt="d2"'));
@@ -208,7 +208,7 @@ test("a form that came back says why, with the new one open; no doubts, no count
   assert.match(back, /<div role="alert" data-content[^>]*>Say how the doubt stands\.<\/div>/);
   assert.match(back, /<details data-doubt-new open /);
   const none = argumentLens("p1", CLAIMS, new Map(), [], { all: [], why: null });
-  assert.match(none, /The doubter’s patterns<\/span><\/div>/);
+  assert.match(none, /What a doubter would say<\/span><\/div>/);
   assert.doesNotMatch(none, /role="alert"|data-doubt-aside|data-doubt="/);
   assert.match(none, /<details data-doubt-new style/);
   assert.doesNotMatch(argumentLens("p1", CLAIMS, new Map(), []), /id="doubts"/);
