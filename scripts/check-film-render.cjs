@@ -13,7 +13,8 @@
  *   - every shot is its own picture, changing where the film says it does;
  *   - the take is heard under its line and nowhere else;
  *   - a drawing moves, drawn moment by moment by the player's own engine,
- *     and a shot that isn't a drawing holds still;
+ *     and a shot with no picture is its line, lighting as it is said
+ *     (decision 93);
  *   - a clip of the person's own on a shot plays, and holds its last frame
  *     when it is shorter than the shot;
  *   - a section's first shot dissolves in, as the player does it: darker at
@@ -187,14 +188,14 @@ async function main() {
   if (under === null || under < -40) bad.push(`the take isn't heard under the first line (${under} dB)`);
   if (after === null || after > -80) bad.push(`there is sound under the second shot, which has no take (${after} dB)`);
 
-  /* The drawing moves; a shot that isn't one holds. */
+  /* The drawing moves; so does the shot after it, which has no picture and is its line, lighting word by word. */
   const second = shots[0], third = shots[0] + shots[1];
   const moved = frameDiff(file, second + 0.15, third - 0.15);
   const held = frameDiff(file, third + 0.9, third + shots[2] - 0.15);
   const dark = brightness(file, third + 0.02), clear = brightness(file, third + 1.2);
   if (!(dark < clear * 0.8)) bad.push(`the third shot doesn't dissolve in: ${dark.toFixed(1)} at its start, ${clear.toFixed(1)} once clear`);
   if (!(moved > 2)) bad.push(`the drawing in the second shot doesn't move (${moved.toFixed(2)})`);
-  if (!(held < 0.5)) bad.push(`the third shot, which isn't a drawing, moves (${held.toFixed(2)})`);
+  if (!(held > 1)) bad.push(`the third shot has no picture, and its line doesn't light as it is said (${held.toFixed(2)})`);
 
   /* The clip: it plays, then its last frame holds to the end of its shot, and the shot is still its own length. */
   const clipStart = shots.slice(0, CLIP_AT).reduce((a, b) => a + b, 0), clipLen = shots[CLIP_AT];
