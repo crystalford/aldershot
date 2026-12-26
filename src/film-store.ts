@@ -19,6 +19,7 @@ import { needsDepth } from "./depth-move.ts";
 import { CLIP_KINDS, clipRules, clipSoundAt, filmClips, piecesOn, withClipSound, type FilmClip } from "./film-clips.ts";
 import { isLook, LOOK_NAME, type Look } from "./picture-look.ts";
 import { depthToRead, drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
+import { huntRuns } from "./film-hunt-run.ts";
 import { ulid } from "./id.ts";
 import type { LinkCheck } from "./link-check.ts";
 import { addToPlan, scriptToFilm, type FilmOf, type ScriptIn } from "./film-script.ts";
@@ -802,6 +803,22 @@ export async function pasteLink(db: D1Database, projectId: string, plan: FilmPla
 }
 
 /**
+ * What Scout found by reading a video (src/film-hunt.ts), on its shot: the
+ * same `link` rule, marked as his, with the words he chose it for. A shot of
+ * somebody speaking is made as long as they speak for, as a rule that can be
+ * switched off, unless its length was set by hand.
+ */
+export async function linkFound(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, link: NonNullable<SectionRule["link"]> & { atS: number; tillS: number }, heard: boolean, now = Date.now()): Promise<boolean> {
+  const sec = plan.sections.find((s) => s.id === ref.section), b = sec?.blocks[ref.i];
+  if (!sec || !b || !isReal(b.picture.kind)) return false;
+  const name = `“${sec.title}”, shot ${ref.i + 1}`, long = link.tillS - link.atS;
+  await addFilmRule(db, projectId, { kind: "link", section: ref.section, block: ref.i, link, text: `${name}: Scout found it in “${link.title ?? link.url}”.` }, plan.acts.length, now);
+  if (heard && !(await getFilmRules(db, projectId, plan.acts.length)).some((r) => r.on && r.kind === "shot" && r.section === ref.section && r.block === ref.i && r.secs))
+    await addFilmRule(db, projectId, { kind: "shot", section: ref.section, block: ref.i, secs: long, text: `${name}: as long as its clip, ${long} seconds.` }, plan.acts.length, now);
+  return true;
+}
+
+/**
  * A line's take, or a shot's drawing, picked as the one in the film (the
  * canvas's "Use this one", "Pick one to put it back"): a `pick` rule. Only
  * one that is this shot's and still true of it — a take of the words it has
@@ -862,7 +879,8 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan)
   const [rules, scouted0, runs, takes0, drawings0, wide, checks, watched, clips0, music, scenes0] = await Promise.all([
     getFilmRules(db, projectId, plan.acts.length),
     crewFinds(db, projectId),
-    fillRuns(db, projectId),
+    /* Both ways Scout is sent, newest first: with the person's own computer (src/film-hunt-run.ts) and without. */
+    Promise.all([fillRuns(db, projectId), huntRuns(db, projectId)]).then((x) => x.flat().sort((a, b) => b.createdAt - a.createdAt)),
     filmTakes(db, projectId),
     filmDrawings(db, projectId),
     getWide(db, projectId),

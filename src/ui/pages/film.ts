@@ -72,7 +72,7 @@ import type { TalkLine } from "../../film-talk-store.ts";
 import { LOOK_SCRIPT, renderTalk, TALK_SCRIPT, type DirectionShown } from "./film-talk.ts";
 import { playerScript, renderNow } from "./film-player.ts";
 import { argumentLens, readLens, scriptLens, todoLens } from "./film-lenses.ts";
-import { card, cardsOf, unvoiced } from "./film-board.ts";
+import { card, cardsOf, type Findable, unvoiced } from "./film-board.ts";
 import { timeSide, timeTracks } from "./film-timeline.ts";
 export * from "./film-board.ts";
 import { heldSays, reviewQueue, unreadNames } from "../../film-review.ts";
@@ -106,7 +106,7 @@ const firstUnrecorded = (s: ComputedSection) => {
 const note = (n: TalkLine) =>
   `<div style="margin-top:6px;display:flex;gap:8px;align-items:baseline;font-size:${SIZE.meta};color:${C.ink70}"><span style="flex:none;color:${C.ink}">◆</span><span data-content style="min-width:0">“${esc(n.text)}”</span><span style="flex:none;font-weight:600;color:rgba(236,236,241,0.6)">Note</span></div>`;
 
-function scene(s: ComputedSection, open: boolean, projectId: string, busy: ReadonlySet<string>, findable: ReadonlySet<string>, notes: TalkLine[], claimsOpen: ReadonlySet<string>, making = "", shots: ReadonlyMap<string, PlayShot> = new Map(), music = false, ways: ReadonlyMap<string, OnItsWay> = new Map()): string {
+function scene(s: ComputedSection, open: boolean, projectId: string, busy: ReadonlySet<string>, findable: Findable, notes: TalkLine[], claimsOpen: ReadonlySet<string>, making = "", shots: ReadonlyMap<string, PlayShot> = new Map(), music = false, ways: ReadonlyMap<string, OnItsWay> = new Map()): string {
   const need = sectionNeed(s, busy, claimsOpen);
   const firstClaim = s.blocks.findIndex((_, i) => claimsOpen.has(`${s.id}:${i}`));
   /* Look through and Fill have buttons. Fill only when Scout has something
@@ -192,6 +192,8 @@ export interface FilmPageData {
   /** Empty shots a moment already in the library fits, as "section:index" (src/film-clips.ts, footageFits). Worked out for the To do lens only. */
   /** The film's music, when it has one (src/film-music.ts). */
   music?: FilmMusic | null;
+  /** Scout looks on YouTube with the person's own computer (src/film-hunt-send.ts). */
+  youtube?: boolean;
   /** The sections told as one scene (src/film-staged.ts). */
   scenes?: FilmScene[];
   /** The time the page is drawn at, for a test that needs a listening to have gone stale. */
@@ -576,7 +578,7 @@ export function renderFilm(d: FilmPageData): string {
           <span data-content style="font-size:${SIZE.body};font-weight:600">${esc(a.name)}</span>
           <span data-content style="margin-left:auto;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink45}">${fmt(a.startS)} to ${fmt(a.endS)}</span>
         </div>
-        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, new Set(sendable.filter((r) => r.section === s.id).map((r) => `${r.section}:${r.i}`)), notesOf(s.id), open, sceneMaker(d, s), shotAt, Boolean(d.music), ways)).join("")}</div>
+        <div style="display:flex;flex-direction:column;gap:6px">${mine.map((s) => scene(s, s.id === firstOpen, d.projectId, busy, Object.assign(new Set(sendable.filter((r) => r.section === s.id).map((r) => `${r.section}:${r.i}`)), { youtube: Boolean(d.youtube) }), notesOf(s.id), open, sceneMaker(d, s), shotAt, Boolean(d.music), ways)).join("")}</div>
       </div>`;
     })
     .join("");
@@ -590,7 +592,7 @@ export function renderFilm(d: FilmPageData): string {
   /* The Script lens is the storyboard's cards laid out words first (src/ui/pages/film-lenses.ts), with what they are drawn from; reading the script through is a list of its own. */
   const scriptOpen = lens === "script" && !(d.reading && d.reads);
   const firstAt = playing[0] && playing[0].look !== "credits" ? `${playing[0].section}:${playing[0].shot - 1}` : "";
-  const scriptWith = { shots: shotAt, music: Boolean(d.music), findable: new Set(sendable.map((r) => `${r.section}:${r.i}`)), ways };
+  const scriptWith = { shots: shotAt, music: Boolean(d.music), findable: Object.assign(new Set(sendable.map((r) => `${r.section}:${r.i}`)), { youtube: Boolean(d.youtube) }), ways };
   const filmNotes = notesOf(null);
   /* Two rows: the film's name with Export at its end, then what it is with the ways of looking at it. They were one row that wrapped wherever the name's length put the break, and Export was usually alone on the second line. */
   const top = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">

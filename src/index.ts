@@ -14,6 +14,10 @@ import { ownLine, hasWords } from "./film-plan.ts";
 import { pixabayPhoto, pixabayRow, pixabaySearch, pixabayVideo } from "./stock-pixabay.ts";
 import { isService, isTestable, removeServiceKey, saveServiceKey, serviceKey, serviceKeyShown, serviceSays, testKey } from "./service-keys.ts";
 import { sendCrew } from "./film-crew-send.ts";
+import { canHunt, huntRead, huntSays, sendHunts } from "./film-hunt-send.ts";
+import { huntFor, shotLive } from "./film-hunt-run.ts";
+import { HUNT } from "./film-hunt.ts";
+import { answerLook, claimLook, failLook, LOOK_MAX_BYTES, lookForAgent, looksDone } from "./home-look.ts";
 import { doorOf, scriptTitle } from "./door.ts";
 import { markShortsDoor, shortsDoorOnce } from "./door-run.ts";
 import { addCutExchange, cutChatSystem, cutTalk, cutTurns, notFoundSays, quotesNotFound, talkOrChange } from "./cut-chat.ts";
@@ -89,7 +93,7 @@ import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlan
 import { DEFAULT_LIMIT_USD, FREE_CAP_USD, isFree, setLimit, spentThisMonth, underAsk, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { renderProjects, type ProjectCard } from "./ui/pages/home-projects.ts";
-import { againAll, arriving, arrivingStamp, shotStamp, tidyList, type Arriving } from "./home-arriving.ts";
+import { againAll, arriving, arrivingStamp, tidyList, type Arriving } from "./home-arriving.ts";
 import { inBackground } from "./background.ts";
 import { addPieces, clipJobs, clockS, isMaterialJob, isPieceKind, jobSection, materialCounts, materialOf, namePiece, already, pieceOf, putPieceAway, queueClips, readPiece, savePiece, type NewPiece } from "./material.ts";
 import { youtubeId } from "./find-embed.ts";
@@ -2504,7 +2508,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ rev: filmRev(now), projectId: project.id, title: project.title, plan, stage: staging, atWork, arriving, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched, tint: tintsFor(await projectIds(c.env.DB, user.id)).get(project.id)?.lit }),
+      renderFilm({ rev: filmRev(now), projectId: project.id, youtube: await canHunt(c.env, user), title: project.title, plan, stage: staging, atWork, arriving, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched, tint: tintsFor(await projectIds(c.env.DB, user.id)).get(project.id)?.lit }),
     ),
   );
 });
@@ -2538,7 +2542,7 @@ app.get("/p/:id/film/stamp", async (c) => {
   const now = await filmNow(c.env.DB, project.id, plan);
   /* A shot's own page asks only after its own clip: when it starts, when it lands, when it doesn't. */
   const one = shotRef(c.req.query("at"));
-  if (one) return c.json(shotStamp((await clipsArriving(c.env.DB, user, project.id, now))?.shots.get(`${one.section}:${one.i}`)), 200, { "cache-control": "no-store" });
+  if (one) return c.json(shotLive(await huntFor(c.env.DB, project.id, `${one.section}:${one.i}`), (await clipsArriving(c.env.DB, user, project.id, now))?.shots.get(`${one.section}:${one.i}`)), 200, { "cache-control": "no-store" });
   const [live, way] = [await liveOf(c.env.DB, project.id, now), arrivingStamp(await clipsArriving(c.env.DB, user, project.id, now))];
   return c.json({ ...live, waiting: live.waiting || Boolean(way), way }, 200, { "cache-control": "no-store" });
 });
@@ -3133,6 +3137,7 @@ app.get("/p/:id/film/fill", async (c) => {
         busy,
         total: inScope.reduce((n, s) => n + s.blocks.length, 0),
         ceilingUsd: DEFAULT_BUDGET.maxSpendUsd,
+        youtube: fillPlan.scout.length > 0 && (await canHunt(c.env, user)),
         /* The shots chosen to be generated: who would make them and the price, said before the press. */
         gen: fillPlan.gen.length || fillPlan.moods.length ? await pictureOffer(c.env, user.id, user.plan) : null,
         /* What the film's pictures may cost: which way for the moments made to be felt is the one recommended. */
@@ -3190,7 +3195,9 @@ app.post("/p/:id/film/fill", async (c) => {
   const stills = f.moods === "still" && offer !== null && offerFits(offer, fill.moods.length + chosen.length) ? await generateMoods(c.env.DB, project.id, plan, fill.moods) : [];
   const isStill = new Set(stills.map((r) => `${r.section}:${r.i}`));
   const drawn = [...fill.draw, ...fill.moods.filter((r) => !isStill.has(`${r.section}:${r.i}`))];
-  await sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, fill.scout, [...drawn, ...chosen, ...stills]);
+  /* What he can look for with the person's own computer he does (src/film-hunt-send.ts); otherwise the archives and the news. */
+  const his = (await canHunt(c.env, user)) ? await sendHunts(c.env, c.executionCtx, user.id, project.id, fill.scout).then(() => []) : fill.scout;
+  await sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, his, [...drawn, ...chosen, ...stills]);
   return c.redirect(`/p/${project.id}/film`, 303);
 });
 
@@ -3213,7 +3220,8 @@ app.post("/p/:id/film/shot/scout", async (c) => {
   if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
   const now = await filmNow(c.env.DB, project.id, plan);
   const his = planFill(now.film, ref.section, now.busy).scout.filter((r) => r.section === ref.section && r.i === ref.i);
-  if (his.length) await sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, his, []);
+  if (his.length && f.where !== "wider" && (await canHunt(c.env, user))) await sendHunts(c.env, c.executionCtx, user.id, project.id, his);
+  else if (his.length) await sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, his, []);
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#job`, 303);
 });
 
@@ -3855,8 +3863,36 @@ app.get("/fetcher/install.ps1", async (c) => {
 app.get("/fetcher/next", async (c) => {
   const user = await fetcherFor(c, c.req.header("authorization"));
   if (!user) return c.json({ error: "Not this key." }, 401);
-  const job = await claimNext(c.env.DB, user.id, c.req.query("v") ?? "");
-  return c.json({ agent: AGENT_VERSION, ...(job ? jobForAgent(job) : {}) });
+  const v = c.req.query("v") ?? "";
+  /* An older program updates itself before it does anything else, so it is told that and given nothing: a job handed to it would sit claimed until it was taken back. */
+  if (v !== AGENT_VERSION) {
+    await c.env.DB.prepare("UPDATE home_fetchers SET seen_at = ?, version = ? WHERE user_id = ?").bind(Date.now(), v.slice(0, 20), user.id).run();
+    return c.json({ agent: AGENT_VERSION });
+  }
+  /* Something to look up comes before a download: it takes seconds, and Scout is waiting on it (src/home-look.ts). */
+  const look = await claimLook(c.env.DB, user.id);
+  const job = await claimNext(c.env.DB, user.id, v, Date.now(), Boolean(look));
+  return c.json({ agent: AGENT_VERSION, ...(look ? lookForAgent(look, HUNT.results) : job ? jobForAgent(job) : {}) });
+});
+/** What the computer found out for Scout, or that it couldn't: read, kept, and his next step started (src/film-hunt-run.ts). */
+app.post("/fetcher/look/:id/:fail{fail}?", async (c) => {
+  const user = await fetcherFor(c, c.req.header("authorization"));
+  if (!user) return c.json({ error: "Not this key." }, 401);
+  const id = c.req.param("id");
+  if (!JOB_ID.test(id)) return c.json({ ok: false, line: "No such look." }, 404);
+  if (Number(c.req.header("content-length") ?? 0) > LOOK_MAX_BYTES) return c.json({ ok: await failLook(c.env.DB, user.id, id, "Too long to read") !== null });
+  const body = await c.req.text();
+  let why: string | null = null;
+  if (c.req.param("fail")) { try { why = String((JSON.parse(body) as { error?: unknown }).error ?? ""); } catch { why = ""; } }
+  const hunt = why !== null ? await failLook(c.env.DB, user.id, id, why) : await answerLook(c.env.DB, user.id, id, body);
+  if (hunt) {
+    const h = await c.env.DB.prepare("SELECT project_id FROM film_hunts WHERE id = ? AND user_id = ?").bind(hunt, user.id).first<{ project_id: string }>();
+    if (h && (await looksDone(c.env.DB, hunt))) {
+      const job = await createJob(c.env.DB, { user_id: user.id, type: "hunt", ref_id: h.project_id });
+      await dispatch(c.env, c.executionCtx, { type: "film-hunt", jobId: job.id, userId: user.id, projectId: h.project_id, id: hunt, starting: false });
+    }
+  }
+  return c.json({ ok: hunt !== null });
 });
 app.post("/fetcher/:id/:step{begin|finish|fail}", async (c) => {
   const user = await fetcherFor(c, c.req.header("authorization"));
@@ -4453,6 +4489,9 @@ app.get("/p/:id/film/shot", async (c) => {
   if (fetchOn?.put) return c.redirect(`${c.req.path}${new URL(c.req.url).search}`, 302);
   const its = fetchOn ? (await clipsArriving(c.env.DB, user, project.id, now))?.shots.get(shotKey) : undefined;
   const fetching = its && its.state !== "failed" ? { line: `${its.says}.`, failed: false } : fetchOn ? shotSays(await jobForShot(c.env.DB, project.id, ref), fetchOn.seenAt) : null;
+  /* Scout, out for it with the person's own computer or back from it (src/film-hunt-run.ts), and what this page waits for. His newest look is the one said, whichever way he was sent. */
+  const newest = now.runs.find((r) => r.refs.some((x) => x.section === ref.section && x.i === ref.i));
+  const hunt = await huntFor(c.env.DB, project.id, shotKey), hunted = hunt && hunt.id === newest?.id ? hunt : null, live = shotLive(hunt, its);
   /* A generated shot with no picture yet: who would make one and its price, whether one is being made, and why the last try didn't. */
   const offer = shotB.picture.kind === "gen" && pictureNeed(shotB) === "empty" ? await pictureOffer(c.env, user.id, user.plan) : null;
   const claim = now.wide.facts
@@ -4492,7 +4531,7 @@ app.get("/p/:id/film/shot", async (c) => {
         voice: ((t) => (t?.voice ? { who: t.voice.who, sub: t.voice.sub, url: t.voice.url, src: `/media/${t.r2Key}` } : null))(now.takes.filter((t) => t.ref.section === ref.section && t.ref.i === ref.i).at(-1)),
         panel, rev: filmRev(now),
         face: await faceOn(c.env.DB, user.id, project.id, now, ref), scout: scoutOn(ref, now), ...(scoutOn(ref, now) === "missed" ? { unheard: await unheardLinks(c.env.DB, project.id, ref, section.blocks[ref.i].picture.what), scoutBack: await cameBack(c.env.DB, project.id, ref) } : {}),
-        projectId: project.id, film: now.film, shots: shotsNow(now), section, i: ref.i, fetching, follow: its && its.state !== "failed" ? `${liveMarkerAt(`/p/${project.id}/film/stamp?at=${encodeURIComponent(shotKey)}`, shotStamp(its).stamp, true)}${liveScript()}` : "", drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", commons: await commons, stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
+        projectId: project.id, film: now.film, shots: shotsNow(now), section, i: ref.i, fetching, follow: live.waiting ? `${liveMarkerAt(`/p/${project.id}/film/stamp?at=${encodeURIComponent(shotKey)}`, live.stamp, true)}${liveScript()}` : "", hunt: hunted ? { says: huntSays(hunted, fetchOn?.seenAt ?? null), read: huntRead(hunted) } : null, youtube: await canHunt(c.env, user), drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", commons: await commons, stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
         /* What was collected for this film, the pieces that fit this line first (src/material-use.ts). */
         material: await (async () => {
           const can = (await materialOf(c.env.DB, project.id)).filter((p) => !p.off_at && usable(p)), b = section.blocks[ref.i];

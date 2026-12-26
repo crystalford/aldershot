@@ -52,6 +52,8 @@ export interface Find {
   channel: string | null;
   quote: string;
   startS: number;
+  /** Where the part ends, when whoever found it said. */
+  tillS?: number;
   /**
    * A link the person pasted (a `link` rule), not one of Scout's: nothing
    * here has checked its words, and everything that shows it says so. Absent
@@ -85,12 +87,14 @@ export function linkFinds(rules: SectionRule[]): Find[] {
       ledgerId: `link:${r.id}`,
       at: r.at ?? 0,
       url: r.link!.url,
-      title: null,
+      title: r.link!.title ?? null,
       channel: r.link!.who ?? null,
-      quote: "",
+      quote: r.link!.said ?? "",
       ...(r.link!.terms ? { terms: r.link!.terms } : {}),
       startS: r.link!.atS ?? 0,
-      yours: true as const,
+      ...(r.link!.tillS !== undefined ? { tillS: r.link!.tillS } : {}),
+      /* Scout's, from reading the video's own words (src/film-hunt.ts); anything else is the person's, and nobody here has checked it. */
+      ...(r.link!.by === "scout" ? {} : { yours: true as const }),
     }));
 }
 

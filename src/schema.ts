@@ -875,6 +875,39 @@ const STATEMENTS: string[] = [
      UNIQUE (project_id, section, block, url, at_s)
    )`,
   `CREATE INDEX IF NOT EXISTS home_fetch_jobs_by_user ON home_fetch_jobs(user_id, status, created_at)`,
+  /* What the home computer is asked to look up for Scout, and what it answered (src/home-look.ts, decision 98). */
+  `CREATE TABLE IF NOT EXISTS home_looks (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL,
+     hunt_id TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     ask TEXT NOT NULL,
+     status TEXT NOT NULL DEFAULT 'queued',
+     answer TEXT,
+     error TEXT,
+     tries INTEGER NOT NULL DEFAULT 0,
+     not_before INTEGER,
+     created_at INTEGER NOT NULL,
+     claimed_at INTEGER,
+     done_at INTEGER
+   )`,
+  `CREATE INDEX IF NOT EXISTS home_looks_by_user ON home_looks(user_id, status, created_at)`,
+  `CREATE INDEX IF NOT EXISTS home_looks_by_hunt ON home_looks(hunt_id, kind)`,
+  /* One shot, looked for on the person's own computer and key (src/film-hunt-run.ts). */
+  `CREATE TABLE IF NOT EXISTS film_hunts (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     at TEXT NOT NULL,
+     state TEXT NOT NULL,
+     asks TEXT,
+     reads TEXT,
+     why TEXT,
+     usd REAL NOT NULL DEFAULT 0,
+     asked_at INTEGER NOT NULL,
+     moved_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_hunts_by_film ON film_hunts(project_id, asked_at)`,
 
   /* What a film is made from, kept before it has a script and beside it after (src/material.ts, decision 89). */
   `CREATE TABLE IF NOT EXISTS material (

@@ -138,6 +138,6 @@ test("the press acts on the choice: stills only when picked and they fit, and th
   const press = index.slice(a, index.indexOf("\n});", a));
   assert.ok(press.includes('const stills = f.moods === "still" && offer !== null && offerFits(offer, fill.moods.length + chosen.length) ? await generateMoods(c.env.DB, project.id, plan, fill.moods) : [];'));
   assert.ok(press.includes("const drawn = [...fill.draw, ...fill.moods.filter((r) => !isStill.has(`${r.section}:${r.i}`))];"));
-  assert.ok(press.includes("await sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, fill.scout, [...drawn, ...chosen, ...stills]);"));
+  assert.ok(press.includes("await sendCrew(c.env, c.executionCtx, user.id, project.id, plan, now.film, his, [...drawn, ...chosen, ...stills]);") && press.includes("const his = (await canHunt(c.env, user)) ? await sendHunts(c.env, c.executionCtx, user.id, project.id, fill.scout).then(() => []) : fill.scout;"));
   assert.ok(press.includes("const chosen = offer?.can ? fill.gen : [];"));
 });

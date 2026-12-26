@@ -24,12 +24,13 @@ const OF_A_PROJECT = [
   "beats", "rules", "film_plans", "film_rules", "film_clips", "film_reels", "film_voices", "film_voice_searches", "film_said_searches", "film_takes", "film_drawings",
   "film_visits", "cut_talk", "film_talk", "film_directions", "film_wide_rules", "film_sittings", "film_watched", "film_doubts", "film_reads", "cut_confirms",
   "film_fits_seen", "film_fits_meant", "film_scenes", "film_fit_no", "film_scripts", "film_faces", "film_keep", "film_claim_no", "film_claim_reads", "film_music",
-  "film_link_checks", "renders", "short_skips", "passes", "receipt_pages", "scout_watch", "home_fetch_jobs", "material",
+  "film_link_checks", "renders", "short_skips", "passes", "receipt_pages", "scout_watch", "home_fetch_jobs", "film_hunts", "material",
 ] as const;
 
 function projectSteps(P: string): string[] {
   const runs = `SELECT id FROM scout_runs WHERE project_id ${P}`, ledger = `SELECT id FROM scout_ledger WHERE run_id IN (${runs})`, plans = `SELECT id FROM plans WHERE project_id ${P}`;
   return [
+    `DELETE FROM home_looks WHERE hunt_id IN (SELECT id FROM film_hunts WHERE project_id ${P})`,
     /* What Scout found for another project that points back at a find of this one keeps its row and loses the pointer. */
     `UPDATE scout_ledger SET original_of = NULL WHERE original_of IN (${ledger}) AND run_id NOT IN (${runs})`,
     `UPDATE scout_attributions SET chain_parent = NULL WHERE chain_parent IN (SELECT id FROM scout_attributions WHERE ledger_id IN (${ledger})) AND ledger_id NOT IN (${ledger})`,
@@ -81,7 +82,7 @@ function sourceSteps(S: string, projects: string): string[] {
 
 /** Tables whose rows are a person's by `user_id` and nothing else hangs off, once their projects and videos are gone. */
 const OF_A_USER = [
-  "v2_threads", "eval_claims", "connections", "library_off", "piles", "recipes", "webhooks", "arrival_mail", "agent_keys", "home_fetchers", "home_fetch_jobs", "own_keys", "renders",
+  "v2_threads", "eval_claims", "connections", "library_off", "piles", "recipes", "webhooks", "arrival_mail", "agent_keys", "home_fetchers", "home_fetch_jobs", "home_looks", "own_keys", "renders",
   "jobs", "usage_events", "trash", "uploads", "scout_watch", "documents", "receipt_pages", "podcast_lines", "podcast_episodes", "podcast_feeds", "scout_lexicon", "film_reels", "film_voices", "same_sound", "oauth_codes", "oauth_tokens", "oauth_grants", "connect_log",
 ] as const;
 
