@@ -469,8 +469,22 @@ function threadCard(t: ThreadRow): string {
  * which edit made them and how long they run, and a wall of 16:9 thumbnails
  * of the same footage tells you less than the titles do.
  */
-function exportRow(r: ExportRow): string {
+/** What a finished video is called. Never blank: with nothing to name it by, what it is and the day it was made, where it was made. */
+export function finishedName(r: Pick<ExportRow, "title" | "kind" | "created_at" | "tz">): string {
+  if (r.title?.trim()) return r.title;
+  const on = (timeZone: string) => new Date(r.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone });
+  let day = "";
+  try {
+    day = on(r.tz || "UTC");
+  } catch {
+    day = on("UTC");
+  }
+  return `${r.kind === "short" ? "A short" : "A video"} made ${day}`;
+}
+
+export function exportRow(r: ExportRow): string {
   if (!r.r2_key) return "";
+  const called = finishedName(r);
   const size = r.bytes
     ? r.bytes / 1e9 >= 1
       ? `${(r.bytes / 1e9).toFixed(1)} GB`
@@ -479,7 +493,7 @@ function exportRow(r: ExportRow): string {
   const meta = [r.duration_s ? hms(r.duration_s) : null, r.format.startsWith("mp4") ? r.aspect : r.format, size]
     .filter(Boolean)
     .join(" · ");
-  const name = `<span data-content style="flex:1;min-width:0;font-size:${SIZE.secondary};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.title ?? "")}</span>`;
+  const name = `<span data-content style="flex:1;min-width:0;font-size:${SIZE.secondary};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(called)}</span>`;
 
   /*
    * A FRAME YOU CAN PRESS, because a file you cannot watch is one you have to
@@ -496,7 +510,7 @@ function exportRow(r: ExportRow): string {
    * and pressing it swaps in a real player on the row.
    */
   const thumb = `<button class="exp-play" data-media="${esc(r.r2_key)}"
-      aria-label="Play ${esc(r.title ?? "this export")}"
+      aria-label="Play ${esc(called)}"
       style="flex:none;width:52px;aspect-ratio:16/9;border-radius:5px;position:relative;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06);background:#0B0B0E;cursor:pointer;padding:0;border:none">
     <canvas class="short-frame" data-media="${esc(r.r2_key)}" data-at="0" width="156" height="88"
       style="position:absolute;inset:0;width:100%;height:100%;display:block"></canvas>
@@ -580,6 +594,8 @@ export interface ExportRow {
   href: string | null;
   /** Which it is, so the frame is the right shape when it opens. */
   kind: string;
+  /** Where it was made, so the day it is given is that day there. */
+  tz?: string | null;
 }
 
 /*
