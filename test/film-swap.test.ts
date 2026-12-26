@@ -347,3 +347,33 @@ test("a script that writes its own quiet shots says which there are: an old one 
   await swapIn(f.db, f.id, para("# One", A, B, ...quiet("The new title"), "# Two", C), "Dust");
   assert.deepEqual(await titles(f), ["The new title"], "one title, not two in a row");
 });
+
+test("a clip's in and out are how long its shot is, reworded or moved to another stretch; and a shot that was a card is the clip the script now gives it (decision 95)", async () => {
+  const clip = (t: string) => `[clip: The show | https://www.youtube.com/watch?v=abc | ${t} | DSPGaming | own sound]`, SAID = "\"No compromise and no agreeing to disagree. You are with me or you are against me. That is what politics is now.\"";
+  const f = await film(para("# One", A, `${SAID}\n${clip("24:04-24:22")}`, B)), at = async (what: RegExp) => { const n = await f.now(); return n.film.sections.flatMap((s) => s.blocks.map((b, i) => ({ b, ref: { section: s.id, i }, find: n.finds.find((x) => x.ref.section === s.id && x.ref.i === i) }))).find((x) => what.test(x.b.sound.text))!; };
+  assert.equal((await at(/No compromise/)).b.dur, 18);
+  await swapIn(f.db, f.id, para("# One", A, `${SAID.replace("now.", "today.")}\n${clip("24:04-24:59")}`, B), "Dust");
+  assert.equal((await at(/No compromise/)).b.dur, 55, "reworded, and as long as the script says, not as its words take to read");
+  await swapIn(f.db, f.id, para("# One", A, `${SAID.replace("now.", "today.")}\n${clip("25:00-25:07")}`, B), "Dust");
+  assert.deepEqual([(await at(/No compromise/)).b.dur, (await at(/No compromise/)).find?.startS], [7, 1500], "the same words, another stretch");
+  /* Reworded in a section that isn't the one it was, with the clip it had: still its clip's length. */
+  await swapIn(f.db, f.id, para("# One", A, `${SAID.replace("now.", "this week.")}\n${clip("25:00-25:07")}`, D, B), "Dust");
+  assert.equal((await at(/No compromise/)).b.dur, 7);
+  await swapIn(f.db, f.id, para("# One", A, `${SAID.replace("now.", "today.")}\n${clip("25:00-25:07")}`, B), "Dust");
+  /* Made a card since, its old link still there: the script gives it the clip, and it is the clip. */
+  const on = await at(/No compromise/);
+  await editShot(f.db, f.id, await f.plan(), on.ref, { kind: "card", what: "29 October 2026" });
+  assert.equal((await at(/No compromise/)).b.picture.kind, "card");
+  await swapIn(f.db, f.id, para("# One", A, `${SAID.replace("now.", "today.")}\n${clip("25:00-25:07")}`, B, C), "Dust");
+  const back = await at(/No compromise/);
+  assert.deepEqual([back.b.picture.kind, back.b.picture.what, back.find?.startS], ["wanted", "The show", 1500]);
+  /* The same script again changes nothing. */
+  const same = (await seeSwap(f.db, f.id, para("# One", A, `${SAID.replace("now.", "today.")}\n${clip("25:00-25:07")}`, B, C), "Dust"))!;
+  assert.ok(swapSame(same));
+  /* And the footage arriving doesn't lengthen one that says where it ends. */
+  const { saysWhereItEnds } = await import("../src/film-crew.ts");
+  assert.equal(saysWhereItEnds((await f.now()).rules, back.ref), true);
+  const open = [{ id: "a", on: true, kind: "link", section: "s1", block: 0, link: { url: "https://a.b", atS: 4 } }] as never;
+  assert.deepEqual([saysWhereItEnds(open, { section: "s1", i: 0 }), saysWhereItEnds([], { section: "s1", i: 0 })], [false, false]);
+  assert.match(readFileSync(join(import.meta.dirname, "../src/index.ts"), "utf8"), /b\?\.sound\.mode === "sync" && !saysWhereItEnds\(now!\.rules, ref\) \? wholeClipS\(j\) : null/);
+});

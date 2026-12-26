@@ -94,6 +94,10 @@ export function linkFinds(rules: SectionRule[]): Find[] {
     }));
 }
 
+/** Whether the newest link on a shot says where its part ends: then that is how long the shot is, however much of the video there is after it (decision 95). */
+export const saysWhereItEnds = (rules: SectionRule[], ref: BlockRef): boolean =>
+  rules.filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i).at(-1)?.link?.tillS !== undefined;
+
 /** Whether a shot's picture is something real, that exists somewhere: what a link can be for. */
 export const isReal = (kind: string): boolean => kind === "found" || kind === "wanted" || kind === "archive";
 
