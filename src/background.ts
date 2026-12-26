@@ -7,6 +7,7 @@
  * probably be indicators on aldershot of what is actually going on, loading,
  * even if it is in the background."
  */
+import { huntsOut } from "./film-hunt-run.ts";
 import { online } from "./home-fetch.ts";
 import { activeJobs } from "./jobs.ts";
 
@@ -34,8 +35,9 @@ const SAYS: Record<string, string> = {
 };
 
 export async function inBackground(db: D1Database, userId: string, now = Date.now()): Promise<Doing[]> {
-  const [jobs, clips, fetcher] = await Promise.all([
+  const [found, hunts, clips, fetcher] = await Promise.all([
     activeJobs(db, userId),
+    huntsOut(db, userId),
     db
       .prepare(
         `SELECT j.project_id AS id, p.title AS title, COUNT(*) AS n FROM home_fetch_jobs j LEFT JOIN v2_projects p ON p.id = j.project_id
@@ -45,11 +47,14 @@ export async function inBackground(db: D1Database, userId: string, now = Date.no
       .all<{ id: string; title: string | null; n: number }>(),
     db.prepare("SELECT seen_at FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ seen_at: number | null }>(),
   ]);
+  /* A step of Scout's is part of the line above it, which is there between the steps too. */
+  const jobs = found.filter((j) => j.type !== "hunt");
   const out: Doing[] = (clips.results ?? []).map((r) => ({
     says: `${r.n} clip${r.n === 1 ? "" : "s"} ${online(fetcher?.seen_at ?? null, now) ? "downloading" : "waiting for your computer"}`,
     of: r.title,
     href: `/p/${r.id}`,
   }));
+  for (const h of hunts) out.push({ says: `Scout is looking for ${h.n === 1 ? "a clip" : `${h.n} clips`}`, of: h.title, href: `/p/${h.project}` });
   if (!jobs.length) return out;
   /* What each job is for: its project, or the video it is reading. */
   const { results } = await db

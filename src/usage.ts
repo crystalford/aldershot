@@ -206,6 +206,8 @@ export type JobType =
   | "voice-search"
   /* Claude searching the web for where a line was said, on the person’s own key (src/said-find.ts). Nothing of ours is spent. */
   | "said-search"
+  /* One step of Scout finding a shot's clip with the person's own computer and key (src/film-hunt-run.ts). Nothing of ours is spent. */
+  | "hunt"
   /* Claude sorting a pile of notes into a script, or writing one from them, on the person’s own key (src/pile-store.ts). */
   | "pile"
   | "voice"

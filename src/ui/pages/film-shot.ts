@@ -53,7 +53,9 @@ import { SHOT_KINDS, type ShotKind } from "../../film-store.ts";
 import type { Piece } from "../../material.ts";
 import type { FetchJob } from "../../home-fetch.ts";
 import { offerRow } from "./material-piece.ts";
-import { SEND_SCOUT, SEND_SCOUT_AGAIN } from "../../claim-scout.ts";
+import { SCOUT_CEILING, SEND_SCOUT, SEND_SCOUT_AGAIN } from "../../claim-scout.ts";
+import { FIND_ON_YOUTUBE, LOOK_AGAIN, LOOK_WIDER } from "../../film-hunt-send.ts";
+import { watchUrl } from "../../home-look.ts";
 import { LOOK_S, openingAt, STEP_S } from "../../clip-opening.ts";
 import { pictureNeed } from "../../film-needs.ts";
 import { fmt } from "../../rules.ts";
@@ -222,6 +224,10 @@ export interface ShotPageData {
   link?: { find: Find | null; problem?: string | null; linked?: boolean; said?: { search: SaidSearch | null; key: boolean; problem?: string | null } };
   /** The home downloader's word on this shot's find (src/home-fetch.ts, shotSays), for a person who has it. */
   fetching?: { line: string; failed: boolean } | null;
+  /** Scout's newest look for it on the person's own computer (src/film-hunt-send.ts): where he is or what he did, and the videos he read and passed on. */
+  hunt?: { says: string; read: Array<{ id: string; title: string; channel: string | null }> } | null;
+  /** He can look there: the home downloader and a Claude key are both here. */
+  youtube?: boolean;
   /** What keeps this page up to date while its clip is on the way (src/ui/pages/film-live.ts). */
   follow?: string;
   /** Every take of this line still true of its words, oldest first, and which is in the film. */
@@ -1119,6 +1125,8 @@ function stockBlock(projectId: string, at: string, shows: string, found: StockFo
  * that matter come first and the rest are a press away; and a system that
  * chooses for a person says why and is easy to correct.
  */
+/** Before the videos he read and passed on: worth opening, since a person can see what he can't. */
+export const HUNT_READ = "What he read, if you want to look:";
 export const JOB = {
   clip: "This shot is waiting for its clip",
   picture: "This shot has no picture yet",
@@ -1127,6 +1135,7 @@ export const JOB = {
   crew: "Aldershot draws this one for you.",
   /* Something real: where Scout stands on it. He finds and links; what he brings back is checked by the person before it is in the film. */
   scout: {
+    unsentYoutube: "Scout hasn’t looked for this one yet. Your computer searches YouTube, reads what is said in the likely videos and gets the part he picks.",
     unsent: "Scout hasn’t looked for this one yet. He searches for the real thing and brings back what he finds for you to check.",
     looking: "Scout is looking for this one now. What he finds comes back here for you to check.",
     missed: "Scout looked and came back without it.",
@@ -1350,7 +1359,7 @@ export function renderShot(d: ShotPageData): string {
   const onShot = !missing && Boolean(d.clip || (d.stills ?? []).length) ? (groups.find(([id]) => id === "upload")?.[1] ?? "") : "";
   const waysBlocks = `${d.fetching ? fetchBlock(d.projectId, at, d.fetching, quiet) : ""}${groups.filter(([id]) => !(onShot && id === "upload")).map(([id, inner]) => group(id, inner)).join("")}${pickForm(d.projectId, at, d)}`;
   const job = missing
-    ? { head: b.sound.mode === "sync" ? JOB.clip : JOB.picture, says: unheard.length ? JOB.close : scout ? JOB.scout[scout] : filler === "gen" ? JOB.ways : filler === "you" ? JOB.yours : JOB.crew }
+    ? { head: b.sound.mode === "sync" ? JOB.clip : JOB.picture, says: unheard.length ? JOB.close : scout && d.hunt ? `<span data-content>${esc(d.hunt.says)}</span>` : scout === "unsent" && d.youtube ? JOB.scout.unsentYoutube : scout ? JOB.scout[scout] : filler === "gen" ? JOB.ways : filler === "you" ? JOB.yours : JOB.crew }
     : need === "waiting"
       ? { head: JOB.look, says: JOB.lookSays }
       : need === "coming"
@@ -1358,14 +1367,15 @@ export function renderShot(d: ShotPageData): string {
       : toRecord
         ? { head: JOB.record, says: JOB.recordSays }
         : { head: JOB.done, says: JOB.doneSays };
-  const back = missing && scout === "missed" && d.scoutBack ? scoutBackSays(d.scoutBack) : "";
+  const back = missing && scout === "missed" && d.scoutBack && !d.hunt ? scoutBackSays(d.scoutBack) : "";
   /* A shot of a section told as one scene, changed since and still empty: the scene goes on playing in its place, and the page says so. */
   const covered = missing && Boolean((d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)?.scene);
   const jobPress = `flex:none;display:inline-flex;align-items:center;gap:9px;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};text-decoration:none`;
   const jobBlock = `<section id="job" data-job="${missing ? "picture" : need === "waiting" ? "look" : need === "coming" ? "coming" : toRecord ? "record" : "done"}" class="shot-job">
       <div class="shot-job-head">${missing || need === "waiting" || need === "coming" || toRecord ? "" : `<i aria-hidden="true" class="shot-ok"></i>`}<span>${job.head}</span></div>
       <div style="margin-top:5px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${job.says}${back ? ` <span data-content>${back}</span>` : ""}${covered ? ` ${JOB.meanwhile}` : ""}</div>
-      ${crew ? `<div style="margin-top:12px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap">${scout === "looking" ? "" : scout ? `<form data-scout method="post" action="/p/${esc(d.projectId)}/film/shot/scout" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><button type="submit" style="${jobPress};border:none;cursor:pointer;font-family:inherit;background:${C.ink};color:${C.canvas}">${JOB.scoutGo[scout]}</button></form>` : `<a data-fill href="/p/${esc(d.projectId)}/film/fill" style="${jobPress};background:${C.ink};color:${C.canvas}">${JOB.crewGo}</a>`}${groups.length ? `<span style="font-size:${SIZE.secondary};color:${C.ink70}">${scout === "looking" ? JOB.orBringNow : JOB.orBring}</span>` : ""}</div>` : ""}
+      ${missing && d.hunt?.read.length ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${HUNT_READ} ${d.hunt.read.map((v) => `<a data-content href="${watchUrl(esc(v.id))}" target="_blank" rel="noopener" style="color:${C.ink}">${esc(v.title)}</a>`).join(", ")}</div>` : ""}
+      ${crew ? `<div style="margin-top:12px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap">${scout === "looking" ? "" : scout ? `<form data-scout method="post" action="/p/${esc(d.projectId)}/film/shot/scout" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><button type="submit" style="${jobPress};border:none;cursor:pointer;font-family:inherit;background:${C.ink};color:${C.canvas}">${d.youtube ? (d.hunt ? LOOK_AGAIN : FIND_ON_YOUTUBE) : JOB.scoutGo[scout]}</button></form>${d.youtube && d.hunt ? `<form method="post" action="/p/${esc(d.projectId)}/film/shot/scout" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="where" value="wider"><button type="submit" style="${quiet}">${LOOK_WIDER} · up to ${SCOUT_CEILING}</button></form>` : ""}` : `<a data-fill href="/p/${esc(d.projectId)}/film/fill" style="${jobPress};background:${C.ink};color:${C.canvas}">${JOB.crewGo}</a>`}${groups.length ? `<span style="font-size:${SIZE.secondary};color:${C.ink70}">${scout === "looking" ? JOB.orBringNow : JOB.orBring}</span>` : ""}</div>` : ""}
       ${missing && groups.length ? `<div class="shot-ways"${crew ? " data-second" : ""}>${groups.map(([id], n) => `<a href="#way-${id}" data-bring="${id}"${n === 0 && (!crew || id === "scout" || (id === "material" && d.material!.fits > 0)) ? ' aria-current="true"' : ""}><span>${WAYS_IN[id][0]}</span><span>${WAYS_IN[id][1]}</span></a>`).join("")}</div>` : ""}
       ${need === "coming" && !d.fetching ? `<div style="margin-top:12px;font-size:${SIZE.secondary}"><a href="/p/${esc(d.projectId)}/film/look?scene=${encodeURIComponent(d.section.id)}" style="color:${C.ink70}">${JOB.keepLink}</a></div>` : ""}
       ${need === "waiting" ? `<div style="margin-top:14px"><a href="/p/${esc(d.projectId)}/film/look?scene=${encodeURIComponent(d.section.id)}" style="${jobPress};background:${C.ink};color:${C.canvas}">${JOB.lookGo}</a></div>` : ""}

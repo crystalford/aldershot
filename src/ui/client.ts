@@ -7240,6 +7240,64 @@ if (barWork) {
 }
 
 /*
+ * A CLIP'S PICTURE ON A CARD, as the card comes near the screen. Each is a
+ * whole video file, and a film of ninety shots asked for all of them the
+ * moment its page opened: the browser gave up on half, and they stayed black
+ * (26 Dec, found on the owner's own film). A browser holds only so many
+ * videos at once however slowly they are asked for, so a few are opened at a
+ * time, the frame each card shows is kept as a still, and the video is let go.
+ */
+{
+  const AT_ONCE = 4, NEAR = "700px", TRIES = 4, WIDE = 640;
+  const want = [], taken = new Set();
+  let going = 0;
+  const next = () => {
+    while (going < AT_ONCE && want.length) {
+      const v = want.shift();
+      if (!v.isConnected || v.getAttribute("src") || v.poster || v.dataset.near !== "1") continue;
+      going++;
+      let over = false;
+      const done = (ok) => {
+        if (over) return;
+        over = true; going--; clearTimeout(slow);
+        v.onloadeddata = v.onseeked = v.onerror = null;
+        if (ok) {
+          try {
+            const c = document.createElement("canvas"), w = Math.min(WIDE, v.videoWidth);
+            c.width = w; c.height = Math.round(w * v.videoHeight / v.videoWidth);
+            c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+            v.poster = c.toDataURL("image/jpeg", 0.82);
+          } catch (e) { ok = false; }
+        }
+        v.removeAttribute("src"); v.load();
+        const n = ok ? 0 : Number(v.dataset.tried || 0) + 1;
+        v.dataset.tried = String(n);
+        if (!ok && n < TRIES) setTimeout(() => { if (v.dataset.near === "1") { want.push(v); next(); } }, 700 * n);
+        next();
+      };
+      const slow = setTimeout(() => done(v.readyState >= 2), 15000);
+      v.onloadeddata = () => { if (v.seeking) v.onseeked = () => done(true); else done(true); };
+      v.onerror = () => done(false);
+      v.preload = "auto";
+      v.src = v.dataset.thumb;
+    }
+  };
+  const near = new IntersectionObserver((es) => {
+    for (const e of es) {
+      const v = e.target;
+      v.dataset.near = e.isIntersecting ? "1" : "";
+      if (e.isIntersecting && !v.poster && !v.getAttribute("src")) { v.dataset.tried = "0"; want.push(v); }
+    }
+    next();
+  }, { rootMargin: NEAR });
+  const take = () => { for (const v of document.querySelectorAll("video[data-thumb]")) if (!taken.has(v)) { taken.add(v); near.observe(v); } };
+  take();
+  /* Cards are redrawn where they stand as clips land and as the film is changed. */
+  let soon = 0;
+  new MutationObserver(() => { if (!soon) soon = requestAnimationFrame(() => { soon = 0; for (const v of taken) if (!v.isConnected) { near.unobserve(v); taken.delete(v); } take(); }); }).observe(document.body, { childList: true, subtree: true });
+}
+
+/*
  * A PICTURE THAT DIDN'T ARRIVE LEAVES ITS PLACE EMPTY. A browser draws a
  * torn-page icon in an outlined box for one, and a thumbnail that isn't
  * made yet, or a file that has gone, put that on Footage, the edits and the

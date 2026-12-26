@@ -49,7 +49,7 @@ import type { Find } from "./film-crew.ts";
 import { MIN_BLOCK_S, type ComputedFilm } from "./film-plan.ts";
 
 /** The program's version: one that asks with an older one is sent the new one. */
-export const AGENT_VERSION = "1";
+export const AGENT_VERSION = "2";
 /** Bytes in each uploaded part but the last: R2 wants equal parts of at least 5 MB. */
 export const PART_BYTES = 20 * 1024 * 1024;
 /** A claimed job not finished in this long goes back on the list. */
@@ -476,7 +476,7 @@ export const jobForAgent = (j: FetchJob) => ({ id: j.id, url: j.url, from: j.fro
  * CLAIM_TIMEOUT_MIN, counting it as a try: a computer that went to sleep
  * mid-download is a failed try, not a lost job.
  */
-export async function claimNext(db: D1Database, userId: string, version: string, now = Date.now()): Promise<FetchJob | null> {
+export async function claimNext(db: D1Database, userId: string, version: string, now = Date.now(), busy = false): Promise<FetchJob | null> {
   await db.batch([
     db.prepare("UPDATE home_fetchers SET seen_at = ?, version = ? WHERE user_id = ?").bind(now, version.slice(0, 20), userId),
     db
@@ -487,6 +487,8 @@ export async function claimNext(db: D1Database, userId: string, version: string,
       )
       .bind(MAX_TRIES, userId, now - CLAIM_TIMEOUT_MIN * 60_000),
   ]);
+  /* It has something to look up first: noted that it asked, and given no download. */
+  if (busy) return null;
   const next = await db
     .prepare("SELECT * FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) ORDER BY created_at LIMIT 1")
     .bind(userId, now)

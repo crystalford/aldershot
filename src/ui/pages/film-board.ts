@@ -16,6 +16,7 @@ import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedSection } from "../../film-plan.ts";
 import { pictureNeed, whoFills } from "../../film-needs.ts";
 import { SEND_SCOUT } from "../../claim-scout.ts";
+import { FIND_ON_YOUTUBE } from "../../film-hunt-send.ts";
 import type { PlayShot } from "../../film-player.ts";
 import { shotFrame } from "../../film-render.ts";
 import { fmt } from "../../rules.ts";
@@ -40,11 +41,12 @@ export function shotThumb(p: PlayShot | undefined, frame?: SceneFrame): string {
   if (p.scene && frame?.img) return `<img src="${esc(frame.img)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">`;
   if (p.scene && frame?.text) return `<span data-content style="display:flex;align-items:center;justify-content:center;height:100%;padding:0 8px;font-family:Georgia,serif;font-size:10px;line-height:1.3;text-align:center;color:${C.ink70};overflow:hidden">${esc(frame.text.slice(0, 60))}</span>`;
   if (p.scene && !(frame?.clip && p.clip)) return `<span style="display:flex;align-items:center;justify-content:center;height:100%;font-size:11px;color:${C.ink45}">${frame?.clip ? NEEDS_CLIP : IN_SCENE}</span>`;
+  /* A clip's file is asked for as its card comes near the screen (src/ui/client.ts): a long film's page asked for eighty at once, and the browser dropped half of them. */
   /* A clip in a scene's window: the clip itself, a little way in, so its first frame's fade isn't its picture. */
-  if (p.scene && p.clip && !p.montage) return `<video muted playsinline preload="metadata" tabindex="-1" aria-hidden="true" src="${esc(p.clip.src)}#t=${(p.clip.fromS + Math.max(0.1, Math.min(p.dur, p.clip.durS ?? p.dur) * 0.4)).toFixed(1)}"></video>`;
+  if (p.scene && p.clip && !p.montage) return `<video muted playsinline preload="none" tabindex="-1" aria-hidden="true" data-thumb="${esc(p.clip.src)}#t=${(p.clip.fromS + Math.max(0.1, Math.min(p.dur, p.clip.durS ?? p.dur) * 0.4)).toFixed(1)}"></video>`;
   /* A title card over a clip: the clip, with its words on it (src/film-title.ts). */
-  if (p.clip && p.title) return `<video muted playsinline preload="metadata" tabindex="-1" aria-hidden="true" src="${esc(p.clip.src)}#t=${(p.clip.fromS + 0.1).toFixed(1)}"></video><span style="position:absolute;inset:0">${dataWords(p.title)}</span>`;
-  if (p.clip && !p.montage) return `<video muted playsinline preload="metadata" tabindex="-1" aria-hidden="true" src="${esc(p.clip.src)}#t=${Math.max(0.1, p.clip.fromS)}"></video>`;
+  if (p.clip && p.title) return `<video muted playsinline preload="none" tabindex="-1" aria-hidden="true" data-thumb="${esc(p.clip.src)}#t=${(p.clip.fromS + 0.1).toFixed(1)}"></video><span style="position:absolute;inset:0">${dataWords(p.title)}</span>`;
+  if (p.clip && !p.montage) return `<video muted playsinline preload="none" tabindex="-1" aria-hidden="true" data-thumb="${esc(p.clip.src)}#t=${Math.max(0.1, p.clip.fromS)}"></video>`;
   const pics: Record<string, string> = {};
   if (p.image) pics[p.image] = p.image;
   for (const c of p.montage?.cuts ?? []) if (c.image) pics[c.image] = c.image;
@@ -201,7 +203,9 @@ function heard(b: ComputedBlock, projectId: string, at: string, music: boolean):
 }
 
 /** One picture and what is heard over it. */
-export function card(s: ComputedSection, idx: number[], projectId: string, shots: ReadonlyMap<string, PlayShot>, music: boolean, findable: ReadonlySet<string>, ways: ReadonlyMap<string, OnItsWay> = new Map()): string {
+/** The shots Scout can be sent for, and whether he looks on YouTube with the person's own computer (src/film-hunt-send.ts). */
+export type Findable = ReadonlySet<string> & { youtube?: boolean };
+export function card(s: ComputedSection, idx: number[], projectId: string, shots: ReadonlyMap<string, PlayShot>, music: boolean, findable: Findable, ways: ReadonlyMap<string, OnItsWay> = new Map()): string {
   const at = (i: number) => `${s.id}:${i}`;
   const first = s.blocks[idx[0]], p = shots.get(at(idx[0])), stage = shots.get(at(0))?.stage;
   const dur = idx.reduce((a, i) => a + s.blocks[i].dur, 0);
@@ -223,7 +227,7 @@ export function card(s: ComputedSection, idx: number[], projectId: string, shots
         leadB.sound.mode === "sync" ? `background:${C.ink};color:${C.canvas}` : `color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2)`
       };text-decoration:none">${leadB.sound.mode === "sync" ? ADD_CLIP : ADD_PICTURE}</a>${
         /* Where this is the one shot in its section that can be looked for, the look is for it. With several, the section's own press sends for all of them. */
-        findable.has(at(lead)) && [...findable].filter((k) => k.startsWith(`${s.id}:`)).length === 1 ? (whoFills(leadB) === "scout" ? `<form data-scout method="post" action="/p/${esc(projectId)}/film/shot/scout" style="margin:0"><input type="hidden" name="at" value="${esc(at(lead))}"><button type="submit" style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:8px 15px;border-radius:${RADIUS.button};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);border:none;background:transparent;font-family:inherit;cursor:pointer">${SEND_SCOUT}</button></form>` : `<a href="/p/${esc(projectId)}/film/fill?scene=${encodeURIComponent(s.id)}" style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:8px 15px;border-radius:${RADIUS.button};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);text-decoration:none">${FIND_IT}</a>`) : ""
+        findable.has(at(lead)) && [...findable].filter((k) => k.startsWith(`${s.id}:`)).length === 1 ? (whoFills(leadB) === "scout" ? `<form data-scout method="post" action="/p/${esc(projectId)}/film/shot/scout" style="margin:0"><input type="hidden" name="at" value="${esc(at(lead))}"><button type="submit" style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:8px 15px;border-radius:${RADIUS.button};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);border:none;background:transparent;font-family:inherit;cursor:pointer">${findable.youtube ? FIND_ON_YOUTUBE : SEND_SCOUT}</button></form>` : `<a href="/p/${esc(projectId)}/film/fill?scene=${encodeURIComponent(s.id)}" style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:8px 15px;border-radius:${RADIUS.button};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);text-decoration:none">${FIND_IT}</a>`) : ""
       }</span></div>`
     : `<div class="sb-frame film-thumb" data-content data-play-from="${first.startS}" title="Play from here">${shotThumb(leadP, frame)}${
         /* A told section's own frame, drawn by the engine that plays it (src/scene.ts) once its pictures are in; what is under it shows until then. Not over a clip that is in: drawn here the scene's window is empty, and it covered the clip (decision 87). */

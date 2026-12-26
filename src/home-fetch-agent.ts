@@ -51,9 +51,11 @@ $env:PATH = "$Bin;$env:PATH"
 $Token = (Get-Content -Raw (Join-Path $Dir 'token.txt')).Trim()
 $Headers = @{ Authorization = "Bearer $Token" }
 
-$created = $false
-$mutex = New-Object System.Threading.Mutex($true, 'Global\\AldershotFetcher', [ref]$created)
-if (-not $created) { exit 0 }
+# One copy at a time. An update starts the new copy while the old one is still closing, so it waits a moment for the lock before it decides it is a second one.
+$mutex = New-Object System.Threading.Mutex($false, 'Global\\AldershotFetcher')
+$held = $false
+try { $held = $mutex.WaitOne(20000) } catch [System.Threading.AbandonedMutexException] { $held = $true }
+if (-not $held) { exit 0 }
 
 function Log([string]$m) {
   Add-Content -Path $Log -Value ("{0} {1}" -f (Get-Date -Format s), $m)
@@ -158,7 +160,46 @@ function Run-Job($job) {
   Remove-Item -Force -ErrorAction SilentlyContinue $out
 }
 
+# Look something up for Scout: a YouTube search, or what is said in a video.
+# Only words come back: nothing is downloaded but the caption file.
+function Run-Look($look) {
+  $yt = Join-Path $Bin 'yt-dlp.exe'
+  $base = Join-Path $Tmp ("look-{0}" -f $look.look)
+  Remove-Item -Force -ErrorAction SilentlyContinue "$base*"
+  Log ("Looking up {0}: {1}" -f $look.kind, $look.ask)
+  $file = $null
+  $ErrorActionPreference = 'Continue'
+  if ($look.kind -eq 'search') {
+    $said = @(& $yt '--flat-playlist' '-J' '--no-warnings' '--' $look.ask 2>&1)
+    # What yt-dlp writes out is text; what it complains of arrives as error records.
+    $json = (@($said | Where-Object { $_ -is [string] }) -join '')
+    if ($json.StartsWith('{')) {
+      $file = "$base.json"
+      [IO.File]::WriteAllText($file, $json, (New-Object Text.UTF8Encoding($false)))
+    }
+  } else {
+    $said = @(& $yt '--skip-download' '--no-playlist' '--write-subs' '--write-auto-subs' '--sub-langs' 'en,en-orig,en-US,en-GB,en-CA' '--sub-format' 'json3' '--sleep-requests' '1' '-o' "$base.%(ext)s" '--' $look.ask 2>&1)
+    foreach ($lang in 'en', 'en-US', 'en-GB', 'en-CA', 'en-orig') {
+      $try = "$base.$lang.json3"
+      if (-not $file -and (Test-Path $try)) { $file = $try }
+    }
+  }
+  $ErrorActionPreference = 'Stop'
+  if (-not $file) {
+    $why = ($said | ForEach-Object { "$_" } | Where-Object { $_ -cmatch '^ERROR' } | Select-Object -Last 1)
+    if (-not $why -and $look.kind -ne 'search') { $why = 'NO WORDS' }
+    if (-not $why) { $why = 'yt-dlp gave no answer' }
+    Log ("Nothing for {0}: {1}" -f $look.look, $why)
+    Post ("/fetcher/look/{0}/fail" -f $look.look) @{ error = "$why" } | Out-Null
+  } else {
+    Invoke-RestMethod -Method Post -Uri ("{0}/fetcher/look/{1}" -f $Site, $look.look) -Headers $Headers -ContentType 'application/json' -InFile $file | Out-Null
+  }
+  Remove-Item -Force -ErrorAction SilentlyContinue "$base*"
+}
+
 Log ("Started, version {0}" -f $Version)
+# After a look, Scout has the next question within seconds: ask again sooner for a while.
+$soon = 0
 $updated = Get-Date '2000-01-01'
 while ($true) {
   try {
@@ -175,12 +216,18 @@ while ($true) {
       Start-Process -WindowStyle Hidden powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Dir 'agent.ps1'))
       exit 0
     }
-    if ($next.id) {
+    if ($next.look) {
+      try { Run-Look $next } catch {
+        Log ("Look {0} failed: {1}" -f $next.look, $_.Exception.Message)
+        try { Post ("/fetcher/look/{0}/fail" -f $next.look) @{ error = $_.Exception.Message } | Out-Null } catch {}
+      }
+      $soon = 12
+    } elseif ($next.id) {
       try { Run-Job $next } catch {
         Log ("Job {0} failed: {1}" -f $next.id, $_.Exception.Message)
         try { Post ("/fetcher/{0}/fail" -f $next.id) @{ error = $_.Exception.Message } | Out-Null } catch {}
       }
-    } else { Start-Sleep -Seconds 60 }
+    } elseif ($soon -gt 0) { $soon--; Start-Sleep -Seconds 5 } else { Start-Sleep -Seconds 60 }
   } catch {
     Log ("Error: {0}" -f $_.Exception.Message)
     Start-Sleep -Seconds 120

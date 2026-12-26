@@ -34,6 +34,7 @@ import type { Budget } from "../../film-budget.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { FillPlan } from "../../film-needs.ts";
+import { huntMost } from "../../film-hunt-send.ts";
 import { offerFits, type PictureOffer } from "../../film-drawings.ts";
 
 export interface FillPageData {
@@ -49,6 +50,8 @@ export interface FillPageData {
   total: number;
   /** Most one run can spend, in dollars. */
   ceilingUsd: number;
+  /** He looks on YouTube with the person's own computer (src/film-hunt-send.ts), priced a shot at a time. */
+  youtube?: boolean;
   /**
    * For the shots chosen to be generated: who would make them, whether one
    * can be made right now, and the price of each (src/film-drawings.ts,
@@ -71,6 +74,9 @@ function row(dot: string, name: string, line: string, price: string, mine = fals
     ${price ? `<span data-content style="flex:none;font-size:${SIZE.secondary};color:${C.ink70}">${esc(price)}</span>` : ""}
   </div>`;
 }
+
+/** What he does there, on the page before the press. */
+export const FILL_YOUTUBE = "Your computer searches, reads what is said in the likely videos and gets the part he picks.";
 
 export function renderFill(d: FillPageData): string {
   const P = d.plan;
@@ -105,7 +111,11 @@ export function renderFill(d: FillPageData): string {
     : "";
 
   const rows = [
-    P.scout.length ? row(ACCENT.cyan, `Scout finds ${P.scout.length} real ${plural(P.scout.length, "thing", "things")}`, "Linked where they came from — nothing downloaded.", `up to ${usd(d.ceilingUsd)}`) : "",
+    P.scout.length
+      ? d.youtube
+        ? row(ACCENT.cyan, `Scout looks for ${P.scout.length} ${plural(P.scout.length, "clip", "clips")} on YouTube`, FILL_YOUTUBE, `up to ${huntMost(P.scout.length)}`)
+        : row(ACCENT.cyan, `Scout finds ${P.scout.length} real ${plural(P.scout.length, "thing", "things")}`, "Linked where they came from — nothing downloaded.", `up to ${usd(d.ceilingUsd)}`)
+      : "",
     /* The canvas adds "so they can change later". Changing a drawing's words
        isn't built, so the line stops where it is true. */
     P.draw.length ? row(C.ink70, `Sketch draws ${P.draw.length}`, "Diagrams, maps and words on screen, in code.", "free") : "",
@@ -134,7 +144,7 @@ export function renderFill(d: FillPageData): string {
     <div style="margin-top:16px">${rows}</div>
     ${
       P.scout.length
-        ? `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">Nothing is spent until you press it. Scout stops by himself at <span data-content>${usd(d.ceilingUsd)}</span> and says what he couldn’t find.</div>`
+        ? `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">Nothing is spent until you press it. ${d.youtube ? `It runs on your own Claude key. He stops by himself at <span data-content>${huntMost(1)}</span> a clip` : `Scout stops by himself at <span data-content>${usd(d.ceilingUsd)}</span>`} and says what he couldn’t find.</div>`
         : sendN && !genUsd && !(P.moods.length && fits && o?.eachUsd)
           ? `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">Nothing here costs anything.</div>`
           : ""

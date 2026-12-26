@@ -594,7 +594,7 @@ async function main() {
       /* And its card on the storyboard is the clip, with nothing drawn over it (decision 87). */
       const card = page.locator(".sb-card").filter({ has: page.locator('.film-shot[data-shot="s1:1"]') }).first();
       if (await card.locator("canvas").count()) return "the clip's card has the scene's empty window over it";
-      if ((await until(async () => card.locator(".sb-frame video").evaluate((v) => v.readyState >= 2 && v.videoWidth > 0 && v.getBoundingClientRect().width > 100).catch(() => false), 15000)) !== true) return "the clip's card doesn't show the clip";
+      if ((await until(async () => card.locator(".sb-frame video").evaluate((v) => v.poster.startsWith("data:image/jpeg") && v.poster.length > 400 && !v.getAttribute("src") && v.getBoundingClientRect().width > 100).catch(() => false), 15000)) !== true) return "the clip's card doesn't show the clip";
       /* Paused at the shot's start the window stands open on the clip's first moment, for as long as a slow machine needs. */
       await page.locator(".now-next").click();
       /* The middle of the window, where the test pattern's colours are, and the scene draws nothing coloured (over a wider area, 0.45 of it with the clip and 0.02 without). */

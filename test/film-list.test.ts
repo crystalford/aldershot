@@ -219,7 +219,7 @@ test("a shot's small frame is the film's own drawing of it; a still is asked for
   assert.ok(shotThumb(still).includes('href="/media/u/u1/a b.jpg"') && shotThumb(still) !== shotThumb(s));
   const clip = { ...s, clip: { src: '/media/x".mp4', durS: 9, fromS: 4.5 } } as PlayShot;
   const v = shotThumb(clip);
-  assert.ok(v.startsWith("<video muted playsinline") && v.includes('src="/media/x&quot;.mp4#t=4.5"') && !v.includes(" controls"), "no player of the browser's own, and nothing a file's name can break out of");
+  assert.ok(v.startsWith("<video muted playsinline") && v.includes('data-thumb="/media/x&quot;.mp4#t=4.5"') && !/\ssrc=/.test(v) && !v.includes(" controls"), "no player of the browser's own, and nothing a file's name can break out of");
   assert.ok(shotThumb({ ...clip, clip: { ...clip.clip!, fromS: 0 } } as PlayShot).includes("#t=0.1"), "from its start, a frame with a picture in it");
   /* In a told section, before its frame is drawn: the picture that is on, its words, or what it is. */
   const told = { ...s, scene: { key: "k", at: 0 } } as PlayShot;
@@ -267,7 +267,7 @@ test("a clip that is in is what its card shows, on the storyboard and the Timeli
   const scenes = [{ id: "x", section: "s1", scene: OPENING_SAMPLE.scene, pictures: OPENING_SAMPLE.pictures, at: 1 }];
   const draw = (clips: unknown[], lens: string) => renderFilm({ projectId: "p1", title: "t", plan: OPENING_SAMPLE.plan(), rules: [], scenes, clips, lens } as never);
   const own = cardsIn(draw([clip], "film")).find((c) => c.lines.some((l) => l.at === "s1:1"))!;
-  const from = Number(/<video[^>]*src="\/media\/u\/u1\/films\/p1\/m\.mp4#t=([\d.]+)"/.exec(own.pic)![1]);
+  const from = Number(/<video[^>]*data-thumb="\/media\/u\/u1\/films\/p1\/m\.mp4#t=([\d.]+)"/.exec(own.pic)![1]);
   assert.ok(from > 5 && !own.pic.includes("<canvas") && !own.pic.includes("sb-slot"), "a little way into it");
   assert.ok(cardsIn(draw([clip], "film")).filter((c) => c !== own).some((c) => c.pic.includes("<canvas data-scene-frame")), "the scene's other cards are still the scene");
   const tile = draw([clip], "timeline").split('<div class="tl-tile').find((t) => t.includes("m.mp4#t="))!;

@@ -34,7 +34,7 @@ import type { ScriptCheck } from "../../film-lints.ts";
 import { KIND_SAYS, READ_PRESS, READ_WHAT, unreadSays } from "../../film-claim-read.ts";
 import { reviewSays, SITTING_LINES, type Review, type ReviewLine } from "../../film-review.ts";
 import type { PlayShot } from "../../film-player.ts";
-import { card, cardsOf } from "./film-board.ts";
+import { card, cardsOf, type Findable } from "./film-board.ts";
 
 const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
 /** A time that plays the film from there (src/ui/pages/film-player.ts). */
@@ -444,7 +444,7 @@ export function readLens(projectId: string, review: Review, claims: Claim[], hel
 }
 
 /** What the Script lens draws its cards with: each shot as the film plays it, whether the film has music, and the shots someone can be sent for. */
-export interface ScriptWith { shots: ReadonlyMap<string, PlayShot>; music: boolean; findable: ReadonlySet<string>; ways?: ReadonlyMap<string, OnItsWay> }
+export interface ScriptWith { shots: ReadonlyMap<string, PlayShot>; music: boolean; findable: Findable; ways?: ReadonlyMap<string, OnItsWay> }
 
 export function scriptLens(projectId: string, film: ComputedFilm, review?: Review, lints: ScriptCheck[] = [], w: ScriptWith = { shots: new Map(), music: false, findable: new Set() }): string {
   const rec = scriptRec(film);

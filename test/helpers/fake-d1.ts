@@ -271,6 +271,34 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE plan_angles (id TEXT PRIMARY KEY, plan_id TEXT NOT NULL, idx INTEGER NOT NULL, lead INTEGER NOT NULL DEFAULT 0, live INTEGER NOT NULL DEFAULT 1, claim TEXT NOT NULL, take TEXT, beats_json TEXT NOT NULL, backed INTEGER NOT NULL, missing INTEGER NOT NULL, band TEXT NOT NULL, why TEXT, created_at INTEGER NOT NULL);
     CREATE TABLE scout_watch (project_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, on_ INTEGER NOT NULL DEFAULT 1, since INTEGER NOT NULL, last_at INTEGER, last_run_id TEXT);
     CREATE TABLE IF NOT EXISTS rules (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, key TEXT NOT NULL, idx INTEGER NOT NULL, kind TEXT NOT NULL, on_ INTEGER NOT NULL, text TEXT, tag TEXT, clip_ids TEXT, ord TEXT, secs REAL, params TEXT, hand INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, UNIQUE(project_id, idx), UNIQUE(project_id, key));
+    CREATE TABLE home_looks (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      hunt_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      ask TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'queued',
+      answer TEXT,
+      error TEXT,
+      tries INTEGER NOT NULL DEFAULT 0,
+      not_before INTEGER,
+      created_at INTEGER NOT NULL,
+      claimed_at INTEGER,
+      done_at INTEGER
+  );
+    CREATE TABLE film_hunts (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      project_id TEXT NOT NULL REFERENCES v2_projects(id),
+      at TEXT NOT NULL,
+      state TEXT NOT NULL,
+      asks TEXT,
+      reads TEXT,
+      why TEXT,
+      usd REAL NOT NULL DEFAULT 0,
+      asked_at INTEGER NOT NULL,
+      moved_at INTEGER NOT NULL
+  );
     CREATE TABLE home_fetch_jobs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, section TEXT NOT NULL, block INTEGER NOT NULL,
       url TEXT NOT NULL, from_s REAL, to_s REAL, at_s REAL NOT NULL, channel TEXT, title TEXT, status TEXT NOT NULL DEFAULT 'queued',
       r2_key TEXT, upload_id TEXT, parts TEXT, bytes INTEGER, seconds REAL, error TEXT, tries INTEGER NOT NULL DEFAULT 0, not_before INTEGER,
