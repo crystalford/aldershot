@@ -12,7 +12,7 @@
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
-import { agoWords, MAX_TRIES, online, type FetchJob } from "../../home-fetch.ts";
+import { MAX_TRIES, online, waitingSays, type FetchJob } from "../../home-fetch.ts";
 import { youtubeId } from "../../find-embed.ts";
 import { clipBar } from "./film-shot.ts";
 import { drawingSvg, stillAt } from "../../sketch.ts";
@@ -71,7 +71,7 @@ export function clipStands(p: Piece, j: FetchJob | undefined, f: MaterialPageDat
   if (j.status === "failed") return { tag: "Couldn’t fetch it", tone: "quiet", line: `Your computer couldn’t get this: ${j.error || "it gave no reason"}`, again: true };
   if (j.status === "claimed") return { tag: "Your computer is fetching it", tone: "cyan", line: "Your computer is fetching this now." };
   if (j.not_before && j.not_before > now) return { tag: "Not out yet", tone: "cyan", line: (j.error || "").replace(/^Waiting: /, "") || "It isn’t out yet. Your computer will ask again." };
-  if (!online(f.seenAt, now)) return { tag: "Waiting for your computer", tone: "cyan", line: `Waiting for your computer, which last checked in ${agoWords(f.seenAt, now)}.` };
+  if (!online(f.seenAt, now)) return { tag: "Waiting for your computer", tone: "cyan", line: waitingSays(f.seenAt, now) };
   return { tag: "Next to fetch", tone: "cyan", line: j.tries ? `It didn’t work, and your computer will try again (${j.tries} of ${MAX_TRIES}): ${j.error ?? ""}` : p.from_s === null ? `Your computer will fetch it in the next minute or so: all of it, up to ${WHOLE_S / 60} minutes.` : "Your computer will fetch it in the next minute or so." };
 }
 

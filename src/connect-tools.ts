@@ -18,11 +18,22 @@
  * person's Claude key or sends Scout; exporting. Those stay presses of the
  * person's own.
  *
+ * AND THE MATERIAL (src/material.ts, decision 89). The owner: "what if
+ * Scout maybe finds a clip but my claude session didn't, so i wrote the
+ * script without it, like how could both of them be in sync". Both work from
+ * one collection: `read_material` gives a chat everything in it and what
+ * Scout found for the film, and `add_material` puts a chat's finds where the
+ * person and Scout will see them, never the same thing twice.
+ *
  * What a tool answers is sentences and the film's own link, short, because a
  * chat pays for every word of it.
  */
-import { getProject } from "./projects.ts";
-import { addToFilm, createFilmFromScript, filmNow, getFilmPlan, listFilms, type FilmNow } from "./film-store.ts";
+import { createProject, getProject, listProjects } from "./projects.ts";
+import { addPieces, already, clipJobs, clockS, clockSays, fileOf, isPieceKind, isVideoLink, materialCounts, materialOf, PIECES_MAX, queueClips, WORDS_MAX, type NewPiece, type Piece } from "./material.ts";
+import { fetchable, fetcherStatus, mayFetch } from "./home-fetch.ts";
+import { getUserById } from "./user.ts";
+import { addToFilm, createFilmFromScript, writeOnto, filmNow, getFilmPlan, listFilms, type FilmNow } from "./film-store.ts";
+import { allFound } from "./film-crew.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { HANDOFF } from "./film-cues.ts";
 import { putBack, scriptsBefore, seeSwap, swapIn, type SwapSeen } from "./film-swap-store.ts";
@@ -40,6 +51,7 @@ export const INSTRUCTIONS = [
   "To start a film, call start_film with the whole script. Call script_format first to see how to say what is seen under each line (a clip with its link and times, a photo, a drawing, a quiet shot).",
   "Only use links and times the person gave you or that you found and can point to. Never make one up: Aldershot shows every link as the person's own and unchecked.",
   "To change a film that exists, read it with get_film, call preview_script_change to see what would change, and tell the person before calling change_script. The script before is kept and put_script_back restores it.",
+  "A project can also be a collection: clips, quotes, figures, notes and questions kept in no order before there is a script. Start one with start_collecting. Before writing or changing any script, call read_material for the project: it has what the person collected and what Aldershot's Scout found, which may not be in your conversation. Say what is there that the script doesn't use, or that disagrees with it. When you find something worth keeping, save it with add_material as you go.",
   "These tools can't delete, export, record, or run anything that costs money. For those, give the person the film's link.",
 ].join("\n");
 
@@ -57,6 +69,17 @@ export const TOOLS: readonly ToolDef[] = [
   def("preview_script_change", "Preview a script change", "Shows what replacing a film's whole script would do, without doing it: which lines stay, which are reworded, which are new, and what would be set aside.", { film_id: FILM_ID, script: SCRIPT }, ["film_id", "script"], false),
   def("change_script", "Change a film's script", "Replaces a film's whole script. Lines that stay keep their clips, pictures and recordings. The script before is kept, and put_script_back restores it. Call preview_script_change first and tell the person what will change.", { film_id: FILM_ID, script: SCRIPT }, ["film_id", "script"], true),
   def("put_script_back", "Put the last script back", "Undoes the most recent change of script on a film, with everything that was on it.", { film_id: FILM_ID }, ["film_id"], true),
+  def("start_collecting", "Start collecting", "Makes a new project with no script, to collect material in. add_to_film writes its first part of a script when there is one.", { title: str("What it is called, for now.") }, ["title"], true),
+  def("read_material", "Read what has been collected", "Everything collected for a project, newest first (clips, quotes, figures, links, notes, questions), and what Aldershot's Scout found for it. Read this before writing or changing its script.", { film_id: str("The project's id, from list_films.") }, ["film_id"], false),
+  def("add_material", "Save to a project's material", "Saves clips, quotes, figures, links, notes or questions to a project, for the person and Scout to see. A piece that is there already isn't saved again. Give a quote whole and exactly as it was said or written.", {
+    film_id: str("The project's id, from list_films."),
+    pieces: { type: "array", minItems: 1, maxItems: 40, description: "The pieces.", items: { type: "object", additionalProperties: false, required: ["kind"], properties: {
+      kind: { type: "string", enum: ["quote", "clip", "link", "figures", "note", "question"], description: "What it is. A clip is part of a video." },
+      words: str("The quote, the note or the question. For figures, one a line, like 1990: 40."), who: str("Who said it and when, or whose the clip or page is. For figures, what they are figures of."),
+      note: str("Why it matters, or what is seen. Optional."), url: str("The web address it is from. Needed for a clip and a link."), title: str("What the page or video calls itself. Optional."),
+      from: str("For a clip, where the part starts, like 2:14."), to: str("For a clip, where it ends, like 2:31."), goes_with: str("A short name for the group it belongs with. Use one the project has where it fits. Optional."),
+    } } },
+  }, ["film_id", "pieces"], true),
   def("add_notes", "Leave notes", "Leaves notes, research or links in Aldershot as a pile, for a film or for a new one. The person can have a pile sorted into a script there; that is their press, since it costs them money.", { text: str("The notes, as plain text. Links can be anywhere in it."), title: str("A short name for the pile. Optional."), film_id: str("The film these are for. Optional.") }, ["text"], true),
 ];
 
@@ -90,6 +113,13 @@ export function filmScript(now: Pick<FilmNow, "film" | "rules">): string {
   return out.join("\n\n");
 }
 
+/** A piece of material, whole, in a line or two. */
+function pieceSays(p: Piece, here: boolean): string {
+  const part = p.from_s === null ? "" : p.to_s === null ? ` from ${clockSays(p.from_s)}` : ` ${clockSays(p.from_s)} to ${clockSays(p.to_s)}`, name = { quote: "Quote", clip: "Clip", link: "Link", photo: "Photo", figures: "Figures", note: "Note", question: "Question" }[p.kind];
+  const what = p.kind === "quote" ? `“${p.words}”${p.who ? `, ${p.who}` : ""}` : p.kind === "figures" ? `${p.who ? `${p.who}: ` : ""}${p.words.split("\n").join("; ")}` : p.kind === "clip" || p.kind === "link" ? [p.title, p.who].filter(Boolean).join(", ") : p.words;
+  return `- ${name}${p.part_of ? ` [${p.part_of}]` : ""}: ${[what, p.url ? `${p.url}${part}` : "", p.note ? `Their note: ${p.note}` : "", p.kind === "clip" ? (here ? "The footage is here." : "Linked, footage not here yet.") : ""].filter(Boolean).join(" | ")}`;
+}
+
 /** What a script would do to a film, in sentences. */
 export function swapSays(s: SwapSeen): string {
   const lines = s.sections.flatMap((x) => x.lines), said = lines.filter((l) => l.words), aside = s.aside.filter((l) => l.words || l.has.clip);
@@ -120,7 +150,9 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
   };
   const tools: Record<string, (a: Record<string, unknown>) => Promise<ToolResult>> = {
     async list_films() {
-      const films = await listFilms(db, userId);
+      const films = await listFilms(db, userId), counts = await materialCounts(db, userId);
+      const collecting = (await listProjects(db, userId)).filter((p) => p.kind === "collection" && !p.archived_at && !films.some((f) => f.id === p.id)).slice(0, 30).map((p) => `- ${p.title || "Untitled"} (id ${p.id}), being collected with no script yet: ${count(counts.get(p.id)?.n ?? 0, "piece")} of material\n  ${origin}/p/${p.id}/material`);
+      if (!films.length && collecting.length) return say(collecting.join("\n"));
       if (!films.length) return say("They have no films yet. start_film makes one from a script.");
       const rows = await Promise.all(films.slice(0, 30).map(async (f, i) => {
         /* The newest few are worked out; past those a film is its name and its link. */
@@ -129,7 +161,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
         const st = standing(now.film, shotsNow(now));
         return `- ${f.title || "Untitled"} (id ${f.id}), ${fmt(now.film.totalS)}. ${st.level}: ${st.why}\n  ${link(f.id)}`;
       }));
-      return say(`${rows.join("\n")}${films.length > 30 ? `\nAnd ${films.length - 30} older ones.` : ""}`);
+      return say(`${[...collecting, ...rows].join("\n")}${films.length > 30 ? `\nAnd ${films.length - 30} older ones.` : ""}`);
     },
     async get_film(a) {
       const f = await film(a);
@@ -151,7 +183,15 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       return say(`Started “${title}”: ${count(now.film.sections.length, "section")}, ${count(shots, "shot")}, ${fmt(now.film.totalS)}, with ${count(now.finds.length, "clip")} linked.\n${link(id)}\nThe words are as written. Linked clips are shown as the person's own links, not checked by Aldershot. They record their lines and fetch the clips from that page.`);
     },
     async add_to_film(a) {
-      const f = await film(a), s = script(a);
+      const f = await film(a), s = script(a), c = f ? null : await getProject(db, given(a, "film_id", 64), userId);
+      /* The first part of a script, onto a project that has been collecting. */
+      if (c?.kind === "collection") {
+        if (typeof s !== "string") return s;
+        await writeOnto(db, c, s);
+        await setTold(db, c.id, TOLD_FIRST);
+        await wrote(db, userId, grant, "add_to_film", `Wrote the first part of “${c.title}”`, c.id);
+        return say(`“${c.title}” has its first part of a script, and is a film now. Its material is still beside it.\n${link(c.id)}`);
+      }
       if (!f) return no(NO_FILM);
       if (typeof s !== "string") return s;
       const added = await addToFilm(db, f.project.id, s);
@@ -182,6 +222,57 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!before || !(await putBack(db, f.project.id, before.id))) return no("This film's script hasn't been changed, so there is nothing to put back.");
       await wrote(db, userId, grant, "put_script_back", `Put the script of “${f.project.title}” back`, f.project.id);
       return say(`The script “${f.project.title}” had before is back, with everything that was on it. The one it replaced is kept too.\n${link(f.project.id)}`);
+    },
+    async start_collecting(a) {
+      const title = given(a, "title", 140).trim();
+      if (!title) return no("It needs a name.");
+      const p = await createProject(db, { user_id: userId, title, kind: "collection" });
+      await wrote(db, userId, grant, "start_collecting", `Started collecting “${title}”`, p.id);
+      return say(`Started “${title}” (id ${p.id}). Nothing is in it yet.\n${origin}/p/${p.id}/material`);
+    },
+    async read_material(a) {
+      const p = await getProject(db, given(a, "film_id", 64), userId);
+      if (!p) return no(NO_FILM);
+      const plan = await getFilmPlan(db, p.id), now = plan ? await filmNow(db, p.id, plan) : null, pieces = (await materialOf(db, p.id)).filter((x) => !x.off_at), jobs = await clipJobs(db, p.id);
+      const found = await allFound(db, p.id), where = (r: { section: string; i: number } | null) => { const s = r ? now?.film.sections.find((x) => x.id === r.section) : null; return s ? `for “${s.title}”, shot ${r!.i + 1}: ` : ""; };
+      const lines = [
+        `“${p.title || "Untitled"}”: ${count(pieces.length, "piece")} of material${found.length ? `, and ${count(found.length, "find")} of Scout's` : ""}. ${plan ? "It has a script: read it with get_film." : "No script yet."}`,
+        `${origin}/p/${p.id}/material`,
+        ...(pieces.length ? ["", "Collected, newest first:", ...pieces.map((x) => pieceSays(x, !!fileOf(x, jobs.get(x.id))))] : []),
+        ...(found.length ? ["", "Found by Scout, newest first, each one's words checked against its source:", ...found.map((x) => `- ${where(x.ref)}${[x.title, x.channel].filter(Boolean).join(", ") || "a clip"}, ${x.url} at ${clockSays(x.startS)}${x.quote ? `. It says: “${x.quote}”` : ""}`)] : []),
+      ];
+      /* Whole pieces up to what a chat can take, and said plainly when there are more. */
+      let out = "", left = 0;
+      for (const l of lines) if (out.length + l.length < 60_000) out += `${l}\n`; else left++;
+      return say(`${out.trim()}${left ? `\n\n${left} more didn't fit here. They are on the page.` : ""}`);
+    },
+    async add_material(a) {
+      const p = await getProject(db, given(a, "film_id", 64), userId), asked = Array.isArray(a.pieces) ? a.pieces.slice(0, 40) : [];
+      if (!p) return no(NO_FILM);
+      if (!asked.length) return no("There are no pieces to save.");
+      const have = await materialOf(db, p.id), fresh: NewPiece[] = [], twice: string[] = [], wrong: string[] = [];
+      asked.forEach((raw, i) => {
+        const o = (typeof raw === "object" && raw ? raw : {}) as Record<string, unknown>, t = (k: string, max = 300) => given(o, k, max).trim(), url = t("url", 601), from = clockS(t("from")), to = clockS(t("to")), bad = (why: string) => { wrong.push(`Piece ${i + 1}: ${why}`); };
+        if (!isPieceKind(o.kind) || o.kind === "photo") return bad("say what it is: quote, clip, link, figures, note or question.");
+        const paged = o.kind === "clip" || o.kind === "link", words = given(o, "words", WORDS_MAX + 1).trim();
+        if (url && !fetchable(url)) return bad("its web address can't be used. It has to be a whole one, starting with http.");
+        if (paged && !url) return bad("a clip or a link needs its web address.");
+        if (!paged && !words) return bad("it has no words.");
+        if (words.length > WORDS_MAX) return bad("it is too long for one piece. Split it.");
+        if ((t("from") && from === null) || (t("to") && to === null)) return bad("times are written like 2:14.");
+        if (to !== null && (from === null || to <= from)) return bad("the part has to end after it starts.");
+        const piece: NewPiece = { kind: o.kind, words: paged ? "" : words, who: t("who") || null, note: [t("note", 4000), paged ? words : ""].filter(Boolean).join("\n") || null, url: url || null, title: t("title") || null, from_s: o.kind === "clip" ? from : null, to_s: o.kind === "clip" ? to : null, part_of: t("goes_with", 60) || null };
+        /* Against what is kept, put away or not, and against the ones before it in this same call. */
+        if (already(piece, have) || already(piece, fresh.map((x) => ({ words: "", url: null, from_s: null, ...x }) as Piece))) twice.push(piece.title ?? piece.url ?? (piece.words ?? "").slice(0, 60));
+        else fresh.push(piece);
+      });
+      if (wrong.length) return no(`Nothing was saved.\n${wrong.join("\n")}`);
+      if (!(await addPieces(db, p.id, userId, fresh))) return no(`That is more than one project holds (${PIECES_MAX.toLocaleString("en-US")} pieces). Nothing was saved.`);
+      if (fresh.length) await wrote(db, userId, grant, "add_material", `Saved ${count(fresh.length, "piece")} to “${p.title}”`, p.id);
+      /* A clip goes on the home downloader's list now, for a person who has it on, so it needn't wait for the page to be opened. */
+      const clips = fresh.filter((x) => x.kind === "clip" && isVideoLink(x.url ?? "")).length, user = clips ? await getUserById(db, userId) : null, fetching = !!user && mayFetch(user) && (await fetcherStatus(db, userId)).on;
+      if (fetching) await queueClips(db, userId, await materialOf(db, p.id), await clipJobs(db, p.id));
+      return say([`Saved ${count(fresh.length, "piece")} to “${p.title}”.`, twice.length ? `Already there, so not saved again: ${twice.join("; ")}.` : "", fetching ? "Their computer will fetch the clips." : "", `${origin}/p/${p.id}/material`].filter(Boolean).join("\n"));
     },
     async add_notes(a) {
       const text = given(a, "text", 300_000).trim(), f = a.film_id ? await film(a) : null;

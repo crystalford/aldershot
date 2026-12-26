@@ -25,6 +25,7 @@
  */
 import { ulid } from "./id.ts";
 import { fetchable, type FetchJob } from "./home-fetch.ts";
+import { youtubeId } from "./find-embed.ts";
 import type { Drawing } from "./sketch.ts";
 import { FIELD_MAX, LONG_FIELD_MAX } from "./sketch.ts";
 import type { LinkCheck } from "./link-check.ts";
@@ -183,19 +184,26 @@ export async function materialOf(db: D1Database, projectId: string): Promise<Pie
   return (await db.prepare(`SELECT ${COLUMNS} FROM material WHERE project_id = ? ORDER BY created_at DESC, id DESC`).bind(projectId).all<Piece>()).results ?? [];
 }
 
-export type NewPiece = Partial<Read> & Pick<Read, "kind"> & { r2_key?: string | null; mime?: string | null; part_of?: string | null };
+export type NewPiece = Partial<Read> & Pick<Read, "kind"> & { title?: string | null; r2_key?: string | null; mime?: string | null; part_of?: string | null };
 /** Pieces in, all or none. Null when the project is full. */
 export async function addPieces(db: D1Database, projectId: string, userId: string, pieces: NewPiece[], now = Date.now()): Promise<string[] | null> {
   if (!pieces.length) return [];
   const have = await db.prepare("SELECT COUNT(*) AS n FROM material WHERE project_id = ?").bind(projectId).first<{ n: number }>();
   if (Number(have?.n ?? 0) + pieces.length > PIECES_MAX) return null;
   const ids = pieces.map((_, i) => ulid(now + i));
-  const put = db.prepare(`INSERT INTO material (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, NULL)`);
+  const put = db.prepare(`INSERT INTO material (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`);
   await db.batch([
-    ...pieces.map((p, i) => put.bind(ids[i], projectId, userId, p.kind, p.words ?? "", p.who ?? null, p.note ?? null, p.url ?? null, p.from_s ?? null, p.to_s ?? null, nameOf(p.part_of), p.r2_key ?? null, p.mime ?? null, now + i)),
+    ...pieces.map((p, i) => put.bind(ids[i], projectId, userId, p.kind, p.words ?? "", p.who ?? null, p.note ?? null, p.url ?? null, p.title ?? null, p.from_s ?? null, p.to_s ?? null, nameOf(p.part_of), p.r2_key ?? null, p.mime ?? null, now + i)),
     touch(db, projectId, now),
   ]);
   return ids;
+}
+const plain = (s: string | null): string => (s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const videoOf = (url: string): string => youtubeId(url) ?? url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+/** The piece that is this one already: the same words, or the same page at about the same moment. So two of them collecting (the person, a chat, Scout) don't keep a thing twice. */
+export function already(p: NewPiece, have: readonly Piece[]): Piece | null {
+  const words = plain(p.words ?? "");
+  return have.find((h) => (words ? plain(h.words) === words : !!p.url && !!h.url && !h.words && videoOf(h.url) === videoOf(p.url) && Math.abs((h.from_s ?? 0) - (p.from_s ?? 0)) < 5)) ?? null;
 }
 /** Collecting is working on it: the project comes to the front of the list. */
 const touch = (db: D1Database, projectId: string, now: number) => db.prepare("UPDATE v2_projects SET updated_at = ? WHERE id = ?").bind(now, projectId);

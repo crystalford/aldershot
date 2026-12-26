@@ -962,7 +962,8 @@ button,a,label,[role=button],.chip,.seg-pill{transition:background-color .13s ea
 /* Keyboard focus, which the build had nowhere at all. Not :focus — a mouse
    press must not leave a ring behind it. */
 :is(button,a,input,textarea,select,label,[role=button],[tabindex]):focus-visible{
-  outline:2px solid ${ACCENT.gold};outline-offset:2px;border-radius:${RADIUS.button}}
+  outline:2px solid ${C.ink70};outline-offset:2px;border-radius:${RADIUS.button}}
+.mat-box :is(textarea,input[type=text]):focus-visible{outline:none}
 /* A disabled control should look unavailable, not broken. */
 :is(button,[role=button]):disabled{cursor:default}
 

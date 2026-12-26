@@ -168,6 +168,25 @@ export async function crewFinds(db: D1Database, projectId: string): Promise<Find
   return [...latest.values()];
 }
 
+/** Everything Scout found for a project whose words he checked, newest first, each page and moment once: the ones on a shot and the ones another was kept over (`crewFinds` gives a shot only its one). `ref` is null for one found for the whole of it. */
+export async function allFound(db: D1Database, projectId: string): Promise<Array<Pick<Find, "url" | "title" | "channel" | "quote" | "startS"> & { ref: BlockRef | null }>> {
+  const { results } = await db
+    .prepare(
+      `SELECT l.beat_id AS beat_id, l.quote_exact AS quote, l.t_start_s AS t, s.url AS url, s.title AS title, s.channel AS channel
+         FROM scout_ledger l JOIN scout_runs r ON r.id = l.run_id JOIN scout_sources s ON s.id = l.source_id
+        WHERE r.project_id = ? AND l.verify = 'verified' ORDER BY l.created_at DESC, l.id LIMIT 300`,
+    )
+    .bind(projectId)
+    .all<{ beat_id: string | null; quote: string; t: number; url: string; title: string | null; channel: string | null }>();
+  const seen = new Set<string>();
+  return (results ?? []).flatMap((r) => {
+    const k = `${r.url} ${Math.round(r.t)}`;
+    if (seen.has(k)) return [];
+    seen.add(k);
+    return [{ url: r.url, title: r.title, channel: r.channel, quote: r.quote, startS: Number(r.t) || 0, ref: r.beat_id ? refFromBeatRow(r.beat_id) : null }];
+  });
+}
+
 /**
  * The person's rules and the crew's finds as one list, in the order they
  * happened. computeFilm applies picture rules in order, so the last word on
