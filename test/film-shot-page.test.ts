@@ -260,7 +260,7 @@ test("ACCEPTANCE: the film's shots are beside the page — every one a link, thi
   assert.equal(nav.split(`<i title="${JOB.record}"></i>`).length - 1, all.filter((x) => unvoiced(x.b) && isSaid(x.b)).length);
   assert.ok(nav.includes(`<a href="/p/p1/film?scene=s3" data-back>‹ ${BACK_TO_FILM}</a>`));
   /* What is said, or how long it is quiet; and the acts' names, where there is more than one. */
-  assert.ok(nav.includes(">NASA thought of space as a roa") && nav.includes(">5 seconds of silence<"));
+  assert.ok(nav.includes(">NASA thought of space as a roa") && nav.includes(">Silence for 5 seconds<"));
   assert.equal(nav.split('class="shot-act"').length - 1, film.sections.length);
   const one = { ...film, sections: [film.sections[2]] };
   assert.ok(!pageOf(one, "s3:1").includes('class="shot-act"'));

@@ -160,6 +160,6 @@ Rules:
 - Give the start and end time of the part to use, as minutes and seconds. Leave the time out if you haven't checked it. Don't guess one.
 - Real things first. Put a clip or a photo under every paragraph: the person, the place, the page, the post itself. After somebody speaks in a clip, let the same clip run on under what I say next.
 - Keep every link you found. If you know what real thing belongs there and have no link for it, write the cue without one and I'll find it. If you don't, leave the cue out.
-- Use draw only for a map, a chart or a timeline. A title or a date on its own is a card with its seconds, like [card: 29 October 2026 | 3 seconds].
+- Use draw only for a map, a chart or a timeline. A title or a date on its own is a title card with its seconds: [title: 29 October 2026 / Six days earlier | 3 seconds]. Write only the words that go on it. What comes after the slash is set smaller, under the title.
 - Don't put anything else in the block: no notes, no table, no bold.
 - After the block, separately, list what still needs checking.`;

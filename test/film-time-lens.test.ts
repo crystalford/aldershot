@@ -129,8 +129,8 @@ test("beside the player: the shot that is on as its line, with the press that re
   /* A clip's words, said to be the clip's, with nothing to record; a quiet stretch, as how long it lasts. */
   const clip = panels[1].html;
   assert.ok(clip.includes(`>${IN_CLIP}, at 0:11</div>`) && clip.includes(`“${blocks[1].sound.text}”`) && !clip.includes("data-record"));
-  assert.ok(panels[0].html.includes(">At 0:00</div>") && panels[0].html.includes(">11 seconds of quiet</div>") && !panels[0].html.includes("data-record"));
-  assert.ok(panelsIn(timeSide("p1", film, true, "s1:0"))[0].html.includes(">11 seconds of music</div>"));
+  assert.ok(panels[0].html.includes(">At 0:00</div>") && panels[0].html.includes(">No talking for 11 seconds</div>") && !panels[0].html.includes("data-record"));
+  assert.ok(panelsIn(timeSide("p1", film, true, "s1:0"))[0].html.includes(">Music, no talking, for 11 seconds</div>"));
 });
 
 test("the page: the film's name and the ways of seeing it, then the player with the line beside it, then the strip the width of the page", async () => {

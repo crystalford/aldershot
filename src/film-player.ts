@@ -50,6 +50,7 @@ import { isFilmed, type FilmTake, type TakeLayout } from "./film-takes.ts";
 import { depthOfShot, drawingOf, pictureOf, pictureSrc, type FilmDrawing } from "./film-drawings.ts";
 import { depthSrc } from "./film-depth.ts";
 import { needsDepth } from "./depth-move.ts";
+import { isTitleCard, titleDrawing, withTitles } from "./film-title.ts";
 import { cardDrawing, lineDrawing, type Drawing, type Shown } from "./sketch.ts";
 import { findDrawing } from "./find-card.ts";
 import { withJoins } from "./film-joins.ts";
@@ -112,6 +113,8 @@ export interface PlayShot {
   clip?: { src: string; durS: number | null; fromS: number; /** Where in its file it stops and holds, for a shot of an old film. */ tillS?: number; /** And for one: where its picture is in the file, and how far it is pushed in by the shot's end (`reelView`). */ view?: ReelLook; sound: boolean } | null;
   /** A take read to camera drawn over the shot's own picture: in the top right corner, or as the right half with the picture beside it (src/film-takes.ts, TAKE_LAYOUTS). Played from its start, quiet; its sound is `sound.take`. */
   inset?: { src: string; durS: number | null; layout: Exclude<TakeLayout, "full"> } | null;
+  /** A title card set over a clip (src/film-title.ts): its words as one SVG, laid over the clip. */
+  title?: string;
   /** The still is a photo the person uploaded (src/film-clips.ts), not a generated picture: it plays the same way and is labelled as nothing. */
   photo?: boolean;
   /** The still was copied from a stock library (src/stock-nasa.ts): who it is credited to, the item's own page, and the terms it is used under. For the package's credits and manifest. */
@@ -213,7 +216,7 @@ function labelFor(kind: string, status: PictureState, dur: number, ghost: boolea
   switch (kind) {
     case "gen": return claimed ? DEPICTION_LABEL : MADE_LABEL;
     case "sketch": return status === "drafted" ? "Sketch, just drafted" : "Drawn by Sketch";
-    case "card": return "Text card";
+    case "card": return "Title card";
     case "found": return status === "have" || status === "approved" ? "Checked" : "Scout’s find, preview";
     case "wanted": return "No picture yet";
     case "archive": return "Your archive";
@@ -375,6 +378,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
   const newestTake = new Map<string, FilmTake>();
   for (const t of parts.takes ?? []) newestTake.set(`${t.ref.section}:${t.ref.i}`, t);
   const out: PlayShot[] = [];
+  /** Title cards nobody talks over (src/film-title.ts), by where they are. */
+  const cards = new Set<string>();
   /* The way the last shot's picture was drifting, for a still with no camera of its own to carry on (the joins). */
   let drift: "left" | "right" | null = null;
   for (const s of film.sections) {
@@ -386,7 +391,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const drawn = kind === "sketch" || kind === "card" ? drawingOf(parts.drawings ?? [], ref)?.drawing ?? null : null;
       /* A card can always be drawn: its words are its own. A sketch is drawn
          only once Sketch has drawn it. */
-      const drawing = drawn ?? (kind === "card" ? cardDrawing(b.picture.what) : null);
+      const drawing = drawn ?? (kind === "card" ? (isTitleCard(b) ? titleDrawing(b.picture.what, false) : cardDrawing(b.picture.what)) : null);
+      if (isTitleCard(b) && !drawn) cards.add(`${s.id}:${i}`);
       /* A generated shot is its picture once one is made; until then it is a ghost, like a drawing not drawn. */
       const picture = kind === "gen" ? pictureOf(parts.drawings ?? [], ref) : null;
       /* Its depth, when the camera needs it and it has been read. Read or not doesn't depend on the clock, so none is passed. */
@@ -466,7 +472,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         what: b.picture.what,
         /* A link of yours is a preview like Scout's find, and says whose it is. */
         /* A motion graphic told as a speed ramp is made: the ramp is its picture, and nothing says "not made yet" over it. */
-        label: kind === "card" && ghost && !bare ? "Text card" : bare && !f ? bareLabel(kind, line ? "" : b.picture.what) : filmed || (ramp && kind === "sketch") ? "" : photo?.stock ? STOCK_LABEL : clip?.stock?.licence === FETCHED_TERMS ? FETCHED_LABEL : clip?.stock ? STOCK_CLIP_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, hasWords(b) && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
+        label: kind === "card" && ghost && !bare ? "Title card" : bare && !f ? bareLabel(kind, line ? "" : b.picture.what) : filmed || (ramp && kind === "sketch") ? "" : photo?.stock ? STOCK_LABEL : clip?.stock?.licence === FETCHED_TERMS ? FETCHED_LABEL : clip?.stock ? STOCK_CLIP_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, hasWords(b) && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
         faint: !bare && !filmed && ((ghost && kind !== "card" && !(ramp && kind === "sketch")) || kind === "hold"),
         drawing: bare ? lineDrawing(line, out.length) : cited ?? drawing,
         ...(cited ? { cited: true } : {}),
@@ -500,8 +506,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
           mode,
           /* A line the plan calls recorded with no take behind it (the sample
              film's are) says so, rather than "recorded" over silence. */
-          says: clip?.ownSound && mode === "sync" ? CLIP_SOUND_NAME : voice ? `${voice.who}, a recording` : SOUND_NAME[mode] + (mode === "vo" ? (take ? ", recorded" : b.sound.status === "rec" ? ", marked recorded — no take here to play" : ", not recorded yet") : ""),
-          text: b.sound.text,
+          says: isTitleCard(b) ? "Title card" : clip?.ownSound && mode === "sync" ? CLIP_SOUND_NAME : voice ? `${voice.who}, a recording` : SOUND_NAME[mode] + (mode === "vo" ? (take ? ", recorded" : b.sound.status === "rec" ? ", marked recorded — no take here to play" : ", not recorded yet") : ""),
+          /* A title card's words are on the picture; said again under it they read as something to be spoken. */
+          text: isTitleCard(b) ? "" : b.sound.text,
           ...(b.sound.under ? { under: b.sound.under } : {}),
           take: take ? `/media/${take.r2Key}` : null,
         },
@@ -544,7 +551,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
     });
   }
   /* And a clip's own sound carried across its cuts, where the rule is on. */
-  return wide.joins ? withJoins(out) : out;
+  const titled = withTitles(out, cards);
+  return wide.joins ? withJoins(titled) : titled;
 }
 
 /**

@@ -193,7 +193,10 @@ function frameWith(s: PlayShot, pictures: Pictures, over = false): string {
   const picture = s.look === "picture" && s.image ? pictures[s.image] : undefined;
   /* A generated picture that is there to be drawn, as a picture or on a globe: its label goes on a plate. */
   const plate = Boolean(picture) || (s.look === "globe" && Boolean(s.image && pictures[s.image]));
-  if (over) {
+  if (over && s.title) {
+    /* A title card over a clip: its words, on the clip (src/film-title.ts). */
+    parts.push(s.title.replace(/^<svg[^>]*>|<\/svg>$/g, ""));
+  } else if (over) {
     /* Nothing in the middle: the encoder draws it. */
   } else if (picture) {
     /* The picture, filling the frame, drawn where the camera has it: the encoder puts each moment's transform in. */

@@ -170,8 +170,9 @@ export interface HousePlan {
  * frames are set in.
  */
 export function housePlan(shots: PlayShot[], o: { music: boolean; font: string; /** The scenes have music of their own (src/scene-score.ts): the bed stops for them. */ scored?: boolean }): HousePlan {
-  /* A section told as one scene opens on its own picture: no title is laid over it, and no rush of air (src/film-staged.ts). */
-  const firsts = shots.filter((s, i) => (i === 0 || s.section !== shots[i - 1].section) && !s.scene);
+  /* A section told as one scene opens on its own picture: no title is laid over it, and no rush of air (src/film-staged.ts). Nor over one that opens on a title card: two titles at once are neither. */
+  const card = (s: PlayShot) => Boolean(s.title) || s.drawing?.design === "title";
+  const firsts = shots.filter((s, i) => (i === 0 || s.section !== shots[i - 1].section) && !s.scene && !shots.some((x) => card(x) && x.startS >= s.startS && x.startS < s.startS + CHAPTER_S));
   const end = shots.length ? shots[shots.length - 1].startS + shots[shots.length - 1].dur : 0;
   return {
     finish: FINISH_SVG,

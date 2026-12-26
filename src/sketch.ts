@@ -95,12 +95,12 @@ export const SKETCH_PICKS: DesignId[] = ["signal", "rings", "count", "noise", "p
  * is not a design: nobody picks it, Sketch never makes one, and nothing
  * stores one (`parseDrawing` refuses it). A picture put on the shot replaces it.
  */
-export type LineDesign = "line";
+export type LineDesign = "line" | "title";
 export const lineDrawing = (text: string, seed: number): Shown => ({ design: "line", words: { text: text.replace(/\s+/g, " ").trim(), seed: String(seed) } });
 /** What a shot can draw: a drawing, or its own line. */
 export interface Shown { design: DesignId | LineDesign; words: Record<string, string> }
 /** What a drawing is called. */
-export const designName = (d: DesignId | LineDesign): string => (d === "line" ? "Your words" : DESIGNS[d].name);
+export const designName = (d: DesignId | LineDesign): string => (d === "line" ? "Your words" : d === "title" ? "Title card" : DESIGNS[d].name);
 
 export interface Drawing {
   design: DesignId;
@@ -158,7 +158,7 @@ export const FH = 540;
 
 interface PathMark { d: string; stroke: string; w: number; fill: string; draw: number; dots: boolean; op: number }
 interface CircleMark { cx: number; cy: number; r: number; fill: string; stroke: string; w: number; op: number }
-interface TextMark { x: number; y: number; t: string; size: number; fill: string; anchor: "start" | "middle" | "end"; serif: boolean; weight: number; op: number; id: string; /** How many of its letters are lit; the rest wait, dim. */ lit?: number }
+interface TextMark { x: number; y: number; t: string; size: number; fill: string; anchor: "start" | "middle" | "end"; serif: boolean; weight: number; op: number; id: string; /** How many of its letters are lit; the rest wait, dim. */ lit?: number; /** How far apart its letters are set, as a share of their size. */ track?: number }
 interface RectMark { x: number; y: number; w: number; h: number; fill: string; op: number; rx: number; stroke: string }
 export interface Shapes { paths: PathMark[]; circles: CircleMark[]; texts: TextMark[]; rects: RectMark[] }
 
@@ -219,7 +219,7 @@ export function drawingEngine() {
    * The marks of drawing `t` with words `w`, `lt` seconds into a shot `d`
    * seconds long. The canvas's `mgDraw`; read it beside that function.
    */
-  function shapes(t: DesignId | "line", w: Record<string, string>, lt: number, d: number): Shapes {
+  function shapes(t: DesignId | "line" | "title", w: Record<string, string>, lt: number, d: number): Shapes {
     const P: PathMark[] = [], C: CircleMark[] = [], X: TextMark[] = [], R: RectMark[] = [];
     const p = (a: number, b: number) => ease((lt - a) / (b - a));
     const yes = (v: unknown) => /^y/i.test(String(v || ""));
@@ -230,7 +230,25 @@ export function drawingEngine() {
     const SERIF = { serif: true };
     const fw = w || {};
 
-    if (t === "line") {
+    if (t === "title") {
+      /* A TITLE CARD (src/film-title.ts, decision 97): the words low on the left, large and close-set, with a smaller line under them. Over a clip, a fall-off for them to be read against; on its own, one soft light. */
+      const over = yes(fw.over), title = String(fw.title || "").trim(), sub = String(fw.sub || "").trim();
+      rect(0, 0, 960, 540, { fill: over ? "url(#aldtitlefall)" : "url(#aldtitlelight)" });
+      /* The biggest it can be set in two rows. */
+      /* How wide a row is at size 1: capitals are half as wide again as small letters, and close-set. */
+      const wide = (r: string) => { let n = 0; for (const ch of r) n += /[MW@%]/.test(ch) ? 0.86 : /[A-Z&]/.test(ch) ? 0.67 : /[0-9]/.test(ch) ? 0.59 : /[ilj.,'’:;!|]/.test(ch) ? 0.27 : ch === " " ? 0.25 : /[mw]/.test(ch) ? 0.82 : 0.54; return n - 0.045 * r.length; };
+      let size = title.length > 30 ? 76 : 112, rows = [title];
+      for (; size > 34; size -= 2) {
+        const room = 836 / size;
+        rows = [];
+        for (const word of title.split(" ")) { const last = rows.length - 1; if (last >= 0 && wide(rows[last] + " " + word) <= room) rows[last] += " " + word; else rows.push(word); }
+        if (rows.length <= (title.length > 20 ? 2 : 1) && rows.every((r) => wide(r) <= room)) break;
+      }
+      const small = wrap(sub, 62).slice(0, 2), come = over ? 1 : ease(lt / 0.7), up = over ? 0 : 12 * (1 - come);
+      const foot = small.length ? 484 : 474, base = foot - (small.length ? small.length * 34 + 16 : 0);
+      rows.forEach((r, j) => text(56, base - (rows.length - 1 - j) * size * 0.98 + up, r, { id: "title", size, weight: 700, anchor: "start", track: -0.045, op: come, fill: "#F4F5F9" }));
+      small.forEach((r, j) => text(58, foot - (small.length - 1 - j) * 34 + up, r, { id: "sub", size: 26, weight: 500, anchor: "start", op: come, fill: "rgba(236,236,241,0.74)" }));
+    } else if (t === "line") {
       const seed = Math.abs(parseInt(fw.seed || "0", 10) || 0);
       rect(0, 0, 960, 540, { fill: "url(#aldline" + seed + ")" });
       const all = phrases(String(fw.text || "").trim());
@@ -459,9 +477,11 @@ export function drawingEngine() {
    * opacity are left out rather than written invisible, so the picture holds
    * only what is seen.
    */
-  function marks(t: DesignId | "line", w: Record<string, string>, lt: number, d: number, font: string): string {
+  function marks(t: DesignId | "line" | "title", w: Record<string, string>, lt: number, d: number, font: string): string {
     const s = shapes(t, w, lt, d);
     const out: string[] = [];
+    if (t === "title")
+      out.push(`<defs><linearGradient id="aldtitlefall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#060609" stop-opacity="0.5"/><stop offset="0.45" stop-color="#060609" stop-opacity="0.42"/><stop offset="1" stop-color="#060609" stop-opacity="0.93"/></linearGradient><radialGradient id="aldtitlelight" cx="0.78" cy="0.2" r="0.85"><stop offset="0" stop-color="${ACC}" stop-opacity="0.2"/><stop offset="0.55" stop-color="${ACC}" stop-opacity="0.06"/><stop offset="1" stop-color="${ACC}" stop-opacity="0"/></radialGradient></defs>`);
     /* A line's own light: one soft glow, in a different place for each shot, drifting as it is said. */
     if (t === "line") {
       const k = Math.abs(parseInt((w || {}).seed || "0", 10) || 0), x = 0.2 + 0.6 * hash(k + 3) + 0.05 * Math.sin(lt * 0.25 + k), y = 0.15 + 0.6 * hash(k + 11) + 0.04 * Math.cos(lt * 0.21 + k);
@@ -485,7 +505,7 @@ export function drawingEngine() {
        data's, with a value, because rsvg-convert reads these as XML. */
     for (const x of s.texts) {
       if (x.op <= 0.001 || !x.t) continue;
-      out.push(`<text data-content="" x="${n2(x.x)}" y="${n2(x.y)}" text-anchor="${x.anchor}" font-family="${esc(font)}" font-size="${x.size}" font-weight="${x.weight}" fill="${x.fill}" opacity="${n2(x.op)}">${x.lit === undefined || x.lit >= x.t.length ? esc(x.t) : `<tspan data-content="">${esc(x.t.slice(0, x.lit))}</tspan><tspan data-content="" fill-opacity="0.3">${esc(x.t.slice(x.lit))}</tspan>`}</text>`);
+      out.push(`<text data-content="" x="${n2(x.x)}" y="${n2(x.y)}" text-anchor="${x.anchor}" font-family="${esc(font)}" font-size="${x.size}" font-weight="${x.weight}"${x.track ? ` letter-spacing="${n2(x.track * x.size)}"` : ""} fill="${x.fill}" opacity="${n2(x.op)}">${x.lit === undefined || x.lit >= x.t.length ? esc(x.t) : `<tspan data-content="">${esc(x.t.slice(0, x.lit))}</tspan><tspan data-content="" fill-opacity="0.3">${esc(x.t.slice(x.lit))}</tspan>`}</text>`);
     }
     return out.join("");
   }

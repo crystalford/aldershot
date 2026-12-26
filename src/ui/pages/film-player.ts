@@ -44,6 +44,7 @@ import { SCENE_FACES } from "../../film-staged.ts";
 import { FILM_FONT_CSS } from "../fontfaces.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
 import { atMoment } from "./look.ts";
+import { dataWords } from "../../film-title.ts";
 import { GRAIN_SVG, housePlan } from "../../house.ts";
 
 
@@ -92,6 +93,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
         <canvas class="now-globe" width="${GLOBE_PAGE.w}" height="${GLOBE_PAGE.h}"${first.look === "globe" ? "" : " hidden"} style="position:absolute;inset:0;width:100%;height:100%"></canvas>
         <canvas class="now-deep" width="${DEPTH_PAGE.w}" height="${DEPTH_PAGE.h}" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></canvas>
         <video class="now-clip" muted playsinline preload="metadata"${first.look === "clip" && first.clip ? ` src="${esc(first.clip.src)}"` : " hidden"} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>
+        <div class="now-title"${first.title ? "" : " hidden"} style="position:absolute;inset:0;pointer-events:none">${dataWords(first.title ?? "")}</div>
         ${shots.some((x) => x.stage) ? `<style>${FILM_FONT_CSS}</style><canvas class="now-scene" width="960" height="540" hidden style="position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover"></canvas>` : ""}
         ${youSvg("now-you", first.look !== "you")}
         <div class="now-framed"${first.look === "framed" || ((first.look === "ghost" || first.look === "hold") && !first.kinetic) ? "" : " hidden"} style="position:absolute;left:14%;top:12%;width:72%;aspect-ratio:16/9;border-radius:1cqw;background:${first.look === "framed" ? "#121216" : "transparent"};border:1.5px ${first.look === "framed" ? "solid" : "dashed"} rgba(236,236,241,0.5);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6%;text-align:center">${framed(first)}</div>
@@ -287,7 +289,7 @@ function mount(root, dataEl, drive) {
   const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   let T = 0, playing = false, t0 = 0, T0 = 0, last = -1, audio = null;
   const audios = new Map();
-  const clipEl = q("now-clip");
+  const clipEl = q("now-clip"), titleEl = q("now-title");
   /* A take read to camera over the shot's picture (src/film-takes.ts, TAKE_LAYOUTS): boxed in the top right corner as the
      canvas boxes it, or the right half with the picture squeezed into the left. Quiet: its sound is the shot's voice. */
   const insetBox = q("now-inset");
@@ -473,6 +475,8 @@ function mount(root, dataEl, drive) {
     /* A motion graphic told as a speed ramp is the ramp. */
     el.draw.hidden = sh.look !== "drawing" || Boolean(sh.ramp);
     /* A generated picture: the file, from the media route. Set only when it changes, so a shot isn't fetched again each time it comes round. */
+    /* A title card over a clip: its words, eased in as it starts (src/film-title.ts). */
+    if (titleEl) { titleEl.hidden = !sh.title; if (sh.title) titleEl.innerHTML = sh.title; }
     el.img.hidden = sh.look !== "picture";
     el.globe.hidden = sh.look !== "globe";
     /* A still moved with its depth is drawn into its own canvas, shown once its two pictures have arrived (below). */
