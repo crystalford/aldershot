@@ -30,6 +30,7 @@
  */
 import { createProject, getProject, listProjects } from "./projects.ts";
 import { addPieces, already, clipJobs, clockS, clockSays, fileOf, isPieceKind, isVideoLink, materialCounts, materialOf, PIECES_MAX, queueClips, WORDS_MAX, type NewPiece, type Piece } from "./material.ts";
+import { meet } from "./material-use.ts";
 import { fetchable, fetcherStatus, mayFetch } from "./home-fetch.ts";
 import { getUserById } from "./user.ts";
 import { addToFilm, createFilmFromScript, writeOnto, filmNow, getFilmPlan, listFilms, type FilmNow } from "./film-store.ts";
@@ -233,12 +234,12 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
     async read_material(a) {
       const p = await getProject(db, given(a, "film_id", 64), userId);
       if (!p) return no(NO_FILM);
-      const plan = await getFilmPlan(db, p.id), now = plan ? await filmNow(db, p.id, plan) : null, pieces = (await materialOf(db, p.id)).filter((x) => !x.off_at), jobs = await clipJobs(db, p.id);
+      const plan = await getFilmPlan(db, p.id), now = plan ? await filmNow(db, p.id, plan) : null, pieces = (await materialOf(db, p.id)).filter((x) => !x.off_at), jobs = await clipJobs(db, p.id), used = now ? meet(now, pieces, jobs).used : new Set<string>();
       const found = await allFound(db, p.id), where = (r: { section: string; i: number } | null) => { const s = r ? now?.film.sections.find((x) => x.id === r.section) : null; return s ? `for “${s.title}”, shot ${r!.i + 1}: ` : ""; };
       const lines = [
         `“${p.title || "Untitled"}”: ${count(pieces.length, "piece")} of material${found.length ? `, and ${count(found.length, "find")} of Scout's` : ""}. ${plan ? "It has a script: read it with get_film." : "No script yet."}`,
         `${origin}/p/${p.id}/material`,
-        ...(pieces.length ? ["", "Collected, newest first:", ...pieces.map((x) => pieceSays(x, !!fileOf(x, jobs.get(x.id))))] : []),
+        ...(pieces.length ? ["", "Collected, newest first:", ...pieces.map((x) => `${pieceSays(x, !!fileOf(x, jobs.get(x.id)))}${used.has(x.id) ? " | In the film already." : ""}`)] : []),
         ...(found.length ? ["", "Found by Scout, newest first, each one's words checked against its source:", ...found.map((x) => `- ${where(x.ref)}${[x.title, x.channel].filter(Boolean).join(", ") || "a clip"}, ${x.url} at ${clockSays(x.startS)}${x.quote ? `. It says: “${x.quote}”` : ""}`)] : []),
       ];
       /* Whole pieces up to what a chat can take, and said plainly when there are more. */

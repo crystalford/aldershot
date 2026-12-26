@@ -89,8 +89,9 @@ import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlan
 import { DEFAULT_LIMIT_USD, FREE_CAP_USD, isFree, setLimit, spentThisMonth, underAsk, underLimit } from "./spend.ts";
 import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { renderProjects, type ProjectCard } from "./ui/pages/home-projects.ts";
-import { addPieces, clipJobs, clockS, isMaterialJob, isPieceKind, jobSection, MATERIAL_PHOTO_BYTES, materialCounts, materialOf, namePiece, pieceOf, putPieceAway, queueClips, readPiece, savePiece, type NewPiece } from "./material.ts";
+import { addPieces, clipJobs, clockS, isMaterialJob, isPieceKind, jobSection, materialCounts, materialOf, namePiece, pieceOf, putPieceAway, queueClips, readPiece, savePiece, type NewPiece } from "./material.ts";
 import { youtubeId } from "./find-embed.ts";
+import { fitting, meet, usable, usePiece } from "./material-use.ts";
 import { renderCollect, renderMaterial, type MaterialPageData } from "./ui/pages/material.ts";
 import { isLens, renderAddPart, renderFilm, shotThumb, type Lens } from "./ui/pages/film.ts";
 import { getWide, isWideRule } from "./film-wide.ts";
@@ -2327,10 +2328,10 @@ async function materialPage(c: Ctx, user: { id: string; email: string; is_owner?
   const [pieces, plan, st] = await Promise.all([materialOf(db, project.id), getFilmPlan(db, project.id), may ? fetcherStatus(db, user.id) : null]);
   let jobs = await clipJobs(db, project.id);
   if (st?.on && (await queueClips(db, user.id, pieces, jobs))) jobs = await clipJobs(db, project.id);
-  const film = plan ? (await filmNow(db, project.id, plan)).film : null;
-  const script = film ? { totalS: film.totalS, parts: film.sections.map((s) => ({ title: s.title, secs: s.blocks.reduce((n, b) => n + b.dur, 0), line: s.blocks.map((b) => b.sound.text).find((t) => t?.trim()) ?? "" })) } : null;
+  const now = plan ? await filmNow(db, project.id, plan) : null, met = now ? meet(now, pieces, jobs) : null;
+  const script = now && met ? { totalS: now.film.totalS, parts: now.film.sections.length, lines: met.lines } : null;
   const title = project.title || "Untitled";
-  return c.html(page({ title: `Material — ${title}`, view: "room", screenLabel: "Material", email: user.email }, renderMaterial({ projectId: project.id, title, pieces, jobs, fetcher: { may, on: !!st?.on, seenAt: st?.seenAt ?? null }, script, ...more })), status);
+  return c.html(page({ title: `Material — ${title}`, view: "room", screenLabel: "Material", email: user.email }, renderMaterial({ projectId: project.id, title, pieces, jobs, fetcher: { may, on: !!st?.on, seenAt: st?.seenAt ?? null }, script, used: met?.used, ...more })), status);
 }
 app.get("/p/:id/material", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -2374,6 +2375,12 @@ app.post("/p/:id/material", async (c) => {
     case "back":
       await putPieceAway(db, project.id, text("piece"), text("do") === "away");
       return back();
+    case "use": {
+      const ref = shotRef(text("at")), p = await pieceOf(db, project.id, text("piece")), shot = `/p/${project.id}/film/shot?at=${encodeURIComponent(text("at"))}`;
+      const went = ref && p ? await usePiece(db, project.id, ref, p, (await clipJobs(db, project.id)).get(p.id)) : null;
+      if (f.from === "shot") return c.redirect(`${shot}${went === "file" || went === "linked" ? "#clip" : ""}`, 303);
+      return went ? back() : materialPage(c, user, project, { open: p?.id ?? null, problem: "That couldn’t go on that line. Open the line and look at its picture." }, 422);
+    }
     case "again":
       if (mayFetch(user)) await retryShot(db, user.id, project.id, { section: jobSection(text("piece")), i: 0 });
       return back(text("piece"));
@@ -2401,7 +2408,7 @@ app.post("/api/material/:id", async (c) => {
   if (!project) return c.json({ error: "not found" }, 404);
   const mime = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase(), photo = PHOTO_MIMES.includes(mime);
   if (!photo && !CLIP_MIMES.includes(mime)) return c.json({ error: "That isn’t a photo or a video this can keep. It takes a JPEG, a PNG or a WebP, and an MP4, a MOV or a WebM." }, 415);
-  const cap = photo ? MATERIAL_PHOTO_BYTES : CLIP_MAX_BYTES, over = photo ? "That photo is over 15 MB. Save a smaller copy and add that." : "That video is over 95 MB. Add it under Footage, which takes long ones.";
+  const cap = photo ? PHOTO_MAX_BYTES : CLIP_MAX_BYTES, over = photo ? "That photo is over 3 MB. Save a smaller copy and add that." : "That video is over 95 MB. Add it under Footage, which takes long ones.";
   if (Number(c.req.header("content-length")) > cap) return c.json({ error: over }, 413);
   const bytes = await c.req.arrayBuffer();
   if (!bytes.byteLength) return c.json({ error: "That file is empty." }, 400);
@@ -4393,6 +4400,13 @@ app.get("/p/:id/film/shot", async (c) => {
         panel, rev: filmRev(now),
         face: await faceOn(c.env.DB, user.id, project.id, now, ref), scout: scoutOn(ref, now), ...(scoutOn(ref, now) === "missed" ? { unheard: await unheardLinks(c.env.DB, project.id, ref, section.blocks[ref.i].picture.what), scoutBack: await cameBack(c.env.DB, project.id, ref) } : {}),
         projectId: project.id, film: now.film, shots: shotsNow(now), section, i: ref.i, fetching, drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
+        /* What was collected for this film, the pieces that fit this line first (src/material-use.ts). */
+        material: await (async () => {
+          const can = (await materialOf(c.env.DB, project.id)).filter((p) => !p.off_at && usable(p)), b = section.blocks[ref.i];
+          if (!can.length) return undefined;
+          const fits = fitting(`${b.sound.text ?? ""} ${b.picture.what}`, can), led = new Set(fits.map((p) => p.id));
+          return { list: [...fits, ...can.filter((p) => !led.has(p.id))].slice(0, 12), fits: fits.length, more: Math.max(0, can.length - 12), jobs: await clipJobs(c.env.DB, project.id) };
+        })(),
         clip: clipOf(now.clips, ref), settle: c.req.query("settle") === "1",
         stills: piecesOn(now.clips, ref),
         beat: Boolean(now.beat),

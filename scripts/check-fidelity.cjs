@@ -580,7 +580,8 @@ function checkWiring() {
   /* Hooks that exist for CSS or layout only. Each one is a deliberate
      exemption, not a way to quiet the check. */
   /* ln-page, ln-t and ln-s are the front page's type (decision 60): a link or a button there takes its size from one of them and sets none of its own. */
-  const PRESENTATIONAL = new Set(['chip', 'editor-aside', 'nav-anchor', 'sel-box', 'seg-pill', 'rec-bar', 'blk-frame', 'scn-f', 'ln-page', 'ln-t', 'ln-s', 'hf-in', 'hf-go', 'hf-btn', 'hf-th', 'ph-clean', 'pick', 'pick-ask']);
+  /* mat-offer, mat-put and mat-line are a row, a form and a line of Material (src/ui/pages/material.ts): each works as the plain form or link it is, and its press is caught by data-swap. */
+  const PRESENTATIONAL = new Set(['mat-offer', 'mat-put', 'mat-line', 'chip', 'editor-aside', 'nav-anchor', 'sel-box', 'seg-pill', 'rec-bar', 'blk-frame', 'scn-f', 'ln-page', 'ln-t', 'ln-s', 'hf-in', 'hf-go', 'hf-btn', 'hf-th', 'ph-clean', 'pick', 'pick-ask']);
   const orphanClasses = [...rendered]
     .filter((c) => !PRESENTATIONAL.has(c))
     .filter((c) => !new RegExp(`["'.]${c.replace(/[-]/g, '\\-')}\\b`).test(client));
@@ -2372,6 +2373,17 @@ const SIGNED_OFF = new Map([
   ["‹ Your piles", "The pile's own page (decision 78), which the crawl had never opened until it followed a handler written as a function (scripts/surfaces.cjs)."],
   ["See what you've collected for a film and what Scout found, and save clips, quotes and notes to it. If your home downloader is on, it fetches those clips.", "The connector reads and adds to a project's material (decision 90). The owner, 25 Dec 2026: Scout finds a clip his Claude session didn't, \"how could both of them be in sync\"."],
   ["Connect Claude to your Aldershot, and any Claude chat can start a film from a script you worked out there, add to it, or change its script. It can read what you've collected and what Scout found, and save clips, quotes and notes to it. It can't delete, export, or spend on your Claude key.", "The connector reads and adds to a project's material (decision 90). The owner, 25 Dec 2026: Scout finds a clip his Claude session didn't, \"how could both of them be in sync\"."],
+  ["Nothing here fits it yet.", "The material and the script meeting line by line (decision 91): what fits a line, putting a piece on a shot, and what the film isn't using."],
+  ["Not in the film yet", "The material and the script meeting line by line (decision 91): what fits a line, putting a piece on a shot, and what the film isn't using."],
+  ["No line says anything close to these. They may be a part you haven't written.", "The material and the script meeting line by line (decision 91): what fits a line, putting a piece on a shot, and what the film isn't using."],
+  ["Put it on a line", "The material and the script meeting line by line (decision 91): what fits a line, putting a piece on a shot, and what the film isn't using."],
+  ["Use", "The material and the script meeting line by line (decision 91): what fits a line, putting a piece on a shot, and what the film isn't using."],
+  ["Use what you collected", "The material and the script meeting line by line (decision 91): what fits a line, putting a piece on a shot, and what the film isn't using."],
+  ["Clips, quotes and photos for this film.", "The material and the script meeting line by line (decision 91): what fits a line, putting a piece on a shot, and what the film isn't using."],
+  ["These fit the line", "The material and the script meeting line by line (decision 91): what fits a line, putting a piece on a shot, and what the film isn't using."],
+  ["The rest of your material", "The material and the script meeting line by line (decision 91): what fits a line, putting a piece on a shot, and what the film isn't using."],
+  ["Your material", "The material and the script meeting line by line (decision 91): what fits a line, putting a piece on a shot, and what the film isn't using."],
+  ["Open your material", "The material and the script meeting line by line (decision 91): what fits a line, putting a piece on a shot, and what the film isn't using."],
   ["Find it from what was said", "Find it from what was said (src/said-find.ts, decision 67), at the owner's word on 23 Dec 2026 (\"I ask Gemini, what was the quote by this guy and what's the video when he says this. I kind of paraphrase it and it'll give me the video. So why don't we have a way to do that?\"; offered it on his own Claude key, \"whatever you recommend, go ahead\")."],
   ["Type what you remember someone saying, and who said it if you know. Claude searches the web for the video or recording it is in.", "Find it from what was said (src/said-find.ts, decision 67), at the owner's word on 23 Dec 2026 (\"I ask Gemini, what was the quote by this guy and what's the video when he says this. I kind of paraphrase it and it'll give me the video. So why don't we have a way to do that?\"; offered it on his own Claude key, \"whatever you recommend, go ahead\")."],
   ["This runs on your own Claude key, and there isn't one on your account.", "Find it from what was said (src/said-find.ts, decision 67), at the owner's word on 23 Dec 2026 (\"I ask Gemini, what was the quote by this guy and what's the video when he says this. I kind of paraphrase it and it'll give me the video. So why don't we have a way to do that?\"; offered it on his own Claude key, \"whatever you recommend, go ahead\")."],

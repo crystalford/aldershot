@@ -242,7 +242,7 @@ export function seedWords(design: HandDesign, line: string, what: string, receip
 }
 
 /** Draw a shot in a chosen design, now: a finished drawing by hand, the one before it kept. Null when the words don't make a drawing. */
-export async function designDrawing(db: D1Database, projectId: string, ref: BlockRef, design: HandDesign, words: Record<string, string>, now = Date.now()): Promise<string | null> {
+export async function designDrawing(db: D1Database, projectId: string, ref: BlockRef, design: Drawing["design"], words: Record<string, string>, now = Date.now()): Promise<string | null> {
   let next: Drawing;
   try { next = parseDrawing({ design, words }); } catch { return null; }
   if (!Object.values(next.words).some((w) => w.trim())) return null;

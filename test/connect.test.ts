@@ -16,6 +16,7 @@ import { sha256 } from "../src/auth.ts";
 import { ACCESS_S, allow, ASK_MS, askMark, askMarked, challenge, clientOf, connections, didLately, disconnect, fetchable, keyUser, nextCookie, nextFrom, OAuthError, protectedResource, readAsk, redirectOk, REFRESH_S, registerClient, serverMetadata, STOPS, token, type Asked } from "../src/connect-auth.ts";
 import { E, headerValue, LEGACY, mcpAnswer, MODERN, type McpServer } from "../src/connect-mcp.ts";
 import { addPieces, materialOf, putPieceAway } from "../src/material.ts";
+import { usePiece } from "../src/material-use.ts";
 import { connectServer, INSTRUCTIONS, TOOLS } from "../src/connect-tools.ts";
 import { ALLOW, claudeBlock, renderAllow } from "../src/ui/pages/connect.ts";
 import { getFilmPlan, filmNow, listFilms } from "../src/film-store.ts";
@@ -355,6 +356,10 @@ test("ACCEPTANCE: a chat and the person collect into one place: it reads all of 
   assert.match(said(await s.call("add_to_film", { film_id: id, script: "# Dark\n\nThe line runs without us." })), /is a film now/);
   assert.match(said(await s.call("read_material", { film_id: id })), /It has a script/);
   assert.match(said(await s.call("get_film", { film_id: id })), /The line runs without us/);
+  const film = await filmNow(db, id, (await getFilmPlan(db, id))!), [quote] = (await addPieces(db, id, "u1", [{ kind: "quote", words: "Put on the line" }, { kind: "quote", words: "Left off it" }]))!;
+  await usePiece(db, id, { section: film.film.sections[0].id, i: 0 }, (await materialOf(db, id)).find((x) => x.id === quote)!, undefined);
+  const after = said(await s.call("read_material", { film_id: id }));
+  assert.ok(/“Put on the line” \| In the film already\./.test(after) && !/Left off it” \| In the film/.test(after), "a chat is told what the film uses");
   assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM home_fetch_jobs").get() as { n: number }).n, 0);
   assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM model_calls").get() as { n: number }).n, 0, "nothing was spent");
 });

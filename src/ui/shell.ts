@@ -785,8 +785,16 @@ p,div{text-wrap:pretty}
 .mat-under{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:4px;font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
 .mat-tag{display:inline-block;margin-top:10px;font-size:11px;font-weight:600;padding:3px 8px;border-radius:5px}
 .mat-play{display:block;width:100%;margin-top:12px;border-radius:8px;background:#0E0E12;aspect-ratio:16/9}
-.mat-parts{max-height:46vh;overflow-y:auto;scrollbar-width:thin}
-.mat-line{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:3px;font-size:12.5px;line-height:1.5}
+.mat-line{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-size:13.5px;line-height:1.5;text-decoration:none}
+.mat-line:hover{text-decoration:underline;text-underline-offset:3px}
+.mat-meets{position:relative;margin-top:12px;padding-left:16px}
+.mat-meets::before{content:"";position:absolute;left:0;top:7px;width:7px;height:7px;border-radius:50%;box-shadow:inset 0 0 0 1.5px rgba(236,236,241,0.32)}
+.mat-meets[data-need=done]::before{background:#5EC98F;box-shadow:none}
+.mat-meets[data-need=waiting]::before{background:#5EB8C9;box-shadow:none}
+.mat-offer{display:flex;align-items:center;gap:10px;margin-top:8px!important}
+.mat-mini{flex:none;position:relative;width:52px;height:30px;border-radius:4px;overflow:hidden;background:#0E0E12}
+.mat-mini>img,.mat-mini>video,.mat-mini>svg{position:absolute!important;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.mat-offer-name{display:block;font-size:12.5px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width: 900px){.mat-cols{grid-template-columns:minmax(0,1fr)}.mat-side{position:static;max-height:none;overflow:visible;scroll-margin-top:70px}}
 @media (max-width: 520px){.bar-row{gap:10px}.bar-places{gap:2px}.bar-places a{padding:7px 8px}.proj-grid{grid-template-columns:1fr}}
 /* The narrowest phones: the mark without the word, so the places and the initial both fit. */

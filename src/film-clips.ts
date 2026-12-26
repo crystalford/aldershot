@@ -80,6 +80,7 @@ export const CLIP_ASK: Record<string, string> = { you: "Upload a take", archive:
 export const PHOTO_MIMES: readonly string[] = ["image/jpeg", "image/png", "image/webp"];
 export const PHOTO_MAX_BYTES = 3 * 1024 * 1024;
 export const PHOTO_EDGE = 1920;
+export const isPhotoMime = (mime: string): boolean => PHOTO_MIMES.includes(mime);
 /** What the upload is called: the canvas's words. */
 export const PHOTO_ASK = "Upload a photo";
 export const isPhoto = (c: Pick<FilmClip, "mime">): boolean => c.mime.startsWith("image/");
@@ -166,7 +167,7 @@ export interface ClipMoment {
 
 /* Words that say nothing about what a shot is of. */
 const SMALL = new Set("the and that this with from have has had was were are for not but you your they them their his her its our out into over under about what when where which who why how then than there here just like very been being will would could should can did does doing done all any some more most much many one two too also only even still said says say get got going goes went come came make made take took know think thing things way really".split(" "));
-const wordsOf = (t: string): string[] => (t.toLowerCase().match(/[a-z0-9']+/g) ?? []).filter((w) => w.length > 2 && !SMALL.has(w));
+export const wordsOf = (t: string): string[] => (t.toLowerCase().match(/[a-z0-9']+/g) ?? []).filter((w) => w.length > 2 && !SMALL.has(w));
 
 /**
  * THE MOMENTS TO OFFER FOR A SHOT, best first, at most `limit`.
