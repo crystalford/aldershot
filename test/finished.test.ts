@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 import { listFinished } from "../src/render-job.ts";
+import { exportRow, finishedName } from "../src/ui/pages/footage.ts";
 
 function world() {
   const db = new DatabaseSync(":memory:");
@@ -122,4 +123,34 @@ test("newest first", async () => {
   render(w.db, "old", { kind: "cut", project: "p1", at: 1 });
   render(w.db, "new", { kind: "cut", project: "p1", at: 2 });
   assert.deepEqual((await listFinished(w.d1, "u1", "cut")).map((r) => r.id), ["new", "old"]);
+});
+
+test("what it was made from can be deleted, and the finished video keeps its name", async () => {
+  /* Three finished videos sat on Footage with a length, a size and no name,
+     because the things they came from had been deleted. */
+  const w = world();
+  render(w.db, "cut", { kind: "cut", project: "p1" });
+  render(w.db, "short", { kind: "short", clip: "c1" });
+  w.db.exec("UPDATE v2_projects SET deleted_at=5; UPDATE sources SET deleted_at=5");
+  const rows = await listFinished(w.d1, "u1", ["cut", "short"]);
+  assert.deepEqual(rows.map((r) => r.title).sort(), ["A video", "The Cut"]);
+  assert.deepEqual(rows.map((r) => r.href), [null, null], "a link to something deleted opens nothing");
+});
+
+test("a project with a blank title is not a name", async () => {
+  const w = world();
+  w.db.exec("UPDATE v2_projects SET title='  '");
+  render(w.db, "r", { kind: "cut", project: "p1" });
+  assert.equal((await listFinished(w.d1, "u1", "cut"))[0].title, null);
+});
+
+test("with nothing to name it by, a row says what it is and the day it was made", () => {
+  const at = Date.UTC(2026, 11, 13, 2, 0);
+  const r = { id: "r", r2_key: "u/u1/r.mp4", duration_s: 23, bytes: 1e6, format: "mp4_1080", aspect: "9:16", created_at: at, title: null, href: null };
+  assert.equal(finishedName({ ...r, kind: "short", tz: "America/Toronto" }), "A short made 12 Dec 2026");
+  assert.equal(finishedName({ ...r, kind: "cut", tz: null }), "A video made 13 Dec 2026");
+  assert.equal(finishedName({ ...r, kind: "cut", tz: "Not/A_Place" }), "A video made 13 Dec 2026");
+  assert.equal(finishedName({ ...r, kind: "cut", title: "The Cut" }), "The Cut");
+  assert.match(exportRow({ ...r, kind: "short", tz: null }), />A short made 13 Dec 2026</, "the row on the page is still blank");
+  assert.match(exportRow({ ...r, kind: "short", tz: null }), /aria-label="Play A short made/);
 });

@@ -244,15 +244,17 @@ export async function listFinished(
       /* A cut is named by its edit; a short by the video its clip came from,
          because a short has no project. LEFT JOINs so a render whose edit has
          since been deleted still lists rather than vanishing — the file is
-         still yours. */
+         still yours. It keeps the name it was made under, too: a row with no
+         name can't be told from the next. Only the link back goes, since
+         there is nothing left to open. */
       `SELECT r.*,
-              COALESCE(p.title, s.title) AS title,
-              p.id AS project_id_for_link,
-              s.id AS source_id_for_link
+              COALESCE(NULLIF(TRIM(p.title), ''), NULLIF(TRIM(s.title), '')) AS title,
+              CASE WHEN p.deleted_at IS NULL THEN p.id END AS project_id_for_link,
+              CASE WHEN s.deleted_at IS NULL THEN s.id END AS source_id_for_link
          FROM renders r
-         LEFT JOIN v2_projects p ON p.id = r.project_id AND p.deleted_at IS NULL
+         LEFT JOIN v2_projects p ON p.id = r.project_id
          LEFT JOIN v2_clips cl ON cl.id = r.clip_id
-         LEFT JOIN sources s ON s.id = cl.source_id AND s.deleted_at IS NULL
+         LEFT JOIN sources s ON s.id = cl.source_id
         WHERE r.user_id=? AND r.kind IN (${slots}) AND r.state='ready' AND r.r2_key IS NOT NULL
         ORDER BY r.created_at DESC LIMIT ?`,
     )

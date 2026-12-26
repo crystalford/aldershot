@@ -1516,7 +1516,7 @@ app.get("/footage", async (c) => {
         exports: finished.map((r) => ({
           id: r.id, r2_key: r.r2_key, duration_s: r.duration_s, bytes: r.bytes,
           format: r.format, aspect: r.aspect, created_at: r.created_at,
-          title: r.title, href: r.href, kind: r.kind,
+          title: r.title, href: r.href, kind: r.kind, tz: r.tz,
         })),
         edits,
         editsCount: edits.length,
