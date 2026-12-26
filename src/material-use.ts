@@ -16,7 +16,7 @@ import { FETCHED_TERMS, type FetchJob } from "./home-fetch.ts";
 import { addFilmClip, CLIP_KINDS, isPhotoMime, wordsOf } from "./film-clips.ts";
 import { designDrawing } from "./film-drawings.ts";
 import { addFilmRule, editShot, filmNow, getFilmPlan, pasteLink, type FilmNow } from "./film-store.ts";
-import { pictureNeed } from "./film-needs.ts";
+import { pictureNeed, type PictureNeed } from "./film-needs.ts";
 import { shotsNow } from "./film-player.ts";
 import type { BlockRef } from "./film-needs.ts";
 
@@ -42,7 +42,7 @@ export interface MaterialLine {
   at: string;
   part: string;
   words: string;
-  need: "empty" | "waiting" | "done";
+  need: PictureNeed;
   /** The pieces that fit it, by id, best first. Only for a line with no picture yet. */
   fits: string[];
 }

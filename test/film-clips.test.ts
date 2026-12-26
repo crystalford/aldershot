@@ -732,3 +732,15 @@ test("the route: the end as typed, against the clip's start and length, saved th
   const client = readFileSync("src/ui/client.ts", "utf8");
   assert.equal(client.split('document.querySelectorAll(".clip-here")').length, 2);
 });
+
+test("a clip somebody speaks in keeps their words on the page once it is in, and a line of yours it is heard over doesn't become theirs (decision 94)", async () => {
+  const film = (mode: "sync" | "vo") => ({ claim: "c", targetS: 60, acts: ["a"], sections: [{ id: "s1", act: 0, title: "One", question: "", blocks: [{ dur: 9, picture: { kind: "wanted", what: "He tells the story", status: "wanted" }, sound: { mode, text: "So we go to the car wash.", status: mode === "vo" ? "draft" : "wanted" } }] }] }) as never;
+  const c = [{ id: "c1", ref: { section: "s1", i: 0 }, r2Key: "k.mp4", mime: "video/mp4", durMs: 9000, fromMs: 0, at: 5, ownSound: true, note: null }] as never;
+  const theirs = withClipSound(film("sync"), c).sections[0].blocks[0].sound, yours = withClipSound(film("vo"), c).sections[0].blocks[0].sound;
+  assert.deepEqual([theirs.text, theirs.said], ["", "So we go to the car wash."], "on the page, and written on no picture");
+  assert.deepEqual([yours.text, yours.said, yours.under], ["", undefined, "So we go to the car wash."]);
+  const { card } = await import("../src/ui/pages/film-board.ts");
+  const drawn = (sound: object) => card({ id: "s1", n: 1, title: "One", question: "", startS: 0, durS: 9, blocks: [{ dur: 9, startS: 0, picture: { kind: "wanted", what: "He tells the story", status: "have" }, sound }] } as never, [0], "p", new Map(), false, new Set());
+  assert.ok(drawn(theirs).includes("“So we go to the car wash.”") && drawn(theirs).includes("Said in the clip"));
+  assert.ok(!drawn(yours).includes("car wash") && drawn(yours).includes("The clip’s own sound"));
+});

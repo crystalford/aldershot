@@ -31,6 +31,7 @@ import { receiptSays, STANDING_ASKS, STANDING_SAYS } from "../../film-claims.ts"
 import { STANDING_INK } from "./film-lenses.ts";
 import { STANDINGS } from "../../film-plan.ts";
 import { esc } from "../shell.ts";
+import { COMMONS_HEAD, COMMONS_NONE, COMMONS_PROBLEMS, COMMONS_SAYS, type CommonsFound, type CommonsProblem } from "../../stock-commons.ts";
 import { iconPause, iconPlay } from "../icons.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection, PictureKind } from "../../film-plan.ts";
 import { CAMERA_MOVES, MAX_SHOT_S, MIN_BLOCK_S, SHAPES, STRICT_SAYS, WORDS_PER_S, aimed, type CameraMove, type Shape, type StrictWhy, type Tin } from "../../film-plan.ts";
@@ -162,6 +163,8 @@ export interface ShotPageData {
   /** Old films gone through for this one (src/film-reels.ts). */
   reels?: Reel[];
   /** Pixabay, on the person's own key (src/stock-pixabay.ts): null with no search, `false` with no key. */
+  /** Photographs from Wikimedia Commons for the same search (src/stock-commons.ts). */
+  commons?: CommonsFound | null;
   pixabay?: PixFound | null | false;
   /** Whose recording tells this shot, when one does (src/film-voices.ts). */
   voice?: { who: string; sub: string; url: string; src: string } | null;
@@ -906,7 +909,9 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
  * are; only a picture that is used is copied.
  */
 /** What the search starts from: what the shot shows, and for a drawing nobody has described ("A drawing for “…”", src/film-script.ts) the line it was drawn for. */
-export const stockWords = (what: string): string => (/^A drawing for “(.+?)…?”$/.exec(what.trim())?.[1] ?? picName(what)).slice(0, STOCK_Q_MAX);
+export const stockWords = (what: string): string => named(/^A drawing for “(.+?)…?”$/.exec(what.trim())?.[1] ?? picName(what)).slice(0, STOCK_Q_MAX);
+/** "Theodor Adorno, a portrait, with a line from his essay" is looked for as "Theodor Adorno": a library is searched by the name of a thing, and ", a portrait" says how it should be shown. A year after a comma stays: it is part of what is looked for. */
+const named = (what: string): string => /^(\p{Lu}.*?\s.*?), (?:an? |with |and (?:the|his|her) )/u.exec(what)?.[1] ?? what;
 
 /**
  * FILM FROM THE INTERNET ARCHIVE (src/stock-archive.ts), under NASA's, from
@@ -944,6 +949,35 @@ function archiveBlock(projectId: string, at: string, found: ArchiveFound | null,
           : `<div style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink45}">${ARCHIVE_NONE}</div>`
         : ""
     }
+  </div>`;
+}
+
+/**
+ * WIKIMEDIA COMMONS (src/stock-commons.ts), first of the libraries: a real
+ * photograph of the person or the thing the shot names, each card with who
+ * made it and its terms, and "Use this picture", which copies it into the
+ * film and puts it on the shot.
+ */
+function commonsBlock(projectId: string, at: string, found: CommonsFound | null, why: string | null, quiet: string): string {
+  const problem = why && Object.hasOwn(COMMONS_PROBLEMS, why) ? COMMONS_PROBLEMS[why as CommonsProblem] : found && "problem" in found ? COMMONS_PROBLEMS[found.problem] : null;
+  const list = found && "list" in found ? found.list : null;
+  if (!list && !problem) return "";
+  const cards = (list ?? [])
+    .map(
+      (p) => `<form method="post" action="/p/${esc(projectId)}/film/shot/commons" style="margin:0;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:8px;background:${C.surface}">
+        <input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="name" value="${esc(p.name)}"><input type="hidden" name="stock" value="${esc(found?.q ?? "")}">
+        <img alt="" referrerpolicy="no-referrer" src="${esc(p.thumb)}" style="display:block;width:100%;aspect-ratio:4/5;object-fit:cover;object-position:50% 25%;border-radius:6px;background:#000">
+        <a data-content href="${esc(p.page)}" rel="noreferrer" style="font-size:${SIZE.meta};line-height:1.4;color:${C.ink70};text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(p.title)}</a>
+        <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">${esc([p.year, `Credit: ${p.credit}`].filter(Boolean).join(" · "))}</span>
+        <button type="submit" style="${quiet};margin-top:auto">${STOCK_USE}</button>
+      </form>`,
+    )
+    .join("");
+  return `<div id="commons" style="margin-top:18px;scroll-margin-top:96px">
+    <div style="font-size:13px;font-weight:600">${COMMONS_HEAD}</div>
+    ${problem ? `<div role="status" data-content style="margin-top:8px;font-size:${SIZE.secondary};color:${C.ink}">${esc(problem)}</div>` : ""}
+    ${list ? (list.length ? `<div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${COMMONS_SAYS}</div>
+      <div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">${cards}</div>` : `<div style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink45}">${COMMONS_NONE}</div>`) : ""}
   </div>`;
 }
 
@@ -989,7 +1023,7 @@ export const LIB_SAYS = "Pictures, film and recordings of people that a film is 
 export const LIB_WHICH = "Which libraries";
 export const LIB_NONE_ON = "Every library is switched off.";
 
-function stockBlock(projectId: string, at: string, shows: string, found: StockFound | null, videos: StockFound | null, why: string | null, field: string, quiet: string, lib: { asks: string; q: string; nasa: boolean }): string {
+function stockBlock(projectId: string, at: string, shows: string, found: StockFound | null, videos: StockFound | null, why: string | null, field: string, quiet: string, lib: { asks: string; q: string; nasa: boolean }, first = ""): string {
   const problem = why && Object.hasOwn(STOCK_PROBLEMS, why) ? STOCK_PROBLEMS[why as keyof typeof STOCK_PROBLEMS] : found && "problem" in found ? STOCK_PROBLEMS[found.problem] : null;
   const list = found && "list" in found ? found.list : null;
   const cards = (list ?? [])
@@ -1039,6 +1073,7 @@ function stockBlock(projectId: string, at: string, shows: string, found: StockFo
       <input name="stock" type="search" maxlength="${STOCK_Q_MAX}" value="${esc(lib.q || found?.q || shows)}" placeholder="${LIB_HEAD}" aria-label="${LIB_HEAD}" style="${field};flex:1 1 220px;min-width:0">
       <button type="submit" style="${quiet}">Search</button>
     </form>
+    ${first}
     ${lib.nasa && (list || problem) ? `<div id="nasa" style="margin-top:18px;font-size:13px;font-weight:600">${STOCK_HEAD}</div>${list?.length ? `<div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${STOCK_SAYS}</div>` : ""}` : ""}
     ${problem ? `<div role="status" data-content style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink}">${esc(problem)}</div>` : ""}
     ${
@@ -1101,6 +1136,9 @@ export const JOB = {
   meanwhile: "Until it has one, this section’s scene plays here.",
   crewGo: "Find pictures",
   orBring: "Or bring one in yourself:",
+  coming: "The clip you chose isn’t here yet",
+  comingSays: "It plays here once the footage is in. You can also bring the file in yourself.",
+  keepLink: "Or keep it as a link",
   look: "A new picture came back for this shot",
   lookSays: "Nobody has looked at it yet. Keep it or pass on it.",
   lookGo: "Check it",
@@ -1299,7 +1337,7 @@ export function renderShot(d: ShotPageData): string {
       ["upload", CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage") : ""],
       [
         "lib",
-        (libs ? stockBlock(d.projectId, at, stockWords(STOCK_KINDS.includes(b.picture.kind) ? b.picture.what : b.sound.text), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet, d.lib ?? { asks: "NASA and the Internet Archive", q: "", nasa: true }) + (d.lib?.talk ? talkGroup(d.projectId, at, d.lib.q, d.lib.talk.search, d.lib.talk.voices, d.now) : "") : "") +
+        (libs ? stockBlock(d.projectId, at, stockWords(STOCK_KINDS.includes(b.picture.kind) ? b.picture.what : b.sound.text), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet, d.lib ?? { asks: "NASA and the Internet Archive", q: "", nasa: true }, STOCK_KINDS.includes(b.picture.kind) ? commonsBlock(d.projectId, at, d.commons ?? null, d.stockWhy ?? null, quiet) : "") + (d.lib?.talk ? talkGroup(d.projectId, at, d.lib.q, d.lib.talk.search, d.lib.talk.voices, d.now) : "") : "") +
           (STOCK_KINDS.includes(b.picture.kind) ? archiveBlock(d.projectId, at, d.archive ?? null, d.stockWhy ?? null, quiet) + reelLinks(d.projectId, at, d.reels ?? []) + pixabayBlock(d.projectId, at, d.pixabay ?? null, d.stockWhy ?? null, quiet) : ""),
       ],
       ["said", d.link?.said && real ? saidBlock(d.projectId, at, d.link.said, field, button, quiet, d.now ?? Date.now()) : ""],
@@ -1313,6 +1351,8 @@ export function renderShot(d: ShotPageData): string {
     ? { head: b.sound.mode === "sync" ? JOB.clip : JOB.picture, says: unheard.length ? JOB.close : scout ? JOB.scout[scout] : filler === "gen" ? JOB.ways : filler === "you" ? JOB.yours : JOB.crew }
     : need === "waiting"
       ? { head: JOB.look, says: JOB.lookSays }
+      : need === "coming"
+      ? { head: JOB.coming, says: JOB.comingSays }
       : toRecord
         ? { head: JOB.record, says: JOB.recordSays }
         : { head: JOB.done, says: JOB.doneSays };
@@ -1320,11 +1360,12 @@ export function renderShot(d: ShotPageData): string {
   /* A shot of a section told as one scene, changed since and still empty: the scene goes on playing in its place, and the page says so. */
   const covered = missing && Boolean((d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)?.scene);
   const jobPress = `flex:none;display:inline-flex;align-items:center;gap:9px;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};text-decoration:none`;
-  const jobBlock = `<section id="job" data-job="${missing ? "picture" : need === "waiting" ? "look" : toRecord ? "record" : "done"}" class="shot-job">
-      <div class="shot-job-head">${missing || need === "waiting" || toRecord ? "" : `<i aria-hidden="true" class="shot-ok"></i>`}<span>${job.head}</span></div>
+  const jobBlock = `<section id="job" data-job="${missing ? "picture" : need === "waiting" ? "look" : need === "coming" ? "coming" : toRecord ? "record" : "done"}" class="shot-job">
+      <div class="shot-job-head">${missing || need === "waiting" || need === "coming" || toRecord ? "" : `<i aria-hidden="true" class="shot-ok"></i>`}<span>${job.head}</span></div>
       <div style="margin-top:5px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${job.says}${back ? ` <span data-content>${back}</span>` : ""}${covered ? ` ${JOB.meanwhile}` : ""}</div>
       ${crew ? `<div style="margin-top:12px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap">${scout === "looking" ? "" : scout ? `<form data-scout method="post" action="/p/${esc(d.projectId)}/film/shot/scout" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><button type="submit" style="${jobPress};border:none;cursor:pointer;font-family:inherit;background:${C.ink};color:${C.canvas}">${JOB.scoutGo[scout]}</button></form>` : `<a data-fill href="/p/${esc(d.projectId)}/film/fill" style="${jobPress};background:${C.ink};color:${C.canvas}">${JOB.crewGo}</a>`}${groups.length ? `<span style="font-size:${SIZE.secondary};color:${C.ink70}">${scout === "looking" ? JOB.orBringNow : JOB.orBring}</span>` : ""}</div>` : ""}
       ${missing && groups.length ? `<div class="shot-ways"${crew ? " data-second" : ""}>${groups.map(([id], n) => `<a href="#way-${id}" data-bring="${id}"${n === 0 && (!crew || id === "scout" || (id === "material" && d.material!.fits > 0)) ? ' aria-current="true"' : ""}><span>${WAYS_IN[id][0]}</span><span>${WAYS_IN[id][1]}</span></a>`).join("")}</div>` : ""}
+      ${need === "coming" && !d.fetching ? `<div style="margin-top:12px;font-size:${SIZE.secondary}"><a href="/p/${esc(d.projectId)}/film/look?scene=${encodeURIComponent(d.section.id)}" style="color:${C.ink70}">${JOB.keepLink}</a></div>` : ""}
       ${need === "waiting" ? `<div style="margin-top:14px"><a href="/p/${esc(d.projectId)}/film/look?scene=${encodeURIComponent(d.section.id)}" style="${jobPress};background:${C.ink};color:${C.canvas}">${JOB.lookGo}</a></div>` : ""}
       ${toRecord ? `<div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">${missing || need === "waiting" ? `<span style="font-size:${SIZE.secondary};color:${C.ink70}">${JOB.alsoRecord}</span>` : ""}<a data-record href="/p/${esc(d.projectId)}/film/booth?line=${encodeURIComponent(at)}" style="${jobPress};color:${C.ink};background:${C.surface};box-shadow:inset 0 0 0 1.5px rgba(224,106,106,${missing || need === "waiting" ? "0.35" : "0.75"})"><i aria-hidden="true" style="width:10px;height:10px;border-radius:50%;background:${ACCENT.red}"></i>${JOB.recordGo}</a></div>` : ""}
     </section>`;

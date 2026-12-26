@@ -99,7 +99,7 @@ const file = (title: string, o: object = {}, meta: object = {}) => ({ title: `Fi
 const read = (...f: unknown[]) => readCommons({ query: { pages: f } });
 
 test("a free photograph is taken with who made it and on what terms; anything not free, too small or not a photograph's file is passed over", async () => {
-  assert.deepEqual(read(file("Marshall_McLuhan_1967.jpg")), [{ id: "commons:Marshall McLuhan 1967", title: "Marshall McLuhan 1967", year: "1967", credit: "Bernard Gotfryd, public domain", thumb: `https://${COMMONS_FILES}/t/500px-Marshall_McLuhan_1967.jpg`, file: `https://${COMMONS_FILES}/t/1920px-Marshall_McLuhan_1967.jpg`, page: "https://commons.wikimedia.org/wiki/x", size: [1920, 1280], about: "McLuhan & a television" }]);
+  assert.deepEqual(read(file("Marshall_McLuhan_1967.jpg")), [{ id: "commons:Marshall McLuhan 1967", name: "File:Marshall_McLuhan_1967.jpg", terms: "Public domain", title: "Marshall McLuhan 1967", year: "1967", credit: "Bernard Gotfryd, public domain", thumb: `https://${COMMONS_FILES}/t/500px-Marshall_McLuhan_1967.jpg`, file: `https://${COMMONS_FILES}/t/1920px-Marshall_McLuhan_1967.jpg`, page: "https://commons.wikimedia.org/wiki/x", size: [1920, 1280], about: "McLuhan & a television" }]);
   assert.equal(read(file("a.jpg", {}, { LicenseShortName: { value: "CC BY-SA 4.0" } }))[0].credit, "Bernard Gotfryd, CC BY-SA 4.0");
   for (const terms of ["Fair use", "CC BY-NC 2.0", "GFDL", "", undefined]) assert.deepEqual(read(file("a.jpg", {}, { LicenseShortName: { value: terms } })), [], String(terms));
   assert.deepEqual(read(file("a.jpg", { width: 341 }), file("b.svg", { mime: "image/svg+xml" }), file("c.jpg", { thumburl: "https://evil.example/x.jpg" }), { title: "File:d.jpg" }), []);

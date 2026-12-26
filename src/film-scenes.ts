@@ -126,6 +126,9 @@ export interface SceneView {
 
 const REAL = new Set(["found", "wanted", "archive"]);
 
+/** A clip the person chose whose footage isn't here yet. */
+export const COMING = "The clip you chose. It plays once the footage is here";
+
 /** One shot's card: where it stands and the one thing to press. */
 export function shotCard(s: ComputedSection, i: number, busy: ReadonlySet<string>, unbacked: ReadonlySet<string>, gen?: SceneGen | null): ShotCard {
   const b = s.blocks[i];
@@ -136,10 +139,10 @@ export function shotCard(s: ComputedSection, i: number, busy: ReadonlySet<string
   const out = need === "empty" && busy.has(key);
   const voNeed = b.sound.mode === "vo" && b.sound.status !== "rec";
   const found = b.picture.status === "found";
-  const state = pic ? (voNeed ? "Pictured · your line to record" : "Done") : check ? (found ? "Scout found it — is it right?" : "A draft — is it right?") : out ? "Being made" : "Still rough";
+  const state = need === "coming" ? COMING : pic ? (voNeed ? "Pictured · your line to record" : "Done") : check ? (found ? "Scout found it — is it right?" : "A draft — is it right?") : out ? "Being made" : "Still rough";
   let acts: ShotAct[] = [];
   let why = "";
-  if (out) {
+  if (out || need === "coming") {
     /* Nothing to press while the crew is out for it. */
   } else if (check) {
     acts = [

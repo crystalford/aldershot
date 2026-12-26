@@ -110,6 +110,7 @@ export function todoFor(b: ComputedBlock, at: string, busy: ReadonlySet<string>,
     return "fill";
   }
   if (b.sound.mode === "vo" && b.sound.status !== "rec") return "record";
+  if (need === "coming") return null;
   if (b.picture.status === "found") return "check";
   if (need === "waiting") return "approve";
   /* Everything else in: a claim with nothing behind it is what the shot still needs. */

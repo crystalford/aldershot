@@ -89,7 +89,7 @@ test("a film is counted as it stands: its pictures, its lines, and which shots a
   const f = await film(), all = f.now.film.sections.flatMap((s) => s.blocks);
   const counts = countsOf(f.now.film, f.shots);
   /* A film just laid out from a script: nothing drawn, nothing recorded. */
-  assert.deepEqual(counts, { shots: all.length, pictured: 0, waiting: 0, lines: all.filter((b) => b.sound.mode === "vo").length, recorded: 0, own: 0, library: 0, clips: 0, findings: 0 });
+  assert.deepEqual(counts, { shots: all.length, pictured: 0, waiting: 0, coming: 0, lines: all.filter((b) => b.sound.mode === "vo").length, recorded: 0, own: 0, library: 0, clips: 0, findings: 0 });
   const real = f.shots.map((s, i): PlayShot => (i === 0 ? { ...s, clip: { src: "/m/a.mp4", durS: 5, fromS: 0, sound: false } } : i === 2 ? { ...s, photo: true, stock: { credit: "NASA", url: "u", licence: "l" } } : i === 3 ? { ...s, photo: true } : s));
   assert.deepEqual([countsOf(f.now.film, real).own, countsOf(f.now.film, real).library], [2, 1], "a clip or a photo of your own; one with a library's credit is the library's");
   assert.deepEqual(countsSay(countsOf(f.now.film, real)), [`0 of ${all.length} shots have a picture`, `0 of ${counts.lines} lines recorded`, "3 shots are real footage, 2 of them your own"]);

@@ -119,7 +119,7 @@ function sceneTodo(s: ComputedSection, busy: ReadonlySet<string>, unbacked: Read
       if (busy.has(`${s.id}:${i}`)) return;
       const need = pictureNeed(b);
       const ref = { section: s.id, i };
-      if (b.picture.status === "found") out.push({ kind: "check", ref, m: 1, label: `Check Scout’s find: ${b.picture.what}` });
+      if (b.picture.status === "found" && need !== "coming") out.push({ kind: "check", ref, m: 1, label: `Check Scout’s find: ${b.picture.what}` });
       else if (b.picture.status === "drafted") out.push({ kind: "approve", ref, m: 1, label: `Approve the drawing: ${b.picture.what}` });
       else if (b.picture.status === "figures") out.push({ kind: "approve", ref, m: 1, label: `Check the figures: ${b.picture.what}` });
       else if (need === "empty" && whoFills(b) !== "you") out.push({ kind: "fill", ref, m: 2, label: `Fill: ${b.picture.what}` });

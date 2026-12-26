@@ -130,3 +130,14 @@ test("a clip the person put on a shot by hand is replaced only by another clip f
   const heard = (await swapIn(f.db, f.id, para("# One", A, `${B}\n[clip: A man on the radio | ${U} | 1:00-1:08 | own sound]`), "Dust", Date.now() + 50))!, b = await f.at(B);
   assert.deepEqual([b.block.sound.mode, b.block.dur, heard.aside.map((x) => x.words)], ["sync", 8, [B]]);
 });
+
+test("a card that says its seconds is a shot of its own, and never a share of the words above it (decision 94)", () => {
+  const blocks = (script: string) => scriptToFilm({ title: "T", script }).plan.sections.flatMap((s) => s.blocks);
+  const own = `"No compromise. You're with me or you're against me. That's crazy."\n[clip: The show | https://www.youtube.com/watch?v=abc | 24:04-24:22 | DSPGaming | own sound]\n\n[card: 29 October 2026 | 3 seconds]\n\nHe's talking about people who make fun of him.\n[photo: Theodor Adorno, a portrait]`;
+  const b = blocks(own);
+  assert.deepEqual(b.map((x) => [x.picture.kind, x.sound.mode, x.dur]).slice(0, 2), [["wanted", "sync", 18], ["card", "breathe", 3]]);
+  assert.equal(b[0].sound.text, "No compromise. You're with me or you're against me. That's crazy.", "every word of it stays with the clip");
+  assert.equal(b[1].picture.what, "29 October 2026");
+  /* With no seconds of its own it is still what the words above it are seen over. */
+  assert.deepEqual(blocks("He said it.\n[card: What he said]").map((x) => [x.picture.kind, x.sound.mode, x.sound.text]), [["card", "vo", "He said it."]]);
+});

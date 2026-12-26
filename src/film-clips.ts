@@ -489,7 +489,7 @@ export function withClipSound(plan: FilmPlan, clips: FilmClip[]): FilmPlan {
     ...plan,
     sections: plan.sections.map((s) => ({
       ...s,
-      blocks: s.blocks.map((b, i) => (at.has(`${s.id}:${i}`) ? { ...b, sound: { mode: "sync" as const, text: "", status: "have" as const, ...(b.sound.text.trim() ? { under: b.sound.text } : {}) } } : b)),
+      blocks: s.blocks.map((b, i) => (at.has(`${s.id}:${i}`) ? { ...b, sound: { mode: "sync" as const, text: "", status: "have" as const, ...(b.sound.text.trim() ? { under: b.sound.text, ...(b.sound.mode === "sync" ? { said: b.sound.text } : {}) } : {}) } } : b)),
     })),
   };
 }

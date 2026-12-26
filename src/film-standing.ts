@@ -53,6 +53,8 @@ export interface Counts {
   library: number;
   /** Shots with no picture that are a clip somebody speaks in: only the person can bring those. */
   clips?: number;
+  /** Clips the person chose by their link whose footage isn't here yet: no picture, and nothing to look for. */
+  coming?: number;
   /** Things about how it looks that are worth a look (src/film-picture-lints.ts): how many kinds, not how many shots. */
   findings?: number;
 }
@@ -71,6 +73,7 @@ export function countsOf(film: ComputedFilm, shots: ReadonlyArray<PlayShot>): Co
     shots: blocks.length,
     pictured: blocks.filter((b) => pictureNeed(b) === "done").length,
     waiting: blocks.filter((b) => pictureNeed(b) === "waiting").length,
+    coming: blocks.filter((b) => pictureNeed(b) === "coming").length,
     lines: blocks.filter(isLine).length,
     recorded: blocks.filter((b) => isLine(b) && !unvoiced(b)).length,
     own: real.length - library,
@@ -122,7 +125,7 @@ export interface Move { kind: MoveKind; says: string; worth: string; label: stri
  * only the person can bring), then footage.
  */
 export function movesOf(c: Counts): Move[] {
-  const now = levelOf(c), noPic = c.shots - c.pictured - c.waiting, unrec = c.lines - c.recorded, short = realNeeded(c.shots) - c.own - c.library;
+  const now = levelOf(c), noPic = c.shots - c.pictured - c.waiting - (c.coming ?? 0), unrec = c.lines - c.recorded, short = realNeeded(c.shots) - c.own - c.library;
   const tries: Array<{ kind: MoveKind; after: Counts; says: string; label: string }> = [];
   if (c.waiting) tries.push({ kind: "look", after: { ...c, pictured: c.pictured + c.waiting, waiting: 0 }, says: `Check the ${n(c.waiting, "new picture", "new pictures")} that came back.`, label: "Check the pictures" });
   if (unrec) tries.push({ kind: "record", after: { ...c, recorded: c.lines }, says: `Record ${unrec === c.lines ? `your ${n(unrec, "line", "lines")}` : `the ${n(unrec, "line", "lines")} left`}.`, label: c.recorded ? "Record the rest" : "Record the script" });

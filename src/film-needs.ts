@@ -26,14 +26,17 @@
 import type { ComputedBlock, ComputedFilm, ComputedSection } from "./film-plan.ts";
 
 /** Where a block's picture stands, from the person's side. */
-export type PictureNeed = "empty" | "waiting" | "done";
+export type PictureNeed = "empty" | "waiting" | "coming" | "done";
 
 /**
  * Empty: nothing is there yet. Waiting: something came back and nobody has
- * looked (Scout's find, a drawing from figures, a draft). Done: it's in.
+ * looked (Scout's find, a drawing from figures, a draft). Coming: a clip the
+ * person chose themselves, by its link, whose footage isn't here yet; nobody
+ * asks them to check what they picked (decision 94). Done: it's in.
  */
 export function pictureNeed(b: Pick<ComputedBlock, "picture">): PictureNeed {
   const s = b.picture.status;
+  if (s === "found" && b.picture.yours) return "coming";
   /* Status first: a "wanted" ghost that Scout has since found is waiting, and
      one the person then kept is in, though its kind still says wanted. */
   if (s === "found" || s === "figures" || s === "drafted") return "waiting";
@@ -124,6 +127,8 @@ export function sectionNeed(s: ComputedSection, busy: ReadonlySet<string> = NONE
     return { kind: "record", count: lines, says: `${n1(lines, "One line needs", "lines need")} your voice.${yours ? ` ${n1(yours, "One shot is", "shots are")} yours to film.` : ""}`, action: "Record the next line" };
   }
   if (yours) return { kind: "record", count: yours, says: `${n1(yours, "One shot is", "shots are")} yours to film.`, action: null };
+  const coming = s.blocks.filter((b) => pictureNeed(b) === "coming").length;
+  if (coming) return { kind: "crew", count: coming, says: `${n1(coming, "One clip you chose isn’t", "clips you chose aren’t")} here yet.`, action: null };
   /* While the film checks its facts, a scene isn't done until its claims are
      backed (src/film-claims.ts): everything else in, this is what is left. */
   const claims = s.blocks.filter((_, i) => unbacked.has(`${s.id}:${i}`)).length;
@@ -167,5 +172,6 @@ export function planFill(film: ComputedFilm, sectionId?: string | null, busy: Re
 
 /** Everything that came back, in the order the film plays it. */
 export function reviewOrder(film: ComputedFilm, sectionId?: string | null): BlockRef[] {
-  return refs(film, sectionId).filter((x) => pictureNeed(x.b) === "waiting").map((x) => x.ref);
+  /* A clip the person chose is in the walk for whoever wants to keep it as a link; nothing counts it as something to check. */
+  return refs(film, sectionId).filter((x) => ["waiting", "coming"].includes(pictureNeed(x.b))).map((x) => x.ref);
 }
