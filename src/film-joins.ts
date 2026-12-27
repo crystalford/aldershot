@@ -116,6 +116,7 @@ function handoff(was: PlayShot, s: PlayShot, own: number): { mix: NonNullable<Pl
   if (!c || was.section !== s.section || was.over || was.scene || c.tillS || c.view?.place) return null;
   if (s.sound.mode !== "vo" || s.title || s.scene || s.over || s.mix) return null;
   const cut = s.montage?.cuts[0];
+  if (cut?.view?.drain || s.clip?.view?.drain) return null;
   if (s.montage ? !cut?.video || cut.place || cut.corner || cut.cover : s.look !== "clip" || !s.clip) return null;
   const first = s.montage ? s.montage.edges?.[1] ?? s.dur / s.montage.cuts.length : s.dur;
   const from = c.fromS + own, dur = round(Math.min(HANDOFF.s, first * HANDOFF.share, (c.durS ?? 0) - from - 0.05));

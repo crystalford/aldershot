@@ -22,7 +22,7 @@
  * A TAKE OF THE OLD WORDS is said to be one, in the canvas's sentence, with
  * its two ways out: record it again, or put the old words back.
  */
-import { hasWords, ownLine } from "../../film-plan.ts";
+import { hasWords, ownLine, type MusicHere } from "../../film-plan.ts";
 import { PIXABAY_HEAD, PIXABAY_NO_KEY, PIXABAY_NONE, PIXABAY_PROBLEMS, PIXABAY_SAYS, PIXABAY_USE, type PixFound, type PixProblem } from "../../stock-pixabay.ts";
 import { CLIP_ASK, CLIP_KINDS, CLIP_REAL, isPhoto, PHOTO_ASK, clipEndText, clipRunsOut, clipSrc, clipStartText, clipWhen, type ClipMoment, type FilmClip } from "../../film-clips.ts";
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
@@ -49,7 +49,7 @@ import { whoFills } from "../../film-needs.ts";
 import { cardsOf, isSaid, quietSays, sceneFrameAt, shotThumb, unvoiced } from "./film-board.ts";
 import { DEPICTION_LABEL } from "../../pictures.ts";
 import { cardDrawing, DESIGNS, drawingSvg, FIELD_MAX, LONG_FIELD_MAX, stillAt, type Drawing } from "../../sketch.ts";
-import { SHOT_KINDS, type ShotKind } from "../../film-store.ts";
+import { MUSIC_SAYS, SHOT_KINDS, type ShotKind } from "../../film-store.ts";
 import type { Piece } from "../../material.ts";
 import type { FetchJob } from "../../home-fetch.ts";
 import { offerRow } from "./material-piece.ts";
@@ -499,6 +499,7 @@ function claimForm(projectId: string, at: string, c: NonNullable<ShotPageData["c
  * words on top, name strap and you in a corner (nothing draws them), fade up
  * and dip to black, and going out (the player and the render only come in).
  */
+const MUSIC_PICK: ReadonlyArray<[MusicHere, string]> = [["plain", "As the film has it"], ["up", "Up on this shot"], ["down", "Down on this shot"], ["none", "None on this shot"], ["hold", "Hold music from here, to the end of the section"], ["film", "Back to the film’s own from here"]];
 function onTop(d: ShotPageData, head: string): string {
   const wide = d.wide;
   if (!wide) return "";
@@ -524,7 +525,8 @@ function onTop(d: ShotPageData, head: string): string {
   return `<div id="on-top" style="${head}"><span style="font-size:13px;font-weight:600">On top, and in and out</span></div>
       <div style="margin-top:6px;font-size:11.5px;color:${C.ink45}">Defaults come from Rules; change any of them here, for this shot.</div>
       <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">${credit}${captions}</div>
-      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="width:72px;font-size:12px;color:rgba(236,236,241,0.55)">Coming in</span>${way("cut", "Cut")}${way("dissolve", "Dissolve")}<input type="hidden" name="tin_was" value="${tin}">${own.tin !== undefined ? `<span style="font-size:11.5px;color:${C.ink45}">${mine}</span>` : ""}</div>${
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="width:72px;font-size:12px;color:rgba(236,236,241,0.55)">Coming in</span>${way("cut", "Cut")}${way("dissolve", "Dissolve")}<input type="hidden" name="tin_was" value="${tin}">${own.tin !== undefined ? `<span style="font-size:11.5px;color:${C.ink45}">${mine}</span>` : ""}</div>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label for="shot-music" style="width:72px;font-size:12px;color:rgba(236,236,241,0.55)">Music</label><select id="shot-music" name="music" style="font-family:inherit;font-size:12.5px;padding:6px 9px;border-radius:7px;border:1px solid ${C.hairline};background:#141418;color:${C.ink};max-width:100%">${MUSIC_PICK.map(([k, says]) => `<option value="${k}"${(own.music ?? "plain") === k ? " selected" : ""}>${says}</option>`).join("")}</select><input type="hidden" name="music_was" value="${own.music ?? "plain"}"></div>${
         /* What crosses this shot's cuts (src/film-joins.ts), a sentence each, and where it comes from. */
         d.joins?.length ? `<div data-joins style="margin-top:8px;font-size:12px;line-height:1.55;color:${C.ink70}">${d.joins.map((j) => `<div data-content>${esc(j)}</div>`).join("")}<div style="font-size:11.5px;color:${C.ink45}">${JOINS_FROM}</div></div>` : ""
       }`;
@@ -737,6 +739,9 @@ export function clipCutSays(clip: Pick<FilmClip, "words" | "unheard" | "fromMs">
   const ends = w.hand ? "It stops where you said." : `It stops right after “${bare(said.at(-1)!)}”${w.mid ? ", between that word and the next one they say" : ""}.`;
   return `It is cut on its words. It starts on “${bare(said[0])}”. ${ends}`;
 }
+/** A clip that is stopped (decision 108), and the button that stops one or lets it go. */
+export const CLIP_FROZEN = "It is stopped on the last frame of the clip before it. The colour goes out of it and it moves in slowly while you talk.";
+export const CLIP_FREEZE = "Freeze it", CLIP_UNFREEZE = "Let it play";
 export const CLIP_SOUND_ON = "Use its own sound";
 export const CLIP_SOUND_OFF = "Use my line instead";
 export const CLIP_LIMIT = "A video file, up to 95 MB, or a photo.";
@@ -891,8 +896,8 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
              <video playsinline preload="metadata" src="${esc(clipSrc(clip))}${clip.fromMs ? `#t=${(clip.fromMs / 1000).toFixed(1)}` : ""}" style="${frame}"></video>
              ${clipBar(clip.durMs ? clipWhen(clip.durMs) : "0:00")}
            </div>
-           <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}"><span data-content>${clipSaysFrom(clip.fromMs)}</span> ${clip.ownSound ? CLIP_HEARD : CLIP_QUIET}${clip.ownSound && clipCutSays(clip, line) ? `<div data-content class="clip-words" style="margin-top:6px">${esc(clipCutSays(clip, line))}</div>` : ""}</div>
-           <form method="post" action="/p/${esc(projectId)}/film/shot/clip/start" style="margin:10px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+           <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}"><span data-content>${clip.look?.freeze ? CLIP_FROZEN : clipSaysFrom(clip.fromMs)}</span> ${clip.ownSound ? CLIP_HEARD : CLIP_QUIET}${clip.ownSound && clipCutSays(clip, line) ? `<div data-content class="clip-words" style="margin-top:6px">${esc(clipCutSays(clip, line))}</div>` : ""}</div>
+           ${clip.look?.freeze ? "" : `           <form method="post" action="/p/${esc(projectId)}/film/shot/clip/start" style="margin:10px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
              <input type="hidden" name="at" value="${esc(at)}">
              <label for="clip-start" style="font-size:${SIZE.meta};color:${C.ink70}">${CLIP_START}</label>
              <input data-content id="clip-start" name="start" inputmode="decimal" autocomplete="off" value="${clipStartText(clip.fromMs)}" style="width:72px;font-family:inherit;font-size:13px;padding:5px 8px;border-radius:7px;border:1px solid ${C.hairline};background:transparent;color:${C.ink};font-variant-numeric:tabular-nums">
@@ -907,11 +912,12 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
              <button type="submit" style="${quiet}">Set</button>
              <button type="button" class="clip-here" data-box="clip-end" title="Play or drag the clip to where it should stop, then press this" style="${quiet}">${CLIP_END_HERE}</button>
              <span style="font-size:${SIZE.meta};color:${C.ink45}">${CLIP_END_SAYS}</span>
-           </form>
+           </form>`}
            ${clipRunsOut(clip.fromMs, shotS, clip.durMs) ? `<div data-content class="clip-short" style="margin-top:6px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">${clipShortSays(clip.durMs as number)}</div>` : ""}
            ${strip}
            <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
              <form method="post" action="/p/${esc(projectId)}/film/shot/clip/sound" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="own" value="${clip.ownSound ? "0" : "1"}"><button type="submit" style="${quiet}">${clip.ownSound ? CLIP_SOUND_OFF : CLIP_SOUND_ON}</button></form>
+             ${clip.ownSound ? "" : `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/freeze" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="on" value="${clip.look?.freeze ? "0" : "1"}"><button type="submit" style="${quiet}">${clip.look?.freeze ? CLIP_UNFREEZE : CLIP_FREEZE}</button></form>`}
              ${pick("Upload another")}
              ${photo}
              ${off}
@@ -1577,7 +1583,7 @@ export function renderShot(d: ShotPageData): string {
           <input type="hidden" name="secs_was" value="${b.dur}">
           <span style="font-size:13px;color:${C.ink70}">seconds</span></div>`
       )}
-      ${row("on-top", ROW.comes, tinNow === "dissolve" ? ROW.dissolve : ROW.cut, "", "", onTop(d, head))}
+      ${row("on-top", ROW.comes, tinNow === "dissolve" ? ROW.dissolve : ROW.cut, b.own?.music && b.own.music !== "plain" ? `The music ${MUSIC_SAYS[b.own.music]}.` : "", "", onTop(d, head))}
       </div>
       ${
         d.oldTake

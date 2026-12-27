@@ -39,7 +39,9 @@ export interface ScoreEvent { at: number; sound: ScoreSound; /** How long, for t
 export interface Score {
   dur: number;
   /** One after another, each until the next: the last is the first again, so a film that goes round doesn't jump. */
-  chords: Array<{ at: number; notes: number[]; open: number }>;
+  chords: Array<{ at: number; notes: number[]; open: number; /** Where it stops, when that is before the next: the music goes over to something else. */ to?: number }>;
+  /** Stretches of hold music (src/film-underscore.ts), and how worn the tape of it is, 0 to 1. */
+  hold?: Array<{ at: number; to: number; wear: number }>;
   events: ScoreEvent[];
   /** How loud it is, as [from, level]: moved between, never stepped. */
   levels: Array<[number, number]>;
@@ -244,7 +246,7 @@ export function scoreEngine() {
     // ── the chords ───────────────────────────────────────────────────────
     const chordAt = (t: number): number[] => { let c = score.chords[0]?.notes ?? [38, 45, 50, 53, 57]; for (const x of score.chords) if (x.at <= t + 0.7) c = x.notes; return c; };
     score.chords.forEach((c, k) => {
-      const hold = (score.chords[k + 1]?.at ?? score.dur) - c.at, rise = k ? 3.4 : score.loop ? 3 : 1.8;
+      const hold = (c.to ?? score.chords[k + 1]?.at ?? score.dur) - c.at, rise = k ? 3.4 : score.loop ? 3 : 1.8;
       const [bass, ...rest] = c.notes;
       organ({ at: c.at, dur: hold, note: bass, gain: 0.085, rise, fall: 3, bars: [1, 0.34, 0.08], turn: 0.21 });
       rest.forEach((m, i) => {
@@ -289,6 +291,56 @@ export function scoreEngine() {
           bloom(t, now[Math.floor(rnd() * now.length)] + 12 + (rnd() < 0.5 ? 12 : 0), (0.005 + 0.008 * u) * e.gain, noise() * 0.9, 0.35 + 0.5 * rnd());
           t += (0.42 - 0.26 * u) * (0.5 + rnd());
         }
+      }
+    }
+
+    // ── hold music: an electric piano, a small tune on it, a round bass and a brush, down a telephone ──
+    /* The tune is written here, eight bars that go round. As its tape wears it is slower and lower, no two notes quite agree, and it sags. */
+    for (const h of score.hold ?? []) {
+      const i1 = Math.max(0, Math.floor(h.at * rate)), len = Math.min(N - i1, Math.floor((h.to - h.at + 0.4) * rate)), w = cl(h.wear);
+      if (len <= 0) continue;
+      const bus = new Float32Array(len), beat = 60 / (118 - 50 * w), secs = len / rate, tape = new Float64Array(len);
+      for (let i = 0, p = 0; i < len; i++) {
+        const t = i / rate, sag = Math.max(0, Math.sin(TAU * 0.071 * t - 0.6));
+        p += (1 + (0.0012 + 0.013 * w) * Math.sin(TAU * 0.43 * t) + (0.0006 + 0.004 * w) * Math.sin(TAU * 5.1 * t + 1) - 0.035 * w * sag * sag * sag * sag * sag * sag) / rate;
+        tape[i] = p;
+      }
+      const key = (at: number, m: number, dur: number, gain: number, kind: number): void => {
+        const i0 = Math.round(at * rate), n = Math.min(len - i0, Math.round((dur + 0.5) * rate)), f = hz(m - 4 * w) * (1 + (rnd() - 0.5) * (0.001 + 0.016 * w));
+        for (let i = 0; i < n; i++) {
+          const t = i / rate, x = TAU * f * (tape[i0 + i] - tape[i0]);
+          const v = kind === 0 ? (Math.sin(x) + 0.35 * Math.sin(2 * x) + 0.18 * Math.sin(3 * x)) * Math.exp(-t / 0.55)
+            : kind === 1 ? Math.sin(x + 1.3 * Math.exp(-t / 0.25) * Math.sin(x)) * Math.exp(-t / 0.8)
+            : Math.sin(x + 0.9 * Math.exp(-t / 0.18) * Math.sin(4 * x)) * Math.exp(-t / 0.9) + 0.2 * Math.sin(2 * x) * Math.exp(-t / 0.4);
+          bus[i0 + i] += v * gain * Math.min(1, t / 0.004) * (t > dur ? Math.exp(-(t - dur) / 0.07) : 1);
+        }
+      };
+      const brush = (at: number, gain: number, dur: number): void => {
+        const i0 = Math.round(at * rate), n = Math.min(len - i0, Math.round(dur * 4 * rate));
+        for (let i = 0, lp = 0; i < n; i++) { const x = noise(); lp += 0.35 * (x - lp); bus[i0 + i] += (x - lp) * gain * Math.exp(-i / rate / dur); }
+      };
+      const BARS: Array<[number, number[]]> = [[53, [57, 60, 64, 67]], [50, [57, 60, 65, 69]], [55, [58, 62, 65, 69]], [48, [58, 62, 64, 69]], [53, [57, 60, 64, 69]], [51, [55, 58, 62, 67]], [55, [58, 62, 65, 70]], [48, [58, 62, 64, 67]]];
+      const TUNE = [[0, 72, 1], [1, 76, 0.5], [1.5, 77, 1.5], [3.5, 76, 0.5], [4, 74, 1.5], [5.5, 72, 0.5], [6, 69, 1.5], [8, 70, 1], [9, 74, 0.5], [9.5, 77, 1.5], [11.5, 74, 0.5], [12, 76, 1], [13, 74, 0.5], [13.5, 72, 2], [16, 81, 1], [17, 79, 0.5], [17.5, 77, 1.5], [19.5, 76, 0.5], [20, 79, 1.5], [21.5, 77, 0.5], [22, 74, 1.5], [24, 77, 0.5], [24.5, 74, 0.5], [25, 70, 0.5], [25.5, 74, 1.5], [27.5, 72, 0.5], [28, 76, 0.5], [28.5, 72, 0.5], [29, 70, 0.5], [29.5, 72, 2]];
+      for (let round = 0; round * 32 * beat < secs; round++) {
+        const on = (b: number): number => (round * 32 + b) * beat, play = (b: number, m: number, d: number, g: number, k: number): void => { if (on(b) < secs) key(on(b), m, d * beat, g, k); };
+        BARS.forEach(([b, c], k) => {
+          const B = k * 4;
+          play(B, b - 12, 1.3, 0.3, 0); play(B + 1.5, b - 12, 0.4, 0.3, 0); play(B + 2, b - 5, 1.3, 0.3, 0); play(B + 3.5, b - 5, 0.4, 0.3, 0);
+          for (const q of [0, 1.5, 3]) for (const m of c) play(B + q, m, q === 3 ? 0.45 : 0.9, 0.075, 1);
+          for (let q = 0; q < 4; q += 0.5) if (on(B + q) < secs) brush(on(B + q), (q % 1 ? 0.06 : 0.035) * (1 - 0.4 * w), q === 1 || q === 3 ? 0.05 : 0.018);
+        });
+        for (const [b, m, d] of TUNE) play(b, m, d * 0.92, 0.2, 2);
+      }
+      /* The telephone: nothing low, nothing high, squeezed, and a little hiss. */
+      const pass = (high: boolean, f: number, q: number): ((x: number) => number) => {
+        const o = (TAU * f) / rate, a = Math.sin(o) / (2 * q), c = Math.cos(o), g = high ? (1 + c) / 2 : (1 - c) / 2;
+        let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        return (x) => { const y = (g * x + (high ? -2 : 2) * g * x1 + g * x2 + 2 * c * y1 - (1 - a) * y2) / (1 + a); x2 = x1; x1 = x; y2 = y1; y1 = y; return y; };
+      };
+      const lo1 = pass(true, 330 - 110 * w, 0.8), lo2 = pass(true, 330 - 110 * w, 0.7), hi1 = pass(false, 3200 - 1100 * w, 0.9), hi2 = pass(false, 3300 - 1100 * w, 0.7);
+      for (let i = 0; i < len; i++) {
+        const t = i / rate, x = hi2(hi1(Math.tanh(lo2(lo1(bus[i] * 1.9 + noise() * (0.004 + 0.008 * w))) * 1.7))) * 0.5 * ss(t / 0.35) * ss((secs - t) / 0.4);
+        dry[0][i1 + i] += x; dry[1][i1 + i] += x;
       }
     }
 

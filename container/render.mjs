@@ -924,12 +924,19 @@ function render(plan, res) {
        * doesn't step. After the last frame is held, so a shot that outlasts
        * its footage is still moving.
        */
+      // A clip that is stopped has the colour go out of it as it is pushed in (src/film-player.ts, DRAIN_S), as the player does it: the same ease, down to an eighth of its colour and four fifths of its light.
+      const drainFor = (view, holdS) => {
+        const d = Number(view && view.drain);
+        if (!(d > 0) || d > 1) return "";
+        const u = `min(1,t/${(d * holdS).toFixed(3)})`, e = `(${u}*${u}*(3-2*${u}))`;
+        return `,eq=eval=frame:saturation='1-0.88*${e}':contrast='1-0.2*${e}':brightness='-0.1*${e}'`;
+      };
       const driftFor = (view, holdS) => {
         const p = Number(view && view.push);
-        if (!(p > 0) || p > 0.5) return "";
+        if (!(p > 0) || p > 0.5) return drainFor(view, holdS);
         const n = Math.max(1, Math.round(holdS * 30));
         const m = `(0.5-0.5/(1+${p.toFixed(4)}*min(1,on/${n})))`;
-        return `,perspective=x0='W*${m}':y0='H*${m}':x1='W-W*${m}':y1='H*${m}':x2='W*${m}':y2='H-H*${m}':x3='W-W*${m}':y3='H-H*${m}':sense=source:eval=frame:interpolation=cubic`;
+        return `,perspective=x0='W*${m}':y0='H*${m}':x1='W-W*${m}':y1='H*${m}':x2='W*${m}':y2='H-H*${m}':x3='W-W*${m}':y3='H-H*${m}':sense=source:eval=frame:interpolation=cubic${drainFor(view, holdS)}`;
       };
 
       const frameFor = async (cut, i) => {

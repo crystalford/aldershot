@@ -127,7 +127,7 @@ import { tellingWords } from "./gdelt-turn.ts";
 import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-see.ts";
 import { commonsFetch, commonsFor, commonsRow } from "./stock-commons.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
-import { writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { setClipFreeze, writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -4331,6 +4331,20 @@ app.post("/p/:id/film/music/off", async (c) => {
   return c.redirect(`/p/${project.id}/film?lens=rules#music`, 303);
 });
 
+/** Stop a shot's clip on the frame the one before it had got to, or let it play (decision 108). */
+app.post("/p/:id/film/shot/clip/freeze", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  const ref = shotRef(typeof f.at === "string" ? f.at : undefined);
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
+  await setClipFreeze(c.env.DB, project.id, plan, ref, f.on === "1");
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
+});
+
 /** Whose sound a shot's clip has: its own ("Use its own sound"), or the film's — your line, or silence. */
 app.post("/p/:id/film/shot/clip/sound", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -4635,6 +4649,7 @@ app.post("/p/:id/film/shot", async (c) => {
   /* A box that isn't ticked isn't posted, so each of the shot's own choices
      comes with what the page showed: absent `_was` means it wasn't offered. */
   const ticked = (k: string) => (text(`${k}_was`) === undefined ? undefined : { to: text(k) === "1", was: text(`${k}_was`) === "1" });
+  const music = text("music") && text("music_was") ? { to: text("music") as string, was: text("music_was") as string } : undefined;
   const tin = text("tin") && text("tin_was") ? { to: text("tin") as string, was: text("tin_was") as string } : undefined;
   /* In a strict film a generated picture can't be chosen over a claim or a real shot: the page disables the way, and this holds if it is posted anyway. */
   const wide = await getWide(c.env.DB, project.id);
@@ -4645,7 +4660,7 @@ app.post("/p/:id/film/shot", async (c) => {
   const n = await editShot(c.env.DB, project.id, plan, ref, {
     noGen,
     ...theirs, hear: text("hear"), device: text("device"), rampSpan: text("ramp_span"), rampFrom: text("ramp_from"), montage: { glitch: text("montage_glitch") === "1", count: text("montage_count") === "1", music: text("montage_music") === "1", beeps: text("montage_beeps") === "1" }, secs: whole("secs"), secsWas: whole("secs_was"),
-    own: { credit: ticked("credit"), captions: ticked("captions"), tin },
+    own: { credit: ticked("credit"), captions: ticked("captions"), tin, music },
     /* The camera on a generated shot's still, or on a photo of the person's own, and the point a punch lands on when the picture was clicked. */
     move: text("move"),
     moveWas: text("move_was"),
