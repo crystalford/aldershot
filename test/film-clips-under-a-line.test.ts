@@ -183,3 +183,22 @@ test("a script that changes only whose a clip is credits it to them, from the fi
   await addFilmClip(db, { projectId: f.id, ref: { section: n.film.sections[0].id, i: 1 }, key: "u/u1/films/f/clips/mine.mp4", mime: "video/mp4", durMs: 9000 }, Date.now() + 20);
   assert.equal((await seeSwap(db, f.id, other.replace("The right channel", "A third"), "T"))!.changes, false);
 });
+
+test("the clips under a line change when they are put in another order, or the first is said to be somebody else's", async () => {
+  const { raw, db } = fresh(), f = await film(db);
+  await list(db, f);
+  for (const n of [1, 2, 3, 4]) await land(raw, db, f, n);
+  const [a, b, c] = [1, 2, 3].map((n) => new RegExp(`\\[(?:clip|then): ([^\\]]*begging000${n}[^\\]]*)\\]`).exec(SCRIPT)![1]);
+  const put = async (script: string, at: number) => {
+    assert.equal((await seeSwap(db, f.id, script, "T"))!.changes, true);
+    await swapIn(db, f.id, script, "T", at);
+    const n = await f.now();
+    await tidyList(db, f.id, wantedOf(n.film, n.finds, n.clips), n.clips, () => true, at + 9);
+    assert.equal((await seeSwap(db, f.id, script, "T"))!.changes, false);
+    return shotsNow(await f.now())[0].montage!.cuts.map((x) => [x.stock!.url, x.stock!.credit]);
+  };
+  const order = (xs: string[]) => SCRIPT.replace(/\[clip: The first[\s\S]*?\n\n/, `${xs.map((x, i) => `[${i ? "then" : "clip"}: ${x}]`).join("\n")}\n\n`), now = Date.now();
+  assert.deepEqual((await put(order([c, b, a]), now)).map((x) => x[0]), [url(3), url(2), url(1)], "the last one first, which is the file the shot had newest");
+  assert.deepEqual((await put(order([c, b.replace("Another", "Its owner"), a]), now + 1000))[1], [url(2), "Its owner"]);
+  assert.deepEqual((await put(order([`${c} | Whose it is`, b.replace("Another", "Its owner"), a]), now + 2000))[0], [url(3), "Whose it is"]);
+});
