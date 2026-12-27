@@ -61,9 +61,11 @@ function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: 
     const mine = b.rules.filter((q) => q.on && q.kind === "link" && q.section === r.section && q.block === r.i).at(-1)?.link, urls = [mine?.url, has.clip?.stock?.url, ...b.now.finds.filter((f) => f.ref.section === r.section && f.ref.i === r.i).map((f) => f.url)];
     /* A shot that isn't of something real plays no link, whatever link is on it from before: it is made one, and linked again. */
     const link = Boolean(cue.link) && !(real && urls.includes(cue.link!.url) && (!mine || mine.url !== cue.link!.url || ((mine.atS ?? 0) === (cue.link!.atS ?? 0) && (cue.link!.tillS === undefined || mine.tillS === cue.link!.tillS) && JSON.stringify([mine.crop ?? null, mine.look ?? null, mine.then ?? null]) === JSON.stringify([cue.link!.crop ?? null, cue.link!.look ?? null, cue.link!.then ?? null]))));
+    /* The same clip, said to be somebody else's: it is credited to them from here on. Not on a shot with a file of the person's own, which isn't the link's. */
+    const whose = !link && Boolean(cue.link && mine) && mine!.url === cue.link!.url && (!has.clip || has.clip.stock?.url === mine!.url) && ((cue.link!.who !== undefined && cue.link!.who !== mine!.who) || (cue.link!.terms !== undefined && cue.link!.terms !== mine!.terms));
     const other = !(cue.kind === x.picture.kind || (cue.kind === "wanted" && real)) || cue.what !== x.picture.what;
-    const picture = link ? other || Boolean(has.clip) || has.picture || !real : other && !cue.link && !has.clip && !has.picture;
-    return link || picture ? [{ at, cue, picture, link }] : [];
+    const again = link || whose, picture = again ? other || Boolean(has.clip) || has.picture || !real : other && !cue.link && !has.clip && !has.picture;
+    return again || picture ? [{ at, cue, picture, link: again }] : [];
   });
 }
 

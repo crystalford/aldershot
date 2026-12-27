@@ -162,3 +162,24 @@ test("the board's small picture shows the part of the frame the film shows, and 
   assert.equal(kindName(b, shot), "Clips, cut together");
   assert.equal(kindName(b, { ...shot, montage: { cuts: [{ image: "/a.jpg", credit: null }, whole] } } as never), "Pictures, cut together");
 });
+
+test("a script that changes only whose a clip is credits it to them, from the file already here, and leaves a file of the person's own alone", async () => {
+  const { raw, db } = fresh(), f = await film(db);
+  await list(db, f);
+  for (const n of [1, 2, 3, 4]) await land(raw, db, f, n);
+  const other = SCRIPT.replace(`${url(4)} | 4:00-4:06 | A channel`, `${url(4)} | 4:00-4:06 | The right channel`).replace(`${url(2)} | 2:00-2:04 | Another`, `${url(2)} | 2:00-2:04 | Someone else`);
+  assert.equal((await seeSwap(db, f.id, other, "T"))!.changes, true);
+  await swapIn(db, f.id, other, "T", Date.now());
+  let n = await f.now();
+  await tidyList(db, f.id, wantedOf(n.film, n.finds, n.clips), n.clips, () => true, Date.now() + 9);
+  n = await f.now();
+  assert.equal(wantedOf(n.film, n.finds, n.clips).length, 0, "nothing is fetched again");
+  const [two, one] = shotsNow(n);
+  assert.equal(one.credit ?? one.by, "Credit: The right channel");
+  assert.deepEqual(two.montage!.cuts.map((c) => c.stock!.credit).slice(0, 2), ["A channel", "Someone else"]);
+  assert.equal((await seeSwap(db, f.id, other, "T"))!.changes, false, "and saying it again changes nothing");
+  assert.equal((await seeSwap(db, f.id, other.replace(" | The right channel", ""), "T"))!.changes, false, "a script that doesn't say whose takes nobody's name off");
+  /* Their own file on the shot, put there instead of the link's. */
+  await addFilmClip(db, { projectId: f.id, ref: { section: n.film.sections[0].id, i: 1 }, key: "u/u1/films/f/clips/mine.mp4", mime: "video/mp4", durMs: 9000 }, Date.now() + 20);
+  assert.equal((await seeSwap(db, f.id, other.replace("The right channel", "A third"), "T"))!.changes, false);
+});
