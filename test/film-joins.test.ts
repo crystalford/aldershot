@@ -25,7 +25,8 @@ const src = (f: string) => readFileSync(join(here, "..", f), "utf8");
 
 const shot = (o: Partial<PlayShot> & { startS: number; dur: number }): PlayShot =>
   ({ section: "s", sceneTitle: "S", sceneN: 1, shot: 1, shots: 1, look: "drawing", what: "", label: "", faint: false, drawing: null, image: null, made: null, camera: null, find: null, tin: "cut", credit: null, by: null, captions: false, kinetic: false, sound: { mode: "breathe", says: "", text: "", take: null }, ...o }) as PlayShot;
-const clip = (fromS: number, durS: number | null, sound = true) => ({ src: "/media/c.mp4", fromS, durS, sound });
+/* A sound that never lets up: measured, with no gap in it. Somebody talking is test/film-flow.test.ts. */
+const clip = (fromS: number, durS: number | null, sound = true) => ({ src: "/media/c.mp4", fromS, durS, sound, quiet: [] });
 
 test("a clip's own sound leads its picture by a second and a half, and runs on after it as it fades", () => {
   const [a, b, c] = withJoins([shot({ startS: 0, dur: 6 }), shot({ startS: 6, dur: 5, look: "clip", clip: clip(10, 60), sound: { mode: "sync", says: "", text: "", take: null } }), shot({ startS: 11, dur: 6 })]);
@@ -88,7 +89,7 @@ test("a still nobody gave a camera keeps drifting the way the shot before it was
 });
 
 /* The sample film's second section opens on your archive, heard in its own sound. */
-const ARCHIVE: FilmClip = { id: "k", ref: { section: "s2", i: 0 }, key: "u/u1/films/p/clips/a.mp4", mime: "video/mp4", durMs: 60_000, at: 1, fromMs: 5_000, sourceId: null, note: null, ownSound: true } as FilmClip;
+const ARCHIVE: FilmClip = { id: "k", ref: { section: "s2", i: 0 }, key: "u/u1/films/p/clips/a.mp4", mime: "video/mp4", durMs: 60_000, at: 1, fromMs: 5_000, sourceId: null, note: null, ownSound: true, quiet: [] } as FilmClip;
 const film = (joins: boolean) => {
   const f = filmFrom(sampleFilmPlan(), { clips: [ARCHIVE] });
   return playerShots(f, { clips: [ARCHIVE] }, { ...WIDE_DEFAULT, joins });
@@ -112,7 +113,7 @@ test("in the film: the clip's sound joins come from the rule, and the render is 
 
 test("the rule: on by default, said in words, switched in the conversation", () => {
   assert.equal(WIDE_DEFAULT.joins, true);
-  assert.equal(WIDE_TEXT.joins.name, "Carry sound and motion across the cuts");
+  assert.equal(WIDE_TEXT.joins.name, "Smooth the cuts");
   assert.deepEqual(wideAsk("use J-cuts"), { rule: "joins", on: true });
   assert.deepEqual(wideAsk("carry the sound across the cuts"), { rule: "joins", on: true });
   assert.deepEqual(wideAsk("no l-cuts please"), { rule: "joins", on: false });

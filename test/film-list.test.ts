@@ -51,7 +51,7 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).p
 
 test("every shot is a line on the board, in the film's order, under its own picture, and says where it is and when it starts", async () => {
   const f = await film();
-  const html = renderFilm({ projectId: f.id, title: "The Dust Bowl", plan: f.plan, rules: f.now.rules } as never);
+  const html = renderFilm({ projectId: f.id, title: "The Dust Bowl", plan: f.plan, rules: f.now.rules, wide: f.now.wide } as never);
   const cards = cardsIn(html), real = f.shots.filter((s) => s.look !== "credits");
   /* A shot with a picture of its own is a card of its own. */
   assert.equal(cards.length, real.length);
@@ -64,8 +64,8 @@ test("every shot is a line on the board, in the film's order, under its own pict
   /* A shot whose picture is in shows the film's own frame of it, as big as the card, and a press on it plays from there. */
   const sec0 = f.plan.sections[0].id, kept = [...f.now.rules, { id: "k", on: true, kind: "picture", section: sec0, block: 1, status: "approved", at: Date.now() + 60_000 } as never];
   const s1 = real[1];
-  const pictured = cardsIn(renderFilm({ projectId: f.id, title: "The Dust Bowl", plan: f.plan, rules: kept } as never))[1];
-  const frame = new RegExp(`<div class="sb-frame film-thumb" data-content data-play-from="${s1.startS}" title="Play from here">(<svg[^]*?</svg>)<span data-content class="sb-len">${fmt(s1.dur)}</span></div>`).exec(pictured.pic);
+  const pictured = cardsIn(renderFilm({ projectId: f.id, title: "The Dust Bowl", plan: f.plan, rules: kept, wide: f.now.wide } as never))[1];
+  const frame = new RegExp(`<div class="sb-frame film-thumb" data-content data-play-from="${s1.startS}" title="Play from here">(<svg[^]*?</svg>)<span data-content class="sb-len">${fmt(s1.dur - (s1.breath ?? 0))}</span></div>`).exec(pictured.pic);
   assert.ok(frame, "a frame, with how long it is on");
   assert.ok(frame![1].includes('viewBox="0 0 960 540"') && frame![1].includes("url(#aldline") && frame![1].includes("wind") && !frame![1].includes("The grass held"), "the shot's own, and no other's");
   assert.ok(!/<(text|tspan)(?! data-content)\b/.test(frame![1]), "the words in it are the film's, and marked so");

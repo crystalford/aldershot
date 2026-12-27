@@ -412,7 +412,7 @@ function render(plan, res) {
       /* A montage's videos are sources too (src/film-render.ts, montageClips). */
       const montageUrls = (c) => (c.montageClips && Array.isArray(c.montageClips.pieces) ? c.montageClips.pieces.map((p) => p && p.url).filter(Boolean) : []);
       /* And a take laid over its shot (inset), which is usually the voice's own file under a second signature. */
-      const wanted = [...new Set(cuts.flatMap((c) => [c.url, c.voiceUrl, c.inset && c.inset.url, ...montageUrls(c)]).filter(Boolean))];
+      const wanted = [...new Set(cuts.flatMap((c) => [c.url, c.voiceUrl, c.inset && c.inset.url, c.mix && c.mix.url, ...montageUrls(c)]).filter(Boolean))];
       const local = new Map();
       let fetched = 0;
       /* Spent down as each source lands, so ten videos share one disk rather
@@ -439,7 +439,7 @@ function render(plan, res) {
        * one video asks once. Voice takes are skipped: they have no picture.
        */
       const shapes = new Map();
-      for (const url of new Set(cuts.flatMap((c) => [c.url, ...montageUrls(c)]).filter(Boolean))) {
+      for (const url of new Set(cuts.flatMap((c) => [c.url, c.mix && c.mix.url, ...montageUrls(c)]).filter(Boolean))) {
         shapes.set(url, await probeShape(at(url)));
       }
 
@@ -895,6 +895,11 @@ function render(plan, res) {
           const own = cut.clip.sound === true && (await probeHasAudio(at(cut.url)));
           const filled = viewFor(cut.url, cut.clip.view);
           const pic = "[0:v]" + (filled || vf) + ",fps=30,tpad=stop_mode=clone:stop_duration=" + holdS.toFixed(3) + (filled ? driftFor(cut.clip.view, holdS) : "") + "[p];[p][1:v]overlay=format=auto,format=yuv420p[v]";
+          // Its own sound from its first word to its last (src/film-joins.ts):
+          // faded in and out inside the shot, and silent either side.
+          const hd = cut.clip.heard, num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+          const come = hd ? Math.max(0, num(hd.come, 0)) : 0, go = hd ? Math.max(0, num(hd.go, 0)) : 0;
+          const gate = (come > 0 ? `afade=t=in:st=${Math.max(0, num(hd.from, 0)).toFixed(3)}:d=${come.toFixed(3)},` : "") + (go > 0 ? `afade=t=out:st=${Math.max(0, num(hd.to, holdS)).toFixed(3)}:d=${go.toFixed(3)},` : "");
           await runFfmpeg([
             "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
             // Where it comes in: before -i, so it is a seek and the part starts on that moment.
@@ -904,7 +909,7 @@ function render(plan, res) {
             "-i", at(cut.url),
             "-i", overPath,
             ...(own
-              ? ["-filter_complex", pic + ";[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
+              ? ["-filter_complex", pic + ";[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo," + gate + "apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
               : cut.voiceUrl
               ? ["-i", at(cut.voiceUrl), "-filter_complex", pic + ";[2:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
               : ["-f", "lavfi", "-t", holdS.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-filter_complex", pic, "-map", "[v]", "-map", "2:a"]),
@@ -986,7 +991,7 @@ function render(plan, res) {
             const len = lens[k].toFixed(3);
             if (p && p.url) {
               inputs.push(...(Number(p.from) > 0 ? ["-ss", Number(p.from).toFixed(3)] : []), "-t", stopAt(p)[1] ? Math.min(Number(len), Number(stopAt(p)[1])).toFixed(3) : len, "-i", at(p.url));
-              chains.push(`[${inputs.filter((x) => x === "-i").length - 1}:v]${viewFor(p.url, p.view) || fillFor(p.url)},fps=30,tpad=stop_mode=clone:stop_duration=${len},trim=duration=${len},setpts=PTS-STARTPTS[c${k}]`);
+              chains.push(`[${inputs.filter((x) => x === "-i").length - 1}:v]${viewFor(p.url, p.view) || fillFor(p.url)},fps=30,tpad=stop_mode=clone:stop_duration=${len}${viewFor(p.url, p.view) ? driftFor(p.view, lens[k]) : ""},trim=duration=${len},setpts=PTS-STARTPTS[c${k}]`);
             } else {
               inputs.push("-f", "lavfi", "-t", len, "-i", `color=c=black:s=${w}x${h}:r=30`);
               chains.push(`[${inputs.filter((x) => x === "-i").length - 1}:v]setsar=1,format=yuv420p[c${k}]`);
@@ -1269,6 +1274,28 @@ function render(plan, res) {
           await rename(laid, out);
         }
         /*
+         * THE SHOT BEFORE DISSOLVES INTO IT (src/film-title.ts): that shot's
+         * clip, going on from where it had got to, laid over this one's
+         * first moments and fading on the player's ease. Its own pass, as
+         * the section's dissolve below is; the sound is copied.
+         */
+        const mix = cut.mix;
+        if (mix && mix.url && Number(mix.dur) > 0) {
+          const ms = Math.min(Number(mix.dur), Math.max(0.1, cut.end_s - cut.start_s)).toFixed(3);
+          const mixed = out.replace(/\.mp4$/, "-mix.mp4");
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+            "-i", out,
+            "-ss", Math.max(0, Number(mix.from) || 0).toFixed(3), "-t", ms, "-i", at(mix.url),
+            "-filter_complex",
+            `[1:v]${viewFor(mix.url, mix.view) || fillFor(mix.url)},fps=30,format=yuva420p,fade=t=out:st=0:d=${ms}:alpha=1,setpts=PTS-STARTPTS[was];[0:v][was]overlay=eof_action=pass:format=auto,format=yuv420p[v]`,
+            "-map", "[v]", "-map", "0:a",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+            "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", mixed,
+          ]);
+          await rename(mixed, out);
+        }
+        /*
          * A SECTION'S FIRST SHOT DISSOLVES IN, as the film's player does it
          * (src/ui/pages/film-player.ts): black over the picture, `depth` dark,
          * clearing on the player's ease — (1 − t/seconds)³ — and gone after.
@@ -1518,20 +1545,21 @@ function render(plan, res) {
         for (const [k, s] of scores.entries()) {
           const at = Number(s && s.at);
           if (!Number.isFinite(at) || at < 0 || !(Number(s.score && s.score.dur) > 0) || s.score.dur > 900) throw new Error("a scene's music has no place in the film");
-          const [l, r] = instrument.make(s.score, 48000);
+          const hz = [16000, 24000, 32000].includes(Number(s.score.rate)) ? Number(s.score.rate) : 48000;
+          const [l, r] = instrument.make(s.score, hz);
           const raw = new Float32Array(l.length * 2);
           for (let i = 0; i < l.length; i++) { raw[i * 2] = l[i]; raw[i * 2 + 1] = r[i]; }
           const path = `${dir}/score-${k}.f32`;
           writeFileSync(path, Buffer.from(raw.buffer));
-          files.push({ path, ms: Math.round(at * 1000) });
+          files.push({ path, hz, ms: Math.round(at * 1000) });
         }
         const scored = `${dir}/out-score.mp4`;
         await runFfmpeg([
           "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES),
           "-i", outPath,
-          ...files.flatMap((f) => ["-f", "f32le", "-ar", "48000", "-ac", "2", "-i", f.path]),
+          ...files.flatMap((f) => ["-f", "f32le", "-ar", String(f.hz), "-ac", "2", "-i", f.path]),
           "-filter_complex",
-          files.map((f, k) => `[${k + 1}:a]adelay=${f.ms}|${f.ms}[s${k}];`).join("") +
+          files.map((f, k) => `[${k + 1}:a]${f.hz === 48000 ? "" : "aresample=48000,"}adelay=${f.ms}|${f.ms}[s${k}];`).join("") +
             `[0:a]${files.map((_, k) => `[s${k}]`).join("")}amix=inputs=${files.length + 1}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]`,
           "-map", "0:v", "-map", "[a]",
           "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",

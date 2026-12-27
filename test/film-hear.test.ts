@@ -51,7 +51,7 @@ test("ACCEPTANCE: a shot with a line is made music, then silence, then its line 
   assert.deepEqual(b.sound, { mode: "breathe", text: MUSIC_TEXT, status: "" });
   assert.equal(b.heard, "music");
   assert.equal(b.dur, was.dur);
-  assert.equal(n.film.totalS, total);
+  assert.ok(total - n.film.totalS > 0 && total - n.film.totalS < 1, "only its breath goes: there is no last word to breathe after");
   /* The film's music follows: it carries the shot now. */
   assert.equal(musicLevel(sh), MUSIC_FULL);
   /* The same choice again writes nothing. */

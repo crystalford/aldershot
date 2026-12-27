@@ -233,7 +233,8 @@ import {
 } from "./documents.ts";
 import { buildManifest, manifestJson, type LeftOut, type ManifestSource } from "./manifest.ts";
 import { cutLedger } from "./ledger.ts";
-import { addFilmClip, cutsOn, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, photoOn, clipOf, clipWhen, dropFilmClip, dropFilmClips, moveStill, piecesOn, clipStartMs, clipEndSecs, setClipStart, fitRefusals, fitsSeenAt, footageChoices, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
+import { addFilmClip, cutsOn, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, photoOn, clipOf, clipWhen, dropFilmClip, dropFilmClips, moveStill, piecesOn, clipStartMs, clipEndSecs, setClipStart, setQuiet, fitRefusals, fitsSeenAt, footageChoices, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
+import { parseQuiet } from "./clip-quiet.ts";
 import { setShortSkip, shortSkips } from "./short-skips.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
@@ -4332,6 +4333,17 @@ app.post("/p/:id/film/shot/clip/sound", async (c) => {
   if (!ref) return c.redirect(`/p/${project.id}/film`, 303);
   await setClipSound(c.env.DB, project.id, ref, f.own === "1");
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
+});
+
+/** Where a clip's sound goes quiet, as the browser of whoever opened the film measured it (src/clip-quiet.ts). Written once; a second answer changes nothing. */
+app.post("/api/films/:id/clips/:clip/quiet", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.json({ error: "not found" }, 404);
+  const body = (await c.req.json().catch(() => null)) as { quiet?: unknown } | null, quiet = parseQuiet(body?.quiet);
+  if (!quiet) return c.json({ error: "that isn't where a clip goes quiet" }, 400);
+  return c.json({ ok: await setQuiet(c.env.DB, project.id, c.req.param("clip") ?? "", quiet) });
 });
 
 /** Where in its clip a shot starts: seconds, or minutes and seconds, as typed on the shot's page (src/film-clips.ts, clipStartMs). Something that isn't a time changes nothing. */

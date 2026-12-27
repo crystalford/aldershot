@@ -39,7 +39,8 @@ import { GLOBE_PAGE, globeEngine } from "../../globe.ts";
 import { DEPTH_PAGE, depthEngine } from "../../depth-move.ts";
 import { TABLE_PAGE, tableEngine } from "../../photo-table.ts";
 import { sceneEngine } from "../../scene.ts";
-import { filmScores, scoreEngine } from "../../scene-score.ts";
+import { scoreEngine } from "../../scene-score.ts";
+import { filmSounds } from "../../film-underscore.ts";
 import { SCENE_FACES } from "../../film-staged.ts";
 import { FILM_FONT_CSS } from "../fontfaces.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
@@ -65,7 +66,7 @@ const CAPS_WORDS = 7;
  * scene puts two side by side, named for what they show and sharing a
  * `pair`, so they play in step (src/ui/pages/film-scenes.ts).
  */
-export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** The scenes play the music made from their picture. */ score?: boolean; /** The film ends by running back into its start (the loop rule): the player holds at the end and plays again. */ loop?: boolean; /** Something of the page's own under the player, which stays beside the film with it. */ under?: string } = {}): string {
+export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** The music made for the film, and the sounds of its cuts (src/film-underscore.ts). */ score?: boolean; touches?: boolean; /** The film ends by running back into its start (the loop rule): the player holds at the end and plays again. */ loop?: boolean; /** Something of the page's own under the player, which stays beside the film with it. */ under?: string } = {}): string {
   const id = o.id === undefined ? "now" : o.id;
   /* How many scenes the film has, for "Section N of M": the shots' own, unless a player shows only some of them. */
   const scenes = o.scenes ?? new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
@@ -76,6 +77,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
   const words = first.sound.text;
   /* The house look (src/house.ts), the same SVG the encoder lays over the file: the finish over the stage, a grain, and each section's chapter mark. */
   const house = o.house ? housePlan(shots, { music: Boolean(o.music), font: FONT.ui }) : null;
+  const sounds = o.score || o.touches ? filmSounds(shots, { score: Boolean(o.score), track: Boolean(o.music), touches: Boolean(o.touches) }) : {};
   const poster = first.drawing ? drawingSvg(first.drawing, stillAt(first.dur), first.dur) : emptyFrameSvg();
   const button = (cls: string, title: string, label: string, primary = false) =>
     `<button type="button" class="${cls}" title="${esc(title)}" aria-label="${esc(title)}" style="flex:none;width:${primary ? 34 : 30}px;height:${primary ? 34 : 30}px;border-radius:${primary ? 7 : 6}px;border:none;background:${primary ? C.ink : "#17171B"};color:${primary ? C.canvas : C.ink};display:flex;align-items:center;justify-content:center;font-family:inherit;font-size:12px;cursor:pointer">${label}</button>`;
@@ -94,7 +96,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
         <canvas class="now-deep" width="${DEPTH_PAGE.w}" height="${DEPTH_PAGE.h}" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></canvas>
         <video class="now-clip" muted playsinline preload="metadata"${first.look === "clip" && first.clip ? ` src="${esc(first.clip.src)}"` : " hidden"} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>
         <video class="now-spare" muted playsinline preload="auto" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>
-        <div class="now-title"${first.title ? "" : " hidden"} style="position:absolute;inset:0;pointer-events:none">${dataWords(first.title ?? "")}</div>
+        <div class="now-title"${first.title ? "" : " hidden"} style="position:absolute;inset:0;z-index:2;pointer-events:none">${dataWords(first.title ?? "")}</div>
         ${shots.some((x) => x.stage) ? `<style>${FILM_FONT_CSS}</style><canvas class="now-scene" width="960" height="540" hidden style="position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover"></canvas>` : ""}
         ${youSvg("now-you", first.look !== "you")}
         <div class="now-framed"${first.look === "framed" || ((first.look === "ghost" || first.look === "hold") && !first.kinetic) ? "" : " hidden"} style="position:absolute;left:14%;top:12%;width:72%;aspect-ratio:16/9;border-radius:1cqw;background:${first.look === "framed" ? "#121216" : "transparent"};border:1.5px ${first.look === "framed" ? "solid" : "dashed"} rgba(236,236,241,0.5);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6%;text-align:center">${framed(first)}</div>
@@ -134,7 +136,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
     <div class="now-pos" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">Section ${first.sceneN} of ${scenes}, shot ${first.shot} of ${first.shots}</div>
       <a class="now-edit" href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}" style="margin-left:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7);text-decoration:none">Edit this shot</a>
     </div>
-    <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S, out: MUSIC_OUT_S } } : {}), ...(o.score && shots.some((x) => x.stage) ? { scores: filmScores(shots) } : {}), ...(house ? { house: { chapters: house.chapters, chapterS: house.chapterS, fadeS: house.fadeS } } : {}), ...(o.loop ? { loop: { hold: LOOP_HOLD_S, turn: LOOP_TURN_S } } : {}) }).replace(/</g, "\\u003c")}</script>
+    <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S, out: MUSIC_OUT_S } } : {}), ...(Object.keys(sounds).length ? { scores: sounds } : {}), ...(house ? { house: { chapters: house.chapters, chapterS: house.chapterS, fadeS: house.fadeS } } : {}), ...(o.loop ? { loop: { hold: LOOP_HOLD_S, turn: LOOP_TURN_S } } : {}) }).replace(/</g, "\\u003c")}</script>
     ${o.under ?? ""}
   </aside>`;
 }
@@ -296,13 +298,25 @@ function mount(root, dataEl, drive) {
      on the owner's film). There are two, and while one plays the other opens the next file and stands on its first frame;
      at the cut they change places, and the names with them, so "now-clip" is always the one on screen. */
   let clipEl = q("now-clip"), spareEl = q("now-spare");
-  const onClip = (src) => {
+  /* A title dissolves out of the shot before it (src/film-title.ts): the player going off stays a moment, over the one coming on, and fades. */
+  let mixing = null;
+  const endMix = () => { if (!mixing) return; const v = mixing; mixing = null; v.pause(); v.hidden = true; v.style.opacity = ""; v.style.zIndex = ""; };
+  const onClip = (src, mix) => {
     if (clipEl.getAttribute("src") === src) return;
+    endMix();
     if (!spareEl || spareEl.getAttribute("src") !== src) { clipEl.setAttribute("src", src); return; }
     const was = clipEl;
     clipEl = spareEl; spareEl = was;
-    was.pause(); was.muted = true; was.hidden = true;
+    was.muted = true;
+    if (mix && playing && !was.hidden && was.getAttribute("src") === mix.src) { mixing = was; was.style.zIndex = "1"; }
+    else { was.pause(); was.hidden = true; }
     was.className = "now-spare"; clipEl.className = "now-clip";
+  };
+  /* How loud a clip's own sound is, so far into its shot: in on its first word and out as its last one ends (src/film-joins.ts, heard), as the export lays it. */
+  const heardAt = (h, lt) => {
+    if (!h) return 1;
+    const up = h.come ? (lt - h.from) / h.come : 1, down = h.go ? 1 - (lt - h.to) / h.go : 1;
+    return Math.max(0, Math.min(1, up, down));
   };
   /* What plays after what is on: the next cut under this line, or what the next shot opens on. Null when that is no clip. */
   const clipAfter = (k, lt) => {
@@ -316,7 +330,7 @@ function mount(root, dataEl, drive) {
     return next.look === "clip" && next.clip ? { src: next.clip.src, at: next.clip.fromS || 0, view: next.clip.view } : null;
   };
   const openNext = (k, lt) => {
-    if (!spareEl) return;
+    if (!spareEl || mixing) return;
     const c = clipAfter(k, lt);
     if (!c || clipEl.getAttribute("src") === c.src || spareEl.getAttribute("src") === c.src) return;
     spareEl.setAttribute("src", c.src);
@@ -355,7 +369,7 @@ function mount(root, dataEl, drive) {
     const a = airs[key];
     if (!a || !buf) return;
     a.el = new Audio(URL.createObjectURL(new Blob([buf], { type: "audio/wav" })));
-    a.el.preload = "auto";
+    a.el.preload = "auto"; a.going = false;
     root.setAttribute("data-score", "ready");
   };
   const makeAir = (src, score, rate) => {
@@ -370,20 +384,40 @@ function mount(root, dataEl, drive) {
     for (const key of Object.keys(scores || {})) {
       const is = JSON.stringify(scores[key].score);
       if (airs[key] && airs[key].is === is) { airs[key].at = scores[key].at; continue; }
-      if (airs[key] && airs[key].el) airs[key].el.pause();
-      const mine = (airs[key] = { is: is, at: scores[key].at, dur: scores[key].score.dur, el: null });
-      const here = () => setTimeout(() => { if (airs[key] === mine) airMade(key, makeAir(SCORE, scores[key].score, SCORE_RATE)); }, 0);
+      if (airs[key]) letGo(airs[key]);
+      airs[key] = { is: is, at: scores[key].at, dur: scores[key].score.dur, el: null, late: Boolean(scores[key].score.rate) };
+      if (!airs[key].late) startAir(key);
+    }
+    airNear();
+  };
+  /* A SECTION'S MUSIC IS MADE AS THE FILM COMES NEAR IT, one at a time, and let go again behind it: a twenty-minute film of it at once is a quarter of a gigabyte, and a page that is only looked at needs the part it is on. A drawn scene's is made at once, as it always was. */
+  const NEAR_S = 45, FAR_S = 90;
+  const letGo = (a) => { if (a.el) { a.el.pause(); try { URL.revokeObjectURL(a.el.src); } catch (e) {} a.el = null; } };
+  const airNear = () => {
+    let going = Object.keys(airs).some((k) => airs[k].late && airs[k].going);
+    for (const key of Object.keys(airs)) {
+      const a = airs[key], from = a.at - T, past = T - (a.at + a.dur);
+      if (!a.late) continue;
+      if (a.el && (from > FAR_S || past > FAR_S)) letGo(a);
+      if (!a.el && !a.going && !going && from < NEAR_S && past < 0) { going = true; startAir(key); }
+    }
+  };
+  const startAir = (key) => {
+      const mine = airs[key], rate = scores[key].score.rate || SCORE_RATE;
+      mine.going = true;
+      const here = () => setTimeout(() => { if (airs[key] === mine) airMade(key, makeAir(SCORE, scores[key].score, rate)); }, 0);
       try {
         const u = URL.createObjectURL(new Blob(["const make = " + makeAir.toString() + "; onmessage = (e) => { const b = make(e.data.src, e.data.score, e.data.rate); postMessage(b, [b]); };"], { type: "text/javascript" }));
         const w = new Worker(u);
         w.onmessage = (e) => { if (airs[key] === mine) airMade(key, e.data); w.terminate(); URL.revokeObjectURL(u); };
         w.onerror = () => { w.terminate(); here(); };
-        w.postMessage({ src: SCORE, score: scores[key].score, rate: SCORE_RATE });
+        w.postMessage({ src: SCORE, score: scores[key].score, rate: rate });
       } catch (e) { here(); }
-    }
   };
   /* Each on its own stretch of the film; one that has drifted, or was sought past, is put back in step. */
+  let airAt = 0;
   const airStep = () => {
+    if (Math.abs(T - airAt) > 1) { airAt = T; airNear(); }
     for (const key of Object.keys(airs)) {
       const a = airs[key], t = T - a.at;
       if (!a.el) continue;
@@ -520,7 +554,7 @@ function mount(root, dataEl, drive) {
     if (clipEl) {
       /* In a scene, the clip is the scene's. */
       const plain = sh.look === "clip" && !sh.scene;
-      if (plain && sh.clip) onClip(sh.clip.src);
+      if (plain && sh.clip) onClip(sh.clip.src, sh.mix);
       clipEl.hidden = !plain;
       if (!plain) clipEl.pause();
       /* Heard only where the shot's sound is the clip's own ("Use its own sound"). */
@@ -601,6 +635,8 @@ function mount(root, dataEl, drive) {
       /* From where it comes in: the start of an upload, the moment's start in a video from the library. */
       const want = (sh.clip.fromS || 0) + Math.min(lt, end);
       frameClip(clipEl, sh.clip.view, lt / Math.max(0.1, sh.dur));
+      const loud = sh.clip.sound ? heardAt(sh.heard, lt) : 1;
+      if (clipEl.volume !== loud) clipEl.volume = loud;
       const off = Math.abs((clipEl.currentTime || 0) - want);
       if (playing && lt < end) {
         if (off > 0.35) { try { clipEl.currentTime = want; } catch (e) {} }
@@ -665,7 +701,7 @@ function mount(root, dataEl, drive) {
         clipEl.hidden = !vid;
         clipEl.muted = true;
         if (vid) {
-          frameClip(clipEl, cut.view, 0);
+          frameClip(clipEl, cut.view, cut.view && cut.view.push ? (lt - starts[on]) / Math.max(0.1, (starts[on + 1] || sh.dur) - starts[on]) : 0);
           const stop = cut.till ? Math.max(0, cut.till - (cut.from || 0) - 0.05) : Infinity;
           const want = (cut.from || 0) + Math.min(stop, Math.max(0, lt - starts[on]));
           const off = Math.abs((clipEl.currentTime || 0) - want);
@@ -685,6 +721,7 @@ function mount(root, dataEl, drive) {
       }
     } else { montageWas = ""; beepWas = ""; }
     /* Only while the film plays: a page that is only looked at opens nothing ahead. */
+    if (mixing) { if (playing && sh.mix && lt < sh.mix.dur) mixing.style.opacity = (1 - lt / sh.mix.dur).toFixed(3); else endMix(); }
     if (playing && clipEl) openNext(k, lt);
     if (sh.captions) {
       /* The last few words said so far, at the plan's pace. */

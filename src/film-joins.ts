@@ -27,6 +27,7 @@
  * same sound from the same file at the same moments (`soundCarries`).
  */
 
+import { endsAt, GOING_S, startsAt } from "./clip-quiet.ts";
 import type { PlayShot } from "./film-player.ts";
 
 /** How far a clip's own sound leads its picture: the labs' Exhibit. */
@@ -46,18 +47,55 @@ const round = (s: number) => Math.round(s * 1000) / 1000;
 const ownSound = (s: PlayShot | undefined): s is PlayShot & { clip: NonNullable<PlayShot["clip"]> } => Boolean(s && s.look === "clip" && s.clip && s.clip.sound);
 const voiced = (s: PlayShot) => Boolean(s.sound.take) || s.sound.mode === "vo" || s.sound.mode === "sync";
 
+/** How long a clip's own sound takes to go once its last word is out, and to come in. */
+export const HUSH_S = GOING_S, WAKE_S = 0.12;
+/** The most of a clip's room heard before its first word. */
+export const ROOM_LEAD_S = 0.5;
+
+/**
+ * SOMEBODY TALKING (decision 100). Where the clip has gaps in it it is words,
+ * and what is either side of the stretch the film uses is more words: a lead
+ * of a second and a half was the end of his last sentence, and a tail the
+ * start of his next. So its sound comes in where its first word does and
+ * stops where its last one ends, by the gaps measured in its file
+ * (src/clip-quiet.ts), fading over what is left of the shot. A file not
+ * measured yet is faded at both ends of the stretch and lends nothing.
+ */
+function words(s: PlayShot & { clip: NonNullable<PlayShot["clip"]> }, before: PlayShot | undefined, after: PlayShot | undefined): PlayShot {
+  const { quiet, ...clip } = s.clip;
+  const said = s.dur - (s.breath ?? 0), room = quiet ?? [];
+  const out: PlayShot = { ...s, clip };
+  const start = startsAt(room, clip.fromS) ?? clip.fromS, stop = endsAt(room, clip.fromS + said) ?? { at: clip.fromS + said, by: clip.fromS + said + HUSH_S }, end = Math.max(start + 0.2, stop.at), going = Math.max(0.06, Math.min(HUSH_S, stop.by - end));
+  const mayLead = before && before.look !== "credits" && !ownSound(before), mayRun = after && after.look !== "credits" && !ownSound(after);
+  const lead = round(Math.min(ROOM_LEAD_S + 0.3, clip.fromS - start, (before?.dur ?? 0) * CARRY_SHARE));
+  if (mayLead && lead >= 0.05) out.lead = lead;
+  /* Heard from: nothing to add when its sound was already coming in under the shot before. */
+  out.heard = { from: round(Math.max(0, out.lead ? 0 : start - clip.fromS)), to: round(Math.min(s.dur, end - clip.fromS)) };
+  /* Gone by the gap's end, in this shot or over the next one's first moment. */
+  const past = round(end + going - clip.fromS - s.dur);
+  out.heard.come = out.lead ? 0 : WAKE_S;
+  /* Never cut off: where it is heard to the shot's end and not past it, its last moments are the fade. */
+  if (!(mayRun && past >= 0.05)) { out.heard.go = round(Math.max(0.06, Math.min(going, s.dur - out.heard.to))); out.heard.to = round(Math.min(out.heard.to, s.dur - out.heard.go)); }
+  if (mayRun && past >= 0.05) out.tail = round(Math.min(past, after.dur * CARRY_SHARE, (clip.durS ?? Infinity) - clip.fromS - s.dur));
+  return out;
+}
+
 /**
  * The shots with their sound joins: `lead` on a shot whose own sound comes
  * in before it, `tail` on one whose own sound runs on after it. A cut
  * between two clips that both have their own sound is left clean: two
  * voices over each other is not a join. Nothing crosses into the credits.
+ * A sound that never lets up — a crowd, a sea, a song — has no words to cut
+ * into, and is carried further than somebody talking is.
  */
 export function withJoins(shots: PlayShot[]): PlayShot[] {
   return shots.map((s, k) => {
     if (!ownSound(s)) return s;
     const before = shots[k - 1];
     const after = shots[k + 1];
-    const out: PlayShot = { ...s };
+    if (!s.clip.quiet || s.clip.quiet.length) return words(s, before, after);
+    const { quiet: _none, ...clip } = s.clip;
+    const out: PlayShot = { ...s, clip };
     if (before && before.look !== "credits" && !ownSound(before)) {
       const lead = round(Math.min(LEAD_S, s.clip.fromS, before.dur * CARRY_SHARE));
       if (lead >= CARRY_LEAST_S) out.lead = lead;
@@ -106,6 +144,8 @@ export function joinSays(s: PlayShot): string[] {
   const out: string[] = [];
   if (s.lead) out.push(`Its own sound comes in ${secs(s.lead)} early, under the shot before.`);
   if (s.tail) out.push(`Its own sound runs on ${secs(s.tail)} into the next shot as it fades.`);
+  if (s.heard && s.heard.to < s.dur - 0.05) out.push(`Its sound stops as the last word ends, and the picture stays ${secs(s.dur - s.heard.to)} longer.`);
+  if (s.mix) out.push(`The shot before it dissolves into it over ${secs(s.mix.dur)}.`);
   if (s.carried) out.push(`It drifts ${way[s.carried]}, the way the shot before it was moving.`);
   return out;
 }

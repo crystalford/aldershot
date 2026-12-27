@@ -34,7 +34,7 @@ import type { PlayShot } from "./film-player.ts";
 import type { Keyed, Layer, TimedScene } from "./scene.ts";
 import type { Stage } from "./film-staged.ts";
 
-export type ScoreSound = "open" | "close" | "flood" | "arrive" | "glass" | "numbers" | "turn";
+export type ScoreSound = "open" | "close" | "flood" | "arrive" | "glass" | "numbers" | "turn" | "hit";
 export interface ScoreEvent { at: number; sound: ScoreSound; /** How long, for the ones that last. */ dur: number; /** 0 to 1. */ gain: number; pan: number; /** What it is for. */ why: string }
 export interface Score {
   dur: number;
@@ -45,6 +45,8 @@ export interface Score {
   levels: Array<[number, number]>;
   /** It goes round: what is still sounding at the end is carried on under the beginning. */
   loop?: boolean;
+  /** Samples a second it is made at, when that is less than the film's. */
+  rate?: number;
 }
 /** How long the end is let ring for, under the beginning, when it goes round. */
 export const LOOP_TAIL_S = 9;
@@ -240,7 +242,7 @@ export function scoreEngine() {
     }
 
     // ── the chords ───────────────────────────────────────────────────────
-    const chordAt = (t: number): number[] => { let c = score.chords[0].notes; for (const x of score.chords) if (x.at <= t + 0.7) c = x.notes; return c; };
+    const chordAt = (t: number): number[] => { let c = score.chords[0]?.notes ?? [38, 45, 50, 53, 57]; for (const x of score.chords) if (x.at <= t + 0.7) c = x.notes; return c; };
     score.chords.forEach((c, k) => {
       const hold = (score.chords[k + 1]?.at ?? score.dur) - c.at, rise = k ? 3.4 : score.loop ? 3 : 1.8;
       const [bass, ...rest] = c.notes;
@@ -263,6 +265,18 @@ export function scoreEngine() {
         air(e.at - 2, 3.6, 200, 1700, 0.62, 0.05 * e.gain);
         organ({ at: e.at - 0.7, dur: 2.2, note: c[0] < 36 ? c[0] + 12 : c[0], gain: 0.13 * e.gain, rise: 1.1, fall: 5, bars: [1, 0.2], turn: 0.1 });
         up.forEach((m, i) => strings({ at: e.at - 0.5, dur: 2.6, note: m + (i > 1 ? 12 : 0), gain: 0.05 * e.gain, pan: (i - 1.5) * 0.4, rise: 1.5, fall: 6, bright: 2600 }));
+      } else if (e.sound === "hit") {
+        /* A low, soft blow: a note that falls as it dies, the thump of it, and the room. Heard small speakers up by the note over it. */
+        const i0 = Math.max(0, Math.floor(e.at * rate)), n = Math.min(N - i0, Math.floor(e.dur * 1.6 * rate));
+        let ph = 0, lp = 0;
+        for (let i = 0; i < n; i++) {
+          const t = i / rate, f = 46 + 58 * Math.exp(-t / 0.07);
+          ph += (TAU * f) / rate;
+          lp += 0.05 * (noise() - lp);
+          const body = (Math.sin(ph) + 0.35 * Math.sin(2 * ph) * Math.exp(-t / 0.5) + 0.12 * Math.sin(3 * ph) * Math.exp(-t / 0.25)) * Math.exp(-t / (e.dur * 0.33)), thump = lp * 2.4 * Math.exp(-t / 0.06);
+          const v = (body * 0.34 + thump) * ss(t / 0.006) * e.gain;
+          dry[0][i0 + i] += v * 0.8; dry[1][i0 + i] += v * 0.8; wet[0][i0 + i] += v * 0.22; wet[1][i0 + i] += v * 0.22;
+        }
       } else if (e.sound === "arrive") {
         /* One long note over the chord, leaning in as the thing does. */
         strings({ at: e.at - 1.4, dur: 3.6, note: top, gain: 0.17 * e.gain, pan: e.pan, rise: 2.4, fall: 5, bright: 2100 });

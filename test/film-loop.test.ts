@@ -47,7 +47,7 @@ test("the render plan carries it, and the file is promised at the film's length 
   assert.equal(fileS(on), playTotal(shots) + LOOP_HOLD_S + LOOP_TURN_S);
   assert.deepEqual(on.cuts, off.cuts, "and no shot is changed by it");
   const job = readFileSync("src/film-render.ts", "utf8");
-  assert.match(job, /now\.wide\.score && !track, now\.wide\.loop\)/, "by the film's own rule");
+  assert.match(job, /now\.wide\.score && !track, now\.wide\.loop, \{/, "by the film's own rule");
   assert.match(job, /UPDATE renders SET duration_s=\? WHERE id=\?`\)\.bind\(Math\.max\(1, Math\.round\(fileS\(built\)\)\), renderId\)/);
   assert.match(job, /await collect\(res, fileS\(built\)\);/, "a file shorter than the film and its run back is a file that came out short");
   assert.match(job, /end: built\.durationS, out: MUSIC_OUT_S/, "the music ends with the film");

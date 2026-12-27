@@ -302,6 +302,16 @@ jobs:
             exit 1
           fi
 
+      # And the same with the film's breaths, joins, music and small sounds on.
+      - name: npm run check:film-flow
+        run: |
+          set -euo pipefail
+          npm run check:film-flow 2>&1 | tee /tmp/film-flow-check.out
+          if grep -q "SKIPPED" /tmp/film-flow-check.out; then
+            echo "::error::check:film-flow skipped, and CI is the only place it runs."
+            exit 1
+          fi
+
       # The 9:16 reframe, which is what Shorts depends on.
       - name: npm run check:frame
         run: |

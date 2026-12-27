@@ -531,7 +531,7 @@ function onTop(d: ShotPageData, head: string): string {
 }
 
 /** Where the joins come from, and where they switch off. */
-export const JOINS_FROM = "From a rule: carry sound and motion across the cuts. It switches off under Rules.";
+export const JOINS_FROM = "From a rule: smooth the cuts. It switches off under Rules.";
 
 /**
  * A GENERATED SHOT NOT MADE YET: who would make it and what it costs, and

@@ -38,6 +38,7 @@
 
 import { soundCarries } from "./film-joins.ts";
 import { housePlan, type HousePlan } from "./house.ts";
+import { filmSounds } from "./film-underscore.ts";
 import { plainWhy, RENDER_FAILED } from "./plain-why.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import { pictureNeed } from "./film-needs.ts";
@@ -93,8 +94,8 @@ const FAINT = "rgba(236,236,241,0.32)";
 function labelShown(s: PlayShot): boolean {
   /* A clip of the person's own is their footage: nothing is written over it. */
   if (s.look === "credits" || s.look === "hold" || s.look === "clip") return false;
-  /* Nor over a photo of theirs. */
-  if (s.photo) return false;
+  /* Nor over a photo of theirs, nor over clips cut together, which are the footage and carry their own credits. */
+  if (s.photo || s.montage) return false;
   /* A generated picture says so on the picture, always. */
   if (isGenerated(s)) return true;
   /* A drawing is the finished picture — unless it is a ghost, drawn from its words before Sketch has made it. */
@@ -219,7 +220,7 @@ function frameWith(s: PlayShot, pictures: Pictures, over = false): string {
     const line = `fill="none" stroke="rgba(236,236,241,0.75)" stroke-width="3"`;
     parts.push(`<circle cx="480" cy="170" r="54" ${line}/><path d="M 340 390 C 352 290 410 248 480 246 C 550 248 608 290 620 390" ${line}/>`);
     if (s.what.trim().toLowerCase() !== s.label.trim().toLowerCase()) parts.push(lines(wrap(s.what, 52).slice(0, 2), cx, 460, 20, DIM));
-  } else if (!(s.kinetic && s.look !== "framed")) {
+  } else if (!s.montage && !(s.kinetic && s.look !== "framed")) {
     /* A ghost, a hold, or someone else's shot: what it shows, in words. Not under words already on the picture, as in the player. */
     const what = wrap(s.what, 40).slice(0, 4);
     parts.push(lines(what, cx, s.find ? FH / 2 - 30 : FH / 2, 32, s.faint ? FAINT : INK));
@@ -297,7 +298,9 @@ export interface FilmCut {
    * frame if the file runs out first.
    */
   clipKey?: string;
-  clip?: { over: string; from: number; till?: number; sound: boolean; /** A shot of an old film: its picture's box and its push (src/film-player.ts, `reelView`). */ view?: ReelLook };
+  clip?: { over: string; from: number; till?: number; sound: boolean; /** A shot of an old film: its picture's box and its push (src/film-player.ts, `reelView`). */ view?: ReelLook; /** When its own sound is heard, in seconds into the shot, and how long it takes to come and go (src/film-joins.ts). */ heard?: { from: number; to: number; come?: number; go?: number } };
+  /** The shot before it dissolves into it (src/film-title.ts): that clip's file, from where it had got to, laid over this one's start and fading. */
+  mix?: { key: string; from: number; dur: number; view?: ReelLook; url?: string };
   url?: string;
   /**
    * A MONTAGE WITH VIDEO IN IT (src/film-montage.ts, since 18 Dec). Its marks
@@ -421,12 +424,13 @@ export const PUSH_FPS = 30;
 /** How long the file is: the film, and the run back into its start when it has one. */
 export const fileS = (p: Pick<FilmRenderPlan, "durationS" | "loop">): number => p.durationS + (p.loop ? p.loop.hold + p.loop.turn : 0);
 
-export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house?: { music: boolean }, scored = false, loop = false): FilmRenderPlan {
+export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house?: { music: boolean }, scored = false, loop = false, sounds?: { score: boolean; track: boolean; touches: boolean }): FilmRenderPlan {
   const scenes: NonNullable<FilmRenderPlan["scenes"]> = {};
   for (const s of shots) if (s.stage) scenes[s.section] = { scene: s.stage.scene, pictures: Object.fromEntries(Object.entries(s.stage.pictures).map(([name, path]) => [name, pictures[path] ?? ""])), ...(s.stage.clips ? { clips: Object.fromEntries(Object.entries(s.stage.clips).map(([line, c]) => [line, { cut: c.shot, from: c.fromS, at: c.at, dur: c.dur, shown: c.shown }])) } : {}) };
   const staged = Object.keys(scenes).length > 0;
   /* The scenes' own music (src/scene-score.ts), when the film's rule is on and it has no track of its own. */
-  const scores = scored && staged ? filmScores(shots) : {};
+  /* And every other section's, with the sounds of its cuts (src/film-underscore.ts). */
+  const scores = sounds ? filmSounds(shots, sounds) : scored && staged ? filmScores(shots) : {};
   const cuts: FilmCut[] = shots.map((s) => {
     const voiceKey = s.sound.take ? s.sound.take.replace(/^\/media\//, "") : null;
     /* Part of a section told as one scene: this shot is a stretch of it, with its own voice under it. */
@@ -467,7 +471,8 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(deep ? { deep } : {}),
       ...(table ? { table } : {}),
       ...(voiceKey ? { voiceKey } : {}),
-      ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true), from: s.clip!.fromS, ...(s.clip!.tillS ? { till: s.clip!.tillS } : {}), ...(s.clip!.view ? { view: s.clip!.view } : {}), sound: s.clip!.sound } } : {}),
+      ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true), from: s.clip!.fromS, ...(s.clip!.tillS ? { till: s.clip!.tillS } : {}), ...(s.clip!.view ? { view: s.clip!.view } : {}), sound: s.clip!.sound, ...(s.heard ? { heard: s.heard } : {}) } } : {}),
+      ...(s.mix ? { mix: { key: s.mix.src.replace(/^\/media\//, ""), from: s.mix.from, dur: s.mix.dur, ...(s.mix.view ? { view: s.mix.view } : {}) } } : {}),
       ...(montageClips ? { montageClips } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
       ...(s.inset ? { inset: { key: s.inset.src.replace(/^\/media\//, ""), layout: s.inset.layout } } : {}),
@@ -484,7 +489,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
   const beeps = shots.flatMap((s) => (s.montage?.beeps ? montageCuts(s.dur, s.montage.cuts.length, s.montage.edges).map((t) => Math.round((s.startS + t) * 1000) / 1000) : []));
   const captions = shots
     .filter((s) => s.captions && s.sound.text.trim())
-    .flatMap((s) => cues(s.sound.text, s.startS, s.startS + s.dur))
+    .flatMap((s) => cues(s.sound.text, s.startS, s.startS + s.dur - (s.breath ?? 0)))
     .map((c) => ({ start_ms: Math.round(c.a * 1000), end_ms: Math.round(c.b * 1000), text: c.text }));
   return {
     cuts,
@@ -493,7 +498,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     durationS: playTotal(shots),
     ...(loop ? { loop: { hold: LOOP_HOLD_S, turn: LOOP_TURN_S } } : {}),
     enhance: true,
-    ...(shots.some((s) => s.clip?.view || s.montage?.cuts.some((c) => c.view)) ? { reelView: reelView.toString() } : {}),
+    ...(shots.some((s) => s.clip?.view || s.mix?.view || s.montage?.cuts.some((c) => c.view)) ? { reelView: reelView.toString() } : {}),
     ...(shots.some((s) => s.voice) ? { steady: shots.filter((s) => s.voice).map((s): [number, number] => [s.startS, s.startS + s.dur]) } : {}),
     ...(moves ? { engine: drawingEngine.toString(), font: FONT.ui, fps: MOTION_FPS } : {}),
     ...(pushes ? { push: pushSource(), pushFps: PUSH_FPS } : {}),
@@ -505,7 +510,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     ...(captions.length ? { captions, captionStyle: "Clean" as const } : {}),
     ...(carries.length ? { carries } : {}),
     ...(beeps.length ? { beeps: { times: beeps, hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL, end: playTotal(shots) } } : {}),
-    ...(house ? { house: housePlan(shots, { music: house.music, font: FONT.ui, scored }) } : {}),
+    ...(house ? { house: housePlan(shots, { music: house.music, font: FONT.ui, scored, sounds: Boolean(sounds) }) } : {}),
   };
 }
 
@@ -662,7 +667,7 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     }
     /* The house look over the whole film, unless the rule is off (src/house.ts): its bed only where the film has no music. */
     const track = await filmMusic(env.DB, opts.projectId);
-    const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(track) } : undefined, now.wide.score && !track, now.wide.loop);
+    const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(track) } : undefined, now.wide.score && !track, now.wide.loop, { score: now.wide.score, track: Boolean(track), touches: now.wide.touches });
 
     const sign = async (key: string) => (await presignGet(env, key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
     const voiceUrls = await Promise.all(built.cuts.map((c) => (c.voiceKey ? sign(c.voiceKey) : null)));
@@ -675,6 +680,9 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     /* A take over its shot's picture, signed as a clip is. */
     const insetUrls = await Promise.all(built.cuts.map((c) => (c.inset ? sign(c.inset.key) : null)));
     if (built.cuts.some((c, i) => c.inset && !insetUrls[i])) return void (await fail("Couldn't give the encoder a way to read your recording."));
+    /* The clip a title dissolves out of. */
+    const mixUrls = await Promise.all(built.cuts.map((c) => (c.mix ? sign(c.mix.key) : null)));
+    if (built.cuts.some((c, i) => c.mix && !mixUrls[i])) return void (await fail("Couldn't give the encoder a way to read one of your clips."));
     /* The film's music, laid under the finished timeline by the encoder (src/film-music.ts). */
     const musicUrl = track ? await sign(track.key) : null;
     if (track && !musicUrl) return void (await fail("Couldn't give the encoder a way to read the film's music."));
@@ -686,6 +694,7 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
         ...(clipUrls[i] ? { url: clipUrls[i] as string } : {}),
         ...(c.montageClips ? { montageClips: { ...c.montageClips, pieces: c.montageClips.pieces.map((p, k) => (p ? { ...p, url: montageUrls[i]?.[k] as string } : null)) } } : {}),
         ...(c.inset ? { inset: { ...c.inset, url: insetUrls[i] as string } } : {}),
+        ...(c.mix ? { mix: { ...c.mix, url: mixUrls[i] as string } } : {}),
       })),
       ...(musicUrl ? { music: { url: musicUrl, spans: musicSpans(shots), ramp: MUSIC_RAMP_S, end: built.durationS, out: MUSIC_OUT_S } } : {}),
     };

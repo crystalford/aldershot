@@ -78,7 +78,7 @@ export const srt = (list: Cue[]): string => list.map((c, i) => `${i + 1}\n${srtT
  * would put words in their mouth. A breath and a silence have none.
  */
 export function filmCues(film: ComputedFilm): Cue[] {
-  return film.sections.flatMap((s) => s.blocks.flatMap((b) => (b.sound.mode === "vo" ? cues(b.sound.text, b.startS, b.endS) : [])));
+  return film.sections.flatMap((s) => s.blocks.flatMap((b) => (b.sound.mode === "vo" ? cues(b.sound.text, b.startS, b.startS + b.dur) : [])));
 }
 
 // ── before it goes out ───────────────────────────────────────────────────
@@ -272,7 +272,7 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
   files.push({
     name: "cue-sheet.csv",
     what: gen.length ? `${gen.length} generated ${gen.length === 1 ? "picture" : "pictures"}: what, how and when.` : "Generated pictures — none in this film.",
-    data: `${[["at", "length", "what", "made with", "label on screen"], ...gen.map((s) => [fmt(Math.floor(s.startS)), `${s.dur}s`, s.what, madeWith(s.made, s), s.label])].map(csvRow).join("\n")}\n`,
+    data: `${[["at", "length", "what", "made with", "label on screen"], ...gen.map((s) => [fmt(Math.floor(s.startS)), `${Number(s.dur.toFixed(1))}s`, s.what, madeWith(s.made, s), s.label])].map(csvRow).join("\n")}\n`,
   });
   if (p.wide.facts) {
     files.push({

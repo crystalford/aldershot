@@ -526,10 +526,10 @@ test("the file: a montage with video goes out with each video's key and where it
   const enc = src("container", "render.mjs");
   const branch = enc.slice(enc.indexOf("} else if (cut.push && pushFn && cut.montageClips"), enc.indexOf("} else if ((cut.motion && engine) || (cut.push && pushFn)) {"));
   assert.ok(branch.includes('inputs.push(...(Number(p.from) > 0 ? ["-ss", Number(p.from).toFixed(3)] : []), "-t", stopAt(p)[1] ? Math.min(Number(len), Number(stopAt(p)[1])).toFixed(3) : len, "-i", at(p.url));'));
-  assert.ok(branch.includes("${viewFor(p.url, p.view) || fillFor(p.url)},fps=30,tpad=stop_mode=clone:stop_duration=${len},trim=duration=${len},setpts=PTS-STARTPTS[c${k}]"));
+  assert.ok(branch.includes("${viewFor(p.url, p.view) || fillFor(p.url)},fps=30,tpad=stop_mode=clone:stop_duration=${len}${viewFor(p.url, p.view) ? driftFor(p.view, lens[k]) : \"\"},trim=duration=${len},setpts=PTS-STARTPTS[c${k}]"));
   assert.ok(branch.includes('inputs.push("-f", "lavfi", "-t", len, "-i", `color=c=black:s=${w}x${h}:r=30`);'));
   assert.ok(branch.includes("concat=n=${pieces.length}:v=1:a=0[base];") && branch.includes("[base][${over}:v]overlay=format=auto"));
-  assert.ok(enc.includes("const wanted = [...new Set(cuts.flatMap((c) => [c.url, c.voiceUrl, c.inset && c.inset.url, ...montageUrls(c)]).filter(Boolean))];"), "the videos are fetched once, as sources");
+  assert.ok(enc.includes("const wanted = [...new Set(cuts.flatMap((c) => [c.url, c.voiceUrl, c.inset && c.inset.url, c.mix && c.mix.url, ...montageUrls(c)]).filter(Boolean))];"), "the videos are fetched once, as sources");
 });
 
 test("the shot's page: its strip shows a video at the frame it comes in on, says what the files are, and the page's player plays a video cut", async () => {

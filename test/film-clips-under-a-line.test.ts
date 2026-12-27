@@ -17,8 +17,9 @@ import { attachFetched, claimNext, queueWanted, wantedOf, type FetchJob } from "
 import { arriving, tidyList } from "../src/home-arriving.ts";
 import { clipsOfFind } from "../src/film-crew.ts";
 import { addFilmClip, cutsOn, dropFilmClip } from "../src/film-clips.ts";
-import { FETCHED_LABEL, shotsNow } from "../src/film-player.ts";
+import { CLIP_PUSH, FETCHED_LABEL, shotsNow } from "../src/film-player.ts";
 import { filmRenderPlan } from "../src/film-render.ts";
+import { phraseStarts } from "../src/film-pace.ts";
 import { kindName, shotThumb } from "../src/ui/pages/film-board.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
@@ -70,17 +71,19 @@ test("each clip under a line is fetched for its share of it, once, and the film 
   assert.ok((await land(raw, db, f, 3)).onShot);
   let s = shotsNow(await f.now())[0];
   assert.ok(s.clip?.src.endsWith("/3.mp4") && !s.montage, "one is in: it plays");
-  assert.deepEqual(s.clip!.view, { box: [0.1, 0, 1, 0.9], push: 0 });
+  assert.deepEqual(s.clip!.view, { box: [0.1, 0, 1, 0.9], push: CLIP_PUSH });
   await land(raw, db, f, 1);
   await land(raw, db, f, 2);
   s = shotsNow(await f.now())[0];
   assert.equal(s.clip, null);
-  assert.deepEqual(s.montage!.cuts.map((c) => [c.image.split("/").pop(), c.video, c.from, c.view?.box ?? null, c.credit]), [["1.mp4", true, 3, [0, 0.12, 0.74, 0.88], "Credit: A channel"], ["2.mp4", true, 3, null, "Credit: Another"], ["3.mp4", true, 3, [0.1, 0, 1, 0.9], s.montage!.cuts[2].credit]]);
+  assert.deepEqual(s.montage!.cuts.map((c) => [c.image.split("/").pop(), c.video, c.from, c.view?.box ?? null, c.credit]), [["1.mp4", true, 3, [0, 0.12, 0.74, 0.88], "Credit: A channel"], ["2.mp4", true, 3, [0, 0, 1, 1], "Credit: Another"], ["3.mp4", true, 3, [0.1, 0, 1, 0.9], s.montage!.cuts[2].credit]]);
+  assert.deepEqual(s.montage!.edges, phraseStarts(LINE, s.dur - (s.breath ?? 0), 3), "each where a phrase starts");
+  assert.ok(s.montage!.edges);
   assert.match(shotThumb(s), /^<video [^>]*data-thumb="\/media\/[^"]*1\.mp4#t=3"/);
   assert.equal(s.label, FETCHED_LABEL);
   /* And the file is cut the same. */
   const cut = filmRenderPlan([s] as never).cuts[0] as { montageClips?: { pieces: Array<{ key: string; view?: { box: number[] } } | null> } };
-  assert.deepEqual(cut.montageClips!.pieces.map((p) => p!.view?.box ?? null), [[0, 0.12, 0.74, 0.88], null, [0.1, 0, 1, 0.9]]);
+  assert.deepEqual(cut.montageClips!.pieces.map((p) => p!.view?.box ?? null), [[0, 0.12, 0.74, 0.88], [0, 0, 1, 1], [0.1, 0, 1, 0.9]]);
   const n = await f.now();
   assert.deepEqual(wantedOf(n.film, n.finds, n.clips).map((w) => w.find.url), [url(4)], "nothing under that line is asked for again");
 });
@@ -148,12 +151,12 @@ test("the board's small picture shows the part of the frame the film shows, and 
   await list(db, f);
   for (const n of [1, 2, 3]) await land(raw, db, f, n);
   const shot = shotsNow(await f.now())[0];
-  const cropped = shot.montage!.cuts.find((c) => c.view)!;
+  const cropped = shot.montage!.cuts.find((c) => c.view!.box[0] > 0 || c.view!.box[1] > 0)!;
   assert.ok(cropped, "one of the three is cropped");
   assert.ok(shotThumb({ ...shot, montage: { cuts: [cropped] } } as never).includes(` data-part="${cropped.view!.box.join(",")}"`));
   assert.ok(shotThumb({ ...shot, montage: null, clip: { src: "/media/a.mp4", durS: 9, fromS: 1, view: { box: [0.1, 0.2, 0.6, 0.7], push: 0 } } } as never).includes(' data-part="0.1,0.2,0.6,0.7"'));
   assert.ok(shotThumb({ ...shot, montage: null, title: "A title", clip: { src: "/media/a.mp4", durS: 9, fromS: 1, view: { box: [0.1, 0.2, 0.6, 0.7], push: 0 } } } as never).includes(' data-part="0.1,0.2,0.6,0.7"'));
-  const whole = shot.montage!.cuts.find((c) => !c.view)!;
+  const { view: _all, ...whole } = shot.montage!.cuts.find((c) => c !== cropped)!;
   assert.doesNotMatch(shotThumb({ ...shot, montage: { cuts: [whole] } } as never), /data-part/);
   const b = (await f.now()).film.sections[0].blocks[0];
   assert.equal(kindName(b, shot), "Clips, cut together");

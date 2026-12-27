@@ -48,6 +48,43 @@ export const titleDrawing = (what: string, over: boolean): Shown => ({ design: "
 export const titleOver = (what: string, dur: number): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" width="${FW}" height="${FH}" style="display:block;width:100%;height:100%">${drawingMarks(titleDrawing(what, true), stillAt(dur), dur)}</svg>`;
 
+/** How long the shot before a title takes to dissolve into it. */
+export const TITLE_MIX_S = 0.7;
+
+/**
+ * THE TITLE COMES UP OVER THE NEXT LINE'S PICTURE, AND THE PICTURE STAYS
+ * (decision 100). A title was set over the clip before it running on, his
+ * mouth still going with no sound, and then cut to the first line's own clip:
+ * three seconds by itself, "just strange as it cuts in and out" (the owner,
+ * 26 Dec). So where the next shot is a quiet clip with enough of it, the
+ * title takes that clip's first seconds and the line carries on from there:
+ * one shot, under both. The clip starts earlier in its file when it can, and
+ * runs further into it when it can't. Null when the file is too short.
+ */
+function shareWith(t: PlayShot, after: PlayShot | undefined): { from: number; next: PlayShot; clip: NonNullable<PlayShot["clip"]> } | null {
+  if (!after || after.section !== t.section || after.title || after.scene || after.look === "credits") return null;
+  const cut = after.montage?.cuts[0], whole = after.look === "clip" && after.clip && !after.clip.sound && !after.montage ? after.clip : null;
+  const first = whole ? { src: whole.src, from: whole.fromS, durS: whole.durS, till: whole.tillS, view: whole.view, len: after.dur } : cut?.video ? { src: cut.image, from: cut.from ?? 0, durS: cut.durS ?? null, till: cut.till, view: cut.view, len: after.montage!.edges?.[1] ?? after.dur / after.montage!.cuts.length } : null;
+  if (!first || first.durS === null || first.till !== undefined) return null;
+  const room = first.durS - (t.dur + first.len);
+  if (room < 0.05) return null;
+  const from = Math.round(Math.max(0, Math.min(first.from - t.dur, room - 0.05)) * 1000) / 1000, on = Math.round((from + t.dur) * 1000) / 1000;
+  const next: PlayShot = whole ? { ...after, clip: { ...whole, fromS: on } } : { ...after, montage: { ...after.montage!, cuts: after.montage!.cuts.map((c, i) => (i ? c : { ...c, from: on })) } };
+  return { from, next, clip: { src: first.src, durS: first.durS, fromS: from, ...(first.view ? { view: { box: first.view.box, push: 0 } } : {}), sound: false } };
+}
+
+/** What a shot's picture is as it ends, for the one after it to come up through: the clip, and where its file has got to. Null when it isn't a clip, or the file stops there. */
+function endOf(s: PlayShot | undefined): { src: string; from: number; view?: NonNullable<PlayShot["clip"]>["view"] } | null {
+  if (!s || s.scene || s.look === "credits") return null;
+  const cut = s.montage?.cuts.at(-1);
+  if (cut) {
+    const len = s.dur - (s.montage!.edges?.at(-1) ?? (s.dur / s.montage!.cuts.length) * (s.montage!.cuts.length - 1)), from = (cut.from ?? 0) + len;
+    return cut.video && !cut.till && cut.durS && cut.durS >= from + TITLE_MIX_S ? { src: cut.image, from, ...(cut.view ? { view: cut.view } : {}) } : null;
+  }
+  if (s.look !== "clip" || !s.clip || s.clip.tillS || !s.clip.durS || s.clip.durS < s.clip.fromS + s.dur + TITLE_MIX_S) return null;
+  return { src: s.clip.src, from: s.clip.fromS + s.dur, ...(s.clip.view ? { view: s.clip.view } : {}) };
+}
+
 /** Whether a shot has a video of its own that can run on under words. */
 const runs = (s: PlayShot | undefined, section: string): s is PlayShot & { clip: NonNullable<PlayShot["clip"]> } => Boolean(s && s.section === section && s.look === "clip" && s.clip && !s.title && !s.scene && !s.clip.view);
 
@@ -55,10 +92,17 @@ const runs = (s: PlayShot | undefined, section: string): s is PlayShot & { clip:
  * The cards of a film as they play, each over the film where there is a clip
  * beside it. Silent, whatever the clip is.
  */
-export function withTitles(shots: PlayShot[], cards: ReadonlySet<string>): PlayShot[] {
-  return shots.map((s, k) => {
+export function withTitles(shots: PlayShot[], cards: ReadonlySet<string>, joined = false): PlayShot[] {
+  const next = new Map<number, PlayShot>();
+  const titled = shots.map((s, k) => {
     if (!cards.has(`${s.section}:${s.shot - 1}`) || s.scene) return s;
     const after = shots[k + 1], before = shots[k - 1];
+    const share = joined ? shareWith(s, after) : null;
+    if (share) {
+      next.set(k + 1, share.next);
+      const was = before && before.section === s.section ? endOf(before) : null;
+      return { ...s, look: "clip" as const, drawing: null, title: titleOver(s.what, s.dur), clip: share.clip, by: after.by, ...(was && was.src !== share.clip.src ? { mix: { src: was.src, from: Math.round(was.from * 1000) / 1000, dur: Math.min(TITLE_MIX_S, s.dur / 2), ...(was.view ? { view: was.view } : {}) } } : {}) };
+    }
     /* What it introduces comes first: a date is over the day it names, never over the one before it. */
     const clip = runs(after, s.section)
       ? { ...after.clip, fromS: Math.max(0, after.clip.fromS - s.dur) }
@@ -67,8 +111,9 @@ export function withTitles(shots: PlayShot[], cards: ReadonlySet<string>): PlayS
         : null;
     if (!clip) return s;
     const { tillS: _till, ...quiet } = clip;
-    return { ...s, look: "clip", drawing: null, title: titleOver(s.what, s.dur), clip: { ...quiet, sound: false }, by: (runs(after, s.section) ? after : before).by };
+    return { ...s, look: "clip" as const, drawing: null, title: titleOver(s.what, s.dur), clip: { ...quiet, sound: false }, by: (runs(after, s.section) ? after : before).by };
   });
+  return titled.map((s, k) => next.get(k) ?? s);
 }
 
 /** The words in a frame are the film's own, never the page's copy: each marked as such. */

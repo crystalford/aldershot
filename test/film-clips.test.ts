@@ -159,7 +159,7 @@ test("the player's page: a video for the clip, muted, in step with the film's cl
   assert.ok(html.includes('"look":"clip"') && html.includes('"clip":{"src":"/media/u/u1/films/f/clips/a.mp4","durS":7.4,"fromS":0,"sound":false}'));
   const page = readFileSync("src/ui/pages/film-player.ts", "utf8");
   /* Shown on its shot, stopped off it and when the film pauses, and put back where the clock says when it drifts. */
-  assert.match(page, /const plain = sh\.look === "clip" && !sh\.scene;\s*if \(plain && sh\.clip\) onClip\(sh\.clip\.src\);\s*clipEl\.hidden = !plain;/);
+  assert.match(page, /const plain = sh\.look === "clip" && !sh\.scene;\s*if \(plain && sh\.clip\) onClip\(sh\.clip\.src, sh\.mix\);\s*clipEl\.hidden = !plain;/);
   assert.match(page, /if \(!plain\) clipEl\.pause\(\);/);
   assert.match(page, /const stopAudio = \(\) => \{ if \(audio\) \{ audio\.pause\(\); audio = null; \} stopSceneClips\(\); if \(clipEl\) clipEl\.pause\(\); if \(insetEl\) insetEl\.pause\(\); stopEmbed\(\); stopCarry\(\); \};/);
   assert.match(page, /const want = \(sh\.clip\.fromS \|\| 0\) \+ Math\.min\(lt, end\);/);
@@ -353,7 +353,7 @@ test("ACCEPTANCE: Use its own sound — the shot is heard in the clip's sound, n
   assert.ok(b.sound.under, "the line it was written with is kept, for a scene timed on it");
   /* The shot is the length it was, and so is the film. */
   assert.equal(b.dur, was.dur);
-  assert.equal(now.film.totalS, before.film.totalS);
+  assert.ok(Math.abs(now.film.totalS - before.film.totalS) < 1.5, "but for the breath after it, which is longer after a clip than after a line");
   /* Its line is no longer one of the film's to record. */
   assert.equal(now.film.voice.totalS, voiceWas - was.dur);
   assert.equal(now.film.voice.recordedS, before.film.voice.recordedS);
@@ -424,7 +424,7 @@ test("the render and the player's page: the encoder is told the clip is heard, a
   /* The encoder: heard only when asked and the file has sound; its sound padded to the shot's end, from where the clip comes in. */
   const enc = readFileSync("container/render.mjs", "utf8");
   assert.match(enc, /const own = cut\.clip\.sound === true && \(await probeHasAudio\(at\(cut\.url\)\)\);/);
-  assert.match(enc, /\.\.\.\(own\s+\? \["-filter_complex", pic \+ ";\[0:a\]aformat=[^"]*,apad,atrim=0:" \+ holdS\.toFixed\(3\) \+ "\[a\]", "-map", "\[v\]", "-map", "\[a\]"\]/);
+  assert.match(enc, /\.\.\.\(own\s+\? \["-filter_complex", pic \+ ";\[0:a\]aformat=[^"]*," \+ gate \+ "apad,atrim=0:" \+ holdS\.toFixed\(3\) \+ "\[a\]", "-map", "\[v\]", "-map", "\[a\]"\]/);
 });
 
 test("the shot's page: what you hear, and the one button that changes it; the route says it of the person's own film", async () => {

@@ -262,11 +262,17 @@ nobody can check.
     before the next line. Nothing
     cuts picture to the beat. And a
     library to choose music from waits on a licence.
+  - **What happens between shots: built** (26 Dec, decision 100). **Next:**
+    pictures judged against each other (two shots of the same face in the
+    same place cut badly, and nothing sees it), breaths timed to a recorded
+    line's own words where a take has been aligned, a short lone shot
+    anywhere holding over into the next line as a title's does, and the
+    same for cuts made from footage.
   - **A scene's own music: built** (22 Dec, `src/scene-score.ts`). A
     section told as one scene has slow synthesiser music written from its
     picture, in code: no model, no licence, no cost. Every sound is a thing
     seen or a line starting, and says which. The page and the encoder run
-    the same source. A rule, on by default ("Music made from the picture");
+    the same source. A rule, on by default ("Music made for the film", and since decision 100 every section has it);
     the person's own track takes its place. Limits. One sound world and one
     set of chords for every scene; only sections that have a scene get it;
     it can't be downloaded on its own. A film that is one scene goes round:

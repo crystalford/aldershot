@@ -52,6 +52,7 @@ import type { ComputedFilm, ComputedSection } from "./film-plan.ts";
 import { pictureNeed, whoFills } from "./film-needs.ts";
 import { fmt } from "./rules.ts";
 import { isDirection, planDirection, planHead, planSays, type DirectionPlan, type GenRoom } from "./film-direction.ts";
+import { spaceAsk } from "./film-pace.ts";
 import { WIDE_DEFAULT, wideAsk, wideSays, type Wide, type WideRule } from "./film-wide.ts";
 
 /** The longest thing a person can say in one go. */
@@ -98,6 +99,8 @@ export interface TalkAnswer {
   ask: boolean;
   /** A film-wide rule to switch (src/film-wide.ts). Absent when nothing is switched. */
   rule?: { rule: WideRule; on: boolean };
+  /** A second more, or less, before a section (src/film-pace.ts). */
+  space?: { section: string; by: 1 | -1 };
   /** Nothing the patterns know matched: the note or "didn't follow" at the bottom. A model may read it (src/film-route.ts). */
   unrouted?: boolean;
 }
@@ -222,7 +225,7 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
     };
   }
   if (force === "note") return { ...none, pin: true, says: here ? `Noted in ${quote(here.title)} — it’s pinned on the scene.` : "Noted — it’s pinned on the film." };
-  if (force === "direction" || isDirection(t)) {
+  if (force === "direction" || (isDirection(t) && !spaceAsk(text, film, scope))) {
     /* A direction answers with a plan, not a note — and goes wider than the
        open scene when it names an act or the whole film (src/film-direction.ts). */
     const p = planDirection(film, text, scope, busy, ceilingUsd, wide, gen, stills);
@@ -235,6 +238,9 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
     const offer: TalkOffer = { kind: "direction", scene: scope, head: planHead(p), yes: "Go (Recommended)", no: "Not now", diff: plural(p.steps.length, "step", "steps"), plan: p };
     return { ...none, says: planSays(p), offer, about };
   }
+  /* Space in one named place, before the film's rule about pauses, which it would otherwise read as. */
+  const sp = spaceAsk(text, film, scope);
+  if (sp) return { ...none, about: null, space: { section: sp.section, by: sp.by }, says: sp.by > 0 ? `${quote(sp.title)} now starts a second later, and the picture before it holds.` : `${quote(sp.title)} has a second less before it, if it had been given one.` };
   /* A film-wide rule, asked for in so many words: switched, and said. It is
      about the whole film whichever scene is open. */
   const w = wideAsk(text);

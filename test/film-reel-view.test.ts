@@ -78,5 +78,5 @@ test("the encoder crops to that piece and pushes in after the last frame is held
   assert.ok(r.includes("${viewFor(p.url, p.view) || fillFor(p.url)},fps=30"));
   assert.ok(r.includes("sense=source:eval=frame:interpolation=cubic"));
   const page = src("src", "ui", "pages", "film-player.ts");
-  assert.ok(page.includes("frameClip(clipEl, sh.clip.view, lt / Math.max(0.1, sh.dur));") && page.includes("frameClip(clipEl, cut.view, 0);") && page.includes('v.addEventListener("loadedmetadata"'));
+  assert.ok(page.includes("frameClip(clipEl, sh.clip.view, lt / Math.max(0.1, sh.dur));") && page.includes("frameClip(clipEl, cut.view, cut.view && cut.view.push ? (lt - starts[on]) /") && page.includes('v.addEventListener("loadedmetadata"'));
 });

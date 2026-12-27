@@ -123,7 +123,7 @@ test("ACCEPTANCE: only a change from what the page showed is written; it is kept
   assert.deepEqual([rules[0].kind, rules[0].secs], ["shot", was + 4]);
   assert.match(rules[0].text!, new RegExp(`^“.+”, shot 2: ${was + 4} seconds long\\.$`));
   assert.deepEqual(await getPlannedFilm(db, id), plan, "the stored plan is untouched");
-  assert.equal((await filmNow(db, id, p)).film.totalS, computeFilm(plan).totalS + 4);
+  assert.equal((await filmNow(db, id, p)).film.sections.flatMap((s) => s.blocks).reduce((n, b) => n + b.dur, 0), computeFilm(plan).totalS + 4);
 
   /* Out of range is kept in range, as the canvas does. */
   assert.equal(await editShot(db, id, p, LINE, { secs: 500, secsWas: was + 4 }, 2000), 1);

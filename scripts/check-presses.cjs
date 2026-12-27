@@ -1757,6 +1757,54 @@ async function main() {
   });
 
   /* INTEGRATIONS (src/service-keys.ts): Pixabay's box checks a key before anything is sent, and says why on the page it came from. */
+  /* THE FLOW OF A FILM OF CLIPS (decision 100). The clip somebody talks in is listened to once by the page, and its sound
+     stops at the gap after a word; the title comes up out of it over the next line's picture, which is the same player
+     carrying on under the line; and the music made for the section is playing while the title is up. */
+  await press("a clip is listened to for its gaps and stops on a finished word, and a title dissolves up over the next line's picture, with music", async () => {
+    const { talk, still } = require("./flow-fixture.json");
+    const script = '# Opening\n\n"Tips are what I use."\n[clip: Asking | https://www.youtube.com/watch?v=pressflow01 | 0:00-0:05 | A | public domain | own sound]\n\n[title: THE DAY OFF | 4 seconds]\n\nIt is who he is now.\n[clip: A card | https://www.youtube.com/watch?v=pressflow02 | 0:03-0:07 | B | public domain]\n\nAnd then a line with no picture.';
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, flow", script, claim: "", told: "asis", asis: "1" }, maxRedirects: 0 });
+    const id = String(made.headers()["location"] || "").split("/")[2];
+    if (!id) return "no film was made";
+    await go(BASE + "/p/" + id + "/film");
+    const film = () => page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent));
+    const sec = (await film()).shots[0].section;
+    for (const [i, body, ms] of [[0, talk, 9000], [2, still, 12000]]) {
+      const up = await page.request.post(BASE + "/api/films/" + id + "/clips?at=" + sec + ":" + i, { headers: { "content-type": "video/mp4", "x-duration-ms": String(ms) }, data: Buffer.from(body, "base64") });
+      if (up.status() !== 200) return "a clip wasn't taken: " + up.status();
+    }
+    await go(BASE + "/p/" + id + "/film");
+    const heard = await until(async () => { const s = (await film()).shots[0]; return (s.heard && Math.abs(s.heard.to - 4.75) < 0.12) || "his sound should go in the gap after the word at 4.7, and it is " + JSON.stringify(s.heard) + ", sound " + (s.clip && s.clip.sound); }, 20000);
+    if (heard !== true) return heard;
+    await go(BASE + "/p/" + id + "/film");
+    if (await page.locator("#film-listen").count()) return "a clip already listened to is listened to again";
+    const shots = (await film()).shots, [his, title, line] = shots;
+    if (!(title.mix && title.clip && line.clip && title.clip.src === line.clip.src && Math.abs(title.clip.fromS + title.dur - line.clip.fromS) < 0.01)) return "the title and its line don't share a picture: " + JSON.stringify([title.mix, title.clip, line.clip]);
+    if ((await until(() => page.evaluate(() => document.getElementById("now").getAttribute("data-score") === "ready"), 60000)) !== true) return "the section's music was never made";
+    /* Watched frame by frame: how loud he is, what is on screen, and whether anything of the clip before is still over the title. */
+    await page.evaluate(() => {
+      window.__flow = [];
+      const look = () => {
+        const v = document.querySelector("#now .now-clip"), s = document.querySelector("#now .now-spare"), at = document.querySelector("#now .now-pos").textContent;
+        window.__flow.push({ shot: Number((/shot (\d+)/.exec(at) || [])[1]), vol: v.volume, muted: v.muted, src: v.getAttribute("src"), t: v.currentTime, ready: v.readyState, over: s && !s.hidden ? Number(s.style.opacity || 1) : 0 });
+        if (window.__flow.length < 4000) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await page.locator("#now .now-play").click();
+    if ((await until(() => page.evaluate(() => window.__flow.some((x) => x.shot === 3 && x.t > 0.5)), 25000)) !== true) return "it never got to the line after the title";
+    await page.waitForTimeout(600);
+    await page.locator("#now .now-play").click();
+    const f = await page.evaluate(() => window.__flow), one = f.filter((x) => x.shot === 1 && !x.muted), two = f.filter((x) => x.shot === 2), three = f.filter((x) => x.shot === 3);
+    if (!one.some((x) => x.vol === 1)) return "he is never heard";
+    if (!one.some((x) => x.vol === 0)) return "his sound never goes before his shot is over";
+    if (!two.some((x) => x.over > 0.15 && x.over < 0.85)) return "the title doesn't dissolve out of the clip before it: " + JSON.stringify(two.slice(0, 6));
+    if (two.slice(-5).some((x) => x.over > 0)) return "the clip before is still over the title at its end";
+    if (two.some((x) => x.ready < 2)) return "the title came up with nothing behind it";
+    if (three[0].src !== two[two.length - 1].src || Math.abs(three[0].t - two[two.length - 1].t) > 0.3) return "the picture jumped as the line started: " + JSON.stringify([two[two.length - 1], three[0]]);
+    return true;
+  });
+
   await press("Pixabay's key box in Integrations says what is wrong with a key that isn't one, and saves nothing", async () => {
     await go(BASE + "/settings");
     const box = page.locator('#sk-pixabay input[name="key"]');

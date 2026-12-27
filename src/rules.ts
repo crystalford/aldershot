@@ -185,8 +185,11 @@ export const tsS = (ts: string): number => {
 };
 
 /** seconds → m:ss. */
-export const fmt = (n: number): string =>
-  `${Math.floor(n / 60)}:${String(Math.round(n) % 60).padStart(2, "0")}`;
+/* Rounded first and split after: 59.7 seconds is 1:00, and was written 0:00 when each half was rounded its own way. */
+export const fmt = (n: number): string => {
+  const s = Math.round(n);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
 
 export const byTime = (a: Moment, b: Moment): number =>
   a.src.localeCompare(b.src) || tsS(a.ts) - tsS(b.ts);
