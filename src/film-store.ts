@@ -16,7 +16,7 @@ import type { TakeVoice } from "./film-voices.ts";
 import { linesWithClips, shotOfLine, type FilmScene } from "./film-staged.ts";
 import { OPENING_SAMPLE } from "./sample-scene2.ts";
 import { needsDepth } from "./depth-move.ts";
-import { CLIP_KINDS, clipRules, clipSoundAt, filmClips, piecesOn, withClipSound, type FilmClip } from "./film-clips.ts";
+import { CLIP_KINDS, clipOf, clipRules, clipSoundAt, filmClips, piecesOn, withClipSound, type FilmClip } from "./film-clips.ts";
 import { isLook, LOOK_NAME, type Look } from "./picture-look.ts";
 import { depthToRead, drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
 import { huntRuns } from "./film-hunt-run.ts";
@@ -30,7 +30,7 @@ import { createProject, type Project } from "./projects.ts";
 import { ACTS, DRAWN, SEQ } from "./canvas-film.js";
 import { sampleClaims } from "./sample-claims.ts";
 import { daySays, RAMP_LEAST_S, rampable, readRamp, spanSays } from "./film-ramp.ts";
-import { breathe, spaces, SPACE_MOST_S } from "./film-pace.ts";
+import { breathe, exactIn, spaces, SPACE_MOST_S } from "./film-pace.ts";
 import { CUT_LEAST_S, MONTAGE_LEAST, MONTAGE_MOST } from "./film-montage.ts";
 import { filmMusic } from "./film-music.ts";
 import { barS, beatOf, type Beat } from "./film-tempo.ts";
@@ -510,7 +510,7 @@ export interface FilmNow {
 export function filmFrom(base: FilmPlan, parts: { rules?: SectionRule[]; finds?: Find[]; takes?: FilmTake[]; drawings?: FilmDrawing[]; clips?: FilmClip[]; scenes?: FilmScene[]; /** The film-wide rules, for the ones that time it. */ wide?: Wide } = {}): ComputedFilm {
   const p = stillTrue(parts), scenes = parts.scenes ?? [];
   /* Last of all, once every shot has its length: the breaths between them (src/film-pace.ts). */
-  const timed = (film: ComputedFilm): ComputedFilm => breathe(film, { on: Boolean(parts.wide?.pace), scenes: new Set(scenes.map((s) => s.section)), rules: p.rules });
+  const timed = (film: ComputedFilm): ComputedFilm => breathe(film, { on: Boolean(parts.wide?.pace), scenes: new Set(scenes.map((s) => s.section)), rules: p.rules, ...(parts.wide?.joins ? { exact: exactIn(film, (section, i) => { const c = clipOf(p.clips, { section, i }); return c?.ownSound && c.look?.stop ? { s: c.look.stop, from: c.stock?.url ?? c.key } : null; }) } : {}) });
   /* A shot heard in its clip's own sound is that in the plan, and a take of its line sizes nothing and marks nothing (src/film-clips.ts, `withClipSound`). */
   const own = clipSoundAt(base, p.clips);
   const plan = withClipSound(base, p.clips);

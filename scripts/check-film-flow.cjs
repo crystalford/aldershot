@@ -14,6 +14,9 @@
  *     before it, and that picture is still there under the line;
  *   - the word bleeped is gone, with a tone where it was;
  *   - a quiet clip moves in slowly;
+ *   - two moments of one video, cut straight together, each on for exactly as
+ *     long as it is heard; then a recorded line starts while he is still on
+ *     screen and low under it, and the picture goes to the line's own;
  *   - a clip told to sit in one part of a black screen, slowed, with a year
  *     in its corner, is all three, by itself and cut together with another,
  *     and the part of a clip that is covered is a grey bar;
@@ -51,7 +54,16 @@ He laughs at himself, a little too long.
 
 And he went on doing it for years, in the same chair, with the same face.
 [clip: One year | ${link(6)} | 0:03-0:07 | F | public domain | on black 60 20 95 80 | slow 50 | corner 2013]
-[then: Another | ${link(7)} | 0:03-0:07 | G | public domain | cover 0 50 20 100]`;
+[then: Another | ${link(7)} | 0:03-0:07 | G | public domain | cover 0 50 20 100]
+
+"So we go to the car wash."
+[clip: Him | ${link(8)} | 0:03-0:05.6 | H | public domain | own sound]
+
+"And only the top got clean."
+[clip: Him, later | ${link(8)} | 0:08-0:09.4 | H | public domain | own sound]
+
+This is projection, and there is almost nothing left of the filter.
+[clip: Quiet | ${link(9)} | 0:03-0:07 | I | public domain]`;
 
 const run = (args) => spawnSync('ffmpeg', ['-hide_banner', '-nostats', ...args], { encoding: 'utf8' });
 const probe = (file, entries) => execFileSync('ffprobe', ['-v', 'error', '-show_entries', entries, '-of', 'default=noprint_wrappers=1:nokey=1', file], { encoding: 'utf8' }).trim();
@@ -113,7 +125,19 @@ async function main() {
   row(6, 5, turning(6), 11, 3, { cut: 0, look: TURNS });
   row(7, 5, file(7, 'green', 11, 'anullsrc=r=48000:cl=stereo'), 11, 3, { cut: 1, look: JSON.stringify({ cover: [[0, 0.5, 0.2, 1]] }) });
 
-  const page = await film(), [his, title, line, many, laugh, years] = page.shots;
+  /* Him: orange until 7 in his file, magenta after it, one note all the way through. A recorded line after him, a lower note. */
+  const story = `u/${user.id}/films/${id}/clips/flow-8.mp4`, take = `u/${user.id}/films/${id}/takes/flow.m4a`;
+  mkdirSync(path.dirname(path.join(ROOT, 'media', take)), { recursive: true });
+  execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', "color=c=orange:s=640x360:r=25,drawbox=color=magenta:t=fill:enable='gte(t,7)'", '-f', 'lavfi', '-i', 'aevalsrc=0.4*sin(2*PI*3000*t):s=48000', '-t', '20', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', path.join(ROOT, 'media', story)]);
+  execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'aevalsrc=0.3*sin(2*PI*600*t):s=48000', '-t', '4', '-c:a', 'aac', path.join(ROOT, 'media', take)]);
+  row(8, 6, story, 20, 3, { own: true, look: '{"stop":2.6}' });
+  put.run(`flow-8b-${id}`, id, sec, 7, story, 'video/mp4', 20000, Date.now() + 9, 8000, 1, 'Somebody', link(8), 'public domain', null, null, null, '{"stop":1.4}');
+  row(9, 8, file(9, 'green', 11, 'anullsrc=r=48000:cl=stereo'), 11, 3);
+  d.prepare('INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at) VALUES (?,?,?,8,?,4000,?)').run(`flow-take-${id}`, id, sec, take, Date.now() + 10);
+
+  /* Making the files holds everything up for longer than the server keeps a connection open: let it be seen to have closed before it is used again. */
+  await new Promise((ok) => setTimeout(ok, 250));
+  const page = await film(), [his, title, line, many, laugh, years, story1, story2, spoken] = page.shots;
   process.stdout.write('rendering a film with its breaths, joins, music and sounds on… ');
   await fetch(`${BASE}/p/${id}/film/render`, { method: 'POST', redirect: 'manual' });
   let r;
@@ -169,6 +193,20 @@ async function main() {
     const bar = part(then + 0.4, 0.14, 0.3, 0.03, 0.6).c;
     if (!(Math.max(...bar) - Math.min(...bar) < 20 && bar[1] > 70 && bar[1] < 170)) bad.push(`the part covered should be plain grey: ${bar}`);
     if (part(then + 0.4, 0.4, 0.4, 0.3, 0.3).c[1] < 60) bad.push('the clip after it should have the whole screen again');
+    /* The story, cut down, and handed over. */
+    if (Math.abs(story1.dur - 2.6) > 0.011 || Math.abs(story2.dur - 1.65) > 0.011 || !spoken.mix || !spoken.mix.hold || !spoken.sound.take) bad.push(`his two moments should be on for 2.6 and 1.65 seconds and the line should start over him: ${story1.dur}, ${story2.dur}, ${JSON.stringify(spoken.mix || null)}`);
+    else {
+      const o = (c) => c[0] > 120 && c[1] > 60 && c[2] < 60, m = (c) => c[0] > 90 && c[2] > 90 && c[1] < 60, S = spoken.startS, H = spoken.mix.dur;
+      const seen = { a: colour(out, story1.startS + 2.5), b: colour(out, story2.startS + 0.08), still: colour(out, S + H - 0.15), own: colour(out, S + H + 0.15) };
+      if (!o(seen.a) || !m(seen.b)) bad.push(`one moment of his should cut straight to the other: ${seen.a} then ${seen.b}`);
+      if (!m(seen.still) || !green(seen.own)) bad.push(`he should stay ${H}s as the line starts and then go: ${seen.still} then ${seen.own}`);
+      const full = db(out, story2.startS + 0.3, story2.startS + 1.2, 3000), low = db(out, S + 0.02, S + 0.3, 3000), gone = db(out, S + H + 0.1, S + H + 0.6, 3000), voice = db(out, S + 0.1, S + 0.9, 600), joinS = db(out, story2.startS - 0.15, story2.startS + 0.15, 3000);
+      if (!(low < full - 12 && low > full - 34)) bad.push(`he should be low under the voice: ${full} dB then ${low}`);
+      if (!(gone < full - 38)) bad.push(`and gone after it (${gone} dB)`);
+      if (!(voice > -30)) bad.push(`the line should be heard from the start of its shot (${voice} dB)`);
+      if (!(joinS > full - 6)) bad.push(`there is a hole between his two moments (${joinS} dB)`);
+      console.log(`\n  his story ${seen.a} → ${seen.b}, on for ${H}s of the line ${seen.still} → ${seen.own}; he is at ${full} dB, ${low} under the voice, ${gone} after`);
+    }
     /* The music. */
     const under = db(out, title.startS + 0.8, title.startS + title.dur - 0.3), low = db(out, line.startS + 1, line.startS + line.dur), none = Array.from({ length: Math.floor(length) - 2 }, (_, i) => db(out, i + 0.5, i + 1)).filter((x) => x < -70);
     if (!(under > -38)) bad.push(`there is no music under the title (${under} dB)`);
@@ -177,6 +215,6 @@ async function main() {
     console.log(`\n  his last word ${last} dB, then ${after} dB; the title ${at.first} → ${at.half} → ${at.up}, under the line ${at.line}; moved ${push.toFixed(2)} (${jump.toFixed(2)} at the join); music ${under} dB, under the line ${low} dB`);
   }
   if (bad.length) { console.log(`\n✘ film flow — ${bad.join('; ')}`); process.exitCode = 1; }
-  else console.log('\n✔ film flow — he stops on a finished word, the title comes up over the next picture and leaves it there, clips come in on a phrase and move, and there is music under all of it; a word is bleeped, and a clip told to be slow, dated and in one part of a black screen is all three');
+  else console.log('\n✔ film flow — he stops on a finished word, the title comes up over the next picture and leaves it there, clips come in on a phrase and move, and there is music under all of it; a word is bleeped, and a clip told to be slow, dated and in one part of a black screen is all three; his story is cut straight together, and the line after it starts while he is still there');
 }
 main().catch((e) => { console.error(e.message); process.exitCode = 1; });
