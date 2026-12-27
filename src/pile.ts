@@ -257,7 +257,7 @@ export function readWritten(raw: unknown, cut: Cut): Written | null {
 
 // ── put together ────────────────────────────────────────────────────────
 
-const WHEN = /(?<![\d:/.-])(\d{1,2}(?::[0-5]\d){1,2})(?:\s*(?:-|–|—|to)\s*(\d{1,2}(?::[0-5]\d){1,2}))?(?![\d:])/g;
+const WHEN = /(?<![\d:/.-])(\d{1,3}(?::[0-5]\d){1,2})(?:\s*(?:-|–|—|to)\s*(\d{1,3}(?::[0-5]\d){1,2}))?(?![\d:])/g;
 const secs = (t: string) => t.split(":").reduce((n, x) => n * 60 + Number(x), 0);
 const TERMS = /\b(?:public domain|creative commons|cc[ -]by|cc0|needs? (?:a )?(?:permission|licen[cs]e)|permission needed|licen[cs]e|no known restrictions|fair (?:use|dealing)|check)\b/i;
 const cell = (p: Passage, name: RegExp): string => { const k = Object.keys(p.cells ?? {}).find((x) => name.test(x)); return k ? p.cells![k].replace(/https?:\S+/g, "").replace(/[[\]|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) : ""; };

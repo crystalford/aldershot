@@ -55,8 +55,8 @@ const MUSIC_SAID = new Map(Object.entries(MUSIC_WORDS).map(([k, v]) => [v, k as 
 export const BARE_CUE = new RegExp(`^\\[\\s*(?:[a-z]+(?: [a-z]+)?\\s*:|(?:${[...BARE, ...MUSIC_SAID.keys()].join("|")})\\s*\\])`, "i");
 /** What a freeze is of until the clip before it is known (src/film-script.ts): it has no link of its own. */
 const FREEZE_WHAT = "The clip before it, stopped";
-/** Minutes and seconds, and a tenth or a hundredth of one where it is needed: "5:27.2-6:34". */
-const TIME = /^(\d{1,2}(?::\d{1,2}){0,2}(?:\.\d{1,2})?)(?:\s*(?:-|–|—|to)\s*(\d{1,2}(?::\d{1,2}){0,2}(?:\.\d{1,2})?))?$/i;
+/** Minutes and seconds, and a tenth or a hundredth of one where it is needed: "5:27.2-6:34". Minutes past a hundred too, as a long stream is given: "114:53". */
+const TIME = /^(\d{1,3}(?::\d{1,2}){0,2}(?:\.\d{1,2})?)(?:\s*(?:-|–|—|to)\s*(\d{1,3}(?::\d{1,2}){0,2}(?:\.\d{1,2})?))?$/i;
 const SECS = /^(\d{1,3})\s*(?:s|secs?|seconds?)$/i;
 const OWN = /^(?:with )?(?:its |his |her |their )?own (?:sound|voice|words)$/i;
 /** "crop 0 12 74 88": the part of its frame to show, left, top, right and bottom, in hundredths of it. */
@@ -69,7 +69,7 @@ const CORNER = /^corner:?\s+(\S.*)$/i;
 const COVER = /^cover\s+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})$/i;
 /** "bleep 20:45.2-20:45.7", and more after a comma: the moments of a clip that is heard with a tone over them, by the clock of the video it is from. */
 const BLEEP = /^bleep\s+(\S.*)$/i;
-const MOMENT = /^((?:\d{1,2}:){0,2}\d{1,2}(?:\.\d{1,3})?)\s*(?:-|–|—|to)\s*((?:\d{1,2}:){0,2}\d{1,2}(?:\.\d{1,3})?)$/i;
+const MOMENT = /^((?:\d{1,3}:){0,2}\d{1,2}(?:\.\d{1,3})?)\s*(?:-|–|—|to)\s*((?:\d{1,3}:){0,2}\d{1,2}(?:\.\d{1,3})?)$/i;
 /** "freeze": the clip is stopped on the frame it comes in on. */
 const FREEZE = /^(?:freeze|frozen|freeze frame)$/i;
 const TERMS = /\b(?:public domain|free|cc[ -]|creative commons|permission|licen[cs]e|fair (?:use|dealing)|rights|unknown|not sure|to check|no known restrictions)\b/i;
