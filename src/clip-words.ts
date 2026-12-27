@@ -91,6 +91,8 @@ export interface WordCut { in: number | null; out: number | null; /** It goes ou
 
 /** Under this, on average, or at either end of it, the words aren't these. The takes' own floor (src/take.ts, MATCHES_AT) is for a whole line read to order; this is speech somebody else recorded, over a game. */
 export const HEARD_AT = 0.4, EDGE_AT = 0.25;
+/** One word on its own is more easily heard where it isn't. */
+export const ALONE_AT = 0.6;
 /** Longer than this between two words is a gap. */
 export const GAP_S = 0.3;
 /** What is left before a first word and after a last one, where there is room. */
@@ -117,7 +119,7 @@ export function cutFor(h: QuoteHeard, words: readonly string[], told: { in: numb
   const real = h.words.flatMap((w, i) => (w && words[i] !== ANY ? [{ s: w[0], e: w[1], p: w[2], i }] : []));
   if (real.length < Math.min(2, words.length)) return null;
   const mean = (xs: typeof real): number => xs.reduce((n, x) => n + x.p, 0) / Math.max(1, xs.length);
-  if (!real.length || mean(real) < HEARD_AT) return null;
+  if (!real.length || mean(real) < (real.length === 1 ? ALONE_AT : HEARD_AT)) return null;
   const starts = words[0] !== ANY && real[0].i === 0 && mean(real.slice(0, 2)) >= EDGE_AT, ends = words.at(-1) !== ANY && real.at(-1)!.i === words.length - 1 && mean(real.slice(-2)) >= EDGE_AT;
   if (!starts && !ends) return null;
   const end = h.levels.length * STEP;

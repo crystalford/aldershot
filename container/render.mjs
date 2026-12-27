@@ -3,6 +3,7 @@
 //
 //   POST /align          { url, windows } -> { results }  (forced alignment; see align.mjs)
 //   POST /depth          { picture } -> a grey PNG       (how deep a generated still is; see depth.py)
+//   POST /look           { tiles }   -> image/jpeg  (one frame of each, on one sheet, with its label)
 //   POST /sound          { url } -> { seconds, loud, pitch, print }  (the sound of a video; see sound.mjs)
 //   GET  /sound?id=      the sound /proxy measured from the copy it made
 //   POST /tempo          { url } -> { bpm, first, seconds }  (the beat of a music track; see tempo.mjs)
@@ -2313,6 +2314,49 @@ function json(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
+/**
+ * A SHEET OF FRAMES, for a chat to look at (src/film-see.ts): each a moment
+ * of a file, in the framing it is shown in, with its label under it. One that
+ * can't be read is left dark with its label, so the numbers still say which.
+ */
+const LOOK = { w: 384, h: 216, bar: 26, cols: 3, most: 12 };
+async function lookAt(body, res) {
+  const tiles = (Array.isArray(body.tiles) ? body.tiles : []).slice(0, LOOK.most);
+  if (!tiles.length) return jsonError(res, 400, { error: "nothing to look at" });
+  const id = randomUUID(), { w, h, bar, cols } = LOOK, rows = Math.ceil(tiles.length / cols), W = w * Math.min(cols, tiles.length), H = (h + bar) * rows, made = [];
+  const run = (bin, args) => new Promise((ok) => {
+    const p = spawn(bin, args, { stdio: "ignore" }), timer = setTimeout(() => { try { p.kill("SIGKILL"); } catch {} }, 30000);
+    p.on("error", () => { clearTimeout(timer); ok(false); });
+    p.on("close", (code) => { clearTimeout(timer); ok(code === 0); });
+  });
+  try {
+    const got = [];
+    /* Four at a time: each is its own read of its own file. */
+    for (let k = 0; k < tiles.length; k += 4) got.push(...(await Promise.all(tiles.slice(k, k + 4).map(async (t, j) => {
+      const out = `/tmp/look-${id}-${k + j}.jpg`, b = Array.isArray(t.box) && t.box.length === 4 && t.box.every((n) => Number.isFinite(n) && n >= 0 && n <= 1) && t.box[0] < t.box[2] && t.box[1] < t.box[3] ? t.box : null, at = Number(t.at);
+      if (typeof t.url !== "string" || !/^https?:\/\//.test(t.url)) return null;
+      made.push(out);
+      const vf = `${b ? `crop=iw*${(b[2] - b[0]).toFixed(4)}:ih*${(b[3] - b[1]).toFixed(4)}:iw*${b[0].toFixed(4)}:ih*${b[1].toFixed(4)},` : ""}scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:-1:-1:black,setsar=1`;
+      return (await run("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", ...(at > 0 ? ["-ss", at.toFixed(3)] : []), "-i", t.url, "-frames:v", "1", "-vf", vf, "-q:v", "4", "-update", "1", "-y", out])) && existsSync(out) ? out : null;
+    }))));
+    const text = (t) => String(t || "").slice(0, 40).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const svg = `/tmp/look-${id}.svg`, png = `/tmp/look-${id}.png`, sheet = `/tmp/look-${id}.jpg`;
+    made.push(svg, png, sheet);
+    writeFileSync(svg, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#101014"/>${tiles.map((t, k) => { const x = (k % cols) * w, y = Math.floor(k / cols) * (h + bar); return `${got[k] ? "" : `<rect x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${h - 2}" fill="#24242b"/><text x="${x + w / 2}" y="${y + h / 2}" text-anchor="middle" font-family="sans-serif" font-size="15" fill="#9a9aa5">no picture to show</text>`}<text x="${x + 10}" y="${y + h + 18}" font-family="sans-serif" font-size="15" fill="#ECECF1">${text(t.label)}</text>`; }).join("")}</svg>`);
+    if (!(await run("rsvg-convert", ["-o", png, svg]))) throw new Error("the sheet couldn't be drawn");
+    const real = got.map((g, k) => [g, k]).filter(([g]) => g);
+    const lay = real.map(([, k], n) => `[${n ? `s${n}` : "0:v"}][${n + 1}:v]overlay=${(k % cols) * w}:${Math.floor(k / cols) * (h + bar)}[s${n + 1}]`).join(";");
+    if (!(await run("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-i", png, ...real.flatMap(([g]) => ["-i", g]), ...(real.length ? ["-filter_complex", lay, "-map", `[s${real.length}]`] : []), "-frames:v", "1", "-q:v", "5", "-update", "1", "-y", sheet]))) throw new Error("the frames couldn't be put on one sheet");
+    const jpg = await readFile(sheet);
+    res.writeHead(200, { "content-type": "image/jpeg", "content-length": String(jpg.length), "x-look-seen": String(real.length) });
+    res.end(jpg);
+  } catch (e) {
+    jsonError(res, 500, { error: String((e && e.message) || e).slice(0, 300) });
+  } finally {
+    await Promise.all(made.map((f) => unlink(f).catch(() => {})));
+  }
+}
+
 function jsonError(res, code, obj) {
   if (obj && !String(obj.error || "").trim()) obj = { ...obj, error: "the encoder failed without saying why" };
   if (res.headersSent) { res.destroy(); return; }
@@ -2583,6 +2627,9 @@ createServer(async (req, res) => {
    * which is a more useful 400 than "missing url".
    */
   if (path === "/align") return alignHandler(body, res, json, jsonError);
+
+  /* /look takes many urls: a sheet of frames for a chat to see (src/film-see.ts). */
+  if (path === "/look") return lookAt(body, res);
 
   /* /depth takes a picture, not a url: how deep a generated still is (depth.py). */
   if (path === "/depth") return depthOf(body, res);

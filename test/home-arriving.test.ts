@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { computerNow } from "../src/home-now.ts";
 import { aboutSays, placeSays, tillIn, againAll, arriving, arrivingStamp, holds, leftSays, shotStamp, tidyList } from "../src/home-arriving.ts";
-import { FETCHED_TERMS, queueWanted, type FetchJob, type Wanted } from "../src/home-fetch.ts";
+import { FETCHED_TERMS, queueWanted, TOGETHER_S, type FetchJob, type Wanted, windowsOf } from "../src/home-fetch.ts";
 import { inBackground } from "../src/background.ts";
 import { arrivingStrip, wayCount, wayFrame, wayLine, wayTile } from "../src/ui/pages/film-arriving.ts";
 import { liveMarker, liveScript } from "../src/ui/pages/film-live.ts";
@@ -206,4 +206,19 @@ test("the place a shot's picture goes says where its clip is, and is never marku
   assert.deepEqual([0, 1, 2, 3, 10, 20, 21, 111].map(placeSays).map((x) => x.split(" ")[0]), ["Next", "2nd", "3rd", "4th", "11th", "21st", "22nd", "112th"]);
   assert.deepEqual([4, 34, 70, 200, 6000].map(aboutSays), ["about 10 seconds", "about 30 seconds", "about a minute", "about 3 minutes", "about 2 hours"]);
   assert.ok(tillIn(100, T0 - 900_000, -1, T0) > 0, "one that has gone on too long is never said to be done");
+});
+
+test("ACCEPTANCE: parts of one video that are near each other are one download, which goes on every shot it holds; ones far apart are their own", async () => {
+  const { raw, db } = fresh();
+  const w = [want(1, A, 325, 9), want(2, B, 10), want(3, A, 368, 17), want(4, A, 343, 5), want(5, A, 500)];
+  await queueWanted(db, "u1", "p", w, T0);
+  const rows = raw.prepare("SELECT block, from_s, to_s, at_s FROM home_fetch_jobs ORDER BY block").all() as Array<{ block: number; from_s: number; to_s: number; at_s: number }>;
+  assert.deepEqual(rows.map((r) => [r.block, r.from_s, r.to_s, r.at_s]), [[1, 322, 389, 325], [2, 7, 24, 10], [3, 322, 389, 368], [4, 322, 389, 343], [5, 497, 514, 500]]);
+  /* The first of them arrives, and is what all three were waiting for. */
+  const file = { status: "done" as const, r2_key: "k", url: A, from_s: 322, to_s: 389, seconds: 67 };
+  assert.deepEqual(w.map((x) => holds(file, x)), [true, false, true, true, false]);
+  /* No more than five minutes of a video at once, however close its parts are. */
+  const many = windowsOf(Array.from({ length: 20 }, (_, k) => want(k, A, k * 30, 20)));
+  assert.ok(many.every((x) => x.to - x.from <= TOGETHER_S) && new Set(many.map((x) => x.from)).size === 2, JSON.stringify(many));
+  assert.ok(many.every((x, k) => x.from <= Math.max(0, k * 30 - 3) && x.to >= k * 30 + 20), "and each has the whole of its own part in it");
 });

@@ -38,7 +38,9 @@ const thens = (l: NonNullable<SectionRule["link"]>): string[] =>
   (l.then ?? []).map((n) => cue("then", [cueWords(n.what ?? ""), n.url, span(n), n.who, n.terms, ...shown(n)]));
 const seconds = (n: number): string => `${n} second${n === 1 ? "" : "s"}`;
 
-export function filmScript(now: Pick<FilmNow, "film" | "rules">): string {
+/** The film as a script, in the pieces it is put together from. `shots`, when it is given, is filled with which piece each shot is (src/connect-tools.ts, change_shot). */
+export const filmScript = (now: Pick<FilmNow, "film" | "rules">): string => pieces(now).join("\n\n");
+function pieces(now: Pick<FilmNow, "film" | "rules">, shots?: Array<{ section: string; i: number; part: number }>): string[] {
   const acts = now.film.acts.length > 1, out: string[] = [];
   let act = -1;
   for (const s of now.film.sections) {
@@ -76,7 +78,16 @@ export function filmScript(now: Pick<FilmNow, "film" | "rules">): string {
     }
     if (!lines.length) continue;
     if (acts && s.act !== act) { act = s.act; const a = now.film.acts[act]; out.push(`# ${typeof a === "string" ? a : a.name}`); }
-    out.push(`${acts ? "##" : "#"} ${s.title}`, ...lines);
+    out.push(`${acts ? "##" : "#"} ${s.title}`);
+    lines.forEach((l, i) => { shots?.push({ section: s.id, i, part: out.length }); out.push(l); });
   }
-  return out.join("\n\n");
+  return out;
+}
+
+/** The script with one shot's part of it put another way, and what that part was. Null when there is no such shot. */
+export function withPart(now: Pick<FilmNow, "film" | "rules">, ref: { section: string; i: number }, text: string | null): { was: string; script: string } | null {
+  const shots: Array<{ section: string; i: number; part: number }> = [], parts = pieces(now, shots), at = shots.find((x) => x.section === ref.section && x.i === ref.i);
+  if (!at) return null;
+  const put = text === null ? parts : parts.map((p, k) => (k === at.part ? text.trim() : p)).filter(Boolean);
+  return { was: parts[at.part], script: put.join("\n\n") };
 }
