@@ -10,8 +10,10 @@
  * link to show it. When it does load again it comes back where you were: the
  * scenes you had open are open, and the page is scrolled to the same place.
  *
- * IT STOPS. A hidden tab isn't asked about; a film with nothing under way
- * isn't asked about; and after half an hour it stops asking, whatever is
+ * IT STOPS. A hidden tab isn't asked about; a film with nothing under way is
+ * asked about only on its own page, where a connected chat or another tab
+ * can have changed it, and with a much smaller question (`filmPulse`); and
+ * after half an hour it stops asking, whatever is
  * still said to be under way, so an abandoned tab costs nothing.
  *
  * No backticks in the script body.
@@ -20,7 +22,7 @@ import { C, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 
 /** How often it asks while something is under way, and when it slows and stops. */
-export const LIVE = { everyMs: 5000, slowAfterMs: 120_000, slowMs: 15_000, stopAfterMs: 30 * 60_000 };
+export const LIVE = { everyMs: 5000, slowAfterMs: 120_000, slowMs: 15_000, restMs: 4000, restSlowMs: 12_000, wholeMs: 60_000, stopAfterMs: 30 * 60_000 };
 
 /** `way`: where the film's clips are (src/home-arriving.ts, arrivingStamp), only on the film's own page, which puts each in where it stands as it lands. */
 export function liveMarker(projectId: string, stamp: string, waiting: boolean, way?: string): string {
@@ -100,8 +102,23 @@ if (live) {
       const cards = new Map(Array.from(doc.querySelectorAll(".sb-card[data-card]")).map((n) => [n.getAttribute("data-card"), n]));
       for (const o of document.querySelectorAll(".sb-card[data-card]")) {
         const n = cards.get(o.getAttribute("data-card"));
-        if (n && (n.getAttribute("data-way") || "") !== (o.getAttribute("data-way") || "")) o.replaceWith(n);
+        if (!n || (n.getAttribute("data-way") || "") === (o.getAttribute("data-way") || "")) continue;
+        /* Its clip has just come: said on the picture for a few seconds, so the eye finds it. */
+        const pic = o.hasAttribute("data-way-clip") && !n.hasAttribute("data-way") ? n.querySelector(".sb-frame") : null;
+        if (pic) { const t = document.createElement("span"); t.className = "sb-in"; t.textContent = "Just in"; pic.append(t); }
+        o.replaceWith(n);
       }
+      /* The timeline's strip, a tile at a time: the marks the player lights in each stay the ones it knows. */
+      const old = document.querySelectorAll(".tl-tile"), tiles = doc.querySelectorAll(".tl-tile");
+      if (old.length === tiles.length) old.forEach((o, k) => {
+        const n = tiles[k];
+        if (o.className === n.className && (o.getAttribute("title") || "") === (n.getAttribute("title") || "")) return;
+        o.className = n.className;
+        o.title = n.getAttribute("title") || "";
+        const face = (t) => Array.from(t.children).filter((x) => !x.classList.contains("film-shot"));
+        for (const x of face(o)) x.remove();
+        o.prepend(...face(n));
+      });
       if (play && np && play.textContent !== np.textContent) { play.textContent = np.textContent; document.dispatchEvent(new Event("film-play-changed")); }
     }
     cur().setAttribute("data-way", way);
@@ -125,37 +142,102 @@ if (live) {
     if (busyHere()) cur().hidden = false;
     else reload();
   };
+  /* At rest, on the film's own page: something else can have changed the film. It is brought up to date where it stands (src/ui/pages/film-talk.ts), once for each change. */
+  const resting = () => cur().getAttribute("data-waiting") !== "1" && cur().hasAttribute("data-way");
+  let settled = "", pulse = null, wholeAt = 0, by = null, movedAt = Date.now();
+  ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach((k) => document.addEventListener(k, () => { movedAt = Date.now(); }, { passive: true, capture: true }));
+  /* Asked first: has anything been done to it at all (src/film-touched.ts). Only then, or once a minute, is the whole film asked about. */
+  const quietly = async () => {
+    try {
+      const r = await fetch(live.getAttribute("data-url").replace(/stamp$/, "pulse"), { headers: { accept: "application/json" } });
+      if (!r.ok) return true;
+      const j = await r.json(), first = pulse === null, same = j.pulse === pulse;
+      pulse = j.pulse;
+      if (j.by) by = j.by;
+      return !first && same && Date.now() - wholeAt < cfg.wholeMs;
+    } catch (e) { return true; }
+  };
+  /* WHAT CHANGED, SEEN. The shots that aren't as they were are lit for a few seconds, and a line says who did it, with a way to the first of them where it is off the screen. */
+  const faces = () => new Set(Array.from(document.querySelectorAll(".sb-card")).map(faceOf));
+  const faceOf = (c) => [".sb-says", ".sb-pic"].map((q) => { const n = c.querySelector(q); return n ? n.textContent.replace(/\\s+/g, " ") : ""; }).join("|") + "|" + Array.from(c.querySelectorAll("[data-thumb],img")).map((n) => n.getAttribute("data-thumb") || n.getAttribute("src")).join();
+  const tell = (was) => {
+    const fresh = Array.from(document.querySelectorAll(".sb-card")).filter((c) => !was.has(faceOf(c)));
+    fresh.forEach((c) => c.classList.add("sb-fresh"));
+    setTimeout(() => fresh.forEach((c) => c.classList.remove("sb-fresh")), 6000);
+    const old = document.getElementById("film-told");
+    if (old) old.remove();
+    const n = document.createElement("div"), t = document.createElement("span");
+    n.id = "film-told";
+    n.setAttribute("role", "status");
+    n.setAttribute("data-content", "");
+    t.textContent = (by ? "Claude just " + by.charAt(0).toLowerCase() + by.slice(1).replace(/ (?:of|to) “[^”]*”/, "") + "." : "This film was just changed.") + (fresh.length ? " " + fresh.length + (fresh.length === 1 ? " shot is" : " shots are") + " different." : "");
+    n.append(t);
+    if (fresh.length) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = "Show me";
+      b.addEventListener("click", () => { const d = fresh[0].closest("details"); if (d) d.open = true; fresh[0].scrollIntoView({ block: "center", behavior: "smooth" }); });
+      n.append(b);
+    }
+    document.body.append(n);
+    setTimeout(() => n.remove(), 12000);
+    by = null;
+  };
+  const again = () => { if (!timer) { if (cur().getAttribute("data-waiting") === "1") timer = setTimeout(ask, cfg.everyMs); else if (resting()) timer = setTimeout(ask, Date.now() - movedAt > cfg.slowAfterMs * 5 ? cfg.restSlowMs : cfg.restMs); } };
   const ask = async () => {
+    clearTimeout(timer);
     timer = 0;
     if (document.hidden) return;
     tick();
     const age = Date.now() - started;
-    if (age > cfg.stopAfterMs && !ways) return;
+    if (age > cfg.stopAfterMs && !ways && !resting()) return;
+    /* A film somebody is looking at is never left as it was: this is what a page stops asking for, and not that it asks. */
+    if (resting() && !changed) { if (await quietly()) { again(); return; } wholeAt = Date.now(); }
     let waiting = true;
+    const rest = resting();
     if (!changed) {
       try {
         const r = await fetch(live.getAttribute("data-url"), { headers: { accept: "application/json" } });
         if (r.ok) {
           const j = await r.json();
           waiting = !!j.waiting;
-          if (j.stamp && j.stamp !== cur().getAttribute("data-stamp")) changed = true;
+          if (j.stamp && j.stamp !== cur().getAttribute("data-stamp")) {
+            if (!rest) changed = true;
+            else if (j.stamp !== settled) {
+              /* Theirs until they stop: looked at again at every ask until then. */
+              if (busyHere()) { cur().hidden = false; pulse = ""; }
+              else {
+                settled = j.stamp;
+                /* The timeline is drawn outside the part that is redrawn in place. */
+                if (document.querySelector(".film-tracks")) { reload(); return; }
+                const was = faces();
+                document.addEventListener("film-redrawn", () => tell(was), { once: true });
+                document.dispatchEvent(new CustomEvent("film-changed", { detail: { failed: () => { cur().hidden = false; again(); } } }));
+                return;
+              }
+            }
+          }
           else if (document.querySelector("#rec-room:not([hidden])")) { /* Somebody is recording over this page: what landed goes in when they are done. */ }
           else if (cur().hasAttribute("data-way") && (j.way || "") !== cur().getAttribute("data-way")) await land(j.way || "");
           ways = !!j.way;
+          if (rest && waiting && j.stamp === cur().getAttribute("data-stamp")) cur().setAttribute("data-waiting", "1");
         }
       } catch (e) {}
     }
     act();
     /* Once it has changed there is nothing more to ask; it only waits for you. */
     if (changed || waiting) timer = setTimeout(ask, changed ? 1000 : age > cfg.slowAfterMs ? cfg.slowMs : cfg.everyMs);
+    else { cur().setAttribute("data-waiting", "0"); again(); }
   };
-  if (live.getAttribute("data-waiting") === "1") timer = setTimeout(ask, cfg.everyMs);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && !timer && (changed || cur().getAttribute("data-waiting") === "1")) ask(); });
+  again();
+  /* Something was asked for on this page (src/ui/client.ts): see to it now. */
+  document.addEventListener("film-ask-now", () => { cur().setAttribute("data-waiting", "1"); ask(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !timer && (changed || resting() || cur().getAttribute("data-waiting") === "1")) ask(); });
   /* Redrawn in place by the conversation: what is on the page is the newest,
      and if the crew has just been sent the page starts asking. */
   document.addEventListener("film-redrawn", () => {
     changed = false;
-    if (!timer && cur().getAttribute("data-waiting") === "1") timer = setTimeout(ask, cfg.everyMs);
+    again();
   });
 }
 </script>`;

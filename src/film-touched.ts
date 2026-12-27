@@ -18,6 +18,20 @@ export async function filmsTouched(db: D1Database, userId: string): Promise<Map<
   return new Map((results ?? []).map((r) => [r.id, Number(r.t ?? 0)]));
 }
 
+/**
+ * One film's, as something to compare: it changes when anything is done to
+ * the film, a rule switched off or a clip taken away among them, which leave
+ * no newer row behind. Cheap enough to ask every few seconds.
+ */
+export async function filmPulse(db: D1Database, projectId: string): Promise<string> {
+  const tables = ["film_rules", "film_wide_rules", "film_clips", "film_takes", "film_drawings", "film_music", "film_scenes", "film_talk"];
+  const r = await db
+    .prepare(`SELECT ${lastWorked(tables, "?1")} AS t, (SELECT COUNT(*) || '-' || COALESCE(SUM(active), 0) FROM film_rules WHERE project_id = ?1) AS r, (SELECT COUNT(*) || '-' || COALESCE(SUM(off), 0) FROM film_clips WHERE project_id = ?1) AS c, (SELECT COUNT(*) || '-' || COALESCE(SUM(status = 'queued'), 0) FROM home_fetch_jobs WHERE project_id = ?1) AS h`)
+    .bind(projectId)
+    .first<{ t: number | null; r: string; c: string; h: string }>();
+  return [r?.t ?? 0, r?.r, r?.c, r?.h].join(".");
+}
+
 /** When each of a person's films was last open (src/film-away.ts). */
 export async function filmVisits(db: D1Database, userId: string): Promise<Map<string, number>> {
   const { results } = await db.prepare("SELECT v.project_id AS id, v.seen_at AS t FROM film_visits v JOIN v2_projects p ON p.id = v.project_id WHERE p.user_id = ?").bind(userId).all<{ id: string; t: number }>();

@@ -10,7 +10,7 @@ import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { COMING } from "../../film-scenes.ts";
 import { dataWords, isTitleCard } from "../../film-title.ts";
 import type { OnItsWay } from "../../home-arriving.ts";
-import { wayLine } from "./film-arriving.ts";
+import { wayFrame, wayLine } from "./film-arriving.ts";
 import { iconPlay } from "../icons.ts";
 import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedSection } from "../../film-plan.ts";
@@ -212,6 +212,9 @@ function heard(b: ComputedBlock, projectId: string, at: string, music: boolean):
       <div class="sb-under" style="color:${toRecord ? C.ink32 : ACCENT.green}">${voiceStrip(text, !toRecord)}${toRecord ? `<a data-record href="/p/${esc(projectId)}/film/booth?line=${encodeURIComponent(at)}" style="flex:none;font-size:${SIZE.meta};font-weight:600;color:${ACCENT.red};text-decoration:none">${RECORD}</a>` : ""}${end}</div>`);
 }
 
+/** Whether a shot has a picture or footage of its own, the words a frame is filled with until then not counted. */
+export const shows = (p: PlayShot | undefined): boolean => Boolean(p && (p.clip || p.image || p.montage?.cuts.some((c) => c.image || c.video)));
+
 /** One picture and what is heard over it. */
 /** The shots Scout can be sent for, and whether he looks on YouTube with the person's own computer (src/film-hunt-send.ts). */
 export type Findable = ReadonlySet<string> & { youtube?: boolean };
@@ -225,13 +228,17 @@ export function card(s: ComputedSection, idx: number[], projectId: string, shots
   const need = pictureNeed(leadB);
   /* Where its clip is, while the home downloader has it to get (src/home-arriving.ts). */
   const way = ways.get(at(lead));
+  /* Nothing of its own to show yet: the picture's place says where its clip is (decision 104). */
+  const coming = way?.clip && !shows(leadP) && !p?.scene ? way : undefined;
   const shotHref = `/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(at(lead))}`;
   /* In a told section only the shot whose clip the scene has a window for can be without its picture (src/film-store.ts, scenesMade). */
   const missing = need === "empty";
   /* A told section's own words for its clip's empty window, where it wrote some ("McLuhan’s clip plays here"). */
   const wants = leadB.sound.mode === "sync" ? frame?.empty ?? NEEDS_CLIP : leadB.picture.what.trim() || NEEDS_PICTURE;
   const lenTag = `<span data-content class="sb-len">${fmt(dur)}</span>`;
-  const pic = missing
+  const pic = coming
+    ? `<div class="sb-frame" data-content${coming.state === "failed" ? "" : ` data-play-from="${first.startS}" title="Play from here"`}>${wayFrame(coming, projectId, at(lead))}${lenTag}</div>`
+    : missing
     ? `<div class="sb-slot"><span data-content style="font-size:${SIZE.secondary};line-height:1.45;color:${C.ink70};text-wrap:balance">${esc(wants)}</span><span style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><a href="${shotHref}" style="flex:none;font-size:${SIZE.secondary};font-weight:600;padding:8px 15px;border-radius:${RADIUS.button};${
         /* A clip somebody speaks in is the person's to bring, so its press is the solid one. Any other missing picture can be found or drawn, and the section's own press sends for all of them: a new film is every shot missing, and a solid button on each would be a wall of them. */
         leadB.sound.mode === "sync" ? `background:${C.ink};color:${C.canvas}` : `color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2)`
@@ -247,7 +254,7 @@ export function card(s: ComputedSection, idx: number[], projectId: string, shots
   const t0 = first.sound.text.trim(), spoken0 = isSaid(first);
   const kind = p?.scene ? "" : kindName(leadB, leadP), titled = isTitleCard(leadB);
   const cap = titled && leadP?.title ? "Set over the clip beside it." : titled ? "" : missing || p?.scene ? "" : first.sound.mode === "words" ? ON_SCREEN : !spoken0 && t0 && !p?.bare ? t0 : first.picture.what.trim();
-  return `<div class="sb-card" data-card="${esc(at(idx[0]))}"${way ? ` data-way="${esc(way.says)}"` : ""}>
+  return `<div class="sb-card" data-card="${esc(at(idx[0]))}"${way ? ` data-way="${esc(way.says)}"` : ""}${coming ? " data-way-clip" : ""}>
     <div class="sb-at" data-content>${fmt(first.startS)}</div>
     <div class="sb-pic">
       ${pic}
@@ -255,7 +262,7 @@ export function card(s: ComputedSection, idx: number[], projectId: string, shots
       ${missing && !way ? `<div style="margin-top:3px;font-size:${SIZE.meta};line-height:1.45;color:${C.ink45}">${NOBODY_LOOKING}</div>` : ""}
       ${cap ? `<div data-content style="margin-top:${kind ? 3 : 9}px;font-size:${SIZE.meta};line-height:1.45;color:${C.ink45};text-wrap:pretty">${esc(cap)}</div>` : ""}
       ${need === "waiting" ? `<div style="margin-top:6px;font-size:${SIZE.meta};color:${ACCENT.cyan}">${NEEDS_LOOK}</div>` : ""}
-      ${way ? wayLine(way) : need === "coming" ? `<div style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">${COMING}</div>` : ""}
+      ${coming ? "" : way ? wayLine(way) : need === "coming" ? `<div style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">${COMING}</div>` : ""}
       ${missing ? "" : `<a href="${shotHref}" style="display:inline-block;margin-top:8px;${quietLink}">${titled ? CHANGE_WORDS : CHANGE_PICTURE}</a>`}
     </div>
     <div class="sb-says">${idx.map((i) => heard(s.blocks[i], projectId, at(i), music)).join("")}</div>

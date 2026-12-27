@@ -12,9 +12,13 @@
  * Nothing is patched in place: the page that comes back is the one the server
  * draws, so there is no second renderer to drift from the first.
  *
- * ONLY WHILE SOMETHING IS UNDER WAY (`waiting`): a shot the crew is out for,
- * a direction still working, a take recorded in the last ten minutes and not
- * yet measured. A film at rest is never asked about.
+ * WHILE SOMETHING IS UNDER WAY (`waiting`): a shot the crew is out for, a
+ * direction still working, a take recorded in the last ten minutes and not
+ * yet measured. A film at rest was never asked about, until a connected chat
+ * could change one with its page open: the page sat there as it was, with
+ * fourteen clips coming down for it (27 Dec, decision 104). So the film's own
+ * page asks at rest too, every few seconds, whether anything has been done to
+ * it at all (`filmPulse`, src/film-touched.ts), and for this when it has.
  *
  * READING THE STAMP WRITES NOTHING. A direction that has finished is said to
  * be done by the film page itself, when it loads (settleDirections); the
@@ -34,6 +38,8 @@ export interface LiveParts {
   now: Pick<FilmNow, "busy" | "finds" | "takes" | "drawings" | "rules" | "wide" | "failed" | "missed" | "drawFailed">;
   talk: Pick<TalkLine, "id" | "done">[];
   directions: Array<{ id: string; done: boolean; cleared: boolean; progress: Pick<DirectionProgress, "done" | "steps"> }>;
+  /** What the film says, line by line (`saidOf`): a script changed from a connected chat is a change to the page too. */
+  said?: string;
   /** The film's newest render (src/film-render.ts): where it is up to, so the export page follows it. */
   render?: { id: string; state: string; pct: number; createdAt: number } | null;
 }
@@ -50,6 +56,9 @@ function hash(text: string): string {
   }
   return (h >>> 0).toString(16).padStart(8, "0");
 }
+
+/** The film's sections and their words, as one string to compare by. */
+export const saidOf = (film: { sections: ReadonlyArray<{ id: string; title: string; blocks: ReadonlyArray<{ sound: { text: string } }> }> }): string => hash(JSON.stringify(film.sections.map((s) => [s.id, s.title, s.blocks.map((b) => b.sound.text)])));
 
 /** The film as it stands, as a stamp: the same film gives the same stamp, and anything the page shows changing changes it. */
 export function filmStamp(p: LiveParts): string {
@@ -68,6 +77,7 @@ export function filmStamp(p: LiveParts): string {
       p.talk.map((m) => [m.id, m.done]),
       p.directions.map((d) => [d.id, d.done, d.cleared, d.progress.done, d.progress.steps.map((s) => s.finished)]),
       p.render ? [p.render.id, p.render.state, p.render.pct] : null,
+      p.said ?? null,
     ]),
   );
 }

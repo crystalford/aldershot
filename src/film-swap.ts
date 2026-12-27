@@ -227,9 +227,11 @@ export function swapScript(stored: FilmPlan, now: FilmPlan, script: string, titl
     row.forEach((r, i) => { if (r.at) { moves.push({ to: at(i), from: r.at, how: r.how! }); placed.add(r.at); } });
     if (stays) {
       whole.push(id);
-      row.forEach((r, i) => { if (r.how === "reworded") lines.push({ at: at(i), line: r.line }); });
+      /* Somebody else's words, put another way in the script: there is no recording of them to be told apart, and an edit of a line is of a line of the person's own, so they are changed in the plan. */
+      const theirs = (i: number) => row[i].how === "reworded" && old!.blocks[i].sound.mode === "sync";
+      row.forEach((r, i) => { if (r.how === "reworded" && !theirs(i)) lines.push({ at: at(i), line: r.line }); });
       /* A comma put right is put right, where nobody has edited the line since: its recording is still of those words. */
-      const blocks = old!.blocks.map((b, i) => (row[i].how === "same" && b.sound.text === bySaid.get(row[i].at!)?.line ? { ...b, sound: { ...b.sound, text: row[i].line } } : b));
+      const blocks = old!.blocks.map((b, i) => (theirs(i) || (row[i].how === "same" && b.sound.text === bySaid.get(row[i].at!)?.line) ? { ...b, sound: { ...b.sound, text: row[i].line } } : b));
       sections.push({ ...old!, title: s.title, act: ownActs ? s.act : act, blocks });
       continue;
     }

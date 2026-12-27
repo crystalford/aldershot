@@ -182,6 +182,8 @@ export interface Wanted {
   spoken: boolean;
   /** Which of the clips under its line this is, where it has several (decision 99). */
   cut?: number;
+  /** What the shot says it shows: a pasted link has no title of its own to be listed by. */
+  what?: string;
 }
 
 /** Every shot of a film that is a find with no footage: what the home downloader is for. */
@@ -201,14 +203,14 @@ export function wantedOf(film: ComputedFilm, finds: Find[], clips: FilmClip[]): 
         const all = clipsOfFind(find);
         all.forEach((f, cut) => {
           if (!fetchable(f.url) || clips.some((c) => c.ref.section === s.id && c.ref.i === i && c.cut === cut && c.stock?.url === f.url)) return;
-          out.push({ ref, find: f, shotS: b.dur / all.length, spoken: false, cut });
+          out.push({ ref, find: f, shotS: b.dur / all.length, spoken: false, cut, what: b.picture.what });
         });
         return;
       }
       if (on) return;
       /* A pasted link its check found gone has nothing to fetch. */
       if (!find || !fetchable(find.url) || find.check?.state === "gone") return;
-      out.push({ ref, find, shotS: b.dur, spoken: b.sound.mode === "sync" });
+      out.push({ ref, find, shotS: b.dur, spoken: b.sound.mode === "sync", what: b.picture.what });
     });
   }
   return out;
@@ -225,7 +227,7 @@ export async function queueWanted(db: D1Database, userId: string, projectId: str
     wanted.map((w) => {
       const win = windowOf(w.find.startS, w.shotS, w.spoken);
       /* Whose and what: Scout's own words for his finds, and what checking a pasted link found for a link. */
-      return ins.bind(hex(8), userId, projectId, w.ref.section, w.ref.i, w.find.url, win.from, win.to, Math.max(0, w.find.startS), w.find.channel ?? w.find.check?.who ?? null, w.find.title ?? w.find.check?.title ?? null, now);
+      return ins.bind(hex(8), userId, projectId, w.ref.section, w.ref.i, w.find.url, win.from, win.to, Math.max(0, w.find.startS), w.find.channel ?? w.find.check?.who ?? null, w.find.title || w.find.check?.title || w.what?.trim() || null, now);
     }),
   );
   return res.reduce((n, r) => n + (r.meta?.changes ?? 0), 0);

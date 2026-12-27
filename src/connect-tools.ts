@@ -32,6 +32,7 @@ import { createProject, getProject, listProjects } from "./projects.ts";
 import { addPieces, already, clipJobs, clockS, clockSays, fileOf, isPieceKind, isVideoLink, materialCounts, materialOf, PIECES_MAX, queueClips, WORDS_MAX, type NewPiece, type Piece } from "./material.ts";
 import { meet } from "./material-use.ts";
 import { fetchable, fetcherStatus, mayFetch } from "./home-fetch.ts";
+import { askForClips, clipsArriving, clipsSay } from "./home-arriving.ts";
 import { getUserById } from "./user.ts";
 import { addToFilm, createFilmFromScript, writeOnto, filmNow, getFilmPlan, listFilms, type FilmNow } from "./film-store.ts";
 import { allFound } from "./film-crew.ts";
@@ -63,7 +64,7 @@ const SCRIPT = str("The whole script, as plain text. A line starting with # name
 
 export const TOOLS: readonly ToolDef[] = [
   def("list_films", "List films", "The person's films, newest first: each one's id, name, link, length and where it stands.", {}, [], false),
-  def("get_film", "Read a film", "One film: where it stands, what to do next, and its whole script as it is now, with what is seen on each line.", { film_id: FILM_ID }, ["film_id"], false),
+  def("get_film", "Read a film", "One film: where it stands, what to do next, whether its clips are in yet, and its whole script as it is now, with what is seen on each line.", { film_id: FILM_ID }, ["film_id"], false),
   def("script_format", "How to write a script", "How a script says what is seen under each line. Read this before writing a script for start_film, add_to_film or change_script.", {}, [], false),
   def("start_film", "Start a film", "Makes a new film from a script and returns its link. The words are laid out as shots exactly as written; nothing is rewritten.", { title: str("What the film is called."), script: SCRIPT, claim: str("What the film argues, in one sentence. Optional.") }, ["title", "script"], true),
   def("add_to_film", "Add to a film", "Adds new sections to the end of a film from more script. What is there already is not touched.", { film_id: FILM_ID, script: str("The new sections only, in the same form as a whole script.") }, ["film_id", "script"], true),
@@ -141,6 +142,15 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
     const project = await getProject(db, given(a, "film_id", 64), userId), plan = project ? await getFilmPlan(db, project.id) : null;
     return project && plan ? { project, plan } : null;
   };
+  /* The film's clips are asked for as it changes, for a person whose computer fetches them, so nothing waits for the page to be opened. The change is made whether or not this works: the page asks again. */
+  const fetching = async (id: string): Promise<string> => {
+    try {
+      return await askForClips(db, await getUserById(db, userId), id);
+    } catch (e) {
+      console.error("[connect] the film's clips weren't asked for", e);
+      return "";
+    }
+  };
   const NO_FILM = "There's no film of theirs with that id. Call list_films for the ones there are.";
   const script = (a: Record<string, unknown>): string | ToolResult => {
     const s = typeof a.script === "string" ? a.script : "";
@@ -168,7 +178,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const f = await film(a);
       if (!f) return no(NO_FILM);
       const now = await filmNow(db, f.project.id, f.plan), st = standing(now.film, shotsNow(now)), text = filmScript(now);
-      return say([`${f.project.title || "Untitled"}, ${fmt(now.film.totalS)}, ${count(now.film.sections.length, "section")}. ${link(f.project.id)}`, `${st.level}: ${st.why}`, `${countsSay(st.counts).join(". ")}.`, st.moves[0] ? `Next: ${st.moves[0].says}` : "", "", "The script as it is now:", "", text.length > 60_000 ? `${text.slice(0, 60_000)}\n[the rest is on the film's own page]` : text].filter((x, i) => x || i === 4 || i === 6).join("\n"));
+      return say([`${f.project.title || "Untitled"}, ${fmt(now.film.totalS)}, ${count(now.film.sections.length, "section")}. ${link(f.project.id)}`, `${st.level}: ${st.why}`, `${countsSay(st.counts).join(". ")}.`, st.moves[0] ? `Next: ${st.moves[0].says}` : "", clipsSay(await clipsArriving(db, (await getUserById(db, userId))!, f.project.id, now)), "", "The script as it is now:", "", text.length > 60_000 ? `${text.slice(0, 60_000)}\n[the rest is on the film's own page]` : text].filter((x, i) => x || i === 5 || i === 7).join("\n"));
     },
     async script_format() {
       return say(HANDOFF);
@@ -181,7 +191,8 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       await setTold(db, id, TOLD_FIRST);
       const plan = (await getFilmPlan(db, id))!, now = await filmNow(db, id, plan), shots = now.film.sections.reduce((n, x) => n + x.blocks.length, 0);
       await wrote(db, userId, grant, "start_film", `Started “${title}”`, id);
-      return say(`Started “${title}”: ${count(now.film.sections.length, "section")}, ${count(shots, "shot")}, ${fmt(now.film.totalS)}, with ${count(now.finds.length, "clip")} linked.\n${link(id)}\nThe words are as written. Linked clips are shown as the person's own links, not checked by Aldershot. They record their lines and fetch the clips from that page.`);
+      const coming = await fetching(id);
+      return say(`Started “${title}”: ${count(now.film.sections.length, "section")}, ${count(shots, "shot")}, ${fmt(now.film.totalS)}, with ${count(now.finds.length, "clip")} linked.\n${link(id)}\nThe words are as written. Linked clips are shown as the person's own links, not checked by Aldershot. They record their lines ${coming ? "" : "and fetch the clips "}from that page.${coming ? `\n${coming}\nget_film says where the clips are at any time.` : ""}`);
     },
     async add_to_film(a) {
       const f = await film(a), s = script(a), c = f ? null : await getProject(db, given(a, "film_id", 64), userId);
@@ -191,14 +202,14 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
         await writeOnto(db, c, s);
         await setTold(db, c.id, TOLD_FIRST);
         await wrote(db, userId, grant, "add_to_film", `Wrote the first part of “${c.title}”`, c.id);
-        return say(`“${c.title}” has its first part of a script, and is a film now. Its material is still beside it.\n${link(c.id)}`);
+        return say(`“${c.title}” has its first part of a script, and is a film now. Its material is still beside it.\n${[await fetching(c.id), link(c.id)].filter(Boolean).join("\n")}`);
       }
       if (!f) return no(NO_FILM);
       if (typeof s !== "string") return s;
       const added = await addToFilm(db, f.project.id, s);
       if (!added.length) return no("Nothing was added: the script had no sections in it.");
       await wrote(db, userId, grant, "add_to_film", `Added ${count(added.length, "section")} to “${f.project.title}”`, f.project.id);
-      return say(`Added ${count(added.length, "section")} to the end of “${f.project.title}”.\n${link(f.project.id)}`);
+      return say([`Added ${count(added.length, "section")} to the end of “${f.project.title}”.`, await fetching(f.project.id), link(f.project.id)].filter(Boolean).join("\n"));
     },
     async preview_script_change(a) {
       const f = await film(a), s = script(a);
@@ -214,7 +225,8 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const seen = await swapIn(db, f.project.id, s, f.project.title || "Untitled");
       if (!seen) return no(NO_FILM);
       await wrote(db, userId, grant, "change_script", `Changed the script of “${f.project.title}”`, f.project.id);
-      return say(`The script of “${f.project.title}” is changed.\n${swapSays(seen).replace(/(\d+ lines?) would be set aside/, (_m, n: string) => `${n} ${n.startsWith("1 ") ? "was" : "were"} set aside`).replace(/would need/g, "need").replace(/would go back/g, "went back").replace("Nothing would be set aside.", "Nothing was set aside.")}\nThe script before is kept: put_script_back restores it.\n${link(f.project.id)}`);
+      const coming = await fetching(f.project.id);
+      return say(`The script of “${f.project.title}” is changed.\n${swapSays(seen).replace(/(\d+ lines?) would be set aside/, (_m, n: string) => `${n} ${n.startsWith("1 ") ? "was" : "were"} set aside`).replace(/would need/g, "need").replace(/would go back/g, "went back").replace("Nothing would be set aside.", "Nothing was set aside.")}\nThe script before is kept: put_script_back restores it.\n${coming ? `${coming}\n` : ""}${link(f.project.id)}`);
     },
     async put_script_back(a) {
       const f = await film(a);
@@ -222,7 +234,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const before = (await scriptsBefore(db, f.project.id))[0];
       if (!before || !(await putBack(db, f.project.id, before.id))) return no("This film's script hasn't been changed, so there is nothing to put back.");
       await wrote(db, userId, grant, "put_script_back", `Put the script of “${f.project.title}” back`, f.project.id);
-      return say(`The script “${f.project.title}” had before is back, with everything that was on it. The one it replaced is kept too.\n${link(f.project.id)}`);
+      return say(`The script “${f.project.title}” had before is back, with everything that was on it. The one it replaced is kept too.\n${[await fetching(f.project.id), link(f.project.id)].filter(Boolean).join("\n")}`);
     },
     async start_collecting(a) {
       const title = given(a, "title", 140).trim();

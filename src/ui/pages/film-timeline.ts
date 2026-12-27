@@ -30,7 +30,8 @@ import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection } from "../../film-plan.ts";
 import { pictureNeed } from "../../film-needs.ts";
 import { fmt } from "../../rules.ts";
-import { ADD_CLIP, ADD_PICTURE, A_RECORDING, CLIP_SOUND, IN_CLIP, NEEDS_CLIP, NEEDS_PICTURE, ON_SCREEN, cardsOf, isSaid, quietSays, sceneFrameAt, shotThumb, unvoiced, voiceStrip } from "./film-board.ts";
+import { ADD_CLIP, ADD_PICTURE, A_RECORDING, CLIP_SOUND, IN_CLIP, NEEDS_CLIP, NEEDS_PICTURE, ON_SCREEN, cardsOf, isSaid, quietSays, sceneFrameAt, shotThumb, unvoiced, voiceStrip, shows } from "./film-board.ts";
+import { wayTile } from "./film-arriving.ts";
 import type { ScriptWith } from "./film-lenses.ts";
 
 export const TIME_PICTURE = "Picture", TIME_VOICE = "Voice", RECORD_LINE = "Record this line", RECORD_AGAIN = "Record it again", NEXT_LINE = "Next line", NEXT_RECORDED = "Next line, already recorded";
@@ -90,8 +91,12 @@ export function timeTracks(projectId: string, film: ComputedFilm, w: ScriptWith,
       const clipI = idx.find((i) => s.blocks[i].sound.mode === "sync"), lead = clipI ?? idx[0], leadB = s.blocks[lead], leadP = w.shots.get(at(lead));
       const frame = sceneFrameAt(stage, leadP), missing = pictureNeed(leadB) === "empty";
       const wants = leadB.sound.mode === "sync" ? frame?.empty ?? NEEDS_CLIP : leadB.picture.what.trim() || NEEDS_PICTURE;
-      const n = framesFor(dur, total);
-      const inner = missing
+      const n = framesFor(dur, total), way = w.ways?.get(at(lead));
+      /* Its clip is on its way: the tile says where it is, as the storyboard's card does. */
+      const coming = way?.clip && !shows(leadP) && !p?.scene ? way : undefined;
+      const inner = coming
+        ? wayTile(coming)
+        : missing
         ? `<a data-add href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(at(lead))}" title="${esc(wants)}" style="font-size:${SIZE.meta};font-weight:600;padding:6px 11px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none;white-space:nowrap">${leadB.sound.mode === "sync" ? ADD_CLIP : ADD_PICTURE}</a>`
         : `<span class="tl-under film-thumb" data-content>${shotThumb(leadP, frame)}</span>${
             /* A told section's stretch of the strip is the scene at moments along it, drawn by the engine that plays it; a clip that is in shows itself (decision 87). */
@@ -100,7 +105,7 @@ export function timeTracks(projectId: string, film: ComputedFilm, w: ScriptWith,
       /* Each shot's own stretch of the tile: what the player lights. */
       let t = 0;
       const marks = idx.map((i) => { const m = `<i class="film-shot" data-shot="${esc(at(i))}" style="left:${part(t, dur)};width:${part(onScreenS(s.blocks[i]), dur)}"></i>`; t += onScreenS(s.blocks[i]); return m; }).join("");
-      return `<div class="tl-tile${missing ? " tl-gap" : ""}" style="left:${part(firstB.startS, total)};width:${part(dur, total)}">${inner}${marks}</div>`;
+      return `<div class="tl-tile${coming ? " tl-way" : missing ? " tl-gap" : ""}"${coming ? ` title="${esc(coming.says)}"` : ""} style="left:${part(firstB.startS, total)};width:${part(dur, total)}">${inner}${marks}</div>`;
     }))
     .join("");
   const voice = shotsOf(film)

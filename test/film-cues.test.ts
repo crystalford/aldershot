@@ -141,3 +141,13 @@ test("a card that says its seconds is a shot of its own, and never a share of th
   /* With no seconds of its own it is still what the words above it are seen over. */
   assert.deepEqual(blocks("He said it.\n[card: What he said]").map((x) => [x.picture.kind, x.sound.mode, x.sound.text]), [["card", "vo", "He said it."]]);
 });
+
+test("what somebody says in a clip stays whole in it: a clip after it is a shot of its own, and never says the end of their words", () => {
+  const said = `"If I only put out clips, it would blow up. It would, seriously."`;
+  const heard = scriptToPlan({ title: "t", script: para("# One", `${said}\n[clip: Him | ${U} | 0:10-0:20 | own sound]`, `[clip: The street | ${V} | 0:05-0:08]`) }).sections[0].blocks;
+  assert.deepEqual(heard.map((b) => [b.sound.mode, b.picture.what]), [["sync", "Him"], ["breathe", "The street"]]);
+  assert.match(heard[0].sound.text, /blow up\. It would, seriously\.$/);
+  /* Over a line of one's own, two pictures still share its sentences. */
+  const own = scriptToPlan({ title: "t", script: para("# One", `It went up. It came down.\n[photo: Up]\n[photo: Down]`) }).sections[0].blocks;
+  assert.deepEqual(own.map((b) => b.sound.text), ["It went up.", "It came down."]);
+});

@@ -377,6 +377,33 @@ test("a clip a chat saves goes on the owner's computer's list, and on nobody els
   assert.deepEqual((raw.prepare("SELECT user_id, from_s, to_s FROM home_fetch_jobs").all() as object[]).map((x) => ({ ...x })), [{ user_id: "u1", from_s: 124, to_s: 161 }]);
 });
 
+test("ACCEPTANCE: a film a chat starts or changes has its clips asked for then, not when its page is opened, and the chat can say where they are", async () => {
+  const { raw, db } = world();
+  for (const [u, owner] of [["u1", 1], ["u2", 0]] as const) {
+    raw.prepare("INSERT OR IGNORE INTO v2_users (id, email, created_at) VALUES (?, ?, 1)").run(u, `${u}@example.com`);
+    raw.prepare("UPDATE v2_users SET is_owner = ? WHERE id = ?").run(owner, u);
+    raw.prepare("INSERT INTO home_fetchers (user_id, token_hash, tail, made_at, seen_at) VALUES (?, ?, 'abcd', 1, ?)").run(u, `h-${u}`, Date.now());
+  }
+  const cue = (id: string, what: string) => `[clip: ${what} | https://www.youtube.com/watch?v=${id} | 0:10-0:18 | A channel]`;
+  const one = `# One\n\nThe wind came.\n${cue("aaaaaaaaaaa", "The dust")}`, two = `${one}\n\nThen it went.\n${cue("bbbbbbbbbbb", "The clear sky")}`;
+  const jobs = () => (raw.prepare("SELECT user_id, title, status FROM home_fetch_jobs ORDER BY rowid").all() as Array<{ user_id: string; title: string; status: string }>).map((j) => `${j.user_id} ${j.title} ${j.status}`);
+  const s = connectServer(db, "u1", "g", SITE), started = said(await s.call("start_film", { title: "Dust", script: one }));
+  assert.deepEqual(jobs(), ["u1 The dust queued"], "and it is listed by what its shot shows");
+  assert.match(started, /Their computer is fetching this film’s clips: 0 of 1 are in\./);
+  assert.doesNotMatch(started, /fetch the clips from that page/);
+  const id = /\/p\/([^/]+)\/film/.exec(started)![1];
+  assert.match(said(await s.call("change_script", { film_id: id, script: two })), /0 of 2 are in/);
+  raw.prepare("UPDATE home_fetch_jobs SET status = 'claimed', claimed_at = ? WHERE title = 'The dust'").run(Date.now());
+  raw.prepare("UPDATE home_fetch_jobs SET status = 'failed', error = 'gone' WHERE title = 'The clear sky'").run();
+  assert.match(said(await s.call("get_film", { film_id: id })), /0 of 2 are in\. Now: The dust\. 1 clip didn’t come\.\n\nThe script as it is now:\n\n# One/);
+  assert.match(said(await s.call("put_script_back", { film_id: id })), /0 of 1 are in/);
+  /* A person without it is told what they always were, and nothing is asked of a computer. */
+  const other = connectServer(db, "u2", "g2", SITE), theirs = said(await other.call("start_film", { title: "Dust", script: one }));
+  assert.match(theirs, /They record their lines and fetch the clips from that page\./);
+  assert.ok(jobs().every((j) => j.startsWith("u1")));
+  assert.doesNotMatch(said(await other.call("get_film", { film_id: /\/p\/([^/]+)\/film/.exec(theirs)![1] })), /computer/);
+});
+
 test("what Scout found for the film is read out with the material, and the person's own links aren't called his", async () => {
   const { raw, db } = world(), s = connectServer(db, "u1", "g1", SITE);
   await s.call("start_film", { title: "Dust", script: SCRIPT });

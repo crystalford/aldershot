@@ -34,7 +34,7 @@ const SAYS: Record<string, string> = {
   voice: "Making a voice",
 };
 
-export async function inBackground(db: D1Database, userId: string, now = Date.now()): Promise<Doing[]> {
+export async function inBackground(db: D1Database, userId: string, now = Date.now(), /** The clips coming down are said beside this, by the downloader's own place in the bar (src/home-now.ts). */ clipsSaid = false): Promise<Doing[]> {
   const [found, hunts, clips, fetcher] = await Promise.all([
     activeJobs(db, userId),
     huntsOut(db, userId),
@@ -49,7 +49,7 @@ export async function inBackground(db: D1Database, userId: string, now = Date.no
   ]);
   /* A step of Scout's is part of the line above it, which is there between the steps too. */
   const jobs = found.filter((j) => j.type !== "hunt");
-  const out: Doing[] = (clips.results ?? []).map((r) => ({
+  const out: Doing[] = (clipsSaid ? [] : clips.results ?? []).map((r) => ({
     says: `${r.n} clip${r.n === 1 ? "" : "s"} ${online(fetcher?.seen_at ?? null, now) ? "downloading" : "waiting for your computer"}`,
     of: r.title,
     href: `/p/${r.id}`,

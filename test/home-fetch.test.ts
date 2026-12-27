@@ -446,7 +446,7 @@ test("the routes: outside the login and open only to a key whose person still ha
   assert.ok(doors.includes('const whole = put.onShot && !cuts && b?.sound.mode === "sync" && !saysWhereItEnds(now!.rules, ref) ? wholeClipS(j) : null;') && doors.includes("!now.rules.some((r) => r.on && r.kind === \"shot\" && r.section === ref.section && r.block === ref.i && r.secs)"));
   /* Both pages put the film's finds on the list, for the owner with a key. */
   assert.equal((index.match(/await queueFinds\(c\.env\.DB, user, project\.id, now\);/g) ?? []).length, 2);
-  const q = index.slice(index.indexOf("async function queueFinds("), index.indexOf("/** A shot whose fetch failed"));
+  const list = src("src", "home-arriving.ts"), q = list.slice(list.indexOf("async function queueFinds("), list.indexOf("/** Where the film's clips are, for a person"));
   assert.ok(q.includes("if (!mayFetch(user)) return null;") && q.includes("if (!st.on) return null;") && q.includes("await askLonger(db, user.id, projectId, now.film, now.clips);"));
   const settings = index.slice(index.indexOf('app.post("/settings/fetcher"'), index.indexOf("/**", index.indexOf('app.post("/settings/fetcher"')));
   assert.ok(settings.includes("const user = await requireUser(c);\n  if (!mayFetch(user)) return c.redirect(\"/settings\", 303);"));

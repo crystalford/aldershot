@@ -594,6 +594,7 @@ CREATE TABLE IF NOT EXISTS film_scripts (
     was_plan TEXT NOT NULL,
     went_off TEXT NOT NULL,
     came_on TEXT NOT NULL,
+    moves TEXT,
     aside TEXT NOT NULL,
     created_at INTEGER NOT NULL
   );
@@ -1455,6 +1456,7 @@ ALTER TABLE film_drawings ADD COLUMN depth_at INTEGER;
 ALTER TABLE film_wide_rules ADD COLUMN value TEXT;
 ALTER TABLE film_scenes ADD COLUMN about TEXT;
 ALTER TABLE film_drawings ADD COLUMN look TEXT;
+ALTER TABLE film_scripts ADD COLUMN moves TEXT;
 
 -- Indexes over those columns (ADDED_INDEXES; created after the ALTERs).
 CREATE INDEX IF NOT EXISTS scout_ledger_unverified ON scout_ledger(run_id, verified_at);

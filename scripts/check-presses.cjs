@@ -1712,6 +1712,61 @@ async function main() {
     return (/It asks /.test(said) && !/Internet Archive/.test(said.split("Which libraries")[0])) || "the shot's search still names it: " + said.slice(0, 120);
   });
 
+  /* THE HOME DOWNLOADER, on the shots it is for (src/home-arriving.ts, src/home-now.ts, decision 104). No program runs here: its list is
+     written as it would be, and what is pressed is the page's own. */
+  await press("a shot says its clip didn't come, Try it again puts it back in line where it stands, and the bar says what the computer is doing", async () => {
+    const { DatabaseSync } = require("node:sqlite"), dir = require("node:path").resolve(__dirname, "../.wrangler/state/v3/d1/miniflare-D1DatabaseObject");
+    const inDb = (fn) => { for (const f of require("node:fs").readdirSync(dir).filter((x) => x.endsWith(".sqlite") && x !== "metadata.sqlite")) { const d = new DatabaseSync(require("node:path").join(dir, f)); d.exec("PRAGMA busy_timeout = 5000"); try { if (d.prepare("SELECT 1 FROM sqlite_master WHERE name = 'home_fetchers'").get()) return fn(d); } finally { d.close(); } } };
+    const cue = (id) => "[clip: The box | https://www.youtube.com/watch?v=" + id + " | 0:10-0:18 | A channel]";
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, downloading", script: "The kettle was in a box.\n" + cue("presses0001") + "\n\nIt took eleven days.\n" + cue("presses0002") }, maxRedirects: 0 });
+    const id = String(made.headers()["location"] || "").split("/")[2];
+    if (!id) return "no film was made";
+    const was = inDb((d) => { const u = d.prepare("SELECT user_id FROM v2_projects WHERE id = ?").get(id).user_id, own = d.prepare("SELECT is_owner FROM v2_users WHERE id = ?").get(u).is_owner, had = d.prepare("SELECT seen_at FROM home_fetchers WHERE user_id = ?").get(u); d.prepare("UPDATE v2_users SET is_owner = 1 WHERE id = ?").run(u); d.prepare("INSERT INTO home_fetchers (user_id, token_hash, tail, made_at, seen_at) VALUES (?, 'presses', 'abcd', 1, ?) ON CONFLICT(user_id) DO UPDATE SET seen_at = excluded.seen_at").run(u, Date.now()); return { u, own, had }; });
+    try {
+      await go(BASE + "/p/" + id + "/film");
+      inDb((d) => d.prepare("UPDATE home_fetch_jobs SET status = 'failed', error = 'Video unavailable' WHERE project_id = ? AND url LIKE '%presses0001'").run(id));
+      await go(BASE + "/p/" + id + "/film");
+      const card = page.locator(".sb-card").first();
+      if (!/didn’t come[\s\S]*Video unavailable/.test(await card.innerText())) return "the shot doesn't say its clip didn't come";
+      const bar = await until(async () => /^Downloading \d+ clip/.test(await page.locator("#bar-computer-says").innerText().catch(() => "")) || "the bar doesn't say the computer is downloading", 8000);
+      if (bar !== true) return bar;
+      await page.evaluate(() => { window.__same = true; });
+      await card.locator("form[data-again] button").click();
+      const back = await until(async () => /in line/.test(await page.locator(".sb-card").first().innerText()) || "it isn't back in line", 8000);
+      if (back !== true) return back;
+      if (!(await page.evaluate(() => window.__same))) return "the page was loaded again";
+      if (await page.locator("#now .now-state").first().innerText().catch(() => "") === "playing") return "the press played the film";
+      await page.locator("#bar-computer summary").click();
+      return /Next[\s\S]*in line/.test(await page.locator("#bar-computer-list").innerText()) || "opened, the list doesn't say what is next";
+    } finally {
+      inDb((d) => { d.prepare("DELETE FROM home_fetch_jobs WHERE project_id = ?").run(id); d.prepare("UPDATE v2_users SET is_owner = ? WHERE id = ?").run(was.own, was.u); if (was.had) d.prepare("UPDATE home_fetchers SET seen_at = ? WHERE user_id = ?").run(was.had.seen_at, was.u); else d.prepare("DELETE FROM home_fetchers WHERE user_id = ?").run(was.u); });
+    }
+  });
+
+  /* CHANGED SOMEWHERE ELSE (src/film-moved.ts, src/ui/pages/film-live.ts, decision 105): by a connected chat, as another request stands in for here. */
+  await press("a film changed somewhere else is brought up to date on the page that is open, which says so; and what is saved from a page opened before it lands on its own line and puts no words back", async () => {
+    const A = "The grass held the soil.", B = "Then the wind came and took it.", made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, changed", script: A + "\n\n" + B }, maxRedirects: 0 });
+    const id = String(made.headers()["location"] || "").split("/")[2], film = BASE + "/p/" + id + "/film";
+    if (!id) return "no film was made";
+    const change = (script) => page.request.post(film + "/script", { form: { script, asis: "1", do: "use" }, maxRedirects: 0 });
+    await go(film);
+    const at = await page.locator(".sb-card").nth(1).getAttribute("data-card");
+    await page.evaluate(() => { window.__same = true; });
+    /* The page has asked once before it can know what is new. */
+    await page.waitForResponse((r) => /\/film\/pulse$/.test(r.url()), { timeout: 15000 });
+    await change("The banks knew first.\n\n" + A + "\n\nThen the wind came, and it took all of it.");
+    const told = await until(async () => /This film was just changed\. \d shots? (is|are) different/.test(await page.locator("#film-told").innerText().catch(() => "")) || "the open page never said so", 15000);
+    if (told !== true) return told;
+    if (!(await page.evaluate(() => window.__same))) return "the page was loaded again";
+    if ((await page.locator(".sb-card").count()) !== 3) return "the page still shows the film it had";
+    /* A form filled before the change: only its length was touched. */
+    const saved = await page.request.post(film + "/shot", { form: { at, line: B, line_was: B, what: "x", what_was: "x", kind: "sketch", kind_was: "sketch", secs: "9", secs_was: "3" }, maxRedirects: 0 });
+    if (!/saved=1/.test(saved.headers()["location"] || "")) return "the save went nowhere: " + saved.headers()["location"];
+    await go(film);
+    const last = (await page.locator(".sb-card").nth(2).textContent()) || "";
+    return (/it took all of it/.test(last) && /0:09/.test(last)) || "the line it was for says: " + last.replace(/\s+/g, " ").slice(0, 120);
+  });
+
   /* MATERIAL (src/material.ts): a project started with a name, collected into, and written a part at a time, with the page never loaded again. */
   await press("a project starts with a name, takes a quote and a clip as what they are, changes one and puts it away and back, and its first part of a script makes it a film", async () => {
     await go(BASE + "/collect");

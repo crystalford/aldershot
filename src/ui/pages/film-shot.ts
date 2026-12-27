@@ -1330,7 +1330,7 @@ export function renderShot(d: ShotPageData): string {
   const sound =
     b.sound.mode === "vo" || b.sound.mode === "words"
       ? `<label for="shot-line" style="${head};font-size:13px;font-weight:600">Words</label>
-        <textarea data-content id="shot-line" name="line" rows="4" maxlength="2000" style="${field};margin-top:8px;resize:vertical">${esc(b.sound.text)}</textarea>
+        <textarea data-content id="shot-line" name="line" rows="4" maxlength="2000" style="${field};margin-top:8px;resize:vertical">${esc(b.sound.text)}</textarea><input type="hidden" name="line_was" value="${esc(b.sound.text)}">
         <div data-content style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">${words} ${words === 1 ? "word" : "words"}, about ${Math.max(1, Math.round(words / WORDS_PER_S))}s to say. The shot runs ${fmt(b.dur)}.</div>
         ${hears}`
       : `<div style="${head}"><span style="font-size:13px;font-weight:600">Sound</span><span style="font-size:11.5px;color:rgba(236,236,241,0.5)">${b.sound.mode === "sync" ? (d.clip?.ownSound ? CLIP_SOUND_NAME : "In their words") : b.sound.mode === "breathe" ? "Breathe" : "Silence"}</span></div>
@@ -1503,7 +1503,7 @@ export function renderShot(d: ShotPageData): string {
       <div style="margin-top:8px;font-size:12.5px;color:${C.ink70}">Every shot starts as a sketch. Make it…</div>
       <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">${ways}</div>
       <label for="shot-what" style="display:block;margin:14px 0 6px;font-size:12.5px;color:${C.ink70}">What it shows — for a title card, the words on it</label>
-      <input id="shot-what" name="what" type="text" required maxlength="400" value="${esc(b.picture.what)}" style="${field}">
+      <input id="shot-what" name="what" type="text" required maxlength="400" value="${esc(b.picture.what)}" style="${field}"><input type="hidden" name="what_was" value="${esc(b.picture.what)}"><input type="hidden" name="kind_was" value="${way}">
       ${inked ? wordsForm(inked, field, head) : ""}
       ${b.picture.kind === "sketch" ? drawAs(d.projectId, quiet, inked?.drawing ?? null, d.claim?.on ? d.claim.receipt : null, head) : ""}`
       )}

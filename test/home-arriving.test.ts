@@ -8,10 +8,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { againAll, arriving, arrivingStamp, holds, leftSays, shotStamp, tidyList } from "../src/home-arriving.ts";
+import { computerNow } from "../src/home-now.ts";
+import { aboutSays, placeSays, tillIn, againAll, arriving, arrivingStamp, holds, leftSays, shotStamp, tidyList } from "../src/home-arriving.ts";
 import { FETCHED_TERMS, queueWanted, type FetchJob, type Wanted } from "../src/home-fetch.ts";
 import { inBackground } from "../src/background.ts";
-import { arrivingStrip, wayCount, wayLine } from "../src/ui/pages/film-arriving.ts";
+import { arrivingStrip, wayCount, wayFrame, wayLine, wayTile } from "../src/ui/pages/film-arriving.ts";
 import { liveMarker, liveScript } from "../src/ui/pages/film-live.ts";
 import type { FilmClip } from "../src/film-clips.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
@@ -41,7 +42,7 @@ test("the film says how many are in, which is downloading, how many are in front
   assert.deepEqual([a.in, a.of, a.waiting, a.failed, a.firstFailed, a.stalled, a.left], [2, 6, 3, 1, "s1:4", null, null], "no time is guessed with nothing to go on");
   assert.deepEqual(a.now, { what: "shot 1", from: "A channel", since: T0 - 40_000, sending: false });
   assert.deepEqual([...a.shots].map(([k, s]) => `${k} ${s.state}: ${s.says}`), [
-    "s1:1 now: Downloading now", "s1:2 next: Downloads next", "s1:3 next: In line to download, 1 ahead of it", "s1:4 failed: Your computer couldn’t get this one: Video unavailable.",
+    "s1:1 now: Downloading now", "s1:2 next: Next in line to download", "s1:3 next: 2nd in line to download", "s1:4 failed: Your computer couldn’t get this one: Video unavailable.",
   ]);
   /* Begun sending: it is on the computer and on its way here. */
   const before = arrivingStamp(a);
@@ -54,8 +55,13 @@ test("the film says how many are in, which is downloading, how many are in front
     assert.equal((await arriving(db, "u1", "p", w, [], T0, says, T0))!.left, null, `${k} is too few to go by`);
     raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, status, created_at, claimed_at, done_at) VALUES (?, 'u1', 'other', 's1', ?, 'https://x.example/v', 0, 'done', 1, ?, ?)").run(`d${k}`, 20 + k, T0 - 200_000, T0 - 100_000);
   }
-  assert.equal((await arriving(db, "u1", "p", w, [], T0, says, T0))!.left, "about 6 minutes left", "three to go at 100 seconds and a 20 second wait each");
-  /* The computer is off: said, and no time is promised. */
+  assert.equal((await arriving(db, "u1", "p", w, [], T0, says, T0))!.left, "about 4 minutes left", "a minute of this one still to go, then two at 100 seconds");
+  a = (await arriving(db, "u1", "p", w, [], T0, says, T0))!;
+  assert.equal(a.shots.get("s1:3")!.says, "2nd in line to download, about 4 minutes");
+  assert.deepEqual(a.shots.get("s1:3")!.clip, { head: "2nd in line", under: "about 4 minutes" });
+  /* The computer is off: said, and no time is promised. One it began a minute ago says it isn't: it doesn't ask while it is working. */
+  assert.equal((await arriving(db, "u1", "p", w, [], T0 - 3_600_000, says, T0))!.stalled, null);
+  set(raw, 1, `claimed_at = ${T0 - 3_600_000}`);
   a = (await arriving(db, "u1", "p", w, [], T0 - 3_600_000, says, T0))!;
   assert.match(a.stalled!, /your computer/i);
   assert.deepEqual([a.left, a.shots.get("s1:2")!.says], [null, "Waiting for your computer"]);
@@ -71,7 +77,7 @@ test("another film's clips in front of this one's count, since the computer take
   await queueWanted(db, "u2", "theirs", [want(1, A, 1)], T0 - 9);
   await queueWanted(db, "u1", "p", [want(1, B, 1)], T0);
   const a = (await arriving(db, "u1", "p", [want(1, B, 1)], [], T0, says, T0))!;
-  assert.equal(a.shots.get("s1:1")!.says, "In line to download, 2 ahead of it", "and nobody else's");
+  assert.equal(a.shots.get("s1:1")!.says, "3rd in line to download", "and nobody else's");
   assert.match(arrivingStrip("p", a, T0), /Your computer is getting 2 clips for something else first\./);
   raw.prepare("UPDATE home_fetch_jobs SET status = 'claimed' WHERE project_id = 'first' AND block = 1").run();
   assert.equal((await arriving(db, "u1", "p", [want(1, B, 1)], [], T0, says, T0))!.first, 2, "the one being fetched for another film counts too");
@@ -137,10 +143,10 @@ test("the strip and the cards say it in words, a failed one can be asked for aga
   set(raw, 2, "status = 'failed', error = '<b>gone</b>'");
   const a = (await arriving(db, "u1", "p", w, [clip(0, A)], T0, () => "Phil <at> the desk", T0))!;
   const html = arrivingStrip("p", a, T0);
-  assert.match(html, /Getting your clips: 1 of 3 are in/);
+  assert.match(html, /Your computer is getting the clips: 1 of 3 are in/);
   assert.match(html, /Downloading now: Phil &lt;at&gt; the desk, from A channel/);
   assert.match(html, /\(for 40 seconds\)/);
-  assert.match(html, /width:33%/);
+  assert.deepEqual([...html.matchAll(/data-s="(\w+)"/g)].map((m) => m[1]), ["in", "now", "failed"], "a mark for each clip");
   assert.match(html, /1 clip didn’t come\./);
   assert.match(html, /action="\/p\/p\/film\/clips\/again"/);
   assert.match(wayLine(a.shots.get("s1:2")!), /&lt;b&gt;gone/, "a program's own words are never markup");
@@ -153,4 +159,51 @@ test("the strip and the cards say it in words, a failed one can be asked for aga
   const js = liveScript();
   assert.doesNotThrow(() => new Function(`return async () => {${js.replace(/<\/?script[^>]*>/g, "")}}`), "it is a script a browser can read");
   assert.deepEqual([shotStamp(a.shots.get("s1:1")), shotStamp(a.shots.get("s1:2")), shotStamp(undefined)], [{ stamp: "now", waiting: true }, { stamp: "failed", waiting: false }, { stamp: "in", waiting: false }]);
+});
+
+test("ACCEPTANCE: the bar always says what the home downloader is doing, nothing included: what it is on, what is next, how long, what came and what didn't", async () => {
+  const { raw, db } = fresh();
+  assert.equal(await computerNow(db, "u1", T0), null, "a person who hasn't got one is told nothing about it");
+  raw.prepare("INSERT INTO home_fetchers (user_id, token_hash, tail, seen_at, made_at) VALUES ('u1', 'h', 'abcd', ?, 1)").run(T0 - 20_000);
+  raw.prepare("INSERT INTO v2_projects (id, user_id, title, kind, created_at, updated_at) VALUES ('p', 'u1', 'My film', 'film', 1, 1)").run();
+  let c = (await computerNow(db, "u1", T0))!;
+  assert.deepEqual([c.state, c.says, c.line, c.now, c.next, c.more], ["ready", "Downloader ready", "Your computer is on, with nothing to download. It checked in just now.", null, [], 0]);
+  assert.equal((await computerNow(db, "u1", T0 + 3_600_000))!.says, "Computer off");
+
+  await queueWanted(db, "u1", "p", [1, 2, 3, 4, 5, 6, 7].map((i) => want(i, A, i * 100)), T0);
+  set(raw, 1, `status = 'claimed', claimed_at = ${T0 - 40_000}`);
+  await queueWanted(db, "u2", "q", [want(1, B, 1)], T0 - 9);
+  c = (await computerNow(db, "u1", T0))!;
+  assert.deepEqual([c.says, c.now!.says, c.now!.each, c.more], ["Downloading 7 clips", "Downloading now", null, 2], "no time is given with nothing to go by");
+  for (let k = 0; k < 3; k++) raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, status, title, created_at, claimed_at, done_at) VALUES (?, 'u1', 'gone', 's1', ?, 'https://x.example/v', 0, 'done', 'Older', 1, ?, ?)").run(`d${k}`, 20 + k, T0 - 200_000, T0 - 100_000);
+  c = (await computerNow(db, "u1", T0))!;
+  assert.deepEqual([c.state, c.says, c.now!.what, c.now!.of, c.now!.href, c.now!.says], ["working", "Downloading 7 clips, about 11 minutes", "Video 1", "My film", "/p/p", "about a minute left"]);
+  assert.deepEqual(c.next.map((x) => x.says), ["Next in line, about 3 minutes", "2nd in line, about 4 minutes", "3rd in line, about 6 minutes", "4th in line, about 8 minutes"]);
+  assert.deepEqual(c.next.map((x) => x.what), ["Video 2", "Video 3", "Video 4", "Video 5"], "and nobody else's");
+  assert.deepEqual(c.came.map((x) => [x.what, x.of, x.href, x.says])[0], ["Older", null, null, "Came in 2 minutes ago"], "one for a project that is gone has nowhere to go");
+  /* Fetching a long one it asks for nothing: still working. A claim left behind an hour ago isn't. */
+  assert.equal((await computerNow(db, "u1", T0 + 10 * 60_000))!.state, "working");
+  c = (await computerNow(db, "u1", T0 + 3_600_000))!;
+  assert.deepEqual([c.state, c.says, c.now], ["off", "Computer off, 7 clips waiting", null]);
+  assert.match(c.next[0].says, /^Next in line$/, "and no time is promised");
+  set(raw, 2, `status = 'failed', error = 'Video unavailable. ', claimed_at = ${T0}`);
+  assert.deepEqual((await computerNow(db, "u1", T0))!.failed.map((x) => [x.what, x.says]), [["Video 2", "Video unavailable."]]);
+});
+
+test("the place a shot's picture goes says where its clip is, and is never markup from somewhere else", async () => {
+  const { raw, db } = fresh(), w = [want(1, A, 10), want(2, A, 100), want(3, A, 200)];
+  await queueWanted(db, "u1", "p", w, T0);
+  for (let k = 0; k < 3; k++) raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, status, created_at, claimed_at, done_at) VALUES (?, 'u1', 'other', 's1', ?, 'https://x.example/v', 0, 'done', 1, ?, ?)").run(`d${k}`, 20 + k, T0 - 200_000, T0 - 100_000);
+  set(raw, 1, `status = 'claimed', claimed_at = ${T0 - 70_000}`);
+  set(raw, 3, "status = 'failed', error = '<b>gone</b>'");
+  const a = (await arriving(db, "u1", "p", w, [], T0, says, T0))!, on = (i: number) => a.shots.get(`s1:${i}`)!;
+  assert.match(wayFrame(on(1), "p", "s1:1"), new RegExp(`class="way-ring" data-going="${T0 - 70_000}" data-each="100"`), "counted by the page from when it began");
+  assert.match(wayFrame(on(1), "p", "s1:1"), /<b>Downloading<\/b><span[^>]*data-says>about 30 seconds left</);
+  assert.match(wayFrame(on(2), "p", "s1:2"), /<b>Next in line<\/b><span>about 2 minutes</);
+  const bad = wayFrame(on(3), "p", "s1:3");
+  assert.ok(bad.includes("&lt;b&gt;gone") && !bad.includes("<b>gone") && bad.includes('action="/p/p/film/shot/fetch" data-again') && bad.includes('value="s1:3"'));
+  assert.deepEqual([wayTile(on(2)), wayTile(on(3))].map((t) => /<b>([^<]*)/.exec(t)![1]), ["Next", "Didn’t come"]);
+  assert.deepEqual([0, 1, 2, 3, 10, 20, 21, 111].map(placeSays).map((x) => x.split(" ")[0]), ["Next", "2nd", "3rd", "4th", "11th", "21st", "22nd", "112th"]);
+  assert.deepEqual([4, 34, 70, 200, 6000].map(aboutSays), ["about 10 seconds", "about 30 seconds", "about a minute", "about 3 minutes", "about 2 hours"]);
+  assert.ok(tillIn(100, T0 - 900_000, -1, T0) > 0, "one that has gone on too long is never said to be done");
 });
