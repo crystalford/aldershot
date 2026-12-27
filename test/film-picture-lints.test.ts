@@ -187,10 +187,10 @@ test("the narrator talks for a long time before anybody else is heard: said with
   assert.deepEqual(kinds(film(them(), over(), over(), over(), them(), over(), over(), over(), over(), them())), []);
 });
 
-test("one clip under a long line, and longer for one that is stopped", () => {
+test("one clip under a long line, but not one that is stopped, which is held for as long as the line", () => {
   assert.deepEqual(one(film(them(), them(), them(), over({ dur: UNCUT_S + 2 })), "uncut").items.map((i) => i.note), [`${UNCUT_S + 2} seconds`]);
   const held = { src: "/media/q.mp4", fromS: 0, durS: 60, sound: false, view: { box: [0, 0, 1, 1], push: 0.1, drain: 0.1 } } as never;
-  assert.deepEqual(kinds(film(them(), them(), them(), over({ dur: UNCUT_S + 2, clip: held }))), []);
+  assert.deepEqual(kinds(film(them(), them(), them(), over({ dur: UNCUT_S * 3, clip: held }))), []);
   assert.deepEqual(kinds(film(them({ dur: 24 }), them(), them())), [], "somebody talking is on for as long as they talk");
 });
 

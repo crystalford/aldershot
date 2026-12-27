@@ -128,7 +128,7 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
     const long = runs(shots, (s) => !theirs(s) && !s.title && s.look !== "credits", (a, b) => a.section === b.section, true).map((r) => ({ r, s: r.reduce((k, x) => k + x.dur, 0) })).filter((x) => x.s > TALK_S);
     if (long.length) add("talk", `${long.length === 1 ? "In one place" : `In ${long.length} places`} you talk for more than ${TALK_S} seconds before anybody else is heard. Put a few words of theirs in the middle, or make it shorter.`, long.map((x) => item(x.r[0]!, `${Math.round(x.s)} seconds from here`)));
 
-    const one = shots.filter((s) => s.look === "clip" && s.clip && !s.montage && !theirs(s) && s.sound.mode === "vo" && s.dur > (s.clip.view?.drain ? UNCUT_S * 1.5 : UNCUT_S));
+    const one = shots.filter((s) => s.look === "clip" && s.clip && !s.montage && !theirs(s) && !s.clip.view?.drain && s.sound.mode === "vo" && s.dur > UNCUT_S);
     if (one.length) add("uncut", `${n(one.length, "line has", "lines have")} one clip under ${one.length === 1 ? "it" : "them"} for more than ${UNCUT_S} seconds. Cut to another clip part of the way through.`, one.map((s) => item(s, `${Math.round(s.dur)} seconds`)));
 
     const seen: PlayShot[] = [], twice: Array<[PlayShot, PlayShot]> = [];
