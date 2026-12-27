@@ -151,3 +151,8 @@ test("what somebody says in a clip stays whole in it: a clip after it is a shot 
   const own = scriptToPlan({ title: "t", script: para("# One", `It went up. It came down.\n[photo: Up]\n[photo: Down]`) }).sections[0].blocks;
   assert.deepEqual(own.map((b) => b.sound.text), ["It went up.", "It came down."]);
 });
+
+test("a time past a hundred minutes is a time, as a long stream's is given, and not whose the clip is", () => {
+  const c = cuesIn(`Words. [clip: Him | ${U} | 114:53-115:20 | DSPGaming | own sound | bleep 114:55-114:55.5]`).parts[0].cues[0];
+  assert.deepEqual([c.link!.atS, c.link!.tillS, c.link!.who, c.link!.look!.bleep], [6893, 6920, "DSPGaming", [[2, 2.5]]]);
+});

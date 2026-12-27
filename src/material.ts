@@ -81,7 +81,7 @@ export function isVideoLink(url: string): boolean {
   }
 }
 
-const CLOCK = String.raw`\d{1,2}(?::[0-5]?\d){1,2}`;
+const CLOCK = String.raw`\d{1,3}(?::[0-5]?\d){1,2}`;
 /** "2:14" and "1:02:03" as seconds; null for anything else. */
 export function clockS(t: string): number | null {
   const s = t.trim();
