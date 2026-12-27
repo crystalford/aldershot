@@ -78,18 +78,18 @@ test("ACCEPTANCE: every project has a colour of its own: eight made one after an
 
 test("ACCEPTANCE: the last one worked on is large with the way back in; what is new says so; two of one name say when each was made; what hasn't been touched for a fortnight folds away", () => {
   const day = 86_400_000, at = (d: number, o: Partial<ProjectCard>) => p({ poster: null, updatedAt: NOW - d * day, madeAt: NOW - 40 * day, ...o });
-  const list = [at(0, { id: "a", title: "Moon", landed: 2 }), at(1, { id: "b", title: "NASA as a medium", landed: 1 }), at(2, { id: "c", title: "nasa as a medium ", madeAt: NOW - 22 * day }), at(3, { id: "d", title: "Fresh", madeAt: NOW - day }), at(15, { id: "e", title: "Old" })];
+  const list = [at(0, { id: "a", title: "Moon", landed: 2 }), at(1, { id: "b", title: "NASA as a medium", landed: 1 }), at(2, { id: "c", title: "nasa as a medium ", madeAt: NOW - 22 * day }), at(3, { id: "d", title: "Fresh", madeAt: NOW - day, unopened: true }), at(3, { id: "f", title: "Made yesterday, and worked in since", madeAt: NOW - day }), at(15, { id: "e", title: "Old" })];
   const html = renderProjects({ projects: list, working: [], now: NOW }), cards = Object.fromEntries(html.split('<div class="proj-card').slice(1).map((x) => [/href="\/p\/(\w+)"/.exec(x)![1], x]));
   assert.ok(html.split("proj-big").length === 2 && cards.a.startsWith(" proj-big") && cards.a.includes(PROJ_LAST) && cards.a.includes(PROJ_GO) && cards.a.includes(PROJ_LANDED(2)));
   assert.ok(cards.b.includes("1 new thing in it") && cards.b.includes("made 12 Nov") && cards.c.includes("made 30 Nov"));
-  assert.ok(!cards.a.includes("made ") && !cards.c.includes("proj-tag") && cards.d.includes(`>${PROJ_NEW}</span>`));
+  assert.ok(!cards.a.includes("made ") && !cards.c.includes("proj-tag") && cards.d.includes(`>${PROJ_NEW}</span>`) && !cards.f.includes("proj-tag"));
   const older = html.slice(html.indexOf('class="proj-older"'), html.indexOf("</details>"));
   assert.ok(older.includes('href="/p/e"') && !older.includes('href="/p/d"') && !html.includes('class="proj-older" open'));
-  assert.ok(!renderProjects({ projects: list.slice(1), working: [], now: NOW }).includes("proj-older"), "with only a few, nothing is folded");
+  assert.ok(!renderProjects({ projects: list.slice(2), working: [], now: NOW }).includes("proj-older"), "with only a few, nothing is folded");
   assert.ok(Object.values(cards).every((x) => x.includes('class="item-rename"') && x.includes("data-cover")));
   /* Decision 85: every card is the app's own flat dark one; what tells them apart is the picture, and with none, a cover of its own. */
   assert.deepEqual([...new Set(Object.values(cards).map((x) => /background:(#\w+)/.exec(x)![1]))], ["#17171B"]);
-  assert.equal(new Set(Object.values(cards).map((x) => /data-cover[^>]*>([\s\S]*?)<\/svg>/.exec(x)![1])).size, 5);
+  assert.equal(new Set(Object.values(cards).map((x) => /data-cover[^>]*>([\s\S]*?)<\/svg>/.exec(x)![1])).size, 6);
   /* A picture that doesn't load leaves its cover, never an empty box. */
   assert.match(renderProjects({ projects: [p()], working: [], now: NOW }), /onerror="this\.remove\(\)"[^>]*><span data-cover data-under aria-hidden="true"><svg/);
   for (const t of TINTS) assert.ok(!html.includes(t.deep) && !html.includes(t.dark), `${t.name} fills nothing`);

@@ -37,6 +37,8 @@ export interface ProjectCard {
   pieces?: number;
   /** When it was made. Said where two projects have the same name. */
   madeAt?: number;
+  /** Nobody has opened it since it was made: one a connected chat started, say. */
+  unopened?: boolean;
 }
 
 export const STARTS: ReadonlyArray<{ href: string; name: string; what: string }> = [
@@ -79,12 +81,11 @@ export const PROJ_NEW = "New";
 export const PROJ_LAST = "The last one you worked on";
 export const PROJ_GO = "Keep going";
 export const PROJ_OLDER = "Older";
-/** Made this lately, it is new. */
-const NEW_MS = 2 * 86_400_000;
 /** Not touched for this long, it is out of the way: folded under Older, when there is enough else to look at. */
 export const OLDER_MS = 14 * 86_400_000, OLDER_LEAST = 4;
 
-const tagOf = (p: ProjectCard, now: number): string => (p.landed ? PROJ_LANDED(p.landed) : p.madeAt && now - p.madeAt < NEW_MS ? PROJ_NEW : "");
+/** New is new to the person. It was anything made in the last two days, and stayed on a film the owner had worked in for hours (27 Dec 2026: "it says phil's day off is new even though we made that one before customer syde phil"). */
+const tagOf = (p: ProjectCard): string => (p.landed ? PROJ_LANDED(p.landed) : p.unopened ? PROJ_NEW : "");
 /** A cover's own ground: the app's dark, whoever's colour is drawn on it. */
 const COVER_GROUND = "#0E0E12", COVER_SHAPE = "#2E2E36";
 const cover = (p: ProjectCard, t: Tint): string => coverOf(p.id, { ...t, dark: COVER_GROUND, deep: COVER_SHAPE });
@@ -95,7 +96,7 @@ const face = (p: ProjectCard, t: Tint): string =>
 interface In { p: ProjectCard; t: Tint; now: number; twin: boolean }
 /** One project: its frame, its name and where it stands, on the app's own flat dark card (decision 85: the owner, of cards filled with a colour each, "this looks bad… i dont think this fits for the aldershot looks"). The picture is what tells one from another. The first is large, with the way back into it. */
 function card({ p, t, now, twin }: In, big = false): string {
-  const tag = big ? (p.landed ? PROJ_LANDED(p.landed) : "") : tagOf(p, now);
+  const tag = big ? (p.landed ? PROJ_LANDED(p.landed) : "") : tagOf(p);
   return `<div class="proj-card${big ? " proj-big" : ""}" style="background:${C.surface};box-shadow:inset 0 0 0 1px ${C.hairline}"><a href="/p/${esc(p.id)}" style="color:${C.ink};text-decoration:none">
     <span class="proj-face" style="background:${COVER_GROUND}">${face(p, t)}</span>
     <span class="proj-says">${big ? `<span style="display:block;margin-bottom:6px;font-size:${SIZE.meta};color:${C.ink45}">${PROJ_LAST}</span>` : ""}
