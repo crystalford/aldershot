@@ -647,7 +647,9 @@ function mount(root, dataEl, drive) {
     /* A clip plays from its start for the shot's length, in step with the film's clock: put back where the clock
        says when it has drifted, and left on its last frame when it is shorter than the shot. Paused, it stands on
        the moment the clock is at. */
-    const over = Boolean(sh.clip && sh.clip.sound && sh.clip.bleep && !sh.scene && sh.clip.bleep.some((x) => lt >= x[0] && lt < x[1]));
+    /* By where the clip itself has got to: it may run up to a third of a second off the film's clock before it is put back, which is most of a word. */
+    const said = sh.clip && clipEl && clipEl.getAttribute("src") === sh.clip.src ? (clipEl.currentTime || 0) - (sh.clip.fromS || 0) : lt;
+    const over = Boolean(sh.clip && sh.clip.sound && sh.clip.bleep && !sh.scene && sh.clip.bleep.some((x) => said >= x[0] && said < x[1]));
     bleeping(playing && over);
     if (sh.look === "clip" && clipEl && sh.clip && !sh.scene) {
       /* A shot of an old film stops where that shot does: its file goes on into the next one. */

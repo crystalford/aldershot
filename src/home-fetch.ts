@@ -594,7 +594,8 @@ export async function attachFetched(
       return "its page";
     }
   })();
-  const credit = job.channel || job.title || host;
+  /* Whose it is, as the shot's own link says now: the file may have been fetched when it said something else. */
+  const channel = shot.find.channel || job.channel, credit = channel || job.title || host;
   const clipId = await addFilmClip(
     db,
     {
@@ -603,7 +604,7 @@ export async function attachFetched(
       key: job.r2_key,
       mime: "video/mp4",
       durMs: job.seconds ? Math.round(job.seconds * 1000) : null,
-      stock: { credit, url: job.url, licence: FETCHED_TERMS, note: [job.channel, job.title].filter(Boolean).join(" · ") || host },
+      stock: { credit, url: job.url, licence: FETCHED_TERMS, note: [channel, job.title].filter(Boolean).join(" · ") || host },
       startMs: Math.max(0, (job.at_s - (job.from_s ?? 0)) * 1000),
       ...(shot.cut !== undefined ? { cut: shot.cut } : {}),
       ...(shot.find.crop ? { crop: shot.find.crop } : {}),

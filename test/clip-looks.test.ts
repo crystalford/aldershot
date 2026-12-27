@@ -8,6 +8,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { cuesIn, HANDOFF, lookSays, tenths } from "../src/film-cues.ts";
 import { lookOf, parseSectionRule } from "../src/film-plan.ts";
@@ -125,6 +126,8 @@ test("a word is bleeped by the clock of the video it is said in, in a clip that 
   assert.equal(n.film.sections[0].blocks[0].sound.mode, "sync");
   assert.deepEqual(s.clip!.bleep, [[2.4, 2.9]]);
   assert.deepEqual((filmRenderPlan([s]).cuts[0] as { clip: { bleep: unknown } }).clip.bleep, [[2.4, 2.9]]);
+  const page = readFileSync("src/ui/pages/film-player.ts", "utf8");
+  assert.ok(page.includes("(clipEl.currentTime || 0) - (sh.clip.fromS || 0) : lt;") && page.includes("(x) => said >= x[0] && said < x[1]"), "the page bleeps by where the clip has got to, not by its own clock");
   raw.prepare("UPDATE film_clips SET own_sound = 0").run();
   assert.equal("bleep" in shotsNow(await f.now())[0].clip!, false, "a clip nobody hears has nothing to bleep");
 });
