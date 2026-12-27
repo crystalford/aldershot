@@ -32,12 +32,13 @@ import { createProject, getProject, listProjects } from "./projects.ts";
 import { addPieces, already, clipJobs, clockS, clockSays, fileOf, isPieceKind, isVideoLink, materialCounts, materialOf, PIECES_MAX, queueClips, WORDS_MAX, type NewPiece, type Piece } from "./material.ts";
 import { meet } from "./material-use.ts";
 import { fetchable, fetcherStatus, mayFetch } from "./home-fetch.ts";
+import { filmScript } from "./film-write.ts";
 import { askForClips, clipsArriving, clipsSay } from "./home-arriving.ts";
 import { getUserById } from "./user.ts";
-import { addToFilm, createFilmFromScript, writeOnto, filmNow, getFilmPlan, listFilms, type FilmNow } from "./film-store.ts";
+import { addToFilm, createFilmFromScript, writeOnto, filmNow, getFilmPlan, listFilms } from "./film-store.ts";
 import { allFound } from "./film-crew.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
-import { cropSays, HANDOFF, lookSays, tenths } from "./film-cues.ts";
+import { HANDOFF } from "./film-cues.ts";
 import { putBack, scriptsBefore, seeSwap, swapIn, type SwapSeen } from "./film-swap-store.ts";
 import { shotsNow } from "./film-player.ts";
 import { countsSay, standing } from "./film-standing.ts";
@@ -90,30 +91,6 @@ const no = (text: string): ToolResult => ({ content: [{ type: "text", text }], i
 const given = (a: Record<string, unknown>, k: string, max: number): string => (typeof a[k] === "string" ? (a[k] as string).slice(0, max) : "");
 const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
-const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-/**
- * A film's script as it now reads, with each clip the person linked written
- * under its line the way a script says one (src/film-cues.ts). So a chat that
- * reads a film and sends its script back, changed, sends the clips back with
- * it, and a line that didn't change keeps what was on it either way.
- */
-export function filmScript(now: Pick<FilmNow, "film" | "rules">): string {
-  const acts = now.film.acts.length > 1, out: string[] = [];
-  let act = -1;
-  for (const s of now.film.sections) {
-    const lines = s.blocks.flatMap((b, i) => {
-      const words = ["vo", "words", "sync"].includes(b.sound.mode) ? b.sound.text.replace(/\s+/g, " ").trim() : "";
-      if (!words) return [];
-      const l = now.rules.find((r) => r.on && r.kind === "link" && r.link && r.section === s.id && r.block === i)?.link;
-      const cue = l ? `\n[clip: ${[b.picture.what.replace(/[[\]|]/g, " ").replace(/\s+/g, " ").trim(), l.url, l.atS !== undefined ? `${tenths(l.atS)}${l.tillS !== undefined ? `-${tenths(l.tillS)}` : ""}` : "", l.who ?? "", l.terms ?? "", l.crop ? cropSays(l.crop) : "", ...(l.look ? lookSays(l.look, l.atS ?? 0) : []), b.sound.mode === "sync" ? "own sound" : ""].filter(Boolean).join(" | ")}]${(l.then ?? []).map((n) => `\n[then: ${[n.who ?? "The next clip", n.url, n.atS !== undefined ? `${clock(n.atS)}${n.tillS !== undefined ? `-${clock(n.tillS)}` : ""}` : "", n.terms ?? "", n.crop ? cropSays(n.crop) : ""].filter(Boolean).join(" | ")}]`).join("")}` : "";
-      return [`${words}${cue}`];
-    });
-    if (!lines.length) continue;
-    if (acts && s.act !== act) { act = s.act; const a = now.film.acts[act]; out.push(`# ${typeof a === "string" ? a : a.name}`); }
-    out.push(`${acts ? "##" : "#"} ${s.title}`, ...lines);
-  }
-  return out.join("\n\n");
-}
 
 /** A piece of material, whole, in a line or two. */
 function pieceSays(p: Piece, here: boolean): string {

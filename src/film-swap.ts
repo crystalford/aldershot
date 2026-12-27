@@ -67,23 +67,6 @@ const same = (t: string): string => words(t).join(" ");
 const said = (b: PlanBlock): string => (["vo", "words", "sync"].includes(b.sound.mode) ? b.sound.text.trim() : "");
 const secsFor = (t: string): number => Math.max(MIN_BLOCK_S, Math.round(t.split(/\s+/).filter(Boolean).length / WORDS_PER_S));
 
-/**
- * The film's script as it now reads, to change in place: its scenes under
- * their names, a line a paragraph, exactly as a pasted one is written. Put
- * back unchanged, it changes nothing.
- */
-export function scriptOf(film: { acts: ReadonlyArray<string | { name: string }>; sections: ReadonlyArray<Pick<PlanSection, "act" | "title" | "blocks">> }): string {
-  const acts = film.acts.length > 1, out: string[] = [];
-  let act = -1;
-  for (const s of film.sections) {
-    const lines = s.blocks.map(said).filter(Boolean);
-    if (!lines.length) continue;
-    if (acts && s.act !== act) { act = s.act; const a = film.acts[act]; out.push(`# ${typeof a === "string" ? a : a.name}`); }
-    out.push(`${acts ? "##" : "#"} ${s.title}`, ...lines.map((l) => l.replace(/\s+/g, " ")));
-  }
-  return out.join("\n\n");
-}
-
 interface Was { at: string; section: string; i: number; line: string; key: string; parts: string[] }
 
 /**

@@ -31,6 +31,8 @@ export interface Cue {
   link?: CueLink;
   /** Heard as well as seen: the words above it are the clip's own. */
   own?: true;
+  /** Asked for as a quiet moment, with nothing said of what kind of picture it is. */
+  plain?: true;
   /** How long it is, when it says: the stretch of the clip, or the seconds of quiet. */
   secs?: number;
 }
@@ -150,7 +152,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   const stands = !quiet && !link && secs !== undefined && (kind === "card" || kind === "sketch");
   /* A shot is whole seconds: a stretch that isn't is given the second it runs into, so no word at its end is lost. */
   const long = secs ?? (till !== undefined && from !== undefined ? Math.ceil(till - from - 0.05) : undefined);
-  return { kind: quiet && link ? "wanted" : kind, what: what.slice(0, 400), ...(link ? { link } : {}), ...(own ? { own: true as const } : {}), ...(long ? { secs: Math.max(1, Math.min(CUE_MOST_S, long)) } : {}), ...(then ? { then: true as const } : {}), ...(quiet || stands ? { quiet: true as const } : {}) };
+  return { kind: quiet && link ? "wanted" : kind, what: what.slice(0, 400), ...(link ? { link } : {}), ...(own ? { own: true as const } : {}), ...(long ? { secs: Math.max(1, Math.min(CUE_MOST_S, long)) } : {}), ...(quiet && !link ? { plain: true as const } : {}), ...(then ? { then: true as const } : {}), ...(quiet || stands ? { quiet: true as const } : {}) };
 }
 
 /** A crop as a script writes it. */
@@ -179,7 +181,8 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
     const { quiet, then, ...c } = cue;
     if (then) {
       /* Under the same words as the clip before it, and played after it. */
-      const on = words ? undefined : open!.cues.at(-1) ?? open!.quiet.at(-1), next = c.link!;
+      const on = words ? undefined : open!.cues.at(-1) ?? open!.quiet.at(-1), next = c.link && { ...(c.what !== (c.link.who ?? "") ? { what: c.what } : {}), ...c.link };
+      if (!next) continue;
       if (!on?.link) problems.push(`${m[0].length > 90 ? `${m[0].slice(0, 89)}…` : m[0]} has no clip above it to follow.`);
       else if ((on.link.then?.length ?? 0) >= CLIPS_A_LINE - 1) problems.push(`${on.what} has more than ${CLIPS_A_LINE} clips under one line.`);
       else on.link = { ...on.link, then: [...(on.link.then ?? []), next] };

@@ -141,7 +141,7 @@ import { voiceInFilm, filmChecks, filmPackage, slug, zip } from "./film-export.t
 import { renderFilmExport } from "./ui/pages/film-export.ts";
 import { playTotal, shotsNow, type PlayShot } from "./film-player.ts";
 import { filmRev } from "./film-rev.ts";
-import { scriptOf } from "./film-swap.ts";
+import { filmScript } from "./film-write.ts";
 import { filmsTouched, filmVisits, projectIds } from "./film-touched.ts";
 import { chooseFace, chosenFaces, faceOf, facesOf, type Face } from "./film-face.ts";
 import { tintsFor } from "./project-tint.ts";
@@ -2675,7 +2675,7 @@ const scriptPage = async (c: Ctx, project: Project, email: string, more: Partial
   const plan = await getFilmPlan(c.env.DB, project.id);
   if (!plan) return c.redirect("/", 303);
   const now = await filmNow(c.env.DB, project.id, plan);
-  return c.html(page({ title: project.title, view: "room", screenLabel: "Script", email }, renderSwap({ projectId: project.id, title: project.title, on: saidOf(now.film), script: scriptOf(now.film), film: now.film, before: (await scriptsBefore(c.env.DB, project.id))[0] ?? null, aside: await setAside(c.env.DB, project.id), seen: null, ...more })), status);
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Script", email }, renderSwap({ projectId: project.id, title: project.title, on: saidOf(now.film), script: filmScript(now), film: now.film, before: (await scriptsBefore(c.env.DB, project.id))[0] ?? null, aside: await setAside(c.env.DB, project.id), seen: null, ...more })), status);
 };
 app.get("/p/:id/film/script", async (c) => {
   await ensureV2Schema(c.env.DB);
