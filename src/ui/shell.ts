@@ -136,6 +136,18 @@ function working(): string {
       </details>`;
 }
 
+/**
+ * THE HOME DOWNLOADER, beside it, for a person who has one (src/home-now.ts,
+ * decision 104): always there, so that nothing going on is said too. Opens to
+ * what it is on, what is next, what has just come and what didn't.
+ */
+function computer(): string {
+  return `<details id="bar-computer" class="acct" hidden style="position:relative">
+        <summary style="list-style:none;cursor:pointer;display:flex;gap:8px;align-items:center;padding:8px 6px;font-size:${SIZE.secondary};color:${C.ink70};white-space:nowrap"><span aria-hidden="true" class="pc-dot"></span><span id="bar-computer-says" data-content role="status"></span></summary>
+        <div id="bar-computer-list" class="acct-menu pc-menu" data-content></div>
+      </details>`;
+}
+
 function nav(email: string | null, column: string, here: NavAt): string {
   /*
    * THE BAR IS AS WIDE AS THE PAGE UNDER IT.
@@ -151,7 +163,7 @@ function nav(email: string | null, column: string, here: NavAt): string {
     ${wordmark()}
     ${email ? `<nav class="bar-places" aria-label="Aldershot">${PLACES.map(([id, href, name]) => `<a href="${href}"${id === here ? ` aria-current="page"` : ""}>${name}</a>`).join("")}</nav>` : ""}
     <div style="flex:1;display:flex;gap:18px;justify-content:flex-end;align-items:center">
-      ${email ? working() : ""}
+      ${email ? `${computer()}${working()}` : ""}
       ${account(email)}
     </div>
   </div>
@@ -1014,7 +1026,49 @@ img{opacity:1;animation:imgIn .22s ease}
 
 .way-dot{animation:blip 1.4s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.way-dot{animation:none}}
-@media (max-width:520px){#bar-work-says{max-width:0;overflow:hidden}}
+@media (max-width:700px){#bar-work-says,#bar-computer-says{max-width:0;overflow:hidden}}
+/* THE HOME DOWNLOADER in the bar (src/home-now.ts): blue and moving while it works, green when it is ready, an empty ring when it is off. */
+.pc-dot{flex:none;width:8px;height:8px;border-radius:50%;background:#5EC98F}
+#bar-computer[data-state=working] .pc-dot{background:#6F8CFF;animation:blip 1.4s ease-in-out infinite}
+#bar-computer[data-state=off] .pc-dot{background:transparent;box-shadow:inset 0 0 0 1.5px rgba(236,236,241,0.45)}
+.pc-menu{position:absolute;right:0;top:34px;z-index:20;width:340px;max-width:calc(100vw - 32px);max-height:min(560px,calc(100vh - 80px));overflow:auto;padding:14px;border-radius:14px;background:#17171B;box-shadow:0 12px 32px rgba(0,0,0,0.5),inset 0 0 0 1px rgba(255,255,255,0.08);font-size:13px;line-height:1.45}
+@media (max-width:700px){.pc-menu{position:fixed;left:16px;right:16px;top:52px;width:auto;max-width:none}}
+.pc-line{color:#ECECF1}
+.pc-head{margin:14px 0 2px;font-size:12px;font-weight:600;color:rgba(236,236,241,0.5)}
+.acct-menu .pc-row{display:block;padding:7px 8px;margin:0 -8px;border-radius:7px;color:#ECECF1;text-decoration:none}
+.pc-row span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc-row span+span{font-size:12px;color:rgba(236,236,241,0.5)}
+.pc-row.pc-bad span+span{color:#E06A6A;white-space:normal}
+.pc-bar{margin-top:8px;height:4px;border-radius:2px;background:rgba(236,236,241,0.1);overflow:hidden}
+.pc-bar i{display:block;height:100%;width:calc(var(--p,0.04)*100%);border-radius:2px;background:#6F8CFF;transition:width 1s linear}
+/* A CLIP ON ITS WAY, on the shot it is for (src/ui/pages/film-arriving.ts): the picture's own place says where it is. */
+.sb-way{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:12px;text-align:center;background:#141418}
+.sb-way[data-state=now]{background:linear-gradient(100deg,transparent 30%,rgba(111,140,255,0.13) 50%,transparent 70%) 0 0/250% 100% #141418;animation:sweep 2.6s linear infinite}
+@keyframes sweep{from{background-position:120% 0}to{background-position:-130% 0}}
+.sb-way b{font-size:15px;font-weight:600;color:#ECECF1}
+.sb-way span{font-size:12.5px;line-height:1.4;color:rgba(236,236,241,0.6);text-wrap:balance}
+.sb-way form{margin:8px 0 0}
+.way-ring{flex:none;width:34px;height:34px;margin-bottom:7px;border-radius:50%;background:conic-gradient(#6F8CFF calc(var(--p,0.04)*360deg),rgba(236,236,241,0.13) 0);-webkit-mask:radial-gradient(circle,transparent 13px,#000 13.6px);mask:radial-gradient(circle,transparent 13px,#000 13.6px)}
+.way-ring[data-spin]{background:conic-gradient(#6F8CFF 25%,rgba(236,236,241,0.13) 0);animation:turn 1.1s linear infinite}
+@keyframes turn{to{transform:rotate(360deg)}}
+.sb-way[data-state=next] b{color:rgba(236,236,241,0.78)}
+.sb-in{position:absolute;left:8px;bottom:8px;padding:2px 8px;border-radius:6px;background:rgba(0,0,0,0.62);color:#5EC98F;font-size:12px;font-weight:600;animation:gone 9s ease forwards}
+@keyframes gone{0%,80%{opacity:1}100%{opacity:0;visibility:hidden}}
+.sb-fresh{animation:fresh 6s ease-out}
+@keyframes fresh{0%,45%{background:rgba(111,140,255,0.13);box-shadow:inset 0 0 0 1.5px rgba(111,140,255,0.75)}100%{background:transparent;box-shadow:inset 0 0 0 1.5px transparent}}
+#film-told{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:60;display:flex;gap:14px;align-items:center;max-width:calc(100vw - 32px);box-sizing:border-box;padding:11px 14px;border-radius:12px;background:#1A1A1F;box-shadow:0 12px 40px rgba(0,0,0,0.5),inset 0 0 0 1px rgba(255,255,255,0.09);font-size:13px;line-height:1.45;color:#ECECF1;animation:popIn .18s ease both}
+#film-told button{flex:none;border:none;border-radius:7px;padding:6px 11px;background:#ECECF1;color:#101013;font:600 13px inherit;font-family:inherit;cursor:pointer}
+.way-segs{display:flex;gap:3px;margin-top:11px}
+.way-segs i{flex:1 1 0;min-width:1px;height:6px;border-radius:3px;background:rgba(236,236,241,0.12)}
+.way-segs i[data-s=in]{background:#5EC98F}
+.way-segs i[data-s=now]{background:#6F8CFF;animation:blip 1.4s ease-in-out infinite}
+.way-segs i[data-s=failed]{background:#E06A6A}
+.tl-way{display:grid;place-items:center;background:#141418;container-type:inline-size}
+.tl-way .sb-way{gap:0;padding:4px}
+.tl-way .way-ring{width:20px;height:20px;margin:0;-webkit-mask:radial-gradient(circle,transparent 7px,#000 7.6px);mask:radial-gradient(circle,transparent 7px,#000 7.6px)}
+.tl-way b{font-size:11px;line-height:1.2}
+@container (max-width:64px){.tl-way b{display:none}}
+@media (prefers-reduced-motion:reduce){.sb-way[data-state=now],.way-ring[data-spin],.way-segs i,#bar-computer .pc-dot{animation:none}}
 @keyframes blip{0%,100%{opacity:.35}50%{opacity:1}}
 @keyframes viewIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
 @keyframes popIn{from{opacity:0;transform:translateX(-50%) scale(.98)}to{opacity:1;transform:translateX(-50%) scale(1)}}

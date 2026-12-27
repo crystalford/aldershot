@@ -218,7 +218,8 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
     if (!line) { [...cues, ...quiet].forEach(still); continue; }
     if (!cues.length) out.push(...(guide ? guide.shots(line) : shots(line)));
     else {
-      const all = sentences(line), n = Math.min(cues.length, all.length);
+      /* What somebody says in a clip is that clip's, whole: a clip after it is a shot of its own. */
+      const all = cues[0].own ? [line] : sentences(line), n = Math.min(cues.length, all.length);
       for (let k = 0; k < n; k++) {
         const these = all.slice(Math.round((k * all.length) / n), Math.round(((k + 1) * all.length) / n)).join(" "), c = cues[k];
         /* Somebody's own words are shown as a quotation wherever they are, so the marks round them would be there twice. */

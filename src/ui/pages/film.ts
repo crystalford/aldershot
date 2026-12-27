@@ -272,6 +272,8 @@ export interface FilmPageData {
   money?: BudgetCard;
   /** The film's stamp as drawn, and whether anything is under way: the page keeps itself up to date (src/film-live.ts). */
   live?: { stamp: string; waiting: boolean; way?: string };
+  /** Something was saved to a shot that isn't in the film any more (src/film-moved.ts). */
+  gone?: boolean;
   /** Clips the home downloader is getting for the film, and where each is (src/home-arriving.ts). */
   arriving?: Arriving | null;
   /** Which lens the middle column shows. */
@@ -359,6 +361,7 @@ const mmss = (ms: number): string => `${Math.floor(ms / 60000)}:${String(Math.fl
  * one of them solid, and nothing said how they differ. The next move is the
  * one solid button now (src/film-standing.ts).
  */
+export const SHOT_GONE = "That shot isn’t in the film any more. Its script was changed, so nothing was saved to it. This is the film as it is now.";
 export const WAYS_HEAD = "Other ways to work on this film";
 export const LOOK_WHY = "See what Scout and Sketch brought back, and keep or pass on each.";
 export const FILL_WHY = "Aldershot finds or draws a picture for every shot that has none.";
@@ -606,6 +609,7 @@ export function renderFilm(d: FilmPageData): string {
       ${lensBar(d.projectId, lens, wide.facts)}
     </div>
     ${d.live ? liveMarker(d.projectId, d.live.stamp, d.live.waiting, d.live.way) : ""}
+    ${d.gone ? `<div role="alert" style="margin-top:14px;padding:12px 16px;border-radius:${RADIUS.card};background:${C.surface};font-size:${SIZE.secondary};line-height:1.5">${SHOT_GONE}</div>` : ""}
     ${arrivingStrip(d.projectId, d.arriving ?? null, d.at ?? Date.now())}
     ${
       /* Footage arrived that fits: said on every lens but To do, which is where it is shown. Opening To do is what stops it being said. */

@@ -740,6 +740,7 @@ const STATEMENTS: string[] = [
      was_plan TEXT NOT NULL,
      went_off TEXT NOT NULL,
      came_on TEXT NOT NULL,
+     moves TEXT,
      aside TEXT NOT NULL,
      created_at INTEGER NOT NULL
    )`,
@@ -2366,6 +2367,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   /* What each picture a made scene brought in is, and whose (src/scene-write.ts). */
   { table: "film_scenes", column: "about", ddl: "ALTER TABLE film_scenes ADD COLUMN about TEXT" },
   { table: "film_drawings", column: "look", ddl: "ALTER TABLE film_drawings ADD COLUMN look TEXT" },
+  /* What a change of script moved, so a page opened before it still reaches the shot it means (src/film-moved.ts). */
+  { table: "film_scripts", column: "moves", ddl: "ALTER TABLE film_scripts ADD COLUMN moves TEXT" },
 ];
 
 /**

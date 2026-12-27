@@ -477,10 +477,11 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
       const h = sending.shift(), t = h.take;
       try {
         const r = await fetch("/api/films/" + encodeURIComponent(project) + "/takes?line=" + encodeURIComponent(h.key), { method: "POST", headers: { "content-type": t.blob.type || "audio/wav", "x-duration-ms": String(Math.round(t.secs * 1000)), "x-voice-in-ms": String(Math.round(t.heard.from * 1000)), "x-voice-out-ms": String(Math.round(t.heard.to * 1000)), ...(t.cam ? { "x-layout": t.sits } : {}) }, body: t.blob });
+        if (r.status === 422) h.why = (await r.json()).error;
         if (!r.ok) throw new Error("no");
-        h.id = (await r.json()).id; h.is = "kept";
+        h.why = ""; h.id = (await r.json()).id; h.is = "kept";
       } catch (e) { h.is = "failed"; }
-      if (state !== "off") { list(); if (h.is === "failed") say("One line didn't save. It's still here: press it in the list to try again.", RED); }
+      if (state !== "off") { list(); if (h.is === "failed") say(h.why || "One line didn't save. It's still here: press it in the list to try again.", RED); }
     }
     busy = false; checkSoon();
   };

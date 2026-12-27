@@ -181,5 +181,5 @@ test("the shot's page: three choices on a shot with a line, the one it stands on
   /* Someone else's words. */
   assert.doesNotMatch(await page(w.sync), /name="hear"/);
   /* And the page's choice reaches the film: the route hands it on. */
-  assert.match(readFileSync("src/index.ts", "utf8"), /line: text\("line"\), hear: text\("hear"\), device: text\("device"\),/);
+  assert.match(readFileSync("src/index.ts", "utf8"), /\.\.\.theirs, hear: text\("hear"\), device: text\("device"\),/);
 });

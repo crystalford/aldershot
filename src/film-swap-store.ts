@@ -17,6 +17,7 @@
  * ALL OR NOTHING: one batch. And one statement a table, whatever the length
  * of the film: three hours of script is six hundred shots.
  */
+import { movesBack, movesKept } from "./film-moved.ts";
 import { ulid } from "./id.ts";
 import type { Cue, CueLink } from "./film-cues.ts";
 import { isReal } from "./film-crew.ts";
@@ -204,7 +205,7 @@ export async function swapIn(db: D1Database, projectId: string, script: string, 
   const put = (sql: string, list: unknown[]): D1PreparedStatement[] => (list.length ? [db.prepare(sql).bind(j(list))] : []);
   const V = "json_extract(m.value, '$.id')", S = "json_extract(m.value, '$.s')", I = "json_extract(m.value, '$.i')", F = "json_extract(m.value, '$.from')";
   await db.batch([
-    db.prepare("INSERT INTO film_scripts (id, project_id, script, was_plan, went_off, came_on, aside, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(id, projectId, script, j(b.stored), j(off), j(cameOn), j(out.aside.map((x) => ({ at: x.at, words: x.words, what: x.what, section: x.section }))), at),
+    db.prepare("INSERT INTO film_scripts (id, project_id, script, was_plan, went_off, came_on, moves, aside, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, projectId, script, j(b.stored), j(off), j(cameOn), movesKept(swap.moves), j(out.aside.map((x) => ({ at: x.at, words: x.words, what: x.what, section: x.section }))), at),
     db.prepare("UPDATE film_plans SET plan = ?, updated_at = ? WHERE project_id = ?").bind(j(swap.plan), at, projectId),
     ...put("UPDATE film_rules SET active = 0 WHERE id IN (SELECT value FROM json_each(?))", off),
     ...(rows.length ? [db.prepare("INSERT INTO film_rules (id, project_id, rule, active, created_at) SELECT json_extract(m.value, '$.id'), ?2, json_extract(m.value, '$.rule'), 1, json_extract(m.value, '$.at') FROM json_each(?1) m ORDER BY m.key").bind(j(rows), projectId)] : []),
@@ -234,7 +235,7 @@ export async function scriptsBefore(db: D1Database, projectId: string): Promise<
 
 /** The script before the newest one, put back, with everything that was on it. `id` is the newest the page showed: a second press, or a page left open, does nothing. */
 export async function putBack(db: D1Database, projectId: string, id: string, at = Date.now()): Promise<boolean> {
-  const row = await db.prepare("SELECT id, was_plan, went_off, came_on FROM film_scripts WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").bind(projectId).first<{ id: string; was_plan: string; went_off: string; came_on: string }>();
+  const row = await db.prepare("SELECT id, was_plan, went_off, came_on, moves FROM film_scripts WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").bind(projectId).first<{ id: string; was_plan: string; went_off: string; came_on: string; moves: string | null }>();
   const stored = await getPlannedFilm(db, projectId);
   if (!row || row.id !== id || !stored) return false;
   const back = parseFilmPlan(JSON.parse(row.was_plan)), live = new Set(back.sections.map((s) => s.id));
@@ -244,7 +245,7 @@ export async function putBack(db: D1Database, projectId: string, id: string, at 
   for (const r of rules) if (on.includes(String(r.id)) && r.declared) live.add(r.declared.id);
   const off = rules.filter((r) => (r.on || r.held) && (came.has(String(r.id)) || !live.has(r.section))).map((r) => String(r.id));
   await db.batch([
-    db.prepare("INSERT INTO film_scripts (id, project_id, script, was_plan, went_off, came_on, aside, created_at) VALUES (?, ?, '', ?, ?, ?, '[]', ?)").bind(ulid(at), projectId, JSON.stringify(stored), JSON.stringify(off), JSON.stringify(on), at),
+    db.prepare("INSERT INTO film_scripts (id, project_id, script, was_plan, went_off, came_on, moves, aside, created_at) VALUES (?, ?, '', ?, ?, ?, ?, '[]', ?)").bind(ulid(at), projectId, JSON.stringify(stored), JSON.stringify(off), JSON.stringify(on), movesBack(row.moves), at),
     db.prepare("UPDATE film_plans SET plan = ?, updated_at = ? WHERE project_id = ?").bind(row.was_plan, at, projectId),
     db.prepare("UPDATE film_rules SET active = 0 WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(off)),
     db.prepare("UPDATE film_rules SET active = 1 WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(on)),

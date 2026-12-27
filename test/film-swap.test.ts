@@ -377,3 +377,11 @@ test("a clip's in and out are how long its shot is, reworded or moved to another
   assert.deepEqual([saysWhereItEnds(open, { section: "s1", i: 0 }), saysWhereItEnds([], { section: "s1", i: 0 })], [false, false]);
   assert.match(readFileSync(join(import.meta.dirname, "../src/index.ts"), "utf8"), /b\?\.sound\.mode === "sync" && !saysWhereItEnds\(now!\.rules, ref\) \? wholeClipS\(j\) : null/);
 });
+
+test("what somebody says in a clip, written another way in the script, is what the film says they said, in a section that stays", async () => {
+  const V = "https://www.youtube.com/watch?v=abcdefghijk", quote = (w: string) => `"All of you just sat there like ${w} lumps and did nothing."\n[clip: The night | ${V} | 0:10-0:20 | own sound]`;
+  const f = await film(para("# One", A, quote("[bleep]")));
+  await swapIn(f.db, f.id, para("# One", A, quote("[swears]")), "Dust", Date.now() + 50);
+  const text = (await f.now()).film.sections[0].blocks.map((b) => b.sound.text).join(" ");
+  assert.ok(text.includes("like [swears] lumps") && !text.includes("[bleep]"), text);
+});

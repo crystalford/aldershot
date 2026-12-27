@@ -10,7 +10,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filmStamp, filmWaiting, TAKE_WAIT_MS, type LiveParts } from "../src/film-live.ts";
+import { filmStamp, filmWaiting, saidOf, TAKE_WAIT_MS, type LiveParts } from "../src/film-live.ts";
 import { LIVE, liveMarker, livePage, liveScript } from "../src/ui/pages/film-live.ts";
 import { renderFilm } from "../src/ui/pages/film.ts";
 import { sampleFilmPlan } from "../src/film-store.ts";
@@ -39,6 +39,7 @@ test("the same film gives the same stamp; anything the page shows changing chang
     ["Scout comes back without a shot", (p) => { p.now.missed = [{ section: "s1", i: 0 }]; }],
     ["Sketch can't draw one", (p) => { p.now.drawFailed = [{ ref: { section: "s1", i: 0 }, why: "w" }]; }],
     ["something is said", (p) => { p.talk = [{ id: "m1", done: null }]; }],
+    ["a line is written another way", (p) => { p.said = saidOf({ sections: [{ id: "s1", title: "One", blocks: [{ sound: { text: "The wind" } }] }] }); }],
     ["a direction starts", (p) => { p.directions = [{ id: "d", done: false, cleared: false, progress: { done: false, steps: [step(0)] } }]; }],
   ];
   const seen = new Set([a]);
@@ -83,12 +84,13 @@ test("the page asks only while something is under way", () => {
 
 /* ── the script, against a stand-in page ─────────────────────────────── */
 
-function stage(opts: { waiting?: boolean; saved?: string | null } = {}) {
+function stage(opts: { waiting?: boolean; saved?: string | null; /** The film's own page, which says where its clips are. */ way?: string } = {}) {
   const marker = /data-stamp="([^"]+)" data-waiting="([01])" data-url="([^"]+)"/.exec(liveMarker("p1", "aaaa1111", opts.waiting ?? true))!;
-  const attrs: Record<string, string> = { "data-stamp": marker[1], "data-waiting": marker[2], "data-url": marker[3] };
+  const attrs: Record<string, string> = { "data-stamp": marker[1], "data-waiting": marker[2], "data-url": marker[3], ...(opts.way === undefined ? {} : { "data-way": opts.way }) };
+  const sent: string[] = [];
   const fns: Record<string, Array<(e: unknown) => void>> = {};
   const showFns: Array<(e: unknown) => void> = [];
-  const live = { hidden: true, getAttribute: (k: string) => attrs[k] ?? null, querySelector: () => ({ addEventListener: (_: string, f: (e: unknown) => void) => showFns.push(f) }) };
+  const live = { hidden: true, getAttribute: (k: string) => attrs[k] ?? null, hasAttribute: (k: string) => k in attrs, setAttribute: (k: string, v: string) => { attrs[k] = v; }, querySelector: () => ({ addEventListener: (_: string, f: (e: unknown) => void) => showFns.push(f) }) };
   const box = { value: "" };
   const state = { textContent: "paused" };
   /* The booth's recorder, and a box on the page (the shot page's, the link box). */
@@ -100,12 +102,18 @@ function stage(opts: { waiting?: boolean; saved?: string | null } = {}) {
     hidden: false,
     getElementById: (id: string) => (id === "film-live" ? live : null),
     querySelector: (q: string) => (q === '.blk-rec[data-recording="1"], #rec-room:not([hidden])' || q === "#rec-room:not([hidden])" ? (rec.on ? {} : null) : q.includes("textarea") ? box : q === ".now-state" ? state : null),
-    querySelectorAll: (q: string) => (q.includes("input") ? [field] : scenes),
+    querySelectorAll: (q: string) => (q.includes("input") ? [field] : q.includes(".sb-card") ? cards : scenes),
+    createElement: () => made(), body: { append: (n: ReturnType<typeof made>) => { told.push(n); } },
     addEventListener: (k: string, f: (e: unknown) => void) => (fns[k] ??= []).push(f),
+    dispatchEvent: (e: { type: string }) => { sent.push(e.type); },
   };
+  /* The film's cards, by what they say, and what the page puts up about a change. */
+  const made = () => { const kids: Array<{ textContent: string }> = []; return { textContent: "", setAttribute() {}, append: (...x: Array<{ textContent: string }>) => { kids.push(...x); }, addEventListener() {}, remove() {}, kids }; };
+  const told: Array<ReturnType<typeof made>> = [], card = (t: string) => { const on = new Set<string>(); return { lit: on, classList: { add: (c: string) => on.add(c), remove: (c: string) => on.delete(c) }, querySelector: () => ({ textContent: t }), querySelectorAll: () => [] }; };
+  let cards = ["The wind", "The grass"].map(card), pulse = "1", by: string | null = null;
   let now = 0, reloads = 0;
   const timers: Array<{ at: number; f: () => void }> = [];
-  const asked: string[] = [];
+  const asked: string[] = [], pulsed: string[] = [];
   let answer: { stamp: string; waiting: boolean } | "fail" = { stamp: "aaaa1111", waiting: true };
   const scrolled: number[] = [];
   const loadFns: Array<() => void> = [];
@@ -114,7 +122,7 @@ function stage(opts: { waiting?: boolean; saved?: string | null } = {}) {
     doc,
     { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
     { reload: () => { reloads += 1; } },
-    async (url: string) => { asked.push(url); if (answer === "fail") throw new Error("offline"); return { ok: true, json: async () => answer }; },
+    async (url: string) => { if (url.endsWith("/pulse")) { pulsed.push(url); if (answer === "fail") throw new Error("offline"); return { ok: true, json: async () => ({ pulse, by }) }; } asked.push(url); if (answer === "fail") throw new Error("offline"); return { ok: true, json: async () => answer }; },
     (f: () => void, ms: number) => { timers.push({ at: now + ms, f }); return timers.length; },
     { now: () => now },
     (k: string, f: () => void) => { if (k === "load") loadFns.push(f); },
@@ -122,6 +130,11 @@ function stage(opts: { waiting?: boolean; saved?: string | null } = {}) {
     777,
   );
   return {
+    /** What it told the rest of the page, and what the rest of the page told it. */
+    sent, pulsed, told, cards: () => cards,
+    /** Something is done to the film somewhere else. */
+    changed(who: string | null = null) { pulse += "1"; by = who; }, draws(...t: string[]) { cards = t.map(card); },
+    redrawn(stamp: string) { attrs["data-stamp"] = stamp; (fns["film-redrawn"] ?? []).forEach((f) => f({})); }, askNow() { (fns["film-ask-now"] ?? []).forEach((f) => f({})); },
     live, box, state, scenes, store, doc, asked, scrolled, rec, field,
     reloads: () => reloads,
     says(a: typeof answer) { answer = a; },
@@ -160,6 +173,47 @@ test("while something is under way it asks every few seconds, and loads the page
   await p.run(LIVE.everyMs);
   assert.equal(p.reloads(), 1);
   assert.deepEqual(JSON.parse(p.store.get("film-live:/p/p1/film/stamp")!), { open: ["s2"], y: 777 });
+});
+
+test("a heard clip that has come in says what its line said: its landing is not a change of script", () => {
+  const f = (sound: { text: string; under?: string }) => saidOf({ sections: [{ id: "s1", title: "One", blocks: [{ sound }] }] });
+  assert.equal(f({ text: "", under: "You suck." }), f({ text: "You suck." }));
+  assert.notEqual(f({ text: "", under: "You suck." }), f({ text: "You rule." }));
+});
+
+test("ACCEPTANCE: a film at rest on its own page notices what was changed somewhere else, once for each change, and waits while you are typing", async () => {
+  const p = stage({ waiting: false, way: "" });
+  p.says({ stamp: "aaaa1111", waiting: false });
+  await p.run(LIVE.restMs * 10);
+  assert.deepEqual([p.pulsed.length, p.asked.length, p.sent.length, p.reloads()], [10, 1, 0, 0], "every few seconds, with the small question, and nothing is done about nothing");
+  assert.ok(LIVE.restMs <= 5000, "soon enough after \"done\" to be seen happening");
+  /* A connected chat changes the script: the page is brought up to date where it stands, never loaded again. */
+  p.says({ stamp: "bbbb2222", waiting: true });
+  p.changed("Changed the script of “Dust”");
+  p.box.value = "make it shor";
+  await p.run(LIVE.restMs);
+  assert.deepEqual([p.sent, p.live.hidden, p.reloads()], [[], false, 0], "somebody is typing: said, and left");
+  p.box.value = "";
+  await p.run(LIVE.everyMs);
+  assert.deepEqual([p.sent, p.reloads()], [["film-changed"], 0]);
+  /* The page drawn again still has another stamp than the one asked for: it isn't drawn a second time for the same change. */
+  p.draws("The wind", "The dust");
+  p.redrawn("cccc3333");
+  assert.equal(p.told[0].kids[0].textContent, "Claude just changed the script. 1 shot is different.", "and it says so");
+  assert.deepEqual(p.cards().map((c) => c.lit.has("sb-fresh")), [false, true], "the one that is different is lit");
+  await p.run(LIVE.wholeMs * 3);
+  assert.deepEqual([p.sent.length, p.reloads()], [1, 0]);
+  /* It never gives up on a film somebody is looking at. */
+  await p.run(LIVE.stopAfterMs * 2);
+  p.says({ stamp: "dddd4444", waiting: false });
+  p.changed();
+  await p.run(LIVE.slowMs);
+  assert.equal(p.sent.length, 2, "an hour later too");
+  p.redrawn("dddd4444");
+  /* Something asked for here is seen to at once. */
+  const q = stage({ waiting: false, way: "" }), n = q.asked.length;
+  q.askNow();
+  assert.equal(q.asked.length, n + 1, "the whole of it, without the small question first");
 });
 
 test("it never takes the page away while you are typing or watching: it says new work is in, and waits", async () => {

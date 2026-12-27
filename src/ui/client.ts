@@ -11,6 +11,7 @@
  *   2. Never bind keys while focus is in an input or textarea.
  */
 import { reelView } from "../film-player.ts";
+import { aboutSays } from "../home-arriving.ts";
 
 export const CLIENT_JS = String.raw`
 /* WHAT WENT WRONG ON THIS PAGE (src/site-errors.ts): an error nothing caught, and a promise nobody waited on, sent to
@@ -7036,18 +7037,84 @@ document.addEventListener("keydown", (e) => {
  * while there isn't, so work begun on another page is noticed here. Never by
  * a page nobody is looking at.
  */
-const barWork = document.getElementById("bar-work");
+const barWork = document.getElementById("bar-work"), barPc = document.getElementById("bar-computer");
+/* The home downloader's own place there (src/home-now.ts, decision 104). */
+const showComputer = (pc) => {
+  const says = document.getElementById("bar-computer-says"), list = document.getElementById("bar-computer-list");
+  barPc.hidden = !pc;
+  if (!pc) return;
+  barPc.setAttribute("data-state", pc.state);
+  if (says.textContent !== pc.says) says.textContent = pc.says;
+  barPc.querySelector("summary").setAttribute("aria-label", "Home downloader. " + pc.says);
+  barPc.querySelector("summary").title = pc.line;
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+  const row = (x, bad) => {
+    const r = el(x.href ? "a" : "div", "pc-row" + (bad ? " pc-bad" : ""));
+    if (x.href) r.href = x.href;
+    r.append(el("span", "", x.what), el("span", "", x.of && !bad ? x.says + ", for " + x.of : x.says));
+    return r;
+  };
+  const out = [el("div", "pc-line", pc.line)];
+  const part = (head, xs, bad) => { if (xs.length) out.push(el("div", "pc-head", head), ...xs.map((x) => row(x, bad))); };
+  if (pc.now) {
+    part("Now", [pc.now]);
+    if (pc.now.each) {
+      const bar = el("div", "pc-bar"), fill = document.createElement("i");
+      fill.setAttribute("data-going", String(pc.now.since));
+      fill.setAttribute("data-each", String(Math.round(pc.now.each)));
+      bar.append(fill);
+      out.push(bar);
+    }
+  }
+  part("Next", pc.next);
+  if (pc.more) out.push(el("div", "pc-head", "and " + pc.more + " more"));
+  part("Didn’t come", pc.failed, true);
+  part("Just came in", pc.came);
+  list.replaceChildren(...out);
+  going();
+};
+/*
+ * A CLIP BEING FETCHED, counted here every second from when it started and how
+ * long one usually takes on this computer: the ring on its shot, the bar in
+ * the list, and the words beside them. It is an estimate and never says it is
+ * done: past the usual time it says so, and stays short of full.
+ */
+const aboutSays = ${aboutSays.toString()};
+const going = () => {
+  for (const n of document.querySelectorAll("[data-going]")) {
+    const each = Number(n.getAttribute("data-each")) || 1, been = Math.max(0, (Date.now() - Number(n.getAttribute("data-going"))) / 1000);
+    if (n.hasAttribute("data-says")) {
+      const t = been > each ? "Taking longer than most" : aboutSays(Math.max(10, each - been)) + " left";
+      if (n.textContent !== t) n.textContent = t;
+    } else n.style.setProperty("--p", String(Math.max(0.04, Math.min(0.95, been / each))));
+  }
+};
+setInterval(() => { if (!document.hidden) going(); }, 1000);
+going();
+/* "Try it again" on a shot, and "Try them again" over the film: asked for where you are, and the page says so at once (src/ui/pages/film-live.ts). */
+document.addEventListener("submit", async (e) => {
+  const f = e.target.closest && e.target.closest("form[data-again]");
+  if (!f) return;
+  e.preventDefault();
+  const b = f.querySelector("button");
+  if (b) b.disabled = true;
+  let ok = false;
+  try { ok = (await fetch(f.action, { method: "POST", body: new URLSearchParams(new FormData(f)) })).ok; } catch (x) {}
+  if (ok) { document.dispatchEvent(new Event("film-ask-now")); document.dispatchEvent(new Event("bar-ask-now")); }
+  else if (b) b.disabled = false;
+});
 if (barWork) {
   const says = document.getElementById("bar-work-says"), list = document.getElementById("bar-work-list");
   let at = 0;
   const look = async () => {
     clearTimeout(at);
     if (document.hidden) return;
-    let doing = null;
+    let doing = null, pc;
     try {
       const r = await fetch("/working", { headers: { accept: "application/json" } });
-      if (r.ok) doing = (await r.json()).doing;
+      if (r.ok) { const j = await r.json(); doing = j.doing; pc = j.computer; }
     } catch (e) {}
+    if (barPc && pc !== undefined) showComputer(pc);
     if (doing) {
       barWork.hidden = !doing.length;
       if (!doing.length) barWork.removeAttribute("open");
@@ -7069,9 +7136,11 @@ if (barWork) {
         return row;
       }));
     }
-    at = setTimeout(look, doing && doing.length ? 15000 : 90000);
+    /* A person with the downloader has work put on it from outside this page, by a connected chat or another tab: looked for sooner. */
+    at = setTimeout(look, pc && pc.state === "working" ? 5000 : (doing && doing.length) || pc ? 15000 : 90000);
   };
   look();
+  document.addEventListener("bar-ask-now", look);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); });
 }
 

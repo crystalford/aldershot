@@ -9,6 +9,7 @@
  * Not in the canvas, whose film has one script for good. Laid out as the
  * page for a new script is (src/ui/pages/film-new.ts).
  */
+import { agoWords } from "../../home-fetch.ts";
 import { C, ACCENT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { ComputedFilm } from "../../film-plan.ts";
@@ -56,6 +57,10 @@ export interface SwapPageData {
   /** The newest change of script, to put the one before it back. */
   before: ScriptBefore | null;
   aside: Array<{ clip: FilmClip; words: string; what: string; section: string }>;
+  /** The film's words as they are now, for the page to send back with what is saved (src/film-live.ts, saidOf). */
+  on?: string;
+  /** The film was changed after the script in the box was opened, and by whom, where a connected chat did it. */
+  since?: { by: { says: string; at: number } | null };
   /** What the script in the box would do. */
   seen: SwapSeen | null;
   problem?: string;
@@ -94,11 +99,19 @@ function lineRow(l: Line): string {
   </div>`;
 }
 
+/** The film moved on while this script was open: what would be undone, and the way to start from the one there is. */
+export const SINCE_HEAD = "The film has changed since you opened this", SINCE_NOW = "See the script as it is now";
+const sinceSays = (d: SwapPageData): string => `<div role="alert" class="swap-since" style="margin-top:18px;padding:14px 16px;border-radius:${RADIUS.card};background:${C.surface}">
+      <div style="font-size:${SIZE.body};font-weight:600">${SINCE_HEAD}</div>
+      <div data-content style="margin-top:4px;${say}">${d.since!.by ? `Claude, ${agoWords(d.since!.by.at)}: ${esc(d.since!.by.says)}. ` : ""}Nothing has been saved yet. Using your script puts it in place of the one there now, that change included.</div>
+      <a href="/p/${esc(d.projectId)}/film/script" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;font-size:${SIZE.secondary};font-weight:600;color:${C.ink}">${SINCE_NOW}</a>
+    </div>`;
+
 function preview(d: SwapPageData, s: SwapSeen): string {
   const n = swapCounts(s), same = swapSame(s);
   const go = `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:18px">
-      ${same ? "" : `<form method="post" action="/p/${esc(d.projectId)}/film/script" style="margin:0"><input type="hidden" name="do" value="use"><textarea name="script" data-content hidden>${esc(d.script)}</textarea><button type="submit" style="${strong}">${SWAP_USE}</button></form>`}
-      <form method="post" action="/p/${esc(d.projectId)}/film/script" style="margin:0"><input type="hidden" name="do" value="edit"><textarea name="script" data-content hidden>${esc(d.script)}</textarea><button type="submit" style="${quiet}">${SWAP_EDIT}</button></form>
+      ${same ? "" : `<form method="post" action="/p/${esc(d.projectId)}/film/script" style="margin:0"><input type="hidden" name="do" value="use"><input type="hidden" name="on" value="${esc(d.on ?? "")}"><textarea name="script" data-content hidden>${esc(d.script)}</textarea><button type="submit" style="${strong}">${SWAP_USE}</button></form>`}
+      <form method="post" action="/p/${esc(d.projectId)}/film/script" style="margin:0"><input type="hidden" name="do" value="edit"><input type="hidden" name="on" value="${esc(d.on ?? "")}"><textarea name="script" data-content hidden>${esc(d.script)}</textarea><button type="submit" style="${quiet}">${SWAP_EDIT}</button></form>
     </div>`;
   if (same) return `<div style="margin-top:22px;font-size:${SIZE.body}">${SWAP_SAME}</div>${go}`;
   const says = [`${count(n.stay, "line")} ${n.stay === 1 ? "stays" : "stay"} as ${n.stay === 1 ? "it is" : "they are"}`, n.reworded ? `${n.reworded} ${n.reworded === 1 ? "is" : "are"} reworded` : "", n.fresh ? `${n.fresh} ${n.fresh === 1 ? "is" : "are"} new` : "", n.aside ? `${n.aside} ${n.aside === 1 ? "is" : "are"} no longer in it` : "", n.clips ? `there ${n.clips === 1 ? "is" : "are"} ${count(n.clips, "new clip")}` : ""].filter(Boolean);
@@ -121,13 +134,14 @@ const shotsOf = (film: ComputedFilm): string => film.sections.map((s) => `<optgr
 export function renderSwap(d: SwapPageData): string {
   const head = `<a href="/p/${esc(d.projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink70}">‹ Back to the film</a>
     <h1 style="margin:14px 0 0;font-size:26px;line-height:1.25;font-weight:600">${SWAP_HEAD}</h1>`;
-  if (d.seen) return `<div class="swap" style="max-width:760px">${head}${preview(d, d.seen)}</div>`;
+  if (d.seen) return `<div class="swap" style="max-width:760px">${head}${d.since ? sinceSays(d) : ""}${preview(d, d.seen)}</div>`;
   const post = (inner: string, id = ""): string => `<form method="post" action="/p/${esc(d.projectId)}/film/script"${id ? ` id="${id}"` : ""} style="margin:0">${inner}</form>`;
   return `<div class="swap" style="max-width:760px">${head}
     <div style="margin-top:8px;${say}">${SWAP_SAYS}</div>
     ${d.problem ? `<div data-content role="alert" style="margin-top:16px;font-size:${SIZE.body};line-height:1.6">${esc(d.problem)}</div>` : ""}
     ${d.loose ? loose(d.loose, "swap-form", SWAP_AS_IS, `<input type="hidden" form="swap-form" name="for" value="${esc(d.projectId)}"><input type="hidden" form="swap-form" name="title" value="${esc(d.title)}">`) : ""}
-    ${post(`<textarea name="script" data-content required rows="22" aria-label="${SWAP_HEAD}" style="${field};margin-top:16px">${esc(d.script)}</textarea><button type="submit" style="${strong};margin-top:12px">${SWAP_SEE}</button>`, "swap-form")}
+    ${d.since ? sinceSays(d) : ""}
+    ${post(`<input type="hidden" name="on" value="${esc(d.on ?? "")}"><textarea name="script" data-content required rows="22" aria-label="${SWAP_HEAD}" style="${field};margin-top:16px">${esc(d.script)}</textarea><button type="submit" style="${strong};margin-top:12px">${SWAP_SEE}</button>`, "swap-form")}
     ${handoff()}
     <div style="margin-top:12px;${say}">Got more notes, documents and links for it? <a href="/pile?for=${esc(d.projectId)}" style="color:${C.ink}">Sort them into a script first</a></div>
     ${
