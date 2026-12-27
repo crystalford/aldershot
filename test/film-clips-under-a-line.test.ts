@@ -200,5 +200,5 @@ test("the clips under a line change when they are put in another order, or the f
   const order = (xs: string[]) => SCRIPT.replace(/\[clip: The first[\s\S]*?\n\n/, `${xs.map((x, i) => `[${i ? "then" : "clip"}: ${x}]`).join("\n")}\n\n`), now = Date.now();
   assert.deepEqual((await put(order([c, b, a]), now)).map((x) => x[0]), [url(3), url(2), url(1)], "the last one first, which is the file the shot had newest");
   assert.deepEqual((await put(order([c, b.replace("Another", "Its owner"), a]), now + 1000))[1], [url(2), "Its owner"]);
-  assert.deepEqual((await put(order([`${c} | Whose it is`, b, a]), now + 2000))[0], [url(3), "Whose it is"]);
+  assert.deepEqual((await put(order([`${c} | Whose it is`, b.replace("Another", "Its owner"), a]), now + 2000))[0], [url(3), "Whose it is"]);
 });
