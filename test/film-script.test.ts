@@ -157,7 +157,7 @@ test("ACCEPTANCE: pasted, it is a film of your own — listed, drawn, and with e
 
   /* Everything is still to do, and the film says so: no line recorded, every picture a ghost for Sketch. */
   assert.equal(now.film.voice.recordedS, 0);
-  assert.equal(now.film.voice.totalS, now.film.totalS);
+  assert.equal(now.film.voice.totalS, now.film.sections.flatMap((s) => s.blocks).reduce((n, b) => n + b.dur, 0), "every shot is a line, and the breaths between them are nobody's to record");
   const shots = now.film.sections.flatMap((s) => s.blocks);
   assert.ok(shots.every((b) => b.picture.status === "ghost"), "a sketch nobody has drawn is a ghost");
   const fill = planFill(now.film, null, now.busy);

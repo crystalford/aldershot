@@ -24,6 +24,7 @@
  * (`data-now-for`, src/ui/pages/film-player.ts), as it lights the stretch
  * of the strip that is on (`.film-shot`).
  */
+import { onScreenS } from "../../film-pace.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection } from "../../film-plan.ts";
@@ -85,7 +86,7 @@ export function timeTracks(projectId: string, film: ComputedFilm, w: ScriptWith,
     .flatMap((s) => cardsOf(s, w.shots).map((idx) => {
       const at = (i: number) => `${s.id}:${i}`;
       const firstB = s.blocks[idx[0]], p = w.shots.get(at(idx[0])), stage = w.shots.get(at(0))?.stage;
-      const dur = idx.reduce((a, i) => a + s.blocks[i].dur, 0);
+      const dur = idx.reduce((a, i) => a + onScreenS(s.blocks[i]), 0);
       const clipI = idx.find((i) => s.blocks[i].sound.mode === "sync"), lead = clipI ?? idx[0], leadB = s.blocks[lead], leadP = w.shots.get(at(lead));
       const frame = sceneFrameAt(stage, leadP), missing = pictureNeed(leadB) === "empty";
       const wants = leadB.sound.mode === "sync" ? frame?.empty ?? NEEDS_CLIP : leadB.picture.what.trim() || NEEDS_PICTURE;
@@ -98,7 +99,7 @@ export function timeTracks(projectId: string, film: ComputedFilm, w: ScriptWith,
           }`;
       /* Each shot's own stretch of the tile: what the player lights. */
       let t = 0;
-      const marks = idx.map((i) => { const m = `<i class="film-shot" data-shot="${esc(at(i))}" style="left:${part(t, dur)};width:${part(s.blocks[i].dur, dur)}"></i>`; t += s.blocks[i].dur; return m; }).join("");
+      const marks = idx.map((i) => { const m = `<i class="film-shot" data-shot="${esc(at(i))}" style="left:${part(t, dur)};width:${part(onScreenS(s.blocks[i]), dur)}"></i>`; t += onScreenS(s.blocks[i]); return m; }).join("");
       return `<div class="tl-tile${missing ? " tl-gap" : ""}" style="left:${part(firstB.startS, total)};width:${part(dur, total)}">${inner}${marks}</div>`;
     }))
     .join("");

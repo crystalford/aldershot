@@ -205,7 +205,7 @@ export interface NextClip { url: string; atS?: number; tillS?: number; who?: str
 /** The most clips one line runs through: a montage's most (src/film-montage.ts). */
 export const CLIPS_A_LINE = 8;
 
-export type SectionRuleKind = "len" | "order" | "declare" | "drop" | "picture" | "sound" | "shot" | "claim" | "link" | "pick";
+export type SectionRuleKind = "len" | "order" | "declare" | "drop" | "picture" | "sound" | "shot" | "claim" | "link" | "pick" | "space";
 
 /**
  * How a source stands to the claim, in the canvas's three words: the thing
@@ -306,6 +306,8 @@ export interface SectionRule {
 export interface ComputedBlock extends PlanBlock {
   startS: number;
   endS: number;
+  /** How long its picture stays after its own length: a breath after its last word, and space asked for (src/film-pace.ts). `endS` is after it. */
+  breath?: number;
   /**
    * Its picture was changed after its section's scene was made (src/film-store.ts, scenesMade):
    * the shot is the person's again and not the scene's. Empty, it waits for
@@ -410,7 +412,7 @@ export function parseFilmPlan(v: unknown): FilmPlan {
   return { claim: str(o.claim, "plan.claim"), targetS: secs(o.targetS, "plan.targetS"), acts, sections };
 }
 
-const RULE_KINDS: readonly SectionRuleKind[] = ["len", "order", "declare", "drop", "picture", "sound", "shot", "claim", "link", "pick"];
+const RULE_KINDS: readonly SectionRuleKind[] = ["len", "order", "declare", "drop", "picture", "sound", "shot", "claim", "link", "pick", "space"];
 
 /**
  * A stored rule from JSON, or a PlanShapeError. Closed like the plan: a rule
@@ -460,11 +462,12 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     claim: ["kind", "section", "block", "receipt", "text"],
     link: ["kind", "section", "block", "link", "text"],
     pick: ["kind", "section", "block", "take", "drawing", "text"],
+    space: ["kind", "section", "secs", "text"],
   };
   for (const k of Object.keys(o)) if (!allowed[kind].includes(k)) fail(`rule.${k}`, `not part of a ${kind} rule`);
   const r: SectionRule = { id, on, kind, section: str(o.section, "rule.section") };
   if (o.text !== undefined) r.text = str(o.text, "rule.text");
-  if (kind === "len" || (kind === "sound" && o.secs !== undefined)) r.secs = secs(o.secs, "rule.secs");
+  if (kind === "len" || kind === "space" || (kind === "sound" && o.secs !== undefined)) r.secs = secs(o.secs, "rule.secs");
   if (o.after !== undefined) r.after = str(o.after, "rule.after");
   if (kind === "order" && o.first !== undefined) {
     if (typeof o.first !== "boolean") fail("rule.first", "expected true or false");

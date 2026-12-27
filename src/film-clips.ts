@@ -40,6 +40,7 @@
  *     the shot's length, and on past the moment's end if the shot is longer:
  *     the moment says where to come in.
  */
+import { parseQuiet } from "./clip-quiet.ts";
 import { clipsOfFind, type Find } from "./film-crew.ts";
 import type { ComputedFilm, FilmPlan, SectionRule } from "./film-plan.ts";
 import { pictureNeed, type BlockRef } from "./film-needs.ts";
@@ -111,6 +112,8 @@ export interface FilmClip {
   box?: [number, number, number, number] | null;
   /** Which of the clips under its line this is, from 0, where the line has several (decision 99). */
   cut?: number;
+  /** Where its sound goes quiet, in seconds into the file (src/clip-quiet.ts). Absent until somebody's browser has measured it; empty when it never does. */
+  quiet?: Array<[number, number]>;
   /** Its own sound is the shot's sound ("Use its own sound"). */
   ownSound: boolean;
   /** For a still copied from a stock library (src/stock-nasa.ts): who it is credited to, where it was copied from, and the terms it is used under. Null on everything the person brought. */
@@ -139,10 +142,10 @@ export function cutsOn(clips: FilmClip[], ref: BlockRef, find: Find | null | und
 /** Every clip still on a shot, oldest first: the last of a shot's is the one in the film. */
 export async function filmClips(db: D1Database, projectId: string): Promise<FilmClip[]> {
   const { results } = await db
-    .prepare("SELECT c.id, c.section, c.block, c.r2_key, c.mime, c.dur_ms, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, r.box AS box FROM film_clips c LEFT JOIN film_reels r ON r.id = c.reel_id WHERE c.project_id = ? AND c.off = 0 ORDER BY c.created_at, c.rowid")
+    .prepare("SELECT c.id, c.section, c.block, c.r2_key, c.mime, c.dur_ms, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.quiet, r.box AS box FROM film_clips c LEFT JOIN film_reels r ON r.id = c.reel_id WHERE c.project_id = ? AND c.off = 0 ORDER BY c.created_at, c.rowid")
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null; credit: string | null; from_url: string | null; licence: string | null; reel_id: string | null; box: string | null; cut: number | null; crop: string | null }>();
-  return (results ?? []).map((r) => ({ id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound, tillMs: r.reel_id && r.dur_ms && r.dur_ms > (r.start_ms ?? 0) ? r.dur_ms : null, ...(r.reel_id ? { box: readBox(r.box) } : r.crop ? { box: readBox(r.crop) } : {}), ...(r.cut !== null && r.cut !== undefined ? { cut: r.cut } : {}), stock: r.credit && r.from_url ? { credit: r.credit, url: r.from_url, licence: r.licence ?? "" } : null }));
+    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null; credit: string | null; from_url: string | null; licence: string | null; reel_id: string | null; box: string | null; cut: number | null; crop: string | null; quiet: string | null }>();
+  return (results ?? []).map((r) => ({ id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound, tillMs: r.reel_id && r.dur_ms && r.dur_ms > (r.start_ms ?? 0) ? r.dur_ms : null, ...(r.reel_id ? { box: readBox(r.box) } : r.crop ? { box: readBox(r.crop) } : {}), ...(r.cut !== null && r.cut !== undefined ? { cut: r.cut } : {}), ...(r.quiet ? { quiet: parseQuiet(r.quiet) ?? [] } : {}), stock: r.credit && r.from_url ? { credit: r.credit, url: r.from_url, licence: r.licence ?? "" } : null }));
 }
 
 /** A clip, put on a shot: the file is already stored when this is written, so a row never points at nothing. */
@@ -158,6 +161,16 @@ export async function addFilmClip(
     .run();
   return id;
 }
+
+/** Where a clip's sound goes quiet, as measured. Once: a file doesn't change. True when it was written. */
+export async function setQuiet(db: D1Database, projectId: string, id: string, quiet: Array<[number, number]>): Promise<boolean> {
+  const r = await db.prepare("UPDATE film_clips SET quiet = ? WHERE id = ? AND project_id = ? AND quiet IS NULL").bind(JSON.stringify(quiet), id, projectId).run();
+  return Number(r.meta?.changes ?? 0) > 0;
+}
+
+/** The clips heard in their own sound that nobody has measured yet, a few at a time: what a page asks its browser to listen to. */
+export const toListen = (film: ComputedFilm, clips: FilmClip[], most = 6): FilmClip[] =>
+  film.sections.flatMap((s) => s.blocks.flatMap((b, i) => (b.sound.mode === "sync" ? [clipOf(clips, { section: s.id, i })] : [])).filter((c): c is FilmClip => Boolean(c && c.ownSound && !c.quiet && !isPhoto(c)))).slice(0, most);
 
 // ── a moment from the library ───────────────────────────────────────────
 

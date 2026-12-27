@@ -1,0 +1,165 @@
+/**
+ * ROOM TO BREATHE, AND CUTS THAT FOLLOW THE WORDS (decision 100).
+ *
+ * The owner, 26 Dec 2026, on the first film cut from real clips: "the pacing
+ * needs to be a bit better … it sorta cuts from the first clip goes to silent
+ * on the title card then immediately into a 3 second clip then a bunch of
+ * clips". Every shot had been given exactly as long as its words take, one
+ * against the next, and the clips under a line were cut into equal lengths
+ * whatever was being said.
+ *
+ * TWO THINGS, BOTH WORKED OUT FROM THE FILM AS IT STANDS and never stored
+ * (invariant 1), and switched off together by the film-wide rule "pace":
+ *
+ *   a breath   after a line, after somebody's own words, and at a section's
+ *              end, the picture stays a moment with nobody talking. How long
+ *              follows what is on either side of it (`breathAfter`). A line
+ *              already recorded has room after its last word (src/film-takes.ts,
+ *              fitSecs), so it is given less;
+ *   a phrase   where a line runs through several clips, each comes in where
+ *              one of its phrases starts (`phraseStarts`), so the lengths
+ *              follow the sentence and are not the same.
+ *
+ * And SPACE SOMEBODY ASKED FOR ("more space before the car wash"): a rule on
+ * a section, which holds the end of the one before it that much longer.
+ */
+import type { ComputedBlock, ComputedFilm, SectionRule } from "./film-plan.ts";
+
+export const BREATH = {
+  /** A line that ends a sentence, and one that runs on into the next. */
+  line: 0.4, runOn: 0.1,
+  /** Before somebody else starts talking. */
+  before: 0.3,
+  /** After somebody's own words, before a voice; before another clip or a card. */
+  after: 0.7, afterQuiet: 0.3,
+  /** The end of a section. */
+  section: 0.5,
+  /** What is kept of these after a line that is recorded, which has room of its own. */
+  recorded: 0.25,
+} as const;
+
+const r2 = (n: number): number => Math.round(n * 100) / 100;
+/* Somebody is heard: a voice, or a clip in its own words. Words on the picture are read, and need no breath. */
+const HEARD = new Set(["vo", "sync"]);
+const said = (b: ComputedBlock): boolean => HEARD.has(b.sound.mode) && (b.sound.mode === "sync" || Boolean(b.sound.text.trim()));
+const ownWords = (b: ComputedBlock): boolean => b.sound.mode === "sync";
+/** A line that doesn't finish its sentence: it ends on a comma, a dash, or nothing. */
+const runsOn = (text: string): boolean => !/[.!?…]["”’')\]]*$/.test(text.trim());
+
+/** How long the picture stays after the last word of a shot, given what comes after it in its section (null at the section's end). */
+export function breathAfter(b: ComputedBlock, next: ComputedBlock | null): number {
+  if (!said(b)) return 0;
+  if (ownWords(b)) return r2((next && said(next) && !ownWords(next) ? BREATH.after : BREATH.afterQuiet) + (next ? 0 : BREATH.section));
+  const full = (runsOn(b.sound.text) && next ? BREATH.runOn : BREATH.line) + (next && ownWords(next) ? BREATH.before : 0) + (next ? 0 : BREATH.section);
+  return r2(b.sound.status === "rec" ? full * BREATH.recorded : full);
+}
+
+/** How long a shot is on screen: its own length and its breath. */
+export const onScreenS = (b: Pick<ComputedBlock, "dur" | "breath">): number => r2(b.dur + (b.breath ?? 0));
+
+/** The most space a person can ask for before a section, in seconds. */
+export const SPACE_MOST_S = 6;
+/** How much space each section was asked to have before it: the newest rule on each. */
+export function spaces(rules: readonly SectionRule[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rules) if (r.on && r.kind === "space" && Number.isFinite(r.secs)) out.set(r.section, Math.max(0, Math.min(SPACE_MOST_S, r.secs as number)));
+  return out;
+}
+
+/**
+ * The film with its breaths in: each shot keeps the length it was given (what
+ * its page shows, and what a person sets), its breath comes after it, and
+ * everything is timed again end to end, so a shot ends its length and its
+ * breath after it starts. A section told as one
+ * scene is timed by its scene and is left alone, but for space asked for.
+ */
+export function breathe(film: ComputedFilm, o: { on: boolean; scenes?: ReadonlySet<string>; rules?: readonly SectionRule[] }): ComputedFilm {
+  const asked = spaces(o.rules ?? []);
+  if (!o.on && !asked.size) return film;
+  let at = 0;
+  const sections = film.sections.map((s, k) => {
+    const startS = at, last = s.blocks.length - 1, after = film.sections[k + 1];
+    const extra = after ? asked.get(after.id) ?? 0 : 0, scene = o.scenes?.has(s.id) ?? false;
+    const blocks = s.blocks.map((b, i) => {
+      const own = o.on && !scene && !(k === film.sections.length - 1 && i === last) ? breathAfter(b, s.blocks[i + 1] ?? null) : 0;
+      /* A scene's last picture isn't stretched: its clock is its own. The space goes nowhere rather than out of step. */
+      const breath = r2(own + (i === last && !scene ? extra : 0));
+      const c = { ...b, startS: r2(at), endS: r2(at + b.dur + breath), ...(breath ? { breath } : {}) };
+      at = r2(at + b.dur + breath);
+      return c;
+    });
+    return { ...s, blocks, startS: r2(startS), endS: at, durS: r2(at - startS) };
+  });
+  const target = film.totalS - film.overS;
+  return {
+    ...film,
+    sections,
+    totalS: at,
+    overS: r2(at - target),
+    acts: film.acts.map((a, i) => {
+      const mine = sections.filter((s) => s.act === i);
+      return { ...a, startS: mine[0]?.startS ?? 0, endS: mine.at(-1)?.endS ?? 0 };
+    }),
+  };
+}
+
+/** The least a clip is on screen when a line is cut by its phrases. */
+export const PHRASE_LEAST_S = 1.6;
+const TURN = /^(but|and|so|because|while|who|which|that|when|where|until|unless|then|or|if|as|for|with|from)$/i;
+
+/**
+ * When each of `n` clips under a line comes in, in seconds from the line's
+ * start: where a phrase starts, as near to even as the sentence allows. After
+ * a full stop, a comma or a dash first; before a word that turns the sentence
+ * next; between any two words only when there is nothing better. The words
+ * are given time by their length, as they are lit in the player. Null when
+ * there isn't room for every clip to be seen, or fewer words than clips.
+ */
+export function phraseStarts(text: string, sayS: number, n: number): number[] | null {
+  const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  if (n < 2 || words.length < n || sayS < n * PHRASE_LEAST_S) return null;
+  const letters = words.map((w) => w.length + 1), all = letters.reduce((a, b) => a + b, 0);
+  let run = 0;
+  /* Every place a clip could come in: how far in, and how much worse than a real pause it is, in seconds. */
+  const spots = words.flatMap((w, i) => {
+    if (i === 0) { run += letters[0]; return []; }
+    const t = (run / all) * sayS, before = words[i - 1];
+    run += letters[i];
+    return [{ t, cost: /[.!?…;:—–,]["”’')\]]*$/.test(before) || before === "—" ? 0 : TURN.test(w) && !TURN.test(before) ? 0.8 : 2.5 }];
+  });
+  const each = sayS / n;
+  /* The best place for the k-th cut given where the one before it is: tried whole, a line is short. */
+  let best = spots.map((s, i) => ({ i, cost: s.t >= PHRASE_LEAST_S ? Math.abs(s.t - each) + s.cost : Infinity, path: [i] }));
+  for (let k = 2; k < n; k++) {
+    best = spots.map((s, i) => {
+      let top = { i, cost: Infinity, path: [] as number[] };
+      for (const b of best) if (b.i < i && s.t - spots[b.i].t >= PHRASE_LEAST_S && b.cost < top.cost) top = { i, cost: b.cost, path: [...b.path, i] };
+      return { ...top, cost: top.cost + Math.abs(s.t - each * k) + s.cost };
+    });
+  }
+  let end: { cost: number; path: number[] } | null = null;
+  for (const b of best) if (Number.isFinite(b.cost) && sayS - spots[b.i].t >= PHRASE_LEAST_S && (!end || b.cost < end.cost)) end = b;
+  return end ? [0, ...end.path.map((i) => r2(spots[i].t))] : null;
+}
+
+/**
+ * SPACE ASKED FOR IN THE CONVERSATION: "more space before the car wash",
+ * "leave a longer pause after the opening", "less air before the ending".
+ * Read with patterns, never by a model. It names a section by its title, or
+ * is about the one that is open. Null when it isn't an ask, or names a place
+ * no space can go (before the first section, after the last).
+ */
+export function spaceAsk(text: string, film: Pick<ComputedFilm, "sections">, open: string | null): { section: string; title: string; by: 1 | -1 } | null {
+  const plain = (t: string): string => t.toLowerCase().replace(/[’‘]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
+  const t = plain(text);
+  if (/\?\s*$/.test(text)) return null;
+  const m = /\b(more|longer|extra|bigger|less|shorter|smaller)\b.{0,16}\b(space|room|air|pause|gap|silence|breath|breather|breathing room)\b.{0,16}\b(before|after)\b (.+)$/.exec(t) ?? /\b(add|put|leave)\b.{0,10}\b(space|room|air|pause|gap|silence|breath|breather)\b.{0,16}\b(before|after)\b (.+)$/.exec(t);
+  if (!m) return null;
+  const list = film.sections, said = m[4].replace(/^(the|this|that) /, "").replace(/ (section|scene|part|bit)$/, "");
+  const name = (s: { title: string }): string => plain(s.title).replace(/^(the|a|an) /, "");
+  const at = /^(it|section|scene|part|bit)$/.test(said) ? list.findIndex((s) => s.id === open) : list.findIndex((s) => name(s) && (name(s) === said || said.startsWith(`${name(s)} `) || (said.length >= 4 && ` ${name(s)} `.includes(` ${said} `))));
+  if (at < 0) return null;
+  const to = m[3] === "after" ? at + 1 : at;
+  if (to < 1 || to >= list.length) return null;
+  return { section: list[to].id, title: list[to].title, by: /^(less|shorter|smaller)$/.test(m[1]) ? -1 : 1 };
+}

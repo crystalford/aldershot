@@ -27,6 +27,7 @@
  * PURE.
  */
 
+import { onScreenS } from "./film-pace.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import type { Claim } from "./film-claims.ts";
 
@@ -195,7 +196,7 @@ export function filmTimeline(title: string, film: ComputedFilm, p: TimelineParts
     root: `Aldershot/${slug(title)}`,
     video: blocks.map((x, k) => {
       const f = facts(x);
-      return { name: `${p3(k)} ${x.b.picture.what}`, file: `${f.kw[1]}/${p3(k)}-${slug(x.b.picture.what).slice(0, 40)}.mov`, src: 0, dur: x.b.dur, markers: [{ at: 0, name: `${f.kw[0]} · ${x.b.picture.what}`, comment: f.facts.join(" ") }] };
+      return { name: `${p3(k)} ${x.b.picture.what}`, file: `${f.kw[1]}/${p3(k)}-${slug(x.b.picture.what).slice(0, 40)}.mov`, src: 0, dur: onScreenS(x.b), markers: [{ at: 0, name: `${f.kw[0]} · ${x.b.picture.what}`, comment: f.facts.join(" ") }] };
     }),
     audio: blocks
       .filter((x) => x.b.sound.mode === "vo" && x.b.sound.status === "rec")
@@ -211,7 +212,7 @@ export function filmTimeline(title: string, film: ComputedFilm, p: TimelineParts
     markers: markerEdl(title, [...tlMarks, ...shotMarks].sort((a, b) => a.at - b.at), 25),
     edl: edl(
       title,
-      blocks.map((x) => ({ reel: REEL[x.b.picture.kind] ?? "AX", src: 0, dur: x.b.dur, name: x.s.title, notes: [x.b.picture.what, `${x.b.sound.mode === "vo" ? "Your voice: " : x.b.sound.mode === "words" ? "Words on the picture: " : "Sound: "}${x.b.sound.text || ""}`] })),
+      blocks.map((x) => ({ reel: REEL[x.b.picture.kind] ?? "AX", src: 0, dur: onScreenS(x.b), name: x.s.title, notes: [x.b.picture.what, `${x.b.sound.mode === "vo" ? "Your voice: " : x.b.sound.mode === "words" ? "Words on the picture: " : "Sound: "}${x.b.sound.text || ""}`] })),
     ),
     shots: blocks.length,
     markerCount: tlMarks.length + blocks.length,

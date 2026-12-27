@@ -16,7 +16,7 @@ import { sceneDirection, setStyle, SCENE_OFFER, type SceneRoom } from "./film-st
 import { isDirection } from "./film-direction.ts";
 import { canonical, type Route } from "./film-route.ts";
 import type { Wide } from "./film-wide.ts";
-import { switchWide } from "./film-store.ts";
+import { addSpace, switchWide } from "./film-store.ts";
 import { ulid } from "./id.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import type { GenRoom } from "./film-direction.ts";
@@ -203,6 +203,7 @@ export async function sayToFilm(
   if (film.defer && a.unrouted && !a.ask) return { go: null, scope, chat: { text, about: a.about, pin: a.pin } };
   /* A rule asked for is switched before it is said to be. */
   if (a.rule) await switchWide(db, projectId, a.rule.rule, a.rule.on, now);
+  if (a.space) await addSpace(db, projectId, a.space.section, a.space.by, now);
   /* And the film's style is kept before it is said to be. */
   if (a.style) await setStyle(db, projectId, a.style, now);
   if (a.ask) {

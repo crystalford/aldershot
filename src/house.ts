@@ -169,7 +169,7 @@ export interface HousePlan {
  * first, and the bed unless the film has music. `font` is the face the
  * frames are set in.
  */
-export function housePlan(shots: PlayShot[], o: { music: boolean; font: string; /** The scenes have music of their own (src/scene-score.ts): the bed stops for them. */ scored?: boolean }): HousePlan {
+export function housePlan(shots: PlayShot[], o: { music: boolean; font: string; /** The scenes have music of their own (src/scene-score.ts): the bed stops for them. */ scored?: boolean; /** The film's own sounds are made for it (src/film-underscore.ts): no bed and no rush of air of the house's. */ sounds?: boolean }): HousePlan {
   /* A section told as one scene opens on its own picture: no title is laid over it, and no rush of air (src/film-staged.ts). Nor over one that opens on a title card: two titles at once are neither. */
   const card = (s: PlayShot) => Boolean(s.title) || s.drawing?.design === "title";
   const firsts = shots.filter((s, i) => (i === 0 || s.section !== shots[i - 1].section) && !s.scene && !shots.some((x) => card(x) && x.startS >= s.startS && x.startS < s.startS + CHAPTER_S));
@@ -183,10 +183,10 @@ export function housePlan(shots: PlayShot[], o: { music: boolean; font: string; 
     chapters: firsts.filter((s) => sectionLength(shots, s.section) >= CHAPTER_S + 0.5).map((s) => ({ start: s.startS, svg: chapterSvg(s.sceneN, s.sceneTitle, o.font) })),
     chapterS: CHAPTER_S,
     fadeS: CHAPTER_FADE_S,
-    whooshes: firsts.filter((s) => s !== shots[0]).map((s) => Math.max(0, Math.round((s.startS - WHOOSH_LEAD_S) * 1000) / 1000)),
+    whooshes: o.sounds ? [] : firsts.filter((s) => s !== shots[0]).map((s) => Math.max(0, Math.round((s.startS - WHOOSH_LEAD_S) * 1000) / 1000)),
     whooshS: WHOOSH_S,
     /* The bed is the film's music when it has none, so it keeps the music's one rule about silence: it stops under a shot planned as silence (src/film-music.ts, musicLevel). */
-    bed: o.music || end <= 0 ? null : { level: BED_LEVEL, end, silent: shots.filter((s) => s.sound.mode === "silence" || (o.scored && s.scene)).map((s): [number, number] => [s.startS, s.startS + s.dur]) },
+    bed: o.music || o.sounds || end <= 0 ? null : { level: BED_LEVEL, end, silent: shots.filter((s) => s.sound.mode === "silence" || (o.scored && s.scene)).map((s): [number, number] => [s.startS, s.startS + s.dur]) },
   };
 }
 

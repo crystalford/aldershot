@@ -39,12 +39,12 @@
 
 import { ulid } from "./id.ts";
 
-export const WIDE_RULES = ["voice", "camera", "house", "score", "joins", "photos", "facts", "credits", "dissolve", "captions", "loop", "strict", "read"] as const;
+export const WIDE_RULES = ["voice", "camera", "house", "score", "joins", "pace", "touches", "photos", "facts", "credits", "dissolve", "captions", "loop", "strict", "read"] as const;
 export type WideRule = (typeof WIDE_RULES)[number];
 export type Wide = Record<WideRule, boolean>;
 
 /** The canvas's defaults (`rule(id)`). */
-export const WIDE_DEFAULT: Wide = { voice: true, camera: true, house: true, score: true, joins: true, photos: true, facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false, loop: false };
+export const WIDE_DEFAULT: Wide = { voice: true, camera: true, house: true, score: true, joins: true, pace: true, touches: true, photos: true, facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false, loop: false };
 
 /** Each rule in the canvas's words (`RL`). */
 export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
@@ -65,13 +65,23 @@ export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
   },
   score: {
     /* Not the canvas's: the owner's ask of 22 Dec, "ambient and like cinematic sound track" (src/scene-score.ts). */
-    name: "Music made from the picture",
-    line: "A section told as one scene gets its own quiet synthesiser music under it, written from what is on screen: a chord turns as a line starts, and what arrives or opens out swells up from it and goes back. It drops under your voice and under a clip. Your own track takes its place. Off, the scene is silent but for its voices.",
+    /* And his ask of 26 Dec for a film of real clips: "sound effects music swell" (src/film-underscore.ts, decision 100). */
+    name: "Music made for the film",
+    line: "Low, dark synthesiser music written from the film itself, so a pause is never dead air. It comes up into a title, turns as a line starts, drops under your voice and stops while somebody in a clip is talking. Your own track takes its place. Off, the film is silent but for its voices.",
   },
   joins: {
     /* Not the canvas's: the owner's ask of 21 Dec, "each shot looked great … but the full video had no flow" (src/film-joins.ts). */
-    name: "Carry sound and motion across the cuts",
-    line: "A clip’s own sound comes in a moment before its picture and runs on a moment after it, fading, and a still drifts the way the shot before it was moving. Each shot’s page says what crosses its cuts. Off, every cut is clean.",
+    /* And his of 26 Dec: "not have the end of another clip playing right before it gets cut off" (decision 100). */
+    name: "Smooth the cuts",
+    line: "A clip’s sound starts on its first word and stops as its last one ends. A title comes up over the next line’s picture, and that picture stays. A still drifts the way the shot before it was moving. Each shot’s page says what crosses its cuts. Off, every cut is clean.",
+  },
+  pace: {
+    name: "Room to breathe",
+    line: "The picture stays a moment after a line and after somebody’s own words, and longer at the end of a section. Where a line runs through several clips, each comes in where a phrase starts. Off, one thing follows the last with no pause, and clips under a line are all the same length.",
+  },
+  touches: {
+    name: "Small sounds and slow moves",
+    line: "A low hit as a title lands, air rising into it and into each new section, and a slow push in on clips nobody is heard in. Off, there are none.",
   },
   photos: {
     /* Not the canvas's: the owner's ask of 22 Dec, the look of design/look in every film (src/photo-table.ts). */
@@ -205,12 +215,16 @@ export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
   if (/\b(hard cuts?|cut everywhere|cuts everywhere|straight cuts?)\b/.test(t)) return { rule: "dissolve", on: false };
   /* "J-cuts", "carry the sound across the cuts", "split edits" — and "clean cuts", "no J-cuts". */
   if (/\b(clean cuts?|cut clean)\b/.test(t)) return { rule: "joins", on: false };
-  if (/\b([jl]-?cuts?|split edits?|the joins|sound bridges?)\b/.test(t) || /\bcarry\b.{0,24}\b(sound|motion|movement)\b/.test(t)) return { rule: "joins", on: !OFF.test(t) };
+  /* "Let it breathe", "more pauses" — and "no pauses", "stop pausing". One named place ("more space before the car wash") is a rule on that section (src/film-direction.ts). */
+  if (/\b(let (it|the film|this) breathe|room to breathe|(more|no|fewer|less|without) (pauses|breaths|breathing room))\b/.test(t)) return { rule: "pace", on: !/\b(no|fewer|less|without|don'?t|stop)\b/.test(t) };
+  /* "No sound effects", "drop the whooshes" — and "add sound effects". */
+  if (/\b(sound effects?|sfx|whoosh(es)?|the hits?)\b/.test(t)) return { rule: "touches", on: !OFF.test(t) };
+  if (/\b([jl]-?cuts?|split edits?|the joins|sound bridges?|smooth (the )?cuts)\b/.test(t) || /\bcarry\b.{0,24}\b(sound|motion|movement)\b/.test(t)) return { rule: "joins", on: !OFF.test(t) };
   /* "Film my photos like a documentary", "photos on a table" — and "keep the photos flat". */
   if (/\b(photos?|pictures?|stills)\b.{0,24}\bflat\b/.test(t)) return { rule: "photos", on: OFF.test(t) };
   if (/\b(photos?|pictures?|stills)\b.{0,30}\b(on (a|the) table|like a documentary|documentary)\b/.test(t)) return { rule: "photos", on: !OFF.test(t) };
   /* "Turn the score off", "no soundtrack" — and "put the soundtrack back". */
-  if (/\b(score|soundtrack)\b/.test(t) || /\bmusic\b.{0,12}\bfrom the picture\b/.test(t)) return { rule: "score", on: !OFF.test(t) };
+  if (/\b(score|soundtrack)\b/.test(t) || /\b(no music|without music|(turn|switch|take|drop|lose|remove)\b.{0,16}\bmusic|music (off|back on|made for))\b/.test(t) || /\bmusic\b.{0,12}\bfrom the picture\b/.test(t)) return { rule: "score", on: !OFF.test(t) };
   /* "Drop the house look", "no grain", "take the chapter titles off" — and "put the house look back". */
   if (/\b(house look|house style|the look|grain|chapter (marks?|titles?|cards?))\b/.test(t)) return { rule: "house", on: !OFF.test(t) };
   return null;
@@ -220,8 +234,10 @@ const STANDS: Record<WideRule, [on: string, off: string]> = {
   voice: ["The film is told in your voice.", "The film is told with words on the picture. There is nothing to record."],
   camera: ["The film keeps a place for each line you say to camera.", "You are not on camera in this film. Those shots are footage Scout looks for."],
   house: ["The film has the house look: the light, the grain, the chapter marks and the sound.", "The film is its shots, with nothing laid over them."],
-  score: ["A scene has its own music, made from its picture.", "A scene has no music of its own."],
-  joins: ["A clip’s own sound comes in before its picture and runs on after it, and a still keeps drifting the way the last shot moved.", "Every cut is clean: nothing carries across."],
+  score: ["The film has its own music, made for it.", "The film has no music of its own."],
+  joins: ["A clip starts on its first word and stops as its last one ends, and a title shares its picture with the line after it.", "Every cut is clean: nothing carries across."],
+  pace: ["The film has room to breathe: a pause after each line and clip, and clips that come in on a phrase.", "One thing follows the last with no pause."],
+  touches: ["A title lands with a low hit, sections come in on air, and quiet clips are pushed in on slowly.", "No sounds on the cuts, and quiet clips hold still."],
   photos: ["A real photo is filmed on a table: lit, with the camera drifting over it.", "A photo fills the frame and pushes in slowly."],
   facts: ["The film checks its facts: every claim is traced to a source.", "The film doesn’t ask about sources."],
   captions: ["Captions are on for every spoken line.", "Captions are off."],

@@ -30,6 +30,7 @@ import { createProject, type Project } from "./projects.ts";
 import { ACTS, DRAWN, SEQ } from "./canvas-film.js";
 import { sampleClaims } from "./sample-claims.ts";
 import { daySays, RAMP_LEAST_S, rampable, readRamp, spanSays } from "./film-ramp.ts";
+import { breathe, spaces, SPACE_MOST_S } from "./film-pace.ts";
 import { CUT_LEAST_S, MONTAGE_LEAST, MONTAGE_MOST } from "./film-montage.ts";
 import { filmMusic } from "./film-music.ts";
 import { barS, beatOf, type Beat } from "./film-tempo.ts";
@@ -448,6 +449,16 @@ export async function strictFor(db: D1Database, projectId: string, wide: Wide, r
   return planned ? strictShots(planned, rules).get(`${ref.section}:${ref.i}`) ?? null : null;
 }
 
+/** A second more or less before a section, on top of what it was asked to have (src/film-pace.ts). Back to nothing, its rules are switched off. */
+export async function addSpace(db: D1Database, projectId: string, section: string, by: number, now = Date.now()): Promise<number> {
+  const plan = await getFilmPlan(db, projectId);
+  if (!plan) return 0;
+  const rules = await getFilmRules(db, projectId, plan.acts.length), secs = Math.max(0, Math.min(SPACE_MOST_S, (spaces(rules).get(section) ?? 0) + by));
+  for (const r of rules) if (r.on && r.kind === "space" && r.section === section) await setFilmRule(db, projectId, String(r.id), false);
+  if (secs) await addFilmRule(db, projectId, { kind: "space", section, secs, text: `${secs} more ${secs === 1 ? "second" : "seconds"} before this section` }, plan.acts.length, now);
+  return secs;
+}
+
 /** Switch a rule off or back on. Never a delete (invariant 6). False when there's no such rule on this film. */
 export async function setFilmRule(db: D1Database, projectId: string, ruleId: string, on: boolean): Promise<boolean> {
   const r = await db
@@ -496,16 +507,18 @@ export interface FilmNow {
  * things in a different order. Sketch's ghosts first, then the drawings, the
  * person's rules, the takes and the crew's finds, by time.
  */
-export function filmFrom(base: FilmPlan, parts: { rules?: SectionRule[]; finds?: Find[]; takes?: FilmTake[]; drawings?: FilmDrawing[]; clips?: FilmClip[]; scenes?: FilmScene[] } = {}): ComputedFilm {
+export function filmFrom(base: FilmPlan, parts: { rules?: SectionRule[]; finds?: Find[]; takes?: FilmTake[]; drawings?: FilmDrawing[]; clips?: FilmClip[]; scenes?: FilmScene[]; /** The film-wide rules, for the ones that time it. */ wide?: Wide } = {}): ComputedFilm {
   const p = stillTrue(parts), scenes = parts.scenes ?? [];
+  /* Last of all, once every shot has its length: the breaths between them (src/film-pace.ts). */
+  const timed = (film: ComputedFilm): ComputedFilm => breathe(film, { on: Boolean(parts.wide?.pace), scenes: new Set(scenes.map((s) => s.section)), rules: p.rules });
   /* A shot heard in its clip's own sound is that in the plan, and a take of its line sizes nothing and marks nothing (src/film-clips.ts, `withClipSound`). */
   const own = clipSoundAt(base, p.clips);
   const plan = withClipSound(base, p.clips);
   const takes = own.size ? p.takes.filter((t) => !own.has(`${t.ref.section}:${t.ref.i}`)) : p.takes;
   const rules = [...drawingRules(plan, p.drawings), ...p.rules, ...pickKeeps(p.rules, p.drawings), ...takeRules(takes, plan, shotEditTimes(p.rules).length)];
   /* A clip fills the shot it is on, where that shot is still one a clip can fill: worked out on the film as it stands without clips (src/film-clips.ts, `clipRules`). */
-  if (!p.clips.length) return scenesMade(computeFilm(plan, withFinds(rules, p.finds)), scenes, p.rules);
-  return scenesMade(computeFilm(plan, withFinds([...rules, ...clipRules(computeFilm(plan, withFinds(rules, p.finds)), p.clips)], p.finds)), scenes, p.rules);
+  if (!p.clips.length) return timed(scenesMade(computeFilm(plan, withFinds(rules, p.finds)), scenes, p.rules));
+  return timed(scenesMade(computeFilm(plan, withFinds([...rules, ...clipRules(computeFilm(plan, withFinds(rules, p.finds)), p.clips)], p.finds)), scenes, p.rules));
 }
 
 /** The pick that stands for each shot, of one kind: the newest that is on. */
@@ -898,7 +911,7 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan)
   const finds = newestFinds([...scouted, ...linkFinds(rules).map((f) => (checks.has(f.url) ? { ...f, check: checks.get(f.url)! } : f))]);
   /* The person's rules, the crew's finds, the takes and Sketch's drawings, in
      the order they happened. */
-  const film = filmFrom(plan, { rules, finds, takes, drawings, clips, scenes });
+  const film = filmFrom(plan, { rules, finds, takes, drawings, clips, scenes, wide });
   /* What every page is handed is what is still true: nothing made for a shot
      before it was edited (`stillTrue`). The rules are all of them, on and off. */
   const now = stillTrue({ rules, finds, takes, drawings, clips });

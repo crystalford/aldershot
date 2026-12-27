@@ -54,7 +54,7 @@ import { stageShots } from "../../film-director.ts";
 import { maybeClaims } from "../../film-claim-looks.ts";
 import { readWhys, spokenLines, unreadCount, type ClaimReads } from "../../film-claim-read.ts";
 import type { ClaimSearch } from "../../claim-scout.ts";
-import { arrivedSays, type ClipMoment, type FilmClip } from "../../film-clips.ts";
+import { arrivedSays, toListen, type ClipMoment, type FilmClip } from "../../film-clips.ts";
 import { SCENE_AGAIN, SCENE_ASK, SCENE_KEY, SCENE_KEY_ADD, SCENE_MAKE, SCENE_OFF, sceneSays } from "../../scene-write.ts";
 import { musicSays, musicSrc, type FilmMusic } from "../../film-music.ts";
 import { beatOf, tempoNow, tempoSays } from "../../film-tempo.ts";
@@ -81,6 +81,7 @@ import { claimsOf, unbacked } from "../../film-claims.ts";
 import { argumentChecks } from "../../film-argument.ts";
 import type { Doubt } from "../../film-doubts.ts";
 import { liveMarker, liveScript } from "./film-live.ts";
+import { quietScript } from "./film-quiet.ts";
 import { shotsNow, type PlayShot } from "../../film-player.ts";
 import { LEVELS, standing, type Move, type MoveKind, type Standing } from "../../film-standing.ts";
 import { fmt } from "../../rules.ts";
@@ -592,7 +593,7 @@ export function renderFilm(d: FilmPageData): string {
   /* The Script lens is the storyboard's cards laid out words first (src/ui/pages/film-lenses.ts), with what they are drawn from; reading the script through is a list of its own. */
   const scriptOpen = lens === "script" && !(d.reading && d.reads);
   const firstAt = playing[0] && playing[0].look !== "credits" ? `${playing[0].section}:${playing[0].shot - 1}` : "";
-  const scriptWith = { shots: shotAt, music: Boolean(d.music), findable: Object.assign(new Set(sendable.map((r) => `${r.section}:${r.i}`)), { youtube: Boolean(d.youtube) }), ways };
+  const scriptWith = { shots: shotAt, music: Boolean(d.music) || wide.score, findable: Object.assign(new Set(sendable.map((r) => `${r.section}:${r.i}`)), { youtube: Boolean(d.youtube) }), ways };
   const filmNotes = notesOf(null);
   /* Two rows: the film's name with Export at its end, then what it is with the ways of looking at it. They were one row that wrapped wherever the name's length put the break, and Export was usually alone on the second line. */
   const top = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
@@ -611,7 +612,7 @@ export function renderFilm(d: FilmPageData): string {
         ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}"><span data-content>${arrivedSays(d.fresh.size)}</span> <a href="/p/${esc(d.projectId)}/film?lens=todo" style="font-weight:600;color:${C.ink};text-decoration:none">See them in To do</a></div>`
         : ""
     }`;
-  const now = renderNow(d.projectId, playing, film.totalS, { under: lens === "film" || scriptOpen ? standsCard : lens === "timeline" ? `<div class="tl-side">${timeSide(d.projectId, film, Boolean(d.music), firstAt)}${standsCard}</div>` : "", music: d.music ? musicSrc(d.music) : null, house: wide.house, loop: wide.loop, score: wide.score && !d.music });
+  const now = renderNow(d.projectId, playing, film.totalS, { under: lens === "film" || scriptOpen ? standsCard : lens === "timeline" ? `<div class="tl-side">${timeSide(d.projectId, film, Boolean(d.music), firstAt)}${standsCard}</div>` : "", music: d.music ? musicSrc(d.music) : null, house: wide.house, loop: wide.loop, score: wide.score && !d.music, touches: wide.touches });
   /* The Timeline lens has a room of its own: the film's name and the ways of seeing it, then the player with the line that is on beside it, then the strip the width of the page (src/ui/pages/film-timeline.ts). */
   if (lens === "timeline") {
     return `<div class="film-room film-time">
@@ -625,7 +626,7 @@ export function renderFilm(d: FilmPageData): string {
   ${TALK_SCRIPT}
   ${LOOK_SCRIPT}
   ${playerScript()}
-  ${d.live ? liveScript() : ""}`;
+  ${d.live ? liveScript() : ""}${quietScript(d.projectId, toListen(film, d.clips ?? []))}`;
   }
   if (lens !== "film") {
     return `<div class="film-room${scriptOpen ? " film-board" : ""}"${d.rev ? ` data-film-rev="${esc(d.rev)}"` : ""}>
@@ -639,7 +640,7 @@ export function renderFilm(d: FilmPageData): string {
   ${TALK_SCRIPT}
   ${LOOK_SCRIPT}
   ${playerScript()}
-  ${d.live ? liveScript() : ""}`;
+  ${d.live ? liveScript() : ""}${quietScript(d.projectId, toListen(film, d.clips ?? []))}`;
   }
   return `<div class="film-room film-board"${d.rev ? ` data-film-rev="${esc(d.rev)}"` : ""}>
   ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide, takesLook: d.takesLook ?? false })}
@@ -697,5 +698,5 @@ export function renderFilm(d: FilmPageData): string {
   ${TALK_SCRIPT}
   ${LOOK_SCRIPT}
   ${playerScript()}
-  ${d.live ? liveScript() : ""}`;
+  ${d.live ? liveScript() : ""}${quietScript(d.projectId, toListen(film, d.clips ?? []))}`;
 }

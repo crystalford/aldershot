@@ -1445,6 +1445,7 @@ ALTER TABLE film_reels ADD COLUMN sees TEXT;
 ALTER TABLE film_clips ADD COLUMN reel_id TEXT;
 ALTER TABLE film_clips ADD COLUMN cut INTEGER;
 ALTER TABLE film_clips ADD COLUMN crop TEXT;
+ALTER TABLE film_clips ADD COLUMN quiet TEXT;
 ALTER TABLE film_takes ADD COLUMN voice TEXT;
 ALTER TABLE film_drawings ADD COLUMN depth_why TEXT;
 ALTER TABLE film_drawings ADD COLUMN depth_at INTEGER;
