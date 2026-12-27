@@ -10,6 +10,7 @@
  *      SAME undo-wrapped handler, or ⌘Z reverts only half of them.
  *   2. Never bind keys while focus is in an input or textarea.
  */
+import { reelView } from "../film-player.ts";
 
 export const CLIENT_JS = String.raw`
 /* WHAT WENT WRONG ON THIS PAGE (src/site-errors.ts): an error nothing caught, and a promise nobody waited on, sent to
@@ -7250,6 +7251,7 @@ if (barWork) {
 {
   const AT_ONCE = 4, NEAR = "700px", TRIES = 4, WIDE = 640;
   const want = [], taken = new Set();
+  const reelView = ${reelView.toString()};
   let going = 0;
   const next = () => {
     while (going < AT_ONCE && want.length) {
@@ -7263,9 +7265,13 @@ if (barWork) {
         v.onloadeddata = v.onseeked = v.onerror = null;
         if (ok) {
           try {
-            const c = document.createElement("canvas"), w = Math.min(WIDE, v.videoWidth);
-            c.width = w; c.height = Math.round(w * v.videoHeight / v.videoWidth);
-            c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+            /* The part of the frame the film shows, where it shows only part of it. */
+            const vw = v.videoWidth, vh = v.videoHeight;
+            const r = v.dataset.part ? reelView(v.dataset.part.split(",").map(Number), vw / vh, 16 / 9, 0, 0) : [0, 0, 1, 1];
+            const sw = (r[2] - r[0]) * vw, sh = (r[3] - r[1]) * vh;
+            const c = document.createElement("canvas"), w = Math.round(Math.min(WIDE, sw));
+            c.width = w; c.height = Math.round(w * sh / sw);
+            c.getContext("2d").drawImage(v, r[0] * vw, r[1] * vh, sw, sh, 0, 0, c.width, c.height);
             v.poster = c.toDataURL("image/jpeg", 0.82);
           } catch (e) { ok = false; }
         }

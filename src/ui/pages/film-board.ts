@@ -29,6 +29,13 @@ export const unvoiced = (b: ComputedBlock) => b.sound.mode === "vo" && b.sound.s
 export const NEEDS_PICTURE = "No picture yet", NEEDS_CLIP = "A clip plays here", NEEDS_LOOK = "A new picture, waiting for you to check", IN_SCENE = "One scene";
 
 /**
+ * The part of the file a clip shows, for its small picture to show as well: a
+ * card held the whole frame of a clip the film crops, names in a live chat
+ * and all (26 Dec). The page cuts it out as the film does (src/ui/client.ts).
+ */
+const part = (view: { box: readonly number[] } | undefined): string => (view ? ` data-part="${view.box.join(",")}"` : "");
+
+/**
  * THE SHOT, SMALL: its own frame as the film has it (src/film-render.ts,
  * shotFrame: the same drawing the render machine encodes), with a still or
  * a montage's pictures asked for where they are kept; or its clip, held on
@@ -45,11 +52,11 @@ export function shotThumb(p: PlayShot | undefined, frame?: SceneFrame): string {
   /* A clip in a scene's window: the clip itself, a little way in, so its first frame's fade isn't its picture. */
   if (p.scene && p.clip && !p.montage) return `<video muted playsinline preload="none" tabindex="-1" aria-hidden="true" data-thumb="${esc(p.clip.src)}#t=${(p.clip.fromS + Math.max(0.1, Math.min(p.dur, p.clip.durS ?? p.dur) * 0.4)).toFixed(1)}"></video>`;
   /* A title card over a clip: the clip, with its words on it (src/film-title.ts). */
-  if (p.clip && p.title) return `<video muted playsinline preload="none" tabindex="-1" aria-hidden="true" data-thumb="${esc(p.clip.src)}#t=${(p.clip.fromS + 0.1).toFixed(1)}"></video><span style="position:absolute;inset:0">${dataWords(p.title)}</span>`;
-  if (p.clip && !p.montage) return `<video muted playsinline preload="none" tabindex="-1" aria-hidden="true" data-thumb="${esc(p.clip.src)}#t=${Math.max(0.1, p.clip.fromS)}"></video>`;
+  if (p.clip && p.title) return `<video muted playsinline preload="none" tabindex="-1" aria-hidden="true" data-thumb="${esc(p.clip.src)}#t=${(p.clip.fromS + 0.1).toFixed(1)}"${part(p.clip.view)}></video><span style="position:absolute;inset:0">${dataWords(p.title)}</span>`;
+  if (p.clip && !p.montage) return `<video muted playsinline preload="none" tabindex="-1" aria-hidden="true" data-thumb="${esc(p.clip.src)}#t=${Math.max(0.1, p.clip.fromS)}"${part(p.clip.view)}></video>`;
   /* Several clips under one line: the first of them. */
   const cut = p.montage?.cuts[0];
-  if (cut?.video) return `<video muted playsinline preload="none" tabindex="-1" aria-hidden="true" data-thumb="${esc(cut.image)}#t=${Math.max(0.1, cut.from ?? 0)}"></video>`;
+  if (cut?.video) return `<video muted playsinline preload="none" tabindex="-1" aria-hidden="true" data-thumb="${esc(cut.image)}#t=${Math.max(0.1, cut.from ?? 0)}"${part(cut.view)}></video>`;
   const pics: Record<string, string> = {};
   if (p.image) pics[p.image] = p.image;
   for (const c of p.montage?.cuts ?? []) if (c.image) pics[c.image] = c.image;
@@ -116,7 +123,7 @@ export const quietSays = (d: number, mode: string, music: boolean): string => (m
 export function kindName(b: ComputedBlock, p: PlayShot | undefined): string {
   if (isTitleCard(b)) return "Title card";
   if (pictureNeed(b) === "empty") return b.sound.mode === "sync" ? "Clip needed" : b.picture.kind === "you" ? "You on camera, to film" : b.picture.kind === "wanted" || b.picture.kind === "found" || b.picture.kind === "archive" ? "Clip or photo needed" : b.picture.kind === "gen" ? "Picture to make" : b.picture.kind === "card" ? "Title card to make" : "Drawing to make";
-  if (p?.montage) return "Pictures, cut together";
+  if (p?.montage) return p.montage.cuts.every((c) => c.video) ? "Clips, cut together" : "Pictures, cut together";
   if (p?.look === "clip") return b.picture.kind === "you" ? "You on camera" : "Clip";
   if (p?.photo) return "Photo";
   if (p?.bare && p.find) return "Clip, on its way";

@@ -93,6 +93,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
         <canvas class="now-globe" width="${GLOBE_PAGE.w}" height="${GLOBE_PAGE.h}"${first.look === "globe" ? "" : " hidden"} style="position:absolute;inset:0;width:100%;height:100%"></canvas>
         <canvas class="now-deep" width="${DEPTH_PAGE.w}" height="${DEPTH_PAGE.h}" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></canvas>
         <video class="now-clip" muted playsinline preload="metadata"${first.look === "clip" && first.clip ? ` src="${esc(first.clip.src)}"` : " hidden"} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>
+        <video class="now-spare" muted playsinline preload="auto" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>
         <div class="now-title"${first.title ? "" : " hidden"} style="position:absolute;inset:0;pointer-events:none">${dataWords(first.title ?? "")}</div>
         ${shots.some((x) => x.stage) ? `<style>${FILM_FONT_CSS}</style><canvas class="now-scene" width="960" height="540" hidden style="position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover"></canvas>` : ""}
         ${youSvg("now-you", first.look !== "you")}
@@ -289,7 +290,39 @@ function mount(root, dataEl, drive) {
   const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   let T = 0, playing = false, t0 = 0, T0 = 0, last = -1, audio = null;
   const audios = new Map();
-  const clipEl = q("now-clip"), titleEl = q("now-title");
+  const titleEl = q("now-title");
+  /* THE CLIP AFTER THIS ONE, OPENED BEFORE ITS CUT. One player was given each file as its cut arrived, and the frame was
+     black until the file had opened: under a line that runs three clips, black in the middle of a sentence (26 Dec, seen
+     on the owner's film). There are two, and while one plays the other opens the next file and stands on its first frame;
+     at the cut they change places, and the names with them, so "now-clip" is always the one on screen. */
+  let clipEl = q("now-clip"), spareEl = q("now-spare");
+  const onClip = (src) => {
+    if (clipEl.getAttribute("src") === src) return;
+    if (!spareEl || spareEl.getAttribute("src") !== src) { clipEl.setAttribute("src", src); return; }
+    const was = clipEl;
+    clipEl = spareEl; spareEl = was;
+    was.pause(); was.muted = true; was.hidden = true;
+    was.className = "now-spare"; clipEl.className = "now-clip";
+  };
+  /* What plays after what is on: the next cut under this line, or what the next shot opens on. Null when that is no clip. */
+  const clipAfter = (k, lt) => {
+    const sh = shots[k], next = shots[k + 1], of = (c) => (c && c.video ? { src: c.image, at: c.from || 0, view: c.view } : null);
+    if (sh.montage) {
+      const starts = montageCuts(sh.dur, sh.montage.cuts.length, sh.montage.edges);
+      for (let i = 0; i < starts.length; i++) if (starts[i] > lt) return of(sh.montage.cuts[i]);
+    }
+    if (!next || next.scene) return null;
+    if (next.montage) return of(next.montage.cuts[0]);
+    return next.look === "clip" && next.clip ? { src: next.clip.src, at: next.clip.fromS || 0, view: next.clip.view } : null;
+  };
+  const openNext = (k, lt) => {
+    if (!spareEl) return;
+    const c = clipAfter(k, lt);
+    if (!c || clipEl.getAttribute("src") === c.src || spareEl.getAttribute("src") === c.src) return;
+    spareEl.setAttribute("src", c.src);
+    try { spareEl.currentTime = c.at; } catch (e) {}
+    frameClip(spareEl, c.view, 0);
+  };
   /* A take read to camera over the shot's picture (src/film-takes.ts, TAKE_LAYOUTS): boxed in the top right corner as the
      canvas boxes it, or the right half with the picture squeezed into the left. Quiet: its sound is the shot's voice. */
   const insetBox = q("now-inset");
@@ -487,8 +520,8 @@ function mount(root, dataEl, drive) {
     if (clipEl) {
       /* In a scene, the clip is the scene's. */
       const plain = sh.look === "clip" && !sh.scene;
+      if (plain && sh.clip) onClip(sh.clip.src);
       clipEl.hidden = !plain;
-      if (plain && sh.clip && clipEl.getAttribute("src") !== sh.clip.src) clipEl.setAttribute("src", sh.clip.src);
       if (!plain) clipEl.pause();
       /* Heard only where the shot's sound is the clip's own ("Use its own sound"). */
       clipEl.muted = !(plain && sh.clip && sh.clip.sound);
@@ -628,10 +661,10 @@ function mount(root, dataEl, drive) {
       const cut = sh.montage.cuts[on];
       if (clipEl) {
         const vid = Boolean(cut && cut.video);
+        if (vid) onClip(cut.image);
         clipEl.hidden = !vid;
         clipEl.muted = true;
         if (vid) {
-          if (clipEl.getAttribute("src") !== cut.image) clipEl.setAttribute("src", cut.image);
           frameClip(clipEl, cut.view, 0);
           const stop = cut.till ? Math.max(0, cut.till - (cut.from || 0) - 0.05) : Infinity;
           const want = (cut.from || 0) + Math.min(stop, Math.max(0, lt - starts[on]));
@@ -651,6 +684,8 @@ function mount(root, dataEl, drive) {
         beepWas = key;
       }
     } else { montageWas = ""; beepWas = ""; }
+    /* Only while the film plays: a page that is only looked at opens nothing ahead. */
+    if (playing && clipEl) openNext(k, lt);
     if (sh.captions) {
       /* The last few words said so far, at the plan's pace. */
       const said = Math.min(ws.length, Math.floor(lt * CAPS_WPS) + 1);
@@ -703,6 +738,8 @@ function mount(root, dataEl, drive) {
     /* A beep heard on pressing Play belongs to no cut: start counting from the cut the clock is already in. */
     beepWas = ""; tailAt = 0;
     playing = true; T0 = T; t0 = performance.now(); last = -1;
+    /* Opened on the press itself, so a browser that asks for a press before a video is heard counts this one for both. */
+    if (spareEl && spareEl.load && !spareEl.getAttribute("src")) spareEl.load();
     if (tune) { tuneTo(T); tuneAt = t0; tune.volume = 0; tune.play().catch(() => {}); }
     requestAnimationFrame(tick);
   };
