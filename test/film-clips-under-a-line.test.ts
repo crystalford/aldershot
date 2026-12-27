@@ -42,7 +42,7 @@ test("a script puts more clips under the words the one above them is under, in o
   const { parts, problems } = cuesIn(SCRIPT.split("\n\n")[1]);
   assert.deepEqual(problems, []);
   assert.equal(parts.length, 1);
-  assert.deepEqual(parts[0].cues.map((c) => c.link), [{ url: url(1), atS: 60, tillS: 64, who: "A channel", terms: "public domain", crop: [0, 0.12, 0.74, 0.88], then: [{ url: url(2), atS: 120, tillS: 124, who: "Another", terms: "public domain" }, { url: url(3), atS: 180, tillS: 184, crop: [0.1, 0, 1, 0.9] }] }]);
+  assert.deepEqual(parts[0].cues.map((c) => c.link), [{ url: url(1), atS: 60, tillS: 64, who: "A channel", terms: "public domain", crop: [0, 0.12, 0.74, 0.88], then: [{ what: "The second", url: url(2), atS: 120, tillS: 124, who: "Another", terms: "public domain" }, { what: "The third", url: url(3), atS: 180, tillS: 184, crop: [0.1, 0, 1, 0.9] }] }]);
   const bad = (cue: string, line = "Words.") => cuesIn(`${line}\n${cue}`).problems.join(" ");
   assert.match(bad(`[then: x | ${url(1)}]`), /no clip above it/);
   assert.match(bad(`[clip: x | ${url(1)}]\n[then: y]`), /needs a link/);

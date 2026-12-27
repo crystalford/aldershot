@@ -201,7 +201,7 @@ export interface FilmPlan {
 /** Part of a frame: left, top, right, bottom, each from 0 to 1. */
 export type Box = [number, number, number, number];
 /** A clip cut to under a line that has one already. */
-export interface NextClip { url: string; atS?: number; tillS?: number; who?: string; terms?: string; crop?: Box; look?: ClipLook }
+export interface NextClip { /** What is seen in it, as the script says. */ what?: string; url: string; atS?: number; tillS?: number; who?: string; terms?: string; crop?: Box; look?: ClipLook }
 /**
  * HOW A QUIET CLIP IS SHOWN (decision 101): where on the screen it is, the
  * rest of it black; how fast it runs, as a part of its own speed; and a few
@@ -452,7 +452,7 @@ const RULE_KINDS: readonly SectionRuleKind[] = ["len", "order", "declare", "drop
 function linkOf(v: unknown, path: string, first: boolean): NonNullable<SectionRule["link"]> {
   const l = v as Record<string, unknown>;
   if (typeof l !== "object" || l === null || Array.isArray(l)) fail(path, "expected an object");
-  const may = ["url", "atS", "tillS", "who", "terms", "crop", "look", ...(first ? ["by", "title", "said", "then"] : [])];
+  const may = ["url", "atS", "tillS", "who", "terms", "crop", "look", ...(first ? ["by", "title", "said", "then"] : ["what"])];
   for (const k of Object.keys(l)) if (!may.includes(k)) fail(`${path}.${k}`, "not part of a link");
   const url = str(l.url, `${path}.url`).trim();
   if (!/^https?:\/\/\S+$/i.test(url)) fail(`${path}.url`, "a link has to be a web address");
@@ -464,8 +464,10 @@ function linkOf(v: unknown, path: string, first: boolean): NonNullable<SectionRu
   const look = l.look === undefined ? undefined : lookOf(l.look);
   if (look === null) fail(`${path}.look`, "expected where it is on the screen, how fast it runs, or a few words for its corner");
   if (l.then !== undefined && !(Array.isArray(l.then) && l.then.length > 0 && l.then.length < CLIPS_A_LINE)) fail(`${path}.then`, `expected one to ${CLIPS_A_LINE - 1} more clips`);
+  const what = l.what === undefined ? "" : str(l.what, `${path}.what`).trim();
   const who = l.who === undefined ? "" : str(l.who, `${path}.who`).trim(), terms = l.terms === undefined ? "" : str(l.terms, `${path}.terms`).trim();
   return {
+    ...(what ? { what } : {}),
     url,
     ...(l.atS !== undefined ? { atS: l.atS as number } : {}),
     ...(l.tillS !== undefined ? { tillS: l.tillS as number } : {}),

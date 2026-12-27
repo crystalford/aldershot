@@ -13,9 +13,10 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { scriptToPlan, ScriptError } from "../src/film-script.ts";
-import { scriptOf, swapScript, type Swap } from "../src/film-swap.ts";
+import { swapScript, type Swap } from "../src/film-swap.ts";
 import { putBack, scriptsBefore, seeSwap, setAside, swapIn, useAside } from "../src/film-swap-store.ts";
 import { addFilmRule, addToFilm, createFilmFromScript, editShot, filmNow, getFilmPlan, getPlannedFilm, openSampleScene, pasteLink, pick, saveFilmPlan, saveFilmScene, setClaim } from "../src/film-store.ts";
+import { filmScript } from "../src/film-write.ts";
 import { filmsTouched } from "../src/film-touched.ts";
 import { addFilmClip, clipOf } from "../src/film-clips.ts";
 import { addFilmTake } from "../src/film-takes.ts";
@@ -285,7 +286,7 @@ test("ACCEPTANCE: the box holds the script as it reads now, and sent back as it 
   for (const script of [para("# One", A, B, "# Two", C, D, E), para("# Act", "## One", A, "# Two", "## Three", B, C), para(A, B)]) {
     const f = await film(script), s0 = (await f.plan()).sections[0].id;
     await editShot(f.db, f.id, await f.plan(), { section: s0, i: 0 }, { line: N });
-    const n = await f.now(), text = scriptOf(n.film), seen = (await seeSwap(f.db, f.id, text, "Dust"))!;
+    const n = await f.now(), text = filmScript(n), seen = (await seeSwap(f.db, f.id, text, "Dust"))!;
     assert.ok(text.includes(N) && !text.includes(A));
     assert.ok(swapSame(seen), text);
     const html = renderSwap({ projectId: "p", title: "Dust", script: text, film: n.film, before: null, aside: [], seen });

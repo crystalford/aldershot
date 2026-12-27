@@ -39,7 +39,7 @@ test("a cue is read by the shape of its parts, in any order; what it says is wha
   assert.deepEqual(cue(`[video: ${U}&t=95 | public domain | 1:00:05]`), { kind: "wanted", what: "youtube.com", link: { url: `${U}&t=95`, atS: 3605, terms: "public domain" } });
   assert.deepEqual((cue(`[clip: x | ${U}&t=95s]`) as any).link.atS, 95, "a time in the link itself is one");
   assert.deepEqual([cue("[draw: Wheels turning into orbits]"), cue("[card: 1957]"), cue("[me: at the desk]"), cue("[clip: A rocket nobody has found yet]")], [{ kind: "sketch", what: "Wheels turning into orbits" }, { kind: "card", what: "1957" }, { kind: "you", what: "at the desk" }, { kind: "wanted", what: "A rocket nobody has found yet" }]);
-  assert.deepEqual([cue("[quiet: The moon's edge | 5 seconds]"), cue("[music: Dust | 0:12]"), cue(`[quiet: A countdown | ${V} | 0:10-0:20]`)], [{ quiet: { kind: "sketch", what: "The moon's edge", secs: 5 } }, { quiet: { kind: "sketch", what: "Dust", secs: 12 } }, { quiet: { kind: "wanted", what: "A countdown", link: { url: V, atS: 10, tillS: 20 }, secs: 10 } }]);
+  assert.deepEqual([cue("[quiet: The moon's edge | 5 seconds]"), cue("[music: Dust | 0:12]"), cue(`[quiet: A countdown | ${V} | 0:10-0:20]`)], [{ quiet: { kind: "sketch", what: "The moon's edge", secs: 5, plain: true } }, { quiet: { kind: "sketch", what: "Dust", secs: 12, plain: true } }, { quiet: { kind: "wanted", what: "A countdown", link: { url: V, atS: 10, tillS: 20 }, secs: 10 } }]);
   assert.equal((cue(`[clip: long | ${V} | 0:00-59:00]`) as any).secs, CUE_MOST_S);
 });
 

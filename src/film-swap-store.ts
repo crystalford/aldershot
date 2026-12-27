@@ -17,12 +17,13 @@
  * ALL OR NOTHING: one batch. And one statement a table, whatever the length
  * of the film: three hours of script is six hundred shots.
  */
+import { cueWords } from "./film-write.ts";
 import { movesBack, movesKept } from "./film-moved.ts";
 import { ulid } from "./id.ts";
 import type { Cue, CueLink } from "./film-cues.ts";
 import { isReal } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
-import { applyShotRules, parseFilmPlan, toldPlan, type FilmPlan, type SectionRule } from "./film-plan.ts";
+import { applyShotRules, parseFilmPlan, toldPlan, type FilmPlan, type NextClip, type SectionRule } from "./film-plan.ts";
 import { CLIP_KINDS, clipOf, filmClips, isPhoto, type FilmClip } from "./film-clips.ts";
 import { drawingOf } from "./film-drawings.ts";
 import { getWide } from "./film-wide.ts";
@@ -47,6 +48,13 @@ export interface SwapSeen {
 
 const ref = (at: string): BlockRef => { const [section, i] = at.split(":"); return { section, i: Number(i) }; };
 
+/** The same, whatever order it was written in and to a hundredth, which is as near as a script says anything: a crop and a bleep read from a script and from the store are the same crop and bleep. */
+const alike = (a: unknown, b: unknown): boolean => {
+  const flat = (v: unknown): unknown => (Array.isArray(v) ? v.map((x) => flat(x) ?? null) : v && typeof v === "object" ? Object.entries(v).filter(([, x]) => x !== undefined).sort(([x], [y]) => (x < y ? -1 : 1)).map(([k, x]) => [k, flat(x)]) : typeof v === "number" ? Math.round(v * 100) / 100 : v ?? null);
+  return JSON.stringify(flat(a)) === JSON.stringify(flat(b));
+};
+const unnamed = ({ what: _, ...n }: NextClip): NextClip => n;
+
 /**
  * WHAT THE SCRIPT'S OWN CUES CHANGE ON SHOTS THAT WERE ALREADY THERE. The
  * same clip as it has, linked or brought in, changes nothing, so a package
@@ -54,7 +62,7 @@ const ref = (at: string): BlockRef => { const [section, i] = at.split(":"); retu
  * the shot. A cue with no link doesn't take a picture away from a shot that
  * has one: it says what is seen, and that is already in.
  */
-function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: boolean; link: boolean }> {
+function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: boolean; link: boolean; /** On for another length than it was: whole seconds. */ secs?: number }> {
   const from = new Map(swap.moves.map((m) => [m.to, m.from]));
   return swap.cues.flatMap(({ at, cue, kept }) => {
     if (!kept) return cue.link ? [{ at, cue, picture: false, link: true }] : [];
@@ -63,14 +71,18 @@ function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: 
     /* A shot that isn't of something real plays no link, whatever link is on it from before: it is made one, and linked again. */
     /* The link it has, with the same part of it and the same clips after it. With another link, or none, a shot of one clip that plays that video is the same too; one of several is not, since the file on it is any one of them. */
     const same = real && (mine && mine.url === cue.link?.url
-      ? (mine.atS ?? 0) === (cue.link.atS ?? 0) && (cue.link.tillS === undefined || mine.tillS === cue.link.tillS) && JSON.stringify([mine.crop ?? null, mine.look ?? null, mine.then ?? null]) === JSON.stringify([cue.link.crop ?? null, cue.link.look ?? null, cue.link.then ?? null])
+      ? alike(mine.atS ?? 0, cue.link.atS ?? 0) && (cue.link.tillS === undefined || alike(mine.tillS, cue.link.tillS)) && alike([mine.crop, mine.look, mine.then?.map(unnamed)], [cue.link.crop, cue.link.look, cue.link.then?.map(unnamed)])
       : !mine?.then && !cue.link?.then && urls.includes(cue.link?.url));
     const link = Boolean(cue.link) && !same;
     /* The same clip, said to be somebody else's: it is credited to them from here on. Not on a shot with a file of the person's own, which isn't the link's. */
     const whose = !link && Boolean(cue.link && mine) && mine!.url === cue.link!.url && (!has.clip || [mine!.url, ...(mine!.then ?? []).map((n) => n.url)].includes(has.clip.stock?.url ?? "")) && ((cue.link!.who !== undefined && cue.link!.who !== mine!.who) || (cue.link!.terms !== undefined && cue.link!.terms !== mine!.terms));
-    const other = !(cue.kind === x.picture.kind || (cue.kind === "wanted" && real)) || cue.what !== x.picture.what;
+    /* Only what its other clips are said to show is new: the same clips, and nothing on the shot is touched. */
+    const named = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && !alike(mine!.then?.map((n) => n.what), cue.link!.then?.map((n) => n.what));
+    const other = !(cue.plain || cue.kind === x.picture.kind || (cue.kind === "wanted" && real)) || cueWords(cue.what) !== cueWords(x.picture.what);
     const again = link || whose, picture = again ? other || Boolean(has.clip) || has.picture || !real : other && !cue.link && !has.clip && !has.picture;
-    return again || picture ? [{ at, cue, picture, link: again }] : [];
+    /* A shot nobody talks over is on for as long as the script says, and a line for as long as it takes to say. */
+    const secs = cue.secs !== undefined && !["vo", "words", "sync"].includes(x.sound.mode) && cue.secs !== Math.round(x.dur) ? cue.secs : undefined;
+    return again || picture || named || secs ? [{ at, cue, picture, link: again || named, ...(secs ? { secs } : {}) }] : [];
   });
 }
 
@@ -193,6 +205,7 @@ export async function swapIn(db: D1Database, projectId: string, script: string, 
   for (const c of cueWork(b, swap)) {
     const r = ref(c.at), name = `“${titleOf(swap.plan, r.section)}”, shot ${r.i + 1}`;
     if (c.picture) write({ kind: "shot", section: r.section, block: r.i, picture: { kind: c.cue.kind, what: c.cue.what }, text: `${name}: the picture is now “${c.cue.what}”.` }, at);
+    if (c.secs) write({ kind: "shot", section: r.section, block: r.i, secs: c.secs, text: `${name}: ${c.secs} second${c.secs === 1 ? "" : "s"} long.` }, at);
     /* The same words over another stretch of the clip: as long as the stretch is. */
     if (c.link && c.cue.own && c.cue.secs && swap.cues.some((x) => x.at === c.at && x.kept)) write({ kind: "shot", section: r.section, block: r.i, secs: c.cue.secs, text: `${name}: as long as its clip, ${c.cue.secs} seconds.` }, at);
     if (c.link) write(linkRule(swap.plan, { ...r, link: c.cue.link! }), at + 1);
