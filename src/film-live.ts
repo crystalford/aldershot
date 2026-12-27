@@ -57,8 +57,8 @@ function hash(text: string): string {
   return (h >>> 0).toString(16).padStart(8, "0");
 }
 
-/** The film's sections and their words, as one string to compare by. */
-export const saidOf = (film: { sections: ReadonlyArray<{ id: string; title: string; blocks: ReadonlyArray<{ sound: { text: string } }> }> }): string => hash(JSON.stringify(film.sections.map((s) => [s.id, s.title, s.blocks.map((b) => b.sound.text)])));
+/** The film's sections and their words, as one string to compare by. A clip that comes in to be heard takes its line's place in the film (src/film-clips.ts, withClipSound), and says the same as before. */
+export const saidOf = (film: { sections: ReadonlyArray<{ id: string; title: string; blocks: ReadonlyArray<{ sound: { text: string; under?: string } }> }> }): string => hash(JSON.stringify(film.sections.map((s) => [s.id, s.title, s.blocks.map((b) => b.sound.under ?? b.sound.text)])));
 
 /** The film as it stands, as a stamp: the same film gives the same stamp, and anything the page shows changing changes it. */
 export function filmStamp(p: LiveParts): string {

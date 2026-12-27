@@ -175,6 +175,12 @@ test("while something is under way it asks every few seconds, and loads the page
   assert.deepEqual(JSON.parse(p.store.get("film-live:/p/p1/film/stamp")!), { open: ["s2"], y: 777 });
 });
 
+test("a heard clip that has come in says what its line said: its landing is not a change of script", () => {
+  const f = (sound: { text: string; under?: string }) => saidOf({ sections: [{ id: "s1", title: "One", blocks: [{ sound }] }] });
+  assert.equal(f({ text: "", under: "You suck." }), f({ text: "You suck." }));
+  assert.notEqual(f({ text: "", under: "You suck." }), f({ text: "You rule." }));
+});
+
 test("ACCEPTANCE: a film at rest on its own page notices what was changed somewhere else, once for each change, and waits while you are typing", async () => {
   const p = stage({ waiting: false, way: "" });
   p.says({ stamp: "aaaa1111", waiting: false });
