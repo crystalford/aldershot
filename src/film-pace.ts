@@ -29,9 +29,9 @@ export const BREATH = {
   /** A line that ends a sentence, and one that runs on into the next. */
   line: 0.4, runOn: 0.1,
   /** Before somebody else starts talking. */
-  before: 0.3,
-  /** After somebody's own words, before a voice; before another clip or a card. */
-  after: 0.7, afterQuiet: 0.3,
+  before: 0.1,
+  /** After somebody's own words, before a voice, which starts while they are still on screen (src/film-joins.ts, HANDOFF); before another clip or a card. */
+  after: 0.25, afterQuiet: 0.3,
   /** The end of a section. */
   section: 0.5,
   /** What is kept of these after a line that is recorded, which has room of its own. */
@@ -57,6 +57,24 @@ export function breathAfter(b: ComputedBlock, next: ComputedBlock | null): numbe
 /** How long a shot is on screen: its own length and its breath. */
 export const onScreenS = (b: Pick<ComputedBlock, "dur" | "breath">): number => r2(b.dur + (b.breath ?? 0));
 
+/** How long a clip is heard for, told to a part of a second, and which video it is from. */
+export interface Exact { s: number; from: string }
+/**
+ * The clips heard for exactly so long, by shot ("section:i"). A shot is whole
+ * seconds, so a stretch of 4.6 was given 5, and then its breath: up to a
+ * second and a third of nobody talking after every one of them, which the
+ * owner heard as "a problem with pacing, timing, flow from narration to phil
+ * talking" (27 Dec). A shot somebody gave a length of its own keeps it.
+ */
+export function exactIn(film: ComputedFilm, heardFor: (section: string, i: number) => Exact | null): Map<string, Exact> {
+  const out = new Map<string, Exact>();
+  for (const s of film.sections) s.blocks.forEach((b, i) => {
+    const e = b.sound.mode === "sync" ? heardFor(s.id, i) : null;
+    if (e && b.dur >= e.s - 0.06 && b.dur - e.s < 1) out.set(`${s.id}:${i}`, e);
+  });
+  return out;
+}
+
 /** The most space a person can ask for before a section, in seconds. */
 export const SPACE_MOST_S = 6;
 /** How much space each section was asked to have before it: the newest rule on each. */
@@ -73,7 +91,7 @@ export function spaces(rules: readonly SectionRule[]): Map<string, number> {
  * breath after it starts. A section told as one
  * scene is timed by its scene and is left alone, but for space asked for.
  */
-export function breathe(film: ComputedFilm, o: { on: boolean; scenes?: ReadonlySet<string>; rules?: readonly SectionRule[] }): ComputedFilm {
+export function breathe(film: ComputedFilm, o: { on: boolean; scenes?: ReadonlySet<string>; rules?: readonly SectionRule[]; /** Clips heard for exactly so long, by shot (`exactIn`). */ exact?: ReadonlyMap<string, Exact> }): ComputedFilm {
   const asked = spaces(o.rules ?? []);
   if (!o.on && !asked.size) return film;
   let at = 0;
@@ -82,8 +100,11 @@ export function breathe(film: ComputedFilm, o: { on: boolean; scenes?: ReadonlyS
     const extra = after ? asked.get(after.id) ?? 0 : 0, scene = o.scenes?.has(s.id) ?? false;
     const blocks = s.blocks.map((b, i) => {
       const own = o.on && !scene && !(k === film.sections.length - 1 && i === last) ? breathAfter(b, s.blocks[i + 1] ?? null) : 0;
+      /* A clip that stops exactly where the script says is on for that long and not the whole second it was rounded up to; and one cut straight to another piece of the same video has nothing between them. */
+      const told = o.on && !scene ? o.exact?.get(`${s.id}:${i}`) : undefined, then = o.exact?.get(`${s.id}:${i + 1}`);
+      const over = told ? r2(told.s - b.dur) : 0, rest = told && then && then.from === told.from ? 0 : own;
       /* A scene's last picture isn't stretched: its clock is its own. The space goes nowhere rather than out of step. */
-      const breath = r2(own + (i === last && !scene ? extra : 0));
+      const breath = r2(over + rest + (i === last && !scene ? extra : 0));
       const c = { ...b, startS: r2(at), endS: r2(at + b.dur + breath), ...(breath ? { breath } : {}) };
       at = r2(at + b.dur + breath);
       return c;

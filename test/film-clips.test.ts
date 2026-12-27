@@ -159,7 +159,7 @@ test("the player's page: a video for the clip, muted, in step with the film's cl
   assert.ok(html.includes('"look":"clip"') && html.includes('"clip":{"src":"/media/u/u1/films/f/clips/a.mp4","durS":7.4,"fromS":0,"sound":false}'));
   const page = readFileSync("src/ui/pages/film-player.ts", "utf8");
   /* Shown on its shot, stopped off it and when the film pauses, and put back where the clock says when it drifts. */
-  assert.match(page, /const plain = sh\.look === "clip" && !sh\.scene;\s*if \(plain && sh\.clip\) onClip\(sh\.clip\.src, sh\.mix\);\s*clipEl\.hidden = !plain;/);
+  assert.match(page, /const plain = sh\.look === "clip" && !sh\.scene;\s*if \(plain && sh\.clip\) onClip\(sh\.clip\.src, sh\.mix, sh\.clip\.fromS \|\| 0, sh\.section \+ ":" \+ sh\.shot\);[^}]*if \(!sh\.montage\) \{ clipEl\.hidden = !plain;/);
   assert.match(page, /if \(!plain\) clipEl\.pause\(\);/);
   assert.match(page, /const stopAudio = \(\) => \{ if \(audio\) \{ audio\.pause\(\); audio = null; \} stopSceneClips\(\); if \(clipEl\) clipEl\.pause\(\); if \(insetEl\) insetEl\.pause\(\); stopEmbed\(\); stopCarry\(\); \};/);
   assert.match(page, /const want = \(sh\.clip\.fromS \|\| 0\) \+ Math\.min\(far, end\);/);

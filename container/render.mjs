@@ -1289,7 +1289,8 @@ function render(plan, res) {
          * THE SHOT BEFORE DISSOLVES INTO IT (src/film-title.ts): that shot's
          * clip, going on from where it had got to, laid over this one's
          * first moments and fading on the player's ease. Its own pass, as
-         * the section's dissolve below is; the sound is copied.
+         * the section's dissolve below is; the sound is copied. One that
+         * holds (src/film-joins.ts, HANDOFF) stays whole and then is gone.
          */
         const mix = cut.mix;
         if (mix && mix.url && Number(mix.dur) > 0) {
@@ -1300,7 +1301,7 @@ function render(plan, res) {
             "-i", out,
             "-ss", Math.max(0, Number(mix.from) || 0).toFixed(3), "-t", ms, "-i", at(mix.url),
             "-filter_complex",
-            `[1:v]${viewFor(mix.url, mix.view) || fillFor(mix.url)},fps=30,format=yuva420p,fade=t=out:st=0:d=${ms}:alpha=1,setpts=PTS-STARTPTS[was];[0:v][was]overlay=eof_action=pass:format=auto,format=yuv420p[v]`,
+            `[1:v]${viewFor(mix.url, mix.view) || fillFor(mix.url)},fps=30,format=yuva420p,${mix.hold === true ? "" : `fade=t=out:st=0:d=${ms}:alpha=1,`}setpts=PTS-STARTPTS[was];[0:v][was]overlay=eof_action=pass:format=auto,format=yuv420p[v]`,
             "-map", "[v]", "-map", "0:a",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
             "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", mixed,
@@ -1415,7 +1416,7 @@ function render(plan, res) {
        * picture is a stream copy, and the list below becomes the one file.
        */
       const carries = (Array.isArray(plan.carries) ? plan.carries : [])
-        .map((x) => ({ cut: Number(x && x.cut), from: Number(x && x.from), at: Number(x && x.at), dur: Number(x && x.dur), fade: x && x.fade === "out" ? "out" : "in" }))
+        .map((x) => ({ cut: Number(x && x.cut), from: Number(x && x.from), at: Number(x && x.at), dur: Number(x && x.dur), fade: x && x.fade === "out" ? "out" : "in", gain: Number(x && x.gain) > 0 && Number(x.gain) < 1 ? Number(x.gain) : 1 }))
         .filter((x) => Number.isInteger(x.cut) && cuts[x.cut] && cuts[x.cut].url && x.from >= 0 && x.at >= 0 && x.dur > 0 && x.dur <= 5)
         .slice(0, 200);
       if (carries.length) {
@@ -1424,7 +1425,7 @@ function render(plan, res) {
         carries.forEach((x) => args.push("-ss", x.from.toFixed(3), "-t", x.dur.toFixed(3), "-i", at(cuts[x.cut].url)));
         const g = carries.map((x, k) => {
           const ms = Math.round(x.at * 1000);
-          return `[${k + 1}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,afade=t=${x.fade}:st=0:d=${x.dur.toFixed(3)},adelay=${ms}|${ms}[c${k}]`;
+          return `[${k + 1}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,afade=t=${x.fade}:st=0:d=${x.dur.toFixed(3)}${x.gain < 1 ? `,volume=${x.gain.toFixed(3)}` : ""},adelay=${ms}|${ms}[c${k}]`;
         });
         g.push("[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[main];[main]" + carries.map((_, k) => `[c${k}]`).join("") + `amix=inputs=${carries.length + 1}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]`);
         const joined = `${dir}/joined.mp4`;

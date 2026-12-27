@@ -218,6 +218,30 @@ test("the clip after the one playing is opened before its cut, stands at its sta
   assert.deepEqual([spare.className, spare.hidden, spare.paused], ["now-spare", true, true]);
 });
 
+test("two moments of one file change places too, one that runs on doesn't, and somebody finishing stays on as the voice starts", () => {
+  const his = (shot: number, startS: number, dur: number, fromS: number) => ({ ...shots[0], shot, startS, dur, look: "clip", clip: { src: "/media/him.mp4", durS: 90, fromS, sound: true } }) as unknown as PlayShot;
+  const cuts = [["/media/two.mp4", 3], ["/media/three.mp4", 9]].map(([image, from]) => ({ image, credit: null, video: true as const, from }));
+  const line = { ...shots[0], shot: 4, startS: 12, dur: 6, look: "picture", image: null, clip: null, montage: { cuts }, mix: { src: "/media/him.mp4", from: 48, dur: 1.2, hold: true } } as unknown as PlayShot;
+  const p = stage("", [his(1, 0, 4, 10), his(2, 4, 4, 14), his(3, 8, 4, 44), line]), { clip, spare } = withClips(p);
+  (p.els["now-big"] as unknown as { fire: (k: string) => void }).fire("click");
+  p.run(16); p.run(3900);
+  assert.equal(spare.getAttribute("src"), null, "the second shot is the same file running on: nothing is opened");
+  p.run(300);
+  assert.equal(clip.className, "", "and nothing changes places");
+  p.run(2000);
+  assert.deepEqual([spare.getAttribute("src"), spare.currentTime], ["/media/him.mp4", 44], "the third is another moment of it, opened there");
+  p.run(2000);
+  assert.deepEqual([spare.className, spare.hidden, spare.muted, clip.hidden], ["now-clip", false, false, true], "and at the cut that one is on, heard");
+  p.run(3000);
+  assert.equal(clip.getAttribute("src"), "/media/two.mp4");
+  p.run(1100);
+  assert.deepEqual([clip.className, clip.hidden, spare.hidden, spare.muted, spare.paused], ["now-clip", false, false, true, false], "the line starts, and he is still there, quiet and moving, over its picture");
+  assert.equal((spare as unknown as { style: Record<string, string> }).style.opacity, "1");
+  p.run(1000);
+  assert.deepEqual([spare.hidden, spare.paused], [true, true], "then he is gone");
+  assert.equal(clip.hidden, false);
+});
+
 test("a jump to a clip nobody opened still plays it", () => {
   const at = (n: number) => ({ ...shots[0], shot: n + 1, startS: n * 5, dur: 5, look: "clip", clip: { src: `/media/${n}.mp4`, durS: 30, fromS: 0, sound: false } }) as unknown as PlayShot;
   const p = stage("", [0, 1, 2, 3].map(at)), { clip } = withClips(p);

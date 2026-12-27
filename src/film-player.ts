@@ -144,7 +144,9 @@ export interface PlayShot {
   /** When a clip's own sound is heard, in seconds into the shot: it comes in on its first word and goes as its last one ends (decision 100). */
   heard?: { from: number; to: number; /** How long it takes to come in and to go. No `go` when it runs on into the next shot. */ come?: number; go?: number };
   /** What the shot before it dissolves out of, over this one's start: that clip, from where it had got to. */
-  mix?: { src: string; from: number; dur: number; view?: ReelLook };
+  mix?: { src: string; from: number; dur: number; view?: ReelLook; /** It stays as it is for all of it, and cuts: somebody still on screen as the voice starts (src/film-joins.ts, HANDOFF). */ hold?: true };
+  /** How loud what runs on past the shot is: low, under a voice. Full when absent. */
+  under?: number;
   /** How much of the shot is a breath after its last word (src/film-pace.ts). */
   breath?: number;
   /** A still with no camera of its own, drifting the way the shot before it was. */

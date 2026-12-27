@@ -301,7 +301,7 @@ export interface FilmCut {
   clipKey?: string;
   clip?: { over: string; from: number; till?: number; sound: boolean; /** The moments a tone is over what is heard, in seconds into the shot. */ bleep?: Array<[number, number]>; /** A shot of an old film: its picture's box and its push (src/film-player.ts, `reelView`). */ view?: ReelLook; /** When its own sound is heard, in seconds into the shot, and how long it takes to come and go (src/film-joins.ts). */ heard?: { from: number; to: number; come?: number; go?: number } };
   /** The shot before it dissolves into it (src/film-title.ts): that clip's file, from where it had got to, laid over this one's start and fading. */
-  mix?: { key: string; from: number; dur: number; view?: ReelLook; url?: string };
+  mix?: { key: string; from: number; dur: number; view?: ReelLook; hold?: true; url?: string };
   url?: string;
   /**
    * A MONTAGE WITH VIDEO IN IT (src/film-montage.ts, since 18 Dec). Its marks
@@ -367,7 +367,7 @@ export interface FilmRenderPlan {
    * seconds in, laid at `at` in the film for `dur`, rising in or falling
    * out. Absent when nothing crosses a cut.
    */
-  carries?: Array<{ cut: number; from: number; at: number; dur: number; fade: "in" | "out" }>;
+  carries?: Array<{ cut: number; from: number; at: number; dur: number; fade: "in" | "out"; gain?: number }>;
   /**
    * The drawing engine's own source, sent once, as the page is sent it
    * (src/sketch.ts, `drawingMotion`): the encoder draws each moment of a
@@ -473,14 +473,14 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(table ? { table } : {}),
       ...(voiceKey ? { voiceKey } : {}),
       ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true), from: s.clip!.fromS, ...(s.clip!.tillS ? { till: s.clip!.tillS } : {}), ...(s.clip!.view ? { view: s.clip!.view } : {}), sound: s.clip!.sound, ...(s.clip!.bleep ? { bleep: s.clip!.bleep } : {}), ...(s.heard ? { heard: s.heard } : {}) } } : {}),
-      ...(s.mix ? { mix: { key: s.mix.src.replace(/^\/media\//, ""), from: s.mix.from, dur: s.mix.dur, ...(s.mix.view ? { view: s.mix.view } : {}) } } : {}),
+      ...(s.mix ? { mix: { key: s.mix.src.replace(/^\/media\//, ""), from: s.mix.from, dur: s.mix.dur, ...(s.mix.hold ? { hold: true as const } : {}), ...(s.mix.view ? { view: s.mix.view } : {}) } } : {}),
       ...(montageClips ? { montageClips } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
       ...(s.inset ? { inset: { key: s.inset.src.replace(/^\/media\//, ""), layout: s.inset.layout } } : {}),
     };
   });
   /* A clip's own sound across its cuts, read from the clip the encoder is sent for that shot. */
-  const carries = soundCarries(shots).map((c) => ({ cut: c.shot, from: c.from, at: c.at, dur: c.dur, fade: c.fade }));
+  const carries = soundCarries(shots).map((c) => ({ cut: c.shot, from: c.from, at: c.at, dur: c.dur, fade: c.fade, ...(c.gain ? { gain: c.gain } : {}) }));
   const moves = cuts.some((c) => c.motion);
   const pushes = cuts.some((c) => c.push);
   const globes = cuts.some((c) => c.globe);

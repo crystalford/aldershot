@@ -317,14 +317,24 @@ function mount(root, dataEl, drive) {
   /* A title dissolves out of the shot before it (src/film-title.ts): the player going off stays a moment, over the one coming on, and fades. */
   let mixing = null;
   const endMix = () => { if (!mixing) return; const v = mixing; mixing = null; v.pause(); v.hidden = true; v.style.opacity = ""; v.style.zIndex = ""; };
-  const onClip = (src, mix) => {
-    if (clipEl.getAttribute("src") === src) return;
+  /* Which cut the player on screen is for, and which the one waiting was opened for. Two cuts can be two moments of ONE
+     file (a story cut down to its best lines), and moving the player on screen is a jump you can see and hear: the other
+     one is standing on that moment already, so they change places, as for another file. Where the file only runs on, it does. */
+  let clipFor = "", spareFor = "";
+  const near = (v, at) => Math.abs((v.currentTime || 0) - at) <= 0.35;
+  const onClip = (src, mix, at, key) => {
+    const same = clipEl.getAttribute("src") === src;
+    if (same && (key === clipFor || near(clipEl, at))) { clipFor = key; return; }
+    const waiting = spareEl && spareEl.getAttribute("src") === src && (!same || near(spareEl, at));
+    clipFor = key;
+    if (same && !waiting) return;
     endMix();
-    if (!spareEl || spareEl.getAttribute("src") !== src) { clipEl.setAttribute("src", src); return; }
+    if (!waiting) { clipEl.setAttribute("src", src); return; }
+    spareFor = "";
     const was = clipEl;
     clipEl = spareEl; spareEl = was;
     was.muted = true;
-    if (mix && playing && !was.hidden && was.getAttribute("src") === mix.src) { mixing = was; was.style.zIndex = "1"; }
+    if (mix && playing && !was.hidden && was.getAttribute("src") === mix.src) { mixing = was; was.style.zIndex = "1"; /* A new shot stops everything; this one goes on moving. */ if (was.paused) was.play().catch(() => {}); }
     else { was.pause(); was.hidden = true; }
     was.className = "now-spare"; clipEl.className = "now-clip";
   };
@@ -339,17 +349,23 @@ function mount(root, dataEl, drive) {
     const sh = shots[k], next = shots[k + 1], of = (c) => (c && c.video ? { src: c.image, at: c.from || 0, view: c.view } : null);
     if (sh.montage) {
       const starts = montageCuts(sh.dur, sh.montage.cuts.length, sh.montage.edges);
-      for (let i = 0; i < starts.length; i++) if (starts[i] > lt) return of(sh.montage.cuts[i]);
+      for (let i = 0; i < starts.length; i++) if (starts[i] > lt) return Object.assign({ wait: starts[i] - lt }, of(sh.montage.cuts[i]));
     }
     if (!next || next.scene) return null;
-    if (next.montage) return of(next.montage.cuts[0]);
-    return next.look === "clip" && next.clip ? { src: next.clip.src, at: next.clip.fromS || 0, view: next.clip.view } : null;
+    const wait = sh.dur - lt;
+    if (next.montage) return Object.assign({ wait: wait }, of(next.montage.cuts[0]));
+    return next.look === "clip" && next.clip ? { src: next.clip.src, at: next.clip.fromS || 0, view: next.clip.view, wait: wait } : null;
   };
   const openNext = (k, lt) => {
     if (!spareEl || mixing) return;
     const c = clipAfter(k, lt);
-    if (!c || clipEl.getAttribute("src") === c.src || spareEl.getAttribute("src") === c.src) return;
-    spareEl.setAttribute("src", c.src);
+    if (!c || !c.src) return;
+    const want = c.src + "@" + c.at;
+    if (spareFor === want && spareEl.getAttribute("src") === c.src) return;
+    /* The same file, running on into the next cut: nothing to open. */
+    if (clipEl.getAttribute("src") === c.src && Math.abs((clipEl.currentTime || 0) + c.wait - c.at) <= 0.4) return;
+    spareFor = want;
+    if (spareEl.getAttribute("src") !== c.src) spareEl.setAttribute("src", c.src);
     try { spareEl.currentTime = c.at; } catch (e) {}
     frameClip(spareEl, c.view, 0);
   };
@@ -476,7 +492,7 @@ function mount(root, dataEl, drive) {
     }
     if (prev && prev.tail && prev.clip && T < sh.startS + prev.tail) {
       const gone = T - sh.startS;
-      return { src: prev.clip.src, at: prev.clip.fromS + prev.dur + gone, vol: 1 - gone / prev.tail };
+      return { src: prev.clip.src, at: prev.clip.fromS + prev.dur + gone, vol: (1 - gone / prev.tail) * (prev.under || 1) };
     }
     return null;
   };
@@ -572,9 +588,9 @@ function mount(root, dataEl, drive) {
     if (clipEl) {
       /* In a scene, the clip is the scene's. */
       const plain = sh.look === "clip" && !sh.scene;
-      if (plain && sh.clip) onClip(sh.clip.src, sh.mix);
-      clipEl.hidden = !plain;
-      if (!plain) clipEl.pause();
+      if (plain && sh.clip) onClip(sh.clip.src, sh.mix, sh.clip.fromS || 0, sh.section + ":" + sh.shot);
+      /* Clips cut together open their own first one below, over whoever is still on. */
+      if (!sh.montage) { clipEl.hidden = !plain; if (!plain) clipEl.pause(); }
       /* Heard only where the shot's sound is the clip's own ("Use its own sound"). */
       clipEl.muted = !(plain && sh.clip && sh.clip.sound);
     }
@@ -720,7 +736,7 @@ function mount(root, dataEl, drive) {
       const cut = sh.montage.cuts[on];
       if (clipEl) {
         const vid = Boolean(cut && cut.video);
-        if (vid) onClip(cut.image);
+        if (vid) onClip(cut.image, on ? null : sh.mix, cut.from || 0, sh.section + ":" + sh.shot + "." + on);
         clipEl.hidden = !vid;
         clipEl.muted = true;
         if (vid) {
@@ -744,7 +760,7 @@ function mount(root, dataEl, drive) {
       }
     } else { montageWas = ""; beepWas = ""; }
     /* Only while the film plays: a page that is only looked at opens nothing ahead. */
-    if (mixing) { if (playing && sh.mix && lt < sh.mix.dur) mixing.style.opacity = (1 - lt / sh.mix.dur).toFixed(3); else endMix(); }
+    if (mixing) { if (playing && sh.mix && lt < sh.mix.dur) mixing.style.opacity = sh.mix.hold ? "1" : (1 - lt / sh.mix.dur).toFixed(3); else endMix(); }
     if (playing && clipEl) openNext(k, lt);
     if (sh.captions) {
       /* The last few words said so far, at the plan's pace. */

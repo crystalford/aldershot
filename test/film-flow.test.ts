@@ -56,7 +56,7 @@ test("how long the picture stays follows what is on either side of it", () => {
   const line = block("vo", "He asks for money."), on = block("vo", "He asks for money,"), his = block("sync", "Tips are what I use."), card = block("breathe", "");
   assert.equal(breathAfter(line, line), BREATH.line);
   assert.equal(breathAfter(on, line), BREATH.runOn, "a sentence that goes on is not stopped in the middle");
-  assert.equal(breathAfter(line, his), 0.7, "a little more before somebody else talks");
+  assert.equal(breathAfter(line, his), 0.5, "a little more before somebody else talks");
   assert.equal(breathAfter(his, line), BREATH.after);
   assert.equal(breathAfter(his, card), BREATH.afterQuiet);
   assert.equal(breathAfter(his, his), BREATH.afterQuiet);

@@ -86,12 +86,38 @@ const EDGE_S = 0.06;
  * HEARD FOR EXACTLY AS LONG AS IT WAS TOLD. Where he runs one sentence into
  * the next there is no gap to stop in, and the rule above let the start of
  * the next one be heard ("…for that day off, but in"). A script that says
- * 1:18-1:31.5 has said where, so nothing is looked for and nothing crosses
- * into the shots either side.
+ * 1:18-1:31.5 has said where, so nothing is looked for, and all that crosses
+ * into the next shot is what a recorded voice covers (HANDOFF).
  */
 function exactly(s: PlayShot & { clip: NonNullable<PlayShot["clip"]> }, stop: number): PlayShot {
   const { quiet: _gaps, stop: _told, ...clip } = s.clip, to = Math.min(stop, s.dur);
   return { ...s, clip, heard: { from: 0, to: round(Math.max(0.1, to - EDGE_S)), come: EDGE_S, go: EDGE_S } };
+}
+
+/**
+ * THE HANDOFF. Somebody finishes, and the voice starts while they are still on
+ * screen; then the picture goes to what the voice is about. Until this, both
+ * changed at once and the owner's film took turns: "it kind of seems to have a
+ * problem with … flow from narration to phil talking" (27 Dec). Where the line
+ * is recorded their own sound goes on low under it and away; where it isn't
+ * yet there is no voice to be under, and what they say next would be heard
+ * and cut off, so only the picture stays.
+ */
+export const HANDOFF = {
+  /** How long they stay, the most of the next picture's time that may take, and the least that is worth it. */
+  s: 1.2, share: 0.4, least: 0.5,
+  /** How loud they are under the voice. */
+  under: 0.14,
+} as const;
+function handoff(was: PlayShot, s: PlayShot, own: number): { mix: NonNullable<PlayShot["mix"]> } | null {
+  const c = was.clip;
+  if (!c || was.section !== s.section || was.over || was.scene || c.tillS || c.view?.place) return null;
+  if (s.sound.mode !== "vo" || s.title || s.scene || s.over || s.mix) return null;
+  const cut = s.montage?.cuts[0];
+  if (s.montage ? !cut?.video || cut.place || cut.corner || cut.cover : s.look !== "clip" || !s.clip) return null;
+  const first = s.montage ? s.montage.edges?.[1] ?? s.dur / s.montage.cuts.length : s.dur;
+  const from = c.fromS + own, dur = round(Math.min(HANDOFF.s, first * HANDOFF.share, (c.durS ?? 0) - from - 0.05));
+  return dur >= HANDOFF.least ? { mix: { src: c.src, from: round(from), dur, hold: true, ...(c.view ? { view: c.view } : {}) } } : null;
 }
 
 /**
@@ -103,6 +129,16 @@ function exactly(s: PlayShot & { clip: NonNullable<PlayShot["clip"]> }, stop: nu
  * into, and is carried further than somebody talking is.
  */
 export function withJoins(shots: PlayShot[]): PlayShot[] {
+  const joined = joinsOf(shots), told = new Set(shots.flatMap((s, k) => (ownSound(s) && s.clip.stop !== undefined ? [k] : [])));
+  return joined.map((s, k) => {
+    /* The one before it stays, and is heard low under a voice that is there to be under. */
+    const by = k && ownSound(shots[k - 1]) ? handoff(joined[k - 1], s, joined[k - 1].dur) : null;
+    if (by) return { ...s, ...by };
+    const after = joined[k + 1], to = told.has(k) && after?.sound.take ? handoff(s, after, s.dur) : null;
+    return to ? { ...s, tail: to.mix.dur, under: HANDOFF.under } : s;
+  });
+}
+function joinsOf(shots: PlayShot[]): PlayShot[] {
   return shots.map((s, k) => {
     if (!ownSound(s)) return s;
     const before = shots[k - 1];
@@ -139,6 +175,8 @@ export interface SoundCarry {
   at: number;
   dur: number;
   fade: "in" | "out";
+  /** How loud it is, when it isn't full. */
+  gain?: number;
 }
 
 export function soundCarries(shots: PlayShot[]): SoundCarry[] {
@@ -146,7 +184,7 @@ export function soundCarries(shots: PlayShot[]): SoundCarry[] {
   shots.forEach((s, k) => {
     if (!s.clip) return;
     if (s.lead) out.push({ shot: k, src: s.clip.src, from: round(s.clip.fromS - s.lead), at: round(s.startS - s.lead), dur: s.lead, fade: "in" });
-    if (s.tail) out.push({ shot: k, src: s.clip.src, from: round(s.clip.fromS + s.dur), at: round(s.startS + s.dur), dur: s.tail, fade: "out" });
+    if (s.tail) out.push({ shot: k, src: s.clip.src, from: round(s.clip.fromS + s.dur), at: round(s.startS + s.dur), dur: s.tail, fade: "out", ...(s.under ? { gain: s.under } : {}) });
   });
   return out;
 }
@@ -158,9 +196,11 @@ const way = { left: "left", right: "right" } as const;
 export function joinSays(s: PlayShot): string[] {
   const out: string[] = [];
   if (s.lead) out.push(`Its own sound comes in ${secs(s.lead)} early, under the shot before.`);
-  if (s.tail) out.push(`Its own sound runs on ${secs(s.tail)} into the next shot as it fades.`);
+  if (s.tail && s.under) out.push(`Its own sound goes on low for ${secs(s.tail)} under the voice after it.`);
+  else if (s.tail) out.push(`Its own sound runs on ${secs(s.tail)} into the next shot as it fades.`);
   if (s.heard && s.heard.to < s.dur - 0.05) out.push(`Its sound stops as the last word ends, and the picture stays ${secs(s.dur - s.heard.to)} longer.`);
-  if (s.mix) out.push(`The shot before it dissolves into it over ${secs(s.mix.dur)}.`);
+  if (s.mix?.hold) out.push(`The clip before it stays on screen for ${secs(s.mix.dur)} as the line starts.`);
+  else if (s.mix) out.push(`The shot before it dissolves into it over ${secs(s.mix.dur)}.`);
   if (s.carried) out.push(`It drifts ${way[s.carried]}, the way the shot before it was moving.`);
   return out;
 }

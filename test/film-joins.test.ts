@@ -134,13 +134,13 @@ test("the shot's page says its joins and where they come from", () => {
 test("the player and the encoder carry it the same way: from the clip's own file, faded to meet the shot at the cut", () => {
   const player = src("src/ui/pages/film-player.ts");
   assert.match(player, /if \(next && next\.lead && next\.clip && T >= next\.startS - next\.lead\) \{\s*const left = next\.startS - T;\s*return \{ src: next\.clip\.src, at: next\.clip\.fromS - left, vol: 1 - left \/ next\.lead \};/);
-  assert.match(player, /if \(prev && prev\.tail && prev\.clip && T < sh\.startS \+ prev\.tail\) \{\s*const gone = T - sh\.startS;\s*return \{ src: prev\.clip\.src, at: prev\.clip\.fromS \+ prev\.dur \+ gone, vol: 1 - gone \/ prev\.tail \};/);
+  assert.match(player, /if \(prev && prev\.tail && prev\.clip && T < sh\.startS \+ prev\.tail\) \{\s*const gone = T - sh\.startS;\s*return \{ src: prev\.clip\.src, at: prev\.clip\.fromS \+ prev\.dur \+ gone, vol: \(1 - gone \/ prev\.tail\) \* \(prev\.under \|\| 1\) \};/);
   assert.match(player, /render\(\);\s*carryStep\(\);/, "every tick of the clock");
   assert.match(player, /stopEmbed\(\); stopCarry\(\); \};/, "and it stops with everything else");
   const enc = src("container/render.mjs");
   const a = enc.indexOf('job.stage = "carrying the sound across the cuts"');
   assert.ok(a > 0 && a < enc.indexOf("const outPath = `${dir}/out.mp4`;"), "before the captions, the clean-up and the loudness pass");
-  assert.match(enc, /afade=t=\$\{x\.fade\}:st=0:d=\$\{x\.dur\.toFixed\(3\)\},adelay=\$\{ms\}\|\$\{ms\}\[c\$\{k\}\]/);
+  assert.match(enc, /afade=t=\$\{x\.fade\}:st=0:d=\$\{x\.dur\.toFixed\(3\)\}\$\{x\.gain < 1 \? `,volume=\$\{x\.gain\.toFixed\(3\)\}` : ""\},adelay=\$\{ms\}\|\$\{ms\}\[c\$\{k\}\]/);
   assert.match(enc, /carries\.forEach\(\(x\) => args\.push\("-ss", x\.from\.toFixed\(3\), "-t", x\.dur\.toFixed\(3\), "-i", at\(cuts\[x\.cut\]\.url\)\)\);/);
   assert.match(enc, /writeFileSync\(listPath, `file '\$\{joined/);
 });
