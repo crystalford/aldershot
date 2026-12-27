@@ -607,6 +607,7 @@ export async function attachFetched(
       startMs: Math.max(0, (job.at_s - (job.from_s ?? 0)) * 1000),
       ...(shot.cut !== undefined ? { cut: shot.cut } : {}),
       ...(shot.find.crop ? { crop: shot.find.crop } : {}),
+      ...(shot.find.look ? { look: shot.find.look } : {}),
     },
     now,
   );

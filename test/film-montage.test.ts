@@ -545,6 +545,6 @@ test("the shot's page: its strip shows a video at the frame it comes in on, says
   assert.ok(html.includes('<video muted playsinline preload="metadata" src="/media/u/u1/films/f/clips/v1.mp4#t=2.0"') && html.includes('<img alt="" src="/media/u/u1/films/f/clips/A.jpg"'));
   assert.match(html, /name="device" value="montage"/, "the montage is offered");
   const player = src("src", "ui", "pages", "film-player.ts");
-  assert.ok(player.includes("const want = (cut.from || 0) + Math.min(stop, Math.max(0, lt - starts[on]));"));
+  assert.ok(player.includes("const want = (cut.from || 0) + Math.min(stop, Math.max(0, lt - starts[on]) * ((cut.view && cut.view.rate) || 1));"));
   assert.ok(player.includes("clipEl.hidden = !vid;") && player.includes("clipEl.muted = true;"));
 });

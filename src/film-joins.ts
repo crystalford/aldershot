@@ -80,6 +80,20 @@ function words(s: PlayShot & { clip: NonNullable<PlayShot["clip"]> }, before: Pl
   return out;
 }
 
+/** How long a sound told exactly where to stop takes to go, and to come: enough that it doesn't click. */
+const EDGE_S = 0.06;
+/**
+ * HEARD FOR EXACTLY AS LONG AS IT WAS TOLD. Where he runs one sentence into
+ * the next there is no gap to stop in, and the rule above let the start of
+ * the next one be heard ("…for that day off, but in"). A script that says
+ * 1:18-1:31.5 has said where, so nothing is looked for and nothing crosses
+ * into the shots either side.
+ */
+function exactly(s: PlayShot & { clip: NonNullable<PlayShot["clip"]> }, stop: number): PlayShot {
+  const { quiet: _gaps, stop: _told, ...clip } = s.clip, to = Math.min(stop, s.dur);
+  return { ...s, clip, heard: { from: 0, to: round(Math.max(0.1, to - EDGE_S)), come: EDGE_S, go: EDGE_S } };
+}
+
 /**
  * The shots with their sound joins: `lead` on a shot whose own sound comes
  * in before it, `tail` on one whose own sound runs on after it. A cut
@@ -93,6 +107,7 @@ export function withJoins(shots: PlayShot[]): PlayShot[] {
     if (!ownSound(s)) return s;
     const before = shots[k - 1];
     const after = shots[k + 1];
+    if (s.clip.stop !== undefined) return exactly(s, s.clip.stop);
     if (!s.clip.quiet || s.clip.quiet.length) return words(s, before, after);
     const { quiet: _none, ...clip } = s.clip;
     const out: PlayShot = { ...s, clip };

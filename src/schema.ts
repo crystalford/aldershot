@@ -2346,6 +2346,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   /* Which of the clips under its line it is, and the part of its frame that is shown (decision 99). */
   { table: "film_clips", column: "cut", ddl: "ALTER TABLE film_clips ADD COLUMN cut INTEGER" },
   { table: "film_clips", column: "crop", ddl: "ALTER TABLE film_clips ADD COLUMN crop TEXT" },
+  /* Where on a black screen it is, how fast it runs and what is in its corner (decision 101). */
+  { table: "film_clips", column: "look", ddl: "ALTER TABLE film_clips ADD COLUMN look TEXT" },
   /* Where its sound goes quiet, measured once in a browser (src/clip-quiet.ts). */
   { table: "film_clips", column: "quiet", ddl: "ALTER TABLE film_clips ADD COLUMN quiet TEXT" },
   /* A take that is a line of somebody's recording, not the person's own reading: whose it is and where it came from (src/film-voices.ts). */

@@ -201,7 +201,34 @@ export interface FilmPlan {
 /** Part of a frame: left, top, right, bottom, each from 0 to 1. */
 export type Box = [number, number, number, number];
 /** A clip cut to under a line that has one already. */
-export interface NextClip { url: string; atS?: number; tillS?: number; who?: string; terms?: string; crop?: Box }
+export interface NextClip { url: string; atS?: number; tillS?: number; who?: string; terms?: string; crop?: Box; look?: ClipLook }
+/**
+ * HOW A QUIET CLIP IS SHOWN (decision 101): where on the screen it is, the
+ * rest of it black; how fast it runs, as a part of its own speed; and a few
+ * words in the corner while it is on ("2013"). And one that is heard: which
+ * moments of it a tone is played over, in seconds from where it comes in.
+ * The person's, from the script.
+ */
+export interface ClipLook { place?: Box; rate?: number; corner?: string; bleep?: Array<[number, number]>; /** Parts of the screen with a plain grey bar over them while it is on: names in a chat. */ cover?: Box[]; /** One that is heard, given to a part of a second: how far in its sound stops, exactly, with no looking for a gap to stop in. */ stop?: number }
+/** The most words bleeped in one clip, and the longest a bleep is. */
+export const COVERS_MOST = 6, BLEEPS_MOST = 20, BLEEP_LONGEST_S = 5;
+/** The slowest a clip is run, and the most words in its corner. */
+export const RATE_LEAST = 0.25, CORNER_MOST = 24;
+const isBox = (b: unknown): b is Box => Array.isArray(b) && b.length === 4 && b.every((n) => typeof n === "number" && n >= 0 && n <= 1) && b[0] < b[2] && b[1] < b[3];
+/** A look as a rule or a row holds it: only what one is made of, or null. */
+export function lookOf(v: unknown): ClipLook | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>, keys = Object.keys(o);
+  if (!keys.length || keys.some((k) => k !== "place" && k !== "rate" && k !== "corner" && k !== "bleep" && k !== "cover" && k !== "stop")) return null;
+  if (o.stop !== undefined && !(typeof o.stop === "number" && Number.isFinite(o.stop) && o.stop > 0)) return null;
+  if (o.cover !== undefined && !(Array.isArray(o.cover) && o.cover.length > 0 && o.cover.length <= COVERS_MOST && o.cover.every(isBox))) return null;
+  if (o.place !== undefined && !isBox(o.place)) return null;
+  if (o.rate !== undefined && !(typeof o.rate === "number" && o.rate >= RATE_LEAST && o.rate < 1)) return null;
+  if (o.corner !== undefined && !(typeof o.corner === "string" && o.corner.trim() && o.corner.length <= CORNER_MOST)) return null;
+  const b = o.bleep as Array<[number, number]> | undefined;
+  if (b !== undefined && !(Array.isArray(b) && b.length > 0 && b.length <= BLEEPS_MOST && b.every((x) => Array.isArray(x) && x.length === 2 && x.every((n) => typeof n === "number" && Number.isFinite(n)) && x[0] >= 0 && x[1] > x[0] && x[1] - x[0] <= BLEEP_LONGEST_S))) return null;
+  return { ...(o.place ? { place: o.place as Box } : {}), ...(o.rate ? { rate: o.rate as number } : {}), ...(o.corner ? { corner: o.corner as string } : {}), ...(o.cover ? { cover: o.cover as Box[] } : {}), ...(o.stop ? { stop: o.stop as number } : {}), ...(b ? { bleep: b.map(([x, y]) => [x, y] as [number, number]) } : {}) };
+}
 /** The most clips one line runs through: a montage's most (src/film-montage.ts). */
 export const CLIPS_A_LINE = 8;
 
@@ -288,7 +315,7 @@ export interface SectionRule {
    * second. Linked, never downloaded (invariant 9); nothing here checks it,
    * and the film says so wherever it shows it (src/film-crew.ts, linkFinds).
    */
-  link?: { url: string; atS?: number; /** Where the part to use ends, whose it is and on what terms, as the person's script says (src/film-cues.ts). Their word, never checked. */ tillS?: number; who?: string; terms?: string; /** Found by Scout, who read what is said there (src/film-hunt.ts): the video's name and the words he chose it for. */ by?: "scout"; title?: string; said?: string; /** The part of its frame to show: left, top, right, bottom, as parts of it. What a copy has round its edges is left out. */ crop?: Box; /** More clips under the same line, cut to in this order after it, each for an equal share of it (decision 99). */ then?: NextClip[] };
+  link?: { url: string; atS?: number; /** Where the part to use ends, whose it is and on what terms, as the person's script says (src/film-cues.ts). Their word, never checked. */ tillS?: number; who?: string; terms?: string; /** Found by Scout, who read what is said there (src/film-hunt.ts): the video's name and the words he chose it for. */ by?: "scout"; title?: string; said?: string; /** The part of its frame to show: left, top, right, bottom, as parts of it. What a copy has round its edges is left out. */ crop?: Box; /** How it is shown there (decision 101). */ look?: ClipLook; /** More clips under the same line, cut to in this order after it, each for an equal share of it (decision 99). */ then?: NextClip[] };
   /**
    * pick: which of a line's takes, or a shot's drawings, is the one in the
    * film — the canvas's "Use this one" and "Pick one to put it back". The
@@ -423,14 +450,17 @@ const RULE_KINDS: readonly SectionRuleKind[] = ["len", "order", "declare", "drop
 function linkOf(v: unknown, path: string, first: boolean): NonNullable<SectionRule["link"]> {
   const l = v as Record<string, unknown>;
   if (typeof l !== "object" || l === null || Array.isArray(l)) fail(path, "expected an object");
-  const may = ["url", "atS", "tillS", "who", "terms", "crop", ...(first ? ["by", "title", "said", "then"] : [])];
+  const may = ["url", "atS", "tillS", "who", "terms", "crop", "look", ...(first ? ["by", "title", "said", "then"] : [])];
   for (const k of Object.keys(l)) if (!may.includes(k)) fail(`${path}.${k}`, "not part of a link");
   const url = str(l.url, `${path}.url`).trim();
   if (!/^https?:\/\/\S+$/i.test(url)) fail(`${path}.url`, "a link has to be a web address");
-  if (l.atS !== undefined && !(Number.isInteger(l.atS) && (l.atS as number) >= 0)) fail(`${path}.atS`, "expected whole seconds from the start");
-  if (l.tillS !== undefined && !(Number.isInteger(l.tillS) && (l.tillS as number) > ((l.atS as number | undefined) ?? 0))) fail(`${path}.tillS`, "expected whole seconds, after where it starts");
+  /* Seconds, and a part of one where the cut needs it: what comes just before a word can be another picture (decision 101). */
+  if (l.atS !== undefined && !(Number.isFinite(l.atS) && (l.atS as number) >= 0)) fail(`${path}.atS`, "expected seconds from the start");
+  if (l.tillS !== undefined && !(Number.isFinite(l.tillS) && (l.tillS as number) > ((l.atS as number | undefined) ?? 0))) fail(`${path}.tillS`, "expected seconds, after where it starts");
   const box = l.crop as unknown[] | undefined;
-  if (box !== undefined && !(Array.isArray(box) && box.length === 4 && box.every((n) => typeof n === "number" && n >= 0 && n <= 1) && (box[0] as number) < (box[2] as number) && (box[1] as number) < (box[3] as number))) fail(`${path}.crop`, "expected left, top, right and bottom, as parts of the frame");
+  if (box !== undefined && !isBox(box)) fail(`${path}.crop`, "expected left, top, right and bottom, as parts of the frame");
+  const look = l.look === undefined ? undefined : lookOf(l.look);
+  if (look === null) fail(`${path}.look`, "expected where it is on the screen, how fast it runs, or a few words for its corner");
   if (l.then !== undefined && !(Array.isArray(l.then) && l.then.length > 0 && l.then.length < CLIPS_A_LINE)) fail(`${path}.then`, `expected one to ${CLIPS_A_LINE - 1} more clips`);
   const who = l.who === undefined ? "" : str(l.who, `${path}.who`).trim(), terms = l.terms === undefined ? "" : str(l.terms, `${path}.terms`).trim();
   return {
@@ -443,6 +473,7 @@ function linkOf(v: unknown, path: string, first: boolean): NonNullable<SectionRu
     ...(l.title !== undefined ? { title: str(l.title, `${path}.title`) } : {}),
     ...(l.said !== undefined ? { said: str(l.said, `${path}.said`) } : {}),
     ...(box !== undefined ? { crop: box as Box } : {}),
+    ...(look ? { look } : {}),
     ...(l.then !== undefined ? { then: (l.then as unknown[]).map((x, k) => linkOf(x, `${path}.then.${k}`, false)) } : {}),
   };
 }

@@ -55,7 +55,7 @@ test("a link rule is closed like the rest", () => {
     { kind: "link", section: "s5", block: 0 },
     { kind: "link", section: "s5", block: 0, link: { url: "ftp://a.b" } },
     { kind: "link", section: "s5", block: 0, link: { url: "https://a.b", atS: -1 } },
-    { kind: "link", section: "s5", block: 0, link: { url: "https://a.b", atS: 1.5 } },
+    { kind: "link", section: "s5", block: 0, link: { url: "https://a.b", atS: "1.5" } },
     { kind: "link", section: "s5", block: 0, link: { url: "https://a.b", file: "x.mp4" } },
     { kind: "link", section: "s5", link: { url: "https://a.b" } },
     { kind: "link", section: "s5", block: 0, link: { url: "https://a.b" }, picture: { kind: "found", what: "x" } },

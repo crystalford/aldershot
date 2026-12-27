@@ -42,7 +42,7 @@
  */
 import { parseQuiet } from "./clip-quiet.ts";
 import { clipsOfFind, type Find } from "./film-crew.ts";
-import type { ComputedFilm, FilmPlan, SectionRule } from "./film-plan.ts";
+import { lookOf, type ClipLook, type ComputedFilm, type FilmPlan, type SectionRule } from "./film-plan.ts";
 import { pictureNeed, type BlockRef } from "./film-needs.ts";
 import { ulid } from "./id.ts";
 
@@ -112,6 +112,8 @@ export interface FilmClip {
   box?: [number, number, number, number] | null;
   /** Which of the clips under its line this is, from 0, where the line has several (decision 99). */
   cut?: number;
+  /** How it is shown: where on a black screen, how fast, and what is in its corner (decision 101). */
+  look?: ClipLook;
   /** Where its sound goes quiet, in seconds into the file (src/clip-quiet.ts). Absent until somebody's browser has measured it; empty when it never does. */
   quiet?: Array<[number, number]>;
   /** Its own sound is the shot's sound ("Use its own sound"). */
@@ -142,22 +144,22 @@ export function cutsOn(clips: FilmClip[], ref: BlockRef, find: Find | null | und
 /** Every clip still on a shot, oldest first: the last of a shot's is the one in the film. */
 export async function filmClips(db: D1Database, projectId: string): Promise<FilmClip[]> {
   const { results } = await db
-    .prepare("SELECT c.id, c.section, c.block, c.r2_key, c.mime, c.dur_ms, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.quiet, r.box AS box FROM film_clips c LEFT JOIN film_reels r ON r.id = c.reel_id WHERE c.project_id = ? AND c.off = 0 ORDER BY c.created_at, c.rowid")
+    .prepare("SELECT c.id, c.section, c.block, c.r2_key, c.mime, c.dur_ms, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look, c.quiet, r.box AS box FROM film_clips c LEFT JOIN film_reels r ON r.id = c.reel_id WHERE c.project_id = ? AND c.off = 0 ORDER BY c.created_at, c.rowid")
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null; credit: string | null; from_url: string | null; licence: string | null; reel_id: string | null; box: string | null; cut: number | null; crop: string | null; quiet: string | null }>();
-  return (results ?? []).map((r) => ({ id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound, tillMs: r.reel_id && r.dur_ms && r.dur_ms > (r.start_ms ?? 0) ? r.dur_ms : null, ...(r.reel_id ? { box: readBox(r.box) } : r.crop ? { box: readBox(r.crop) } : {}), ...(r.cut !== null && r.cut !== undefined ? { cut: r.cut } : {}), ...(r.quiet ? { quiet: parseQuiet(r.quiet) ?? [] } : {}), stock: r.credit && r.from_url ? { credit: r.credit, url: r.from_url, licence: r.licence ?? "" } : null }));
+    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null; credit: string | null; from_url: string | null; licence: string | null; reel_id: string | null; box: string | null; cut: number | null; crop: string | null; look: string | null; quiet: string | null }>();
+  return (results ?? []).map((r) => ({ id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound, tillMs: r.reel_id && r.dur_ms && r.dur_ms > (r.start_ms ?? 0) ? r.dur_ms : null, ...(r.reel_id ? { box: readBox(r.box) } : r.crop ? { box: readBox(r.crop) } : {}), ...(r.cut !== null && r.cut !== undefined ? { cut: r.cut } : {}), ...(r.look ? { look: lookOf(JSON.parse(r.look)) ?? {} } : {}), ...(r.quiet ? { quiet: parseQuiet(r.quiet) ?? [] } : {}), stock: r.credit && r.from_url ? { credit: r.credit, url: r.from_url, licence: r.licence ?? "" } : null }));
 }
 
 /** A clip, put on a shot: the file is already stored when this is written, so a row never points at nothing. */
 export async function addFilmClip(
   db: D1Database,
-  c: { projectId: string; ref: BlockRef; key: string; mime: string; durMs: number | null; from?: { sourceId: string; startMs: number; note: string }; stock?: { credit: string; url: string; licence: string; note: string }; /** Where in the file the shot starts, for a file that isn't a moment of the library (src/home-fetch.ts: the stretch begins before the words). */ startMs?: number; /** Which of the clips under its line this is, and the part of its frame to show (decision 99). */ cut?: number; crop?: [number, number, number, number]; /** The old film it is a shot of (src/film-reels.ts). `durMs` is then where in the file that shot ends. */ reelId?: string },
+  c: { projectId: string; ref: BlockRef; key: string; mime: string; durMs: number | null; from?: { sourceId: string; startMs: number; note: string }; stock?: { credit: string; url: string; licence: string; note: string }; /** Where in the file the shot starts, for a file that isn't a moment of the library (src/home-fetch.ts: the stretch begins before the words). */ startMs?: number; /** Which of the clips under its line this is, and the part of its frame to show (decision 99). */ cut?: number; crop?: [number, number, number, number]; look?: ClipLook; /** The old film it is a shot of (src/film-reels.ts). `durMs` is then where in the file that shot ends. */ reelId?: string },
   now = Date.now(),
 ): Promise<string> {
   const id = ulid(now);
   await db
-    .prepare("INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, credit, from_url, licence, reel_id, cut, crop) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, c.projectId, c.ref.section, c.ref.i, c.key, c.mime, c.durMs, now, c.from?.sourceId ?? null, Math.max(0, Math.round(c.from?.startMs ?? c.startMs ?? 0)), c.from?.note ?? c.stock?.note ?? null, c.stock?.credit ?? null, c.stock?.url ?? null, c.stock?.licence ?? null, c.reelId ?? null, c.cut ?? null, c.crop ? JSON.stringify(c.crop) : null)
+    .prepare("INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, credit, from_url, licence, reel_id, cut, crop, look) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, c.projectId, c.ref.section, c.ref.i, c.key, c.mime, c.durMs, now, c.from?.sourceId ?? null, Math.max(0, Math.round(c.from?.startMs ?? c.startMs ?? 0)), c.from?.note ?? c.stock?.note ?? null, c.stock?.credit ?? null, c.stock?.url ?? null, c.stock?.licence ?? null, c.reelId ?? null, c.cut ?? null, c.crop ? JSON.stringify(c.crop) : null, c.look ? JSON.stringify(c.look) : null)
     .run();
   return id;
 }

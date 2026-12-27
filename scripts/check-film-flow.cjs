@@ -12,7 +12,11 @@
  *     next word is nowhere in the file;
  *   - the title is over the next line's picture, comes up out of the clip
  *     before it, and that picture is still there under the line;
+ *   - the word bleeped is gone, with a tone where it was;
  *   - a quiet clip moves in slowly;
+ *   - a clip told to sit in one part of a black screen, slowed, with a year
+ *     in its corner, is all three, by itself and cut together with another,
+ *     and the part of a clip that is covered is a grey bar;
  *   - there is music under the title, and less of it under the line;
  *   - and nothing in the film is digital silence.
  *
@@ -31,7 +35,7 @@ const link = (n) => `https://www.youtube.com/watch?v=flowcheck0${n}`;
 const SCRIPT = `# Opening
 
 "Tips are what I use on my day off."
-[clip: Asking | ${link(1)} | 0:03-0:08 | A | public domain | own sound]
+[clip: Asking | ${link(1)} | 0:03-0:08 | A | public domain | own sound | bleep 0:04-0:04.6]
 
 [title: THE DAY OFF / Part one | 4 seconds]
 
@@ -40,7 +44,14 @@ It has become part of who he is.
 
 There may have been a time when he needed it, but he has never stopped speaking as that man.
 [clip: The first | ${link(3)} | 0:03-0:07 | C | public domain]
-[then: The second | ${link(4)} | 0:03-0:07 | D | public domain]`;
+[then: The second | ${link(4)} | 0:03-0:07 | D | public domain]
+
+He laughs at himself, a little too long.
+[clip: Laughing | ${link(5)} | 0:03-0:07 | E | public domain | on black 60 20 95 80 | slow 50 | corner 2013]
+
+And he went on doing it for years, in the same chair, with the same face.
+[clip: One year | ${link(6)} | 0:03-0:07 | F | public domain | on black 60 20 95 80 | slow 50 | corner 2013]
+[then: Another | ${link(7)} | 0:03-0:07 | G | public domain | cover 0 50 20 100]`;
 
 const run = (args) => spawnSync('ffmpeg', ['-hide_banner', '-nostats', ...args], { encoding: 'utf8' });
 const probe = (file, entries) => execFileSync('ffprobe', ['-v', 'error', '-show_entries', entries, '-of', 'default=noprint_wrappers=1:nokey=1', file], { encoding: 'utf8' }).trim();
@@ -87,15 +98,22 @@ async function main() {
     return key;
   };
   const WORDS = "aevalsrc=exprs='0.4*sin(2*PI*3000*t)*lt(mod(t,1),0.7)':s=48000";
-  const put = d.prepare('INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, start_ms, own_sound, credit, from_url, licence, cut, crop, quiet) VALUES (?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?,?)');
-  const row = (n, block, key, seconds, start, o = {}) => put.run(`flow-${n}-${id}`, id, sec, block, key, 'video/mp4', seconds * 1000, Date.now() + n, start * 1000, o.own ? 1 : 0, 'Somebody', link(n), 'public domain', o.cut ?? null, o.crop ?? null, o.quiet ?? null);
+  const put = d.prepare('INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, start_ms, own_sound, credit, from_url, licence, cut, crop, quiet, look) VALUES (?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?,?,?)');
+  const row = (n, block, key, seconds, start, o = {}) => put.run(`flow-${n}-${id}`, id, sec, block, key, 'video/mp4', seconds * 1000, Date.now() + n, start * 1000, o.own ? 1 : 0, 'Somebody', link(n), 'public domain', o.cut ?? null, o.crop ?? null, o.quiet ?? null, o.look ?? null);
   /* Cut at 8.4 in the file, in the middle of a word that ends at 8.7. */
-  row(1, 0, file(1, 'red', 14, WORDS), 14, 3.4, { own: true, quiet: JSON.stringify(Array.from({ length: 13 }, (_, i) => [i + 0.7, i + 1])) });
+  row(1, 0, file(1, 'red', 14, WORDS), 14, 3.4, { own: true, look: JSON.stringify({ bleep: [[1, 1.6]] }), quiet: JSON.stringify(Array.from({ length: 13 }, (_, i) => [i + 0.7, i + 1])) });
   row(2, 2, file(2, 'green', 11, 'anullsrc=r=48000:cl=stereo'), 11, 3, { crop: '[0.1,0.1,0.9,0.9]' });
   row(3, 3, file(3, 'blue', 11, 'anullsrc=r=48000:cl=stereo'), 11, 3, { cut: 0 });
   row(4, 3, file(4, 'purple', 11, 'anullsrc=r=48000:cl=stereo'), 11, 3, { cut: 1 });
 
-  const page = await film(), [his, title, line, many] = page.shots;
+  /* Two that turn from orange to cyan at 4 in the file, which is a second in at its own speed and two at half. */
+  const TURNS = JSON.stringify({ place: [0.6, 0.2, 0.95, 0.8], rate: 0.5, corner: '2013' });
+  const turning = (n) => { const key = `u/${user.id}/films/${id}/clips/flow-${n}.mp4`; execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', "color=c=orange:s=640x360:r=25,drawbox=color=cyan:t=fill:enable='gte(t,4)'", '-t', '11', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', path.join(ROOT, 'media', key)]); return key; };
+  row(5, 4, turning(5), 11, 3, { look: TURNS });
+  row(6, 5, turning(6), 11, 3, { cut: 0, look: TURNS });
+  row(7, 5, file(7, 'green', 11, 'anullsrc=r=48000:cl=stereo'), 11, 3, { cut: 1, look: JSON.stringify({ cover: [[0, 0.5, 0.2, 1]] }) });
+
+  const page = await film(), [his, title, line, many, laugh, years] = page.shots;
   process.stdout.write('rendering a film with its breaths, joins, music and sounds on… ');
   await fetch(`${BASE}/p/${id}/film/render`, { method: 'POST', redirect: 'manual' });
   let r;
@@ -119,6 +137,10 @@ async function main() {
     if (Math.abs(3.4 + his.heard.to - 8.75) > 0.06) bad.push(`his sound should go at 8.75 in the file and goes at ${(3.4 + his.heard.to).toFixed(2)}`);
     if (!(last > -35)) bad.push(`his last word isn't heard to its end (${last} dB)`);
     if (!(after < -55)) bad.push(`he is still heard after it (${after} dB)`);
+    /* The word bleeped: his second, 1 to 1.6 seconds in, which is his note at 3 kHz gone and one at 1 kHz there; the word after it is his again. */
+    const b0 = his.startS, gone1 = db(out, b0 + 1.15, b0 + 1.5, 3000), tone1 = db(out, b0 + 1.15, b0 + 1.5, 1000), back = db(out, b0 + 2, b0 + 2.2, 3000), clear = db(out, b0 + 2, b0 + 2.2, 1000);
+    if (!(gone1 < -50 && tone1 > -35)) bad.push(`the word should be bleeped: he is at ${gone1} dB there and the tone at ${tone1}`);
+    if (!(back > -35 && clear < -45)) bad.push(`the bleep should end with the word: after it he is at ${back} dB and the tone at ${clear}`);
     /* The title: up out of the red, over the green, and the green is still there under the line. */
     const at = { first: colour(out, title.startS + 0.04), half: colour(out, title.startS + title.mix.dur / 2), up: colour(out, title.startS + 1.5), line: colour(out, line.startS + 1) };
     if (!red(at.first)) bad.push(`the title should start on the clip before it, red, and is ${at.first}`);
@@ -133,6 +155,20 @@ async function main() {
     const mid = execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', String(many.startS + 0.6), '-i', out, '-frames:v', '1', '-vf', 'crop=iw/2:ih/3:iw/3:ih/4', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 24 });
     const brightest = Math.max(...mid.filter((_, i) => i % 3 === 0)), usual = [...mid].reduce((n, v) => n + v, 0) / mid.length;
     if (brightest - usual > 60) bad.push(`something is written over the clips cut together (${brightest} against ${usual.toFixed(0)})`);
+    /* In one part of a black screen, at half its speed, with a year in its corner. */
+    const part = (t, w, h, x, y) => { const p = execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', String(t), '-i', out, '-frames:v', '1', '-vf', `crop=iw*${w}:ih*${h}:iw*${x}:ih*${y},scale=24:24`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 20 }); const s = [0, 0, 0]; let most = 0; for (let i = 0; i < p.length; i++) { s[i % 3] += p[i]; most = Math.max(most, p[i]); } return { c: s.map((v) => Math.round(v / (p.length / 3))), most }; };
+    for (const [name, s] of [['by itself', laugh], ['cut together', years]]) {
+      const inside = (t) => part(s.startS + t, 0.25, 0.3, 0.65, 0.4).c, left = part(s.startS + 1, 0.5, 0.8, 0.02, 0.1), edge = part(s.startS + 1, 0.02, 0.3, 0.965, 0.4), year = part(s.startS + 1, 0.08, 0.07, 0.88, 0.07);
+      const early = inside(1.5), late = inside(2.4);
+      if (left.most > 45 || edge.most > 45) bad.push(`${name}, the screen round it should be black (${left.most} at its left, ${edge.most} at its right)`);
+      if (!(early[0] > 120 && early[2] < 60)) bad.push(`${name}, at half speed it should still be orange a second and a half in: ${early}`);
+      if (!(late[2] > 120 && late[0] < 60)) bad.push(`${name}, it should be cyan two seconds and more in: ${late}`);
+      if (!(year.most > 180)) bad.push(`${name}, there is no year in its corner (${year.most})`);
+    }
+    const then = years.startS + (years.montage.edges ? years.montage.edges[1] : years.dur / 2);
+    const bar = part(then + 0.4, 0.14, 0.3, 0.03, 0.6).c;
+    if (!(Math.max(...bar) - Math.min(...bar) < 20 && bar[1] > 70 && bar[1] < 170)) bad.push(`the part covered should be plain grey: ${bar}`);
+    if (part(then + 0.4, 0.4, 0.4, 0.3, 0.3).c[1] < 60) bad.push('the clip after it should have the whole screen again');
     /* The music. */
     const under = db(out, title.startS + 0.8, title.startS + title.dur - 0.3), low = db(out, line.startS + 1, line.startS + line.dur), none = Array.from({ length: Math.floor(length) - 2 }, (_, i) => db(out, i + 0.5, i + 1)).filter((x) => x < -70);
     if (!(under > -38)) bad.push(`there is no music under the title (${under} dB)`);
@@ -141,6 +177,6 @@ async function main() {
     console.log(`\n  his last word ${last} dB, then ${after} dB; the title ${at.first} → ${at.half} → ${at.up}, under the line ${at.line}; moved ${push.toFixed(2)} (${jump.toFixed(2)} at the join); music ${under} dB, under the line ${low} dB`);
   }
   if (bad.length) { console.log(`\n✘ film flow — ${bad.join('; ')}`); process.exitCode = 1; }
-  else console.log('\n✔ film flow — he stops on a finished word, the title comes up over the next picture and leaves it there, clips come in on a phrase and move, and there is music under all of it');
+  else console.log('\n✔ film flow — he stops on a finished word, the title comes up over the next picture and leaves it there, clips come in on a phrase and move, and there is music under all of it; a word is bleeped, and a clip told to be slow, dated and in one part of a black screen is all three');
 }
 main().catch((e) => { console.error(e.message); process.exitCode = 1; });

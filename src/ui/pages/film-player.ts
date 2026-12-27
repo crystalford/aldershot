@@ -45,7 +45,7 @@ import { SCENE_FACES } from "../../film-staged.ts";
 import { FILM_FONT_CSS } from "../fontfaces.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
 import { atMoment } from "./look.ts";
-import { dataWords } from "../../film-title.ts";
+import { dataWords, OVER_OPEN } from "../../film-title.ts";
 import { GRAIN_SVG, housePlan } from "../../house.ts";
 
 
@@ -96,7 +96,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
         <canvas class="now-deep" width="${DEPTH_PAGE.w}" height="${DEPTH_PAGE.h}" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></canvas>
         <video class="now-clip" muted playsinline preload="metadata"${first.look === "clip" && first.clip ? ` src="${esc(first.clip.src)}"` : " hidden"} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>
         <video class="now-spare" muted playsinline preload="auto" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>
-        <div class="now-title"${first.title ? "" : " hidden"} style="position:absolute;inset:0;z-index:2;pointer-events:none">${dataWords(first.title ?? "")}</div>
+        <div class="now-title"${first.title || first.over ? "" : " hidden"} style="position:absolute;inset:0;z-index:2;pointer-events:none">${dataWords(first.title ?? (first.over ? OVER_OPEN + first.over + "</svg>" : ""))}</div>
         ${shots.some((x) => x.stage) ? `<style>${FILM_FONT_CSS}</style><canvas class="now-scene" width="960" height="540" hidden style="position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover"></canvas>` : ""}
         ${youSvg("now-you", first.look !== "you")}
         <div class="now-framed"${first.look === "framed" || ((first.look === "ghost" || first.look === "hold") && !first.kinetic) ? "" : " hidden"} style="position:absolute;left:14%;top:12%;width:72%;aspect-ratio:16/9;border-radius:1cqw;background:${first.look === "framed" ? "#121216" : "transparent"};border:1.5px ${first.look === "framed" ? "solid" : "dashed"} rgba(236,236,241,0.5);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6%;text-align:center">${framed(first)}</div>
@@ -177,18 +177,34 @@ const beep = () => {
     o.start(at); o.stop(at + BEEP.len + 0.02);
   } catch (e) {}
 };
+/* A word bleeped (src/film-plan.ts, ClipLook): the clip is silent for that moment and this is heard in its place, for as long as it lasts. */
+let tone = null;
+const bleeping = (on) => {
+  if (!on && !tone) return;
+  try {
+    if (!beepCtx) beepCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (!tone) { const o = beepCtx.createOscillator(); tone = beepCtx.createGain(); tone.gain.value = 0; o.frequency.value = 1000; o.connect(tone).connect(beepCtx.destination); o.start(); }
+    const to = on ? 0.12 : 0;
+    if (tone.__to !== to) { tone.__to = to; tone.gain.setTargetAtTime(to, beepCtx.currentTime, 0.005); }
+  } catch (e) {}
+};
 const stillMove = ${stillMove.toString()};
 const reelView = ${reelView.toString()};
+const OVER_OPEN = ${JSON.stringify(OVER_OPEN).replace(/</g, "\\u003c")};
 /* A shot of an old film fills the frame (reelView): the part of the file to show is stretched over the whole stage. Anything else is the file as it is. */
 const frameClip = (v, view, u) => {
   /* Kept, so the frame is put right the moment the file says what shape it is: before that there is nothing to work it out from, and a paused film isn't drawn again. */
   v.__view = [view, u];
   if (!v.__framed) { v.__framed = true; v.addEventListener("loadedmetadata", () => frameClip(v, v.__view[0], v.__view[1])); }
+  const rate = (view && view.rate) || 1;
+  if (v.playbackRate !== rate) v.playbackRate = rate;
   if (!view || !v.videoWidth || !v.videoHeight) { if (v.style.transform) { v.style.transform = ""; v.style.objectFit = "cover"; } return; }
-  const r = reelView(view.box, v.videoWidth / v.videoHeight, 16 / 9, u, view.push);
+  /* All of the stage, or the part of a black screen it is in; the black is laid over it (src/film-montage.ts). */
+  const p = view.place || [0, 0, 1, 1], pw = p[2] - p[0], ph = p[3] - p[1];
+  const r = reelView(view.box, v.videoWidth / v.videoHeight, (16 * pw) / (9 * ph), u, view.push);
   v.style.objectFit = "fill";
   v.style.transformOrigin = "0 0";
-  v.style.transform = "scale(" + (1 / (r[2] - r[0])).toFixed(5) + "," + (1 / (r[3] - r[1])).toFixed(5) + ") translate(" + (-r[0] * 100).toFixed(4) + "%," + (-r[1] * 100).toFixed(4) + "%)";
+  v.style.transform = (view.place ? "translate(" + (p[0] * 100).toFixed(4) + "%," + (p[1] * 100).toFixed(4) + "%) " : "") + "scale(" + (pw / (r[2] - r[0])).toFixed(5) + "," + (ph / (r[3] - r[1])).toFixed(5) + ") translate(" + (-r[0] * 100).toFixed(4) + "%," + (-r[1] * 100).toFixed(4) + "%)";
 };
 const READ_BAND = ${READ_BAND};
 const G = (${globeEngine.toString()})();
@@ -543,7 +559,9 @@ function mount(root, dataEl, drive) {
     el.draw.hidden = sh.look !== "drawing" || Boolean(sh.ramp);
     /* A generated picture: the file, from the media route. Set only when it changes, so a shot isn't fetched again each time it comes round. */
     /* A title card over a clip: its words, eased in as it starts (src/film-title.ts). */
-    if (titleEl) { titleEl.hidden = !sh.title; if (sh.title) titleEl.innerHTML = sh.title; }
+    /* A title card's words, or what is laid over a clip in a part of the screen or with a year in its corner. */
+    const laidOver = sh.title || (sh.over ? OVER_OPEN + sh.over + "</svg>" : "");
+    if (titleEl) { titleEl.hidden = !laidOver; if (laidOver) titleEl.innerHTML = laidOver; }
     el.img.hidden = sh.look !== "picture";
     el.globe.hidden = sh.look !== "globe";
     /* A still moved with its depth is drawn into its own canvas, shown once its two pictures have arrived (below). */
@@ -629,16 +647,19 @@ function mount(root, dataEl, drive) {
     /* A clip plays from its start for the shot's length, in step with the film's clock: put back where the clock
        says when it has drifted, and left on its last frame when it is shorter than the shot. Paused, it stands on
        the moment the clock is at. */
+    const over = Boolean(sh.clip && sh.clip.sound && sh.clip.bleep && !sh.scene && sh.clip.bleep.some((x) => lt >= x[0] && lt < x[1]));
+    bleeping(playing && over);
     if (sh.look === "clip" && clipEl && sh.clip && !sh.scene) {
       /* A shot of an old film stops where that shot does: its file goes on into the next one. */
       const end = Math.min(sh.clip.durS ? Math.max(0, sh.clip.durS - 0.05) : Infinity, sh.clip.tillS ? Math.max(0, sh.clip.tillS - sh.clip.fromS - 0.05) : Infinity);
       /* From where it comes in: the start of an upload, the moment's start in a video from the library. */
-      const want = (sh.clip.fromS || 0) + Math.min(lt, end);
+      const speed = (sh.clip.view && sh.clip.view.rate) || 1, far = lt * speed;
+      const want = (sh.clip.fromS || 0) + Math.min(far, end);
       frameClip(clipEl, sh.clip.view, lt / Math.max(0.1, sh.dur));
-      const loud = sh.clip.sound ? heardAt(sh.heard, lt) : 1;
+      const loud = over ? 0 : sh.clip.sound ? heardAt(sh.heard, lt) : 1;
       if (clipEl.volume !== loud) clipEl.volume = loud;
       const off = Math.abs((clipEl.currentTime || 0) - want);
-      if (playing && lt < end) {
+      if (playing && far < end) {
         if (off > 0.35) { try { clipEl.currentTime = want; } catch (e) {} }
         if (clipEl.paused) clipEl.play().catch(() => {});
       } else {
@@ -703,7 +724,7 @@ function mount(root, dataEl, drive) {
         if (vid) {
           frameClip(clipEl, cut.view, cut.view && cut.view.push ? (lt - starts[on]) / Math.max(0.1, (starts[on + 1] || sh.dur) - starts[on]) : 0);
           const stop = cut.till ? Math.max(0, cut.till - (cut.from || 0) - 0.05) : Infinity;
-          const want = (cut.from || 0) + Math.min(stop, Math.max(0, lt - starts[on]));
+          const want = (cut.from || 0) + Math.min(stop, Math.max(0, lt - starts[on]) * ((cut.view && cut.view.rate) || 1));
           const off = Math.abs((clipEl.currentTime || 0) - want);
           if (playing && lt - starts[on] < stop) {
             if (off > 0.35) { try { clipEl.currentTime = want; } catch (e) {} }

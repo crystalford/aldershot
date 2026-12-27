@@ -834,11 +834,16 @@ function render(plan, res) {
       const viewFor = (url, view) => {
         const shape = shapes.get(url), b = view && view.box;
         if (!reelView || !shape || !Array.isArray(b) || b.length !== 4 || !b.every((k) => Number.isFinite(k) && k >= 0 && k <= 1)) return null;
-        const r = reelView(b, shape.w / shape.h, w / h, 0, 0);
         const even = (n) => Math.max(2, Math.floor(n / 2) * 2);
+        // In one part of a black screen (src/film-plan.ts, ClipLook): brought to that part's size and set there.
+        const pl = Array.isArray(view.place) && view.place.length === 4 && view.place.every((k) => Number.isFinite(k) && k >= 0 && k <= 1) && view.place[0] < view.place[2] && view.place[1] < view.place[3] ? view.place : null;
+        const pw = pl ? even((pl[2] - pl[0]) * w) : w, ph = pl ? even((pl[3] - pl[1]) * h) : h;
+        // Slowed: every frame stands for longer, before the frames are laid at thirty a second.
+        const rate = Number(view.rate) >= 0.25 && Number(view.rate) < 1 ? Number(view.rate) : 1;
+        const r = reelView(b, shape.w / shape.h, pw / ph, 0, 0);
         const cw = even((r[2] - r[0]) * shape.w), ch = even((r[3] - r[1]) * shape.h);
         const cx = Math.max(0, Math.min(shape.w - cw, Math.round(r[0] * shape.w))), cy = Math.max(0, Math.min(shape.h - ch, Math.round(r[1] * shape.h)));
-        return `crop=${cw}:${ch}:${cx}:${cy},scale=${w}:${h}:flags=lanczos,setsar=1`;
+        return `${rate < 1 ? `setpts=(PTS-STARTPTS)/${rate.toFixed(3)},` : ""}crop=${cw}:${ch}:${cx}:${cy},scale=${pw}:${ph}:flags=lanczos,setsar=1${pl ? `,pad=${w}:${h}:${Math.min(w - pw, even(pl[0] * w + 1))}:${Math.min(h - ph, even(pl[1] * h + 1))}:black` : ""}`;
       };
       /*
        * AND DRIFTS: pushed in on its centre, evenly, to `push` closer by the
@@ -900,6 +905,13 @@ function render(plan, res) {
           const hd = cut.clip.heard, num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
           const come = hd ? Math.max(0, num(hd.come, 0)) : 0, go = hd ? Math.max(0, num(hd.go, 0)) : 0;
           const gate = (come > 0 ? `afade=t=in:st=${Math.max(0, num(hd.from, 0)).toFixed(3)}:d=${come.toFixed(3)},` : "") + (go > 0 ? `afade=t=out:st=${Math.max(0, num(hd.to, holdS)).toFixed(3)}:d=${go.toFixed(3)},` : "");
+          // A word bleeped (src/film-plan.ts, ClipLook): the clip silent for that moment and a tone in its place.
+          const words = (own && Array.isArray(cut.clip.bleep) ? cut.clip.bleep : []).filter((x) => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1]) && x[0] >= 0 && x[1] > x[0]).slice(0, 20);
+          const when = words.map((x) => `between(t,${x[0].toFixed(3)},${x[1].toFixed(3)})`).join("+");
+          const bleep = words.length ? `volume=0:enable='${when}',` : "";
+          const heardAs = words.length
+            ? ";[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo," + gate + bleep + "apad,atrim=0:" + holdS.toFixed(3) + `[said];aevalsrc=exprs='0.12*sin(2*PI*1000*t)*min(1,${when})':s=48000:d=${holdS.toFixed(3)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[tone];[said][tone]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]`
+            : ";[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo," + gate + "apad,atrim=0:" + holdS.toFixed(3) + "[a]";
           await runFfmpeg([
             "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
             // Where it comes in: before -i, so it is a seek and the part starts on that moment.
@@ -909,7 +921,7 @@ function render(plan, res) {
             "-i", at(cut.url),
             "-i", overPath,
             ...(own
-              ? ["-filter_complex", pic + ";[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo," + gate + "apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
+              ? ["-filter_complex", pic + heardAs, "-map", "[v]", "-map", "[a]"]
               : cut.voiceUrl
               ? ["-i", at(cut.voiceUrl), "-filter_complex", pic + ";[2:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
               : ["-f", "lavfi", "-t", holdS.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-filter_complex", pic, "-map", "[v]", "-map", "2:a"]),

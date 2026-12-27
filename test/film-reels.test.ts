@@ -153,7 +153,7 @@ test("ACCEPTANCE: a shot that is used stops where it stops, in the player, in th
   /* Said to the encoder as how much to read, and the page's player holds on the same moment. */
   const box = src("container", "render.mjs"), page = src("src", "ui", "pages", "film-player.ts");
   assert.ok(box.includes('...stopAt(cut.clip),\n            "-i", at(cut.url),') && box.includes("stopAt(p)[1] ? Math.min"));
-  assert.ok(page.includes("sh.clip.tillS - sh.clip.fromS - 0.05") && page.includes("Math.min(stop, Math.max(0, lt - starts[on]))"));
+  assert.ok(page.includes("sh.clip.tillS - sh.clip.fromS - 0.05") && page.includes("Math.min(stop, Math.max(0, lt - starts[on]) * "));
   assert.ok(box.includes('if (path === "/shots") return shotsIn(body.url, res);') && src("container", "Dockerfile").includes("COPY shots.mjs ."));
 });
 
