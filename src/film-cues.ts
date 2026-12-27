@@ -77,6 +77,8 @@ const TERMS = /\b(?:public domain|free|cc[ -]|creative commons|permission|licen[
 export const CUE_MOST_S = 120;
 const clock = (t: string): number => t.split(":").reduce((n, p) => n * 60 + Number(p), 0);
 
+/** What a clip with nothing said of it is called: the place it is from. Never kept as what somebody said is seen. */
+export const hostOf = (url: string): string => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
 /** One cue, read, or a sentence saying why it can't be. Null when it isn't one: a [check: …] is the script's own mark. */
 function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true; then?: true }) | { problem: string } | null {
   const word = name.toLowerCase().trim();
@@ -159,7 +161,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   if (own && look.freeze) return { problem: `${short} is stopped and heard. Leave out own sound, or leave out freeze.` };
   if (own && look.rate) return { problem: `${short} is slowed down and heard. A clip heard in its own sound runs at its own speed.` };
   if (then && !link) return { problem: `${short} needs a link: it is another clip under the same words.` };
-  if (!what) what = link?.who ?? (url ? new URL(url).hostname.replace(/^www\./, "") : quiet ? "Quiet" : "");
+  if (!what) what = link?.who ?? (url ? hostOf(url) : quiet ? "Quiet" : "");
   if (!what) return { problem: `${short} doesn’t say what is seen.` };
   /* A card or a drawing that says how many seconds it is on for is a shot of its own, with nothing said over it: a title, a date. It is never a share of the words above it (decision 94). */
   const stands = !quiet && !link && secs !== undefined && (kind === "card" || kind === "sketch");
@@ -204,7 +206,7 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
     const { quiet, then, ...c } = cue as Cue & { quiet?: true; then?: true };
     if (then) {
       /* Under the same words as the clip before it, and played after it. */
-      const on = words ? undefined : open!.cues.at(-1) ?? open!.quiet.at(-1), next = c.link && { ...(c.what !== (c.link.who ?? "") ? { what: c.what } : {}), ...c.link };
+      const on = words ? undefined : open!.cues.at(-1) ?? open!.quiet.at(-1), next = c.link && { ...(c.what !== c.link.who && c.what !== hostOf(c.link.url) ? { what: c.what } : {}), ...c.link };
       if (!next) continue;
       if (!on?.link) problems.push(`${m[0].length > 90 ? `${m[0].slice(0, 89)}…` : m[0]} has no clip above it to follow.`);
       else if ((on.link.then?.length ?? 0) >= CLIPS_A_LINE - 1) problems.push(`${on.what} has more than ${CLIPS_A_LINE} clips under one line.`);

@@ -136,3 +136,17 @@ test("what a cue can't hold is written so it can, and is still the same picture"
   assert.ok(w.includes("[quiet: The street, empty | 5 seconds]"), w);
   assert.ok(swapSame((await seeSwap(q.db, q.id, w, "Dust"))!));
 });
+
+test("a clip under a line with nothing said of what it shows is written back that way, and is no change", async () => {
+  const bare = `# One\n\nA line that is said over two clips.\n[clip: The street | ${v("street")} | 0:05-0:08 | A town | free]\n[then: ${v("door")} | 1:00-1:03 | crop 0 0 80 75]`, f = await film(bare);
+  assert.equal(filmScript(await f.now()), bare);
+  await f.comeIn();
+  const text = filmScript(await f.now()), s = (await seeSwap(f.db, f.id, text, "Dust"))!;
+  assert.equal(text, bare);
+  assert.ok(swapSame(s) && !s.changes);
+  /* One kept under the site's name, from before: read as nothing said, and still no change. */
+  f.raw.prepare("UPDATE film_rules SET rule = json_set(rule, '$.link.then[0].what', 'youtube.com') WHERE json_extract(rule, '$.kind') = 'link'").run();
+  const again = filmScript(await f.now()), t = (await seeSwap(f.db, f.id, again, "Dust"))!;
+  assert.equal(again, bare);
+  assert.ok(swapSame(t) && !t.changes);
+});

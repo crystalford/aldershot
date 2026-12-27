@@ -17,7 +17,7 @@
  * What is left out is only what a script can't say and doesn't touch: a shot
  * whose picture is still the one it was given for want of another.
  */
-import { MUSIC_WORDS, cropSays, lookSays, tenths } from "./film-cues.ts";
+import { MUSIC_WORDS, cropSays, hostOf, lookSays, tenths } from "./film-cues.ts";
 import type { ComputedBlock, NextClip, SectionRule } from "./film-plan.ts";
 import { frozenLink } from "./film-script.ts";
 import type { FilmNow } from "./film-store.ts";
@@ -35,7 +35,7 @@ const span = (l: { atS?: number; tillS?: number }): string => (l.atS === undefin
 const cue = (word: string, parts: Array<string | undefined>): string => `[${word}: ${parts.filter(Boolean).join(" | ")}]`;
 const shown = (l: NextClip): string[] => [...(l.crop ? [cropSays(l.crop)] : []), ...(l.look ? lookSays(l.look, l.atS ?? 0) : [])];
 const thens = (l: NonNullable<SectionRule["link"]>): string[] =>
-  (l.then ?? []).map((n) => cue("then", [cueWords(n.what ?? ""), n.url, span(n), n.who, n.terms, ...shown(n)]));
+  (l.then ?? []).map((n) => cue("then", [n.what === hostOf(n.url) ? "" : cueWords(n.what ?? ""), n.url, span(n), n.who, n.terms, ...shown(n)]));
 const seconds = (n: number): string => `${n} second${n === 1 ? "" : "s"}`;
 
 /** The film as a script, in the pieces it is put together from. `shots`, when it is given, is filled with which piece each shot is (src/connect-tools.ts, change_shot). */
