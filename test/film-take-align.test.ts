@@ -13,9 +13,9 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { computeFilm, parseSectionRule, PlanShapeError } from "../src/film-plan.ts";
 import { filmNow, getFilmPlan, openSampleFilm, sampleFilmPlan } from "../src/film-store.ts";
-import { addFilmTake, boothLine, filmTakes, fitSays, fitSecs, linesOf, takeRules, type FilmTake } from "../src/film-takes.ts";
+import { addFilmTake, filmTakes, fitSecs, takeRules, takeSays, type FilmTake } from "../src/film-takes.ts";
+import { boothLine } from "./helpers/film-line.ts";
 import { runFilmTake } from "../src/film-take-run.ts";
-import { renderBooth } from "../src/ui/pages/booth.ts";
 import type { Aligned } from "../src/align.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
@@ -127,8 +127,9 @@ test("the run never rejects a take: one that reads another line is recorded and 
   assert.equal(b.sound.status, "rec");
   assert.equal(b.dur, plan.sections.find((s) => s.id === line.section)!.blocks[line.i].dur, "planned length kept");
 
-  const html = renderBooth({ projectId: id, film: now.film, line, takes: now.takes, plan });
-  assert.match(html, /What is said in it is not this line\./);
+  assert.equal(takeSays(now.takes[0]), "Check this one: what is said in it is not this line.", "said on its line in the recorder");
+  assert.equal(takeSays({ verdict: "matches", reason: "x" }), null, "and nothing about one that reads it");
+  assert.equal(takeSays({ verdict: null, reason: null }), null, "or one nobody has checked yet");
 });
 
 test("someone else's take can't be measured through this run", async () => {
@@ -137,20 +138,4 @@ test("someone else's take can't be measured through this run", async () => {
   const plan = (await getFilmPlan(db, id))!;
   const takeId = await addFilmTake(db, { projectId: id, ref: boothLine(computeFilm(plan), null)!, r2Key: "k", durMs: null }, 1000);
   await assert.rejects(runFilmTake({ DB: db } as never, "u2", takeId, async () => []), /isn't here any more/);
-});
-
-test("the booth says what a measured take did to the shot, in the canvas's words", () => {
-  const plan = sampleFilmPlan();
-  const f = computeFilm(plan);
-  const line = linesOf(f).find((l) => l.block.sound.status !== "rec")!;
-  const planned = plan.sections.find((s) => s.id === line.ref.section)!.blocks[line.ref.i];
-  const tight = take({ ref: line.ref, verdict: "matches", measuredMs: 1000 });
-  assert.match(fitSays(planned.dur, tight, planned.sound.text)!, /^1\.0s — the shot tightens to \d+s around it\.$/);
-  const long = take({ ref: line.ref, verdict: "matches", measuredMs: (planned.dur + 30) * 1000 });
-  assert.match(fitSays(planned.dur, long, planned.sound.text)!, /^\d+\.\ds — 30s longer than the shot\. The shot grows to \d+s\.$/);
-  assert.equal(fitSays(planned.dur, take({ ref: line.ref }), planned.sound.text), null);
-
-  /* The pieces are the canvas's. */
-  const studio = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Studio.dc.html"), "utf8");
-  for (const piece of [" — it fits the ", "-second shot.", "s longer than the shot.", " — the shot tightens to ", "s around it."]) assert.ok(studio.includes(piece), piece);
 });

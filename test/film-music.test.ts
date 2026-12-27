@@ -97,7 +97,7 @@ test("the player is given the track and each shot's level; without music it is g
   const js = readFileSync("src/ui/pages/film-player.ts", "utf8");
   assert.match(js, /const tune = music \? new Audio\(music\.src\) : null;/);
   assert.match(js, /if \(tune\) \{ tune\.preload = "auto"; tune\.loop = true; tune\.volume = 0; \}/);
-  assert.match(js, /const want = \(music\.levels\[k\] \|\| 0\) \* Math\.max\(0, Math\.min\(1, \(totalS - T\) \/ \(music\.out \|\| 2\)\)\);/);
+  assert.match(js, /const want = hushed \? 0 : \(music\.levels\[k\] \|\| 0\) \* Math\.max\(0, Math\.min\(1, \(totalS - T\) \/ \(music\.out \|\| 2\)\)\);/);
   assert.equal(d.music.out, MUSIC_OUT_S);
   assert.match(js, /tune\.volume = Math\.max\(0, Math\.min\(1, v < want \? Math\.min\(want, v \+ step\) : Math\.max\(want, v - step\)\)\);/);
   assert.match(js, /if \(tune\) \{ tuneTo\(T\); tuneAt = t0; tune\.volume = 0; tune\.play\(\)\.catch\(\(\) => \{\}\); \}/);

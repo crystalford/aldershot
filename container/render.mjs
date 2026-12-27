@@ -31,7 +31,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { alignHandler } from "./align.mjs";
 import { soundMeter, RATE as SOUND_RATE } from "./sound.mjs";
@@ -254,6 +254,79 @@ function probeDuration(url) {
     ]);
     let out = "";
     pr.stdout.on("data", (d) => { out += d; });
+    pr.on("close", () => resolve(Number(out.trim()) || 0));
+    pr.on("error", () => resolve(0));
+  });
+}
+
+/**
+ * THE FILM STARTS ON YOUR FIRST WORD (src/film-takes.ts, takeSpan). Only the
+ * part of a take the voice is in is heard: from where it starts to where it
+ * stops, with ends soft enough not to click. Cut from the sound itself and not
+ * by seeking: a browser's recording has no index to seek by. The start of a
+ * filter chain, or nothing for a take nobody has measured.
+ */
+function voiceIn(cut) {
+  const v = cut.voiceIn, from = Number(v && v.from), to = Number(v && v.to);
+  if (!v || !Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to - from < 0.1) return "";
+  return `atrim=start=${from.toFixed(3)}:end=${to.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.02,afade=t=out:st=${(to - from - 0.05).toFixed(3)}:d=0.05,`;
+}
+
+/**
+ * A FILM'S SOUND, JOINED TO THE SAMPLE.
+ *
+ * Each part's sound is AAC, which ends on a whole frame and starts with one of
+ * its own: about a fortieth of a second more than its picture. The parts are
+ * joined by their pictures' lengths, so those ends lie over each other, and a
+ * filter reads them one after the other all the same: every cut put the sound
+ * that much later. Eight cuts in, a line was a fifth of a second late, and a
+ * film of seventy ended nearly two seconds behind its picture (27 Dec 2026,
+ * found by asking the finished file where a first word was).
+ *
+ * So the sound is taken out of the parts, each from where its picture starts
+ * and for exactly as long as its shot, and written end to end. The end of each
+ * is worked out from the film's own clock, so rounding doesn't add up either.
+ */
+async function filmSound(parts, cuts, dir, runFfmpeg) {
+  const RATE = 48000, BYTES = 4, raw = `${dir}/sound.raw`;
+  writeFileSync(raw, "");
+  let clock = 0, wrote = 0, first = 0;
+  for (let i = 0; i < parts.length; i++) {
+    clock += Math.max(0.1, cuts[i].end_s - cuts[i].start_s);
+    const want = Math.round(clock * RATE) - wrote, late = Math.max(0, (await startOf(parts[i], "v:0")) - (await startOf(parts[i], "a:0")));
+    if (!i) first = late;
+    const piece = `${dir}/sound-${i}.raw`;
+    await runFfmpeg(["-hide_banner", "-loglevel", "error", "-i", parts[i], "-map", "0:a:0", "-af", `aformat=sample_fmts=s16:sample_rates=${RATE}:channel_layouts=stereo,atrim=start_sample=${Math.round(late * RATE)},asetpts=PTS-STARTPTS,apad,atrim=end_sample=${want}`, "-f", "s16le", "-y", piece]);
+    const got = await readFile(piece);
+    if (got.length !== want * BYTES) throw new Error(`a shot's sound came out ${got.length / BYTES} samples long and not ${want}`);
+    appendFileSync(raw, got);
+    await rm(piece, { force: true }).catch(() => {});
+    wrote += want;
+  }
+  /* Half a second of nothing after it: the passes that follow end where the shorter of the two does, and that has to be the picture. */
+  appendFileSync(raw, Buffer.alloc(RATE * BYTES / 2));
+  /* How ffmpeg is told to read it, and how far into the joined parts the first picture is: they are read from that much sooner, so the film's first frame and its sound start together at nothing. */
+  return { args: ["-f", "s16le", "-ar", String(RATE), "-ac", "2", "-i", raw], first };
+}
+
+/**
+ * A film's own sound, made exactly as long as its picture, to mix something
+ * under. The clean-up lets go of the last few hundredths of a second it is
+ * given, and laying music under what was left cut the picture off with it.
+ */
+async function wholeSound(file) {
+  /* The file's own length, which is the longer of the two: a last picture held says less than it is on for. */
+  const len = Math.max(await probeDuration(file), (await startOf(file, "v:0")) + (await streamNumber(file, "v:0", "duration")));
+  return len > 0 ? `[0:a]apad,atrim=0:${len.toFixed(3)}[film];` : "[0:a]anull[film];";
+}
+
+/** When a stream of a file starts, in seconds. */
+const startOf = (file, which) => streamNumber(file, which, "start_time");
+function streamNumber(file, which, what) {
+  return new Promise((resolve) => {
+    const pr = spawn("ffprobe", ["-v", "error", "-select_streams", which, "-show_entries", `stream=${what}`, "-of", "default=nk=1:nw=1", file]);
+    let out = "";
+    pr.stdout.on("data", (d) => (out += d));
     pr.on("close", () => resolve(Number(out.trim()) || 0));
     pr.on("error", () => resolve(0));
   });
@@ -718,7 +791,7 @@ function render(plan, res) {
           "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${fw}x${fh}`, "-framerate", String(fps), "-i", "pipe:0",
           "-i", overPath,
           ...(heard
-            ? [...heard, "-filter_complex", pic + "[1:v]overlay=format=auto,format=yuv420p[v];[2:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
+            ? [...heard, "-filter_complex", pic + "[1:v]overlay=format=auto,format=yuv420p[v];[2:a]" + (own ? "" : voiceIn(cut)) + "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
             : ["-f", "lavfi", "-t", holdS.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-filter_complex", pic + "[1:v]overlay=format=auto,format=yuv420p[v]", "-map", "[v]", "-map", "2:a"]),
           "-r", "30",
           "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
@@ -923,7 +996,7 @@ function render(plan, res) {
             ...(own
               ? ["-filter_complex", pic + heardAs, "-map", "[v]", "-map", "[a]"]
               : cut.voiceUrl
-              ? ["-i", at(cut.voiceUrl), "-filter_complex", pic + ";[2:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
+              ? ["-i", at(cut.voiceUrl), "-filter_complex", pic + ";[2:a]" + voiceIn(cut) + "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
               : ["-f", "lavfi", "-t", holdS.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-filter_complex", pic, "-map", "[v]", "-map", "2:a"]),
             "-r", "30",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
@@ -1021,7 +1094,7 @@ function render(plan, res) {
             "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
             ...inputs,
             ...(cut.voiceUrl
-              ? ["-i", at(cut.voiceUrl), "-filter_complex", graph + `;[${sound}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:` + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
+              ? ["-i", at(cut.voiceUrl), "-filter_complex", graph + `;[${sound}:a]` + voiceIn(cut) + `aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:` + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
               : ["-f", "lavfi", "-t", holdS.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-filter_complex", graph, "-map", "[v]", "-map", `${sound}:a`]),
             "-r", "30",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
@@ -1057,7 +1130,7 @@ function render(plan, res) {
             "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
             "-framerate", String(fps), "-width", String(w), "-height", String(h), "-i", `${frames}/f%05d.svg`,
             ...(cut.voiceUrl
-              ? ["-i", at(cut.voiceUrl), "-filter_complex", "[1:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "0:v", "-map", "[a]"]
+              ? ["-i", at(cut.voiceUrl), "-filter_complex", "[1:a]" + voiceIn(cut) + "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "0:v", "-map", "[a]"]
               : ["-f", "lavfi", "-t", holdS.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-map", "0:v", "-map", "1:a"]),
             "-r", "30",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
@@ -1082,7 +1155,7 @@ function render(plan, res) {
             "-loop", "1", "-framerate", "30", "-t", holdS.toFixed(3), "-i", pngPath,
             "-i", at(cut.voiceUrl),
             "-filter_complex",
-            "[1:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]",
+            "[1:a]" + voiceIn(cut) + "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]",
             "-map", "0:v", "-map", "[a]",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
@@ -1277,6 +1350,8 @@ function render(plan, res) {
           await runFfmpeg([
             "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
             "-i", out,
+            // From the moment the voice starts, as its sound is.
+            ...(Number(cut.inset.from) > 0 ? ["-ss", Number(cut.inset.from).toFixed(3)] : []),
             "-i", at(cut.inset.url),
             "-filter_complex", graph,
             "-map", "[v]", "-map", "0:a", "-t", len.toFixed(3),
@@ -1419,21 +1494,29 @@ function render(plan, res) {
         .map((x) => ({ cut: Number(x && x.cut), from: Number(x && x.from), at: Number(x && x.at), dur: Number(x && x.dur), fade: x && x.fade === "out" ? "out" : "in", gain: Number(x && x.gain) > 0 && Number(x.gain) < 1 ? Number(x.gain) : 1 }))
         .filter((x) => Number.isInteger(x.cut) && cuts[x.cut] && cuts[x.cut].url && x.from >= 0 && x.at >= 0 && x.dur > 0 && x.dur <= 5)
         .slice(0, 200);
-      if (carries.length) {
+      /* Every part of a film is a held length, and its sound is joined apart from its pictures (filmSound). */
+      const film = cuts.length > 0 && parts.length === cuts.length && cuts.every((c) => c && c.svg);
+      if (carries.length || film) {
         job.stage = "carrying the sound across the cuts";
-        const args = ["-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES), "-f", "concat", "-safe", "0", "-i", listPath];
+        const sound = film ? await filmSound(parts, cuts, dir, runFfmpeg) : null;
+        const args = ["-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES), ...(sound && sound.first ? ["-itsoffset", (-sound.first).toFixed(6)] : []), "-f", "concat", "-safe", "0", "-i", listPath];
         carries.forEach((x) => args.push("-ss", x.from.toFixed(3), "-t", x.dur.toFixed(3), "-i", at(cuts[x.cut].url)));
         const g = carries.map((x, k) => {
           const ms = Math.round(x.at * 1000);
           return `[${k + 1}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,afade=t=${x.fade}:st=0:d=${x.dur.toFixed(3)}${x.gain < 1 ? `,volume=${x.gain.toFixed(3)}` : ""},adelay=${ms}|${ms}[c${k}]`;
         });
-        g.push("[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[main];[main]" + carries.map((_, k) => `[c${k}]`).join("") + `amix=inputs=${carries.length + 1}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]`);
-        const joined = `${dir}/joined.mp4`;
+        if (sound) args.push(...sound.args);
+        const main = sound ? `[${carries.length + 1}:a]` : "[0:a]";
+        if (!carries.length) g.push(`${main}anull[a]`);
+        else g.push(main + "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[main];[main]" + carries.map((_, k) => `[c${k}]`).join("") + `amix=inputs=${carries.length + 1}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]`);
+        /* Left as plain samples for the clean-up to read: an AAC file starts with a frame of its own, and read again it put the picture that much behind the sound. */
+        const plain = Boolean(sound && plan.enhance);
+        const joined = `${dir}/joined.${plain ? "mov" : "mp4"}`;
         await runFfmpeg([
           ...args,
           "-filter_complex", g.join(";"),
           "-map", "0:v", "-map", "[a]",
-          "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+          "-c:v", "copy", ...(plain ? ["-c:a", "pcm_s16le"] : ["-c:a", "aac", "-b:a", "160k"]), "-ar", "48000", "-ac", "2",
           "-movflags", "+faststart", "-y", joined,
         ]);
         writeFileSync(listPath, `file '${joined.replace(/'/g, "'\\''")}'`);
@@ -1534,10 +1617,10 @@ function render(plan, res) {
           "-stream_loop", "-1", "-i", plan.music.url,
           "-filter_complex",
           `[1:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume='${curve}':eval=frame[m];` +
-            "[0:a][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]",
+            (await wholeSound(outPath)) + "[film][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]",
           "-map", "0:v", "-map", "[a]",
           "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
-          "-shortest", "-movflags", "+faststart", "-y", mixed,
+          "-movflags", "+faststart", "-y", mixed,
         ]);
         await unlink(outPath).catch(() => {});
         await rename(mixed, outPath);
@@ -1573,10 +1656,10 @@ function render(plan, res) {
           ...files.flatMap((f) => ["-f", "f32le", "-ar", String(f.hz), "-ac", "2", "-i", f.path]),
           "-filter_complex",
           files.map((f, k) => `[${k + 1}:a]${f.hz === 48000 ? "" : "aresample=48000,"}adelay=${f.ms}|${f.ms}[s${k}];`).join("") +
-            `[0:a]${files.map((_, k) => `[s${k}]`).join("")}amix=inputs=${files.length + 1}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]`,
+            (await wholeSound(outPath)) + `[film]${files.map((_, k) => `[s${k}]`).join("")}amix=inputs=${files.length + 1}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]`,
           "-map", "0:v", "-map", "[a]",
           "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
-          "-shortest", "-movflags", "+faststart", "-y", scored,
+          "-movflags", "+faststart", "-y", scored,
         ]);
         for (const f of files) await unlink(f.path).catch(() => {});
         await unlink(outPath).catch(() => {});
@@ -1607,10 +1690,10 @@ function render(plan, res) {
           "-f", "lavfi", "-i", `aevalsrc=exprs='${level.toFixed(3)}*sin(2*PI*${hz}*t)*(${env})':s=48000:d=${end.toFixed(3)}`,
           "-filter_complex",
           "[1:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[b];" +
-            "[0:a][b]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]",
+            (await wholeSound(outPath)) + "[film][b]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]",
           "-map", "0:v", "-map", "[a]",
           "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
-          "-shortest", "-movflags", "+faststart", "-y", beeped,
+          "-movflags", "+faststart", "-y", beeped,
         ]);
         await unlink(outPath).catch(() => {});
         await rename(beeped, outPath);

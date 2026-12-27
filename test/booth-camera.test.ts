@@ -1,7 +1,7 @@
 /**
  * THE BOOTH'S CAMERA: a line read to camera is a filmed take, and a filmed
  * take is its shot's picture (src/film-takes.ts `takeFile`, `isFilmed`;
- * src/film-player.ts; src/ui/pages/booth.ts).
+ * src/film-player.ts). Recorded over the film: src/ui/pages/film-record.ts.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -9,9 +9,9 @@ import { DatabaseSync } from "node:sqlite";
 import { filmNow, getFilmPlan, openSampleFilm } from "../src/film-store.ts";
 import { addFilmClip } from "../src/film-clips.ts";
 import { shotsNow } from "../src/film-player.ts";
-import { addFilmTake, boothLine, filmTakes, isFilmed, setTakeLayout, takeFile, takeLayout, TAKE_LAYOUTS, TAKE_MOST_BYTES } from "../src/film-takes.ts";
+import { addFilmTake, filmTakes, isFilmed, setTakeLayout, takeFile, takeLayout, TAKE_LAYOUTS, TAKE_MOST_BYTES } from "../src/film-takes.ts";
+import { boothLine } from "./helpers/film-line.ts";
 import { filmRenderPlan } from "../src/film-render.ts";
-import { boothWords, FILMED_SAYS, PROMPTER_EMPTY, REC_MODES, renderBooth } from "../src/ui/pages/booth.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
 const open = async () => {
@@ -108,40 +108,6 @@ test("a file of yours put on the shot after it was filmed is the later choice; o
   assert.equal(shotAt(shotsNow(now), now.film, you).clip?.src, "/media/u/u1/films/f/clips/late.mp4");
 });
 
-test("the booth: the camera, the two ways to record, the prompter, and a filmed take played back as a clip", async () => {
-  const w = await open();
-  const f = (await w.now()).film;
-  const text = f.sections.find((s) => s.id === w.line.section)!.blocks[w.line.i].sound.text;
-  const page = renderBooth({ projectId: "p1", film: f, line: w.line, takes: [], plan: w.plan });
-  /* The camera is off until it is asked for, inside the recorder, mirrored. */
-  assert.match(page, /<div class="booth-cam" hidden /);
-  assert.ok(page.indexOf('class="booth-cam"') > page.indexOf('class="blk-rec film-rec"'), "the camera is the recorder's own");
-  assert.match(page, /<video class="booth-cam-v" muted playsinline autoplay [^>]*transform:scaleX\(-1\)/);
-  assert.match(page, /class="booth-cam-count" hidden/);
-  assert.match(page, /class="booth-cam-rec" hidden/);
-  /* Both ways, sound first until the browser remembers otherwise. */
-  assert.deepEqual(REC_MODES.map(([k]) => k), ["cam", "mic"]);
-  for (const [k, n] of REC_MODES) assert.match(page, new RegExp(`class="rec-mode" data-mode="${k}" aria-pressed="${k === "mic"}"[^>]*>${n.replace("+", "\\+")}</button>`));
-  assert.match(page, /REC <span class="booth-cam-clock" data-content>0:00<\/span>/);
-  assert.doesNotMatch(page, /no camera yet/);
-  /* The prompter is the line, a word at a time, so it lights with the large one. */
-  assert.ok(page.includes(`<div class="booth-prompter" `) && page.includes(boothWords(text)));
-  assert.equal(page.split(boothWords(text)).length - 1, 2, "the line twice: large, and under the picture");
-  assert.ok(PROMPTER_EMPTY.startsWith("Nothing written"));
-
-  const sound = renderBooth({ projectId: "p1", film: f, line: w.line, plan: w.plan, takes: [{ id: "t", ref: w.line, r2Key: "u/u1/films/s.webm", durMs: 3000, at: 1, verdict: null, reason: null, measuredMs: null }] });
-  assert.match(sound, /<audio controls preload="none" src="\/media\/u\/u1\/films\/s\.webm"/);
-  assert.doesNotMatch(sound, /booth-filmed/);
-
-  const filmed = renderBooth({ projectId: "p1", film: f, line: w.line, plan: w.plan, takes: [{ id: "t", ref: w.line, r2Key: "u/u1/films/v.webm", durMs: 4200, at: 1, verdict: null, reason: null, measuredMs: null, mime: "video/webm" }] });
-  assert.doesNotMatch(filmed, /<audio/);
-  assert.match(filmed, /<div class="clip-player booth-filmed"[^>]*>\s*<video playsinline preload="metadata" src="\/media\/u\/u1\/films\/v\.webm"/);
-  assert.doesNotMatch(filmed, /<video[^>]*controls/);
-  /* Its play bar sits beside it, so the page's one rule wires it to this video and not the camera's. */
-  assert.match(filmed, /<div class="clip-player booth-filmed"[^>]*>\s*<video [^>]*><\/video>\s*<div class="player"/, "the play bar is inside the take's wrapper, after its video");
-  assert.ok(filmed.includes(FILMED_SAYS));
-});
-
 test("how a filmed take sits: chosen when it is read, the canvas's corner when nothing is said, and changed after", async () => {
   assert.deepEqual(TAKE_LAYOUTS.map(([k]) => k), ["full", "corner", "side"]);
   assert.equal(takeLayout("side"), "side");
@@ -185,24 +151,4 @@ test("ACCEPTANCE: a take in the corner or beside the picture leaves the shot's p
   const now = await w.now();
   assert.equal(shotAt(shotsNow(now), now.film, w.line).inset ?? null, null);
   assert.equal(filmRenderPlan(shotsNow(now)).cuts.some((c) => c.inset), false);
-});
-
-test("the booth's picker: hidden until the camera or a filmed take, a form that changes the take, the take's own way pressed", async () => {
-  const w = await open();
-  const f = (await w.now()).film;
-  const take = (extra: object) => ({ id: "t", ref: w.line, r2Key: "u/u1/films/v.webm", durMs: 4200, at: 1, verdict: null, reason: null, measuredMs: null, ...extra });
-  const none = renderBooth({ projectId: "p1", film: f, line: w.line, takes: [], plan: w.plan });
-  assert.match(none, /<div class="booth-layout" data-has-take="0" hidden /);
-  assert.match(none, /HOW IT SITS IN THE CUT/);
-  assert.match(none, /<form method="post" action="\/p\/p1\/film\/booth\/layout"/);
-  assert.match(none, new RegExp(`<input type="hidden" name="line" value="${w.line.section}:${w.line.i}">`));
-  for (const [k, n] of TAKE_LAYOUTS) assert.match(none, new RegExp(`name="layout" value="${k}" class="rec-layout" data-layout="${k}" aria-pressed="${k === "corner"}"[^>]*>${n}</button>`));
-  const sound = renderBooth({ projectId: "p1", film: f, line: w.line, plan: w.plan, takes: [take({ mime: "audio/webm" })] });
-  assert.match(sound, /data-has-take="0" hidden/);
-  const side = renderBooth({ projectId: "p1", film: f, line: w.line, plan: w.plan, takes: [take({ mime: "video/webm", layout: "side" })] });
-  assert.match(side, /<div class="booth-layout" data-has-take="1" style/);
-  assert.match(side, /data-layout="side" aria-pressed="true"/);
-  assert.match(side, /data-layout="corner" aria-pressed="false"/);
-  const old = renderBooth({ projectId: "p1", film: f, line: w.line, plan: w.plan, takes: [take({ mime: "video/webm" })] });
-  assert.match(old, /data-layout="full" aria-pressed="true"/, "a take from before the choice filled the frame");
 });

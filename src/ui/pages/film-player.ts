@@ -306,6 +306,8 @@ function mount(root, dataEl, drive) {
   const scenes = told || new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
   const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3));
   const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  /* The recorder has the player (src/ui/pages/film-record.ts): the shots it was lent, over the film's own, and whether the film's music is off while somebody reads. */
+  let lent = false, hushed = false;
   let T = 0, playing = false, t0 = 0, T0 = 0, last = -1, audio = null;
   const audios = new Map();
   const titleEl = q("now-title");
@@ -386,7 +388,7 @@ function mount(root, dataEl, drive) {
   const tuneTo = (t) => { if (!tune) return; const d = tune.duration; try { tune.currentTime = d && isFinite(d) ? t % d : t; } catch (e) {} };
   const tuneStep = (k, now) => {
     if (!tune) return;
-    const want = (music.levels[k] || 0) * Math.max(0, Math.min(1, (totalS - T) / (music.out || 2)));
+    const want = hushed ? 0 : (music.levels[k] || 0) * Math.max(0, Math.min(1, (totalS - T) / (music.out || 2)));
     const dt = Math.max(0, (now - tuneAt) / 1000); tuneAt = now;
     const step = dt / (music.ramp || 0.5);
     const v = tune.volume;
@@ -449,6 +451,7 @@ function mount(root, dataEl, drive) {
   /* Each on its own stretch of the film; one that has drifted, or was sought past, is put back in step. */
   let airAt = 0;
   const airStep = () => {
+    if (hushed) { stopAirs(); return; }
     if (Math.abs(T - airAt) > 1) { airAt = T; airNear(); }
     for (const key of Object.keys(airs)) {
       const a = airs[key], t = T - a.at;
@@ -531,7 +534,9 @@ function mount(root, dataEl, drive) {
     let a = audios.get(sh.sound.take);
     if (!a) { a = new Audio(sh.sound.take); a.preload = "auto"; audios.set(sh.sound.take, a); }
     audio = a;
-    try { a.currentTime = Math.max(0, lt); } catch (e) {}
+    /* From the voice's first word, wherever in the recording that is (src/film-takes.ts, takeSpan). */
+    try { a.currentTime = Math.max(0, lt) + (sh.sound.from || 0); } catch (e) {}
+    if (sh.sound.to && a.currentTime >= sh.sound.to) return;
     a.play().catch(() => {});
   };
   const show = (k, sh) => {
@@ -688,9 +693,9 @@ function mount(root, dataEl, drive) {
     /* The take over the picture runs on the same clock, from its own start, and holds its last frame if the shot is longer. */
     if (sh.inset && insetEl) {
       const end = sh.inset.durS ? Math.max(0, sh.inset.durS - 0.05) : Infinity;
-      const want = Math.min(lt, end);
+      const want = Math.min(lt + (sh.inset.fromS || 0), end);
       const off = Math.abs((insetEl.currentTime || 0) - want);
-      if (playing && lt < end) {
+      if (playing && want < end) {
         if (off > 0.35) { try { insetEl.currentTime = want; } catch (e) {} }
         if (insetEl.paused) insetEl.play().catch(() => {});
       } else {
@@ -698,6 +703,8 @@ function mount(root, dataEl, drive) {
         if (off > 0.05) { try { insetEl.currentTime = want; } catch (e) {} }
       }
     }
+    /* And stops on its last: what the microphone heard after it is not the film's. */
+    if (audio && sh.sound.to && !audio.paused && audio.currentTime >= sh.sound.to) audio.pause();
     if (sh.look === "you") for (const m of el.you.children) m.setAttribute("stroke-dashoffset", String(playing ? 1 - ease(lt / 1.4) : 0));
     /* A cut is a cut. The first shot of a section dissolves in when the rule
        says so: black over the picture, clearing as the canvas clears it. */
@@ -824,7 +831,11 @@ function mount(root, dataEl, drive) {
   /* The film changed under the player (the conversation switched a rule, a
      shot was edited): the page puts the new shots in #film-play and says so,
      and the player carries on from where it is, without a reload. */
+  const lend = (list, quiet) => { lent = true; hushed = Boolean(quiet); shots = list; totalS = list[list.length - 1].startS + list[list.length - 1].dur; last = -1; if (hushed) stopAirs(); render(); };
+  const giveBack = () => { if (!lent) return; lent = false; hushed = false; pause(); reload(); };
   const reload = () => {
+    /* Lent: what is on the page now is read when it comes back. */
+    if (lent) return;
     try {
       const next = JSON.parse(dataEl.textContent);
       shots = next.shots; totalS = next.totalS; last = -1;
@@ -887,7 +898,7 @@ function mount(root, dataEl, drive) {
   render();
   board();
   const watch = (items, step, done) => { stopReel(false); pause(); reel = { items, idx: 0, step, done }; seek(items[0].from + 0.01); step(0); play(); };
-  return { root, pair: root.getAttribute("data-pair"), play, pause, seek, reload, isPlaying: () => playing, shots: () => shots, watch, stopReel };
+  return { root, pair: root.getAttribute("data-pair"), play, pause, seek, reload, isPlaying: () => playing, shots: () => shots, at: () => T, lend, giveBack, watch, stopReel };
 }
 
 const found = typeof document.querySelectorAll === "function" ? [...document.querySelectorAll(".film-now")] : [];
@@ -906,6 +917,7 @@ for (const root of roots) {
   if (!dataEl) continue;
   const me = mount(root, dataEl, (op, arg) => act(groupOf(me), op, arg));
   players.push(me);
+  root.player = me;
 }
 if (players.length) {
   const first = players[0];
@@ -1000,6 +1012,13 @@ if (players.length) {
       if (talkCol) document.dispatchEvent(new CustomEvent("film-changed", { detail: { failed: again } }));
       else { again(); return; }
     }
+    /* Record, on the shot open beside the film, records here over the film and not inside the panel (src/ui/pages/film-record.ts). */
+    doc.addEventListener("click", (e) => {
+      const a = e.target.closest && e.target.closest('a[href*="/film/booth"]');
+      if (!a || !document.getElementById("rec-room")) return;
+      e.preventDefault();
+      document.dispatchEvent(new CustomEvent("film-record", { detail: { line: new URL(a.href).searchParams.get("line") } }));
+    });
     const row = markShot(at);
     if (row && row.hasAttribute("data-play-from") && !first.isPlaying()) act(groupOf(first), "seek", Number(row.getAttribute("data-play-from")) + 0.01);
   };

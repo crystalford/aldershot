@@ -41,6 +41,56 @@ export interface FilmTake {
   layout?: TakeLayout | null;
   /** Somebody's recording, not the person's own reading (src/film-voices.ts): whose. */
   voice?: TakeVoice | null;
+  /** Where the voice starts and stops in the file, in ms, as the browser that recorded it heard it. */
+  heard?: { in: number; out: number } | null;
+  /** The words of the line where they were placed in the file, in seconds, once it is aligned. */
+  words?: Array<{ w: string; s: number; e: number }>;
+}
+
+/**
+ * THE FILM STARTS ON YOUR FIRST WORD AND CUTS AFTER YOUR LAST (decision 103).
+ *
+ * A take is the whole recording, and it was played from where recording
+ * started: the breath before the first word went into the film, and its shot
+ * was the read rounded to a whole second with most of another after it. That
+ * is the dead air the owner had just had taken out from after the clips.
+ *
+ * Where the words are is measured twice: by the browser, off the loudness of
+ * the recording, the moment it stops; and by the aligner, word by word, a
+ * little later. The aligner's is used once the take matches its line, except
+ * that a soft first or last sound the browser heard just outside it is kept.
+ * Nothing is cut out of the file. Null for a take nobody has measured, and
+ * for somebody's recording, whose ends were chosen.
+ */
+export const TAKE_EDGE = { before: 0.05, after: 0.12, softIn: 0.3, softOut: 0.5 } as const;
+export function takeSpan(t: FilmTake): { from: number; to: number } | null {
+  if (t.voice) return null;
+  const h = t.heard ? { from: t.heard.in / 1000, to: t.heard.out / 1000 } : null;
+  const w = t.verdict === "matches" && t.words?.length ? { from: t.words[0].s, to: t.words[t.words.length - 1].e } : null;
+  if (!h && !w) return null;
+  const from = h && w ? (w.from - h.from <= TAKE_EDGE.softIn ? Math.min(w.from, h.from) : w.from) : (w ?? h)!.from;
+  const to = h && w ? (h.to - w.to <= TAKE_EDGE.softOut ? Math.max(w.to, h.to) : w.to) : (w ?? h)!.to;
+  if (!(to - from >= 0.2)) return null;
+  const r = (n: number) => Math.round(n * 1000) / 1000;
+  return { from: r(Math.max(0, from - TAKE_EDGE.before)), to: r(t.durMs ? Math.min(to + TAKE_EDGE.after, Math.max(t.durMs / 1000, to)) : to + TAKE_EDGE.after) };
+}
+
+/**
+ * How far into the read a share of the line is said, for cuts that follow its
+ * words (src/film-pace.ts, `phraseStarts`): by where the words were placed.
+ * Null until they are, and the line is taken to be read at an even pace.
+ */
+export function sayAt(t: FilmTake): ((share: number) => number) | null {
+  const span = takeSpan(t), words = t.verdict === "matches" ? t.words ?? [] : [];
+  if (!span || words.length < 2) return null;
+  const all = words.reduce((n, w) => n + w.w.length + 1, 0);
+  let run = 0;
+  const marks = words.map((w) => { const at = { share: run / all, s: Math.max(0, w.s - span.from) }; run += w.w.length + 1; return at; });
+  marks.push({ share: 1, s: Math.max(0, words[words.length - 1].e - span.from) });
+  return (share) => {
+    const k = Math.max(1, marks.findIndex((m) => m.share >= share)), a = marks[k - 1], b = marks[k];
+    return b.share > a.share ? a.s + ((share - a.share) / (b.share - a.share)) * (b.s - a.s) : a.s;
+  };
 }
 
 /**
@@ -70,31 +120,31 @@ export async function setTakeLayout(db: D1Database, projectId: string, ref: Bloc
 }
 
 /** The types a take may be: what browsers' recorders make, sound only or filmed. */
-export const TAKE_MIMES = ["audio/webm", "audio/mp4", "audio/ogg", "video/webm", "video/mp4"] as const;
+export const TAKE_MIMES = ["audio/webm", "audio/mp4", "audio/ogg", "audio/wav", "video/webm", "video/mp4"] as const;
 /** A filmed take has the camera's picture in it: the shot shows it, in step with the voice (src/film-player.ts). */
 export const isFilmed = (t: Pick<FilmTake, "mime"> | null | undefined): boolean => Boolean(t?.mime?.startsWith("video/"));
 
-/** The most a take of one line may weigh. A minute of a line read to camera at the booth's 2.5 Mbit/s is under 20 MB; sound alone is far less. */
-export const TAKE_MOST_BYTES = { sound: 25 * 1024 * 1024, filmed: 90 * 1024 * 1024 };
+/** The most a take of one line may weigh. A minute of a line read to camera at the booth's 2.5 Mbit/s is under 20 MB; sound alone, as the recorder sends it (48,000 samples a second, uncompressed), is under 6 MB a minute. */
+export const TAKE_MOST_BYTES = { sound: 40 * 1024 * 1024, filmed: 90 * 1024 * 1024 };
 
 /** What a take sent to the booth is, from the type the browser says it recorded: one of `TAKE_MIMES`, else the sound type every take used to be. Its file's ending and the most it may weigh go with it. */
 export function takeFile(contentType: string | null | undefined): { mime: string; ext: string; most: number } {
   const base = String(contentType ?? "").split(";")[0].trim().toLowerCase();
   const mime = (TAKE_MIMES as readonly string[]).includes(base) ? base : "audio/webm";
-  const ext = mime.endsWith("/mp4") ? "mp4" : mime === "audio/ogg" ? "ogg" : "webm";
+  const ext = mime.endsWith("/mp4") ? "mp4" : mime === "audio/ogg" ? "ogg" : mime === "audio/wav" ? "wav" : "webm";
   return { mime, ext, most: mime.startsWith("video/") ? TAKE_MOST_BYTES.filmed : TAKE_MOST_BYTES.sound };
 }
 
 /** Store a take's row. The audio is put in storage first, by the caller, so a row never points at nothing. */
 export async function addFilmTake(
   db: D1Database,
-  t: { projectId: string; ref: BlockRef; r2Key: string; durMs: number | null; mime?: string; layout?: TakeLayout | null; /** A line of somebody's recording: its length and its words are known, so it is measured already. */ voice?: TakeVoice },
+  t: { projectId: string; ref: BlockRef; r2Key: string; durMs: number | null; mime?: string; layout?: TakeLayout | null; /** A line of somebody's recording: its length and its words are known, so it is measured already. */ voice?: TakeVoice; heard?: { in: number; out: number } | null },
   now = Date.now(),
 ): Promise<string> {
   const id = ulid(now);
   await db
-    .prepare("INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, mime, layout, voice, verdict, measured_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, t.projectId, t.ref.section, t.ref.i, t.r2Key, t.durMs, now, t.mime ?? "audio/webm", isFilmed({ mime: t.mime }) ? t.layout ?? TAKE_LAYOUT_FIRST : null, t.voice ? JSON.stringify(t.voice) : null, t.voice ? "matches" : null, t.voice ? t.durMs : null)
+    .prepare("INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, mime, layout, voice, verdict, measured_ms, in_ms, out_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, t.projectId, t.ref.section, t.ref.i, t.r2Key, t.durMs, now, t.mime ?? "audio/webm", isFilmed({ mime: t.mime }) ? t.layout ?? TAKE_LAYOUT_FIRST : null, t.voice ? JSON.stringify(t.voice) : null, t.voice ? "matches" : null, t.voice ? t.durMs : null, t.heard?.in ?? null, t.heard?.out ?? null)
     .run();
   return id;
 }
@@ -103,10 +153,10 @@ export async function addFilmTake(
 export async function filmTakes(db: D1Database, projectId: string): Promise<FilmTake[]> {
   const { results } = await db
     .prepare(
-      "SELECT id, section, block, r2_key, dur_ms, created_at, verdict, reason, measured_ms, mime, layout, voice FROM film_takes WHERE project_id = ? ORDER BY created_at, rowid",
+      "SELECT id, section, block, r2_key, dur_ms, created_at, verdict, reason, measured_ms, mime, layout, voice, in_ms, out_ms, words FROM film_takes WHERE project_id = ? ORDER BY created_at, rowid",
     )
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; r2_key: string; dur_ms: number | null; created_at: number; verdict: string | null; reason: string | null; measured_ms: number | null; mime: string | null; layout: string | null; voice: string | null }>();
+    .all<{ id: string; section: string; block: number; r2_key: string; dur_ms: number | null; created_at: number; verdict: string | null; reason: string | null; measured_ms: number | null; mime: string | null; layout: string | null; voice: string | null; in_ms: number | null; out_ms: number | null; words: string | null }>();
   return (results ?? []).map((r) => ({
     id: r.id,
     ref: { section: r.section, i: r.block },
@@ -119,6 +169,8 @@ export async function filmTakes(db: D1Database, projectId: string): Promise<Film
     mime: r.mime || "audio/webm",
     layout: takeLayout(r.layout),
     ...(r.voice ? { voice: JSON.parse(r.voice) as TakeVoice } : {}),
+    ...(r.in_ms !== null && r.out_ms !== null ? { heard: { in: r.in_ms, out: r.out_ms } } : {}),
+    ...(r.words ? { words: JSON.parse(r.words) as FilmTake["words"] } : {}),
   }));
 }
 
@@ -169,20 +221,22 @@ export function takeRules(takes: FilmTake[], plan: FilmPlan, setAt: Map<string, 
   });
 }
 
-/** What the booth says about a measured take, in the canvas's words: how long, and what that did to the shot. */
-export function fitSays(plannedS: number, t: FilmTake, line: string): string | null {
-  if (!measured(t)) return null;
-  const read = (t.measuredMs as number) / 1000;
-  const fit = fitSecs(plannedS, read, line);
-  const took = `${read.toFixed(1)}s`;
-  if (fit === plannedS) return `${took} — it fits the ${plannedS}-second shot.`;
-  if (fit > plannedS) return `${took} — ${Math.round(read - plannedS)}s longer than the shot. The shot grows to ${fit}s.`;
-  return `${took} — the shot tightens to ${fit}s around it.`;
+/** What a browser says it heard, from its headers: two whole times in order, inside the recording. Anything else is nothing heard. */
+export function heardIn(from: string | null | undefined, to: string | null | undefined, durMs: number | null): { in: number; out: number } | null {
+  const a = Number(from ?? NaN), b = Number(to ?? NaN);
+  return Number.isFinite(a) && Number.isFinite(b) && a >= 0 && b - a >= 200 && (!durMs || b <= durMs + 250) ? { in: Math.round(a), out: Math.round(b) } : null;
 }
 
-/** The takes of one line, newest first. */
-export const takesOf = (takes: FilmTake[], ref: BlockRef): FilmTake[] =>
-  takes.filter((t) => t.ref.section === ref.section && t.ref.i === ref.i).reverse();
+/** How long each recorded line is on for, by shot: its first word to its last. A shot whose length was set by hand after the take keeps it. */
+export function readsIn(takes: FilmTake[], setAt: Map<string, number> = new Map()): Map<string, number> {
+  const newest = new Map<string, FilmTake>(), out = new Map<string, number>();
+  for (const t of takes) newest.set(lineKey(t.ref), t);
+  for (const [k, t] of newest) {
+    const span = (setAt.get(k) ?? 0) > t.at ? null : takeSpan(t);
+    if (span) out.set(k, Math.round((span.to - span.from) * 100) / 100);
+  }
+  return out;
+}
 
 // ── the lines, in the order the film plays them ─────────────────────────────
 
@@ -215,20 +269,8 @@ export function readLine(film: ComputedFilm, v: string | null | undefined): Bloc
   return linesOf(film).some((l) => lineKey(l.ref) === lineKey(ref)) ? ref : null;
 }
 
-/**
- * The line to open on: the one asked for, else the first not yet recorded,
- * else the first line. Null only for a film with no lines of yours at all.
- */
-export function boothLine(film: ComputedFilm, asked: BlockRef | null): BlockRef | null {
-  const lines = linesOf(film);
-  if (asked) return asked;
-  return (lines.find((l) => l.block.sound.status !== "rec") ?? lines[0])?.ref ?? null;
-}
-
-/** After a take of `ref`, the next line not yet recorded, looking forward first and then from the top. */
-export function nextUnrecorded(film: ComputedFilm, ref: BlockRef): BlockRef | null {
-  const lines = linesOf(film);
-  const at = lines.findIndex((l) => lineKey(l.ref) === lineKey(ref));
-  const open = (l: Line) => l.block.sound.status !== "rec" && lineKey(l.ref) !== lineKey(ref);
-  return (lines.slice(at + 1).find(open) ?? lines.slice(0, Math.max(at, 0)).find(open))?.ref ?? null;
+/** What is off about a take, for the line it is of: nothing when it reads it, or when nobody has checked yet. */
+export function takeSays(t: Pick<FilmTake, "verdict" | "reason">): string | null {
+  if (!t.verdict || t.verdict === "matches" || !t.reason) return null;
+  return `Check this one: ${t.reason.replace(/\.$/, "")}.`;
 }

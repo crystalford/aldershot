@@ -1421,6 +1421,8 @@ ALTER TABLE film_takes ADD COLUMN words TEXT;
 ALTER TABLE film_takes ADD COLUMN measured_ms INTEGER;
 ALTER TABLE film_takes ADD COLUMN mime TEXT;
 ALTER TABLE film_takes ADD COLUMN layout TEXT;
+ALTER TABLE film_takes ADD COLUMN in_ms INTEGER;
+ALTER TABLE film_takes ADD COLUMN out_ms INTEGER;
 ALTER TABLE renders ADD COLUMN tz TEXT;
 ALTER TABLE renders ADD COLUMN reframe TEXT;
 ALTER TABLE home_fetch_jobs ADD COLUMN ledger_id TEXT;

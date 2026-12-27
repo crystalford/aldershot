@@ -901,7 +901,7 @@ async function main() {
       return `a picture then NASA's clip, ${sh.dur}s; the picture holds (${still2} points change); the clip's cut matches the clip at ${(from + 0.5).toFixed(1)}s (${same} of 5184 points off, against ${wrong} for a frame 20s later); picture and clip differ (${apart})`;
     });
 
-  /* ═══ A LINE READ TO CAMERA (src/ui/pages/booth.ts, since 18 Dec) ═══
+  /* ═══ A LINE READ TO CAMERA (src/ui/pages/film-record.ts, since 18 Dec) ═══
    * A take filmed in the booth is sent as video, and the film's shot for that line is the take: the file has to show
    * the take's own picture at the same moment into the shot, and its speech has to be heard there. The take is made
    * here, a test pattern with the sample's speech, as webm, the type a browser's recorder makes. */

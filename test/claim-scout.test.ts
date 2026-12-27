@@ -133,7 +133,7 @@ test("on the Argument tab: the button with its ceiling on an unbacked claim; wha
 
 test("the routes: sent only for an unbacked claim he isn't out for, as a run of its own kind; and what he found can be picked in the claim box", () => {
   const src = readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8");
-  const route = src.slice(src.indexOf('app.post("/p/:id/film/claim/scout"'), src.indexOf("THE BOOTH: the script, one line at a time"));
+  const route = src.slice(src.indexOf('app.post("/p/:id/film/claim/scout"'), src.indexOf("RECORD A LINE, from anywhere"));
   assert.match(route, /if \(cantSend\(\{ facts: now\.wide\.facts, isClaim: !!claim, backed: !!claim\?\.receipt, search \}\)\) return back;/);
   assert.ok(route.indexOf("cantSend(") < route.indexOf("createRun("), "nothing is started for a line he can't be sent for");
   assert.match(route, /createRun\(c\.env\.DB, \{ projectId: project\.id, trigger: "claim", brief: claim!\.line \}\)/);

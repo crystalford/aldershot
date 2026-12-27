@@ -365,6 +365,21 @@ nobody can check.
   To do and the render don't stop for it; and "attributed" is a word only
   a person types.
 
+- **Recording over the film: built** (27 Dec, decision 103), in place of the
+  booth's own page; the two entries on the booth here say what it was. What
+  it doesn't do yet: say a line reads differently from what is written and
+  offer to change the line to it (the canvas's "You said it your own way");
+  bring a quiet take up to the level of the others; and take a recording
+  made on a phone's own recorder.
+- **After the first voiceover: two things the first film taught** (asked for
+  27 Dec: "upgrade the system in whatever we've learned here today"). A
+  check that says where one person talks too long, or the film goes too long
+  without you. And a long clip cut down by proposal: the pieces to keep and
+  where your lines go between them, to accept, as the car wash was by hand.
+- **The film showing its work** (the owner, 27 Dec: "like it is working with
+  you… on all pages it is very flat"). Talked through and not decided: a
+  change watched as it happens on the film; pointing at a shot and talking;
+  proposals drawn where they would go.
 - **The booth's count-in and its words: built** (9 Dec). Record counts
   three beats before the take starts, and the line's words light up at
   the pace the film plans with while it runs. What it doesn't do: the

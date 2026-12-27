@@ -335,6 +335,8 @@ export interface ComputedBlock extends PlanBlock {
   endS: number;
   /** How long its picture stays after its own length: a breath after its last word, and space asked for (src/film-pace.ts). `endS` is after it. */
   breath?: number;
+  /** How long its line is read for, first word to last, once it is recorded and measured (src/film-takes.ts, `readsIn`): the shot is on for that and its breath, whatever `dur` was planned as. */
+  readS?: number;
   /**
    * Its picture was changed after its section's scene was made (src/film-store.ts, scenesMade):
    * the shot is the person's again and not the scene's. Empty, it waits for

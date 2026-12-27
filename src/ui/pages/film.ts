@@ -71,6 +71,7 @@ import { filmFrom } from "../../film-store.ts";
 import type { TalkLine } from "../../film-talk-store.ts";
 import { LOOK_SCRIPT, renderTalk, TALK_SCRIPT, type DirectionShown } from "./film-talk.ts";
 import { playerScript, renderNow } from "./film-player.ts";
+import { renderRecorder } from "./film-record.ts";
 import { argumentLens, readLens, scriptLens, todoLens } from "./film-lenses.ts";
 import { card, cardsOf, type Findable, unvoiced } from "./film-board.ts";
 import { timeSide, timeTracks } from "./film-timeline.ts";
@@ -626,6 +627,7 @@ export function renderFilm(d: FilmPageData): string {
   ${TALK_SCRIPT}
   ${LOOK_SCRIPT}
   ${playerScript()}
+  ${renderRecorder(d.projectId)}
   ${d.live ? liveScript() : ""}${quietScript(d.projectId, toListen(film, d.clips ?? []))}`;
   }
   if (lens !== "film") {
@@ -640,6 +642,7 @@ export function renderFilm(d: FilmPageData): string {
   ${TALK_SCRIPT}
   ${LOOK_SCRIPT}
   ${playerScript()}
+  ${renderRecorder(d.projectId)}
   ${d.live ? liveScript() : ""}${quietScript(d.projectId, toListen(film, d.clips ?? []))}`;
   }
   return `<div class="film-room film-board"${d.rev ? ` data-film-rev="${esc(d.rev)}"` : ""}>
@@ -698,5 +701,6 @@ export function renderFilm(d: FilmPageData): string {
   ${TALK_SCRIPT}
   ${LOOK_SCRIPT}
   ${playerScript()}
+  ${renderRecorder(d.projectId)}
   ${d.live ? liveScript() : ""}${quietScript(d.projectId, toListen(film, d.clips ?? []))}`;
 }
