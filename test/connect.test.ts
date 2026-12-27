@@ -64,7 +64,7 @@ test("where an app may send somebody back to, and which of an app's own pages th
 test("ACCEPTANCE: an app known by its own page is read once an hour, must name that page as its id, and a page that can't be read leaves nobody known", async () => {
   const { db } = world(), id = "https://claude-app.dev/oauth/client.json";
   let calls = 0, doc: unknown = { client_id: id, client_name: "Claude", redirect_uris: [BACK, "http://evil.example/x"] };
-  const f = (async (u: string, init: RequestInit) => { calls++; assert.deepEqual([u, init.redirect], [id, "error"]); return new Response(JSON.stringify(doc)); }) as unknown as typeof fetch;
+  const f = (async (u: string, init: RequestInit) => { calls++; assert.deepEqual([u, init.redirect], [id, "manual"]); return new Response(JSON.stringify(doc)); }) as unknown as typeof fetch;
   assert.deepEqual(await clientOf(db, id, SITE, f, 1000), { id, name: "Claude", redirects: [BACK], secret: null });
   await clientOf(db, id, SITE, f, 1000 + 3_500_000);
   assert.equal(calls, 1, "believed for an hour");

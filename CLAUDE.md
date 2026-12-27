@@ -155,6 +155,9 @@ its claim — fix the test, not the breakage.
 
 ## Things that bite
 
+- A Worker's `fetch` has no `redirect: "error"`: it throws. Use "manual" and check
+  the status. Node allows it, so a stand-in for `fetch` in a test hides it;
+  `test/connect-worker.test.ts` runs in workerd for that reason.
 - The model will propose timeline edits if you let it. Only accept rule objects and directives.
 - Vector-only retrieval re-scored with BM25 is not hybrid; retrieve both independently and fuse by rank.
 - Running speech recognition on enhanced audio makes it worse; enhance only the final mix.
