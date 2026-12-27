@@ -113,7 +113,8 @@ export async function clientOf(db: D1Database, id: string, self: string, f: Fetc
   if (kept && row!.fetched_at !== null && now - row!.fetched_at < CLIENT_FRESH_MS) return kept;
   if (!fetchable(id, self)) return null;
   try {
-    const res = await f(id, { headers: { accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(5000) });
+    /* A page that sends us on is not that page: "manual" hands the redirect back unfollowed, and it isn't ok. A Worker has no "error", and throws at the word (27 Dec: nobody could connect). */
+    const res = await f(id, { headers: { accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(5000) });
     if (!res.ok || Number(res.headers.get("content-length") ?? 0) > 65_536) {
       console.warn(`[connect] ${new URL(id).hostname} answered ${res.status} for its own page`);
       return kept;
