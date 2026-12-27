@@ -45,7 +45,7 @@
 
 import { sha256 } from "./auth.ts";
 import { addFilmClip, CLIP_KINDS, clipOf, type FilmClip } from "./film-clips.ts";
-import type { Find } from "./film-crew.ts";
+import { clipsOfFind, type Find } from "./film-crew.ts";
 import { MIN_BLOCK_S, type ComputedFilm } from "./film-plan.ts";
 
 /** The program's version: one that asks with an older one is sent the new one. */
@@ -180,6 +180,8 @@ export interface Wanted {
   shotS: number;
   /** The shot is somebody speaking. */
   spoken: boolean;
+  /** Which of the clips under its line this is, where it has several (decision 99). */
+  cut?: number;
 }
 
 /** Every shot of a film that is a find with no footage: what the home downloader is for. */
@@ -189,10 +191,21 @@ export function wantedOf(film: ComputedFilm, finds: Find[], clips: FilmClip[]): 
     s.blocks.forEach((b, i) => {
       const ref = { section: s.id, i };
       if (!CLIP_KINDS.includes(b.picture.kind) || b.picture.kind === "you") return;
-      if (clipOf(clips, ref)) return;
+      const on = clipOf(clips, ref);
       /* The newest find on the shot is the one it shows. */
       let find: Find | undefined;
       for (const f of finds) if (f.ref.section === s.id && f.ref.i === i && (!find || f.at >= find.at)) find = f;
+      /* Several clips under one line: each that isn't in yet, for its share of the line. A file put on the shot since is its picture, and nothing more is fetched for it. */
+      if (find?.then) {
+        if (on && on.cut === undefined && on.at > find.at) return;
+        const all = clipsOfFind(find);
+        all.forEach((f, cut) => {
+          if (!fetchable(f.url) || clips.some((c) => c.ref.section === s.id && c.ref.i === i && c.cut === cut && c.stock?.url === f.url)) return;
+          out.push({ ref, find: f, shotS: b.dur / all.length, spoken: false, cut });
+        });
+        return;
+      }
+      if (on) return;
       /* A pasted link its check found gone has nothing to fetch. */
       if (!find || !fetchable(find.url) || find.check?.state === "gone") return;
       out.push({ ref, find, shotS: b.dur, spoken: b.sound.mode === "sync" });
@@ -567,7 +580,7 @@ export async function finishUpload(db: D1Database, bucket: Bucket, userId: strin
 export async function attachFetched(
   db: D1Database,
   job: FetchJob,
-  shot: { find: Find | null; kind: string; hasClip: boolean; sync: boolean },
+  shot: { find: Find | null; kind: string; hasClip: boolean; sync: boolean; /** Which of the clips under its line it is. */ cut?: number },
   now = Date.now(),
 ): Promise<{ onShot: boolean; why: string }> {
   if (!job.r2_key) return { onShot: false, why: "There is no file." };
@@ -592,6 +605,8 @@ export async function attachFetched(
       durMs: job.seconds ? Math.round(job.seconds * 1000) : null,
       stock: { credit, url: job.url, licence: FETCHED_TERMS, note: [job.channel, job.title].filter(Boolean).join(" · ") || host },
       startMs: Math.max(0, (job.at_s - (job.from_s ?? 0)) * 1000),
+      ...(shot.cut !== undefined ? { cut: shot.cut } : {}),
+      ...(shot.find.crop ? { crop: shot.find.crop } : {}),
     },
     now,
   );

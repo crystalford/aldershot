@@ -169,7 +169,7 @@ import { renderFill } from "./ui/pages/fill.ts";
 import { renderBooth } from "./ui/pages/booth.ts";
 import { marksFor, showsSaid } from "./cut-marks.ts";
 import { addFilmTake, boothLine, filmTakes, lineKey, nextUnrecorded, readLine, setTakeLayout, takeFile, takeLayout } from "./film-takes.ts";
-import { isReal, readLink, scoutOn, saysWhereItEnds } from "./film-crew.ts";
+import { clipsOfFind, isReal, readLink, scoutOn, saysWhereItEnds } from "./film-crew.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
 import { MAX_SHOT_S, MIN_BLOCK_S, strictShots } from "./film-plan.ts";
 import type { GenRoom } from "./film-direction.ts";
@@ -233,7 +233,7 @@ import {
 } from "./documents.ts";
 import { buildManifest, manifestJson, type LeftOut, type ManifestSource } from "./manifest.ts";
 import { cutLedger } from "./ledger.ts";
-import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, photoOn, clipOf, clipWhen, dropFilmClip, dropFilmClips, moveStill, piecesOn, clipStartMs, clipEndSecs, setClipStart, fitRefusals, fitsSeenAt, footageChoices, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
+import { addFilmClip, cutsOn, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, photoOn, clipOf, clipWhen, dropFilmClip, dropFilmClips, moveStill, piecesOn, clipStartMs, clipEndSecs, setClipStart, fitRefusals, fitsSeenAt, footageChoices, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
 import { setShortSkip, shortSkips } from "./short-skips.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
 import { judge } from "./judge.ts";
@@ -3929,12 +3929,16 @@ app.post("/fetcher/:id/:step{begin|finish|fail}", async (c) => {
   const ref = { section: j.section, i: j.block }, on = now ? clipOf(now.clips, ref) : null;
   /* The shorter stretch of the same video, fetched before this one, gives way to it; anything else on the shot is the person's and stays. */
   const longer = Boolean(on && on.stock?.licence === FETCHED_TERMS && on.stock.url === j.url);
-  const put = b && now && plan
+  /* One of several clips under a line goes on beside the others (decision 99). */
+  const cuts = find?.then ? clipsOfFind(find) : null, cut = cuts ? cuts.findIndex((f) => f.url === j.url && Math.max(0, f.startS) === j.at_s) : -1;
+  const put = b && now && plan && cuts
+    ? await attachFetched(c.env.DB, j, { find: cuts[cut] ?? null, kind: b.picture.kind, hasClip: now.clips.some((x) => x.ref.section === ref.section && x.ref.i === ref.i && x.cut === cut && x.stock?.url === j.url), sync: false, cut })
+    : b && now && plan
     ? await attachFetched(c.env.DB, j, { find, kind: b.picture.kind, hasClip: Boolean(on) && !longer, sync: b.sound.mode === "sync" })
     : { onShot: false, why: "The film isn't there any more." };
-  if (put.onShot && on) await dropFilmClip(c.env.DB, j.project_id, ref, on.id);
+  if (put.onShot && on && !cuts) await dropFilmClip(c.env.DB, j.project_id, ref, on.id);
   /* Somebody speaking, and all of it is here: the shot is as long as they speak for, as a rule that can be switched off. A length set by hand is left, and so is one the script gave: a clip with its own in and out plays from the one to the other (decision 95). */
-  const whole = put.onShot && b?.sound.mode === "sync" && !saysWhereItEnds(now!.rules, ref) ? wholeClipS(j) : null;
+  const whole = put.onShot && !cuts && b?.sound.mode === "sync" && !saysWhereItEnds(now!.rules, ref) ? wholeClipS(j) : null;
   if (whole && now && plan && whole !== b!.dur && !now.rules.some((r) => r.on && r.kind === "shot" && r.section === ref.section && r.block === ref.i && r.secs)) {
     await addFilmRule(c.env.DB, j.project_id, { kind: "shot", section: ref.section, block: ref.i, secs: whole, text: `“${now.film.sections.find((s) => s.id === ref.section)!.title}”, shot ${ref.i + 1}: as long as its clip, ${whole} seconds.` }, plan.acts.length);
   }
@@ -4540,7 +4544,7 @@ app.get("/p/:id/film/shot", async (c) => {
           return { list: [...fits, ...can.filter((p) => !led.has(p.id))].slice(0, 12), fits: fits.length, more: Math.max(0, can.length - 12), jobs: await clipJobs(c.env.DB, project.id) };
         })(),
         clip: clipOf(now.clips, ref), settle: c.req.query("settle") === "1",
-        stills: piecesOn(now.clips, ref),
+        stills: cutsOn(now.clips, ref, now.finds.filter((f) => f.ref.section === ref.section && f.ref.i === ref.i).at(-1)) ?? piecesOn(now.clips, ref),
         beat: Boolean(now.beat),
         /* What crosses this shot's cuts as the film plays it (src/film-joins.ts). */
         joins: ((x) => (x ? joinSays(x) : []))(shotsNow(now).find((x) => x.section === ref.section && x.shot === ref.i + 1)),

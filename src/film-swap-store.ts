@@ -60,7 +60,7 @@ function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: 
     const was = from.get(at)!, r = ref(was), x = b.shown.sections.find((s) => s.id === r.section)!.blocks[r.i], has = hasOf(b, was), real = isReal(x.picture.kind);
     const mine = b.rules.filter((q) => q.on && q.kind === "link" && q.section === r.section && q.block === r.i).at(-1)?.link, urls = [mine?.url, has.clip?.stock?.url, ...b.now.finds.filter((f) => f.ref.section === r.section && f.ref.i === r.i).map((f) => f.url)];
     /* A shot that isn't of something real plays no link, whatever link is on it from before: it is made one, and linked again. */
-    const link = Boolean(cue.link) && !(real && urls.includes(cue.link!.url) && (!mine || mine.url !== cue.link!.url || ((mine.atS ?? 0) === (cue.link!.atS ?? 0) && (cue.link!.tillS === undefined || mine.tillS === cue.link!.tillS))));
+    const link = Boolean(cue.link) && !(real && urls.includes(cue.link!.url) && (!mine || mine.url !== cue.link!.url || ((mine.atS ?? 0) === (cue.link!.atS ?? 0) && (cue.link!.tillS === undefined || mine.tillS === cue.link!.tillS) && JSON.stringify([mine.crop ?? null, mine.then ?? null]) === JSON.stringify([cue.link!.crop ?? null, cue.link!.then ?? null]))));
     const other = !(cue.kind === x.picture.kind || (cue.kind === "wanted" && real)) || cue.what !== x.picture.what;
     const picture = link ? other || Boolean(has.clip) || has.picture || !real : other && !cue.link && !has.clip && !has.picture;
     return link || picture ? [{ at, cue, picture, link }] : [];
@@ -202,8 +202,8 @@ export async function swapIn(db: D1Database, projectId: string, script: string, 
     db.prepare("UPDATE film_plans SET plan = ?, updated_at = ? WHERE project_id = ?").bind(j(swap.plan), at, projectId),
     ...put("UPDATE film_rules SET active = 0 WHERE id IN (SELECT value FROM json_each(?))", off),
     ...(rows.length ? [db.prepare("INSERT INTO film_rules (id, project_id, rule, active, created_at) SELECT json_extract(m.value, '$.id'), ?2, json_extract(m.value, '$.rule'), 1, json_extract(m.value, '$.at') FROM json_each(?1) m ORDER BY m.key").bind(j(rows), projectId)] : []),
-    ...put(`INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id)
-            SELECT ${V}, c.project_id, ${S}, ${I}, c.r2_key, c.mime, c.dur_ms, 0, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id FROM json_each(?) m JOIN film_clips c ON c.id = ${F} ORDER BY m.key`, clips),
+    ...put(`INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop)
+            SELECT ${V}, c.project_id, ${S}, ${I}, c.r2_key, c.mime, c.dur_ms, 0, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop FROM json_each(?) m JOIN film_clips c ON c.id = ${F} ORDER BY m.key`, clips),
     ...put(`INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, verdict, reason, words, measured_ms, mime, layout, voice)
             SELECT ${V}, t.project_id, ${S}, ${I}, t.r2_key, t.dur_ms, t.created_at, t.verdict, t.reason, t.words, t.measured_ms, t.mime, t.layout, t.voice FROM json_each(?) m JOIN film_takes t ON t.id = ${F} ORDER BY m.key`, takes),
     ...put(`INSERT INTO film_drawings (id, project_id, section, block, state, drawing, why, model, created_at, picture, mime, maker, depth, depth_why, depth_at, look)
@@ -253,8 +253,8 @@ export async function useAside(db: D1Database, projectId: string, clipId: string
   if (!CLIP_KINDS.includes(b.picture.kind)) await editShot(db, projectId, plan, on, { kind: "wanted", what: b.picture.what }, at);
   await db
     .prepare(
-      `INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id)
-       SELECT ?, project_id, ?, ?, r2_key, mime, dur_ms, 0, ?, source_id, start_ms, note, 0, credit, from_url, licence, reel_id FROM film_clips WHERE id = ? AND project_id = ?`,
+      `INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop)
+       SELECT ?, project_id, ?, ?, r2_key, mime, dur_ms, 0, ?, source_id, start_ms, note, 0, credit, from_url, licence, reel_id, NULL, crop FROM film_clips WHERE id = ? AND project_id = ?`,
     )
     .bind(ulid(at + 1), on.section, on.i, at + 1, clipId, projectId)
     .run();

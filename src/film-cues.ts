@@ -22,7 +22,7 @@
  * link (invariant 9).
  */
 import { readLink } from "./film-crew.ts";
-import type { PictureKind, PlanBlock, SectionRule } from "./film-plan.ts";
+import { CLIPS_A_LINE, type Box, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
 
 export type CueLink = NonNullable<SectionRule["link"]>;
 export interface Cue {
@@ -47,19 +47,23 @@ const CUE = /\[\s*([a-z]+(?: [a-z]+)?)\s*:\s*([^\]]*)\]/gi;
 const TIME = /^(\d{1,2}(?::\d{1,2}){0,2})(?:\s*(?:-|–|—|to)\s*(\d{1,2}(?::\d{1,2}){0,2}))?$/i;
 const SECS = /^(\d{1,3})\s*(?:s|secs?|seconds?)$/i;
 const OWN = /^(?:with )?(?:its |his |her |their )?own (?:sound|voice|words)$/i;
+/** "crop 0 12 74 88": the part of its frame to show, left, top, right and bottom, in hundredths of it. */
+const CROP = /^crop\s+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})$/i;
 const TERMS = /\b(?:public domain|free|cc[ -]|creative commons|permission|licen[cs]e|fair (?:use|dealing)|rights|unknown|not sure|to check|no known restrictions)\b/i;
 /** The longest a shot told by one cue is. */
 export const CUE_MOST_S = 120;
 const clock = (t: string): number => t.split(":").reduce((n, p) => n * 60 + Number(p), 0);
 
 /** One cue, read, or a sentence saying why it can't be. Null when it isn't one: a [check: …] is the script's own mark. */
-function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true }) | { problem: string } | null {
+function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true; then?: true }) | { problem: string } | null {
   const word = name.toLowerCase().trim();
   if (word === "check") return null;
-  const quiet = QUIET.has(word), kind = KINDS[word] ?? (quiet ? "sketch" : undefined), short = raw.length > 90 ? `${raw.slice(0, 89)}…` : raw;
+  /* Another clip under the words the one above it is under. */
+  const then = word === "then";
+  const quiet = QUIET.has(word), kind = then ? "wanted" as const : KINDS[word] ?? (quiet ? "sketch" : undefined), short = raw.length > 90 ? `${raw.slice(0, 89)}…` : raw;
   if (!kind) return { problem: `${short} starts with “${name.trim()}”, which isn’t something a script can ask for. Use clip, photo, draw, card, me or quiet.` };
   const [first, ...rest] = body.split("|").map((x) => x.trim());
-  let url: string | undefined, from: number | undefined, till: number | undefined, secs: number | undefined, own = false;
+  let crop: Box | undefined, url: string | undefined, from: number | undefined, till: number | undefined, secs: number | undefined, own = false;
   const who: string[] = [], terms: string[] = [];
   let what = first ?? "";
   /* What it shows can be left out where the link comes first. */
@@ -77,6 +81,10 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
       if (t[2]) till = clock(t[2]);
       if (till !== undefined && till <= from) return { problem: `${short} ends before it starts.` };
       if ([t[1], t[2]].some((x) => x?.split(":").slice(1).some((n) => Number(n) > 59))) return { problem: `${short} has a time that isn’t one. Write minutes and seconds, like 2:13.` };
+    } else if (CROP.test(p)) {
+      const [l, t, r, b] = CROP.exec(p)!.slice(1).map((n) => Number(n) / 100);
+      if (r > 1 || b > 1 || l >= r || t >= b) return { problem: `${short} has a crop that isn’t a part of the frame. Write left, top, right and bottom, like crop 0 10 70 90.` };
+      crop = [l, t, r, b];
     } else if (OWN.test(p)) own = true;
     else (TERMS.test(p) ? terms : who).push(p);
   }
@@ -87,15 +95,20 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
     const got = readLink({ url, when: "" });
     if (!got || "problem" in got) return { problem: `${short} has a link that can’t be read.` };
     if (kind !== "wanted" && !quiet) return { problem: `${short} has a link, and only a clip or a photo can have one.` };
-    link = { ...got.link, ...(from !== undefined ? { atS: from } : {}), ...(till !== undefined ? { tillS: till } : {}), ...(who.length ? { who: who.join(", ").slice(0, 160) } : {}), ...(terms.length ? { terms: terms.join(", ").slice(0, 160) } : {}) };
+    link = { ...got.link, ...(from !== undefined ? { atS: from } : {}), ...(till !== undefined ? { tillS: till } : {}), ...(who.length ? { who: who.join(", ").slice(0, 160) } : {}), ...(terms.length ? { terms: terms.join(", ").slice(0, 160) } : {}), ...(crop ? { crop } : {}) };
   }
+  if (crop && !link) return { problem: `${short} has a crop and no link to a clip.` };
+  if (then && !link) return { problem: `${short} needs a link: it is another clip under the same words.` };
   if (!what) what = link?.who ?? (url ? new URL(url).hostname.replace(/^www\./, "") : quiet ? "Quiet" : "");
   if (!what) return { problem: `${short} doesn’t say what is seen.` };
   /* A card or a drawing that says how many seconds it is on for is a shot of its own, with nothing said over it: a title, a date. It is never a share of the words above it (decision 94). */
   const stands = !quiet && !link && secs !== undefined && (kind === "card" || kind === "sketch");
   const long = secs ?? (till !== undefined && from !== undefined ? till - from : undefined);
-  return { kind: quiet && link ? "wanted" : kind, what: what.slice(0, 400), ...(link ? { link } : {}), ...(own ? { own: true as const } : {}), ...(long ? { secs: Math.max(1, Math.min(CUE_MOST_S, long)) } : {}), ...(quiet || stands ? { quiet: true as const } : {}) };
+  return { kind: quiet && link ? "wanted" : kind, what: what.slice(0, 400), ...(link ? { link } : {}), ...(own ? { own: true as const } : {}), ...(long ? { secs: Math.max(1, Math.min(CUE_MOST_S, long)) } : {}), ...(then ? { then: true as const } : {}), ...(quiet || stands ? { quiet: true as const } : {}) };
 }
+
+/** A crop as a script writes it. */
+export const cropSays = (b: Box): string => `crop ${b.map((n) => Math.round(n * 100)).join(" ")}`;
 
 export interface Said { words: string; cues: Cue[]; /** Its cues were all asked for with nothing said over them. */ quiet: Cue[] }
 /**
@@ -112,7 +125,15 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
     if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
     at = m.index + m[0].length;
     if ("problem" in cue) { problems.push(cue.problem); continue; }
-    const { quiet, ...c } = cue;
+    const { quiet, then, ...c } = cue;
+    if (then) {
+      /* Under the same words as the clip before it, and played after it. */
+      const on = words ? undefined : open!.cues.at(-1) ?? open!.quiet.at(-1), next = c.link!;
+      if (!on?.link) problems.push(`${m[0].length > 90 ? `${m[0].slice(0, 89)}…` : m[0]} has no clip above it to follow.`);
+      else if ((on.link.then?.length ?? 0) >= CLIPS_A_LINE - 1) problems.push(`${on.what} has more than ${CLIPS_A_LINE} clips under one line.`);
+      else on.link = { ...on.link, then: [...(on.link.then ?? []), next] };
+      continue;
+    }
     (quiet ? open.quiet : open.cues).push(c);
   }
   const rest = paragraph.slice(at).trim();
@@ -157,6 +178,8 @@ The next paragraph I say.
 Rules:
 - A cue in square brackets goes under the words it is seen over. One clip a cue. If two clips are seen over one paragraph, put each one straight after the words it goes with.
 - The words that start a cue are clip, photo, draw, card, me or quiet. Use "me" when I'm on camera, and "card" for words on screen.
+- To cut between several clips under one paragraph, put the first as a clip and each of the others straight under it as [then: what is seen | https://link | 1:02-1:05]. They share the paragraph equally, so about one for every three to five seconds of talking, and no more than eight.
+- If a copy has somebody's logo or face round the edge, add the part to keep as left, top, right and bottom in hundredths of the frame: crop 0 10 70 90. Only if you've seen it.
 - Give the start and end time of the part to use, as minutes and seconds. Leave the time out if you haven't checked it. Don't guess one.
 - Real things first. Put a clip or a photo under every paragraph: the person, the place, the page, the post itself. After somebody speaks in a clip, let the same clip run on under what I say next.
 - Keep every link you found. If you know what real thing belongs there and have no link for it, write the cue without one and I'll find it. If you don't, leave the cue out.

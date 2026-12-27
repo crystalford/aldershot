@@ -812,12 +812,15 @@ export function clipBar(length: string): string {
   </div>`;
 }
 
+/** What the strip says where several clips run under one line (decision 99). */
+const cutsSay = (n: number, secs: number): string => (n === 1 ? "One of the clips under this line is in." : `${n} clips run under this line, in this order, about ${Math.max(1, Math.round(secs / n))} seconds each.`);
 function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | null, quiet: string, moments = "", shotS = 0, stills: FilmClip[] = [], montage = false): string {
+  const under = clip?.cut !== undefined;
   /* More than one still on the shot: all of them, in the order a montage cuts through them, each with its own way off. */
   const strip =
-    stills.length >= 2
+    stills.length >= (under ? 1 : 2)
       ? `<div id="stills" style="margin-top:12px">
-        <div data-content style="font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(stillsSay(stills.length, montage, stills.filter((x) => !isPhoto(x)).length))}</div>
+        <div data-content style="font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(under ? cutsSay(stills.length, shotS) : stillsSay(stills.length, montage, stills.filter((x) => !isPhoto(x)).length))}</div>
         <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${stills
           .map(
             (s, k) => `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/off" style="margin:0;display:flex;flex-direction:column;gap:5px;width:112px">
@@ -830,8 +833,8 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
             }
             <span data-content style="font-size:${SIZE.meta};color:${C.ink45};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${k + 1}${s.stock ? ` · ${esc(s.stock.credit)}` : ""}</span>
             <span style="display:flex;gap:4px">${
-              /* Its place in the order: the ends have one way to go, and only that one is offered. */
-              (k > 0 ? `<button type="submit" formaction="/p/${esc(projectId)}/film/shot/clip/move" name="to" value="earlier" aria-label="Move picture ${k + 1} earlier" style="${quiet};flex:1;padding:4px 0">${STILL_EARLIER}</button>` : "") +
+              /* Its place in the order: the ends have one way to go, and only that one is offered. Clips under one line are in the script's order. */
+              under ? "" : (k > 0 ? `<button type="submit" formaction="/p/${esc(projectId)}/film/shot/clip/move" name="to" value="earlier" aria-label="Move picture ${k + 1} earlier" style="${quiet};flex:1;padding:4px 0">${STILL_EARLIER}</button>` : "") +
               (k < stills.length - 1 ? `<button type="submit" formaction="/p/${esc(projectId)}/film/shot/clip/move" name="to" value="later" aria-label="Move picture ${k + 1} later" style="${quiet};flex:1;padding:4px 0">${STILL_LATER}</button>` : "")
             }</span>
             <button type="submit" style="${quiet};padding:4px 8px">Take it off</button>
@@ -865,6 +868,12 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
              ${still("Upload another")}
              ${pick(ask)}
              ${off}
+             ${state()}
+           </div>`
+        : clip && under
+          ? `${strip}
+           <div style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+             ${pick("Use one clip of your own instead")}
              ${state()}
            </div>`
         : clip
@@ -1429,6 +1438,8 @@ export function renderShot(d: ShotPageData): string {
   const seen = missing ? undefined : sceneFrameAt(playAt.get(`${d.section.id}:0`)?.stage, playAt.get(at));
   const waysBusy = Boolean(d.stock || d.stockVideo || d.stockWhy || d.archive || d.pixabay || d.lib?.q || d.moments?.q || d.fetching || d.link?.said?.search || d.link?.problem || d.link?.linked || d.lib?.talk?.search || d.gen?.busy || d.gen?.why);
 
+  /* A clip that is in is the shot's picture: the frame it comes in on, or the first clip's where several run under the line. */
+  const footage = ((x) => (x && (x.clip || x.montage) && !x.scene ? x : null))(playAt.get(at));
   /* Beside the film the picture at the top is the film's own player, on this shot: the page's still is kept only where it is something to press (a picture the camera is aimed on). */
   const see = !d.panel || Boolean(made || photoOn);
   return `<div class="shot-room"${d.panel ? " data-panel" : ""}${d.rev ? ` data-film-rev="${esc(d.rev)}"` : ""}>
@@ -1458,6 +1469,8 @@ export function renderShot(d: ShotPageData): string {
           : photoOn
           ? `<img class="shot-made" src="${esc(clipSrc(photoOn))}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
             <div id="shot-dot"${aimed(b.camera?.move ?? (d.wide?.photos ? "table" : "in")) && !needsDepth(b.camera?.move ?? "in") ? "" : " hidden"} style="position:absolute;left:${((b.camera?.focus?.x ?? 0.5) * 100).toFixed(1)}%;top:${((b.camera?.focus?.y ?? 0.5) * 100).toFixed(1)}%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;box-shadow:0 0 0 2px #ECECF1, 0 0 0 4px rgba(0,0,0,0.5);pointer-events:none"></div>`
+          : !missing && footage
+          ? `<span class="film-thumb" style="position:absolute;inset:0">${shotThumb(footage)}</span>`
           : drawn
           ? `<div style="position:absolute;inset:0;opacity:${pictureNeed(b) === "empty" ? 0.4 : 1}">${drawingSvg(drawn, stillAt(b.dur), b.dur)}</div>`
           : seen?.img

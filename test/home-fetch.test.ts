@@ -442,8 +442,8 @@ test("the routes: outside the login and open only to a key whose person still ha
   assert.equal((doors.match(/JOB_ID\.test\(id\)/g) ?? []).length, 3);
   assert.ok(doors.includes("attachFetched(c.env.DB, j, { find, kind: b.picture.kind, hasClip: Boolean(on) && !longer, sync: b.sound.mode === \"sync\" })"));
   /* A longer stretch takes the place of the shorter one of the same video, and of nothing else; the shot takes the clip's length unless one was set. */
-  assert.ok(doors.includes("const longer = Boolean(on && on.stock?.licence === FETCHED_TERMS && on.stock.url === j.url);") && doors.includes("if (put.onShot && on) await dropFilmClip(c.env.DB, j.project_id, ref, on.id);"));
-  assert.ok(doors.includes('const whole = put.onShot && b?.sound.mode === "sync" && !saysWhereItEnds(now!.rules, ref) ? wholeClipS(j) : null;') && doors.includes("!now.rules.some((r) => r.on && r.kind === \"shot\" && r.section === ref.section && r.block === ref.i && r.secs)"));
+  assert.ok(doors.includes("const longer = Boolean(on && on.stock?.licence === FETCHED_TERMS && on.stock.url === j.url);") && doors.includes("if (put.onShot && on && !cuts) await dropFilmClip(c.env.DB, j.project_id, ref, on.id);") && doors.includes("cuts.findIndex((f) => f.url === j.url && Math.max(0, f.startS) === j.at_s)"), "one of several under a line goes on beside the others");
+  assert.ok(doors.includes('const whole = put.onShot && !cuts && b?.sound.mode === "sync" && !saysWhereItEnds(now!.rules, ref) ? wholeClipS(j) : null;') && doors.includes("!now.rules.some((r) => r.on && r.kind === \"shot\" && r.section === ref.section && r.block === ref.i && r.secs)"));
   /* Both pages put the film's finds on the list, for the owner with a key. */
   assert.equal((index.match(/await queueFinds\(c\.env\.DB, user, project\.id, now\);/g) ?? []).length, 2);
   const q = index.slice(index.indexOf("async function queueFinds("), index.indexOf("/** A shot whose fetch failed"));
