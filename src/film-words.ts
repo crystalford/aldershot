@@ -46,7 +46,7 @@ export function keptOf(t: ToFind, heard: QuoteHeard, now: number): KeptCut {
 /** How many one job looks in before it hands on to another, so none runs past what a queue allows. */
 export const AT_ONCE = 12;
 /** How long after a machine that didn't answer before it is asked again. */
-const AGAIN_MS = 30 * 60_000, STUCK_MS = 25 * 60_000;
+const AGAIN_MS = 5 * 60_000, STUCK_MS = 25 * 60_000;
 
 /** Ask for whatever is left to find in a film. One job at a time, and none while the machine is refusing. Answers whether one was sent. */
 export async function askWords(db: D1Database, send: (m: JobMessage) => Promise<unknown>, userId: string, projectId: string, now: Pick<FilmNow, "film" | "clips">, at = Date.now()): Promise<boolean> {
