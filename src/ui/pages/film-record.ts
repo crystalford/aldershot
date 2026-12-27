@@ -161,7 +161,8 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
 
   const keyOf = (s) => s.section + ":" + (s.shot - 1);
   const readLines = () => film.map((s, k) => ({ s, k, key: keyOf(s), text: s.sound.text || "" })).filter((x) => x.s.sound.mode === "vo" && !x.s.voice && x.text.trim() && x.s.look !== "credits");
-  const done = (x) => { const h = has.get(x.key); return h ? h.is !== "failed" : Boolean(x.s.sound.take); };
+  /* Read, whether or not it has reached the server yet: one that couldn't be sent is still here to send. */
+  const done = (x) => has.has(x.key) || Boolean(x.s.sound.take);
   /* The ring round the button: how much of it is lit, 0 to 1. */
   const ring = (v) => el.ring.style.setProperty("--full", Math.max(0, Math.min(1, v)).toFixed(3));
   const say = (t, color) => { el.says.textContent = t; el.says.style.color = color || ""; };

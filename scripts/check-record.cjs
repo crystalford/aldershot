@@ -121,7 +121,9 @@ async function main() {
     const voice = (on) => page.evaluate((v) => window.__voice(v), on);
     const picture = () => page.evaluate(() => { const v = document.querySelector('#rec-room .now-clip'); return { src: decodeURIComponent(v.src.split('/').pop()), at: v.currentTime, heard: !v.muted && !v.paused && v.volume > 0 }; });
 
-    await page.goto(`${BASE}/p/${id}/film`, { waitUntil: 'load' });
+    /* Making the clips holds this script up for a while; the first page is asked for again if the server had let go of it. */
+    await tap(400);
+    await page.goto(`${BASE}/p/${id}/film`, { waitUntil: 'load', timeout: 15000 }).catch(() => page.goto(`${BASE}/p/${id}/film`, { waitUntil: 'load' }));
     loads = 0;
     await page.locator('a[href*="/film/booth"]').first().click();
     if (!(await until(() => page.locator('#rec-room:not([hidden])').count()))) { fail('Record didn’t open over the film page'); throw new Error('stop'); }
@@ -224,7 +226,7 @@ async function main() {
       if (!(seen.sound >= seen.from)) fail(`the take’s sound can’t be started on its first word: ${JSON.stringify(seen)}`);
     }
     if (threw.length) fail(`the page threw: ${threw[0]}`);
-  } catch (e) { if (e.message !== 'stop') fail(String(e.stack || e).slice(0, 500)); } finally { await browser.close(); d.close(); await fetch(`${BASE}/api/projects/${id}`, { method: 'DELETE' }).catch(() => {}); }
+  } catch (e) { if (e.message !== 'stop') fail(String(e.stack || e).slice(0, 500)); } finally { await browser.close(); d.close(); }
   if (bad.length) { console.log(`\n✘ recording\n${bad.map((b) => `   - ${b}`).join('\n')}`); process.exitCode = 1; } else console.log('\n✔ recording — over the film, heard before it is kept, from the first word to the last, one line at a time and rolling');
 }
 main();
