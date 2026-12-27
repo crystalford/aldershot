@@ -1048,6 +1048,11 @@ async function main() {
       if ((await move.count()) !== 1) return "there are " + (await move.count()) + " next moves";
       const to = await move.getAttribute("href");
       const res = await page.request.get(BASE + to, { maxRedirects: 0 });
+      /* A line to record: its link is the film with the recorder open on that line (decision 103), and pressed here it opens over the page. */
+      if (to.includes("/film/booth")) {
+        const line = new URL(BASE + to).searchParams.get("line") || "";
+        return (res.status() === 302 && String(res.headers().location).endsWith("/film?record=" + encodeURIComponent(line))) || "the next move, " + to + ", answers " + res.status() + " to " + res.headers().location;
+      }
       return res.status() === 200 || "the next move goes to " + to + ", which answers " + res.status();
     });
     /* Record, on whatever page of the film it is: over the page, on that line, and the page is not left. */
