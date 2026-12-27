@@ -43,23 +43,40 @@ export const UNDER_MOST_S = 420;
 const HOME = [38, 45, 50, 53, 57];
 const TURNS = [[34, 41, 50, 53, 57], [31, 43, 50, 55, 57], [36, 43, 48, 55, 57], [34, 41, 48, 53, 57], [29, 41, 48, 53, 57], [31, 38, 50, 53, 55]];
 
+/**
+ * HOLD MUSIC (decision 109), asked for in the script. It goes on under
+ * somebody talking, low, where the film's own music stops for them: on hold
+ * is what the scene is. How loud under them, under a line of yours, recorded
+ * and not, and with nobody talking.
+ */
+export const HOLD_UNDER_THEM = 0.2, HOLD_VOICE = 0.26, HOLD_LINE = 0.45, HOLD_FULL = 0.8;
+/** What "music up" and "music down" do to how loud it would have been, and what it comes up to where it would have been silent. */
+const UP = 1.9, DOWN = 0.4, UP_FROM_NONE = 0.55, LOUDEST = 2;
+
 const r2 = (n: number): number => Math.round(n * 100) / 100;
 const talking = (s: PlayShot): boolean => Boolean(s.clip?.sound);
 
 /** One section's music, from its shots; `music` off leaves only the sounds that belong to its cuts. Null when there would be nothing in it. */
-export function underscoreOf(shots: PlayShot[], o: { music: boolean; touches: boolean; first: boolean }): Score | null {
+export function underscoreOf(shots: PlayShot[], o: { music: boolean; touches: boolean; first: boolean; /** How worn the hold music is by here, 0 to 1. */ wear?: number; /** It was already on when this stretch starts. */ holding?: boolean }): Score | null {
   if (!shots.length) return null;
   const t0 = shots[0].startS, end = shots.at(-1)!, dur = r2(end.startS + end.dur - t0);
-  const levels: Array<[number, number]> = [], events: ScoreEvent[] = [], chords: Score["chords"] = [];
+  const levels: Array<[number, number]> = [], events: ScoreEvent[] = [], chords: Score["chords"] = [], hold: NonNullable<Score["hold"]> = [];
+  let holding = Boolean(o.holding);
   const level = (at: number, l: number): void => { const last = levels.at(-1); if (last && last[1] === l) return; if (last && at <= last[0]) last[1] = l; else levels.push([r2(Math.max(0, at)), l]); };
   if (o.music) {
-    chords.push({ at: 0, notes: HOME, open: 0.18 });
+    const goesOn = (k: number): void => { if (hold.length && hold.at(-1)!.to === dur) hold.at(-1)!.to = r2(shots[k].startS - t0); };
+    if (holding) hold.push({ at: 0, to: dur, wear: o.wear ?? 0 });
+    else chords.push({ at: 0, notes: HOME, open: 0.18 });
     shots.forEach((s, k) => {
       const at = s.startS - t0, before = shots[k - 1];
-      const loud = s.sound.mode === "silence" && !s.title ? 0 : talking(s) ? 0 : s.sound.take ? UNDER_VOICE : s.sound.mode === "vo" ? UNDER_LINE : UNDER_FULL;
+      /* On hold from here, or off it. */
+      if (s.music === "hold" && !holding) { holding = true; if (chords.length && at > 0) chords.at(-1)!.to = r2(at); else chords.length = 0; hold.push({ at: r2(at), to: dur, wear: o.wear ?? 0 }); }
+      else if (s.music === "film" && holding) { holding = false; goesOn(k); chords.push({ at: r2(at), notes: HOME, open: 0.18 }); }
+      const plain = holding ? (s.sound.mode === "silence" && !s.title ? 0 : talking(s) ? HOLD_UNDER_THEM : s.sound.take ? HOLD_VOICE : s.sound.mode === "vo" ? HOLD_LINE : HOLD_FULL) : s.sound.mode === "silence" && !s.title ? 0 : talking(s) ? 0 : s.sound.take ? UNDER_VOICE : s.sound.mode === "vo" ? UNDER_LINE : UNDER_FULL;
+      const loud = s.music === "none" ? 0 : s.music === "up" ? Math.min(LOUDEST, plain ? plain * UP : UP_FROM_NONE) : s.music === "down" ? plain * DOWN : plain;
       /* Back up under the end of what he says, so the cut lands on music and not on nothing. */
       level(before && talking(before) && loud > 0 ? Math.max(before.startS - t0 + before.dur * 0.6, at - COMING_BACK_S) : at, loud);
-      if (k && at - chords.at(-1)!.at >= HOLD_S && dur - at > 3 && !talking(s)) chords.push({ at: r2(at - 0.4), notes: TURNS[(chords.length - 1) % TURNS.length], open: 0.18 + 0.2 * (at / dur) });
+      if (k && !holding && chords.length && at - chords.at(-1)!.at >= HOLD_S && dur - at > 3 && !talking(s)) chords.push({ at: r2(at - 0.4), notes: TURNS[(chords.length - 1) % TURNS.length], open: 0.18 + 0.2 * (at / dur) });
     });
   } else levels.push([0, 1]);
   if (o.touches) {
@@ -73,7 +90,7 @@ export function underscoreOf(shots: PlayShot[], o: { music: boolean; touches: bo
   }
   if (!o.music && !events.length) return null;
   events.sort((a, b) => a.at - b.at);
-  return { dur, chords, events, levels, rate: UNDER_RATE };
+  return { dur, chords, events, levels, ...(hold.length ? { hold } : {}), rate: UNDER_RATE };
 }
 
 /**
@@ -88,10 +105,11 @@ export function filmSounds(shots: PlayShot[], o: { score: boolean; track: boolea
     const mine = shots.filter((s) => s.section === id);
     if (out[id] || mine.some((s) => s.stage || s.scene)) return;
     /* A section longer than one stretch is made in several, each starting where a shot does. */
-    let from = 0;
+    let from = 0, on = false;
     for (let k = 1; k <= mine.length; k++) {
       if (k < mine.length && mine[k].startS + mine[k].dur - mine[from].startS <= UNDER_MOST_S) continue;
-      const score = underscoreOf(mine.slice(from, k), { music, touches: o.touches, first: n === 0 || from > 0 });
+      const score = underscoreOf(mine.slice(from, k), { music, touches: o.touches, first: n === 0 || from > 0, holding: on, wear: ids.length > 1 ? r2(n / (ids.length - 1)) : 0 });
+      for (const s of mine.slice(from, k)) if (s.music === "hold" || s.music === "film") on = s.music === "hold";
       if (score) out[from ? `${id}+${from}` : id] = { at: mine[from].startS, score };
       from = k;
     }

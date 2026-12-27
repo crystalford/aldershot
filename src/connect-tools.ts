@@ -35,7 +35,7 @@ import { fetchable, fetcherStatus, mayFetch } from "./home-fetch.ts";
 import { filmScript } from "./film-write.ts";
 import { askForClips, clipsArriving, clipsSay } from "./home-arriving.ts";
 import { getUserById } from "./user.ts";
-import { addToFilm, createFilmFromScript, writeOnto, filmNow, getFilmPlan, listFilms } from "./film-store.ts";
+import { addToFilm, createFilmFromScript, writeOnto, filmNow, getFilmPlan, listFilms, MUSIC_SAYS } from "./film-store.ts";
 import { allFound } from "./film-crew.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { HANDOFF } from "./film-cues.ts";
@@ -107,6 +107,7 @@ export function swapSays(s: SwapSeen): string {
   return [
     `${count(stay, "line")} ${stay === 1 ? "stays" : "stay"} as ${stay === 1 ? "it is" : "they are"}, ${re.length} ${re.length === 1 ? "is" : "are"} reworded, ${fresh} ${fresh === 1 ? "is" : "are"} new, and ${clips === 1 ? "1 new clip is" : `${clips} new clips are`} linked.`,
     again ? `${count(again, "reworded line")} had a recording of the old words, which would need recording again.` : "",
+    ...lines.filter((l) => l.music).slice(0, 12).map((l) => `On “${cut(l.words || l.what)}” the music ${MUSIC_SAYS[l.music!]}.`),
     aside.length ? `${count(aside.length, "line")} would be set aside, kept with ${aside.length === 1 ? "its" : "their"} clips:\n${aside.slice(0, 15).map((l) => `- ${cut(l.words || l.what)}`).join("\n")}${aside.length > 15 ? `\n- and ${aside.length - 15} more` : ""}` : "Nothing would be set aside.",
     s.scenes.length ? `Sections told as one scene that would go back to separate shots: ${s.scenes.join(", ")}.` : "",
   ].filter(Boolean).join("\n");

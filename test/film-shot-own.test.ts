@@ -216,6 +216,6 @@ test("the route: a box not ticked isn't posted, so each choice comes with what t
   const index = readFileSync("src/index.ts", "utf8");
   const r = index.slice(index.indexOf('app.post("/p/:id/film/shot"'), index.indexOf('app.post("/p/:id/film/shot"') + 3200);
   assert.match(r, /const ticked = \(k: string\) => \(text\(`\$\{k\}_was`\) === undefined \? undefined : \{ to: text\(k\) === "1", was: text\(`\$\{k\}_was`\) === "1" \}\);/);
-  assert.match(r, /own: \{ credit: ticked\("credit"\), captions: ticked\("captions"\), tin \},/);
+  assert.match(r, /own: \{ credit: ticked\("credit"\), captions: ticked\("captions"\), tin, music \},/);
   assert.match(index, /oldTake, saved, reworded, rampAsk: c\.req\.query\("ramp"\) === "no", commons: await commons, stock: [^\n]+ stockWhy: c\.req\.query\("stockwhy"\) \?\? null, claim, wide: now\.wide,/);
 });

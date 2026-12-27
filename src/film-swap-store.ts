@@ -23,16 +23,16 @@ import { ulid } from "./id.ts";
 import type { Cue, CueLink } from "./film-cues.ts";
 import { isReal } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
-import { applyShotRules, parseFilmPlan, toldPlan, type FilmPlan, type NextClip, type SectionRule } from "./film-plan.ts";
+import { applyShotRules, parseFilmPlan, toldPlan, type FilmPlan, type MusicHere, type NextClip, type SectionRule } from "./film-plan.ts";
 import { CLIP_KINDS, clipOf, filmClips, isPhoto, type FilmClip } from "./film-clips.ts";
 import { drawingOf } from "./film-drawings.ts";
 import { getWide } from "./film-wide.ts";
-import { editShot, filmNow, getFilmPlan, getFilmRules, getPlannedFilm, lastSection, linkRule } from "./film-store.ts";
+import { editShot, filmNow, getFilmPlan, getFilmRules, getPlannedFilm, lastSection, linkRule, musicRule } from "./film-store.ts";
 import { swapScript, type Kept, type Swap } from "./film-swap.ts";
 
 /** What a shot has on it, as the page shows it. */
 export interface Has { clip: FilmClip | null; photo: boolean; picture: boolean; take: boolean; find: boolean; claim: boolean }
-export interface Line { at: string; words: string; what: string; how: Kept | null; has: Has; /** Reworded, and there was a recording of the old words. */ again?: true; /** A clip the script itself links to, which the shot doesn't have yet. */ link?: CueLink }
+export interface Line { /** What the music does on it now, when that isn't what it did. */ music?: MusicHere; at: string; words: string; what: string; how: Kept | null; has: Has; /** Reworded, and there was a recording of the old words. */ again?: true; /** A clip the script itself links to, which the shot doesn't have yet. */ link?: CueLink }
 export interface SwapSeen {
   swap: Swap;
   /** The new film, a section at a time. */
@@ -101,6 +101,15 @@ async function before(db: D1Database, projectId: string) {
 }
 type Before = NonNullable<Awaited<ReturnType<typeof before>>>;
 
+/** What the script says of the music that isn't so already. One it no longer says is taken back: a script read from the film has them all in it (src/film-write.ts). */
+function musicWork(b: Before, swap: Swap): Array<{ at: string; music: MusicHere }> {
+  const want = new Map(swap.music.map((m) => [m.at, m.music])), from = new Map(swap.moves.map((m) => [m.to, m.from]));
+  return swap.plan.sections.flatMap((s) => s.blocks.flatMap((_, i) => {
+    const at = `${s.id}:${i}`, was = from.get(at), r = was ? ref(was) : null, had = r ? b.shown.sections.find((x) => x.id === r.section)!.blocks[r.i].own?.music ?? "plain" : "plain", now = want.get(at) ?? "plain";
+    return now === had ? [] : [{ at, music: now }];
+  }));
+}
+
 /** A section by its rule can't stay whole: the rule that put it there goes with the old script. */
 const work = (b: Before, script: string, title: string): Swap => {
   const by = new Set(b.rules.filter((r) => r.on && r.declared).map((r) => r.declared!.id));
@@ -128,11 +137,12 @@ export async function seeSwap(db: D1Database, projectId: string, script: string,
 function seen(b: Before, swap: Swap): SwapSeen {
   const from = new Map(swap.moves.map((m) => [m.to, m])), words = new Map(swap.lines.map((l) => [l.at, l.line]));
   const was = (at: string) => b.shown.sections.find((s) => s.id === ref(at).section)!;
+  const sounds = musicWork(b, swap), sound = new Map(sounds.map((m) => [m.at, m.music]));
   const linked = new Map(cueWork(b, swap).filter((c) => c.link).map((c) => [c.at, c.cue.link!]));
   const quiet = (x: { mode: string }) => !["vo", "words", "sync"].includes(x.mode);
   return {
     swap,
-    changes: cueWork(b, swap).length > 0,
+    changes: cueWork(b, swap).length > 0 || sounds.length > 0,
     was: b.now.film.sections.map((s) => s.id),
     sections: swap.plan.sections.map((s) => ({
       id: s.id,
@@ -140,7 +150,7 @@ function seen(b: Before, swap: Swap): SwapSeen {
       whole: swap.whole.includes(s.id),
       lines: s.blocks.map((x, i) => {
         const at = `${s.id}:${i}`, m = from.get(at), has = m ? hasOf(b, m.from) : NOTHING;
-        return { at, words: quiet(x.sound) ? "" : words.get(at) ?? x.sound.text, what: m ? was(m.from).blocks[ref(m.from).i].picture.what : x.picture.what, how: m?.how ?? null, has: m?.how === "reworded" ? { ...has, take: false } : has, ...(m?.how === "reworded" && has.take ? { again: true as const } : {}), ...(linked.has(at) ? { link: linked.get(at)! } : {}) };
+        return { at, words: quiet(x.sound) ? "" : words.get(at) ?? x.sound.text, what: m ? was(m.from).blocks[ref(m.from).i].picture.what : x.picture.what, how: m?.how ?? null, has: m?.how === "reworded" ? { ...has, take: false } : has, ...(m?.how === "reworded" && has.take ? { again: true as const } : {}), ...(linked.has(at) ? { link: linked.get(at)! } : {}), ...(sound.has(at) ? { music: sound.get(at)! } : {}) };
       }),
     })),
     aside: swap.aside.map((at) => { const s = was(at), x = s.blocks[ref(at).i]; return { at, section: s.title, words: quiet(x.sound) ? "" : x.sound.text, what: x.picture.what, how: null, has: hasOf(b, at) }; }),
@@ -210,6 +220,8 @@ export async function swapIn(db: D1Database, projectId: string, script: string, 
     if (c.link && c.cue.own && c.cue.secs && swap.cues.some((x) => x.at === c.at && x.kept)) write({ kind: "shot", section: r.section, block: r.i, secs: c.cue.secs, text: `${name}: as long as its clip, ${c.cue.secs} seconds.` }, at);
     if (c.link) write(linkRule(swap.plan, { ...r, link: c.cue.link! }), at + 1);
   }
+
+  for (const m of musicWork(b, swap)) write(musicRule(swap.plan, { ...ref(m.at), music: m.music }), at);
 
   /* The order is the script's own now, and what it says is in the film is in it. */
   const kept = new Set(swap.plan.sections.map((s) => s.id));

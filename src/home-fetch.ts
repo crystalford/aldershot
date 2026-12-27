@@ -187,6 +187,8 @@ export interface Wanted {
 }
 
 /** Every shot of a film that is a find with no footage: what the home downloader is for. */
+/** A clip that is stopped is one frame of it, however long it is on screen. */
+const FREEZE_WANT_S = 0.5;
 export function wantedOf(film: ComputedFilm, finds: Find[], clips: FilmClip[]): Wanted[] {
   const out: Wanted[] = [];
   for (const s of film.sections) {
@@ -203,14 +205,14 @@ export function wantedOf(film: ComputedFilm, finds: Find[], clips: FilmClip[]): 
         const all = clipsOfFind(find);
         all.forEach((f, cut) => {
           if (!fetchable(f.url) || clips.some((c) => c.ref.section === s.id && c.ref.i === i && c.cut === cut && c.stock?.url === f.url)) return;
-          out.push({ ref, find: f, shotS: b.dur / all.length, spoken: false, cut, what: b.picture.what });
+          out.push({ ref, find: f, shotS: f.look?.freeze ? FREEZE_WANT_S : b.dur / all.length, spoken: false, cut, what: b.picture.what });
         });
         return;
       }
       if (on) return;
       /* A pasted link its check found gone has nothing to fetch. */
       if (!find || !fetchable(find.url) || find.check?.state === "gone") return;
-      out.push({ ref, find, shotS: b.dur, spoken: b.sound.mode === "sync", what: b.picture.what });
+      out.push({ ref, find, shotS: find.look?.freeze ? FREEZE_WANT_S : b.dur, spoken: b.sound.mode === "sync", what: b.picture.what });
     });
   }
   return out;

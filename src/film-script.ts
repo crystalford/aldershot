@@ -33,8 +33,8 @@
  * PURE. src/film-store.ts keeps the plan it makes.
  */
 
-import { cuesIn, quietShot, withCue, type Cue, type CueLink } from "./film-cues.ts";
-import { MIN_BLOCK_S, parseFilmPlan, WORDS_PER_S, type FilmPlan, type PlanBlock, type PlanSection } from "./film-plan.ts";
+import { BARE_CUE, cuesIn, MUSIC_WORDS, quietShot, withCue, type Cue, type CueLink } from "./film-cues.ts";
+import { MIN_BLOCK_S, parseFilmPlan, WORDS_PER_S, type MusicHere, type FilmPlan, type PlanBlock, type PlanSection } from "./film-plan.ts";
 
 /** The longest script taken in one go: about three hours of speech. */
 export const SCRIPT_MAX = 200_000;
@@ -169,6 +169,8 @@ export interface Guide {
   /** Whether the paragraph just made into these shots starts a scene of its own. Null: the length decides. */
   starts(next: PlanBlock[], open: PlanBlock[]): boolean | null;
   title(blocks: PlanBlock[]): string | null;
+  /** What the script says the music does on a shot just made. */
+  music?(b: PlanBlock, m: MusicHere): void;
 }
 
 export interface ScriptIn {
@@ -185,15 +187,16 @@ export interface ScriptIn {
  * goes on meaning what it did. It goes in the last act, unless it brings
  * acts of its own.
  */
-export function addToPlan(plan: FilmPlan, script: string, /** A number no section has had yet, where one the film no longer shows had a higher one than any it does (src/film-swap-store.ts). */ past = 0): { plan: FilmPlan; added: string[]; links: FilmOf["links"] } {
-  const stand = "\u0000", { plan: more, links } = scriptToFilm({ title: stand, script }), own = more.acts[0] !== stand || more.acts.length > 1;
+export function addToPlan(plan: FilmPlan, script: string, /** A number no section has had yet, where one the film no longer shows had a higher one than any it does (src/film-swap-store.ts). */ past = 0): FilmOf & { added: string[] } {
+  const stand = "\u0000", { plan: more, links, music } = scriptToFilm({ title: stand, script }), own = more.acts[0] !== stand || more.acts.length > 1;
   const acts = own ? [...plan.acts, ...more.acts.map((a) => (a === stand ? plan.acts.at(-1)! : a))] : plan.acts, from = own ? plan.acts.length : plan.acts.length - 1;
   let n = Math.max(past, ...plan.sections.map((s) => Number(/^s(\d+)$/.exec(s.id)?.[1] ?? 0)));
   /* A part arrives and leaves: a moment before anything is said and one after, for the picture to come up in and go. */
   const room = (dur: number, what: string): PlanBlock => ({ dur, picture: { kind: "sketch", what, status: "have" }, sound: { mode: "breathe", text: what, status: "" } });
   const sections = more.sections.map((s) => ({ ...s, id: `s${++n}`, act: from + s.act, blocks: [room(ROOM_IN_S, "The picture comes up"), ...s.blocks, room(ROOM_OUT_S, "It holds, and goes")] }));
   const all = [...plan.sections, ...sections], total = all.reduce((k, s) => k + s.blocks.reduce((m, b) => m + b.dur, 0), 0);
-  return { plan: parseFilmPlan({ ...plan, acts, sections: all, targetS: Math.max(plan.targetS, Math.ceil(total / 60) * 60) }), added: sections.map((s) => s.id), /* Past the moment the part comes up in. */ links: links.map((l) => ({ ...l, section: sections[more.sections.findIndex((s) => s.id === l.section)].id, i: l.i + 1 })) };
+  const moved = <T extends { section: string; i: number }>(l: T): T => ({ ...l, section: sections[more.sections.findIndex((s) => s.id === l.section)].id, i: l.i + 1 });
+  return { plan: parseFilmPlan({ ...plan, acts, sections: all, targetS: Math.max(plan.targetS, Math.ceil(total / 60) * 60) }), added: sections.map((s) => s.id), /* Past the moment the part comes up in. */ links: links.map(moved), music: music.map(moved) };
 }
 
 /**
@@ -206,16 +209,50 @@ export const scriptToPlan = (input: ScriptIn, guide?: Guide): FilmPlan => script
 /** One shot of these words, whatever their length. */
 export const oneShot = (words: string): PlanBlock => ({ ...shotsOf([words])[0], sound: { mode: "vo", text: words, status: "draft" } });
 
+/** Half a second is all that is needed of a clip that is stopped. */
+const FREEZE_S = 0.5;
+/** The clip a freeze is of, stopped where it ends: the last one, where several were under one line. Null with none, or one that is a photo's page and has no time in it. */
+export function frozenLink(l: CueLink | undefined): CueLink | null {
+  if (!l) return null;
+  const was = l.then?.at(-1) ?? l, end = was.look?.freeze ? was.atS : was.tillS;
+  const from = end ?? was.atS ?? 0, { crop, who, terms } = was;
+  return { url: was.url, atS: from, tillS: Math.round((from + FREEZE_S) * 100) / 100, ...(who ?? l.who ? { who: who ?? l.who } : {}), ...(terms ?? l.terms ? { terms: terms ?? l.terms } : {}), ...(crop ? { crop } : {}), look: { freeze: true } };
+}
+
+/** What a section has had in it so far: its last clip, and what the music is to do on the next shot. */
+interface Before { link?: CueLink; music?: Map<PlanBlock, MusicHere>; next?: MusicHere }
 /** A paragraph as its shots: the words a cue is under are one, seen as it says; words with none are laid out as ever. Two cues under the same words share them out, a sentence at a time, and one left over is a shot with nothing said. */
-function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock, CueLink>, problems: string[]): PlanBlock[] {
+function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock, CueLink>, problems: string[], /** The last clip of the section so far, for a freeze to be of. */ before: Before = {}): PlanBlock[] {
   const read = cuesIn(text), out: PlanBlock[] = [];
   problems.push(...read.problems);
-  const put = (b: PlanBlock, c: Cue): void => { if (c.link) links.set(b, c.link); out.push(b); };
+  const put = (b: PlanBlock, c: Cue): void => { if (c.link) { links.set(b, c.link); before.link = c.link; } out.push(b); };
+  /* A freeze is of the clip before it, from where that one ends. Settled before anything reads the cue, so what is asked for is a clip like any other. */
+  for (const c of read.parts.flatMap((p) => [...p.cues, ...p.quiet])) {
+    if (!c.link) continue;
+    if (!c.link.url) {
+      const got = frozenLink(before.link);
+      if (!got) { problems.push("[freeze] has no clip before it in its section to stop."); delete c.link; continue; }
+      c.link = { ...got, ...(c.link.then ? { then: c.link.then } : {}) };
+    }
+    before.link = c.link;
+  }
   const still = (c: Cue): void => { const b = quietShot(c); put(guide ? guide.quiet(b, c) : b, c); };
-  for (const { words: said, cues, quiet } of read.parts) {
+  for (const { words: said, cues, quiet, music } of read.parts) {
+    const from = out.length;
+    settle(said, cues, quiet);
+    const mine = out.slice(from), first = mine[0];
+    /* Straight under a heading there is no shot yet: it is the next one's. */
+    if (first && before.next) { mark(first, before.next); delete before.next; }
+    if (!music) continue;
+    if (!first) before.next = music;
+    else for (const b of music === "hold" || music === "film" ? [first] : mine) mark(b, music);
+  }
+  return out;
+  function mark(b: PlanBlock, m: MusicHere): void { before.music?.set(b, m); guide?.music?.(b, m); }
+  function settle(said: string, cues: Cue[], quiet: Cue[]): void {
     /* A quotation marked as one is still the words. */
     const line = said.replace(/^(?:>\s*)+/, "").trim();
-    if (!line) { [...cues, ...quiet].forEach(still); continue; }
+    if (!line) { [...cues, ...quiet].forEach(still); return; }
     if (!cues.length) out.push(...(guide ? guide.shots(line) : shots(line)));
     else {
       /* What somebody says in a clip is that clip's, whole: a clip after it is a shot of its own. */
@@ -230,10 +267,9 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
     }
     quiet.forEach(still);
   }
-  return out;
 }
 
-export interface FilmOf { plan: FilmPlan; /** The clips the script itself links to, by the shot each is on. */ links: Array<{ section: string; i: number; link: CueLink }> }
+export interface FilmOf { plan: FilmPlan; /** The clips the script itself links to, by the shot each is on. */ links: Array<{ section: string; i: number; link: CueLink }>; /** And what it says the music does. */ music: Array<{ section: string; i: number; music: MusicHere }> }
 /** The plan for a pasted script, with the clips it names (src/film-cues.ts). */
 export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
   const title = input.title.trim();
@@ -250,7 +286,7 @@ export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
   /* A cue with a blank line over it is still under the words above it. */
   const lines = read(input.script).reduce<Line[]>((out, l) => {
     const before = out.at(-1);
-    if (l.kind === "para" && before?.kind === "para" && /^\[\s*[a-z]+(?: [a-z]+)?\s*:/i.test(l.text)) before.text += ` ${l.text}`;
+    if (l.kind === "para" && before?.kind === "para" && BARE_CUE.test(l.text)) before.text += ` ${l.text}`;
     else out.push({ ...l });
     return out;
   }, []);
@@ -277,7 +313,11 @@ export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
     if (!acts.length) acts.push(title);
     return acts.length - 1;
   };
+  const music = new Map<PlanBlock, MusicHere>();
+  let before: Before = { music };
+  const nothing = (): void => { if (before.next) problems.push(`[${MUSIC_WORDS[before.next as "hold"]}] has nothing after it.`); };
   for (const l of lines) {
+    if (l.kind !== "para") { nothing(); before = { music }; }
     if (l.kind === "act") {
       close();
       /* Words before the first act line are an act of their own, named after the film. */
@@ -286,7 +326,7 @@ export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
       close();
       open = { title: l.text, act: act(), blocks: [] };
     } else {
-      const made = paraShots(l.text, guide, links, problems);
+      const made = paraShots(l.text, guide, links, problems, before);
       if (!made.length) continue;
       const starts = open && !headed ? guide?.starts(made, open.blocks) ?? null : null;
       if (starts) close();
@@ -297,6 +337,7 @@ export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
       open.blocks.push(...made);
     }
   }
+  nothing();
   close();
   if (problems.length) throw new ScriptError(problems.length === 1 ? problems[0] : `${problems.length} cues can’t be read. The first: ${problems[0]}`);
   if (!sections.length) throw new ScriptError("There’s nothing to lay out yet. Paste the words you’ll say.");
@@ -306,7 +347,8 @@ export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
      plan keeps only acts that have one, in order. */
   const used = [...new Set(sections.map((s) => s.act))].sort((a, b) => a - b);
   const at = sections.flatMap((s) => s.blocks.flatMap((b, i) => (links.has(b) ? [{ section: s.id, i, link: links.get(b)! }] : [])));
-  return { links: at, plan: parseFilmPlan({
+  const sounds = sections.flatMap((s) => s.blocks.flatMap((b, i) => (music.has(b) ? [{ section: s.id, i, music: music.get(b)! }] : [])));
+  return { links: at, music: sounds, plan: parseFilmPlan({
     claim: input.claim?.trim() || title,
     /* What was asked for is the script as written: its own length, to the minute above. */
     targetS: Math.max(60, Math.ceil(total / 60) * 60),

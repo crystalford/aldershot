@@ -9,6 +9,7 @@
  * Not in the canvas, whose film has one script for good. Laid out as the
  * page for a new script is (src/ui/pages/film-new.ts).
  */
+import { MUSIC_SAYS } from "../../film-store.ts";
 import { agoWords } from "../../home-fetch.ts";
 import { C, ACCENT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -92,7 +93,7 @@ const small = (h: Has): string => (h.clip ? `<div style="flex:none;width:80px;he
 function lineRow(l: Line): string {
   const fresh = l.how === null, re = l.how === "reworded", keeps = has(l.has);
   const tag = fresh ? `<span style="color:${ACCENT.green}">${SWAP_TAG.fresh}</span>` : re ? `<span style="color:${ACCENT.cyan}">${SWAP_TAG.reworded}</span>` : "";
-  const note = [tag, keeps ? `<span data-content>${keeps}</span>` : "", l.link ? `<span style="color:${ACCENT.cyan}">${SWAP_CLIP}</span> <span data-content>${esc(linkSays(l.link))}</span>` : "", l.again ? `<span>${SWAP_READ}</span>` : ""].filter(Boolean).join(`<span aria-hidden="true" style="color:${C.ink32}"> · </span>`);
+  const note = [tag, keeps ? `<span data-content>${keeps}</span>` : "", l.link ? `<span style="color:${ACCENT.cyan}">${SWAP_CLIP}</span> <span data-content>${esc(linkSays(l.link))}</span>` : "", l.music ? `<span>The music ${esc(MUSIC_SAYS[l.music])}</span>` : "", l.again ? `<span>${SWAP_READ}</span>` : ""].filter(Boolean).join(`<span aria-hidden="true" style="color:${C.ink32}"> · </span>`);
   return `<div class="swap-line" data-how="${l.how ?? "new"}" style="display:flex;gap:14px;align-items:flex-start;padding:10px 0;border-top:1px solid ${C.hairline}"><div style="flex:1;min-width:0">
     <div data-content style="font-size:${SIZE.body};line-height:1.55;color:${fresh || re ? C.ink : C.ink70}">${l.words ? esc(l.words) : `<span style="color:${C.ink45}">${esc(l.what)}</span>`}</div>
     ${note ? `<div style="margin-top:4px;font-size:${SIZE.meta};color:${C.ink45}">${note}</div>` : ""}</div>${small(l.has)}
@@ -122,7 +123,7 @@ function preview(d: SwapPageData, s: SwapSeen): string {
     ${s.scenes.length ? `<div style="margin-top:18px;${say}">${SWAP_SCENES} <span data-content>${s.scenes.map((t) => `“${esc(t)}”`).join(", ")}</span></div>` : ""}
     <div style="margin-top:26px">${s.sections
       .map((x) => {
-        const quietly = x.whole && x.lines.every((l) => l.how !== "reworded" && !l.link);
+        const quietly = x.whole && x.lines.every((l) => l.how !== "reworded" && !l.link && !l.music);
         return `<details class="swap-section"${quietly ? "" : " open"} style="margin-top:10px;padding:0 18px;border-radius:${RADIUS.card};background:${C.surface}"><summary style="list-style:none;cursor:pointer;display:flex;gap:12px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;padding:14px 0"><span data-content style="font-size:${SIZE.body};font-weight:600">${esc(x.title)}</span>${quietly ? `<span style="font-size:${SIZE.meta};color:${C.ink45}">${SWAP_WHOLE}</span>` : ""}</summary>${x.lines.filter((l) => l.words || l.has.clip || l.has.picture || l.link).map(lineRow).join("")}</details>`;
       })
       .join("")}</div>${go}`;

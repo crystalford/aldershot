@@ -198,6 +198,9 @@ const frameClip = (v, view, u) => {
   if (!v.__framed) { v.__framed = true; v.addEventListener("loadedmetadata", () => frameClip(v, v.__view[0], v.__view[1])); }
   const rate = (view && view.rate) || 1;
   if (v.playbackRate !== rate) v.playbackRate = rate;
+  /* Stopped, and the colour going out of it (decision 108): back the moment the next clip is on. */
+  const d = view && view.drain ? Math.min(1, u / view.drain) : 0, e = d * d * (3 - 2 * d), f = d ? "saturate(" + (1 - 0.88 * e).toFixed(3) + ") brightness(" + (1 - 0.2 * e).toFixed(3) + ")" : "";
+  if (v.style.filter !== f) v.style.filter = f;
   if (!view || !v.videoWidth || !v.videoHeight) { if (v.style.transform) { v.style.transform = ""; v.style.objectFit = "cover"; } return; }
   /* All of the stage, or the part of a black screen it is in; the black is laid over it (src/film-montage.ts). */
   const p = view.place || [0, 0, 1, 1], pw = p[2] - p[0], ph = p[3] - p[1];

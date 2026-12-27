@@ -60,7 +60,7 @@ import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
 import { DEPICTION_LABEL } from "./pictures.ts";
 import { CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, cutsOn, isPhoto, piecesOn, type FilmClip } from "./film-clips.ts";
 import { claimsOf } from "./film-claims.ts";
-import type { Camera, CameraMove, SectionRule } from "./film-plan.ts";
+import type { Camera, CameraMove, MusicHere, SectionRule } from "./film-plan.ts";
 import { rampable, spanSays, type Ramp } from "./film-ramp.ts";
 import { onScreenS, phraseStarts } from "./film-pace.ts";
 import { lookOver, MONTAGE_LEAST, MONTAGE_MOST, musicEdges } from "./film-montage.ts";
@@ -74,9 +74,11 @@ export type ShotLook = "drawing" | "picture" | "globe" | "clip" | "ghost" | "fra
 export const RAMP_LOOKS: readonly ShotLook[] = ["picture", "ghost", "framed", "drawing"];
 
 /** How a shot of an old film is framed: its picture's box, and the push. */
-export interface ReelLook { box: [number, number, number, number]; push: number; /** Where on a black screen it is, and how fast it runs (decision 101). */ place?: [number, number, number, number]; rate?: number }
+export interface ReelLook { box: [number, number, number, number]; push: number; /** Where on a black screen it is, and how fast it runs (decision 101). */ place?: [number, number, number, number]; rate?: number; /** It is stopped (decision 108), and the colour goes out of it over this much of its time, from 0 to 1. */ drain?: number }
 
 export interface PlayShot {
+  /** What the music does on it, when the script or the person said (src/film-underscore.ts). */
+  music?: MusicHere;
   section: string;
   sceneTitle: string;
   /** The scene's number in the film, and this shot's in the scene, from 1. */
@@ -337,6 +339,8 @@ export function stillMove(move: string, fx: number, fy: number, lt: number, d: n
 export const REEL_PUSH = 0.06;
 /** How far a quiet clip is pushed in by its end, and the least it is on screen to be pushed at all. */
 export const CLIP_PUSH = 0.045, PUSH_LEAST_S = 1.5;
+/** A clip that is stopped: how far it is pushed in while it is, and how long the colour takes to go. */
+export const FREEZE_PUSH = 0.12, DRAIN_S = 0.9;
 export function reelView(box: readonly number[], file: number, frame: number, u: number, push: number): [number, number, number, number] {
   const bw = box[2] - box[0], bh = box[3] - box[1];
   /* The picture's own shape, in real pixels. */
@@ -386,6 +390,31 @@ export function citedDrawing(f: Find): Drawing | null {
  * `claimed` is the shots whose line is marked as a claim, as "section:i"
  * (src/film-claims.ts) — what makes a generated picture over one a depiction.
  */
+/**
+ * STOPPED WHERE HE HAD GOT TO (decision 108). A clip that is a freeze is held
+ * on the very frame the shot before it went out on, in the same framing, so
+ * it is the same man stopping and not another shot of him. Where the clip
+ * before it isn't that file, it is held where it was told to start.
+ */
+function frozen(shots: PlayShot[]): PlayShot[] {
+  const FRAME = 1 / 30, r3 = (n: number): number => Math.round(n * 1000) / 1000;
+  const out: PlayShot[] = [];
+  for (const s of shots) out.push(stop(s, out.at(-1)));
+  return out;
+  function stop(s: PlayShot, was: PlayShot | undefined): PlayShot {
+    const cut = s.montage?.cuts[0], view = cut ? cut.view : s.clip?.view;
+    if (s.montage?.cuts.some((c) => c.view?.drain)) s = { ...s, montage: { ...s.montage, cuts: s.montage.cuts.map((c) => (c.view?.drain ? { ...c, till: r3((c.from ?? 0) + 0.06) } : c)) } };
+    else if (s.clip && view?.drain) s = { ...s, clip: { ...s.clip, tillS: r3(s.clip.fromS + 0.06) } };
+    if (!view?.drain) return s;
+    const last = was?.section === s.section ? was.montage?.cuts.at(-1) ?? null : null, before = !was || was.section !== s.section ? null : was.look === "clip" && was.clip ? { src: was.clip.src, at: was.clip.fromS + (was.dur - FRAME) * (was.clip.view?.rate ?? 1), till: was.clip.tillS, view: was.clip.view } : last?.video ? { src: last.image, at: (last.from ?? 0) + (was.dur - (was.montage!.edges?.at(-1) ?? (was.dur / was.montage!.cuts.length) * (was.montage!.cuts.length - 1)) - FRAME) * (last.view?.rate ?? 1), till: last.till, view: last.view } : null;
+    if (!before || before.src !== (cut ? cut.image : s.clip!.src)) return s;
+    const from = r3(Math.min(before.at, before.till ?? Infinity)), till = r3(from + 0.06), held = { ...view, ...(before.view ? { box: before.view.box } : {}), ...(before.view?.drain ? { box: closer(before.view), drain: 0.001 } : {}) };
+    return cut ? { ...s, montage: { ...s.montage!, cuts: s.montage!.cuts.map((c, i) => (i ? c : { ...c, from, till, view: held })) } } : { ...s, clip: { ...s.clip!, fromS: from, tillS: till, view: held } };
+  }
+}
+/** The framing a push ends on: a second line over the same stopped picture goes on from there, with its colour already gone. */
+const closer = (v: ReelLook): ReelLook["box"] => { const [l, t, r, b] = v.box, cx = (l + r) / 2, cy = (t + b) / 2, k = 1 / (1 + v.push), n = (x: number): number => Math.round(x * 1e5) / 1e5; return [n(cx + (l - cx) * k), n(cy + (t - cy) * k), n(cx + (r - cx) * k), n(cy + (b - cy) * k)]; };
+
 export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; claimed?: ReadonlySet<string>; /** The beat of the film's music, for a montage that cuts on it. */ beat?: Beat | null } = {}, wide: Wide = WIDE_DEFAULT): PlayShot[] {
   /* Every credit, and the ones that were on a picture somewhere: what isn't rolls at the end. */
   const credits: string[] = [];
@@ -472,7 +501,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const edges = isMontage && b.montage?.music && parts.beat ? musicEdges(barsIn(parts.beat, b.startS, whole), stills.length) : under && wide.pace && mode === "vo" ? phraseStarts(b.sound.text, b.readS ?? b.dur, stills.length, take ? sayAt(take) : null) : null;
       /* A quiet clip somebody else shot is pushed in on slowly, as a still is (decision 100). One of the person's own is left as they shot it, and one that is heard holds still. */
       /* One in a part of the screen, or slowed, is held still there: it is the look it was given, and nothing is added to it. */
-      const pushed = (c: FilmClip, s: number): ReelLook | null => (c.look?.place || c.look?.cover || (c.look?.rate && !(c.ownSound && mode === "sync")) ? { box: c.box ?? [0, 0, 1, 1], push: 0, ...(c.look.place ? { place: c.look.place } : {}), ...(c.look.rate && !(c.ownSound && mode === "sync") ? { rate: c.look.rate } : {}) } : plainly(c, s));
+      const pushed = (c: FilmClip, s: number): ReelLook | null => (c.look?.freeze ? { box: c.box ?? [0, 0, 1, 1], push: FREEZE_PUSH, drain: Math.min(1, Math.round((DRAIN_S / Math.max(0.1, s)) * 1000) / 1000) } : c.look?.place || c.look?.cover || (c.look?.rate && !(c.ownSound && mode === "sync")) ? { box: c.box ?? [0, 0, 1, 1], push: 0, ...(c.look.place ? { place: c.look.place } : {}), ...(c.look.rate && !(c.ownSound && mode === "sync") ? { rate: c.look.rate } : {}) } : plainly(c, s));
       const plainly = (c: FilmClip, s: number): ReelLook | null => (wide.touches && c.stock && !c.tillMs && !(c.ownSound && mode === "sync") && s >= PUSH_LEAST_S ? { box: c.box ?? [0, 0, 1, 1], push: CLIP_PUSH } : c.box ? { box: c.box, push: c.tillMs ? REEL_PUSH : 0 } : null);
       const onScreen = edges ? stills.slice(0, edges.length) : stills;
       const cutView = (c: FilmClip, k: number): { view?: ReelLook } => { const v = c.tillMs ? (c.box ? { box: c.box, push: 0 } : null) : pushed(c, edges ? (edges[k + 1] ?? whole) - edges[k] : whole / onScreen.length); return v ? { view: v } : {}; };
@@ -520,6 +549,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         /* Cleared, and nothing of the person's to play instead: it plays from where it is. Heard only where the shot's sound is the find's own words. */
         embed,
+        ...(own.music && own.music !== "plain" ? { music: own.music } : {}),
         tin: own.tin ?? (i === 0 && wide.dissolve ? "dissolve" : "cut"),
         /* A montage's credits are its cuts', drawn with them; the shot is credited to all of them wherever credits are listed. */
         credit: montage ? null : creditOn ? credit : null,
@@ -582,7 +612,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
     });
   }
   /* And a clip's own sound carried across its cuts, where the rule is on. */
-  const titled = withTitles(out, cards, wide.joins);
+  const titled = withTitles(frozen(out), cards, wide.joins);
   return wide.joins ? withJoins(titled) : titled;
 }
 

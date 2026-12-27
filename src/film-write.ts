@@ -17,8 +17,9 @@
  * What is left out is only what a script can't say and doesn't touch: a shot
  * whose picture is still the one it was given for want of another.
  */
-import { cropSays, lookSays, tenths } from "./film-cues.ts";
-import type { NextClip, SectionRule } from "./film-plan.ts";
+import { MUSIC_WORDS, cropSays, lookSays, tenths } from "./film-cues.ts";
+import type { ComputedBlock, NextClip, SectionRule } from "./film-plan.ts";
+import { frozenLink } from "./film-script.ts";
 import type { FilmNow } from "./film-store.ts";
 
 /** What is seen, as a cue can hold it: no bracket or bar, which would end it. */
@@ -41,7 +42,14 @@ export function filmScript(now: Pick<FilmNow, "film" | "rules">): string {
   const acts = now.film.acts.length > 1, out: string[] = [];
   let act = -1;
   for (const s of now.film.sections) {
+    /* The last clip in the section, for a freeze to be written as one. */
+    let before: SectionRule["link"];
     const lines = s.blocks.map((b, i) => {
+      /* What the music does goes under everything else the shot says; on the first shot, from a section's start, over it, as somebody writes it under a heading. */
+      const m = b.own?.music, said = m && m !== "plain" ? `[${MUSIC_WORDS[m]}]` : "", text = shot(b, i);
+      return said ? (i === 0 && (m === "hold" || m === "film") ? `${said}\n\n${text}` : `${text}\n${said}`) : text;
+    });
+    function shot(b: ComputedBlock, i: number): string {
       /* The newest link is the one the shot plays (src/film-crew.ts, newestFinds). */
       const l = now.rules.filter((r) => r.on && r.kind === "link" && r.link && r.section === s.id && r.block === i).at(-1)?.link;
       const what = cueWords(b.picture.what), kind = b.picture.kind;
@@ -54,14 +62,18 @@ export function filmScript(now: Pick<FilmNow, "film" | "rules">): string {
       if (!words) {
         /* A shot nobody talks over, with how long it is on for. Its seconds go beside a clip's own only where they aren't what the part says. */
         const dur = Math.max(1, Math.round(b.dur)), part = l?.atS !== undefined && l.tillS !== undefined ? Math.ceil(l.tillS - l.atS - 0.05) : null;
+        if (l) before = l;
         if (l) return [cue(theirs ? "clip" : "quiet", [readable(what) ? what : "", ...link, part === dur ? undefined : seconds(dur), theirs ? "own sound" : undefined]), ...thens(l)].join("\n");
         return cue(kind === "card" ? "title" : kind === "sketch" ? "draw" : "quiet", [readable(what) ? what : "Quiet", seconds(dur)]);
       }
+      const was = frozenLink(before);
+      if (l) before = l;
+      if (l?.look?.freeze && words && was && l.url === was.url && Math.abs((l.atS ?? 0) - (was.atS ?? 0)) < 0.02 && JSON.stringify(l.crop) === JSON.stringify(was.crop)) return [words, "[freeze]", ...thens(l)].join("\n");
       if (l) return [words, cue("clip", [readable(what) ? what : "", ...link, theirs ? "own sound" : undefined]), ...thens(l)].join("\n");
       /* A picture with no link: said where a cue can say it, so whoever reads this knows what is there. */
       const word = kind === "card" ? "card" : kind === "you" ? "me" : kind === "sketch" ? (STARTS.test(b.picture.what) ? "" : "draw") : kind === "wanted" || kind === "found" || kind === "archive" ? "clip" : "";
       return word && readable(what) ? `${words}\n${cue(word, [what, theirs ? "own sound" : undefined])}` : words;
-    });
+    }
     if (!lines.length) continue;
     if (acts && s.act !== act) { act = s.act; const a = now.film.acts[act]; out.push(`# ${typeof a === "string" ? a : a.name}`); }
     out.push(`${acts ? "##" : "#"} ${s.title}`, ...lines);
