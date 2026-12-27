@@ -26,6 +26,7 @@
  *
  * No backticks in the script body.
  */
+import { recordRing } from "../icons.ts";
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { montageCuts } from "../../film-montage.ts";
 import { forReading, TAKE_ROOM, voiceEnds, withRough } from "../../film-record.ts";
@@ -84,7 +85,7 @@ export function renderRecorder(projectId: string): string {
 .rr-ring{position:relative;width:74px;height:74px}
 .rr-ring svg{position:absolute;inset:0;width:74px;height:74px;transform:rotate(-90deg);pointer-events:none}
 #rec-room .rr-go{position:absolute;inset:7px;width:60px;height:60px;border-radius:50%;padding:0;background:${ACCENT.red};color:#fff;display:grid;place-items:center;font-size:23px;font-variant-numeric:tabular-nums;transition:transform .12s ease-out,background .15s}
-#rec-room .rr-go:hover{background:#EA7B7B}
+#rec-room .rr-go:hover{filter:brightness(1.08)}
 #rec-room .rr-go:active{transform:scale(.94)}
 .rr-dot{width:19px;height:19px;border-radius:50%;background:#fff;transition:border-radius .16s,width .16s,height .16s}
 .rr-says{grid-column:1/-1;text-align:center;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70};min-height:19px}
@@ -97,7 +98,7 @@ export function renderRecorder(projectId: string): string {
 .rr-is{display:block;margin-top:3px;font-size:${SIZE.meta};color:${C.ink45}}
 .rr-pick{max-width:210px;font-family:inherit;font-size:${SIZE.secondary};color:${C.ink70};background:rgba(236,236,241,0.06);border:none;border-radius:${RADIUS.input};padding:8px 9px}
 .rr-pick option{background:${C.surface};color:${C.ink}}
-@media (max-width:980px){.rr-body{grid-template-columns:minmax(0,1fr)}.rr-side{display:none}.rr-work{--rr-w:min(100%,calc((100vh - 446px) * 1.7778))}}
+@media (max-width:1000px){.rr-body{grid-template-columns:minmax(0,1fr)}.rr-side{display:none}.rr-work{--rr-w:min(100%,calc((100vh - 446px) * 1.7778))}}
 @media (max-width:640px){.rr-top>div:first-child>span:last-child{margin-left:0!important;width:100%}.rr-close{margin-left:auto}#rec-room .rr-seg button{padding:6px 8px}.rr-dock{min-height:0}.rr-stage{min-width:100%}.rr-dock{grid-template-columns:1fr auto 1fr;gap:10px}.rr-dock.done{display:flex;flex-direction:column}.rr-key,.rr-pick{display:none}.rr-line{font-size:20px}.rr-body{padding-bottom:max(16px,env(safe-area-inset-bottom))}}
 @media (hover:none){.rr-key{display:none}}
 @media (prefers-reduced-motion:reduce){#rec-room{animation:none}.rr-line{animation:none!important}.rr-dot,.rr-line span,.rr-stage{transition:none}}
@@ -119,7 +120,7 @@ export function renderRecorder(projectId: string): string {
       <div class="rr-line"><p data-content></p></div>
       <div class="rr-dock">
         <div class="rr-left"></div>
-        <div class="rr-ring"><svg viewBox="0 0 74 74" aria-hidden="true"><circle cx="37" cy="37" r="35" fill="none" stroke="rgba(236,236,241,0.14)" stroke-width="2"/><circle class="rr-arc" cx="37" cy="37" r="35" fill="none" stroke="${C.ink}" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="219.9" stroke-dashoffset="219.9"/></svg><button type="button" class="rr-go" aria-label="Record"><span class="rr-dot"></span></button></div>
+        <div class="rr-ring">${recordRing(C.ink)}<button type="button" class="rr-go" aria-label="Record"><span class="rr-dot"></span></button></div>
         <div class="rr-right"></div>
         <div class="rr-says" data-content aria-live="polite"></div>
       </div>

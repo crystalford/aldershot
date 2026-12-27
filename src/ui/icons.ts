@@ -77,3 +77,7 @@ export const iconPlay = (size = 14, fill = "#fff") => filled('<path d="M8 5l11 7
 export const iconPause = (size = 14, fill = "#fff") =>
   filled('<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>', size, fill);
 
+
+/** The ring round the recorder's button (src/ui/pages/film-record.ts): its arc fills with your voice before a take, and empties through the count-in. */
+export const recordRing = (ink: string) =>
+  `<svg viewBox="0 0 74 74" aria-hidden="true"><circle cx="37" cy="37" r="35" fill="none" stroke="rgba(236,236,241,0.14)" stroke-width="2"/><circle class="rr-arc" cx="37" cy="37" r="35" fill="none" stroke="${ink}" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="219.9" stroke-dashoffset="219.9"/></svg>`;

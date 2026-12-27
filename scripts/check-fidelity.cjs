@@ -2501,14 +2501,10 @@ const SIGNED_OFF = new Map([
   ["If Windows asks whether to allow PowerShell through the firewall or SmartScreen warns about the download, allow it: the program only talks to this site and to GitHub, where its tools come from.", "The home downloader (src/home-fetch.ts, decision 51), the owner's alone: Settings, Your computer, and the page a new key is shown on once. Not in the canvas, whose Scout finds and links and never fetches; built at the owner's ask on 16 Dec 2026 (\"for it to be all these placeholders instead of actual videos ruins the workflow\"), on the pattern of Canopticon's Settings, Home downloader."],
   ["Back to Settings", "The home downloader (src/home-fetch.ts, decision 51), the owner's alone: Settings, Your computer, and the page a new key is shown on once. Not in the canvas, whose Scout finds and links and never fetches; built at the owner's ask on 16 Dec 2026 (\"for it to be all these placeholders instead of actual videos ruins the workflow\"), on the pattern of Canopticon's Settings, Home downloader."],
   ["Turned off. Its key no longer works. To take the program off your computer too, paste this into PowerShell:", "The home downloader (src/home-fetch.ts, decision 51), the owner's alone: Settings, Your computer, and the page a new key is shown on once. Not in the canvas, whose Scout finds and links and never fetches; built at the owner's ask on 16 Dec 2026 (\"for it to be all these placeholders instead of actual videos ruins the workflow\"), on the pattern of Canopticon's Settings, Home downloader."],
-  [
-    "Filmed. This is the shot's picture now.",
-    "Under a take read to camera in the film's booth (src/ui/pages/film-record.ts). " +
-      "The canvas's recording view keeps takes and never says what one does to " +
-      "the cut. Here a filmed take replaces whatever the shot was planned to " +
-      "show, which is a change somebody should be told about where it happens, " +
-      "rather than find in the player. Signed off 18 Dec with the camera.",
-  ],
+  ["One line at a time", "Recording over the film (src/ui/pages/film-record.ts, decision 103). The canvas's booth is a sheet over the Studio that reads a line at a time; the owner asked on 27 Dec 2026 for the flow, look and speed of recording to be better, was shown a clickable version with these words on it, and said \"looks good\"."],
+  ["Keep rolling", "Recording over the film (src/ui/pages/film-record.ts, decision 103). The canvas's booth is a sheet over the Studio that reads a line at a time; the owner asked on 27 Dec 2026 for the flow, look and speed of recording to be better, was shown a clickable version with these words on it, and said \"looks good\"."],
+  ["Voice only", "Recording over the film (src/ui/pages/film-record.ts, decision 103). The canvas's booth is a sheet over the Studio that reads a line at a time; the owner asked on 27 Dec 2026 for the flow, look and speed of recording to be better, was shown a clickable version with these words on it, and said \"looks good\"."],
+  ["On camera", "Recording over the film (src/ui/pages/film-record.ts, decision 103). The canvas's booth is a sheet over the Studio that reads a line at a time; the owner asked on 27 Dec 2026 for the flow, look and speed of recording to be better, was shown a clickable version with these words on it, and said \"looks good\"."],
   [
     "A key for an agent you run, such as Claude with a skill or a script of your own, to search your moments, read why a cut is what it is, and fetch a cut's published receipts. It can read; it can't change, download or publish anything.",
     "Settings → Agents (src/agent.ts; docs/decisions/claude-skill.md, " +
