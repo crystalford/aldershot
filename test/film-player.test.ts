@@ -137,8 +137,9 @@ function stage(search = "", list: PlayShot[] = shots, reels: unknown[] | null = 
     };
     return el;
   };
-  const names = ["now-pic", "now-img", "now-globe", "now-deep", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next", "now-roll", "now-credit", "now-caps", "now-black", "now-edit", "now-kin", "now-ramp"];
+  const names = ["now-clip", "now-spare", "now-pic", "now-img", "now-globe", "now-deep", "now-draw", "now-you", "now-framed", "now-label", "now-big", "now-says", "now-words", "now-shown", "now-rest", "now-clock", "now-pos", "now-where", "now-state", "now-play", "now-prev", "now-next", "now-roll", "now-credit", "now-caps", "now-black", "now-edit", "now-kin", "now-ramp"];
   const els = Object.fromEntries(names.map((n) => [n, mk(n)]));
+  for (const n of ["now-clip", "now-spare"]) Object.assign(els[n], { hidden: true, muted: true, paused: true, currentTime: 0, className: "", loads: 0, play(this: { paused: boolean }) { this.paused = false; return Promise.resolve(); }, pause(this: { paused: boolean }) { this.paused = true; }, load(this: { loads: number }) { this.loads++; } });
   (els["now-caps"] as Record<string, unknown>).firstElementChild = mk("caps-words");
   (els["now-kin"] as Record<string, unknown>).firstElementChild = mk("kin-words");
   const marks = mk("g");
@@ -188,6 +189,43 @@ function stage(search = "", list: PlayShot[] = shots, reels: unknown[] | null = 
     kin: () => (els["now-kin"] as Record<string, unknown>).firstElementChild as { textContent: string; innerHTML: string; style: Record<string, string> },
   };
 }
+
+/** Two clip players on the stand-in page, as the real page has them, each able to play. */
+function withClips(p: ReturnType<typeof stage>) {
+  const video = (n: string) => p.els[n] as unknown as { hidden: boolean; muted: boolean; paused: boolean; currentTime: number; className: string; loads: number; getAttribute: (k: string) => string | null };
+  return { clip: video("now-clip"), spare: video("now-spare") };
+}
+
+test("the clip after the one playing is opened before its cut, stands at its start, and changes places with it at the cut", () => {
+  const one = { ...shots[0], startS: 0, dur: 6, look: "clip", clip: { src: "/media/one.mp4", durS: 30, fromS: 4, sound: true } } as unknown as PlayShot;
+  const cuts = [["/media/two.mp4", 3], ["/media/three.mp4", 9]].map(([image, from]) => ({ image, credit: null, video: true as const, from }));
+  const two = { ...shots[0], shot: 2, startS: 6, dur: 6, look: "clip", clip: { src: "/media/two.mp4", durS: 30, fromS: 3, sound: false }, montage: { cuts } } as unknown as PlayShot;
+  const p = stage("", [one, two]), { clip, spare } = withClips(p);
+  assert.equal(spare.getAttribute("src"), null, "a page that is only looked at opens nothing ahead");
+  (p.els["now-big"] as unknown as { fire: (k: string) => void }).fire("click");
+  assert.equal(spare.loads, 1, "opened on the press, so its sound is allowed later");
+  p.run(16); p.run(1000);
+  assert.deepEqual([clip.getAttribute("src"), clip.hidden, clip.muted], ["/media/one.mp4", false, false]);
+  assert.deepEqual([spare.getAttribute("src"), spare.currentTime, spare.paused], ["/media/two.mp4", 3, true], "the next shot's first clip, open and waiting");
+  assert.equal(spare.className, "", "and still the spare");
+  /* Into the second shot: the one that was waiting is on, the other is put away, quiet. */
+  p.run(5100);
+  assert.deepEqual([spare.className, spare.hidden, spare.muted, spare.getAttribute("src")], ["now-clip", false, true, "/media/two.mp4"]);
+  assert.deepEqual([clip.className, clip.hidden, clip.muted, clip.paused], ["now-spare", true, true, true]);
+  assert.deepEqual([clip.getAttribute("src"), clip.currentTime], ["/media/three.mp4", 9], "and it opens the cut after that");
+  p.run(3000);
+  assert.deepEqual([clip.className, clip.hidden, clip.getAttribute("src")], ["now-clip", false, "/media/three.mp4"], "the second cut under the line");
+  assert.deepEqual([spare.className, spare.hidden, spare.paused], ["now-spare", true, true]);
+});
+
+test("a jump to a clip nobody opened still plays it", () => {
+  const at = (n: number) => ({ ...shots[0], shot: n + 1, startS: n * 5, dur: 5, look: "clip", clip: { src: `/media/${n}.mp4`, durS: 30, fromS: 0, sound: false } }) as unknown as PlayShot;
+  const p = stage("", [0, 1, 2, 3].map(at)), { clip } = withClips(p);
+  (p.els["now-big"] as unknown as { fire: (k: string) => void }).fire("click");
+  p.run(16); p.run(500);
+  p.clickPlayFrom(16);
+  assert.deepEqual([clip.getAttribute("src"), clip.hidden, clip.className], ["/media/3.mp4", false, ""]);
+});
 
 test("the script plays the film: the clock moves, each shot comes up, drawings drawn by the server's code", () => {
   const p = stage();

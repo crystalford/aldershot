@@ -420,6 +420,15 @@ async function main() {
       await go(BASE + "/p/" + mid + "/film");
       const sh = await page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).shots[0]);
       if (!sh.montage || sh.montage.cuts.length !== 2 || !sh.montage.cuts[1].video) return "the film's first shot is " + JSON.stringify(sh.montage) + ", not a montage of a picture and a video";
+      /* THE CLIP IS OPEN BEFORE ITS CUT. Each file is made to take most of a second to arrive, and the first frame the
+         clip is on screen has to have its picture: the owner's film went black at its cuts (26 Dec). */
+      const slowly = async (r) => { await new Promise((ok) => setTimeout(ok, 800)); await r.continue().catch(() => {}); };
+      await page.route("**/media/**", slowly);
+      await go(BASE + "/p/" + mid + "/film");
+      await page.evaluate(() => {
+        const look = () => { const v = document.querySelector(".now-clip"); if (v && !v.hidden) window.__firstClip = v.readyState; else requestAnimationFrame(look); };
+        requestAnimationFrame(look);
+      });
       await page.locator(".now-play").click();
       const state = () => page.evaluate(() => {
         const v = document.querySelector(".now-clip"), r = document.querySelector(".now-ramp");
@@ -428,6 +437,9 @@ async function main() {
       if ((await until(async () => (await state()).video === false, 4000)) !== true) return "the picture's cut shows the video";
       if ((await until(async () => { const s = await state(); return s.video && s.src === sh.montage.cuts[1].image && s.clear; }, 12000)) !== true) return "the second cut never played the video under clear marks: " + JSON.stringify(await state());
       if ((await until(async () => (await state()).t > 0.2, 6000)) !== true) return "the video is on but isn't playing";
+      const ready = await page.evaluate(() => window.__firstClip);
+      await page.unroute("**/media/**", slowly);
+      if (!(ready >= 2)) return "the clip came on screen with nothing to show yet (readyState " + ready + ")";
       return true;
     });
 

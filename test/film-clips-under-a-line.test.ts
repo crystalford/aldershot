@@ -19,7 +19,7 @@ import { clipsOfFind } from "../src/film-crew.ts";
 import { addFilmClip, cutsOn, dropFilmClip } from "../src/film-clips.ts";
 import { FETCHED_LABEL, shotsNow } from "../src/film-player.ts";
 import { filmRenderPlan } from "../src/film-render.ts";
-import { shotThumb } from "../src/ui/pages/film-board.ts";
+import { kindName, shotThumb } from "../src/ui/pages/film-board.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
 const T0 = Date.now() - 100_000;
@@ -141,4 +141,21 @@ test("another script with the same line and other clips under it changes them; t
   await swapIn(db, f.id, other, "T", Date.now());
   const n = await f.now();
   assert.equal(n.finds.find((x) => x.ref.i === 0)!.then!.length, 1);
+});
+
+test("the board's small picture shows the part of the frame the film shows, and says it is clips", async () => {
+  const { raw, db } = fresh(), f = await film(db);
+  await list(db, f);
+  for (const n of [1, 2, 3]) await land(raw, db, f, n);
+  const shot = shotsNow(await f.now())[0];
+  const cropped = shot.montage!.cuts.find((c) => c.view)!;
+  assert.ok(cropped, "one of the three is cropped");
+  assert.ok(shotThumb({ ...shot, montage: { cuts: [cropped] } } as never).includes(` data-part="${cropped.view!.box.join(",")}"`));
+  assert.ok(shotThumb({ ...shot, montage: null, clip: { src: "/media/a.mp4", durS: 9, fromS: 1, view: { box: [0.1, 0.2, 0.6, 0.7], push: 0 } } } as never).includes(' data-part="0.1,0.2,0.6,0.7"'));
+  assert.ok(shotThumb({ ...shot, montage: null, title: "A title", clip: { src: "/media/a.mp4", durS: 9, fromS: 1, view: { box: [0.1, 0.2, 0.6, 0.7], push: 0 } } } as never).includes(' data-part="0.1,0.2,0.6,0.7"'));
+  const whole = shot.montage!.cuts.find((c) => !c.view)!;
+  assert.doesNotMatch(shotThumb({ ...shot, montage: { cuts: [whole] } } as never), /data-part/);
+  const b = (await f.now()).film.sections[0].blocks[0];
+  assert.equal(kindName(b, shot), "Clips, cut together");
+  assert.equal(kindName(b, { ...shot, montage: { cuts: [{ image: "/a.jpg", credit: null }, whole] } } as never), "Pictures, cut together");
 });
