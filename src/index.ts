@@ -1025,7 +1025,7 @@ async function projectsHandler(c: Ctx, userId: string, email: string) {
   const rows = (await editRows(db, userId)).map((p) => ({ ...p, updated_at: Math.max(p.updated_at, worked.get(p.id) ?? 0) })).sort((a, b) => b.updated_at - a.updated_at), films = new Set((await listFilms(db, userId)).map((f) => f.id)), jobs = await activeJobs(db, userId);
   const [chosen, seenAt, material] = await Promise.all([chosenFaces(db, userId), filmVisits(db, userId), materialCounts(db, userId)]);
   const cards = await Promise.all(rows.map(async (p, i): Promise<ProjectCard & { faces?: Face[] }> => {
-    const base = { id: p.id, title: p.title || "Untitled", updatedAt: p.updated_at, madeAt: p.created_at, poster: p.poster_r2_key ? `/media/${p.poster_r2_key}` : null };
+    const base = { id: p.id, title: p.title || "Untitled", updatedAt: p.updated_at, madeAt: p.created_at, poster: p.poster_r2_key ? `/media/${p.poster_r2_key}` : null, ...(films.has(p.id) && !seenAt.has(p.id) ? { unopened: true } : {}) };
     if (!films.has(p.id) && p.kind === "collection") {
       const m = material.get(p.id), yt = m?.clip ? youtubeId(m.clip) : null;
       return { ...base, kind: "Collecting", secs: null, parts: null, pieces: m?.n ?? 0, poster: m?.photo ? `/media/${m.photo}` : yt ? `https://i.ytimg.com/vi/${yt}/hqdefault.jpg` : null };
