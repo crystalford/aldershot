@@ -44,9 +44,12 @@ export const isTitleCard = (b: Pick<ComputedBlock, "picture" | "sound">): boolea
 
 export const titleDrawing = (what: string, over: boolean): Shown => ({ design: "title", words: { ...titleWords(what), over: over ? "yes" : "" } });
 
+/** The start of a picture the size of the stage, laid over it. */
+export const OVER_OPEN = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" width="${FW}" height="${FH}" style="display:block;width:100%;height:100%">`;
+
 /** The words as one picture with nothing behind them but the fall-off they are read against: what is laid over the clip. */
 export const titleOver = (what: string, dur: number): string =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" width="${FW}" height="${FH}" style="display:block;width:100%;height:100%">${drawingMarks(titleDrawing(what, true), stillAt(dur), dur)}</svg>`;
+  `${OVER_OPEN}${drawingMarks(titleDrawing(what, true), stillAt(dur), dur)}</svg>`;
 
 /** How long the shot before a title takes to dissolve into it. */
 export const TITLE_MIX_S = 0.7;
@@ -65,7 +68,8 @@ function shareWith(t: PlayShot, after: PlayShot | undefined): { from: number; ne
   if (!after || after.section !== t.section || after.title || after.scene || after.look === "credits") return null;
   const cut = after.montage?.cuts[0], whole = after.look === "clip" && after.clip && !after.clip.sound && !after.montage ? after.clip : null;
   const first = whole ? { src: whole.src, from: whole.fromS, durS: whole.durS, till: whole.tillS, view: whole.view, len: after.dur } : cut?.video ? { src: cut.image, from: cut.from ?? 0, durS: cut.durS ?? null, till: cut.till, view: cut.view, len: after.montage!.edges?.[1] ?? after.dur / after.montage!.cuts.length } : null;
-  if (!first || first.durS === null || first.till !== undefined) return null;
+  /* One in a part of the screen, slowed, or with something laid over it is only that: a title is not set over it, and a name covered in the shot is never seen under one. */
+  if (!first || first.durS === null || first.till !== undefined || first.view?.place || first.view?.rate || (whole ? after.over : laid(cut))) return null;
   const room = first.durS - (t.dur + first.len);
   if (room < 0.05) return null;
   const from = Math.round(Math.max(0, Math.min(first.from - t.dur, room - 0.05)) * 1000) / 1000, on = Math.round((from + t.dur) * 1000) / 1000;
@@ -74,19 +78,22 @@ function shareWith(t: PlayShot, after: PlayShot | undefined): { from: number; ne
 }
 
 /** What a shot's picture is as it ends, for the one after it to come up through: the clip, and where its file has got to. Null when it isn't a clip, or the file stops there. */
+const laid = (c: NonNullable<PlayShot["montage"]>["cuts"][number] | undefined): boolean => Boolean(c && (c.place || c.corner || c.cover));
 function endOf(s: PlayShot | undefined): { src: string; from: number; view?: NonNullable<PlayShot["clip"]>["view"] } | null {
-  if (!s || s.scene || s.look === "credits") return null;
+  if (!s || s.scene || s.look === "credits" || s.over) return null;
   const cut = s.montage?.cuts.at(-1);
+  if (laid(cut)) return null;
   if (cut) {
-    const len = s.dur - (s.montage!.edges?.at(-1) ?? (s.dur / s.montage!.cuts.length) * (s.montage!.cuts.length - 1)), from = (cut.from ?? 0) + len;
+    const len = s.dur - (s.montage!.edges?.at(-1) ?? (s.dur / s.montage!.cuts.length) * (s.montage!.cuts.length - 1)), from = (cut.from ?? 0) + len * (cut.view?.rate ?? 1);
     return cut.video && !cut.till && cut.durS && cut.durS >= from + TITLE_MIX_S ? { src: cut.image, from, ...(cut.view ? { view: cut.view } : {}) } : null;
   }
-  if (s.look !== "clip" || !s.clip || s.clip.tillS || !s.clip.durS || s.clip.durS < s.clip.fromS + s.dur + TITLE_MIX_S) return null;
-  return { src: s.clip.src, from: s.clip.fromS + s.dur, ...(s.clip.view ? { view: s.clip.view } : {}) };
+  const ran = s.dur * (s.clip?.view?.rate ?? 1);
+  if (s.look !== "clip" || !s.clip || s.clip.tillS || !s.clip.durS || s.clip.durS < s.clip.fromS + ran + TITLE_MIX_S) return null;
+  return { src: s.clip.src, from: s.clip.fromS + ran, ...(s.clip.view ? { view: s.clip.view } : {}) };
 }
 
 /** Whether a shot has a video of its own that can run on under words. */
-const runs = (s: PlayShot | undefined, section: string): s is PlayShot & { clip: NonNullable<PlayShot["clip"]> } => Boolean(s && s.section === section && s.look === "clip" && s.clip && !s.title && !s.scene && !s.clip.view);
+const runs = (s: PlayShot | undefined, section: string): s is PlayShot & { clip: NonNullable<PlayShot["clip"]> } => Boolean(s && s.section === section && s.look === "clip" && s.clip && !s.title && !s.scene && !s.over && !s.clip.view);
 
 /**
  * The cards of a film as they play, each over the film where there is a clip

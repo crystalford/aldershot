@@ -97,7 +97,7 @@ export interface MontageShot extends Omit<Montage, "music"> {
    * `from` seconds into its file, by the page's player or by the encoder,
    * and the marks leave that cut's frame clear for it.
    */
-  cuts: Array<{ image: string; credit: string | null; video?: true; from?: number; /** Where in its file it stops and holds, for a shot of an old film (src/film-reels.ts). */ till?: number }>;
+  cuts: Array<{ image: string; credit: string | null; video?: true; from?: number; /** Where in its file it stops and holds, for a shot of an old film (src/film-reels.ts). */ till?: number; /** Where on a black screen it is, and what is in its corner (decision 101). */ place?: [number, number, number, number]; corner?: string; /** The parts of the screen with a grey bar over them. */ cover?: Array<[number, number, number, number]> }>;
   ink: string;
   /** The dark behind the number and under the credit, so both read over a bright picture. */
   shade: string;
@@ -155,6 +155,13 @@ export function montageMarks(m: MontageShot, lt: number): string {
     const dx = torn ? (hash(i + Math.floor(lt * 40)) - 0.5) * 30 : 0;
     parts.push('<image href="' + esc(cut.image) + '" x="' + dx.toFixed(1) + '" y="0" width="' + W + '" height="' + H + '" preserveAspectRatio="xMidYMid slice"/>');
   }
+  /* The same grey bar over every name (the owner's footage list, 26 Dec: "It hides who they are, and it looks the way he sees them"). */
+  for (const p of (cut && cut.cover) || []) parts.push('<rect x="' + (p[0] * W).toFixed(1) + '" y="' + (p[1] * H).toFixed(1) + '" width="' + ((p[2] - p[0]) * W).toFixed(1) + '" height="' + ((p[3] - p[1]) * H).toFixed(1) + '" fill="#77777C"/>');
+  /* A clip in one part of a black screen: black everywhere else, over the video it is cut from. */
+  if (cut && cut.place) {
+    const p = cut.place, x = p[0] * W, y = p[1] * H, r = p[2] * W, b = p[3] * H;
+    parts.push('<path fill="#000" fill-rule="evenodd" d="M -2 -2 H ' + (W + 2) + ' V ' + (H + 2) + ' H -2 Z M ' + x.toFixed(1) + " " + y.toFixed(1) + " V " + b.toFixed(1) + " H " + r.toFixed(1) + " V " + y.toFixed(1) + ' Z"/>');
+  }
   if (torn) {
     for (let k = 0; k < 7; k++) {
       const h = hash(i * 17 + k + Math.floor(lt * 30));
@@ -169,12 +176,21 @@ export function montageMarks(m: MontageShot, lt: number): string {
   }
   /* The telemetry dot, lit as each cut lands (the canvas's, top right). */
   if (m.beeps) parts.push('<circle cx="900" cy="64" r="7" fill="' + (local < 0.18 ? m.beepOn : m.beepOff) + '"/>');
+  /* What is in its corner: a year, a place. Dark behind it on every side, as the number has. */
+  if (cut && cut.corner) {
+    const say = '<text text-anchor="end" font-family="' + esc(m.font) + '" font-size="34" font-weight="600" ';
+    for (const o of [[-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5], [0, 0]]) parts.push(say + 'x="' + (916 + o[0]) + '" y="' + (70 + o[1]) + '" fill="' + (o[0] || o[1] ? m.shade : m.ink) + '">' + esc(cut.corner) + "</text>");
+  }
   if (cut && cut.credit) {
     parts.push('<rect x="24" y="' + (H - 52) + '" width="' + (Math.round(String(cut.credit).length * 8.6) + 24) + '" height="32" rx="6" fill="' + m.shade + '"/>');
     parts.push('<text x="36" y="' + (H - 30) + '" font-family="' + esc(m.font) + '" font-size="16" fill="' + m.ink + '">' + esc(cut.credit) + "</text>");
   }
   return parts.join("");
 }
+
+/** What is laid over a single clip shown so: the same marks a montage lays over its own. Empty when there is nothing to lay. */
+export const lookOver = (k: { place?: [number, number, number, number]; corner?: string; cover?: Array<[number, number, number, number]> } | null | undefined): string =>
+  k && (k.place || k.corner || k.cover) ? montageMarks({ dur: 1, cuts: [{ image: "", credit: null, video: true, ...(k.place ? { place: k.place } : {}), ...(k.corner ? { corner: k.corner } : {}), ...(k.cover ? { cover: k.cover } : {}) }], ...MONTAGE_LOOK }, 0.5) : "";
 
 /** What the page says. */
 export const MONTAGE_GLITCH = "Each cut arrives torn, then settles";

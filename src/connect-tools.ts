@@ -36,7 +36,7 @@ import { getUserById } from "./user.ts";
 import { addToFilm, createFilmFromScript, writeOnto, filmNow, getFilmPlan, listFilms, type FilmNow } from "./film-store.ts";
 import { allFound } from "./film-crew.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
-import { cropSays, HANDOFF } from "./film-cues.ts";
+import { cropSays, HANDOFF, lookSays, tenths } from "./film-cues.ts";
 import { putBack, scriptsBefore, seeSwap, swapIn, type SwapSeen } from "./film-swap-store.ts";
 import { shotsNow } from "./film-player.ts";
 import { countsSay, standing } from "./film-standing.ts";
@@ -104,7 +104,7 @@ export function filmScript(now: Pick<FilmNow, "film" | "rules">): string {
       const words = ["vo", "words", "sync"].includes(b.sound.mode) ? b.sound.text.replace(/\s+/g, " ").trim() : "";
       if (!words) return [];
       const l = now.rules.find((r) => r.on && r.kind === "link" && r.link && r.section === s.id && r.block === i)?.link;
-      const cue = l ? `\n[clip: ${[b.picture.what.replace(/[[\]|]/g, " ").replace(/\s+/g, " ").trim(), l.url, l.atS !== undefined ? `${clock(l.atS)}${l.tillS !== undefined ? `-${clock(l.tillS)}` : ""}` : "", l.who ?? "", l.terms ?? "", l.crop ? cropSays(l.crop) : "", b.sound.mode === "sync" ? "own sound" : ""].filter(Boolean).join(" | ")}]${(l.then ?? []).map((n) => `\n[then: ${[n.who ?? "The next clip", n.url, n.atS !== undefined ? `${clock(n.atS)}${n.tillS !== undefined ? `-${clock(n.tillS)}` : ""}` : "", n.terms ?? "", n.crop ? cropSays(n.crop) : ""].filter(Boolean).join(" | ")}]`).join("")}` : "";
+      const cue = l ? `\n[clip: ${[b.picture.what.replace(/[[\]|]/g, " ").replace(/\s+/g, " ").trim(), l.url, l.atS !== undefined ? `${tenths(l.atS)}${l.tillS !== undefined ? `-${tenths(l.tillS)}` : ""}` : "", l.who ?? "", l.terms ?? "", l.crop ? cropSays(l.crop) : "", ...(l.look ? lookSays(l.look, l.atS ?? 0) : []), b.sound.mode === "sync" ? "own sound" : ""].filter(Boolean).join(" | ")}]${(l.then ?? []).map((n) => `\n[then: ${[n.who ?? "The next clip", n.url, n.atS !== undefined ? `${clock(n.atS)}${n.tillS !== undefined ? `-${clock(n.tillS)}` : ""}` : "", n.terms ?? "", n.crop ? cropSays(n.crop) : ""].filter(Boolean).join(" | ")}]`).join("")}` : "";
       return [`${words}${cue}`];
     });
     if (!lines.length) continue;

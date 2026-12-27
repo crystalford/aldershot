@@ -63,7 +63,7 @@ import { claimsOf } from "./film-claims.ts";
 import type { Camera, CameraMove, SectionRule } from "./film-plan.ts";
 import { rampable, spanSays, type Ramp } from "./film-ramp.ts";
 import { onScreenS, phraseStarts } from "./film-pace.ts";
-import { MONTAGE_LEAST, MONTAGE_MOST, musicEdges } from "./film-montage.ts";
+import { lookOver, MONTAGE_LEAST, MONTAGE_MOST, musicEdges } from "./film-montage.ts";
 import { CHAPTER_S } from "./house.ts";
 import { barsIn, type Beat } from "./film-tempo.ts";
 
@@ -74,7 +74,7 @@ export type ShotLook = "drawing" | "picture" | "globe" | "clip" | "ghost" | "fra
 export const RAMP_LOOKS: readonly ShotLook[] = ["picture", "ghost", "framed", "drawing"];
 
 /** How a shot of an old film is framed: its picture's box, and the push. */
-export interface ReelLook { box: [number, number, number, number]; push: number }
+export interface ReelLook { box: [number, number, number, number]; push: number; /** Where on a black screen it is, and how fast it runs (decision 101). */ place?: [number, number, number, number]; rate?: number }
 
 export interface PlayShot {
   section: string;
@@ -111,11 +111,13 @@ export interface PlayShot {
   /** For a generated picture whose camera needs its depth: where the page reads the depth picture from. */
   depth?: string | null;
   /** For a shot that plays a clip of the person's own (src/film-clips.ts): where the page reads it from, and how long the browser said it is. */
-  clip?: { src: string; durS: number | null; fromS: number; /** Where in its file it stops and holds, for a shot of an old film. */ tillS?: number; /** And for one: where its picture is in the file, and how far it is pushed in by the shot's end (`reelView`). */ view?: ReelLook; /** Its gaps, measured (src/clip-quiet.ts), for the joins to read; they take it off. */ quiet?: Array<[number, number]>; sound: boolean } | null;
+  clip?: { src: string; durS: number | null; fromS: number; /** Where in its file it stops and holds, for a shot of an old film. */ tillS?: number; /** And for one: where its picture is in the file, and how far it is pushed in by the shot's end (`reelView`). */ view?: ReelLook; /** Its gaps, measured (src/clip-quiet.ts), for the joins to read; they take it off. */ quiet?: Array<[number, number]>; /** How far into the shot its own sound stops, when the person said to a part of a second. The joins read it and take it off. */ stop?: number; sound: boolean; /** The moments of it a tone is over, in seconds into the shot, when it is heard (decision 101). */ bleep?: Array<[number, number]> } | null;
   /** A take read to camera drawn over the shot's own picture: in the top right corner, or as the right half with the picture beside it (src/film-takes.ts, TAKE_LAYOUTS). Played from its start, quiet; its sound is `sound.take`. */
   inset?: { src: string; durS: number | null; layout: Exclude<TakeLayout, "full"> } | null;
   /** A title card set over a clip (src/film-title.ts): its words as one SVG, laid over the clip. */
   title?: string;
+  /** What a clip in one part of the screen, or with words in its corner, has laid over it (src/film-montage.ts, `lookOver`). */
+  over?: string;
   /** The still is a photo the person uploaded (src/film-clips.ts), not a generated picture: it plays the same way and is labelled as nothing. */
   photo?: boolean;
   /** The still was copied from a stock library (src/stock-nasa.ts): who it is credited to, the item's own page, and the terms it is used under. For the package's credits and manifest. */
@@ -173,7 +175,7 @@ export interface PlayShot {
    * for one copied from a stock library, its page and terms. And the two
    * flags. Absent on every other shot.
    */
-  montage?: { cuts: Array<{ image: string; credit: string | null; stock?: { credit: string; url: string; licence: string }; /** A video cut, played from `from` seconds into its file (src/film-montage.ts). */ video?: true; from?: number; till?: number; /** How long its file is. */ durS?: number; /** The part of its frame shown, and how far it is pushed in by its end. */ view?: ReelLook }>; glitch?: true; count?: true; beeps?: true; /** When each cut begins, when it cuts on the music's bars. */ edges?: number[] } | null;
+  montage?: { cuts: Array<{ image: string; credit: string | null; stock?: { credit: string; url: string; licence: string }; /** A video cut, played from `from` seconds into its file (src/film-montage.ts). */ video?: true; from?: number; till?: number; /** How long its file is. */ durS?: number; /** The part of its frame shown, and how far it is pushed in by its end. */ view?: ReelLook; /** Where on a black screen it is, and what is in its corner (decision 101). */ place?: [number, number, number, number]; corner?: string; cover?: Array<[number, number, number, number]> }>; glitch?: true; count?: true; beeps?: true; /** When each cut begins, when it cuts on the music's bars. */ edges?: number[] } | null;
   /** For the credits at the end: every credit, in the order the shots appear. */
   roll?: string[];
   sound: {
@@ -462,10 +464,12 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* Several clips under a line come in where its phrases start (src/film-pace.ts), while the film's rule for it is on. */
       const edges = isMontage && b.montage?.music && parts.beat ? musicEdges(barsIn(parts.beat, b.startS, whole), stills.length) : under && wide.pace && mode === "vo" ? phraseStarts(b.sound.text, b.dur, stills.length) : null;
       /* A quiet clip somebody else shot is pushed in on slowly, as a still is (decision 100). One of the person's own is left as they shot it, and one that is heard holds still. */
-      const pushed = (c: FilmClip, s: number): ReelLook | null => (wide.touches && c.stock && !c.tillMs && !(c.ownSound && mode === "sync") && s >= PUSH_LEAST_S ? { box: c.box ?? [0, 0, 1, 1], push: CLIP_PUSH } : c.box ? { box: c.box, push: c.tillMs ? REEL_PUSH : 0 } : null);
+      /* One in a part of the screen, or slowed, is held still there: it is the look it was given, and nothing is added to it. */
+      const pushed = (c: FilmClip, s: number): ReelLook | null => (c.look?.place || c.look?.cover || (c.look?.rate && !(c.ownSound && mode === "sync")) ? { box: c.box ?? [0, 0, 1, 1], push: 0, ...(c.look.place ? { place: c.look.place } : {}), ...(c.look.rate && !(c.ownSound && mode === "sync") ? { rate: c.look.rate } : {}) } : plainly(c, s));
+      const plainly = (c: FilmClip, s: number): ReelLook | null => (wide.touches && c.stock && !c.tillMs && !(c.ownSound && mode === "sync") && s >= PUSH_LEAST_S ? { box: c.box ?? [0, 0, 1, 1], push: CLIP_PUSH } : c.box ? { box: c.box, push: c.tillMs ? REEL_PUSH : 0 } : null);
       const onScreen = edges ? stills.slice(0, edges.length) : stills;
       const cutView = (c: FilmClip, k: number): { view?: ReelLook } => { const v = c.tillMs ? (c.box ? { box: c.box, push: 0 } : null) : pushed(c, edges ? (edges[k + 1] ?? whole) - edges[k] : whole / onScreen.length); return v ? { view: v } : {}; };
-      const montage = isMontage ? { cuts: onScreen.map((c, k) => ({ image: clipSrc(c), credit: creditOn ? cutCredits[k] : null, ...(c.stock ? { stock: c.stock } : {}), ...(isPhoto(c) ? {} : { video: true as const, from: Math.max(0, c.fromMs) / 1000, ...(c.tillMs ? { till: c.tillMs / 1000 } : {}), ...(c.durMs ? { durS: c.durMs / 1000 } : {}), ...cutView(c, k) }) })), ...(b.montage?.glitch ? { glitch: true as const } : {}), ...(b.montage?.count ? { count: true as const } : {}), ...(b.montage?.beeps ? { beeps: true as const } : {}), ...(edges ? { edges } : {}) } : null;
+      const montage = isMontage ? { cuts: onScreen.map((c, k) => ({ image: clipSrc(c), credit: creditOn ? cutCredits[k] : null, ...(c.stock ? { stock: c.stock } : {}), ...(isPhoto(c) ? {} : { video: true as const, from: Math.max(0, c.fromMs) / 1000, ...(c.tillMs ? { till: c.tillMs / 1000 } : {}), ...(c.durMs ? { durS: c.durMs / 1000 } : {}), ...cutView(c, k), ...(c.look?.place ? { place: c.look.place } : {}), ...(c.look?.corner ? { corner: c.look.corner } : {}), ...(c.look?.cover ? { cover: c.look.cover } : {}) }) })), ...(b.montage?.glitch ? { glitch: true as const } : {}), ...(b.montage?.count ? { count: true as const } : {}), ...(b.montage?.beeps ? { beeps: true as const } : {}), ...(edges ? { edges } : {}) } : null;
       /* NO PICTURE YET, SO THE LINE IS THE PICTURE (decision 93): the words said, set large, each lighting as it is said. A quiet shot has none, and is the light alone. */
       /* A title card nobody has approved is its title all the same; one with a line said over it shows the line, since its own words are often only a note of what it should say. */
       const untyped = look === "drawing" && kind === "card" && ghost && !drawn && Boolean(b.sound.text) && mode !== "breathe" && mode !== "silence";
@@ -504,7 +508,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         ...(carried ? { carried } : {}),
         depth: look === "picture" && !ramp && !isMontage ? depth : null,
         inset,
-        clip: filmed ? { src: `/media/${filmed.r2Key}`, durS: filmed.durMs ? filmed.durMs / 1000 : null, fromS: 0, sound: false } : clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, ...(clip.tillMs ? { tillS: clip.tillMs / 1000 } : {}), ...(pushed(clip, whole) ? { view: pushed(clip, whole)! } : {}), ...(clip.ownSound && mode === "sync" && wide.joins && clip.quiet ? { quiet: clip.quiet } : {}), sound: clip.ownSound && mode === "sync" } : null,
+        clip: filmed ? { src: `/media/${filmed.r2Key}`, durS: filmed.durMs ? filmed.durMs / 1000 : null, fromS: 0, sound: false } : clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, ...(clip.tillMs ? { tillS: clip.tillMs / 1000 } : {}), ...(pushed(clip, whole) ? { view: pushed(clip, whole)! } : {}), ...(clip.ownSound && mode === "sync" && wide.joins && clip.quiet ? { quiet: clip.quiet } : {}), ...(clip.ownSound && mode === "sync" && wide.joins && clip.look?.stop ? { stop: clip.look.stop } : {}), sound: clip.ownSound && mode === "sync", ...(clip.look?.bleep && clip.ownSound && mode === "sync" ? { bleep: clip.look.bleep } : {}) } : null,
+        ...(clip && lookOver(clip.look) ? { over: lookOver(clip.look) } : {}),
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         /* Cleared, and nothing of the person's to play instead: it plays from where it is. Heard only where the shot's sound is the find's own words. */
         embed,

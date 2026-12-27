@@ -163,7 +163,7 @@ export function rampShot(s: PlayShot): RampShot & { move: "ramp" } {
 /** A montage shot as its marks are drawn from it (src/film-montage.ts, `MontageShot`), each picture as the data the encoder draws from. Plain data, because the encoder is sent it. */
 export function montageShot(s: PlayShot, pictures: Pictures = {}): MontageShot & { move: "montage" } {
   const m = s.montage!;
-  return { move: "montage", dur: s.dur, cuts: m.cuts.map((c) => (c.video ? { image: "", credit: c.credit, video: true as const, from: c.from ?? 0 } : { image: pictures[c.image] ?? "", credit: c.credit })), ...(m.glitch ? { glitch: true as const } : {}), ...(m.count ? { count: true as const } : {}), ...(m.beeps ? { beeps: true as const } : {}), ...(m.edges ? { edges: m.edges } : {}), ...MONTAGE_LOOK };
+  return { move: "montage", dur: s.dur, cuts: m.cuts.map((c) => (c.video ? { image: "", credit: c.credit, video: true as const, from: c.from ?? 0, ...(c.place ? { place: c.place } : {}), ...(c.corner ? { corner: c.corner } : {}), ...(c.cover ? { cover: c.cover } : {}) } : { image: pictures[c.image] ?? "", credit: c.credit })), ...(m.glitch ? { glitch: true as const } : {}), ...(m.count ? { count: true as const } : {}), ...(m.beeps ? { beeps: true as const } : {}), ...(m.edges ? { edges: m.edges } : {}), ...MONTAGE_LOOK };
 }
 
 /**
@@ -198,7 +198,8 @@ function frameWith(s: PlayShot, pictures: Pictures, over = false): string {
     /* A title card over a clip: its words, on the clip (src/film-title.ts). */
     parts.push(s.title.replace(/^<svg[^>]*>|<\/svg>$/g, ""));
   } else if (over) {
-    /* Nothing in the middle: the encoder draws it. */
+    /* Nothing in the middle: the encoder draws it. A clip in one part of the screen, or with a year in its corner, has that laid over it. */
+    if (s.over) parts.push(s.over);
   } else if (picture) {
     /* The picture, filling the frame, drawn where the camera has it: the encoder puts each moment's transform in. */
     /* Under a speed ramp the picture is held where the shot opens on it, and what moves is the ramp. */
@@ -298,7 +299,7 @@ export interface FilmCut {
    * frame if the file runs out first.
    */
   clipKey?: string;
-  clip?: { over: string; from: number; till?: number; sound: boolean; /** A shot of an old film: its picture's box and its push (src/film-player.ts, `reelView`). */ view?: ReelLook; /** When its own sound is heard, in seconds into the shot, and how long it takes to come and go (src/film-joins.ts). */ heard?: { from: number; to: number; come?: number; go?: number } };
+  clip?: { over: string; from: number; till?: number; sound: boolean; /** The moments a tone is over what is heard, in seconds into the shot. */ bleep?: Array<[number, number]>; /** A shot of an old film: its picture's box and its push (src/film-player.ts, `reelView`). */ view?: ReelLook; /** When its own sound is heard, in seconds into the shot, and how long it takes to come and go (src/film-joins.ts). */ heard?: { from: number; to: number; come?: number; go?: number } };
   /** The shot before it dissolves into it (src/film-title.ts): that clip's file, from where it had got to, laid over this one's start and fading. */
   mix?: { key: string; from: number; dur: number; view?: ReelLook; url?: string };
   url?: string;
@@ -471,7 +472,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(deep ? { deep } : {}),
       ...(table ? { table } : {}),
       ...(voiceKey ? { voiceKey } : {}),
-      ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true), from: s.clip!.fromS, ...(s.clip!.tillS ? { till: s.clip!.tillS } : {}), ...(s.clip!.view ? { view: s.clip!.view } : {}), sound: s.clip!.sound, ...(s.heard ? { heard: s.heard } : {}) } } : {}),
+      ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true), from: s.clip!.fromS, ...(s.clip!.tillS ? { till: s.clip!.tillS } : {}), ...(s.clip!.view ? { view: s.clip!.view } : {}), sound: s.clip!.sound, ...(s.clip!.bleep ? { bleep: s.clip!.bleep } : {}), ...(s.heard ? { heard: s.heard } : {}) } } : {}),
       ...(s.mix ? { mix: { key: s.mix.src.replace(/^\/media\//, ""), from: s.mix.from, dur: s.mix.dur, ...(s.mix.view ? { view: s.mix.view } : {}) } } : {}),
       ...(montageClips ? { montageClips } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),

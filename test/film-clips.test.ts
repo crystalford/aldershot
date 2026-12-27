@@ -162,7 +162,7 @@ test("the player's page: a video for the clip, muted, in step with the film's cl
   assert.match(page, /const plain = sh\.look === "clip" && !sh\.scene;\s*if \(plain && sh\.clip\) onClip\(sh\.clip\.src, sh\.mix\);\s*clipEl\.hidden = !plain;/);
   assert.match(page, /if \(!plain\) clipEl\.pause\(\);/);
   assert.match(page, /const stopAudio = \(\) => \{ if \(audio\) \{ audio\.pause\(\); audio = null; \} stopSceneClips\(\); if \(clipEl\) clipEl\.pause\(\); if \(insetEl\) insetEl\.pause\(\); stopEmbed\(\); stopCarry\(\); \};/);
-  assert.match(page, /const want = \(sh\.clip\.fromS \|\| 0\) \+ Math\.min\(lt, end\);/);
+  assert.match(page, /const want = \(sh\.clip\.fromS \|\| 0\) \+ Math\.min\(far, end\);/);
   assert.match(page, /if \(off > 0\.35\) \{ try \{ clipEl\.currentTime = want; \} catch \(e\) \{\} \}/);
 });
 
@@ -271,7 +271,7 @@ test("ACCEPTANCE: a moment from the library on a shot plays from where the momen
   const branch = encoder.slice(encoder.indexOf("if (cut.clip && cut.url && !cut.scene) {"), encoder.indexOf("} else if (cut.globe && globe) {"));
   assert.match(branch, /\.\.\.\(Number\(cut\.clip\.from\) > 0 \? \["-ss", Number\(cut\.clip\.from\)\.toFixed\(3\)\] : \[\]\),[^"]*\.\.\.stopAt\(cut\.clip\),\s*"-i", at\(cut\.url\),/);
   /* The player's clock adds where it comes in. */
-  assert.match(readFileSync("src/ui/pages/film-player.ts", "utf8"), /const want = \(sh\.clip\.fromS \|\| 0\) \+ Math\.min\(lt, end\);/);
+  assert.match(readFileSync("src/ui/pages/film-player.ts", "utf8"), /const want = \(sh\.clip\.fromS \|\| 0\) \+ Math\.min\(far, end\);/);
   /* An upload still comes in at its start. */
   await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...clip() }, Date.now() + 5);
   const up = await w.now();
@@ -424,7 +424,8 @@ test("the render and the player's page: the encoder is told the clip is heard, a
   /* The encoder: heard only when asked and the file has sound; its sound padded to the shot's end, from where the clip comes in. */
   const enc = readFileSync("container/render.mjs", "utf8");
   assert.match(enc, /const own = cut\.clip\.sound === true && \(await probeHasAudio\(at\(cut\.url\)\)\);/);
-  assert.match(enc, /\.\.\.\(own\s+\? \["-filter_complex", pic \+ ";\[0:a\]aformat=[^"]*," \+ gate \+ "apad,atrim=0:" \+ holdS\.toFixed\(3\) \+ "\[a\]", "-map", "\[v\]", "-map", "\[a\]"\]/);
+  assert.match(enc, /\.\.\.\(own\s+\? \["-filter_complex", pic \+ heardAs, "-map", "\[v\]", "-map", "\[a\]"\]/);
+  assert.match(enc, /: ";\[0:a\]aformat=[^"]*," \+ gate \+ "apad,atrim=0:" \+ holdS\.toFixed\(3\) \+ "\[a\]";/, "with no word bleeped it is heard as it is");
 });
 
 test("the shot's page: what you hear, and the one button that changes it; the route says it of the person's own film", async () => {

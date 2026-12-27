@@ -22,7 +22,7 @@
  * link (invariant 9).
  */
 import { readLink } from "./film-crew.ts";
-import { CLIPS_A_LINE, type Box, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
+import { BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CORNER_MOST, COVERS_MOST, RATE_LEAST, type Box, type ClipLook, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
 
 export type CueLink = NonNullable<SectionRule["link"]>;
 export interface Cue {
@@ -44,11 +44,21 @@ const KINDS: Record<string, Cue["kind"]> = {
 };
 const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*([a-z]+(?: [a-z]+)?)\s*:\s*([^\]]*)\]/gi;
-const TIME = /^(\d{1,2}(?::\d{1,2}){0,2})(?:\s*(?:-|–|—|to)\s*(\d{1,2}(?::\d{1,2}){0,2}))?$/i;
+/** Minutes and seconds, and a tenth or a hundredth of one where it is needed: "5:27.2-6:34". */
+const TIME = /^(\d{1,2}(?::\d{1,2}){0,2}(?:\.\d{1,2})?)(?:\s*(?:-|–|—|to)\s*(\d{1,2}(?::\d{1,2}){0,2}(?:\.\d{1,2})?))?$/i;
 const SECS = /^(\d{1,3})\s*(?:s|secs?|seconds?)$/i;
 const OWN = /^(?:with )?(?:its |his |her |their )?own (?:sound|voice|words)$/i;
 /** "crop 0 12 74 88": the part of its frame to show, left, top, right and bottom, in hundredths of it. */
 const CROP = /^crop\s+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})$/i;
+/** How a quiet clip is shown (decision 101): "on black 80 20 100 65", where on a black screen it is; "slow 75", its speed in hundredths; "corner 2013", words in its corner. */
+const PLACE = /^on black\s+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})$/i;
+const SLOW = /^slow\s+(\d{1,3})\s*%?$/i;
+const CORNER = /^corner:?\s+(\S.*)$/i;
+/** "cover 0 50 20 100": a part of the screen a grey bar is over, so a name on it can't be read. One for each part. */
+const COVER = /^cover\s+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})$/i;
+/** "bleep 20:45.2-20:45.7", and more after a comma: the moments of a clip that is heard with a tone over them, by the clock of the video it is from. */
+const BLEEP = /^bleep\s+(\S.*)$/i;
+const MOMENT = /^((?:\d{1,2}:){0,2}\d{1,2}(?:\.\d{1,3})?)\s*(?:-|–|—|to)\s*((?:\d{1,2}:){0,2}\d{1,2}(?:\.\d{1,3})?)$/i;
 const TERMS = /\b(?:public domain|free|cc[ -]|creative commons|permission|licen[cs]e|fair (?:use|dealing)|rights|unknown|not sure|to check|no known restrictions)\b/i;
 /** The longest a shot told by one cue is. */
 export const CUE_MOST_S = 120;
@@ -63,6 +73,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   const quiet = QUIET.has(word), kind = then ? "wanted" as const : KINDS[word] ?? (quiet ? "sketch" : undefined), short = raw.length > 90 ? `${raw.slice(0, 89)}…` : raw;
   if (!kind) return { problem: `${short} starts with “${name.trim()}”, which isn’t something a script can ask for. Use clip, photo, draw, card, me or quiet.` };
   const [first, ...rest] = body.split("|").map((x) => x.trim());
+  const look: ClipLook = {}, bleeps: Array<[number, number]> = [];
   let crop: Box | undefined, url: string | undefined, from: number | undefined, till: number | undefined, secs: number | undefined, own = false;
   const who: string[] = [], terms: string[] = [];
   let what = first ?? "";
@@ -80,35 +91,75 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
       from = clock(t[1]);
       if (t[2]) till = clock(t[2]);
       if (till !== undefined && till <= from) return { problem: `${short} ends before it starts.` };
-      if ([t[1], t[2]].some((x) => x?.split(":").slice(1).some((n) => Number(n) > 59))) return { problem: `${short} has a time that isn’t one. Write minutes and seconds, like 2:13.` };
+      if ([t[1], t[2]].some((x) => x?.split(":").slice(1).some((n) => Number(n) >= 60))) return { problem: `${short} has a time that isn’t one. Write minutes and seconds, like 2:13.` };
     } else if (CROP.test(p)) {
       const [l, t, r, b] = CROP.exec(p)!.slice(1).map((n) => Number(n) / 100);
       if (r > 1 || b > 1 || l >= r || t >= b) return { problem: `${short} has a crop that isn’t a part of the frame. Write left, top, right and bottom, like crop 0 10 70 90.` };
       crop = [l, t, r, b];
+    } else if (PLACE.test(p)) {
+      const [l, t, r, b] = PLACE.exec(p)!.slice(1).map((n) => Number(n) / 100);
+      if (r > 1 || b > 1 || l >= r || t >= b) return { problem: `${short} has a place on the screen that isn’t a part of it. Write left, top, right and bottom, like on black 60 20 95 80.` };
+      look.place = [l, t, r, b];
+    } else if (COVER.test(p)) {
+      const [l, t, r, b] = COVER.exec(p)!.slice(1).map((n) => Number(n) / 100);
+      if (r > 1 || b > 1 || l >= r || t >= b) return { problem: `${short} covers something that isn’t a part of the screen. Write left, top, right and bottom, like cover 0 50 20 100.` };
+      if ((look.cover?.length ?? 0) >= COVERS_MOST) return { problem: `${short} covers more than ${COVERS_MOST} parts of the screen.` };
+      look.cover = [...(look.cover ?? []), [l, t, r, b]];
+    } else if (SLOW.test(p)) {
+      const n = Number(SLOW.exec(p)![1]) / 100;
+      if (n < RATE_LEAST || n >= 1) return { problem: `${short} has a speed that can’t be used. Write one from ${RATE_LEAST * 100} to 99, like slow 75.` };
+      look.rate = n;
+    } else if (BLEEP.test(p)) {
+      for (const x of BLEEP.exec(p)![1].split(/\s*,\s*/)) {
+        const m = MOMENT.exec(x), a = m ? clock(m[1]) : 0, b = m ? clock(m[2]) : 0;
+        if (!m || b <= a || b - a > BLEEP_LONGEST_S) return { problem: `${short} has a bleep that can’t be read. Write when each word starts and ends, like bleep 20:45.2-20:45.7, and no longer than ${BLEEP_LONGEST_S} seconds.` };
+        bleeps.push([a, b]);
+      }
+      if (bleeps.length > BLEEPS_MOST) return { problem: `${short} has more than ${BLEEPS_MOST} bleeps in it.` };
+    } else if (CORNER.test(p)) {
+      const words = CORNER.exec(p)![1].trim();
+      if (words.length > CORNER_MOST) return { problem: `${short} has more in its corner than fits. Keep it to ${CORNER_MOST} letters, like corner 2013.` };
+      look.corner = words;
     } else if (OWN.test(p)) own = true;
     else (TERMS.test(p) ? terms : who).push(p);
   }
   /* A number with nothing round it is seconds of quiet, or where a clip starts. */
   if (quiet && from !== undefined && secs === undefined && !url) { secs = till === undefined ? from : till - from; from = undefined; }
+  if (bleeps.length) {
+    if (!own) return { problem: `${short} has a bleep, and it isn’t heard. Add own sound, or take the bleep out.` };
+    if (from === undefined || till === undefined) return { problem: `${short} has a bleep and doesn’t say which part of the video it is. Add when it starts and ends.` };
+    if (bleeps.some(([a, b]) => a < from! || b > till!)) return { problem: `${short} has a bleep outside the part of the video it uses.` };
+    look.bleep = bleeps.map(([a, b]) => [Math.round((a - from!) * 1000) / 1000, Math.round((b - from!) * 1000) / 1000]);
+  }
+  /* Told to a part of a second, a clip that is heard is heard for exactly that long. */
+  if (own && url && from !== undefined && till !== undefined && !(Number.isInteger(from) && Number.isInteger(till))) look.stop = Math.round((till - from) * 1000) / 1000;
   let link: CueLink | undefined;
   if (url) {
     const got = readLink({ url, when: "" });
     if (!got || "problem" in got) return { problem: `${short} has a link that can’t be read.` };
     if (kind !== "wanted" && !quiet) return { problem: `${short} has a link, and only a clip or a photo can have one.` };
-    link = { ...got.link, ...(from !== undefined ? { atS: from } : {}), ...(till !== undefined ? { tillS: till } : {}), ...(who.length ? { who: who.join(", ").slice(0, 160) } : {}), ...(terms.length ? { terms: terms.join(", ").slice(0, 160) } : {}), ...(crop ? { crop } : {}) };
+    link = { ...got.link, ...(from !== undefined ? { atS: from } : {}), ...(till !== undefined ? { tillS: till } : {}), ...(who.length ? { who: who.join(", ").slice(0, 160) } : {}), ...(terms.length ? { terms: terms.join(", ").slice(0, 160) } : {}), ...(crop ? { crop } : {}), ...(Object.keys(look).length ? { look } : {}) };
   }
   if (crop && !link) return { problem: `${short} has a crop and no link to a clip.` };
+  if (Object.keys(look).length && !link) return { problem: `${short} says how a clip is shown and has no link to one.` };
+  if (own && look.rate) return { problem: `${short} is slowed down and heard. A clip heard in its own sound runs at its own speed.` };
   if (then && !link) return { problem: `${short} needs a link: it is another clip under the same words.` };
   if (!what) what = link?.who ?? (url ? new URL(url).hostname.replace(/^www\./, "") : quiet ? "Quiet" : "");
   if (!what) return { problem: `${short} doesn’t say what is seen.` };
   /* A card or a drawing that says how many seconds it is on for is a shot of its own, with nothing said over it: a title, a date. It is never a share of the words above it (decision 94). */
   const stands = !quiet && !link && secs !== undefined && (kind === "card" || kind === "sketch");
-  const long = secs ?? (till !== undefined && from !== undefined ? till - from : undefined);
+  /* A shot is whole seconds: a stretch that isn't is given the second it runs into, so no word at its end is lost. */
+  const long = secs ?? (till !== undefined && from !== undefined ? Math.ceil(till - from - 0.05) : undefined);
   return { kind: quiet && link ? "wanted" : kind, what: what.slice(0, 400), ...(link ? { link } : {}), ...(own ? { own: true as const } : {}), ...(long ? { secs: Math.max(1, Math.min(CUE_MOST_S, long)) } : {}), ...(then ? { then: true as const } : {}), ...(quiet || stands ? { quiet: true as const } : {}) };
 }
 
 /** A crop as a script writes it. */
 export const cropSays = (b: Box): string => `crop ${b.map((n) => Math.round(n * 100)).join(" ")}`;
+
+/** A moment with its part of a second: "20:45.2". */
+export const tenths = (s: number): string => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000), r = (ms - m * 60000) / 1000; return `${m}:${r < 10 ? "0" : ""}${Number(r.toFixed(3))}`; };
+/** How a clip is shown, as a script writes it. */
+export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
 
 export interface Said { words: string; cues: Cue[]; /** Its cues were all asked for with nothing said over them. */ quiet: Cue[] }
 /**
@@ -180,6 +231,10 @@ Rules:
 - The words that start a cue are clip, photo, draw, card, me or quiet. Use "me" when I'm on camera, and "card" for words on screen.
 - To cut between several clips under one paragraph, put the first as a clip and each of the others straight under it as [then: what is seen | https://link | 1:02-1:05]. They share the paragraph equally, so about one for every three to five seconds of talking, and no more than eight.
 - If a copy has somebody's logo or face round the edge, add the part to keep as left, top, right and bottom in hundredths of the frame: crop 0 10 70 90. Only if you've seen it.
+- A quiet clip can also be slowed (slow 75, in hundredths of its speed), carry a year or a place in its corner (corner 2013), or sit in one part of a black screen (on black 60 20 95 80: left, top, right, bottom). Only when it says something: most clips need none of these.
+- If a chat or a banner in a clip shows people's names and can't be cropped out, cover that part of the screen: cover 0 50 20 100, one for each part.
+- For a clip that is heard, a time can go to a tenth of a second, and then it starts and stops exactly there: 1:18-1:31.5.
+- To bleep a word in a clip that is heard, say when it starts and ends in the video, to a tenth of a second: bleep 20:45.2-20:45.7. Put a comma between two of them. Only if you know the times.
 - Give the start and end time of the part to use, as minutes and seconds. Leave the time out if you haven't checked it. Don't guess one.
 - Real things first. Put a clip or a photo under every paragraph: the person, the place, the page, the post itself. After somebody speaks in a clip, let the same clip run on under what I say next.
 - Keep every link you found. If you know what real thing belongs there and have no link for it, write the cue without one and I'll find it. If you don't, leave the cue out.
