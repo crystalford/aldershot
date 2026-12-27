@@ -1456,6 +1456,7 @@ ALTER TABLE film_drawings ADD COLUMN depth_at INTEGER;
 ALTER TABLE film_wide_rules ADD COLUMN value TEXT;
 ALTER TABLE film_scenes ADD COLUMN about TEXT;
 ALTER TABLE film_drawings ADD COLUMN look TEXT;
+ALTER TABLE film_clips ADD COLUMN word_cut TEXT;
 ALTER TABLE film_scripts ADD COLUMN moves TEXT;
 
 -- Indexes over those columns (ADDED_INDEXES; created after the ALTERs).

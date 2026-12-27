@@ -188,6 +188,8 @@ export type JobType =
   /* Aligning one recorded take. Container seconds on the machine with the
      model, and a short file — the cheapest thing that machine does. */
   | "take"
+  /* Finding the quoted words in a film's clips (src/film-words.ts): the same machine, a few seconds a clip. */
+  | "words"
   /* Sketch drawing a film's shots: one small model call a shot, and none for
      a card. Free to the person, as the canvas prices it. */
   | "draw"

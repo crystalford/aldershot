@@ -82,6 +82,8 @@ function words(s: PlayShot & { clip: NonNullable<PlayShot["clip"]> }, before: Pl
 
 /** How long a sound told exactly where to stop takes to go, and to come: enough that it doesn't click. */
 const EDGE_S = 0.06;
+/** The same where it is cut between two words (src/clip-words.ts): any longer and it is heard in the first letter of one or the last of the other. */
+export const WORD_EDGE_S = 0.02;
 /**
  * HEARD FOR EXACTLY AS LONG AS IT WAS TOLD. Where he runs one sentence into
  * the next there is no gap to stop in, and the rule above let the start of
@@ -90,8 +92,8 @@ const EDGE_S = 0.06;
  * into the next shot is what a recorded voice covers (HANDOFF).
  */
 function exactly(s: PlayShot & { clip: NonNullable<PlayShot["clip"]> }, stop: number): PlayShot {
-  const { quiet: _gaps, stop: _told, ...clip } = s.clip, to = Math.min(stop, s.dur);
-  return { ...s, clip, heard: { from: 0, to: round(Math.max(0.1, to - EDGE_S)), come: EDGE_S, go: EDGE_S } };
+  const { quiet: _gaps, stop: _told, words, ...clip } = s.clip, to = Math.min(stop, s.dur), edge = words ? WORD_EDGE_S : EDGE_S;
+  return { ...s, clip, heard: { from: 0, to: round(Math.max(0.1, to - edge)), come: edge, go: edge } };
 }
 
 /**
@@ -129,7 +131,8 @@ function handoff(was: PlayShot, s: PlayShot, own: number): { mix: NonNullable<Pl
  * into, and is carried further than somebody talking is.
  */
 export function withJoins(shots: PlayShot[]): PlayShot[] {
-  const joined = joinsOf(shots), told = new Set(shots.flatMap((s, k) => (ownSound(s) && s.clip.stop !== undefined ? [k] : [])));
+  /* One cut in the middle of him talking has nothing of its own to run on with: it would be the start of what he says next. */
+  const joined = joinsOf(shots), told = new Set(shots.flatMap((s, k) => (ownSound(s) && s.clip.stop !== undefined && s.clip.words !== "mid" ? [k] : [])));
   return joined.map((s, k) => {
     /* The one before it stays, and is heard low under a voice that is there to be under. */
     const by = k && ownSound(shots[k - 1]) ? handoff(joined[k - 1], s, joined[k - 1].dur) : null;

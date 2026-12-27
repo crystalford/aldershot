@@ -177,6 +177,7 @@ import { MAX_SHOT_S, MIN_BLOCK_S, strictShots } from "./film-plan.ts";
 import type { GenRoom } from "./film-direction.ts";
 import { designDrawing, isHandDesign, offerFits, pictureOffer, rewordDrawing, seedWords } from "./film-drawings.ts";
 import { askDepth } from "./film-depth.ts";
+import { askWords } from "./film-words.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
 import { getRef, getStyle, pictureKind, refGiven, refKey, refProblem, REF_BYTES, REF_PROBLEMS, REF_SAID, setRef, setStyle, type SceneRoom } from "./film-style.ts";
 import { budgetView, getBudget, isBudget, recFor, setBudget, stillPrice, type RecWay } from "./film-budget.ts";
@@ -235,7 +236,7 @@ import {
 } from "./documents.ts";
 import { buildManifest, manifestJson, type LeftOut, type ManifestSource } from "./manifest.ts";
 import { cutLedger } from "./ledger.ts";
-import { addFilmClip, cutsOn, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, photoOn, clipOf, clipWhen, dropFilmClip, dropFilmClips, moveStill, piecesOn, clipStartMs, clipEndSecs, setClipStart, setQuiet, fitRefusals, fitsSeenAt, footageChoices, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments } from "./film-clips.ts";
+import { addFilmClip, cutsOn, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, photoOn, clipOf, clipWhen, dropFilmClip, dropFilmClips, moveStill, piecesOn, clipStartMs, clipEndSecs, setClipStart, setQuiet, fitRefusals, fitsSeenAt, footageChoices, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments, clipStartText, clipEndText } from "./film-clips.ts";
 import { parseQuiet } from "./clip-quiet.ts";
 import { setShortSkip, shortSkips } from "./short-skips.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
@@ -2495,6 +2496,8 @@ app.get("/p/:id/film", async (c) => {
   /* Every find on a shot with no footage goes on the home downloader's list, once (src/home-fetch.ts). A stretch already here goes straight on its shot, so the film is read again with it in. */
   const fetchOn = await queueFinds(c.env.DB, user, project.id, now);
   if (fetchOn?.put) now = await filmNow(c.env.DB, project.id, plan);
+  /* And a clip whose words haven't been found in its sound yet has them looked for (src/film-words.ts). */
+  await askWords(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   /* The scene the conversation is about: the one in the address, if the film has it. */
   /* A reel is asked for of the whole film (src/film-player.ts): the line that carries its button is said to the film, and a conversation narrowed to one scene doesn't list it. So a reel in the address opens the film unscoped, whatever scene came with it. */
   const reelAsked = Boolean(c.req.query("reel"));
@@ -3979,6 +3982,7 @@ app.post("/fetcher/:id/:step{begin|finish|fail}", async (c) => {
   if (put.onShot && plan) {
     const after = await filmNow(c.env.DB, j.project_id, plan);
     await tidyList(c.env.DB, j.project_id, wantedOf(after.film, after.finds, after.clips), after.clips, (r) => saysWhereItEnds(after.rules, r));
+    await askWords(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, j.project_id, after).catch(() => false);
   }
   return c.json({ ok: true, line: `${done.line} ${put.why}` });
 });
@@ -4403,6 +4407,8 @@ app.post("/p/:id/film/shot/clip/end", async (c) => {
   const clip = clipOf(now.clips, ref);
   const b = now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
   if (!clip || isPhoto(clip) || !b) return back;
+  /* The end it was shown, pressed again: no change. */
+  if (clip.words && clip.look?.stop && clipStartText(endMs) === clipEndText(clip.fromMs, clip.look.stop)) return back;
   const secs = clipEndSecs(clip.fromMs, endMs, clip.durMs, MIN_BLOCK_S, MAX_SHOT_S);
   if (secs !== null) await editShot(c.env.DB, project.id, plan, ref, { secs, secsWas: b.dur });
   return back;

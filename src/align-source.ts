@@ -38,6 +38,7 @@ import {
 } from "./align.ts";
 import { parseWords, type StoredWord } from "./cuts.ts";
 import { audioKeyFor } from "./audio.ts";
+import type { QuoteHeard } from "./clip-words.ts";
 import { scopeOf } from "./projects.ts";
 import { presignGet } from "./r2sign.ts";
 import type { Env } from "./env.ts";
@@ -101,6 +102,10 @@ interface ContainerResult {
   ok: boolean;
   timings?: WindowTiming[];
   error?: string;
+  /** Of a quote: when the speech before it ends and the speech after it starts, and how loud each hundredth of a second is. */
+  before?: number | null;
+  after?: number | null;
+  levels?: number[];
 }
 
 /**
@@ -115,10 +120,12 @@ async function alignBatch(
   env: Env,
   sourceKey: string,
   url: string,
-  windows: AlignWindow[],
+  windows: Array<AlignWindow & { quote?: boolean }>,
+  /** Whose machine it is asked of, where it isn't the file's own: a film's clips are read on one, so the model is loaded once for all of them. */
+  on = sourceKey,
 ): Promise<ContainerResult[]> {
   /* encoderFor, so RENDER_URL works in development as it does for a render and for reading a video. */
-  const container = encoderFor(env, `align-${sourceKey}`);
+  const container = encoderFor(env, `align-${on}`);
   if (!container) throw new Error("the aligner isn't running");
 
   const res = await container.fetch("http://container/align", {
@@ -126,7 +133,7 @@ async function alignBatch(
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       url,
-      windows: windows.map((w) => ({ startMs: w.startMs, endMs: w.endMs, words: w.words })),
+      windows: windows.map((w) => ({ startMs: w.startMs, endMs: w.endMs, words: w.words, ...(w.quote ? { quote: true } : {}) })),
     }),
     signal: AbortSignal.timeout(20 * 60 * 1000),
   });
@@ -447,4 +454,19 @@ export async function alignTake(
     out.push({ index: i, startMs: Math.round(t[0] * 1000), endMs: Math.round(t[1] * 1000), score: t[2] });
   });
   return out;
+}
+
+/** A quote to be found in a stretch of a file (src/clip-words.ts). */
+export interface QuoteAsked { startMs: number; endMs: number; words: string[] }
+/** Where each quote's words are in one file, or null for one that couldn't be read. */
+export async function alignQuotes(env: Env, key: string, on: string, asked: QuoteAsked[]): Promise<Array<QuoteHeard | null>> {
+  const url = (await presignGet(env, key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
+  if (!url) throw new Error("couldn't give the aligner a way to read the clip");
+  const got = await alignBatch(env, key, url, asked.map((a) => ({ ...a, first: 0, last: a.words.length - 1, quote: true })), on);
+  /* A machine still running what it ran before this was built lines the words up and says nothing else: asked again later, not taken for an answer. */
+  if (got.some((r) => r?.ok && !Array.isArray(r.levels))) throw new Error("the aligner hasn't been updated yet");
+  return asked.map((_, i) => {
+    const r = got[i];
+    return r?.ok && r.timings && Array.isArray(r.levels) ? { words: r.timings, before: r.before ?? null, after: r.after ?? null, levels: r.levels } : null;
+  });
 }

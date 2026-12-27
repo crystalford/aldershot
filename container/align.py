@@ -23,11 +23,18 @@ it says on stderr is a log and is ignored by the caller.
   out  {"ok": true, "timings": [[0.644, 0.664, 1.0], ...]}
   out  {"ok": false, "error": "..."}
 
+A QUOTE is asked for with "quote": true (src/clip-words.ts): the words are
+somewhere in the audio with other speech round them. They are aligned with
+the model's wildcard on either side, which is any sound at all, and what
+comes back beside their times is when the speech before them ends, when the
+speech after them starts, and how loud each hundredth of a second is.
+
 Times are SECONDS from the start of that wav, which the caller offsets.
 """
 import json
 import sys
 
+import numpy as np
 import torch
 import torchaudio
 import torchaudio.functional as AF
@@ -119,13 +126,93 @@ def align(wav_path, words):
     return {"ok": True, "timings": out, "missing": missing}
 
 
+STAR = "*"
+
+
+def quote(wav_path, words):
+    """
+    WHERE THESE WORDS ARE, IN AUDIO THAT SAYS OTHER THINGS TOO.
+
+    A wildcard already at an end of the words isn't doubled: two of the same
+    token in a row need a blank between them, and would take one from the
+    speech.
+    """
+    data, sr = sf.read(wav_path, dtype="float32", always_2d=True)
+    wav = torch.from_numpy(data.T)
+    if sr != SAMPLE_RATE:
+        wav = AF.resample(wav, sr, SAMPLE_RATE)
+    wav = wav.mean(0, keepdim=True)
+
+    lead = [] if words and words[0] == STAR else [STAR]
+    tail = [] if words and words[-1] == STAR else [STAR]
+    toks, missing = tokenise(lead + words + tail)
+    flat = [t for w in toks for t in w]
+    if len(flat) <= len(lead) + len(tail):
+        return {"ok": False, "error": "no alignable words in this quote"}
+    with torch.inference_mode():
+        emission, _ = MODEL(wav)
+    if emission.shape[1] < len(flat):
+        return {"ok": False, "error": "window too short for its words"}
+    aligned, scores = AF.forced_align(emission, torch.tensor([flat], dtype=torch.int32), blank=0)
+    spans = AF.merge_tokens(aligned[0], scores[0].exp())
+    ratio = wav.shape[1] / emission.shape[1] / SAMPLE_RATE
+
+    out, at = [], 0
+    for ids in toks:
+        seg = spans[at:at + len(ids)]
+        at += len(ids)
+        out.append([seg[0].start * ratio, seg[-1].end * ratio, sum(s.score for s in seg) / len(seg)] if seg and len(seg) == len(ids) else None)
+    out = out[len(lead):len(out) - len(tail)]
+    here = [t for t, w in zip(out, words) if t and w != STAR]
+    if not here:
+        return {"ok": False, "error": "none of the words could be placed"}
+
+    # What the model hears by itself, letter by letter: the last letter that
+    # isn't ours before the quote, and the first after it.
+    star = DICT[STAR]
+    best = emission[0].clone()
+    best[:, star] = float("-inf")
+    best = best.argmax(-1).tolist()
+    said = []  # each letter's own run of frames: which, from, to
+    for i, b in enumerate(best):
+        if b and i and best[i - 1] == b:
+            said[-1][2] = i + 1
+        elif b:
+            said.append([b, i, i + 1])
+    first, last = here[0][0], here[-1][1]
+    before = [x for x in said if x[2] * ratio <= first + 0.005]
+    after = [x for x in said if x[1] * ratio >= last - 0.005]
+    within = said[len(before):len(said) - len(after)]
+    # A letter of the quote's own can be heard a frame or two outside where it
+    # was placed. It is the quote's, and the word is as long as it says.
+    ours = [ids for ids, w in zip(toks[len(lead):len(toks) - len(tail)], words) if ids and w != STAR]
+    if before and before[-1][0] == ours[0][0] and before[-1][1] * ratio > first - 0.15 and not (within and within[0][0] == ours[0][0]):
+        here[0][0] = first = before.pop()[1] * ratio
+    if after and after[0][0] == ours[-1][-1] and after[0][1] * ratio < last + 0.15 and not (within and within[-1][0] == ours[-1][-1]):
+        here[-1][1] = last = after.pop(0)[2] * ratio
+
+    # Decibels, a hundredth of a second at a time.
+    step = SAMPLE_RATE // 100
+    x = wav[0].numpy()
+    n = len(x) // step
+    levels = 10 * np.log10((x[:n * step].reshape(n, step) ** 2).mean(1) + 1e-10)
+    return {
+        "ok": True,
+        "timings": out,
+        "missing": [m - len(lead) for m in missing],
+        "before": before[-1][2] * ratio if before else None,
+        "after": after[0][1] * ratio if after else None,
+        "levels": [round(float(v), 1) for v in levels],
+    }
+
+
 for line in sys.stdin:
     line = line.strip()
     if not line:
         continue
     try:
         job = json.loads(line)
-        result = align(job["wav"], job["words"])
+        result = quote(job["wav"], job["words"]) if job.get("quote") else align(job["wav"], job["words"])
     except Exception as e:  # noqa: BLE001 — one bad window must not end the process
         result = {"ok": False, "error": f"{type(e).__name__}: {e}"}
     print(json.dumps(result), flush=True)

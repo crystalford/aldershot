@@ -2368,6 +2368,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "film_scenes", column: "about", ddl: "ALTER TABLE film_scenes ADD COLUMN about TEXT" },
   { table: "film_drawings", column: "look", ddl: "ALTER TABLE film_drawings ADD COLUMN look TEXT" },
   /* What a change of script moved, so a page opened before it still reaches the shot it means (src/film-moved.ts). */
+  /* Where the words of its line are in it, so it is heard from the first to the last (src/clip-words.ts). */
+  { table: "film_clips", column: "word_cut", ddl: "ALTER TABLE film_clips ADD COLUMN word_cut TEXT" },
   { table: "film_scripts", column: "moves", ddl: "ALTER TABLE film_scripts ADD COLUMN moves TEXT" },
 ];
 

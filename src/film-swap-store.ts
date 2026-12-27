@@ -222,8 +222,8 @@ export async function swapIn(db: D1Database, projectId: string, script: string, 
     db.prepare("UPDATE film_plans SET plan = ?, updated_at = ? WHERE project_id = ?").bind(j(swap.plan), at, projectId),
     ...put("UPDATE film_rules SET active = 0 WHERE id IN (SELECT value FROM json_each(?))", off),
     ...(rows.length ? [db.prepare("INSERT INTO film_rules (id, project_id, rule, active, created_at) SELECT json_extract(m.value, '$.id'), ?2, json_extract(m.value, '$.rule'), 1, json_extract(m.value, '$.at') FROM json_each(?1) m ORDER BY m.key").bind(j(rows), projectId)] : []),
-    ...put(`INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop, look)
-            SELECT ${V}, c.project_id, ${S}, ${I}, c.r2_key, c.mime, c.dur_ms, 0, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look FROM json_each(?) m JOIN film_clips c ON c.id = ${F} ORDER BY m.key`, clips),
+    ...put(`INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop, look, quiet, word_cut)
+            SELECT ${V}, c.project_id, ${S}, ${I}, c.r2_key, c.mime, c.dur_ms, 0, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look, c.quiet, c.word_cut FROM json_each(?) m JOIN film_clips c ON c.id = ${F} ORDER BY m.key`, clips),
     ...put(`INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, verdict, reason, words, measured_ms, mime, layout, voice, in_ms, out_ms)
             SELECT ${V}, t.project_id, ${S}, ${I}, t.r2_key, t.dur_ms, t.created_at, t.verdict, t.reason, t.words, t.measured_ms, t.mime, t.layout, t.voice, t.in_ms, t.out_ms FROM json_each(?) m JOIN film_takes t ON t.id = ${F} ORDER BY m.key`, takes),
     ...put(`INSERT INTO film_drawings (id, project_id, section, block, state, drawing, why, model, created_at, picture, mime, maker, depth, depth_why, depth_at, look)
@@ -273,8 +273,8 @@ export async function useAside(db: D1Database, projectId: string, clipId: string
   if (!CLIP_KINDS.includes(b.picture.kind)) await editShot(db, projectId, plan, on, { kind: "wanted", what: b.picture.what }, at);
   await db
     .prepare(
-      `INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop, look)
-       SELECT ?, project_id, ?, ?, r2_key, mime, dur_ms, 0, ?, source_id, start_ms, note, 0, credit, from_url, licence, reel_id, NULL, crop, look FROM film_clips WHERE id = ? AND project_id = ?`,
+      `INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop, look, quiet, word_cut)
+       SELECT ?, project_id, ?, ?, r2_key, mime, dur_ms, 0, ?, source_id, start_ms, note, 0, credit, from_url, licence, reel_id, NULL, crop, look, quiet, NULL FROM film_clips WHERE id = ? AND project_id = ?`,
     )
     .bind(ulid(at + 1), on.section, on.i, at + 1, clipId, projectId)
     .run();

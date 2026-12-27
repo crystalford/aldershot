@@ -581,7 +581,12 @@ export function stillTrue(parts: Parts): Required<Parts> {
     drawings: picked((parts.drawings ?? []).filter((d) => after(t.picture, d.ref, d.at)), rules, "drawing"),
     takes: picked((parts.takes ?? []).filter((x) => after(t.line, x.ref, x.at) && (!x.voice || lineNow(rules, x.ref) === x.voice.says)), rules, "take"),
     /* A clip put on a shot before its picture was changed was put on another picture. */
-    clips: (parts.clips ?? []).filter((c) => after(t.picture, c.ref, c.at)),
+    clips: (parts.clips ?? []).filter((c) => after(t.picture, c.ref, c.at)).map((c) => {
+      /* One cut on its words goes out after the last of them, until somebody gives its shot a length. */
+      if (!c.words || after(t.length, c.ref, c.words.at)) return c;
+      const { stop: _stop, ...look } = c.look ?? {};
+      return { ...c, look, words: { ...c.words, hand: true as const } };
+    }),
   };
 }
 

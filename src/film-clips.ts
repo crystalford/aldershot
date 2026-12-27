@@ -41,6 +41,7 @@
  *     the moment says where to come in.
  */
 import { parseQuiet } from "./clip-quiet.ts";
+import { readCut, type KeptCut } from "./clip-words.ts";
 import { clipsOfFind, type Find } from "./film-crew.ts";
 import { lookOf, type ClipLook, type ComputedFilm, type FilmPlan, type SectionRule } from "./film-plan.ts";
 import { pictureNeed, type BlockRef } from "./film-needs.ts";
@@ -116,6 +117,12 @@ export interface FilmClip {
   look?: ClipLook;
   /** Where its sound goes quiet, in seconds into the file (src/clip-quiet.ts). Absent until somebody's browser has measured it; empty when it never does. */
   quiet?: Array<[number, number]>;
+  /** It is heard from its first word to its last (src/clip-words.ts): `fromMs` and `look.stop` are then where the words are, and this is what was told and when that was worked out. */
+  words?: { at: number; toldMs: number; toldStop: number | null; mid: boolean; /** Somebody has given the shot a length since: it goes out where they said. */ hand?: true };
+  /** What its words were last looked for with (`cutKey`). */
+  lookedFor?: string;
+  /** The words of its line weren't found in it, so it plays as it was told. */
+  unheard?: true;
   /** Its own sound is the shot's sound ("Use its own sound"). */
   ownSound: boolean;
   /** For a still copied from a stock library (src/stock-nasa.ts): who it is credited to, where it was copied from, and the terms it is used under. Null on everything the person brought. */
@@ -141,13 +148,32 @@ export function cutsOn(clips: FilmClip[], ref: BlockRef, find: Find | null | und
   return all.flatMap((f, k) => here.filter((c) => c.cut === k && c.stock?.url === f.url).slice(-1));
 }
 
+/** A clip as it is heard: from its first word to its last, where they have been found for the start and length it has now. */
+export function onWords(cut: KeptCut | null, c: FilmClip): FilmClip {
+  if (!cut || !c.ownSound) return c;
+  c = { ...c, lookedFor: cut.key };
+  if (cut.from !== c.fromMs || cut.stop !== (c.look?.stop ?? null)) return c;
+  if (cut.unheard) return { ...c, unheard: true };
+  const from = cut.in ?? c.fromMs / 1000, told = c.look?.stop ? c.fromMs / 1000 + c.look.stop : null, out = cut.out ?? told;
+  const moved = from - c.fromMs / 1000, { stop: _stop, bleep, ...look } = c.look ?? {};
+  /* A bleep is told from where the clip comes in: it stays on its word. */
+  const beeps = bleep?.map(([a, b]): [number, number] => [Math.max(0, ms(a - moved)), Math.max(0, ms(b - moved))]).filter(([a, b]) => b > a);
+  return { ...c, fromMs: Math.round(from * 1000), look: { ...look, ...(out !== null && out > from ? { stop: ms(out - from) } : {}), ...(beeps?.length ? { bleep: beeps } : {}) }, words: { at: cut.at, toldMs: c.fromMs, toldStop: c.look?.stop ?? null, mid: Boolean(cut.mid) } };
+}
+const ms = (n: number): number => Math.round(n * 1000) / 1000;
+
+/** Where a clip's words are in its file, kept. */
+export async function setWordCut(db: D1Database, projectId: string, id: string, cut: KeptCut): Promise<boolean> {
+  return Number((await db.prepare("UPDATE film_clips SET word_cut = ? WHERE id = ? AND project_id = ?").bind(JSON.stringify(cut), id, projectId).run()).meta?.changes ?? 0) > 0;
+}
+
 /** Every clip still on a shot, oldest first: the last of a shot's is the one in the film. */
 export async function filmClips(db: D1Database, projectId: string): Promise<FilmClip[]> {
   const { results } = await db
-    .prepare("SELECT c.id, c.section, c.block, c.r2_key, c.mime, c.dur_ms, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look, c.quiet, r.box AS box FROM film_clips c LEFT JOIN film_reels r ON r.id = c.reel_id WHERE c.project_id = ? AND c.off = 0 ORDER BY c.created_at, c.rowid")
+    .prepare("SELECT c.id, c.section, c.block, c.r2_key, c.mime, c.dur_ms, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look, c.quiet, c.word_cut, r.box AS box FROM film_clips c LEFT JOIN film_reels r ON r.id = c.reel_id WHERE c.project_id = ? AND c.off = 0 ORDER BY c.created_at, c.rowid")
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null; credit: string | null; from_url: string | null; licence: string | null; reel_id: string | null; box: string | null; cut: number | null; crop: string | null; look: string | null; quiet: string | null }>();
-  return (results ?? []).map((r) => ({ id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound, tillMs: r.reel_id && r.dur_ms && r.dur_ms > (r.start_ms ?? 0) ? r.dur_ms : null, ...(r.reel_id ? { box: readBox(r.box) } : r.crop ? { box: readBox(r.crop) } : {}), ...(r.cut !== null && r.cut !== undefined ? { cut: r.cut } : {}), ...(r.look ? { look: lookOf(JSON.parse(r.look)) ?? {} } : {}), ...(r.quiet ? { quiet: parseQuiet(r.quiet) ?? [] } : {}), stock: r.credit && r.from_url ? { credit: r.credit, url: r.from_url, licence: r.licence ?? "" } : null }));
+    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null; credit: string | null; from_url: string | null; licence: string | null; reel_id: string | null; box: string | null; cut: number | null; crop: string | null; look: string | null; quiet: string | null; word_cut: string | null }>();
+  return (results ?? []).map((r) => onWords(readCut(r.word_cut), { id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound, tillMs: r.reel_id && r.dur_ms && r.dur_ms > (r.start_ms ?? 0) ? r.dur_ms : null, ...(r.reel_id ? { box: readBox(r.box) } : r.crop ? { box: readBox(r.crop) } : {}), ...(r.cut !== null && r.cut !== undefined ? { cut: r.cut } : {}), ...(r.look ? { look: lookOf(JSON.parse(r.look)) ?? {} } : {}), ...(r.quiet ? { quiet: parseQuiet(r.quiet) ?? [] } : {}), stock: r.credit && r.from_url ? { credit: r.credit, url: r.from_url, licence: r.licence ?? "" } : null }));
 }
 
 /** A clip, put on a shot: the file is already stored when this is written, so a row never points at nothing. */
@@ -390,7 +416,10 @@ export async function setClipStart(db: D1Database, projectId: string, ref: Block
   if (!clip || isPhoto(clip) || !Number.isFinite(startMs)) return null;
   const top = clip.durMs && clip.durMs > 500 ? clip.durMs - 500 : Number.MAX_SAFE_INTEGER;
   const at = Math.max(0, Math.min(top, Math.round(startMs)));
-  await db.prepare("UPDATE film_clips SET start_ms = ? WHERE id = ? AND project_id = ?").bind(at, clip.id, projectId).run();
+  /* Cut on its words: the start is theirs now, and it still stops after the last one. The box shows a tenth, so the same tenth back is no change. */
+  if (clip.words && clipStartText(at) === clipStartText(clip.fromMs)) return clip.fromMs;
+  if (clip.words) await db.prepare("UPDATE film_clips SET word_cut = json_set(word_cut, '$.in', ?) WHERE id = ? AND project_id = ?").bind(at / 1000, clip.id, projectId).run();
+  else await db.prepare("UPDATE film_clips SET start_ms = ? WHERE id = ? AND project_id = ?").bind(at, clip.id, projectId).run();
   return at;
 }
 
@@ -498,6 +527,9 @@ export function clipSoundAt(plan: FilmPlan, clips: FilmClip[]): Set<string> {
   return out;
 }
 
+/** A shot heard on its words is on for as long as they take, in whole seconds as every shot is planned; what is over is taken off as it is timed (src/film-pace.ts, `exactIn`). Not one somebody has given a length since. */
+const asLong = (c: FilmClip | null): { dur?: number } => (c?.words && !c.words.hand && c.look?.stop ? { dur: Math.max(1, Math.ceil(c.look.stop - 0.05)) } : {});
+
 /**
  * THE PLAN, WITH THOSE SHOTS HEARD IN THEIR CLIP'S OWN SOUND. Such a shot
  * is "sync" — sound that comes with its picture — and has it. So everything
@@ -515,7 +547,7 @@ export function withClipSound(plan: FilmPlan, clips: FilmClip[]): FilmPlan {
     ...plan,
     sections: plan.sections.map((s) => ({
       ...s,
-      blocks: s.blocks.map((b, i) => (at.has(`${s.id}:${i}`) ? { ...b, sound: { mode: "sync" as const, text: "", status: "have" as const, ...(b.sound.text.trim() ? { under: b.sound.text, ...(b.sound.mode === "sync" ? { said: b.sound.text } : {}) } : {}) } } : b)),
+      blocks: s.blocks.map((b, i) => (at.has(`${s.id}:${i}`) ? { ...b, ...asLong(clipOf(clips, { section: s.id, i })), sound: { mode: "sync" as const, text: "", status: "have" as const, ...(b.sound.text.trim() ? { under: b.sound.text, ...(b.sound.mode === "sync" ? { said: b.sound.text } : {}) } : {}) } } : b)),
     })),
   };
 }
