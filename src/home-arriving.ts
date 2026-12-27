@@ -63,10 +63,12 @@ export async function tidyList(db: D1Database, projectId: string, wanted: Wanted
     if (w.spoken && !endSaid(w.ref)) continue;
     const have = jobs.find((j) => holds(j, w));
     if (!have) continue;
-    const put = await attachFetched(db, { ...have, section: w.ref.section, block: w.ref.i, at_s: startOf(w.find) }, { find: w.find, kind: "wanted", hasClip: false, sync: w.spoken }, now);
+    const put = await attachFetched(db, { ...have, section: w.ref.section, block: w.ref.i, at_s: startOf(w.find) }, { find: w.find, kind: "wanted", hasClip: false, sync: w.spoken, ...(w.cut !== undefined ? { cut: w.cut } : {}) }, now);
     if (!put.onShot) continue;
     n++;
-    await db.prepare("UPDATE home_fetch_jobs SET status = 'dropped' WHERE project_id = ? AND section = ? AND block = ? AND status IN ('queued', 'failed')").bind(projectId, w.ref.section, w.ref.i).run();
+    /* Of several clips under one line, only its own: the others are still wanted. */
+    const only = w.cut === undefined ? "" : " AND url = ? AND at_s = ?";
+    await db.prepare(`UPDATE home_fetch_jobs SET status = 'dropped' WHERE project_id = ? AND section = ? AND block = ? AND status IN ('queued', 'failed')${only}`).bind(projectId, w.ref.section, w.ref.i, ...(only ? [w.find.url, startOf(w.find)] : [])).run();
   }
   return n;
 }
@@ -117,7 +119,9 @@ export async function arriving(db: D1Database, userId: string, projectId: string
   const on = online(seenAt, now), shots = new Map<string, OnItsWay>();
   let doing: Arriving["now"] = null, waiting = 0, failed = 0, firstFailed: string | null = null, last = -1, next = -1;
   for (const w of wanted) {
-    const j = jobs.filter((x) => fits(x, w)).at(-1), key = at(w.ref);
+    const j = jobs.filter((x) => fits(x, w)).at(-1), key = at(w.ref), had = shots.get(key);
+    /* Of several under one line, the card says the one coming now, or else the first of them. */
+    if (had && (!j || (j.status !== "claimed" && had.state !== "failed"))) { if (j?.status === "queued") { waiting++; last = Math.max(last, line.indexOf(j.id)); } else if (j?.status === "failed") { failed++; firstFailed ??= key; } continue; }
     if (!j) continue;
     if (j.status === "claimed") {
       /* The upload is begun once the file is on their computer. */
@@ -139,7 +143,7 @@ export async function arriving(db: D1Database, userId: string, projectId: string
     }
   }
   if (!waiting && !failed) return null;
-  const isIn = clips.filter((c) => c.stock?.licence === FETCHED_TERMS), inOn = new Set(isIn.map((c) => at(c.ref)));
+  const isIn = clips.filter((c) => c.stock?.licence === FETCHED_TERMS), inOn = new Set(isIn.map((c) => `${at(c.ref)}${c.cut === undefined ? "" : `+${c.cut}`}`));
   const each = pace?.n && pace.n >= 3 && pace.s ? pace.s + TURN_S : null, togo = (doing ? 1 : 0) + (last + 1);
   return {
     in: inOn.size,

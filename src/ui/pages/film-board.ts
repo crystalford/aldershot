@@ -47,6 +47,9 @@ export function shotThumb(p: PlayShot | undefined, frame?: SceneFrame): string {
   /* A title card over a clip: the clip, with its words on it (src/film-title.ts). */
   if (p.clip && p.title) return `<video muted playsinline preload="none" tabindex="-1" aria-hidden="true" data-thumb="${esc(p.clip.src)}#t=${(p.clip.fromS + 0.1).toFixed(1)}"></video><span style="position:absolute;inset:0">${dataWords(p.title)}</span>`;
   if (p.clip && !p.montage) return `<video muted playsinline preload="none" tabindex="-1" aria-hidden="true" data-thumb="${esc(p.clip.src)}#t=${Math.max(0.1, p.clip.fromS)}"></video>`;
+  /* Several clips under one line: the first of them. */
+  const cut = p.montage?.cuts[0];
+  if (cut?.video) return `<video muted playsinline preload="none" tabindex="-1" aria-hidden="true" data-thumb="${esc(cut.image)}#t=${Math.max(0.1, cut.from ?? 0)}"></video>`;
   const pics: Record<string, string> = {};
   if (p.image) pics[p.image] = p.image;
   for (const c of p.montage?.cuts ?? []) if (c.image) pics[c.image] = c.image;

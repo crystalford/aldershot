@@ -23,7 +23,7 @@
 import type { LinkCheck } from "./link-check.ts";
 import type { ScoutBeat } from "./scout-decompose.ts";
 import type { BlockRef } from "./film-needs.ts";
-import type { ComputedFilm, SectionRule } from "./film-plan.ts";
+import type { ComputedFilm, SectionRule, Box, NextClip } from "./film-plan.ts";
 
 /** A beat id for one shot. "f:" so a film beat can never be mistaken for a decomposed one. */
 export const beatIdFor = (r: BlockRef) => `f:${r.section}:${r.i}`;
@@ -54,6 +54,10 @@ export interface Find {
   startS: number;
   /** Where the part ends, when whoever found it said. */
   tillS?: number;
+  /** The part of its frame to show. */
+  crop?: Box;
+  /** More clips under the same line, after it (decision 99). */
+  then?: NextClip[];
   /**
    * A link the person pasted (a `link` rule), not one of Scout's: nothing
    * here has checked its words, and everything that shows it says so. Absent
@@ -93,10 +97,18 @@ export function linkFinds(rules: SectionRule[]): Find[] {
       ...(r.link!.terms ? { terms: r.link!.terms } : {}),
       startS: r.link!.atS ?? 0,
       ...(r.link!.tillS !== undefined ? { tillS: r.link!.tillS } : {}),
+      ...(r.link!.crop ? { crop: r.link!.crop } : {}),
+      ...(r.link!.then ? { then: r.link!.then } : {}),
       /* Scout's, from reading the video's own words (src/film-hunt.ts); anything else is the person's, and nobody here has checked it. */
       ...(r.link!.by === "scout" ? {} : { yours: true as const }),
     }));
 }
+
+/** Every clip a find is, in the order they are cut to: itself, and any under the same line after it. */
+export const clipsOfFind = (f: Find): Find[] => {
+  const { then, ...first } = f;
+  return [first, ...(then ?? []).map((n): Find => ({ ref: f.ref, ledgerId: f.ledgerId, at: f.at, url: n.url, title: null, channel: n.who ?? null, quote: "", startS: n.atS ?? 0, ...(n.tillS !== undefined ? { tillS: n.tillS } : {}), ...(n.terms ? { terms: n.terms } : {}), ...(n.crop ? { crop: n.crop } : {}), ...(f.yours ? { yours: true as const } : {}) }))];
+};
 
 /** Whether the newest link on a shot says where its part ends: then that is how long the shot is, however much of the video there is after it (decision 95). */
 export const saysWhereItEnds = (rules: SectionRule[], ref: BlockRef): boolean =>

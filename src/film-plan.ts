@@ -198,6 +198,13 @@ export interface FilmPlan {
   sections: PlanSection[];
 }
 
+/** Part of a frame: left, top, right, bottom, each from 0 to 1. */
+export type Box = [number, number, number, number];
+/** A clip cut to under a line that has one already. */
+export interface NextClip { url: string; atS?: number; tillS?: number; who?: string; terms?: string; crop?: Box }
+/** The most clips one line runs through: a montage's most (src/film-montage.ts). */
+export const CLIPS_A_LINE = 8;
+
 export type SectionRuleKind = "len" | "order" | "declare" | "drop" | "picture" | "sound" | "shot" | "claim" | "link" | "pick";
 
 /**
@@ -281,7 +288,7 @@ export interface SectionRule {
    * second. Linked, never downloaded (invariant 9); nothing here checks it,
    * and the film says so wherever it shows it (src/film-crew.ts, linkFinds).
    */
-  link?: { url: string; atS?: number; /** Where the part to use ends, whose it is and on what terms, as the person's script says (src/film-cues.ts). Their word, never checked. */ tillS?: number; who?: string; terms?: string; /** Found by Scout, who read what is said there (src/film-hunt.ts): the video's name and the words he chose it for. */ by?: "scout"; title?: string; said?: string };
+  link?: { url: string; atS?: number; /** Where the part to use ends, whose it is and on what terms, as the person's script says (src/film-cues.ts). Their word, never checked. */ tillS?: number; who?: string; terms?: string; /** Found by Scout, who read what is said there (src/film-hunt.ts): the video's name and the words he chose it for. */ by?: "scout"; title?: string; said?: string; /** The part of its frame to show: left, top, right, bottom, as parts of it. What a copy has round its edges is left out. */ crop?: Box; /** More clips under the same line, cut to in this order after it, each for an equal share of it (decision 99). */ then?: NextClip[] };
   /**
    * pick: which of a line's takes, or a shot's drawings, is the one in the
    * film — the canvas's "Use this one" and "Pick one to put it back". The
@@ -410,6 +417,34 @@ const RULE_KINDS: readonly SectionRuleKind[] = ["len", "order", "declare", "drop
  * carrying a field its kind doesn't use is refused rather than half-read.
  * `id` and `on` live beside it in storage, so they are passed in.
  */
+/** A link as a rule may hold it. One cut to after another says where it is and what of it to show, and nothing else. */
+function linkOf(v: unknown, path: string, first: boolean): NonNullable<SectionRule["link"]> {
+  const l = v as Record<string, unknown>;
+  if (typeof l !== "object" || l === null || Array.isArray(l)) fail(path, "expected an object");
+  const may = ["url", "atS", "tillS", "who", "terms", "crop", ...(first ? ["by", "title", "said", "then"] : [])];
+  for (const k of Object.keys(l)) if (!may.includes(k)) fail(`${path}.${k}`, "not part of a link");
+  const url = str(l.url, `${path}.url`).trim();
+  if (!/^https?:\/\/\S+$/i.test(url)) fail(`${path}.url`, "a link has to be a web address");
+  if (l.atS !== undefined && !(Number.isInteger(l.atS) && (l.atS as number) >= 0)) fail(`${path}.atS`, "expected whole seconds from the start");
+  if (l.tillS !== undefined && !(Number.isInteger(l.tillS) && (l.tillS as number) > ((l.atS as number | undefined) ?? 0))) fail(`${path}.tillS`, "expected whole seconds, after where it starts");
+  const box = l.crop as unknown[] | undefined;
+  if (box !== undefined && !(Array.isArray(box) && box.length === 4 && box.every((n) => typeof n === "number" && n >= 0 && n <= 1) && (box[0] as number) < (box[2] as number) && (box[1] as number) < (box[3] as number))) fail(`${path}.crop`, "expected left, top, right and bottom, as parts of the frame");
+  if (l.then !== undefined && !(Array.isArray(l.then) && l.then.length > 0 && l.then.length < CLIPS_A_LINE)) fail(`${path}.then`, `expected one to ${CLIPS_A_LINE - 1} more clips`);
+  const who = l.who === undefined ? "" : str(l.who, `${path}.who`).trim(), terms = l.terms === undefined ? "" : str(l.terms, `${path}.terms`).trim();
+  return {
+    url,
+    ...(l.atS !== undefined ? { atS: l.atS as number } : {}),
+    ...(l.tillS !== undefined ? { tillS: l.tillS as number } : {}),
+    ...(who ? { who } : {}),
+    ...(terms ? { terms } : {}),
+    ...(l.by !== undefined ? { by: oneOf(l.by, `${path}.by`, ["scout"] as const) } : {}),
+    ...(l.title !== undefined ? { title: str(l.title, `${path}.title`) } : {}),
+    ...(l.said !== undefined ? { said: str(l.said, `${path}.said`) } : {}),
+    ...(box !== undefined ? { crop: box as Box } : {}),
+    ...(l.then !== undefined ? { then: (l.then as unknown[]).map((x, k) => linkOf(x, `${path}.then.${k}`, false)) } : {}),
+  };
+}
+
 export function parseSectionRule(v: unknown, id: number | string, on: boolean, actCount: number): SectionRule {
   if (typeof v !== "object" || v === null || Array.isArray(v)) fail("rule", "expected an object");
   const o = v as Record<string, unknown>;
@@ -464,17 +499,7 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
     if (o.take !== undefined) r.take = str(o.take, "rule.take");
     if (o.drawing !== undefined) r.drawing = str(o.drawing, "rule.drawing");
   }
-  if (kind === "link") {
-    const l = o.link as Record<string, unknown>;
-    if (typeof l !== "object" || l === null || Array.isArray(l)) fail("rule.link", "expected an object");
-    for (const k of Object.keys(l)) if (!["url", "atS", "tillS", "who", "terms", "by", "title", "said"].includes(k)) fail(`rule.link.${k}`, "not part of a link");
-    const url = str(l.url, "rule.link.url").trim();
-    if (!/^https?:\/\/\S+$/i.test(url)) fail("rule.link.url", "a link has to be a web address");
-    if (l.atS !== undefined && !(Number.isInteger(l.atS) && (l.atS as number) >= 0)) fail("rule.link.atS", "expected whole seconds from the start");
-    if (l.tillS !== undefined && !(Number.isInteger(l.tillS) && (l.tillS as number) > ((l.atS as number | undefined) ?? 0))) fail("rule.link.tillS", "expected whole seconds, after where it starts");
-    const who = l.who === undefined ? "" : str(l.who, "rule.link.who").trim(), terms = l.terms === undefined ? "" : str(l.terms, "rule.link.terms").trim();
-    r.link = { url, ...(l.atS !== undefined ? { atS: l.atS as number } : {}), ...(l.tillS !== undefined ? { tillS: l.tillS as number } : {}), ...(who ? { who } : {}), ...(terms ? { terms } : {}), ...(l.by !== undefined ? { by: oneOf(l.by, "rule.link.by", ["scout"] as const) } : {}), ...(l.title !== undefined ? { title: str(l.title, "rule.link.title") } : {}), ...(l.said !== undefined ? { said: str(l.said, "rule.link.said") } : {}) };
-  }
+  if (kind === "link") r.link = linkOf(o.link, "rule.link", true);
   if (kind === "shot") {
     if (o.picture === undefined && o.line === undefined && o.device === undefined && o.secs === undefined && o.own === undefined && o.camera === undefined && o.shape === undefined && o.look === undefined && o.hear === undefined) fail("rule", "a shot rule changes the picture, the line, how the shot is told, how long it is or what it does against a film-wide rule, and this one changes none of them");
     if (o.hear !== undefined) r.hear = oneOf(o.hear, "rule.hear", HEARS);

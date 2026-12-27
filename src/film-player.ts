@@ -58,7 +58,7 @@ import { withScenes, type FilmScene, type Stage } from "./film-staged.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
 import { DEPICTION_LABEL } from "./pictures.ts";
-import { CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, isPhoto, piecesOn, type FilmClip } from "./film-clips.ts";
+import { CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, cutsOn, isPhoto, piecesOn, type FilmClip } from "./film-clips.ts";
 import { claimsOf } from "./film-claims.ts";
 import type { Camera, CameraMove, SectionRule } from "./film-plan.ts";
 import { rampable, spanSays, type Ramp } from "./film-ramp.ts";
@@ -411,7 +411,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* A photo of theirs is the shot's picture as a still, with a still's camera; a video plays. */
       const photo = file && isPhoto(file) ? file : null;
       /* A MONTAGE (src/film-montage.ts): every file on the shot, pictures and videos, oldest first, when it is told as one and there are at least two. A video in it is one of its cuts, and the shot is the montage's, not the video's. */
-      const stills = b.device === "montage" && file ? piecesOn(parts.clips ?? [], ref, MONTAGE_MOST) : [];
+      /* Several clips under one line are cut between the same way, in the script's order, those that are in (decision 99). */
+      const under = file ? cutsOn(parts.clips ?? [], ref, (parts.finds ?? []).filter((x) => x.ref.section === s.id && x.ref.i === i).at(-1)) : null;
+      const stills = under ?? (b.device === "montage" && file ? piecesOn(parts.clips ?? [], ref, MONTAGE_MOST) : []);
       const isMontage = stills.length >= MONTAGE_LEAST;
       const clip = file && !photo && !isMontage ? file : null;
       const plainLook: ShotLook = clip || filmed ? "clip" : photo || isMontage ? "picture" : drawing ? "drawing" : picture && !ghost ? (b.shape === "globe" ? "globe" : "picture") : kind === "you" ? "you" : kind === "hold" ? "hold" : ghost && (kind === "sketch" || kind === "gen") ? "ghost" : "framed";
@@ -472,7 +474,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         what: b.picture.what,
         /* A link of yours is a preview like Scout's find, and says whose it is. */
         /* A motion graphic told as a speed ramp is made: the ramp is its picture, and nothing says "not made yet" over it. */
-        label: kind === "card" && ghost && !bare ? "Title card" : bare && !f ? bareLabel(kind, line ? "" : b.picture.what) : filmed || (ramp && kind === "sketch") ? "" : photo?.stock ? STOCK_LABEL : clip?.stock?.licence === FETCHED_TERMS ? FETCHED_LABEL : clip?.stock ? STOCK_CLIP_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, hasWords(b) && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
+        label: kind === "card" && ghost && !bare ? "Title card" : bare && !f ? bareLabel(kind, line ? "" : b.picture.what) : filmed || (ramp && kind === "sketch") ? "" : photo?.stock ? STOCK_LABEL : (clip ?? under?.[0])?.stock?.licence === FETCHED_TERMS ? FETCHED_LABEL : clip?.stock ? STOCK_CLIP_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, hasWords(b) && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
         faint: !bare && !filmed && ((ghost && kind !== "card" && !(ramp && kind === "sketch")) || kind === "hold"),
         drawing: bare ? lineDrawing(line, out.length) : cited ?? drawing,
         ...(cited ? { cited: true } : {}),
@@ -486,7 +488,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         ...(carried ? { carried } : {}),
         depth: look === "picture" && !ramp && !isMontage ? depth : null,
         inset,
-        clip: filmed ? { src: `/media/${filmed.r2Key}`, durS: filmed.durMs ? filmed.durMs / 1000 : null, fromS: 0, sound: false } : clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, ...(clip.tillMs ? { tillS: clip.tillMs / 1000 } : {}), ...(clip.box ? { view: { box: clip.box, push: REEL_PUSH } } : {}), sound: clip.ownSound && mode === "sync" } : null,
+        clip: filmed ? { src: `/media/${filmed.r2Key}`, durS: filmed.durMs ? filmed.durMs / 1000 : null, fromS: 0, sound: false } : clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, ...(clip.tillMs ? { tillS: clip.tillMs / 1000 } : {}), ...(clip.box ? { view: { box: clip.box, push: clip.tillMs ? REEL_PUSH : 0 } } : {}), sound: clip.ownSound && mode === "sync" } : null,
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         /* Cleared, and nothing of the person's to play instead: it plays from where it is. Heard only where the shot's sound is the find's own words. */
         embed,
