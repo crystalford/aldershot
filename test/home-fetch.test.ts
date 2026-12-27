@@ -341,7 +341,7 @@ test("a fetched file goes on its shot only if the shot is still waiting for that
   assert.equal((await attachFetched(db, { ...job, r2_key: null }, { find: f, kind: "wanted", hasClip: false, sync: false })).why, "There is no file.");
   assert.equal((await filmClips(db, id)).length, 0);
   /* With no channel or title, it is credited to the site, its own sound off for a shot that isn't someone speaking, and a length it wasn't told is left unknown. */
-  assert.equal((await attachFetched(db, job, { find: f, kind: "found", hasClip: false, sync: false })).onShot, true);
+  assert.equal((await attachFetched(db, job, { find: find(ref, { channel: null }), kind: "found", hasClip: false, sync: false })).onShot, true);
   const c = (await filmClips(db, id)).at(-1)!;
   assert.deepEqual([c.stock?.credit, c.note, c.ownSound, c.durMs], ["youtube.com", "youtube.com", false, null]);
 });
