@@ -68,7 +68,7 @@ if (live) {
     const typed = Array.from(document.querySelectorAll("textarea, input[type=text], input[type=url], input:not([type])")).some((el) => el.value && el.value.trim() !== "" && el.defaultValue !== el.value);
     /* And a choice made on the page and not saved yet. */
     const chosen = Array.from(document.querySelectorAll("input[type=radio], input[type=checkbox]")).some((el) => el.checked !== el.defaultChecked);
-    return chosen || (box && box.value.trim() !== "") || (state && state.textContent === "playing") || !!document.querySelector('.blk-rec[data-recording="1"]') || typed;
+    return chosen || (box && box.value.trim() !== "") || (state && state.textContent === "playing") || !!document.querySelector('.blk-rec[data-recording="1"], #rec-room:not([hidden])') || typed;
   };
   const started = Date.now();
   let changed = false, timer = 0, ways = !!live.getAttribute("data-way");
@@ -139,6 +139,7 @@ if (live) {
           const j = await r.json();
           waiting = !!j.waiting;
           if (j.stamp && j.stamp !== cur().getAttribute("data-stamp")) changed = true;
+          else if (document.querySelector("#rec-room:not([hidden])")) { /* Somebody is recording over this page: what landed goes in when they are done. */ }
           else if (cur().hasAttribute("data-way") && (j.way || "") !== cur().getAttribute("data-way")) await land(j.way || "");
           ways = !!j.way;
         }

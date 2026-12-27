@@ -312,6 +312,17 @@ jobs:
             exit 1
           fi
 
+      # Recording a line over the film, pressed in a browser whose microphone
+      # is a voice the check switches on and off (decision 103).
+      - name: npm run check:record
+        run: |
+          set -euo pipefail
+          npm run check:record 2>&1 | tee /tmp/record-check.out
+          if grep -q "SKIPPED" /tmp/record-check.out; then
+            echo "::error::check:record skipped, and CI is the only place it runs."
+            exit 1
+          fi
+
       # The 9:16 reframe, which is what Shorts depends on.
       - name: npm run check:frame
         run: |

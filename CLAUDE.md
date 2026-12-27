@@ -122,6 +122,9 @@ the cut and fills shots (`src/scout-*.ts`). What is left of each is in
   page threw. Three bugs in one day were found only by a person pressing
   something (`scripts/check-presses.cjs` names them). When a control
   crosses from the browser to a route to the store and back, add its press.
+- `npm run check:record` — records lines over the film the way a person does,
+  with a made-up voice (decision 103). Not in `check`, as `check:film-flow`
+  isn't: both want ffmpeg. Run it when the recorder or the player changes.
 - `npm run schema` — rewrites `migrations/schema.sql` from the CREATE
   statements in `src/`. The numbered migrations are hand-written history and
   were never run by anything; this one file is the current shape, and `check`

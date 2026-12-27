@@ -99,7 +99,7 @@ function stage(opts: { waiting?: boolean; saved?: string | null } = {}) {
   const doc = {
     hidden: false,
     getElementById: (id: string) => (id === "film-live" ? live : null),
-    querySelector: (q: string) => (q === '.blk-rec[data-recording="1"]' ? (rec.on ? {} : null) : q.includes("textarea") ? box : q === ".now-state" ? state : null),
+    querySelector: (q: string) => (q === '.blk-rec[data-recording="1"], #rec-room:not([hidden])' || q === "#rec-room:not([hidden])" ? (rec.on ? {} : null) : q.includes("textarea") ? box : q === ".now-state" ? state : null),
     querySelectorAll: (q: string) => (q.includes("input") ? [field] : scenes),
     addEventListener: (k: string, f: (e: unknown) => void) => (fns[k] ??= []).push(f),
   };

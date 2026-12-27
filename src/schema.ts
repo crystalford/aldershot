@@ -2295,10 +2295,13 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "film_takes", column: "reason", ddl: "ALTER TABLE film_takes ADD COLUMN reason TEXT" },
   { table: "film_takes", column: "words", ddl: "ALTER TABLE film_takes ADD COLUMN words TEXT" },
   { table: "film_takes", column: "measured_ms", ddl: "ALTER TABLE film_takes ADD COLUMN measured_ms INTEGER" },
-  /* What the take is: sound only, or filmed with the camera (src/ui/pages/booth.ts). A take from before this column is sound. */
+  /* What the take is: sound only, or filmed with the camera (src/ui/pages/film-record.ts). A take from before this column is sound. */
   { table: "film_takes", column: "mime", ddl: "ALTER TABLE film_takes ADD COLUMN mime TEXT" },
   /* How a filmed take sits in its shot: full, corner or side (src/film-takes.ts, TAKE_LAYOUTS). */
   { table: "film_takes", column: "layout", ddl: "ALTER TABLE film_takes ADD COLUMN layout TEXT" },
+  /* Where the voice starts and stops in the file, heard by the browser that recorded it (src/film-takes.ts, `takeSpan`). */
+  { table: "film_takes", column: "in_ms", ddl: "ALTER TABLE film_takes ADD COLUMN in_ms INTEGER" },
+  { table: "film_takes", column: "out_ms", ddl: "ALTER TABLE film_takes ADD COLUMN out_ms INTEGER" },
   /* The zone a render was asked from: the days a Story puts on screen are that zone's days (src/cut-marks.ts). */
   { table: "renders", column: "tz", ddl: "ALTER TABLE renders ADD COLUMN tz TEXT" },
   /* A short's Reframe: "follow" or "whole" (src/render-job.ts, REFRAMES). Null on shorts made before it, which keep the middle. */

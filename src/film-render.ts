@@ -290,6 +290,8 @@ export interface FilmCut {
   end_s: number;
   /** The take's key in storage; the job signs it into a URL the encoder can read. */
   voiceKey?: string;
+  /** Where in the take the voice starts and stops, in seconds: only that is heard (src/film-takes.ts, `takeSpan`). */
+  voiceIn?: { from: number; to: number };
   /**
    * A clip of the person's own as the shot's picture (src/film-clips.ts):
    * its key in storage, which the job signs into `url`, and what sits on top
@@ -326,7 +328,7 @@ export interface FilmCut {
    * the right half with the picture's middle beside it. Its `key` is signed
    * into `url`; its sound is already the shot's voice.
    */
-  inset?: { key: string; layout: "corner" | "side"; url?: string };
+  inset?: { key: string; layout: "corner" | "side"; from?: number; url?: string };
 }
 
 export interface FilmRenderPlan {
@@ -434,11 +436,12 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
   const scores = sounds ? filmSounds(shots, sounds) : scored && staged ? filmScores(shots) : {};
   const cuts: FilmCut[] = shots.map((s) => {
     const voiceKey = s.sound.take ? s.sound.take.replace(/^\/media\//, "") : null;
+    const voiceIn = s.sound.from !== undefined && s.sound.to !== undefined ? { voiceIn: { from: s.sound.from, to: s.sound.to } } : {};
     /* Part of a section told as one scene: this shot is a stretch of it, with its own voice under it. */
     if (s.scene && scenes[s.scene.key]) {
       /* Its clip's file goes with the cut it is on: the scene draws the picture, this cut carries the sound, and whose it is is written over it. */
       const own = s.clip ? { clipKey: s.clip.src.replace(/^\/media\//, ""), clip: { over: CLEAR_SVG, from: s.clip.fromS, ...(s.clip.tillS ? { till: s.clip.tillS } : {}), sound: s.clip.sound } } : {};
-      return { svg: s.credit || s.speaker ? frameWith({ ...s, label: "", sound: { ...s.sound, text: "" } }, pictures, true) : CLEAR_SVG, start_s: 0, end_s: s.dur, scene: { ...s.scene }, ...own, ...(voiceKey ? { voiceKey } : {}), ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}) };
+      return { svg: s.credit || s.speaker ? frameWith({ ...s, label: "", sound: { ...s.sound, text: "" } }, pictures, true) : CLEAR_SVG, start_s: 0, end_s: s.dur, scene: { ...s.scene }, ...own, ...(voiceKey ? { voiceKey, ...voiceIn } : {}), ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}) };
     }
     const clipKey = s.look === "clip" && s.clip ? s.clip.src.replace(/^\/media\//, "") : null;
     const f = frameParts(s, pictures);
@@ -471,12 +474,12 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(globe ? { globe } : {}),
       ...(deep ? { deep } : {}),
       ...(table ? { table } : {}),
-      ...(voiceKey ? { voiceKey } : {}),
+      ...(voiceKey ? { voiceKey, ...voiceIn } : {}),
       ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true), from: s.clip!.fromS, ...(s.clip!.tillS ? { till: s.clip!.tillS } : {}), ...(s.clip!.view ? { view: s.clip!.view } : {}), sound: s.clip!.sound, ...(s.clip!.bleep ? { bleep: s.clip!.bleep } : {}), ...(s.heard ? { heard: s.heard } : {}) } } : {}),
       ...(s.mix ? { mix: { key: s.mix.src.replace(/^\/media\//, ""), from: s.mix.from, dur: s.mix.dur, ...(s.mix.hold ? { hold: true as const } : {}), ...(s.mix.view ? { view: s.mix.view } : {}) } } : {}),
       ...(montageClips ? { montageClips } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
-      ...(s.inset ? { inset: { key: s.inset.src.replace(/^\/media\//, ""), layout: s.inset.layout } } : {}),
+      ...(s.inset ? { inset: { key: s.inset.src.replace(/^\/media\//, ""), layout: s.inset.layout, ...(s.inset.fromS ? { from: s.inset.fromS } : {}) } } : {}),
     };
   });
   /* A clip's own sound across its cuts, read from the clip the encoder is sent for that shot. */

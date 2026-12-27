@@ -59,7 +59,7 @@ async function main() {
     process.exit(78);
   }
 
-  /* A camera and a microphone that are always there and never ask: the booth's camera is pressed below (src/ui/pages/booth.ts). */
+  /* A camera and a microphone that are always there and never ask: the booth's camera is pressed below (src/ui/pages/film-record.ts). */
   const browser = await chromium.launch(chromeOptions({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] }));
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
   /* Anything the page throws, with the press it happened under. */
@@ -1050,8 +1050,20 @@ async function main() {
       const res = await page.request.get(BASE + to, { maxRedirects: 0 });
       return res.status() === 200 || "the next move goes to " + to + ", which answers " + res.status();
     });
-    /* The Script lens is the same cards, words first (src/ui/pages/film-lenses.ts): the player lights its lines too, a line is a press, and its Record opens the booth at that line. */
-    await press("on the Script lens next lights that shot's line, a press on a line plays from it, and a line's Record opens the booth at it", async () => {
+    /* Record, on whatever page of the film it is: over the page, on that line, and the page is not left. */
+    const recordsHere = async (rec, line) => {
+      const here = page.url();
+      await rec.click();
+      if ((await until(async () => (await page.locator("#rec-room:not([hidden])").count()) === 1, 4000)) !== true) return "Record on " + line + " didn't open the recorder";
+      const says = await page.evaluate(() => document.querySelector(".rr-line").textContent.trim());
+      const want = await page.evaluate((at) => { const s = document.getElementById("now").player.shots().find((x) => x.section + ":" + (x.shot - 1) === at); return s ? s.sound.text.replace(/\s+/g, " ").trim() : null; }, line);
+      if (page.url() !== here) return "Record left the page for " + page.url();
+      if (says !== want) return "Record on " + line + " opened on “" + says + "”";
+      await page.locator("#rec-room .rr-close").click();
+      return (await until(async () => (await page.locator("#rec-room[hidden]").count()) === 1, 3000)) === true || "Close didn't close the recorder";
+    };
+    /* The Script lens is the same cards, words first (src/ui/pages/film-lenses.ts): the player lights its lines too, a line is a press, and its Record opens the recorder on that line. */
+    await press("on the Script lens next lights that shot's line, a press on a line plays from it, and a line's Record opens the recorder over the page at it", async () => {
       await go(BASE + "/p/" + fid + "/film?lens=script");
       const rows = page.locator(".sb-script .film-shot");
       if ((await rows.count()) < 2) return "the script has " + (await rows.count()) + " lines";
@@ -1071,11 +1083,10 @@ async function main() {
       const rec = page.locator(".sb-script [data-record]").first();
       if (!(await rec.count())) return "no line offers to be recorded";
       const line = await rec.evaluate((a) => a.closest(".film-shot").getAttribute("data-shot"));
-      await Promise.all([page.waitForLoadState("load"), rec.click()]);
-      return (page.url().includes("/film/booth?line=" + encodeURIComponent(line))) || "Record on " + line + " went to " + page.url();
+      return recordsHere(rec, line);
     });
     /* The Timeline lens (src/ui/pages/film-timeline.ts): a strip of the film's own frames, a playhead that is where the film is, a press on the strip that puts the film there, and the line that is on beside the player with its Record. */
-    await press("on the Timeline the strip is drawn, a press on it puts the film there and shows that line beside the player, the playhead moves as it plays, and Record this line opens the booth at it", async () => {
+    await press("on the Timeline the strip is drawn, a press on it puts the film there and shows that line beside the player, the playhead moves as it plays, and Record this line opens the recorder over the page at it", async () => {
       const made = await page.request.post(BASE + "/api/film/scene", { maxRedirects: 0 });
       const id = ((made.headers()["location"] || "").match(/\/p\/([^/]+)\/film/) || [])[1];
       if (!id) return "the sample didn't open: " + made.status();
@@ -1114,8 +1125,7 @@ async function main() {
       await until(async () => JSON.stringify(await shown()) === JSON.stringify([line]), 5000);
       const rec = page.locator(".tl-line.is-now [data-record]");
       if ((await rec.count()) !== 1) return "the line beside the player has " + (await rec.count()) + " presses to record it";
-      await Promise.all([page.waitForLoadState("load"), rec.click()]);
-      return page.url().includes("/film/booth?line=" + encodeURIComponent(line)) || "Record this line on " + line + " went to " + page.url();
+      return recordsHere(rec, line);
     });
     /* The shot's page (decision 71): what the shot needs is first with its ways one at a time, how it is made is rows that open, a row saved comes back said, a place inside a shut row opens it, and the film's shots beside it are the way to the next. */
     await press("on a shot's page a row opens on its controls and saves, the ways to bring a picture in open one at a time, a link to a place in a shut row opens it, and the list beside it goes to the next shot", async () => {
@@ -1510,45 +1520,48 @@ async function main() {
       }, 30000);
       return settled === true || "nothing came back, and nothing said so";
     });
-    /* The booth's camera (src/ui/pages/booth.ts). Camera + mic shows the camera before anything is recorded; a take read to
-       it is kept as video, the booth moves on, and the film plays that take as its shot's picture with the same file as
-       its voice. The camera here is the browser's own stand-in, which is a moving picture with a tone. */
-    await press("Camera + mic shows you, a take read to it is kept as video over the line's picture, and Just you makes it the whole picture", async () => {
-      await go(BASE + "/p/" + fid + "/film/booth");
-      const here = page.url();
-      await page.locator(".rec-mode[data-mode=cam]").click();
-      const seen = await until(() => page.evaluate(() => { const v = document.querySelector(".booth-cam-v"); return Boolean(v && !document.querySelector(".booth-cam").hidden && v.videoWidth > 0 && document.querySelector(".film-rec").dataset.camera === "on"); }));
-      if (seen !== true) return "Camera + mic was pressed and no picture of the camera is on the page";
-      await page.locator(".film-rec .blk-record").click();
-      const counted = await until(() => page.evaluate(() => !document.querySelector(".booth-cam-count").hidden && /^[123]$/.test(document.querySelector(".booth-cam-count").textContent.trim())), 3000);
-      if (counted !== true) return "no count-in over the camera's picture";
-      const rolling = await until(() => page.evaluate(() => !document.querySelector(".booth-cam-rec").hidden), 5000);
-      if (rolling !== true) return "the count ended and nothing says it is recording";
-      await page.waitForTimeout(1600);
-      await page.locator(".rec-stop").click();
-      if ((await until(() => page.url() !== here, 15000)) !== true) return "Stop & keep didn't move the booth on to the next line";
-      const takes = await (await page.request.get(BASE + "/p/" + fid + "/film")).text();
-      const shots = JSON.parse(/<script[^>]*id="film-play"[^>]*>([\s\S]*?)<\/script>/.exec(takes)[1]).shots;
-      /* Recorded as the booth starts, in the corner: the shot keeps its picture, with the take over it. */
-      const filmed = shots.filter((sh) => sh.inset && sh.inset.layout === "corner" && sh.sound.take && sh.inset.src === sh.sound.take);
-      if (filmed.length !== 1) return "the film has " + filmed.length + " shots with a take in the corner, not one";
-      const file = await page.request.get(BASE + filmed[0].inset.src);
-      const type = file.headers()["content-type"] || "";
+    /* On camera (src/ui/pages/film-record.ts): you are shown before anything is recorded; a take read to camera is kept as
+       video over the line's picture, and Just you makes that take the whole picture without recording it again. The camera
+       here is the browser's own stand-in, a moving picture with a beep a second, which is short for a voice: a hum is laid
+       over its microphone. Reading, hearing back and keeping are pressed in scripts/check-record.cjs. */
+    await press("On camera shows you, a take read to it is kept as video over the line's picture, and Just you makes it the whole picture", async () => {
+      await page.addInitScript(() => {
+        const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia = async (want) => {
+          const s = await real(want);
+          if (!want.video) return s;
+          const ac = new AudioContext(), out = ac.createMediaStreamDestination(), o = ac.createOscillator(), g = ac.createGain();
+          g.gain.value = 0; o.frequency.value = 200; o.connect(g).connect(out); o.start();
+          window.__hum = (on) => { g.gain.value = on ? 0.3 : 0; };
+          return new MediaStream([...s.getVideoTracks(), ...out.stream.getAudioTracks()]);
+        };
+      });
+      await go(BASE + "/p/" + fid + "/film?record=");
+      await page.locator("#rec-room [data-mode=cam]").click();
+      const seen = await until(() => page.evaluate(() => { const v = document.querySelector(".rr-you video"); return Boolean(v && !v.closest("[hidden]") && v.videoWidth > 0); }));
+      if (seen !== true) return "On camera was pressed and no picture of the camera is on the page";
+      await page.locator("#rec-room .rr-go").click();
+      const counted = await until(() => page.evaluate(() => /^[123]$/.test(document.querySelector(".rr-go").textContent.trim())), 3000);
+      if (counted !== true) return "no count-in on the button";
+      const rolling = await until(async () => (await page.locator("#rec-room[data-rolling]").count()) === 1, 6000);
+      if (rolling !== true) return "the count ended and it isn't recording";
+      await page.waitForTimeout(300); await page.evaluate(() => window.__hum(true)); await page.waitForTimeout(1400); await page.evaluate(() => window.__hum(false)); await page.waitForTimeout(300);
+      await page.locator("#rec-room .rr-go").click();
+      const keepIt = page.locator("#rec-room .rr-main");
+      if ((await until(async () => (await keepIt.count()) === 1, 8000)) !== true) return "stopped, it offers nothing to keep: " + (await page.locator(".rr-says").textContent());
+      await keepIt.click();
+      const shotsNow = async () => JSON.parse(/<script[^>]*id="film-play"[^>]*>([\s\S]*?)<\/script>/.exec(await (await page.request.get(BASE + "/p/" + fid + "/film")).text())[1]).shots;
+      const inCorner = (shots) => shots.filter((sh) => sh.inset && sh.inset.layout === "corner" && sh.sound.take && sh.inset.src === sh.sound.take);
+      if ((await until(async () => inCorner(await shotsNow()).length === 1, 10000)) !== true) return "the film has no take in the corner of a shot";
+      const filmed = inCorner(await shotsNow())[0], file = await page.request.get(BASE + filmed.inset.src), type = file.headers()["content-type"] || "";
       if (!/^video\//.test(type)) return "the take is kept as " + type + ", not video";
       if ((await file.body()).length < 2000) return "the take kept is too small to hold a picture";
-      /* And back on that line, it plays as a clip, not a sound. */
-      await go(BASE + "/p/" + fid + "/film/booth?line=" + encodeURIComponent(filmed[0].section + ":" + (filmed[0].shot - 1)));
-      const back = await until(async () => (await page.locator(".booth-filmed video").count()) === 1 && (await page.locator("audio").count()) === 0);
-      if (back !== true) return "the line's booth page doesn't play the filmed take back";
-      /* "Just you" on that line makes the take the whole picture, without recording it again. */
-      const line = page.url();
-      await page.locator(".rec-layout[data-layout=full]").click();
-      await until(() => page.url() === line && page.evaluate(() => document.readyState === "complete"));
-      if ((await page.locator(".rec-layout[data-layout=full][aria-pressed=true]").count()) !== 1) return "Just you was pressed and the booth doesn't show it chosen";
-      const after = JSON.parse(/<script[^>]*id="film-play"[^>]*>([\s\S]*?)<\/script>/.exec(await (await page.request.get(BASE + "/p/" + fid + "/film")).text())[1]).shots;
-      const full = after.filter((sh) => sh.look === "clip" && sh.clip && sh.clip.src === filmed[0].inset.src && !sh.inset);
-      await page.evaluate(() => { try { localStorage.removeItem("aldershot.booth.camera"); localStorage.removeItem("aldershot.booth.layout"); } catch (e) {} });
-      return full.length === 1 || "after Just you, the film doesn't play the take as the whole picture";
+      /* Back on that line, the way it sits is changed on the take that is there. */
+      await go(BASE + "/p/" + fid + "/film?record=" + encodeURIComponent(filmed.section + ":" + (filmed.shot - 1)));
+      await page.locator("#rec-room [data-sits=full]").click();
+      const full = await until(async () => (await shotsNow()).some((sh) => sh.look === "clip" && sh.clip && sh.clip.src === filmed.inset.src && !sh.inset), 8000);
+      await page.evaluate(() => { try { for (const k of ["mode", "sits", "way", "mic"]) localStorage.removeItem("aldershot.record." + k); } catch (e) {} });
+      return full === true || "after Just you, the film doesn't play the take as the whole picture";
     });
     /* Talk, at the playhead (src/ui/pages/film-talk.ts). The microphone here is the browser's stand-in and no speech
        model runs locally, so what /api/dictate hears is answered by the press; what is pressed is everything around it:

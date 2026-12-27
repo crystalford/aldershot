@@ -11,7 +11,7 @@
 import { hasWords, ownLine, type CameraMove, CAMERA_MOVES, HEARS, type Hear, MAX_SHOT_S, MIN_BLOCK_S, aimed, SHAPES, TINS, applyShotRules, toldPlan, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
-import { addFilmTake, filmTakes, takeRules, type FilmTake } from "./film-takes.ts";
+import { addFilmTake, filmTakes, readsIn, takeRules, type FilmTake } from "./film-takes.ts";
 import type { TakeVoice } from "./film-voices.ts";
 import { linesWithClips, shotOfLine, type FilmScene } from "./film-staged.ts";
 import { OPENING_SAMPLE } from "./sample-scene2.ts";
@@ -509,13 +509,14 @@ export interface FilmNow {
  */
 export function filmFrom(base: FilmPlan, parts: { rules?: SectionRule[]; finds?: Find[]; takes?: FilmTake[]; drawings?: FilmDrawing[]; clips?: FilmClip[]; scenes?: FilmScene[]; /** The film-wide rules, for the ones that time it. */ wide?: Wide } = {}): ComputedFilm {
   const p = stillTrue(parts), scenes = parts.scenes ?? [];
-  /* Last of all, once every shot has its length: the breaths between them (src/film-pace.ts). */
-  const timed = (film: ComputedFilm): ComputedFilm => breathe(film, { on: Boolean(parts.wide?.pace), scenes: new Set(scenes.map((s) => s.section)), rules: p.rules, ...(parts.wide?.joins ? { exact: exactIn(film, (section, i) => { const c = clipOf(p.clips, { section, i }); return c?.ownSound && c.look?.stop ? { s: c.look.stop, from: c.stock?.url ?? c.key } : null; }) } : {}) });
   /* A shot heard in its clip's own sound is that in the plan, and a take of its line sizes nothing and marks nothing (src/film-clips.ts, `withClipSound`). */
   const own = clipSoundAt(base, p.clips);
   const plan = withClipSound(base, p.clips);
   const takes = own.size ? p.takes.filter((t) => !own.has(`${t.ref.section}:${t.ref.i}`)) : p.takes;
-  const rules = [...drawingRules(plan, p.drawings), ...p.rules, ...pickKeeps(p.rules, p.drawings), ...takeRules(takes, plan, shotEditTimes(p.rules).length)];
+  const setAt = shotEditTimes(p.rules).length;
+  /* Last of all, once every shot has its length: the breaths between them (src/film-pace.ts). */
+  const timed = (film: ComputedFilm): ComputedFilm => breathe(film, { on: Boolean(parts.wide?.pace), scenes: new Set(scenes.map((s) => s.section)), rules: p.rules, reads: readsIn(takes, setAt), ...(parts.wide?.joins ? { exact: exactIn(film, (section, i) => { const c = clipOf(p.clips, { section, i }); return c?.ownSound && c.look?.stop ? { s: c.look.stop, from: c.stock?.url ?? c.key } : null; }) } : {}) });
+  const rules = [...drawingRules(plan, p.drawings), ...p.rules, ...pickKeeps(p.rules, p.drawings), ...takeRules(takes, plan, setAt)];
   /* A clip fills the shot it is on, where that shot is still one a clip can fill: worked out on the film as it stands without clips (src/film-clips.ts, `clipRules`). */
   if (!p.clips.length) return timed(scenesMade(computeFilm(plan, withFinds(rules, p.finds)), scenes, p.rules));
   return timed(scenesMade(computeFilm(plan, withFinds([...rules, ...clipRules(computeFilm(plan, withFinds(rules, p.finds)), p.clips)], p.finds)), scenes, p.rules));

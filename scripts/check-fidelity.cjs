@@ -2503,7 +2503,7 @@ const SIGNED_OFF = new Map([
   ["Turned off. Its key no longer works. To take the program off your computer too, paste this into PowerShell:", "The home downloader (src/home-fetch.ts, decision 51), the owner's alone: Settings, Your computer, and the page a new key is shown on once. Not in the canvas, whose Scout finds and links and never fetches; built at the owner's ask on 16 Dec 2026 (\"for it to be all these placeholders instead of actual videos ruins the workflow\"), on the pattern of Canopticon's Settings, Home downloader."],
   [
     "Filmed. This is the shot's picture now.",
-    "Under a take read to camera in the film's booth (src/ui/pages/booth.ts). " +
+    "Under a take read to camera in the film's booth (src/ui/pages/film-record.ts). " +
       "The canvas's recording view keeps takes and never says what one does to " +
       "the cut. Here a filmed take replaces whatever the shot was planned to " +
       "show, which is a change somebody should be told about where it happens, " +

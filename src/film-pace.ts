@@ -46,12 +46,12 @@ const ownWords = (b: ComputedBlock): boolean => b.sound.mode === "sync";
 /** A line that doesn't finish its sentence: it ends on a comma, a dash, or nothing. */
 const runsOn = (text: string): boolean => !/[.!?…]["”’')\]]*$/.test(text.trim());
 
-/** How long the picture stays after the last word of a shot, given what comes after it in its section (null at the section's end). */
-export function breathAfter(b: ComputedBlock, next: ComputedBlock | null): number {
+/** How long the picture stays after the last word of a shot, given what comes after it in its section (null at the section's end). `toTheWord`: the shot ends on that word, with no room of its own after it. */
+export function breathAfter(b: ComputedBlock, next: ComputedBlock | null, toTheWord = false): number {
   if (!said(b)) return 0;
   if (ownWords(b)) return r2((next && said(next) && !ownWords(next) ? BREATH.after : BREATH.afterQuiet) + (next ? 0 : BREATH.section));
   const full = (runsOn(b.sound.text) && next ? BREATH.runOn : BREATH.line) + (next && ownWords(next) ? BREATH.before : 0) + (next ? 0 : BREATH.section);
-  return r2(b.sound.status === "rec" ? full * BREATH.recorded : full);
+  return r2(b.sound.status === "rec" && !toTheWord ? full * BREATH.recorded : full);
 }
 
 /** How long a shot is on screen: its own length and its breath. */
@@ -91,7 +91,7 @@ export function spaces(rules: readonly SectionRule[]): Map<string, number> {
  * breath after it starts. A section told as one
  * scene is timed by its scene and is left alone, but for space asked for.
  */
-export function breathe(film: ComputedFilm, o: { on: boolean; scenes?: ReadonlySet<string>; rules?: readonly SectionRule[]; /** Clips heard for exactly so long, by shot (`exactIn`). */ exact?: ReadonlyMap<string, Exact> }): ComputedFilm {
+export function breathe(film: ComputedFilm, o: { on: boolean; scenes?: ReadonlySet<string>; rules?: readonly SectionRule[]; /** Clips heard for exactly so long, by shot (`exactIn`). */ exact?: ReadonlyMap<string, Exact>; /** Recorded lines, by shot, and how long each is read for (src/film-takes.ts, `readsIn`). */ reads?: ReadonlyMap<string, number> }): ComputedFilm {
   const asked = spaces(o.rules ?? []);
   if (!o.on && !asked.size) return film;
   let at = 0;
@@ -99,13 +99,15 @@ export function breathe(film: ComputedFilm, o: { on: boolean; scenes?: ReadonlyS
     const startS = at, last = s.blocks.length - 1, after = film.sections[k + 1];
     const extra = after ? asked.get(after.id) ?? 0 : 0, scene = o.scenes?.has(s.id) ?? false;
     const blocks = s.blocks.map((b, i) => {
-      const own = o.on && !scene && !(k === film.sections.length - 1 && i === last) ? breathAfter(b, s.blocks[i + 1] ?? null) : 0;
+      const read = o.on && !scene && b.sound.mode === "vo" ? o.reads?.get(`${s.id}:${i}`) : undefined;
+      const own = o.on && !scene && !(k === film.sections.length - 1 && i === last) ? breathAfter(b, s.blocks[i + 1] ?? null, read !== undefined) : read !== undefined ? BREATH.section : 0;
       /* A clip that stops exactly where the script says is on for that long and not the whole second it was rounded up to; and one cut straight to another piece of the same video has nothing between them. */
       const told = o.on && !scene ? o.exact?.get(`${s.id}:${i}`) : undefined, then = o.exact?.get(`${s.id}:${i + 1}`);
-      const over = told ? r2(told.s - b.dur) : 0, rest = told && then && then.from === told.from ? 0 : own;
+      /* A recorded line is on from its first word to its last, whatever the shot was planned as (decision 103). */
+      const over = told ? r2(told.s - b.dur) : read !== undefined ? r2(read - b.dur) : 0, rest = told && then && then.from === told.from ? 0 : own;
       /* A scene's last picture isn't stretched: its clock is its own. The space goes nowhere rather than out of step. */
       const breath = r2(over + rest + (i === last && !scene ? extra : 0));
-      const c = { ...b, startS: r2(at), endS: r2(at + b.dur + breath), ...(breath ? { breath } : {}) };
+      const c = { ...b, startS: r2(at), endS: r2(at + b.dur + breath), ...(breath ? { breath } : {}), ...(read !== undefined ? { readS: read } : {}) };
       at = r2(at + b.dur + breath);
       return c;
     });
@@ -133,10 +135,11 @@ const TURN = /^(but|and|so|because|while|who|which|that|when|where|until|unless|
  * start: where a phrase starts, as near to even as the sentence allows. After
  * a full stop, a comma or a dash first; before a word that turns the sentence
  * next; between any two words only when there is nothing better. The words
- * are given time by their length, as they are lit in the player. Null when
+ * are given time by their length, as they are lit in the player, or by where
+ * they are in the recording once that is known (`sayAt`). Null when
  * there isn't room for every clip to be seen, or fewer words than clips.
  */
-export function phraseStarts(text: string, sayS: number, n: number): number[] | null {
+export function phraseStarts(text: string, sayS: number, n: number, sayAt: ((share: number) => number) | null = null): number[] | null {
   const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
   if (n < 2 || words.length < n || sayS < n * PHRASE_LEAST_S) return null;
   const letters = words.map((w) => w.length + 1), all = letters.reduce((a, b) => a + b, 0);
@@ -144,7 +147,7 @@ export function phraseStarts(text: string, sayS: number, n: number): number[] | 
   /* Every place a clip could come in: how far in, and how much worse than a real pause it is, in seconds. */
   const spots = words.flatMap((w, i) => {
     if (i === 0) { run += letters[0]; return []; }
-    const t = (run / all) * sayS, before = words[i - 1];
+    const t = sayAt ? sayAt(run / all) : (run / all) * sayS, before = words[i - 1];
     run += letters[i];
     return [{ t, cost: /[.!?…;:—–,]["”’')\]]*$/.test(before) || before === "—" ? 0 : TURN.test(w) && !TURN.test(before) ? 0.8 : 2.5 }];
   });

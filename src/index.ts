@@ -166,9 +166,8 @@ import { HOUSE_DOCS, houseFile, isHouseDoc, mdHtml, screensFrom } from "./materi
 import { renderHouse, renderHouseDoc } from "./ui/pages/materials.ts";
 import { renderFilmNew } from "./ui/pages/film-new.ts";
 import { renderFill } from "./ui/pages/fill.ts";
-import { renderBooth } from "./ui/pages/booth.ts";
 import { marksFor, showsSaid } from "./cut-marks.ts";
-import { addFilmTake, boothLine, filmTakes, lineKey, nextUnrecorded, readLine, setTakeLayout, takeFile, takeLayout } from "./film-takes.ts";
+import { addFilmTake, filmTakes, heardIn, lineKey, readLine, setTakeLayout, takeFile, takeLayout, takeSays } from "./film-takes.ts";
 import { clipsOfFind, isReal, readLink, scoutOn, saysWhereItEnds } from "./film-crew.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
 import { MAX_SHOT_S, MIN_BLOCK_S, strictShots } from "./film-plan.ts";
@@ -3255,24 +3254,13 @@ app.post("/p/:id/film/claim/scout", async (c) => {
 });
 
 /**
- * THE BOOTH: the script, one line at a time (doc 22, row 6 for a film). Opens
- * on the line asked for, else the first one not yet recorded.
+ * RECORD A LINE, from anywhere that isn't the film's own page: the film page,
+ * with the recorder open on that line (src/ui/pages/film-record.ts). It was a
+ * page of its own until decision 103, and every link to it still works.
  */
-app.get("/p/:id/film/booth", async (c) => {
-  await ensureV2Schema(c.env.DB);
-  const user = await requireUser(c);
-  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
-  if (!project) return c.notFound();
-  const plan = await getFilmPlan(c.env.DB, project.id);
-  if (!plan) return c.redirect(`/p/${project.id}/film`, 302);
-  const now = await filmNow(c.env.DB, project.id, plan);
-  const line = boothLine(now.film, readLine(now.film, c.req.query("line")));
-  return c.html(
-    page(
-      { title: `Recording — ${project.title}`, view: "room", screenLabel: "Booth", email: user.email },
-      livePage(project.id, await liveOf(c.env.DB, project.id, now), renderBooth({ projectId: project.id, film: now.film, line, takes: now.takes, plan })),
-    ),
-  );
+app.get("/p/:id/film/booth", (c) => {
+  const line = c.req.query("line") ?? "";
+  return c.redirect(`/p/${encodeURIComponent(c.req.param("id") ?? "")}/film?record=${encodeURIComponent(line)}`, 302);
 });
 
 /**
@@ -4405,8 +4393,8 @@ app.post("/p/:id/film/shot/clip/end", async (c) => {
 
 /**
  * A take of one line, as the browser recorded it. Stored, then its row, so a
- * row never points at nothing; every take is kept. Answers with where to go
- * next — the next line not yet recorded — so the booth moves on by itself.
+ * row never points at nothing; every take is kept. Answers with
+ * its id, which the recorder asks after (below).
  */
 app.post("/api/films/:id/takes", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -4430,7 +4418,7 @@ app.post("/api/films/:id/takes", async (c) => {
   await c.env.MEDIA.put(key, audio, { httpMetadata: { contentType: kind.mime } });
   const ms = Number(c.req.header("x-duration-ms"));
   /* How a filmed take sits in its shot, as the booth was set when it was read (src/film-takes.ts, TAKE_LAYOUTS). */
-  const takeId = await addFilmTake(c.env.DB, { projectId: project.id, ref, r2Key: key, durMs: Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null, mime: kind.mime, layout: takeLayout(c.req.header("x-layout")) });
+  const takeId = await addFilmTake(c.env.DB, { projectId: project.id, ref, r2Key: key, durMs: Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null, mime: kind.mime, layout: takeLayout(c.req.header("x-layout")), heard: heardIn(c.req.header("x-voice-in-ms"), c.req.header("x-voice-out-ms"), Number.isFinite(ms) && ms > 0 ? ms : null) });
 
   /* Then measure it, in the background: the take is already stored and the
      line already recorded, and nobody should wait on a container to move to
@@ -4438,9 +4426,16 @@ app.post("/api/films/:id/takes", async (c) => {
   const job = await createJob(c.env.DB, { user_id: user.id, type: "take", ref_id: takeId });
   await dispatch(c.env, c.executionCtx, { type: "film-take", jobId: job.id, userId: user.id, takeId }).catch(() => {});
 
-  const after = await filmNow(c.env.DB, project.id, plan);
-  const next = nextUnrecorded(after.film, ref);
-  return c.json({ ok: true, next: `/p/${project.id}/film/booth${next ? `?line=${encodeURIComponent(lineKey(next))}` : ""}` });
+  return c.json({ ok: true, id: takeId });
+});
+
+/** What each take turned out to be, once it is lined up with its words (src/film-take-run.ts): asked by the recorder while it is open. Only what is off is said. */
+app.get("/api/films/:id/takes", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.json({ error: "not found" }, 404);
+  return c.json({ takes: (await filmTakes(c.env.DB, project.id)).filter((t) => !t.voice).map((t) => ({ id: t.id, line: lineKey(t.ref), checked: t.verdict !== null, says: takeSays(t) })) });
 });
 
 /** Switch a film rule off — Undo. Nothing is deleted; the walk-through picks up where it was. */

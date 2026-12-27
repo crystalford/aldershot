@@ -1,0 +1,230 @@
+#!/usr/bin/env node
+/**
+ * RECORDING A LINE OVER THE FILM, pressed for real (decision 103).
+ *
+ * A film of made-up clips on the local server, a browser whose microphone is
+ * a voice this script switches on and off, and the recorder used the way a
+ * person would: from the keyboard, over the film page, without a load. It
+ * asks what no unit test can:
+ *
+ *   - Record opens over the page, and the clip before the line is what plays
+ *     as the count-in, with its sound, while the line's own picture runs
+ *     under the voice;
+ *   - a take kept starts at the first word and stops at the last, though
+ *     recording began well before one and ended well after the other;
+ *   - "Hear it in the film" plays that take in its shot, from its first word;
+ *   - nothing is sent until Keep, and a take left behind is not;
+ *   - Keep rolling reads lines one after another and keeps each as its own;
+ *   - a take that couldn't be sent says so and goes when it is pressed;
+ *   - read to camera, the picture starts where the voice does, once it is a
+ *     file of its own on the server;
+ *   - closed, the film underneath has the takes in it, and was never loaded
+ *     again.
+ *
+ * NEEDS the dev server, a browser and ffmpeg. SHOTS=dir keeps pictures of it.
+ */
+const { chromium } = require('playwright');
+const { chromeOptions } = require('./chrome.cjs');
+const { execFileSync, spawnSync } = require('node:child_process');
+const { mkdirSync, readFileSync, readdirSync, mkdtempSync } = require('node:fs');
+const { DatabaseSync } = require('node:sqlite');
+const path = require('node:path');
+const os = require('node:os');
+
+const BASE = process.env.BASE || 'http://localhost:8787', SHOTS = process.env.SHOTS;
+const link = (n) => `https://www.youtube.com/watch?v=reccheck0${n}`;
+const SCRIPT = `# The wash
+
+"Who pays fifteen bucks for a car wash?"
+[clip: Him in the car | ${link(1)} | 0:03-0:07 | A | public domain | own sound]
+
+This is where he works the whole thing out for himself.
+[clip: The wash | ${link(2)} | 0:02-0:08 | B | public domain]
+
+He can see every shortcut in it.
+[clip: The brushes | ${link(3)} | 0:02-0:07 | C | public domain]
+
+And he still pays for it.
+[clip: The dryer | ${link(2)} | 0:09-0:13 | B | public domain]
+
+"Only the top got clean."
+[clip: Him again | ${link(1)} | 0:08-0:11 | A | public domain | own sound]
+
+# After
+
+Nobody asked him why.
+[clip: The road | ${link(3)} | 0:08-0:12 | C | public domain]`;
+
+/* The microphone: a quiet room, and a voice that says words while it is told to. Runs in the page. */
+const MICROPHONE = () => {
+  const make = async () => {
+    const ac = new AudioContext(), out = ac.createMediaStreamDestination(), voice = ac.createGain(), room = ac.createGain();
+    const hiss = ac.createBuffer(1, 48000, 48000), d = hiss.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.0012;
+    const n = ac.createBufferSource(); n.buffer = hiss; n.loop = true; n.connect(room).connect(out); n.start();
+    const o = ac.createOscillator(), words = ac.createGain(), beat = ac.createOscillator(), by = ac.createGain();
+    o.type = 'sawtooth'; o.frequency.value = 170; beat.frequency.value = 3; by.gain.value = 0.1; words.gain.value = 0.14;
+    beat.connect(by).connect(words.gain); voice.gain.value = 0; o.connect(words).connect(voice).connect(out); o.start(); beat.start();
+    window.__voice = (on) => { voice.gain.value = on ? 1 : 0; const t = performance.now(); if (on) window.__on = t; else window.__spoke = (t - window.__on) / 1000; };
+    return out.stream;
+  };
+  window.__asked = 0;
+  navigator.mediaDevices.getUserMedia = async (want) => {
+    window.__asked++;
+    const s = await make();
+    if (want && want.video) { const c = document.createElement('canvas'); c.width = 640; c.height = 360; const x = c.getContext('2d'); setInterval(() => { x.fillStyle = 'hsl(' + (performance.now() / 20) % 360 + ',50%,40%)'; x.fillRect(0, 0, 640, 360); }, 40); s.addTrack(c.captureStream(25).getVideoTracks()[0]); }
+    return s;
+  };
+};
+
+async function main() {
+  if (spawnSync('ffmpeg', ['-version']).status !== 0) return console.log('\n⚠ SKIPPED — ffmpeg is not on PATH.');
+  if (!(await fetch(`${BASE}/api/health`).then((r) => r.status < 500).catch(() => false))) return console.log(`\n⚠ SKIPPED — no dev server at ${BASE}.`);
+  const dir = '.wrangler/state/v3/d1/miniflare-D1DatabaseObject';
+  let d, user;
+  const made = await fetch(`${BASE}/film/new`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ title: 'The recording check', claim: '', script: SCRIPT, told: 'asis', asis: '1' }) });
+  const id = /\/p\/([^/]+)\/film/.exec(made.headers.get('location') || '')?.[1];
+  if (!id) { console.log(`\n✘ recording — couldn't start a film from a script (${made.status})`); process.exitCode = 1; return; }
+  d = new DatabaseSync(path.join(dir, readdirSync(dir).filter((f) => f.endsWith('.sqlite') && f !== 'metadata.sqlite')[0]));
+  d.exec('PRAGMA busy_timeout = 10000');
+  user = d.prepare('SELECT user_id AS id FROM v2_projects WHERE id = ?').get(id);
+  const film = async () => JSON.parse(/id="film-play">([\s\S]*?)<\/script>/.exec(await (await fetch(`${BASE}/p/${id}/film`)).text())[1]);
+  const secs = [...new Set((await film()).shots.map((s) => s.section))];
+
+  /* Three clips, served to the page from here: his has a voice in it, the others are pictures. */
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'aldershot-rec-')), files = {};
+  const clip = (n, src, sound) => { const f = path.join(tmp, `${n}.mp4`), key = `u/${user.id}/films/${id}/clips/rec-${n}.mp4`; execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', src, '-f', 'lavfi', '-i', sound, '-t', '16', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', f]); files[key] = readFileSync(f); return key; };
+  const quiet = 'anullsrc=r=48000:cl=stereo';
+  const a = clip(1, 'testsrc2=s=640x360:r=25,hue=h=200:s=0.7', "aevalsrc=exprs='0.4*sin(2*PI*220*t)*lt(mod(t,0.6),0.45)*(0.6+0.4*sin(2*PI*2*t))':s=48000"), b = clip(2, 'gradients=s=640x360:r=25:c0=0x204060:c1=0x60a0b0:speed=0.05', quiet), c = clip(3, 'gradients=s=640x360:r=25:c0=0x203828:c1=0x70a080:speed=0.05', quiet);
+  const put = d.prepare('INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, start_ms, own_sound, credit, from_url, licence, look) VALUES (?,?,?,?,?,?,16000,0,?,?,?,?,?,?,?)');
+  const row = (n, section, block, key, start, own, stop) => put.run(`rec-${n}-${id}`, id, section, block, key, 'video/mp4', Date.now() + n, start * 1000, own, 'Somebody', link(1), 'public domain', stop ? JSON.stringify({ stop }) : null);
+  row(1, secs[0], 0, a, 3, 1, 4); row(2, secs[0], 1, b, 2, 0); row(3, secs[0], 2, c, 2, 0); row(4, secs[0], 3, b, 9, 0); row(5, secs[0], 4, a, 8, 1, 3); row(6, secs[1], 0, c, 8, 0);
+
+  const bad = [], fail = (m) => bad.push(m), tap = (n) => new Promise((r) => setTimeout(r, n));
+  const browser = await chromium.launch(chromeOptions({ args: ['--autoplay-policy=no-user-gesture-required'] }));
+  try {
+    const page = await (await browser.newContext({ viewport: { width: 1440, height: 800 } })).newPage(), sent = [], threw = [];
+    let refuse = false, loads = 0;
+    page.on('pageerror', (e) => threw.push(String(e.stack || e).slice(0, 300)));
+    page.on('load', () => loads++);
+    await page.addInitScript(MICROPHONE);
+    await page.route('**/media/**', async (r) => {
+      const key = decodeURIComponent(new URL(r.request().url()).pathname.replace(/^\/media\//, '')), f = files[key];
+      if (!f) return r.continue();
+      const m = /bytes=(\d+)-(\d*)/.exec(r.request().headers().range || ''), from = m ? Number(m[1]) : 0, to = m && m[2] ? Number(m[2]) : f.length - 1;
+      return r.fulfill({ status: m ? 206 : 200, headers: { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'content-length': String(to - from + 1), ...(m ? { 'content-range': `bytes ${from}-${to}/${f.length}` } : {}) }, body: f.subarray(from, to + 1) });
+    });
+    await page.route('**/api/films/*/takes?line=*', async (r) => { if (refuse) return r.abort(); const q = r.request(); sent.push({ line: new URL(q.url()).searchParams.get('line'), h: q.headers(), bytes: q.postDataBuffer() }); return r.continue(); });
+    const shot = async (n) => { if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `${n}.png`) }); } };
+    const says = () => page.locator('.rr-says').textContent(), until = async (fn, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await tap(40); } return false; };
+    const rolling = () => until(() => page.locator('#rec-room[data-rolling]').count(), 5000);
+    const voice = (on) => page.evaluate((v) => window.__voice(v), on);
+    const picture = () => page.evaluate(() => { const v = document.querySelector('#rec-room .now-clip'); return { src: decodeURIComponent(v.src.split('/').pop()), at: v.currentTime, heard: !v.muted && !v.paused && v.volume > 0 }; });
+
+    await page.goto(`${BASE}/p/${id}/film`, { waitUntil: 'load' });
+    loads = 0;
+    await page.locator('a[href*="/film/booth"]').first().click();
+    if (!(await until(() => page.locator('#rec-room:not([hidden])').count()))) { fail('Record didn’t open over the film page'); throw new Error('stop'); }
+    await until(() => page.evaluate(() => window.__asked > 0)); await tap(900);
+    await shot('1-ready');
+
+    /* One line: the count-in is his clip, heard; then the line's own picture, and the voice comes in late and goes early. */
+    await page.keyboard.press('Space'); await tap(1200);
+    const before = await picture(); await shot('2-count');
+    if (before.src !== 'rec-1.mp4' || !before.heard) fail(`the clip before the line should be playing, heard, as the count-in: ${JSON.stringify(before)}`);
+    if (!(await rolling())) fail('it never started recording');
+    await tap(700); await voice(true); await tap(1500);
+    const during = await picture(); await shot('3-rolling');
+    if (during.src !== 'rec-2.mp4' || during.heard) fail(`the line's own picture should be running, silent, while you read: ${JSON.stringify(during)}`);
+    await tap(900); await voice(false); await tap(900);
+    await page.keyboard.press('Space');
+    if (!(await until(async () => /Got it|quiet|crackle/.test(await says())))) fail(`stopped, it says “${await says()}”`);
+    await tap(500); await shot('4-done');
+    if (sent.length) fail('a take was sent before it was kept');
+    const read = Number(/([\d.]+) seconds/.exec(await says())?.[1]);
+    const spoke = await page.evaluate(() => window.__spoke);
+    if (!(Math.abs(read - spoke - 0.2) < 0.2)) fail(`${spoke.toFixed(2)} seconds were read and it says “${await says()}”`);
+
+    /* Heard in the film: his clip, then this take from its first word. */
+    await page.keyboard.press('h'); await tap(1200);
+    if ((await picture()).src !== 'rec-1.mp4') fail('heard in the film, it should start with the clip before it');
+    await tap(1900); await shot('5-hearing');
+    const back = await page.evaluate(() => { const s = document.getElementById('now').player, x = s.shots()[1]; return { at: s.at() - x.startS, dur: x.dur, from: x.sound.from, to: x.sound.to, playing: s.isPlaying() }; });
+    if (!(back.playing && back.at > 0 && back.at < 2 && back.from > 2.8 && back.from < 3.4)) fail(`the take should be playing in its shot from its first word, a good three seconds into the recording: ${JSON.stringify(back)}`);
+    if (!(await until(async () => /how it sits/.test(await says()), 8000))) fail('it never finished playing it back');
+
+    /* Leaving a take that isn't kept asks first. */
+    await page.keyboard.press('ArrowRight');
+    if (!/isn't kept/.test(await says())) fail(`moving off a take that isn't kept should ask, and says “${await says()}”`);
+    await page.keyboard.press('Enter');
+    if (!(await until(() => sent.length === 1))) fail('Keep didn’t send the take');
+    else {
+      const t = sent[0], w = t.bytes, ms = (w.length - 44) / 96;
+      if (t.h['content-type'] !== 'audio/wav' || w.toString('latin1', 0, 4) !== 'RIFF') fail(`the take should be a WAV and is ${t.h['content-type']}`);
+      if (Math.abs(ms - Number(t.h['x-duration-ms'])) > 2) fail('the take isn’t as long as it says');
+      if (!(Number(t.h['x-voice-in-ms']) > 2800 && Number(t.h['x-voice-in-ms']) < 3500)) fail(`the voice came in about 3.1 seconds into the recording, and it was sent as ${t.h['x-voice-in-ms']} ms`);
+    }
+    await until(async () => /Recorded/.test(await page.locator('.rr-lines button').first().textContent()));
+
+    /* Keep rolling: two lines, a Space between, no count-in; the section ends and says so. */
+    await page.locator('[data-way=roll]').click(); await page.locator('#rec-room').focus();
+    refuse = true;
+    await page.keyboard.press('Space'); await rolling();
+    await tap(200); await voice(true); await tap(1300); await voice(false); await tap(250);
+    await page.keyboard.press('Space'); await tap(150); refuse = false;
+    if (!(await page.locator('#rec-room[data-rolling]').count())) fail('Space on a line while rolling should go straight on to the next');
+    await tap(200); await voice(true); await tap(500); await shot('6-roll'); await tap(700); await voice(false); await tap(300);
+    await page.keyboard.press('Space');
+    if (!(await until(async () => /all in your voice/.test(await says())))) fail(`the section is read through and it says “${await says()}”`);
+    await shot('7-section');
+    await page.evaluate(() => 0);
+    /* The first of them couldn't be sent. */
+    await page.locator('.rr-bar button').nth(1).click();
+    const unsent = page.locator('.rr-lines button', { hasText: 'Didn\'t save' });
+    if (await until(async () => (await unsent.count()) === 1, 3000)) { await unsent.click(); if (!(await until(() => sent.length === 3))) fail('pressed again, the take that didn’t save should be sent'); }
+    else if (sent.length !== 3) fail(`${sent.length} takes were sent, and none says it didn't save`);
+    if (new Set(sent.map((t) => t.line)).size !== 3) fail(`three lines were read and the takes were for ${sent.map((t) => t.line)}`);
+
+    /* Closed: the film under it has them, was not loaded again, and each shot is as long as its read. */
+    await page.keyboard.press('Escape');
+    if (!(await until(() => page.evaluate(() => document.getElementById('rec-room').hidden)))) fail('Escape didn’t close it');
+    if (!(await until(() => page.evaluate(() => JSON.parse(document.getElementById('film-play').textContent).shots.filter((s) => s.sound.take).length === 3), 8000))) fail('the film page doesn’t have the takes in it after closing');
+    if (loads) fail(`the page was loaded again (${loads})`);
+    if (await page.evaluate(() => !document.querySelector('#now .now-theatre') || document.getElementById('now').player.isPlaying())) fail('the film’s picture didn’t go back where it was');
+    const end = (await film()).shots[1];
+    if (Math.abs(end.dur - (read + 0.4)) > 0.1) fail(`the line reads ${read}s and its shot is ${end.dur}s: it should be the read and a breath`);
+    await tap(400); await shot('8-film');
+
+    /* From anywhere else, the old way in still opens it, on that line. */
+    await page.goto(`${BASE}/p/${id}/film/booth?line=${encodeURIComponent(secs[1] + ':0')}`, { waitUntil: 'load' });
+    if (!(await until(() => page.locator('#rec-room:not([hidden]) .rr-line', { hasText: 'Nobody asked' }).count()))) fail('a link to record a line doesn’t open the recorder on it');
+    await page.setViewportSize({ width: 390, height: 780 }); await tap(500); await shot('9-phone');
+    const over = await page.evaluate(() => [...document.querySelectorAll('#rec-room button, #rec-room .rr-line')].filter((x) => x.offsetParent && (x.getBoundingClientRect().right > innerWidth + 1 || x.getBoundingClientRect().bottom > innerHeight + 1)).map((x) => x.className + ' ' + x.textContent.trim().slice(0, 20)));
+    if (over.length) fail(`off the screen on a phone: ${over.join(', ')}`);
+    /* On camera: the browser's own video file, which has no index, started on the first word all the same. */
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await page.locator('[data-way=one]').click(); await page.locator('[data-mode=cam]').click(); await page.locator('#rec-room').focus();
+    if (!(await until(() => page.evaluate(() => { const v = document.querySelector('.rr-you video'); return !v.closest('[hidden]') && v.videoWidth > 0; })))) fail('the camera isn’t shown before recording');
+    await page.keyboard.press('Space'); await rolling(); await tap(900); await voice(true); await tap(1400); await shot('10-camera'); await voice(false); await tap(400);
+    await page.keyboard.press('Space'); await until(async () => /Got it|quiet|crackle/.test(await says()));
+    await page.keyboard.press('Enter'); await until(async () => /whole film/.test(await says())); await page.keyboard.press('Escape');
+    const filmed = await until(async () => (await film()).shots.some((s) => s.inset), 8000);
+    if (!filmed) fail('the take read to camera isn’t in the film');
+    else {
+      await page.goto(`${BASE}/p/${id}/film`, { waitUntil: 'load' });
+      const seen = await page.evaluate(async () => {
+        const p = document.getElementById('now').player, s = p.shots().find((x) => x.inset), wait = (n) => new Promise((r) => setTimeout(r, n));
+        p.seek(s.startS + 0.02); await wait(1200); p.play(); await wait(1300);
+        const v = document.querySelector('#now .now-inset video'), at = p.at() - s.startS; p.pause();
+        const a = new Audio(s.sound.take); a.muted = true; a.currentTime = s.sound.from; await a.play().catch(() => {}); await wait(400);
+        return { from: s.inset.fromS, to: s.sound.to, dur: s.dur, at, video: v.currentTime, sound: a.currentTime };
+      });
+      if (!(seen.from > 3)) fail(`the voice came in about 3.3 seconds into the take, and the film starts it at ${seen.from}`);
+      if (Math.abs(seen.video - seen.from - seen.at) > 0.4) fail(`the camera’s picture isn’t in step with the voice: ${JSON.stringify(seen)}`);
+      if (!(seen.sound >= seen.from)) fail(`the take’s sound can’t be started on its first word: ${JSON.stringify(seen)}`);
+    }
+    if (threw.length) fail(`the page threw: ${threw[0]}`);
+  } catch (e) { if (e.message !== 'stop') fail(String(e.stack || e).slice(0, 500)); } finally { await browser.close(); d.close(); await fetch(`${BASE}/api/projects/${id}`, { method: 'DELETE' }).catch(() => {}); }
+  if (bad.length) { console.log(`\n✘ recording\n${bad.map((b) => `   - ${b}`).join('\n')}`); process.exitCode = 1; } else console.log('\n✔ recording — over the film, heard before it is kept, from the first word to the last, one line at a time and rolling');
+}
+main();

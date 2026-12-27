@@ -17,6 +17,11 @@
  *   - two moments of one video, cut straight together, each on for exactly as
  *     long as it is heard; then a recorded line starts while he is still on
  *     screen and low under it, and the picture goes to the line's own;
+ *   - that line starts on its first word and stops on its last, with nothing
+ *     else the microphone heard before or after (decision 103), and its shot
+ *     is on for that and a breath;
+ *   - after eight cuts, sound and picture are where they were (filmSound,
+ *     container/render.mjs);
  *   - a clip told to sit in one part of a black screen, slowed, with a year
  *     in its corner, is all three, by itself and cut together with another,
  *     and the part of a clip that is covered is a grey bar;
@@ -129,11 +134,11 @@ async function main() {
   const story = `u/${user.id}/films/${id}/clips/flow-8.mp4`, take = `u/${user.id}/films/${id}/takes/flow.m4a`;
   mkdirSync(path.dirname(path.join(ROOT, 'media', take)), { recursive: true });
   execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', "color=c=orange:s=640x360:r=25,drawbox=color=magenta:t=fill:enable='gte(t,7)'", '-f', 'lavfi', '-i', 'aevalsrc=0.4*sin(2*PI*3000*t):s=48000', '-t', '20', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', path.join(ROOT, 'media', story)]);
-  execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'aevalsrc=0.3*sin(2*PI*600*t):s=48000', '-t', '4', '-c:a', 'aac', path.join(ROOT, 'media', take)]);
+  execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', "aevalsrc=exprs='0.3*sin(2*PI*if(between(t,1,3.6),600,1500)*t)':s=48000", '-t', '5', '-c:a', 'aac', path.join(ROOT, 'media', take)]);
   row(8, 6, story, 20, 3, { own: true, look: '{"stop":2.6}' });
   put.run(`flow-8b-${id}`, id, sec, 7, story, 'video/mp4', 20000, Date.now() + 9, 8000, 1, 'Somebody', link(8), 'public domain', null, null, null, '{"stop":1.4}');
   row(9, 8, file(9, 'green', 11, 'anullsrc=r=48000:cl=stereo'), 11, 3);
-  d.prepare('INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at) VALUES (?,?,?,8,?,4000,?)').run(`flow-take-${id}`, id, sec, take, Date.now() + 10);
+  d.prepare('INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, in_ms, out_ms) VALUES (?,?,?,8,?,5000,?,1050,3480)').run(`flow-take-${id}`, id, sec, take, Date.now() + 10);
 
   /* Making the files holds everything up for longer than the server keeps a connection open: let it be seen to have closed before it is used again. */
   await new Promise((ok) => setTimeout(ok, 250));
@@ -204,6 +209,14 @@ async function main() {
       if (!(low < full - 12 && low > full - 34)) bad.push(`he should be low under the voice: ${full} dB then ${low}`);
       if (!(gone < full - 38)) bad.push(`and gone after it (${gone} dB)`);
       if (!(voice > -30)) bad.push(`the line should be heard from the start of its shot (${voice} dB)`);
+      /* Its file has another note before the first word and after the last: neither is in the film, and the last word is whole. */
+      const first = db(out, S, S + 0.12, 600), end = db(out, S + 2.4, S + 2.55, 600), stray = db(out, S, length - 0.05, 1500);
+      if (!(first > voice - 8 && end > voice - 4)) bad.push(`the line should start on its first word and be heard to its last: ${first} and ${end} dB, ${voice} between`);
+      /* Sound and picture still together eight cuts in: the line is there where its shot starts, to a fiftieth of a second. */
+      const early = db(out, S - 0.06, S - 0.02, 600);
+      if (!(early < voice - 25)) bad.push(`the line is heard before its shot (${early} dB)`);
+      if (!(stray < -50)) bad.push(`what the microphone heard outside the words is in the film (${stray} dB)`);
+      if (Math.abs(spoken.dur - 3.1) > 0.011) bad.push(`2.6 seconds are read, and at the end of the film the shot should be on for those and half a second: ${spoken.dur}`);
       if (!(joinS > full - 6)) bad.push(`there is a hole between his two moments (${joinS} dB)`);
       console.log(`\n  his story ${seen.a} → ${seen.b}, on for ${H}s of the line ${seen.still} → ${seen.own}; he is at ${full} dB, ${low} under the voice, ${gone} after`);
     }
