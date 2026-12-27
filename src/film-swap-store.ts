@@ -20,7 +20,7 @@
 import { cueWords } from "./film-write.ts";
 import { movesBack, movesKept } from "./film-moved.ts";
 import { ulid } from "./id.ts";
-import type { Cue, CueLink } from "./film-cues.ts";
+import { hostOf, type Cue, type CueLink } from "./film-cues.ts";
 import { isReal } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { applyShotRules, parseFilmPlan, toldPlan, type FilmPlan, type MusicHere, type NextClip, type SectionRule } from "./film-plan.ts";
@@ -53,6 +53,8 @@ const alike = (a: unknown, b: unknown): boolean => {
   const flat = (v: unknown): unknown => (Array.isArray(v) ? v.map((x) => flat(x) ?? null) : v && typeof v === "object" ? Object.entries(v).filter(([, x]) => x !== undefined).sort(([x], [y]) => (x < y ? -1 : 1)).map(([k, x]) => [k, flat(x)]) : typeof v === "number" ? Math.round(v * 100) / 100 : v ?? null);
   return JSON.stringify(flat(a)) === JSON.stringify(flat(b));
 };
+/** What one is said to show. A few were kept under the name of the site they are from, which is nothing said. */
+const seenIn = (n: NextClip): string | null => (n.what && n.what !== hostOf(n.url) ? n.what : null);
 const unnamed = ({ what: _, ...n }: NextClip): NextClip => n;
 
 /**
@@ -77,7 +79,7 @@ function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: 
     /* The same clip, said to be somebody else's: it is credited to them from here on. Not on a shot with a file of the person's own, which isn't the link's. */
     const whose = !link && Boolean(cue.link && mine) && mine!.url === cue.link!.url && (!has.clip || [mine!.url, ...(mine!.then ?? []).map((n) => n.url)].includes(has.clip.stock?.url ?? "")) && ((cue.link!.who !== undefined && cue.link!.who !== mine!.who) || (cue.link!.terms !== undefined && cue.link!.terms !== mine!.terms));
     /* Only what its other clips are said to show is new: the same clips, and nothing on the shot is touched. */
-    const named = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && !alike(mine!.then?.map((n) => n.what), cue.link!.then?.map((n) => n.what));
+    const named = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && !alike(mine!.then?.map(seenIn), cue.link!.then?.map(seenIn));
     const other = !(cue.plain || cue.kind === x.picture.kind || (cue.kind === "wanted" && real)) || cueWords(cue.what) !== cueWords(x.picture.what);
     const again = link || whose, picture = again ? other || Boolean(has.clip) || has.picture || !real : other && !cue.link && !has.clip && !has.picture;
     /* A shot nobody talks over is on for as long as the script says, and a line for as long as it takes to say. */

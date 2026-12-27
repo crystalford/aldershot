@@ -218,6 +218,35 @@ export function wantedOf(film: ComputedFilm, finds: Find[], clips: FilmClip[]): 
   return out;
 }
 
+/** Parts of one video this near each other are fetched as one, and no more of it at a time than this. */
+export const NEAR_S = 30, TOGETHER_S = 300;
+/**
+ * ONE VIDEO, ONCE (decision 112). A film about one person comes back to the
+ * same video again and again: "Customer Syde Phil" had 131 clips from 22 of
+ * them, and each was a download of its own that started by asking the site
+ * for the whole video's details. Parts that are near each other are given
+ * one stretch that holds them all; the first to arrive goes on every shot it
+ * holds, and the rest come off the list (src/home-arriving.ts, tidyList).
+ * From one file, too, a clip can be stopped where the last one ended
+ * (decision 108) and run on without a seam.
+ */
+export function windowsOf(wanted: Wanted[]): Array<{ from: number; to: number }> {
+  const own = wanted.map((w) => windowOf(w.find.startS, w.shotS, w.spoken)), out = own.map((x) => ({ ...x }));
+  const byUrl = new Map<string, number[]>();
+  wanted.forEach((w, k) => byUrl.set(w.find.url, [...(byUrl.get(w.find.url) ?? []), k]));
+  for (const ks of byUrl.values()) {
+    let run: number[] = [], from = 0, to = 0;
+    const close = (): void => { for (const k of run) out[k] = { from, to }; };
+    for (const k of [...ks].sort((a, b) => own[a].from - own[b].from || own[a].to - own[b].to)) {
+      if (run.length && own[k].from - to <= NEAR_S && Math.max(to, own[k].to) - from <= TOGETHER_S) { run.push(k); to = Math.max(to, own[k].to); continue; }
+      close();
+      run = [k]; ({ from, to } = own[k]);
+    }
+    close();
+  }
+  return out;
+}
+
 /** Put each on the list, once: a find already asked for (done, failed or waiting) is not asked for again. Returns how many are new. */
 export async function queueWanted(db: D1Database, userId: string, projectId: string, wanted: Wanted[], now = Date.now()): Promise<number> {
   if (!wanted.length) return 0;
@@ -225,9 +254,10 @@ export async function queueWanted(db: D1Database, userId: string, projectId: str
     `INSERT OR IGNORE INTO home_fetch_jobs (id, user_id, project_id, section, block, url, from_s, to_s, at_s, channel, title, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
+  const wins = windowsOf(wanted);
   const res = await db.batch(
-    wanted.map((w) => {
-      const win = windowOf(w.find.startS, w.shotS, w.spoken);
+    wanted.map((w, k) => {
+      const win = wins[k];
       /* Whose and what: Scout's own words for his finds, and what checking a pasted link found for a link. */
       return ins.bind(hex(8), userId, projectId, w.ref.section, w.ref.i, w.find.url, win.from, win.to, Math.max(0, w.find.startS), w.find.channel ?? w.find.check?.who ?? null, w.find.title || w.find.check?.title || w.what?.trim() || null, now);
     }),

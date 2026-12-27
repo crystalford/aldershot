@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sha256 } from "../src/auth.ts";
 import { ACCESS_S, allow, ASK_MS, askMark, askMarked, challenge, clientOf, connections, didLately, disconnect, fetchable, keyUser, nextCookie, nextFrom, OAuthError, protectedResource, readAsk, redirectOk, REFRESH_S, registerClient, serverMetadata, STOPS, token, type Asked } from "../src/connect-auth.ts";
-import { E, headerValue, LEGACY, mcpAnswer, MODERN, type McpServer } from "../src/connect-mcp.ts";
+import { E, headerValue, LEGACY, mcpAnswer, MODERN, type McpServer, type ToolResult } from "../src/connect-mcp.ts";
 import { addPieces, materialOf, putPieceAway } from "../src/material.ts";
 import { usePiece } from "../src/material-use.ts";
 import { connectServer, INSTRUCTIONS, TOOLS } from "../src/connect-tools.ts";
@@ -244,12 +244,12 @@ test("a message that isn't one is refused by its shape, and a tool nobody has is
 });
 
 const U = "https://archive.org/details/plow", SCRIPT = `# The plough\n\nThe grass held the soil for ten thousand years.\n[clip: Prairie grass | ${U} | 0:30-0:36 | Prelinger | public domain]\n\nThen the ploughs came.\n\n# After\n\nSome of them went west.`;
-const said = (r: { content: Array<{ text: string }>; isError?: boolean }) => r.content[0].text;
+const said = (r: { content: ToolResult["content"]; isError?: boolean }) => (r.content[0] as { text: string }).text;
 
 test("the tools are the same list every time, each says whether it changes anything, and none of them deletes, exports or spends", () => {
-  assert.deepEqual(TOOLS.map((t) => t.name), ["list_films", "get_film", "script_format", "start_film", "add_to_film", "preview_script_change", "change_script", "put_script_back", "start_collecting", "read_material", "add_material", "add_notes"]);
+  assert.deepEqual(TOOLS.map((t) => t.name), ["list_films", "get_film", "look_at_film", "look_at_shot", "find_words", "change_shot", "script_format", "start_film", "add_to_film", "preview_script_change", "change_script", "put_script_back", "start_collecting", "read_material", "add_material", "add_notes"]);
   for (const t of TOOLS) assert.ok(/^[a-z_]{1,64}$/.test(t.name) && t.title && t.description && t.annotations.title === t.title && t.annotations.destructiveHint === false && (t.inputSchema as any).type === "object", t.name);
-  assert.deepEqual(TOOLS.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name), ["start_film", "add_to_film", "change_script", "put_script_back", "start_collecting", "add_material", "add_notes"]);
+  assert.deepEqual(TOOLS.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name), ["change_shot", "start_film", "add_to_film", "change_script", "put_script_back", "start_collecting", "add_material", "add_notes"]);
   assert.match(INSTRUCTIONS, /Before writing or changing any script, call read_material/);
   assert.ok(!/delete|export|render|scout|sort_/.test(TOOLS.map((t) => t.name).join(" ")));
   assert.match(INSTRUCTIONS, /Never make one up/);

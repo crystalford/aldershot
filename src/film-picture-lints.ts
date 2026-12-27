@@ -56,7 +56,7 @@ export const SAME_RUN = 3;
 /** How many of a finding's shots are named: the first few, and the sentence carries the count. */
 export const PICTURE_SHOWS = 4;
 
-export type PictureCheck = "held" | "drawn" | "design" | "read";
+export type PictureCheck = "held" | "drawn" | "design" | "read" | "talk" | "uncut" | "again";
 export interface PictureItem { /** The shot, as "section:i". */ ref: string; startS: number; label: string; note: string }
 export interface PictureFinding { kind: PictureCheck; name: string; text: string; items: PictureItem[] }
 
@@ -65,6 +65,9 @@ export const PICTURE_CHECKS: Record<PictureCheck, string> = {
   drawn: "Drawings in a row",
   design: "The same design again",
   read: "Too much to read",
+  talk: "A long time without hearing them",
+  uncut: "One clip under a long line",
+  again: "The same moment twice",
 };
 
 const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
@@ -92,6 +95,9 @@ function runs(shots: ReadonlyArray<PlayShot>, keep: (s: PlayShot) => boolean, sa
   return out.filter((r) => r.length);
 }
 
+/** The fewest times anybody is heard for the film to be one that goes back and forth; how long the narrator talks before that has stopped; how long one clip is looked at while they do; and how much of a moment has to be the same. */
+export const PACE_LEAST = 3, TALK_S = 40, UNCUT_S = 8, AGAIN_S = 1;
+
 /** `cards` is the shots that are a text card, as "section:i": a card has one design and nobody can give it another, so it neither counts toward the same design again nor ends a run of it. */
 export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<string> = new Set()): PictureFinding[] {
   const out: PictureFinding[] = [];
@@ -115,6 +121,25 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
 
   const dense = shots.filter((s) => drawn(s) && s.dur > 0 && wordsOf(s).length / s.dur > MAX_CPS);
   if (dense.length) add("read", `${n(dense.length, "drawing has", "drawings have")} more words than can be read in the time ${dense.length === 1 ? "it is" : "they are"} on screen. Cut the words, or give the shot longer.`, dense.map((s) => item(s, `${wordsOf(s).length} characters in ${Math.round(s.dur)} seconds`)));
+
+  /* THE PACE (decision 111), in a film that has people heard in it. */
+  const theirs = (s: PlayShot) => Boolean(s.clip?.sound);
+  if (shots.filter(theirs).length >= PACE_LEAST) {
+    const long = runs(shots, (s) => !theirs(s) && !s.title && s.look !== "credits", (a, b) => a.section === b.section, true).map((r) => ({ r, s: r.reduce((k, x) => k + x.dur, 0) })).filter((x) => x.s > TALK_S);
+    if (long.length) add("talk", `${long.length === 1 ? "In one place" : `In ${long.length} places`} you talk for more than ${TALK_S} seconds before anybody else is heard. Put a few words of theirs in the middle, or make it shorter.`, long.map((x) => item(x.r[0]!, `${Math.round(x.s)} seconds from here`)));
+
+    const one = shots.filter((s) => s.look === "clip" && s.clip && !s.montage && !theirs(s) && s.sound.mode === "vo" && s.dur > (s.clip.view?.drain ? UNCUT_S * 1.5 : UNCUT_S));
+    if (one.length) add("uncut", `${n(one.length, "line has", "lines have")} one clip under ${one.length === 1 ? "it" : "them"} for more than ${UNCUT_S} seconds. Cut to another clip part of the way through.`, one.map((s) => item(s, `${Math.round(s.dur)} seconds`)));
+
+    const seen: PlayShot[] = [], twice: Array<[PlayShot, PlayShot]> = [];
+    for (const s of shots) {
+      if (s.look !== "clip" || !s.find || s.clip?.view?.drain || s.montage) continue;
+      const was = seen.find((x) => x.find!.url === s.find!.url && Math.min(x.find!.atS + x.dur, s.find!.atS + s.dur) - Math.max(x.find!.atS, s.find!.atS) > AGAIN_S);
+      if (was) twice.push([was, s]);
+      seen.push(s);
+    }
+    if (twice.length) add("again", `${n(twice.length, "shot uses", "shots use")} a moment of a video that is in the film already. Use another part of it.`, twice.map(([was, s]) => item(s, `the same as scene ${was.sceneN}, shot ${was.shot}`)));
+  }
 
   return out;
 }

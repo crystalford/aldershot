@@ -24,7 +24,7 @@ export const SERVER = { name: "aldershot", title: "Aldershot", version: "1.0.0" 
 export const E = { parse: -32700, request: -32600, method: -32601, params: -32602, headers: -32020, version: -32022 } as const;
 
 export interface ToolDef { name: string; title: string; description: string; inputSchema: Record<string, unknown>; annotations: { title: string; readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean } }
-export interface ToolResult { content: Array<{ type: "text"; text: string }>; isError?: boolean }
+export interface ToolResult { content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }>; isError?: boolean }
 export interface McpReply { status: number; body?: unknown }
 export interface McpServer { instructions: string; tools: readonly ToolDef[]; call(name: string, args: Record<string, unknown>): Promise<ToolResult> }
 

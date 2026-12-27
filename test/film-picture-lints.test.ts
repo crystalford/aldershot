@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { DRAWN_RUN, HOLD_S, PICTURE_CHECKS, PICTURE_SHOWS, SAME_RUN, pictureLints } from "../src/film-picture-lints.ts";
+import { DRAWN_RUN, HOLD_S, PICTURE_CHECKS, PICTURE_SHOWS, SAME_RUN, TALK_S, UNCUT_S, pictureLints } from "../src/film-picture-lints.ts";
 import { MAX_CPS } from "../src/captions.ts";
 import { levelOf, movesOf, standing, whyOf, type Counts } from "../src/film-standing.ts";
 import { createFilmFromScript, editShot, filmFrom, filmNow, getFilmPlan } from "../src/film-store.ts";
@@ -172,4 +172,31 @@ test("a card among drawings is left out by where it is in the film: the three af
   assert.deepEqual(shots.slice(0, 4).map((x) => [x.faint, x.drawing?.design]), [[false, "quote"], [false, "quote"], [false, "quote"], [false, "quote"]], "four quotes on screen, the first of them a card");
   const found = standing(made, shots).findings.find((f) => f.kind === "design")!;
   assert.deepEqual(found.items, [{ ref: `${refs[1]!.section}:1`, startS: shots[1]!.startS, label: "A quote", note: "the first of 3, Quote" }]);
+});
+
+/* THE PACE (decision 111): a film that goes back and forth between somebody and the narrator. */
+const them = (o: Partial<PlayShot> = {}): Partial<PlayShot> => clip({ clip: { src: "/media/them.mp4", fromS: 0, durS: 60, sound: true }, sound: { mode: "sync" } as never, ...o });
+const over = (o: Partial<PlayShot> = {}): Partial<PlayShot> => clip({ clip: { src: "/media/q.mp4", fromS: 0, durS: 60, sound: false }, sound: { mode: "vo", take: null } as never, ...o });
+
+test("the narrator talks for a long time before anybody else is heard: said with where it starts, and only in a film where people are heard", () => {
+  const talk = [over(), over(), over(), over(), over(), over(), over()];
+  const f = one(film(them(), ...talk, them(), them()), "talk");
+  assert.match(f.text, new RegExp(`^In one place you talk for more than ${TALK_S} seconds`));
+  assert.deepEqual(f.items.map((i) => [i.ref, i.note]), [["s1:1", "42 seconds from here"]]);
+  assert.deepEqual(kinds(film(them(), ...talk, them())), [], "two people heard is not that kind of film");
+  assert.deepEqual(kinds(film(them(), over(), over(), over(), them(), over(), over(), over(), over(), them())), []);
+});
+
+test("one clip under a long line, and longer for one that is stopped", () => {
+  assert.deepEqual(one(film(them(), them(), them(), over({ dur: UNCUT_S + 2 })), "uncut").items.map((i) => i.note), [`${UNCUT_S + 2} seconds`]);
+  const held = { src: "/media/q.mp4", fromS: 0, durS: 60, sound: false, view: { box: [0, 0, 1, 1], push: 0.1, drain: 0.1 } } as never;
+  assert.deepEqual(kinds(film(them(), them(), them(), over({ dur: UNCUT_S + 2, clip: held }))), []);
+  assert.deepEqual(kinds(film(them({ dur: 24 }), them(), them())), [], "somebody talking is on for as long as they talk");
+});
+
+test("a moment of a video that is in the film already", () => {
+  const at = (url: string, atS: number) => ({ find: { url, source: "", atS } as never });
+  const f = one(film(them(at("a", 10)), them(at("b", 10)), them(at("a", 40)), over(at("a", 13))), "again");
+  assert.deepEqual(f.items.map((i) => [i.ref, i.note]), [["s1:3", "the same as scene 1, shot 1"]]);
+  assert.deepEqual(kinds(film(them(at("a", 10)), them(at("a", 15.5)), them(at("a", 30)))), [], "straight on from it is not the same moment");
 });
