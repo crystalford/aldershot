@@ -81,11 +81,12 @@ function python() {
   return py;
 }
 
-function alignOne(wav, words) {
+/** `quote`: the words are somewhere in it, with other speech round them (src/clip-words.ts). */
+function alignOne(wav, words, quote = false) {
   return new Promise((resolve) => {
     const p = python();
     pyQueue.push({ resolve });
-    p.stdin.write(JSON.stringify({ wav, words }) + "\n");
+    p.stdin.write(JSON.stringify({ wav, words, ...(quote ? { quote: true } : {}) }) + "\n");
   });
 }
 
@@ -242,7 +243,7 @@ export async function alignHandler(body, res, json, jsonError) {
       const pcm = Buffer.alloc(bytes);
       readSync(fd, pcm, 0, bytes, from);
       writeFileSync(slice, Buffer.concat([wavHeader(bytes), pcm]));
-      results.push(await alignOne(slice, w.words || []));
+      results.push(await alignOne(slice, w.words || [], Boolean(w.quote)));
     }
   } finally {
     closeSync(fd);

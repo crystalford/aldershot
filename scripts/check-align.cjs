@@ -117,6 +117,9 @@ async function main() {
   const windows = [
     { startMs: 0, endMs: 3400, words: withGap },
     { startMs: 2000, endMs: 3400, words: ["at", "this", "moment"] },
+    /* Three words with others said either side of them, as a clip's quote is (src/clip-words.ts). And three that aren't said at all. */
+    { startMs: 500, endMs: 3400, words: ["curiosity", "beside", "me"], quote: true },
+    { startMs: 0, endMs: 3400, words: ["customer", "service", "closed"], quote: true },
   ];
 
   const res = await post({ url: path.resolve(WAV), windows });
@@ -125,7 +128,7 @@ async function main() {
     return;
   }
 
-  const [whole, tail] = res.body.results;
+  const [whole, tail, quote, absent] = res.body.results;
   if (!whole?.ok) return fail(`the whole-clip window failed: ${whole?.error}`);
   if (!tail?.ok) return fail(`the tail window failed: ${tail?.error}`);
 
@@ -169,6 +172,18 @@ async function main() {
     bad += 1;
   }
 
+  if (!quote?.ok) { console.log(`  ✘ the quote failed: ${quote?.error}`); bad += 1; }
+  else {
+    const near = (got, want, what) => { if (got === null || Math.abs(got + 0.5 - want) * 1000 > FRAME_MS) { console.log(`  ✘ the quote's ${what} is ${got === null ? "missing" : (got + 0.5).toFixed(3)}, not ${want}`); bad += 1; } };
+    near(quote.timings[0][0], TRUTH[3][1], "start");
+    near(quote.timings[2][1], TRUTH[5][2], "end");
+    near(quote.before, TRUTH[2][2], "word before it ends");
+    near(quote.after, TRUTH[6][1], "word after it starts");
+    if (quote.timings.length !== 3 || Math.abs(quote.levels.length - 290) > 2) { console.log(`  ✘ the quote came back as ${quote.timings.length} words and ${quote.levels.length} levels`); bad += 1; }
+    const sure = (q) => q.timings.reduce((n, t) => n + t[2], 0) / q.timings.length;
+    if (sure(quote) < 0.8 || (absent?.ok && sure(absent) > 0.35)) { console.log("  ✘ words that are said and words that aren't can't be told apart"); bad += 1; }
+  }
+
   /*
    * AND THE SAME CLIP IN STEREO, because the fixture is mono and a mono
    * fixture cannot tell you whether anything asked for mono.
@@ -205,7 +220,7 @@ async function main() {
   }
 
   if (bad) return fail(`${bad} word(s) outside the hand reading`);
-  console.log(`✔ align — ${TRUTH.length} words placed inside the hand reading, window offsets honoured, stereo mixed down`);
+  console.log(`✔ align — ${TRUTH.length} words placed inside the hand reading, window offsets honoured, a quote found among other words, stereo mixed down`);
 }
 
 function post(body) {

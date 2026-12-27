@@ -32,12 +32,13 @@ import { advanceHunt } from "./film-hunt-run.ts";
 import { runPile, type PileWork } from "./pile-store.ts";
 import type { Env } from "./env.ts";
 import type { Plan } from "./plans.ts";
-import { advance, failJob, finishJob, getJobs, startJob } from "./jobs.ts";
+import { advance, createJob, failJob, finishJob, getJobs, startJob } from "./jobs.ts";
 import { stepper } from "./job-steps.ts";
 import { alignSource } from "./align-source.ts";
 import { runJudge } from "./judge-run.ts";
 import { runTake } from "./take-run.ts";
 import { runFilmTake } from "./film-take-run.ts";
+import { runFilmWords } from "./film-words.ts";
 import { runFilmDraw } from "./film-drawings.ts";
 import { loopStep } from "./loop-run.ts";
 import { runDepth } from "./film-depth.ts";
@@ -173,6 +174,8 @@ export type JobMessage =
   | { type: "take"; jobId: string; userId: string; beatId: string }
   /* A take of a film's line: the same job, a different row (src/film-take-run.ts). */
   | { type: "film-take"; jobId: string; userId: string; takeId: string }
+  /* Finding the words of a film's clips in their sound, a dozen at a time (src/film-words.ts). */
+  | { type: "film-words"; jobId: string; userId: string; projectId: string }
   /* Sketch drawing a film's shots. The rows already exist, one per shot, so a
      shot being drawn is stored before this is sent (src/film-drawings.ts). */
   | { type: "film-draw"; jobId: string; userId: string; projectId: string; ids: string[] }
@@ -505,6 +508,17 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
          page; the job that tried is still a finished job. */
       await finishJob(env.DB, msg.jobId);
       if (out.failed) console.log(`[film-draw] ${msg.projectId}: ${out.drawn} drawn, ${out.failed} not`);
+      return;
+    }
+    case "film-words": {
+      await startJob(env.DB, msg.jobId, "finding the words in its clips");
+      const got = await runFilmWords(env, msg.userId, msg.projectId, undefined, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `found the words in ${n} of ${of} clips`));
+      await finishJob(env.DB, msg.jobId);
+      /* The next few, as a job of their own; none when nothing could be done with these. */
+      if (got.done && got.left > 0 && env.JOBS) {
+        const next = await createJob(env.DB, { user_id: msg.userId, type: "words", ref_id: msg.projectId });
+        await env.JOBS.send({ ...msg, jobId: next.id });
+      }
       return;
     }
     case "film-depth": {

@@ -727,6 +727,16 @@ export const clipShortSays = (durMs: number): string => `The clip ends at ${clip
 /** Whose sound the shot has while a clip is on it, and the button that changes it (the canvas's "Use its own sound"). */
 export const CLIP_QUIET = "Its own sound is off: your line plays over it, or silence.";
 export const CLIP_HEARD = "You hear the clip’s own sound on this shot. Your line isn’t played here and doesn’t need recording.";
+/** Where it is cut, when that is by the words of its line (src/clip-words.ts): said, since the times below aren't the ones it was given. */
+export const CLIP_UNHEARD = "The words of this line weren’t found in the clip’s sound, so it plays the times it was given. If the line isn’t word for word what is said, put it right in the script and it is looked for again.";
+export function clipCutSays(clip: Pick<FilmClip, "words" | "unheard" | "fromMs">, line: string | undefined): string {
+  if (clip.unheard) return CLIP_UNHEARD;
+  const said = (line ?? "").replace(/\[[^\]]*\]/g, " ").replace(/[“”"]/g, "").split(/\s+/).filter((w) => /[\p{L}\d]/u.test(w)), w = clip.words;
+  if (!w || said.length < 2) return "";
+  const bare = (t: string): string => t.replace(/^[^\p{L}\d$]+|[^\p{L}\d%]+$/gu, "");
+  const ends = w.hand ? "It stops where you said." : `It stops right after “${bare(said.at(-1)!)}”${w.mid ? ", between that word and the next one they say" : ""}.`;
+  return `It is cut on its words. It starts on “${bare(said[0])}”. ${ends}`;
+}
 export const CLIP_SOUND_ON = "Use its own sound";
 export const CLIP_SOUND_OFF = "Use my line instead";
 export const CLIP_LIMIT = "A video file, up to 95 MB, or a photo.";
@@ -814,7 +824,7 @@ export function clipBar(length: string): string {
 
 /** What the strip says where several clips run under one line (decision 99). */
 const cutsSay = (n: number, secs: number): string => (n === 1 ? "One of the clips under this line is in." : `${n} clips run under this line, in this order, about ${Math.max(1, Math.round(secs / n))} seconds each.`);
-function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | null, quiet: string, moments = "", shotS = 0, stills: FilmClip[] = [], montage = false): string {
+function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | null, quiet: string, moments = "", shotS = 0, stills: FilmClip[] = [], montage = false, line?: string): string {
   const under = clip?.cut !== undefined;
   /* More than one still on the shot: all of them, in the order a montage cuts through them, each with its own way off. */
   const strip =
@@ -881,7 +891,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
              <video playsinline preload="metadata" src="${esc(clipSrc(clip))}${clip.fromMs ? `#t=${(clip.fromMs / 1000).toFixed(1)}` : ""}" style="${frame}"></video>
              ${clipBar(clip.durMs ? clipWhen(clip.durMs) : "0:00")}
            </div>
-           <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}"><span data-content>${clipSaysFrom(clip.fromMs)}</span> ${clip.ownSound ? CLIP_HEARD : CLIP_QUIET}</div>
+           <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}"><span data-content>${clipSaysFrom(clip.fromMs)}</span> ${clip.ownSound ? CLIP_HEARD : CLIP_QUIET}${clip.ownSound && clipCutSays(clip, line) ? `<div data-content class="clip-words" style="margin-top:6px">${esc(clipCutSays(clip, line))}</div>` : ""}</div>
            <form method="post" action="/p/${esc(projectId)}/film/shot/clip/start" style="margin:10px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
              <input type="hidden" name="at" value="${esc(at)}">
              <label for="clip-start" style="font-size:${SIZE.meta};color:${C.ink70}">${CLIP_START}</label>
@@ -893,7 +903,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
            <form method="post" action="/p/${esc(projectId)}/film/shot/clip/end" style="margin:8px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
              <input type="hidden" name="at" value="${esc(at)}">
              <label for="clip-end" style="font-size:${SIZE.meta};color:${C.ink70}">${CLIP_END}</label>
-             <input data-content id="clip-end" name="end" inputmode="decimal" autocomplete="off" value="${clipEndText(clip.fromMs, shotS)}" style="width:72px;font-family:inherit;font-size:13px;padding:5px 8px;border-radius:7px;border:1px solid ${C.hairline};background:transparent;color:${C.ink};font-variant-numeric:tabular-nums">
+             <input data-content id="clip-end" name="end" inputmode="decimal" autocomplete="off" value="${clipEndText(clip.fromMs, clip.words && clip.look?.stop ? clip.look.stop : shotS)}" style="width:72px;font-family:inherit;font-size:13px;padding:5px 8px;border-radius:7px;border:1px solid ${C.hairline};background:transparent;color:${C.ink};font-variant-numeric:tabular-nums">
              <button type="submit" style="${quiet}">Set</button>
              <button type="button" class="clip-here" data-box="clip-end" title="Play or drag the clip to where it should stop, then press this" style="${quiet}">${CLIP_END_HERE}</button>
              <span style="font-size:${SIZE.meta};color:${C.ink45}">${CLIP_END_SAYS}</span>
@@ -1354,7 +1364,7 @@ export function renderShot(d: ShotPageData): string {
       ["scout", unheardBlock(d.projectId, at, unheard, quiet)],
       ["material", d.material ? materialBlock(d.projectId, at, d.material) : ""],
       ["gen", d.gen ? genForm(d.projectId, at, b.dur, d.gen, button, b.look ?? d.look ?? LOOK_DEFAULT) : ""],
-      ["upload", CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage") : ""],
+      ["upload", CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage", b.sound.said) : ""],
       [
         "lib",
         (libs ? stockBlock(d.projectId, at, stockWords(STOCK_KINDS.includes(b.picture.kind) ? b.picture.what : b.sound.text), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet, d.lib ?? { asks: "NASA and the Internet Archive", q: "", nasa: true }, STOCK_KINDS.includes(b.picture.kind) ? commonsBlock(d.projectId, at, d.commons ?? null, d.stockWhy ?? null, quiet) : "") + (d.lib?.talk ? talkGroup(d.projectId, at, d.lib.q, d.lib.talk.search, d.lib.talk.voices, d.now) : "") : "") +
