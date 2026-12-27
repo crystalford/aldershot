@@ -26,7 +26,6 @@
  *
  * No backticks in the script body.
  */
-import { recordRing } from "../icons.ts";
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { montageCuts } from "../../film-montage.ts";
 import { forReading, TAKE_ROOM, voiceEnds, withRough } from "../../film-record.ts";
@@ -83,7 +82,7 @@ export function renderRecorder(projectId: string): string {
 .rr-left{display:flex;gap:8px;flex-wrap:wrap}
 .rr-right{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .rr-ring{position:relative;width:74px;height:74px}
-.rr-ring svg{position:absolute;inset:0;width:74px;height:74px;transform:rotate(-90deg);pointer-events:none}
+.rr-ring::before{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;background:conic-gradient(${C.ink} calc(var(--full,0)*1turn),rgba(236,236,241,0.14) 0);-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(closest-side,transparent calc(100% - 3px),#000 calc(100% - 2px))}
 #rec-room .rr-go{position:absolute;inset:7px;width:60px;height:60px;border-radius:50%;padding:0;background:${ACCENT.red};color:#fff;display:grid;place-items:center;font-size:23px;font-variant-numeric:tabular-nums;transition:transform .12s ease-out,background .15s}
 #rec-room .rr-go:hover{filter:brightness(1.08)}
 #rec-room .rr-go:active{transform:scale(.94)}
@@ -98,8 +97,8 @@ export function renderRecorder(projectId: string): string {
 .rr-is{display:block;margin-top:3px;font-size:${SIZE.meta};color:${C.ink45}}
 .rr-pick{max-width:210px;font-family:inherit;font-size:${SIZE.secondary};color:${C.ink70};background:rgba(236,236,241,0.06);border:none;border-radius:${RADIUS.input};padding:8px 9px}
 .rr-pick option{background:${C.surface};color:${C.ink}}
-@media (max-width:1000px){.rr-body{grid-template-columns:minmax(0,1fr)}.rr-side{display:none}.rr-work{--rr-w:min(100%,calc((100vh - 446px) * 1.7778))}}
-@media (max-width:640px){.rr-top>div:first-child>span:last-child{margin-left:0!important;width:100%}.rr-close{margin-left:auto}#rec-room .rr-seg button{padding:6px 8px}.rr-dock{min-height:0}.rr-stage{min-width:100%}.rr-dock{grid-template-columns:1fr auto 1fr;gap:10px}.rr-dock.done{display:flex;flex-direction:column}.rr-key,.rr-pick{display:none}.rr-line{font-size:20px}.rr-body{padding-bottom:max(16px,env(safe-area-inset-bottom))}}
+@media (width<=1000px){.rr-body{grid-template-columns:minmax(0,1fr)}.rr-side{display:none}.rr-work{--rr-w:min(100%,calc((100vh - 446px) * 1.7778))}}
+@media (width<=640px){.rr-top>div:first-child>span:last-child{margin-left:0!important;width:100%}.rr-close{margin-left:auto}#rec-room .rr-seg button{padding:6px 8px}.rr-dock{min-height:0}.rr-stage{min-width:100%}.rr-dock{grid-template-columns:1fr auto 1fr;gap:10px}.rr-dock.done{display:flex;flex-direction:column}.rr-key,.rr-pick{display:none}.rr-line{font-size:20px}.rr-body{padding-bottom:max(16px,env(safe-area-inset-bottom))}}
 @media (hover:none){.rr-key{display:none}}
 @media (prefers-reduced-motion:reduce){#rec-room{animation:none}.rr-line{animation:none!important}.rr-dot,.rr-line span,.rr-stage{transition:none}}
 </style>
@@ -120,7 +119,7 @@ export function renderRecorder(projectId: string): string {
       <div class="rr-line"><p data-content></p></div>
       <div class="rr-dock">
         <div class="rr-left"></div>
-        <div class="rr-ring">${recordRing(C.ink)}<button type="button" class="rr-go" aria-label="Record"><span class="rr-dot"></span></button></div>
+        <div class="rr-ring"><button type="button" class="rr-go" aria-label="Record"><span class="rr-dot"></span></button></div>
         <div class="rr-right"></div>
         <div class="rr-says" data-content aria-live="polite"></div>
       </div>
@@ -146,7 +145,7 @@ const INK = "${C.ink}", DIM = "rgba(236,236,241,0.34)", BLUE = "${ACCENT.gold}",
 const room = document.getElementById("rec-room"), now = document.getElementById("now"), player = now && now.player;
 if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   const q = (c) => room.querySelector("." + c), make = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; };
-  const el = { title: q("rr-title"), count: q("rr-count"), bar: q("rr-bar"), stage: q("rr-stage"), you: q("rr-you"), wave: q("rr-wave"), line: q("rr-line"), dock: q("rr-dock"), left: q("rr-left"), right: q("rr-right"), go: q("rr-go"), dot: q("rr-dot"), arc: q("rr-arc"), says: q("rr-says"), lines: q("rr-lines"), glow: q("rr-glow"), pick: q("rr-pick"), sits: q("rr-sits"), ring: q("rr-ring") };
+  const el = { title: q("rr-title"), count: q("rr-count"), bar: q("rr-bar"), stage: q("rr-stage"), you: q("rr-you"), wave: q("rr-wave"), line: q("rr-line"), dock: q("rr-dock"), left: q("rr-left"), right: q("rr-right"), go: q("rr-go"), dot: q("rr-dot"), says: q("rr-says"), lines: q("rr-lines"), glow: q("rr-glow"), pick: q("rr-pick"), sits: q("rr-sits"), ring: q("rr-ring") };
   const project = room.getAttribute("data-project"), still = matchMedia("(prefers-reduced-motion: reduce)").matches, KEY = matchMedia("(hover: none)").matches ? "the red button" : "Space";
   const keep = (k, v) => { try { localStorage.setItem("aldershot.record." + k, v); } catch (e) {} };
   const kept = (k) => { try { return localStorage.getItem("aldershot.record." + k); } catch (e) { return null; } };
@@ -163,7 +162,8 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   const keyOf = (s) => s.section + ":" + (s.shot - 1);
   const readLines = () => film.map((s, k) => ({ s, k, key: keyOf(s), text: s.sound.text || "" })).filter((x) => x.s.sound.mode === "vo" && !x.s.voice && x.text.trim() && x.s.look !== "credits");
   const done = (x) => { const h = has.get(x.key); return h ? h.is !== "failed" : Boolean(x.s.sound.take); };
-  const mmss = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+  /* The ring round the button: how much of it is lit, 0 to 1. */
+  const ring = (v) => el.ring.style.setProperty("--full", Math.max(0, Math.min(1, v)).toFixed(3));
   const say = (t, color) => { el.says.textContent = t; el.says.style.color = color || ""; };
 
   /* ── the microphone, and the camera ─────────────────────────────── */
@@ -339,7 +339,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     state = "ready"; take = null; wave = []; spoke = 0; warned = false;
     room.removeAttribute("data-rolling");
     player.lend(film, true); player.pause(); player.seek(lines[at].s.startS + 0.01);
-    el.stage.style.boxShadow = ""; el.arc.style.strokeDashoffset = "219.9";
+    el.stage.style.boxShadow = ""; ring(0);
     words(); light(-1); list(); dock(); press();
     say(said || (done(lines[at]) ? "You have this one. Record it again and the new one is used." : way === "roll" ? "Press " + KEY + ", read each line, and press it again to go to the next." : "Press " + KEY + ". You'll hear what comes before, then it's you."));
   };
@@ -507,7 +507,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
       t = (performance.now() - live.cut) / 1000;
       if (state === "count") {
         const left = Math.max(0, -t);
-        el.arc.style.strokeDashoffset = String((219.9 * left) / COUNT_S);
+        ring(1 - left / COUNT_S);
         const n = String(Math.max(1, Math.ceil((left / COUNT_S) * 3)));
         if (el.go.textContent !== n) el.go.textContent = n;
         if (t >= 0) { state = "rolling"; room.setAttribute("data-rolling", ""); dock(); say(way === "roll" ? "You're on. Press " + KEY + " for the next line." : "You're on. Press " + KEY + " when you're done."); }
@@ -520,7 +520,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
         quietest = Math.min(level, quietest + dt * 0.03);
         if (level > Math.max(0.2, quietest + 0.17)) spoke += dt;
         light(wordsAt(spoke) + (spoke > 0 ? 0 : 1));
-        el.arc.style.strokeDashoffset = "0";
+        ring(1);
         if (!still) el.stage.style.boxShadow = "0 0 0 2px rgba(224,106,106,0.85), 0 0 " + (22 + level * 70).toFixed(0) + "px rgba(224,106,106," + (0.10 + level * 0.32).toFixed(2) + ")";
         else el.stage.style.boxShadow = "0 0 0 2px rgba(224,106,106,0.85)";
       }
@@ -531,7 +531,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
       if (player.at() >= hearTo || !player.isPlaying()) halt();
     } else if (state === "ready") {
       /* The button answers your voice before anything is recorded, so a microphone that isn't working is seen here. */
-      el.arc.style.strokeDashoffset = String(219.9 * (1 - level));
+      ring(level);
     }
     draw(t); glow(ms);
     frame = requestAnimationFrame(tick);
