@@ -60,7 +60,7 @@ RUN /opt/venv/bin/python -c "import torchaudio; torchaudio.pipelines.MMS_FA.get_
 # commit, and the build fails if its bytes are not the ones that were tried.
 RUN /opt/venv/bin/pip install --no-cache-dir onnxruntime pillow \
   && mkdir -p /opt/depth \
-  && curl -fsSL -o /opt/depth/model.onnx \
+  && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o /opt/depth/model.onnx \
      https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model.onnx \
   && echo "afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c  /opt/depth/model.onnx" | sha256sum -c -
 # ── Where the faces are, for a short that follows the speaker ─
@@ -71,7 +71,7 @@ RUN /opt/venv/bin/pip install --no-cache-dir onnxruntime pillow \
 # by the onnxruntime already here. Pinned to one commit and checked by hash,
 # as the depth model is.
 RUN mkdir -p /opt/faces \
-  && curl -fsSL -o /opt/faces/rfb320.onnx \
+  && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o /opt/faces/rfb320.onnx \
      https://raw.githubusercontent.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB/dffdddda9794a50607cba8f318507a28c1c27cab/models/onnx/version-RFB-320.onnx \
   && echo "34cd7e60aeff28744c657de7a3dc64e872d506741de66987f3426f2b79f88017  /opt/faces/rfb320.onnx" | sha256sum -c -
 # ── Where the eyes are, for Face Lock ─
@@ -85,7 +85,7 @@ RUN /opt/venv/bin/pip install --no-cache-dir opencv-python-headless
 # RNNoise model for the arnndn denoise filter (enhance-audio) — a general-
 # purpose model, not fine-tuned per-user; bundled at build time so no network
 # fetch happens per request. See https://github.com/richardpl/arnndn-models.
-RUN curl -fsSL -o std.rnnn https://raw.githubusercontent.com/richardpl/arnndn-models/master/std.rnnn
+RUN curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o std.rnnn https://raw.githubusercontent.com/richardpl/arnndn-models/master/std.rnnn
 # ── The generated picture ─────────────────────────────────────
 #
 # "Graphics are code, never pixels" (invariant 8), so a generated picture
@@ -125,8 +125,8 @@ RUN /opt/venv/bin/pip install --no-cache-dir fonttools brotli \
 # browser. Two files, pinned and checked by hash as the models are; there is
 # no npm in this image and nothing else here needs one.
 RUN mkdir -p /app/node_modules/@napi-rs/canvas /app/node_modules/@napi-rs/canvas-linux-x64-gnu \
-  && curl -fsSL -o /tmp/c.tgz https://registry.npmjs.org/@napi-rs/canvas/-/canvas-1.2.1.tgz \
-  && curl -fsSL -o /tmp/b.tgz https://registry.npmjs.org/@napi-rs/canvas-linux-x64-gnu/-/canvas-linux-x64-gnu-1.2.1.tgz \
+  && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o /tmp/c.tgz https://registry.npmjs.org/@napi-rs/canvas/-/canvas-1.2.1.tgz \
+  && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o /tmp/b.tgz https://registry.npmjs.org/@napi-rs/canvas-linux-x64-gnu/-/canvas-linux-x64-gnu-1.2.1.tgz \
   && echo "75314960a8b8784f58afd1652e2ee137f43ed795559a99c0d47aca913cc642e5a2570e4c5812f6ade2d701a5d4304366ccac6d96a602b42a75348790ab1fae10  /tmp/c.tgz" | sha512sum -c - \
   && echo "d7fef2f18c79f3d3dc404f17baf73464b47012c8c0d45a277d5f995944b8b3ea7023a01ae62f951d4840bfea51d7af7603e9888ee687e45a47f3df8214ad0d9e  /tmp/b.tgz" | sha512sum -c - \
   && tar -xzf /tmp/c.tgz -C /app/node_modules/@napi-rs/canvas --strip-components=1 \
