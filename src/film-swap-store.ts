@@ -25,7 +25,7 @@ import { ulid } from "./id.ts";
 import { hostOf, type Cue, type CueLink } from "./film-cues.ts";
 import { isReal } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
-import { applyShotRules, parseFilmPlan, toldPlan, type FilmPlan, type ClipLook, type MusicHere, type NextClip, type SectionRule } from "./film-plan.ts";
+import { applyShotRules, parseFilmPlan, parseSectionRule, toldPlan, type FilmPlan, type ClipLook, type MusicHere, type NextClip, type SectionRule } from "./film-plan.ts";
 import { CLIP_KINDS, clipOf, filmClips, isPhoto, type FilmClip } from "./film-clips.ts";
 import { drawingOf } from "./film-drawings.ts";
 import { asksIn, asksSay } from "./film-finish.ts";
@@ -62,8 +62,8 @@ const alike = (a: unknown, b: unknown): boolean => {
 /** What one is said to show. A few were kept under the name of the site they are from, which is nothing said. */
 const seenIn = (n: NextClip): string | null => (n.what && n.what !== hostOf(n.url) ? n.what : null);
 const unnamed = ({ what: _, ...n }: NextClip): NextClip => ({ ...n, look: unlocked(n.look) });
-/** How it is shown, but for Face Lock, being on at once with the others, and how long it holds on somebody: those are read from the link, so the clip on the shot is the same clip with it or without. */
-const unlocked = (k: ClipLook | undefined): ClipLook | undefined => { const { face: _f, beside: _b, linger: _l, ...rest } = k ?? {}; return Object.keys(rest).length ? rest : undefined; };
+/** How it is shown, but for Face Lock, being on at once with the others, how long it holds on somebody, and which word it is cut to on: those are read from the link, so the clip on the shot is the same clip with it or without. */
+const unlocked = (k: ClipLook | undefined): ClipLook | undefined => { const { face: _f, beside: _b, linger: _l, on: _o, ...rest } = k ?? {}; return Object.keys(rest).length ? rest : undefined; };
 const facesOf = (l: CueLink): boolean[] => [l, ...(l.then ?? [])].map((n) => Boolean(n.look?.face));
 const besideOf = (l: CueLink): boolean => Boolean(l.then?.length && [l, ...l.then].every((n) => n.look?.beside));
 
@@ -88,8 +88,8 @@ function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: 
     const link = Boolean(cue.link) && !same;
     /* The same clip, said to be somebody else's: it is credited to them from here on. Not on a shot with a file of the person's own, which isn't the link's. */
     const whose = !link && Boolean(cue.link && mine) && mine!.url === cue.link!.url && (!has.clip || [mine!.url, ...(mine!.then ?? []).map((n) => n.url)].includes(has.clip.stock?.url ?? "")) && ((cue.link!.who !== undefined && cue.link!.who !== mine!.who) || (cue.link!.terms !== undefined && cue.link!.terms !== mine!.terms));
-    /* Only what its other clips are said to show is new: the same clips, and nothing on the shot is touched. */
-    const named = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && !alike(mine!.then?.map(seenIn), cue.link!.then?.map(seenIn));
+    /* Only what its other clips are said to show, or which word one is cut to on, is new: the same clips, and nothing on the shot is touched. */
+    const named = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && !alike(mine!.then?.map((n) => [seenIn(n), n.look?.on]), cue.link!.then?.map((n) => [seenIn(n), n.look?.on]));
     /* The same clips, with their faces held or no longer held: said on the link, and nothing on the shot is touched. */
     const faced = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && !alike(facesOf(mine!), facesOf(cue.link!));
     const sided = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && besideOf(mine!) !== besideOf(cue.link!);
@@ -270,6 +270,8 @@ export async function swapIn(db: D1Database, projectId: string, script: string, 
   /* The order is the script's own now, and what it says is in the film is in it. */
   const kept = new Set(swap.plan.sections.map((s) => s.id));
   const off = b.rules.filter((r) => (r.on || r.held) && (["order", "drop", "declare"].includes(r.kind) || !kept.has(r.section) || unlinked(r))).map((r) => String(r.id));
+  /* Each is read as it will be when the film is next opened. One that can't be would leave a film no page could show, so nothing is written. */
+  for (const r of rows) parseSectionRule(JSON.parse(r.rule), r.id, true, Math.max(1, swap.plan.acts.length));
   const j = JSON.stringify, id = ulid(at);
   const put = (sql: string, list: unknown[]): D1PreparedStatement[] => (list.length ? [db.prepare(sql).bind(j(list))] : []);
   const V = "json_extract(m.value, '$.id')", S = "json_extract(m.value, '$.s')", I = "json_extract(m.value, '$.i')", F = "json_extract(m.value, '$.from')";

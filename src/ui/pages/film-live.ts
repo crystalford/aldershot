@@ -70,7 +70,7 @@ if (live) {
     const typed = Array.from(document.querySelectorAll("textarea, input[type=text], input[type=url], input:not([type])")).some((el) => el.value && el.value.trim() !== "" && el.defaultValue !== el.value);
     /* And a choice made on the page and not saved yet. */
     const chosen = Array.from(document.querySelectorAll("input[type=radio], input[type=checkbox]")).some((el) => el.checked !== el.defaultChecked);
-    return chosen || !!document.querySelector("#film-watch[open]") || (box && box.value.trim() !== "") || (state && state.textContent === "playing") || !!document.querySelector('.blk-rec[data-recording="1"], #rec-room:not([hidden])') || typed;
+    return chosen || !!(document.body && document.body.dataset && document.body.dataset.pulling) || !!document.querySelector("#film-watch[open]") || (box && box.value.trim() !== "") || (state && state.textContent === "playing") || !!document.querySelector('.blk-rec[data-recording="1"], #rec-room:not([hidden])') || typed;
   };
   /* Something said is being answered (src/ui/pages/film-talk.ts): it brings the film up to date itself, and plays what changed. A page loaded again under it lost both. */
   const answering = () => !!document.querySelector("#talk .film-dots");
@@ -215,8 +215,6 @@ if (live) {
               if (busyHere()) { cur().hidden = false; pulse = ""; }
               else {
                 settled = j.stamp;
-                /* The timeline is drawn outside the part that is redrawn in place. */
-                if (document.querySelector(".film-tracks")) { reload(); return; }
                 const was = faces();
                 document.addEventListener("film-redrawn", () => tell(was), { once: true });
                 document.dispatchEvent(new CustomEvent("film-changed", { detail: { why: "else", by, failed: () => { cur().hidden = false; again(); } } }));

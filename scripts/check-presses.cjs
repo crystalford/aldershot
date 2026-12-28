@@ -1987,6 +1987,39 @@ async function main() {
     } finally { await page.evaluate(() => localStorage.setItem("film-watch-auto", "false")); }
   });
 
+  /* THE EDGES (src/ui/pages/film-edges.ts, decision 147), by the mouse and by the keys. A card has no file to wait for. */
+  await press("the end of a card is pulled in on the timeline, the film is that much shorter, and Undo and the keys work on it", async () => {
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, edges", script: "[title: The morning | 9 seconds]\n\nHe walked in at nine and nobody said a word.\n\n[title: The evening | 4 seconds]" }, maxRedirects: 0 }), id = String(made.headers()["location"] || "").split("/")[2];
+    if (!id) return "no film was made";
+    const card = () => page.evaluate(() => JSON.parse(document.getElementById("film-parts").textContent).shots[0].t), long = () => page.evaluate(() => Number(document.querySelector(".tl-in").getAttribute("data-seek-total"))), says = () => page.locator("#tl-says").textContent();
+    await go(BASE + "/p/" + id + "/film?lens=timeline");
+    try {
+      await page.evaluate(() => { globalThis.samePage = true; });
+      const was = await long(), end = page.locator('.tl-pull button[data-edge="end"]');
+      await end.scrollIntoViewIfNeeded();
+      const b = await end.boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2, perS = await page.evaluate(() => document.querySelector(".tl-in").getBoundingClientRect().width / Number(document.querySelector(".tl-in").getAttribute("data-seek-total")));
+      await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x - perS * 3, y, { steps: 5 }); await page.mouse.move(x - perS * 5, y, { steps: 5 });
+      if ((await page.locator(".tl-tip").textContent()) !== "4 seconds") return "while it is pulled it says: " + (await page.locator(".tl-tip").textContent());
+      await page.mouse.up();
+      const cut = await until(async () => /\| 4 seconds\]/.test(await card()) || "the card is: " + (await card()), 15000);
+      if (cut !== true) return cut;
+      if (Math.abs(was - (await long()) - 5) > 0.2) return "the strip was " + was + " seconds and is " + (await long());
+      if (!(await page.evaluate(() => globalThis.samePage === true))) return "the page loaded itself again";
+      if (!/on for 4 seconds/.test(await says())) return "it says: " + (await says());
+      if (await page.locator("#film-watch[open]").count()) return "it was played back over the timeline as if somebody else had done it";
+      await page.locator("#tl-undo").click();
+      const back = await until(async () => /\| 9 seconds\]/.test(await card()) || "put back, the card is: " + (await card()), 15000);
+      if (back !== true) return back;
+      await until(async () => (await end.count()) === 1 && (await end.isVisible()) || "no", 5000);
+      await end.focus(); await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowRight");
+      const keyed = await until(async () => /\| 11 seconds\]/.test(await card()) || "by the keys, the card is: " + (await card()), 15000);
+      if (keyed !== true) return keyed;
+      await until(async () => /on for 11/.test(await says()) || "no", 5000);
+      await page.keyboard.press("Control+z");
+      return await until(async () => /\| 9 seconds\]/.test(await card()) || "Ctrl and Z left it: " + (await card()), 15000);
+    } finally { await page.request.post(BASE + "/api/projects/" + id + "/delete"); }
+  });
+
   /* CUT LIKE ANOTHER (src/film-rhythm.ts, decision 146). Measuring is the render machine's, so the video held against it is the fixture's, already measured. */
   await press("a film is cut like a video that was measured, played back with what changed, and all of it goes back", async () => {
     const at = (await SURFACES.expand({ base: BASE, fetchJson: async (u) => (await fetch(u)).json() })).urls.find((u) => /film\/rhythm\?id=fixture-rhythm-ready/.test(u));

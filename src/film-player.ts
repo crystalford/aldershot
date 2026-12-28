@@ -70,7 +70,7 @@ import { allBeside, CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, cutsOn, faceMarked, 
 import { claimsOf } from "./film-claims.ts";
 import type { Camera, CameraMove, MusicHere, SectionRule } from "./film-plan.ts";
 import { rampable, spanSays, type Ramp } from "./film-ramp.ts";
-import { BACK_S, onScreenS, phraseStarts } from "./film-pace.ts";
+import { BACK_S, cutsOnWords, onScreenS, phraseStarts } from "./film-pace.ts";
 import { lookOver, montageCuts, MONTAGE_LEAST, MONTAGE_MOST, musicEdges, tilesFor } from "./film-montage.ts";
 import { CHAPTER_S } from "./house.ts";
 import { barsIn, type Beat } from "./film-tempo.ts";
@@ -536,12 +536,15 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* Each cut's credit is on the frame while that cut is, when credits are on the picture. */
       /* Cut on the music (src/film-tempo.ts): its cuts begin on the bar lines of the film's music that fall inside the shot, and the pictures that get a bar are the ones that get on. With no beat to cut on, it is an equal share each. */
       /* Several clips under a line come in where its phrases start (src/film-pace.ts), while the film's rule for it is on. */
-      const edges = isMontage && b.montage?.music && parts.beat ? musicEdges(barsIn(parts.beat, b.startS, whole), stills.length) : under && wide.pace && mode === "vo" ? phraseStarts(b.sound.text, b.readS ?? b.dur, stills.length, take ? sayAt(take) : null) : null;
+      const phrased = isMontage && b.montage?.music && parts.beat ? musicEdges(barsIn(parts.beat, b.startS, whole), stills.length) : under && wide.pace && mode === "vo" ? phraseStarts(b.sound.text, b.readS ?? b.dur, stills.length, take ? sayAt(take) : null) : null;
+      /* And one somebody put on a word is cut to on it (decision 147). */
+      const find0 = under ? (parts.finds ?? []).filter((x) => x.ref.section === s.id && x.ref.i === i).at(-1) : undefined, onWord = (c: FilmClip): string | undefined => toldLook(c, find0)?.on;
+      const edges = under && mode === "vo" && !b.montage?.music ? cutsOnWords(phrased, stills.map((c) => (onWord(c) ? whenSaid(b.sound.text, onWord(c), b.readS ?? b.dur, null, take ? sayAt(take) : null) : null)), whole) : phrased;
       /* A quiet clip somebody else shot is pushed in on slowly, as a still is (decision 100). One of the person's own is left as they shot it, and one that is heard holds still. */
       /* One in a part of the screen, or slowed, is held still there: it is the look it was given, and nothing is added to it. */
       const pushed = (c: FilmClip, s: number): ReelLook | null => (c.look?.freeze ? { box: c.box ?? [0, 0, 1, 1], push: FREEZE_PUSH, drain: Math.min(1, Math.round((DRAIN_S / Math.max(0.1, s)) * 1000) / 1000) } : c.look?.place || c.look?.cover || (c.look?.rate && !(c.ownSound && mode === "sync")) ? { box: c.box ?? [0, 0, 1, 1], push: 0, ...(c.look.place ? { place: c.look.place } : {}), ...(c.look.rate && !(c.ownSound && mode === "sync") ? { rate: c.look.rate } : {}) } : plainly(c, s));
       const plainly = (c: FilmClip, s: number): ReelLook | null => (cutin && !c.box ? { box: [0, 0, 1, 1], push: 0 } : wide.touches && c.stock && !c.tillMs && !(c.ownSound && mode === "sync") && s >= PUSH_LEAST_S ? { box: c.box ?? [0, 0, 1, 1], push: CLIP_PUSH } : c.box ? { box: c.box, push: c.tillMs ? REEL_PUSH : 0 } : null);
-      const find0 = under ? (parts.finds ?? []).filter((x) => x.ref.section === s.id && x.ref.i === i).at(-1) : undefined, tiles = under && isMontage && allBeside(under, find0) ? tilesFor(stills.length) : null;
+      const tiles = under && isMontage && allBeside(under, find0) ? tilesFor(stills.length) : null;
       const onScreenCuts = edges && !tiles ? stills.slice(0, edges.length) : stills;
       /* All on at once, their credits are one line, and only where it is short enough to be read. A longer one is at the end. */
       const theirs = tiles ? `Credit: ${[...new Set(cutCredits.flatMap((c) => (c ? [c.replace(/^Credit: /, "")] : [])))].join(", ")}` : "", saidAll = creditOn && theirs.length > 8 && theirs.length <= CREDITS_MOST ? theirs : "";

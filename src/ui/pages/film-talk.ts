@@ -521,6 +521,11 @@ if (talk) {
       for (const d of main.querySelectorAll("details[data-scene]")) if (open.includes(d.getAttribute("data-scene"))) d.open = true;
     }
     lensHere();
+    /* The Timeline's strip, and the lines beside the player (src/ui/pages/film-timeline.ts): drawn outside the rest. How far along it somebody is stays. */
+    const strip = document.querySelector(".film-tracks"), nstrip = doc.querySelector(".film-tracks");
+    if (strip && nstrip) { const x = strip.querySelector(".tl-scroll") ? strip.querySelector(".tl-scroll").scrollLeft : 0; strip.innerHTML = nstrip.innerHTML; const s = strip.querySelector(".tl-scroll"); if (s) s.scrollLeft = x; }
+    const side = document.querySelector(".tl-side"), nside = doc.querySelector(".tl-side");
+    if (side && nside) side.innerHTML = nside.innerHTML;
     /* Where the film stands, under the player. */
     const sd = document.getElementById("stands"), ns = doc.getElementById("stands");
     if (sd && ns) sd.replaceWith(ns);

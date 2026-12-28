@@ -300,7 +300,7 @@ function one(items: Item[], e: Edit, shots: EditShot[]): Why | null {
       it.text = it.text.replace(L.find((x) => !x.startsWith("[")) ?? "\u0000", `"${text}"`);
       return null;
     }
-    case "say": if (s.heard) return "theirs"; if (!text) return "words"; it.text = [text, ...L.filter((x) => x.startsWith("[") && !(/^(?:closer|on screen|circle|arrow)$/.test(head(x)) && /\bon "|^\[closer/.test(x) && !stays(x, text)))].join("\n"); return null;
+    case "say": if (s.heard) return "theirs"; if (!text) return "words"; it.text = [text, ...L.filter((x) => x.startsWith("[") && !(/^(?:closer|on screen|circle|arrow)$/.test(head(x)) && /\bon "|^\[closer/.test(x) && !stays(x, text))).map((x) => (/^\[then:/.test(x) && !stays(x, text) ? x.replace(/\s*\|\s*on "[^"]*"/, "") : x))].join("\n"); return null;
     case "add_line": if (!text) return "words"; return behind(text);
     case "title": if (!text) return "words"; return behind(`[title: ${text} | 3 seconds]`);
     case "show": if (!text) return "words"; return picture(`[clip: ${text}]`);

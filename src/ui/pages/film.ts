@@ -79,6 +79,8 @@ import { renderRecorder } from "./film-record.ts";
 import { argumentLens, readLens, scriptLens, todoLens } from "./film-lenses.ts";
 import { card, cardsOf, type Findable, unvoiced } from "./film-board.ts";
 import { timeSide, timeTracks } from "./film-timeline.ts";
+import { edgeScript } from "./film-edges.ts";
+import type { Grip } from "../../film-edge.ts";
 export * from "./film-board.ts";
 import { heldSays, reviewQueue, unreadNames } from "../../film-review.ts";
 import { scriptLints, voiceLints } from "../../film-lints.ts";
@@ -190,6 +192,8 @@ function sceneMaker(d: FilmPageData, s: ComputedSection): string {
 export interface FilmPageData {
   /** The film a shot at a time, and when a connected chat last changed it, for watching what was changed (src/ui/pages/film-watch.ts). */
   watch?: WatchFilm; chatAt?: number;
+  /** What can be pulled on each shot (src/film-edge.ts). Worked out for the Timeline only. */
+  grips?: Grip[];
   projectId: string;
   /** The project's own colour (src/project-tint.ts), beside its name. */
   tint?: string;
@@ -649,8 +653,9 @@ export function renderFilm(d: FilmPageData): string {
   <div class="film-main">
     ${top}
   </div>
-  <div class="film-tracks">${timeTracks(d.projectId, film, scriptWith, firstAt)}</div>
+  <div class="film-tracks">${timeTracks(d.projectId, film, scriptWith, firstAt, d.grips)}</div>
   </div>
+  ${edgeScript(d.projectId)}
   ${TALK_SCRIPT}
   ${LOOK_SCRIPT}
   ${playerScript()}

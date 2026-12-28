@@ -234,7 +234,9 @@ interface Before { link?: CueLink; music?: Map<PlanBlock, MusicHere>; next?: Mus
 function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock, CueLink>, problems: string[], /** The last clip of the section so far, for a freeze to be of. */ before: Before = {}): PlanBlock[] {
   const read = cuesIn(text), out: PlanBlock[] = [];
   problems.push(...read.problems);
-  const put = (b: PlanBlock, c: Cue): void => { if (c.link) { links.set(b, c.link); before.link = c.link; } out.push(b); };
+  const put = (b: PlanBlock, c: Cue): void => {
+    for (const n of c.link?.then ?? []) if (n.look?.on && placeOf(b.sound.text, n.look.on) === null) problems.push(`“${n.look.on}” isn’t in the words above [then: ${n.what ?? n.who ?? "…"}].`);
+    if (c.link) { links.set(b, c.link); before.link = c.link; } out.push(b); };
   /* A freeze is of the clip before it, from where that one ends. Settled before anything reads the cue, so what is asked for is a clip like any other. */
   for (const p of read.parts) for (const c of [...p.cues, ...p.quiet]) {
     if (!c.link) continue;
