@@ -37,7 +37,7 @@ import { meet } from "./material-use.ts";
 import { fetchable, fetcherStatus, mayFetch } from "./home-fetch.ts";
 import { filmScript, withPart } from "./film-write.ts";
 import { youtubeId } from "./find-embed.ts";
-import { HITS_MOST, saidWhere, videosOf, VIDEOS_MOST } from "./film-said-where.ts";
+import { HITS_MOST, saidWhere, videosOf, VIDEOS_MOST, waitSays } from "./film-said-where.ts";
 import { watchUrl, type Result } from "./home-look.ts";
 import type { PictureFinding } from "./film-picture-lints.ts";
 import { clock, numbered, seeFilm, seeShot, type Tile } from "./film-see.ts";
@@ -242,7 +242,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const got = await saidWhere(db, userId, p.id, look, words), name = (id: string) => names.get(id) || watchUrl(id), by = new Map<string, typeof got.hits>();
       for (const h of got.hits.slice(0, HITS_MOST)) by.set(h.video, [...(by.get(h.video) ?? []), h]);
       return say([
-        `“${words}” is said ${got.hits.length === 1 ? "once" : `${got.hits.length} times`} in ${count(got.read, "video")} read so far.${got.waiting ? ` ${count(got.waiting, "more is", "more are")} being read by their computer now: call this again in a few minutes.` : ""}`,
+        `“${words}” is said ${got.hits.length === 1 ? "once" : `${got.hits.length} times`} in ${count(got.read, "video")} read so far.${got.waiting ? ` ${count(got.waiting, "more is", "more are")} ${got.until ? `waiting. ${waitSays(got.until)}` : "being read by their computer now: call this again in a few minutes."}` : ""}`,
         ...[...by].map(([id, hs]) => `\n${name(id)}, ${watchUrl(id)}\n${hs.map((h) => `- ${clock(h.atS)} to ${clock(h.endS)}: …${h.before} [${h.said}] ${h.after}…`).join("\n")}`),
         got.hits.length > HITS_MOST ? `\nAnd ${got.hits.length - HITS_MOST} more. Look for a longer phrase, or in fewer videos.` : "",
         got.silent.length ? `\nNo captions to read: ${got.silent.map(name).join("; ")}.` : "",
@@ -264,7 +264,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
         got.said.length ? `“${line}” is said in ${count(got.said.length, "video")}:` : got.state === "reading" ? "Not found yet." : got.likely.length ? "None of the videos with captions has those exact words." : `None of the videos it found has those words. Try the line as it is really said, or more of what it is from.`,
         ...got.said.map(({ video, hits }) => `- ${about(video)}\n  ${hits.map((h) => `${clock(h.atS)} to ${clock(h.endS)}: …${h.before} [${h.said}] ${h.after}…`).join("\n  ")}`),
         got.likely.length ? `These have no captions and are short enough to be the clip itself. Give the whole of one and a cut-in finds the line in its sound:\n${got.likely.map((v) => `- ${about(v)}`).join("\n")}` : "",
-        got.state === "reading" ? "Their computer is still reading some of them: call this again in a minute for the rest." : "",
+        got.state === "reading" ? waitSays(got.until) || "Their computer is still reading some of them: call this again in a minute for the rest." : "",
         got.said.length || got.likely.length ? `Write it as [cut in: ${line} | link | start-end | what it is from | fair dealing, to check]. A second either side of the time is fine: it is cut to the words. Look at it with look_at_shot once the clip is in, since a copy can be mirrored, cropped or have somebody's face over it.` : "",
       ].filter(Boolean).join("\n"));
     },

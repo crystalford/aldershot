@@ -57,12 +57,15 @@ export function videosOf(now: Pick<FilmNow, "rules" | "finds"> | null, pieces: r
   return [...n].sort((a, b) => b[1].n - a[1].n).map(([id, x]) => ({ id, name: x.name }));
 }
 
-export interface SaidWhere { hits: Hit[]; /** Videos read, ones with no captions, ones still being read, and ones that couldn't be. */ read: number; silent: string[]; waiting: number; failed: string[] }
+/** What to say while some are still being read. */
+export const waitSays = (until: number | undefined, at = Date.now()): string => (until === undefined ? "" : `YouTube has asked their computer to slow down, so it starts again by itself in about ${Math.max(1, Math.round((until - at) / 60_000))} minutes. Call this again after that.`);
+export interface SaidWhere { hits: Hit[]; /** Videos read, ones with no captions, ones still being read, and ones that couldn't be. */ read: number; silent: string[]; waiting: number; failed: string[]; /** When reading starts again, where YouTube has asked their computer to wait and nothing is being read until then. */ until?: number }
 /** Look in these videos, asking the person's computer for the words of any not read this week. */
 export async function saidWhere(db: D1Database, userId: string, projectId: string, videos: readonly string[], phrase: string, at = Date.now()): Promise<SaidWhere> {
-  const { results } = await db.prepare("SELECT ask, status, answer, created_at FROM home_looks WHERE user_id = ? AND kind = 'words' AND created_at > ? ORDER BY created_at DESC, rowid DESC").bind(userId, at - WORDS_KEPT_MS).all<{ ask: string; status: string; answer: string | null; created_at: number }>();
-  const newest = new Map<string, { status: string; answer: string | null; created_at: number }>();
+  const { results } = await db.prepare("SELECT ask, status, answer, created_at, not_before FROM home_looks WHERE user_id = ? AND kind = 'words' AND created_at > ? ORDER BY created_at DESC, rowid DESC").bind(userId, at - WORDS_KEPT_MS).all<{ ask: string; status: string; answer: string | null; created_at: number; not_before: number | null }>();
+  const newest = new Map<string, { status: string; answer: string | null; created_at: number; not_before: number | null }>();
   for (const r of results ?? []) if (!newest.has(r.ask) || (r.status === "done" && newest.get(r.ask)!.status !== "done")) newest.set(r.ask, r);
+  let next = Infinity;
   const out: SaidWhere = { hits: [], read: 0, silent: [], waiting: 0, failed: [] };
   for (const id of videos.slice(0, VIDEOS_MOST)) {
     const l = newest.get(id);
@@ -74,7 +77,10 @@ export async function saidWhere(db: D1Database, userId: string, projectId: strin
     else {
       if (!l || l.status === "failed") await askLook(db, userId, `words:${projectId}`, "words", id, at);
       out.waiting++;
+      next = Math.min(next, l?.status === "queued" ? l.not_before ?? 0 : 0);
     }
   }
+  /* A minute is only the pause after any failure. */
+  if (next !== Infinity && next > at + 90_000) out.until = next;
   return out;
 }
