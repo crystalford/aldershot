@@ -113,7 +113,7 @@ export const HANDOFF = {
 } as const;
 function handoff(was: PlayShot, s: PlayShot, own: number): { mix: NonNullable<PlayShot["mix"]> } | null {
   const c = was.clip;
-  if (!c || was.section !== s.section || was.over || was.scene || c.tillS || c.view?.place) return null;
+  if (!c || c.cutin || was.section !== s.section || was.over || was.scene || c.tillS || c.view?.place) return null;
   if (s.sound.mode !== "vo" || s.title || s.scene || s.over || s.mix) return null;
   const cut = s.montage?.cuts[0];
   if (cut?.view?.drain || s.clip?.view?.drain) return null;
@@ -148,6 +148,8 @@ function joinsOf(shots: PlayShot[]): PlayShot[] {
     const before = shots[k - 1];
     const after = shots[k + 1];
     if (s.clip.stop !== undefined) return exactly(s, s.clip.stop);
+    /* A line cut in to answer somebody is on and gone: nothing of it is heard outside its own shot. */
+    if (s.clip.cutin) return s;
     if (!s.clip.quiet || s.clip.quiet.length) return words(s, before, after);
     const { quiet: _none, ...clip } = s.clip;
     const out: PlayShot = { ...s, clip };

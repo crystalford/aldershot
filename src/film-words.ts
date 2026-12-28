@@ -37,7 +37,7 @@ export function toFind(film: ComputedFilm, clips: FilmClip[]): ToFind[] {
 
 /** What the machine said of one, as it is kept on the clip. */
 export function keptOf(t: ToFind, heard: QuoteHeard, now: number): KeptCut {
-  const base = t.asked.startMs / 1000, cut = cutFor(heard, t.words, { in: t.from / 1000 - base, out: t.till - base }), on = (n: number): number => Math.round((n + base) * 1000) / 1000;
+  const base = t.asked.startMs / 1000, cut = cutFor(heard, t.words, { in: t.from / 1000 - base, out: t.till - base }, Boolean(t.clip.look?.cutin)), on = (n: number): number => Math.round((n + base) * 1000) / 1000;
   return cut
     ? { key: t.key, from: t.from, stop: t.stop, at: now, in: cut.in === null ? null : on(cut.in), out: cut.out === null ? null : on(cut.out), ...(cut.mid ? { mid: true as const } : {}) }
     : { key: t.key, from: t.from, stop: t.stop, at: now, in: null, out: null, unheard: true };

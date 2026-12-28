@@ -26,6 +26,8 @@ licences has not been checked here; check it before building on it.
 |---|---|
 | Face Lock: eyes on one point across cuts | `[face lock]`, decision 114 |
 | Somebody stopped as you start talking | `[freeze]`, 108 |
+| A line out of something else, answering what you said | `[cut in: …]`, 116 |
+| Any of these kept by name and used in another film | `[kept: name]`, 118 |
 | Cut on the first and last word of what is said | by itself, 107 |
 | Sound carried across a cut, both ways | the rule "joins" |
 | Several clips under one line, cut on its phrases | `[then: …]` |
@@ -38,11 +40,13 @@ licences has not been checked here; check it before building on it.
 ## Next, in this order
 
 1. **Then and now**, from Face Lock: two times side by side with the eyes level.
-2. **Out-of-context reactions.** A second or two of somebody in an old film
-   reacting to what was just said, found by what it answers: a person says "I
-   never do that", and a stranger from 1950 raises an eyebrow. The faces for it
-   are in the public domain (the Prelinger films), and Face Lock already finds
-   and frames them.
+2. **Finding the line for a cut-in.** The move is in the app (116); choosing it
+   is still the person's or their chat's. A list of lines by what they answer
+   (disbelief, "that's a lie", agreement, "no") with where each is from, and a
+   look through a film's lines for the two or three that want one. A study of
+   YouTube essays calls jokes like this editing gags: they are in the edit and
+   not in the words. A silent face from an old film was tried first and the
+   owner said it wasn't this; it stays a small thing under Reacting.
 3. **Cold open.** The strongest ten seconds first, cut off at the moment it
    matters, then the title. With a teaser as its longer version.
 4. **One look over everything.** Colour, grain, a soft glow and how the film

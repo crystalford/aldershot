@@ -78,8 +78,10 @@ export async function dropFilmMusic(db: D1Database, projectId: string): Promise<
 export const musicSrc = (m: Pick<FilmMusic, "key">): string => `/media/${m.key}`;
 
 /** How loud the music is on one shot. The one place that decides it: the player's script is given this function's answers, shot by shot. */
-export function musicLevel(s: Pick<PlayShot, "look" | "sound">): number {
+export function musicLevel(s: Pick<PlayShot, "look" | "sound" | "music" | "clip">): number {
   if (s.look === "credits") return MUSIC_FULL;
+  /* Out under a line cut in to answer somebody, so the line is all there is; and out where the script says. */
+  if (s.music === "none" || s.clip?.cutin) return 0;
   if (s.sound.mode === "breathe") return MUSIC_FULL;
   if (s.sound.mode === "silence") return 0;
   return MUSIC_UNDER;

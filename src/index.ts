@@ -128,7 +128,7 @@ import { tellingWords } from "./gdelt-turn.ts";
 import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-see.ts";
 import { commonsFetch, commonsFor, commonsRow } from "./stock-commons.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
-import { setClipFace, setClipFreeze, writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { setClipFace, setClipMark, writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -181,6 +181,7 @@ import { designDrawing, isHandDesign, offerFits, pictureOffer, rewordDrawing, se
 import { askDepth } from "./film-depth.ts";
 import { askWords } from "./film-words.ts";
 import { askFaces } from "./film-faces.ts";
+import { fromShelf, keepShot, KEEP_SAYS, renameKept, scriptWithKept, setKeptOff, shelfOf, withKept, type KeepProblem } from "./shelf.ts";
 import { lookSheet } from "./film-see.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
 import { getRef, getStyle, pictureKind, refGiven, refKey, refProblem, REF_BYTES, REF_PROBLEMS, REF_SAID, setRef, setStyle, type SceneRoom } from "./film-style.ts";
@@ -1548,6 +1549,7 @@ app.get("/footage", async (c) => {
       renderFootageFull({
         tab,
         films,
+        ...(tab === "all" ? { shelf: await shelfOf(c.env.DB, user.id), shelfSays: keepSays(c.req.query("shelf")) } : {}),
         documentCount: docs.length,
         /* What the library can back, on the tab that is about the library.
            A read over plan beats and one query for which moments survive —
@@ -2446,8 +2448,9 @@ app.post("/p/:id/material", async (c) => {
       if (mayFetch(user)) await retryShot(db, user.id, project.id, { section: jobSection(text("piece")), i: 0 });
       return back(text("piece"));
     case "script": {
-      const said = typeof f.script === "string" ? f.script.slice(0, SCRIPT_MAX + 1) : "";
+      const given = typeof f.script === "string" ? f.script.slice(0, SCRIPT_MAX + 1) : "";
       try {
+        const said = await withKept(db, user.id, given);
         if (await getFilmPlan(db, project.id)) await addToFilm(db, project.id, said);
         else {
           await writeOnto(db, project, said);
@@ -2455,7 +2458,7 @@ app.post("/p/:id/material", async (c) => {
         }
       } catch (e) {
         if (!(e instanceof ScriptError)) throw e;
-        return materialPage(c, user, project, { problem: e.message, kept: { script: said } }, 422);
+        return materialPage(c, user, project, { problem: e.message, kept: { script: given } }, 422);
       }
       return back();
     }
@@ -2498,6 +2501,7 @@ app.get("/p/:id/film", async (c) => {
   if (!plan) return c.redirect(`/p/${project.id}/${project.kind === "collection" ? "material" : "cut"}`, 302);
   let now = await filmNow(c.env.DB, project.id, plan);
   /* Every find on a shot with no footage goes on the home downloader's list, once (src/home-fetch.ts). A stretch already here goes straight on its shot, so the film is read again with it in. */
+  if (await fromShelf(c.env.DB, user.id, project.id, now)) now = await filmNow(c.env.DB, project.id, plan);
   const fetchOn = await queueFinds(c.env.DB, user, project.id, now);
   if (fetchOn?.put) now = await filmNow(c.env.DB, project.id, plan);
   /* And a clip whose words haven't been found in its sound yet has them looked for (src/film-words.ts). */
@@ -2646,7 +2650,7 @@ app.post("/p/:id/film/add", async (c) => {
   if (!project) return c.notFound();
   const f = await c.req.parseBody(), script = typeof f.script === "string" ? f.script : "";
   try {
-    const added = await addToFilm(c.env.DB, project.id, script);
+    const added = await addToFilm(c.env.DB, project.id, await withKept(c.env.DB, user.id, script));
     return c.redirect(`/p/${project.id}/film${added[0] ? `?scene=${encodeURIComponent(added[0])}#${encodeURIComponent(added[0])}` : ""}`, 303);
   } catch (e) {
     if (!(e instanceof ScriptError)) throw e;
@@ -2707,16 +2711,19 @@ app.post("/p/:id/film/script", async (c) => {
     return c.redirect(used ? `${at}/shot?at=${encodeURIComponent(text("at"))}` : `${at}/script#aside`, 303);
   }
   const script = text("script");
+  let whole = script;
   /* The box was filled from the film as it was, and the film has been changed since: said before anything is used, since using it takes that change out too (decision 105). */
   const plan0 = text("on") ? await getFilmPlan(c.env.DB, project.id) : null, since = plan0 && saidOf((await filmNow(c.env.DB, project.id, plan0)).film) !== text("on") ? { by: await changedByChat(c.env.DB, user.id, project.id, Date.now() - 86_400_000) } : undefined;
   const notYet = f.do || text("asis") === "1" ? 0 : looseIn(script);
   if (notYet) return scriptPage(c, project, user.email, { script: script.slice(0, SCRIPT_MAX), loose: notYet }, 422);
   try {
+    /* Anything it asks for from the shelf, written out (src/shelf.ts). */
+    whole = await withKept(c.env.DB, user.id, script);
     if (f.do === "use" && !since) {
-      await swapIn(c.env.DB, project.id, script, project.title || "Untitled");
+      await swapIn(c.env.DB, project.id, whole, project.title || "Untitled");
       return c.redirect(`${at}?lens=script`, 303);
     }
-    return await scriptPage(c, project, user.email, { script: script.slice(0, SCRIPT_MAX), since, ...(f.do === "edit" ? {} : { seen: await seeSwap(c.env.DB, project.id, script, project.title || "Untitled") }) });
+    return await scriptPage(c, project, user.email, { script: script.slice(0, SCRIPT_MAX), since, ...(f.do === "edit" ? {} : { seen: await seeSwap(c.env.DB, project.id, whole, project.title || "Untitled") }) });
   } catch (e) {
     if (!(e instanceof ScriptError)) throw e;
     return scriptPage(c, project, user.email, { script: script.slice(0, SCRIPT_MAX), problem: e.message }, 422);
@@ -4337,8 +4344,8 @@ app.post("/p/:id/film/music/off", async (c) => {
   return c.redirect(`/p/${project.id}/film?lens=rules#music`, 303);
 });
 
-/** Stop a shot's clip on the frame the one before it had got to, or let it play (decision 108). */
-app.post("/p/:id/film/shot/clip/freeze", async (c) => {
+/** Stop a shot's clip on the frame the one before it had got to (decision 108), or make one that is heard a line cut in to answer what was just said (decision 116); or neither. */
+app.post("/p/:id/film/shot/clip/:mark{freeze|cutin}", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
@@ -4347,8 +4354,40 @@ app.post("/p/:id/film/shot/clip/freeze", async (c) => {
   const ref = shotRef(typeof f.at === "string" ? f.at : undefined);
   const plan = await getFilmPlan(c.env.DB, project.id);
   if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
-  await setClipFreeze(c.env.DB, project.id, plan, ref, f.on === "1");
+  await setClipMark(c.env.DB, project.id, plan, ref, c.req.param("mark") === "cutin" ? "cutin" : "freeze", f.on === "1");
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
+});
+
+const keepSays = (v: string | undefined): string | undefined => (v && v in KEEP_SAYS ? KEEP_SAYS[v as KeepProblem] : undefined);
+/** Keep what is on a shot, to use in any film (src/shelf.ts, decision 118). */
+app.post("/p/:id/film/shot/keep", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), ref = shotRef(typeof f.at === "string" ? f.at : undefined), plan = await getFilmPlan(c.env.DB, project.id);
+  if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const got = await keepShot(c.env, user.id, project.id, await filmNow(c.env.DB, project.id, plan), ref, typeof f.name === "string" ? f.name : "");
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}&shelf=${"kept" in got ? "kept" : got.problem}#keep`, 303);
+});
+/** Something kept, on a shot: the film's script with it written in, used as any change of script is. */
+app.post("/p/:id/film/shot/kept", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), at = typeof f.at === "string" ? f.at : "", ref = shotRef(at), script = ref ? await scriptWithKept(c.env.DB, user.id, project.id, ref, typeof f.id === "string" ? f.id : "") : null;
+  if (script && (await swapIn(c.env.DB, project.id, script, project.title || "Untitled"))) await fromShelf(c.env.DB, user.id, project.id, await filmNow(c.env.DB, project.id, (await getFilmPlan(c.env.DB, project.id))!));
+  return c.redirect(ref ? `/p/${project.id}/film/shot?at=${encodeURIComponent(at)}` : `/p/${project.id}/film`, 303);
+});
+/** Another name for something kept, or off the shelf and back. */
+app.post("/kept/:id/:do{name|off|on}", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), id = c.req.param("id") ?? "", what = c.req.param("do");
+  if (what !== "name") await setKeptOff(c.env.DB, user.id, id, what === "off");
+  else {
+    const f = await c.req.parseBody(), problem = await renameKept(c.env.DB, user.id, id, typeof f.name === "string" ? f.name : "");
+    if (problem) return c.redirect(`/footage?shelf=${problem}#shelf`, 303);
+  }
+  return c.redirect("/footage#shelf", 303);
 });
 
 /** Hold the faces in a shot's clips on one point, or let them be as they were shot (decision 114). */
@@ -4608,6 +4647,7 @@ app.get("/p/:id/film/shot", async (c) => {
           const fits = fitting(`${b.sound.text ?? ""} ${b.picture.what}`, can), led = new Set(fits.map((p) => p.id));
           return { list: [...fits, ...can.filter((p) => !led.has(p.id))].slice(0, 12), fits: fits.length, more: Math.max(0, can.length - 12), jobs: await clipJobs(c.env.DB, project.id) };
         })(),
+        shelf: { list: await shelfOf(c.env.DB, user.id), ...(c.req.query("shelf") === "kept" ? { kept: true } : keepSays(c.req.query("shelf")) ? { problem: keepSays(c.req.query("shelf")) } : {}) },
         clip: clipOf(now.clips, ref), settle: c.req.query("settle") === "1",
         stills: cutsOn(now.clips, ref, now.finds.filter((f) => f.ref.section === ref.section && f.ref.i === ref.i).at(-1)) ?? piecesOn(now.clips, ref),
         beat: Boolean(now.beat),
@@ -5105,7 +5145,7 @@ app.post("/film/new", async (c) => {
   const notYet = text("asis") === "1" || text("pile") ? 0 : looseIn(input.script);
   if (notYet) return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew({ ...input, script: input.script.slice(0, SCRIPT_MAX), loose: notYet, told: toldAsked(f.told) })), 422);
   try {
-    const id = await createFilmFromScript(c.env.DB, user.id, input);
+    const id = await createFilmFromScript(c.env.DB, user.id, { ...input, script: await withKept(c.env.DB, user.id, input.script) });
     /* How it is told, chosen on the form: two film-wide rules, there to read and switch under Rules (decision 61). */
     await setTold(c.env.DB, id, toldAsked(f.told));
     if (text("pile")) await pileFor(c.env.DB, text("pile"), user.id, id);
@@ -5346,7 +5386,7 @@ app.post(MCP_PATH, async (c) => {
   if (raw.length > 1_000_000) return rpcNo(400, MCP_E.request, "That message is too long.");
   let body: unknown;
   try { body = JSON.parse(raw); } catch { return rpcNo(400, MCP_E.parse, "Not JSON."); }
-  const out = await mcpAnswer(body, (name) => c.req.header(name), connectServer(c.env.DB, who.userId, who.grant, site, (id, tiles) => lookSheet(c.env, id, tiles)));
+  const out = await mcpAnswer(body, (name) => c.req.header(name), connectServer(c.env.DB, who.userId, who.grant, site, (id, tiles) => lookSheet(c.env, id, tiles), c.env.MEDIA));
   return out.body === undefined ? c.body(null, out.status as 202, OPEN) : c.json(out.body, out.status as 200, OPEN);
 });
 /* Nothing is streamed and nothing is kept between requests, so there is nothing to listen to and no session to end. */

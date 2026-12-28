@@ -247,9 +247,9 @@ const U = "https://archive.org/details/plow", SCRIPT = `# The plough\n\nThe gras
 const said = (r: { content: ToolResult["content"]; isError?: boolean }) => (r.content[0] as { text: string }).text;
 
 test("the tools are the same list every time, each says whether it changes anything, and none of them deletes, exports or spends", () => {
-  assert.deepEqual(TOOLS.map((t) => t.name), ["list_films", "get_film", "look_at_film", "look_at_shot", "find_words", "change_shot", "manual", "script_format", "start_film", "add_to_film", "preview_script_change", "change_script", "put_script_back", "start_collecting", "read_material", "add_material", "add_notes"]);
+  assert.deepEqual(TOOLS.map((t) => t.name), ["list_films", "get_film", "look_at_film", "look_at_shot", "find_words", "find_line", "read_shelf", "keep_on_shelf", "change_shot", "manual", "script_format", "start_film", "add_to_film", "preview_script_change", "change_script", "put_script_back", "start_collecting", "read_material", "add_material", "add_notes"]);
   for (const t of TOOLS) assert.ok(/^[a-z_]{1,64}$/.test(t.name) && t.title && t.description && t.annotations.title === t.title && t.annotations.destructiveHint === false && (t.inputSchema as any).type === "object", t.name);
-  assert.deepEqual(TOOLS.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name), ["change_shot", "start_film", "add_to_film", "change_script", "put_script_back", "start_collecting", "add_material", "add_notes"]);
+  assert.deepEqual(TOOLS.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name), ["keep_on_shelf", "change_shot", "start_film", "add_to_film", "change_script", "put_script_back", "start_collecting", "add_material", "add_notes"]);
   assert.match(INSTRUCTIONS, /Before writing or changing any script, call read_material/);
   assert.ok(!/delete|export|render|scout|sort_/.test(TOOLS.map((t) => t.name).join(" ")));
   assert.match(INSTRUCTIONS, /Never make one up/);

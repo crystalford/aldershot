@@ -43,6 +43,8 @@ export const KINDS: Record<string, Cue["kind"]> = {
   draw: "sketch", drawing: "sketch", diagram: "sketch", map: "sketch", chart: "sketch", animation: "sketch",
   card: "card", title: "card", text: "card",
   me: "you", camera: "you",
+  /* A line out of something else, answering what was just said (decision 116). */
+  "cut in": "wanted",
 };
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*([a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
@@ -89,9 +91,9 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   const then = word === "then";
   const quiet = QUIET.has(word), kind = then ? "wanted" as const : KINDS[word] ?? (quiet ? "sketch" : undefined), short = raw.length > 90 ? `${raw.slice(0, 89)}…` : raw;
   if (!kind) return { problem: `${short} starts with “${name.trim()}”, which isn’t something a script can ask for. Use clip, photo, draw, card, me or quiet.` };
-  const [first, ...rest] = body.split("|").map((x) => x.trim());
-  const look: ClipLook = {}, bleeps: Array<[number, number]> = [];
-  let crop: Box | undefined, url: string | undefined, from: number | undefined, till: number | undefined, secs: number | undefined, own = false;
+  const [first, ...rest] = body.split("|").map((x) => x.trim()), cutin = word === "cut in";
+  const look: ClipLook = cutin ? { cutin: true } : {}, bleeps: Array<[number, number]> = [];
+  let crop: Box | undefined, url: string | undefined, from: number | undefined, till: number | undefined, secs: number | undefined, own = cutin;
   const who: string[] = [], terms: string[] = [];
   let what = first ?? "";
   /* What it shows can be left out where the link comes first. */
@@ -142,6 +144,8 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
     else if (OWN.test(p)) own = true;
     else (TERMS.test(p) ? terms : who).push(p);
   }
+  if (cutin && !url) return { problem: `${short} has no link to the clip. Write the line that is said in it, then its link and the time it is said at.` };
+  if (cutin && !what) return { problem: `${short} doesn’t say the line that is said in it. Write that first, word for word.` };
   /* A number with nothing round it is seconds of quiet, or where a clip starts. */
   if (quiet && from !== undefined && secs === undefined && !url) { secs = till === undefined ? from : till - from; from = undefined; }
   if (bleeps.length) {
@@ -219,6 +223,8 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
     at = m.index + m[0].length;
     if ("problem" in cue) { problems.push(cue.problem); continue; }
     const { quiet, then, ...c } = cue as Cue & { quiet?: true; then?: true };
+    /* Its own words are what is said on it, whatever it is under: a line of its own. */
+    if (c.link?.look?.cutin) { if (open && !open.words && !open.cues.length && !open.quiet.length) parts.pop(); parts.push((open = { words: c.what.replace(/^["“”']+|["“”']+$/g, ""), cues: [{ ...c, what: c.what.replace(/^["“”']+|["“”']+$/g, "") }], quiet: [] })); continue; }
     if (then) {
       /* Under the same words as the clip before it, and played after it. */
       const on = words ? undefined : open!.cues.at(-1) ?? open!.quiet.at(-1), next = c.link && { ...(c.what !== c.link.who && c.what !== hostOf(c.link.url) ? { what: c.what } : {}), ...c.link };
@@ -278,6 +284,8 @@ Rules:
 - If a chat or a banner in a clip shows people's names and can't be cropped out, cover that part of the screen: cover 0 50 20 100, one for each part.
 - To stop somebody as I start talking, write [freeze] on its own under what I say. The clip just before it stops on its last frame, the colour goes out of it and it moves in slowly on them while I talk. It holds for the whole of what I say, and the next clip of them brings them back. Where I say two paragraphs one after the other, put [freeze] under each and it carries on. Don't cut away from a freeze with [then: …] unless I ask.
 - To hold people's faces still and matched, write [face lock] on its own under the clips of a line. Their eyes stay on one point at one size, across every clip under that line and on into the next line that has it too. It is for cutting between faces: one person over the years, or several people one after another. Only where a face is clear and fairly large in every clip.
+- To answer what I just said with a line out of a film or a show, the way a commentary video does, write [cut in: the line, word for word | https://link | 0:03-0:04.5 | what it is from] under my words. It lands on my last word with the music out, plays its line with its own sound, and cuts straight back to me. One to three seconds. A joke works once: no more than one or two a minute, and only a line that answers what I said. Never guess the time; find_line finds it.
+- If I've said I have something on my Aldershot shelf, write [kept: its name] on its own under the words it goes with, in place of a clip. Only a name I gave you or read_shelf lists.
 - To say what the music does, write one of these on its own under the words it goes with: [music up], [music down] or [no music] for that line; [hold music] for a cheerful telephone tune from that line to the end of the section, and [music back] to end it sooner. To have it from the start of a section, put it straight under the heading. Most lines need none.
 - For a clip that is heard, a time can go to a tenth of a second, and then it starts and stops exactly there: 1:18-1:31.5.
 - To bleep a word in a clip that is heard, say when it starts and ends in the video, to a tenth of a second: bleep 20:45.2-20:45.7. Put a comma between two of them. Only if you know the times.
