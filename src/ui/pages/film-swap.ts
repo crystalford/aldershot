@@ -9,6 +9,7 @@
  * Not in the canvas, whose film has one script for good. Laid out as the
  * page for a new script is (src/ui/pages/film-new.ts).
  */
+import type { Version } from "../../film-versions.ts";
 import { OVER_SAYS } from "../../film-over.ts";
 import { MUSIC_SAYS } from "../../film-store.ts";
 import { agoWords } from "../../home-fetch.ts";
@@ -40,9 +41,10 @@ export const SWAP_CLIP = "New clip";
 export const SWAP_READ = "Record it again";
 export const SWAP_FACES = "Face Lock on", SWAP_NO_FACES = "Face Lock off", SWAP_STAYS = "It holds on them after", SWAP_NO_STAY = "It no longer holds on them", SWAP_BESIDE = "Its clips side by side", SWAP_NOT_BESIDE = "Its clips one after another";
 export const SWAP_HAS = { clip: "clip", photo: "photo", picture: "picture", take: "recording", find: "link", claim: "source" } as const;
-export const BACK_HEAD = "The script before this one";
-export const BACK_GO = "Put it back";
-export const BACK_SAYS = "With everything that was on it. This one is kept too, so you can come back to it.";
+export const BACK_HEAD = "Earlier versions";
+export const BACK_GO = "Go back to it";
+export const BACK_SAYS = "The film as it was before each change of its script, with the clips and pictures that were on it. The film as it is now is kept too, so you can come back to it.";
+export const VERSION_SEE = "Read it", VERSION_COPY = "Make a separate film of it", VERSION_MORE = "Older ones", VERSION_LATEST = "Before the last change";
 export const LEFT_HEAD = "Clips set aside";
 export const LEFT_SAYS = "These were on lines the script no longer has. Put one on a shot and it plays there.";
 export const LEFT_ON = "Put it on";
@@ -59,6 +61,8 @@ export interface SwapPageData {
   film: ComputedFilm;
   /** The newest change of script, to put the one before it back. */
   before: ScriptBefore | null;
+  /** Every version before this one, newest first (src/film-versions.ts). */
+  versions?: Version[];
   aside: Array<{ clip: FilmClip; words: string; what: string; section: string }>;
   /** The film's words as they are now, for the page to send back with what is saved (src/film-live.ts, saidOf). */
   on?: string;
@@ -135,6 +139,26 @@ function preview(d: SwapPageData, s: SwapSeen): string {
 /** Every shot of the film, to put a clip on: its words, or what it shows. */
 const shotsOf = (film: ComputedFilm): string => film.sections.map((s) => `<optgroup label="${esc(s.title)}">${s.blocks.map((b, i) => { const t = hasWords(b) && b.sound.text ? b.sound.text : b.picture.what; return `<option value="${esc(s.id)}:${i}">${esc(t.length > 70 ? `${t.slice(0, 69)}…` : t)}</option>`; }).join("")}</optgroup>`).join("");
 
+const LIST_SHOWS = 5;
+const versionPost = (projectId: string, does: string, id: string, newest: string, label: string, style = quiet): string => `<form method="post" action="/p/${esc(projectId)}/film/script" style="margin:0"><input type="hidden" name="do" value="${does}"><input type="hidden" name="id" value="${esc(id)}"><input type="hidden" name="newest" value="${esc(newest)}"><button type="submit" style="${style}">${label}</button></form>`;
+/** What a version was: when, how long, and how much is in it. */
+const versionSays = (v: Version): string => `About ${fmt(v.secs)}, ${count(v.lines, "line")} in ${count(v.sections, "section")}${v.from === null ? ". The first one" : ""}.`;
+/** The film as it was, each time its script was changed. */
+function versions(d: SwapPageData): string {
+  const all = d.versions ?? [], newest = d.before?.id;
+  if (!newest || !all.length) return "";
+  const row = (v: Version, k: number): string => `<div class="swap-version" style="display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;padding:14px 0${k ? `;border-top:1px solid ${C.hairline}` : ""}"><div style="flex:1 1 240px;min-width:0"><div data-content style="font-size:${SIZE.body};font-weight:600">${v.id === newest ? VERSION_LATEST : `Until ${touched(v.till)}`}</div><div data-content style="margin-top:3px;${say}">${v.id === newest ? `Until ${touched(v.till)}. ` : ""}${versionSays(v)}</div></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><a href="/p/${esc(d.projectId)}/film/script/${esc(v.id)}" style="${quiet};text-decoration:none">${VERSION_SEE}</a>${versionPost(d.projectId, "version", v.id, newest, BACK_GO)}</div></div>`;
+  return `<section id="versions" class="swap-before" style="margin-top:38px;padding:16px 18px 6px;border-radius:${RADIUS.card};background:${C.surface};scroll-margin-top:96px"><div style="font-size:${SIZE.body};font-weight:600">${BACK_HEAD}</div><div style="margin:4px 0 6px;${say}">${BACK_SAYS}</div>${all.slice(0, LIST_SHOWS).map(row).join("")}${all.length > LIST_SHOWS ? `<details><summary style="cursor:pointer;padding:12px 0;font-size:${SIZE.secondary};color:${C.ink70}">${VERSION_MORE}</summary>${all.slice(LIST_SHOWS).map(row).join("")}</details>` : ""}</section>`;
+}
+/** One version, to be read, gone back to, or made a film of its own. */
+export function renderVersion(d: { projectId: string; title: string; version: Version; newest: string; script: string }): string {
+  return `<div class="swap" style="max-width:760px"><a href="/p/${esc(d.projectId)}/film/script#versions" style="font-size:${SIZE.secondary};color:${C.ink70}">‹ Back to the script</a>
+    <h1 style="margin:14px 0 0;font-size:26px;line-height:1.25;font-weight:600">The film until <span data-content>${touched(d.version.till)}</span></h1>
+    <div data-content style="margin-top:8px;${say}">${versionSays(d.version)}</div>
+    <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">${versionPost(d.projectId, "version", d.version.id, d.newest, BACK_GO, strong)}${versionPost(d.projectId, "copy", d.version.id, d.newest, VERSION_COPY)}</div>
+    <pre data-content style="margin:22px 0 0;padding:18px;border-radius:${RADIUS.card};background:${C.surface};white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:${SIZE.body};line-height:1.65">${esc(d.script)}</pre></div>`;
+}
+
 export function renderSwap(d: SwapPageData): string {
   const head = `<a href="/p/${esc(d.projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink70}">‹ Back to the film</a>
     <h1 style="margin:14px 0 0;font-size:26px;line-height:1.25;font-weight:600">${SWAP_HEAD}</h1>`;
@@ -161,6 +185,6 @@ export function renderSwap(d: SwapPageData): string {
             .join("")}</section>`
         : ""
     }
-    ${d.before ? `<section class="swap-before" style="margin-top:38px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface}"><div style="font-size:${SIZE.body};font-weight:600">${BACK_HEAD}</div><div data-content style="margin-top:4px;${say}">${count(d.before.lines, "line")} in ${count(d.before.sections, "section")}. Changed ${touched(d.before.at)}.</div><div style="${say}">${BACK_SAYS}</div>${post(`<input type="hidden" name="do" value="back"><input type="hidden" name="id" value="${esc(d.before.id)}"><button type="submit" style="${quiet};margin-top:12px">${BACK_GO}</button>`)}</section>` : ""}
+    ${versions(d)}
   </div>`;
 }

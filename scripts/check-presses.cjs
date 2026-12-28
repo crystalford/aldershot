@@ -922,7 +922,16 @@ async function main() {
       await Promise.all([page.waitForNavigation(), page.locator(".swap-left button").click()]);
       if ((await photos()) !== 2) return "the one left over didn't go on the shot";
       await go(BASE + "/p/" + mid + "/film/script");
-      await Promise.all([page.waitForNavigation(), page.locator(".swap-before button").click()]);
+      /* Read first (src/film-versions.ts), made a film of its own, and then gone back to. */
+      await Promise.all([page.waitForNavigation(), page.locator(".swap-version a").first().click()]);
+      if (!/Then the wind came and took it/.test(await page.locator("pre").innerText())) return "the version before isn't there to read: " + page.url();
+      const its = page.url();
+      await Promise.all([page.waitForNavigation(), page.locator("form:has(input[value=copy]) button").click()]);
+      const copied = /\/p\/([^/]+)\/film/.exec(page.url());
+      if (!copied || copied[1] === mid) return "no film was made of it: " + page.url();
+      if ((await page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).shots.filter((s) => s.photo).length)) !== 2) return "the copy hasn't got its photos";
+      await go(its);
+      await Promise.all([page.waitForNavigation(), page.locator("form:has(input[value=version]) button").click()]);
       if ((await photos()) !== 2) return "the old script came back without its photos";
       return /Nobody asked what the roots/.test(await page.locator("body").textContent()) || "the old lines aren't back";
     });

@@ -21,6 +21,7 @@ import { filmsTouched } from "../src/film-touched.ts";
 import { addFilmClip, clipOf } from "../src/film-clips.ts";
 import { addFilmTake } from "../src/film-takes.ts";
 import { crewFinds } from "../src/film-crew.ts";
+import { versionsOf } from "../src/film-versions.ts";
 import { BACK_GO, renderSwap, swapCounts, swapSame, SWAP_READ, SWAP_SAME, SWAP_USE } from "../src/ui/pages/film-swap.ts";
 import { renderFilm, SCRIPT_CHANGE } from "../src/ui/pages/film.ts";
 import type { FilmPlan } from "../src/film-plan.ts";
@@ -302,7 +303,7 @@ test("ACCEPTANCE: the page says what stays, what is new, what is reworded and wh
   await f.clip("s2", 1, "sky.jpg");
   await editShot(f.db, f.id, await f.plan(), { section: "s2", i: 2 }, { kind: "wanted", what: "A <hand> at noon" });
   await f.clip("s2", 2, "hand.jpg");
-  const script = para("# One", A, B, "# Two", "Nobody ever asked what the roots had been doing.", D, N), page = async (more: object) => renderSwap({ projectId: "p1", title: "Dust", script, film: (await f.now()).film, before: (await scriptsBefore(f.db, f.id))[0] ?? null, aside: await setAside(f.db, f.id), seen: null, ...more });
+  const script = para("# One", A, B, "# Two", "Nobody ever asked what the roots had been doing.", D, N), page = async (more: object) => renderSwap({ projectId: "p1", title: "Dust", script, film: (await f.now()).film, before: (await scriptsBefore(f.db, f.id))[0] ?? null, versions: await versionsOf(f.db, f.id), aside: await setAside(f.db, f.id), seen: null, ...more });
   const seen = (await seeSwap(f.db, f.id, script, "Dust"))!, html = await page({ seen });
   assert.ok(!html.includes(SWAP_READ), "nobody is told to record again what was never recorded");
   assert.deepEqual(swapCounts(seen), { stay: 3, reworded: 1, fresh: 1, clips: 0, aside: 1 });

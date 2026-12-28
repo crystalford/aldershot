@@ -764,7 +764,9 @@ export const CLIP_QUIET = "Its own sound is off: your line plays over it, or sil
 export const CLIP_HEARD = "You hear the clip’s own sound on this shot. Your line isn’t played here and doesn’t need recording.";
 /** Where it is cut, when that is by the words of its line (src/clip-words.ts): said, since the times below aren't the ones it was given. */
 export const CLIP_UNHEARD = "The words of this line weren’t found in the clip’s sound, so it plays the times it was given. If the line isn’t word for word what is said, put it right in the script and it is looked for again.";
+export const CLIP_GUESS = "The words to hear again haven’t been found in the clip’s sound yet, so it plays about where they should be, with a little either side.";
 export function clipCutSays(clip: Pick<FilmClip, "words" | "unheard" | "fromMs">, line: string | undefined): string {
+  if (clip.words?.guess) return CLIP_GUESS;
   if (clip.unheard) return CLIP_UNHEARD;
   const said = (line ?? "").replace(/\[[^\]]*\]/g, " ").replace(/[“”"]/g, "").split(/\s+/).filter((w) => /[\p{L}\d]/u.test(w)), w = clip.words;
   if (!w || said.length < 2) return "";

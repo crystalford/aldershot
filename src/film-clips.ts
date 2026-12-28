@@ -122,7 +122,7 @@ export interface FilmClip {
   /** Where its sound goes quiet, in seconds into the file (src/clip-quiet.ts). Absent until somebody's browser has measured it; empty when it never does. */
   quiet?: Array<[number, number]>;
   /** It is heard from its first word to its last (src/clip-words.ts): `fromMs` and `look.stop` are then where the words are, and this is what was told and when that was worked out. */
-  words?: { at: number; toldMs: number; toldStop: number | null; mid: boolean; /** When each word starts, in seconds into its file. */ heard?: Array<number | null>; /** Somebody has given the shot a length since: it goes out where they said. */ hand?: true };
+  words?: { at: number; toldMs: number; toldStop: number | null; mid: boolean; /** When each word starts, in seconds into its file. */ heard?: Array<number | null>; /** Somebody has given the shot a length since: it goes out where they said. */ hand?: true; /** Nobody has found them yet: about where they should be (src/film-again.ts). */ guess?: true };
   /** What its words were last looked for with (`cutKey`). */
   lookedFor?: string;
   /** The words of its line weren't found in it, so it plays as it was told. */
@@ -177,6 +177,8 @@ export function onWords(cut: KeptCut | null, c: FilmClip): FilmClip {
   c = { ...c, lookedFor: cut.key };
   if (cut.from !== c.fromMs || cut.stop !== (c.look?.stop ?? null)) return c;
   if (cut.unheard) return { ...c, unheard: true };
+  /* Told to be exactly there: the times stand, and the words are only for what lands on one of them. */
+  if (c.look?.exact) return cut.heard ? { ...c, words: { at: cut.at, toldMs: c.fromMs, toldStop: c.look.stop ?? null, mid: true, heard: cut.heard } } : c;
   const from = cut.in ?? c.fromMs / 1000, told = c.look?.stop ? c.fromMs / 1000 + c.look.stop : null, out = cut.out ?? told;
   const moved = from - c.fromMs / 1000, { stop: _stop, bleep, ...look } = c.look ?? {};
   /* A bleep is told from where the clip comes in: it stays on its word. */

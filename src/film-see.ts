@@ -69,17 +69,37 @@ export function seeFilm(now: FilmNow, from: number): Seen & { of: number; first:
   return { tiles: some.map((x) => ({ ...(x.play ? middle(x.play) : { key: null, at: 0 }), label: `Shot ${x.n}${x.play ? `, ${fmt(x.play.startS)}` : ""}` })), lines, of: all.length, first, last: some.at(-1)?.n ?? first };
 }
 
-/** One shot, across the part of its video it uses and a little either side. Null when there is no such shot, or no video on it. */
-export function seeShot(now: FilmNow, n: number): (Seen & { section: string; i: number }) | null {
-  const x = numbered(now).find((s) => s.n === n), c = x ? clipOf(now.clips, { section: x.section, i: x.i }) : null, s = x?.play;
-  if (!x || !s || !c || !c.durMs) return null;
-  const mine = s.montage ? s.montage.cuts.find((k) => k.image === `/media/${c.key}`) : null, from = s.montage ? mine?.from ?? c.fromMs / 1000 : s.clip?.fromS ?? c.fromMs / 1000, long = s.montage && !s.montage.together ? s.dur / s.montage.cuts.length : s.dur, end = c.durMs / 1000;
-  const a = Math.max(0, from - EITHER_SIDE_S), b = Math.min(end - 0.05, from + long + EITHER_SIDE_S), step = (b - a) / (TILES_MOST - 1);
-  /* The file is a part of a longer video, and its times are the video's: where the link says it starts is where the clip was told to. */
-  const link = now.rules.filter((r) => r.on && r.kind === "link" && r.section === x.section && r.block === x.i).at(-1)?.link, told = (c.words?.toldMs ?? c.fromMs) / 1000, off = link?.atS !== undefined && link.url === c.stock?.url ? link.atS - told : 0;
-  const tiles = Array.from({ length: TILES_MOST }, (_, k) => a + step * k).map((t): Tile => ({ key: c.key, at: t, ...(s.clip?.view ? { box: s.clip.view.box } : {}), label: `${clock(t + off)}${t >= from - 0.001 && t <= from + long ? ", in the shot" : ""}` }));
+/**
+ * One shot, across the part of its video it uses and a little either side.
+ * Under a line with several clips, all of them, each its own frames and its
+ * own video's times, or one by its number for a closer look: the first of
+ * them was named, whichever one's frames were shown (found by a chat, 28 Dec
+ * 2026). Null when there is no such shot, or no video on it.
+ */
+export function seeShot(now: FilmNow, n: number, which = 0): (Seen & { section: string; i: number }) | null {
+  const x = numbered(now).find((s) => s.n === n), s = x?.play;
+  if (!x || !s) return null;
+  const ref = { section: x.section, i: x.i }, link = now.rules.filter((r) => r.on && r.kind === "link" && r.section === x.section && r.block === x.i).at(-1)?.link, told = link ? [link, ...(link.then ?? [])] : [];
+  const here = now.clips.filter((c) => c.ref.section === ref.section && c.ref.i === ref.i && c.durMs), top = clipOf(now.clips, ref);
+  /* What is on the shot, in the order it plays: where each comes in, and for how long. */
+  const starts = s.montage ? s.montage.edges ?? s.montage.cuts.map((_, k) => (k * s.dur) / s.montage!.cuts.length) : [];
+  const on = s.montage
+    ? s.montage.cuts.flatMap((k, i) => { const c = here.filter((y) => k.image === `/media/${y.key}` && (y.cut ?? 0) === i).at(-1) ?? [...now.clips.filter((y) => y.durMs), ...here].filter((y) => k.image === `/media/${y.key}`).at(-1); return c ? [{ c, i, from: k.from ?? c.fromMs / 1000, long: s.montage!.together ? s.dur : (starts[i + 1] ?? s.dur) - starts[i], box: k.view?.box }] : []; })
+    : top?.durMs ? [{ c: top, i: 0, from: s.clip?.fromS ?? top.fromMs / 1000, long: s.dur, box: s.clip?.view?.box }] : [];
+  const some = which && on.length > 1 ? on.filter((y) => y.i === which - 1) : on;
+  if (!some.length) return null;
+  const each = Math.max(2, Math.floor(TILES_MOST / some.length)), many = on.length > 1, lines: string[] = [], tiles: Tile[] = [];
+  for (const y of some) {
+    const { c, from } = y, end = c.durMs! / 1000, long = y.long * (c.look?.rate ?? 1), a = Math.max(0, from - EITHER_SIDE_S), b = Math.min(end - 0.05, from + long + EITHER_SIDE_S), step = (b - a) / (each - 1);
+    /* The file is a part of a longer video, and its times are the video's: where the link says it starts is where the clip was told to. */
+    const l = told[c.cut ?? 0]?.url === c.stock?.url ? told[c.cut ?? 0] : told.find((t) => t.url === c.stock?.url), off = l?.atS !== undefined ? l.atS - (c.words?.toldMs ?? c.fromMs) / 1000 : 0, name = many ? `Clip ${y.i + 1}` : `Shot ${n}`;
+    for (let k = 0; k < each && tiles.length < TILES_MOST; k++) { const t = a + step * k; tiles.push({ key: c.key, at: t, ...(y.box ? { box: y.box } : {}), label: `${many ? `Clip ${y.i + 1}, ` : ""}${clock(t + off)}${t >= from - 0.001 && t <= from + long ? ", in the shot" : ""}` }); }
+    lines.push(`${name} uses ${clock(from + off)} to ${clock(from + long + off)}${l ? ` of ${l.url}` : ""}. The file here has ${clock(off)} to ${clock(end + off)} of it.`);
+  }
   const faces = s.faces ? ` ${faceSays(s.faces)}` : "";
-  return { section: x.section, i: x.i, tiles, lines: [`Shot ${n} uses ${clock(from + off)} to ${clock(from + long + off)}${link ? ` of ${link.url}` : ""}. The file here has ${clock(off)} to ${clock(end + off)} of it.${faces}`] };
+  if (many) lines.unshift(some.length === on.length ? `Shot ${n} has ${on.length} clips${s.montage?.together ? ", on at once" : ", one after another"}. For more frames of one, call this again with clip.` : `Shot ${n}, clip ${which} of ${on.length}.`);
+  lines[lines.length - 1] += faces;
+  return { section: x.section, i: x.i, tiles, lines };
 }
 /** A time in a video to a tenth, as a script takes it: "10:20", "1:02:05.3". */
 export const clock = (s: number): string => {

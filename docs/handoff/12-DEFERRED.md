@@ -1601,3 +1601,27 @@ Left, seen and not changed:
 - A film shot's "moments that say this" are looked for among the library's
   newest moments only, and the clip picker lists the newest sixty with no
   search: fine for a small library, short-sighted for a large one.
+
+## From the chat that cuts the owner's films (28 Dec 2026)
+
+A list it wrote after using the connector on two long films. What was wrong or
+missing and small is decision 150. The rest, in the order to build it:
+
+- **Look at a video before it is in a film.** A link in, and a sheet of small
+  frames with their times and its captions out. The thing that slows it down
+  most, on this list and the one before.
+- **A preview it can check.** Finished frames, with title cards, posts, the
+  finish and the moves on them, and a plain reading of the sound: where it is
+  silent, where somebody is cut off, where music covers a voice.
+- **A time-lapse maker.** A channel and "one a month": a clear, straight face
+  from each, the eyes matched, and a grid to swap a bad one.
+- **Footage somebody else edited.** Sudden changes of picture, added words and
+  other sound inside a clip, said before it is used as if it were the original.
+- **Every move from the script.** Montage on a beat, Words that move, Speed
+  ramp and running back into the start have no cue.
+- **Three moves.** Two clips taking turns on the left and right, faster each
+  time; a wall that fills up a clip at a time; and one clip that carries on
+  from where it stopped at each chapter.
+
+And from decision 149: words behind somebody, and only them in colour, under a
+line with several clips, or on a title card.

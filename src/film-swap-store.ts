@@ -17,10 +17,11 @@
  * ALL OR NOTHING: one batch. And one statement a table, whatever the length
  * of the film: three hours of script is six hundred shots.
  */
+import { goBackTo } from "./film-versions.ts";
 import { postAt } from "./film-post-at.ts";
 import { overSays, type Over } from "./film-over.ts";
 import { cueWords, partsOf } from "./film-write.ts";
-import { movesBack, movesKept } from "./film-moved.ts";
+import { movesKept } from "./film-moved.ts";
 import { ulid } from "./id.ts";
 import { hostOf, type Cue, type CueLink } from "./film-cues.ts";
 import { isReal } from "./film-crew.ts";
@@ -306,24 +307,7 @@ export async function scriptsBefore(db: D1Database, projectId: string): Promise<
 }
 
 /** The script before the newest one, put back, with everything that was on it. `id` is the newest the page showed: a second press, or a page left open, does nothing. */
-export async function putBack(db: D1Database, projectId: string, id: string, at = Date.now()): Promise<boolean> {
-  const row = await db.prepare("SELECT id, was_plan, went_off, came_on, moves FROM film_scripts WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").bind(projectId).first<{ id: string; was_plan: string; went_off: string; came_on: string; moves: string | null }>();
-  const stored = await getPlannedFilm(db, projectId);
-  if (!row || row.id !== id || !stored) return false;
-  const back = parseFilmPlan(JSON.parse(row.was_plan)), live = new Set(back.sections.map((s) => s.id));
-  /* Off: what the swap brought, and anything said since about a section this script doesn't have. On again: what it switched off. */
-  const on = JSON.parse(row.went_off) as string[], came = new Set(JSON.parse(row.came_on) as string[]);
-  const rules = await getFilmRules(db, projectId, stored.acts.length);
-  for (const r of rules) if (on.includes(String(r.id)) && r.declared) live.add(r.declared.id);
-  const off = rules.filter((r) => (r.on || r.held) && (came.has(String(r.id)) || !live.has(r.section))).map((r) => String(r.id));
-  await db.batch([
-    db.prepare("INSERT INTO film_scripts (id, project_id, script, was_plan, went_off, came_on, moves, aside, created_at) VALUES (?, ?, '', ?, ?, ?, ?, '[]', ?)").bind(ulid(at), projectId, JSON.stringify(stored), JSON.stringify(off), JSON.stringify(on), movesBack(row.moves), at),
-    db.prepare("UPDATE film_plans SET plan = ?, updated_at = ? WHERE project_id = ?").bind(row.was_plan, at, projectId),
-    db.prepare("UPDATE film_rules SET active = 0 WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(off)),
-    db.prepare("UPDATE film_rules SET active = 1 WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(on)),
-  ]);
-  return true;
-}
+export const putBack = (db: D1Database, projectId: string, id: string, at = Date.now()): Promise<boolean> => goBackTo(db, projectId, id, id, at);
 
 /** A clip set aside, put on a shot of the film as it now is: the same file, from the same place in it. A shot that was to be drawn is one with something real on it from here on. */
 export async function useAside(db: D1Database, projectId: string, clipId: string, on: BlockRef, at = Date.now()): Promise<boolean> {

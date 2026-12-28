@@ -733,6 +733,10 @@ export const STOPPED_MS = 2 * 3_600_000;
 export const waitingSays = (seenAt: number | null, now = Date.now()): string =>
   seenAt === null ? "Waiting for your computer, which hasn’t checked in yet." : `Waiting for your computer, which last checked in ${agoWords(seenAt, now)}.${now - seenAt > STOPPED_MS ? " If it’s on, the downloader on it has stopped: sign out of Windows and back in to start it." : ""}`;
 
+/** The same for a connected chat, which has to tell the person and can carry on without it. */
+export const awaySays = (seenAt: number | null, now = Date.now()): string =>
+  `${seenAt === null ? "Their computer has never checked in" : `Their computer last checked in ${agoWords(seenAt, now)}`}, so it is off, asleep or offline. This waits for it and carries on by itself when it is back. Tell the person now, and go on with what doesn't need it: the script, the drawings, and the clips that are here already.`;
+
 /** What a shot's page says of its fetch, in a sentence, or null when there is none. */
 export function shotSays(j: FetchJob | null, seenAt: number | null, now = Date.now()): { line: string; failed: boolean } | null {
   if (!j) return null;

@@ -19,7 +19,8 @@ import { ulid } from "./id.ts";
 import type { Env } from "./env.ts";
 import { audioKeyFor } from "./audio.ts";
 import { proxyKeyFor } from "./proxy.ts";
-import { emptyFiles, eraseSteps, filesOf } from "./erase.ts";
+import { emptyFiles, eraseSteps, filesOf, sharedFiles } from "./erase.ts";
+import { copyFilm } from "./film-versions.ts";
 
 export type Entity = "project" | "source";
 
@@ -187,7 +188,8 @@ export async function duplicateProject(
   db: D1Database,
   id: string,
   userId: string,
-): Promise<{ id: string; title: string } | null> {
+  /** For a film: as it was in one of its versions (src/film-versions.ts), and what to call the copy. */ of: { version?: string | null; title?: string } = {},
+): Promise<{ id: string; title: string; film: boolean } | null> {
   const src = await db
     .prepare(`SELECT * FROM v2_projects WHERE id=? AND user_id=? AND deleted_at IS NULL`)
     .bind(id, userId)
@@ -200,7 +202,7 @@ export async function duplicateProject(
      become "(copy) (copy)" — it counts, which is what people expect. */
   const base = String(src.title ?? "Untitled");
   const m = /^(.*?) \(copy(?: (\d+))?\)$/.exec(base);
-  const title = m ? `${m[1]} (copy ${m[2] ? Number(m[2]) + 1 : 2})` : `${base} (copy)`;
+  const title = of.title?.trim().slice(0, 140) || (m ? `${m[1]} (copy ${m[2] ? Number(m[2]) + 1 : 2})` : `${base} (copy)`);
 
   await db
     .prepare(
@@ -236,7 +238,13 @@ export async function duplicateProject(
     );
   }
 
-  return { id: newId, title };
+  /* A film is its rows as well, and nothing of it is left behind: a copy that couldn't be made whole isn't one. */
+  const film = Boolean(await db.prepare("SELECT 1 AS n FROM film_plans WHERE project_id = ?").bind(id).first());
+  if (film) {
+    const made = await copyFilm(db, id, newId, of.version ?? null, now).catch((e) => { console.error("[copy] a film couldn't be copied", e); return false; });
+    if (!made) { await db.batch(eraseSteps(db, { kind: "project", id: newId })); return null; }
+  }
+  return { id: newId, title, film };
 }
 
 /**
@@ -366,8 +374,10 @@ export async function purge(
     for (const h of held ?? []) if (h.k) keys.push(h.k);
   }
 
+  /* What a copy of this film still plays stays; what this was the last copy to play goes. */
+  const shared = entity === "project" ? await sharedFiles(db, userId, id) : { keep: new Set<string>(), go: [] };
   let freedBytes = 0;
-  for (const key of keys) {
+  for (const key of [...keys, ...shared.go].filter((k) => !shared.keep.has(k))) {
     try {
       const head = await env.MEDIA.head(key);
       if (head) freedBytes += head.size;
@@ -386,7 +396,7 @@ export async function purge(
    */
   const gone = entity === "project" ? [id] : ((await db.prepare(`SELECT id FROM v2_projects WHERE source_id = ?`).bind(id).all<{ id: string }>()).results ?? []).map((r) => r.id);
   for (const prefix of [...gone.map((p) => filesOf.project(userId, p)), ...(entity === "source" ? [filesOf.source(userId, id)] : [])]) {
-    try { freedBytes += await emptyFiles(env.MEDIA as never, prefix); } catch (e) { console.warn(`[purge] ${prefix} could not be emptied: ${e instanceof Error ? e.message : "failed"}`); }
+    try { freedBytes += await emptyFiles(env.MEDIA as never, prefix, shared.keep); } catch (e) { console.warn(`[purge] ${prefix} could not be emptied: ${e instanceof Error ? e.message : "failed"}`); }
   }
 
   /* The row, and every row under it, or none of them (src/erase.ts). */

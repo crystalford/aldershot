@@ -118,17 +118,41 @@ export const filesOf = { project: (userId: string, id: string) => `u/${userId}/f
 
 interface Bucket { list(o: { prefix: string; cursor?: string; limit?: number }): Promise<{ objects: Array<{ key: string; size: number }>; truncated: boolean; cursor?: string }>; delete(keys: string | string[]): Promise<void> }
 /** Empties a folder of the bucket. Returns the bytes it held. */
-export async function emptyFiles(bucket: Bucket, prefix: string): Promise<number> {
+export async function emptyFiles(bucket: Bucket, prefix: string, /** Files in it that something else still plays. */ keep: ReadonlySet<string> = new Set()): Promise<number> {
   let bytes = 0, cursor: string | undefined;
   /* A thousand at a time is the most either call takes. The bound is a stop for a listing that never ends, never a limit a real folder meets. */
   for (let page = 0; page < 500; page++) {
     const got = await bucket.list({ prefix, limit: 1000, ...(cursor ? { cursor } : {}) });
     if (got.objects.length) {
-      await bucket.delete(got.objects.map((o) => o.key));
-      bytes += got.objects.reduce((n, o) => n + o.size, 0);
+      const go = got.objects.filter((o) => !keep.has(o.key));
+      if (go.length) await bucket.delete(go.map((o) => o.key));
+      bytes += go.reduce((n, o) => n + o.size, 0);
     }
     if (!got.truncated || !got.cursor) break;
     cursor = got.cursor;
   }
   return bytes;
+}
+
+/** Where a film's rows name a file, a table and a column at a time. */
+const FILE_COLUMNS: ReadonlyArray<readonly [string, string]> = [["film_clips", "r2_key"], ["film_takes", "r2_key"], ["film_drawings", "picture"], ["film_drawings", "depth"], ["film_music", "r2_key"], ["film_cutouts", "out_key"], ["film_voices", "r2_key"], ["film_reels", "r2_key"], ["material", "r2_key"]];
+/**
+ * A COPY OF A FILM PLAYS THE FILM'S OWN FILES (src/film-versions.ts), so a film
+ * deleted for good leaves the ones another still names, and takes the ones it
+ * was the last to name out of a folder whose film is already gone. `keep` is
+ * the first and `go` the second.
+ */
+export async function sharedFiles(db: D1Database, userId: string, id: string): Promise<{ keep: Set<string>; go: string[] }> {
+  const mine = filesOf.project(userId, id), keep = new Set<string>(), named = new Set<string>(), user = filesOf.user(userId);
+  const keysIn = (t: string): string[] => t.match(/u\/[^"\\\s]+/g) ?? [];
+  for (const [t, c] of FILE_COLUMNS) {
+    const { results } = await db.prepare(`SELECT project_id AS p, ${c} AS k FROM ${t} WHERE ${c} LIKE ?1 || 'films/%' AND (project_id = ?2 OR project_id IN (SELECT id FROM v2_projects WHERE user_id = ?3))`).bind(user, id, userId).all<{ p: string; k: string }>();
+    for (const r of results ?? []) (r.p === id ? named : keep).add(r.k);
+  }
+  const { results: scenes } = await db.prepare("SELECT project_id AS p, pictures AS k FROM film_scenes WHERE pictures IS NOT NULL AND (project_id = ?1 OR project_id IN (SELECT id FROM v2_projects WHERE user_id = ?2))").bind(id, userId).all<{ p: string; k: string }>();
+  for (const r of scenes ?? []) for (const k of keysIn(r.k)) (r.p === id ? named : keep).add(k);
+  const others = [...named].filter((k) => !k.startsWith(mine)), owners = [...new Set(others.map((k) => k.slice(user.length + 6).split("/")[0]))];
+  const { results: here } = owners.length ? await db.prepare("SELECT id FROM v2_projects WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(owners)).all<{ id: string }>() : { results: [] };
+  const alive = new Set((here ?? []).map((r) => r.id));
+  return { keep, go: others.filter((k) => !alive.has(k.slice(user.length + 6).split("/")[0])) };
 }

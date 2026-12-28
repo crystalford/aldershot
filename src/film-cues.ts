@@ -92,6 +92,8 @@ const LINGER = /^hold(?:\s+(\d(?:\.\d{1,2})?)\s*(?:s|secs?|seconds?)?)?$/i;
 /** "on “the window”": which word of the line it is cut to on. */
 const ON_WORD = /^on\s+["“”](.+?)["“”]$/i;
 /** "follow": the grey bar goes where what is under it goes. */
+/** "exact": it starts and stops at the times given, and not on its words. */
+const EXACT = /^(?:exact|exactly|exact times?|my times)$/i;
 const FOLLOW = /^(?:follow|follows|follow it|following)$/i;
 const TERMS = /\b(?:public domain|free|cc[ -]|creative commons|permission|licen[cs]e|fair (?:use|dealing)|rights|unknown|not sure|to check|no known restrictions)\b/i;
 /** The longest a shot told by one cue is. */
@@ -165,7 +167,8 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
       if (!then) return { problem: `${short} says which word it is cut to on. Only a clip after the first under a line can: write it as [then: …].` };
       if (words.length > ON_MOST) return { problem: `${short} is cut to on more words than it needs. The first two or three are enough.` };
       look.on = words;
-    } else if (FOLLOW.test(p)) look.follow = true;
+    } else if (EXACT.test(p)) look.exact = true;
+    else if (FOLLOW.test(p)) look.follow = true;
     else if (FREEZE.test(p)) look.freeze = true;
     else if (FACE.test(p)) look.face = true;
     else if (BESIDE.test(p)) look.beside = true;
@@ -188,7 +191,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
     look.bleep = bleeps.map(([a, b]) => [Math.round((a - from!) * 1000) / 1000, Math.round((b - from!) * 1000) / 1000]);
   }
   /* Told to a part of a second, a clip that is heard is heard for exactly that long. */
-  if (own && url && from !== undefined && till !== undefined && !(Number.isInteger(from) && Number.isInteger(till))) look.stop = Math.round((till - from) * 1000) / 1000;
+  if (own && url && from !== undefined && till !== undefined && (look.exact || !(Number.isInteger(from) && Number.isInteger(till)))) look.stop = Math.round((till - from) * 1000) / 1000;
   let link: CueLink | undefined;
   if (url) {
     const got = readLink({ url, when: "" });
@@ -201,6 +204,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   if (own && look.freeze) return { problem: `${short} is stopped and heard. Leave out own sound, or leave out freeze.` };
   if (look.face && (look.freeze || look.place)) return { problem: `${short} has face lock on a clip that is ${look.freeze ? "stopped" : "in one part of the screen"}. Leave one of them out.` };
   if (look.beside && (look.freeze || look.place || look.cutin || look.cover)) return { problem: `${short} is side by side with others and also ${look.freeze ? "stopped" : look.place ? "in one part of the screen" : look.cover ? "covered in part, and that is a part of the whole screen" : "cut in on its own"}. Leave one of them out.` };
+  if (look.exact && !(own && look.stop)) return { problem: `${short} says exact, which is for a clip that is heard with the time it starts and ends. Add own sound and both times, or take exact out.` };
   if (look.follow && !look.cover) return { problem: `${short} has nothing covered for it to follow. Say what to cover first, like cover 40 30 55 50.` };
   if (look.linger && quiet) return { problem: `${short} is on for as long as it says. Write how many seconds, and take the hold out.` };
   if (own && look.rate) return { problem: `${short} is slowed down and heard. A clip heard in its own sound runs at its own speed.` };
@@ -220,7 +224,7 @@ export const cropSays = (b: Box): string => `crop ${b.map((n) => Math.round(n * 
 /** A moment with its part of a second: "20:45.2". */
 export const tenths = (s: number): string => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000), r = (ms - m * 60000) / 1000; return `${m}:${r < 10 ? "0" : ""}${Number(r.toFixed(3))}`; };
 /** How a clip is shown, as a script writes it. */
-export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.beside ? ["side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
+export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.beside ? ["side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
 
 /** Words given in quotation marks, or without. */
 const bareWords = (t: string): string => t.trim().replace(/^["“”']+|["“”']+$/g, "").trim();
@@ -428,7 +432,7 @@ Rules:
 - To answer what I just said with a line out of a film or a show, the way a commentary video does, write [cut in: the line, word for word | https://link | 0:03-0:04.5 | what it is from] under my words. It lands on my last word with the music out, plays its line with its own sound, and cuts straight back to me. One to three seconds. A joke works once: no more than one or two a minute, and only a line that answers what I said. Never guess the time; find_line finds it. The manual has a page of well-known ones by what they answer (ask it for “lines”), but one that fits exactly beats one everybody knows.
 - If I've said I have something on my Aldershot shelf, write [kept: its name] on its own under the words it goes with, in place of a clip. Only a name I gave you or read_shelf lists.
 - To say what the music does, write one of these on its own under the words it goes with: [music up], [music down] or [no music] for that line; [sound out] to have everything stop dead just before it, a moment of nothing, and the line said into that; [hold music] for a cheerful telephone tune from that line to the end of the section, and [music back] to end it sooner. To have it from the start of a section, put it straight under the heading. Most lines need none.
-- For a clip that is heard, a time can go to a tenth of a second, and then it starts and stops exactly there: 1:18-1:31.5.
+- For a clip that is heard, a time can go to a tenth of a second, and then it starts and stops there: 1:18-1:31.5. If the words above it are found in its sound, it is cut to start on the first of them and stop on the last. To have your times whatever the words are, add exact after own sound.
 - To bleep a word in a clip that is heard, say when it starts and ends in the video, to a tenth of a second: bleep 20:45.2-20:45.7. Put a comma between two of them. Only if you know the times.
 - Give the start and end time of the part to use, as minutes and seconds. Leave the time out if you haven't checked it. Don't guess one.
 - Real things first. Put a clip or a photo under every paragraph: the person, the place, the page, the post itself. After somebody speaks in a clip, let the same clip run on under what I say next.

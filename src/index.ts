@@ -161,8 +161,9 @@ import { isRhythmJob, rhythmSection } from "./film-rhythm-job.ts";
 import { askRhythm, keepRhythmFile, putRhythm, rhythmAgain, rhythmArrived, rhythmNow, rhythmsOf } from "./film-rhythm-store.ts";
 import { renderRhythm, RHYTHM_BIG } from "./ui/pages/film-rhythm.ts";
 import { becauseNow, doWatch, watchAsk } from "./film-watch-store.ts";
+import { filmThen, goBackTo, versionsOf } from "./film-versions.ts";
 import { putBack, scriptsBefore, seeSwap, setAside, swapIn, useAside } from "./film-swap-store.ts";
-import { renderSwap, type SwapPageData } from "./ui/pages/film-swap.ts";
+import { renderVersion, renderSwap, type SwapPageData } from "./ui/pages/film-swap.ts";
 import { cameBack, unheardLinks } from "./scout-unheard.ts";
 import { standing } from "./film-standing.ts";
 import { joinSays } from "./film-joins.ts";
@@ -2745,8 +2746,16 @@ const scriptPage = async (c: Ctx, project: Project, email: string, more: Partial
   const plan = await getFilmPlan(c.env.DB, project.id);
   if (!plan) return c.redirect("/", 303);
   const now = await filmNow(c.env.DB, project.id, plan);
-  return c.html(page({ title: project.title, view: "room", screenLabel: "Script", email }, renderSwap({ projectId: project.id, title: project.title, on: saidOf(now.film), script: filmScript(now), film: now.film, before: (await scriptsBefore(c.env.DB, project.id))[0] ?? null, aside: await setAside(c.env.DB, project.id), seen: null, ...more })), status);
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Script", email }, renderSwap({ projectId: project.id, title: project.title, on: saidOf(now.film), script: filmScript(now), film: now.film, before: (await scriptsBefore(c.env.DB, project.id))[0] ?? null, versions: await versionsOf(c.env.DB, project.id), aside: await setAside(c.env.DB, project.id), seen: null, ...more })), status);
 };
+/** A version of the script, to be read (src/film-versions.ts). */
+app.get("/p/:id/film/script/:version", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id"), user.id), v = project ? (await versionsOf(c.env.DB, project.id)).find((x) => x.id === c.req.param("version")) : null, then = v ? await filmThen(c.env.DB, project!.id, v.id) : null;
+  if (!project || !v || !then) return c.notFound();
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Script", email: user.email }, renderVersion({ projectId: project.id, title: project.title, version: v, newest: (await scriptsBefore(c.env.DB, project.id))[0].id, script: filmScript(then) })));
+});
 app.get("/p/:id/film/script", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -2763,6 +2772,15 @@ app.post("/p/:id/film/script", async (c) => {
   if (f.do === "back") {
     await putBack(c.env.DB, project.id, text("id"));
     return c.redirect(at, 303);
+  }
+  /* Any version of it, the film again; or a film of its own (src/film-versions.ts). */
+  if (f.do === "version") {
+    await goBackTo(c.env.DB, project.id, text("id"), text("newest"));
+    return c.redirect(at, 303);
+  }
+  if (f.do === "copy") {
+    const copy = await duplicateProject(c.env.DB, project.id, user.id, { version: text("id") || null });
+    return c.redirect(copy ? `/p/${copy.id}/film` : `${at}/script`, 303);
   }
   if (f.do === "clip") {
     const on = shotRef(text("at")), used = on ? await useAside(c.env.DB, project.id, text("clip"), on) : false;
@@ -10437,7 +10455,7 @@ app.post("/api/projects/:id/duplicate", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
   const copy = await duplicateProject(c.env.DB, c.req.param("id"), user.id);
-  return copy ? c.json({ ok: true, ...copy, href: `/p/${copy.id}/cut` }) : c.json({ error: "not found" }, 404);
+  return copy ? c.json({ ok: true, ...copy, href: `/p/${copy.id}/${copy.film ? "film" : "cut"}` }) : c.json({ error: "not found" }, 404);
 });
 
 /**

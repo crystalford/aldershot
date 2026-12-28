@@ -34,7 +34,7 @@ import { KEEP_SAYS, keepShot, shelfOf, withKept } from "./shelf.ts";
 import { createProject, getProject, listProjects } from "./projects.ts";
 import { addPieces, already, clipJobs, clockS, clockSays, fileOf, isPieceKind, isVideoLink, materialCounts, materialOf, PIECES_MAX, queueClips, WORDS_MAX, type NewPiece, type Piece } from "./material.ts";
 import { meet } from "./material-use.ts";
-import { fetchable, fetcherStatus, mayFetch } from "./home-fetch.ts";
+import { awaySays, fetchable, fetcherStatus, mayFetch, online } from "./home-fetch.ts";
 import { filmScript, withPart } from "./film-write.ts";
 import { youtubeId } from "./find-embed.ts";
 import { HITS_MOST, saidWhere, videosOf, VIDEOS_MOST, waitSays } from "./film-said-where.ts";
@@ -47,6 +47,8 @@ import { addToFilm, createFilmFromScript, writeOnto, filmNow, getFilmPlan, listF
 import { allFound } from "./film-crew.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { HANDOFF } from "./film-cues.ts";
+import { duplicateProject } from "./library-ops.ts";
+import { filmThen, goBackTo, versionsOf } from "./film-versions.ts";
 import { putBack, scriptsBefore, seeSwap, swapIn, type SwapSeen } from "./film-swap-store.ts";
 import { shotsNow } from "./film-player.ts";
 import { countsSay, standing } from "./film-standing.ts";
@@ -66,7 +68,7 @@ export const INSTRUCTIONS = [
   "find_words finds every time something is said in the videos a film links to. Use it for exact quotes and their times instead of guessing.",
   "manual says everything Aldershot can do and what to write for each: editing moves like freezing somebody or matching faces across cuts, sound, music, rules. Read it when somebody asks what is possible, and before suggesting how a film could be cut better.",
   "You can see a film: look_at_film shows twelve shots at a time by number, look_at_shot shows one shot's video frame by frame with its times, and change_shot changes one shot. Look before you choose a moment in a video, and look at what you changed.",
-  "To change a film that exists, read it with get_film, call preview_script_change to see what would change, and tell the person before calling change_script. The script before is kept and put_script_back restores it.",
+  "To change a film that exists, read it with get_film, call preview_script_change to see what would change, and tell the person before calling change_script. The script before is kept and put_script_back restores it; list_versions has every one before that. To try another way of cutting a film, or before replacing part of it with something different, make a copy with copy_film, so nothing the person had is gone.",
   "A project can also be a collection: clips, quotes, figures, notes and questions kept in no order before there is a script. Start one with start_collecting. Before writing or changing any script, call read_material for the project: it has what the person collected and what Aldershot's Scout found, which may not be in your conversation. Say what is there that the script doesn't use, or that disagrees with it. When you find something worth keeping, save it with add_material as you go.",
   "These tools can't delete, export, record, or run anything that costs money. For those, give the person the film's link.",
 ].join("\n");
@@ -81,7 +83,7 @@ export const TOOLS: readonly ToolDef[] = [
   def("list_films", "List films", "The person's films, newest first: each one's id, name, link, length and where it stands.", {}, [], false),
   def("get_film", "Read a film", "One film: where it stands, what to do next, whether its clips are in yet, and its whole script as it is now, with what is seen on each line.", { film_id: FILM_ID }, ["film_id"], false),
   def("look_at_film", "Look at a film", "A picture of twelve shots of a film as they are on screen, each with its number, and what is said and seen on each. Use the numbers with look_at_shot and change_shot. Look before changing what is seen, and again after.", { film_id: FILM_ID, from_shot: { type: "integer", minimum: 1, description: "The number of the first shot to show. 1 when it is left out." } }, ["film_id"], false),
-  def("look_at_shot", "Look at one shot's video", "Twelve frames of the video on one shot, across the part it uses and a few seconds either side, each with its time in the video. For choosing a better moment, or checking what is in one.", { film_id: FILM_ID, shot: SHOT }, ["film_id", "shot"], false),
+  def("look_at_shot", "Look at one shot's video", "Twelve frames of the video on one shot, across the part it uses and a few seconds either side, each with its time in the video. For choosing a better moment, or checking what is in one. Under a line with several clips, a few frames of each.", { film_id: FILM_ID, shot: SHOT, clip: { type: "integer", minimum: 1, description: "Under a line with several clips, which one to look at closer: 1 for the first. Optional." } }, ["film_id", "shot"], false),
   def("find_words", "Find every time words are said", "Every time a word or a phrase is said in the videos a film links to, with its time and the words round it: for a supercut, or for finding a quote. Their own computer reads the videos' captions, so the first time takes a few minutes; call it again for the rest. Works for a film or a collection.", { film_id: str("The project's id, from list_films."), words: str("The word or the phrase, as it is said."), videos: { type: "array", maxItems: 40, items: { type: "string" }, description: "Links to the videos to look in, when it isn't the ones the film links to." } }, ["film_id", "words"], false),
   def("find_line", "Find a line from a film or a show", "Where a line can be found on YouTube, and when it is said in it: for a cut-in, where somebody else's line answers what was just said. Their own computer does the searching and the reading, so the first call starts it; call again in a minute or two for the answer. Never guess a link or a time instead.", { film_id: str("The project's id, from list_films."), line: str("The line, word for word."), from: str("What it is from, and who says it, like: Community, Chang.") }, ["film_id", "line"], false),
   def("read_shelf", "Read their shelf", "The clips and moves the person keeps to use again in any film, each with its name, what it is, and how to use it in a script: [kept: name]. Look here before hunting for something they may already have.", {}, [], false),
@@ -94,6 +96,9 @@ export const TOOLS: readonly ToolDef[] = [
   def("preview_script_change", "Preview a script change", "Shows what replacing a film's whole script would do, without doing it: which lines stay, which are reworded, which are new, and what would be set aside.", { film_id: FILM_ID, script: SCRIPT }, ["film_id", "script"], false),
   def("change_script", "Change a film's script", "Replaces a film's whole script. Lines that stay keep their clips, pictures and recordings. The script before is kept, and put_script_back restores it. Call preview_script_change first and tell the person what will change.", { film_id: FILM_ID, script: SCRIPT }, ["film_id", "script"], true),
   def("put_script_back", "Put the last script back", "Undoes the most recent change of script on a film, with everything that was on it.", { film_id: FILM_ID }, ["film_id"], true),
+  def("list_versions", "Every version of a film", "The film as it was before each change of its script, newest first: when, how long, its sections. Give version to read the whole script of one. Look here when the person asks where something went.", { film_id: FILM_ID, version: str("A version's id from this list, to read its script. Optional.") }, ["film_id"], false),
+  def("go_back_to", "Go back to a version", "Makes the film what it was in one of its versions, with the clips and pictures that were on it. The film as it is now is kept as a version too. Tell the person which one first.", { film_id: FILM_ID, version: str("The version's id, from list_versions.") }, ["film_id", "version"], true),
+  def("copy_film", "Copy a film", "Makes a separate film that starts as a copy of this one, clips and all, so another way of cutting it can be tried and this one stays as it is. Do this before replacing something the person may want to keep. Give version to copy an earlier one.", { film_id: FILM_ID, title: str("What to call the copy. Optional."), version: str("A version's id from list_versions. Optional.") }, ["film_id"], true),
   def("start_collecting", "Start collecting", "Makes a new project with no script, to collect material in. add_to_film writes its first part of a script when there is one.", { title: str("What it is called, for now.") }, ["title"], true),
   def("read_material", "Read what has been collected", "Everything collected for a project, newest first (clips, quotes, figures, links, notes, questions), and what Aldershot's Scout found for it. Read this before writing or changing its script.", { film_id: str("The project's id, from list_films.") }, ["film_id"], false),
   def("add_material", "Save to a project's material", "Saves clips, quotes, figures, links, notes or questions to a project, for the person and Scout to see. A piece that is there already isn't saved again. Give a quote whole and exactly as it was said or written.", {
@@ -226,7 +231,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
     async look_at_shot(a) {
       const f = await film(a);
       if (!f) return no(NO_FILM);
-      const seen = seeShot(await filmNow(db, f.project.id, f.plan), Number(a.shot) || 0);
+      const seen = seeShot(await filmNow(db, f.project.id, f.plan), Number(a.shot) || 0, Number(a.clip) || 0);
       return seen ? shown(`${seen.lines.join("\n")}\nThe times under the frames are the video's own.`, seen.tiles, f.project.id) : no("There is no video on that shot to look at. look_at_film has every shot by its number.");
     },
     async find_words(a) {
@@ -234,7 +239,8 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!p) return no(NO_FILM);
       if (!/[\p{L}\p{N}]/u.test(words)) return no("It needs the words to look for.");
       const user = await getUserById(db, userId);
-      if (!user || !mayFetch(user) || !(await fetcherStatus(db, userId)).on) return no("This reads captions with the person's own computer, and none is connected. They can connect it in Settings, under Your computer.");
+      const st = await fetcherStatus(db, userId), away = online(st.seenAt) ? "" : awaySays(st.seenAt);
+      if (!user || !mayFetch(user) || !st.on) return no("This reads captions with the person's own computer, and none is connected. They can connect it in Settings, under Your computer.");
       const plan = await getFilmPlan(db, p.id), now = plan ? await filmNow(db, p.id, plan) : null, given_ = Array.isArray(a.videos) ? a.videos.flatMap((v) => (typeof v === "string" ? [youtubeId(v)] : [])).filter((v): v is string => Boolean(v)) : [];
       const known = videosOf(now, (await materialOf(db, p.id)).filter((x) => !x.off_at)), names = new Map(known.map((v) => [v.id, v.name])), look = given_.length ? [...new Set(given_)] : known.map((v) => v.id);
       if (Array.isArray(a.videos) && a.videos.length && !given_.length) return no("None of those is a YouTube video, and only those have captions to read.");
@@ -242,7 +248,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const got = await saidWhere(db, userId, p.id, look, words), name = (id: string) => names.get(id) || watchUrl(id), by = new Map<string, typeof got.hits>();
       for (const h of got.hits.slice(0, HITS_MOST)) by.set(h.video, [...(by.get(h.video) ?? []), h]);
       return say([
-        `“${words}” is said ${got.hits.length === 1 ? "once" : `${got.hits.length} times`} in ${count(got.read, "video")} read so far.${got.waiting ? ` ${count(got.waiting, "more is", "more are")} ${got.until ? `waiting. ${waitSays(got.until)}` : "being read by their computer now: call this again in a few minutes."}` : ""}`,
+        `“${words}” is said ${got.hits.length === 1 ? "once" : `${got.hits.length} times`} in ${count(got.read, "video")} read so far.${got.waiting ? ` ${count(got.waiting, "more is", "more are")} ${away ? `waiting. ${away}` : got.until ? `waiting. ${waitSays(got.until)}` : "being read by their computer now: call this again in a few minutes."}` : ""}`,
         ...[...by].map(([id, hs]) => `\n${name(id)}, ${watchUrl(id)}\n${hs.map((h) => `- ${clock(h.atS)} to ${clock(h.endS)}: …${h.before} [${h.said}] ${h.after}…`).join("\n")}`),
         got.hits.length > HITS_MOST ? `\nAnd ${got.hits.length - HITS_MOST} more. Look for a longer phrase, or in fewer videos.` : "",
         got.silent.length ? `\nNo captions to read: ${got.silent.map(name).join("; ")}.` : "",
@@ -256,15 +262,17 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!p) return no(NO_FILM);
       if (!/[\p{L}\p{N}]/u.test(line)) return no("It needs the line to look for.");
       const user = await getUserById(db, userId);
-      if (!user || !mayFetch(user) || !(await fetcherStatus(db, userId)).on) return no("This searches with the person's own computer, and none is connected. They can connect it in Settings, under Your computer.");
+      const st = await fetcherStatus(db, userId), away = online(st.seenAt) ? "" : awaySays(st.seenAt);
+      if (!user || !mayFetch(user) || !st.on) return no("This searches with the person's own computer, and none is connected. They can connect it in Settings, under Your computer.");
       const got = await findLine(db, userId, p.id, line, from), long = (s: number | null) => (s === null ? "" : `, ${clock(s)} long`), about = (v: Result) => `${v.title}${v.channel ? `, ${v.channel}` : ""}${long(v.secs)}\n  ${watchUrl(v.id)}`;
+      if (got.state === "searching" && away) return say(`Nobody has looked for “${line}” yet. ${away}`);
       if (got.state === "searching") return say(`Their computer is searching YouTube for “${line}”${from ? ` from ${from}` : ""}. Call this again in a minute.`);
       if (got.state === "failed") return no(`Their computer couldn't search for it: ${got.why}.`);
       return say([
         got.said.length ? `“${line}” is said in ${count(got.said.length, "video")}:` : got.state === "reading" ? "Not found yet." : got.likely.length ? "None of the videos with captions has those exact words." : `None of the videos it found has those words. Try the line as it is really said, or more of what it is from.`,
         ...got.said.map(({ video, hits }) => `- ${about(video)}\n  ${hits.map((h) => `${clock(h.atS)} to ${clock(h.endS)}: …${h.before} [${h.said}] ${h.after}…`).join("\n  ")}`),
         got.likely.length ? `These have no captions and are short enough to be the clip itself. Give the whole of one and a cut-in finds the line in its sound:\n${got.likely.map((v) => `- ${about(v)}`).join("\n")}` : "",
-        got.state === "reading" ? waitSays(got.until) || "Their computer is still reading some of them: call this again in a minute for the rest." : "",
+        got.state === "reading" ? away || waitSays(got.until) || "Their computer is still reading some of them: call this again in a minute for the rest." : "",
         got.said.length || got.likely.length ? `Write it as [cut in: ${line} | link | start-end | what it is from | fair dealing, to check]. A second either side of the time is fine: it is cut to the words. Look at it with look_at_shot once the clip is in, since a copy can be mirrored, cropped or have somebody's face over it.` : "",
       ].filter(Boolean).join("\n"));
     },
@@ -359,6 +367,33 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!before || !(await putBack(db, f.project.id, before.id))) return no("This film's script hasn't been changed, so there is nothing to put back.");
       await wrote(db, userId, grant, "put_script_back", `Put the script of “${f.project.title}” back`, f.project.id);
       return say(`The script “${f.project.title}” had before is back, with everything that was on it. The one it replaced is kept too.\n${[await fetching(f.project.id), link(f.project.id)].filter(Boolean).join("\n")}`);
+    },
+    async list_versions(a) {
+      const f = await film(a), which = given(a, "version", 64);
+      if (!f) return no(NO_FILM);
+      const all = await versionsOf(db, f.project.id), when = (t: number) => `${new Date(t).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+      if (which) {
+        const v = all.find((x) => x.id === which), then = v ? await filmThen(db, f.project.id, v.id) : null;
+        return v && then ? say(`“${f.project.title}” as it was until ${when(v.till)}:\n\n${filmScript(then)}`) : no("There's no version with that id. Call this without one for the list.");
+      }
+      if (!all.length) return say("Its script has never been changed, so this is the only version there is.");
+      return say(`${count(all.length, "version")} of “${f.project.title}” before the one it is now, newest first:\n${all.slice(0, 30).map((v) => `- ${v.from === null ? "From the start" : when(v.from)} to ${when(v.till)} (version ${v.id}): about ${fmt(v.secs)}, ${count(v.lines, "line")}. Sections: ${v.titles.slice(0, 12).join("; ")}${v.titles.length > 12 ? `; and ${v.titles.length - 12} more` : ""}`).join("\n")}\nGive a version to read its script. go_back_to makes the film that again; copy_film makes a separate film of it.`);
+    },
+    async go_back_to(a) {
+      const f = await film(a), which = given(a, "version", 64);
+      if (!f) return no(NO_FILM);
+      const newest = (await scriptsBefore(db, f.project.id))[0]?.id, v = (await versionsOf(db, f.project.id)).find((x) => x.id === which);
+      if (!v || !newest || !(await goBackTo(db, f.project.id, v.id, newest))) return no("There's no version with that id. list_versions has them.");
+      await wrote(db, userId, grant, "go_back_to", `Went back to an earlier version of “${f.project.title}”`, f.project.id);
+      return say(`“${f.project.title}” is what it was, about ${fmt(v.secs)} in ${count(v.sections, "section")}. What it was a moment ago is kept as a version.\n${[await fetching(f.project.id), link(f.project.id)].filter(Boolean).join("\n")}`);
+    },
+    async copy_film(a) {
+      const f = await film(a);
+      if (!f) return no(NO_FILM);
+      const copy = await duplicateProject(db, f.project.id, userId, { version: given(a, "version", 64) || null, title: given(a, "title", 140) });
+      if (!copy) return no("The copy couldn't be made. If you gave a version, check its id with list_versions.");
+      await wrote(db, userId, grant, "copy_film", `Copied “${f.project.title}” as “${copy.title}”`, copy.id);
+      return say(`“${copy.title}” (id ${copy.id}) is a separate film now, the same as “${f.project.title}”${given(a, "version", 64) ? " was in that version" : ""}, with its clips. Changing one doesn't change the other.\n${[await fetching(copy.id), link(copy.id)].filter(Boolean).join("\n")}`);
     },
     async start_collecting(a) {
       const title = given(a, "title", 140).trim();
