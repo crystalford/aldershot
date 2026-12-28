@@ -743,7 +743,7 @@ export function clipCutSays(clip: Pick<FilmClip, "words" | "unheard" | "fromMs">
 /** A clip that is stopped (decision 108), and the button that stops one or lets it go. */
 export const CLIP_FROZEN = "It is stopped on the last frame of the clip before it. The colour goes out of it and it moves in slowly while you talk.";
 /** Face Lock on a shot's clips (src/face-lock.ts, decision 114). */
-export const FACE_ON = "Lock their face", FACE_OFF = "Let it move";
+export const FACE_ON = "Lock their face", FACE_OFF = "Turn Face Lock off";
 export const FACE_SAYS = "Keeps their eyes on one point while they move. Do it on two shots in a row and the next face lands on the same point.";
 export const CLIP_FREEZE = "Freeze it", CLIP_UNFREEZE = "Let it play";
 export const CLIP_SOUND_ON = "Use its own sound";
