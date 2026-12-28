@@ -231,8 +231,8 @@ function frameWith(s: PlayShot, pictures: Pictures, over = false): string {
   }
   /* A speed ramp: its clock, its streaks and its plate, drawn by the encoder each moment (src/film-ramp.ts) over everything so far. Its own plate carries the words, so nothing else is written under it. */
   if ((s.ramp || s.montage) && !over) parts.push(MARKS);
-  /* Someone else's words, said in the film: on the picture, since their sound isn't fetched. */
-  if (s.sound.mode === "sync" && s.sound.text && s.look !== "credits" && !s.ramp) {
+  /* Someone else's words, said in the film: on the picture, since their sound isn't fetched. One that is captioned has them there already. */
+  if (s.sound.mode === "sync" && !s.captions && s.sound.text && s.look !== "credits" && !s.ramp) {
     parts.push(lines(wrap(s.sound.text, 64).slice(0, 3), cx, FH - 92, 19, INK, ` font-style="italic"`));
   }
   /* Words that move, held: the line, big, over the picture pushed back. Every word of it: a long line is set smaller, never cut. */
