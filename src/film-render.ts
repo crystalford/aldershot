@@ -48,6 +48,7 @@ import { filmMusic, MUSIC_OUT_S, MUSIC_RAMP_S, musicSpans } from "./film-music.t
 import type { Env } from "./env.ts";
 import { designName, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Shown } from "./sketch.ts";
 import { shotCues } from "./film-captions.ts";
+import { STUTTER_FRAMES, STUTTER_PLAYS } from "./film-stutter.ts";
 import { reelView, DISSOLVE_DEPTH, DISSOLVE_S, LOOP_HOLD_S, LOOP_TURN_S, isGenerated, playTotal, READ_DIM, readBand, stillMove, shotsNow, type PlayShot, type ReelLook, type ShotCamera } from "./film-player.ts";
 import { globeEngine } from "./globe.ts";
 import { depthEngine, needsDepth } from "./depth-move.ts";
@@ -318,6 +319,8 @@ export interface FilmCut {
    */
   /** Its picture runs back at its end, from one second of its file to another (src/film-player.ts, runBack). */
   rewind?: { at: number; from: number; to: number };
+  /** Its first frames play over before it goes on (src/film-stutter.ts): how many, and how many times. */
+  stutter?: { frames: number; plays: number };
   /** Words on the screen over it, each from its moment to another, in seconds into the shot (src/film-over.ts). */
   notes?: Array<{ svg: string; at: number; till: number }>;
   marks?: DrawnMark[];
@@ -488,6 +491,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(s.mix ? { mix: { key: s.mix.src.replace(/^\/media\//, ""), from: s.mix.from, dur: s.mix.dur, ...(s.mix.hold ? { hold: true as const } : {}), ...(s.mix.view ? { view: s.mix.view } : {}) } } : {}),
       ...(montageClips ? { montageClips } : {}),
       ...(s.rewind && clipKey ? { rewind: s.rewind } : {}),
+      ...(s.stutter && clipKey ? { stutter: { frames: STUTTER_FRAMES, plays: STUTTER_PLAYS } } : {}),
       ...(s.marks ? { marks: s.marks } : {}),
       ...(s.notes ? { notes: s.notes.map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),

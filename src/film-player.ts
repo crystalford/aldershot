@@ -45,6 +45,7 @@ import type { Tone } from "./film-finish.ts";
 import { matched } from "./film-light.ts";
 import { postAt } from "./film-post-at.ts";
 import { stopsDead } from "./film-music.ts";
+import { STUTTER_NEEDS_S } from "./film-stutter.ts";
 import { drawnMark, faceKnown, sweepOf, type DrawnMark, type Mark } from "./film-mark.ts";
 import { jumps, onScreen, OVER_LETTERS, settled, whenSaid, type OnScreen } from "./film-over.ts";
 import { hasWords } from "./film-plan.ts";
@@ -135,6 +136,8 @@ export interface PlayShot {
   post?: string;
   /** Light goes across the cut into it (src/film-mark.ts, sweepOf). */
   sweep?: true;
+  /** Its clip catches as it starts (src/film-stutter.ts). */
+  stutter?: true;
   /** Rings and arrows on it (src/film-mark.ts), and how one that is to go round a face got on: the face still being looked for, or not there. */
   marks?: DrawnMark[]; ring?: "waiting" | "none";
   /** Marked for Face Lock: how that went for each of its clips, in order (src/face-lock.ts). */
@@ -625,6 +628,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         const notes = onScreen(over, whole, when, shot.captions || (wide.house && b.startS < s.startS + CHAPTER_S));
         if (notes.length) shot.notes = notes;
         if (over.sweep) shot.sweep = true;
+        if (over.stutter && canStutter(shot)) shot.stutter = true;
         if (over.marks?.length) rings.push({ shot, marks: over.marks.flatMap((m) => { const at = when(m.on); return at === null ? [] : [{ m, at }]; }), clips: tiles ? [] : shot.montage ? onScreenCuts : clip ? [clip] : [] });
         const at = [...(twice ? [0] : []), ...jumps(over, whole, when)], put = (v: ReelLook | undefined, c: FilmClip | null, l: number[]): ReelLook | undefined => (l.length && (!v?.place || tiles) ? { ...(v ?? { box: c?.box ?? [0, 0, 1, 1], push: 0 }), closer: l } : v);
         if (at.length && shot.clip) { const v = put(shot.clip.view, clip, at); if (v) shot.clip = { ...shot.clip, view: v }; }
@@ -787,6 +791,9 @@ export function kineticAt(text: string, lt: number, d: number): { chunk: string;
     push: 1.12 - 0.12 * Math.min(1, lt / Math.max(1, d)),
   };
 }
+
+/** One clip, nobody heard in it, whole on the screen and moving, for long enough: what a stutter can be put on. */
+export const canStutter = (s: Pick<PlayShot, "look" | "clip" | "dur">): boolean => s.look === "clip" && Boolean(s.clip) && !s.clip!.sound && !s.clip!.view?.hold && !s.clip!.view?.place && !s.clip!.view?.drain && s.dur >= STUTTER_NEEDS_S;
 
 /** The shot before one that is heard again: its picture runs back at its end to where the next plays from. Only over the one file: another copy has nothing to run back to. */
 /** Light across the cuts that ask for it: the end of one shot and the start of the next. */

@@ -1488,6 +1488,22 @@ function render(plan, res) {
           await rename(back, out);
         }
         /*
+         * A STUTTER (src/film-stutter.ts, decision 139): the part's first
+         * frames over again before it goes on, as the player shows them. The
+         * part stays as long as it was, so what is lost is its last frames,
+         * and nothing else in the film moves. Its sound isn't touched.
+         */
+        const st = cut.stutter;
+        if (st && cut.clip && Number(st.frames) >= 2 && Number(st.frames) <= 30 && Number(st.plays) >= 2 && Number(st.plays) <= 6) {
+          const caught = out.replace(/\.mp4$/, "-stutter.mp4"), frames = Math.max(1, Math.round((cut.end_s - cut.start_s) * 30));
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS), "-i", out,
+            "-filter_complex", `[0:v]fps=30,loop=loop=${Number(st.plays) - 1}:size=${Number(st.frames)}:start=0,setpts=N/(30*TB),trim=end_frame=${frames},format=yuv420p[v]`,
+            "-map", "[v]", "-map", "0:a", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", caught,
+          ]);
+          await rename(caught, out);
+        }
+        /*
          * A RING OR AN ARROW (src/film-mark.ts, decision 127): drawn a frame
          * at a time by the Worker's own function, the one the page calls, so
          * it is where the page has it. Frames that come out the same are one

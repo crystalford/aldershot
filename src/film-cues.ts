@@ -55,7 +55,7 @@ export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "note"] as c
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*(side by side|run it back|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
-export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep"]);
+export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", "stutter"]);
 /** What the music does (decision 109), as a script says it. */
 export const MUSIC_WORDS: Record<Exclude<MusicHere, "plain">, string> = { up: "music up", down: "music down", none: "no music", out: "sound out", hold: "hold music", film: "music back" };
 const MUSIC_SAID = new Map(Object.entries(MUSIC_WORDS).map(([k, v]) => [v, k as MusicHere]));
@@ -277,11 +277,11 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
     }
     const bare = m[1].toLowerCase().replace(/\s+/g, " ");
     if (m[2] === undefined && !BARE.has(bare)) continue;
-    if (m[2] === undefined && bare === "light sweep") {
+    if (m[2] === undefined && (bare === "light sweep" || bare === "stutter")) {
       const words = paragraph.slice(at, m.index).trim();
       if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
       at = m.index + m[0].length;
-      (open.over ??= {}).sweep = true;
+      (open.over ??= {})[bare === "stutter" ? "stutter" : "sweep"] = true;
       continue;
     }
     if (m[2] === undefined && bare === "face lock") {
@@ -399,6 +399,7 @@ Rules:
 - To point at something in a clip, write [circle: the face | "Eleven years. No comment." | on "never"] or [arrow: 62 40 | "The date"] under it. "the face" goes round the face in the picture and stays with it as they move; otherwise give how far across and down the picture it is in hundredths, and for a ring a third number for how wide. The words beside it and the word it comes up on can both be left out. Look at the shot first: a ring in the wrong place is worse than none. One or two in a film, and only where a viewer would miss it.
 - To jump the picture in on one word, write [closer: "never"] under the words it is in. At most one in half a minute.
 - To have light go across the cut into a shot, write [light sweep] under its line. It is for one big change of place or time, once or twice in a film. A plain cut is nearly always better.
+- To make a clip catch as it starts, its first quarter second three times and then on, write [stutter] under it. For a quiet clip only, on one hard moment, once or twice in a film.
 - To stay on somebody after they finish, with nothing said and the music out, write [hold] under their clip. Once or twice in a film.
 - To have somebody say it again, write [run it back: "the words to hear again"] on its own straight after their clip. The picture runs back and they say it again, closer. No link or time is needed: it is the clip above. The words must be exactly theirs, from what was just heard.
 - To answer what I just said with a line out of a film or a show, the way a commentary video does, write [cut in: the line, word for word | https://link | 0:03-0:04.5 | what it is from] under my words. It lands on my last word with the music out, plays its line with its own sound, and cuts straight back to me. One to three seconds. A joke works once: no more than one or two a minute, and only a line that answers what I said. Never guess the time; find_line finds it. The manual has a page of well-known ones by what they answer (ask it for “lines”), but one that fits exactly beats one everybody knows.

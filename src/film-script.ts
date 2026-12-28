@@ -269,6 +269,7 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
       for (const w of over.marks ?? []) { const b = at(w.on); if (b) by.set(b, { ...by.get(b), marks: [...(by.get(b)?.marks ?? []), w] }); else problems.push(`“${w.on}” isn’t in the words above ${markSaid(w)}.`); }
       if (over.note && first) by.set(first, { ...by.get(first), note: over.note });
       if (over.sweep && first) by.set(first, { ...by.get(first), sweep: true });
+      if (over.stutter && first) { if (first.sound.mode === "sync") problems.push("[stutter] is under a clip that is heard. It is for a quiet one: it would put their words out of step with their mouth."); else by.set(first, { ...by.get(first), stutter: true }); }
       for (const [b, o] of by) { before.over?.set(b, o); guide?.over?.(b, o); }
     }
     if (!music) continue;
