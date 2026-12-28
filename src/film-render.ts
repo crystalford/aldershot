@@ -36,6 +36,7 @@
  * because their sound is theirs and isn't fetched.
  */
 
+import { markSvg, MARK_FONT, type DrawnMark } from "./film-mark.ts";
 import { soundCarries } from "./film-joins.ts";
 import type { FinishName } from "./film-finish.ts";
 import { housePlan, type HousePlan } from "./house.ts";
@@ -319,6 +320,7 @@ export interface FilmCut {
   rewind?: { at: number; from: number; to: number };
   /** Words on the screen over it, each from its moment to another, in seconds into the shot (src/film-over.ts). */
   notes?: Array<{ svg: string; at: number; till: number }>;
+  marks?: DrawnMark[];
   montageClips?: { /** All on at once, each at its size and in its place (decision 119). */ together?: true; starts: number[]; pieces: Array<{ key: string; from: number; till?: number; url?: string; view?: ReelLook } | null> };
   /**
    * The first shot of a section when the dissolve rule is on: black over the
@@ -348,6 +350,8 @@ export interface FilmRenderPlan {
   enhance: true;
   /** How a shot of an old film is framed, as its own source (src/film-player.ts, `reelView`): the encoder asks it where each one opens. Absent when no shot is one. */
   reelView?: string;
+  /** What draws a ring or an arrow (src/film-mark.ts), the same way, and the letters its words are in. Absent when nothing has one. */
+  markSvg?: string; markFont?: string;
   /** Where somebody's recording is speaking, in film seconds: that clean-up leaves it at one level there (container/voice.mjs, enhanceArgs). Absent with none. */
   steady?: Array<[number, number]>;
   /** The scenes' own music: when each starts in the film, what sounds, and the instrument's source (src/scene-score.ts). */
@@ -484,6 +488,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(s.mix ? { mix: { key: s.mix.src.replace(/^\/media\//, ""), from: s.mix.from, dur: s.mix.dur, ...(s.mix.hold ? { hold: true as const } : {}), ...(s.mix.view ? { view: s.mix.view } : {}) } } : {}),
       ...(montageClips ? { montageClips } : {}),
       ...(s.rewind && clipKey ? { rewind: s.rewind } : {}),
+      ...(s.marks ? { marks: s.marks } : {}),
       ...(s.notes ? { notes: s.notes.map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
       ...(s.inset ? { inset: { key: s.inset.src.replace(/^\/media\//, ""), layout: s.inset.layout, ...(s.inset.fromS ? { from: s.inset.fromS } : {}) } } : {}),
@@ -510,6 +515,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     ...(loop ? { loop: { hold: LOOP_HOLD_S, turn: LOOP_TURN_S } } : {}),
     enhance: true,
     ...(shots.some((s) => s.clip?.view || s.mix?.view || s.montage?.cuts.some((c) => c.view)) ? { reelView: reelView.toString() } : {}),
+    ...(shots.some((s) => s.marks) ? { markSvg: markSvg.toString(), markFont: MARK_FONT } : {}),
     ...(shots.some((s) => s.voice) ? { steady: shots.filter((s) => s.voice).map((s): [number, number] => [s.startS, s.startS + s.dur]) } : {}),
     ...(moves ? { engine: drawingEngine.toString(), font: FONT.ui, fps: MOTION_FPS } : {}),
     ...(pushes ? { push: pushSource(), pushFps: PUSH_FPS } : {}),

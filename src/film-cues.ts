@@ -21,6 +21,7 @@
  * model's of this app's (invariant 2). Nothing is fetched here: a link is a
  * link (invariant 9).
  */
+import { markOf, MARK_LETTERS, MARKS_MOST, type Mark } from "./film-mark.ts";
 import { CLOSER_MOST, ON_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, type Over } from "./film-over.ts";
 import { readLink } from "./film-crew.ts";
 import { LINGER_LEAST_S, LINGER_MOST_S, LINGER_S, BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CORNER_MOST, COVERS_MOST, RATE_LEAST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
@@ -47,7 +48,7 @@ export const KINDS: Record<string, Cue["kind"]> = {
   /* A line out of something else, answering what was just said (decision 116). */
   "cut in": "wanted",
 };
-export const OVER_CUES = ["on screen", "closer"] as const;
+export const OVER_CUES = ["on screen", "closer", "circle", "arrow"] as const;
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*(side by side|run it back|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
@@ -204,6 +205,16 @@ export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.freeze ? ["fr
 
 /** Words given in quotation marks, or without. */
 const bareWords = (t: string): string => t.trim().replace(/^["“”']+|["“”']+$/g, "").trim();
+/** A ring or an arrow, as a script has one: whose face, or a place; what it says; and the word it comes up on. Or what is wrong with it. */
+function markIn(shape: "circle" | "arrow", text: string): Mark | string {
+  const [where = "", ...rest] = text.split("|").map((x) => x.trim()), face = /^(?:(?:the|his|her|their|my)\s+)?(?:face|head)$/i.test(where), nums = /^\d+(?:\.\d+)?(?:[\s,]+\d+(?:\.\d+)?){1,2}$/.test(where) ? where.split(/[\s,]+/).map(Number) : null;
+  if (!face && !nums) return "needs to say where: “the face”, or how far across and down the picture in hundredths, like 62 40.";
+  const on = rest.map((x) => /^on\s+(\S.*)$/i.exec(x)?.[1]).find(Boolean), say = rest.filter((x) => x && !/^on\s+\S/i.test(x));
+  if (say.length > 1) return "can have one thing beside it.";
+  const words = bareWords(say[0] ?? "");
+  if (words.length > MARK_LETTERS) return `has more beside it than can be read. Keep it to ${MARK_LETTERS} letters.`;
+  return markOf({ shape, at: face ? "face" : nums, ...(words ? { text: words } : {}), ...(on ? { on: bareWords(on) } : {}) }) ?? "is off the picture. Across and down are from 0 to 100, and a ring is 3 to 80 wide.";
+}
 export interface Said { words: string; /** What is on the screen over them, and the words it jumps in on (src/film-over.ts). */ over?: Over; /** What the music does under them, or from them on. */ music?: MusicHere; cues: Cue[]; /** Its cues were all asked for with nothing said over them. */ quiet: Cue[] }
 /**
  * A paragraph, as the words said and the cues under them, in order. Words with
@@ -224,7 +235,7 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
     }
     /* Words of the narrator's own on the screen, and where the picture jumps in: on whatever is above them. */
     const over = m[1].toLowerCase().replace(/\s+/g, " ");
-    if (m[2] !== undefined && (over === "on screen" || over === "closer")) {
+    if (m[2] !== undefined && (OVER_CUES as readonly string[]).includes(over)) {
       const words = paragraph.slice(at, m.index).trim(), short = m[0].length > 90 ? `${m[0].slice(0, 89)}…` : m[0];
       if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
       at = m.index + m[0].length;
@@ -234,6 +245,13 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
         if (!w || w.length > ON_LETTERS) problems.push(`${short} needs the word or two to jump in on, from the words above it.`);
         else if ((has.closer?.length ?? 0) >= CLOSER_MOST) problems.push(`One shot has more than ${CLOSER_MOST} jumps in.`);
         else has.closer = [...(has.closer ?? []), w];
+        continue;
+      }
+      if (over === "circle" || over === "arrow") {
+        const mark = markIn(over, m[2]);
+        if (typeof mark === "string") problems.push(`${short} ${mark}`);
+        else if ((has.marks?.length ?? 0) >= MARKS_MOST) problems.push(`One shot has more than ${MARKS_MOST} rings and arrows.`);
+        else has.marks = [...(has.marks ?? []), mark];
         continue;
       }
       const [text, ...rest] = m[2].split("|").map((x) => x.trim()), on = rest.map((x) => /^on\s+(\S.*)$/i.exec(x)?.[1]).find(Boolean), say = text.replace(/^["“]([^"“”]*)["”]$/, "$1").trim();
@@ -356,6 +374,7 @@ Rules:
 - To open the film on its strongest moment before its title, write [cold open: "their words"] on its own as the first thing in the script. The words are exact, five to twenty seconds of somebody who is heard later in the film, and the film has to come back to them. Aldershot writes in the clip and the title.
 - For one look over the whole film, write [finish: cold] on a line of its own at the top. There are six: house (what every film has), soft glow, old print, black and white, cold, vivid. [match the clips], also on a line of its own, brings footage from different places to about the same brightness, contrast and colour. Both are for the whole film, never one shot, and nobody asks for either without a reason.
 - To put a few words of mine on the screen over somebody talking, or over my own line, write [on screen: He voted against it. Twice. | on "never"] under it. "on" is the word it comes up on, out of the words that are being said; leave it out and it is there from the start. It is for correcting them as they say it, or saying what it means. Under ten words, and nothing the film can't back up. It never just repeats what is being said.
+- To point at something in a clip, write [circle: the face | "Eleven years. No comment." | on "never"] or [arrow: 62 40 | "The date"] under it. "the face" goes round the face in the picture and stays with it as they move; otherwise give how far across and down the picture it is in hundredths, and for a ring a third number for how wide. The words beside it and the word it comes up on can both be left out. Look at the shot first: a ring in the wrong place is worse than none. One or two in a film, and only where a viewer would miss it.
 - To jump the picture in on one word, write [closer: "never"] under the words it is in. At most one in half a minute.
 - To stay on somebody after they finish, with nothing said and the music out, write [hold] under their clip. Once or twice in a film.
 - To have somebody say it again, write [run it back: "the words to hear again"] on its own straight after their clip. The picture runs back and they say it again, closer. No link or time is needed: it is the clip above. The words must be exactly theirs, from what was just heard.

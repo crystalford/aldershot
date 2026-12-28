@@ -4,6 +4,8 @@
  * on somebody after they finish, and running back what they said.
  */
 import { CLOSER_MOST, ON_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, type Over } from "../../film-over.ts";
+import { MARK_LETTERS, markSays, MARKS_MOST, RING_WIDE } from "../../film-mark.ts";
+import { reelView } from "../../film-player.ts";
 import { esc } from "../shell.ts";
 import { C, SIZE } from "../tokens.ts";
 
@@ -13,10 +15,35 @@ export const OVER_PUT = "Put it on the screen", OVER_ON = "Comes up on the word"
 export const CLOSER_ASK = "Closer on a word", CLOSER_SAYS = "The picture jumps in on that word and stays there until the next cut.", CLOSER_PUT = "Jump in on it";
 export const HOLD_ON = "Hold on them", HOLD_OFF = "Don’t hold on them", HOLD_SAYS = "It stays on them after their last word, with nothing said and no music.";
 export const BACK_PUT = "Run it back", BACK_SAYS = "The picture runs back and they say it again, closer. Leave the words empty to hear all of it.", BACK_WORDS = "The words to hear again", COLD_WORDS = "The words to open on";
+export const MARK_ASK = "Point at something", MARK_ASK_SAYS = "A ring or an arrow on the picture, with a few words beside it if you want them. Press the picture where it goes. One round a face goes where the face goes.";
+export const MARK_RING = "Ring it", MARK_ARROW = "Arrow to it", MARK_FACE = "Ring the face", MARK_BESIDE = "Words beside it", MARK_THROUGH = "Through the shot", MARK_WIDE = "How wide the ring is", MARK_FRAME = "The shot. Press where it goes.";
+export const MARK_WAITS: Record<"waiting" | "none", string> = { waiting: "Finding the face. The ring goes on when it’s found, usually in a minute or two.", none: "No face was found here, so there is no ring on it. Take it off, and ring the place you press instead." };
 export const COLD_PUT = "Open the film on it", COLD_SAYS = "The film starts on these words of theirs, and then its title comes up. Leave the words empty to use all of it.";
-export const OVER_PROBLEMS: Record<string, string> = { words: "Those words aren’t in what is said on this shot.", long: `Keep it to ${OVER_LETTERS} letters: it has to be read while the shot is on.`, own: "This clip is a file with no link, and a script has no way to go back to one yet.", many: "That is as many as one shot can have. Take one off first." };
+export const OVER_PROBLEMS: Record<string, string> = { words: "Those words aren’t in what is said on this shot.", long: `Keep it to ${OVER_LETTERS} letters: it has to be read while the shot is on.`, own: "This clip is a file with no link, and a script has no way to go back to one yet.", beside: `Keep the words beside it to ${MARK_LETTERS} letters.`, many: "That is as many as one shot can have. Take one off first." };
 
-export interface OverOf { over: Over; /** Somebody is heard on it, and whether it holds on them. Null where nobody is. */ heard: { linger: boolean } | null; /** Whether anything is said on it for a word to be one of, and whether it is a clip, which is what can jump in. */ said: boolean; clip: boolean; /** The film has a cold open already. */ opens?: boolean; problem?: string }
+export interface OverOf { over: Over; /** The clip on it, to press a place on: its file, where it starts and for how long, and the part of the picture the shot opens on. */ point?: { src: string; from: number; len: number; box: readonly number[]; held: boolean; ring?: "waiting" | "none" }; /** Somebody is heard on it, and whether it holds on them. Null where nobody is. */ heard: { linger: boolean } | null; /** Whether anything is said on it for a word to be one of, and whether it is a clip, which is what can jump in. */ said: boolean; clip: boolean; /** The film has a cold open already. */ opens?: boolean; problem?: string }
+
+/** Press the picture and the ring goes there; the slider goes through the shot, and it is framed as the shot opens. */
+const POINT_SCRIPT = `<script>(() => {
+  const reelView = ${reelView.toString()};
+  for (const form of document.querySelectorAll("form[data-point]")) {
+    if (form.__on) continue; form.__on = true;
+    const v = form.querySelector("video"), on = form.querySelector("[data-point-on]"), ring = form.querySelector("[data-point-ring]"), from = Number(v.dataset.from), len = Number(v.dataset.len), box = v.dataset.box.split(" ").map(Number);
+    const fit = () => {
+      if (!v.videoWidth) return;
+      const r = "held" in v.dataset ? box : reelView(box, v.videoWidth / v.videoHeight, 16 / 9, 0, 0);
+      v.style.objectFit = "fill"; v.style.transformOrigin = "0 0";
+      v.style.transform = "scale(" + 1 / (r[2] - r[0]) + "," + 1 / (r[3] - r[1]) + ") translate(" + -r[0] * 100 + "%," + -r[1] * 100 + "%)";
+    };
+    v.addEventListener("loadedmetadata", fit); fit();
+    on.addEventListener("click", (e) => {
+      const b = on.getBoundingClientRect(), x = Math.round(((e.clientX - b.left) / b.width) * 100), y = Math.round(((e.clientY - b.top) / b.height) * 100);
+      form.elements.x.value = x; form.elements.y.value = y; ring.style.left = x + "%"; ring.style.top = y + "%";
+    });
+    form.elements.wide.addEventListener("input", () => { ring.style.width = form.elements.wide.value + "%"; });
+    form.querySelector("[data-point-time]").addEventListener("input", (e) => { v.currentTime = from + (len - 0.05) * (e.target.value / 1000); });
+  }
+})();</script>`;
 
 export function overBlock(projectId: string, at: string, d: OverOf): string {
   const field = `min-width:0;font-family:inherit;font-size:13px;padding:7px 10px;border-radius:7px;border:1px solid ${C.hairline};background:transparent;color:${C.ink}`, press = `font-family:inherit;font-size:12.5px;font-weight:600;padding:7px 12px;border-radius:7px;border:none;background:rgba(236,236,241,0.09);color:${C.ink};cursor:pointer;white-space:nowrap`;
@@ -24,9 +51,20 @@ export function overBlock(projectId: string, at: string, d: OverOf): string {
   const part = (name: string, says: string, inner: string): string => `<div style="margin-top:16px"><div style="font-size:${SIZE.secondary};font-weight:600">${name}</div><div style="margin:3px 0 8px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${says}</div>${inner}</div>`;
   const row = (does: string, k: number, text: string, on?: string): string => `<div style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><span data-content style="flex:1 1 auto;min-width:0;font-size:${SIZE.secondary};line-height:1.45;overflow-wrap:anywhere">${esc(text)}${on ? `<span style="color:${C.ink45}"> ${esc(`on “${on}”`)}</span>` : ""}</span>${form(does, `<button type="submit" style="${press}">${OVER_OFF}</button>`, k)}</div>`;
   const words = d.over.words ?? [], closer = d.over.closer ?? [];
+  /* The shot's own picture to press on, with a ring where the press was, and a way through it to where the thing is. */
+  const pointed = (o: OverOf, p: NonNullable<OverOf["point"]>): string => {
+    const marks = o.over.marks ?? [], range = "flex:1 1 120px;min-width:0;accent-color:#ECECF1", label = `display:flex;gap:10px;align-items:center;font-size:${SIZE.meta};color:${C.ink45}`;
+    return `${p.ring && marks.some((m) => m.at === "face") ? `<div role="status" style="margin-bottom:8px;font-size:${SIZE.secondary};line-height:1.5">${MARK_WAITS[p.ring]}</div>` : ""}${marks.map((m, k) => row("mark-off", k, markSays(m).replace(/^an? (\w)/, (_, c: string) => c.toUpperCase()), m.on)).join("")}${marks.length < MARKS_MOST ? `<form method="post" action="/p/${esc(projectId)}/film/shot/over" data-point style="margin:0;max-width:460px"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="x" value="50"><input type="hidden" name="y" value="45">
+      <div data-point-on role="img" aria-label="${MARK_FRAME}" style="position:relative;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#000;cursor:crosshair;touch-action:manipulation"><video muted playsinline preload="metadata" src="${esc(p.src)}#t=${p.from.toFixed(2)}" data-from="${p.from}" data-len="${p.len}" data-box="${p.box.join(" ")}"${p.held ? " data-held" : ""} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video><span data-point-ring style="position:absolute;left:50%;top:45%;width:${RING_WIDE}%;aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid #FFFFFF;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,0.4),inset 0 0 0 2px rgba(0,0,0,0.4);pointer-events:none"></span></div>
+      <label style="margin-top:10px;${label}"><span style="flex:none">${MARK_THROUGH}</span><input data-point-time type="range" min="0" max="1000" value="0" style="${range}"></label>
+      <label style="margin-top:4px;${label}"><span style="flex:none">${MARK_WIDE}</span><input name="wide" type="range" min="4" max="50" value="${RING_WIDE}" style="${range}"></label>
+      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><input name="text" maxlength="${MARK_LETTERS}" aria-label="${MARK_BESIDE}" placeholder="${MARK_BESIDE}" autocomplete="off" style="${field};flex:2 1 200px">${o.said ? `<input name="on" maxlength="${ON_LETTERS}" aria-label="${OVER_ON}" placeholder="${OVER_ON}" autocomplete="off" style="${field};flex:1 1 150px">` : ""}</div>
+      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${([["circle", MARK_RING], ["arrow", MARK_ARROW], ["face", MARK_FACE]] as const).map(([v, t]) => `<button type="submit" name="do" value="${v}" style="${press}">${t}</button>`).join("")}</div></form>${POINT_SCRIPT}` : ""}`;
+  };
   return `<section id="over" style="margin-top:0;scroll-margin-top:96px">${d.problem ? `<div data-content role="alert" style="margin-top:8px;font-size:${SIZE.secondary}">${esc(d.problem)}</div>` : ""}
     ${part(OVER_ASK, OVER_ASK_SAYS, words.map((w, k) => row("words-off", k, w.text, w.on)).join("") + (words.length < OVER_WORDS_MOST ? form("words", `<input name="text" required maxlength="${OVER_LETTERS}" aria-label="${OVER_ASK}" placeholder="${OVER_TEXT}" autocomplete="off" style="${field};flex:2 1 220px">${d.said ? `<input name="on" maxlength="${ON_LETTERS}" aria-label="${OVER_ON}" placeholder="${OVER_ON}" autocomplete="off" style="${field};flex:1 1 150px">` : ""}<button type="submit" style="${press}">${OVER_PUT}</button>`) : ""))}
     ${d.said && d.clip ? part(CLOSER_ASK, CLOSER_SAYS, closer.map((w, k) => row("closer-off", k, `“${w}”`)).join("") + (closer.length < CLOSER_MOST ? form("closer", `<input name="on" required maxlength="${ON_LETTERS}" aria-label="${CLOSER_ASK}" placeholder="${CLOSER_WORD}" autocomplete="off" style="${field};flex:0 1 220px"><button type="submit" style="${press}">${CLOSER_PUT}</button>`) : "")) : ""}
+    ${d.point ? part(MARK_ASK, MARK_ASK_SAYS, pointed(d, d.point)) : ""}
     ${d.heard ? part(HOLD_ON, HOLD_SAYS, form(d.heard.linger ? "hold-off" : "hold", `<button type="submit" style="${press}">${d.heard.linger ? HOLD_OFF : HOLD_ON}</button>`)) + part(BACK_PUT, BACK_SAYS, form("back", `<input name="on" maxlength="200" aria-label="${BACK_WORDS}" placeholder="${BACK_WORDS}" autocomplete="off" style="${field};flex:1 1 260px"><button type="submit" style="${press}">${BACK_PUT}</button>`)) + (d.opens ? "" : part(COLD_PUT, COLD_SAYS, form("cold", `<input name="on" maxlength="200" aria-label="${COLD_WORDS}" placeholder="${COLD_WORDS}" autocomplete="off" style="${field};flex:1 1 260px"><button type="submit" style="${press}">${COLD_PUT}</button>`))) : ""}
   </section>`;
 }

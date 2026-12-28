@@ -43,6 +43,7 @@
 
 import type { Tone } from "./film-finish.ts";
 import { matched } from "./film-light.ts";
+import { drawnMark, faceKnown, type DrawnMark, type Mark } from "./film-mark.ts";
 import { jumps, onScreen, OVER_LETTERS, settled, whenSaid, type OnScreen } from "./film-over.ts";
 import { hasWords } from "./film-plan.ts";
 import { FETCHED_TERMS } from "./home-fetch.ts";
@@ -126,6 +127,8 @@ export interface PlayShot {
   rewind?: { at: number; from: number; to: number };
   /** Words of the narrator's on the screen over it, each from its moment (src/film-over.ts, decision 120). */
   notes?: OnScreen[];
+  /** Rings and arrows on it (src/film-mark.ts), and how one that is to go round a face got on: the face still being looked for, or not there. */
+  marks?: DrawnMark[]; ring?: "waiting" | "none";
   /** Marked for Face Lock: how that went for each of its clips, in order (src/face-lock.ts). */
   faces?: Array<LockWhy | "on">;
   /** What a clip in one part of the screen, or with words in its corner, has laid over it (src/film-montage.ts, `lookOver`). */
@@ -438,6 +441,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
   /* The clips marked for Face Lock, a run at a time: one after another with no other clip between them. */
   const runs: Array<Array<LockCut & { set: (h: FaceHold | LockWhy) => void }>> = [];
   let lockOn = false;
+  /** The shots with a ring or an arrow on them, and when each comes up. */
+  const rings: Array<{ shot: PlayShot; marks: Array<{ m: Mark; at: number }>; clips: FilmClip[] }> = [];
   /** Title cards nobody talks over (src/film-title.ts), by where they are. */
   const cards = new Set<string>();
   const tones = wide.match ? matched(parts.clips?.map((c) => ({ id: c.id, light: c.light?.light })) ?? []) : new Map<string, Tone>();
@@ -607,6 +612,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         const when = (phrase: string | undefined): number | null => whenSaid(line, phrase, b.readS ?? (clip?.look?.stop && mode === "sync" ? clip.look.stop : b.dur), mode === "sync" ? on : null, say), shot = out[out.length - 1];
         const notes = onScreen(over, whole, when, shot.captions || (wide.house && b.startS < s.startS + CHAPTER_S));
         if (notes.length) shot.notes = notes;
+        if (over.marks?.length) rings.push({ shot, marks: over.marks.flatMap((m) => { const at = when(m.on); return at === null ? [] : [{ m, at }]; }), clips: tiles ? [] : shot.montage ? onScreenCuts : clip ? [clip] : [] });
         const at = [...(twice ? [0] : []), ...jumps(over, whole, when)], put = (v: ReelLook | undefined, c: FilmClip | null, l: number[]): ReelLook | undefined => (l.length && (!v?.place || tiles) ? { ...(v ?? { box: c?.box ?? [0, 0, 1, 1], push: 0 }), closer: l } : v);
         if (at.length && shot.clip) { const v = put(shot.clip.view, clip, at); if (v) shot.clip = { ...shot.clip, view: v }; }
         else if (at.length && shot.montage) {
@@ -685,7 +691,10 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
     });
   }
   /* And a clip's own sound carried across its cuts, where the rule is on. */
-  const titled = withTitles(runBack(frozen(out), agains), cards, wide.joins);
+  const stood = frozen(out);
+  /* Rings and arrows go on last, where each clip has ended up being framed and stopped. */
+  for (const r of rings) { const k = out.indexOf(r.shot); if (k >= 0) stood[k] = ringed(stood[k], r.marks, r.clips); }
+  const titled = withTitles(runBack(stood, agains), cards, wide.joins);
   return wide.joins ? withJoins(titled) : titled;
 }
 
@@ -767,6 +776,19 @@ export function kineticAt(text: string, lt: number, d: number): { chunk: string;
 }
 
 /** The shot before one that is heard again: its picture runs back at its end to where the next plays from. Only over the one file: another copy has nothing to run back to. */
+/** A shot with its rings and arrows on it: each on the clip that is on when it comes up, until that clip is cut away from. */
+function ringed(s: PlayShot, marks: Array<{ m: Mark; at: number }>, clips: FilmClip[]): PlayShot {
+  const starts = s.montage ? montageCuts(s.dur, s.montage.cuts.length, s.montage.edges) : [0], out: DrawnMark[] = [];
+  let ring: PlayShot["ring"];
+  for (const { m, at } of marks) {
+    const k = Math.max(0, starts.filter((x) => x <= at + 0.05).length - 1), c = clips[k], cut = s.montage?.cuts[k], from = starts[k], dur = (starts[k + 1] ?? s.dur) - from, v = cut ? cut.view : s.clip?.view;
+    if (!c || isPhoto(c)) continue;
+    const o = { dur, box: v?.box ?? ([0, 0, 1, 1] as [number, number, number, number]), push: v?.push ?? 0, closer: v?.closer ?? [], hold: v?.hold ?? null, ...(v?.place ? { place: v.place } : {}), from: (cut ? cut.from : s.clip?.fromS) ?? 0, rate: v?.rate ?? 1, still: Boolean(v?.drain), face: c.face ?? null }, d = drawnMark(m, Math.max(0, at - from), o);
+    if (d) out.push({ ...d, at: Math.round((d.at + from) * 1000) / 1000, till: Math.round((d.till + from) * 1000) / 1000 });
+    else ring = c.face && faceKnown(o) ? "none" : "waiting";
+  }
+  return { ...s, ...(out.length ? { marks: out } : {}), ...(ring ? { ring } : {}) };
+}
 function runBack(shots: PlayShot[], agains: ReadonlySet<string>): PlayShot[] {
   const r3 = (n: number): number => Math.round(n * 1000) / 1000;
   return shots.map((s, k) => {

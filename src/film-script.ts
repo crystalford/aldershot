@@ -35,6 +35,7 @@
 
 import { filmAsks } from "./film-finish.ts";
 import { withColdOpen } from "./film-cold-open.ts";
+import { markSaid } from "./film-mark.ts";
 import { placeOf, type Over } from "./film-over.ts";
 import { BARE_CUE, cuesIn, MUSIC_WORDS, quietShot, withCue, type Cue, type CueLink } from "./film-cues.ts";
 import { MIN_BLOCK_S, parseFilmPlan, WORDS_PER_S, type MusicHere, type FilmPlan, type PlanBlock, type PlanSection } from "./film-plan.ts";
@@ -265,6 +266,7 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
       const by = new Map<PlanBlock, Over>(), at = (on: string | undefined): PlanBlock | undefined => (on === undefined ? first : mine.find((b) => placeOf(b.sound.text, on) !== null));
       for (const w of over.words ?? []) { const b = at(w.on); if (b) by.set(b, { ...by.get(b), words: [...(by.get(b)?.words ?? []), w] }); else problems.push(`“${w.on}” isn’t in the words above [on screen: ${w.text}].`); }
       for (const w of over.closer ?? []) { const b = at(w); if (b) by.set(b, { ...by.get(b), closer: [...(by.get(b)?.closer ?? []), w] }); else problems.push(`“${w}” isn’t in the words above [closer: "${w}"].`); }
+      for (const w of over.marks ?? []) { const b = at(w.on); if (b) by.set(b, { ...by.get(b), marks: [...(by.get(b)?.marks ?? []), w] }); else problems.push(`“${w.on}” isn’t in the words above ${markSaid(w)}.`); }
       for (const [b, o] of by) { before.over?.set(b, o); guide?.over?.(b, o); }
     }
     if (!music) continue;

@@ -3,6 +3,9 @@
  * each press is what the script would say, kept the way the script keeps it.
  */
 import { CLOSER_MOST, OVER_LETTERS, OVER_WORDS_MOST, placeOf, type Over } from "./film-over.ts";
+import { MARK_LETTERS, markOf, MARKS_MOST } from "./film-mark.ts";
+import { holdAt } from "./face-lock.ts";
+import type { PlayShot } from "./film-player.ts";
 import { clipOf, isPhoto, toldLook } from "./film-clips.ts";
 import type { FilmPlan } from "./film-plan.ts";
 import { addFilmRule, filmNow, overRule, setClipMark, type FilmNow } from "./film-store.ts";
@@ -17,18 +20,19 @@ const blockAt = (now: Pick<FilmNow, "film">, ref: Ref) => now.film.sections.find
 /** What is said on a shot: the clip's own words where it is heard, else the line. */
 const saidOn = (b: NonNullable<ReturnType<typeof blockAt>>): string => (b.sound.mode === "sync" ? b.sound.said ?? b.sound.under ?? b.sound.text : ["vo", "words"].includes(b.sound.mode) ? b.sound.text : "");
 
-export function overAt(now: FilmNow, ref: Ref, problem?: string): OverOf | undefined {
+export function overAt(now: FilmNow, ref: Ref, problem?: string, shot?: PlayShot): OverOf | undefined {
   const b = blockAt(now, ref), clip = clipOf(now.clips, ref), find = now.finds.filter((f) => f.ref.section === ref.section && f.ref.i === ref.i).at(-1);
   if (!b) return undefined;
   const heard = Boolean(clip && !isPhoto(clip) && clip.ownSound && b.sound.mode === "sync");
-  return { over: b.own?.over ?? {}, said: Boolean(saidOn(b).trim()), clip: Boolean(clip && !isPhoto(clip)), heard: heard ? { linger: Boolean(toldLook(clip!, find)?.linger) } : null, ...(now.film.sections[0]?.title === COLD_OPEN ? { opens: true } : {}), ...(problem && problem in OVER_PROBLEMS ? { problem: OVER_PROBLEMS[problem] } : {}) };
+  const c = shot?.look === "clip" ? shot.clip : null, v = c?.view;
+  return { ...(c ? { point: { src: c.src, from: c.fromS, len: Math.max(0.1, (c.tillS ?? c.fromS + shot!.dur * (v?.rate ?? 1)) - c.fromS), box: v?.hold ? holdAt(v.hold, c.fromS) : v?.box ?? [0, 0, 1, 1], held: Boolean(v?.hold), ...(shot!.ring ? { ring: shot!.ring } : {}) } } : {}), over: b.own?.over ?? {}, said: Boolean(saidOn(b).trim()), clip: Boolean(clip && !isPhoto(clip)), heard: heard ? { linger: Boolean(toldLook(clip!, find)?.linger) } : null, ...(now.film.sections[0]?.title === COLD_OPEN ? { opens: true } : {}), ...(problem && problem in OVER_PROBLEMS ? { problem: OVER_PROBLEMS[problem] } : {}) };
 }
 
 /** One press. Null when it was done, or which problem it had. */
-export async function changeOver(db: D1Database, project: { id: string; title: string | null }, plan: FilmPlan, ref: Ref, ask: { does: string; text: string; on: string; k: number }): Promise<string | null> {
+export async function changeOver(db: D1Database, project: { id: string; title: string | null }, plan: FilmPlan, ref: Ref, ask: { does: string; text: string; on: string; k: number; /** Where a ring or an arrow goes: across, down and how wide. */ place?: number[] }): Promise<string | null> {
   const now = await filmNow(db, project.id, plan), b = blockAt(now, ref);
   if (!b) return null;
-  const had: Over = b.own?.over ?? {}, line = saidOn(b), words = had.words ?? [], closer = had.closer ?? [];
+  const had: Over = b.own?.over ?? {}, line = saidOn(b), words = had.words ?? [], closer = had.closer ?? [], marks = had.marks ?? [];
   const put = async (over: Over): Promise<null> => { await addFilmRule(db, project.id, overRule(plan, { ...ref, over }), plan.acts.length); return null; };
   if (ask.on && ask.does !== "back" && ask.does !== "cold" && placeOf(line, ask.on) === null) return "words";
   switch (ask.does) {
@@ -43,6 +47,13 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
       if (closer.length >= CLOSER_MOST) return "many";
       return put({ ...had, closer: [...closer, ask.on] });
     case "closer-off": return put({ ...had, closer: closer.filter((_, k) => k !== ask.k) });
+    case "circle": case "arrow": case "face": {
+      if (ask.text.length > MARK_LETTERS) return "beside";
+      if (marks.length >= MARKS_MOST) return "many";
+      const at = ask.does === "face" ? "face" : (ask.place ?? [50, 50]).slice(0, ask.does === "arrow" ? 2 : 3).map((n) => Math.round(n)), m = markOf({ shape: ask.does === "arrow" ? "arrow" : "circle", at, ...(ask.text ? { text: ask.text } : {}), ...(ask.on ? { on: ask.on } : {}) });
+      return m ? put({ ...had, marks: [...marks, m] }) : null;
+    }
+    case "mark-off": return put({ ...had, marks: marks.filter((_, k) => k !== ask.k) });
     case "hold": case "hold-off": await setClipMark(db, project.id, plan, ref, "linger", ask.does === "hold"); return null;
     case "back": case "cold": {
       if (b.sound.mode !== "sync" || !line) return null;

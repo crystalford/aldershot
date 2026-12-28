@@ -24,18 +24,25 @@ export interface FaceToFind { clip: FilmClip; /** Seconds into its file to look 
 
 /** The clips marked for it whose face hasn't been looked for where they now play, in the film's order. */
 export function facesToFind(film: ComputedFilm, clips: FilmClip[], finds: Find[]): FaceToFind[] {
-  return film.sections.flatMap((s) => s.blocks.flatMap((b, i) => {
+  return film.sections.flatMap((s) => { /** The clip on last, and where in its file it had got to: a stopped one is stopped there (src/film-player.ts, frozen). */ let was: { key: string; at: number } | null = null; return s.blocks.flatMap((b, i) => {
     const ref = { section: s.id, i }, find = finds.filter((f) => f.ref.section === s.id && f.ref.i === i).at(-1), last = clipOf(clips, ref);
     const on = cutsOn(clips, ref, find) ?? (last ? [last] : []);
-    return on.flatMap((c) => {
-      if (isPhoto(c) || !faceMarked(c, find)) return [];
+    const stopped = on[0]?.look?.freeze && was?.key === on[0].key ? was.at : null, end0 = on.at(-1);
+    was = !end0 ? was : stopped !== null && on.length === 1 ? was : { key: end0.key, at: end0.fromMs / 1000 + (on.length > 1 ? b.dur / on.length : b.dur) * (end0.look?.rate ?? 1) };
+    return on.flatMap((c, k) => {
+      /* For Face Lock, and for a ring that goes round one (src/film-mark.ts). */
+      if (isPhoto(c) || !(faceMarked(c, find) || b.own?.over?.marks?.some((m) => m.at === "face"))) return [];
+      if (c.look?.freeze) {
+        const at = Math.max(0, Math.min(k === 0 && stopped !== null ? stopped : c.fromMs / 1000, c.durMs ? c.durMs / 1000 - 0.1 : Infinity));
+        return looked(c.face, at, 0.1) ? [] : [{ clip: c, from: Math.max(0, at - 1), till: at + 0.6, use: [at, 0.1] }];
+      }
       /* The cuts of a line aren't all as long as each other: they come in where its phrases start. */
       const rate = c.look?.rate ?? 1, len = (on.length > 1 && !allBeside(on, find) ? Math.min(b.dur, (b.dur / on.length) * 1.6) : b.dur) * rate, from = c.fromMs / 1000, end = Math.min(c.durMs ? c.durMs / 1000 : Infinity, c.tillMs ? c.tillMs / 1000 : Infinity);
       if (looked(c.face, from, Math.min(len, end - from, FACE_MOST_S - FACE_BEFORE_S - FACE_AFTER_S))) return [];
       const a = Math.max(0, from - FACE_BEFORE_S);
       return [{ clip: c, from: a, till: Math.min(end, a + FACE_MOST_S, from + len + FACE_AFTER_S), use: [from, len] }];
     });
-  }));
+  }); });
 }
 
 /** How many one job looks at before it hands on to another. */
