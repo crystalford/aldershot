@@ -32,7 +32,7 @@ import { swapScript, type Kept, type Swap } from "./film-swap.ts";
 
 /** What a shot has on it, as the page shows it. */
 export interface Has { clip: FilmClip | null; photo: boolean; picture: boolean; take: boolean; find: boolean; claim: boolean }
-export interface Line { /** Its clips' faces are held on one point now, or no longer are. */ faces?: boolean; /** What the music does on it now, when that isn't what it did. */ music?: MusicHere; at: string; words: string; what: string; how: Kept | null; has: Has; /** Reworded, and there was a recording of the old words. */ again?: true; /** A clip the script itself links to, which the shot doesn't have yet. */ link?: CueLink }
+export interface Line { /** Its clips are all on at once now, or one after another again (decision 119). */ beside?: boolean; /** Its clips' faces are held on one point now, or no longer are. */ faces?: boolean; /** What the music does on it now, when that isn't what it did. */ music?: MusicHere; at: string; words: string; what: string; how: Kept | null; has: Has; /** Reworded, and there was a recording of the old words. */ again?: true; /** A clip the script itself links to, which the shot doesn't have yet. */ link?: CueLink }
 export interface SwapSeen {
   swap: Swap;
   /** The new film, a section at a time. */
@@ -56,9 +56,10 @@ const alike = (a: unknown, b: unknown): boolean => {
 /** What one is said to show. A few were kept under the name of the site they are from, which is nothing said. */
 const seenIn = (n: NextClip): string | null => (n.what && n.what !== hostOf(n.url) ? n.what : null);
 const unnamed = ({ what: _, ...n }: NextClip): NextClip => ({ ...n, look: unlocked(n.look) });
-/** How it is shown, but for Face Lock: that is read from the link, so the clip on the shot is the same clip with it or without. */
-const unlocked = (k: ClipLook | undefined): ClipLook | undefined => { const { face: _f, ...rest } = k ?? {}; return Object.keys(rest).length ? rest : undefined; };
+/** How it is shown, but for Face Lock and being on at once with the others: those are read from the link, so the clip on the shot is the same clip with it or without. */
+const unlocked = (k: ClipLook | undefined): ClipLook | undefined => { const { face: _f, beside: _b, ...rest } = k ?? {}; return Object.keys(rest).length ? rest : undefined; };
 const facesOf = (l: CueLink): boolean[] => [l, ...(l.then ?? [])].map((n) => Boolean(n.look?.face));
+const besideOf = (l: CueLink): boolean => Boolean(l.then?.length && [l, ...l.then].every((n) => n.look?.beside));
 
 /**
  * WHAT THE SCRIPT'S OWN CUES CHANGE ON SHOTS THAT WERE ALREADY THERE. The
@@ -67,7 +68,7 @@ const facesOf = (l: CueLink): boolean[] => [l, ...(l.then ?? [])].map((n) => Boo
  * the shot. A cue with no link doesn't take a picture away from a shot that
  * has one: it says what is seen, and that is already in.
  */
-function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: boolean; link: boolean; /** Only whether their faces are held is new. */ faces?: boolean; /** On for another length than it was: whole seconds. */ secs?: number }> {
+function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: boolean; link: boolean; /** Only whether their faces are held is new, or whether they are on at once. */ faces?: boolean; beside?: boolean; /** On for another length than it was: whole seconds. */ secs?: number }> {
   const from = new Map(swap.moves.map((m) => [m.to, m.from]));
   return swap.cues.flatMap(({ at, cue, kept }) => {
     if (!kept) return cue.link ? [{ at, cue, picture: false, link: true }] : [];
@@ -85,11 +86,12 @@ function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: 
     const named = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && !alike(mine!.then?.map(seenIn), cue.link!.then?.map(seenIn));
     /* The same clips, with their faces held or no longer held: said on the link, and nothing on the shot is touched. */
     const faced = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && !alike(facesOf(mine!), facesOf(cue.link!));
+    const sided = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && besideOf(mine!) !== besideOf(cue.link!);
     const other = !(cue.plain || cue.kind === x.picture.kind || (cue.kind === "wanted" && real)) || cueWords(cue.what) !== cueWords(x.picture.what);
     const again = link || whose, picture = again ? other || Boolean(has.clip) || has.picture || !real : other && !cue.link && !has.clip && !has.picture;
     /* A shot nobody talks over is on for as long as the script says, and a line for as long as it takes to say. */
     const secs = cue.secs !== undefined && !["vo", "words", "sync"].includes(x.sound.mode) && cue.secs !== Math.round(x.dur) ? cue.secs : undefined;
-    return again || picture || named || faced || secs ? [{ at, cue, picture, link: again || named || faced, ...(faced ? { faces: facesOf(cue.link!).some(Boolean) } : {}), ...(secs ? { secs } : {}) }] : [];
+    return again || picture || named || faced || sided || secs ? [{ at, cue, picture, link: again || named || faced || sided, ...(sided ? { beside: besideOf(cue.link!) } : {}), ...(faced ? { faces: facesOf(cue.link!).some(Boolean) } : {}), ...(secs ? { secs } : {}) }] : [];
   });
 }
 
@@ -145,8 +147,8 @@ function seen(b: Before, swap: Swap): SwapSeen {
   const from = new Map(swap.moves.map((m) => [m.to, m])), words = new Map(swap.lines.map((l) => [l.at, l.line]));
   const was = (at: string) => b.shown.sections.find((s) => s.id === ref(at).section)!;
   const sounds = musicWork(b, swap), sound = new Map(sounds.map((m) => [m.at, m.music]));
-  const cued = cueWork(b, swap), faces = new Map(cued.filter((c) => c.faces !== undefined).map((c) => [c.at, c.faces!]));
-  const linked = new Map(cued.filter((c) => c.link && c.faces === undefined).map((c) => [c.at, c.cue.link!]));
+  const cued = cueWork(b, swap), faces = new Map(cued.filter((c) => c.faces !== undefined).map((c) => [c.at, c.faces!])), beside = new Map(cued.filter((c) => c.beside !== undefined).map((c) => [c.at, c.beside!]));
+  const linked = new Map(cued.filter((c) => c.link && c.faces === undefined && c.beside === undefined).map((c) => [c.at, c.cue.link!]));
   const quiet = (x: { mode: string }) => !["vo", "words", "sync"].includes(x.mode);
   return {
     swap,
@@ -158,7 +160,7 @@ function seen(b: Before, swap: Swap): SwapSeen {
       whole: swap.whole.includes(s.id),
       lines: s.blocks.map((x, i) => {
         const at = `${s.id}:${i}`, m = from.get(at), has = m ? hasOf(b, m.from) : NOTHING;
-        return { at, words: quiet(x.sound) ? "" : words.get(at) ?? x.sound.text, what: m ? was(m.from).blocks[ref(m.from).i].picture.what : x.picture.what, how: m?.how ?? null, has: m?.how === "reworded" ? { ...has, take: false } : has, ...(m?.how === "reworded" && has.take ? { again: true as const } : {}), ...(linked.has(at) ? { link: linked.get(at)! } : {}), ...(sound.has(at) ? { music: sound.get(at)! } : {}), ...(faces.has(at) ? { faces: faces.get(at)! } : {}) };
+        return { at, words: quiet(x.sound) ? "" : words.get(at) ?? x.sound.text, what: m ? was(m.from).blocks[ref(m.from).i].picture.what : x.picture.what, how: m?.how ?? null, has: m?.how === "reworded" ? { ...has, take: false } : has, ...(m?.how === "reworded" && has.take ? { again: true as const } : {}), ...(linked.has(at) ? { link: linked.get(at)! } : {}), ...(sound.has(at) ? { music: sound.get(at)! } : {}), ...(faces.has(at) ? { faces: faces.get(at)! } : {}), ...(beside.has(at) ? { beside: beside.get(at)! } : {}) };
       }),
     })),
     aside: swap.aside.map((at) => { const s = was(at), x = s.blocks[ref(at).i]; return { at, section: s.title, words: quiet(x.sound) ? "" : x.sound.text, what: x.picture.what, how: null, has: hasOf(b, at) }; }),

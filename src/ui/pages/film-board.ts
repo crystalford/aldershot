@@ -56,6 +56,8 @@ export function shotThumb(p: PlayShot | undefined, frame?: SceneFrame): string {
   if (p.clip && !p.montage) return `<video muted playsinline preload="none" tabindex="-1" aria-hidden="true" data-thumb="${esc(p.clip.src)}#t=${Math.max(0.1, p.clip.fromS)}"${part(p.clip.view)}></video>`;
   /* Several clips under one line: the first of them. */
   const cut = p.montage?.cuts[0];
+  /* On at once: each in its part of the frame. */
+  if (p.montage?.together) return `<span style="display:block;position:absolute;inset:0;background:#000">${p.montage.cuts.map((c) => { const t = c.place!, at = `position:absolute;left:${(t[0] * 100).toFixed(2)}%;top:${(t[1] * 100).toFixed(2)}%;width:${((t[2] - t[0]) * 100).toFixed(2)}%;height:${((t[3] - t[1]) * 100).toFixed(2)}%;object-fit:cover`; return c.video ? `<video muted playsinline preload="none" tabindex="-1" aria-hidden="true" data-thumb="${esc(c.image)}#t=${Math.max(0.1, c.from ?? 0)}" style="${at}"></video>` : `<img src="${esc(c.image)}" alt="" loading="lazy" decoding="async" style="${at}">`; }).join("")}</span>`;
   if (cut?.video) return `<video muted playsinline preload="none" tabindex="-1" aria-hidden="true" data-thumb="${esc(cut.image)}#t=${Math.max(0.1, cut.from ?? 0)}"${part(cut.view)}></video>`;
   const pics: Record<string, string> = {};
   if (p.image) pics[p.image] = p.image;
@@ -123,6 +125,7 @@ export const quietSays = (d: number, mode: string, music: boolean): string => (m
 export function kindName(b: ComputedBlock, p: PlayShot | undefined): string {
   if (isTitleCard(b)) return "Title card";
   if (pictureNeed(b) === "empty") return b.sound.mode === "sync" ? "Clip needed" : b.picture.kind === "you" ? "You on camera, to film" : b.picture.kind === "wanted" || b.picture.kind === "found" || b.picture.kind === "archive" ? "Clip or photo needed" : b.picture.kind === "gen" ? "Picture to make" : b.picture.kind === "card" ? "Title card to make" : "Drawing to make";
+  if (p?.montage?.together) return "Clips, side by side";
   if (p?.montage) return p.montage.cuts.every((c) => c.video) ? "Clips, cut together" : "Pictures, cut together";
   if (p?.look === "clip") return b.picture.kind === "you" ? "You on camera" : "Clip";
   if (p?.photo) return "Photo";

@@ -36,7 +36,7 @@ test("every example is read with nothing wrong in it, and asks for what it is th
 });
 
 test("a chat can ask for one thing, a group, or all of it, and is told when there is no such thing", () => {
-  assert.match(guideFor(""), /Editing moves: Face Lock, Freeze/);
+  assert.match(guideFor(""), /Editing moves: Face Lock, Side by side, Freeze/);
   assert.match(guideFor("face lock"), /^### Face Lock[\s\S]*\[face lock\]/);
   assert.match(guideFor("How do I freeze somebody"), /### Freeze/);
   assert.match(guideFor("Editing moves"), /### Freeze[\s\S]*### Montage/);

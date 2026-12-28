@@ -97,6 +97,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
         <canvas class="now-deep" width="${DEPTH_PAGE.w}" height="${DEPTH_PAGE.h}" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></canvas>
         <video class="now-clip" muted playsinline preload="metadata"${first.look === "clip" && first.clip ? ` src="${esc(first.clip.src)}"` : " hidden"} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>
         <video class="now-spare" muted playsinline preload="auto" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>
+        <div class="now-tiles" hidden style="position:absolute;inset:0;overflow:hidden;background:#000"></div>
         <div class="now-title"${first.title || first.over ? "" : " hidden"} style="position:absolute;inset:0;z-index:2;pointer-events:none">${dataWords(first.title ?? (first.over ? OVER_OPEN + first.over + "</svg>" : ""))}</div>
         ${shots.some((x) => x.stage) ? `<style>${FILM_FONT_CSS}</style><canvas class="now-scene" width="960" height="540" hidden style="position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover"></canvas>` : ""}
         ${youSvg("now-you", first.look !== "you")}
@@ -214,6 +215,8 @@ const frameClip = (v, view, u) => {
   const r = view.hold ? holdAt(view.hold, v.__at === undefined || Math.abs(v.__at - v.currentTime) > 0.25 ? v.currentTime : v.__at) : reelView(view.box, v.videoWidth / v.videoHeight, (16 * pw) / (9 * ph), u, view.push);
   v.style.objectFit = "fill";
   v.style.transformOrigin = "0 0";
+  /* One of several on at once is cut to its own part, so the rest of its picture isn't over its neighbour. */
+  if (v.__tile) v.style.clipPath = "inset(" + (r[1] * 100).toFixed(3) + "% " + ((1 - r[2]) * 100).toFixed(3) + "% " + ((1 - r[3]) * 100).toFixed(3) + "% " + (r[0] * 100).toFixed(3) + "%)";
   v.style.transform = (view.place ? "translate(" + (p[0] * 100).toFixed(4) + "%," + (p[1] * 100).toFixed(4) + "%) " : "") + "scale(" + (pw / (r[2] - r[0])).toFixed(5) + "," + (ph / (r[3] - r[1])).toFixed(5) + ") translate(" + (-r[0] * 100).toFixed(4) + "%," + (-r[1] * 100).toFixed(4) + "%)";
 };
 const READ_BAND = ${READ_BAND};
@@ -356,19 +359,61 @@ function mount(root, dataEl, drive) {
     const up = h.come ? (lt - h.from) / h.come : 1, down = h.go ? 1 - (lt - h.to) / h.go : 1;
     return Math.max(0, Math.min(1, up, down));
   };
+  /* SIDE BY SIDE (src/film-montage.ts, tilesFor): every clip under the line on at once, a player each, opened while the shot before them is still on. */
+  const tilesEl = q("now-tiles");
+  let tilesFor = "";
+  const openTiles = (sh) => {
+    const want = sh.section + ":" + sh.shot + " " + sh.montage.cuts.map((c) => c.image + "@" + (c.from || 0)).join(" ");
+    if (!tilesEl || tilesFor === want) return;
+    tilesFor = want;
+    const vids = sh.montage.cuts.filter((c) => c.video);
+    while (tilesEl.children.length < vids.length) {
+      const v = document.createElement("video");
+      v.muted = true; v.playsInline = true; v.preload = "auto"; v.tabIndex = -1; v.__tile = true;
+      v.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover";
+      tilesEl.append(v);
+    }
+    while (tilesEl.children.length > vids.length) tilesEl.lastElementChild.remove();
+    vids.forEach((c, i) => {
+      const v = tilesEl.children[i];
+      if (v.getAttribute("src") !== c.image) v.setAttribute("src", c.image);
+      try { v.currentTime = c.from || 0; } catch (e) {}
+      frameClip(v, c.view, 0);
+    });
+  };
+  const stopTiles = () => { if (!tilesEl || tilesEl.hidden) return; tilesEl.hidden = true; for (const v of tilesEl.children) v.pause(); };
+  const playTiles = (sh, lt) => {
+    if (!tilesEl) return;
+    openTiles(sh);
+    tilesEl.hidden = false;
+    sh.montage.cuts.filter((c) => c.video).forEach((c, i) => {
+      const v = tilesEl.children[i], far = lt * ((c.view && c.view.rate) || 1), end = Math.min(c.durS ? Math.max(0, c.durS - (c.from || 0) - 0.05) : Infinity, c.till ? Math.max(0, c.till - (c.from || 0) - 0.05) : Infinity);
+      const want = (c.from || 0) + Math.min(far, end), off = Math.abs((v.currentTime || 0) - want);
+      frameClip(v, c.view, lt / Math.max(0.1, sh.dur));
+      if (playing && far < end) {
+        if (off > 0.35) { try { v.currentTime = want; } catch (e) {} }
+        if (v.paused) v.play().catch(() => {});
+      } else {
+        if (!v.paused) v.pause();
+        if (off > 0.05) { try { v.currentTime = want; } catch (e) {} }
+      }
+    });
+  };
   /* What plays after what is on: the next cut under this line, or what the next shot opens on. Null when that is no clip. */
   const clipAfter = (k, lt) => {
     const sh = shots[k], next = shots[k + 1], of = (c) => (c && c.video ? { src: c.image, at: c.from || 0, view: c.view } : null);
-    if (sh.montage) {
+    if (sh.montage && !sh.montage.together) {
       const starts = montageCuts(sh.dur, sh.montage.cuts.length, sh.montage.edges);
       for (let i = 0; i < starts.length; i++) if (starts[i] > lt) return Object.assign({ wait: starts[i] - lt }, of(sh.montage.cuts[i]));
     }
-    if (!next || next.scene) return null;
+    if (!next || next.scene || (next.montage && next.montage.together)) return null;
     const wait = sh.dur - lt;
     if (next.montage) return Object.assign({ wait: wait }, of(next.montage.cuts[0]));
     return next.look === "clip" && next.clip ? { src: next.clip.src, at: next.clip.fromS || 0, view: next.clip.view, wait: wait } : null;
   };
   const openNext = (k, lt) => {
+    const after = shots[k + 1];
+    if (after && !after.scene && after.montage && after.montage.together && !(shots[k].montage && shots[k].montage.together)) openTiles(after);
     if (!spareEl || mixing) return;
     const c = clipAfter(k, lt);
     if (!c || !c.src) return;
@@ -743,6 +788,7 @@ function mount(root, dataEl, drive) {
     /* A speed ramp: the clock where the film's clock has it, playing or stopped. */
     if (sh.ramp) el.ramp.innerHTML = rampMarks(Object.assign({ dur: sh.dur }, sh.ramp, RAMP_LOOK), lt);
     /* A montage: the picture that is on, redrawn only when what is drawn changes, so a picture isn't set again thirty times a second. */
+    if (!(sh.montage && sh.montage.together) || sh.scene) stopTiles();
     if (sh.montage) {
       const drawn = montageMarks(Object.assign({ dur: sh.dur }, sh.montage, MONTAGE_LOOK), lt);
       if (drawn !== montageWas) el.ramp.innerHTML = montageWas = drawn;
@@ -751,7 +797,10 @@ function mount(root, dataEl, drive) {
       for (let k = 0; k < starts.length; k++) if (lt >= starts[k]) on = k;
       /* A video cut plays under the marks, from where it comes in, in step with the clock as a clip does; a still cut hides it. */
       const cut = sh.montage.cuts[on];
-      if (clipEl) {
+      if (sh.montage.together) {
+        if (clipEl) { clipEl.hidden = true; if (!clipEl.paused) clipEl.pause(); }
+        playTiles(sh, lt);
+      } else if (clipEl) {
         const vid = Boolean(cut && cut.video);
         if (vid) onClip(cut.image, on ? null : sh.mix, cut.from || 0, sh.section + ":" + sh.shot + "." + on);
         clipEl.hidden = !vid;

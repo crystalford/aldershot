@@ -753,6 +753,8 @@ export const FACE_SAYS = "Keeps their eyes on one point while they move. Do it o
 export const CUT_IN = "Make it a cut-in", CUT_IN_OFF = "Play it as a plain clip", CUT_IN_SAYS = "It answers the line before it: in on the last word with the music out, and straight back to you.";
 /** What a shot is called on the shelf until somebody says: the line said in it, or what it shows. */
 const keptName = (b: { sound: { mode: string; said?: string }; picture: { what: string } }, c: FilmClip): string => ((b.sound.mode === "sync" ? b.sound.said : "") || (b.picture.what !== c.stock?.credit ? b.picture.what : "")).replace(/["“”\[\]|]/g, "").replace(/\s+/g, " ").trim().slice(0, 48).trim();
+/** Clips under one line, together or in turn (decision 119). */
+export const BESIDE_ON = "Put them side by side", BESIDE_OFF = "Show them one after another";
 export const CLIP_FREEZE = "Freeze it", CLIP_UNFREEZE = "Let it play";
 export const CLIP_SOUND_ON = "Use its own sound";
 export const CLIP_SOUND_OFF = "Use my line instead";
@@ -840,14 +842,15 @@ export function clipBar(length: string): string {
 }
 
 /** What the strip says where several clips run under one line (decision 99). */
+const besideSay = (n: number): string => `${n} clips are on at once under this line, for all of it.`;
 const cutsSay = (n: number, secs: number): string => (n === 1 ? "One of the clips under this line is in." : `${n} clips run under this line, in this order, about ${Math.max(1, Math.round(secs / n))} seconds each.`);
-function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | null, quiet: string, moments = "", shotS = 0, stills: FilmClip[] = [], montage = false, line?: string, faces?: ReadonlyArray<LockWhy | "on">, keep = ""): string {
+function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | null, quiet: string, moments = "", shotS = 0, stills: FilmClip[] = [], montage = false, line?: string, faces?: ReadonlyArray<LockWhy | "on">, keep = "", /** A line's clips on at once, or one after another. Null when they can't be. */ beside: boolean | null = null): string {
   const under = clip?.cut !== undefined;
   /* More than one still on the shot: all of them, in the order a montage cuts through them, each with its own way off. */
   const strip =
     stills.length >= (under ? 1 : 2)
       ? `<div id="stills" style="margin-top:12px">
-        <div data-content style="font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(under ? cutsSay(stills.length, shotS) : stillsSay(stills.length, montage, stills.filter((x) => !isPhoto(x)).length))}</div>
+        <div data-content style="font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(under ? (beside ? besideSay(stills.length) : cutsSay(stills.length, shotS)) : stillsSay(stills.length, montage, stills.filter((x) => !isPhoto(x)).length))}</div>
         <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${stills
           .map(
             (s, k) => `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/off" style="margin:0;display:flex;flex-direction:column;gap:5px;width:112px">
@@ -904,6 +907,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
         : clip && under
           ? `${strip}
            <div style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+             ${beside === null ? "" : `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/beside" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="on" value="${beside ? "0" : "1"}"><button type="submit" style="${quiet}">${beside ? BESIDE_OFF : BESIDE_ON}</button></form>`}
              ${pick("Use one clip of your own instead")}
              ${state()}
            </div>`
@@ -1388,7 +1392,7 @@ export function renderShot(d: ShotPageData): string {
       ["scout", unheardBlock(d.projectId, at, unheard, quiet)],
       ["material", d.material ? materialBlock(d.projectId, at, d.material) : ""],
       ["gen", d.gen ? genForm(d.projectId, at, b.dur, d.gen, button, b.look ?? d.look ?? LOOK_DEFAULT) : ""],
-      ["upload", CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage", b.sound.said, (d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)?.faces, d.shelf && d.clip?.stock && !isPhoto(d.clip) ? keepForm(d.projectId, at, d.shelf.kept ? "" : keptName(b, d.clip), d.shelf) : "") : ""],
+      ["upload", CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage", b.sound.said, (d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)?.faces, d.shelf && d.clip?.stock && !isPhoto(d.clip) ? keepForm(d.projectId, at, d.shelf.kept ? "" : keptName(b, d.clip), d.shelf) : "", ((x) => (x?.montage && d.clip?.cut !== undefined ? Boolean(x.montage.together) : null))((d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1))) : ""],
       [
         "lib",
         (libs ? stockBlock(d.projectId, at, stockWords(STOCK_KINDS.includes(b.picture.kind) ? b.picture.what : b.sound.text), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet, d.lib ?? { asks: "NASA and the Internet Archive", q: "", nasa: true }, STOCK_KINDS.includes(b.picture.kind) ? commonsBlock(d.projectId, at, d.commons ?? null, d.stockWhy ?? null, quiet) : "") + (d.lib?.talk ? talkGroup(d.projectId, at, d.lib.q, d.lib.talk.search, d.lib.talk.voices, d.now) : "") : "") +
