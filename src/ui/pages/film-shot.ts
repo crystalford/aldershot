@@ -1311,7 +1311,8 @@ const settleScript = (shotS: number): string => `<script type="module">
       const until = Date.now() + 30000, looks = [];
       let was = null;
       for (let t = 0; t < Math.min(${LOOK_S}, v.duration - 0.1) && Date.now() < until; t += ${STEP_S}) {
-        if (t > 0) { const there = once("seeked", 8000); v.currentTime = t; await there; }
+        /* A browser can say it has arrived with the picture before still up: on a busy computer the start was found two seconds late. The new picture is waited for, a third of a second at most. */
+        if (t > 0) { const there = once("seeked", 8000), up = v.requestVideoFrameCallback ? new Promise((ok) => v.requestVideoFrameCallback(ok)) : null; v.currentTime = t; await there; await Promise.race([up || new Promise(() => {}), new Promise((ok) => setTimeout(ok, 333))]); }
         x.drawImage(v, 0, 0, 64, 36);
         const d = x.getImageData(0, 0, 64, 36).data, now = new Uint8Array(64 * 36);
         let light = 0, moved = 0;

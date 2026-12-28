@@ -94,6 +94,9 @@ export function awayOffer(landed: Landed[]): TalkOffer {
   return { kind: "away", scene: null, head: "", yes: "", no: "", diff: "", list: landed.map((l) => l.text), reel: landed.map((l) => l.key) };
 }
 
+/** When the film's page was last opened. */
+export const lastVisit = (db: D1Database, projectId: string): Promise<{ seen_at: number } | null> => db.prepare("SELECT seen_at FROM film_visits WHERE project_id = ?").bind(projectId).first();
+
 /**
  * Called as the film page opens. Notes the visit; if the last one was long
  * enough ago and something landed since, says so in the conversation, once.
@@ -104,12 +107,16 @@ export async function settleAway(
   projectId: string,
   parts: { film: ComputedFilm; finds: Find[]; drawings: FilmDrawing[]; directions: FilmDirection[] },
   now = Date.now(),
+  /* The page needn't wait for its visit to be written down. */
+  after?: (p: Promise<unknown>) => void,
 ): Promise<boolean> {
-  const row = await db.prepare("SELECT seen_at FROM film_visits WHERE project_id = ?").bind(projectId).first<{ seen_at: number }>();
-  await db
+  const row = await lastVisit(db, projectId);
+  const wrote = db
     .prepare("INSERT INTO film_visits (project_id, seen_at) VALUES (?, ?) ON CONFLICT(project_id) DO UPDATE SET seen_at = excluded.seen_at")
     .bind(projectId, now)
     .run();
+  if (after) after(wrote);
+  else await wrote;
   if (!row || now - Number(row.seen_at) < AWAY_GAP_MS) return false;
   const landed = landedSince(Number(row.seen_at), parts.film, parts.finds, parts.drawings, parts.directions);
   if (!landed.length) return false;

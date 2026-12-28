@@ -447,7 +447,7 @@ test("the routes: outside the login and open only to a key whose person still ha
   /* Both pages put the film's finds on the list, for the owner with a key. */
   assert.equal((index.match(/await queueFinds\(c\.env\.DB, user, project\.id, now\);/g) ?? []).length, 2);
   const list = src("src", "home-arriving.ts"), q = list.slice(list.indexOf("async function queueFinds("), list.indexOf("/** Where the film's clips are, for a person"));
-  assert.ok(q.includes("if (!mayFetch(user)) return null;") && q.includes("if (!st.on) return null;") && q.includes("await askLonger(db, user.id, projectId, now.film, now.clips);"));
+  assert.ok(q.includes("if (!mayFetch(user)) return null;") && q.includes("if (!st) return null;") && q.includes("await askLonger(db, user.id, projectId, now.film, now.clips, jobs);"));
   const settings = index.slice(index.indexOf('app.post("/settings/fetcher"'), index.indexOf("/**", index.indexOf('app.post("/settings/fetcher"')));
   assert.ok(settings.includes("const user = await requireUser(c);\n  if (!mayFetch(user)) return c.redirect(\"/settings\", 303);"));
   const again = index.slice(index.indexOf('app.post("/p/:id/film/shot/fetch"'), index.indexOf("\n});", index.indexOf('app.post("/p/:id/film/shot/fetch"')));

@@ -104,14 +104,14 @@ export function drawnMark(m: Mark, at: number, o: MarkedOn): DrawnMark | null {
       const f = faceOn(o, t);
       if (!f) return null;
       /* Between the eyes is high in a head: the ring is about the middle of one. */
-      [x, y, tall] = [f[0], f[1] + f[2] * 0.12, f[2]];
+      [x, y, tall] = [f[0], f[1] + f[2] * 0.05, f[2]];
     } else [x, y] = [m.at[0] / 100, m.at[1] / 100];
     const [px, py, z] = moved(o, u, x, y);
     path.push(r1(px * W), r1(py * H), Math.round(z * 1000) / 1000);
     if (!k) {
-      if (m.at === "face") { ry = tall * H * 0.88; rx = ry * 0.82; }
+      if (m.at === "face") { ry = tall * H * 0.72; rx = ry * 0.82; }
       else { rx = ((m.at[2] ?? RING_WIDE) / 100) * W * 0.5; ry = rx; }
-      if (m.shape === "arrow") { const gap = m.at === "face" ? ry : 10; rx = gap; ry = gap; }
+      if (m.shape === "arrow") { rx = m.at === "face" ? tall * H * 0.46 : 10; ry = m.at === "face" ? tall * H * 0.5 : 10; }
     }
   }
   const same = path.every((v, i) => Math.abs(v - path[i % 3]) < 0.15 || (i % 3 === 2 && Math.abs(v - path[2]) < 0.002)), lines = labelled(m.text), wide = labelWide(lines);

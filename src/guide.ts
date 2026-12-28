@@ -122,6 +122,22 @@ const SOUND: AbilityGroup = {
   ],
 };
 
+/** Lines people know, by what they answer (docs/handoff/24-MOVES.md): somewhere to start, each to be found and heard before it is used (src/find-line.ts). */
+const said = (...xs: Array<[string, string]>): string => xs.map(([line, from]) => `“${line}” (${from})`).join(". ") + ".";
+const LINES: AbilityGroup = {
+  id: "lines", name: "Lines to cut in, by what they answer", line: "Somewhere to start for a cut-in. A line works when it is what the viewer was about to say, so pick by what it answers and not by how funny it is. Ask a connected chat to find one: it looks for the words and brings back the link and the time. The ones nobody else uses are better than these.",
+  items: [
+    { id: "line-untrue", name: "That isn’t true", what: said(["I don’t believe you.", "Anchorman, 2004"], ["That’s not how any of this works.", "an Esurance advert, 2014"], ["You keep using that word.", "The Princess Bride, 1987"]) },
+    { id: "line-no", name: "Please, no", what: said(["No, God, please, no!", "The Office, US"], ["Why are you the way that you are?", "The Office, US"]) },
+    { id: "line-plan", name: "What a terrible plan", what: said(["That’s a bold strategy, Cotton.", "Dodgeball, 2004"], ["It’s a trap!", "Return of the Jedi, 1983"], ["I’ve made a huge mistake.", "Arrested Development"]) },
+    { id: "line-hand", name: "That got out of hand", what: said(["That escalated quickly.", "Anchorman, 2004"], ["Well, there it is.", "Jurassic Park, 1993"]) },
+    { id: "line-shock", name: "Nobody is surprised", what: said(["I’m shocked, shocked", "Casablanca, 1942"], ["See, nobody cares.", "Jurassic Park, 1993"]) },
+    { id: "line-proud", name: "Somebody thinks a lot of himself", what: said(["I’m kind of a big deal.", "Anchorman, 2004"], ["Are you not entertained?", "Gladiator, 2000"]) },
+    { id: "line-truth", name: "They won’t answer the question", what: said(["You can’t handle the truth!", "A Few Good Men, 1992"], ["What we’ve got here is failure to communicate.", "Cool Hand Luke, 1967"]) },
+    { id: "line-hope", name: "There is still a little hope", what: said(["So you’re telling me there’s a chance.", "Dumb and Dumber, 1994"], ["Shut up and take my money!", "Futurama"]) },
+  ],
+};
+
 const RULES: AbilityGroup = {
   id: "rules", name: "Rules for the whole film", line: "Switched on the film's Rules tab, or by asking in the conversation (“captions on”). Each one can be turned off again.",
   items: [{ id: "finish", name: "The finish", what: `One look over the whole film: its light, its colour, its glow and its grain. Six to choose from. ${FINISHES.map((k) => `${FINISH[k].name}: ${FINISH[k].says}`).join(" ")}`, when: "When the footage is from ten places and should look like one film.", write: "[finish: cold]\n\nIt was the last day anybody saw him.", press: "Rules, under the house look. Or ask in the conversation: “make the film black and white”.", covers: [] }, ...WIDE_RULES.map((r) => ({ id: `rule-${r}`, name: WIDE_TEXT[r].name, what: WIDE_TEXT[r].line, ...(r === "match" ? { write: "[match the clips]\n\nEverybody who worked there says the same thing." } : {}), covers: [`wide:${r}`] }))],
@@ -151,7 +167,7 @@ const OUT: AbilityGroup = {
   ],
 };
 
-export const GUIDE: readonly AbilityGroup[] = [WRITE, CLIPS, MOVES, STILLS, SOUND, RULES, FIND, OUT];
+export const GUIDE: readonly AbilityGroup[] = [WRITE, CLIPS, MOVES, STILLS, SOUND, LINES, RULES, FIND, OUT];
 
 const md = (a: Ability): string => [`### ${a.name}`, a.what, a.when ?? "", a.press ? `In the app: ${a.press}` : "", a.write ? `In a script:\n\n${a.write.split("\n").map((l) => (l ? `    ${l}` : "")).join("\n")}` : ""].filter(Boolean).join("\n\n");
 

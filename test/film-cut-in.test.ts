@@ -7,6 +7,7 @@
  * screen as I go on; and what I say after it is still mine.
  */
 import assert from "node:assert/strict";
+import { filmRenderPlan } from "../src/film-render.ts";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { cutFor, type QuoteHeard } from "../src/clip-words.ts";
@@ -75,6 +76,8 @@ test("its credit is at the end, where there is time to read it, and its line is 
   assert.ok(mine.credit && theirs.credit === null);
   assert.ok(all.at(-1)!.roll?.some((c) => c.includes("A sitcom")), JSON.stringify(all.at(-1)!.roll));
   assert.deepEqual([theirs.captions, theirs.sound.text], [true, "I'll allow it."]);
+  const said = filmRenderPlan([theirs], {}, undefined);
+  assert.ok(said.captions!.length > 0 && !JSON.stringify(said.cuts).includes("italic"), "and not written on the picture as somebody's words as well");
 });
 
 test("the script the film writes has it as it was put, and changes nothing", async () => {

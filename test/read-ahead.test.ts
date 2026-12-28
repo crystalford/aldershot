@@ -9,8 +9,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { ahead, behind, readAhead } from "../src/read-ahead.ts";
-import { fakeD1 } from "./helpers/fake-d1.ts";
+import { ahead, behind, readAhead, went } from "../src/read-ahead.ts";
+import { createFilmFromScript, filmNow, getFilmPlan } from "../src/film-store.ts";
+import { clipsArriving, queueFinds } from "../src/home-arriving.ts";
+import { FETCHED_TERMS, wantedOf } from "../src/home-fetch.ts";
+import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
 function made() {
   const raw = new DatabaseSync(":memory:");
@@ -40,6 +43,23 @@ test("ACCEPTANCE: what is written is seen, whichever way it was written, and onl
   assert.equal(await notes(), 1);
   await db.batch([db.prepare("DELETE FROM notes WHERE film = ?").bind("a"), db.prepare("UPDATE films SET name = 'Ein' WHERE id = 'a'")]);
   assert.deepEqual([await name(db, "a"), await notes()], ["Ein", 0]);
+});
+
+test("ACCEPTANCE: what is asked for in the same moment is one trip, and one that can't be answered doesn't take the others with it", async () => {
+  const { db, asked, name } = made();
+  assert.deepEqual(await Promise.all([name(db, "a"), name(db, "b"), name(db, "nobody"), db.prepare("SELECT name, id FROM films WHERE id = 'b'").first("name"), db.prepare("SELECT id FROM films ORDER BY id").all().then((r) => r.results.map((x) => x.id))]), ["One", "Two", undefined, "Two", ["a", "b"]]);
+  assert.deepEqual(went(db), { trips: 1, asked: 5, from: "TEST" });
+  const bad = db.prepare("SELECT nothing FROM nowhere").all(), again = db.prepare("SELECT COUNT(*) AS n FROM films").first("n");
+  await assert.rejects(async () => bad);
+  assert.equal(await again, 2);
+  /* What was asked for before something is written goes first, and sees what was there. */
+  const n = asked.length, before = db.prepare("SELECT name AS was FROM films WHERE id = 'a'").first("was"), write = db.batch([db.prepare("UPDATE films SET name = 'Uno' WHERE id = 'a'")]);
+  assert.deepEqual([await before, (await write).length, await name(db, "a")], ["One", 1, "Uno"]);
+  assert.match(asked[n], /AS was/);
+  const m = asked.length, then = db.prepare("SELECT name AS now FROM films WHERE id = 'a'").first("now"), run = db.prepare("UPDATE films SET name = 'Eins' WHERE id = 'a'").run();
+  await run;
+  assert.equal(await then, "Uno");
+  assert.match(asked[m], /AS now/);
 });
 
 test("a read still under way when something is written isn't kept", async () => {
@@ -93,4 +113,31 @@ test("the film's page and a shot's page read ahead, and a job they start is hand
   assert.equal(behind(real), real, "one that remembers nothing is itself");
   const q = readFileSync("src/queue.ts", "utf8"), door = q.slice(q.indexOf("export async function dispatch("));
   assert.ok(door.indexOf("DB: behind(env.DB)") > 0 && door.indexOf("DB: behind(env.DB)") < door.indexOf("underCap(env.DB"), "before anything is asked of it");
+});
+
+test("ACCEPTANCE: a film of thirty clips asks about them in as many trips as a film of three, and opening it writes nothing when nothing is new", async () => {
+  const owner = { id: "u1", is_owner: 1 }, tripsOf = async (n: number) => {
+    const raw = new DatabaseSync(":memory:");
+    schema(raw);
+    const d = fakeD1(raw) as unknown as D1Database, url = (k: number) => `https://www.youtube.com/watch?v=spoken${String(k).padStart(5, "0")}`;
+    const script = "# One\n\n" + Array.from({ length: n }, (_, k) => `"This is what he says, number ${k}."\n[clip: Him | ${url(k)} | 0:10-0:14 | A | public domain | own sound]\n\nAnd nobody answered him, ${k}.\n[clip: Nobody | ${url(k + 500)} | 0:10-0:14 | A | public domain]`).join("\n\n");
+    const id = await createFilmFromScript(d, "u1", { title: "T", script }), plan = (await getFilmPlan(d, id))!;
+    raw.prepare("INSERT INTO home_fetchers (user_id, token_hash, tail, made_at, seen_at) VALUES ('u1', 'h', 'abcd', 1, 2)").run();
+    const first = await filmNow(d, id, plan);
+    assert.equal(wantedOf(first.film, first.finds, first.clips).length, 2 * n);
+    await queueFinds(d, owner, id, first);
+    /* The ones who speak have come, and are heard; the others are still wanted. */
+    raw.prepare("UPDATE home_fetch_jobs SET status = 'done', seconds = 14, r2_key = 'k' || block WHERE url IN (SELECT value FROM json_each(?))").run(JSON.stringify(Array.from({ length: n }, (_, k) => url(k))));
+    raw.prepare(`INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, start_ms, own_sound, credit, from_url, licence) SELECT id, project_id, section, block, r2_key, 'video/mp4', 14000, 0, 5, 0, 1, 'A', url, '${FETCHED_TERMS}' FROM home_fetch_jobs WHERE status = 'done'`).run();
+    const now = await filmNow(d, id, plan), asked: string[] = [];
+    assert.equal(now.clips.filter((c) => c.ownSound).length, n);
+    const seen = new Proxy(d, { get: (t, k) => (k === "prepare" ? (sql: string) => { asked.push(sql); return t.prepare(sql); } : Reflect.get(t, k)) }), page = readAhead(seen);
+    await queueFinds(page, owner, id, now);
+    assert.ok((await clipsArriving(page, owner, id, now))!.waiting === n);
+    assert.deepEqual(asked.filter((x) => !/^\s*select/i.test(x)), [], "nothing is written");
+    return went(page).trips;
+  };
+  const [few, many] = [await tripsOf(3), await tripsOf(30)];
+  assert.equal(many, few);
+  assert.ok(many <= 5, String(many));
 });

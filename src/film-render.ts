@@ -39,7 +39,7 @@
 import { markSvg, MARK_FONT, type DrawnMark } from "./film-mark.ts";
 import { soundCarries } from "./film-joins.ts";
 import type { FinishName } from "./film-finish.ts";
-import { housePlan, type HousePlan } from "./house.ts";
+import { CHAPTER_S, housePlan, type HousePlan } from "./house.ts";
 import { filmSounds } from "./film-underscore.ts";
 import { plainWhy, RENDER_FAILED } from "./plain-why.ts";
 import type { ComputedFilm } from "./film-plan.ts";
@@ -231,8 +231,8 @@ function frameWith(s: PlayShot, pictures: Pictures, over = false): string {
   }
   /* A speed ramp: its clock, its streaks and its plate, drawn by the encoder each moment (src/film-ramp.ts) over everything so far. Its own plate carries the words, so nothing else is written under it. */
   if ((s.ramp || s.montage) && !over) parts.push(MARKS);
-  /* Someone else's words, said in the film: on the picture, since their sound isn't fetched. */
-  if (s.sound.mode === "sync" && s.sound.text && s.look !== "credits" && !s.ramp) {
+  /* Someone else's words, said in the film: on the picture, since their sound isn't fetched. One that is captioned has them there already. */
+  if (s.sound.mode === "sync" && !s.captions && s.sound.text && s.look !== "credits" && !s.ramp) {
     parts.push(lines(wrap(s.sound.text, 64).slice(0, 3), cx, FH - 92, 19, INK, ` font-style="italic"`));
   }
   /* Words that move, held: the line, big, over the picture pushed back. Every word of it: a long line is set smaller, never cut. */
@@ -344,8 +344,8 @@ export interface FilmRenderPlan {
   aspect: "16:9";
   durationS: number;
   /** Your lines, in film time, on the shots the captions rule puts them on. */
-  captions?: Array<{ start_ms: number; end_ms: number; text: string }>;
-  captionStyle?: "Clean";
+  captions?: Array<{ start_ms: number; end_ms: number; text: string; up?: true }>;
+  captionStyle?: "Film";
   /** The final mix cleaned up and brought to −14 LUFS, peaks under −1 dB (container/render.mjs, ENHANCE_FILTERS): the canvas's Sound line. */
   enhance: true;
   /** How a shot of an old film is framed, as its own source (src/film-player.ts, `reelView`): the encoder asks it where each one opens. Absent when no shot is one. */
@@ -503,10 +503,12 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
   const tables = cuts.some((c) => c.table);
   /* A beep at the start of every cut of a montage that asks for one, in film time. */
   const beeps = shots.flatMap((s) => (s.montage?.beeps ? montageCuts(s.dur, s.montage.cuts.length, s.montage.edges).map((t) => Math.round((s.startS + t) * 1000) / 1000) : []));
+  const marks = house ? housePlan(shots, { ...house, font: "" }).chapters : [];
   const captions = shots
     .filter((s) => s.captions && s.sound.text.trim())
     .flatMap((s) => cues(s.sound.text, s.startS, s.startS + s.dur - (s.breath ?? 0)))
-    .map((c) => ({ start_ms: Math.round(c.a * 1000), end_ms: Math.round(c.b * 1000), text: c.text }));
+    /* Over a section's title for as long as that is on the screen, as in the player. */
+    .map((c) => ({ start_ms: Math.round(c.a * 1000), end_ms: Math.round(c.b * 1000), text: c.text, ...(marks.some((m) => c.a < m.start + CHAPTER_S && c.b > m.start) ? { up: true as const } : {}) }));
   return {
     cuts,
     format: "mp4_1080",
@@ -524,7 +526,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     ...(tables || staged ? { table: tableEngine.toString(), tableFps: PUSH_FPS } : {}),
     ...(staged ? { scenes, scene: sceneEngine.toString(), sceneFps: PUSH_FPS, sceneFaces: { ...SCENE_FACES } } : {}),
     ...(Object.keys(scores).length ? { scores: Object.values(scores), scoreEngine: scoreEngine.toString() } : {}),
-    ...(captions.length ? { captions, captionStyle: "Clean" as const } : {}),
+    ...(captions.length ? { captions, captionStyle: "Film" as const } : {}),
     ...(carries.length ? { carries } : {}),
     ...(beeps.length ? { beeps: { times: beeps, hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL, end: playTotal(shots) } } : {}),
     ...(house ? { house: housePlan(shots, { music: house.music, font: FONT.ui, finish: house.finish, scored, sounds: Boolean(sounds) }) } : {}),

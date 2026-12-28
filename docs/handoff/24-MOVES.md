@@ -56,6 +56,8 @@ own words first, and so does this.
    agreement, "no"), and a look through a film's lines for the two or three
    that want one. A silent face from an old film was tried first and the owner
    said it wasn't this; it stays a small thing under Reacting.
+   **The list is in the manual** (“Lines to cut in, by what they answer”); going
+   through a film for the lines that want one is still a chat's to do.
 3. **One look over everything.** Colour, grain, a soft glow and how the film
    joins its shots, chosen once and laid over every source, so ten places look
    like one film. Matches the light and colour of clips to each other first.

@@ -67,10 +67,10 @@ class Stmt {
     return new Stmt(this.db, this.sql, args);
   }
 
-  async first<T = Row>(): Promise<T | null> {
+  async first<T = Row>(column?: string): Promise<T | null> {
     joins(this.sql);
-    const r = this.db.prepare(this.sql).get(...(this.args as never[]));
-    return (r as T) ?? null;
+    const r = this.db.prepare(this.sql).get(...(this.args as never[])) as Row | undefined;
+    return ((column && r ? r[column] : r) as T) ?? null;
   }
 
   async all<T = Row>(): Promise<{ results: T[] }> {
@@ -97,7 +97,8 @@ export function fakeD1(db: DatabaseSync) {
       const out: unknown[] = [];
       db.exec("BEGIN");
       try {
-        for (const st of statements) out.push(await st.run());
+        /* A select in a batch answers with its rows, as D1's does. */
+        for (const st of statements) out.push(/^\s*select\b/i.test(st.sql) ? { success: true, meta: { changes: 0, served_by_region: "TEST" }, ...(await st.all()) } : await st.run());
         db.exec("COMMIT");
       } catch (e) {
         db.exec("ROLLBACK");

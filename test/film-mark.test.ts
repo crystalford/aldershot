@@ -62,7 +62,7 @@ test("ACCEPTANCE: a ring round a face is looked for without Face Lock, comes up 
     /* Where the page's own framing puts the point between the eyes. */
     const [l, top, r, b] = reelView(view.box, 1920 / 1080, 16 / 9, t / s.dur, view.push), [x, y] = walks(s.clip!.fromS + t), tall = 0.3 / (b - top), got = at(m, t);
     near(got[0], ((x - l) / (r - l)) * 960, 4, `across at ${t}`);
-    near(got[1], ((y - top) / (b - top) + tall * 0.12) * 540, 4, `down at ${t}`);
+    near(got[1], ((y - top) / (b - top) + tall * 0.05) * 540, 4, `down at ${t}`);
   }
   assert.ok(at(m, s.dur - 0.3)[0] - at(m, m.at)[0] > 20, "it moved with him");
 });
@@ -180,4 +180,12 @@ test("LIGHT ACROSS A CUT (decision 129): over the end of one shot and the start 
   assert.equal((await f.shots())[1].marks!.length, 1);
   const first = await film("[light sweep]");
   assert.ok(!(await first.shots())[0].marks, "nothing to come across from at the start of a film");
+});
+
+test("a ring is round the head and not across half the picture, and an arrow stops beside it", () => {
+  const face = { from: 0, till: 6, at: 1, track: { w: 1920, h: 1080, fps: 15, from: 0, held: 1, turned: 0, tall: 0.45, sure: "1".repeat(90), cuts: [], x: Array(90).fill(0.4), y: Array(90).fill(0.42) } }, o: MarkedOn = { dur: 5, box: [0, 0, 1, 1], push: 0, closer: [], from: 0, rate: 1, face };
+  const ring = drawnMark({ shape: "circle", at: "face" }, 0, o)!, top = ring.path[1] - ring.ry, tall = 0.45 * 540;
+  assert.ok(top > 20 && ring.ry * 2 > tall * 1.2 && ring.ry * 2 < tall * 1.6, `${top}, ${ring.ry * 2} round ${tall}`);
+  const arrow = drawnMark({ shape: "arrow", at: "face" }, 0, o)!;
+  assert.ok(arrow.rx < tall * 0.5 && arrow.rx > tall * 0.35);
 });
