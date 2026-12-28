@@ -1,0 +1,53 @@
+/**
+ * THE MANUAL'S OTHER HALF CAN'T FALL BEHIND (decision 115): everything a
+ * script can ask for, and every way a clip can be shown, a shot told or a
+ * still moved over has an entry; and every example works.
+ */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { TOOLS } from "../src/connect-tools.ts";
+import { BARE, cuesIn, KINDS, MUSIC_WORDS, QUIET } from "../src/film-cues.ts";
+import { CAMERA_MOVES, DEVICES, LOOK_KEYS, lookOf } from "../src/film-plan.ts";
+import { WIDE_RULES } from "../src/film-wide.ts";
+import { GUIDE, guideFor, guideText } from "../src/guide.ts";
+import { renderGuide } from "../src/ui/pages/guide.ts";
+
+const items = GUIDE.flatMap((g) => g.items), covered = new Set(items.flatMap((a) => a.covers ?? []));
+
+test("everything a script or a page can ask for has an entry", () => {
+  const all = [
+    ...Object.keys(KINDS).map((k) => `cue:${k}`), "cue:then", ...[...QUIET].map((k) => `cue:${k}`), ...[...BARE].map((k) => `bare:${k}`),
+    ...Object.keys(MUSIC_WORDS).map((k) => `music:${k}`), ...LOOK_KEYS.map((k) => `look:${k}`), ...DEVICES.map((k) => `device:${k}`), ...CAMERA_MOVES.map((k) => `camera:${k}`), ...WIDE_RULES.map((k) => `wide:${k}`),
+  ];
+  assert.deepEqual(all.filter((k) => !covered.has(k)), [], "in the app and not in the manual: give it an entry in src/guide.ts");
+  assert.deepEqual([...covered].filter((k) => !all.includes(k)), [], "in the manual and not in the app");
+  /* The list the test goes by is the one a stored look is read by. */
+  assert.ok(LOOK_KEYS.includes("face") && lookOf({ face: true }) && lookOf({ nothing: true }) === null);
+});
+
+test("every example is read with nothing wrong in it, and asks for what it is the example of", () => {
+  for (const a of items.filter((x) => x.write)) {
+    const got = a.write!.replace(/^# .*$/gm, "").split(/\n\n+/).filter((p) => p.trim()).map((p) => cuesIn(p));
+    assert.deepEqual(got.flatMap((g) => g.problems), [], a.name);
+    const looks = got.flatMap((g) => g.parts.flatMap((p) => [...p.cues, ...p.quiet])).flatMap((c) => [c.link?.look, ...(c.link?.then ?? []).map((n) => n.look)]).flatMap((l) => Object.keys(l ?? {}));
+    for (const k of (a.covers ?? []).filter((x) => x.startsWith("look:") && x !== "look:stop")) assert.ok(looks.includes(k.slice(5)), `${a.name}'s example should ask for ${k}`);
+  }
+});
+
+test("a chat can ask for one thing, a group, or all of it, and is told when there is no such thing", () => {
+  assert.match(guideFor(""), /Editing moves: Face Lock, Freeze/);
+  assert.match(guideFor("face lock"), /^### Face Lock[\s\S]*\[face lock\]/);
+  assert.match(guideFor("How do I freeze somebody"), /### Freeze/);
+  assert.match(guideFor("Editing moves"), /### Freeze[\s\S]*### Montage/);
+  assert.match(guideFor("hologram"), /can't do it yet/);
+  const all = guideText(TOOLS);
+  for (const a of items) assert.ok(all.includes(`### ${a.name}`), a.name);
+  for (const t of TOOLS) assert.ok(all.includes(`**${t.name}**`), t.name);
+});
+
+test("the page has every entry once, by an address of its own, and nothing typed in it runs", () => {
+  const html = renderGuide({ groups: GUIDE, tools: TOOLS, signedIn: false }), ids = [...html.matchAll(/class="gd-item" id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(ids.length, items.length + TOOLS.length);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(!html.includes("undefined"));
+});

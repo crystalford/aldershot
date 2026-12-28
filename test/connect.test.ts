@@ -247,7 +247,7 @@ const U = "https://archive.org/details/plow", SCRIPT = `# The plough\n\nThe gras
 const said = (r: { content: ToolResult["content"]; isError?: boolean }) => (r.content[0] as { text: string }).text;
 
 test("the tools are the same list every time, each says whether it changes anything, and none of them deletes, exports or spends", () => {
-  assert.deepEqual(TOOLS.map((t) => t.name), ["list_films", "get_film", "look_at_film", "look_at_shot", "find_words", "change_shot", "script_format", "start_film", "add_to_film", "preview_script_change", "change_script", "put_script_back", "start_collecting", "read_material", "add_material", "add_notes"]);
+  assert.deepEqual(TOOLS.map((t) => t.name), ["list_films", "get_film", "look_at_film", "look_at_shot", "find_words", "change_shot", "manual", "script_format", "start_film", "add_to_film", "preview_script_change", "change_script", "put_script_back", "start_collecting", "read_material", "add_material", "add_notes"]);
   for (const t of TOOLS) assert.ok(/^[a-z_]{1,64}$/.test(t.name) && t.title && t.description && t.annotations.title === t.title && t.annotations.destructiveHint === false && (t.inputSchema as any).type === "object", t.name);
   assert.deepEqual(TOOLS.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name), ["change_shot", "start_film", "add_to_film", "change_script", "put_script_back", "start_collecting", "add_material", "add_notes"]);
   assert.match(INSTRUCTIONS, /Before writing or changing any script, call read_material/);
@@ -259,6 +259,9 @@ test("ACCEPTANCE: a chat starts a film from a script and it is that person's fil
   const { db } = world(), s = connectServer(db, "u1", "g1", SITE);
   assert.match(said(await s.call("list_films", {})), /no films yet/);
   assert.match(said(await s.call("script_format", {})), /\[clip: /);
+  assert.match(said(await s.call("manual", {})), /Editing moves: Face Lock/);
+  assert.match(said(await s.call("manual", { topic: "freeze" })), /### Freeze[\s\S]*\[freeze\]/);
+  assert.match(said(await s.call("manual", { topic: "All" })), /## From a connected chat[\s\S]*\*\*find_words\*\*/);
   const loose = await s.call("start_film", { title: "Dust", script: `The grass held. ${U} 0:30` });
   assert.ok(loose.isError && /1 thing in it that would be read out[\s\S]*\[clip: what is seen/.test(said(loose)));
   for (const bad of [{ title: "", script: SCRIPT }, { title: "Dust", script: " " }, { title: "Dust" }, { title: "Dust", script: "One.\n[foo: a thing]" }]) assert.equal((await s.call("start_film", bad)).isError, true, JSON.stringify(bad));

@@ -1,0 +1,164 @@
+/**
+ * EVERYTHING IT CAN DO, ONE THING AT A TIME (decision 115).
+ *
+ * The owner, 27 Dec 2026: "we should have some sort of manual or something
+ * that mcps can read (and users) that go through all this stuff all the
+ * capabilities". The Manual (src/ui/pages/manual.ts) says what the product is
+ * and how it thinks. This is the other half: each thing it can do, what it is
+ * for, and exactly what to write or press.
+ *
+ * ONE TEXT, READ THREE WAYS. The page at /manual/all, the same as plain text
+ * at /manual/all.md, and the `manual` tool a connected chat calls
+ * (src/connect-tools.ts). None of them has words of its own, so they can't
+ * come to disagree.
+ *
+ * IT CAN'T FALL BEHIND. What the app already says of itself is read from
+ * where it says it: the film's rules, a still's camera moves and a chat's
+ * tools. Everything else has an entry here, `covers` names what it is an
+ * entry for, and test/guide.test.ts fails when a cue, a way of showing a
+ * clip or a way of telling a shot has none. Every example is read by the
+ * thing that reads scripts, and has to come out clean.
+ */
+import { MUSIC_WORDS } from "./film-cues.ts";
+import { CAMERA_MOVES, type CameraMove } from "./film-plan.ts";
+import { WIDE_RULES, WIDE_TEXT } from "./film-wide.ts";
+
+export interface Ability {
+  id: string;
+  name: string;
+  /** What it does, in a sentence or two. */
+  what: string;
+  /** When it is worth using, and when it isn't. */
+  when?: string;
+  /** What to write in the script, as an example that works. */
+  write?: string;
+  /** Where to press it. */
+  press?: string;
+  /** A short loop of it, under /assets/moves. */
+  see?: string;
+  /** What in the code this is the entry for (test/guide.test.ts). */
+  covers?: string[];
+}
+export interface AbilityGroup { id: string; name: string; line: string; items: Ability[] }
+
+const V = "https://www.youtube.com/watch?v=abcdefghijk", W = "https://www.youtube.com/watch?v=lmnopqrstuv";
+const MOVE_SAYS: Record<CameraMove, [string, string]> = {
+  in: ["Slow push in", "Closes in on the middle over the whole shot. What a still does when nobody says."],
+  left: ["Drift left", "The view slides left."],
+  right: ["Drift right", "The view slides right."],
+  punch: ["Punch in to a detail", "Holds wide, then moves in on the point you click."],
+  still: ["Still", "Nothing moves."],
+  parallax: ["Parallax", "The near parts move more than the far ones, so a flat picture has depth."],
+  rack: ["Rack focus", "The focus goes from one distance to another. Click what it should end on."],
+  read: ["Read it", "For a page or a screenshot: click the lines to read, and everything else is dimmed."],
+  reveal: ["Pull back from a detail", "Starts close on the point you click and pulls back to the whole picture."],
+  table: ["On a table, lit", "The photo lies on a table under a light and the camera drifts over it. What a real photo does when nobody says."],
+};
+
+const WRITE: AbilityGroup = {
+  id: "write", name: "Write a film", line: "A film is a script: what you say, and under each line, what is seen. You can paste a whole one, or change it on the Script tab.",
+  items: [
+    { id: "sections", name: "Sections and lines", what: "A line starting with # names a section. Each paragraph after it is something you say, and becomes a shot as long as it takes to say.", write: "# The first day\n\nHe walked in at nine and nobody looked up." },
+    { id: "clip", name: "A clip under a line", what: "Real footage seen while you talk: what is in it, its link, the part to use, whose it is, and on what terms.", when: "Under nearly every line. The person, the place, the page itself.", write: `He walked in at nine and nobody looked up.\n[clip: Him at the door | ${V} | 1:02-1:08 | A channel | needs permission]`, press: "Click the shot, then choose what it shows.", covers: ["cue:clip", "cue:video", "cue:footage", "cue:film", "cue:archive"] },
+    { id: "then", name: "Several clips under one line", what: "The line cuts from one clip to the next where its phrases start, so the cuts follow what you're saying.", when: "About one clip for every three to five seconds of talking, and no more than eight.", write: `He tried the door, and then the window, and then he sat down on the step.\n[clip: The door | ${V} | 0:10-0:14 | A | free]\n[then: The step | ${W} | 0:40-0:44 | B | free]`, covers: ["cue:then"] },
+    { id: "photo", name: "A photo, a page or a post", what: "A still, lit and filmed like something lying on a table, or with the lines you choose picked out and the rest dimmed.", write: "She kept the letter for forty years.\n[photo: The letter, folded | https://example.org/letter.jpg | A museum | public domain]", press: "Click the shot and upload a photo. Its camera moves are on the same page.", covers: ["cue:photo", "cue:picture", "cue:image"] },
+    { id: "draw", name: "A map, a chart or a diagram", what: "Drawn in code from what you describe, and animated.", when: "For numbers, places and dates. Show a real thing when there is one.", write: "It went from forty people to four thousand in a year.\n[draw: A line rising from 40 in 1990 to 4,000 in 1991]", covers: ["cue:draw", "cue:drawing", "cue:diagram", "cue:map", "cue:chart", "cue:animation"] },
+    { id: "title", name: "A title card", what: "Words on the screen with nobody talking. What comes after the slash is set smaller, under the title.", write: "[title: 29 October 2026 / Six days earlier | 3 seconds]", covers: ["cue:title", "cue:card", "cue:text"] },
+    { id: "me", name: "You on camera", what: "Keeps a place for you to say the line to camera. Record it in the browser or upload it.", write: "I was there that morning.\n[me: At my desk]", covers: ["cue:me", "cue:camera"] },
+    { id: "quiet", name: "A shot with nothing said", what: "A clip or an empty moment, for as long as you say.", when: "To let something land.", write: `[quiet: The empty street | ${V} | 0:05-0:09 | A | free | 4 seconds]`, covers: ["cue:quiet", "cue:silence", "cue:pause", "cue:music"] },
+  ],
+};
+
+const CLIPS: AbilityGroup = {
+  id: "clips", name: "Work on a clip", line: "Each of these is a few words added to a clip's own line, or a button on the shot's page.",
+  items: [
+    { id: "own-sound", name: "Hear what they say", what: "The clip plays with its own sound. Put their words in quotation marks above it and the cut lands on their first word and their last, whatever times you gave.", write: `"I have never once been wrong about this."\n[clip: Him at the desk | ${V} | 0:48-0:53 | A channel | needs permission | own sound]`, press: "The shot's page: Use its own sound.", covers: ["look:stop"] },
+    { id: "crop", name: "Crop it", what: "Keeps one part of the picture: left, top, right and bottom, in hundredths of the frame.", when: "To lose somebody's logo, or a face in the corner.", write: `He said it again.\n[clip: Him | ${V} | 0:10-0:14 | A | free | crop 0 10 70 90]` },
+    { id: "slow", name: "Slow it down", what: "Runs a quiet clip at part of its speed, in hundredths.", write: `Nobody stopped him.\n[clip: The door closing | ${V} | 0:10-0:13 | A | free | slow 60]`, covers: ["look:rate"] },
+    { id: "corner", name: "A year or a place in the corner", what: "A few words in the corner while the clip is on.", write: `It started here.\n[clip: The old shop | ${V} | 0:10-0:14 | A | free | corner 2013]`, covers: ["look:corner"] },
+    { id: "place", name: "Put it in one part of a black screen", what: "The clip sits where you say and the rest is black.", write: `Look at his face when she says it.\n[clip: Him listening | ${V} | 0:10-0:14 | A | free | on black 60 20 95 80]`, covers: ["look:place"] },
+    { id: "cover", name: "Cover names", what: "A plain grey bar over part of the screen, for the names in a chat.", write: `The chat turned on him.\n[clip: The stream | ${V} | 0:10-0:14 | A | free | cover 0 50 20 100]`, covers: ["look:cover"] },
+    { id: "bleep", name: "Bleep a word", what: "A tone over a word in a clip that is heard, from when it starts to when it ends in the video.", write: `"Get out of my shop."\n[clip: The owner | ${V} | 20:44-20:47 | A | free | own sound | bleep 20:45.2-20:45.7]`, covers: ["look:bleep"] },
+  ],
+};
+
+const MOVES: AbilityGroup = {
+  id: "moves", name: "Editing moves", line: "Use each one because the words call for it. The same effect every few seconds is what makes an edit look automatic.",
+  items: [
+    { id: "face-lock", name: "Face Lock", what: "When you cut from one person's face to another, the new face normally lands somewhere else on the screen and your eye has to go and find it. Face Lock moves and sizes each clip so everybody's eyes land in the same place and stay there, across every cut.", when: "For a run of faces: the same person over ten years, or a lot of people one after another. The face has to be clear and fairly large. A clip that can't be matched plays as it was shot, and its page says why.", write: `He said it every year for ten years.\n[clip: Him in 2016 | ${V} | 0:10-0:14 | A | free]\n[then: Him in 2020 | ${W} | 0:30-0:34 | A | free]\n[face lock]`, press: "The shot's page: Lock their face.", see: "face-lock", covers: ["look:face", "bare:face lock"] },
+    { id: "freeze", name: "Freeze", what: "The clip before it stops on its last frame, the colour drains out, and it moves in slowly while you talk. The next clip brings them back.", when: "To stop somebody and say something about what they just said.", write: `"Nobody has said one word to me in here."\n[clip: Him in the shop | ${V} | 0:03-0:07 | A | free | own sound]\n\nThree people had, and he walked away from every one of them.\n[freeze]`, press: "The shot's page: Freeze it.", see: "freeze", covers: ["look:freeze", "bare:freeze"] },
+    { id: "montage", name: "Montage", what: "One shot that cuts through its pictures and clips, each for the same time, or on the beat of your music. It can glitch, count or beep as it goes.", press: "The shot's page, under how it's told: Montage on a beat.", covers: ["device:montage"] },
+    { id: "ramp", name: "Speed ramp", what: "Races through a long stretch of time on a clock, then slows to normal on the moment that matters.", when: "“Five months later”, when the five months are the point.", press: "The shot's page, under how it's told: Speed ramp.", covers: ["device:ramp"] },
+    { id: "words", name: "Words that move", what: "The line you're saying, large over the picture, each word lighting up as it is said.", when: "For the one line a viewer should leave with. It reads with the sound off.", press: "The shot's page, under how it's told: Words that move.", covers: ["device:kinetic"] },
+    { id: "plain", name: "Plain", what: "The picture plays and you talk over it.", when: "Most shots.", covers: ["device:held"] },
+    { id: "supercut", name: "Every time they said it", what: "Finds every time a word or a phrase is said in a set of videos, with the time of each, to cut them together.", press: "Ask a connected chat: it uses find_words.", covers: [] },
+  ],
+};
+
+const STILLS: AbilityGroup = {
+  id: "stills", name: "Move a camera over a still", line: "Chosen on the shot's page, for a photo or a drawn or generated picture.",
+  items: CAMERA_MOVES.map((m) => ({ id: `camera-${m}`, name: MOVE_SAYS[m][0], what: MOVE_SAYS[m][1], covers: [`camera:${m}`] })),
+};
+
+const SOUND: AbilityGroup = {
+  id: "sound", name: "Voice, sound and music", line: "Your voice sets the timing. Everything else makes room for it.",
+  items: [
+    { id: "record", name: "Record your lines", what: "One line at a time in the browser, with the line before and after on screen. The pictures then follow your reading. Every take is kept.", press: "Record on any line, or Record the whole script." },
+    { id: "music-line", name: "Say what the music does", what: "Up, down or out under one line.", write: `And then it all stopped.\n[${MUSIC_WORDS.none}]\n\nFor a while, anyway.\n[${MUSIC_WORDS.up}]`, press: "The shot's page: Music.", covers: ["music:up", "music:down", "music:none"] },
+    { id: "hold-music", name: "Hold music", what: "A cheerful telephone tune from this line to the end of the section, or until the music comes back.", when: "For a joke about waiting.", write: `He stood in the queue for an hour.\n[${MUSIC_WORDS.hold}]\n\nThen he was at the front.\n[${MUSIC_WORDS.film}]`, covers: ["music:hold", "music:film"] },
+    { id: "own-track", name: "Your own music", what: "Upload a track and it plays under the whole film, dropping under your voice. A montage can cut on its beat.", press: "The film's Rules tab: Music." },
+  ],
+};
+
+const RULES: AbilityGroup = {
+  id: "rules", name: "Rules for the whole film", line: "Switched on the film's Rules tab, or by asking in the conversation (“captions on”). Each one can be turned off again.",
+  items: WIDE_RULES.map((r) => ({ id: `rule-${r}`, name: WIDE_TEXT[r].name, what: WIDE_TEXT[r].line, covers: [`wide:${r}`] })),
+};
+
+const FIND: AbilityGroup = {
+  id: "find", name: "Find things and keep them", line: "Before there is a script, and while there is one.",
+  items: [
+    { id: "collect", name: "Collect", what: "A project can be clips, quotes, figures, links, notes and questions kept in no order, before there is a script. A connected chat can add to it and read it.", press: "The projects page: Start collecting." },
+    { id: "scout", name: "Scout", what: "Looks for what a line needs: the proof behind a claim, the original a clip came from, the other side. He links what he finds, says why it fits, and says so when he finds nothing.", press: "The shot's page, or ask for it in the conversation.", when: "Write the cue with no link and he can look for it." },
+    { id: "libraries", name: "Free libraries", what: "Photos and footage from NASA, Wikimedia Commons, the Internet Archive and Pixabay, searched from the shot and credited for you.", press: "The shot's page." },
+    { id: "old-films", name: "Old films, shot by shot", what: "Goes through a whole film from the Internet Archive, finds each shot in it, and says which would hold up on a screen.", press: "The shot's page: Find its shots, on an Archive film." },
+    { id: "ask", name: "Ask your footage", what: "Ask what you said about something and get the lines themselves, timed, to jump to or use.", press: "The conversation, or Footage." },
+  ],
+};
+
+const OUT: AbilityGroup = {
+  id: "out", name: "Finish it", line: "The film plays from the first minute. These are for when it leaves.",
+  items: [
+    { id: "check", name: "The check before it goes out", what: "What is still empty, which lines aren't in your voice, claims with nothing behind them, a clip on too long, the same moment used twice. Each with the shot it is about.", press: "Export." },
+    { id: "video", name: "The video file", what: "The film as it plays, at 1080p.", press: "Export." },
+    { id: "package", name: "The package", what: "A timeline Premiere and Resolve open, captions, credits, and what backs each claim.", press: "Export." },
+    { id: "back", name: "Put it back", what: "The script before the last change is kept, with everything that was on it. So is every take, and every clip a shot has had.", press: "Script: Put the last one back." },
+  ],
+};
+
+export const GUIDE: readonly AbilityGroup[] = [WRITE, CLIPS, MOVES, STILLS, SOUND, RULES, FIND, OUT];
+
+const md = (a: Ability): string => [`### ${a.name}`, a.what, a.when ?? "", a.press ? `In the app: ${a.press}` : "", a.write ? `In a script:\n\n${a.write.split("\n").map((l) => (l ? `    ${l}` : "")).join("\n")}` : ""].filter(Boolean).join("\n\n");
+
+/** The whole of it as plain text, for a chat or anything else that reads. `tools` is what a connected chat can call, from where that is kept. */
+export function guideText(tools: ReadonlyArray<{ name: string; description: string }> = []): string {
+  return [
+    "# Everything Aldershot can do",
+    "Aldershot turns a script into a film: each paragraph is a shot, timed by how long it takes to say, with what is seen on it. In a script, what is seen goes in square brackets under the words it goes with. The links in the examples are made up.",
+    ...GUIDE.map((g) => [`## ${g.name}`, g.line, ...g.items.map(md)].join("\n\n")),
+    ...(tools.length ? [["## From a connected chat", "Connect Claude or another chat in Settings and it can do these. It can't delete, export, record, or run anything that costs money.", tools.map((t) => `- **${t.name}**: ${t.description}`).join("\n")].join("\n\n")] : []),
+  ].join("\n\n");
+}
+
+const flat = (t: string): string => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+/** What a chat asked to read about: a group's name, a thing's name, or a word in either. Nothing asked for is the list of names. */
+export function guideFor(topic: string): string {
+  const q = flat(topic);
+  if (!q) return ["Everything Aldershot can do. Ask for any of these by name to read about it, or for “all”.", ...GUIDE.map((g) => `${g.name}: ${g.items.map((a) => a.name).join(", ")}.`)].join("\n\n");
+  if (q === "all" || q === "everything") return guideText();
+  const group = GUIDE.find((g) => flat(g.name) === q || g.id === q);
+  if (group) return [`## ${group.name}`, group.line, ...group.items.map(md)].join("\n\n");
+  const all = GUIDE.flatMap((g) => g.items), named = all.filter((a) => flat(a.name).includes(q) || q.includes(flat(a.name)) || a.id.replace(/-/g, " ") === q);
+  const words = q.split(" ").filter((w) => w.length > 2), some = named.length ? named : all.filter((a) => words.length > 0 && words.every((w) => flat(`${a.name} ${a.what} ${a.when ?? ""}`).includes(w)));
+  return some.length ? some.slice(0, 12).map(md).join("\n\n") : `Nothing here is called “${topic.trim().slice(0, 80)}”, which most likely means Aldershot can't do it yet.\n\n${guideFor("")}`;
+}

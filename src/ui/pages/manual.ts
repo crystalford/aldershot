@@ -30,6 +30,7 @@
  */
 
 import { esc, noDevNotes } from "../shell.ts";
+import { GUIDE_TITLE } from "./guide.ts";
 import { FONT_CSS } from "../fontfaces.ts";
 import { compute, fmt, type Rule } from "../../rules.ts";
 import { SAMPLE_CLIPS, SAMPLE_DAY, SAMPLE_SEED, SAMPLE_STRANDS, SAMPLE_SYN, SAMPLE_TRANSCRIPTS, searchLines } from "../../sample-vlogs.ts";
@@ -79,8 +80,8 @@ const WAYS: Array<[string, string, string, string]> = [
 
 /* The canvas's devices. Built means built HERE: the player holds a shot, and tells a line in words that move. */
 const DEVICES: Array<[string, boolean]> = [
-  ["Held", true], ["Montage", false], ["Countdown", false], ["Glitch", false], ["Telemetry beeps", false], ["Words that move", true], ["Side by side", false],
-  ["Archive reveal", false], ["Read it on screen", false], ["Speed ramp", false], ["Cut to music", false], ["Match cut", false], ["Cutaways", false], ["Let it breathe", false], ["One-frame flash", false],
+  ["Held", true], ["Montage", true], ["Countdown", false], ["Glitch", false], ["Telemetry beeps", false], ["Words that move", true], ["Side by side", false],
+  ["Archive reveal", false], ["Read it on screen", true], ["Speed ramp", true], ["Cut to music", true], ["Match cut", false], ["Cutaways", true], ["Let it breathe", true], ["One-frame flash", false],
 ];
 
 const SCOUT: Array<[string, string, string, string, string]> = [
@@ -282,6 +283,8 @@ export function renderManual(d: ManualData): string {
         <h1 style="margin:8px 0 0;font-weight:700;font-size:clamp(38px,6vw,60px);line-height:1;letter-spacing:-0.04em">How Aldershot works</h1>
         ${p("You say what you’re making. Aldershot plans the film, goes through the footage you have, finds what’s missing, and puts it together. You decide; it shows you why it did each thing. If it can check a fact, it checks it — and if it can’t find a source, it tells you.", "font-size:17px;max-width:640px;color:rgba(236,236,241,0.78)")}
         ${p("Two of the examples below are live — the same engine as the Studio, running on the sample vlogs.", "font-size:13.5px;color:rgba(236,236,241,0.5)")}
+
+        <p style="margin:18px 0 0"><a href="/manual/all" style="display:inline-block;font-size:13.5px;font-weight:600;padding:9px 15px;border-radius:8px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2)">${GUIDE_TITLE}</a></p>
 
         ${ch("start", 1, "Start with a sentence", `
           ${p("New is where you say what you want to make, in your own words — “a twenty-minute essay about NASA as a medium”, “cut my three vlogs about moving down to six minutes”. Aldershot reads it as one of six kinds and opens the right project. Attach footage and it reads that too.")}

@@ -38,16 +38,16 @@ export interface Cue {
 }
 
 /** What each word at the start of a cue means. Several a thing, since a person writes the one that comes. */
-const KINDS: Record<string, Cue["kind"]> = {
+export const KINDS: Record<string, Cue["kind"]> = {
   clip: "wanted", video: "wanted", footage: "wanted", film: "wanted", photo: "wanted", picture: "wanted", image: "wanted", archive: "wanted",
   draw: "sketch", drawing: "sketch", diagram: "sketch", map: "sketch", chart: "sketch", animation: "sketch",
   card: "card", title: "card", text: "card",
   me: "you", camera: "you",
 };
-const QUIET = new Set(["quiet", "silence", "pause", "music"]);
+export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*([a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
-const BARE = new Set(["freeze", "face lock"]);
+export const BARE = new Set(["freeze", "face lock"]);
 /** What the music does (decision 109), as a script says it. */
 export const MUSIC_WORDS: Record<Exclude<MusicHere, "plain">, string> = { up: "music up", down: "music down", none: "no music", hold: "hold music", film: "music back" };
 const MUSIC_SAID = new Map(Object.entries(MUSIC_WORDS).map(([k, v]) => [v, k as MusicHere]));
