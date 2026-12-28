@@ -531,8 +531,8 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       return;
     }
     case "film-faces": {
-      await startJob(env.DB, msg.jobId, "finding the faces in its clips");
-      const got = await runFilmFaces(env, msg.userId, msg.projectId, undefined, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `found the face in ${n} of ${of} clips`));
+      await startJob(env.DB, msg.jobId, "finding what to stay on in its clips");
+      const got = await runFilmFaces(env, msg.userId, msg.projectId, undefined, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `found where to look in ${n} of ${of}`));
       await finishJob(env.DB, msg.jobId);
       if (got.done && got.left > 0 && env.JOBS) {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "faces", ref_id: msg.projectId });

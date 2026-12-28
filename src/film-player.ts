@@ -46,7 +46,8 @@ import { matched } from "./film-light.ts";
 import { postAt } from "./film-post-at.ts";
 import { stopsDead } from "./film-music.ts";
 import { STUTTER_NEEDS_S } from "./film-stutter.ts";
-import { drawnMark, faceKnown, sweepOf, type DrawnMark, type Mark } from "./film-mark.ts";
+import { coverMark, drawnMark, faceKnown, placeFollowed, RING_WIDE, sweepOf, type DrawnMark, type Mark, type MarkedOn } from "./film-mark.ts";
+import type { PointAsked, PointTrack } from "./film-follow.ts";
 import { jumps, onScreen, OVER_LETTERS, settled, whenSaid, type OnScreen } from "./film-over.ts";
 import { hasWords } from "./film-plan.ts";
 import { FETCHED_TERMS } from "./home-fetch.ts";
@@ -140,6 +141,8 @@ export interface PlayShot {
   stutter?: true;
   /** Rings and arrows on it (src/film-mark.ts), and how one that is to go round a face got on: the face still being looked for, or not there. */
   marks?: DrawnMark[]; ring?: "waiting" | "none";
+  /** Places on it not looked for yet (src/film-follow.ts). */
+  seek?: PointAsked[];
   /** Marked for Face Lock: how that went for each of its clips, in order (src/face-lock.ts). */
   faces?: Array<LockWhy | "on">;
   /** What a clip in one part of the screen, or with words in its corner, has laid over it (src/film-montage.ts, `lookOver`). */
@@ -625,6 +628,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* WORDS ON THE SCREEN, AND CLOSER ON ONE OF THEIRS (src/film-over.ts): each on the word it was given, by what was heard. */
       /* What is run back is played again closer, with its words up: the reason to hear it twice is what it says. */
       const twice = Boolean(clip?.look?.again && clip.ownSound && mode === "sync"), quote = twice ? (b.sound.said ?? "").trim() : "", over = twice && !own.over?.words ? { ...own.over, ...(quote && quote.length <= OVER_LETTERS - 2 ? { words: [{ text: `“${quote}”` }] } : {}) } : own.over;
+      /* A grey bar that goes with what it is over is worked out where the rings are. */
+      if (!over?.marks?.length && !tiles) { const shot = out[out.length - 1], mine = shot.montage ? onScreenCuts : clip ? [clip] : []; if (mine.some((c) => c.look?.follow)) rings.push({ shot, marks: [], clips: mine }); }
       if (over) {
         const line = mode === "sync" ? b.sound.said ?? "" : b.sound.text, on = clip?.words?.heard?.map((s) => (s === null ? null : s - clip.fromMs / 1000)) ?? null, say = take ? sayAt(take) : null;
         const when = (phrase: string | undefined): number | null => whenSaid(line, phrase, b.readS ?? (clip?.look?.stop && mode === "sync" ? clip.look.stop : b.dur), mode === "sync" ? on : null, say), shot = out[out.length - 1];
@@ -632,7 +637,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         if (notes.length) shot.notes = notes;
         if (over.sweep) shot.sweep = true;
         if (over.stutter && canStutter(shot)) shot.stutter = true;
-        if (over.marks?.length) rings.push({ shot, marks: over.marks.flatMap((m) => { const at = when(m.on); return at === null ? [] : [{ m, at }]; }), clips: tiles ? [] : shot.montage ? onScreenCuts : clip ? [clip] : [] });
+        if (over.marks?.length) rings.push({ shot, marks: over.marks.flatMap((m) => { const at = m.on ? when(m.on) : m.after ?? 0; return at === null ? [] : [{ m, at }]; }), clips: tiles ? [] : shot.montage ? onScreenCuts : clip ? [clip] : [] });
         const at = [...(twice ? [0] : []), ...jumps(over, whole, when)], put = (v: ReelLook | undefined, c: FilmClip | null, l: number[]): ReelLook | undefined => (l.length && (!v?.place || tiles) ? { ...(v ?? { box: c?.box ?? [0, 0, 1, 1], push: 0 }), closer: l } : v);
         if (at.length && shot.clip) { const v = put(shot.clip.view, clip, at); if (v) shot.clip = { ...shot.clip, view: v }; }
         else if (at.length && shot.montage) {
@@ -802,18 +807,37 @@ export const canStutter = (s: Pick<PlayShot, "look" | "clip" | "dur">): boolean 
 /** Light across the cuts that ask for it: the end of one shot and the start of the next. */
 const swept = (shots: PlayShot[]): PlayShot[] =>
   shots.map((s, k) => { const out = shots[k + 1]?.sweep && s.section, into = s.sweep && k > 0; return out || into ? { ...s, marks: [...(s.marks ?? []), ...(into ? [sweepOf(s.dur, true)] : []), ...(out ? [sweepOf(s.dur, false)] : [])] } : s; });
-/** A shot with its rings and arrows on it: each on the clip that is on when it comes up, until that clip is cut away from. */
+/** A shot with its rings and arrows on it: each on the clip that is on when it comes up, until that clip is cut away from. And the bars that go with what they are over (src/film-follow.ts), under them. */
 function ringed(s: PlayShot, marks: Array<{ m: Mark; at: number }>, clips: FilmClip[]): PlayShot {
-  const starts = s.montage ? montageCuts(s.dur, s.montage.cuts.length, s.montage.edges) : [0], out: DrawnMark[] = [];
+  const starts = s.montage ? montageCuts(s.dur, s.montage.cuts.length, s.montage.edges) : [0], out: DrawnMark[] = [], seek: PointAsked[] = [], r3 = (n: number): number => Math.round(n * 1000) / 1000;
   let ring: PlayShot["ring"];
+  const on = (k: number): { o: MarkedOn; from: number } => {
+    const c = clips[k], cut = s.montage?.cuts[k], from = starts[k], dur = (starts[k + 1] ?? s.dur) - from, v = cut ? cut.view : s.clip?.view;
+    return { from, o: { dur, box: v?.box ?? [0, 0, 1, 1], push: v?.push ?? 0, closer: v?.closer ?? [], hold: v?.hold ?? null, ...(v?.place ? { place: v.place } : {}), from: (cut ? cut.from : s.clip?.fromS) ?? 0, rate: v?.rate ?? 1, still: Boolean(v?.drain), face: c.face ?? null, key: c.key, points: c.points ?? [] } };
+  };
+  const put = (d: DrawnMark, from: number): void => { out.push({ ...d, at: r3(d.at + from), till: r3(d.till + from) }); };
+  let bared = s;
+  clips.forEach((c, k) => {
+    if (!c || isPhoto(c) || !c.look?.follow || !c.look.cover) return;
+    const { o, from } = on(k), known = c.look.cover.map((b) => placeFollowed(o, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2, b[2] - b[0], b[3] - b[1]));
+    for (const p of known) if (p !== "none" && "ask" in p) seek.push(p.ask);
+    /* All of them or none: until then, and where one can't be, the bars stay where they were put. */
+    if (o.still || !known.every((p) => p !== "none" && "track" in p)) return;
+    c.look.cover.forEach((b, i) => put(coverMark(b, o, (known[i] as { track: PointTrack }).track), from));
+    const { cover: _c, ...look } = c.look, over = lookOver(look);
+    if (s.montage) bared = { ...bared, montage: { ...bared.montage!, cuts: bared.montage!.cuts.map((x, i) => { if (i !== k) return x; const { cover: _x, ...rest } = x; return rest; }) } };
+    else { const { over: _o, ...rest } = bared; bared = { ...rest, ...(over ? { over } : {}) } as PlayShot; }
+  });
   for (const { m, at } of marks) {
-    const k = Math.max(0, starts.filter((x) => x <= at + 0.05).length - 1), c = clips[k], cut = s.montage?.cuts[k], from = starts[k], dur = (starts[k + 1] ?? s.dur) - from, v = cut ? cut.view : s.clip?.view;
+    const k = Math.max(0, starts.filter((x) => x <= at + 0.05).length - 1), c = clips[k];
     if (!c || isPhoto(c)) continue;
-    const o = { dur, box: v?.box ?? ([0, 0, 1, 1] as [number, number, number, number]), push: v?.push ?? 0, closer: v?.closer ?? [], hold: v?.hold ?? null, ...(v?.place ? { place: v.place } : {}), from: (cut ? cut.from : s.clip?.fromS) ?? 0, rate: v?.rate ?? 1, still: Boolean(v?.drain), face: c.face ?? null }, d = drawnMark(m, Math.max(0, at - from), o);
-    if (d) out.push({ ...d, at: Math.round((d.at + from) * 1000) / 1000, till: Math.round((d.till + from) * 1000) / 1000 });
+    const { o, from } = on(k), up = Math.round(Math.max(0, Math.min(at - from, o.dur - 0.5)) * 100) / 100, wide = m.at === "face" ? 0 : m.shape === "circle" ? (m.at[2] ?? RING_WIDE) / 100 : 0.06, known = m.at === "face" || m.stays || o.still ? "none" : placeFollowed(o, m.at[0] / 100, m.at[1] / 100, wide, (wide * 16) / 9, up);
+    if (known !== "none" && "ask" in known) seek.push(known.ask);
+    const d = drawnMark(m, up, o, known !== "none" && "track" in known ? known.track : null);
+    if (d) put(d, from);
     else ring = c.face && faceKnown(o) ? "none" : "waiting";
   }
-  return { ...s, ...(out.length ? { marks: out } : {}), ...(ring ? { ring } : {}) };
+  return { ...bared, ...(out.length ? { marks: out } : {}), ...(ring ? { ring } : {}), ...(seek.length ? { seek } : {}) };
 }
 function runBack(shots: PlayShot[], agains: ReadonlySet<string>): PlayShot[] {
   const r3 = (n: number): number => Math.round(n * 1000) / 1000;

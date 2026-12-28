@@ -147,8 +147,9 @@ COPY levels.mjs .
 COPY follow.mjs .
 COPY hold.mjs .
 COPY facemap.py .
+COPY pointmap.py .
 COPY models/ models/
-RUN /opt/venv/bin/python -c "import facemap; facemap.detector(); facemap.Marks()"
+RUN /opt/venv/bin/python -c "import facemap, pointmap; facemap.detector(); facemap.Marks()"
 COPY render.mjs .
 EXPOSE 8080
 CMD ["node", "render.mjs"]

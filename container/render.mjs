@@ -1509,7 +1509,7 @@ function render(plan, res) {
          * it is where the page has it. Frames that come out the same are one
          * picture held, and the pictures are laid over in one pass.
          */
-        const marks = markSvg && Array.isArray(cut.marks) ? cut.marks.slice(0, 6) : [];
+        const marks = markSvg && Array.isArray(cut.marks) ? cut.marks.slice(0, 12) : [];
         if (marks.length) {
           const total = Math.max(1, Math.round((cut.end_s - cut.start_s) * 30)), runs = [];
           for (let f = 0; f < total; f++) { const svg = String(markSvg(marks, f / 30, plan.markFont || "Inter")) || EMPTY_SVG; if (runs.length && runs[runs.length - 1].svg === svg) runs[runs.length - 1].n++; else runs.push({ svg, n: 1 }); }
@@ -2600,12 +2600,13 @@ async function depthOf(body, res) {
   }
 }
 
-/** Where the face is in each of some stretches of a clip (facemap.py), for Face Lock. The machine reads the clip from storage; nothing is written here. */
-async function facesOf(body, res) {
-  const url = String(body.url || ""), spans = (Array.isArray(body.spans) ? body.spans : []).filter((s) => s && Number(s.from) >= 0 && Number(s.for) > 0 && Number(s.for) <= 60).map((s) => ({ from: Number(s.from), for: Number(s.for), ...(Array.isArray(s.use) && s.use.length === 2 && s.use.every(Number.isFinite) ? { use: s.use } : {}) }));
+/** Where the face is in each of some stretches of a clip (facemap.py), for Face Lock; or, with `points`, where a thing somebody pointed at is (pointmap.py), for a ring, an arrow or a bar to stay on. The machine reads the clip from storage; nothing is written here. */
+async function facesOf(body, res, points = false) {
+  const all = (v, n) => Array.isArray(v) && v.length === n && v.every(Number.isFinite), script = process.env.FACES_SCRIPT || "/app/facemap.py";
+  const url = String(body.url || ""), spans = (Array.isArray(body.spans) ? body.spans : []).filter((s) => s && Number(s.from) >= 0 && Number(s.for) > 0 && Number(s.for) <= 60).map((s) => ({ from: Number(s.from), for: Number(s.for), ...(all(s.use, 2) ? { use: s.use } : {}), ...(points && all(s.at, 4) && all(s.box, 4) && Number(s.frame) > 0 ? { at: s.at, box: s.box, frame: Number(s.frame) } : {}) })).filter((s) => !points || s.at);
   if (!/^https?:\/\//.test(url) || !spans.length || spans.length !== body.spans.length || spans.length > 20) return jsonError(res, 400, { error: "no clip to find a face in" });
   const said = await new Promise((resolve) => {
-    const py = spawn(process.env.FACES_PYTHON || "/opt/venv/bin/python", [process.env.FACES_SCRIPT || "/app/facemap.py", JSON.stringify({ url, spans })], { stdio: ["ignore", "pipe", "pipe"] });
+    const py = spawn(process.env.FACES_PYTHON || "/opt/venv/bin/python", [points ? script.replace(/[^/]+$/, "pointmap.py") : script, JSON.stringify({ url, spans })], { stdio: ["ignore", "pipe", "pipe"] });
     let so = "", se = "";
     const timer = setTimeout(() => { try { py.kill("SIGKILL"); } catch {} }, 9.5 * 60000);
     py.stdout.on("data", (d) => (so += d));
@@ -2861,6 +2862,8 @@ createServer(async (req, res) => {
   if (path === "/depth") return depthOf(body, res);
   /* Where the faces are in some stretches of a clip, for Face Lock (facemap.py). */
   if (path === "/faces") return facesOf(body, res);
+  /* Where a thing pointed at is, for what is on it to stay on it (pointmap.py). */
+  if (path === "/points") return facesOf(body, res, true);
   if (path === "/light") return lightOf(body, res);
 
   if (!body.url) return jsonError(res, 400, { error: "missing url" });

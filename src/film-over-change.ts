@@ -25,11 +25,11 @@ export function overAt(now: FilmNow, ref: Ref, problem?: string, shot?: PlayShot
   if (!b) return undefined;
   const heard = Boolean(clip && !isPhoto(clip) && clip.ownSound && b.sound.mode === "sync");
   const c = shot?.look === "clip" ? shot.clip : null, v = c?.view;
-  return { ...(c ? { point: { src: c.src, from: c.fromS, len: Math.max(0.1, (c.tillS ?? c.fromS + shot!.dur * (v?.rate ?? 1)) - c.fromS), box: v?.hold ? holdAt(v.hold, c.fromS) : v?.box ?? [0, 0, 1, 1], held: Boolean(v?.hold), ...(shot!.ring ? { ring: shot!.ring } : {}) } } : {}), over: b.own?.over ?? {}, ...(shot && canStutter(shot) ? { stutters: true as const } : {}), said: Boolean(saidOn(b).trim()), clip: Boolean(clip && !isPhoto(clip)), heard: heard ? { linger: Boolean(toldLook(clip!, find)?.linger) } : null, ...(now.film.sections[0]?.title === COLD_OPEN ? { opens: true } : {}), ...(problem && problem in OVER_PROBLEMS ? { problem: OVER_PROBLEMS[problem] } : {}) };
+  return { ...(c ? { point: { src: c.src, from: c.fromS, len: Math.max(0.1, (c.tillS ?? c.fromS + shot!.dur * (v?.rate ?? 1)) - c.fromS), box: v?.hold ? holdAt(v.hold, c.fromS) : v?.box ?? [0, 0, 1, 1], held: Boolean(v?.hold), dur: shot!.dur, ...(shot!.seek ? { seek: true as const } : {}), ...(shot!.ring ? { ring: shot!.ring } : {}) } } : {}), over: b.own?.over ?? {}, ...(shot && canStutter(shot) ? { stutters: true as const } : {}), said: Boolean(saidOn(b).trim()), clip: Boolean(clip && !isPhoto(clip)), heard: heard ? { linger: Boolean(toldLook(clip!, find)?.linger) } : null, ...(now.film.sections[0]?.title === COLD_OPEN ? { opens: true } : {}), ...(problem && problem in OVER_PROBLEMS ? { problem: OVER_PROBLEMS[problem] } : {}) };
 }
 
 /** One press. Null when it was done, or which problem it had. */
-export async function changeOver(db: D1Database, project: { id: string; title: string | null }, plan: FilmPlan, ref: Ref, ask: { does: string; text: string; on: string; k: number; /** Where a ring or an arrow goes: across, down and how wide. */ place?: number[] }): Promise<string | null> {
+export async function changeOver(db: D1Database, project: { id: string; title: string | null }, plan: FilmPlan, ref: Ref, ask: { does: string; text: string; on: string; k: number; /** Where a ring or an arrow goes: across, down and how wide. */ place?: number[]; /** With no word for it to come up on, how many seconds in it was pressed at. */ after?: number }): Promise<string | null> {
   const now = await filmNow(db, project.id, plan), b = blockAt(now, ref);
   if (!b) return null;
   const had: Over = b.own?.over ?? {}, line = saidOn(b), words = had.words ?? [], closer = had.closer ?? [], marks = had.marks ?? [];
@@ -50,7 +50,7 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
     case "circle": case "arrow": case "face": {
       if (ask.text.length > MARK_LETTERS) return "beside";
       if (marks.length >= MARKS_MOST) return "many";
-      const at = ask.does === "face" ? "face" : (ask.place ?? [50, 50]).slice(0, ask.does === "arrow" ? 2 : 3).map((n) => Math.round(n)), m = markOf({ shape: ask.does === "arrow" ? "arrow" : "circle", at, ...(ask.text ? { text: ask.text } : {}), ...(ask.on ? { on: ask.on } : {}) });
+      const at = ask.does === "face" ? "face" : (ask.place ?? [50, 50]).slice(0, ask.does === "arrow" ? 2 : 3).map((n) => Math.round(n)), m = markOf({ shape: ask.does === "arrow" ? "arrow" : "circle", at, ...(ask.text ? { text: ask.text } : {}), ...(ask.on ? { on: ask.on } : ask.after && ask.does !== "face" ? { after: ask.after } : {}) });
       return m ? put({ ...had, marks: [...marks, m] }) : null;
     }
     case "note": { const { note: _n, ...rest } = had, note = ask.text.slice(0, NOTE_LETTERS); return note === (had.note ?? "") ? null : put(note ? { ...rest, note } : rest); }

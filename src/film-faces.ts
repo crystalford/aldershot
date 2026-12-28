@@ -19,6 +19,7 @@ import { filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
 import { createJob, latestJobFor } from "./jobs.ts";
 import type { JobMessage } from "./queue.ts";
 import { presignGet } from "./r2sign.ts";
+import { keepPoint, pointsToFind, pointTracks, type AskPoints } from "./film-points.ts";
 
 export interface FaceToFind { clip: FilmClip; /** Seconds into its file to look from, and to. */ from: number; till: number; /** The part of that it plays: where it starts, and for how long. */ use: [number, number] }
 
@@ -50,8 +51,8 @@ export const FACES_AT_ONCE = 8;
 const AGAIN_MS = 5 * 60_000, STUCK_MS = 25 * 60_000;
 
 /** Ask for whatever is left to find in a film: one job at a time, and none while the machine is refusing. */
-export async function askFaces(db: D1Database, send: (m: JobMessage) => Promise<unknown>, userId: string, projectId: string, now: Pick<FilmNow, "film" | "clips" | "finds">, at = Date.now()): Promise<boolean> {
-  if (!facesToFind(now.film, now.clips, now.finds).length) return false;
+export async function askFaces(db: D1Database, send: (m: JobMessage) => Promise<unknown>, userId: string, projectId: string, now: FilmNow, at = Date.now()): Promise<boolean> {
+  if (!facesToFind(now.film, now.clips, now.finds).length && !pointsToFind(now).length) return false;
   const last = await latestJobFor(db, projectId, userId, ["faces"]);
   if (last && ((last.state === "failed" && at - (last.finished_at ?? last.created_at) < AGAIN_MS) || ((last.state === "queued" || last.state === "running") && at - last.created_at < STUCK_MS))) return false;
   const job = await createJob(db, { user_id: userId, type: "faces", ref_id: projectId });
@@ -73,11 +74,11 @@ export const faceTracks = (env: Env): AskFace => async (key, on, spans) => {
 };
 
 /** Find the next few, and say how many are left. `ask` is the machine, passed in so a test can stand in for it. */
-export async function runFilmFaces(env: Pick<Env, "DB">, userId: string, projectId: string, ask: AskFace = faceTracks(env as Env), now = Date.now, onProgress: (done: number, of: number) => Promise<unknown> = async () => undefined): Promise<{ done: number; left: number }> {
+export async function runFilmFaces(env: Pick<Env, "DB">, userId: string, projectId: string, ask: AskFace = faceTracks(env as Env), now = Date.now, onProgress: (done: number, of: number) => Promise<unknown> = async () => undefined, /** And about the places its rings, arrows and bars are on (src/film-points.ts). */ askPoints: AskPoints = pointTracks(env as Env)): Promise<{ done: number; left: number }> {
   const own = await env.DB.prepare("SELECT id FROM v2_projects WHERE id = ? AND user_id = ? AND deleted_at IS NULL").bind(projectId, userId).first();
   const plan = own ? await getFilmPlan(env.DB, projectId) : null;
   if (!plan) return { done: 0, left: 0 };
-  const film = await filmNow(env.DB, projectId, plan), all = facesToFind(film.film, film.clips, film.finds), mine = all.slice(0, FACES_AT_ONCE);
+  const film = await filmNow(env.DB, projectId, plan), all = facesToFind(film.film, film.clips, film.finds), mine = all.slice(0, FACES_AT_ONCE), places = pointsToFind(film), these = places.slice(0, FACES_AT_ONCE - mine.length), of = mine.length + these.length;
   const files = new Map<string, FaceToFind[]>();
   for (const t of mine) files.set(t.clip.key, [...(files.get(t.clip.key) ?? []), t]);
   let done = 0, why: unknown = null;
@@ -92,8 +93,18 @@ export async function runFilmFaces(env: Pick<Env, "DB">, userId: string, project
     } catch (e) {
       why = e;
     }
-    await onProgress(done, mine.length);
+    await onProgress(done, of);
+  }
+  for (const key of new Set(these.map((p) => p.key))) {
+    const asks = these.filter((p) => p.key === key);
+    try {
+      const got = await askPoints(key, `film-${projectId}`, asks);
+      for (const [k, a] of asks.entries()) { await keepPoint(env.DB, projectId, a, got[k] ?? null, now()); done++; }
+    } catch (e) {
+      why = e;
+    }
+    await onProgress(done, of);
   }
   if (!done && why) throw why;
-  return { done, left: all.length - done };
+  return { done, left: all.length + places.length - done };
 }

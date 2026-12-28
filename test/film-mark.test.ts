@@ -85,7 +85,7 @@ test("in a face held still the ring is still, and on a stopped one it is where h
 });
 
 test("a place is the thing that is there: pushed in on, or jumped in on, the ring goes with it", async () => {
-  const f = await film(`[circle: 80 20 10 | on "nine"]\n[closer: "word"]`), s = (await f.shots())[0], m = s.marks![0], v = s.clip!.view!;
+  const f = await film(`[circle: 80 20 10 | on "nine" | stays]\n[closer: "word"]`), s = (await f.shots())[0], m = s.marks![0], v = s.clip!.view!;
   assert.equal(await f.ask(), false, "no face to look for");
   const jump = v.closer![0] * s.dur;
   for (const t of [m.at, jump + 0.2, s.dur - 0.1]) {
@@ -163,7 +163,7 @@ test("the shot's page puts one where the press was, and takes it off", async () 
   assert.equal(await press({ does: "arrow", text: "x".repeat(80) }), "beside");
   const html = overBlock("p", "s1:0", overAt(await f.now(), ref, undefined, (await f.shots())[0])!);
   assert.match(html, /Ring round a place in it saying “This”/);
-  assert.match(html, /data-from="5" data-len="[\d.]+" data-box="0 0 1 1"/);
+  assert.match(html, /data-from="5" data-dur="[\d.]+" data-len="[\d.]+" data-box="0 0 1 1"/);
 });
 
 test("LIGHT ACROSS A CUT (decision 129): over the end of one shot and the start of the next, brightest at the cut, and nowhere else", async () => {

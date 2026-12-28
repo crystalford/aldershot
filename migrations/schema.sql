@@ -273,6 +273,17 @@ CREATE TABLE IF NOT EXISTS film_rhythms (
 
 CREATE INDEX IF NOT EXISTS film_rhythms_by_project ON film_rhythms(project_id, created_at);
 
+CREATE TABLE IF NOT EXISTS film_points (
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    r2_key TEXT NOT NULL,
+    spot TEXT NOT NULL,
+    from_s REAL NOT NULL,
+    till_s REAL NOT NULL,
+    track TEXT,
+    looked_at INTEGER NOT NULL,
+    PRIMARY KEY (project_id, r2_key, spot)
+  );
+
 CREATE TABLE IF NOT EXISTS library_off (
     user_id TEXT NOT NULL,
     library TEXT NOT NULL,
