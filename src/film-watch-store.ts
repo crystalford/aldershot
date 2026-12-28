@@ -39,7 +39,7 @@ export async function undoAll(db: D1Database, project: Project, was: WatchFilm, 
 }
 
 async function swapped(db: D1Database, project: Project, script: string, at: number): Promise<boolean> {
-  try { return Boolean(await swapIn(db, project.id, script, project.title || "Untitled", at)); }
+  try { return Boolean(await swapIn(db, project.id, script, project.title || "Untitled", at, true)); }
   catch (e) { if (e instanceof ScriptError) return false; throw e; }
 }
 

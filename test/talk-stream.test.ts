@@ -145,7 +145,7 @@ test("it is told the film as it stands, and the words that act here", async () =
   for (const sec of now.film.sections) assert.ok(s.includes(sec.title), `the scene “${sec.title}” is in what it's told`);
   assert.ok(s.includes("3 of 9 shots are made"));
   for (const c of CAN_SAY) assert.ok(s.includes(c));
-  assert.match(s, /can't change the film/);
+  assert.match(s, /doesn't change the film: an edit is done when it is said as one/);
 
   /* A long film is cut, and says how many scenes it didn't show. */
   const long = { ...now.film, sections: Array.from({ length: 200 }, (_, i) => ({ ...now.film.sections[0], n: i + 1, title: `Scene ${i + 1}` })) };

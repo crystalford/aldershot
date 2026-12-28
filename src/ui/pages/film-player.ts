@@ -914,6 +914,8 @@ function mount(root, dataEl, drive) {
     if (document.body) {
       document.body.dataset.filmAt = String(Math.floor(T));
       document.body.dataset.filmScene = sh.section;
+      /* And in this shot: "him" and "this", said under the film, are what is on it (src/film-edit.ts). */
+      document.body.dataset.filmShot = sh.section + ":" + (sh.shot - 1);
     }
     el.state.textContent = playing ? "playing" : "paused";
     el.play.textContent = playing ? "❚❚" : "▶";

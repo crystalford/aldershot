@@ -247,7 +247,7 @@ export const ANTHROPIC_REASON = ANTHROPIC_BEST;
  * for them; `read` stays on the 1M window.
  */
 export const ANTHROPIC_WORK = "claude-sonnet-5-5";
-export const ON_KEY: readonly Capability[] = ["stage", "draw", "arrange", "rules", "scene"];
+export const ON_KEY: readonly Capability[] = ["edit", "stage", "draw", "arrange", "rules", "scene"];
 
 /* ── What a call is FOR, which is what decides the model ─────────────────── */
 
@@ -269,7 +269,7 @@ export const ON_KEY: readonly Capability[] = ["stage", "draw", "arrange", "rules
  * `loadBearing` is the word that decides. It does not mean important; it
  * means an invariant depends on the answer being right.
  */
-export type Capability = "judge" | "classify" | "direct" | "read" | "name" | "arrange" | "draw" | "route" | "rules" | "stage" | "scene";
+export type Capability = "judge" | "classify" | "direct" | "read" | "name" | "arrange" | "draw" | "route" | "rules" | "stage" | "scene" | "edit";
 
 /**
  * HOW HARD THE MODEL THINKS, which is a second axis and was not being used.
@@ -449,6 +449,15 @@ export const CAPABILITIES: Record<Capability, CapabilitySpec> = {
     effort: "medium",
     /* The same film should be directed the same way twice, which also lets the call cache answer a second press. */
     temperature: 0,
+  },
+  edit: {
+    why: "Reads an edit somebody typed under the film into moves from a closed list, by shot number (src/film-edit.ts). It never sees a link or a time. Code does each move, refuses what can't be done, and measures what changed.",
+    loadBearing: false,
+    longContext: false,
+    /* Somebody is waiting with the box open, and most requests are one move; tightening a stretch is a judgement over the whole script. */
+    effort: "medium",
+    /* Asked again after an undo, it should be free to answer differently. */
+    temperature: null,
   },
   scene: {
     why: "Writes a whole section as one scene in the scene language (src/scene-write.ts): what is on screen, and on which word. The reader refuses what can't play, and code holds the words, the credits and the clips.",

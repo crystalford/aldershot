@@ -11,6 +11,7 @@
  * does.
  */
 
+import { isEditish } from "./film-edit.ts";
 import { setFinish } from "./film-finish.ts";
 import type { Still } from "./film-pitch.ts";
 import { sceneDirection, setStyle, SCENE_OFFER, type SceneRoom } from "./film-style.ts";
@@ -167,6 +168,8 @@ export async function sayToFilm(
      * it would be kept as a note, for the caller to stream a reply to and write.
      */
     defer?: boolean;
+    /** Doing an edit that was said (src/film-edit-run.ts): by rule alone, or with a model reading it. Null where it isn't one. Passed in, as it changes the film and may call a model. */
+    edit?: (text: string, how: "rule" | "read") => Promise<{ says: string; did: boolean } | null>;
   },
   said: string,
   asked: string | null,
@@ -175,7 +178,17 @@ export async function sayToFilm(
   const text = said.trim().slice(0, SAY_MAX);
   const scope = asked && film.film.sections.some((s) => s.id === asked) ? asked : null;
   if (!text) return { go: null, scope };
+  /* AN EDIT, before anything else reads it (decision 143): one that can be read by rule is done at once. */
+  const edited = async (how: "rule" | "read"): Promise<boolean> => {
+    const e = film.edit ? await film.edit(text, how).catch((x) => { console.log(`[edit] ${projectId}: ${x instanceof Error ? x.message : String(x)}`); return null; }) : null;
+    if (!e) return false;
+    await addExchange(db, projectId, { text, scene: scope, pinned: false }, { text: e.says, scene: scope, offer: null }, now);
+    return true;
+  };
+  if (await edited("rule")) return { go: null, scope };
   let a: TalkAnswer & { style?: string } = answer(film.film, film.targetS, text, scope, film.busy, film.ceilingUsd, film.wide, undefined, film.gen, film.stills);
+  /* Said like an edit, and not one of the conversation's own things to do: read by a model, and done. What it can't make an edit of is answered as it always was. */
+  if (!a.rule && !a.finish && !a.space && !a.go && !a.ask && isEditish(text) && (await edited("read"))) return { go: null, scope };
   /* A direction, in a film told as scenes, is about the scenes (src/film-style.ts): the open one made again that way, or the whole film's style. Where a part it covers is told as shots, it is planned as it always was. */
   const staged = (words: string, sc: string | null): void => {
     const s = film.scenes?.told.size ? sceneDirection(film.film, words, sc, film.scenes) : null;

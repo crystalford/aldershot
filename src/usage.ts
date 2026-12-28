@@ -174,6 +174,8 @@ export type JobType =
   /* A step of a plan's loop (src/loop-run.ts): a model reading and retrieval per beat, no footage minutes. */
   | "loop"
   | "stage"
+  /* An edit typed under the film, read into moves (src/film-edit-run.ts): one call, on the person’s key where there is one. */
+  | "edit"
   /* One section written as a scene (src/scene-write.ts): the person's own key. */
   | "scene"
   /* Forced alignment over one source. Container minutes on a machine

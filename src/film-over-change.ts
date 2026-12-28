@@ -63,7 +63,7 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
       if (ask.on && placeOf(line, ask.on) === null) return "words";
       const was = withPart(now, ref, null)!.was;
       try {
-        await swapIn(db, project.id, ask.does === "cold" ? `[cold open: "${ask.on || line}"]\n\n${filmScript(now)}` : withPart(now, ref, `${was}\n\n[run it back${ask.on ? `: "${ask.on}"` : ""}]`)!.script, project.title || "Untitled");
+        await swapIn(db, project.id, ask.does === "cold" ? `[cold open: "${ask.on || line}"]\n\n${filmScript(now)}` : withPart(now, ref, `${was}\n\n[run it back${ask.on ? `: "${ask.on}"` : ""}]`)!.script, project.title || "Untitled", Date.now(), true);
       } catch (e) {
         if (e instanceof ScriptError) return "own";
         throw e;
@@ -80,7 +80,7 @@ export async function takeShotOut(db: D1Database, project: { id: string; title: 
   if (k < 0 || !part) return { at: all[0] ?? here, why: "next" };
   if (all.length < 2) return { at: here, why: "only" };
   try {
-    await swapIn(db, project.id, part.script, project.title || "Untitled");
+    await swapIn(db, project.id, part.script, project.title || "Untitled", Date.now(), true);
   } catch (e) {
     if (e instanceof ScriptError) return { at: here, why: "next" };
     throw e;

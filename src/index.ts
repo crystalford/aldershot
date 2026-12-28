@@ -152,6 +152,7 @@ import { tintsFor } from "./project-tint.ts";
 import { landedSince } from "./film-away.ts";
 import { sceneFrameAt } from "./ui/pages/film-board.ts";
 import { watchFilm } from "./film-watch.ts";
+import { askEdit, editFilm } from "./film-edit-run.ts";
 import { doWatch, watchAsk } from "./film-watch-store.ts";
 import { putBack, scriptsBefore, seeSwap, setAside, swapIn, useAside } from "./film-swap-store.ts";
 import { renderSwap, type SwapPageData } from "./ui/pages/film-swap.ts";
@@ -2873,6 +2874,10 @@ app.post("/p/:id/film/style/picture", async (c) => {
   return scripted ? c.json({ ok: true, go }) : c.redirect(go, 303);
 });
 
+/** An edit said under the film, done (src/film-edit-run.ts). `at` is the shot the player was on when it was said. */
+const editSay = (c: Ctx, userId: string, project: { id: string; title: string | null }, at: unknown) => async (said: string, how: "rule" | "read") =>
+  editFilm(c.env.DB, { userId, project, said, at: typeof at === "string" ? at : null, ...(how === "rule" ? { quick: true } : { ask: askEdit(await accountEnv(c.env, userId), userId), before: (await filmTalk(c.env.DB, project.id)).slice(-4).map((x) => `${x.who === "you" ? "They" : "You"}: ${x.text.slice(0, 300)}`) }) });
+
 app.post("/p/:id/film/talk", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -2885,7 +2890,7 @@ app.post("/p/:id/film/talk", async (c) => {
   const out = await sayToFilm(
     c.env.DB,
     project.id,
-    { film: now.film, stills: (sec) => photoOn(now.clips, sec), targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, wide: now.wide, gen: await genRoom(c.env, user, project.id, now), ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q), route: (t, sc) => routeFilm(c.env, user.id, now.film, t, sc), scenes: await sceneRoom(c.env, user.id, now.scenes) },
+    { film: now.film, stills: (sec) => photoOn(now.clips, sec), targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, wide: now.wide, gen: await genRoom(c.env, user, project.id, now), ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q), route: (t, sc) => routeFilm(c.env, user.id, now.film, t, sc), scenes: await sceneRoom(c.env, user.id, now.scenes), edit: editSay(c, user.id, project, f.at) },
     typeof f.text === "string" ? f.text : "",
     typeof f.scope === "string" && f.scope ? f.scope : null,
   );
@@ -2917,7 +2922,7 @@ app.post("/p/:id/film/chat", async (c) => {
   const out = await sayToFilm(
     c.env.DB,
     project.id,
-    { film: now.film, stills: (sec) => photoOn(now.clips, sec), targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, wide: now.wide, gen: await genRoom(c.env, user, project.id, now), ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q), route: (t, sc) => routeFilm(c.env, user.id, now.film, t, sc), scenes: await sceneRoom(c.env, user.id, now.scenes), defer: true },
+    { film: now.film, stills: (sec) => photoOn(now.clips, sec), targetS: plan.targetS, ceilingUsd: DEFAULT_BUDGET.maxSpendUsd, busy: now.busy, wide: now.wide, gen: await genRoom(c.env, user, project.id, now), ask: (q) => askFilm(c.env, user.id, now.film, now.finds, q), route: (t, sc) => routeFilm(c.env, user.id, now.film, t, sc), scenes: await sceneRoom(c.env, user.id, now.scenes), edit: editSay(c, user.id, project, f.at), defer: true },
     typeof f.text === "string" ? f.text : "",
     typeof f.scope === "string" && f.scope ? f.scope : null,
   );

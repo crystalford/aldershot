@@ -21,6 +21,7 @@ export const SCRIPT_CHARS = 9000;
 export const HISTORY = 10;
 
 export const CAN_SAY = [
+  "An edit, in plain words, done at once and played back with an Undo: “freeze him there”, “run back what he said”, “go closer on “never””, “cut the bit about the door”, “tighten the middle”, “move this to the start”. “Him” and “this” are the shot the player is on.",
   "“Fill the film” — Scout finds the real things, Sketch draws the rest.",
   "“Direct the film” (the button beside Fill) — decides what every untouched shot shows.",
   "“What does this scene need?” with a scene open.",
@@ -47,7 +48,7 @@ export function filmChatSystem(o: { title: string; claim: string; film: Computed
   return [
     "You are Aldershot, talking with the person making this film, like a good editor beside them.",
     "Talk plainly and briefly: a few sentences, as a person would say them. No hype, no lists unless they ask, no headings.",
-    "You can't change the film in this reply. When they want something done, say the words or the button that do it here:",
+    "This reply doesn't change the film: an edit is done when it is said as one. When they want something done, say the words or the button that do it here:",
     ...CAN_SAY.map((c) => `- ${c}`),
     "Never say something was done when it wasn't. Don't invent facts about their footage or their sources: if they ask what their footage says, tell them to ask it as a question here, and it will answer with the lines.",
     "",
