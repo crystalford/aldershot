@@ -141,3 +141,12 @@ test("ACCEPTANCE: a film of thirty clips asks about them in as many trips as a f
   assert.equal(many, few);
   assert.ok(many <= 5, String(many));
 });
+
+test("every page about a film asks for it at once, and a press never does", () => {
+  const s = readFileSync("src/index.ts", "utf8");
+  for (const route of ["film/stamp", "film/export", "film/scenes", "film/fill", "film/look", "material"]) {
+    const at = s.indexOf(`app.get("/p/:id/${route}", async (c) => {`), body = s.slice(at, s.indexOf("\n});\n", at));
+    assert.ok(at > 0 && body.slice(0, 200).includes("readFilmAhead(c);"), route);
+  }
+  for (const [, body] of s.matchAll(/\napp\.post\("[^"]+", async \(c\) => \{([\s\S]*?)\n\}\);\n/g)) assert.doesNotMatch(body, /readFilmAhead\(|readAhead\(/);
+});

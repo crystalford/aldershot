@@ -128,7 +128,7 @@ export function renderFill(d: FillPageData): string {
   ].join("");
 
   const buttons = `margin-top:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap`;
-  const notNow = `<a href="/p/${esc(d.projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink45};text-decoration:none">Not now</a>`;
+  const notNow = `<a href="/p/${esc(d.projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink45};text-decoration:none">${empty || P.waiting.length ? "Not now" : "Back to the film"}</a>`;
   /* The press is a form, and the one choice on the sheet is part of it. */
   const go = sendN
     ? `<form method="post" action="/p/${esc(d.projectId)}/film/fill${esc(q)}" style="margin:0">
@@ -140,7 +140,7 @@ export function renderFill(d: FillPageData): string {
   return `<div style="max-width:min(640px,100%)">
     <div style="margin-bottom:18px"><a href="/p/${esc(d.projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink45};text-decoration:none">‹ Back</a></div>
     <div style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${d.scene ? `Fill <span data-content>“${esc(d.scene.title)}”</span>` : "Fill the film"}</div>
-    <div data-content style="margin-top:8px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${empty === 1 ? "One shot of " : `${empty} of `}${d.total}${d.total === 1 ? " is" : " are"} still a sketch. Here’s what the crew would do.</div>
+    <div data-content style="margin-top:8px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${empty ? `${empty === 1 ? "One shot of " : `${empty} of `}${d.total}${d.total === 1 ? " is" : " are"} still a sketch. Here’s what the crew would do.` : "Every shot has its picture."}</div>
     <div style="margin-top:16px">${rows}</div>
     ${
       P.scout.length

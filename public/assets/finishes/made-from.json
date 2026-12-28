@@ -1,0 +1,98 @@
+{
+ "house": {
+  "tone": {
+   "gain": 1,
+   "contrast": 1.06,
+   "colour": 0.9
+  },
+  "shadows": {
+   "u": 4,
+   "v": -1,
+   "below": 2.2
+  },
+  "glow": 0,
+  "grain": 5,
+  "edges": 0.55,
+  "light": 0.16
+ },
+ "glow": {
+  "tone": {
+   "gain": 1.03,
+   "contrast": 0.97,
+   "colour": 0.94
+  },
+  "shadows": {
+   "u": 5,
+   "v": 0,
+   "below": 2.2
+  },
+  "glow": 0.38,
+  "grain": 4,
+  "edges": 0.5,
+  "light": 0.2
+ },
+ "film": {
+  "tone": {
+   "gain": 1.04,
+   "contrast": 0.92,
+   "colour": 0.62
+  },
+  "shadows": {
+   "u": 2,
+   "v": -4,
+   "below": 2
+  },
+  "glow": 0.14,
+  "grain": 16,
+  "edges": 0.72,
+  "light": 0.06
+ },
+ "mono": {
+  "tone": {
+   "gain": 1,
+   "contrast": 1.16,
+   "colour": 0
+  },
+  "shadows": {
+   "u": 0,
+   "v": 0,
+   "below": 2
+  },
+  "glow": 0.08,
+  "grain": 10,
+  "edges": 0.6,
+  "light": 0.05
+ },
+ "cold": {
+  "tone": {
+   "gain": 0.97,
+   "contrast": 1.14,
+   "colour": 0.68
+  },
+  "shadows": {
+   "u": 11,
+   "v": -5,
+   "below": 1.7
+  },
+  "glow": 0.06,
+  "grain": 7,
+  "edges": 0.68,
+  "light": 0.2
+ },
+ "vivid": {
+  "tone": {
+   "gain": 1.02,
+   "contrast": 1.09,
+   "colour": 1.16
+  },
+  "shadows": {
+   "u": 2,
+   "v": 0,
+   "below": 2.4
+  },
+  "glow": 0.05,
+  "grain": 1,
+  "edges": 0.32,
+  "light": 0.08
+ }
+}
