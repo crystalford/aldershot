@@ -53,7 +53,7 @@ import { needsDepth } from "../../depth-move.ts";
 import { CLIP_SOUND_NAME, MADE_LABEL, type PlayShot } from "../../film-player.ts";
 import type { CameBack, Unheard } from "../../scout-unheard.ts";
 import { whoFills } from "../../film-needs.ts";
-import { cardsOf, isSaid, quietSays, sceneFrameAt, shotThumb, unvoiced } from "./film-board.ts";
+import { cardsOf, CLIP_SOUND, isSaid, quietSays, sceneFrameAt, shotThumb, unvoiced } from "./film-board.ts";
 import { DEPICTION_LABEL } from "../../pictures.ts";
 import { cardDrawing, DESIGNS, drawingSvg, FIELD_MAX, LONG_FIELD_MAX, stillAt, type Drawing } from "../../sketch.ts";
 import { MUSIC_SAYS, SHOT_KINDS, type ShotKind } from "../../film-store.ts";
@@ -841,7 +841,7 @@ function momentList(projectId: string, at: string, m: { list: ClipMoment[]; q: s
              <input name="q" type="search" value="${esc(m.q)}" placeholder="Search your footage" aria-label="Search your footage" style="${field};flex:1 1 220px;min-width:0">
              <button type="submit" style="${quiet}">Search</button>
            </form>
-           ${rows ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${rows}</div>` : `<div style="margin-top:8px;font-size:${SIZE.secondary};color:${C.ink45}">${NO_MATCH}</div>`}`
+           ${rows ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${rows}</div>` : m.q ? `<div style="margin-top:8px;font-size:${SIZE.secondary};color:${C.ink45}">${NO_MATCH}</div>` : ""}`
         : `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">${NO_FOOTAGE}</div>`
     }
   </div>`;
@@ -1493,7 +1493,7 @@ export function renderShot(d: ShotPageData): string {
                 const said = isSaid(x) || (x.sound.mode === "words" && x.sound.text.trim().length > 0);
                 return `<a href="${shotHref(xa)}"${xa === at ? ' aria-current="true"' : ""} data-shot="${esc(xa)}">
           <span class="shot-th film-thumb"${gap ? " data-gap" : over.has(i) ? ` data-same title="${SAME_PICTURE}"` : ""}>${gap || over.has(i) ? "" : shotThumb(pl, sceneFrameAt(playAt.get(`${sec.id}:0`)?.stage, pl))}</span>
-          <span class="shot-li"><span data-content>${said ? esc(x.sound.text.trim()) : esc(quietSays(x.dur, x.sound.mode, false))}</span><span data-content>${fmt(x.startS)}${unvoiced(x) && isSaid(x) ? `<i title="${JOB.record}"></i>` : ""}</span></span>
+          <span class="shot-li"><span data-content>${x.sound.mode === "sync" && x.sound.said?.trim() ? `“${esc(x.sound.said.trim())}”` : said ? esc(x.sound.text.trim()) : x.sound.mode === "sync" ? CLIP_SOUND : esc(quietSays(x.dur, x.sound.mode, false))}</span><span data-content>${fmt(x.startS)}${unvoiced(x) && isSaid(x) ? `<i title="${JOB.record}"></i>` : ""}</span></span>
         </a>`;
               })
               .join("")}`;
