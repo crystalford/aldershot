@@ -81,8 +81,10 @@ export const PICTURE_CHECKS: Record<PictureCheck, string> = {
 const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
 const refOf = (s: PlayShot) => `${s.section}:${s.shot - 1}`;
 const short = (text: string) => { const t = text.replace(/\s+/g, " ").trim(); return t.length > 44 ? `${t.slice(0, 43).trimEnd()}…` : t; };
-const labelOf = (s: PlayShot) => short(s.what) || `Scene ${s.sceneN}, shot ${s.shot}`;
-const item = (s: PlayShot, note: string): PictureItem => ({ ref: refOf(s), startS: s.startS, label: labelOf(s), note });
+/* A clip by what is said on it, which is how somebody knows it: a run of clips from one video all show “him at the desk”. A picture by what it is. */
+const labelOf = (s: PlayShot) => { const said = s.look !== "clip" ? "" : short((s.sound.text || "").replace(/^["“\s]+|["”\s]+$/g, "")); return said ? `“${said}”` : ""; };
+const nameOf = (s: PlayShot) => labelOf(s) || short(s.what) || `Scene ${s.sceneN}, shot ${s.shot}`;
+const item = (s: PlayShot, note: string): PictureItem => ({ ref: refOf(s), startS: s.startS, label: nameOf(s), note });
 
 /** A drawing that is made and plays as itself: not a ghost drawn as its words, not inside a scene, not the words as they are said. */
 const drawn = (s: PlayShot) => s.look === "drawing" && !s.faint && !s.bare && !s.scene && !!s.drawing && s.drawing.design !== "captions" && !s.post;

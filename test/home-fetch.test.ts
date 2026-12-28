@@ -603,13 +603,13 @@ test("Make it a mission on a row Scout couldn't read reads it first: the stretch
 
 test("the board: an unread row's Make it a mission posts a read, says where the read is, and offers it again only when the fetch failed; what the press did is said once at the top", () => {
   const unread = (reads?: Record<string, string>) => renderBoard(boardOf(reads));
-  assert.match(unread(), /<form method="post" action="\/p\/p1\/scout\/L9\/read"[^>]*><button type="submit"[^>]*>Make it a mission</);
+  assert.match(unread(), /<form method="post" action="\/p\/p1\/scout\/L9\/read"[^>]*><button type="submit"[^>]*>Have it read</);
   assert.match(unread({ L9: "queued" }), /Your computer will fetch it to read/);
-  assert.ok(!/Make it a mission/.test(unread({ L9: "claimed" })), "not offered while it is being fetched");
-  assert.match(unread({ L9: "done" }), /Fetched — being read/);
+  assert.ok(!/Have it read/.test(unread({ L9: "claimed" })), "not offered while it is being fetched");
+  assert.match(unread({ L9: "done" }), /Fetched, and being read/);
   const failed = unread({ L9: "failed" });
   assert.match(failed, /Couldn't fetch it to read/);
-  assert.match(failed, /Make it a mission/);
+  assert.match(failed, /Have it read/);
   assert.equal(readSays("fetching"), READ_SAYS.fetching);
   assert.equal(readSays("constructor"), null);
   assert.match(renderBoard({ ...(boardOf() as object), readSaid: READ_SAYS.off } as never), /class="board-read"[^>]*>Scout can&#39;t read that video|class="board-read"[^>]*>Scout can't read that video/);

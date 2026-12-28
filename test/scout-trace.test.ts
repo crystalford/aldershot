@@ -164,7 +164,7 @@ test("every verified moment gets its credit at verify time, and a traced copy's 
   assert.deepEqual(board.beats[0].rows.find((r) => r.ledgerId === "Lc")?.trace, { found: false, copyKind: "compilation" });
   /* Drawn: the gold TRACE chip, and what is missing said beside it. */
   let html = renderBoard(board);
-  assert.match(html, /data-trace[\s\S]*?>TRACE</);
+  assert.match(html, /data-trace[\s\S]*?>A copy</);
   assert.ok(html.includes(TRACE_NOT_YET.compilation), "says the original hasn't been found");
   assert.doesNotMatch(html, /Open the original/);
 
@@ -203,6 +203,6 @@ test("every verified moment gets its credit at verify time, and a traced copy's 
   html = renderBoard(board);
   assert.ok(html.includes(`${TRACE_FOUND} “Friday night stream”.`));
   assert.match(html, /<a href="https:\/\/www\.youtube\.com\/watch\?v=sv&amp;t=3600s"[^>]*>Open the original at 1:00:00</);
-  assert.doesNotMatch(html, /data-trace[^>]*>[^<]*<span[^>]*>TRACE</, "traced, the chip is gone");
+  assert.doesNotMatch(html, /data-trace[^>]*>[^<]*<span[^>]*>A copy</, "traced, the chip is gone");
   assert.equal((html.match(/data-trace/g) ?? []).length, 1, "only the copy carries a trace line");
 });

@@ -10,12 +10,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { milestones, planSitting, readSitting, SIT_MAX, SIT_MINUTES, sitDone, sittingView, type SitItem } from "../src/film-sitting.ts";
-import { filmFrom, filmNow, getFilmPlan, getSitting, openSampleFilm, planNewSitting, sampleFilmPlan, addFilmRule } from "../src/film-store.ts";
+import { filmFrom, filmNow, getFilmPlan, getSitting, sittingNow, createFilmFromScript, openSampleFilm, planNewSitting, sampleFilmPlan, addFilmRule } from "../src/film-store.ts";
+import { swapIn } from "../src/film-swap-store.ts";
 import { scriptToPlan } from "../src/film-script.ts";
 import { pictureNeed } from "../src/film-needs.ts";
 import { todoLens } from "../src/ui/pages/film-lenses.ts";
 import type { SectionRule } from "../src/film-plan.ts";
-import { fakeD1, schema } from "./helpers/fake-d1.ts";
+import { fakeD1, realSchema, schema } from "./helpers/fake-d1.ts";
 
 const studio = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Studio.dc.html"), "utf8");
 const plan = sampleFilmPlan();
@@ -165,4 +166,24 @@ test("on the page: the milestones, the sitting with its one button, then everyth
   for (const s of ["Today’s sitting", "Plan a different one", "Plan the next one", "Everything else", " min", "Start at the top and only look at the next line."]) assert.ok(studio.includes(s), s);
   /* Without the top, To do is as it was. */
   assert.doesNotMatch(todoLens("p1", film, NONE), /Today’s sitting/);
+});
+
+test("a change of script takes today's sitting with it: each thing is on its own shot still, and one whose shot is gone goes", async () => {
+  const raw = new DatabaseSync(":memory:"); realSchema(raw); raw.exec("PRAGMA foreign_keys = OFF");
+  const db = fakeD1(raw) as unknown as D1Database, id = await createFilmFromScript(db, "u1", { title: "One", script: "# Start\n\nThe grass held the soil.\n\nThen the wind came and took it.\n\nNobody had seen a sky like it." });
+  const film = async () => filmNow(db, id, (await getFilmPlan(db, id))!), items = await planNewSitting(db, id, await film(), 1000), lines = items.filter((x) => x.kind === "record");
+  assert.ok(lines.length >= 2);
+  assert.deepEqual(await sittingNow(db, id, await film()), items, "nothing changed: as it was planned");
+  await swapIn(db, id, "# Start\n\nThen the wind came and took it.\n\nA line that wasn't there.\n\nThe grass held the soil.", "One");
+  const now = await film(), next = (await sittingNow(db, id, now))!, view = sittingView(next, now.film);
+  for (const x of view.items) {
+    assert.notEqual(x.where, "“”", "every one says where it is");
+    if (x.kind !== "record") continue;
+    const said = now.film.sections.find((s) => s.id === x.ref.section)!.blocks[x.ref.i].sound.text;
+    assert.ok(x.label.includes(said.split(" ").slice(0, 4).join(" ")), `${x.label} is on “${said}”`);
+    assert.equal(x.done, false, "a line nobody has recorded isn't ticked");
+  }
+  assert.ok(!view.items.some((x) => /Nobody had seen/.test(x.label)));
+  await swapIn(db, id, "# Another\n\nSomething else entirely is said here.", "One", Date.now() + 5000);
+  assert.equal(await sittingNow(db, id, await film()), null, "nothing of it is left: a new one is planned");
 });

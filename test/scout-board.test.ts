@@ -77,14 +77,14 @@ test("ACCEPTANCE: a verified row's chip is its acquisition state, not the word V
    * six hides exactly that.
    */
   assert.deepEqual([...ACQ_STATES], ["owned", "scouted", "mission", "fetching", "matching", "verified"]);
-  assert.equal(ACQ_CHIP.owned.label, "YOURS");
-  assert.equal(ACQ_CHIP.scouted.label, "SCOUTED");
-  assert.equal(ACQ_CHIP.mission.label, "MISSION");
-  assert.equal(ACQ_CHIP.verified.label, "ACQUIRED · VERIFIED");
+  assert.equal(ACQ_CHIP.owned.label, "You have it");
+  assert.equal(ACQ_CHIP.scouted.label, "Found");
+  assert.equal(ACQ_CHIP.mission.label, "On your list");
+  assert.equal(ACQ_CHIP.verified.label, "You have it, checked");
 
   /* No chip anywhere is the bare word. */
   const every = [...Object.values(ACQ_CHIP), ...Object.values(CROWD_CHIP), ...Object.values(ROUTE_CHIP)];
-  assert.ok(!every.some((c) => c.label === "VERIFIED"), JSON.stringify(every.map((c) => c.label)));
+  assert.ok(!every.some((c) => /^verified$/i.test(c.label)), JSON.stringify(every.map((c) => c.label)));
 
   /* And the colours carry the meaning the design system gives them: green is
      in hand, gold is something for you to do, cyan is in flight. */
@@ -105,9 +105,9 @@ test("the route is a different question from the state, and has its own chip", (
    * completely different asks — one is a fetch, the other is twenty minutes
    * of the user's afternoon.
    */
-  assert.equal(ROUTE_CHIP.yours.label, "ALREADY YOURS");
-  assert.equal(ROUTE_CHIP.feed.label, "AUTO · open feed");
-  assert.equal(ROUTE_CHIP.mission.label, "MISSION · you grab it");
+  assert.equal(ROUTE_CHIP.yours.label, "Yours already");
+  assert.equal(ROUTE_CHIP.feed.label, "It can be fetched for you");
+  assert.equal(ROUTE_CHIP.mission.label, "You would have to bring it in");
   assert.equal(ROUTE_CHIP.mission.color, ACCENT.gold, "the one that costs the user time is the gold one");
   assert.equal(ROUTE_CHIP.feed.color, ACCENT.green);
 });
@@ -116,16 +116,16 @@ test("TRACE and CROWD are the two unreadable kinds, and they are not the same", 
   /* A crowd row is a place fans point at. A trace is a compilation whose
      original has not been found — a hole in the provenance chain rather than
      an unread source. */
-  assert.equal(CROWD_CHIP.crowd.label, "CROWD");
+  assert.equal(CROWD_CHIP.crowd.label, "People point to it");
   assert.equal(CROWD_CHIP.crowd.color, ACCENT.cyan);
-  assert.equal(CROWD_CHIP.trace.label, "TRACE");
+  assert.equal(CROWD_CHIP.trace.label, "A copy");
   assert.equal(CROWD_CHIP.trace.color, ACCENT.gold);
 });
 
 test("the roles are the prototype's three, with COUNTERPOINT spelt out", () => {
-  assert.equal(ROLE_CHIP.subject.label, "SUBJECT");
-  assert.equal(ROLE_CHIP.counter.label, "COUNTERPOINT");
-  assert.equal(ROLE_CHIP.context.label, "CONTEXT");
+  assert.equal(ROLE_CHIP.subject.label, "Your point");
+  assert.equal(ROLE_CHIP.counter.label, "The other side");
+  assert.equal(ROLE_CHIP.context.label, "Background");
 });
 
 /* ── The two meters ─────────────────────────────────────────────────────── */
@@ -168,8 +168,8 @@ test("ACCEPTANCE: there are two meters, and they answer different questions", ()
    * The meter's claim is unchanged; only the word it uses for it.
    */
   const sourced = sourcedMeter(mixed);
-  assert.equal(sourced.label, "SOURCED");
-  assert.equal(sourced.text, "2 of 4 in hand");
+  assert.equal(sourced.label, "You have");
+  assert.equal(sourced.text, "2 of 4");
   assert.equal(sourced.pct, 50);
   /* And the second, dimmer segment is the one out on a mission — neither in
      hand nor a dead end, which a single bar would have to call one or other. */
@@ -179,8 +179,8 @@ test("ACCEPTANCE: there are two meters, and they answer different questions", ()
     beat({ id: "B1", role: "subject", rows: [row(), row(), row(), row()] }),
     beat({ id: "C1", role: "counter", rows: [row(), row(), row()] }),
   ]);
-  assert.equal(balance.label, "BALANCE");
-  assert.equal(balance.text, "4 · 3");
+  assert.equal(balance.label, "For and against");
+  assert.equal(balance.text, "4 for, 3 against");
 });
 
 test("ACCEPTANCE: no percentage about somebody's footage reaches a person", () => {
@@ -199,12 +199,12 @@ test("ACCEPTANCE: no percentage about somebody's footage reaches a person", () =
   assert.ok(!/>\s*\d+%\s*</.test(html), "a percentage is rendered as text somewhere");
 });
 
-test("a run with nothing found shows a dash, not a zero", () => {
+test("a run with nothing found says nothing yet, not a zero", () => {
   /* "0 of 0 verified" reads as a failure; a dash reads as not yet. */
-  assert.equal(sourcedMeter([]).text, "—");
-  assert.equal(balanceMeter([]).text, "—");
+  assert.equal(sourcedMeter([]).text, "nothing yet");
+  assert.equal(balanceMeter([]).text, "nothing yet");
   assert.equal(sourcedMeter([]).pct, 0);
-  assert.equal(sourcedMeter([beat({ rows: [] })]).text, "—");
+  assert.equal(sourcedMeter([beat({ rows: [] })]).text, "nothing yet");
 });
 
 test("ACCEPTANCE: a case with no other side turns the balance meter gold", () => {
@@ -214,7 +214,7 @@ test("ACCEPTANCE: a case with no other side turns the balance meter gold", () =>
    * "something for you to do" is gold.
    */
   const oneSided = balanceMeter([beat({ role: "subject", rows: [row(), row(), row()] })]);
-  assert.equal(oneSided.text, "3 · 0");
+  assert.equal(oneSided.text, "3 for, 0 against");
   assert.equal(oneSided.color, ACCENT.gold);
 
   const balanced = balanceMeter([beat({ role: "subject" }), beat({ id: "C1", role: "counter", rows: [row()] })]);
@@ -228,7 +228,7 @@ test("crowd rows do not count towards the balance", () => {
     beat({ role: "subject", rows: [row()] }),
     beat({ id: "C1", role: "counter", rows: [row({ kind: "crowd", acq: "scouted", route: "mission" })] }),
   ]);
-  assert.equal(m.text, "1 · 0");
+  assert.equal(m.text, "1 for, 0 against");
   assert.equal(m.color, ACCENT.gold);
 });
 
@@ -254,12 +254,12 @@ test("ACCEPTANCE: a gap says what was tried, so you can tell the two cases apart
    * complaint.
    */
   const [short] = gapsOf(board({ beats: [beat({ rows: [row()], queriesTried: 12 })] }));
-  assert.match(short.why, /Only 1 verified; wanted 2/);
-  assert.match(short.why, /12 queries tried/);
+  assert.match(short.why, /He found 1, and it needs 2/);
+  assert.match(short.why, /He tried 12 searches/);
 
   const [nothing] = gapsOf(board({ beats: [beat({ rows: [], queriesTried: 9 })] }));
-  assert.match(nothing.why, /9 queries tried, nothing verified/);
-  assert.match(nothing.why, /doesn't exist or it isn't where these families look/);
+  assert.match(nothing.why, /He tried 9 searches and found nothing/);
+  assert.match(nothing.why, /It may not exist, or not be anywhere he looks/);
 });
 
 test("a beat the crowd points at reads differently from one nobody found", () => {
@@ -273,22 +273,20 @@ test("a beat the crowd points at reads differently from one nobody found", () =>
       beats: [beat({ rows: [row({ kind: "crowd", acq: "scouted", route: "mission" })] })],
     }),
   );
-  assert.match(crowdy.why, /the crowd points at 1 stretch on sources Scout can't read/);
-  assert.match(crowdy.why, /Bring the capture and it'll verify them/);
+  assert.match(crowdy.why, /People point to 1 moment in videos he can’t read/);
+  assert.match(crowdy.why, /bring it in and he checks it/);
 });
 
 test("the gap block carries the prototype's own explanation", () => {
   const html = renderBoard(board({ beats: [beat({ rows: [] })] }));
-  assert.match(html, /GAPS · 1/);
+  assert.match(html, /data-gaps/);
   /* Literal apostrophes: this sentence is the product's own copy, not
      anything a user typed, so it is not run through `esc`. */
-  assert.match(html, /what's missing comes first/);
-  assert.match(html, /&ldquo;doesn't exist&rdquo;/);
-  assert.match(html, /&ldquo;not found yet&rdquo;/);
-  /* And the three things a person can do about a hole. */
-  for (const action of ["Try an interview", "Bring the capture", "Your voice"]) {
-    assert.ok(html.includes(action), action);
-  }
+  assert.match(html, /Still missing[\s\S]*comes first/);
+  /* What to do about it is in the sentence. The three buttons that were here had no handler: nothing on this page is a press that does nothing. */
+  assert.match(html, /Somebody who was there could tell you, or you can say it yourself/);
+  assert.equal([...html.matchAll(/<button type="button"[^>]*>/g)].filter((b) => !b[0].includes("class=")).length, 0, "a button with no code behind it");
+  assert.doesNotMatch(html, /the ledger/);
 });
 
 test("ACCEPTANCE: beats with a gap come first", () => {
@@ -307,7 +305,7 @@ test("ACCEPTANCE: beats with a gap come first", () => {
     }),
   );
   /* The gap block is above every beat. */
-  assert.ok(html.indexOf("GAPS ·") < html.indexOf("Covered beat"));
+  assert.ok(html.indexOf("data-gaps") < html.indexOf("Covered beat"));
 
   /*
    * AND AMONG THE BEATS — measured AFTER the gap block, which also contains
@@ -316,7 +314,7 @@ test("ACCEPTANCE: beats with a gap come first", () => {
    * never tested at all.
    */
   const beatsOnly = html.slice(html.indexOf("Covered beat") > -1 ? html.indexOf("</section>") : 0);
-  const afterGaps = html.slice(html.indexOf("GAPS ·") >= 0 ? html.indexOf("</section>") + 10 : 0);
+  const afterGaps = html.slice(html.indexOf("data-gaps") >= 0 ? html.indexOf("</section>") + 10 : 0);
   assert.ok(
     afterGaps.indexOf("Empty beat") < afterGaps.indexOf("Covered beat"),
     "the beat with a gap must come before the covered ones",
@@ -329,8 +327,9 @@ test("a gap is repeated under its own beat", () => {
      explanation where the evidence is thin, and a reader scrolling the beats
      should not have to go back up for it. */
   const html = renderBoard(board({ beats: [beat({ rows: [row()] })] }));
-  assert.ok((html.match(/Only 1 verified; wanted 2/g) ?? []).length >= 2);
-  assert.match(html, />GAP</);
+  assert.ok((html.match(/He found 1, and it needs 2/g) ?? []).length >= 2);
+  /* With nothing found under it there is nothing to scroll past: said once. */
+  assert.equal((renderBoard(board({ beats: [beat({ rows: [] })] })).match(/and found nothing/g) ?? []).length, 1);
 });
 
 /* ── The per-beat count ─────────────────────────────────────────────────── */
@@ -338,13 +337,13 @@ test("a gap is repeated under its own beat", () => {
 test("ACCEPTANCE: a short beat counts in red, a covered one in green", () => {
   /* Mid-run it says what is happening instead, in grey — because "0 of 2" in
      red on a run still searching is an alarm about nothing. */
-  assert.deepEqual(beatStatus(beat(), true), { text: "2 verified", color: ACCENT.green });
-  assert.deepEqual(beatStatus(beat({ rows: [row()] }), true), { text: "1 of 2", color: ACCENT.red });
+  assert.deepEqual(beatStatus(beat(), true), { text: "2 found", color: ACCENT.green });
+  assert.deepEqual(beatStatus(beat({ rows: [row()] }), true), { text: "1 of 2 found", color: ACCENT.red });
 
-  assert.deepEqual(beatStatus(beat({ rows: [] }), false), { text: "searching", color: C.ink45 });
+  assert.deepEqual(beatStatus(beat({ rows: [] }), false), { text: "still looking", color: C.ink45 });
   assert.deepEqual(
     beatStatus(beat({ rows: [row({ kind: "crowd", acq: "scouted", route: "mission" })] }), false),
-    { text: "1 crowd", color: C.ink45 },
+    { text: "1 to check", color: C.ink45 },
   );
 });
 
@@ -402,8 +401,8 @@ test("ACCEPTANCE: a verified row carries its context, which is what makes it che
       ],
     }),
   );
-  assert.match(html, /−30 s/);
-  assert.match(html, /\+30 s/);
+  assert.match(html, /Just before: <span data-content>three viewers/);
+  assert.match(html, /Just after: <span data-content>he finds/);
   assert.match(html, /three viewers type the door in a row/);
   assert.match(html, /he finds the door thirty seconds later/);
 });
@@ -433,7 +432,7 @@ test("every row says where it came from, and what credit it needs", () => {
    * the credit satisfies on its own — so deleting the source-and-time line
    * changed nothing.
    */
-  assert.match(html, /The Backseat Show · 31:08 &nbsp;Podcast RSS/);
+  assert.match(html, /The Backseat Show, at 31:08, Podcast RSS/);
   assert.match(html, /Source: The Backseat Show · Podcast RSS · Mar 2024/);
 });
 
@@ -443,31 +442,31 @@ test("a crowd row offers a mission, not an attach", () => {
   const crowdOnly = renderBoard(
     board({ beats: [beat({ rows: [row({ kind: "crowd", acq: "scouted", route: "mission" })] })] }),
   );
-  assert.match(crowdOnly, /Make it a mission/);
-  assert.ok(!/>Attach</.test(crowdOnly), "a crowd row must not offer Attach");
+  assert.match(crowdOnly, /Have it read/);
+  assert.ok(!/>Put it in the cut</.test(crowdOnly), "a crowd row must not offer Attach");
 
   /* A row that was checked and isn't in the source offers neither: there is nothing to capture. It is still on the board, saying what it is. */
   const unbacked = renderBoard(
     board({ beats: [beat({ rows: [row({ kind: "unbacked", acq: "scouted", route: "mission" })] })] }),
   );
-  assert.ok(!/Make it a mission/.test(unbacked), "a quote that isn't in the source must not be offered as a mission");
-  assert.ok(!/>Attach</.test(unbacked));
-  assert.match(unbacked, /NOT IN THE SOURCE/);
+  assert.ok(!/Have it read/.test(unbacked), "a quote that isn't in the source must not be offered as a mission");
+  assert.ok(!/>Put it in the cut</.test(unbacked));
+  assert.match(unbacked, /Not in the source/);
   /* A trace row, like a crowd row, still does. */
-  assert.match(renderBoard(board({ beats: [beat({ rows: [row({ kind: "trace", acq: "scouted", route: "mission" })] })] })), /Make it a mission/);
+  assert.match(renderBoard(board({ beats: [beat({ rows: [row({ kind: "trace", acq: "scouted", route: "mission" })] })] })), /Have it read/);
 
   const verified = renderBoard(board());
-  assert.match(verified, />Attach</);
+  assert.match(verified, />Put it in the cut</);
 });
 
 test("Open at opens the source at the moment, and Attach puts the find in this cut, coming back here", () => {
   /* Both were buttons with no handler. */
   const html = renderBoard(board());
   assert.match(html, /<a href="https:\/\/www\.youtube\.com\/watch\?v=abc&amp;t=13275s" target="_blank" rel="noopener noreferrer"[^>]*>Open at 3:41:15<\/a>/);
-  assert.match(html, /<form method="post" action="\/p\/p1\/footage\/finds\/led-1\/in\?back=scout"[^>]*><button type="submit"[^>]*>Attach<\/button><\/form>/);
+  assert.match(html, /<form method="post" action="\/p\/p1\/footage\/finds\/led-1\/in\?back=scout"[^>]*><button type="submit"[^>]*>Put it in the cut<\/button><\/form>/);
   /* Attached: said, not offered again. */
   const on = renderBoard(board({ beats: [beat({ rows: [row({ attached: true })] })] }));
-  assert.match(on, /Attached ✓/);
+  assert.match(on, />In the cut</);
   assert.doesNotMatch(on, /footage\/finds/);
   /* No link: the time, and nothing to press. */
   assert.doesNotMatch(renderBoard(board({ beats: [beat({ rows: [row({ url: null })] })] })), /Open at/);
@@ -488,18 +487,19 @@ test("a deep link says the time it opens at", () => {
 
 /* ── The whole thing ────────────────────────────────────────────────────── */
 
-test("the empty board explains what Scout does, and promises no diagnosis", () => {
+test("the empty board explains what Scout does, and says nothing else", () => {
   /*
    * The prototype's own copy. "never a diagnosis" is on the empty state
    * because it is the thing a person is most likely to type and the thing
    * decompose will refuse.
    */
   const html = renderBoard(board({ beats: [], verifiedMoments: 0, crowdRows: 0 }));
-  assert.match(html, /no brief run yet/);
-  assert.match(html, /things a viewer could point to on camera/);
-  assert.match(html, /never a diagnosis/);
+  assert.match(html, /Scout hasn’t looked for anything here yet/);
+  assert.match(html, /every video and page he read, what each one shows, and what says the opposite/);
+  /* Meters of nothing, and a word about a run nobody has made, said nothing. */
+  assert.doesNotMatch(html, /For and against|nothing yet/);
   /* And no gap block on an empty board: nothing has been tried. */
-  assert.ok(!/GAPS ·/.test(html));
+  assert.ok(!/data-gaps/.test(html));
 });
 
 test("the footer is the diligence line", () => {
@@ -509,18 +509,17 @@ test("the footer is the diligence line", () => {
    * summary, and it is the sentence that says a gap was looked for.
    */
   const html = renderBoard(board());
-  assert.match(html, /Searched: 2 sources read/);
-  assert.match(html, /4 link only/);
-  assert.match(html, /10 candidates scanned, 8 verified/);
-  assert.match(html, /the ledger/);
+  assert.match(html, /He read 2 sources/);
+  assert.match(html, /linked to 4 he couldn’t read/);
+  assert.match(html, /looked at 10 possible quotes and kept 8/);
 });
 
 test("the header counts what is on the board, and says whether it stopped", () => {
   const working = renderBoard(board({ stopped: false }));
-  assert.match(working, /8 verified moments · 4 crowd-indexed, link only · 1 beat · working/);
+  assert.match(working, /8 quotes checked against the source\. 4 more places people point to that Scout can’t read\. He is still looking\./);
 
   const done = renderBoard(board());
-  assert.match(done, /stopped at saturation/);
+  assert.match(done, /He has finished looking/);
 });
 
 test("nothing a user typed is rendered unescaped", () => {
@@ -556,33 +555,33 @@ const ghost = (over: Partial<NonNullable<BoardData["ghosts"]>[number]> = {}) => 
 
 test("the board says what this cut is carrying that is not footage", () => {
   const html = renderBoard(board({ ghosts: [ghost()] }));
-  assert.match(html, /1 ghost in this cut/);
+  assert.match(html, /1 moment in this cut you don’t have yet/);
   /* The link at the in-point IS the product here: invariant 9 means we do
      not fetch it, so the only move available is the place and the time. */
-  assert.match(html, /open at 12:34/);
+  assert.match(html, /Open at 12:34/);
   assert.match(html, /t=754s/);
 });
 
 test("a ghost that has been grabbed is not still owed", () => {
   const html = renderBoard(board({ ghosts: [ghost({ state: "matched" })] }));
-  assert.doesNotMatch(html, /ghost in this cut/, "match-back is what closes it");
+  assert.doesNotMatch(html, /in this cut you don’t have/, "match-back is what closes it");
 });
 
 test("a cut with no ghosts says nothing about ghosts", () => {
-  assert.doesNotMatch(renderBoard(board()), /ghost/);
-  assert.doesNotMatch(renderBoard(board({ ghosts: [] })), /ghost/);
+  assert.doesNotMatch(renderBoard(board()), /you don’t have yet/);
+  assert.doesNotMatch(renderBoard(board({ ghosts: [] })), /you don’t have yet/);
 });
 
 test("a find with no link says so rather than offering a dead one", () => {
   const html = renderBoard(board({ ghosts: [ghost({ url: null })] }));
   assert.match(html, /no link/);
-  assert.doesNotMatch(html, /open at/);
+  assert.doesNotMatch(html, /Open at 12:34/);
 });
 
 test("over an hour in, the clock keeps its hours", () => {
   const html = renderBoard(board({ ghosts: [ghost({ inS: 7_438 })] }));
   /* 2:03:58 — a Twitch VOD timestamp, which 123:58 would be read as wrong. */
-  assert.match(html, /open at 2:03:58/);
+  assert.match(html, /Open at 2:03:58/);
 });
 
 /* ── Found the first time this board was rendered with rows in it ───────── */
@@ -606,7 +605,7 @@ test("a quote the verifier could not find says so, and does not look like a find
    * hallucination rate this product gates model swaps on. It just says what
    * it is.
    */
-  assert.equal(CROWD_CHIP.unbacked.label, "NOT IN THE SOURCE");
+  assert.equal(CROWD_CHIP.unbacked.label, "Not in the source");
   assert.equal(CROWD_CHIP.unbacked.color, ACCENT.red);
 
   /* And it is a different thing from a near-miss, which is what CROWD is. */
@@ -615,8 +614,8 @@ test("a quote the verifier could not find says so, and does not look like a find
 
 test("one query is a query", () => {
   const [gap] = gapsOf(board({ beats: [beat({ rows: [], queriesTried: 1, familiesTried: 1 })] }));
-  assert.match(gap.why, /1 query tried/);
-  assert.doesNotMatch(gap.why, /1 queries/);
+  assert.match(gap.why, /He tried 1 search\b/);
+  assert.doesNotMatch(gap.why, /1 searches/);
 });
 
 test("the families are counted, not asserted", () => {
@@ -626,13 +625,13 @@ test("the families are counted, not asserted", () => {
    * person a fact about their own run that was not true of it.
    */
   const two = gapsOf(board({ beats: [beat({ rows: [row()], queriesTried: 6, familiesTried: 2 })] }));
-  assert.match(two[0].why, /6 queries tried across 2 families/);
-  assert.doesNotMatch(two[0].why, /three families/);
+  assert.match(two[0].why, /He tried 6 searches, of 2 kinds/);
+  assert.doesNotMatch(two[0].why, /three kinds/);
 
   /* One family is not "across 1 families" — it says nothing instead. */
   const one = gapsOf(board({ beats: [beat({ rows: [row()], queriesTried: 4, familiesTried: 1 })] }));
-  assert.match(one[0].why, /4 queries tried\./);
-  assert.doesNotMatch(one[0].why, /across/);
+  assert.match(one[0].why, /He tried 4 searches\./);
+  assert.doesNotMatch(one[0].why, /of 1 kind/);
 });
 
 test("SOURCED says what it counts, which is not the same word as the verdict", () => {
@@ -643,7 +642,7 @@ test("SOURCED says what it counts, which is not the same word as the verdict", (
    * so the board rendered "0 of 3 verified" next to "1 verified moment".
    */
   const m = sourcedMeter([beat({ rows: [row({ acq: "scouted" }), row({ acq: "owned" })] })]);
-  assert.match(m.text, /1 of 2 in hand/);
+  assert.match(m.text, /1 of 2/);
   assert.doesNotMatch(m.text, /verified/);
 });
 

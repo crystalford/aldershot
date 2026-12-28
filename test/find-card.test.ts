@@ -78,7 +78,7 @@ test("an article has a place in it, not a time: it is opened, not opened at 0:14
     } as never);
   const a = board("gdelt_news");
   assert.ok(a.includes(`>${OPEN_ARTICLE}</a>`), "the board's button");
-  assert.ok(a.includes(`Site · ${IN_ARTICLE}`), "the board's source line");
+  assert.ok(a.includes(`Site, in an ${IN_ARTICLE}`), "the board's source line");
   assert.ok(a.includes(`text-decoration:none">${IN_ARTICLE}</a>`), "the dossier's link");
   assert.doesNotMatch(a, /0:14/);
   assert.match(board("youtube"), /Open at 0:14/, "a video keeps its time");

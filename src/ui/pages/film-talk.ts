@@ -474,6 +474,9 @@ if (talk) {
     return w;
   };
   const toBottom = () => scroll.scrollTo({ top: scroll.scrollHeight, behavior: "smooth" });
+  /* On a phone the ways of looking at the film run off the side: the one that is open is brought into view. */
+  const lensHere = () => { const bar = document.querySelector(".film-lenses"), on = bar && bar.querySelector("[aria-current]"); if (on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - bar.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2; };
+  lensHere();
   const redraw = async (res, why) => {
     const url = new URL(res.url);
     if (!url.pathname.endsWith("/film")) { location.href = res.url; return false; }
@@ -498,6 +501,7 @@ if (talk) {
       if (rev && room) room.setAttribute("data-film-rev", rev.getAttribute("data-film-rev"));
       for (const d of main.querySelectorAll("details[data-scene]")) if (open.includes(d.getAttribute("data-scene"))) d.open = true;
     }
+    lensHere();
     /* Where the film stands, under the player. */
     const sd = document.getElementById("stands"), ns = doc.getElementById("stands");
     if (sd && ns) sd.replaceWith(ns);

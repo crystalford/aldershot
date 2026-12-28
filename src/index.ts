@@ -131,7 +131,7 @@ import { tellingWords } from "./gdelt-turn.ts";
 import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-see.ts";
 import { commonsFetch, commonsFor, commonsRow } from "./stock-commons.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
-import { setClipFace, setClipsBeside, setClipMark, writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, filmReads, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { setClipFace, setClipsBeside, setClipMark, writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, filmReads, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, sittingNow, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -2562,7 +2562,7 @@ app.get("/p/:id/film", async (c) => {
   const lens = isLens(c.req.query("lens")) ? (c.req.query("lens") as Lens) : "film";
   lap("work");
   /* Today's sitting: planned the first time To do is opened, then kept, so it can be ticked off (src/film-sitting.ts). */
-  const sitting = lens === "todo" ? ((await getSitting(c.env.DB, project.id))?.items ?? (await planNewSitting(c.env.DB, project.id, now))) : null;
+  const sitting = lens === "todo" ? ((await sittingNow(c.env.DB, project.id, now)) ?? (await planNewSitting(c.env.DB, project.id, now))) : null;
   /* And what the library already has for the film's empty shots (src/film-clips.ts). To do always looks; any
      other lens looks only when footage has been laid down since To do was last opened — or since the film was
      made — so it can say that footage arrived. Opening To do is what moves that mark. */

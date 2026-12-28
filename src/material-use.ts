@@ -70,7 +70,7 @@ export function meet(now: FilmNow, all: readonly Piece[], jobs: ReadonlyMap<stri
   );
   const lines = now.film.sections.flatMap((s) =>
     s.blocks.map((b, i): MaterialLine => {
-      const need = pictureNeed(b), said = b.sound.text?.trim() || b.picture.what;
+      const need = pictureNeed(b), said = b.sound.text?.trim() || b.sound.said?.trim() || b.sound.under?.trim() || b.picture.what;
       return { at: `${s.id}:${i}`, part: s.title, words: said, need, fits: need === "empty" ? fitting(`${said} ${b.picture.what}`, can).map((p) => p.id) : [] };
     }),
   );

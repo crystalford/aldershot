@@ -200,3 +200,9 @@ test("a moment of a video that is in the film already", () => {
   assert.deepEqual(f.items.map((i) => [i.ref, i.note]), [["s1:3", "the same as scene 1, shot 1"]]);
   assert.deepEqual(kinds(film(them(at("a", 10)), them(at("a", 15.5)), them(at("a", 30)))), [], "straight on from it is not the same moment");
 });
+
+test("a clip is named by what is said on it, and a drawing by what it shows", () => {
+  const clip = (i: number, text: string) => ({ section: "s1", sceneTitle: "", sceneN: 1, shot: i, shots: 1, startS: 0, dur: 10, look: "clip", what: "From the film", clip: { src: "a.mp4", durS: 60, fromS: 0, sound: false, view: { box: [0, 0, 1, 1], closer: [0.2, 0.4, 0.6, 0.8] } }, sound: { mode: "vo", says: "", text, take: null } } as never);
+  const items = pictureLints([clip(1, "They were too sad, or too late.")]).flatMap((f) => f.items);
+  assert.ok(items.length && items.every((x) => x.label === "“They were too sad, or too late.”"), JSON.stringify(items));
+});
