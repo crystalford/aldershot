@@ -302,6 +302,16 @@ jobs:
             exit 1
           fi
 
+      # Face Lock: the eyes on one point of the screen in the saved file.
+      - name: npm run check:film-faces
+        run: |
+          set -euo pipefail
+          npm run check:film-faces 2>&1 | tee /tmp/film-faces-check.out
+          if grep -q "SKIPPED" /tmp/film-faces-check.out; then
+            echo "::error::check:film-faces skipped, and CI is the only place it runs."
+            exit 1
+          fi
+
       # And the same with the film's breaths, joins, music and small sounds on.
       - name: npm run check:film-flow
         run: |
@@ -482,6 +492,22 @@ jobs:
           done
           DEPTH_URL=http://127.0.0.1:8080/depth npm run --silent check:depth || { echo "the container said:"; docker logs depth | tail -40; exit 1; }
           docker rm -f depth
+
+      # And it finds a face (container/facemap.py, Face Lock): the points
+      # model, its reader and OpenCV are together only in this image. Two
+      # seconds of an actor in a public-domain film of 1957.
+      - name: It finds a face, and none where there isn't one
+        run: |
+          set -euo pipefail
+          docker run -d --name faces -p 8080:8080 aldershot-render
+          docker cp test/fixtures/face-in-a-corner.mp4 faces:/tmp/face-in-a-corner.mp4
+          docker exec -d faces python3 -m http.server 9000 --bind 127.0.0.1 --directory /tmp
+          for _ in $(seq 1 60); do
+            curl -s -o /dev/null http://127.0.0.1:8080/render/status?id=boot && break
+            sleep 1
+          done
+          FACES_URL=http://127.0.0.1:8080/faces FACES_CLIP=http://127.0.0.1:9000/face-in-a-corner.mp4 npm run --silent check:faces || { echo "the container said:"; docker logs faces | tail -40; exit 1; }
+          docker rm -f faces
 
       # And it measures a video's sound. The fingerprint is ffmpeg's own
       # Chromaprint muxer, which a build of ffmpeg either has or hasn't, and
