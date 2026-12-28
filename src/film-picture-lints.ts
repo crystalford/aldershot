@@ -85,7 +85,7 @@ const labelOf = (s: PlayShot) => short(s.what) || `Scene ${s.sceneN}, shot ${s.s
 const item = (s: PlayShot, note: string): PictureItem => ({ ref: refOf(s), startS: s.startS, label: labelOf(s), note });
 
 /** A drawing that is made and plays as itself: not a ghost drawn as its words, not inside a scene, not the words as they are said. */
-const drawn = (s: PlayShot) => s.look === "drawing" && !s.faint && !s.bare && !s.scene && !!s.drawing && s.drawing.design !== "captions";
+const drawn = (s: PlayShot) => s.look === "drawing" && !s.faint && !s.bare && !s.scene && !!s.drawing && s.drawing.design !== "captions" && !s.post;
 /** A picture that does not move by itself and is made: a still, or a drawing. */
 const still = (s: PlayShot) => !s.scene && (s.look === "picture" || drawn(s));
 const wordsOf = (s: PlayShot) => Object.values(s.drawing?.words ?? {}).join(" ").replace(/\s+/g, " ").trim();

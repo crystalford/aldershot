@@ -17,6 +17,7 @@
  * ALL OR NOTHING: one batch. And one statement a table, whatever the length
  * of the film: three hours of script is six hundred shots.
  */
+import { postAt } from "./film-post-at.ts";
 import { overSays, type Over } from "./film-over.ts";
 import { cueWords } from "./film-write.ts";
 import { movesBack, movesKept } from "./film-moved.ts";
@@ -93,7 +94,8 @@ function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: 
     const sided = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && besideOf(mine!) !== besideOf(cue.link!);
     const lasts = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && mine!.look?.linger !== cue.link!.look?.linger;
     const other = !(cue.plain || cue.kind === x.picture.kind || (cue.kind === "wanted" && real)) || cueWords(cue.what) !== cueWords(x.picture.what);
-    const again = link || whose, picture = again ? other || Boolean(has.clip) || has.picture || !real : other && !cue.link && !has.clip && !has.picture;
+    /* A picture that is here isn't redrawn because its words are put another way; another post is another post (src/film-posts.ts). */
+    const again = link || whose, picture = again ? other || Boolean(has.clip) || has.picture || !real : other && !cue.link && !has.clip && (!has.picture || (cue.what !== x.picture.what && Boolean(postAt(cue.what) ?? postAt(x.picture.what))));
     /* A shot nobody talks over is on for as long as the script says, and a line for as long as it takes to say. */
     const secs = cue.secs !== undefined && !["vo", "words", "sync"].includes(x.sound.mode) && cue.secs !== Math.round(x.dur) ? cue.secs : undefined;
     return again || picture || named || faced || sided || lasts || secs ? [{ at, cue, picture, link: again || named || faced || sided || lasts, ...(lasts ? { stays: Boolean(cue.link!.look?.linger) } : {}), ...(sided ? { beside: besideOf(cue.link!) } : {}), ...(faced ? { faces: facesOf(cue.link!).some(Boolean) } : {}), ...(secs ? { secs } : {}) }] : [];

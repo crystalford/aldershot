@@ -43,6 +43,7 @@
 
 import type { Tone } from "./film-finish.ts";
 import { matched } from "./film-light.ts";
+import { postAt } from "./film-post-at.ts";
 import { stopsDead } from "./film-music.ts";
 import { drawnMark, faceKnown, sweepOf, type DrawnMark, type Mark } from "./film-mark.ts";
 import { jumps, onScreen, OVER_LETTERS, settled, whenSaid, type OnScreen } from "./film-over.ts";
@@ -130,6 +131,8 @@ export interface PlayShot {
   notes?: OnScreen[];
   /** When everything playing stops dead, in seconds into it: the line after it is said into nothing (src/film-music.ts). */
   dead?: number;
+  /** A real post is on it, by its address (src/film-posts.ts). */
+  post?: string;
   /** Light goes across the cut into it (src/film-mark.ts, sweepOf). */
   sweep?: true;
   /** Rings and arrows on it (src/film-mark.ts), and how one that is to go round a face got on: the face still being looked for, or not there. */
@@ -239,6 +242,8 @@ export const MADE_LABEL = "Made with AI";
 
 /** Over a shot with no picture, in the player: that it has none, and what a quiet one will show, since nothing else on it says. */
 export const NO_PICTURE = "No picture yet";
+/** A post on its way, and one that couldn't be read. */
+export const POST_COMING = "A post on X, being read", POST_MISSING = "A post on X that couldn’t be read";
 function bareLabel(kind: string, what: string): string {
   if (kind === "hold") return "";
   return kind === "you" ? "You, on camera. Not filmed yet" : what ? `${NO_PICTURE}: ${what.length > 60 ? `${what.slice(0, 58).trimEnd()}…` : what}` : NO_PICTURE;
@@ -463,6 +468,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const whole = onScreenS(b);
       const status = b.picture.status;
       const empty = pictureNeed(b) === "empty";
+      const posted = kind === "sketch" && postAt(b.picture.what) ? (parts.drawings ?? []).filter((d) => d.ref.section === s.id && d.ref.i === i).at(-1) ?? null : null;
       const drawn = kind === "sketch" || kind === "card" ? drawingOf(parts.drawings ?? [], ref)?.drawing ?? null : null;
       /* A card can always be drawn: its words are its own. A sketch is drawn
          only once Sketch has drawn it. */
@@ -564,7 +570,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         what: b.picture.what,
         /* A link of yours is a preview like Scout's find, and says whose it is. */
         /* A motion graphic told as a speed ramp is made: the ramp is its picture, and nothing says "not made yet" over it. */
-        label: kind === "card" && ghost && !bare ? "Title card" : bare && !f ? bareLabel(kind, line ? "" : b.picture.what) : filmed || (ramp && kind === "sketch") ? "" : photo?.stock ? STOCK_LABEL : (clip ?? under?.[0])?.stock?.licence === FETCHED_TERMS ? FETCHED_LABEL : clip?.stock ? STOCK_CLIP_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, hasWords(b) && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
+        ...(posted?.drawing && posted.post ? { post: posted.post } : {}),
+        label: posted?.drawing && posted.post ? "" : kind === "sketch" && !drawn && postAt(b.picture.what) ? posted?.state === "failed" ? POST_MISSING : POST_COMING : kind === "card" && ghost && !bare ? "Title card" : bare && !f ? bareLabel(kind, line ? "" : b.picture.what) : filmed || (ramp && kind === "sketch") ? "" : photo?.stock ? STOCK_LABEL : (clip ?? under?.[0])?.stock?.licence === FETCHED_TERMS ? FETCHED_LABEL : clip?.stock ? STOCK_CLIP_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, hasWords(b) && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
         faint: !bare && !filmed && ((ghost && kind !== "card" && !(ramp && kind === "sketch")) || kind === "hold"),
         drawing: bare ? lineDrawing(line, out.length) : cited ?? drawing,
         ...(cited ? { cited: true } : {}),

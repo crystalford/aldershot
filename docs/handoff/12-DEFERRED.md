@@ -919,9 +919,9 @@ nobody can check.
   with bars. Sketch reaches for all six. A post's text, a headline and a
   passage read as somebody's words, so four in five of their words must
   already be in the shot, its line or its scene, or the drawing is refused
-  as a made-up number is (`unbackedQuote`). Not built: filling them from
-  Scout's finds (a post's real author and date from the source it was found
-  in), a map of real places, a picture in the name card, and the canvas's
+  as a made-up number is (`unbackedQuote`). A real post is
+  read from its address now (decision 130). Not built: filling the others from
+  Scout's finds, a map of real places, a picture in the name card, and the canvas's
   own drawings of any of them.
 
 - **Finishing for everyone: first half built** (20 Dec, `citedDrawing` in

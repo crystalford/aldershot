@@ -30,6 +30,7 @@
  * the person's own prefix.
  */
 
+import { BY_LINK, postAt } from "./film-post-at.ts";
 import { hasWords } from "./film-plan.ts";
 import { countOf, quiet, type Say } from "./job-steps.ts";
 import { plainWhy } from "./plain-why.ts";
@@ -63,6 +64,8 @@ export interface FilmDrawing {
   /** A generated picture's depth: whether it has been read, is being, or couldn't be (src/film-depth.ts). Absent on a drawing. */
   depth?: DepthRow;
   why: string | null;
+  /** The post it is of, by its address, when it was read from one (src/film-posts.ts). */
+  post?: string;
   at: number;
 }
 
@@ -107,9 +110,10 @@ export async function filmDrawings(db: D1Database, projectId: string): Promise<F
     /* A picture is its key and what it is; a row that says done with neither a drawing nor those is not done. */
     const picture: ShotPicture | null = r.picture && r.mime ? { key: r.picture, mime: r.mime, maker: r.maker ?? "", model: r.model ?? "", ...(isLook(r.look) ? { look: r.look } : {}) } : null;
     const state: DrawState = r.state === "done" && (drawing || picture) ? "done" : r.state === "drawing" ? "drawing" : "failed";
-    const why = state === "failed" ? (r.why ?? "Sketch's drawing couldn't be read back.") : null;
+    const post = r.model === BY_LINK ? /https:\/\/x\.com\/\S+/.exec(r.why ?? "")?.[0] : undefined;
+    const why = state === "failed" ? (r.why ? (post ? r.why.replace(post, "").trim() : r.why) : "Sketch's drawing couldn't be read back.") : null;
     return {
-      id: r.id, ref: { section: r.section, i: r.block }, state, drawing: state === "done" ? drawing : null, picture: state === "done" ? picture : null, why, at: r.created_at,
+      id: r.id, ref: { section: r.section, i: r.block }, state, drawing: state === "done" ? drawing : null, picture: state === "done" ? picture : null, why, ...(post ? { post } : {}), at: r.created_at,
       ...(state === "done" && picture ? { depth: { depth: r.depth, depthWhy: r.depth_why, depthAt: r.depth_at } } : {}),
     };
   });
@@ -313,7 +317,9 @@ export function drawingRules(plan: FilmPlan, drawings: FilmDrawing[]): SectionRu
       if (!isMadeKind(b.picture.kind)) return;
       /* A title card nobody talks over is made of its own words, and is finished when they are written (src/film-title.ts). */
       if (isTitleCard(b)) return;
-      out.push({ id: `ghost:${s.id}:${i}`, on: true, kind: "picture", section: s.id, block: i, status: "ghost", at: 0 });
+      /* A post is read from where it was posted, by nobody (src/film-posts.ts): on its way, and never Sketch's to make up. */
+      const post = postAt(b.picture.what);
+      out.push({ id: `ghost:${s.id}:${i}`, on: true, kind: "picture", section: s.id, block: i, ...(post ? { status: "found" as const, yours: true as const } : { status: "ghost" as const }), at: 0 });
     });
   }
   /* What was made counts for the shot as it is now: a drawing for a drawn
@@ -324,7 +330,8 @@ export function drawingRules(plan: FilmPlan, drawings: FilmDrawing[]): SectionRu
     if (d.state !== "done") continue;
     const kind = kindOf.get(key(d.ref));
     if (kind === undefined || (isGenKind(kind) ? !d.picture : !d.drawing)) continue;
-    out.push({ id: `drawn:${d.id}`, on: true, kind: "picture", section: d.ref.section, block: d.ref.i, status: "drafted", at: d.at });
+    /* What somebody posted, in their words, isn't a draft to look over. */
+    out.push({ id: `drawn:${d.id}`, on: true, kind: "picture", section: d.ref.section, block: d.ref.i, status: d.post ? "approved" : "drafted", at: d.at });
   }
   return out;
 }

@@ -2,15 +2,15 @@
  * WHAT A SHOT'S PAGE DOES TO WHAT IS OVER ITS PICTURE (src/film-over.ts):
  * each press is what the script would say, kept the way the script keeps it.
  */
-import { CLOSER_MOST, OVER_LETTERS, OVER_WORDS_MOST, placeOf, type Over } from "./film-over.ts";
+import { CLOSER_MOST, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, placeOf, type Over } from "./film-over.ts";
 import { MARK_LETTERS, markOf, MARKS_MOST } from "./film-mark.ts";
 import { holdAt } from "./face-lock.ts";
 import type { PlayShot } from "./film-player.ts";
 import { clipOf, isPhoto, toldLook } from "./film-clips.ts";
 import type { FilmPlan } from "./film-plan.ts";
-import { addFilmRule, filmNow, overRule, setClipMark, type FilmNow } from "./film-store.ts";
+import { addFilmRule, filmNow, getFilmPlan, overRule, setClipMark, type FilmNow } from "./film-store.ts";
 import { ScriptError } from "./film-script.ts";
-import { swapIn } from "./film-swap-store.ts";
+import { scriptsBefore, swapIn } from "./film-swap-store.ts";
 import { COLD_OPEN } from "./film-cold-open.ts";
 import { filmScript, withPart } from "./film-write.ts";
 import { OVER_PROBLEMS, type OverOf } from "./ui/pages/over.ts";
@@ -53,6 +53,7 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
       const at = ask.does === "face" ? "face" : (ask.place ?? [50, 50]).slice(0, ask.does === "arrow" ? 2 : 3).map((n) => Math.round(n)), m = markOf({ shape: ask.does === "arrow" ? "arrow" : "circle", at, ...(ask.text ? { text: ask.text } : {}), ...(ask.on ? { on: ask.on } : {}) });
       return m ? put({ ...had, marks: [...marks, m] }) : null;
     }
+    case "note": { const { note: _n, ...rest } = had, note = ask.text.slice(0, NOTE_LETTERS); return note === (had.note ?? "") ? null : put(note ? { ...rest, note } : rest); }
     case "sweep": case "sweep-off": { const { sweep: _s, ...rest } = had; return put(ask.does === "sweep" ? { ...rest, sweep: true } : rest); }
     case "mark-off": return put({ ...had, marks: marks.filter((_, k) => k !== ask.k) });
     case "hold": case "hold-off": await setClipMark(db, project.id, plan, ref, "linger", ask.does === "hold"); return null;
@@ -70,4 +71,19 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
     }
     default: return null;
   }
+}
+
+/** A shot, out of the film. Where to go next: the shot that is now where it was, or the last one; and the script it was in, to be put back. */
+export async function takeShotOut(db: D1Database, project: { id: string; title: string | null }, plan: FilmPlan, ref: Ref): Promise<{ at: string; id: string } | { at: string; why: "only" | "next" }> {
+  const now = await filmNow(db, project.id, plan), here = `${ref.section}:${ref.i}`, all = now.film.sections.flatMap((s) => s.blocks.map((_, i) => `${s.id}:${i}`)), k = all.indexOf(here), part = withPart(now, ref, "");
+  if (k < 0 || !part) return { at: all[0] ?? here, why: "next" };
+  if (all.length < 2) return { at: here, why: "only" };
+  try {
+    await swapIn(db, project.id, part.script, project.title || "Untitled");
+  } catch (e) {
+    if (e instanceof ScriptError) return { at: here, why: "next" };
+    throw e;
+  }
+  const after = await filmNow(db, project.id, (await getFilmPlan(db, project.id))!), left = after.film.sections.flatMap((s) => s.blocks.map((_, i) => `${s.id}:${i}`));
+  return { at: left[Math.min(k, left.length - 1)], id: (await scriptsBefore(db, project.id))[0].id };
 }

@@ -17,6 +17,7 @@
  * What is left out is only what a script can't say and doesn't touch: a shot
  * whose picture is still the one it was given for want of another.
  */
+import { postAt } from "./film-post-at.ts";
 import { asksWritten } from "./film-finish.ts";
 import type { Wide } from "./film-wide.ts";
 import { overSays } from "./film-over.ts";
@@ -65,6 +66,9 @@ function pieces(now: Pick<FilmNow, "film" | "rules">, shots?: Array<{ section: s
       /* Somebody else's in quotation marks, as a script has them: a chat reading it knows whose they are. */
       const words = plain && theirs && !/^["“]/.test(plain) ? `"${plain}"` : plain;
       const link = l ? [l.url, span(l), l.who, l.terms, ...shown(l)] : [];
+      /* A post is its address and nothing else. */
+      const post = kind === "sketch" ? postAt(b.picture.what) : null;
+      if (post) return words ? `${words}\n${cue("post", [post])}` : cue("post", [post, seconds(Math.max(1, Math.round(b.dur)))]);
       if (!words) {
         /* A shot nobody talks over, with how long it is on for. Its seconds go beside a clip's own only where they aren't what the part says. */
         const dur = Math.max(1, Math.round(b.dur)), part = l?.atS !== undefined && l.tillS !== undefined ? Math.ceil(l.tillS - l.atS - 0.05) : null;
