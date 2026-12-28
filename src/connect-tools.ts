@@ -34,7 +34,7 @@ import { KEEP_SAYS, keepShot, shelfOf, withKept } from "./shelf.ts";
 import { createProject, getProject, listProjects } from "./projects.ts";
 import { addPieces, already, clipJobs, clockS, clockSays, fileOf, isPieceKind, isVideoLink, materialCounts, materialOf, PIECES_MAX, queueClips, WORDS_MAX, type NewPiece, type Piece } from "./material.ts";
 import { meet } from "./material-use.ts";
-import { fetchable, fetcherStatus, mayFetch } from "./home-fetch.ts";
+import { awaySays, fetchable, fetcherStatus, mayFetch, online } from "./home-fetch.ts";
 import { filmScript, withPart } from "./film-write.ts";
 import { youtubeId } from "./find-embed.ts";
 import { HITS_MOST, saidWhere, videosOf, VIDEOS_MOST, waitSays } from "./film-said-where.ts";
@@ -81,7 +81,7 @@ export const TOOLS: readonly ToolDef[] = [
   def("list_films", "List films", "The person's films, newest first: each one's id, name, link, length and where it stands.", {}, [], false),
   def("get_film", "Read a film", "One film: where it stands, what to do next, whether its clips are in yet, and its whole script as it is now, with what is seen on each line.", { film_id: FILM_ID }, ["film_id"], false),
   def("look_at_film", "Look at a film", "A picture of twelve shots of a film as they are on screen, each with its number, and what is said and seen on each. Use the numbers with look_at_shot and change_shot. Look before changing what is seen, and again after.", { film_id: FILM_ID, from_shot: { type: "integer", minimum: 1, description: "The number of the first shot to show. 1 when it is left out." } }, ["film_id"], false),
-  def("look_at_shot", "Look at one shot's video", "Twelve frames of the video on one shot, across the part it uses and a few seconds either side, each with its time in the video. For choosing a better moment, or checking what is in one.", { film_id: FILM_ID, shot: SHOT }, ["film_id", "shot"], false),
+  def("look_at_shot", "Look at one shot's video", "Twelve frames of the video on one shot, across the part it uses and a few seconds either side, each with its time in the video. For choosing a better moment, or checking what is in one. Under a line with several clips, a few frames of each.", { film_id: FILM_ID, shot: SHOT, clip: { type: "integer", minimum: 1, description: "Under a line with several clips, which one to look at closer: 1 for the first. Optional." } }, ["film_id", "shot"], false),
   def("find_words", "Find every time words are said", "Every time a word or a phrase is said in the videos a film links to, with its time and the words round it: for a supercut, or for finding a quote. Their own computer reads the videos' captions, so the first time takes a few minutes; call it again for the rest. Works for a film or a collection.", { film_id: str("The project's id, from list_films."), words: str("The word or the phrase, as it is said."), videos: { type: "array", maxItems: 40, items: { type: "string" }, description: "Links to the videos to look in, when it isn't the ones the film links to." } }, ["film_id", "words"], false),
   def("find_line", "Find a line from a film or a show", "Where a line can be found on YouTube, and when it is said in it: for a cut-in, where somebody else's line answers what was just said. Their own computer does the searching and the reading, so the first call starts it; call again in a minute or two for the answer. Never guess a link or a time instead.", { film_id: str("The project's id, from list_films."), line: str("The line, word for word."), from: str("What it is from, and who says it, like: Community, Chang.") }, ["film_id", "line"], false),
   def("read_shelf", "Read their shelf", "The clips and moves the person keeps to use again in any film, each with its name, what it is, and how to use it in a script: [kept: name]. Look here before hunting for something they may already have.", {}, [], false),
@@ -226,7 +226,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
     async look_at_shot(a) {
       const f = await film(a);
       if (!f) return no(NO_FILM);
-      const seen = seeShot(await filmNow(db, f.project.id, f.plan), Number(a.shot) || 0);
+      const seen = seeShot(await filmNow(db, f.project.id, f.plan), Number(a.shot) || 0, Number(a.clip) || 0);
       return seen ? shown(`${seen.lines.join("\n")}\nThe times under the frames are the video's own.`, seen.tiles, f.project.id) : no("There is no video on that shot to look at. look_at_film has every shot by its number.");
     },
     async find_words(a) {
@@ -234,7 +234,8 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!p) return no(NO_FILM);
       if (!/[\p{L}\p{N}]/u.test(words)) return no("It needs the words to look for.");
       const user = await getUserById(db, userId);
-      if (!user || !mayFetch(user) || !(await fetcherStatus(db, userId)).on) return no("This reads captions with the person's own computer, and none is connected. They can connect it in Settings, under Your computer.");
+      const st = await fetcherStatus(db, userId), away = online(st.seenAt) ? "" : awaySays(st.seenAt);
+      if (!user || !mayFetch(user) || !st.on) return no("This reads captions with the person's own computer, and none is connected. They can connect it in Settings, under Your computer.");
       const plan = await getFilmPlan(db, p.id), now = plan ? await filmNow(db, p.id, plan) : null, given_ = Array.isArray(a.videos) ? a.videos.flatMap((v) => (typeof v === "string" ? [youtubeId(v)] : [])).filter((v): v is string => Boolean(v)) : [];
       const known = videosOf(now, (await materialOf(db, p.id)).filter((x) => !x.off_at)), names = new Map(known.map((v) => [v.id, v.name])), look = given_.length ? [...new Set(given_)] : known.map((v) => v.id);
       if (Array.isArray(a.videos) && a.videos.length && !given_.length) return no("None of those is a YouTube video, and only those have captions to read.");
@@ -242,7 +243,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const got = await saidWhere(db, userId, p.id, look, words), name = (id: string) => names.get(id) || watchUrl(id), by = new Map<string, typeof got.hits>();
       for (const h of got.hits.slice(0, HITS_MOST)) by.set(h.video, [...(by.get(h.video) ?? []), h]);
       return say([
-        `“${words}” is said ${got.hits.length === 1 ? "once" : `${got.hits.length} times`} in ${count(got.read, "video")} read so far.${got.waiting ? ` ${count(got.waiting, "more is", "more are")} ${got.until ? `waiting. ${waitSays(got.until)}` : "being read by their computer now: call this again in a few minutes."}` : ""}`,
+        `“${words}” is said ${got.hits.length === 1 ? "once" : `${got.hits.length} times`} in ${count(got.read, "video")} read so far.${got.waiting ? ` ${count(got.waiting, "more is", "more are")} ${away ? `waiting. ${away}` : got.until ? `waiting. ${waitSays(got.until)}` : "being read by their computer now: call this again in a few minutes."}` : ""}`,
         ...[...by].map(([id, hs]) => `\n${name(id)}, ${watchUrl(id)}\n${hs.map((h) => `- ${clock(h.atS)} to ${clock(h.endS)}: …${h.before} [${h.said}] ${h.after}…`).join("\n")}`),
         got.hits.length > HITS_MOST ? `\nAnd ${got.hits.length - HITS_MOST} more. Look for a longer phrase, or in fewer videos.` : "",
         got.silent.length ? `\nNo captions to read: ${got.silent.map(name).join("; ")}.` : "",
@@ -256,15 +257,17 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!p) return no(NO_FILM);
       if (!/[\p{L}\p{N}]/u.test(line)) return no("It needs the line to look for.");
       const user = await getUserById(db, userId);
-      if (!user || !mayFetch(user) || !(await fetcherStatus(db, userId)).on) return no("This searches with the person's own computer, and none is connected. They can connect it in Settings, under Your computer.");
+      const st = await fetcherStatus(db, userId), away = online(st.seenAt) ? "" : awaySays(st.seenAt);
+      if (!user || !mayFetch(user) || !st.on) return no("This searches with the person's own computer, and none is connected. They can connect it in Settings, under Your computer.");
       const got = await findLine(db, userId, p.id, line, from), long = (s: number | null) => (s === null ? "" : `, ${clock(s)} long`), about = (v: Result) => `${v.title}${v.channel ? `, ${v.channel}` : ""}${long(v.secs)}\n  ${watchUrl(v.id)}`;
+      if (got.state === "searching" && away) return say(`Nobody has looked for “${line}” yet. ${away}`);
       if (got.state === "searching") return say(`Their computer is searching YouTube for “${line}”${from ? ` from ${from}` : ""}. Call this again in a minute.`);
       if (got.state === "failed") return no(`Their computer couldn't search for it: ${got.why}.`);
       return say([
         got.said.length ? `“${line}” is said in ${count(got.said.length, "video")}:` : got.state === "reading" ? "Not found yet." : got.likely.length ? "None of the videos with captions has those exact words." : `None of the videos it found has those words. Try the line as it is really said, or more of what it is from.`,
         ...got.said.map(({ video, hits }) => `- ${about(video)}\n  ${hits.map((h) => `${clock(h.atS)} to ${clock(h.endS)}: …${h.before} [${h.said}] ${h.after}…`).join("\n  ")}`),
         got.likely.length ? `These have no captions and are short enough to be the clip itself. Give the whole of one and a cut-in finds the line in its sound:\n${got.likely.map((v) => `- ${about(v)}`).join("\n")}` : "",
-        got.state === "reading" ? waitSays(got.until) || "Their computer is still reading some of them: call this again in a minute for the rest." : "",
+        got.state === "reading" ? away || waitSays(got.until) || "Their computer is still reading some of them: call this again in a minute for the rest." : "",
         got.said.length || got.likely.length ? `Write it as [cut in: ${line} | link | start-end | what it is from | fair dealing, to check]. A second either side of the time is fine: it is cut to the words. Look at it with look_at_shot once the clip is in, since a copy can be mirrored, cropped or have somebody's face over it.` : "",
       ].filter(Boolean).join("\n"));
     },

@@ -39,6 +39,7 @@ async function world(owner = 1) {
   raw.prepare("INSERT INTO v2_users (id, email, created_at) VALUES ('u1', 'a@example.com', 1)").run();
   if (owner) raw.prepare("UPDATE v2_users SET is_owner = 1").run();
   raw.prepare("INSERT INTO home_fetchers (user_id, token_hash, tail, made_at) VALUES ('u1', 'h', 't', 1)").run();
+  raw.prepare("UPDATE home_fetchers SET seen_at = ?").run(Date.now());
   return { raw, db, id, find: (a: Record<string, unknown>) => connectServer(db, "u1", "g", "https://x.test").call("find_words", { film_id: id, ...a }) };
 }
 
@@ -79,4 +80,14 @@ test("a clip of one word is cut on it when it is surely there, and not where it 
   const c = cutFor(h(0.9), ["idiot"], { in: 1, out: 4 })!;
   assert.ok(c.in! > 1.8 && c.out! < 2.6);
   assert.equal(cutFor(h(0.5), ["idiot"], { in: 1, out: 4 }), null);
+});
+
+test("with their computer off, a chat is told so at once, what waits, and to say it to the person", async () => {
+  const w = await world();
+  w.raw.prepare("UPDATE home_fetchers SET seen_at = ?").run(Date.now() - 3 * 3600_000);
+  const r = text(await w.find({ words: "idiot" }));
+  assert.match(r, /2 more are waiting\. Their computer last checked in 3 hours ago, so it is off, asleep or offline\. This waits for it[\s\S]*Tell the person now/);
+  assert.match(text(await connectServer(w.db, "u1", "g", "https://x.test").call("find_line", { film_id: w.id, line: "I'll allow it" })), /^Nobody has looked for “I'll allow it” yet\. Their computer last checked in 3 hours ago/);
+  w.raw.prepare("UPDATE home_fetchers SET seen_at = ?").run(Date.now());
+  assert.doesNotMatch(text(await w.find({ words: "idiot" })), /Tell the person/);
 });

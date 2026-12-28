@@ -33,6 +33,7 @@
  * PURE. src/film-store.ts keeps the plan it makes.
  */
 
+import { againSecs } from "./film-again.ts";
 import { filmAsks } from "./film-finish.ts";
 import { withColdOpen } from "./film-cold-open.ts";
 import { markSaid } from "./film-mark.ts";
@@ -244,11 +245,11 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
       const was = before.heard;
       if (!was) { problems.push("[run it back] has nobody talking before it in its section: it needs a clip with own sound to go back over."); delete c.link; continue; }
       if (p.words && placeOf(was.words, p.words) === null) { problems.push(`“${p.words}” isn’t in what was just said, so it can’t be run back.`); delete c.link; continue; }
-      const { linger: _l, stop: _s, bleep: _b, cutin: _c, again: _a, ...look } = was.link.look ?? {}, { then: _t, ...link } = was.link;
+      const { linger: _l, stop: _s, bleep: _b, cutin: _c, again: _a, exact: _e, ...look } = was.link.look ?? {}, { then: _t, ...link } = was.link;
       p.words = p.words || was.words;
       c.what = p.words;
       c.link = { ...link, look: { ...look, again: true } };
-      if (link.atS !== undefined && link.tillS !== undefined) c.secs = Math.max(1, Math.ceil(link.tillS - link.atS - 0.05));
+      if (link.atS !== undefined && link.tillS !== undefined) c.secs = againSecs(was.words, p.words, link.tillS - link.atS);
       continue;
     }
     if (!c.link.url) {

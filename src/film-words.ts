@@ -30,7 +30,9 @@ export function toFind(film: ComputedFilm, clips: FilmClip[]): ToFind[] {
     const words = quoteWords(b.sound.said!), from = c.words?.toldMs ?? c.fromMs, stop = c.words ? c.words.toldStop : c.look?.stop ?? null, key = cutKey(b.sound.said!, from, stop);
     /* One looked in before the words' own times were kept is looked in again, where something is to land on one of them. */
     const placed = Boolean(b.own?.over?.closer?.length || b.own?.over?.words?.some((w) => w.on) || b.own?.over?.marks?.some((w) => w.on));
-    if (!words.some((w) => w !== ANY) || (c.lookedFor === key && !(placed && c.words && !c.words.heard))) return [];
+    /* One told to be exactly there has nothing to be found but for what lands on a word of it. */
+    if (c.look?.exact && !placed) return [];
+    if (!words.some((w) => w !== ANY) || (c.lookedFor === key && !(placed && c.words && !c.words.heard && !c.words.guess))) return [];
     const at = from / 1000, till = at + (stop ?? b.dur), startMs = Math.round(Math.max(0, at - LOOK_BEFORE_S) * 1000);
     const endMs = Math.round(Math.min(till + LOOK_AFTER_S, startMs / 1000 + LOOK_MOST_S, c.durMs ? c.durMs / 1000 : Infinity) * 1000);
     return endMs - startMs < 500 ? [] : [{ clip: c, words, key, from, stop, till, asked: { startMs, endMs, words } }];
