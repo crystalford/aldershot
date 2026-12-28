@@ -462,11 +462,11 @@ export async function addSpace(db: D1Database, projectId: string, section: strin
   return secs;
 }
 
-/** Stop the clip on a shot, or let it play again (decision 108): on the clip, and on the link it came by, so the script says so too. */
-export async function setClipFreeze(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, on: boolean, now = Date.now()): Promise<boolean> {
+/** Stop the clip on a shot (decision 108), or make one that is heard a line cut in to answer what was just said (decision 116), or neither: on the clip, and on the link it came by, so the script says so too. */
+export async function setClipMark(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, mark: "freeze" | "cutin", on: boolean, now = Date.now()): Promise<boolean> {
   const clip = clipOf(await filmClips(db, projectId), ref);
-  if (!clip || clip.ownSound || isPhoto(clip) || Boolean(clip.look?.freeze) === on) return false;
-  const turn = (k: ClipLook | null | undefined): ClipLook | null => { const { freeze: _f, ...rest } = k ?? {}, next: ClipLook = on ? { ...rest, freeze: true } : rest; return Object.keys(next).length ? next : null; };
+  if (!clip || clip.ownSound !== (mark === "cutin") || isPhoto(clip) || Boolean(clip.look?.[mark]) === on) return false;
+  const turn = (k: ClipLook | null | undefined): ClipLook | null => { const { [mark]: _was, ...rest } = k ?? {}, next: ClipLook = on ? { ...rest, [mark]: true } : rest; return Object.keys(next).length ? next : null; };
   await db.prepare("UPDATE film_clips SET look = ? WHERE id = ? AND project_id = ?").bind(turn(clip.look) ? JSON.stringify(turn(clip.look)) : null, clip.id, projectId).run();
   const link = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i).at(-1)?.link;
   if (link && link.url === clip.stock?.url) {
@@ -548,7 +548,7 @@ export function filmFrom(base: FilmPlan, parts: { rules?: SectionRule[]; finds?:
   const takes = own.size ? p.takes.filter((t) => !own.has(`${t.ref.section}:${t.ref.i}`)) : p.takes;
   const setAt = shotEditTimes(p.rules).length;
   /* Last of all, once every shot has its length: the breaths between them (src/film-pace.ts). */
-  const timed = (film: ComputedFilm): ComputedFilm => breathe(film, { on: Boolean(parts.wide?.pace), scenes: new Set(scenes.map((s) => s.section)), rules: p.rules, reads: readsIn(takes, setAt), ...(parts.wide?.joins ? { exact: exactIn(film, (section, i) => { const c = clipOf(p.clips, { section, i }); return c?.ownSound && c.look?.stop ? { s: c.look.stop, from: c.stock?.url ?? c.key } : null; }) } : {}) });
+  const timed = (film: ComputedFilm): ComputedFilm => breathe(film, { on: Boolean(parts.wide?.pace), scenes: new Set(scenes.map((s) => s.section)), rules: p.rules, cutIns: new Set(p.finds.filter((f) => f.look?.cutin).map((f) => `${f.ref.section}:${f.ref.i}`)), reads: readsIn(takes, setAt), ...(parts.wide?.joins ? { exact: exactIn(film, (section, i) => { const c = clipOf(p.clips, { section, i }); return c?.ownSound && c.look?.stop ? { s: c.look.stop, from: c.stock?.url ?? c.key } : null; }) } : {}) });
   const rules = [...drawingRules(plan, p.drawings), ...p.rules, ...pickKeeps(p.rules, p.drawings), ...takeRules(takes, plan, setAt)];
   /* A clip fills the shot it is on, where that shot is still one a clip can fill: worked out on the film as it stands without clips (src/film-clips.ts, `clipRules`). */
   if (!p.clips.length) return timed(scenesMade(computeFilm(plan, withFinds(rules, p.finds)), scenes, p.rules));

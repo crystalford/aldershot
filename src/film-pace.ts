@@ -32,6 +32,8 @@ export const BREATH = {
   before: 0.1,
   /** After somebody's own words, before a voice, which starts while they are still on screen (src/film-joins.ts, HANDOFF); before another clip or a card. */
   after: 0.25, afterQuiet: 0.3,
+  /** Before a line cut in to answer somebody, and after it: it lands on the last word, and so does whoever goes on. */
+  cutIn: 0.05, cutBack: 0.1,
   /** The end of a section. */
   section: 0.5,
   /** What is kept of these after a line that is recorded, which has room of its own. */
@@ -47,8 +49,10 @@ const ownWords = (b: ComputedBlock): boolean => b.sound.mode === "sync";
 const runsOn = (text: string): boolean => !/[.!?…]["”’')\]]*$/.test(text.trim());
 
 /** How long the picture stays after the last word of a shot, given what comes after it in its section (null at the section's end). `toTheWord`: the shot ends on that word, with no room of its own after it. */
-export function breathAfter(b: ComputedBlock, next: ComputedBlock | null, toTheWord = false): number {
+export function breathAfter(b: ComputedBlock, next: ComputedBlock | null, toTheWord = false, /** Which of the two is a line cut in (decision 116). */ cut: { this?: boolean; next?: boolean } = {}): number {
   if (!said(b)) return 0;
+  if (cut.this) return r2(BREATH.cutBack + (next ? 0 : BREATH.section));
+  if (cut.next && next) return BREATH.cutIn;
   if (ownWords(b)) return r2((next && said(next) && !ownWords(next) ? BREATH.after : BREATH.afterQuiet) + (next ? 0 : BREATH.section));
   const full = (runsOn(b.sound.text) && next ? BREATH.runOn : BREATH.line) + (next && ownWords(next) ? BREATH.before : 0) + (next ? 0 : BREATH.section);
   return r2(b.sound.status === "rec" && !toTheWord ? full * BREATH.recorded : full);
@@ -91,7 +95,7 @@ export function spaces(rules: readonly SectionRule[]): Map<string, number> {
  * breath after it starts. A section told as one
  * scene is timed by its scene and is left alone, but for space asked for.
  */
-export function breathe(film: ComputedFilm, o: { on: boolean; scenes?: ReadonlySet<string>; rules?: readonly SectionRule[]; /** Clips heard for exactly so long, by shot (`exactIn`). */ exact?: ReadonlyMap<string, Exact>; /** Recorded lines, by shot, and how long each is read for (src/film-takes.ts, `readsIn`). */ reads?: ReadonlyMap<string, number> }): ComputedFilm {
+export function breathe(film: ComputedFilm, o: { on: boolean; scenes?: ReadonlySet<string>; rules?: readonly SectionRule[]; /** Clips heard for exactly so long, by shot (`exactIn`). */ exact?: ReadonlyMap<string, Exact>; /** The shots that are a line cut in, by shot. */ cutIns?: ReadonlySet<string>; /** Recorded lines, by shot, and how long each is read for (src/film-takes.ts, `readsIn`). */ reads?: ReadonlyMap<string, number> }): ComputedFilm {
   const asked = spaces(o.rules ?? []);
   if (!o.on && !asked.size) return film;
   let at = 0;
@@ -100,7 +104,7 @@ export function breathe(film: ComputedFilm, o: { on: boolean; scenes?: ReadonlyS
     const extra = after ? asked.get(after.id) ?? 0 : 0, scene = o.scenes?.has(s.id) ?? false;
     const blocks = s.blocks.map((b, i) => {
       const read = o.on && !scene && b.sound.mode === "vo" ? o.reads?.get(`${s.id}:${i}`) : undefined;
-      const own = o.on && !scene && !(k === film.sections.length - 1 && i === last) ? breathAfter(b, s.blocks[i + 1] ?? null, read !== undefined) : read !== undefined ? BREATH.section : 0;
+      const own = o.on && !scene && !(k === film.sections.length - 1 && i === last) ? breathAfter(b, s.blocks[i + 1] ?? null, read !== undefined, { this: o.cutIns?.has(`${s.id}:${i}`), next: o.cutIns?.has(`${s.id}:${i + 1}`) }) : read !== undefined ? BREATH.section : 0;
       /* A clip that stops exactly where the script says is on for that long and not the whole second it was rounded up to; and one cut straight to another piece of the same video has nothing between them. */
       const told = o.on && !scene ? o.exact?.get(`${s.id}:${i}`) : undefined, then = o.exact?.get(`${s.id}:${i + 1}`);
       /* A recorded line is on from its first word to its last, whatever the shot was planned as (decision 103). */

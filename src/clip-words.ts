@@ -115,7 +115,7 @@ export function quietest(levels: readonly number[], a: number, b: number): numbe
 }
 
 /** Null when the words aren't in it. `told` is the stretch the person gave, in the same seconds; its end may be absent. */
-export function cutFor(h: QuoteHeard, words: readonly string[], told: { in: number; out: number | null }): WordCut | null {
+export function cutFor(h: QuoteHeard, words: readonly string[], told: { in: number; out: number | null }, /** It is a line cut in to answer somebody (decision 116): room somebody left either side of it is a gap in the joke, so less of it is kept. */ tight = false): WordCut | null {
   const real = h.words.flatMap((w, i) => (w && words[i] !== ANY ? [{ s: w[0], e: w[1], p: w[2], i }] : []));
   if (real.length < Math.min(2, words.length)) return null;
   const mean = (xs: typeof real): number => xs.reduce((n, x) => n + x.p, 0) / Math.max(1, xs.length);
@@ -126,13 +126,13 @@ export function cutFor(h: QuoteHeard, words: readonly string[], told: { in: numb
   let come: number | null = null, go: number | null = null, mid = false;
   if (starts) {
     const s = real[0].s, p = h.before === null ? 0 : Math.min(h.before, s), gap = s - p;
-    const kept = told.in > p + 0.05 && told.in <= s - 0.03 && s - told.in <= 0.5;
+    const kept = told.in > p + 0.05 && told.in <= s - 0.03 && s - told.in <= (tight ? 0.15 : 0.5);
     come = kept ? told.in : gap > GAP_S ? Math.max(p + 0.1, s - BEFORE_S - 0.04) : quietest(h.levels, p + gap * IN_IN[0], p + gap * IN_IN[1]);
     if (h.before === null && !kept) come = Math.max(0, s - BEFORE_S - 0.04);
   }
   if (ends) {
     const e = real.at(-1)!.e, n = h.after === null ? end : Math.max(h.after, e), gap = n - e;
-    const kept = told.out !== null && told.out >= e + 0.08 && told.out < n - 0.06 && told.out - e <= 0.7;
+    const kept = told.out !== null && told.out >= e + 0.08 && told.out < n - 0.06 && told.out - e <= (tight ? 0.3 : 0.7);
     go = kept ? told.out : gap > GAP_S ? Math.min(e + AFTER_S + 0.04, n - 0.08) : quietest(h.levels, e + gap * OUT_IN[0], e + gap * OUT_IN[1]);
     mid = h.after !== null && gap <= GAP_S;
   }

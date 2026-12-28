@@ -71,6 +71,7 @@ function pieces(now: Pick<FilmNow, "film" | "rules">, shots?: Array<{ section: s
       const was = frozenLink(before);
       if (l) before = l;
       if (l?.look?.freeze && words && was && l.url === was.url && Math.abs((l.atS ?? 0) - (was.atS ?? 0)) < 0.02 && JSON.stringify(l.crop) === JSON.stringify(was.crop)) return [words, "[freeze]", ...thens(l)].join("\n");
+      if (l?.look?.cutin && theirs && words) { const { cutin: _in, ...look } = l.look; return cue("cut in", [words, l.url, span(l), l.who, l.terms, ...shown({ ...l, look })]); }
       if (l) return [words, cue("clip", [readable(what) ? what : "", ...link, theirs ? "own sound" : undefined]), ...thens(l)].join("\n");
       /* A picture with no link: said where a cue can say it, so whoever reads this knows what is there. */
       const word = kind === "card" ? "card" : kind === "you" ? "me" : kind === "sketch" ? (STARTS.test(b.picture.what) ? "" : "draw") : kind === "wanted" || kind === "found" || kind === "archive" ? "clip" : "";

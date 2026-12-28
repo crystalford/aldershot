@@ -128,7 +128,7 @@ import { tellingWords } from "./gdelt-turn.ts";
 import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-see.ts";
 import { commonsFetch, commonsFor, commonsRow } from "./stock-commons.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
-import { setClipFace, setClipFreeze, writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { setClipFace, setClipMark, writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -4337,8 +4337,8 @@ app.post("/p/:id/film/music/off", async (c) => {
   return c.redirect(`/p/${project.id}/film?lens=rules#music`, 303);
 });
 
-/** Stop a shot's clip on the frame the one before it had got to, or let it play (decision 108). */
-app.post("/p/:id/film/shot/clip/freeze", async (c) => {
+/** Stop a shot's clip on the frame the one before it had got to (decision 108), or make one that is heard a line cut in to answer what was just said (decision 116); or neither. */
+app.post("/p/:id/film/shot/clip/:mark{freeze|cutin}", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
@@ -4347,7 +4347,7 @@ app.post("/p/:id/film/shot/clip/freeze", async (c) => {
   const ref = shotRef(typeof f.at === "string" ? f.at : undefined);
   const plan = await getFilmPlan(c.env.DB, project.id);
   if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
-  await setClipFreeze(c.env.DB, project.id, plan, ref, f.on === "1");
+  await setClipMark(c.env.DB, project.id, plan, ref, c.req.param("mark") === "cutin" ? "cutin" : "freeze", f.on === "1");
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
 });
 

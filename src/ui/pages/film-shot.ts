@@ -745,6 +745,8 @@ export const CLIP_FROZEN = "It is stopped on the last frame of the clip before i
 /** Face Lock on a shot's clips (src/face-lock.ts, decision 114). */
 export const FACE_ON = "Lock their face", FACE_OFF = "Turn Face Lock off";
 export const FACE_SAYS = "Keeps their eyes on one point while they move. Do it on two shots in a row and the next face lands on the same point.";
+/** A line cut in to answer what was just said (decision 116). */
+export const CUT_IN = "Make it a cut-in", CUT_IN_OFF = "Play it as a plain clip", CUT_IN_SAYS = "It answers the line before it: in on the last word with the music out, and straight back to you.";
 export const CLIP_FREEZE = "Freeze it", CLIP_UNFREEZE = "Let it play";
 export const CLIP_SOUND_ON = "Use its own sound";
 export const CLIP_SOUND_OFF = "Use my line instead";
@@ -904,7 +906,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
              <video playsinline preload="metadata" src="${esc(clipSrc(clip))}${clip.fromMs ? `#t=${(clip.fromMs / 1000).toFixed(1)}` : ""}" style="${frame}"></video>
              ${clipBar(clip.durMs ? clipWhen(clip.durMs) : "0:00")}
            </div>
-           <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}"><span data-content>${clip.look?.freeze ? CLIP_FROZEN : clipSaysFrom(clip.fromMs)}</span> ${clip.ownSound ? CLIP_HEARD : CLIP_QUIET}${clip.ownSound && clipCutSays(clip, line) ? `<div data-content class="clip-words" style="margin-top:6px">${esc(clipCutSays(clip, line))}</div>` : ""}</div>
+           <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}"><span data-content>${clip.look?.freeze ? CLIP_FROZEN : clipSaysFrom(clip.fromMs)}</span> ${clip.ownSound ? (clip.look?.cutin ? CUT_IN_SAYS : CLIP_HEARD) : CLIP_QUIET}${clip.ownSound && clipCutSays(clip, line) ? `<div data-content class="clip-words" style="margin-top:6px">${esc(clipCutSays(clip, line))}</div>` : ""}</div>
            ${clip.look?.freeze ? "" : `           <form method="post" action="/p/${esc(projectId)}/film/shot/clip/start" style="margin:10px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
              <input type="hidden" name="at" value="${esc(at)}">
              <label for="clip-start" style="font-size:${SIZE.meta};color:${C.ink70}">${CLIP_START}</label>
@@ -925,7 +927,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
            ${strip}
            <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
              <form method="post" action="/p/${esc(projectId)}/film/shot/clip/sound" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="own" value="${clip.ownSound ? "0" : "1"}"><button type="submit" style="${quiet}">${clip.ownSound ? CLIP_SOUND_OFF : CLIP_SOUND_ON}</button></form>
-             ${clip.ownSound ? "" : `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/freeze" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="on" value="${clip.look?.freeze ? "0" : "1"}"><button type="submit" style="${quiet}">${clip.look?.freeze ? CLIP_UNFREEZE : CLIP_FREEZE}</button></form>`}
+             ${clip.ownSound ? `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/cutin" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="on" value="${clip.look?.cutin ? "0" : "1"}"><button type="submit" style="${quiet}">${clip.look?.cutin ? CUT_IN_OFF : CUT_IN}</button></form>` : `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/freeze" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="on" value="${clip.look?.freeze ? "0" : "1"}"><button type="submit" style="${quiet}">${clip.look?.freeze ? CLIP_UNFREEZE : CLIP_FREEZE}</button></form>`}
              ${pick("Upload another")}
              ${photo}
              ${off}

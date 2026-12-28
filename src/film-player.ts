@@ -114,7 +114,7 @@ export interface PlayShot {
   /** For a generated picture whose camera needs its depth: where the page reads the depth picture from. */
   depth?: string | null;
   /** For a shot that plays a clip of the person's own (src/film-clips.ts): where the page reads it from, and how long the browser said it is. */
-  clip?: { src: string; durS: number | null; fromS: number; /** Where in its file it stops and holds, for a shot of an old film. */ tillS?: number; /** And for one: where its picture is in the file, and how far it is pushed in by the shot's end (`reelView`). */ view?: ReelLook; /** Its gaps, measured (src/clip-quiet.ts), for the joins to read; they take it off. */ quiet?: Array<[number, number]>; /** How far into the shot its own sound stops, when the person said to a part of a second. The joins read it and take it off. */ stop?: number; /** That is where the last word of its line ends (src/clip-words.ts): with somebody still talking after it, or with a gap. */ words?: "mid" | "gap"; sound: boolean; /** The moments of it a tone is over, in seconds into the shot, when it is heard (decision 101). */ bleep?: Array<[number, number]> } | null;
+  clip?: { src: string; durS: number | null; fromS: number; /** Where in its file it stops and holds, for a shot of an old film. */ tillS?: number; /** And for one: where its picture is in the file, and how far it is pushed in by the shot's end (`reelView`). */ view?: ReelLook; /** Its gaps, measured (src/clip-quiet.ts), for the joins to read; they take it off. */ quiet?: Array<[number, number]>; /** How far into the shot its own sound stops, when the person said to a part of a second. The joins read it and take it off. */ stop?: number; /** That is where the last word of its line ends (src/clip-words.ts): with somebody still talking after it, or with a gap. */ words?: "mid" | "gap"; sound: boolean; /** It is a line cut in to answer what was just said (decision 116). */ cutin?: true; /** The moments of it a tone is over, in seconds into the shot, when it is heard (decision 101). */ bleep?: Array<[number, number]> } | null;
   /** A take read to camera drawn over the shot's own picture: in the top right corner, or as the right half with the picture beside it (src/film-takes.ts, TAKE_LAYOUTS). Played from its start, quiet; its sound is `sound.take`. */
   inset?: { src: string; durS: number | null; layout: Exclude<TakeLayout, "full">; /** Where in the file it starts: the voice's own start. */ fromS?: number } | null;
   /** A title card set over a clip (src/film-title.ts): its words as one SVG, laid over the clip. */
@@ -498,7 +498,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* A speed ramp is drawn over a still or over the words of a shot not made yet. Its plate while it races is the stretch itself ("11 days"); what it stops on is the line, and what the picture shows where nothing is said. The plate used to be what the shot shows, and the first film rendered for real raced past the name of a stock photograph. */
       const embed = f && kind === "found" && (status === "have" || status === "approved") && !file && !filmed ? findEmbed(f.url, mode === "sync") : null;
       const ramp = b.device === "ramp" && b.ramp && rampable(b) && RAMP_LOOKS.includes(look) && !embed ? { ...b.ramp, label: spanSays(b.ramp.span), moment: mode === "vo" || mode === "sync" || mode === "words" ? b.sound.text : b.picture.what, solid: look !== "picture" } : null;
-      const creditOn = own.credit ?? wide.credits;
+      /* A line cut in to answer somebody (decision 116): over before a credit could be read, so it is credited at the end. */
+      const cutin = Boolean(clip?.look?.cutin && clip.ownSound && mode === "sync"), creditOn = own.credit ?? (wide.credits && !cutin);
       if (credit && creditOn) shown.add(credit);
       if (isMontage && creditOn) for (const c of cutCredits) if (c) shown.add(c);
       /* Each cut's credit is on the frame while that cut is, when credits are on the picture. */
@@ -508,7 +509,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* A quiet clip somebody else shot is pushed in on slowly, as a still is (decision 100). One of the person's own is left as they shot it, and one that is heard holds still. */
       /* One in a part of the screen, or slowed, is held still there: it is the look it was given, and nothing is added to it. */
       const pushed = (c: FilmClip, s: number): ReelLook | null => (c.look?.freeze ? { box: c.box ?? [0, 0, 1, 1], push: FREEZE_PUSH, drain: Math.min(1, Math.round((DRAIN_S / Math.max(0.1, s)) * 1000) / 1000) } : c.look?.place || c.look?.cover || (c.look?.rate && !(c.ownSound && mode === "sync")) ? { box: c.box ?? [0, 0, 1, 1], push: 0, ...(c.look.place ? { place: c.look.place } : {}), ...(c.look.rate && !(c.ownSound && mode === "sync") ? { rate: c.look.rate } : {}) } : plainly(c, s));
-      const plainly = (c: FilmClip, s: number): ReelLook | null => (wide.touches && c.stock && !c.tillMs && !(c.ownSound && mode === "sync") && s >= PUSH_LEAST_S ? { box: c.box ?? [0, 0, 1, 1], push: CLIP_PUSH } : c.box ? { box: c.box, push: c.tillMs ? REEL_PUSH : 0 } : null);
+      const plainly = (c: FilmClip, s: number): ReelLook | null => (cutin && !c.box ? { box: [0, 0, 1, 1], push: 0 } : wide.touches && c.stock && !c.tillMs && !(c.ownSound && mode === "sync") && s >= PUSH_LEAST_S ? { box: c.box ?? [0, 0, 1, 1], push: CLIP_PUSH } : c.box ? { box: c.box, push: c.tillMs ? REEL_PUSH : 0 } : null);
       const onScreen = edges ? stills.slice(0, edges.length) : stills;
       const cutView = (c: FilmClip, k: number): { view?: ReelLook } => { const v = c.tillMs ? (c.box ? { box: c.box, push: 0 } : null) : pushed(c, edges ? (edges[k + 1] ?? whole) - edges[k] : whole / onScreen.length); return v ? { view: v } : {}; };
       const montage = isMontage ? { cuts: onScreen.map((c, k) => ({ image: clipSrc(c), credit: creditOn ? cutCredits[k] : null, ...(c.stock ? { stock: c.stock } : {}), ...(isPhoto(c) ? {} : { video: true as const, from: Math.max(0, c.fromMs) / 1000, ...(c.tillMs ? { till: c.tillMs / 1000 } : {}), ...(c.durMs ? { durS: c.durMs / 1000 } : {}), ...cutView(c, k), ...(c.look?.place ? { place: c.look.place } : {}), ...(c.look?.corner ? { corner: c.look.corner } : {}), ...(c.look?.cover ? { cover: c.look.cover } : {}) }) })), ...(b.montage?.glitch ? { glitch: true as const } : {}), ...(b.montage?.count ? { count: true as const } : {}), ...(b.montage?.beeps ? { beeps: true as const } : {}), ...(edges ? { edges } : {}) } : null;
@@ -550,7 +551,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         ...(carried ? { carried } : {}),
         depth: look === "picture" && !ramp && !isMontage ? depth : null,
         inset,
-        clip: filmed ? { src: `/media/${filmed.r2Key}`, durS: filmed.durMs ? filmed.durMs / 1000 : null, fromS: span?.from ?? 0, ...(span && filmed.durMs ? { tillS: filmed.durMs / 1000 } : {}), sound: false } : clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, ...(clip.tillMs ? { tillS: clip.tillMs / 1000 } : {}), ...(pushed(clip, whole) ? { view: pushed(clip, whole)! } : {}), ...(clip.ownSound && mode === "sync" && wide.joins && clip.quiet ? { quiet: clip.quiet } : {}), ...(clip.ownSound && mode === "sync" && wide.joins && clip.look?.stop ? { stop: clip.look.stop, ...(clip.words ? { words: clip.words.mid ? "mid" as const : "gap" as const } : {}) } : {}), sound: clip.ownSound && mode === "sync", ...(clip.look?.bleep && clip.ownSound && mode === "sync" ? { bleep: clip.look.bleep } : {}) } : null,
+        clip: filmed ? { src: `/media/${filmed.r2Key}`, durS: filmed.durMs ? filmed.durMs / 1000 : null, fromS: span?.from ?? 0, ...(span && filmed.durMs ? { tillS: filmed.durMs / 1000 } : {}), sound: false } : clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, ...(clip.tillMs ? { tillS: clip.tillMs / 1000 } : {}), ...(pushed(clip, whole) ? { view: pushed(clip, whole)! } : {}), ...(clip.ownSound && mode === "sync" && wide.joins && clip.quiet ? { quiet: clip.quiet } : {}), ...(clip.ownSound && mode === "sync" && wide.joins && clip.look?.stop ? { stop: clip.look.stop, ...(clip.words ? { words: clip.words.mid ? "mid" as const : "gap" as const } : {}) } : {}), sound: clip.ownSound && mode === "sync", ...(cutin ? { cutin: true as const } : {}), ...(clip.look?.bleep && clip.ownSound && mode === "sync" ? { bleep: clip.look.bleep } : {}) } : null,
         ...(clip && lookOver(clip.look) ? { over: lookOver(clip.look) } : {}),
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         /* Cleared, and nothing of the person's to play instead: it plays from where it is. Heard only where the shot's sound is the find's own words. */
@@ -564,7 +565,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         ...(voice ? { voice: { who: voice.who, credit: voice.credit, url: voice.url, licence: voice.licence } } : {}),
         ...(meet ? { speaker: { name: meet.who, sub: meet.sub, ...(b.startS < s.startS + CHAPTER_S ? { up: true as const } : {}) } } : {}),
         /* Words that move are the words on screen already: captions under them would say everything twice. */
-        captions: (own.captions ?? wide.captions) && mode === "vo" && b.device !== "kinetic" && !ramp && !bare,
+        captions: (own.captions ?? wide.captions) && (mode === "vo" || cutin) && b.device !== "kinetic" && !ramp && !bare,
         /* A line nobody says is always its words on the picture (decision 61). */
         kinetic: !bare && ((b.device === "kinetic" && mode === "vo") || (mode === "words" && !ramp)),
         ramp,
@@ -574,7 +575,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
              film's are) says so, rather than "recorded" over silence. */
           says: isTitleCard(b) ? "Title card" : clip?.ownSound && mode === "sync" ? CLIP_SOUND_NAME : voice ? `${voice.who}, a recording` : SOUND_NAME[mode] + (mode === "vo" ? (take ? ", recorded" : b.sound.status === "rec" ? ", marked recorded — no take here to play" : ", not recorded yet") : ""),
           /* A title card's words are on the picture; said again under it they read as something to be spoken. */
-          text: isTitleCard(b) ? "" : b.sound.text,
+          /* A clip's own words are the plan's to know and not the player's to show, except where its line is captioned. */
+          text: isTitleCard(b) ? "" : cutin && (own.captions ?? wide.captions) ? b.sound.said ?? "" : b.sound.text,
           ...(b.sound.under ? { under: b.sound.under } : {}),
           take: take ? `/media/${take.r2Key}` : null,
           ...(span ? { from: span.from, to: span.to } : {}),
