@@ -392,19 +392,22 @@ export function drawingEngine() {
       text(480, 490, fw.caption, { id: "caption", size: 26, ...SERIF, op: p(1.2, 2) });
     } else if (t === "post") {
       /* A card rising into place; the avatar, name and handle; the words typed in; then when, and how far it went. */
-      const rise = p(0, 0.7), lines = wrap(fw.text, 40).slice(0, 5), x0 = 170, ww = 620, hh = 150 + lines.length * 40, y0 = 270 - hh / 2 + 24 * (1 - rise);
-      rect(x0, y0, ww, hh, { fill: "#17181F", op: rise, rx: 16, stroke: MGF });
-      circ(x0 + 52, y0 + 52, 24, { fill: "rgba(143,180,255,0.18)", stroke: ACC, w: 1.5, op: rise });
-      text(x0 + 52, y0 + 60, String(fw.name || fw.handle || "?").replace(/^@/, "").slice(0, 1).toUpperCase(), { id: "initial", size: 22, weight: 600, fill: ACC, op: rise });
-      text(x0 + 90, y0 + 46, fw.name, { id: "name", size: 21, weight: 600, anchor: "start", op: rise });
-      text(x0 + 90, y0 + 72, fw.handle, { id: "handle", size: 17, anchor: "start", fill: "rgba(236,236,241,0.55)", op: rise });
-      text(x0 + ww - 28, y0 + 46, fw.platform, { id: "platform", size: 16, anchor: "end", fill: ACC, op: rise });
-      const total = lines.join(" ").length, k = Math.min(total, Math.floor(Math.max(0, lt - 0.6) * Math.max(24, total / Math.max(1.2, d * 0.45)))); let used = 0;
-      lines.forEach((ln, i) => { const show = Math.max(0, Math.min(ln.length, k - used)); used += ln.length + 1; text(x0 + 32, y0 + 122 + i * 40, ln.slice(0, show), { id: "text", size: 26, anchor: "start" }); });
-      const after = k >= total ? p(0.6 + total / Math.max(24, total / Math.max(1.2, d * 0.45)), 1.4 + total / Math.max(24, total / Math.max(1.2, d * 0.45))) : 0;
-      path("M " + (x0 + 32) + " " + (y0 + hh - 52) + " L " + (x0 + ww - 32) + " " + (y0 + hh - 52), { stroke: MGF, w: 1.5, draw: after });
-      text(x0 + 32, y0 + hh - 22, fw.when, { id: "when", size: 17, anchor: "start", fill: "rgba(236,236,241,0.55)", op: after });
-      text(x0 + ww - 32, y0 + hh - 22, fw.stat, { id: "stat", size: 17, anchor: "end", fill: "rgba(236,236,241,0.75)", weight: 600, op: after });
+      /* The fewer the words the larger they are, so a short one fills the card and a long one still fits it. */
+      const many = String(fw.text || "").length, size = many <= 110 ? 34 : many <= 220 ? 28 : 23, lh = Math.round(size * 1.34);
+      const rise = p(0, 0.6), lines = wrap(fw.text, many <= 110 ? 37 : many <= 220 ? 45 : 55).slice(0, 9), x0 = 110, ww = 740, top = 118 + size * 0.5, hh = top + lines.length * lh + (fw.when || fw.stat ? 62 : 26), y0 = 270 - hh / 2 + 24 * (1 - rise);
+      rect(x0, y0, ww, hh, { fill: "#1B1D26", op: rise, rx: 18, stroke: MGF });
+      circ(x0 + 58, y0 + 58, 27, { fill: "rgba(143,180,255,0.2)", stroke: ACC, w: 1.5, op: rise });
+      text(x0 + 58, y0 + 67, String(fw.name || fw.handle || "?").replace(/^@/, "").slice(0, 1).toUpperCase(), { id: "initial", size: 25, weight: 600, fill: ACC, op: rise });
+      text(x0 + 100, y0 + 53, fw.name, { id: "name", size: 24, weight: 600, anchor: "start", op: rise });
+      text(x0 + 100, y0 + 81, fw.handle, { id: "handle", size: 18, anchor: "start", fill: "rgba(236,236,241,0.6)", op: rise });
+      text(x0 + ww - 32, y0 + 53, fw.platform, { id: "platform", size: 19, weight: 600, anchor: "end", fill: "rgba(236,236,241,0.6)", op: rise });
+      /* Typed in, and all there by the middle of the shot however long it is: it has to be read as well as seen. */
+      const total = lines.join(" ").length, rate = Math.max(30, total / Math.max(0.8, d * 0.4)), k = Math.min(total, Math.floor(Math.max(0, lt - 0.45) * rate)); let used = 0;
+      lines.forEach((ln, i) => { const show = Math.max(0, Math.min(ln.length, k - used)); used += ln.length + 1; text(x0 + 34, y0 + top + size * 0.5 + i * lh, ln.slice(0, show), { id: "text", size, anchor: "start" }); });
+      const after = k >= total ? p(0.45 + total / rate, 1.05 + total / rate) : 0;
+      if (fw.when || fw.stat) path("M " + (x0 + 34) + " " + (y0 + hh - 52) + " L " + (x0 + ww - 34) + " " + (y0 + hh - 52), { stroke: MGF, w: 1.5, draw: after });
+      text(x0 + 34, y0 + hh - 21, fw.when, { id: "when", size: 18, anchor: "start", fill: "rgba(236,236,241,0.6)", op: after });
+      text(x0 + ww - 34, y0 + hh - 21, fw.stat, { id: "stat", size: 18, anchor: "end", fill: "rgba(236,236,241,0.75)", weight: 600, op: after });
     } else if (t === "headline") {
       /* The outlet's name, a rule drawn under it, the headline line by line, a light swept under its first line, then the line beneath and the date. */
       const lines = wrap(fw.headline, 26).slice(0, 4), top = 250 - (lines.length - 1) * 30;

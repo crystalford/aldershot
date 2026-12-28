@@ -22,6 +22,8 @@
  * A TAKE OF THE OLD WORDS is said to be one, in the canvas's sentence, with
  * its two ways out: record it again, or put the old words back.
  */
+import { postAt } from "../../film-post-at.ts";
+import { NOTE_LETTERS } from "../../film-over.ts";
 import { faceSays, type LockWhy } from "../../face-lock.ts";
 import { noOver } from "../../film-over.ts";
 import { OVER_HEAD, overBlock, type OverOf } from "./over.ts";
@@ -149,7 +151,29 @@ export function wayNow(b: Pick<ComputedBlock, "picture">): string {
 /** What the person's own script says a clip can be used under (src/film-cues.ts). */
 export const LINK_TERMS = "Your script says:";
 export const FACE_GO = "Use this shot as the project’s picture", FACE_IS = "This shot is the project’s picture.";
+/** What the picture is called when it is a post (src/film-posts.ts). */
+export const POST_ROW = "A post on X";
+/** A note to yourself about a shot, and taking the shot out (decision 131). */
+export const NOTE_HEAD = "A note to yourself", NOTE_SAYS = "Only you see it: here, in the storyboard, and in the script you take to a chat.", NOTE_KEEP = "Keep the note";
+export const OUT_GO = "Take this shot out", OUT_SAYS = "What is on it is kept, and one press puts it back.", OUT_DONE = "That shot is out of the film.", OUT_BACK = "Put it back";
+export const OUT_WHY: Record<string, string> = { only: "This is the film’s only shot, so it can’t come out.", next: "Something after it is made from it, like a freeze or a line run back. Take that out first." };
+function shotNote(projectId: string, at: string, note: string, field: string, button: string): string {
+  return `<form method="post" action="/p/${esc(projectId)}/film/shot/over" data-shot-note style="margin:22px 0 0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="do" value="note"><input type="hidden" name="to" value="note">
+      <label for="shot-note" style="display:block;font-size:${SIZE.secondary};font-weight:600">${NOTE_HEAD}</label><div style="margin:3px 0 8px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${NOTE_SAYS}</div>
+      <textarea id="shot-note" name="text" maxlength="${NOTE_LETTERS}" rows="2" style="${field};resize:vertical">${esc(note)}</textarea>
+      <div style="margin-top:8px"><button type="submit" style="${button};background:rgba(236,236,241,0.09);color:${C.ink}">${NOTE_KEEP}</button></div></form>`;
+}
+function takeOut(projectId: string, at: string, o: ShotPageData["outs"]): string {
+  if (!o?.can) return "";
+  return `<form method="post" action="/p/${esc(projectId)}/film/shot/out" data-shot-out style="margin:26px 0 0;padding-top:18px;border-top:1px solid ${C.hairline};display:flex;gap:12px;align-items:center;flex-wrap:wrap"><input type="hidden" name="at" value="${esc(at)}"><button type="submit" style="font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};border:1px solid rgba(236,236,241,0.2);background:transparent;color:${C.ink};cursor:pointer">${OUT_GO}</button><span style="flex:1 1 200px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${OUT_SAYS}</span></form>`;
+}
+/** Said at the top of the page the press lands on. */
+const outSays = (projectId: string, o: ShotPageData["outs"]): string =>
+  o?.why ? `<div role="alert" style="margin-bottom:16px;font-size:${SIZE.secondary};line-height:1.5">${OUT_WHY[o.why] ?? ""}</div>` : o?.was ? `<form method="post" action="/p/${esc(projectId)}/film/script" data-shot-back style="margin:0 0 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:${SIZE.secondary}"><input type="hidden" name="do" value="back"><input type="hidden" name="id" value="${esc(o.was)}"><span role="status">${OUT_DONE}</span><button type="submit" style="font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:6px 12px;border-radius:${RADIUS.button};border:none;background:rgba(236,236,241,0.09);color:${C.ink};cursor:pointer">${OUT_BACK}</button></form>` : "";
+
 export interface ShotPageData {
+  /** The film has more shots than this one, so it can be taken out; a shot that has just been, by the script it was in; and why one couldn't be. */
+  outs?: { can: boolean; was?: string; why?: string };
   /** What is over its picture (src/film-over.ts). */
   over?: OverOf;
   /** What is on the person's shelf (src/shelf.ts), and how keeping this shot went. */
@@ -1329,7 +1353,7 @@ for (const a of document.querySelectorAll("a[href]")) {
 export function renderShot(d: ShotPageData): string {
   const b = d.section.blocks[d.i];
   const at = `${d.section.id}:${d.i}`;
-  const way = wayOf(b.picture.kind);
+  const way = wayOf(b.picture.kind), post = b.picture.kind === "sketch" ? postAt(b.picture.what) : null;
   const drawn = b.picture.kind === "sketch" || b.picture.kind === "card" ? drawingOf(d.drawings, { section: d.section.id, i: d.i })?.drawing ?? (b.picture.kind === "card" ? cardDrawing(b.picture.what) : null) : null;
   /* Sketch's own drawing of a drawn shot: the one whose words can be changed. A card's words are the shot's, above. */
   const inked = b.picture.kind === "sketch" && pictureNeed(b) !== "empty" ? drawingOf(d.drawings, { section: d.section.id, i: d.i }) : null;
@@ -1487,6 +1511,7 @@ export function renderShot(d: ShotPageData): string {
   return `<div class="shot-room"${d.panel ? " data-panel" : ""}${d.rev ? ` data-film-rev="${esc(d.rev)}"` : ""}>
     ${d.panel ? "" : filmList}
     <div class="shot-panel">
+    ${outSays(d.projectId, d.outs)}
     <div class="shot-head" style="display:flex;gap:8px 14px;align-items:baseline;flex-wrap:wrap">
       <span data-content class="shot-title" style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.section.title)}</span>
       <span data-content style="font-size:${SIZE.secondary};color:${C.ink45};font-variant-numeric:tabular-nums">Shot ${d.i + 1} of ${d.section.blocks.length} · ${fmt(b.startS)} to ${fmt(b.endS)}</span>
@@ -1538,8 +1563,8 @@ export function renderShot(d: ShotPageData): string {
       ${row(
         "picture",
         ROW.picture,
-        scout ? ROW.realNot[scout === "looking" ? "looking" : "not"] : onIt ?? WAY_TEXT[way].name,
-        esc(b.picture.what),
+        post ? POST_ROW : scout ? ROW.realNot[scout === "looking" ? "looking" : "not"] : onIt ?? WAY_TEXT[way].name,
+        post ? `<a href="${esc(post)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${esc(post.replace(/^https:\/\//, ""))}</a>` : esc(b.picture.what),
         onIt ? "" : recWhy,
         `<div data-content style="font-size:11.5px;color:rgba(236,236,241,0.5)">${esc(wayNow(b))}</div>
       <div style="margin-top:8px;font-size:12.5px;color:${C.ink70}">Every shot starts as a sketch. Make it…</div>
@@ -1631,8 +1656,10 @@ export function renderShot(d: ShotPageData): string {
       /* A shot whose picture is in: the ways to give it another are one press away, and open by themselves when one of them has something to show. */
       missing || !waysBlocks.trim() ? "" : `<details data-other${waysBusy ? " open" : ""}><summary><span>${OTHER_PICTURE}</span></summary>${waysBlocks}</details>`
     }
+    ${shotNote(d.projectId, at, b.own?.over?.note ?? "", field, button)}
     ${d.over ? `<details data-over${d.over.problem || !noOver(d.over.over) || d.over.heard?.linger ? " open" : ""}><summary><span>${OVER_HEAD}</span></summary>${overBlock(d.projectId, at, d.over)}</details>` : ""}
     ${d.claim && hasWords(b) ? claimForm(d.projectId, at, d.claim, field, button) : ""}
+    ${takeOut(d.projectId, at, d.outs)}
     ${made && b.shape === "globe" ? globeStillScript() : made || photoOn ? FOCUS_SCRIPT : ""}
     ${OPEN_SCRIPT}
     ${d.follow ?? ""}

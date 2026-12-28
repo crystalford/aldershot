@@ -35,6 +35,7 @@
  * over the computed film. No model is asked what a direction means. PURE.
  */
 
+import { postAt } from "./film-post-at.ts";
 import { pitchFilm, tellLabel, toldThisWay, type Still, type Way } from "./film-pitch.ts";
 import type { ComputedFilm, ComputedSection } from "./film-plan.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
@@ -176,7 +177,7 @@ export function planDirection(film: ComputedFilm, text: string, scope: string | 
       const rank = (b: ComputedSection["blocks"][number], k: string) => (b.sound.mode === "breathe" || b.sound.mode === "silence" ? 0 : 2) + (gen.claimed.has(k) ? 1 : 0);
       const tg = sections
         .flatMap((s) => s.blocks.map((b, i) => ({ b, ref: { section: s.id, i } as BlockRef, k: `${s.id}:${i}` })))
-        .filter((x) => !busy.has(x.k) && !gen.off.has(x.k) && (x.b.picture.kind === "sketch" || (x.b.picture.kind === "gen" && pictureNeed(x.b) === "empty")))
+        .filter((x) => !busy.has(x.k) && !gen.off.has(x.k) && ((x.b.picture.kind === "sketch" && !postAt(x.b.picture.what)) || (x.b.picture.kind === "gen" && pictureNeed(x.b) === "empty")))
         .map((x, n) => ({ ...x, n, r: rank(x.b, x.k) }))
         .sort((a, b) => a.r - b.r || a.n - b.n)
         .slice(0, GEN_AT_ONCE);
@@ -257,7 +258,7 @@ export function stillToDo(p: DirectionPlan, film: ComputedFilm, busy: ReadonlySe
   const key = (r: BlockRef) => `${r.section}:${r.i}`;
   /* A generated step's shots are still its to do while each is a drawing, or generated and not made, and not with the crew. */
   const genOpen = new Set(
-    film.sections.flatMap((s) => s.blocks.map((b, i) => ({ b, k: `${s.id}:${i}` }))).filter((x) => !busy.has(x.k) && (x.b.picture.kind === "sketch" || (x.b.picture.kind === "gen" && pictureNeed(x.b) === "empty"))).map((x) => x.k),
+    film.sections.flatMap((s) => s.blocks.map((b, i) => ({ b, k: `${s.id}:${i}` }))).filter((x) => !busy.has(x.k) && ((x.b.picture.kind === "sketch" && !postAt(x.b.picture.what)) || (x.b.picture.kind === "gen" && pictureNeed(x.b) === "empty"))).map((x) => x.k),
   );
   const open = { scout: new Set(fill.scout.map(key)), sketch: new Set([...fill.draw, ...fill.moods].map(key)), gen: genOpen };
   return p.steps

@@ -29,6 +29,7 @@
  * chat pays for every word of it.
  */
 import { OVER_SAYS } from "./film-over.ts";
+import { askX, postsToRead, readPosts, type AskPost } from "./film-posts.ts";
 import { KEEP_SAYS, keepShot, shelfOf, withKept } from "./shelf.ts";
 import { createProject, getProject, listProjects } from "./projects.ts";
 import { addPieces, already, clipJobs, clockS, clockSays, fileOf, isPieceKind, isVideoLink, materialCounts, materialOf, PIECES_MAX, queueClips, WORDS_MAX, type NewPiece, type Piece } from "./material.ts";
@@ -148,16 +149,25 @@ export function swapSays(s: SwapSeen): string {
 
 /** The tools, for one person and one connection. `origin` is the site's own address, for links. */
 const base64 = (b: Uint8Array): string => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
-export function connectServer(db: D1Database, userId: string, grant: string, origin: string, /** One sheet of frames, from the machine that can read a video (src/film-see.ts). */ look: ((projectId: string, tiles: Tile[]) => Promise<Uint8Array | null>) | null = null, /** Where files are, for keeping a copy of one (src/shelf.ts). */ media: R2Bucket | null = null): McpServer {
+export function connectServer(db: D1Database, userId: string, grant: string, origin: string, /** One sheet of frames, from the machine that can read a video (src/film-see.ts). */ look: ((projectId: string, tiles: Tile[]) => Promise<Uint8Array | null>) | null = null, /** Where files are, for keeping a copy of one (src/shelf.ts). */ media: R2Bucket | null = null, /** Reads a post on X (src/film-posts.ts). */ askPost: AskPost = askX()): McpServer {
   const link = (id: string) => `${origin}/p/${id}/film`;
   const film = async (a: Record<string, unknown>) => {
     const project = await getProject(db, given(a, "film_id", 64), userId), plan = project ? await getFilmPlan(db, project.id) : null;
     return project && plan ? { project, plan } : null;
   };
+  /* A post the script names is read there and then, and what it says is said back: a chat that got the wrong one can see it (src/film-posts.ts). */
+  const postsFor = async (id: string): Promise<string> => {
+    const plan = await getFilmPlan(db, id), before = plan && (await filmNow(db, id, plan));
+    if (!before || !postsToRead(before.film, before.drawings).length) return "";
+    await readPosts(db, id, before.film, before.drawings, askPost);
+    const urls = new Set(postsToRead(before.film, before.drawings).map((p) => p.url)), after = (await filmNow(db, id, plan)).drawings.filter((d) => d.post && urls.has(d.post));
+    return [...new Map(after.map((d) => [d.post, d])).values()].map((d) => (d.drawing ? `The post at ${d.post} is on its shot. ${d.drawing.words.name} (${d.drawing.words.handle})${d.drawing.words.when ? `, ${d.drawing.words.when}` : ""}: “${d.drawing.words.text}”` : `The post at ${d.post} couldn’t be read. ${d.why ?? ""}`)).join("\n");
+  };
   /* The film's clips are asked for as it changes, for a person whose computer fetches them, so nothing waits for the page to be opened. The change is made whether or not this works: the page asks again. */
   const fetching = async (id: string): Promise<string> => {
     try {
-      return await askForClips(db, await getUserById(db, userId), id);
+      const posts = await postsFor(id), clips = await askForClips(db, await getUserById(db, userId), id);
+      return posts ? `${posts}${clips ? `\n${clips}` : ""}` : clips;
     } catch (e) {
       console.error("[connect] the film's clips weren't asked for", e);
       return "";

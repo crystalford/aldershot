@@ -21,8 +21,9 @@
  * model's of this app's (invariant 2). Nothing is fetched here: a link is a
  * link (invariant 9).
  */
+import { postAt } from "./film-post-at.ts";
 import { markOf, MARK_LETTERS, MARKS_MOST, type Mark } from "./film-mark.ts";
-import { CLOSER_MOST, ON_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, type Over } from "./film-over.ts";
+import { CLOSER_MOST, ON_LETTERS, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, type Over } from "./film-over.ts";
 import { readLink } from "./film-crew.ts";
 import { LINGER_LEAST_S, LINGER_MOST_S, LINGER_S, BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CORNER_MOST, COVERS_MOST, RATE_LEAST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
 
@@ -42,13 +43,15 @@ export interface Cue {
 /** What each word at the start of a cue means. Several a thing, since a person writes the one that comes. */
 export const KINDS: Record<string, Cue["kind"]> = {
   clip: "wanted", video: "wanted", footage: "wanted", film: "wanted", photo: "wanted", picture: "wanted", image: "wanted", archive: "wanted",
+  /* What somebody posted, read from where they posted it (src/film-posts.ts). */
+  post: "sketch", tweet: "sketch",
   draw: "sketch", drawing: "sketch", diagram: "sketch", map: "sketch", chart: "sketch", animation: "sketch",
   card: "card", title: "card", text: "card",
   me: "you", camera: "you",
   /* A line out of something else, answering what was just said (decision 116). */
   "cut in": "wanted",
 };
-export const OVER_CUES = ["on screen", "closer", "circle", "arrow"] as const;
+export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "note"] as const;
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*(side by side|run it back|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
@@ -100,6 +103,10 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   const then = word === "then";
   const quiet = QUIET.has(word), kind = then ? "wanted" as const : KINDS[word] ?? (quiet ? "sketch" : undefined), short = raw.length > 90 ? `${raw.slice(0, 89)}…` : raw;
   if (!kind) return { problem: `${short} starts with “${name.trim()}”, which isn’t something a script can ask for. Use clip, photo, draw, card, me or quiet.` };
+  if (word === "post" || word === "tweet") {
+    const all = body.split("|").map((x) => x.trim()).filter(Boolean), at = all.map(postAt).find(Boolean), secs = all.map((x) => SECS.exec(x)?.[1]).find(Boolean);
+    return at ? { kind: "sketch", what: at, ...(secs ? { secs: Number(secs) } : {}) } : { problem: `${short} needs the address of a post on X, like [post: https://x.com/name/status/123]. What it says is read from there.` };
+  }
   const [first, ...rest] = body.split("|").map((x) => x.trim()), cutin = word === "cut in";
   const look: ClipLook = cutin ? { cutin: true } : {}, bleeps: Array<[number, number]> = [];
   let crop: Box | undefined, url: string | undefined, from: number | undefined, till: number | undefined, secs: number | undefined, own = cutin;
@@ -247,6 +254,12 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
         else has.closer = [...(has.closer ?? []), w];
         continue;
       }
+      if (over === "note") {
+        const say = m[2].replace(/\s+/g, " ").trim(), both = [has.note, say].filter(Boolean).join(" ");
+        if (both.length > NOTE_LETTERS) problems.push(`${short} is longer than a note can be. Keep it to ${NOTE_LETTERS} letters.`);
+        else if (say) has.note = both;
+        continue;
+      }
       if (over === "circle" || over === "arrow") {
         const mark = markIn(over, m[2]);
         if (typeof mark === "string") problems.push(`${short} ${mark}`);
@@ -381,6 +394,8 @@ Rules:
 - To open the film on its strongest moment before its title, write [cold open: "their words"] on its own as the first thing in the script. The words are exact, five to twenty seconds of somebody who is heard later in the film, and the film has to come back to them. Aldershot writes in the clip and the title.
 - For one look over the whole film, write [finish: cold] on a line of its own at the top. There are six: house (what every film has), soft glow, old print, black and white, cold, vivid. [match the clips], also on a line of its own, brings footage from different places to about the same brightness, contrast and colour. Both are for the whole film, never one shot, and nobody asks for either without a reason.
 - To put a few words of mine on the screen over somebody talking, or over my own line, write [on screen: He voted against it. Twice. | on "never"] under it. "on" is the word it comes up on, out of the words that are being said; leave it out and it is there from the start. It is for correcting them as they say it, or saying what it means. Under ten words, and nothing the film can't back up. It never just repeats what is being said.
+- To leave me a note about a shot, write [note: The date here is a guess, check it] under it. I see it on the shot's page and in the storyboard, and it is never on the film. Any note already there is mine: keep it, and do what it asks if it asks for something.
+- To show something posted on X, write [post: https://x.com/name/status/123] under the line, with its real address. Who wrote it, what they wrote and the day are read from the post. Never write out a post's words yourself, and never give an address you haven't got.
 - To point at something in a clip, write [circle: the face | "Eleven years. No comment." | on "never"] or [arrow: 62 40 | "The date"] under it. "the face" goes round the face in the picture and stays with it as they move; otherwise give how far across and down the picture it is in hundredths, and for a ring a third number for how wide. The words beside it and the word it comes up on can both be left out. Look at the shot first: a ring in the wrong place is worse than none. One or two in a film, and only where a viewer would miss it.
 - To jump the picture in on one word, write [closer: "never"] under the words it is in. At most one in half a minute.
 - To have light go across the cut into a shot, write [light sweep] under its line. It is for one big change of place or time, once or twice in a film. A plain cut is nearly always better.

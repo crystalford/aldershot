@@ -561,6 +561,31 @@ async function main() {
       return !/Forty years/.test(await page.locator("#over").innerText()) || "it is still on";
     });
 
+    /* A NOTE ON A SHOT, AND TAKING IT OUT (decision 131). */
+    await press("a note is kept on a shot and shown in the storyboard; the shot comes out with one press and goes back with one, its note on it", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, out", script: "# One\n\nHe locked the door behind him.\n[draw: A door]\n\nHe turned off the lights.\n[draw: A lamp]\n\nThen he sat down to wait.\n[draw: A chair]", told: "asis", asis: "1" }, maxRedirects: 0 });
+      const id = String(made.headers()["location"] || "").split("/")[2];
+      if (!id) return "no film was made: " + made.status();
+      const lines = async () => { await go(BASE + "/p/" + id + "/film"); return page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).shots.map((x) => x.sound.text)); };
+      const all = await lines();
+      await go(BASE + "/p/" + id + "/film/shot?at=s1%3A1");
+      await page.locator("#shot-note").fill("Which lights?");
+      await Promise.all([page.waitForNavigation(), page.locator("[data-shot-note] button").click()]);
+      if ((await page.locator("#shot-note").inputValue()) !== "Which lights?") return "the note wasn't kept";
+      await go(BASE + "/p/" + id + "/film?lens=shots");
+      if (!/Which lights\?/.test(await page.locator(".sb-note").first().innerText())) return "the storyboard doesn't show it";
+      await go(BASE + "/p/" + id + "/film/shot?at=s1%3A1");
+      await Promise.all([page.waitForNavigation(), page.locator("[data-shot-out] button").click()]);
+      if (!/Then he sat down/.test(await page.locator("body").innerText()) || !(await page.locator("[data-shot-back]").count())) return "the page after it doesn't say it is out";
+      const back = page.url();
+      if ((await lines()).join("|") !== [all[0], all[2]].join("|")) return "the film has " + (await lines()).join("|");
+      await go(back);
+      await Promise.all([page.waitForNavigation(), page.locator("[data-shot-back] button").click()]);
+      if ((await lines()).join("|") !== all.join("|")) return "it didn't go back: " + (await lines()).join("|");
+      await go(BASE + "/p/" + id + "/film/shot?at=s1%3A1");
+      return (await page.locator("#shot-note").inputValue()) === "Which lights?" || "its note didn't come back with it";
+    });
+
     /* THE FINISH (src/film-finish.ts, decision 126): pressed under Rules, it is over the picture in the player, and House puts it back. */
     await press("a finish chosen under Rules is over the film in the player, and House takes it off", async () => {
       const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, finish", script: "# One\n\nHe kept every letter she wrote him for forty years.\n[draw: A box of letters]", told: "asis", asis: "1" }, maxRedirects: 0 });

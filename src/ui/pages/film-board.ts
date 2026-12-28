@@ -5,6 +5,7 @@
  * same cards out words first (src/ui/pages/film-lenses.ts), so a line, a
  * picture and a missing one look and work the same in both.
  */
+import { postAt } from "../../film-post-at.ts";
 import type { Stage } from "../../film-staged.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { COMING } from "../../film-scenes.ts";
@@ -124,6 +125,7 @@ export const quietSays = (d: number, mode: string, music: boolean): string => (m
  */
 export function kindName(b: ComputedBlock, p: PlayShot | undefined): string {
   if (isTitleCard(b)) return "Title card";
+  if (b.picture.kind === "sketch" && postAt(b.picture.what)) return "A post on X";
   if (pictureNeed(b) === "empty") return b.sound.mode === "sync" ? "Clip needed" : b.picture.kind === "you" ? "You on camera, to film" : b.picture.kind === "wanted" || b.picture.kind === "found" || b.picture.kind === "archive" ? "Clip or photo needed" : b.picture.kind === "gen" ? "Picture to make" : b.picture.kind === "card" ? "Title card to make" : "Drawing to make";
   if (p?.montage?.together) return "Clips, side by side";
   if (p?.montage) return p.montage.cuts.every((c) => c.video) ? "Clips, cut together" : "Pictures, cut together";
@@ -133,6 +135,8 @@ export function kindName(b: ComputedBlock, p: PlayShot | undefined): string {
   const names: Record<string, string> = { you: "You on camera", card: "Text card", sketch: "Drawing", gen: "Generated picture", hold: "The last picture, held", found: "Clip", wanted: "Clip", archive: "Your footage" };
   return names[b.picture.kind] ?? "Picture";
 }
+/** Before what somebody wrote to themselves about a shot. */
+export const NOTE_IS = "Note:";
 /** Said under a shot with no picture that nobody has been sent for, so nothing reads as on its way when it isn't. */
 export const NOBODY_LOOKING = "Nothing is looking for this yet.";
 
@@ -263,6 +267,7 @@ export function card(s: ComputedSection, idx: number[], projectId: string, shots
       ${pic}
       ${kind ? `<div data-content class="sb-kind" style="margin-top:9px;font-size:${SIZE.meta};font-weight:600;color:${C.ink70}">${kind}</div>` : ""}
       ${missing && !way ? `<div style="margin-top:3px;font-size:${SIZE.meta};line-height:1.45;color:${C.ink45}">${NOBODY_LOOKING}</div>` : ""}
+      ${idx.map((i) => s.blocks[i].own?.over?.note).filter(Boolean).map((t) => `<div data-content class="sb-note" style="margin-top:8px;padding:7px 10px;border-radius:7px;background:rgba(236,236,241,0.07);font-size:${SIZE.meta};line-height:1.45;color:${C.ink70};overflow-wrap:anywhere">${NOTE_IS} ${esc(t!)}</div>`).join("")}
       ${cap ? `<div data-content style="margin-top:${kind ? 3 : 9}px;font-size:${SIZE.meta};line-height:1.45;color:${C.ink45};text-wrap:pretty">${esc(cap)}</div>` : ""}
       ${need === "waiting" ? `<div style="margin-top:6px;font-size:${SIZE.meta};color:${ACCENT.cyan}">${NEEDS_LOOK}</div>` : ""}
       ${coming ? "" : way ? wayLine(way) : need === "coming" ? `<div style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">${COMING}</div>` : ""}

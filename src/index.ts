@@ -12,7 +12,7 @@
 
 import { RING_WIDE } from "./film-mark.ts";
 import { FINISH_DEFAULT, isFinish, setFinish } from "./film-finish.ts";
-import { changeOver, overAt } from "./film-over-change.ts";
+import { changeOver, overAt, takeShotOut } from "./film-over-change.ts";
 import { ownLine, hasWords } from "./film-plan.ts";
 import { pixabayPhoto, pixabayRow, pixabaySearch, pixabayVideo } from "./stock-pixabay.ts";
 import { isService, isTestable, removeServiceKey, saveServiceKey, serviceKey, serviceKeyShown, serviceSays, testKey } from "./service-keys.ts";
@@ -131,7 +131,7 @@ import { tellingWords } from "./gdelt-turn.ts";
 import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-see.ts";
 import { commonsFetch, commonsFor, commonsRow } from "./stock-commons.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
-import { setClipFace, setClipsBeside, setClipMark, writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { setClipFace, setClipsBeside, setClipMark, writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, filmReads, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -184,7 +184,9 @@ import { designDrawing, isHandDesign, offerFits, pictureOffer, rewordDrawing, se
 import { askDepth } from "./film-depth.ts";
 import { askWords } from "./film-words.ts";
 import { askFaces } from "./film-faces.ts";
+import { ahead, readAhead } from "./read-ahead.ts";
 import { askLight } from "./film-light.ts";
+import { postsToRead, readPosts } from "./film-posts.ts";
 import { fromShelf, keepShot, KEEP_SAYS, renameKept, scriptWithKept, setKeptOff, shelfOf, withKept, type KeepProblem } from "./shelf.ts";
 import { lookSheet } from "./film-see.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
@@ -2498,7 +2500,12 @@ app.post("/api/material/:id", async (c) => {
  */
 app.get("/p/:id/film", async (c) => {
   await ensureV2Schema(c.env.DB);
+  c.env = { ...c.env, DB: readAhead(c.env.DB) };
+  const id0 = c.req.param("id") ?? "";
+  ahead(...filmReads(c.env.DB, id0));
   const user = await requireUser(c);
+  /* What the page asks for further down, on its way already (src/read-ahead.ts). */
+  ahead(() => getProject(c.env.DB, id0, user.id), () => filmTalk(c.env.DB, id0), () => filmNotes(c.env.DB, id0), () => filmDirections(c.env.DB, id0), () => latestFilmRender(c.env.DB, id0), () => stageJob(c.env.DB, id0), () => filmAtWork(c.env.DB, id0), () => sceneJob(c.env.DB, id0), () => ownKey(c.env, user.id), () => fitsSeenAt(c.env.DB, id0), () => canHunt(c.env, user));
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.notFound();
   const plan = await getFilmPlan(c.env.DB, project.id);
@@ -2512,6 +2519,13 @@ app.get("/p/:id/film", async (c) => {
   await askWords(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   await askLight(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
+  /* And a post its script names is read from where it was posted (src/film-posts.ts): on the film as the page opens, or a moment after when X is slow. */
+  if (postsToRead(now.film, now.drawings).length) {
+    const reading = readPosts(c.env.DB, project.id, now.film, now.drawings).catch(() => 0);
+    c.executionCtx.waitUntil(reading);
+    await Promise.race([reading, new Promise((r) => setTimeout(r, 1500))]);
+    now = await filmNow(c.env.DB, project.id, plan);
+  }
   /* The scene the conversation is about: the one in the address, if the film has it. */
   /* A reel is asked for of the whole film (src/film-player.ts): the line that carries its button is said to the film, and a conversation narrowed to one scene doesn't list it. So a reel in the address opens the film unscoped, whatever scene came with it. */
   const reelAsked = Boolean(c.req.query("reel"));
@@ -4450,6 +4464,16 @@ app.post("/p/:id/film/shot/over", async (c) => {
   }
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${problem ? `&over=${problem}` : ""}#over`, 303);
 });
+/** Take a shot out (decision 131): the script without it, put in as any changed script is, so everything on it is kept and the script before can be put back. */
+app.post("/p/:id/film/shot/out", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), ref = shotRef(typeof f.at === "string" ? f.at : ""), plan = await getFilmPlan(c.env.DB, project.id);
+  if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const went = await takeShotOut(c.env.DB, project, plan, ref);
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(went.at)}&${"why" in went ? `out=${went.why}` : `gone=${went.id}`}`, 303);
+});
 /** Whose sound a shot's clip has: its own ("Use its own sound"), or the film's — your line, or silence. */
 app.post("/p/:id/film/shot/clip/sound", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -4613,7 +4637,13 @@ const shotRef = (v: string | undefined | null): BlockRef | null => {
 
 app.get("/p/:id/film/shot", async (c) => {
   await ensureV2Schema(c.env.DB);
+  c.env = { ...c.env, DB: readAhead(c.env.DB) };
+  const id0 = c.req.param("id") ?? "";
+  ahead(...filmReads(c.env.DB, id0));
   const user = await requireUser(c);
+  /* What the page asks for further down, on its way already (src/read-ahead.ts). */
+  const at0 = shotRef(c.req.query("at"));
+  ahead(() => getProject(c.env.DB, id0, user.id), () => shelfOf(c.env.DB, user.id), () => materialOf(c.env.DB, id0), () => clipJobs(c.env.DB, id0), () => librariesOff(c.env.DB, user.id), () => fitRefusals(c.env.DB, id0), () => claimSearches(c.env.DB, id0), () => filmVoices(c.env.DB, id0), () => getLook(c.env.DB, id0), () => getBudget(c.env.DB, id0), ...(at0 ? [() => huntFor(c.env.DB, id0, `${at0.section}:${at0.i}`), () => jobForShot(c.env.DB, id0, at0)] : []));
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.notFound();
   const plan = await getFilmPlan(c.env.DB, project.id);
@@ -4694,6 +4724,7 @@ app.get("/p/:id/film/shot", async (c) => {
           return { list: [...fits, ...can.filter((p) => !led.has(p.id))].slice(0, 12), fits: fits.length, more: Math.max(0, can.length - 12), jobs: await clipJobs(c.env.DB, project.id) };
         })(),
         shelf: { list: await shelfOf(c.env.DB, user.id), ...(c.req.query("shelf") === "kept" ? { kept: true } : keepSays(c.req.query("shelf")) ? { problem: keepSays(c.req.query("shelf")) } : {}) },
+        outs: { can: now.film.sections.reduce((n, x) => n + x.blocks.length, 0) > 1, ...(c.req.query("out") ? { why: c.req.query("out") } : {}), ...(c.req.query("gone") ? { was: c.req.query("gone") } : {}) },
         over: overAt(now, ref, c.req.query("over"), shotsNow(now).find((x) => x.section === ref.section && x.shot === ref.i + 1)),
         clip: clipOf(now.clips, ref), settle: c.req.query("settle") === "1",
         stills: cutsOn(now.clips, ref, now.finds.filter((f) => f.ref.section === ref.section && f.ref.i === ref.i).at(-1)) ?? piecesOn(now.clips, ref),

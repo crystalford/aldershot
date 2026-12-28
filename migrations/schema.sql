@@ -13,6 +13,8 @@
 -- src/schema.ts and are listed at the end of this file.
 
 -- from src/schema.ts
+CREATE TABLE IF NOT EXISTS schema_now (id INTEGER PRIMARY KEY, mark TEXT NOT NULL, at INTEGER NOT NULL);
+
 CREATE TABLE IF NOT EXISTS v2_users (
     id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT,
     plan TEXT NOT NULL DEFAULT 'free',
