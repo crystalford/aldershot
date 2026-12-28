@@ -126,7 +126,8 @@ if (root) {
     const s = document.createElement("span");
     s.className = "fw-words";
     s.setAttribute("data-content", "");
-    s.textContent = wordsOf(text || "").slice(0, big ? 160 : 40);
+    const w = wordsOf(text || ""), most = big ? 160 : 40;
+    s.textContent = w.length > most ? w.slice(0, most).replace(/\\s+\\S*$/, "") + "…" : w;
     return s;
   };
 
@@ -383,7 +384,7 @@ if (root) {
     const from0 = waiting && Date.now() - waiting.at < 60000 ? waiting.base : was, n = filmChanges(from0.film, next.film, MOST).steps.length;
     if (!n) return;
     waiting = { base: from0, at: Date.now() };
-    if (auto()) open(d.said || (d.by ? "Claude just " + d.by.charAt(0).toLowerCase() + d.by.slice(1) + "." : ""));
+    if (auto()) open(d.said || (d.by ? "Claude just " + d.by.charAt(0).toLowerCase() + d.by.slice(1).replace(/ (?:of|to) “[^”]*”/, "") + "." : ""));
     else if (d.why === "said") toast(many(n), d.said);
   });
   /* For the line that says who changed it (src/ui/pages/film-live.ts). */
