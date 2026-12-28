@@ -169,6 +169,7 @@ import { cameBack, unheardLinks } from "./scout-unheard.ts";
 import { standing } from "./film-standing.ts";
 import { joinSays } from "./film-joins.ts";
 import { keepError, pageReport, recentErrors, routeOf } from "./site-errors.ts";
+import { askCheck, checkSeen, filmIs, latestCheck } from "./film-check.ts";
 import { latestFilmRender, filmRenders, filmStands } from "./film-render.ts";
 import type { Receipt } from "./film-plan.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
@@ -2614,8 +2615,8 @@ app.get("/p/:id/film", async (c) => {
  * back to while you are on them: the walk-through, Fill and the booth.
  */
 async function liveOf(db: D1Database, projectId: string, now: Awaited<ReturnType<typeof filmNow>>): Promise<{ stamp: string; waiting: boolean }> {
-  const [talk, directions, render] = await Promise.all([filmTalk(db, projectId), filmDirections(db, projectId), latestFilmRender(db, projectId)]);
-  const parts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })), render, said: saidOf(now.film) };
+  const [talk, directions, render, check] = await Promise.all([filmTalk(db, projectId), filmDirections(db, projectId), latestFilmRender(db, projectId), latestCheck(db, projectId)]);
+  const parts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })), render, check, said: saidOf(now.film) };
   const atWork = await filmAtWork(db, projectId);
   return { stamp: `${filmStamp(parts)}|${atWork.map((w) => stampOf(w.job)).join(",")}`, waiting: filmWaiting(parts) || (await stageJob(db, projectId)).running || atWork.length > 0 };
 }
@@ -5091,13 +5092,15 @@ app.get("/p/:id/film/export", async (c) => {
   const user = await requireUser(c);
   /* The film rendered (src/film-render.ts): the newest, followed live while it runs. */
   const render = await latestFilmRender(c.env.DB, x.project.id);
+  /* The small copy, and what was heard in it (src/film-check.ts): of the film as it is, or from before its last change. */
+  const copy = await latestCheck(c.env.DB, x.project.id), check = copy ? { ...copy, same: copy.of === (await filmIs(c.env.DB, x.project.id, x.now)), wrong: copy.state === "ready" ? checkSeen(x.now, copy, 1).heard : null } : null;
   return c.html(
     page(
       { title: x.project.title, view: "room", screenLabel: "Export", email: user.email },
       livePage(
         x.project.id,
         await liveOf(c.env.DB, x.project.id, x.now),
-        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), held: x.held, files: x.files, zipName: `${slug(x.project.title)}.zip`, render, kept: await filmRenders(c.env.DB, x.project.id), keeps: await keepsWeekly(c.env.DB, x.project.id), renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
+        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), held: x.held, files: x.files, check, checkMany: c.req.query("check") === "many", zipName: `${slug(x.project.title)}.zip`, render, kept: await filmRenders(c.env.DB, x.project.id), keeps: await keepsWeekly(c.env.DB, x.project.id), renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
       ),
     ),
   );
@@ -5124,6 +5127,18 @@ app.post("/p/:id/film/render", async (c) => {
   const job = await createJob(c.env.DB, { user_id: user.id, type: "render", ref_id: render.id });
   await dispatch(c.env, c.executionCtx, { type: "film-render", jobId: job.id, userId: user.id, projectId: project.id, renderId: render.id });
   return back;
+});
+
+/** A small copy of the film, to hear what is wrong with it before it is rendered (src/film-check.ts). Nobody else sees it, so a film held until its lines are read can still be checked. */
+app.post("/p/:id/film/check", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.redirect(`/p/${project.id}`, 303);
+  const got = await askCheck(c.env.DB, user.id, project.id, await filmNow(c.env.DB, project.id, plan), (m) => dispatch(c.env, c.executionCtx, m));
+  return c.redirect(`/p/${project.id}/film/export${got === "many" ? "?check=many" : ""}#sound`, 303);
 });
 
 app.get("/p/:id/film/export/:name", async (c) => {
@@ -5644,7 +5659,7 @@ app.post(MCP_PATH, async (c) => {
   if (raw.length > 1_000_000) return rpcNo(400, MCP_E.request, "That message is too long.");
   let body: unknown;
   try { body = JSON.parse(raw); } catch { return rpcNo(400, MCP_E.parse, "Not JSON."); }
-  const out = await mcpAnswer(body, (name) => c.req.header(name), connectServer(c.env.DB, who.userId, who.grant, site, (id, tiles) => lookSheet(c.env, id, tiles), c.env.MEDIA));
+  const out = await mcpAnswer(body, (name) => c.req.header(name), connectServer(c.env.DB, who.userId, who.grant, site, (id, tiles) => lookSheet(c.env, id, tiles), c.env.MEDIA, undefined, (m) => dispatch(c.env, c.executionCtx, m)));
   return out.body === undefined ? c.body(null, out.status as 202, OPEN) : c.json(out.body, out.status as 200, OPEN);
 });
 /* Nothing is streamed and nothing is kept between requests, so there is nothing to listen to and no session to end. */

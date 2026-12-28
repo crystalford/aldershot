@@ -521,7 +521,7 @@ test("the file: a montage with video goes out with each video's key and where it
   /* The job signs each video as it signs a clip, and fails loudly when one can't be. */
   const job = src("src", "film-render.ts");
   assert.ok(job.includes("const montageUrls = await Promise.all(built.cuts.map((c) => (c.montageClips ? Promise.all(c.montageClips.pieces.map((p) => (p ? sign(p.key) : null))) : null)));"));
-  assert.ok(job.includes('return void (await fail("Couldn\'t give the encoder a way to read one of the montage\'s videos."));'));
+  assert.ok(job.includes('return { problem: "Couldn\'t give the encoder a way to read one of the montage\'s videos." };'));
   /* The encoder: each video from where it comes in, filling the frame and holding its last frame; black under a still; the marks over all of it. */
   const enc = src("container", "render.mjs");
   const branch = enc.slice(enc.indexOf("} else if (cut.push && pushFn && cut.montageClips"), enc.indexOf("} else if ((cut.motion && engine) || (cut.push && pushFn)) {"));

@@ -14,6 +14,7 @@ import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { iconPause, iconPlay } from "../icons.ts";
 import { esc } from "../shell.ts";
 import type { Check, PackageFile } from "../../film-export.ts";
+import type { FilmCheck, HeardFinding } from "../../film-check.ts";
 import type { FilmRender, KeptRender } from "../../film-render.ts";
 
 const WORK = "#6F8CFF";
@@ -77,6 +78,28 @@ function filmBlock(d: { projectId: string; render?: FilmRender | null; renderLen
     </div>`;
 }
 
+/** The small copy of the film, and what is wrong with how it sounds (src/film-check.ts). */
+export type CheckSeen = FilmCheck & { /** It is of the film as it is now. */ same: boolean; wrong: Array<HeardFinding & { n: number }> | null };
+export const CHECK_HEAD = "How it sounds", CHECK_GO = "Check the sound", CHECK_AGAIN = "Check it again",
+  CHECK_SAYS = "A small copy of the film is made and measured. It finds where there is nothing to hear, where somebody is cut off, and where music covers a voice.",
+  CHECK_GOOD = "Nobody is cut off, nothing covers a voice, and there is no stretch with nothing to hear.",
+  CHECK_OLD = "The film has changed since this was checked.", CHECK_UNMEASURED = "How it sounds couldn’t be measured this time.", CHECK_MANY = "That is as many as can be made in a day. Try again tomorrow.";
+function checkBlock(projectId: string, c: CheckSeen | null, many: boolean): string {
+  const small = `font-size:${SIZE.meta};line-height:1.55;color:${C.ink70}`, go = (label: string) => `<form method="post" action="/p/${esc(projectId)}/film/check" style="margin:12px 0 0"><button type="submit" style="font:inherit;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border:0;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};cursor:pointer">${label}</button></form>`;
+  const says = (t: string) => `<div style="margin-top:6px;${small}">${t}</div>`;
+  const list = c?.state === "ready" && c.wrong?.length ? `<div style="margin-top:10px;display:flex;flex-direction:column">${c.wrong.slice(0, 40).map((w) => `<a href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(w.ref)}" data-content style="display:flex;gap:12px;padding:9px 0;border-top:1px solid ${C.hairline};font-size:${SIZE.secondary};line-height:1.5;color:${C.ink};text-decoration:none"><span style="flex:none;width:58px;color:${C.ink45}">Shot ${w.n}</span><span style="flex:1;min-width:0">${esc(w.text)}</span></a>`).join("")}</div>` : "";
+  const body = !c || (c.state === "failed" && !c.same)
+    ? `${says(CHECK_SAYS)}${go(CHECK_GO)}`
+    : c.state === "making"
+      ? `<div data-content style="margin-top:6px;${small}">Making the small copy, ${Math.max(0, Math.min(100, Math.round(c.pct)))}%.</div>`
+      : c.state === "failed"
+        ? `<div data-content style="margin-top:6px;${small}">It didn’t finish: ${esc(c.error ?? "nothing was said about why")}</div>${go(CHECK_AGAIN)}`
+        : `${c.same ? "" : says(CHECK_OLD)}${c.wrong === null ? says(CHECK_UNMEASURED) : c.wrong.length ? list : says(CHECK_GOOD)}${c.same && c.wrong ? "" : go(CHECK_AGAIN)}`;
+  return `<div id="sound" style="margin-top:14px;padding:14px 16px;border-radius:10px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06);scroll-margin-top:96px">
+      <div style="font-size:15px;font-weight:600">${CHECK_HEAD}</div>${many ? says(CHECK_MANY) : body}
+    </div>`;
+}
+
 /** What the list of a film's renders says above it. */
 export const KEPT_SAYS = "Every render is kept. This is the film as it stood each time.";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -131,7 +154,7 @@ function keepSwitch(projectId: string, on: boolean): string {
   </div>`;
 }
 
-export function renderFilmExport(d: { projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string; render?: FilmRender | null; renderLength?: string; now?: number; kept?: KeptRender[]; keeps?: boolean; held?: string | null }): string {
+export function renderFilmExport(d: { projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string; render?: FilmRender | null; renderLength?: string; now?: number; kept?: KeptRender[]; keeps?: boolean; held?: string | null; check?: CheckSeen | null; checkMany?: boolean }): string {
   const p = `/p/${esc(d.projectId)}/film`;
   const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
   const href = (c: Check) => {
@@ -148,6 +171,7 @@ export function renderFilmExport(d: { projectId: string; title: string; length: 
       <span data-content style="font-size:${SIZE.secondary};color:${C.ink45};font-variant-numeric:tabular-nums">${esc(d.renderLength ?? d.length)}</span>
     </div>
     ${filmBlock(d)}
+    ${checkBlock(d.projectId, d.check ?? null, d.checkMany === true)}
     ${keepSwitch(d.projectId, d.keeps === true)}
     ${keptList(d.kept ?? [])}
 

@@ -67,7 +67,9 @@ test("what the film is, counted: shots that have their picture, and lines of you
   /* And the render job writes them onto its row before anything can fail it. */
   const job = readFileSync("src/film-render.ts", "utf8");
   assert.match(job, /const stood = filmStands\(now\.film\);\s+await env\.DB\.prepare\(`UPDATE renders SET made=\?, shots=\?, recorded=\?, lines=\? WHERE id=\?`\)\.bind\(stood\.made, stood\.shots, stood\.recorded, stood\.lines, renderId\)\.run\(\);/);
-  assert.ok(job.indexOf("const stood = filmStands(now.film);") < job.indexOf("Every generated picture in the film, read once"));
+  assert.ok(job.indexOf("const stood = filmStands(now.film);") < job.indexOf("const made = await filmForEncoder("));
+  /* And what stops a copy being sent is said on the render, in its own words. */
+  assert.match(job, /const made = await filmForEncoder\(env, opts\.projectId, now, shots\);\s+if \("problem" in made\) return void \(await fail\(made\.problem\)\);/);
 });
 
 test("the export page: the list once there is more than one, each with its day, length, what it was, and the file", async () => {

@@ -155,6 +155,7 @@ COPY shots.mjs .
 COPY voice.mjs .
 COPY captions.mjs .
 COPY levels.mjs .
+COPY heard.mjs .
 COPY follow.mjs .
 COPY hold.mjs .
 COPY facemap.py .

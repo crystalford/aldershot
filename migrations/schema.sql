@@ -284,6 +284,19 @@ CREATE TABLE IF NOT EXISTS film_points (
     PRIMARY KEY (project_id, r2_key, spot)
   );
 
+CREATE TABLE IF NOT EXISTS film_checks (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    user_id TEXT NOT NULL,
+    of_film TEXT NOT NULL,
+    state TEXT NOT NULL,
+    r2_key TEXT,
+    duration_s REAL,
+    heard TEXT,
+    error TEXT,
+    created_at INTEGER NOT NULL
+  );
+
 CREATE TABLE IF NOT EXISTS film_cutouts (
     project_id TEXT NOT NULL REFERENCES v2_projects(id),
     r2_key TEXT NOT NULL,

@@ -49,6 +49,7 @@ export const STAGES: Record<string, string> = {
   score: "working out what matters",
   render: "putting it together",
   proxy: "making an editing copy",
+  "film-check": "making a small copy to check",
   shorts: "burning captions",
   tts: "speaking it",
   scout: "looking outside",

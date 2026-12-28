@@ -25,6 +25,8 @@ export interface EncodeStatus {
   total: number;
   error: string | null;
   ready: boolean;
+  /** How loud the finished file is, moment by moment, where the plan asked (container/heard.mjs). */
+  heard?: unknown;
 }
 
 /** Anything that can be fetched like a container: the binding, or RENDER_URL. */
@@ -109,6 +111,8 @@ export async function encode(
     /** How long this job waits before handing the render on (`StillEncoding`). Absent: it waits to the deadline. */
     handOffMs?: number;
     onProgress?: (status: EncodeStatus) => void | Promise<void>;
+    /** What it said of the finished file, before the file is collected. */
+    onReady?: (status: EncodeStatus) => void;
     /*
      * Has the user given up on this?
      *
@@ -175,7 +179,10 @@ export async function encode(
       lastPct = status.pct;
       await opts.onProgress?.(status);
     }
-    if (status.ready) break;
+    if (status.ready) {
+      opts.onReady?.(status);
+      break;
+    }
   }
 
   const result = await encoder.fetch(`http://container/render/result?id=${id}`, {

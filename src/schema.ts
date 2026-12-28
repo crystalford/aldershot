@@ -380,6 +380,20 @@ const STATEMENTS: string[] = [
      PRIMARY KEY (project_id, r2_key, spot)
    )`,
 
+  /* A small copy of a film, made to be looked at and listened to before it is exported (src/film-check.ts): what the film was, where the copy is, and how loud it is. */
+  `CREATE TABLE IF NOT EXISTS film_checks (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     user_id TEXT NOT NULL,
+     of_film TEXT NOT NULL,
+     state TEXT NOT NULL,
+     r2_key TEXT,
+     duration_s REAL,
+     heard TEXT,
+     error TEXT,
+     created_at INTEGER NOT NULL
+   )`,
+
   /* Whoever is in a stretch of a file, cut out of it (src/film-cutout.ts): the video of it, or none where nobody was found. */
   `CREATE TABLE IF NOT EXISTS film_cutouts (
      project_id TEXT NOT NULL REFERENCES v2_projects(id),
