@@ -98,7 +98,7 @@ test("directing is an example of the real thing: three asks, each with a plan of
 });
 
 test("nothing is sold that isn't built", () => {
-  assert.match(text, />Not built yet<\/span><span>Publishing to YouTube \(planned\)<\/span><span>Generated pictures \(planned\)<\/span><span>Working on a film from Claude \(being researched\)</);
+  assert.match(text, />Not built yet<\/span><span>Publishing to YouTube \(planned\)<\/span><\/div>/);
   assert.doesNotMatch(text, /[Tt]railer|[Ee]very version|earlier cut|Story and Supercut/, "none of these is in the app");
   assert.doesNotMatch(html, /per second|36¢|12¢|\$12 a footage-hour|generated seconds|First in the queue/);
   assert.match(text, /<a href="\/manual"[^>]*>Read how it works<\/a>/);

@@ -18,8 +18,7 @@
  *
  * WHAT IT DOESN'T SAY, because nothing here does it yet: that Aldershot cut
  * the film at the top (it was cut by hand, and the page says so), a trailer,
- * a version history. Generated pictures, publishing to YouTube and working on
- * a film from Claude are named as not built.
+ * a version history. Publishing to YouTube is named as not built.
  */
 
 import { esc, noDevNotes } from "../shell.ts";
@@ -827,8 +826,12 @@ export function renderLanding(d: LandingData): string {
         <div>${ART.timeline}<div class="ft-t">A timeline for your editor</div><div class="ft-p">Premiere and Resolve open it. Each shot carries a marker with its source.</div></div>
         <div>${ART.limit}<div class="ft-t">Spending has a limit</div><div class="ft-p">Every account has a monthly limit, and jobs stop when it is reached. Your keys stay sealed.</div></div>
         <div>${ART.facts}<div class="ft-t">Check the facts</div><div class="ft-p">Switch it on and every claim is traced to a source, and the export says what backs what.</div></div>
+        <div>${ART.moves}<div class="ft-t">Moves an editor makes</div><div class="ft-p">Stop somebody mid-word, land every face in the same place, run a line back, cut to the answer. <a href="/manual" style="color:inherit;text-decoration:underline;text-underline-offset:3px">See each one</a>.</div></div>
+        <div>${ART.chat}<div class="ft-t">Work on it from Claude</div><div class="ft-p">Connect your own Claude chat. It can write a film, look at it, and change it with you.</div></div>
+        <div>${ART.watch}<div class="ft-t">Watch what changed</div><div class="ft-p">Each change plays back on the shot it was made to, with its own Undo.</div></div>
+        <div>${ART.look}<div class="ft-t">One look over the whole film</div><div class="ft-p">Six finishes, from black and white to old print. Clips from different places are matched to each other.</div></div>
       </div>
-      <div style="margin-top:18px;display:flex;gap:10px 22px;flex-wrap:wrap;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.55)"><span style="color:rgba(236,236,241,0.8)">Not built yet</span><span>Publishing to YouTube (planned)</span><span>Generated pictures (planned)</span><span>Working on a film from Claude (being researched)</span></div>
+      <div style="margin-top:18px;display:flex;gap:10px 22px;flex-wrap:wrap;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.55)"><span style="color:rgba(236,236,241,0.8)">Not built yet</span><span>Publishing to YouTube (planned)</span></div>
     </div>
   </div>
 

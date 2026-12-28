@@ -48,6 +48,10 @@ export const ART = {
   music: `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"></path><circle cx="7" cy="18" r="2"></circle><circle cx="17" cy="16" r="2"></circle></svg>`,
   timeline: `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h9M14 7h7M3 12h5M10 12h11M3 17h12M17 17h4"></path></svg>`,
   limit: `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 17a8 8 0 1 1 13 0M12 13l4-4"></path></svg>`,
+  chat: `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H11l-4.5 4v-4H4z"></path><path d="M8 9h8M8 12.5h5"></path></svg>`,
+  look: `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><path d="M12 4v16M12 8l6-1.5M12 12.5h8M12 16.5l6 .5"></path></svg>`,
+  watch: `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v9H3zM3 19h4M10 19h4M17 19h4"></path><path d="M10.5 8.6v4l3.4-2z"></path></svg>`,
+  moves: `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"></path><circle cx="12" cy="10.5" r="2.4"></circle><path d="M8 16.5c.8-2 2.2-3 4-3s3.2 1 4 3"></path></svg>`,
   facts: `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10c-4-2-7-5.5-7-10V6z"></path><path d="M9 12l2 2l4-4"></path></svg>`,
   chevron: `<svg class="ln-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="rgba(236,236,241,0.5)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;transition:transform .2s"><path d="M9 5l7 7-7 7"></path></svg>`,
 } as const;

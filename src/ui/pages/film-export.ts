@@ -145,7 +145,7 @@ export function renderFilmExport(d: { projectId: string; title: string; length: 
     <a href="${p}" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back</a>
     <div style="margin-top:10px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.title)}</span>
-      <span data-content style="font-size:${SIZE.secondary};color:${C.ink45};font-variant-numeric:tabular-nums">${esc(d.length)}</span>
+      <span data-content style="font-size:${SIZE.secondary};color:${C.ink45};font-variant-numeric:tabular-nums">${esc(d.renderLength ?? d.length)}</span>
     </div>
     ${filmBlock(d)}
     ${keepSwitch(d.projectId, d.keeps === true)}
