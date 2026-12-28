@@ -112,10 +112,11 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
   const says = (h: string, c: string): [string, string, string] | null => {
     const v = body(c), first = v.split("|")[0].trim(), on = /\|\s*on\s*["\u201C]([^"\u201D]+)/.exec(v), at = on ? "On \u201C" + on[1] + "\u201D" : "";
     if (h === "closer") return ["Jumps in on " + quote(first, 40), "No longer jumps in on " + quote(first, 40), "Closer"];
-    if (h === "on screen") return ["Puts " + quote(first, 60) + " on the screen", "Takes " + quote(first, 60) + " off the screen", "Words"];
+    if (h === "on screen") return ["Puts " + quote(first, 60) + (/\|\s*behind\b/i.test(v) ? " behind them" : " on the screen"), "Takes " + quote(first, 60) + " off the screen", "Words"];
     if (h === "circle") return ["Puts a ring round " + (/^[\d\s]+$/.test(first) ? "a place in it" : first), "Takes the ring off", "Ring"];
     if (h === "arrow") return ["Points an arrow at " + (/^[\d\s]+$/.test(first) ? "a place in it" : first), "Takes the arrow off", "Arrow"];
     if (h === "light sweep") return ["Light goes across the cut into it", "Takes the light off the cut", "Light"];
+    if (h === "them in colour" || h === "them in color") return ["Only they are in colour", "Everything is in colour again", "In colour"];
     if (h === "stutter") return ["Catches as it starts", "No longer catches as it starts", "Stutter"];
     if (h === "hold") return ["Stays on them after they finish", "Cuts away when they finish", "Hold"];
     if (h === "slow") return ["Slows the clip down", "Plays the clip at its own speed", "Slower"];
@@ -127,7 +128,7 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     if (h === "music up" || h === "music down" || h === "music back" || h === "hold music") return [({ "music up": "Turns the music up", "music down": "Turns the music down", "music back": "Brings the film\u2019s music back", "hold music": "Puts hold music on" } as Record<string, string>)[h], "The music is as it was", "Sound"];
     return at || h ? null : null;
   };
-  const SMALL = ["slow", "closer", "on screen", "circle", "arrow", "light sweep", "stutter", "hold", "freeze", "face lock", "side by side", "sound out", "no music", "music up", "music down", "music back", "hold music"];
+  const SMALL = ["slow", "closer", "on screen", "circle", "arrow", "light sweep", "stutter", "them in colour", "them in color", "hold", "freeze", "face lock", "side by side", "sound out", "no music", "music up", "music down", "music back", "hold music"];
   const timeless = (c: string): string => c.replace(/\|\s*[\d.]+ seconds?\s*(?=[|\]])/, ""), starts = (t: string): string => span(t).split(/[-\u2013]/)[0].trim();
   const change = (a: WatchShot, b: WatchShot): Array<[string, string, string]> => {
     const out: Array<[string, string, string]> = [], ca = cues(a.t), cb = cues(b.t), wa = words(a.t), wb = words(b.t), gone = ca.filter((c) => cb.indexOf(c) < 0), come = cb.filter((c) => ca.indexOf(c) < 0);

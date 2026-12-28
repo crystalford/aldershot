@@ -82,6 +82,17 @@ RUN mkdir -p /opt/faces \
 # the headless build, which has no windows in it. The build fails if the model
 # doesn't load.
 RUN /opt/venv/bin/pip install --no-cache-dir opencv-python-headless
+# ── Whoever is in a clip, cut out of it ─
+#
+# container/cutout.py says how much of each pixel is a person, for words to
+# stand behind them (src/film-cutout.ts). U2-Net trained on people (Qin and
+# others), Apache 2.0, ONNX, run by the onnxruntime already here. MODNet, a
+# seventh of the size, left holes in dark clothes and hair. Pinned to one
+# revision and checked by hash, as the others are.
+RUN mkdir -p /opt/cutout \
+  && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o /opt/cutout/u2net-human.onnx \
+     https://huggingface.co/tomjackson2023/rembg/resolve/cd3a3d6767a7859efea31ef0f2f373582cf06d82/u2net_human_seg.onnx \
+  && echo "01eb6a29a5c4d8edb30b56adad9bb3a2a0535338e480724a213e0acfd2d1c73c  /opt/cutout/u2net-human.onnx" | sha256sum -c -
 # RNNoise model for the arnndn denoise filter (enhance-audio) — a general-
 # purpose model, not fine-tuned per-user; bundled at build time so no network
 # fetch happens per request. See https://github.com/richardpl/arnndn-models.
@@ -148,8 +159,9 @@ COPY follow.mjs .
 COPY hold.mjs .
 COPY facemap.py .
 COPY pointmap.py .
+COPY cutout.py .
 COPY models/ models/
-RUN /opt/venv/bin/python -c "import facemap, pointmap; facemap.detector(); facemap.Marks()"
+RUN /opt/venv/bin/python -c "import cutout, facemap, pointmap; facemap.detector(); facemap.Marks(); cutout.net()"
 COPY render.mjs .
 EXPOSE 8080
 CMD ["node", "render.mjs"]

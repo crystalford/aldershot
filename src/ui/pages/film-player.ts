@@ -106,6 +106,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
         <video class="now-spare" muted playsinline preload="auto" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>
         <div class="now-tiles" hidden style="position:absolute;inset:0;overflow:hidden;background:#000"></div>
         <canvas class="now-back" width="640" height="360" hidden style="position:absolute;inset:0;width:100%;height:100%"></canvas>
+        ${CUT_STAGE}
         <div class="now-title"${first.title || first.over ? "" : " hidden"} style="position:absolute;inset:0;z-index:2;pointer-events:none">${dataWords(first.title ?? (first.over ? OVER_OPEN + first.over + "</svg>" : ""))}</div>
         ${shots.some((x) => x.stage) ? `<style>${FILM_FONT_CSS}</style><canvas class="now-scene" width="960" height="540" hidden style="position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover"></canvas>` : ""}
         ${youSvg("now-you", first.look !== "you")}
@@ -153,6 +154,14 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
     ${o.under ?? ""}
   </aside>`;
 }
+
+/**
+ * WHOEVER IS IN A CLIP, CUT OUT OF IT (src/film-cutout.ts): the clip again from
+ * the cut-out video, then the words behind them, then them. All of it from one
+ * video, so a moving arm and its edge are never a frame apart; the clip under
+ * it keeps the time and the sound.
+ */
+const CUT_STAGE = `<video class="now-cut" muted playsinline preload="auto" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></video><canvas class="now-round" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none"></canvas><div class="now-behind" data-content hidden style="position:absolute;inset:0;pointer-events:none"></div><canvas class="now-them" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none"></canvas>`;
 
 /**
  * The player's script: the drawing engine and `shotAt` as their own source,
@@ -454,6 +463,82 @@ function mount(root, dataEl, drive) {
     const all = kept.filter(Boolean), at = Math.min(0.999, (lt - w.at) / Math.max(0.05, sh.dur - w.at)), c = all[all.length - 1 - Math.floor(at * all.length)];
     backEl.hidden = !c;
     if (c) backEl.getContext("2d").drawImage(c, 0, 0);
+  };
+  /* WHOEVER IS IN THE CLIP, CUT OUT OF IT (src/film-cutout.ts). The video of it has the picture in its top half and where they are in its bottom half: the first goes on one canvas, grey where it is asked for, the words over that, and them on another, by a small program for the graphics card. Both are framed as the clip is, from the clip's own style, and the clip goes on under them for its sound and its time. Until the first frame of it is there, and on a machine that can't, the clip is what is seen. */
+  const cutEl = q("now-cut"), roundEl = q("now-round"), behindEl = q("now-behind"), themEl = q("now-them");
+  let gl = null, glBroke = false, behindWas = "", cutAt = -1;
+  const glOf = () => {
+    if (gl || glBroke) return gl;
+    try {
+      const g = themEl.getContext("webgl", { premultipliedAlpha: true, alpha: true, preserveDrawingBuffer: true });
+      const make = (kind, src) => { const s = g.createShader(kind); g.shaderSource(s, src); g.compileShader(s); return s; };
+      const p = g.createProgram();
+      g.attachShader(p, make(g.VERTEX_SHADER, "attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}"));
+      g.attachShader(p, make(g.FRAGMENT_SHADER, "precision mediump float;uniform sampler2D t;varying vec2 v;void main(){float m=texture2D(t,vec2(v.x,.501+v.y*.498)).g;m=clamp((m-.06)/.88,0.,1.);gl_FragColor=vec4(texture2D(t,vec2(v.x,v.y*.499)).rgb*m,m);}"));
+      g.linkProgram(p);
+      if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error("no program");
+      g.useProgram(p);
+      g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer());
+      g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW);
+      const a = g.getAttribLocation(p, "a");
+      g.enableVertexAttribArray(a); g.vertexAttribPointer(a, 2, g.FLOAT, false, 0, 0);
+      g.bindTexture(g.TEXTURE_2D, g.createTexture());
+      for (const [k, x] of [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]]) g.texParameteri(g.TEXTURE_2D, k, x);
+      gl = g;
+    } catch (e) { glBroke = true; }
+    return gl;
+  };
+  const cutOpen = (c) => {
+    if (cutEl.getAttribute("src") === c.src) return;
+    cutEl.setAttribute("src", c.src); cutAt = -1; roundEl.width = themEl.width = c.w; roundEl.height = themEl.height = c.h;
+  };
+  if (cutEl) for (const x of ["loadeddata", "seeked"]) cutEl.addEventListener(x, () => { if (!playing) render(); });
+  /* Says whether the words that go behind them are left to this: where it can't be done at all, they go over the picture. */
+  const cutOut = (k, sh, lt, want, moving) => {
+    if (!cutEl) return false;
+    const c = sh.look === "clip" && !sh.scene ? sh.cutout : null;
+    const off = () => { roundEl.hidden = themEl.hidden = behindEl.hidden = true; behindWas = ""; return !glBroke; };
+    if (!c || glBroke) {
+      if (!cutEl.paused) cutEl.pause();
+      /* The next shot's is opened while this one plays, so it starts with it. */
+      const next = !c && shots[k + 1], n = next && next.look === "clip" && !next.scene && next.cutout;
+      if (n && !glBroke) { cutOpen(n); const to = Math.max(0, next.clip.fromS - n.from); if (cutEl.readyState >= 1 && !cutEl.seeking && Math.abs(cutEl.currentTime - to) > 0.02) { try { cutEl.currentTime = to; } catch (e) {} } }
+      return off();
+    }
+    cutOpen(c);
+    /* What is run back, and what a title is coming out of, are pictures of their own. */
+    if ((sh.rewind && lt >= sh.rewind.at) || (sh.mix && playing && lt < sh.mix.dur)) return off();
+    /* In step with the clip and not with the clock: it is the clip it has to agree with. */
+    const at = Math.max(0, (moving && !clipEl.seeking && clipEl.readyState >= 2 ? clipEl.currentTime : want) - c.from), rate = clipEl.playbackRate || 1, far = (cutEl.currentTime || 0) - at;
+    if (moving && !clipEl.paused) {
+      if (Math.abs(far) > 0.25) { try { cutEl.currentTime = at; } catch (e) {} }
+      /* A little out is brought back by going a little faster or slower: a jump would show. */
+      const pace = rate * (Math.abs(far) > 0.02 ? 1 - Math.max(-0.12, Math.min(0.12, far)) : 1);
+      if (Math.abs(cutEl.playbackRate - pace) > 0.005) cutEl.playbackRate = pace;
+      if (cutEl.paused) cutEl.play().catch(() => {});
+    } else {
+      if (!cutEl.paused) cutEl.pause();
+      if (Math.abs(far) > 0.02 && !cutEl.seeking) { try { cutEl.currentTime = at; } catch (e) {} }
+    }
+    if (cutEl.readyState < 2 || (cutEl.seeking && cutAt < 0)) return off();
+    if (cutAt !== cutEl.currentTime && !cutEl.seeking) {
+      const g = glOf();
+      if (!g) return off();
+      try {
+        roundEl.getContext("2d").drawImage(cutEl, 0, 0, cutEl.videoWidth, cutEl.videoHeight / 2, 0, 0, roundEl.width, roundEl.height);
+        g.viewport(0, 0, themEl.width, themEl.height);
+        g.texImage2D(g.TEXTURE_2D, 0, g.RGB, g.RGB, g.UNSIGNED_BYTE, cutEl);
+        g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+      } catch (e) { glBroke = true; return off(); }
+      cutAt = cutEl.currentTime;
+    }
+    for (const x of [roundEl, themEl]) { x.style.transform = clipEl.style.transform; x.style.transformOrigin = "0 0"; x.style.objectFit = clipEl.style.objectFit || "cover"; x.hidden = false; }
+    themEl.style.filter = clipEl.style.filter;
+    roundEl.style.filter = (clipEl.style.filter + (c.colour ? " grayscale(1)" : "")).trim();
+    const n = (sh.notes || []).find((x) => x.behind && lt >= x.at && lt < x.till), svg = n ? n.svg : "";
+    if (svg !== behindWas) { behindWas = svg; behindEl.innerHTML = svg; const s = behindEl.firstElementChild; if (s) { s.setAttribute("width", "100%"); s.setAttribute("height", "100%"); s.style.display = "block"; } }
+    behindEl.hidden = !svg;
+    return true;
   };
   /* What plays after what is on: the next cut under this line, or what the next shot opens on. Null when that is no clip. */
   const clipAfter = (k, lt) => {
@@ -785,12 +870,14 @@ function mount(root, dataEl, drive) {
     const said = sh.clip && clipEl && clipEl.getAttribute("src") === sh.clip.src ? (clipEl.currentTime || 0) - (sh.clip.fromS || 0) : lt;
     const over = Boolean(sh.clip && sh.clip.sound && sh.clip.bleep && !sh.scene && sh.clip.bleep.some((x) => said >= x[0] && said < x[1]));
     bleeping(playing && over);
+    let cut = false;
     if (sh.look === "clip" && clipEl && sh.clip && !sh.scene) {
       /* A shot of an old film stops where that shot does: its file goes on into the next one. */
       const end = Math.min(sh.clip.durS ? Math.max(0, sh.clip.durS - 0.05) : Infinity, sh.clip.tillS ? Math.max(0, sh.clip.tillS - sh.clip.fromS - 0.05) : Infinity);
       /* From where it comes in: the start of an upload, the moment's start in a video from the library. */
       const speed = (sh.clip.view && sh.clip.view.rate) || 1, st = sh.stutter ? stutterAt(lt, STUTTER_FRAMES, STUTTER_PLAYS) : null, far = (st ? st.far : lt) * speed;
       const want = (sh.clip.fromS || 0) + Math.min(far, end);
+      const again = Boolean(st && st.again >= 0);
       frameClip(clipEl, sh.clip.view, lt / Math.max(0.1, sh.dur));
       const loud = over ? 0 : sh.clip.sound ? heardAt(sh.heard, lt) : 1;
       if (clipEl.volume !== loud) clipEl.volume = loud;
@@ -802,7 +889,8 @@ function mount(root, dataEl, drive) {
         if (!clipEl.paused) clipEl.pause();
         if (off > 0.05) { try { clipEl.currentTime = want; } catch (e) {} }
       }
-    }
+      if (cutEl) cut = cutOut(k, sh, lt, again ? (sh.clip.fromS || 0) + st.again / 30 : want, playing && far < end && !again);
+    } else if (cutEl) cut = cutOut(k, sh, lt, 0, false);
     /* The take over the picture runs on the same clock, from its own start, and holds its last frame if the shot is longer. */
     if (sh.inset && insetEl) {
       const end = sh.inset.durS ? Math.max(0, sh.inset.durS - 0.05) : Infinity;
@@ -853,7 +941,7 @@ function mount(root, dataEl, drive) {
     }
     /* Words on the screen over what is on (src/film-over.ts), each from its moment. */
     if (noteEl) {
-      const n = (sh.notes || []).find((x) => lt >= x.at && lt < x.till), svg = n ? n.svg : "";
+      const n = (sh.notes || []).find((x) => !(x.behind && cut) && lt >= x.at && lt < x.till), svg = n ? n.svg : "";
       if (svg !== noteWas) { noteWas = svg; noteEl.innerHTML = svg; noteEl.hidden = !svg; const s = noteEl.firstElementChild; if (s) { s.setAttribute("width", "100%"); s.setAttribute("height", "100%"); s.style.display = "block"; } }
     }
     /* A montage: the picture that is on, redrawn only when what is drawn changes, so a picture isn't set again thirty times a second. */

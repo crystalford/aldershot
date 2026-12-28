@@ -21,6 +21,7 @@
  * model's of this app's (invariant 2). Nothing is fetched here: a link is a
  * link (invariant 9).
  */
+import { BEHIND_LETTERS } from "./film-cutout.ts";
 import { postAt } from "./film-post-at.ts";
 import { markOf, MARK_LETTERS, MARKS_MOST, type Mark } from "./film-mark.ts";
 import { CLOSER_MOST, ON_LETTERS, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, type Over } from "./film-over.ts";
@@ -53,9 +54,9 @@ export const KINDS: Record<string, Cue["kind"]> = {
 };
 export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "note"] as const;
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
-const CUE = /\[\s*(side by side|run it back|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
+const CUE = /\[\s*(side by side|run it back|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
-export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", "stutter"]);
+export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", "stutter", "them in colour", "them in color"]);
 /** What the music does (decision 109), as a script says it. */
 export const MUSIC_WORDS: Record<Exclude<MusicHere, "plain">, string> = { up: "music up", down: "music down", none: "no music", out: "sound out", hold: "hold music", film: "music back" };
 const MUSIC_SAID = new Map(Object.entries(MUSIC_WORDS).map(([k, v]) => [v, k as MusicHere]));
@@ -236,6 +237,10 @@ function markIn(shape: "circle" | "arrow", text: string): Mark | string {
   if (words.length > MARK_LETTERS) return `has more beside it than can be read. Keep it to ${MARK_LETTERS} letters.`;
   return markOf({ shape, at: face ? "face" : nums, ...(stays && !face ? { stays: true } : {}), ...(after && !on ? { after: Number(after) } : {}), ...(words ? { text: words } : {}), ...(on ? { on: bareWords(on) } : {}) }) ?? "is off the picture. Across and down are from 0 to 100, and a ring is 3 to 80 wide.";
 }
+/** Only whoever is in the clip is in colour, in either spelling. */
+const IN_COLOUR = /^them in colou?r$/;
+/** Words on the screen that stand behind whoever is in the clip. */
+const BEHIND = /^behind(?: (?:them|him|her|it|the person))?$/i;
 export interface Said { words: string; /** What is on the screen over them, and the words it jumps in on (src/film-over.ts). */ over?: Over; /** What the music does under them, or from them on. */ music?: MusicHere; cues: Cue[]; /** Its cues were all asked for with nothing said over them. */ quiet: Cue[] }
 /**
  * A paragraph, as the words said and the cues under them, in order. Words with
@@ -281,21 +286,22 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
         else has.marks = [...(has.marks ?? []), mark];
         continue;
       }
-      const [text, ...rest] = m[2].split("|").map((x) => x.trim()), on = rest.map((x) => /^on\s+(\S.*)$/i.exec(x)?.[1]).find(Boolean), say = text.replace(/^["“]([^"“”]*)["”]$/, "$1").trim();
+      const [text, ...more] = m[2].split("|").map((x) => x.trim()), behind = more.some((x) => BEHIND.test(x)), rest = more.filter((x) => !BEHIND.test(x)), on = rest.map((x) => /^on\s+(\S.*)$/i.exec(x)?.[1]).find(Boolean), say = text.replace(/^["“]([^"“”]*)["”]$/, "$1").trim();
       if (!say) problems.push(`${short} doesn’t say what goes on the screen.`);
       else if (say.length > OVER_LETTERS) problems.push(`${short} is more than can be read over a shot. Keep it to ${OVER_LETTERS} letters.`);
-      else if (rest.length && !on) problems.push(`${short} can only say which word it comes up on, like | on "never".`);
+      else if (rest.length && !on) problems.push(`${short} can only say which word it comes up on, like | on "never", and that it goes behind them.`);
+      else if (behind && say.length > BEHIND_LETTERS) problems.push(`${short} is more than goes behind somebody. Keep it to ${BEHIND_LETTERS} letters, or leave out “behind them”.`);
       else if ((has.words?.length ?? 0) >= OVER_WORDS_MOST) problems.push(`One shot has more than ${OVER_WORDS_MOST} things on the screen.`);
-      else has.words = [...(has.words ?? []), { text: say, ...(on ? { on: bareWords(on) } : {}) }];
+      else has.words = [...(has.words ?? []), { text: say, ...(on ? { on: bareWords(on) } : {}), ...(behind ? { behind: true as const } : {}) }];
       continue;
     }
     const bare = m[1].toLowerCase().replace(/\s+/g, " ");
     if (m[2] === undefined && !BARE.has(bare)) continue;
-    if (m[2] === undefined && (bare === "light sweep" || bare === "stutter")) {
+    if (m[2] === undefined && (bare === "light sweep" || bare === "stutter" || IN_COLOUR.test(bare))) {
       const words = paragraph.slice(at, m.index).trim();
       if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
       at = m.index + m[0].length;
-      (open.over ??= {})[bare === "stutter" ? "stutter" : "sweep"] = true;
+      (open.over ??= {})[bare === "stutter" ? "stutter" : bare === "light sweep" ? "sweep" : "colour"] = true;
       continue;
     }
     if (m[2] === undefined && bare === "face lock") {
@@ -409,6 +415,8 @@ Rules:
 - To open the film on its strongest moment before its title, write [cold open: "their words"] on its own as the first thing in the script. The words are exact, five to twenty seconds of somebody who is heard later in the film, and the film has to come back to them. Aldershot writes in the clip and the title.
 - For one look over the whole film, write [finish: cold] on a line of its own at the top. There are six: house (what every film has), soft glow, old print, black and white, cold, vivid. [match the clips], also on a line of its own, brings footage from different places to about the same brightness, contrast and colour. Both are for the whole film, never one shot, and nobody asks for either without a reason.
 - To put a few words of mine on the screen over somebody talking, or over my own line, write [on screen: He voted against it. Twice. | on "never"] under it. "on" is the word it comes up on, out of the words that are being said; leave it out and it is there from the start. It is for correcting them as they say it, or saying what it means. Under ten words, and nothing the film can't back up. It never just repeats what is being said.
+- To set a few words large behind the person in a clip, the way a title stands behind somebody in a film, write [on screen: Eleven years | behind them] under it, with | on "never" as well if they come up on a word. One to four words, over a clip of one or two people with room beside or above them. Once or twice in a film.
+- To keep the person in a clip in colour while everything round them goes grey, write [them in colour] under it. For picking one person out, once or twice in a film. It does nothing in footage that is already black and white.
 - To leave me a note about a shot, write [note: The date here is a guess, check it] under it. I see it on the shot's page and in the storyboard, and it is never on the film. Any note already there is mine: keep it, and do what it asks if it asks for something.
 - To show something posted on X, write [post: https://x.com/name/status/123] under the line, with its real address. Who wrote it, what they wrote and the day are read from the post. Never write out a post's words yourself, and never give an address you haven't got.
 - To point at something in a clip, write [circle: the face | "Eleven years. No comment." | on "never"] or [arrow: 62 40 | "The date"] under it. "the face" goes round the face in the picture and stays with it as they move; otherwise give how far across and down the picture it is in hundredths, at the moment it comes up, and for a ring a third number for how wide: it stays with that too, and goes when that goes out of sight. The words beside it and the word it comes up on can both be left out. Look at the shot first: a ring in the wrong place is worse than none. One or two in a film, and only where a viewer would miss it.

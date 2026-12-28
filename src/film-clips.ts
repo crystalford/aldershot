@@ -47,6 +47,7 @@ import { clipsOfFind, type Find } from "./film-crew.ts";
 import { lookOf, type ClipLook, type ComputedFilm, type FilmPlan, type SectionRule } from "./film-plan.ts";
 import { pictureNeed, type BlockRef } from "./film-needs.ts";
 import { readFace, type KeptFace } from "./face-lock.ts";
+import type { KeptCutout } from "./film-cutout.ts";
 import type { KeptPoint } from "./film-follow.ts";
 import { ulid } from "./id.ts";
 
@@ -132,6 +133,8 @@ export interface FilmClip {
   face?: KeptFace;
   /** Where things pointed at in its file are (src/film-follow.ts), in a film that points at any. */
   points?: KeptPoint[];
+  /** What has been cut out of its file (src/film-cutout.ts), in a film that asks for any. */
+  cutouts?: KeptCutout[];
   /** Its own sound is the shot's sound ("Use its own sound"). */
   ownSound: boolean;
   /** For a still copied from a stock library (src/stock-nasa.ts): who it is credited to, where it was copied from, and the terms it is used under. Null on everything the person brought. */
