@@ -138,5 +138,5 @@ export function morningSays(m: Morning | null, now = Date.now()): string | null 
 /** The switch on the board, and what it does. */
 export const NIGHT_ON = "Look again every night";
 export const NIGHT_OFF = "Stop looking every night";
-export const NIGHT_SAYS = "Scout runs this cut's sentence again each night and says here in the morning what's new.";
+export const NIGHT_SAYS = "Scout looks again each night, and says here in the morning what is new.";
 export const NIGHT_SAYS_FILM = "Scout looks again each night for the shots still waiting for a find, and says here in the morning what's new.";

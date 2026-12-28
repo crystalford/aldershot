@@ -21,6 +21,7 @@ import { CLIP_KINDS, clipOf, clipRules, clipSoundAt, filmClips, isPhoto, piecesO
 import { isLook, LOOK_NAME, type Look } from "./picture-look.ts";
 import { depthToRead, drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
 import { huntRuns } from "./film-hunt-run.ts";
+import { whereNow } from "./film-moved.ts";
 import { ulid } from "./id.ts";
 import type { LinkCheck } from "./link-check.ts";
 import { addToPlan, scriptToFilm, type FilmOf, type ScriptIn } from "./film-script.ts";
@@ -924,6 +925,20 @@ export async function getSitting(db: D1Database, projectId: string): Promise<{ i
     .bind(projectId)
     .first<{ items: string; created_at: number }>();
   return row ? { items: readSitting(row.items), at: row.created_at } : null;
+}
+
+/** Today's sitting on the film as it is now. A change of script moves shots (src/film-moved.ts): each thing goes where its shot went, and one whose shot is gone goes with it. Null when none was made or none of it is left. */
+export async function sittingNow(db: D1Database, projectId: string, now: Pick<FilmNow, "film">): Promise<SitItem[] | null> {
+  const kept = await getSitting(db, projectId);
+  if (!kept) return null;
+  const has = (r: BlockRef) => Boolean(now.film.sections.find((s) => s.id === r.section)?.blocks[r.i]);
+  const items: SitItem[] = [];
+  for (const it of kept.items) {
+    if (has(it.ref)) { items.push(it); continue; }
+    const at = await whereNow(db, projectId, `${it.ref.section}:${it.ref.i}`), [section, i] = (at ?? "").split(":"), ref = { section, i: Number(i) };
+    if (at && has(ref)) items.push({ ...it, ref });
+  }
+  return items.length ? items : null;
 }
 
 /** A new plan for today's sitting, from the film as it stands. A new row; the old plans stay. */

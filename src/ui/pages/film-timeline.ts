@@ -82,7 +82,7 @@ export function timeTracks(projectId: string, film: ComputedFilm, w: ScriptWith,
   const total = Math.max(film.totalS, 1);
   const { tick, say } = rulerOf(total);
   let ruler = "";
-  for (let s = 0; s <= total; s += tick) ruler += `<i style="left:${part(s, total)}"></i>${s % say === 0 ? `<span data-content style="left:${part(s, total)}">${fmt(s)}</span>` : ""}`;
+  for (let s = 0; s <= total; s += tick) ruler += `<i style="left:${part(s, total)}"></i>${s % say === 0 ? `<span data-content style="left:${part(s, total)}${s > total * 0.95 ? ";transform:translateX(-100%);padding:0 5px 0 0" : ""}">${fmt(s)}</span>` : ""}`;
   const tiles = film.sections
     .flatMap((s) => cardsOf(s, w.shots).map((idx) => {
       const at = (i: number) => `${s.id}:${i}`;

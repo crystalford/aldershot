@@ -158,11 +158,11 @@ test("the plan page, the film page and the Scout board each show the step, and k
   assert.equal(readFileSync("src/ui/pages/board.ts", "utf8").match(/\(live \? liveScript\(\) : ""\)/g)?.length, 2, "both of the board's ways out keep it live");
   assert.doesNotMatch(renderBoard({ projectId: "p1", beats: [], verifiedMoments: 0, crowdRows: 0 } as never), /film-live|Scout is out/);
   /* The header's word follows his job: working while it runs, even on a run once stopped; not running when it isn't. */
-  const meta = (scoutNow: JobNow | undefined, stopped: boolean) => /1 beat · ([a-z ]+)</.exec(renderBoard({ projectId: "p1", beats: [{ id: "b", role: "subject", name: "n", behaviour: "x", needMin: 1, rows: [], queriesTried: 0 }], verifiedMoments: 0, crowdRows: 0, stopped, scoutNow } as never))?.[1];
-  assert.equal(meta(ON, true), "working");
-  assert.equal(meta({ ...ON, running: false }, false), "not running");
-  assert.equal(meta({ ...ON, running: false }, true), "stopped at saturation");
-  assert.equal(meta(undefined, false), "working", "with no job read, as it was");
+  const meta = (scoutNow: JobNow | undefined, stopped: boolean) => /against the source\. (He [^<]+)</.exec(renderBoard({ projectId: "p1", beats: [{ id: "b", role: "subject", name: "n", behaviour: "x", needMin: 1, rows: [], queriesTried: 0 }], verifiedMoments: 0, crowdRows: 0, stopped, scoutNow } as never))?.[1];
+  assert.equal(meta(ON, true), "He is still looking.");
+  assert.equal(meta({ ...ON, running: false }, false), "He isn’t looking now.");
+  assert.equal(meta({ ...ON, running: false }, true), "He has finished looking.");
+  assert.equal(meta(undefined, false), "He is still looking.", "with no job read, as it was");
 });
 
 test("who is at work on a film: only what is running, Scout on the film's newest run", async () => {

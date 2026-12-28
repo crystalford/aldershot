@@ -365,7 +365,8 @@ function costPanel(cost: NonNullable<SettingsData["cost"]>): string {
    * The two sentences below are signed off in check-fidelity.cjs with the
    * rest of this owner-only panel, which no design draws.
    */
-  const wastedNote = cost.wasted.count
+  /* Under a cent is nothing to watch. */
+  const wastedNote = cost.wasted.count && cost.wasted.cost >= 0.005
     ? `<div style="font-size:${SIZE.secondary};color:${ACCENT.red};margin-top:10px;line-height:1.55"><span data-content>${usd(
         cost.wasted.cost,
       )}</span><span> of that bought nothing &mdash; </span><span data-content>${

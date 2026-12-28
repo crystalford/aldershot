@@ -61,12 +61,12 @@ export interface Chip {
 const INK_CHIP = "rgba(236,236,241,0.08)";
 
 export const ACQ_CHIP: Record<AcqState, Chip> = {
-  owned: { label: "YOURS", color: ACCENT.green, bg: accentBg(ACCENT.green) },
-  scouted: { label: "SCOUTED", color: C.ink45, bg: INK_CHIP },
-  mission: { label: "MISSION", color: ACCENT.gold, bg: accentBg(ACCENT.gold) },
-  fetching: { label: "FETCHING", color: ACCENT.cyan, bg: accentBg(ACCENT.cyan) },
-  matching: { label: "MATCHING", color: ACCENT.cyan, bg: accentBg(ACCENT.cyan) },
-  verified: { label: "ACQUIRED · VERIFIED", color: ACCENT.green, bg: accentBg(ACCENT.green) },
+  owned: { label: "You have it", color: ACCENT.green, bg: accentBg(ACCENT.green) },
+  scouted: { label: "Found", color: C.ink45, bg: INK_CHIP },
+  mission: { label: "On your list", color: ACCENT.gold, bg: accentBg(ACCENT.gold) },
+  fetching: { label: "On its way", color: ACCENT.cyan, bg: accentBg(ACCENT.cyan) },
+  matching: { label: "Being lined up", color: ACCENT.cyan, bg: accentBg(ACCENT.cyan) },
+  verified: { label: "You have it, checked", color: ACCENT.green, bg: accentBg(ACCENT.green) },
 };
 
 /**
@@ -91,24 +91,24 @@ export const ACQ_CHIP: Record<AcqState, Chip> = {
  */
 export type CrowdKind = "crowd" | "trace" | "unbacked";
 export const CROWD_CHIP: Record<CrowdKind, Chip> = {
-  crowd: { label: "CROWD", color: ACCENT.cyan, bg: accentBg(ACCENT.cyan) },
-  trace: { label: "TRACE", color: ACCENT.gold, bg: accentBg(ACCENT.gold) },
-  unbacked: { label: "NOT IN THE SOURCE", color: ACCENT.red, bg: accentBg(ACCENT.red) },
+  crowd: { label: "People point to it", color: ACCENT.cyan, bg: accentBg(ACCENT.cyan) },
+  trace: { label: "A copy", color: ACCENT.gold, bg: accentBg(ACCENT.gold) },
+  unbacked: { label: "Not in the source", color: ACCENT.red, bg: accentBg(ACCENT.red) },
 };
 
 /** How the footage would arrive, which is a different question from where it is now. */
 export type Route = "yours" | "feed" | "mission";
 export const ROUTE_CHIP: Record<Route, Chip> = {
-  yours: { label: "ALREADY YOURS", color: ACCENT.green, bg: accentBg(ACCENT.green) },
-  feed: { label: "AUTO · open feed", color: ACCENT.green, bg: accentBg(ACCENT.green) },
-  mission: { label: "MISSION · you grab it", color: ACCENT.gold, bg: accentBg(ACCENT.gold) },
+  yours: { label: "Yours already", color: ACCENT.green, bg: accentBg(ACCENT.green) },
+  feed: { label: "It can be fetched for you", color: ACCENT.green, bg: accentBg(ACCENT.green) },
+  mission: { label: "You would have to bring it in", color: ACCENT.gold, bg: accentBg(ACCENT.gold) },
 };
 
 export type BeatRole = "subject" | "counter" | "context";
 export const ROLE_CHIP: Record<BeatRole, Chip> = {
-  subject: { label: "SUBJECT", color: C.ink, bg: "rgba(236,236,241,0.1)" },
-  context: { label: "CONTEXT", color: ACCENT.gold, bg: accentBg(ACCENT.gold) },
-  counter: { label: "COUNTERPOINT", color: ACCENT.green, bg: accentBg(ACCENT.green) },
+  subject: { label: "Your point", color: C.ink, bg: "rgba(236,236,241,0.1)" },
+  context: { label: "Background", color: ACCENT.gold, bg: accentBg(ACCENT.gold) },
+  counter: { label: "The other side", color: ACCENT.green, bg: accentBg(ACCENT.green) },
 };
 
 export interface BoardRow {
@@ -243,7 +243,7 @@ export function sourcedMeter(beats: BoardBeat[]): Meter {
   const inFlight = rows.filter((r) => r.acq === "mission" || r.acq === "fetching" || r.acq === "matching").length;
   const total = rows.length;
   return {
-    label: "SOURCED",
+    label: "You have",
     pct: total ? Math.round((inHand / total) * 100) : 0,
     pending: total ? Math.round((inFlight / total) * 100) : 0,
     /*
@@ -256,7 +256,7 @@ export function sourcedMeter(beats: BoardBeat[]): Meter {
      * moment" and no reader could reconcile them. ACQ_CHIP already takes
      * care over this: its own label is "ACQUIRED · VERIFIED".
      */
-    text: total ? `${inHand} of ${total} in hand` : "—",
+    text: total ? `${inHand} of ${total}` : "nothing yet",
     color: ACCENT.green,
   };
 }
@@ -275,9 +275,9 @@ export function balanceMeter(beats: BoardBeat[]): Meter {
   const counter = beats.filter((b) => b.role === "counter").reduce((n, b) => n + verified(b), 0);
   const total = subject + counter;
   return {
-    label: "BALANCE",
+    label: "For and against",
     pct: total ? Math.round((subject / total) * 100) : 0,
-    text: total ? `${subject} · ${counter}` : "—",
+    text: total ? `${subject} for, ${counter} against` : "nothing yet",
     /* Gold when there is no other side at all: it is the thing to fix, and a
        bar in the success colour would say the opposite. */
     color: counter === 0 && subject > 0 ? ACCENT.gold : ACCENT.green,
@@ -304,11 +304,11 @@ export interface Gap {
  *
  * ONLY ONCE THE RUN HAS STOPPED. A short beat mid-run is being worked.
  */
-/** "1 query tried", "6 queries tried across 3 families". */
+/** "He tried 1 search", "He tried 6 searches, of 2 kinds". */
 function tried(b: BoardBeat): string {
   const n = b.queriesTried;
-  const head = `${n} quer${n === 1 ? "y" : "ies"} tried`;
-  return b.familiesTried && b.familiesTried > 1 ? `${head} across ${b.familiesTried} families` : head;
+  const head = `He tried ${n} search${n === 1 ? "" : "es"}`;
+  return b.familiesTried && b.familiesTried > 1 ? `${head}, of ${b.familiesTried} kinds` : head;
 }
 
 export function gapsOf(d: BoardData): Gap[] {
@@ -336,10 +336,10 @@ export function gapsOf(d: BoardData): Gap[] {
        * Both found the first time this board was rendered with rows in it.
        */
       why: verified
-        ? `Only ${verified} verified; wanted ${b.needMin}. ${tried(b)}.`
+        ? `He found ${verified}, and it needs ${b.needMin}. ${tried(b)}.`
         : crowd
-          ? `Nothing verified — the crowd points at ${crowd} stretch${crowd === 1 ? "" : "es"} on sources Scout can't read. Bring the capture and it'll verify them.`
-          : `${tried(b)}, nothing verified. Either it doesn't exist or it isn't where these families look — try an interview, or ask a long-time viewer.`,
+          ? `Nothing he could check. People point to ${crowd} moment${crowd === 1 ? "" : "s"} in videos he can’t read: bring ${crowd === 1 ? "it" : "them"} in and he checks ${crowd === 1 ? "it" : "them"}.`
+          : `${tried(b)} and found nothing. It may not exist, or not be anywhere he looks. Somebody who was there could tell you, or you can say it yourself.`,
     });
   }
   return out;
@@ -350,18 +350,18 @@ export function beatStatus(b: BoardBeat, stopped: boolean): { text: string; colo
   const verified = b.rows.filter((r) => r.kind === "verified").length;
   if (!stopped) {
     const crowd = b.rows.filter((r) => r.kind !== "verified").length;
-    return { text: crowd ? `${crowd} crowd` : "searching", color: C.ink45 };
+    return { text: crowd ? `${crowd} to check` : "still looking", color: C.ink45 };
   }
   return verified >= b.needMin
-    ? { text: `${verified} verified`, color: ACCENT.green }
-    : { text: `${verified} of ${b.needMin}`, color: ACCENT.red };
+    ? { text: `${verified} found`, color: ACCENT.green }
+    : { text: `${verified} of ${b.needMin} found`, color: ACCENT.red };
 }
 
 /* ── Rendering ──────────────────────────────────────────────────────────── */
 
 const chip = (c: Chip) =>
   `<span style="display:inline-block;padding:2px 7px;border-radius:${RADIUS.pill};background:${c.bg};` +
-  `color:${c.color};font:500 ${SIZE.meta} ${FONT.mono};letter-spacing:.04em;white-space:nowrap">${esc(c.label)}</span>`;
+  `color:${c.color};font:500 ${SIZE.meta} ${FONT.ui};white-space:nowrap">${esc(c.label)}</span>`;
 
 /** Where in its source a find is: a time, or, in an article, that it is one (its seconds are a place on the page, not a moment to play). */
 const placeIn = (r: { tS: number; host?: string | null }): string => (isArticle(r.host) ? IN_ARTICLE : atTime(r.tS));
@@ -380,54 +380,37 @@ export function atTime(tS: number): string {
 function renderMeter(m: Meter): string {
   return (
     `<div style="display:flex;align-items:center;gap:8px">` +
-    `<span style="font:500 ${SIZE.meta} ${FONT.mono};letter-spacing:.08em;color:${C.ink45}">${esc(m.label)}</span>` +
+    `<span style="font:500 ${SIZE.meta} ${FONT.ui};color:${C.ink45}">${esc(m.label)}</span>` +
     `<div style="width:120px;height:4px;border-radius:2px;background:${C.pill};overflow:hidden;display:flex">` +
     `<div style="height:100%;width:${m.pct}%;background:${m.color}"></div>` +
     /* In flight, dimmer: neither in hand nor a dead end. */
     (m.pending ? `<div style="height:100%;width:${m.pending}%;background:${accentBg(m.color)}"></div>` : "") +
     `</div>` +
-    `<span data-content style="font:400 ${SIZE.meta} ${FONT.mono};color:${C.ink70}">${esc(m.text)}</span></div>`
+    `<span data-content style="font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink70}">${esc(m.text)}</span></div>`
   );
 }
 
 /**
  * The gap block, first on the board.
  *
- * Three actions per gap, which are the three things a person can actually do
- * about a hole: find somebody who said it on the record, go and get the
- * footage the crowd pointed at, or say it themselves. A gap with no action is
- * a complaint.
+ * What a person can do about each is in its sentence: bring the footage in,
+ * ask somebody who was there, or say it themselves. There were three buttons
+ * a gap for those, and none of them had ever done anything.
  */
 function renderGaps(gaps: Gap[]): string {
   if (!gaps.length) return "";
   const rows = gaps
     .map(
       (g) =>
-        `<div style="display:flex;align-items:flex-start;gap:6px 10px;padding:7px 0;flex-wrap:wrap">` +
-        `<span data-content style="font:500 ${SIZE.meta} ${FONT.mono};color:${C.ink45};flex:none;width:22px">${esc(g.beatId)}</span>` +
-        `<div style="flex:1 1 220px;min-width:0">` +
+        `<div style="padding:10px 0 0">` +
         `<div data-content style="font:600 ${SIZE.body} ${FONT.ui};color:${C.ink}">${esc(g.name)}</div>` +
-        `<div data-content style="font:400 ${SIZE.secondary} ${FONT.ui};color:${C.ink70};margin-top:2px">${esc(g.why)}</div></div>` +
-        `<div style="display:flex;gap:6px;flex-wrap:wrap">` +
-        ["Try an interview", "Bring the capture", "Your voice"]
-          .map(
-            (label) =>
-              `<button type="button" style="padding:4px 9px;border:0;border-radius:${RADIUS.pill};background:${C.pill};` +
-              `color:${C.ink70};font:500 ${SIZE.meta} ${FONT.ui};cursor:pointer">${esc(label)}</button>`,
-          )
-          .join("") +
-        `</div></div>`,
+        `<div data-content style="max-width:640px;font:400 ${SIZE.secondary}/1.5 ${FONT.ui};color:${C.ink70};margin-top:2px;text-wrap:pretty">${esc(g.why)}</div></div>`,
     )
     .join("");
-
   return (
-    `<section style="border:1px solid ${accentBg(ACCENT.gold)};border-radius:${RADIUS.card};` +
-    `background:${accentBg(ACCENT.gold)};padding:12px 14px;margin-bottom:14px">` +
-    `<div style="display:flex;align-items:baseline;gap:6px 10px;margin-bottom:4px;flex-wrap:wrap">` +
-    chip({ label: `GAPS · ${gaps.length}`, color: ACCENT.gold, bg: accentBg(ACCENT.gold) }) +
-    `<span style="font:400 ${SIZE.secondary} ${FONT.ui};color:${C.ink70}">` +
-    `what's missing comes first — it's the next thing to do. Each says what was tried, so you can tell ` +
-    `&ldquo;doesn't exist&rdquo; from &ldquo;not found yet&rdquo;.</span></div>` +
+    `<section data-gaps style="border-radius:${RADIUS.card};background:${C.surface};padding:14px 16px;margin-bottom:22px">` +
+    `<div style="font:600 ${SIZE.body} ${FONT.ui};color:${C.ink}">Still missing</div>` +
+    `<div style="font:400 ${SIZE.secondary}/1.5 ${FONT.ui};color:${C.ink45};margin-top:2px">What Scout couldn’t find comes first, because it is the next thing to do.</div>` +
     rows +
     `</section>`
   );
@@ -452,15 +435,15 @@ function nightBlock(d: BoardData): string {
  * to read it here, or the row has been read since.
  */
 export const READ_SAYS = {
-  fetching: "Your computer is fetching that stretch so Scout can read it. Once its words are read the row says whether the quote is there, and if it is, Attach puts it in the cut.",
+  fetching: "Your computer is fetching that stretch so Scout can read it. Then the page says whether the words are there, and if they are you can put them in the cut.",
   already: "Your computer was already asked to fetch that one.",
-  cant: "Scout can't read that video: it publishes no transcript, so there is no quote to check yet. Open at takes you to the moment to watch it yourself.",
-  off: "Scout can't read that video: it publishes no transcript. Set up your computer in Settings and pressing it again sends your computer to fetch it.",
-  gone: "That row has been read since, or isn't this cut's.",
+  cant: "Scout can't read that video: its words aren't published, so there is nothing to check yet. Open it at the moment and watch it yourself.",
+  off: "Scout can't read that video: its words aren't published. Set up your computer in Settings, press it again, and your computer fetches it.",
+  gone: "That one has been read since, or isn't in this project.",
 } as const;
 export const readSays = (word: string | undefined): string | null => (word && Object.hasOwn(READ_SAYS, word) ? READ_SAYS[word as keyof typeof READ_SAYS] : null);
 /** A row being read, by where its fetch is. */
-const READING: Record<string, string> = { queued: "Your computer will fetch it to read", claimed: "Your computer is fetching it", done: "Fetched — being read", failed: "Couldn't fetch it to read" };
+const READING: Record<string, string> = { queued: "Your computer will fetch it to read", claimed: "Your computer is fetching it", done: "Fetched, and being read", failed: "Couldn't fetch it to read" };
 
 /**
  * OPEN AT AND ATTACH DO SOMETHING. Both were buttons with no handler: the
@@ -510,10 +493,10 @@ export const QUOTED_BY = "Also carried by";
  * foot of the board — it is for looking things up, and the beats above are
  * for deciding.
  */
-export const DOSSIER_TITLE = "The dossier";
+export const DOSSIER_TITLE = "Everything he found, by date";
 export const WHEN_TITLE = "When it was said";
-export const WHEN_SUB = "Every verified find, by the date its source was published.";
-export const COVER_TITLE = "What each beat has, by year";
+export const WHEN_SUB = "Every quote he checked, by the date its source came out.";
+export const COVER_TITLE = "What each part has, by year";
 function renderDossier(d: BoardData): string {
   const dz = d.dossier;
   if (!dz || !dz.when.length) return "";
@@ -528,8 +511,8 @@ function renderDossier(d: BoardData): string {
               `<span data-content style="flex:1;min-width:0;font:400 ${SIZE.secondary} ${FONT.ui};color:${C.ink}">&ldquo;${esc(r.text.slice(0, 160))}&rdquo;</span>` +
               `<span data-content style="flex:none;max-width:40%;font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink45};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.sourceName)}</span>` +
               (r.url
-                ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" style="flex:none;font:500 ${SIZE.meta} ${FONT.mono};color:${C.ink70};text-decoration:none">${placeIn(r)}</a>`
-                : `<span style="flex:none;font:500 ${SIZE.meta} ${FONT.mono};color:${C.ink32}">${placeIn(r)}</span>`) +
+                ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" style="flex:none;font:500 ${SIZE.meta} ${FONT.ui};color:${C.ink70};text-decoration:none">${placeIn(r)}</a>`
+                : `<span style="flex:none;font:500 ${SIZE.meta} ${FONT.ui};color:${C.ink32}">${placeIn(r)}</span>`) +
               `</div>`,
           )
           .join(""),
@@ -539,10 +522,10 @@ function renderDossier(d: BoardData): string {
   const cover = dz.cover;
   const heads = [...cover.years, ...(cover.undated ? ["undated"] : [])];
   const cell = (n: number) =>
-    `<td style="padding:4px 8px;text-align:center;font:500 ${SIZE.meta} ${FONT.mono};color:${n ? C.ink : C.ink32};background:${n ? accentBg(ACCENT.green) : "transparent"};border-radius:4px">${n || "·"}</td>`;
+    `<td style="padding:4px 8px;text-align:center;font:500 ${SIZE.meta} ${FONT.ui};color:${n ? C.ink : C.ink32};background:${n ? accentBg(ACCENT.green) : "transparent"};border-radius:4px">${n || "·"}</td>`;
   const grid =
     `<table data-cover style="border-collapse:separate;border-spacing:3px;margin-top:8px">` +
-    `<tr><th></th>${heads.map((h) => `<th data-content style="padding:2px 8px;font:500 ${SIZE.meta} ${FONT.mono};color:${C.ink45};text-align:center">${esc(h)}</th>`).join("")}</tr>` +
+    `<tr><th></th>${heads.map((h) => `<th data-content style="padding:2px 8px;font:500 ${SIZE.meta} ${FONT.ui};color:${C.ink45};text-align:center">${esc(h)}</th>`).join("")}</tr>` +
     cover.beats
       .map((b) => {
         const empty = b.cells.every((n) => n === 0);
@@ -577,25 +560,26 @@ function renderRow(r: BoardRow, projectId?: string, reading?: string): string {
 
   const context =
     r.before || r.after
-      ? `<div style="font:400 ${SIZE.meta} ${FONT.mono};color:${C.ink32};margin-top:4px">` +
-        (r.before ? `<div>−30 s &nbsp;[${esc(r.before)}]</div>` : "") +
-        (r.after ? `<div>+30 s &nbsp;[${esc(r.after)}]</div>` : "") +
+      ? `<div style="font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink32};margin-top:4px">` +
+        (r.before ? `<div>Just before: <span data-content>${esc(r.before)}</span></div>` : "") +
+        (r.after ? `<div>Just after: <span data-content>${esc(r.after)}</span></div>` : "") +
         `</div>`
       : "";
 
   return (
     `<div style="display:flex;gap:10px;padding:10px 12px;border-radius:${RADIUS.card};` +
     `background:${isVerified ? C.raised : C.surface};margin-bottom:6px">` +
-    `<span style="flex:none">${chip(kindChip)}</span>` +
     `<div style="flex:1;min-width:0">` +
     `<div data-content style="font:400 ${SIZE.body} ${FONT.ui};color:${isVerified ? C.ink : C.ink70};` +
     `${isVerified ? "" : "font-style:italic"}">${quote}</div>` +
     context +
-    `<div data-content style="font:400 ${SIZE.meta} ${FONT.mono};color:${C.ink45};margin-top:5px">` +
-    `${esc(r.sourceName)} · ${placeIn(r)}${r.host ? ` &nbsp;${esc(r.host)}` : ""}` +
-    `${r.crowdSignals ? ` · ${r.crowdSignals} crowd timestamps` : ""}</div>` +
-    `<div style="margin-top:5px">${chip(route)}</div>` +
-    `<div data-content style="font:400 ${SIZE.meta} ${FONT.mono};color:${C.ink32};margin-top:4px">${esc(r.credit)}</div>` +
+    `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:7px;font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink45}">${chip(kindChip)}` +
+    `<span data-content>${esc(r.sourceName)}, ${isArticle(r.host) ? `in an ${IN_ARTICLE}` : `at ${atTime(r.tS)}`}${r.host ? `, ${esc(r.host)}` : ""}</span>` +
+    (r.crowdSignals ? `<span data-content>${r.crowdSignals} viewer${r.crowdSignals === 1 ? "" : "s"} marked this moment</span>` : "") +
+    /* How it would get here, where it isn't here already. */
+    (r.route === "yours" || !isVerified ? "" : `<span>${esc(route.label)}</span>`) +
+    `</div>` +
+    `<div data-content style="font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink45};margin-top:4px">${esc(r.credit)}</div>` +
     traceLine(r.trace) +
     (r.quotedBy?.length
       ? `<div data-content data-quoted-by style="font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink45};margin-top:4px">${esc(QUOTED_BY)} ${esc(r.quotedBy.map((n) => `“${n}”`).join(", "))}.</div>`
@@ -608,11 +592,11 @@ function renderRow(r: BoardRow, projectId?: string, reading?: string): string {
       : `<span style="padding:4px 9px;color:${C.ink32};font:500 ${SIZE.meta} ${FONT.ui};white-space:nowrap">${isArticle(r.host) ? IN_ARTICLE : `at ${atTime(r.tS)}`}</span>`) +
     (isVerified
       ? r.attached
-        ? `<span style="padding:4px 9px;color:${ACCENT.green};font:500 ${SIZE.meta} ${FONT.ui};white-space:nowrap">Attached ✓</span>`
+        ? `<span style="padding:4px 9px;color:${ACCENT.green};font:500 ${SIZE.meta} ${FONT.ui};white-space:nowrap">In the cut</span>`
         : projectId && r.ledgerId
         ? `<form method="post" action="/p/${esc(projectId)}/footage/finds/${esc(encodeURIComponent(r.ledgerId))}/in?back=scout" style="margin:0">` +
           `<button type="submit" style="padding:4px 9px;border:0;border-radius:${RADIUS.pill};background:${C.ink};color:${C.canvas};` +
-          `font:500 ${SIZE.meta} ${FONT.ui};cursor:pointer">Attach</button></form>`
+          `font:500 ${SIZE.meta} ${FONT.ui};cursor:pointer;white-space:nowrap">Put it in the cut</button></form>`
         : ""
       : /* Checked, and not in the source: there is nothing to go and capture, so nothing offers to. The row stays, saying so
            (invariant 4); it was drawn with the same button as a row nobody had read. */
@@ -623,8 +607,8 @@ function renderRow(r: BoardRow, projectId?: string, reading?: string): string {
         : projectId && r.ledgerId
         ? (reading === "failed" ? `<span data-content class="board-reading" style="padding:4px 0;color:${ACCENT.red};font:500 ${SIZE.meta} ${FONT.ui};white-space:nowrap">${READING.failed}</span>` : "") +
           `<form method="post" action="/p/${esc(projectId)}/scout/${esc(encodeURIComponent(r.ledgerId))}/read" style="margin:0">` +
-          `<button type="submit" title="Scout reads it first: your computer fetches the stretch, and the quote is checked against it" style="padding:4px 9px;border:0;border-radius:${RADIUS.pill};background:${C.pill};` +
-          `color:${C.ink70};font:500 ${SIZE.meta} ${FONT.ui};cursor:pointer">Make it a mission</button></form>`
+          `<button type="submit" title="Your computer fetches that part, and the words are checked against it" style="padding:4px 9px;border:0;border-radius:${RADIUS.pill};background:${C.pill};` +
+          `color:${C.ink70};font:500 ${SIZE.meta} ${FONT.ui};cursor:pointer;white-space:nowrap">Have it read</button></form>`
         : "") +
     `</div></div>`
   );
@@ -637,20 +621,19 @@ function renderBeat(b: BoardBeat, d: BoardData, gap: Gap | undefined): string {
   return (
     `<section style="margin-bottom:16px">` +
     `<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:7px">` +
-    `<span data-content style="font:500 ${SIZE.meta} ${FONT.mono};color:${C.ink45}">${esc(b.id)}</span>` +
     `<span data-content style="font:600 ${SIZE.body} ${FONT.ui};color:${C.ink}">${esc(b.name)}</span>` +
     chip(role) +
     `<span style="font:400 ${SIZE.secondary} ${FONT.ui};color:${C.ink45};flex:1;min-width:0;` +
     `overflow:hidden;text-overflow:ellipsis;white-space:nowrap" data-content>${esc(b.behaviour)}</span>` +
-    `<span data-content style="font:500 ${SIZE.meta} ${FONT.mono};color:${status.color};flex:none">${esc(status.text)}</span>` +
+    `<span data-content style="font:500 ${SIZE.meta} ${FONT.ui};color:${status.color};flex:none">${esc(status.text)}</span>` +
     `</div>` +
     b.rows.map((r) => renderRow(r, d.projectId, r.ledgerId ? d.reads?.[r.ledgerId] : undefined)).join("") +
     /* The gap again, under its own beat. The block at the top is the list of
        what to do next; this is the explanation where the evidence is thin, and
        a reader scrolling the beats should not have to go back up for it. */
-    (gap
+    (gap && b.rows.length
       ? `<div style="display:flex;gap:8px;align-items:baseline;padding:8px 12px;border-radius:${RADIUS.card};` +
-        `background:${accentBg(ACCENT.red)}">${chip({ label: "GAP", color: ACCENT.red, bg: accentBg(ACCENT.red) })}` +
+        `background:${C.surface}">` +
         `<span data-content style="font:400 ${SIZE.secondary} ${FONT.ui};color:${C.ink70}">${esc(gap.why)}</span></div>`
       : "") +
     `</section>`
@@ -694,17 +677,16 @@ function renderGhosts(d: BoardData): string {
         `<div style="display:flex;gap:10px;align-items:baseline;padding:7px 0;border-top:1px solid ${C.hairline}">` +
         `<span data-content style="flex:1;min-width:0;font:400 ${SIZE.secondary} ${FONT.ui};color:${C.ink70}">${esc(g.quote.slice(0, 120))}</span>` +
         (g.url
-          ? `<a href="${esc(g.url)}" target="_blank" rel="noopener noreferrer" style="flex:none;font:600 ${SIZE.meta} ${FONT.mono};color:${ACCENT.gold};text-decoration:none">open at ${esc(atClock(g.inS))} &nearr;</a>`
-          : `<span style="flex:none;font:400 ${SIZE.meta} ${FONT.mono};color:${C.ink32}">no link</span>`) +
+          ? `<a href="${esc(g.url)}" target="_blank" rel="noopener noreferrer" style="flex:none;font:600 ${SIZE.meta} ${FONT.ui};color:${ACCENT.gold};text-decoration:none">Open at ${esc(atClock(g.inS))}</a>`
+          : `<span style="flex:none;font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink32}">no link</span>`) +
         `</div>`,
     )
     .join("");
   return (
     `<div style="border:1px solid ${C.hairline};border-radius:${RADIUS.card};background:${C.surface};padding:14px;margin-bottom:14px">` +
-    `<div style="font:600 ${SIZE.body} ${FONT.ui};color:${C.ink}">${open.length} ghost${open.length === 1 ? "" : "s"} in this cut</div>` +
-    `<div style="font:400 ${SIZE.meta} ${FONT.mono};color:${C.ink45};margin-top:2px">` +
-    `In the cut, not in your footage. Open one, record or grab it, and bring the file back — ` +
-    `it finds the scouted words inside what you bring and lines them up.</div>` +
+    `<div style="font:600 ${SIZE.body} ${FONT.ui};color:${C.ink}">${open.length} moment${open.length === 1 ? "" : "s"} in this cut you don’t have yet</div>` +
+    `<div style="font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink45};margin:3px 0 10px">` +
+    `Open one, record or save it, and add the file: the words are found in it and lined up.</div>` +
     rows +
     `</div>`
   );
@@ -718,21 +700,20 @@ export function renderBoard(d: BoardData & { took?: string | null }): string {
   const byBeat = new Map(gaps.map((g) => [g.beatId, g]));
 
   const meta = d.beats.length
-    ? `${d.verifiedMoments} verified moment${d.verifiedMoments === 1 ? "" : "s"} · ` +
-      `${d.crowdRows} crowd-indexed, link only · ${d.beats.length} beat${d.beats.length === 1 ? "" : "s"} · ` +
+    ? `${d.verifiedMoments} quote${d.verifiedMoments === 1 ? "" : "s"} checked against the source. ` +
+      (d.crowdRows ? `${d.crowdRows} more place${d.crowdRows === 1 ? "" : "s"} people point to that Scout can’t read. ` : "") +
       /* Working only while his job is: a run that stopped short of saturation and isn't running is said to be stopped. With no job read, as it was. */
-      (d.scoutNow?.running ? "working" : d.stopped ? "stopped at saturation" : d.scoutNow ? "not running" : "working")
-    : "no brief run yet";
+      (d.scoutNow?.running ? "He is still looking." : d.stopped ? "He has finished looking." : d.scoutNow ? "He isn’t looking now." : "He is still looking.")
+    : "";
 
   const header =
     `<div style="display:flex;align-items:flex-start;gap:12px 16px;margin-bottom:14px;flex-wrap:wrap">` +
     `<div style="flex:1 1 260px;min-width:0">` +
-    `<div style="font:600 ${SIZE.pageTitle} ${FONT.ui};color:${C.ink}">The Scout board</div>` +
-    `<div data-content style="font:400 ${SIZE.meta} ${FONT.mono};color:${C.ink45};margin-top:2px">${esc(meta)}</div></div>` +
-    `<div style="display:flex;gap:8px 18px;flex-wrap:wrap;padding-top:4px">` +
-    renderMeter(sourcedMeter(d.beats)) +
-    renderMeter(balanceMeter(d.beats)) +
-    `</div></div>`;
+    `<div style="font:600 ${SIZE.pageTitle} ${FONT.ui};color:${C.ink}">What Scout found</div>` +
+    (meta ? `<div data-content style="font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink45};margin-top:2px">${esc(meta)}</div>` : "") + `</div>` +
+    /* Two meters of nothing say nothing: they come with the first run. */
+    (d.beats.length ? `<div style="display:flex;gap:8px 18px;flex-wrap:wrap;padding-top:4px">` + renderMeter(sourcedMeter(d.beats)) + renderMeter(balanceMeter(d.beats)) + `</div>` : "") +
+    `</div>`;
 
   /*
    * DOES ANY OF THIS CHANGE WHAT THE VIDEO IS ABOUT?
@@ -752,7 +733,7 @@ export function renderBoard(d: BoardData & { took?: string | null }): string {
       ? `<div style="margin-bottom:14px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">` +
         `<button class="scout-revise" type="button" data-project="${esc(d.projectId)}" ` +
         `style="flex:none;font:500 ${SIZE.secondary} ${FONT.ui};padding:7px 13px;border-radius:${RADIUS.button};` +
-        `background:transparent;color:${C.ink45};border:none;cursor:pointer">Does this change the claim?</button>` +
+        `background:${C.pill};color:${C.ink70};border:none;cursor:pointer">Does this change your point?</button>` +
         `<div class="revise-answer" hidden style="flex:1 1 260px;min-width:min(260px,100%)"></div></div>`
       : "";
 
@@ -762,8 +743,8 @@ export function renderBoard(d: BoardData & { took?: string | null }): string {
     return (
       live + header + working + night + readSaid + took +
       `<div style="border:1px solid ${C.hairline};border-radius:${RADIUS.card};background:${C.surface};padding:16px">` +
-      `<div style="font:400 ${SIZE.body} ${FONT.ui};color:${C.ink70}">Nothing yet. Scout turns the brief into ` +
-      `things a viewer could point to on camera — never a diagnosis — then searches for each, and for its opposite.</div></div>` +
+      `<div style="font:400 ${SIZE.body} ${FONT.ui};color:${C.ink70}">Scout hasn’t looked for anything here yet. When he has, what he found is on this page: every video and page he read, what each one shows, and what says the opposite.</div>` +
+      (d.projectId ? `<a href="/p/${esc(d.projectId)}" style="display:inline-block;margin-top:12px;font:600 ${SIZE.secondary} ${FONT.ui};color:${C.ink}">Open the project</a>` : "") + `</div>` +
       (live ? liveScript() : "")
     );
   }
@@ -778,15 +759,13 @@ export function renderBoard(d: BoardData & { took?: string | null }): string {
 
   const footer =
     `<div style="display:flex;gap:10px;justify-content:space-between;padding-top:10px;` +
-    `border-top:1px solid ${C.hairline};font:400 ${SIZE.meta} ${FONT.mono};color:${C.ink32}">` +
+    `border-top:1px solid ${C.hairline};font:400 ${SIZE.meta} ${FONT.ui};color:${C.ink45}">` +
     /* Every count here plurals. `sourcesRead` already did and the other two
        did not, which is the kind of inconsistency that only shows when a run
        is small — and a run with one of something is the one a person reads
        most carefully. */
-    `<span data-content>Searched: ${d.sourcesRead} source${d.sourcesRead === 1 ? "" : "s"} read · ` +
-    `${d.sourcesLinkOnly} link only · ${d.candidatesScanned} candidate${d.candidatesScanned === 1 ? "" : "s"} scanned, ` +
-    `${d.verifiedMoments} verified</span>` +
-    `<span>sources &nearr; &nbsp; the ledger &nearr;</span></div>`;
+    `<span data-content>He read ${d.sourcesRead} source${d.sourcesRead === 1 ? "" : "s"}, linked to ${d.sourcesLinkOnly} he couldn’t read, ` +
+    `looked at ${d.candidatesScanned} possible quote${d.candidatesScanned === 1 ? "" : "s"} and kept ${d.verifiedMoments}.</span></div>`;
 
   return (
     live + header + working + night + readSaid + took + revise + renderGaps(gaps) + renderGhosts(d) + ordered.map((b) => renderBeat(b, d, byBeat.get(b.id))).join("") + renderDossier(d) + footer + (live ? liveScript() : "")
