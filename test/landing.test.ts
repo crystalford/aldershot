@@ -1,62 +1,77 @@
 /**
- * THE SIGNED-OUT PAGE (decision 62), ported from "design/canvas/Front page.dc.html".
+ * THE SIGNED-OUT PAGE (decision 144).
  *
- * What a stranger reads first, so what is held here is that it opens on real
- * footage and says who cut it, that its one box leads somewhere, and that it
- * sells nothing the build doesn't do.
+ * What a stranger reads first, so what is held here is that everything it
+ * shows is true: each sentence at the top does what it says when it is typed
+ * in the box under a film, the changes are said the way the app says them,
+ * its one box leads somewhere, and it sells nothing the build doesn't do.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync, mkdtempSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DOORS, FILM_S, HERO_HEAD, HERO_SAYS, PLANS, renderLanding, SAMPLE_SAYS, SHOTS } from "../src/ui/pages/landing.ts";
-import { TOLD_TEXT, TOLD_WAYS } from "../src/film-wide.ts";
+import { CHANGED, DOORS, HERO_HEAD, HERO_SAYS, renderLanding, SAID, SAID_FROM } from "../src/ui/pages/landing.ts";
+import { applyEdits, quickEdit, type EditDo } from "../src/film-edit.ts";
+import { filmChanges, type WatchFilm } from "../src/film-watch.ts";
 import { doorOf } from "../src/door.ts";
 
 const page = (d: Partial<Parameters<typeof renderLanding>[0]> = {}) => renderLanding({ google: false, error: null, sentTo: null, devLink: null, ...d });
 const html = page();
 const text = html.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<style>[\s\S]*?<\/style>/g, "");
 
-test("it opens on a film: a real video in both kinds, silent until asked, with a still before it plays", () => {
-  const v = /<video id="film"([^>]*)>([\s\S]*?)<\/video>/.exec(html)!;
-  for (const a of [" muted", " loop", " playsinline", 'poster="/assets/dust-bowl/poster.jpg"', "aria-label="]) assert.ok(v[1].includes(a), a);
-  assert.match(v[2], /src="\/sample\/film\.webm" type="video\/webm"[\s\S]*src="\/sample\/film\.mp4" type="video\/mp4"/);
-  for (const m of html.matchAll(/\/assets\/dust-bowl\/[\w.-]+/g)) assert.ok(existsSync(`public${m[0]}`), m[0]);
-  for (const f of ["film.webm", "film.mp4"]) assert.ok(existsSync(`public/assets/dust-bowl/${f}`));
-  assert.ok(html.includes('id="film-sound" aria-pressed="false"') && html.includes("Sound off"));
+const url = (n: string) => `https://www.youtube.com/watch?v=${n.padEnd(11, "0")}`, clip = (n: string, more = "") => `[clip: ${n} | ${url(n)} | 0:10-0:16 | A | free${more}]`;
+const film = (...t: string[]): WatchFilm => ({ asks: [], shots: t.map((x, i) => ({ k: `s1:${i}`, t: x, d: 4 })) });
+
+test("every sentence at the top is one the box under a film does as it is written, for nothing, and is the edit its clip shows", () => {
+  const shows: Record<string, EditDo> = { freeze: "freeze", faces: "face_lock", back: "run_back", beside: "side_by_side", ring: "ring", stutter: "stutter" };
+  const f = film(`He is angry before anybody has said a word.\n${clip("angry")}`, "Nobody in the film asks him why.", `"You can't expect other people to judge your work exactly as you judge it."\n${clip("howard", " | own sound")}`, `They were too sad, or too late.\n${clip("sad")}\n[then: late | ${url("late")} | 0:01-0:05 | A | free]`);
+  const on: Record<string, number> = { freeze: 2, back: 3, faces: 4, beside: 4, ring: 1, stutter: 1 };
+  assert.equal(new Set(SAID.map((s) => s.clip)).size, SAID.length);
+  for (const s of SAID) {
+    const e = quickEdit(s.say, f, on[s.clip]);
+    assert.equal(e?.do, shows[s.clip], s.say);
+    const done = applyEdits(f, [e!]);
+    assert.deepEqual([done.did.length, done.cant.map((c) => c.why)], [1, []], s.say);
+  }
+  assert.equal(quickEdit(SAID.find((s) => s.clip === "ring")!.say, f, 1)!.text, "Howard");
 });
 
-test("and says who cut it, beside it: Aldershot didn't, and can't yet", () => {
-  assert.ok(text.includes(SAMPLE_SAYS) && /cut this sample by hand/.test(SAMPLE_SAYS) && /can’t cut a montage like this by itself yet/.test(SAMPLE_SAYS));
-  assert.ok(text.indexOf(SAMPLE_SAYS) < text.indexOf('id="how"'));
+test("each has its clip and a still, small enough for a phone, and the page says where they are from", () => {
+  const there = readdirSync("public/assets/said");
+  for (const s of SAID) for (const x of ["mp4", "jpg"]) assert.ok(there.includes(`${s.clip}.${x}`), `${s.clip}.${x}`);
+  for (const f of there) assert.ok(statSync(`public/assets/said/${f}`).size < (f.endsWith(".mp4") ? 1_300_000 : 160_000), f);
+  for (const [, f] of html.matchAll(/(?:src|poster)="\/assets\/([\w/.-]+)"|url\(\/assets\/([\w/.-]+)\)/g)) if (f) assert.ok(existsSync(`public/assets/${f}`), f);
+  assert.ok(text.includes(SAID_FROM) && /cut in Aldershot/.test(SAID_FROM) && /public domain/.test(SAID_FROM));
+  assert.ok(!/cut .{0,30}by hand/.test(text));
 });
 
-test("the strip is the film's own cut list: every shot, end to end, each with where it came from", () => {
-  let at = 0;
-  for (const [start, s, from] of SHOTS) { assert.equal(start, at); at += s; assert.ok(from.length > 10); }
-  assert.equal(at, FILM_S);
-  assert.equal((text.match(/data-shot="/g) ?? []).length, SHOTS.length);
-  assert.ok(text.includes(`Shot 1 of ${SHOTS.length}. ${SHOTS[0][2]}`), "said before the script runs");
+test("the changes further down are said as the app says them", () => {
+  const a = film(`This is Howard.\n${clip("howard")}`, `He thinks a mark was unfair.\n${clip("mark")}`, `"You can't expect other people to judge your work exactly as you judge it."\n${clip("judge", " | own sound")}`, `Everybody had a problem.\n${clip("all")}`, `She has been on the telephone since dinner.\n${clip("phone")}`, `Then it is morning.\n${clip("bed")}`);
+  const b = film(a.shots[0].t, a.shots[4].t, a.shots[1].t, `${a.shots[2].t}\n[closer: "exactly"]`, a.shots[3].t);
+  assert.deepEqual(filmChanges(a, b, 12).steps.map((s) => s.says).sort(), [...CHANGED].sort());
+  for (const c of CHANGED) assert.ok(text.includes(`<span>${c}</span><b>Undo</b>`), c);
 });
 
-test("the film is served in parts, which Safari needs, and only the film is", () => {
-  const src = readFileSync("src/index.ts", "utf8");
-  const route = src.slice(src.indexOf('app.get("/sample/:file"'), src.indexOf('app.get("/media/*"'));
-  assert.match(src, /const SAMPLE_FILES: Record<string, string> = \{ "film\.webm": "video\/webm", "film\.mp4": "video\/mp4" \};/);
-  assert.ok(route.includes("status: 206") && route.includes('"content-range": `bytes ${from}-${to}/${total}`') && route.includes("status: 416"));
-  assert.ok(route.indexOf("if (!type) return c.notFound();") < route.indexOf("ASSETS"), "a name that isn't one of the two asks for nothing");
+test("clips on the public pages are served in parts, which Safari needs, and nothing else is", () => {
+  const src = readFileSync("src/index.ts", "utf8"), at = src.indexOf('app.get("/sample/:set{said|moves}/:file{[a-z-]+\\\\.mp4}"'), route = src.slice(at, src.indexOf('app.get("/media/*"'));
+  assert.ok(at > 0 && route.includes("status: 206") && route.includes('"content-range": `bytes ${from}-${to}/${total}`') && route.includes("status: 416"));
+  assert.ok(html.includes('"/sample/said/"') && html.includes(`src="/sample/said/${SAID[0].clip}.mp4"`) && !/src="\/assets\/[^"]*\.mp4"/.test(html));
+  assert.ok(!/src="\/assets\/[^"]*\.mp4"/.test(readFileSync("src/ui/pages/guide.ts", "utf8")), "nor on the manual");
 });
 
-test("the page's script parses, moves nothing for a person who asked for less, and rests off screen", () => {
+test("the page's script parses, plays nothing by itself for a person who asked for less motion, and rests off screen", () => {
   const scripts = [...html.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   assert.equal(scripts.length, 1);
   const f = join(mkdtempSync(join(tmpdir(), "landing-")), "landing.mjs");
   writeFileSync(f, scripts[0]);
   execFileSync(process.execPath, ["--check", f]);
-  assert.match(scripts[0], /if \(seen && !calm\.matches && !document\.hidden\) play\(\); else film\.pause\(\);/);
+  assert.match(scripts[0], /const may = \(\) => asked \|\| \(seen && !stopped && !calm\.matches && !document\.hidden\);/);
+  assert.match(scripts[0], /if \(near && !calm\.matches && !document\.hidden\)/);
   assert.ok(html.includes("@media (prefers-reduced-motion:reduce){*{animation:none!important"));
+  assert.match(html, /<video id="clip" muted playsinline[^>]* aria-label="/);
+  assert.match(html, /id="clip-play" aria-pressed="false" aria-label="Play"/, "and it can be stopped");
 });
 
 test("the box: a sentence, then the sign-in it needs; what the last sign-in answered is said there", () => {
@@ -88,39 +103,30 @@ test("a plain subject from somebody with no footage becomes a film, which is wha
   assert.equal(doorOf({ text: DOORS[0][1], video: false }), "essay", "the subject the page fills in is read as one either way");
 });
 
-test("directing is an example of the real thing: three asks, each with a plan of three steps, the first already laid out", () => {
-  assert.equal(PLANS.length, 3);
-  for (const p of PLANS) { assert.equal(p.steps.length, 3); assert.ok(text.includes(`“${p.ask}”`)); assert.ok(!/[Gg]enerate/.test(p.ask)); }
-  for (const [label] of PLANS[0].steps) assert.ok(text.includes(label), label);
-  assert.equal((text.match(/data-told="/g) ?? []).length, 3);
-  assert.ok(text.includes(TOLD_TEXT.words.line));
-  for (const w of TOLD_WAYS) assert.ok(html.includes(TOLD_TEXT[w].line), "the start screen's own sentence");
-});
-
 test("nothing is sold that isn't built", () => {
-  assert.match(text, />Not built yet<\/span><span>Publishing to YouTube \(planned\)<\/span><\/div>/);
+  assert.match(text, /<summary>Can it publish to YouTube\?<\/summary><p>Not yet\./);
   assert.doesNotMatch(text, /[Tt]railer|[Ee]very version|earlier cut|Story and Supercut/, "none of these is in the app");
   assert.doesNotMatch(html, /per second|36¢|12¢|\$12 a footage-hour|generated seconds|First in the queue/);
-  assert.match(text, /<a href="\/manual"[^>]*>Read how it works<\/a>/);
-  assert.equal((text.slice(text.indexOf('id="promises"'), text.indexOf('id="pricing"')).match(/font-size:17px;font-weight:600/g) ?? []).length, 10, "ten promises");
+  assert.match(text, /<a href="\/manual">Manual<\/a>/);
+  assert.ok(!/downloader/i.test(text));
 });
 
 test("the heading, the sentence under it and the description are the page's own words, and no development note reaches it", () => {
-  assert.equal((text.match(/<h1 /g) ?? []).length, 1);
-  assert.ok(text.includes(`>${HERO_HEAD}</h1>`) && text.includes(`>${HERO_SAYS}</p>`));
+  assert.equal((text.match(/<h1>/g) ?? []).length, 1);
+  assert.ok(text.includes(`<h1>${HERO_HEAD}</h1>`) && text.includes(`>${HERO_SAYS}</p>`));
   assert.ok(html.includes(`<meta name="description" content="${HERO_SAYS}"/>`));
   assert.ok(!page({ google: true }).includes("<!--"));
-  assert.ok(!/\{\{|<sc-|_blob/.test(html), "nothing of the design's own format is left in it");
+  assert.ok(!/\{\{|<sc-|_blob/.test(html), "nothing of a design's own format is left in it");
   /* No amber: he hates it, and it was the mark on the notice for a while. */
   assert.ok(!/#D9B36A/i.test(html));
 });
 
 test("the menu, the top of the page and every section share one pair of edges", () => {
-  /* The owner, 23 Dec: "the alignment is all messed up on the home page". The top measured itself with 100vw, which counts the scrollbar, so its headline sat to the right of the logo, and the film ran off the side. */
+  /* The owner, 23 Dec: "the alignment is all messed up on the home page". */
   const css = html.slice(html.lastIndexOf("<style>"), html.lastIndexOf("</style>"));
   assert.ok(!/100vw/.test(css));
-  assert.match(text, /<div class="ln-w ln-bar"/);
-  assert.match(text, /<div class="ln-w hf">/);
-  assert.equal((css.match(/max-width:1280px/g) ?? []).length, 1, "one width, said once");
-  assert.ok(!/\.hf(-frame|-copy|-text)?\{[^}]*padding(-left|-right)?:/.test(css), "nothing at the top has sides of its own");
+  assert.match(text, /<div class="ln-w ln-bar">/);
+  assert.match(text, /<div class="ln-w hero">/);
+  assert.equal((css.match(/max-width:1240px/g) ?? []).length, 1, "one width, said once");
+  assert.equal((text.match(/<div (?:id="[a-z]+" )?class="ln-sec">\s*<div class="ln-w/g) ?? []).length, (text.match(/class="ln-sec"/g) ?? []).length);
 });
