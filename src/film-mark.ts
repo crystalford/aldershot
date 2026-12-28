@@ -1,0 +1,161 @@
+/**
+ * A RING OR AN ARROW ON THE PICTURE (decision 127), with a few words beside
+ * it: "look at that". Over a clip somebody is talking on, or over one that is
+ * stopped.
+ *
+ * IT IS WHERE THE THING IS, NOT WHERE THE SCREEN IS. A picture that is pushed
+ * in on, or jumped in on, takes its ring with it, and one round a face goes
+ * where the face goes (src/film-faces.ts finds it). A place is in hundredths
+ * of the screen as the shot starts, which is how somebody would point at a
+ * still of it.
+ *
+ * DRAWN BY ONE FUNCTION. `markSvg` is the picture of a mark at a moment. The
+ * page calls it as the film plays; the render machine is sent its source and
+ * calls the same (container/render.mjs). So it closes over nothing.
+ */
+import { holdAt, looked, type FaceHold, type KeptFace } from "./face-lock.ts";
+import type { Box } from "./film-plan.ts";
+import { FONT } from "./ui/tokens.ts";
+
+/** The letters its words are in, as an attribute holds them. */
+export const MARK_FONT = FONT.ui.replace(/"/g, "&quot;");
+
+export const MARK_SHAPES = ["circle", "arrow"] as const;
+export interface Mark {
+  shape: (typeof MARK_SHAPES)[number];
+  /** The face in the picture, or a place: across, down, and for a ring how wide, in hundredths of the screen. */
+  at: "face" | number[];
+  text?: string;
+  /** The word it comes up on. */
+  on?: string;
+}
+export const MARKS_MOST = 3, MARK_LETTERS = 60, RING_WIDE = 16;
+const ON_LETTERS = 60;
+
+/** One as a rule holds it, or null for anything that isn't one. */
+export function markOf(v: unknown): Mark | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const m = v as Record<string, unknown>, short = (t: unknown, most: number): boolean => t === undefined || (typeof t === "string" && t.trim().length > 0 && t.length <= most);
+  if (Object.keys(m).some((k) => !["shape", "at", "text", "on"].includes(k)) || !MARK_SHAPES.includes(m.shape as "circle") || !short(m.text, MARK_LETTERS) || !short(m.on, ON_LETTERS)) return null;
+  const at = m.at;
+  if (at !== "face" && !(Array.isArray(at) && (at.length === 2 || at.length === 3) && at.every((n, k) => typeof n === "number" && Number.isFinite(n) && n >= (k === 2 ? 3 : 0) && n <= (k === 2 ? 80 : 100)))) return null;
+  return { shape: m.shape as Mark["shape"], at: at === "face" ? "face" : [...(at as number[])], ...(m.text ? { text: m.text as string } : {}), ...(m.on ? { on: m.on as string } : {}) };
+}
+
+/** A mark ready to be drawn, on a frame 960 across and 540 down. `path` is where it is, `fps` times a second from `at`: across, down, and how much closer the picture is than when the shot began. One place is a mark that stays put. */
+export interface DrawnMark { shape: Mark["shape"]; at: number; till: number; fps: number; path: number[]; /** Half the ring across and down, or how far from its point an arrow's head stops. */ rx: number; ry: number; lines: string[]; /** Which way from it its words are, across and down. */ side: [number, number] }
+
+/** What is on the screen while a mark is: how the picture is framed at a moment of the shot, and the face in it where that is known. */
+export interface MarkedOn {
+  dur: number; box: Box; push: number; closer: readonly number[];
+  hold?: FaceHold | null;
+  /** The part of a black screen it is in. */
+  place?: Box;
+  /** Seconds into its file where the shot starts, how fast it runs, and whether it is stopped. */
+  from: number; rate: number; still?: boolean;
+  face?: KeptFace | null;
+}
+const W = 960, H = 540;
+/** How much closer the picture is `u` of the way through the shot, and where a point that was at `x`, `y` (parts of the screen) has gone. The same sum as the picture's own framing (src/film-player.ts, reelView). */
+const moved = (o: MarkedOn, u: number, x: number, y: number): [number, number, number] => {
+  const p = 1 + o.push * Math.max(0, Math.min(1, u)), j = Math.pow(1.18, o.closer.filter((c) => u >= c).length);
+  const px = 0.5 + (x - 0.5) * p, py = 0.5 + (y - 0.5) * p;
+  return [0.5 + (px - 0.5) * j, 0.25 + (py - 0.25) * j, p * j];
+};
+const FPS = 15;
+
+/** Where the face is on the screen at a moment, and how tall it is there, or null where it isn't known. */
+function faceOn(o: MarkedOn, t: number): [number, number, number] | null {
+  const k = o.face, track = k?.track;
+  if (!k || !track) return null;
+  const s = o.still ? o.from : o.from + t * o.rate, n = track.x.length, i = (s - track.from) * track.fps;
+  if (i < -track.fps * 2 || i > n + track.fps * 2) return null;
+  /* Averaged over a third of a second, so a ring goes with a head and not with every reading of it. */
+  const r = Math.round(track.fps / 6), a = Math.max(0, Math.min(n - 1, Math.round(i) - r)), z = Math.max(a, Math.min(n - 1, Math.round(i) + r)), mean = (xs: number[]): number => xs.slice(a, z + 1).reduce((p, c) => p + c, 0) / (z - a + 1);
+  const fx = mean(track.x), fy = mean(track.y), pl = o.place ?? [0, 0, 1, 1], pw = pl[2] - pl[0], ph = pl[3] - pl[1], into = (x: number, y: number, tall: number): [number, number, number] => [pl[0] + x * pw, pl[1] + y * ph, tall * ph];
+  if (o.hold) { const b = holdAt(o.hold, s); return into((fx - b[0]) / (b[2] - b[0]), (fy - b[1]) / (b[3] - b[1]), track.tall / (b[3] - b[1])); }
+  /* The part of the file the shot starts on, as it fills the frame. */
+  const [l0, t0, r0, b0] = o.box, bw = r0 - l0, bh = b0 - t0, file = track.w / track.h, frame = (16 * pw) / (9 * ph), wide = (bw * file) / bh > frame, w = wide ? (bh * frame) / file : bw, h = wide ? bh : (bw * file) / frame, l = l0 + (bw - w) / 2, top = t0 + (bh - h) * 0.4;
+  return into((fx - l) / w, (fy - top) / h, track.tall / h);
+}
+/** Whether the face a mark is to go round has been looked for where the shot plays. */
+export const faceKnown = (o: Pick<MarkedOn, "face" | "from" | "dur" | "rate" | "still">): boolean => looked(o.face, o.from, o.still ? 0.1 : Math.min(o.dur * o.rate, 30));
+
+/** The words in one or two lines, beside the mark. */
+function labelled(text: string | undefined): string[] {
+  const t = (text ?? "").replace(/\s+/g, " ").trim();
+  if (!t) return [];
+  if (t.length <= 24) return [t];
+  const words = t.split(" "); let best = [t], least = Infinity;
+  for (let k = 1; k < words.length; k++) { const two = [words.slice(0, k).join(" "), words.slice(k).join(" ")], most = Math.max(two[0].length, two[1].length); if (most < least) { least = most; best = two; } }
+  return best;
+}
+export const LABEL = { size: 26, step: 33, pad: 16, letter: 0.56 } as const;
+const labelWide = (lines: string[]): number => (lines.length ? Math.max(...lines.map((l) => l.length)) * LABEL.size * LABEL.letter + LABEL.pad * 2 : 0);
+
+/** A mark over a shot, from the moment it comes up to the shot's end, or null where its face isn't there to go round. */
+export function drawnMark(m: Mark, at: number, o: MarkedOn): DrawnMark | null {
+  const start = Math.round(Math.max(0, Math.min(at, o.dur - 0.5)) * 100) / 100, till = o.dur, n = Math.max(1, Math.ceil((till - start) * FPS) + 1), path: number[] = [], r1 = (v: number): number => Math.round(v * 10) / 10;
+  let rx = 0, ry = 0;
+  for (let k = 0; k < n; k++) {
+    const t = Math.min(till, start + k / FPS), u = t / Math.max(0.1, o.dur);
+    let x: number, y: number, tall = 0;
+    if (m.at === "face") {
+      const f = faceOn(o, t);
+      if (!f) return null;
+      /* Between the eyes is high in a head: the ring is about the middle of one. */
+      [x, y, tall] = [f[0], f[1] + f[2] * 0.12, f[2]];
+    } else [x, y] = [m.at[0] / 100, m.at[1] / 100];
+    const [px, py, z] = moved(o, u, x, y);
+    path.push(r1(px * W), r1(py * H), Math.round(z * 1000) / 1000);
+    if (!k) {
+      if (m.at === "face") { ry = tall * H * 0.88; rx = ry * 0.82; }
+      else { rx = ((m.at[2] ?? RING_WIDE) / 100) * W * 0.5; ry = rx; }
+      if (m.shape === "arrow") { const gap = m.at === "face" ? ry : 10; rx = gap; ry = gap; }
+    }
+  }
+  const same = path.every((v, i) => Math.abs(v - path[i % 3]) < 0.15 || (i % 3 === 2 && Math.abs(v - path[2]) < 0.002)), lines = labelled(m.text), wide = labelWide(lines);
+  const xs = path.filter((_, i) => i % 3 === 0), ys = path.filter((_, i) => i % 3 === 1), hi = Math.max(...xs), lo = Math.min(...xs), out = m.shape === "arrow" ? 96 : 26;
+  /* Its words go to whichever side there is room for them, the wider one first, and up from it if it is low. */
+  const right = W - hi - rx - out - wide, left = lo - rx - out - wide, side: [number, number] = [right >= left ? 1 : -1, Math.max(...ys) > H * 0.6 ? -1 : 1];
+  return { shape: m.shape, at: start, till, fps: FPS, path: same ? path.slice(0, 3) : path, rx: r1(rx), ry: r1(ry), lines, side };
+}
+
+/** The picture of a shot's marks at a moment of it, over the whole frame, or nothing where none is on. Sent to the page and the render machine as its own source. */
+export function markSvg(marks: ReadonlyArray<DrawnMark>, t: number, font: string): string {
+  const on = marks.filter((m) => t >= m.at && t < m.till).map(one).join("");
+  return on && "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 540\" width=\"960\" height=\"540\">" + on + "</svg>";
+  function one(m: DrawnMark): string {
+  const W = 960, H = 540, n = Math.floor(m.path.length / 3), p = Math.max(0, Math.min(n - 1, (t - m.at) * m.fps)), i = Math.floor(p), j = Math.min(n - 1, i + 1), f = p - i, get = (k: number): number => m.path[i * 3 + k] + (m.path[j * 3 + k] - m.path[i * 3 + k]) * f;
+  const x = get(0), y = get(1), z = get(2) / m.path[2], rx = m.rx * z, ry = m.ry * z, r = (v: number): string => (Math.round(v * 10) / 10).toString();
+  /* Drawn on in under half a second, quick and then slowing, and its words after it. */
+  const e = Math.max(0, Math.min(1, (t - m.at) / 0.42)), d = 1 - Math.pow(1 - e, 2.4), w = Math.max(0, Math.min(1, (t - m.at - 0.24) / 0.2));
+  let line = "", head = "", sx = x + m.side[0] * rx * 0.94, sy = y + m.side[1] * ry * 0.34;
+  if (m.shape === "circle") {
+    /* Once round and a little more, not quite closing on itself, as somebody draws one. */
+    const steps = Math.max(2, Math.round(72 * d));
+    for (let k = 0; k <= steps; k++) { const a = -1.15 + (k / 72) * Math.PI * 2.16, q = 1 + 0.035 * Math.sin(a * 1.5 + 0.6) + (k / 72) * 0.045; line += (k ? "L" : "M") + r(x + Math.cos(a) * rx * q) + " " + r(y + Math.sin(a) * ry * q); }
+  } else {
+    /* From beside its words to just short of the thing. */
+    const fx = x + m.side[0] * (rx * 0.75 + 92), fy = y + m.side[1] * (ry * 0.7 + 58), tx = x + m.side[0] * rx * 0.78, ty = y + m.side[1] * ry * 0.66, cx = (fx + tx) / 2 + m.side[0] * 6, cy = (fy + ty) / 2 + m.side[1] * 26;
+    const on = (q: number): [number, number] => [(1 - q) * (1 - q) * fx + 2 * (1 - q) * q * cx + q * q * tx, (1 - q) * (1 - q) * fy + 2 * (1 - q) * q * cy + q * q * ty];
+    for (let k = 0; k <= 24; k++) { const c = on((k / 24) * d); line += (k ? "L" : "M") + r(c[0]) + " " + r(c[1]); }
+    if (d > 0.7) { const a = Math.atan2(ty - cy, tx - cx), s = 19 * Math.min(1, (d - 0.7) / 0.25); head = "M" + r(tx - Math.cos(a - 0.52) * s) + " " + r(ty - Math.sin(a - 0.52) * s) + "L" + r(tx) + " " + r(ty) + "L" + r(tx - Math.cos(a + 0.52) * s) + " " + r(ty - Math.sin(a + 0.52) * s); }
+    sx = fx; sy = fy;
+  }
+  const both = line + (d > 0.7 ? head : ""), stroke = "fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"";
+  let words = "";
+  if (m.lines.length && w > 0) {
+    const wide = Math.max(...m.lines.map((l) => l.length)) * 26 * 0.56 + 32, tall = m.lines.length * 33 + 16, gap = m.shape === "circle" ? 16 : 6;
+    const left = Math.max(20, Math.min(W - 20 - wide, m.side[0] > 0 ? sx + gap : sx - gap - wide)), top = Math.max(20, Math.min(H - 64 - tall, m.shape === "circle" ? sy - tall / 2 : m.side[1] > 0 ? sy - 6 : sy - tall + 6));
+    const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    words = "<g opacity=\"" + r(w) + "\"><rect x=\"" + r(left) + "\" y=\"" + r(top) + "\" width=\"" + r(wide) + "\" height=\"" + tall + "\" rx=\"7\" fill=\"#0B0B0E\" fill-opacity=\"0.88\"/>" + m.lines.map((l, k) => "<text x=\"" + r(left + wide / 2) + "\" y=\"" + r(top + 8 + 33 * k + 25) + "\" text-anchor=\"middle\" font-family=\"" + font + "\" font-size=\"26\" font-weight=\"600\" fill=\"#FFFFFF\">" + esc(l) + "</text>").join("") + "</g>";
+  }
+  return "<path d=\"" + both + "\" " + stroke + " stroke=\"#000000\" stroke-opacity=\"0.42\" stroke-width=\"9\"/><path d=\"" + both + "\" " + stroke + " stroke=\"#FFFFFF\" stroke-width=\"4.6\"/>" + words;
+  }
+}
+
+/** How a script says one. */
+export const markSaid = (m: Mark): string => `[${m.shape}: ${[m.at === "face" ? "the face" : m.at.join(" "), m.text ? `"${m.text}"` : "", m.on ? `on "${m.on}"` : ""].filter(Boolean).join(" | ")}]`;
+/** What one does, to finish "it has …". */
+export const markSays = (m: Mark): string => `${m.shape === "circle" ? "a ring round" : "an arrow to"} ${m.at === "face" ? "the face" : "a place in it"}${m.text ? ` saying “${m.text}”` : ""}`;

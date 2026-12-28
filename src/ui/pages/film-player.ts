@@ -27,6 +27,7 @@
  * section. Within a section a shot cuts in. The server says which shots get
  * which (src/film-player.ts); the script only draws them.
  */
+import { markSvg, MARK_FONT } from "../../film-mark.ts";
 import { MUSIC_OUT_S, MUSIC_RAMP_S, musicLevel } from "../../film-music.ts";
 import { C, FONT, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -116,6 +117,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-credit" data-content${first.credit ? "" : " hidden"} style="position:absolute;right:3%;bottom:4%;max-width:60%;font-size:2.2cqw;color:rgba(236,236,241,0.8);text-shadow:0 1px 3px rgba(0,0,0,0.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">${esc(first.credit ?? "")}</div>
       <div class="now-who" data-content${first.speaker ? "" : " hidden"} style="position:absolute;left:0;right:0;bottom:0;padding:9% 5.8% ${first.speaker?.up ? "26%" : "15%"};background:linear-gradient(transparent,rgba(0,0,0,0.7));color:#ECECF1;pointer-events:none"><div style="font-size:2.9cqw;font-weight:600;line-height:1.25">${esc(first.speaker?.name ?? "")}</div><div style="font-size:1.7cqw;line-height:1.4;opacity:0.8">${esc(first.speaker?.sub ?? "")}</div></div>
       <div class="now-caps"${first.captions ? "" : " hidden"} style="position:absolute;left:10%;right:10%;bottom:9%;text-align:center;pointer-events:none"><span data-content style="font-size:3.6cqw;font-weight:600;line-height:1.3;color:#FFFFFF;background:rgba(0,0,0,0.6);padding:0.3cqw 1cqw;box-decoration-break:clone;-webkit-box-decoration-break:clone">${esc(words.split(/\s+/).filter(Boolean)[0] ?? "")}</span></div>
+      <div class="now-mark" data-content hidden style="position:absolute;inset:0;pointer-events:none"></div>
       <div class="now-note" data-content hidden style="position:absolute;inset:0;pointer-events:none"></div>
       ${rampStage("now-ramp")}
       <div class="now-kin" hidden style="position:absolute;inset:0;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;padding:0 8%;text-align:center;pointer-events:none"><span data-content style="display:inline-block;font-size:6.4cqw;font-weight:600;line-height:1.2;letter-spacing:-0.02em;text-wrap:balance;color:#FFFFFF"></span></div>
@@ -203,6 +205,7 @@ const bleeping = (on) => {
 const stillMove = ${stillMove.toString()};
 const reelView = ${reelView.toString()};
 const holdAt = ${holdAt.toString()};
+const markSvg = ${markSvg.toString()}, MARK_FONT = ${JSON.stringify(MARK_FONT)};
 const OVER_OPEN = ${JSON.stringify(OVER_OPEN).replace(/</g, "\\u003c")};
 /* A shot of an old film fills the frame (reelView): the part of the file to show is stretched over the whole stage. Anything else is the file as it is. */
 const frameClip = (v, view, u) => {
@@ -338,8 +341,8 @@ function mount(root, dataEl, drive) {
   let lent = false, hushed = false;
   let T = 0, playing = false, t0 = 0, T0 = 0, last = -1, audio = null;
   const audios = new Map();
-  const titleEl = q("now-title"), noteEl = q("now-note");
-  let noteWas = "";
+  const titleEl = q("now-title"), noteEl = q("now-note"), markEl = q("now-mark");
+  let noteWas = "", markWas = "";
   /* THE CLIP AFTER THIS ONE, OPENED BEFORE ITS CUT. One player was given each file as its cut arrived, and the frame was
      black until the file had opened: under a line that runs three clips, black in the middle of a sentence (26 Dec, seen
      on the owner's film). There are two, and while one plays the other opens the next file and stands on its first frame;
@@ -825,6 +828,11 @@ function mount(root, dataEl, drive) {
     /* A speed ramp: the clock where the film's clock has it, playing or stopped. */
     if (sh.ramp) el.ramp.innerHTML = rampMarks(Object.assign({ dur: sh.dur }, sh.ramp, RAMP_LOOK), lt);
     running(sh, lt);
+    /* A ring or an arrow on what is on (src/film-mark.ts), drawn on and then going where the thing goes. */
+    if (markEl) {
+      const svg = sh.marks ? markSvg(sh.marks, lt, MARK_FONT) : "";
+      if (svg !== markWas) { markWas = svg; markEl.innerHTML = svg; markEl.hidden = !svg; const s = markEl.firstElementChild; if (s) { s.setAttribute("width", "100%"); s.setAttribute("height", "100%"); s.style.display = "block"; } }
+    }
     /* Words on the screen over what is on (src/film-over.ts), each from its moment. */
     if (noteEl) {
       const n = (sh.notes || []).find((x) => lt >= x.at && lt < x.till), svg = n ? n.svg : "";

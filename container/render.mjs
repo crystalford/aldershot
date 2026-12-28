@@ -32,7 +32,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { appendFileSync, createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, createReadStream, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { alignHandler } from "./align.mjs";
 import { soundMeter, RATE as SOUND_RATE } from "./sound.mjs";
@@ -896,6 +896,11 @@ function render(plan, res) {
        * whose shape couldn't be read, or a plan without the function, is
        * fitted as any clip is.
        */
+      let markSvg = null;
+      if (typeof plan.markSvg === "string") {
+        try { markSvg = new Function("__name", "return (" + plan.markSvg + ")")((f) => f); } catch { markSvg = null; }
+      }
+      const EMPTY_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540"></svg>';
       let reelView = null;
       if (typeof plan.reelView === "string") {
         try {
@@ -1469,6 +1474,30 @@ function render(plan, res) {
             "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", back,
           ]);
           await rename(back, out);
+        }
+        /*
+         * A RING OR AN ARROW (src/film-mark.ts, decision 127): drawn a frame
+         * at a time by the Worker's own function, the one the page calls, so
+         * it is where the page has it. Frames that come out the same are one
+         * picture held, and the pictures are laid over in one pass.
+         */
+        const marks = markSvg && Array.isArray(cut.marks) ? cut.marks.slice(0, 6) : [];
+        if (marks.length) {
+          const total = Math.max(1, Math.round((cut.end_s - cut.start_s) * 30)), runs = [];
+          for (let f = 0; f < total; f++) { const svg = String(markSvg(marks, f / 30, plan.markFont || "Inter")) || EMPTY_SVG; if (runs.length && runs[runs.length - 1].svg === svg) runs[runs.length - 1].n++; else runs.push({ svg, n: 1 }); }
+          if (runs.length > 1 || runs[0].svg !== EMPTY_SVG) {
+            const pngs = [];
+            for (let k = 0; k < runs.length; k += 4) pngs.push(...(await Promise.all(runs.slice(k, k + 4).map((r, j) => rasterise(r.svg, 100000 + i * 3000 + k + j)))));
+            const list = out.replace(/\.mp4$/, "-marks.txt"), marked = out.replace(/\.mp4$/, "-marked.mp4");
+            writeFileSync(list, "ffconcat version 1.0\n" + runs.map((r, k) => `file '${pngs[k]}'\nduration ${(r.n / 30).toFixed(5)}`).join("\n") + `\nfile '${pngs[pngs.length - 1]}'\n`);
+            await runFfmpeg([
+              "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS), "-i", out, "-f", "concat", "-safe", "0", "-i", list,
+              "-filter_complex", "[1:v]fps=30,format=rgba[m];[0:v][m]overlay=format=auto:eof_action=repeat,format=yuv420p[v]",
+              "-map", "[v]", "-map", "0:a", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", marked,
+            ]);
+            await rename(marked, out);
+            for (const p of pngs) { try { unlinkSync(p); unlinkSync(p.replace(/png$/, "svg")); } catch {} }
+          }
         }
         /*
          * WORDS ON THE SCREEN (src/film-over.ts, decision 120): each laid over

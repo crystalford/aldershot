@@ -536,6 +536,31 @@ async function main() {
       return /on screen: He missed eleven\./.test(script) || "the script hasn't got it";
     });
 
+    /* A RING ON THE PICTURE (src/film-mark.ts, decision 127): put where the picture was pressed, it is there in the player, and Take it off takes it off. */
+    await press("a ring goes where the shot's picture was pressed, plays there in the film, and comes off", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, ring", script: "# One\n\nHe kept every letter she wrote him for forty years and never said so.\n[draw: A box of letters]", told: "asis", asis: "1" }, maxRedirects: 0 });
+      const id = String(made.headers()["location"] || "").split("/")[2];
+      if (!id) return "no film was made: " + made.status();
+      await page.request.post(BASE + "/p/" + id + "/film/shot", { form: { at: "s1:0", kind: "wanted", what: "The letters" }, maxRedirects: 0 });
+      const up = await page.request.post(BASE + "/api/films/" + id + "/clips?at=s1:0", { headers: { "content-type": "video/mp4", "x-duration-ms": "2000" }, data: Buffer.from(MP4, "base64") });
+      if (up.status() !== 200) return "the clip wasn't taken: " + up.status();
+      await go(BASE + "/p/" + id + "/film/shot?at=s1%3A0");
+      await page.locator("details[data-over] summary").click();
+      const on = page.locator("[data-point-on]"), box = await on.boundingBox();
+      await on.click({ position: { x: box.width * 0.75, y: box.height * 0.25 } });
+      await page.locator("form[data-point] input[name=text]").fill("Forty years");
+      await Promise.all([page.waitForNavigation(), page.locator("form[data-point] button", { hasText: "Ring it" }).click()]);
+      if (!/Forty years/.test(await page.locator("#over").innerText())) return "the page doesn't show it";
+      await go(BASE + "/p/" + id + "/film");
+      const m = await page.evaluate(() => (JSON.parse(document.getElementById("film-play").textContent).shots[0].marks || [])[0]);
+      if (!m || Math.abs(m.path[0] - 720) > 12 || Math.abs(m.path[1] - 135) > 12) return "it isn't where the press was: " + JSON.stringify(m && m.path.slice(0, 2));
+      await page.locator(".now-play").click();
+      if ((await until(async () => page.locator(".now-mark").evaluate((n) => !n.hidden && /Forty years/.test(n.textContent) && Boolean(n.querySelector("path"))), 15000)) !== true) return "the player never draws it";
+      await go(BASE + "/p/" + id + "/film/shot?at=s1%3A0");
+      await Promise.all([page.waitForNavigation(), page.locator("#over button", { hasText: "Take it off" }).first().click()]);
+      return !/Forty years/.test(await page.locator("#over").innerText()) || "it is still on";
+    });
+
     /* THE FINISH (src/film-finish.ts, decision 126): pressed under Rules, it is over the picture in the player, and House puts it back. */
     await press("a finish chosen under Rules is over the film in the player, and House takes it off", async () => {
       const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, finish", script: "# One\n\nHe kept every letter she wrote him for forty years.\n[draw: A box of letters]", told: "asis", asis: "1" }, maxRedirects: 0 });

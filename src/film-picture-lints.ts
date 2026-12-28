@@ -159,7 +159,8 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
   const jumpsIn = shots.flatMap((s) => (s.clip?.view?.closer ?? s.montage?.cuts.flatMap((c) => c.view?.closer ?? []) ?? []).filter((u) => !(s.clip?.again && u === 0)).map((u) => at(s, "jumps in", s.startS + u * s.dur)));
   const cutIns = shots.filter((s) => s.clip?.cutin).map((s) => at(s, "a line cut in")), backs = shots.filter((s) => s.clip?.again).map((s) => at(s, "run back")), holds = shots.filter((s) => s.clip?.linger).map((s) => at(s, "a hold", s.startS + s.dur - 1));
   const stops = shots.filter((s, k) => drains(s) && !drains(shots[k - 1])).map((s) => at(s, "a freeze"));
-  const brief = shots.flatMap((s) => (s.notes ?? []).filter((x) => x.till - x.at < readFor(x.text) - 0.05).map((x) => item(s, `“${short(x.text)}” for ${(x.till - x.at).toFixed(1)} seconds`)));
+  const points = shots.flatMap((s) => (s.marks ?? []).map((m) => at(s, m.shape === "circle" ? "a ring" : "an arrow", s.startS + m.at)));
+  const brief = shots.flatMap((s) => [...(s.notes ?? []), ...(s.marks ?? []).flatMap((m) => (m.lines.length ? [{ text: m.lines.join(" "), at: m.at + 0.3, till: m.till }] : []))].filter((x) => x.till - x.at < readFor(x.text) - 0.05).map((x) => item(s, `“${short(x.text)}” for ${(x.till - x.at).toFixed(1)} seconds`)));
   if (brief.length) add("brief", `${n(brief.length, "set of words goes", "sets of words go")} before anybody can read ${brief.length === 1 ? "it" : "them"}. Bring them up on an earlier word, use fewer, or hold on the shot.`, brief);
   const near = (all: Eff[], s: number): Eff[] => all.filter((x, k) => k > 0 && x.t - all[k - 1].t < s);
   const jumpy = near(jumpsIn, CLOSER_APART_S);
@@ -167,7 +168,7 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
   const lines = near(cutIns, CUTIN_APART_S);
   if (lines.length) add("cutins", `${n(lines.length, "line from something else comes", "lines from something else come")} less than ${CUTIN_APART_S / 60} minutes after the one before. A joke works once: keep the better of the two.`, lines.map((x) => item(x.s, "soon after the last one")));
   for (const [name, all] of [["runs somebody back", backs], ["holds on somebody", holds]] as const) if (all.length > WORN) add("worn", `The film ${name} ${all.length} times. Twice is about as often as it works: keep the ones that earn it.`, all.slice(WORN).map((x) => item(x.s, x.note)));
-  const every = [...jumpsIn, ...cutIns, ...backs, ...holds, ...stops].sort((a, b) => a.t - b.t), gaps = every.slice(1).map((x, k) => x.t - every[k].t);
+  const every = [...jumpsIn, ...cutIns, ...backs, ...holds, ...stops, ...points].sort((a, b) => a.t - b.t), gaps = every.slice(1).map((x, k) => x.t - every[k].t);
   for (let k = 0; k + EVEN <= gaps.length; k++) {
     const some = gaps.slice(k, k + EVEN), mean = some.reduce((a, b) => a + b, 0) / EVEN;
     if (mean > 60 || mean < 1 || some.some((g) => Math.abs(g - mean) > mean * 0.12)) continue;
