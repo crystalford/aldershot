@@ -477,10 +477,16 @@ export async function setClipMark(db: D1Database, projectId: string, plan: FilmP
 }
 
 /** Hold the faces in a shot's clips, or don't (decision 114). Said on the link they came by, which is what the script reads, and on the file itself where there is no link. */
-export async function setClipFace(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, on: boolean, now = Date.now()): Promise<boolean> {
+export const setClipFace = (db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, on: boolean, now = Date.now()): Promise<boolean> => setAllClips(db, projectId, plan, ref, "face", on, now);
+/** All of a line's clips on at once, or one after another (decision 119). Only a line with several, all by link, has a script to say it in. */
+export async function setClipsBeside(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, on: boolean, now = Date.now()): Promise<boolean> {
+  const link = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i).at(-1)?.link;
+  return link?.then?.length && ![link, ...link.then].some((l) => l.look?.freeze || l.look?.place || l.look?.cover) ? setAllClips(db, projectId, plan, ref, "beside", on, now) : false;
+}
+async function setAllClips(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, key: "face" | "beside", on: boolean, now: number): Promise<boolean> {
   const clips = await filmClips(db, projectId), clip = clipOf(clips, ref);
   if (!clip || isPhoto(clip)) return false;
-  const turn = (k: ClipLook | null | undefined): ClipLook | undefined => { const { face: _f, ...rest } = k ?? {}, next: ClipLook = on && !k?.freeze && !k?.place ? { ...rest, face: true } : rest; return Object.keys(next).length ? next : undefined; };
+  const turn = (k: ClipLook | null | undefined): ClipLook | undefined => { const { [key]: _was, ...rest } = k ?? {}, next: ClipLook = on && !k?.freeze && !k?.place ? { ...rest, [key]: true } : rest; return Object.keys(next).length ? next : undefined; };
   const link = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i).at(-1)?.link;
   if (link && clip.stock && [link.url, ...(link.then ?? []).map((n) => n.url)].includes(clip.stock.url)) {
     const say = <T extends { look?: ClipLook }>({ look, ...rest }: T) => { const next = turn(look); return { ...rest, ...(next ? { look: next } : {}) } as T; };

@@ -12,7 +12,7 @@
 import { encoderFor } from "./encode.ts";
 import type { Env } from "./env.ts";
 import { FACE_AFTER_S, FACE_BEFORE_S, FACE_MOST_S, looked, readTrack, type FaceTrack, type KeptFace } from "./face-lock.ts";
-import { clipOf, cutsOn, faceMarked, isPhoto, setClipFaceTrack, type FilmClip } from "./film-clips.ts";
+import { allBeside, clipOf, cutsOn, faceMarked, isPhoto, setClipFaceTrack, type FilmClip } from "./film-clips.ts";
 import type { Find } from "./film-crew.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import { filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
@@ -30,7 +30,7 @@ export function facesToFind(film: ComputedFilm, clips: FilmClip[], finds: Find[]
     return on.flatMap((c) => {
       if (isPhoto(c) || !faceMarked(c, find)) return [];
       /* The cuts of a line aren't all as long as each other: they come in where its phrases start. */
-      const rate = c.look?.rate ?? 1, len = (on.length > 1 ? Math.min(b.dur, (b.dur / on.length) * 1.6) : b.dur) * rate, from = c.fromMs / 1000, end = Math.min(c.durMs ? c.durMs / 1000 : Infinity, c.tillMs ? c.tillMs / 1000 : Infinity);
+      const rate = c.look?.rate ?? 1, len = (on.length > 1 && !allBeside(on, find) ? Math.min(b.dur, (b.dur / on.length) * 1.6) : b.dur) * rate, from = c.fromMs / 1000, end = Math.min(c.durMs ? c.durMs / 1000 : Infinity, c.tillMs ? c.tillMs / 1000 : Infinity);
       if (looked(c.face, from, Math.min(len, end - from, FACE_MOST_S - FACE_BEFORE_S - FACE_AFTER_S))) return [];
       const a = Math.max(0, from - FACE_BEFORE_S);
       return [{ clip: c, from: a, till: Math.min(end, a + FACE_MOST_S, from + len + FACE_AFTER_S), use: [from, len] }];

@@ -128,7 +128,7 @@ import { tellingWords } from "./gdelt-turn.ts";
 import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-see.ts";
 import { commonsFetch, commonsFor, commonsRow } from "./stock-commons.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
-import { setClipFace, setClipMark, writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { setClipFace, setClipsBeside, setClipMark, writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, getSitting, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -4401,6 +4401,17 @@ app.post("/p/:id/film/shot/clip/face", async (c) => {
   const plan = await getFilmPlan(c.env.DB, project.id);
   if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
   if ((await setClipFace(c.env.DB, project.id, plan, ref, f.on === "1")) && f.on === "1") await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, await filmNow(c.env.DB, project.id, plan)).catch(() => false);
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
+});
+
+/** A line's clips all on at once, or one after another (decision 119). */
+app.post("/p/:id/film/shot/clip/beside", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), ref = shotRef(typeof f.at === "string" ? f.at : undefined), plan = await getFilmPlan(c.env.DB, project.id);
+  if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
+  if (await setClipsBeside(c.env.DB, project.id, plan, ref, f.on === "1")) await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, await filmNow(c.env.DB, project.id, plan)).catch(() => false);
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
 });
 

@@ -28,6 +28,7 @@ licences has not been checked here; check it before building on it.
 | Somebody stopped as you start talking | `[freeze]`, 108 |
 | A line out of something else, answering what you said | `[cut in: …]`, 116 |
 | Any of these kept by name and used in another film | `[kept: name]`, 118 |
+| Two to eight clips on at once, eyes level with Face Lock | `[side by side]`, 119 |
 | Cut on the first and last word of what is said | by itself, 107 |
 | Sound carried across a cut, both ways | the rule "joins" |
 | Several clips under one line, cut on its phrases | `[then: …]` |
@@ -39,30 +40,45 @@ licences has not been checked here; check it before building on it.
 
 ## Next, in this order
 
-1. **Then and now**, from Face Lock: two times side by side with the eyes level.
-2. **Finding the line for a cut-in.** The move is in the app (116); choosing it
-   is still the person's or their chat's. A list of lines by what they answer
-   (disbelief, "that's a lie", agreement, "no") with where each is from, and a
-   look through a film's lines for the two or three that want one. A study of
-   YouTube essays calls jokes like this editing gags: they are in the edit and
-   not in the words. A silent face from an old film was tried first and the
-   owner said it wasn't this; it stays a small thing under Reacting.
-3. **Cold open.** The strongest ten seconds first, cut off at the moment it
-   matters, then the title. With a teaser as its longer version.
-4. **One look over everything.** Colour, grain, a soft glow and how the film
+A third report came on the night of 27 Dec: devices YouTube commentary uses,
+ranked for this owner's own videos. It put the ones that work on somebody's
+own words first, and so does this.
+
+1. **Run it back.** The clip rewinds for a moment and the line plays again.
+2. **Words over their clip.** What the narrator would say, on the screen as
+   they say theirs: a correction ("He voted against it. Twice."), or what it
+   means ("Translation: no."). Few words, and only what the film can back.
+3. **The hold.** The clip stays on them after their last word, music out.
+4. **A circle or an arrow with a label**, on a freeze or following a face.
+5. **Finding the line for a cut-in.** The move and the search are in the app
+   (116, 117). A list of lines by what they answer (disbelief, "that's a lie",
+   agreement, "no"), and a look through a film's lines for the two or three
+   that want one. A silent face from an old film was tried first and the owner
+   said it wasn't this; it stays a small thing under Reacting.
+6. **Cold open.** The strongest ten seconds first, cut off at the moment it
+   matters, then the title. The film has to answer it later.
+7. **One look over everything.** Colour, grain, a soft glow and how the film
    joins its shots, chosen once and laid over every source, so ten places look
    like one film. Matches the light and colour of clips to each other first.
-5. **Closer on the word that matters.** A small jump in on a stressed word,
+8. **Closer on the word that matters.** A small jump in on a stressed word,
    held to the next cut. Never on a timer.
-6. **The sound cuts out** before the line that matters, or stops dead.
+9. **The sound cuts out** before the line that matters, or stops dead.
+
+**Not doing**, because they are what a viewer now reads as a template: meme
+sounds, a record scratch over a freeze, bouncing captions a word at a time, an
+emoji on a noun, a zoom every few seconds.
+
+**Where the taste check starts from** (rules of thumb, nobody has measured
+them): a jump in at most once in thirty seconds; a line from a film at most
+once in two minutes; the music cut out at most twice; one effect of any kind in
+twenty seconds of commentary.
 
 ## The rest of the list
 
 **Reacting.** A literal cutaway · a clip that contradicts what was just said ·
 holding on somebody after they stop talking.
 
-**Montage.** A build that gets faster · the same action in many places · a grid
-of screens · a match cut on shape or movement · a stutter, one word or gesture
+**Montage.** A build that gets faster · the same action in many places · a match cut on shape or movement · a stutter, one word or gesture
 two or three times · a speed ramp that speeds up (slowing down needs frames
 invented) · cutting on a movement, so the movement hides the cut.
 

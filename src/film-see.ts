@@ -44,7 +44,7 @@ export function numbered(now: FilmNow): Array<{ n: number; section: string; i: n
 function middle(s: PlayShot): Omit<Tile, "label"> {
   const half = s.dur / 2;
   if (s.montage) {
-    const starts = s.montage.edges ?? s.montage.cuts.map((_, k) => (k * s.dur) / s.montage!.cuts.length), k = Math.max(0, starts.filter((t) => t <= half).length - 1), c = s.montage.cuts[k];
+    const starts = s.montage.edges ?? s.montage.cuts.map((_, k) => (k * s.dur) / s.montage!.cuts.length), k = s.montage.together ? 0 : Math.max(0, starts.filter((t) => t <= half).length - 1), c = s.montage.cuts[k];
     const at = c.video ? Math.min((c.from ?? 0) + (half - starts[k]) * (c.view?.rate ?? 1), (c.till ?? Infinity) - 0.05) : 0;
     return { key: keyOf(c.image), at: Math.max(0, at), ...(c.view ? { box: c.view.hold ? holdAt(c.view.hold, at) : c.view.box } : {}) };
   }
@@ -64,7 +64,7 @@ export function seeFilm(now: FilmNow, from: number): Seen & { of: number; first:
   let title = "";
   const lines = some.flatMap((x) => {
     const b = now.film.sections.find((s) => s.id === x.section)!.blocks[x.i], words = (b.sound.under ?? b.sound.text ?? "").replace(/\s+/g, " ").trim(), head = x.title !== title ? [`${(title = x.title)}:`] : [];
-    return [...head, `${x.n}. ${saysOf(x.play, ["vo", "words", "sync"].includes(b.sound.mode) ? words : "", b.picture.what)}`];
+    return [...head, `${x.n}. ${saysOf(x.play, ["vo", "words", "sync"].includes(b.sound.mode) ? words : "", b.picture.what)}${x.play?.montage?.together ? ` | side by side, ${x.play.montage.cuts.length} clips at once, the first shown here` : ""}`];
   });
   return { tiles: some.map((x) => ({ ...(x.play ? middle(x.play) : { key: null, at: 0 }), label: `Shot ${x.n}${x.play ? `, ${fmt(x.play.startS)}` : ""}` })), lines, of: all.length, first, last: some.at(-1)?.n ?? first };
 }
@@ -73,7 +73,7 @@ export function seeFilm(now: FilmNow, from: number): Seen & { of: number; first:
 export function seeShot(now: FilmNow, n: number): (Seen & { section: string; i: number }) | null {
   const x = numbered(now).find((s) => s.n === n), c = x ? clipOf(now.clips, { section: x.section, i: x.i }) : null, s = x?.play;
   if (!x || !s || !c || !c.durMs) return null;
-  const mine = s.montage ? s.montage.cuts.find((k) => k.image === `/media/${c.key}`) : null, from = s.montage ? mine?.from ?? c.fromMs / 1000 : s.clip?.fromS ?? c.fromMs / 1000, long = s.montage ? s.dur / s.montage.cuts.length : s.dur, end = c.durMs / 1000;
+  const mine = s.montage ? s.montage.cuts.find((k) => k.image === `/media/${c.key}`) : null, from = s.montage ? mine?.from ?? c.fromMs / 1000 : s.clip?.fromS ?? c.fromMs / 1000, long = s.montage && !s.montage.together ? s.dur / s.montage.cuts.length : s.dur, end = c.durMs / 1000;
   const a = Math.max(0, from - EITHER_SIDE_S), b = Math.min(end - 0.05, from + long + EITHER_SIDE_S), step = (b - a) / (TILES_MOST - 1);
   /* The file is a part of a longer video, and its times are the video's: where the link says it starts is where the clip was told to. */
   const link = now.rules.filter((r) => r.on && r.kind === "link" && r.section === x.section && r.block === x.i).at(-1)?.link, told = (c.words?.toldMs ?? c.fromMs) / 1000, off = link?.atS !== undefined && link.url === c.stock?.url ? link.atS - told : 0;

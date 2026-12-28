@@ -83,7 +83,22 @@ export function montageOf(v: unknown): Montage | null {
 export const MONTAGE_LOOK = { ink: "#ECECF1", shade: "rgba(0,0,0,0.6)", back: "#0E0E11", tornA: "rgba(239,91,79,0.35)", tornB: "rgba(111,140,255,0.35)", beepOn: "#EF5B4F", beepOff: "rgba(236,236,241,0.2)", font: FONT.ui } as const;
 
 /** What the marks are drawn from: the shot's length, its pictures in order (each where it is read from, and its credit line when it is shown one), the two flags, and the inks. */
+/**
+ * SIDE BY SIDE (decision 119): where on the screen each of `n` clips is when
+ * they are all on at once, as left, top, right, bottom. Up to three are one
+ * row; more are two, the longer on top, and each row fills the width. A thin
+ * line of black is between them.
+ */
+export function tilesFor(n: number): Array<[number, number, number, number]> {
+  const GAP = 6 / 1920, rows = n <= 3 ? [n] : [Math.ceil(n / 2), Math.floor(n / 2)], up = (GAP * 16) / 9, r4 = (x: number): number => Math.round(x * 1e4) / 1e4;
+  return rows.flatMap((k, row) => Array.from({ length: k }, (_, i): [number, number, number, number] => [r4(i ? i / k + GAP / 2 : 0), r4(row ? row / rows.length + up / 2 : 0), r4(i < k - 1 ? (i + 1) / k - GAP / 2 : 1), r4(row < rows.length - 1 ? (row + 1) / rows.length - up / 2 : 1)]));
+}
+
 export interface MontageShot extends Omit<Montage, "music"> {
+  /** All of its cuts are on at once, each in its `place`. */
+  together?: true;
+  /** And what is said of whose they are, for all of them. */
+  credits?: string;
   dur: number;
   /**
    * When each cut begins, in seconds into the shot, the first at 0: there
@@ -138,6 +153,17 @@ export function montageMarks(m: MontageShot, lt: number): string {
     return x - Math.floor(x);
   };
   const cuts = Array.isArray(m.cuts) ? m.cuts : [];
+  if (m.together) {
+    /* All on at once: a still in its part of the screen, and over each what is in its corner. The videos are played under this. */
+    const out: string[] = [], some = cuts.length > 2;
+    for (const c of cuts) {
+      const p = c.place || [0, 0, 1, 1];
+      if (!c.video && c.image) out.push('<image href="' + esc(c.image) + '" x="' + (p[0] * W).toFixed(1) + '" y="' + (p[1] * H).toFixed(1) + '" width="' + ((p[2] - p[0]) * W).toFixed(1) + '" height="' + ((p[3] - p[1]) * H).toFixed(1) + '" preserveAspectRatio="xMidYMid slice"/>');
+      if (c.corner) for (const o of [[-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5], [0, 0]]) out.push('<text text-anchor="end" font-family="' + esc(m.font) + '" font-size="' + (some ? 24 : 34) + '" font-weight="600" x="' + (p[2] * W - (some ? 18 : 28) + o[0]).toFixed(1) + '" y="' + (p[1] * H + (some ? 38 : 56) + o[1]).toFixed(1) + '" fill="' + (o[0] || o[1] ? m.shade : m.ink) + '">' + esc(c.corner) + "</text>");
+    }
+    if (m.credits) out.push('<rect x="24" y="' + (H - 52) + '" width="' + (Math.round(String(m.credits).length * 8.6) + 24) + '" height="32" rx="6" fill="' + m.shade + '"/><text x="36" y="' + (H - 30) + '" font-family="' + esc(m.font) + '" font-size="16" fill="' + m.ink + '">' + esc(m.credits) + "</text>");
+    return out.join("");
+  }
   const n = Math.max(1, cuts.length), each = Math.max(0.01, Number(m.dur) || 0.01) / n;
   /* Cut on the music: the cut that has begun most lately. Otherwise an equal share each. */
   const edges = Array.isArray(m.edges) && m.edges.length ? m.edges : null;

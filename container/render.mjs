@@ -907,16 +907,16 @@ function render(plan, res) {
         }
       }
       /* A face held on one point is framed afresh every frame (hold.mjs): this is the half before the frames are laid, and `driftFor` has the other. */
-      const heldFor = (url, view, start, holdS) => (view && view.hold && !view.place ? holdFilter(view.hold, shapes.get(url), { w, h, start: Number(start) || 0, secs: holdS, rate: Number(view.rate) >= 0.25 && Number(view.rate) < 1 ? Number(view.rate) : 1 }) : null);
-      const viewFor = (url, view, start, holdS) => {
-        const held = heldFor(url, view, start, holdS);
+      const heldFor = (url, view, start, holdS, w0 = w, h0 = h) => (view && view.hold && !view.place ? holdFilter(view.hold, shapes.get(url), { w: w0, h: h0, start: Number(start) || 0, secs: holdS, rate: Number(view.rate) >= 0.25 && Number(view.rate) < 1 ? Number(view.rate) : 1 }) : null);
+      const viewFor = (url, view, start, holdS, w0 = w, h0 = h) => {
+        const held = heldFor(url, view, start, holdS, w0, h0);
         if (held) return `${Number(view.rate) >= 0.25 && Number(view.rate) < 1 ? `setpts=(PTS-STARTPTS)/${Number(view.rate).toFixed(3)},` : ""}${held.first}`;
         const shape = shapes.get(url), b = view && view.box;
         if (!reelView || !shape || !Array.isArray(b) || b.length !== 4 || !b.every((k) => Number.isFinite(k) && k >= 0 && k <= 1)) return null;
         const even = (n) => Math.max(2, Math.floor(n / 2) * 2);
         // In one part of a black screen (src/film-plan.ts, ClipLook): brought to that part's size and set there.
         const pl = Array.isArray(view.place) && view.place.length === 4 && view.place.every((k) => Number.isFinite(k) && k >= 0 && k <= 1) && view.place[0] < view.place[2] && view.place[1] < view.place[3] ? view.place : null;
-        const pw = pl ? even((pl[2] - pl[0]) * w) : w, ph = pl ? even((pl[3] - pl[1]) * h) : h;
+        const pw = pl ? even((pl[2] - pl[0]) * w) : w0, ph = pl ? even((pl[3] - pl[1]) * h) : h0;
         // Slowed: every frame stands for longer, before the frames are laid at thirty a second.
         const rate = Number(view.rate) >= 0.25 && Number(view.rate) < 1 ? Number(view.rate) : 1;
         const r = reelView(b, shape.w / shape.h, pw / ph, 0, 0);
@@ -937,8 +937,8 @@ function render(plan, res) {
         const u = `min(1,t/${(d * holdS).toFixed(3)})`, e = `(${u}*${u}*(3-2*${u}))`;
         return `,eq=eval=frame:saturation='1-0.88*${e}':contrast='1-0.2*${e}':brightness='-0.1*${e}'`;
       };
-      const driftFor = (view, holdS, url, start) => {
-        const held = heldFor(url, view, start, holdS);
+      const driftFor = (view, holdS, url, start, w0 = w, h0 = h) => {
+        const held = heldFor(url, view, start, holdS, w0, h0);
         if (held) return held.then;
         const p = Number(view && view.push);
         if (!(p > 0) || p > 0.5) return drainFor(view, holdS);
@@ -1076,7 +1076,10 @@ function render(plan, res) {
           const holdS = Math.max(0.1, cut.end_s - cut.start_s);
           const pieces = cut.montageClips.pieces;
           const starts = (Array.isArray(cut.montageClips.starts) ? cut.montageClips.starts : []).map(Number);
+          // Side by side (src/film-montage.ts, tilesFor): every piece is on for all of it, brought to its own size and set in its place on black.
+          const together = cut.montageClips.together === true;
           const lens = pieces.map((_, k) => {
+            if (together) return holdS;
             const a = Math.max(0, Number(starts[k]) || 0);
             const b = k + 1 < pieces.length && Number.isFinite(starts[k + 1]) ? Number(starts[k + 1]) : holdS;
             return Math.max(0.05, Math.min(holdS, b) - a);
@@ -1087,9 +1090,17 @@ function render(plan, res) {
           for (let k = 0; k < n; k++) writeFileSync(`${frames}/f${String(k).padStart(5, "0")}.svg`, m.prefix + String(pushFn(m, k / PUSH_FPS)) + m.suffix);
           const inputs = [];
           const chains = [];
+          const at2 = (n, most) => Math.max(0, Math.min(most, Math.round((Number(n) || 0) * most / 2) * 2));
+          const tiles = together ? pieces.map((p) => { const t = p && p.view && Array.isArray(p.view.place) ? p.view.place : [0, 0, 1, 1], x = at2(t[0], w), y = at2(t[1], h); return { x, y, w: Math.max(2, at2(t[2], w) - x), h: Math.max(2, at2(t[3], h) - y) }; }) : null;
           pieces.forEach((p, k) => {
             const len = lens[k].toFixed(3);
-            if (p && p.url) {
+            if (tiles && !(p && p.url)) return;
+            if (tiles) {
+              const { place: _in, ...view } = p.view || { box: [0, 0, 1, 1], push: 0 }, t = tiles[k];
+              inputs.push(...(Number(p.from) > 0 ? ["-ss", Number(p.from).toFixed(3)] : []), "-t", stopAt(p)[1] ? Math.min(Number(len), Number(stopAt(p)[1])).toFixed(3) : len, "-i", at(p.url));
+              const seen = viewFor(p.url, view, p.from, lens[k], t.w, t.h);
+              chains.push(`[${inputs.filter((x) => x === "-i").length - 1}:v]${seen || `scale=${t.w}:${t.h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${t.w}:${t.h},setsar=1`},fps=30,tpad=stop_mode=clone:stop_duration=${len}${seen ? driftFor(view, lens[k], p.url, p.from, t.w, t.h) : ""},trim=duration=${len},setpts=PTS-STARTPTS,format=yuv420p,setsar=1[c${k}]`);
+            } else if (p && p.url) {
               inputs.push(...(Number(p.from) > 0 ? ["-ss", Number(p.from).toFixed(3)] : []), "-t", stopAt(p)[1] ? Math.min(Number(len), Number(stopAt(p)[1])).toFixed(3) : len, "-i", at(p.url));
               chains.push(`[${inputs.filter((x) => x === "-i").length - 1}:v]${viewFor(p.url, p.view, p.from, lens[k]) || fillFor(p.url)},fps=30,tpad=stop_mode=clone:stop_duration=${len}${viewFor(p.url, p.view, p.from, lens[k]) ? driftFor(p.view, lens[k], p.url, p.from) : ""},trim=duration=${len},setpts=PTS-STARTPTS[c${k}]`);
             } else {
@@ -1100,10 +1111,13 @@ function render(plan, res) {
           const over = inputs.filter((x) => x === "-i").length;
           inputs.push("-framerate", String(PUSH_FPS), "-width", String(w), "-height", String(h), "-i", `${frames}/f%05d.svg`);
           const sound = over + 1;
+          const set = tiles ? pieces.flatMap((p, k) => (p && p.url ? [k] : [])) : [];
           const graph =
             chains.join(";") + ";" +
-            pieces.map((_, k) => `[c${k}]format=yuv420p,setsar=1`  + `[d${k}]`).join(";") + ";" +
-            pieces.map((_, k) => `[d${k}]`).join("") + `concat=n=${pieces.length}:v=1:a=0[base];` +
+            (tiles
+              ? `color=c=black:s=${w}x${h}:r=30:d=${holdS.toFixed(3)},format=yuv420p,setsar=1[t0];` + set.map((k, n) => `[t${n}][c${k}]overlay=x=${tiles[k].x}:y=${tiles[k].y}:eof_action=repeat${n === set.length - 1 ? "[base];" : `[t${n + 1}];`}`).join("")
+              : pieces.map((_, k) => `[c${k}]format=yuv420p,setsar=1`  + `[d${k}]`).join(";") + ";" +
+                pieces.map((_, k) => `[d${k}]`).join("") + `concat=n=${pieces.length}:v=1:a=0[base];`) +
             `[base][${over}:v]overlay=format=auto:shortest=0:eof_action=repeat,format=yuv420p[v]`;
           await runFfmpeg([
             "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),

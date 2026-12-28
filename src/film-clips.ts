@@ -151,9 +151,14 @@ export function cutsOn(clips: FilmClip[], ref: BlockRef, find: Find | null | und
   return all.flatMap((f, k) => here.filter((c) => c.cut === k && c.stock?.url === f.url).slice(-1));
 }
 
+/** How the script says a clip is shown now: by the link it came by, or as it was put on where it came by none. */
+const toldLook = (c: FilmClip, find: Find | null | undefined): ClipLook | null | undefined => { const by = find?.yours && c.stock ? clipsOfFind(find)[c.cut ?? 0] : null; return by && by.url === c.stock!.url ? by.look : c.look; };
+/** Whether the clips under a line are all on at once (decision 119). */
+export const allBeside = (on: readonly FilmClip[], find: Find | null | undefined): boolean => on.length > 1 && on.every((c) => Boolean(toldLook(c, find)?.beside) && !c.look?.place && !c.look?.cover && !c.look?.freeze);
+
 /** Whether a clip is marked for Face Lock (decision 114): by the link it came by, which is what the script says, or on the clip itself where it came by none. One that is stopped, or in one part of the screen, isn't. */
 export function faceMarked(c: FilmClip, find: Find | null | undefined): boolean {
-  const by = find?.yours && c.stock ? clipsOfFind(find)[c.cut ?? 0] : null, look = by && by.url === c.stock!.url ? by.look : c.look;
+  const look = toldLook(c, find);
   return Boolean(look?.face) && !look?.freeze && !look?.place && !c.look?.freeze && !c.look?.place;
 }
 

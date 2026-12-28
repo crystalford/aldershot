@@ -163,7 +163,7 @@ export function rampShot(s: PlayShot): RampShot & { move: "ramp" } {
 /** A montage shot as its marks are drawn from it (src/film-montage.ts, `MontageShot`), each picture as the data the encoder draws from. Plain data, because the encoder is sent it. */
 export function montageShot(s: PlayShot, pictures: Pictures = {}): MontageShot & { move: "montage" } {
   const m = s.montage!;
-  return { move: "montage", dur: s.dur, cuts: m.cuts.map((c) => (c.video ? { image: "", credit: c.credit, video: true as const, from: c.from ?? 0, ...(c.place ? { place: c.place } : {}), ...(c.corner ? { corner: c.corner } : {}), ...(c.cover ? { cover: c.cover } : {}) } : { image: pictures[c.image] ?? "", credit: c.credit })), ...(m.glitch ? { glitch: true as const } : {}), ...(m.count ? { count: true as const } : {}), ...(m.beeps ? { beeps: true as const } : {}), ...(m.edges ? { edges: m.edges } : {}), ...MONTAGE_LOOK };
+  return { move: "montage", dur: s.dur, ...(m.together ? { together: true as const } : {}), ...(m.credits ? { credits: m.credits } : {}), cuts: m.cuts.map((c) => (c.video ? { image: "", credit: c.credit, video: true as const, from: c.from ?? 0, ...(c.place ? { place: c.place } : {}), ...(c.corner ? { corner: c.corner } : {}), ...(c.cover ? { cover: c.cover } : {}) } : { image: pictures[c.image] ?? "", credit: c.credit, ...(m.together && c.place ? { place: c.place } : {}), ...(m.together && c.corner ? { corner: c.corner } : {}) })), ...(m.glitch ? { glitch: true as const } : {}), ...(m.count ? { count: true as const } : {}), ...(m.beeps ? { beeps: true as const } : {}), ...(m.edges ? { edges: m.edges } : {}), ...MONTAGE_LOOK };
 }
 
 /**
@@ -314,7 +314,7 @@ export interface FilmCut {
    * marks draw themselves. `starts` are when each cut begins, in seconds
    * into the shot.
    */
-  montageClips?: { starts: number[]; pieces: Array<{ key: string; from: number; till?: number; url?: string; view?: ReelLook } | null> };
+  montageClips?: { /** All on at once, each at its size and in its place (decision 119). */ together?: true; starts: number[]; pieces: Array<{ key: string; from: number; till?: number; url?: string; view?: ReelLook } | null> };
   /**
    * The first shot of a section when the dissolve rule is on: black over the
    * picture, clearing as the player clears it — from `depth` dark, eased out
@@ -462,7 +462,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     /* A montage with a video among its cuts: the frame keeps no background of its own, so the video laid under it shows where the marks leave the frame clear. */
     const withVideo = Boolean(s.montage?.cuts.some((c) => c.video));
     const montageClips = withVideo && s.montage
-      ? { starts: montageCuts(s.dur, s.montage.cuts.length, s.montage.edges), pieces: s.montage.cuts.map((c) => (c.video ? { key: c.image.replace(/^\/media\//, ""), from: c.from ?? 0, ...(c.till ? { till: c.till } : {}), ...(c.view ? { view: c.view } : {}) } : null)) }
+      ? { ...(s.montage.together ? { together: true as const } : {}), starts: montageCuts(s.dur, s.montage.cuts.length, s.montage.edges), pieces: s.montage.cuts.map((c) => (c.video ? { key: c.image.replace(/^\/media\//, ""), from: c.from ?? 0, ...(c.till ? { till: c.till } : {}), ...(c.view ? { view: c.view } : {}) } : null)) }
       : null;
     const push = s.montage ? { prefix: withVideo ? f.prefix.replace(`<rect width="${FW}" height="${FH}" fill="#0E0E11"/>`, "") : f.prefix, suffix: f.suffix, ...montageShot(s, pictures), x: 0.5, y: 0.5 } : s.ramp ? { prefix: f.prefix, suffix: f.suffix, ...rampShot(s), x: 0.5, y: 0.5 } : f.push && !deep && !table && !s.kinetic && flat.move !== "still" ? { prefix: f.prefix, suffix: f.suffix, dur: s.dur, move: flat.move, x: flat.x, y: flat.y } : null;
     return {

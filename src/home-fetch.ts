@@ -205,7 +205,7 @@ export function wantedOf(film: ComputedFilm, finds: Find[], clips: FilmClip[]): 
         const all = clipsOfFind(find);
         all.forEach((f, cut) => {
           if (!fetchable(f.url) || clips.some((c) => c.ref.section === s.id && c.ref.i === i && c.cut === cut && c.stock?.url === f.url)) return;
-          out.push({ ref, find: f, shotS: f.look?.freeze ? FREEZE_WANT_S : b.dur / all.length, spoken: false, cut, what: b.picture.what });
+          out.push({ ref, find: f, shotS: f.look?.freeze ? FREEZE_WANT_S : all.every((n) => n.look?.beside) ? b.dur : b.dur / all.length, spoken: false, cut, what: b.picture.what });
         });
         return;
       }
