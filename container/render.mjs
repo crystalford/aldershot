@@ -939,12 +939,16 @@ function render(plan, res) {
       };
       const driftFor = (view, holdS, url, start, w0 = w, h0 = h) => {
         const held = heldFor(url, view, start, holdS, w0, h0);
-        if (held) return held.then;
-        const p = Number(view && view.push);
-        if (!(p > 0) || p > 0.5) return drainFor(view, holdS);
+        const asked = Number(view && view.push), p = asked > 0 && asked <= 0.5 && !held ? asked : 0;
+        // Closer on a word (src/film-over.ts, CLOSER_BY): a step in at each, on the frame the player steps on.
+        const steps = (Array.isArray(view && view.closer) ? view.closer : []).map(Number).filter((c) => c >= 0 && c < 1).slice(0, 6).map((c) => Math.ceil(c * holdS * 30 - 0.01) + 1);
+        if (!p && !steps.length) return held ? held.then : drainFor(view, holdS);
         const n = Math.max(1, Math.round(holdS * 30));
-        const m = `(0.5-0.5/(1+${p.toFixed(4)}*min(1,on/${n})))`;
-        return `,perspective=x0='W*${m}':y0='H*${m}':x1='W-W*${m}':y1='H*${m}':x2='W*${m}':y2='H-H*${m}':x3='W-W*${m}':y3='H-H*${m}':sense=source:eval=frame:interpolation=cubic${drainFor(view, holdS)}`;
+        const by = `(1+${p.toFixed(4)}*min(1,on/${n}))`, m = `(0.5-0.5/${by})`;
+        if (!steps.length) return `${held ? held.then : ""},perspective=x0='W*${m}':y0='H*${m}':x1='W-W*${m}':y1='H*${m}':x2='W*${m}':y2='H-H*${m}':x3='W-W*${m}':y3='H-H*${m}':sense=source:eval=frame:interpolation=cubic${drainFor(view, holdS)}`;
+        // The jumps are about a point a quarter of the way down (src/film-player.ts, reelView).
+        const j = `pow(1.18,${steps.map((f) => `gte(on,${f})`).join("+")})`, x = `(0.5-0.5/(${by}*${j}))`, y = `(${m}+0.25*(1-1/${j})/${by})`, e = `(${y}+1/(${by}*${j}))`;
+        return `${held ? held.then : ""},perspective=x0='W*${x}':y0='H*${y}':x1='W-W*${x}':y1='H*${y}':x2='W*${x}':y2='H*${e}':x3='W-W*${x}':y3='H*${e}':sense=source:eval=frame:interpolation=cubic${drainFor(view, holdS)}`;
       };
 
       const frameFor = async (cut, i) => {
@@ -1435,6 +1439,47 @@ function render(plan, res) {
             "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", lit,
           ]);
           await rename(lit, out);
+        }
+        /*
+         * THE PICTURE RUNS BACK (src/film-player.ts, runBack, decision 123):
+         * the last half second of the part is what it has just shown, the
+         * other way, a few frames of it, as the player shows it. Thinned
+         * before it is turned round, since a turned stretch is held whole.
+         */
+        const rw = cut.rewind;
+        if (rw && cut.url && cut.clip && Number(rw.from) > Number(rw.to) && Number(rw.to) >= 0 && Number(rw.from) - Number(rw.to) <= 12 && Number(rw.at) > 0) {
+          const span = Number(rw.from) - Number(rw.to), at0 = Number(rw.at), { closer: _c, ...plainly } = cut.clip.view || {}, back = out.replace(/\.mp4$/, "-back.mp4"), seen = cut.clip.view ? viewFor(cut.url, plainly, rw.to, span) : null;
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+            "-i", out, "-ss", Number(rw.to).toFixed(3), "-t", span.toFixed(3), "-i", at(cut.url),
+            "-filter_complex",
+            `[1:v]fps=${(14 / span).toFixed(4)},${plainly.hold ? fillFor(cut.url) : seen || fillFor(cut.url)},reverse,setpts=N/(30*TB)+${at0.toFixed(3)}/TB,format=yuv420p,setsar=1[was];[0:v][was]overlay=eof_action=repeat:enable='gte(t,${(at0 - 0.001).toFixed(3)})',format=yuv420p[v]`,
+            "-map", "[v]", "-map", "0:a",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+            "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", back,
+          ]);
+          await rename(back, out);
+        }
+        /*
+         * WORDS ON THE SCREEN (src/film-over.ts, decision 120): each laid over
+         * the finished part from its moment to the next one's, drawn by the
+         * Worker as the player draws it. Its own pass; the sound is copied.
+         */
+        const notes = (Array.isArray(cut.notes) ? cut.notes : []).filter((x) => x && typeof x.svg === "string" && x.svg.startsWith("<svg") && Number(x.at) >= 0 && Number(x.till) > Number(x.at)).slice(0, 6);
+        if (notes.length) {
+          const pngs = [];
+          for (let k = 0; k < notes.length; k++) pngs.push(await rasterise(notes[k].svg, 30000 + i * 10 + k));
+          const noted = out.replace(/\.mp4$/, "-said.mp4");
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+            "-i", out, ...pngs.flatMap((p) => ["-i", p]),
+            "-filter_complex",
+            notes.map((x, k) => `[${k ? `n${k - 1}` : "0:v"}][${k + 1}:v]overlay=format=auto:eof_action=repeat:enable='gte(t,${(Number(x.at) - 0.001).toFixed(3)})*lt(t,${(Number(x.till) - 0.001).toFixed(3)})'[n${k}]`).join(";") + `;[n${notes.length - 1}]format=yuv420p[v]`,
+            "-map", "[v]", "-map", "0:a",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+            "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", noted,
+          ]);
+          await rename(noted, out);
         }
         parts[i] = out;
       };

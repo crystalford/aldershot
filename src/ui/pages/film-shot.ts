@@ -23,6 +23,8 @@
  * its two ways out: record it again, or put the old words back.
  */
 import { faceSays, type LockWhy } from "../../face-lock.ts";
+import { noOver } from "../../film-over.ts";
+import { OVER_HEAD, overBlock, type OverOf } from "./over.ts";
 import type { Kept } from "../../shelf.ts";
 import { keepForm, useKept } from "./shelf.ts";
 import { hasWords, ownLine, type MusicHere } from "../../film-plan.ts";
@@ -148,6 +150,8 @@ export function wayNow(b: Pick<ComputedBlock, "picture">): string {
 export const LINK_TERMS = "Your script says:";
 export const FACE_GO = "Use this shot as the project’s picture", FACE_IS = "This shot is the project’s picture.";
 export interface ShotPageData {
+  /** What is over its picture (src/film-over.ts). */
+  over?: OverOf;
   /** What is on the person's shelf (src/shelf.ts), and how keeping this shot went. */
   shelf?: { list: Kept[]; kept?: boolean; problem?: string };
   /** What was collected for this film that could be this shot's picture: the ones that fit its line first, and how many do (src/material-use.ts). */
@@ -1627,6 +1631,7 @@ export function renderShot(d: ShotPageData): string {
       /* A shot whose picture is in: the ways to give it another are one press away, and open by themselves when one of them has something to show. */
       missing || !waysBlocks.trim() ? "" : `<details data-other${waysBusy ? " open" : ""}><summary><span>${OTHER_PICTURE}</span></summary>${waysBlocks}</details>`
     }
+    ${d.over ? `<details data-over${d.over.problem || !noOver(d.over.over) || d.over.heard?.linger ? " open" : ""}><summary><span>${OVER_HEAD}</span></summary>${overBlock(d.projectId, at, d.over)}</details>` : ""}
     ${d.claim && hasWords(b) ? claimForm(d.projectId, at, d.claim, field, button) : ""}
     ${made && b.shape === "globe" ? globeStillScript() : made || photoOn ? FOCUS_SCRIPT : ""}
     ${OPEN_SCRIPT}

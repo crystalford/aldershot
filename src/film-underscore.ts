@@ -75,7 +75,7 @@ export function underscoreOf(shots: PlayShot[], o: { music: boolean; touches: bo
       const plain = holding ? (s.sound.mode === "silence" && !s.title ? 0 : talking(s) ? HOLD_UNDER_THEM : s.sound.take ? HOLD_VOICE : s.sound.mode === "vo" ? HOLD_LINE : HOLD_FULL) : s.sound.mode === "silence" && !s.title ? 0 : talking(s) ? 0 : s.sound.take ? UNDER_VOICE : s.sound.mode === "vo" ? UNDER_LINE : UNDER_FULL;
       const loud = s.music === "none" ? 0 : s.music === "up" ? Math.min(LOUDEST, plain ? plain * UP : UP_FROM_NONE) : s.music === "down" ? plain * DOWN : plain;
       /* Back up under the end of what he says, so the cut lands on music and not on nothing. */
-      level(before && talking(before) && !before.clip!.cutin && loud > 0 ? Math.max(before.startS - t0 + before.dur * 0.6, at - COMING_BACK_S) : at, loud);
+      level(before && talking(before) && !before.clip!.cutin && !before.clip!.linger && loud > 0 ? Math.max(before.startS - t0 + before.dur * 0.6, at - COMING_BACK_S) : at, loud);
       if (k && !holding && chords.length && at - chords.at(-1)!.at >= HOLD_S && dur - at > 3 && !talking(s)) chords.push({ at: r2(at - 0.4), notes: TURNS[(chords.length - 1) % TURNS.length], open: 0.18 + 0.2 * (at / dur) });
     });
   } else levels.push([0, 1]);

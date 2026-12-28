@@ -28,7 +28,9 @@ export function toFind(film: ComputedFilm, clips: FilmClip[]): ToFind[] {
     const c = b.sound.mode === "sync" && b.sound.said ? clipOf(clips, { section: s.id, i }) : null;
     if (!c || !c.ownSound || isPhoto(c)) return [];
     const words = quoteWords(b.sound.said!), from = c.words?.toldMs ?? c.fromMs, stop = c.words ? c.words.toldStop : c.look?.stop ?? null, key = cutKey(b.sound.said!, from, stop);
-    if (!words.some((w) => w !== ANY) || c.lookedFor === key) return [];
+    /* One looked in before the words' own times were kept is looked in again, where something is to land on one of them. */
+    const placed = Boolean(b.own?.over?.closer?.length || b.own?.over?.words?.some((w) => w.on));
+    if (!words.some((w) => w !== ANY) || (c.lookedFor === key && !(placed && c.words && !c.words.heard))) return [];
     const at = from / 1000, till = at + (stop ?? b.dur), startMs = Math.round(Math.max(0, at - LOOK_BEFORE_S) * 1000);
     const endMs = Math.round(Math.min(till + LOOK_AFTER_S, startMs / 1000 + LOOK_MOST_S, c.durMs ? c.durMs / 1000 : Infinity) * 1000);
     return endMs - startMs < 500 ? [] : [{ clip: c, words, key, from, stop, till, asked: { startMs, endMs, words } }];
@@ -37,9 +39,9 @@ export function toFind(film: ComputedFilm, clips: FilmClip[]): ToFind[] {
 
 /** What the machine said of one, as it is kept on the clip. */
 export function keptOf(t: ToFind, heard: QuoteHeard, now: number): KeptCut {
-  const base = t.asked.startMs / 1000, cut = cutFor(heard, t.words, { in: t.from / 1000 - base, out: t.till - base }, Boolean(t.clip.look?.cutin)), on = (n: number): number => Math.round((n + base) * 1000) / 1000;
+  const base = t.asked.startMs / 1000, cut = cutFor(heard, t.words, { in: t.from / 1000 - base, out: t.till - base }, Boolean(t.clip.look?.cutin || t.clip.look?.again)), on = (n: number): number => Math.round((n + base) * 1000) / 1000;
   return cut
-    ? { key: t.key, from: t.from, stop: t.stop, at: now, in: cut.in === null ? null : on(cut.in), out: cut.out === null ? null : on(cut.out), ...(cut.mid ? { mid: true as const } : {}) }
+    ? { key: t.key, from: t.from, stop: t.stop, at: now, in: cut.in === null ? null : on(cut.in), out: cut.out === null ? null : on(cut.out), ...(cut.mid ? { mid: true as const } : {}), heard: t.words.map((_, i) => { const w = heard.words[i]; return w ? on(w[0]) : null; }) }
     : { key: t.key, from: t.from, stop: t.stop, at: now, in: null, out: null, unheard: true };
 }
 

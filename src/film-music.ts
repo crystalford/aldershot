@@ -81,7 +81,7 @@ export const musicSrc = (m: Pick<FilmMusic, "key">): string => `/media/${m.key}`
 export function musicLevel(s: Pick<PlayShot, "look" | "sound" | "music" | "clip">): number {
   if (s.look === "credits") return MUSIC_FULL;
   /* Out under a line cut in to answer somebody, so the line is all there is; and out where the script says. */
-  if (s.music === "none" || s.clip?.cutin) return 0;
+  if (s.music === "none" || s.clip?.cutin || s.clip?.linger) return 0;
   if (s.sound.mode === "breathe") return MUSIC_FULL;
   if (s.sound.mode === "silence") return 0;
   return MUSIC_UNDER;

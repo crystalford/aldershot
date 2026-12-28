@@ -8,7 +8,8 @@
  * film from this every time.
  */
 
-import { MUSIC_HERE, type MusicHere, hasWords, type ClipLook, ownLine, type CameraMove, CAMERA_MOVES, HEARS, type Hear, MAX_SHOT_S, MIN_BLOCK_S, aimed, SHAPES, TINS, applyShotRules, toldPlan, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
+import { OVER_SAYS } from "./film-over.ts";
+import { LINGER_S, MUSIC_HERE, type MusicHere, hasWords, type ClipLook, ownLine, type CameraMove, CAMERA_MOVES, HEARS, type Hear, MAX_SHOT_S, MIN_BLOCK_S, aimed, SHAPES, TINS, applyShotRules, toldPlan, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { addFilmTake, filmTakes, readsIn, takeRules, type FilmTake } from "./film-takes.ts";
@@ -126,28 +127,34 @@ export const SAMPLE_TITLE = "NASA as a medium";
  * project is.
  */
 export async function createFilmFromScript(db: D1Database, userId: string, input: ScriptIn): Promise<string> {
-  const { plan, links, music } = scriptToFilm(input);
+  const { plan, links, music, over } = scriptToFilm(input);
   const project: Project = await createProject(db, { user_id: userId, title: input.title.trim(), kind: "essay", brief: plan.claim });
   await saveFilmPlan(db, project.id, plan);
-  await putSaid(db, project.id, plan, { links, music });
+  await putSaid(db, project.id, plan, { links, music, over });
   return project.id;
 }
 
 /** The first part of a script, onto a project that has been collecting (src/material.ts): the same project, a film from here on. Throws ScriptError with nothing written. */
 export async function writeOnto(db: D1Database, project: Pick<Project, "id" | "title">, script: string): Promise<void> {
-  const { plan, links, music } = scriptToFilm({ title: project.title || "Untitled", script });
+  const { plan, links, music, over } = scriptToFilm({ title: project.title || "Untitled", script });
   await saveFilmPlan(db, project.id, plan);
-  await putSaid(db, project.id, plan, { links, music });
+  await putSaid(db, project.id, plan, { links, music, over });
 }
 
 /** The clips a script itself names (src/film-cues.ts), each a link on its shot, as if pasted there; and what it says the music does. One statement, however many there are. */
-export async function putSaid(db: D1Database, projectId: string, plan: FilmPlan, { links, music }: Pick<FilmOf, "links" | "music">, now = Date.now()): Promise<void> {
-  if (!links.length && !music.length) return;
-  const rows = [...links.map((l) => linkRule(plan, l)), ...music.map((m) => musicRule(plan, m))].map((r) => ({ id: ulid(now), rule: JSON.stringify(r) }));
+export async function putSaid(db: D1Database, projectId: string, plan: FilmPlan, { links, music, over }: Pick<FilmOf, "links" | "music" | "over">, now = Date.now()): Promise<void> {
+  if (!links.length && !music.length && !over.length) return;
+  const rows = [...links.map((l) => linkRule(plan, l)), ...music.map((m) => musicRule(plan, m)), ...over.map((o) => overRule(plan, o))].map((r) => ({ id: ulid(now), rule: JSON.stringify(r) }));
   await db.prepare("INSERT INTO film_rules (id, project_id, rule, active, created_at) SELECT json_extract(m.value, '$.id'), ?2, json_extract(m.value, '$.rule'), 1, ?3 FROM json_each(?1) m ORDER BY m.key").bind(JSON.stringify(rows), projectId, now).run();
+}
+/** What a script asks of a clip that changes how long its shot is on for. The newest link on a shot is the one it plays. */
+function marked(finds: Find[], clips: FilmClip[]): { cutIns: Set<string>; agains: Set<string>; lingers: Map<string, number> } {
+  const by = new Map([...clips.filter((c) => !c.stock).map((c) => [`${c.ref.section}:${c.ref.i}`, c.look] as const), ...finds.map((f) => [`${f.ref.section}:${f.ref.i}`, f.look] as const)]), of = (k: "cutin" | "again") => new Set([...by].filter(([, l]) => l?.[k]).map(([at]) => at));
+  return { cutIns: of("cutin"), agains: of("again"), lingers: new Map([...by].flatMap(([at, l]) => (l?.linger ? [[at, l.linger] as const] : []))) };
 }
 /** What the music does on a shot, to finish "the music …". */
 export const MUSIC_SAYS: Record<MusicHere, string> = { up: "comes up", down: "goes down", none: "stops", hold: "is hold music from here to the end of the section", film: "is the film’s own again from here", plain: "does as the film has it" };
+export const overRule = (plan: FilmPlan, o: FilmOf["over"][number]): RuleBody => ({ kind: "shot", section: o.section, block: o.i, own: { over: o.over }, text: `“${plan.sections.find((s) => s.id === o.section)?.title ?? o.section}”, shot ${o.i + 1}: ${OVER_SAYS(o.over)}.` });
 export const musicRule = (plan: FilmPlan, m: FilmOf["music"][number]): RuleBody => ({ kind: "shot", section: m.section, block: m.i, own: { music: m.music }, text: `“${plan.sections.find((s) => s.id === m.section)?.title ?? m.section}”, shot ${m.i + 1}: the music ${MUSIC_SAYS[m.music]}.` });
 export const linkRule = (plan: FilmPlan, l: FilmOf["links"][number]): RuleBody => ({ kind: "link", section: l.section, block: l.i, link: l.link, text: `“${plan.sections.find((s) => s.id === l.section)?.title ?? l.section}”, shot ${l.i + 1}: linked to ${l.link.url}.` });
 
@@ -176,9 +183,9 @@ export async function lastSection(db: D1Database, projectId: string): Promise<nu
 export async function addToFilm(db: D1Database, projectId: string, script: string): Promise<string[]> {
   const stored = await getPlannedFilm(db, projectId);
   if (!stored) return [];
-  const { plan, added, links, music } = addToPlan(stored, script, await lastSection(db, projectId));
+  const { plan, added, links, music, over } = addToPlan(stored, script, await lastSection(db, projectId));
   await saveFilmPlan(db, projectId, plan);
-  await putSaid(db, projectId, plan, { links, music });
+  await putSaid(db, projectId, plan, { links, music, over });
   return added;
 }
 
@@ -463,10 +470,10 @@ export async function addSpace(db: D1Database, projectId: string, section: strin
 }
 
 /** Stop the clip on a shot (decision 108), or make one that is heard a line cut in to answer what was just said (decision 116), or neither: on the clip, and on the link it came by, so the script says so too. */
-export async function setClipMark(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, mark: "freeze" | "cutin", on: boolean, now = Date.now()): Promise<boolean> {
+export async function setClipMark(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, mark: "freeze" | "cutin" | "linger", on: boolean, now = Date.now()): Promise<boolean> {
   const clip = clipOf(await filmClips(db, projectId), ref);
-  if (!clip || clip.ownSound !== (mark === "cutin") || isPhoto(clip) || Boolean(clip.look?.[mark]) === on) return false;
-  const turn = (k: ClipLook | null | undefined): ClipLook | null => { const { [mark]: _was, ...rest } = k ?? {}, next: ClipLook = on ? { ...rest, [mark]: true } : rest; return Object.keys(next).length ? next : null; };
+  if (!clip || clip.ownSound !== (mark !== "freeze") || isPhoto(clip) || Boolean(clip.look?.[mark]) === on) return false;
+  const turn = (k: ClipLook | null | undefined): ClipLook | null => { const { [mark]: _was, ...rest } = k ?? {}, next: ClipLook = on ? { ...rest, [mark]: mark === "linger" ? LINGER_S : true } : rest; return Object.keys(next).length ? next : null; };
   await db.prepare("UPDATE film_clips SET look = ? WHERE id = ? AND project_id = ?").bind(turn(clip.look) ? JSON.stringify(turn(clip.look)) : null, clip.id, projectId).run();
   const link = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i).at(-1)?.link;
   if (link && link.url === clip.stock?.url) {
@@ -554,7 +561,7 @@ export function filmFrom(base: FilmPlan, parts: { rules?: SectionRule[]; finds?:
   const takes = own.size ? p.takes.filter((t) => !own.has(`${t.ref.section}:${t.ref.i}`)) : p.takes;
   const setAt = shotEditTimes(p.rules).length;
   /* Last of all, once every shot has its length: the breaths between them (src/film-pace.ts). */
-  const timed = (film: ComputedFilm): ComputedFilm => breathe(film, { on: Boolean(parts.wide?.pace), scenes: new Set(scenes.map((s) => s.section)), rules: p.rules, cutIns: new Set(p.finds.filter((f) => f.look?.cutin).map((f) => `${f.ref.section}:${f.ref.i}`)), reads: readsIn(takes, setAt), ...(parts.wide?.joins ? { exact: exactIn(film, (section, i) => { const c = clipOf(p.clips, { section, i }); return c?.ownSound && c.look?.stop ? { s: c.look.stop, from: c.stock?.url ?? c.key, ...(c.look.cutin ? { line: true as const } : {}) } : null; }) } : {}) });
+  const timed = (film: ComputedFilm): ComputedFilm => breathe(film, { on: Boolean(parts.wide?.pace), scenes: new Set(scenes.map((s) => s.section)), rules: p.rules, ...marked(p.finds, p.clips), reads: readsIn(takes, setAt), ...(parts.wide?.joins ? { exact: exactIn(film, (section, i) => { const c = clipOf(p.clips, { section, i }); return c?.ownSound && c.look?.stop ? { s: c.look.stop, from: c.stock?.url ?? c.key, ...(c.look.cutin || c.look.again ? { line: true as const } : {}) } : null; }) } : {}) });
   const rules = [...drawingRules(plan, p.drawings), ...p.rules, ...pickKeeps(p.rules, p.drawings), ...takeRules(takes, plan, setAt)];
   /* A clip fills the shot it is on, where that shot is still one a clip can fill: worked out on the film as it stands without clips (src/film-clips.ts, `clipRules`). */
   if (!p.clips.length) return timed(scenesMade(computeFilm(plan, withFinds(rules, p.finds)), scenes, p.rules));

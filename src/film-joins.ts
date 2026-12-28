@@ -27,6 +27,7 @@
  * same sound from the same file at the same moments (`soundCarries`).
  */
 
+import { settled } from "./film-over.ts";
 import { endsAt, GOING_S, startsAt } from "./clip-quiet.ts";
 import type { PlayShot } from "./film-player.ts";
 
@@ -113,14 +114,14 @@ export const HANDOFF = {
 } as const;
 function handoff(was: PlayShot, s: PlayShot, own: number): { mix: NonNullable<PlayShot["mix"]> } | null {
   const c = was.clip;
-  if (!c || c.cutin || was.section !== s.section || was.over || was.scene || c.tillS || c.view?.place) return null;
+  if (!c || c.cutin || c.linger || was.rewind || was.section !== s.section || was.over || was.scene || c.tillS || c.view?.place) return null;
   if (s.sound.mode !== "vo" || s.title || s.scene || s.over || s.mix) return null;
   const cut = s.montage?.cuts[0];
   if (cut?.view?.drain || s.clip?.view?.drain) return null;
   if (s.montage ? !cut?.video || cut.place || cut.corner || cut.cover : s.look !== "clip" || !s.clip) return null;
   const first = s.montage ? s.montage.edges?.[1] ?? s.dur / s.montage.cuts.length : s.dur;
   const from = c.fromS + own, dur = round(Math.min(HANDOFF.s, first * HANDOFF.share, (c.durS ?? 0) - from - 0.05));
-  return dur >= HANDOFF.least ? { mix: { src: c.src, from: round(from), dur, hold: true, ...(c.view ? { view: c.view } : {}) } } : null;
+  return dur >= HANDOFF.least ? { mix: { src: c.src, from: round(from), dur, hold: true, ...(c.view ? { view: c.view.closer && !c.view.hold ? { box: settled({ ...c.view, push: 0 }), push: 0 } : c.view } : {}) } } : null;
 }
 
 /**

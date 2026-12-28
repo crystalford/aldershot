@@ -46,6 +46,8 @@
  *
  * PURE.
  */
+import { COLD_OPEN } from "./film-cold-open.ts";
+import { readFor } from "./film-over.ts";
 import { MAX_CPS } from "./captions.ts";
 import type { PlayShot } from "./film-player.ts";
 import { designName } from "./sketch.ts";
@@ -56,7 +58,7 @@ export const SAME_RUN = 3;
 /** How many of a finding's shots are named: the first few, and the sentence carries the count. */
 export const PICTURE_SHOWS = 4;
 
-export type PictureCheck = "held" | "drawn" | "design" | "read" | "talk" | "uncut" | "again";
+export type PictureCheck = "held" | "drawn" | "design" | "read" | "talk" | "uncut" | "again" | "brief" | "closer" | "cutins" | "worn" | "beat" | "busy";
 export interface PictureItem { /** The shot, as "section:i". */ ref: string; startS: number; label: string; note: string }
 export interface PictureFinding { kind: PictureCheck; name: string; text: string; items: PictureItem[] }
 
@@ -68,6 +70,12 @@ export const PICTURE_CHECKS: Record<PictureCheck, string> = {
   talk: "A long time without hearing them",
   uncut: "One clip under a long line",
   again: "The same moment twice",
+  brief: "Words gone before they can be read",
+  closer: "Jumping in too often",
+  cutins: "Lines from films close together",
+  worn: "A move used too many times",
+  beat: "Effects on a timer",
+  busy: "A lot going on at once",
 };
 
 const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
@@ -133,7 +141,7 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
 
     const seen: PlayShot[] = [], twice: Array<[PlayShot, PlayShot]> = [];
     for (const s of shots) {
-      if (s.look !== "clip" || !s.find || s.clip?.view?.drain || s.montage) continue;
+      if (s.look !== "clip" || !s.find || s.clip?.view?.drain || s.clip?.again || s.montage || s.sceneTitle === COLD_OPEN) continue;
       const was = seen.find((x) => x.find!.url === s.find!.url && Math.min(x.find!.atS + x.dur, s.find!.atS + s.dur) - Math.max(x.find!.atS, s.find!.atS) > AGAIN_S);
       if (was) twice.push([was, s]);
       seen.push(s);
@@ -141,5 +149,39 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
     if (twice.length) add("again", `${n(twice.length, "shot uses", "shots use")} a moment of a video that is in the film already. Use another part of it.`, twice.map(([was, s]) => item(s, `the same as scene ${was.sceneN}, shot ${was.shot}`)));
   }
 
+  /*
+   * TASTE (decision 124): the same move too often is what makes an edit look
+   * automatic, and nobody inside a film counts. The distances are where three
+   * reports the owner brought put them; nobody has measured them, so each is
+   * said with the shots and the fix, and none stops an export.
+   */
+  const at = (s: PlayShot, note: string, t = s.startS): Eff => ({ s, t, note });
+  const jumpsIn = shots.flatMap((s) => (s.clip?.view?.closer ?? s.montage?.cuts.flatMap((c) => c.view?.closer ?? []) ?? []).filter((u) => !(s.clip?.again && u === 0)).map((u) => at(s, "jumps in", s.startS + u * s.dur)));
+  const cutIns = shots.filter((s) => s.clip?.cutin).map((s) => at(s, "a line cut in")), backs = shots.filter((s) => s.clip?.again).map((s) => at(s, "run back")), holds = shots.filter((s) => s.clip?.linger).map((s) => at(s, "a hold", s.startS + s.dur - 1));
+  const stops = shots.filter((s, k) => drains(s) && !drains(shots[k - 1])).map((s) => at(s, "a freeze"));
+  const brief = shots.flatMap((s) => (s.notes ?? []).filter((x) => x.till - x.at < readFor(x.text) - 0.05).map((x) => item(s, `“${short(x.text)}” for ${(x.till - x.at).toFixed(1)} seconds`)));
+  if (brief.length) add("brief", `${n(brief.length, "set of words goes", "sets of words go")} before anybody can read ${brief.length === 1 ? "it" : "them"}. Bring them up on an earlier word, use fewer, or hold on the shot.`, brief);
+  const near = (all: Eff[], s: number): Eff[] => all.filter((x, k) => k > 0 && x.t - all[k - 1].t < s);
+  const jumpy = near(jumpsIn, CLOSER_APART_S);
+  if (jumpy.length) add("closer", `The picture jumps in ${jumpsIn.length} times, some of them less than ${CLOSER_APART_S} seconds apart. Keep the one on the word that matters most and take the others out.`, jumpy.map((x) => item(x.s, "soon after the last one")));
+  const lines = near(cutIns, CUTIN_APART_S);
+  if (lines.length) add("cutins", `${n(lines.length, "line from something else comes", "lines from something else come")} less than ${CUTIN_APART_S / 60} minutes after the one before. A joke works once: keep the better of the two.`, lines.map((x) => item(x.s, "soon after the last one")));
+  for (const [name, all] of [["runs somebody back", backs], ["holds on somebody", holds]] as const) if (all.length > WORN) add("worn", `The film ${name} ${all.length} times. Twice is about as often as it works: keep the ones that earn it.`, all.slice(WORN).map((x) => item(x.s, x.note)));
+  const every = [...jumpsIn, ...cutIns, ...backs, ...holds, ...stops].sort((a, b) => a.t - b.t), gaps = every.slice(1).map((x, k) => x.t - every[k].t);
+  for (let k = 0; k + EVEN <= gaps.length; k++) {
+    const some = gaps.slice(k, k + EVEN), mean = some.reduce((a, b) => a + b, 0) / EVEN;
+    if (mean > 60 || mean < 1 || some.some((g) => Math.abs(g - mean) > mean * 0.12)) continue;
+    add("beat", `From here ${EVEN + 1} effects come one every ${Math.round(mean)} seconds or so. That evenness is what a viewer reads as automatic: take one out, or move it to where the words ask for it.`, every.slice(k, k + EVEN + 1).map((x) => item(x.s, x.note)));
+    break;
+  }
+  const crowd = every.find((x, k) => every[k + BUSY - 1] && every[k + BUSY - 1].t - x.t < BUSY_S);
+  if (crowd) { const from = every.indexOf(crowd); add("busy", `${BUSY} effects come inside ${BUSY_S} seconds. Each one takes away from the next: keep the best of them.`, every.slice(from, from + BUSY).map((x) => item(x.s, x.note))); }
+
   return out;
 }
+
+/** An effect, and when in the film it lands. */
+interface Eff { s: PlayShot; t: number; note: string }
+const drains = (s: PlayShot | undefined): boolean => Boolean(s?.clip?.view?.drain || s?.montage?.cuts[0]?.view?.drain);
+/** How far apart a move is before it is one too many: seconds between jumps in, and between lines cut in; how many times a hold or a run back works; how many even gaps are a timer; and how many effects in how long is a crowd. */
+export const CLOSER_APART_S = 30, CUTIN_APART_S = 120, WORN = 2, EVEN = 3, BUSY = 4, BUSY_S = 20;

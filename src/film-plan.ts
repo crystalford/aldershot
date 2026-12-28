@@ -28,6 +28,7 @@
  * shortest the section can be, rather than quietly cutting somebody off.
  */
 
+import { overOf, type Over } from "./film-over.ts";
 import { fmt } from "./rules.ts";
 import { LOOKS, type Look } from "./picture-look.ts";
 import { rampOf, type Ramp } from "./film-ramp.ts";
@@ -92,6 +93,8 @@ export interface ShotOwn {
   tin?: Tin;
   /** What the music does here (decision 109). Hold music, and the film's own coming back, last to the end of the section; "plain" is nothing said, which takes back what was. */
   music?: MusicHere;
+  /** Words on the screen, and the words the picture jumps in on (src/film-over.ts). Empty takes back what was. */
+  over?: Over;
 }
 export const MUSIC_HERE = ["up", "down", "none", "hold", "film", "plain"] as const;
 export type MusicHere = (typeof MUSIC_HERE)[number];
@@ -213,20 +216,23 @@ export interface NextClip { /** What is seen in it, as the script says. */ what?
  * moments of it a tone is played over, in seconds from where it comes in.
  * The person's, from the script.
  */
-export interface ClipLook { place?: Box; rate?: number; corner?: string; bleep?: Array<[number, number]>; /** Parts of the screen with a plain grey bar over them while it is on: names in a chat. */ cover?: Box[]; /** One that is heard, given to a part of a second: how far in its sound stops, exactly, with no looking for a gap to stop in. */ stop?: number; /** It is stopped where the clip before it had got to, and the colour goes out of it (decision 108). */ freeze?: true; /** Their eyes are held on one point, the same one as the clips marked like it either side (src/face-lock.ts, decision 114). */ face?: true; /** Somebody else's line cut in to answer what was just said (decision 116): it comes in on the last word, with nothing round it, and is gone. */ cutin?: true; /** On at the same time as the others under its line, each in its own part of the screen (decision 119). */ beside?: true }
+export interface ClipLook { place?: Box; rate?: number; corner?: string; bleep?: Array<[number, number]>; /** Parts of the screen with a plain grey bar over them while it is on: names in a chat. */ cover?: Box[]; /** One that is heard, given to a part of a second: how far in its sound stops, exactly, with no looking for a gap to stop in. */ stop?: number; /** It is stopped where the clip before it had got to, and the colour goes out of it (decision 108). */ freeze?: true; /** Their eyes are held on one point, the same one as the clips marked like it either side (src/face-lock.ts, decision 114). */ face?: true; /** Somebody else's line cut in to answer what was just said (decision 116): it comes in on the last word, with nothing round it, and is gone. */ cutin?: true; /** On at the same time as the others under its line, each in its own part of the screen (decision 119). */ beside?: true; /** One that is heard stays on them this long after their last word, with nothing said (decision 122). */ linger?: number; /** What was just heard, played over again after the picture runs back to it (decision 123). */ again?: true }
 /** The most words bleeped in one clip, and the longest a bleep is. */
 export const COVERS_MOST = 6, BLEEPS_MOST = 20, BLEEP_LONGEST_S = 5;
 /** The slowest a clip is run, and the most words in its corner. */
+/** How long somebody can be held on after their last word, and how long they are when nobody says. */
+export const LINGER_LEAST_S = 0.5, LINGER_MOST_S = 5, LINGER_S = 1.5;
 export const RATE_LEAST = 0.25, CORNER_MOST = 24;
 const isBox = (b: unknown): b is Box => Array.isArray(b) && b.length === 4 && b.every((n) => typeof n === "number" && n >= 0 && n <= 1) && b[0] < b[2] && b[1] < b[3];
 /** What one is made of. Each has an entry in the manual (src/guide.ts). */
-export const LOOK_KEYS = ["place", "rate", "corner", "bleep", "cover", "stop", "freeze", "face", "cutin", "beside"] as const satisfies ReadonlyArray<keyof ClipLook>;
+export const LOOK_KEYS = ["place", "rate", "corner", "bleep", "cover", "stop", "freeze", "face", "cutin", "beside", "linger", "again"] as const satisfies ReadonlyArray<keyof ClipLook>;
 /** A look as a rule or a row holds it: only what one is made of, or null. */
 export function lookOf(v: unknown): ClipLook | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>, keys = Object.keys(o);
   if (!keys.length || keys.some((k) => !(LOOK_KEYS as readonly string[]).includes(k))) return null;
-  if ((o.freeze !== undefined && o.freeze !== true) || (o.face !== undefined && o.face !== true) || (o.cutin !== undefined && o.cutin !== true) || (o.beside !== undefined && o.beside !== true)) return null;
+  if ((o.freeze !== undefined && o.freeze !== true) || (o.face !== undefined && o.face !== true) || (o.cutin !== undefined && o.cutin !== true) || (o.beside !== undefined && o.beside !== true) || (o.again !== undefined && o.again !== true)) return null;
+  if (o.linger !== undefined && !(typeof o.linger === "number" && o.linger >= LINGER_LEAST_S && o.linger <= LINGER_MOST_S)) return null;
   if (o.stop !== undefined && !(typeof o.stop === "number" && Number.isFinite(o.stop) && o.stop > 0)) return null;
   if (o.cover !== undefined && !(Array.isArray(o.cover) && o.cover.length > 0 && o.cover.length <= COVERS_MOST && o.cover.every(isBox))) return null;
   if (o.place !== undefined && !isBox(o.place)) return null;
@@ -234,7 +240,7 @@ export function lookOf(v: unknown): ClipLook | null {
   if (o.corner !== undefined && !(typeof o.corner === "string" && o.corner.trim() && o.corner.length <= CORNER_MOST)) return null;
   const b = o.bleep as Array<[number, number]> | undefined;
   if (b !== undefined && !(Array.isArray(b) && b.length > 0 && b.length <= BLEEPS_MOST && b.every((x) => Array.isArray(x) && x.length === 2 && x.every((n) => typeof n === "number" && Number.isFinite(n)) && x[0] >= 0 && x[1] > x[0] && x[1] - x[0] <= BLEEP_LONGEST_S))) return null;
-  return { ...(o.place ? { place: o.place as Box } : {}), ...(o.rate ? { rate: o.rate as number } : {}), ...(o.corner ? { corner: o.corner as string } : {}), ...(o.cover ? { cover: o.cover as Box[] } : {}), ...(o.stop ? { stop: o.stop as number } : {}), ...(o.freeze ? { freeze: true as const } : {}), ...(o.face ? { face: true as const } : {}), ...(o.cutin ? { cutin: true as const } : {}), ...(o.beside ? { beside: true as const } : {}), ...(b ? { bleep: b.map(([x, y]) => [x, y] as [number, number]) } : {}) };
+  return { ...(o.place ? { place: o.place as Box } : {}), ...(o.rate ? { rate: o.rate as number } : {}), ...(o.corner ? { corner: o.corner as string } : {}), ...(o.cover ? { cover: o.cover as Box[] } : {}), ...(o.stop ? { stop: o.stop as number } : {}), ...(o.freeze ? { freeze: true as const } : {}), ...(o.face ? { face: true as const } : {}), ...(o.cutin ? { cutin: true as const } : {}), ...(o.beside ? { beside: true as const } : {}), ...(o.linger ? { linger: o.linger as number } : {}), ...(o.again ? { again: true as const } : {}), ...(b ? { bleep: b.map(([x, y]) => [x, y] as [number, number]) } : {}) };
 }
 /** The most clips one line runs through: a montage's most (src/film-montage.ts). */
 export const CLIPS_A_LINE = 8;
@@ -553,9 +559,11 @@ export function parseSectionRule(v: unknown, id: number | string, on: boolean, a
       if (typeof w !== "object" || w === null || Array.isArray(w)) fail("rule.own", "expected an object");
       const keys = Object.keys(w);
       if (!keys.length) fail("rule.own", "a shot's own choice has to choose something");
-      for (const k of keys) if (!["credit", "captions", "tin", "music"].includes(k)) fail(`rule.own.${k}`, "not something a shot chooses for itself");
+      for (const k of keys) if (!["credit", "captions", "tin", "music", "over"].includes(k)) fail(`rule.own.${k}`, "not something a shot chooses for itself");
       for (const k of ["credit", "captions"] as const) if (w[k] !== undefined && typeof w[k] !== "boolean") fail(`rule.own.${k}`, "expected true or false");
+      if (w.over !== undefined && !overOf(w.over)) fail("rule.own.over", "not words on the screen");
       r.own = {
+        ...(w.over !== undefined ? { over: overOf(w.over)! } : {}),
         ...(w.credit !== undefined ? { credit: w.credit as boolean } : {}),
         ...(w.captions !== undefined ? { captions: w.captions as boolean } : {}),
         ...(w.tin !== undefined ? { tin: oneOf(w.tin, "rule.own.tin", TINS) } : {}),
