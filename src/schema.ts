@@ -18,6 +18,8 @@
  */
 
 const STATEMENTS: string[] = [
+  /* The mark of the last code that found or made everything below (`ensureV2Schema`). One row. */
+  `CREATE TABLE IF NOT EXISTS schema_now (id INTEGER PRIMARY KEY, mark TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS v2_users (
      id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT,
      plan TEXT NOT NULL DEFAULT 'free',
@@ -2410,8 +2412,28 @@ let ensured = false;
  * after the first success within an isolate it is a no-op, and the statements
  * are idempotent anyway across isolates.
  */
+/** What this code expects the database to be, as one short mark: any change to a statement here changes it. */
+let mark: string | null = null;
+export function schemaMark(): string {
+  if (mark) return mark;
+  let a = 0x811c9dc5, b = 0x01000193;
+  for (const s of [...STATEMENTS, ...ADDED_COLUMNS.map((c) => c.ddl), ...ADDED_INDEXES]) for (let i = 0; i < s.length; i++) { a = Math.imul(a ^ s.charCodeAt(i), 0x01000193) >>> 0; b = Math.imul(b + s.charCodeAt(i), 0x5bd1e995) >>> 0; }
+  return (mark = `${a.toString(36)}-${b.toString(36)}`);
+}
+
+/**
+ * The tables, there before anything is asked of them.
+ *
+ * ONE QUESTION WHEN THEY ALREADY ARE. This runs on the first request every
+ * copy of the Worker answers, and it used to be a hundred trips to the
+ * database, one after another, to find nothing to do: two or three seconds on
+ * whatever page somebody opened after a quiet spell. The mark of the last
+ * code to finish it is kept in the database, and the same mark is an answer.
+ */
 export async function ensureV2Schema(db: D1Database): Promise<void> {
   if (ensured) return;
+  const at = await db.prepare("SELECT mark FROM schema_now WHERE id = 1").first<{ mark: string }>().catch(() => null);
+  if (at?.mark === schemaMark()) { ensured = true; return; }
   await db.batch(STATEMENTS.map((s) => db.prepare(s)));
 
   for (const { table, column, ddl } of ADDED_COLUMNS) {
@@ -2424,5 +2446,7 @@ export async function ensureV2Schema(db: D1Database): Promise<void> {
   /* AFTER the columns exist, and not before. See ADDED_INDEXES. */
   await db.batch(ADDED_INDEXES.map((s) => db.prepare(s)));
 
+  /* Last, so a run that stopped halfway is done again. */
+  await db.prepare("INSERT INTO schema_now (id, mark, at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET mark = excluded.mark, at = excluded.at").bind(schemaMark(), Date.now()).run();
   ensured = true;
 }

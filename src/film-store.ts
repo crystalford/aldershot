@@ -947,6 +947,8 @@ export async function shotBack(db: D1Database, projectId: string, ref: BlockRef,
 }
 
 /** Everything a film page draws from, worked out from what is stored. One place, so the three pages can't disagree. */
+/** Everything `getFilmPlan` and `filmNow` read, to be asked for at once by a page that is about to want them (src/read-ahead.ts). */
+export const filmReads = (db: D1Database, projectId: string): Array<() => Promise<unknown>> => [() => getPlannedFilm(db, projectId), () => getWide(db, projectId), () => getFilmRules(db, projectId, 1), () => crewFinds(db, projectId), () => fillRuns(db, projectId), () => huntRuns(db, projectId), () => filmTakes(db, projectId), () => filmDrawings(db, projectId), () => linkChecks(db, projectId), () => watchedScenes(db, projectId), () => filmClips(db, projectId), () => filmMusic(db, projectId), () => filmScenes(db, projectId)];
 export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan): Promise<FilmNow> {
   const [rules, scouted0, runs, takes0, drawings0, wide, checks, watched, clips0, music, scenes0] = await Promise.all([
     getFilmRules(db, projectId, plan.acts.length),

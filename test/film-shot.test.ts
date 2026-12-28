@@ -217,7 +217,7 @@ test("the page: what the picture is now, the five ways, your line in a box — a
   /* Someone else's words: shown, and no box. */
   const sync = film.sections.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i }))).find((x) => x.b.sound.mode === "sync")!;
   const quoted = renderShot({ projectId: "p1", film, section: sync.s, i: sync.i, drawings: [], edited: false, oldTake: false });
-  assert.doesNotMatch(quoted, /<textarea/);
+  assert.doesNotMatch(quoted, /<textarea(?![^>]*id="shot-note")/, "the note is mine; their words are not mine to change");
   assert.ok(quoted.includes("In their words"));
 
   /* What the plan says can't break out of the page. */
