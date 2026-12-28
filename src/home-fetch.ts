@@ -316,13 +316,16 @@ export async function queueMissions(db: D1Database, userId: string, projectId: s
  * that ended sooner is all there was. Each is asked for again once, since the
  * longer stretch isn't shorter than itself. Returns how many.
  */
-export async function askLonger(db: D1Database, userId: string, projectId: string, film: ComputedFilm, clips: FilmClip[]): Promise<number> {
+export async function askLonger(db: D1Database, userId: string, projectId: string, film: ComputedFilm, clips: FilmClip[], jobs?: FetchJob[]): Promise<number> {
   let n = 0;
+  /* Every clip's job read at once: one at a time was forty trips to the database on a film of forty, each time its page was opened. */
+  let list = jobs;
   for (const s of film.sections)
     for (const [i, b] of s.blocks.entries()) {
       const c = b.sound.mode === "sync" ? clipOf(clips, { section: s.id, i }) : null;
       if (!c?.ownSound || c.stock?.licence !== FETCHED_TERMS) continue;
-      const j = await jobForShot(db, projectId, { section: s.id, i });
+      list ??= (await db.prepare("SELECT * FROM home_fetch_jobs WHERE project_id = ? ORDER BY created_at, rowid").bind(projectId).all<FetchJob>()).results ?? [];
+      const j = list.filter((x) => x.section === s.id && x.block === i).at(-1);
       if (!j || j.user_id !== userId || j.status !== "done" || j.r2_key !== c.key || j.to_s === null) continue;
       const win = windowOf(j.at_s, b.dur, true);
       if (endedEarly(j) || win.to <= j.to_s) continue;

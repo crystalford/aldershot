@@ -100,7 +100,7 @@ import { renderProjects, type ProjectCard } from "./ui/pages/home-projects.ts";
 import { computerNow } from "./home-now.ts";
 import { changedByChat, whereNow } from "./film-moved.ts";
 import { filmPulse } from "./film-touched.ts";
-import { againAll, arrivingStamp, clipsArriving, queueFinds, tidyList } from "./home-arriving.ts";
+import { againAll, arrivingReads, arrivingStamp, clipsArriving, queueFinds, tidyList } from "./home-arriving.ts";
 import { inBackground } from "./background.ts";
 import { addPieces, clipJobs, clockS, isMaterialJob, isPieceKind, jobSection, materialCounts, materialOf, namePiece, already, pieceOf, putPieceAway, queueClips, readPiece, savePiece, type NewPiece } from "./material.ts";
 import { youtubeId } from "./find-embed.ts";
@@ -184,7 +184,7 @@ import { designDrawing, isHandDesign, offerFits, pictureOffer, rewordDrawing, se
 import { askDepth } from "./film-depth.ts";
 import { askWords } from "./film-words.ts";
 import { askFaces } from "./film-faces.ts";
-import { ahead, readAhead } from "./read-ahead.ts";
+import { ahead, readAhead, timing } from "./read-ahead.ts";
 import { askLight } from "./film-light.ts";
 import { postsToRead, readPosts } from "./film-posts.ts";
 import { fromShelf, keepShot, KEEP_SAYS, renameKept, scriptWithKept, setKeptOff, shelfOf, withKept, type KeepProblem } from "./shelf.ts";
@@ -197,7 +197,7 @@ import { talkBack, talkHref } from "./film-talk.ts";
 import { askFilm } from "./film-ask.ts";
 import { addExchange, answerOffer, filmNotes, filmTalk, sayToFilm } from "./film-talk-store.ts";
 import { clearDirection, directionProgress, filmDirections, goDirection, settleDirections } from "./film-direction-store.ts";
-import { settleAway } from "./film-away.ts";
+import { lastVisit, settleAway } from "./film-away.ts";
 import { stageJob } from "./film-direct-run.ts";
 import { sceneCents, sceneJob } from "./scene-write.ts";
 import { DEFAULT_BUDGET } from "./scout-stop.ts";
@@ -2507,7 +2507,7 @@ app.get("/p/:id/film", async (c) => {
   ahead(...filmReads(c.env.DB, id0));
   const user = await requireUser(c);
   /* What the page asks for further down, on its way already (src/read-ahead.ts). */
-  ahead(() => getProject(c.env.DB, id0, user.id), () => filmTalk(c.env.DB, id0), () => filmNotes(c.env.DB, id0), () => filmDirections(c.env.DB, id0), () => latestFilmRender(c.env.DB, id0), () => stageJob(c.env.DB, id0), () => filmAtWork(c.env.DB, id0), () => sceneJob(c.env.DB, id0), () => ownKey(c.env, user.id), () => fitsSeenAt(c.env.DB, id0), () => canHunt(c.env, user), () => filmMusic(c.env.DB, id0), () => projectIds(c.env.DB, user.id));
+  ahead(() => getProject(c.env.DB, id0, user.id), () => filmTalk(c.env.DB, id0), () => filmNotes(c.env.DB, id0), () => filmDirections(c.env.DB, id0), () => latestFilmRender(c.env.DB, id0), () => stageJob(c.env.DB, id0), () => filmAtWork(c.env.DB, id0), () => sceneJob(c.env.DB, id0), () => ownKey(c.env, user.id), () => fitsSeenAt(c.env.DB, id0), () => canHunt(c.env, user), () => filmMusic(c.env.DB, id0), () => projectIds(c.env.DB, user.id), () => shelfOf(c.env.DB, user.id), () => lastVisit(c.env.DB, id0), ...arrivingReads(c.env.DB, user, id0));
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.notFound();
   const plan = await getFilmPlan(c.env.DB, project.id);
@@ -2537,7 +2537,7 @@ app.get("/p/:id/film", async (c) => {
   /* A direction whose steps have all finished says so before the conversation is read. */
   await settleDirections(c.env.DB, project.id, { runs: now.runs, finds: now.finds, drawings: now.drawings });
   /* And what landed while the person was away — the night shift's finds above all — said once, with its reel (src/film-away.ts). */
-  await settleAway(c.env.DB, project.id, { film: now.film, finds: now.finds, drawings: now.drawings, directions: await filmDirections(c.env.DB, project.id) });
+  await settleAway(c.env.DB, project.id, { film: now.film, finds: now.finds, drawings: now.drawings, directions: await filmDirections(c.env.DB, project.id) }, Date.now(), (p) => c.executionCtx.waitUntil(p));
   const [talk, notes, directions] = await Promise.all([filmTalk(c.env.DB, project.id), filmNotes(c.env.DB, project.id), filmDirections(c.env.DB, project.id)]);
   const shown = directions.find((d) => !d.cleared);
   const direction = shown ? { id: shown.id, text: shown.text, done: !!shown.doneAt, progress: directionProgress(shown, now.runs, now.finds, now.drawings) } : null;
@@ -2564,16 +2564,16 @@ app.get("/p/:id/film", async (c) => {
   const choices = looks ? fitChoices(await meantChoices(c.env, user.id, project.id, now.film, now.clips), footageChoices(now.film, now.clips, await listMoments(c.env.DB, user.id, CLIP_POOL), no), no) : undefined;
   const fits = choices ? new Map([...choices].map(([at, list]) => [at, { ...list[0], more: list.length - 1 }])) : undefined;
   const fresh = fits ? newFits(fits, seen) : undefined;
-  lap("fits");
   if (lens === "todo") {
     await markFitsSeen(c.env.DB, project.id);
     await clearArrived(c.env.DB, project.id);
   }
+  lap("fits");
   /* The sample's Argument arrives with the canvas's eight doubts, once (src/film-doubts-store.ts). */
   if (lens === "argument") await seedSampleDoubts(c.env.DB, project.id);
   const youtube = await canHunt(c.env, user);
   lap("asked");
-  c.header("server-timing", took.join(", "));
+  c.header("server-timing", timing(took, c.env.DB));
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
@@ -4646,12 +4646,13 @@ const shotRef = (v: string | undefined | null): BlockRef | null => {
 app.get("/p/:id/film/shot", async (c) => {
   await ensureV2Schema(c.env.DB);
   c.env = { ...c.env, DB: readAhead(c.env.DB) };
+  const t0 = Date.now();
   const id0 = c.req.param("id") ?? "";
   ahead(...filmReads(c.env.DB, id0));
   const user = await requireUser(c);
   /* What the page asks for further down, on its way already (src/read-ahead.ts). */
   const at0 = shotRef(c.req.query("at"));
-  ahead(() => getProject(c.env.DB, id0, user.id), () => shelfOf(c.env.DB, user.id), () => materialOf(c.env.DB, id0), () => clipJobs(c.env.DB, id0), () => librariesOff(c.env.DB, user.id), () => fitRefusals(c.env.DB, id0), () => claimSearches(c.env.DB, id0), () => filmVoices(c.env.DB, id0), () => getLook(c.env.DB, id0), () => getBudget(c.env.DB, id0), ...(at0 ? [() => huntFor(c.env.DB, id0, `${at0.section}:${at0.i}`), () => jobForShot(c.env.DB, id0, at0)] : []));
+  ahead(() => getProject(c.env.DB, id0, user.id), () => shelfOf(c.env.DB, user.id), () => materialOf(c.env.DB, id0), () => clipJobs(c.env.DB, id0), () => librariesOff(c.env.DB, user.id), () => fitRefusals(c.env.DB, id0), () => claimSearches(c.env.DB, id0), () => filmVoices(c.env.DB, id0), () => getLook(c.env.DB, id0), () => getBudget(c.env.DB, id0), ...arrivingReads(c.env.DB, user, id0), ...(at0 ? [() => huntFor(c.env.DB, id0, `${at0.section}:${at0.i}`), () => jobForShot(c.env.DB, id0, at0)] : []));
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.notFound();
   const plan = await getFilmPlan(c.env.DB, project.id);
@@ -4715,6 +4716,7 @@ app.get("/p/:id/film/shot", async (c) => {
   /* Pixabay, on the person's own key (src/stock-pixabay.ts): searched beside the others when there is one; with none, the page says where to add it. */
   const pixKey = STOCK_KINDS.includes(shotB.picture.kind) ? await serviceKey(c.env, user.id, "pixabay") : null;
   const pixabay = !stocky ? null : !pixKey ? false : stockQ ? await pixabaySearch((u, init) => fetch(u, init), pixKey, stockQ) : null;
+  c.header("server-timing", timing([`all;dur=${Date.now() - t0}`], c.env.DB));
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Shot", email: user.email, bare: panel },
