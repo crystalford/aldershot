@@ -117,7 +117,16 @@ test("the plan: every shot in order at its length, the take under its own line a
   assert.equal("captions" in p, false, "captions are off by default");
   const on = shots({ ...WIDE_DEFAULT, captions: true });
   const withCaps = filmRenderPlan(on);
-  assert.equal(withCaps.captionStyle, "Clean");
+  assert.equal(withCaps.captionStyle, "Film");
+  /* Over a section's title for as long as that is up, and in their place otherwise; with no house look there is no title to be over. */
+  assert.ok(withCaps.captions!.every((c) => !c.up));
+  const titled = filmRenderPlan(on, {}, { music: false }), tops = titled.house!.chapters.map((c) => c.start * 1000), under = (c: { start_ms: number; end_ms: number }) => tops.some((t) => c.start_ms < t + 3200 && c.end_ms > t);
+  assert.ok(titled.captions!.some((c) => c.up) && titled.captions!.some((c) => !c.up) && titled.captions!.every((c) => Boolean(c.up) === under(c)));
+  const mjs = readFileSync("container/render.mjs", "utf8"), page = readFileSync("src/ui/pages/film-player.ts", "utf8");
+  assert.match(mjs, /film && c\.up \? Math\.round\(h \* 0\.33\) : 0/);
+  assert.match(page, /"33%" : "9%"/);
+  /* And what a finished film may weigh: both places that write one hold it. */
+  assert.equal(mjs.match(/"-crf", "20", \.\.\.held\(w, h\),/g)?.length, 2);
   const spans = on.filter((s) => s.captions && s.sound.text.trim()).map((s) => [s.startS * 1000, (s.startS + s.dur) * 1000]);
   for (const c of withCaps.captions!) assert.ok(spans.some(([a, b]) => c.start_ms >= a - 1 && c.end_ms <= b + 1), `${c.text} sits inside a captioned shot`);
   const k = at(on, "s3", 2);

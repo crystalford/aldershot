@@ -45,6 +45,13 @@ import { cropX, pan, track } from "./follow.mjs";
 import { holdFilter } from "./hold.mjs";
 
 /**
+ * The most a finished film may take a second, at its size. Moving grain is the
+ * dearest thing there is to keep: the Old print's came to 48 Mbps, four
+ * gigabytes for twelve minutes. 16 at 1080 is twice what a video site keeps.
+ */
+const held = (w, h) => { const k = `${Math.round((16000 * Number(w) * Number(h)) / (1920 * 1080))}k`; return ["-maxrate", k, "-bufsize", k]; };
+
+/**
  * Captions, burned in.
  *
  * A short is watched on mute, so captions are not a nicety — they are the
@@ -82,7 +89,11 @@ function writeAssFile(dir, cues, style, w, h) {
    */
   const byWord = style === "Word by word";
   const wordSize = Math.round(h * 0.066);
-  const styleLine = byWord
+  /* A film's are as the player shows them (src/ui/pages/film-player.ts, now-caps): 3.6% of its width, which is 4.4% here because this format counts a letter's whole line. */
+  const film = style === "Film", filmSize = Math.round(w * 0.044);
+  const styleLine = film
+    ? `Style: Cap,Instrument Sans,${filmSize},&H00FFFFFF,&H00FFFFFF,&H5A000000,&H5A000000,-1,0,0,0,100,100,0,0,3,${Math.round(filmSize * 0.16)},0,2,${marginH},${marginH},${Math.round(h * 0.09)},1`
+    : byWord
     ? `Style: Cap,Instrument Sans,${wordSize},&H00FFFFFF,&H00A8A8A8,&H00101013,&H96000000,-1,0,0,0,100,100,0,0,1,${Math.round(wordSize * 0.1)},${Math.round(wordSize * 0.04)},2,${marginH},${marginH},${Math.round(h * 0.16)},1`
     : style === "Bold"
       ? `Style: Cap,Instrument Sans,${fontSize},&H00FFFFFF,&H00FFFFFF,&H00101013,&H96000000,-1,0,0,0,100,100,0,0,3,${Math.round(fontSize * 0.14)},0,2,${marginH},${marginH},${marginV},1`
@@ -111,7 +122,8 @@ function writeAssFile(dir, cues, style, w, h) {
       // in ASS they open an override tag and these are somebody's words.
       const clean = (t) => String(t).replace(/\r?\n/g, " ").replace(/[{}]/g, "").trim();
       const text = byWord && Array.isArray(c.words) && c.words.length ? karaoke(c, clean) : clean(c.text);
-      return `Dialogue: 0,${assTime(c.start_ms)},${assTime(c.end_ms)},Cap,,0,0,0,,${text}`;
+      /* Above a section's title while that is up: 0 is the style's own margin. */
+      return `Dialogue: 0,${assTime(c.start_ms)},${assTime(c.end_ms)},Cap,,0,0,${film && c.up ? Math.round(h * 0.33) : 0},,${text}`;
     })
     .join("\n");
 
@@ -1939,7 +1951,7 @@ function render(plan, res) {
           ...args,
           "-filter_complex", g.join(";"),
           "-map", "[v]", "-map", "[a]",
-          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", ...held(w, h), "-pix_fmt", "yuv420p",
           "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
           "-movflags", "+faststart", "-y", finished,
         ]);
@@ -1984,7 +1996,7 @@ function render(plan, res) {
           `[b]trim=end_frame=1,loop=loop=-1:size=1:start=0,trim=duration=${(turn + 1).toFixed(3)},setpts=PTS-STARTPTS,format=rgba,fade=t=in:st=0:d=${whole.toFixed(3)}:alpha=1,setpts=PTS+${(filmLen + hold).toFixed(3)}/TB[first];` +
           `[held][first]overlay=eof_action=pass:format=auto,format=yuv420p[v]` + (sounds ? `;[0:a]apad=pad_dur=${tail.toFixed(3)}[au]` : ""),
           "-map", "[v]", ...(sounds ? ["-map", "[au]", "-c:a", "aac", "-b:a", "192k"] : []),
-          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", ...held(w, h),
           "-movflags", "+faststart", "-y", looped,
         ]);
         await unlink(outPath).catch(() => {});

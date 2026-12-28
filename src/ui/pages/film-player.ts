@@ -882,7 +882,9 @@ function mount(root, dataEl, drive) {
     if (mixing) { if (playing && sh.mix && lt < sh.mix.dur) mixing.style.opacity = sh.mix.hold ? "1" : (1 - lt / sh.mix.dur).toFixed(3); else endMix(); }
     if (playing && clipEl) openNext(k, lt);
     if (sh.captions) {
-      /* The last few words said so far, at the plan's pace. */
+      /* Over a section's title while that is up (src/house.ts), and the last few words said so far, at the plan's pace. */
+      const up = house && house.chapters.some((x) => T >= x.start && T < x.start + house.chapterS) ? "33%" : "9%";
+      if (el.caps.style.bottom !== up) el.caps.style.bottom = up;
       const said = Math.min(ws.length, Math.floor(lt * CAPS_WPS) + 1);
       el.caps.firstElementChild.textContent = ws.slice(Math.max(0, said - CAPS_WORDS), said).join(" ");
     }
