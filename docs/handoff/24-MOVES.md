@@ -50,6 +50,7 @@ ranked for this owner's own videos. It put the ones that work on somebody's
 own words first, and so does this.
 
 1. **A circle or an arrow with a label**, on a freeze or following a face.
+   **Built** (127): `[circle: the face | "…"]`, `[arrow: 62 40 | "…"]`.
 2. **Finding the line for a cut-in.** The move and the search are in the app
    (116, 117). A list of lines by what they answer (disbelief, "that's a lie",
    agreement, "no"), and a look through a film's lines for the two or three

@@ -53,3 +53,11 @@ test("words on the screen for less time than they take to read", () => {
   assert.match(of("brief", say(1))!.items[0].note, /for 1\.0 seconds/);
   assert.equal(of("brief", say(readFor(text))), undefined);
 });
+
+test("a ring is one of them, and its words have to be up long enough to be read", () => {
+  const ring = (t: number, on = 1, text = "Him") => shot(t, {}, { marks: [{ shape: "circle", at: on, till: 5, fps: 15, path: [480, 270, 1], rx: 50, ry: 50, lines: [text], side: [1, 1] }] });
+  assert.equal(of("busy", ring(0), closer(6), ring(12)), undefined);
+  assert.ok(of("busy", ...Array.from({ length: BUSY }, (_, k) => ring(k * 4)))!.items.length >= BUSY);
+  assert.equal(of("brief", ring(0, 1, "He said that in 2016")), undefined);
+  assert.equal(of("brief", ring(0, 4.5, "He said that in 2016"))?.items.length, 1);
+});
