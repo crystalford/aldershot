@@ -159,7 +159,7 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
   const jumpsIn = shots.flatMap((s) => (s.clip?.view?.closer ?? s.montage?.cuts.flatMap((c) => c.view?.closer ?? []) ?? []).filter((u) => !(s.clip?.again && u === 0)).map((u) => at(s, "jumps in", s.startS + u * s.dur)));
   const cutIns = shots.filter((s) => s.clip?.cutin).map((s) => at(s, "a line cut in")), backs = shots.filter((s) => s.clip?.again).map((s) => at(s, "run back")), holds = shots.filter((s) => s.clip?.linger).map((s) => at(s, "a hold", s.startS + s.dur - 1));
   const stops = shots.filter((s, k) => drains(s) && !drains(shots[k - 1])).map((s) => at(s, "a freeze"));
-  const points = shots.flatMap((s) => (s.marks ?? []).map((m) => at(s, m.shape === "circle" ? "a ring" : "an arrow", s.startS + m.at)));
+  const points = shots.flatMap((s) => (s.marks ?? []).filter((m) => m.shape !== "sweep" || m.at === 0).map((m) => at(s, m.shape === "sweep" ? "a light sweep" : m.shape === "circle" ? "a ring" : "an arrow", s.startS + m.at)));
   const brief = shots.flatMap((s) => [...(s.notes ?? []), ...(s.marks ?? []).flatMap((m) => (m.lines.length ? [{ text: m.lines.join(" "), at: m.at + 0.3, till: m.till }] : []))].filter((x) => x.till - x.at < readFor(x.text) - 0.05).map((x) => item(s, `“${short(x.text)}” for ${(x.till - x.at).toFixed(1)} seconds`)));
   if (brief.length) add("brief", `${n(brief.length, "set of words goes", "sets of words go")} before anybody can read ${brief.length === 1 ? "it" : "them"}. Bring them up on an earlier word, use fewer, or hold on the shot.`, brief);
   const near = (all: Eff[], s: number): Eff[] => all.filter((x, k) => k > 0 && x.t - all[k - 1].t < s);

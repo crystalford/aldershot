@@ -43,7 +43,7 @@ export function markOf(v: unknown): Mark | null {
 }
 
 /** A mark ready to be drawn, on a frame 960 across and 540 down. `path` is where it is, `fps` times a second from `at`: across, down, and how much closer the picture is than when the shot began. One place is a mark that stays put. */
-export interface DrawnMark { shape: Mark["shape"]; at: number; till: number; fps: number; path: number[]; /** Half the ring across and down, or how far from its point an arrow's head stops. */ rx: number; ry: number; lines: string[]; /** Which way from it its words are, across and down. */ side: [number, number] }
+export interface DrawnMark { shape: Mark["shape"] | "sweep"; at: number; till: number; fps: number; path: number[]; /** Half the ring across and down, or how far from its point an arrow's head stops. */ rx: number; ry: number; lines: string[]; /** Which way from it its words are, across and down. */ side: [number, number] }
 
 /** What is on the screen while a mark is: how the picture is framed at a moment of the shot, and the face in it where that is known. */
 export interface MarkedOn {
@@ -123,9 +123,15 @@ export function drawnMark(m: Mark, at: number, o: MarkedOn): DrawnMark | null {
 
 /** The picture of a shot's marks at a moment of it, over the whole frame, or nothing where none is on. Sent to the page and the render machine as its own source. */
 export function markSvg(marks: ReadonlyArray<DrawnMark>, t: number, font: string): string {
+  /* A band of light going across, leaning, soft at both its edges, and the cut is at the middle, where it is brightest. */
+  function sweep(p: number): string {
+    const x = -520 + p * 2000, a = Math.sin(Math.PI * p), id = "lsw" + Math.round(p * 1000), stop = (o: number, k: number): string => "<stop offset=\"" + o + "\" stop-color=\"#EAF1FF\" stop-opacity=\"" + Math.round(k * a * 1000) / 1000 + "\"/>";
+    return "<defs><linearGradient id=\"" + id + "\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\">" + stop(0, 0) + stop(0.3, 0.16) + stop(0.5, 0.92) + stop(0.62, 0.34) + stop(1, 0) + "</linearGradient></defs><rect width=\"960\" height=\"540\" fill=\"#EAF1FF\" fill-opacity=\"" + Math.round(a * a * 140) / 1000 + "\"/><g transform=\"translate(" + Math.round(x * 10) / 10 + " 0) skewX(-18)\"><rect x=\"-80\" y=\"-20\" width=\"640\" height=\"580\" fill=\"url(#" + id + ")\"/></g>";
+  }
   const on = marks.filter((m) => t >= m.at && t < m.till).map(one).join("");
   return on && "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 540\" width=\"960\" height=\"540\">" + on + "</svg>";
   function one(m: DrawnMark): string {
+    if (m.shape === "sweep") return sweep(m.path[0] + (m.path[1] - m.path[0]) * Math.max(0, Math.min(1, (t - m.at) / Math.max(0.01, m.till - m.at))));
   const W = 960, H = 540, n = Math.floor(m.path.length / 3), p = Math.max(0, Math.min(n - 1, (t - m.at) * m.fps)), i = Math.floor(p), j = Math.min(n - 1, i + 1), f = p - i, get = (k: number): number => m.path[i * 3 + k] + (m.path[j * 3 + k] - m.path[i * 3 + k]) * f;
   const x = get(0), y = get(1), z = get(2) / m.path[2], rx = m.rx * z, ry = m.ry * z, r = (v: number): string => (Math.round(v * 10) / 10).toString();
   /* Drawn on in under half a second, quick and then slowing, and its words after it. */
@@ -154,6 +160,10 @@ export function markSvg(marks: ReadonlyArray<DrawnMark>, t: number, font: string
   return "<path d=\"" + both + "\" " + stroke + " stroke=\"#000000\" stroke-opacity=\"0.42\" stroke-width=\"9\"/><path d=\"" + both + "\" " + stroke + " stroke=\"#FFFFFF\" stroke-width=\"4.6\"/>" + words;
   }
 }
+
+/** A LIGHT SWEEP into a shot (decision 129): over the end of the one before it and the start of it, the cut hidden where it is brightest. */
+export const SWEEP_S = { out: 0.2, in: 0.34 } as const;
+export const sweepOf = (dur: number, coming: boolean): DrawnMark => { const r2 = (n: number): number => Math.round(n * 100) / 100; return { shape: "sweep", at: coming ? 0 : r2(Math.max(0, dur - SWEEP_S.out)), till: coming ? Math.min(dur, SWEEP_S.in) : dur, fps: 30, path: coming ? [0.5, 1] : [0.12, 0.5], rx: 0, ry: 0, lines: [], side: [1, 1] }; };
 
 /** How a script says one. */
 export const markSaid = (m: Mark): string => `[${m.shape}: ${[m.at === "face" ? "the face" : m.at.join(" "), m.text ? `"${m.text}"` : "", m.on ? `on "${m.on}"` : ""].filter(Boolean).join(" | ")}]`;

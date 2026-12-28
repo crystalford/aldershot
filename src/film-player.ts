@@ -43,7 +43,8 @@
 
 import type { Tone } from "./film-finish.ts";
 import { matched } from "./film-light.ts";
-import { drawnMark, faceKnown, type DrawnMark, type Mark } from "./film-mark.ts";
+import { stopsDead } from "./film-music.ts";
+import { drawnMark, faceKnown, sweepOf, type DrawnMark, type Mark } from "./film-mark.ts";
 import { jumps, onScreen, OVER_LETTERS, settled, whenSaid, type OnScreen } from "./film-over.ts";
 import { hasWords } from "./film-plan.ts";
 import { FETCHED_TERMS } from "./home-fetch.ts";
@@ -127,6 +128,10 @@ export interface PlayShot {
   rewind?: { at: number; from: number; to: number };
   /** Words of the narrator's on the screen over it, each from its moment (src/film-over.ts, decision 120). */
   notes?: OnScreen[];
+  /** When everything playing stops dead, in seconds into it: the line after it is said into nothing (src/film-music.ts). */
+  dead?: number;
+  /** Light goes across the cut into it (src/film-mark.ts, sweepOf). */
+  sweep?: true;
   /** Rings and arrows on it (src/film-mark.ts), and how one that is to go round a face got on: the face still being looked for, or not there. */
   marks?: DrawnMark[]; ring?: "waiting" | "none";
   /** Marked for Face Lock: how that went for each of its clips, in order (src/face-lock.ts). */
@@ -612,6 +617,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         const when = (phrase: string | undefined): number | null => whenSaid(line, phrase, b.readS ?? (clip?.look?.stop && mode === "sync" ? clip.look.stop : b.dur), mode === "sync" ? on : null, say), shot = out[out.length - 1];
         const notes = onScreen(over, whole, when, shot.captions || (wide.house && b.startS < s.startS + CHAPTER_S));
         if (notes.length) shot.notes = notes;
+        if (over.sweep) shot.sweep = true;
         if (over.marks?.length) rings.push({ shot, marks: over.marks.flatMap((m) => { const at = when(m.on); return at === null ? [] : [{ m, at }]; }), clips: tiles ? [] : shot.montage ? onScreenCuts : clip ? [clip] : [] });
         const at = [...(twice ? [0] : []), ...jumps(over, whole, when)], put = (v: ReelLook | undefined, c: FilmClip | null, l: number[]): ReelLook | undefined => (l.length && (!v?.place || tiles) ? { ...(v ?? { box: c?.box ?? [0, 0, 1, 1], push: 0 }), closer: l } : v);
         if (at.length && shot.clip) { const v = put(shot.clip.view, clip, at); if (v) shot.clip = { ...shot.clip, view: v }; }
@@ -695,7 +701,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
   /* Rings and arrows go on last, where each clip has ended up being framed and stopped. */
   for (const r of rings) { const k = out.indexOf(r.shot); if (k >= 0) stood[k] = ringed(stood[k], r.marks, r.clips); }
   const titled = withTitles(runBack(stood, agains), cards, wide.joins);
-  return wide.joins ? withJoins(titled) : titled;
+  return swept(stopsDead(wide.joins ? withJoins(titled) : titled));
 }
 
 /**
@@ -776,6 +782,9 @@ export function kineticAt(text: string, lt: number, d: number): { chunk: string;
 }
 
 /** The shot before one that is heard again: its picture runs back at its end to where the next plays from. Only over the one file: another copy has nothing to run back to. */
+/** Light across the cuts that ask for it: the end of one shot and the start of the next. */
+const swept = (shots: PlayShot[]): PlayShot[] =>
+  shots.map((s, k) => { const out = shots[k + 1]?.sweep && s.section, into = s.sweep && k > 0; return out || into ? { ...s, marks: [...(s.marks ?? []), ...(into ? [sweepOf(s.dur, true)] : []), ...(out ? [sweepOf(s.dur, false)] : [])] } : s; });
 /** A shot with its rings and arrows on it: each on the clip that is on when it comes up, until that clip is cut away from. */
 function ringed(s: PlayShot, marks: Array<{ m: Mark; at: number }>, clips: FilmClip[]): PlayShot {
   const starts = s.montage ? montageCuts(s.dur, s.montage.cuts.length, s.montage.edges) : [0], out: DrawnMark[] = [];

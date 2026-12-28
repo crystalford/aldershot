@@ -60,7 +60,7 @@ const talking = (s: PlayShot): boolean => Boolean(s.clip?.sound);
 export function underscoreOf(shots: PlayShot[], o: { music: boolean; touches: boolean; first: boolean; /** How worn the hold music is by here, 0 to 1. */ wear?: number; /** It was already on when this stretch starts. */ holding?: boolean }): Score | null {
   if (!shots.length) return null;
   const t0 = shots[0].startS, end = shots.at(-1)!, dur = r2(end.startS + end.dur - t0);
-  const levels: Array<[number, number]> = [], events: ScoreEvent[] = [], chords: Score["chords"] = [], hold: NonNullable<Score["hold"]> = [];
+  const levels: Score["levels"] = [], events: ScoreEvent[] = [], chords: Score["chords"] = [], hold: NonNullable<Score["hold"]> = [];
   let holding = Boolean(o.holding);
   const level = (at: number, l: number): void => { const last = levels.at(-1); if (last && last[1] === l) return; if (last && at <= last[0]) last[1] = l; else levels.push([r2(Math.max(0, at)), l]); };
   if (o.music) {
@@ -73,9 +73,10 @@ export function underscoreOf(shots: PlayShot[], o: { music: boolean; touches: bo
       if (s.music === "hold" && !holding) { holding = true; if (chords.length && at > 0) chords.at(-1)!.to = r2(at); else chords.length = 0; hold.push({ at: r2(at), to: dur, wear: o.wear ?? 0 }); }
       else if (s.music === "film" && holding) { holding = false; goesOn(k); chords.push({ at: r2(at), notes: HOME, open: 0.18 }); }
       const plain = holding ? (s.sound.mode === "silence" && !s.title ? 0 : talking(s) ? HOLD_UNDER_THEM : s.sound.take ? HOLD_VOICE : s.sound.mode === "vo" ? HOLD_LINE : HOLD_FULL) : s.sound.mode === "silence" && !s.title ? 0 : talking(s) ? 0 : s.sound.take ? UNDER_VOICE : s.sound.mode === "vo" ? UNDER_LINE : UNDER_FULL;
-      const loud = s.music === "none" ? 0 : s.music === "up" ? Math.min(LOUDEST, plain ? plain * UP : UP_FROM_NONE) : s.music === "down" ? plain * DOWN : plain;
+      const loud = s.music === "none" || s.music === "out" ? 0 : s.music === "up" ? Math.min(LOUDEST, plain ? plain * UP : UP_FROM_NONE) : s.music === "down" ? plain * DOWN : plain;
       /* Back up under the end of what he says, so the cut lands on music and not on nothing. */
       level(before && talking(before) && !before.clip!.cutin && !before.clip!.linger && loud > 0 ? Math.max(before.startS - t0 + before.dur * 0.6, at - COMING_BACK_S) : at, loud);
+      if (s.dead !== undefined) { const t = r2(at + s.dead); if (levels.at(-1)![1] > 0) levels.push([t, 0, 1]); }
       if (k && !holding && chords.length && at - chords.at(-1)!.at >= HOLD_S && dur - at > 3 && !talking(s)) chords.push({ at: r2(at - 0.4), notes: TURNS[(chords.length - 1) % TURNS.length], open: 0.18 + 0.2 * (at / dur) });
     });
   } else levels.push([0, 1]);

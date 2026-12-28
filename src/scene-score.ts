@@ -43,8 +43,8 @@ export interface Score {
   /** Stretches of hold music (src/film-underscore.ts), and how worn the tape of it is, 0 to 1. */
   hold?: Array<{ at: number; to: number; wear: number }>;
   events: ScoreEvent[];
-  /** How loud it is, as [from, level]: moved between, never stepped. */
-  levels: Array<[number, number]>;
+  /** How loud it is, as [from, level]: moved between, never stepped, but for one with a 1 after it, which is there at once. */
+  levels: Array<[number, number, 1?]>;
   /** It goes round: what is still sounding at the end is carried on under the beginning. */
   loop?: boolean;
   /** Samples a second it is made at, when that is less than the film's. */
@@ -352,7 +352,7 @@ export function scoreEngine() {
     const soak = (k: number, x: number): number => { for (const a of ap[k]) { const y = a.b[a.i], v = x - 0.62 * y; a.b[a.i] = v; if (++a.i >= a.b.length) a.i = 0; x = y + 0.62 * v; } return x; };
     const out: [Float32Array, Float32Array] = [new Float32Array(N), new Float32Array(N)], v = new Float64Array(8), hp = [0, 0], warm = [0, 0], soft = 1 - Math.exp((-TAU * Math.min(6500, rate * 0.4)) / rate);
     /* How loud, moving: down over the half second before a voice, and up again slowly after it. */
-    const lv = score.levels.length ? score.levels : [[0, 1] as [number, number]];
+    const lv = score.levels.length ? score.levels : [[0, 1] as [number, number, 1?]];
     let want = 0, loud = lv[0][1];
     for (let i = 0; i < N; i++) {
       const t = i / rate, a = soak(0, wet[0][i]), b = soak(1, wet[1][i]);
@@ -366,8 +366,8 @@ export function scoreEngine() {
       }
       sum *= 0.25;
       for (let k = 0; k < 8; k++) { line[k][at[k]] = v[k] - sum + (k % 2 ? b : a) * 0.5; if (++at[k] >= line[k].length) at[k] = 0; }
-      while (want + 1 < lv.length && lv[want + 1][0] - (lv[want + 1][1] < lv[want][1] ? 0.5 : 0) <= t) want++;
-      loud += (lv[want][1] - loud) / (rate * (lv[want][1] < loud ? 0.18 : 0.9));
+      while (want + 1 < lv.length && lv[want + 1][0] - (!lv[want + 1][2] && lv[want + 1][1] < lv[want][1] ? 0.5 : 0) <= t) want++;
+      loud += (lv[want][1] - loud) / (rate * (lv[want][2] ? 0.004 : lv[want][1] < loud ? 0.18 : 0.9));
       const edge = (score.loop ? ss((N - i) / rate / 3) : ss(t / 0.5) * ss((score.dur - t) / 1.4)) * loud;
       /* Each side hears some of the other's room, so one small speaker doesn't cancel it. */
       const el = v[0] - v[2] + v[4] - v[6], er = v[1] - v[3] + v[5] - v[7];

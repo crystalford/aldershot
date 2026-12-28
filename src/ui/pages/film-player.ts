@@ -483,6 +483,8 @@ function mount(root, dataEl, drive) {
   const tuneTo = (t) => { if (!tune) return; const d = tune.duration; try { tune.currentTime = d && isFinite(d) ? t % d : t; } catch (e) {} };
   const tuneStep = (k, now) => {
     if (!tune) return;
+    /* It stops dead before a line said into nothing (src/film-music.ts): there and then, and not over half a second. */
+    if (!hushed && shots[k].dead !== undefined && T - shots[k].startS >= shots[k].dead) { tune.volume = 0; tuneAt = now; return; }
     const want = hushed ? 0 : (music.levels[k] || 0) * Math.max(0, Math.min(1, (totalS - T) / (music.out || 2)));
     const dt = Math.max(0, (now - tuneAt) / 1000); tuneAt = now;
     const step = dt / (music.ramp || 0.5);

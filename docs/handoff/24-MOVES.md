@@ -62,6 +62,7 @@ own words first, and so does this.
    **Built** (126): `[finish: cold]`, `[match the clips]`. How the film joins
    its shots is still its own rule.
 4. **The sound cuts out** before the line that matters, or stops dead.
+   **Built** (128): `[sound out]`. And `[light sweep]` (129).
 
 **Not doing**, because they are what a viewer now reads as a template: meme
 sounds, a record scratch over a freeze, bouncing captions a word at a time, an

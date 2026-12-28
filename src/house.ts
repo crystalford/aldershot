@@ -192,7 +192,7 @@ export function housePlan(shots: PlayShot[], o: { music: boolean; font: string; 
     whooshes: o.sounds ? [] : firsts.filter((s) => s !== shots[0]).map((s) => Math.max(0, Math.round((s.startS - WHOOSH_LEAD_S) * 1000) / 1000)),
     whooshS: WHOOSH_S,
     /* The bed is the film's music when it has none, so it keeps the music's one rule about silence: it stops under a shot planned as silence (src/film-music.ts, musicLevel). */
-    bed: o.music || o.sounds || end <= 0 ? null : { level: BED_LEVEL, end, silent: shots.filter((s) => s.sound.mode === "silence" || (o.scored && s.scene)).map((s): [number, number] => [s.startS, s.startS + s.dur]) },
+    bed: o.music || o.sounds || end <= 0 ? null : { level: BED_LEVEL, end, silent: shots.filter((s) => s.sound.mode === "silence" || s.music === "out" || s.dead !== undefined || (o.scored && s.scene)).map((s): [number, number] => [s.startS + (s.dead ?? 0), s.startS + s.dur]) },
   };
 }
 

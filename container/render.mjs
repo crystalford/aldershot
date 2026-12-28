@@ -1711,13 +1711,13 @@ function render(plan, res) {
         job.stage = "laying the music under it";
         const ramp = Math.max(0.05, Number(plan.music.ramp) || 0.5);
         const spans = plan.music.spans
-          .map((x) => ({ start: Number(x.start), end: Number(x.end), level: Math.max(0, Math.min(1, Number(x.level))) }))
+          .map((x) => ({ start: Number(x.start), end: Number(x.end), level: Math.max(0, Math.min(1, Number(x.level))), over: x.dead ? 0.02 : ramp }))
           .filter((x) => Number.isFinite(x.start) && Number.isFinite(x.end) && Number.isFinite(x.level) && x.end > x.start);
         let curve = "0";
         for (let i = spans.length - 1; i >= 0; i--) {
           const from = i ? spans[i - 1].level : 0;
           const to = spans[i].level;
-          const here = from === to ? to.toFixed(3) : `${from.toFixed(3)}+(${(to - from).toFixed(3)})*min(1,max(0,(t-${spans[i].start.toFixed(3)})/${ramp.toFixed(3)}))`;
+          const here = from === to ? to.toFixed(3) : `${from.toFixed(3)}+(${(to - from).toFixed(3)})*min(1,max(0,(t-${spans[i].start.toFixed(3)})/${spans[i].over.toFixed(3)}))`;
           curve = `if(lt(t,${spans[i].end.toFixed(3)}),${here},${curve})`;
         }
         /* And out at the film's end: over its last `out` seconds the level falls to nothing, so the film ends and the track isn't cut off. */
