@@ -303,6 +303,9 @@ async function expand(opts) {
     } else if (route === "/p/:id/film/reel") {
       /* An old film's shots (src/film-reels.ts): the fixture's, gone through, and one still being gone through. */
       add(route, filmId ? [`/p/${filmId}/film/reel?id=fixture-reel-${filmId}&at=s1%3A0`, `/p/${filmId}/film/reel?id=fixture-reel-wait-${filmId}&at=s1%3A0`] : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/rhythm") {
+      /* A video the film was held against (src/film-rhythm-store.ts): measured, measured with sound all through it, being gone through, and one that couldn't be. */
+      add(route, filmId ? ["ready", "loud", "wait", "failed"].map((k) => `/p/${filmId}/film/rhythm?id=fixture-rhythm-${k}-${filmId}`) : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/script") {
       add(route, filmId ? [`/p/${filmId}/film/script`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/voices") {

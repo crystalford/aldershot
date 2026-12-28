@@ -408,6 +408,13 @@ if (root) {
       const n = filmChanges(kept.film, last.film, MOST).steps.length;
       if (n) { waiting = { base: { film: kept.film, on: new Map(), cards: new Map(), at: kept.at, chat: 0 }, at: Date.now() }; toast("Claude has changed this film since you last had it open. " + many(n), ""); }
     }
+    /* Sent here to see what a page of its own has just done to the film (src/ui/pages/film-rhythm.ts). */
+    const here = new URL(location.href);
+    if (here.searchParams.has("watch")) {
+      here.searchParams.delete("watch");
+      history.replaceState(null, "", here.pathname + here.search + here.hash);
+      if (kept && kept.film && filmChanges(kept.film, last.film, MOST).steps.length) { waiting = { base: { film: kept.film, on: new Map(), cards: new Map(), at: kept.at, chat: 0 }, at: Date.now() }; open(""); }
+    }
     keep(last);
   }
 }

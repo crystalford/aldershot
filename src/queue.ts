@@ -47,6 +47,7 @@ import { loopStep } from "./loop-run.ts";
 import { runDepth } from "./film-depth.ts";
 import { runTempo } from "./film-tempo.ts";
 import { runReel } from "./film-reels.ts";
+import { runRhythm } from "./film-rhythm-store.ts";
 import { runVoice, runVoiceSearch } from "./film-voices.ts";
 import { runSee, seeStopped } from "./film-reel-see.ts";
 import { measureVideos } from "./moment-sound.ts";
@@ -196,6 +197,7 @@ export type JobMessage =
   /* Listening for the beat of a film's music (src/film-tempo.ts). The track's row says a listening was asked for before this is sent. */
   | { type: "film-tempo"; jobId: string; userId: string; projectId: string; id: string }
   /* Going through an old film shot by shot (src/film-reels.ts). Its row is written before this is sent. */
+  | { type: "film-rhythm"; jobId: string; userId: string; projectId: string; id: string }
   | { type: "film-reel"; jobId: string; userId: string; projectId: string; id: string }
   /* What each of its shots shows, and which suit each line, on the person's own Claude key (src/film-reel-see.ts). */
   | { type: "film-voice-search" | "film-voice"; jobId: string; userId: string; projectId: string; id: string }
@@ -560,6 +562,13 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await startJob(env.DB, msg.jobId, "listening for its beat");
       await runTempo(env, msg.userId, msg.projectId, msg.id);
       /* A track that couldn't be listened to says so on its own row and on the Rules tab; the job that tried is still a finished job. */
+      await finishJob(env.DB, msg.jobId);
+      return;
+    }
+    /* A video that couldn't be measured says why on its own row and page. */
+    case "film-rhythm": {
+      await startJob(env.DB, msg.jobId, "watching how it is cut");
+      await runRhythm(env, msg);
       await finishJob(env.DB, msg.jobId);
       return;
     }

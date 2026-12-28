@@ -2710,6 +2710,35 @@ async function voiceLine(body, res) {
   }
 }
 
+/**
+ * HOW A VIDEO IS CUT (src/film-rhythm.ts): when each cut is, by the same
+ * meter as an old film's shots, and when nobody is making a sound. Times and
+ * nothing else come back: no picture of it is kept.
+ */
+const RHYTHM_MOST_S = 10 * 60;
+async function rhythmIn(url, res) {
+  const t0 = Date.now(), meter = shotMeter(), run = (args, out) => new Promise((resolve, reject) => {
+    let log = "";
+    const ff = spawn("ffmpeg", ["-hide_banner", "-nostdin", "-threads", String(FF_THREADS), "-t", String(RHYTHM_MOST_S), "-i", url, ...args], { stdio: ["ignore", out ? "pipe" : "ignore", "pipe"] });
+    if (out) ff.stdout.on("data", out);
+    ff.stderr.on("data", (d) => (log = (log + d).slice(-400_000)));
+    ff.on("error", reject);
+    ff.on("close", (code) => (code === 0 ? resolve(log) : reject(new Error(whyFailed(log)))));
+  });
+  try {
+    await run(["-map", "0:v:0", "-vf", `fps=${SHOT_FPS},scale=${SHOT_W}:${SHOT_H}:flags=area,format=gray`, "-f", "rawvideo", "pipe:1"], (d) => meter.push(d));
+    const m = meter.done();
+    if (!m.seconds) return jsonError(res, 500, { error: "the video has no picture in it" });
+    /* A video with no sound at all is one with no pauses to hear, and not a failure. */
+    const heard = await run(["-map", "0:a:0", "-af", "silencedetect=n=-34dB:d=0.14", "-f", "null", "-"]).catch(() => null);
+    const pauses = heard === null ? null : [...heard.matchAll(/silence_end: ([\d.]+) \| silence_duration: ([\d.]+)/g)].map((x) => [Math.round((Number(x[1]) - Number(x[2])) * 100) / 100, Number(Number(x[1]).toFixed(2))]);
+    console.log(`rhythm: ${m.seconds}s in ${Date.now() - t0}ms → ${m.shots.length} shots, ${pauses ? pauses.length : "no"} pauses`);
+    json(res, 200, { v: 1, seconds: m.seconds, shots: m.shots.map((s) => [s.from, s.to]), pauses });
+  } catch (e) {
+    jsonError(res, 500, { error: "couldn't go through the video: " + String((e && e.message) || e).slice(-400) });
+  }
+}
+
 async function shotsIn(url, res) {
   const t0 = Date.now(), dir = `/tmp/shots-${randomUUID()}`;
   try {
@@ -2840,6 +2869,7 @@ createServer(async (req, res) => {
   if (path === "/sound") return sound(body.url, res);
   if (path === "/tempo") return tempo(body.url, res);
   if (path === "/shots") return shotsIn(body.url, res);
+  if (path === "/rhythm") return rhythmIn(body.url, res);
   if (path === "/voice") return voiceLine(body, res);
 
   res.writeHead(404).end();

@@ -10,7 +10,7 @@
  */
 import { wantedOf } from "./home-fetch.ts";
 import { asksIn, FINISH_DEFAULT, setFinish } from "./film-finish.ts";
-import { getWide, setWide } from "./film-wide.ts";
+import { getWide, setRoom, setWide } from "./film-wide.ts";
 import { ulid } from "./id.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { swapIn } from "./film-swap-store.ts";
@@ -40,6 +40,7 @@ export async function undoAll(db: D1Database, project: Project, was: WatchFilm, 
   if (!(await swapped(db, project, watchScript(was), at))) return false;
   /* A script says a finish and never that there is none (src/film-wide.ts, keepAsks): one the change put on is taken off here. */
   if (!had.finish) await setFinish(db, project.id, FINISH_DEFAULT, w.finish ?? FINISH_DEFAULT, at + 1);
+  if (!had.room && w.room) await setRoom(db, project.id, "usual", at + 1);
   if (!had.match && w.match) await setWide(db, project.id, "match", false, at + 1);
   return (await given(db, project.id, was.shots.map((s) => ({ text: s.t, was: s.k, rec: Boolean(s.r) })), at + 2), true);
 }

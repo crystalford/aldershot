@@ -40,6 +40,18 @@ export const BREATH = {
   recorded: 0.25,
 } as const;
 
+/** HOW MUCH ROOM a film leaves after what is said (decision 146): all of the above, times this. */
+export const ROOMS = ["tight", "usual", "loose"] as const;
+export type Room = (typeof ROOMS)[number];
+export const ROOM_OF: Record<Room, number> = { tight: 0.35, usual: 1, loose: 2 };
+export const ROOM_SAYS: Record<Room, string> = { tight: "Less room after each line", usual: "The usual room after each line", loose: "More room after each line" };
+export const isRoom = (v: unknown): v is Room => (ROOMS as readonly unknown[]).includes(v);
+/** Asked for in words: "less room after each line". Null when it isn't. */
+export function roomAsk(text: string): Room | null {
+  const m = /\b(less|no|tighter|more|usual|normal|the usual)\b.{0,6}\b(?:room|space|gaps?|air|quiet)\b.{0,4}\b(?:after|between)\b.{0,8}\b(?:lines?|sentences?)\b/i.exec(text);
+  return !m || text.length > 90 ? null : /less|no\b|tighter/i.test(m[1]) ? "tight" : /more/i.test(m[1]) ? "loose" : "usual";
+}
+
 /** How long there is nothing at all before a line everything stops dead for (src/film-music.ts, stopsDead). */
 export const DEAD_S = 0.9;
 /** How long the picture takes to run back to where somebody is heard again from. */
@@ -103,16 +115,18 @@ export function spaces(rules: readonly SectionRule[]): Map<string, number> {
  * breath after it starts. A section told as one
  * scene is timed by its scene and is left alone, but for space asked for.
  */
-export function breathe(film: ComputedFilm, o: { on: boolean; scenes?: ReadonlySet<string>; rules?: readonly SectionRule[]; /** Clips heard for exactly so long, by shot (`exactIn`). */ exact?: ReadonlyMap<string, Exact>; /** The shots that are a line cut in, by shot. */ cutIns?: ReadonlySet<string>; /** The shots that run the one before them back, and how long others stay on somebody. */ agains?: ReadonlySet<string>; lingers?: ReadonlyMap<string, number>; /** Recorded lines, by shot, and how long each is read for (src/film-takes.ts, `readsIn`). */ reads?: ReadonlyMap<string, number> }): ComputedFilm {
+export function breathe(film: ComputedFilm, o: { on: boolean; /** How much of the usual room (ROOM_OF). */ room?: number; scenes?: ReadonlySet<string>; rules?: readonly SectionRule[]; /** Clips heard for exactly so long, by shot (`exactIn`). */ exact?: ReadonlyMap<string, Exact>; /** The shots that are a line cut in, by shot. */ cutIns?: ReadonlySet<string>; /** The shots that run the one before them back, and how long others stay on somebody. */ agains?: ReadonlySet<string>; lingers?: ReadonlyMap<string, number>; /** Recorded lines, by shot, and how long each is read for (src/film-takes.ts, `readsIn`). */ reads?: ReadonlyMap<string, number> }): ComputedFilm {
   const asked = spaces(o.rules ?? []);
   if (!o.on && !asked.size) return film;
+  /* Somebody held on, run back or answered is timed to the words there, and not by how much room the film leaves. */
+  const roomy = (here: string, next: string) => (n: number): number => (o.room === undefined || o.room === 1 || o.lingers?.has(here) || o.agains?.has(next) || o.cutIns?.has(here) || o.cutIns?.has(next) ? n : r2(n * o.room));
   let at = 0;
   const sections = film.sections.map((s, k) => {
     const startS = at, last = s.blocks.length - 1, after = film.sections[k + 1];
     const extra = after ? asked.get(after.id) ?? 0 : 0, scene = o.scenes?.has(s.id) ?? false;
     const blocks = s.blocks.map((b, i) => {
       const read = o.on && !scene && b.sound.mode === "vo" ? o.reads?.get(`${s.id}:${i}`) : undefined;
-      const own = o.on && !scene && !(k === film.sections.length - 1 && i === last) ? dead(s.blocks[i + 1], b, breathAfter(b, s.blocks[i + 1] ?? null, read !== undefined, { this: o.cutIns?.has(`${s.id}:${i}`), next: o.cutIns?.has(`${s.id}:${i + 1}`), again: o.agains?.has(`${s.id}:${i + 1}`), linger: o.lingers?.get(`${s.id}:${i}`) })) : read !== undefined ? BREATH.section : 0;
+      const own = o.on && !scene && !(k === film.sections.length - 1 && i === last) ? dead(s.blocks[i + 1], b, roomy(`${s.id}:${i}`, `${s.id}:${i + 1}`)(breathAfter(b, s.blocks[i + 1] ?? null, read !== undefined, { this: o.cutIns?.has(`${s.id}:${i}`), next: o.cutIns?.has(`${s.id}:${i + 1}`), again: o.agains?.has(`${s.id}:${i + 1}`), linger: o.lingers?.get(`${s.id}:${i}`) }))) : read !== undefined ? BREATH.section : 0;
       /* A clip that stops exactly where the script says is on for that long and not the whole second it was rounded up to; and one cut straight to another piece of the same video has nothing between them. */
       const told = o.on && !scene ? o.exact?.get(`${s.id}:${i}`) : undefined, then = o.exact?.get(`${s.id}:${i + 1}`);
       /* A recorded line is on from its first word to its last, whatever the shot was planned as (decision 103). */

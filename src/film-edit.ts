@@ -226,7 +226,7 @@ export const cantSays = (e: Edit, why: string, words = ""): string => {
   return why === CANT.there ? `${on}, that’s done already.` : why === CANT.gone ? `${on}, there’s none of that to take off.` : `${on}: ${name.charAt(0).toLowerCase()}${name.slice(1)} ${why}.`;
 };
 /** A shot's words, short enough to point at it. */
-export const quoted = (w: string): string => `“${(w.length > 44 ? `${w.slice(0, 44).replace(/\s+\S*$/, "")}…` : w).replace(/^["“]+|["”]+$/g, "")}”`;
+export const quoted = (w: string): string => `“${(w.length > 44 ? `${w.slice(0, 44).replace(/\s+\S*$/, "")}…` : w).replace(/^["“]+|["”]+$/g, "").replace(/[.,;:]+…$/, "…")}”`;
 /** Ended once: a line that ends in a quote's own full stop has one. */
 export const ended = (t: string): string => (/[.!?…]”?$/.test(t) ? t : `${t}.`);
 
@@ -284,7 +284,7 @@ function one(items: Item[], e: Edit, shots: EditShot[]): Why | null {
     }
     case "longer": case "shorter": {
       if (s.words) return "talked";
-      const n = Math.max(1, Math.round(s.secs)), to = Math.max(1, e.do === "longer" ? n + Math.max(1, Math.round(n / 2)) : n - Math.max(1, Math.round(n / 3)));
+      const n = Math.max(1, Math.round(s.secs)), asked = /^\d{1,3}$/.test(text) ? Number(text) : 0, to = asked && (e.do === "longer") === asked > n ? asked : Math.max(1, e.do === "longer" ? n + Math.max(1, Math.round(n / 2)) : n - Math.max(1, Math.round(n / 3)));
       if (to === n) return "there";
       const k = L.findIndex((x) => /^(?:quiet|title|card|draw|clip)$/.test(head(x)));
       if (k < 0) return "clip";

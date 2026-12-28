@@ -222,6 +222,8 @@ export type JobType =
   /* Going through an old film shot by shot (src/film-reels.ts): the whole
      film read once on the render machine. */
   | "shots"
+  /* Watching how another video is cut (src/film-rhythm-store.ts). */
+  | "rhythm"
   /* The film's conversation reading what was meant, when its patterns
      don't (src/film-route.ts): one small model call, a few hundred tokens. */
   | "route";

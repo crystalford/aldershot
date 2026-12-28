@@ -255,7 +255,7 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
       c.link = { ...got, ...(c.link.then ? { then: c.link.then } : {}) };
     }
     before.link = c.link;
-    if (c.own && p.words) before.heard = { link: c.link, words: p.words.replace(/^(?:>\s*)+/, "").replace(/^["“”']+|["“”']+$/g, "").trim() };
+    if (c.own && p.words) before.heard = { link: c.link, words: unquoted(p.words.replace(/^(?:>\s*)+/, "")).trim() };
   }
   const still = (c: Cue): void => { const b = quietShot(c); put(guide ? guide.quiet(b, c) : b, c); };
   for (const { words: said, cues, quiet, music, over } of read.parts) {
@@ -292,7 +292,7 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
       for (let k = 0; k < n; k++) {
         const these = all.slice(Math.round((k * all.length) / n), Math.round(((k + 1) * all.length) / n)).join(" "), c = cues[k];
         /* Somebody's own words are shown as a quotation wherever they are, so the marks round them would be there twice. */
-        const part = c.own ? these.replace(/^["“”']+|["“”']+$/g, "") : these;
+        const part = c.own ? unquoted(these) : these;
         put(guide ? guide.one(part, c) : withCue(oneShot(part), c), c);
       }
       cues.slice(n).forEach(still);
@@ -302,6 +302,12 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
 }
 
 export interface FilmOf { plan: FilmPlan; /** The clips the script itself links to, by the shot each is on. */ links: Array<{ section: string; i: number; link: CueLink }>; /** And what it says the music does. */ music: Array<{ section: string; i: number; music: MusicHere }>; /** And what is on the screen over a shot (src/film-over.ts). */ over: Array<{ section: string; i: number; over: Over }> }
+/** The marks around somebody's own words taken off, and not the one that ends a quote inside them: "McLuhan: “Television is an x-ray.”" is said with both of its own. */
+export function unquoted(t: string): string {
+  const s = t.replace(/^["“”']+|["“”']+$/g, ""), end = /["“”']+$/.exec(t)?.[0].length ?? 0, count = (c: string): number => s.split(c).length;
+  return end > 1 && count("“") > count("”") ? `${s}”` : s;
+}
+
 /** The plan for a pasted script, with the clips it names (src/film-cues.ts). */
 export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
   const title = input.title.trim();

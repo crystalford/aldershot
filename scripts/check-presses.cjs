@@ -1987,6 +1987,30 @@ async function main() {
     } finally { await page.evaluate(() => localStorage.setItem("film-watch-auto", "false")); }
   });
 
+  /* CUT LIKE ANOTHER (src/film-rhythm.ts, decision 146). Measuring is the render machine's, so the video held against it is the fixture's, already measured. */
+  await press("a film is cut like a video that was measured, played back with what changed, and all of it goes back", async () => {
+    const at = (await SURFACES.expand({ base: BASE, fetchJson: async (u) => (await fetch(u)).json() })).urls.find((u) => /film\/rhythm\?id=fixture-rhythm-ready/.test(u));
+    if (!at) return "there is no measured video in this account; run scripts/seed-fixture.cjs";
+    const film = BASE + /\/p\/[^/]+\/film/.exec(at)[0], room = async () => { await go(film + "?lens=rules"); return page.locator('#room button[aria-pressed="true"]').textContent(); };
+    const secs = () => page.evaluate(() => JSON.parse(document.getElementById("film-parts").textContent).shots.map((s) => s.t.replace(/[\u201c\u201d]/g, '"')).join("\n"));
+    await go(film); const was = await secs();
+    if ((await room()) !== "Usual") return "the film isn't at its usual to begin with";
+    await go(BASE + at.replace(BASE, ""));
+    const would = await page.locator("main li, li[data-content]").allTextContents();
+    if (!would.some((t) => /Less room after each line/.test(t))) return "it says it would change: " + would.join(" | ");
+    await page.locator('button:text-is("Cut mine like it")').click();
+    try {
+      const open = await until(async () => (await page.locator("#film-watch[open]").count()) === 1 || "the film opened without playing what changed", 20000);
+      if (open !== true) return open;
+      if ((await secs()) === was) return "the film is the film it was";
+      await page.locator(".fw-back").click({ timeout: 90000 });
+      const back = await until(async () => (await secs().catch(() => "")) === was || "it didn't all go back: " + (await secs().catch(() => "")).split("\n").filter((x) => !was.includes(x)).slice(0, 3).join(" / "), 20000);
+      if (back !== true) return back;
+      const r = await room();
+      return r === "Usual" || "the shots went back and the room after a line is still " + r;
+    } finally { await page.request.post(film + "/room", { form: { room: "usual" }, maxRedirects: 0 }); }
+  });
+
   /* WATCHED (src/film-watch.ts, src/ui/pages/film-watch.ts, decision 141): another request stands in for the chat, as above. */
   await press("what was done to a film plays over it a step at a time; one is undone and the rest stays; and all of it goes back", async () => {
     const A = "The grass held the soil for a thousand years.", B = "Then the wind came and took it.", C = "Nobody had seen a sky like it.", D = "They called it the dust bowl.";

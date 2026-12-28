@@ -13,6 +13,7 @@
  * over its stage, the encoder as ffmpeg's. `gain` and the rest mean what CSS
  * means by them, and `eqFor` says the same to ffmpeg.
  */
+import { isRoom, ROOM_SAYS, type Room } from "./film-pace.ts";
 import { ulid } from "./id.ts";
 
 export const FINISHES = ["house", "glow", "film", "mono", "cold", "vivid"] as const;
@@ -75,8 +76,8 @@ export function finishAsk(text: string): FinishName | null {
 export const finishSays = (f: FinishName, already = false): string => `${already ? "It has that finish already" : "Done"}: ${FINISH[f].name}. ${FINISH[f].says}${already ? "" : " It is under Rules, where you can change it back."}`;
 
 /* IN A SCRIPT: [finish: cold] and [match the clips], on lines of their own. They are about the film and not a shot, so they are read and taken out before it is laid out, and what they ask for is kept as the film's rule. A script that says neither changes neither. */
-const FINISH_CUE = /^[ \t]*\[\s*(?:the )?finish\s*:\s*([^\]\n]*)\][ \t]*$/gim, MATCH_CUE = /^[ \t]*\[\s*match (?:the |all the )?(?:clips|footage)(?: to each other)?\s*\][ \t]*$/gim;
-export interface FilmAsks { finish?: FinishName; match?: true }
+const FINISH_CUE = /^[ \t]*\[\s*(?:the )?finish\s*:\s*([^\]\n]*)\][ \t]*$/gim, MATCH_CUE = /^[ \t]*\[\s*match (?:the |all the )?(?:clips|footage)(?: to each other)?\s*\][ \t]*$/gim, ROOM_CUE = /^[ \t]*\[\s*room after (?:the |each )?lines?\s*:\s*([^\]\n]*)\][ \t]*$/gim;
+export interface FilmAsks { finish?: FinishName; match?: true; /** How much room is left after each line (src/film-pace.ts). */ room?: Room }
 /** Which one a name is: its own, its short one, or what somebody would call it. */
 export function finishNamed(name: string): FinishName | null {
   const n = name.toLowerCase().trim();
@@ -90,14 +91,20 @@ export function filmAsks(script: string): { script: string; asks: FilmAsks } | {
     asks.finish = k;
   }
   if (script.search(MATCH_CUE) >= 0) asks.match = true;
-  return { script: named.length || asks.match ? script.replace(FINISH_CUE, "").replace(MATCH_CUE, "") : script, asks };
+  for (const m of script.matchAll(ROOM_CUE)) {
+    const to = m[1].trim().toLowerCase();
+    if (!isRoom(to)) return { problem: `“${m[1].trim().slice(0, 60)}” isn’t how much room there can be after each line: tight, usual or loose.` };
+    asks.room = to;
+  }
+  return { script: named.length || asks.match || asks.room ? script.replace(FINISH_CUE, "").replace(MATCH_CUE, "").replace(ROOM_CUE, "") : script, asks };
 }
 /** What a script that has been laid out asks for. */
 export const asksIn = (script: string): FilmAsks => { const r = filmAsks(script); return "problem" in r ? {} : r.asks; };
 /** The same, as a script says it: only what isn't how every film starts. */
-export const asksWritten = (w: { finish?: FinishName; match?: boolean }): string[] => [...(w.finish && w.finish !== FINISH_DEFAULT ? [`[finish: ${FINISH[w.finish].name.toLowerCase()}]`] : []), ...(w.match ? ["[match the clips]"] : [])];
+export const asksWritten = (w: { finish?: FinishName; match?: boolean; room?: Room }): string[] => [...(w.finish && w.finish !== FINISH_DEFAULT ? [`[finish: ${FINISH[w.finish].name.toLowerCase()}]`] : []), ...(w.match ? ["[match the clips]"] : []), ...(w.room && w.room !== "usual" ? [`[room after lines: ${w.room}]`] : [])];
 /** What a script would change of the film as it stands, in sentences. */
-export const asksSay = (a: FilmAsks, now: { finish?: FinishName; match?: boolean; house?: boolean }): string[] => [
+export const asksSay = (a: FilmAsks, now: { finish?: FinishName; match?: boolean; house?: boolean; room?: Room }): string[] => [
   ...(a.finish && (a.finish !== (now.finish ?? FINISH_DEFAULT) || (now.house === false && a.finish !== FINISH_DEFAULT)) ? [`The finish over the whole film becomes ${FINISH[a.finish].name}.`] : []),
+  ...(a.room && a.room !== (now.room ?? "usual") ? [`${ROOM_SAYS[a.room]}.`] : []),
   ...(a.match && !now.match ? ["The film’s clips are matched to each other."] : []),
 ];
