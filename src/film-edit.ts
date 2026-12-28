@@ -22,6 +22,8 @@
  */
 import { BEHIND_LETTERS } from "./film-cutout.ts";
 import { MUSIC_WORDS } from "./film-cues.ts";
+import { spanIn } from "./film-ramp.ts";
+import { isToldCue } from "./film-told.ts";
 import { CLOSER_MOST, OVER_LETTERS, OVER_WORDS_MOST, placeOf } from "./film-over.ts";
 import { MARK_LETTERS, MARKS_MOST } from "./film-mark.ts";
 import type { WatchFilm } from "./film-watch.ts";
@@ -38,6 +40,9 @@ export const EDITS = {
   on_screen: "Put a few words of the narrator's on the screen. `text`: the words. `on`: the word they come up on, or nothing.",
   words_behind: "Set a few words large behind the person in the clip, the way a title stands behind somebody in a film. `text`: one to four words. `on`: the word they come up on, or nothing. Only where one clip is on the shot, with room round the person.",
   in_colour: "The person in the clip stays in colour and everything round them goes grey. Only where one clip is on the shot, and never on footage that is black and white.",
+  words_that_move: "The narrator's line large on the screen, each word lighting up as it is said. Only on a line of the narrator's, once or twice in a film.",
+  speed_ramp: "Race through a stretch of time on a clock and stop on the moment. `text`: the stretch, like five months. Only on a line of the narrator's with no clip on it.",
+  montage: "Cut quickly through a shot's clips on a beat. Only where it has two or more.",
   ring: "Draw a ring round the face in the shot. `text`: a few words beside it, or nothing. `on`: the word it comes up on, or nothing.",
   arrow: "Point an arrow at the face in the shot. `text` and `on` as for ring.",
   stutter: "The clip catches as it starts. Only on a clip nobody is heard in.",
@@ -220,10 +225,13 @@ export const CANT = {
   there: "is there already",
   gone: "isn’t on that shot",
   beside: "already stops dead on the shot beside it",
+  yours: "needs a line of yours",
+  still: "needs a shot with no clip on it",
+  stretch: "needs the stretch of time it races through, like five months",
 } as const;
 type Why = keyof typeof CANT;
 
-const NAMES: Partial<Record<EditDo, string>> = { freeze: "Stopping it", hold: "Staying on them", run_back: "Running it back", closer: "Jumping in", on_screen: "Putting words up", ring: "A ring", arrow: "An arrow", stutter: "The stutter", light_sweep: "The light", words_behind: "Putting words behind them", in_colour: "Keeping them in colour", face_lock: "Lining the faces up", side_by_side: "Side by side", slow: "Slowing it down", music: "The music", longer: "Making it longer", shorter: "Making it shorter", keep_words: "Trimming it", say: "Changing the line", cold_open: "Opening on it", kept: "Cutting to it", undo_move: "Taking it off", take_out: "Taking it out", move: "Moving it", title: "The title", add_line: "The new line", show: "Changing the picture", draw: "Changing the picture" };
+const NAMES: Partial<Record<EditDo, string>> = { freeze: "Stopping it", hold: "Staying on them", run_back: "Running it back", closer: "Jumping in", on_screen: "Putting words up", ring: "A ring", arrow: "An arrow", stutter: "The stutter", light_sweep: "The light", words_behind: "Putting words behind them", in_colour: "Keeping them in colour", words_that_move: "Words that move", speed_ramp: "A speed ramp", montage: "A montage", face_lock: "Lining the faces up", side_by_side: "Side by side", slow: "Slowing it down", music: "The music", longer: "Making it longer", shorter: "Making it shorter", keep_words: "Trimming it", say: "Changing the line", cold_open: "Opening on it", kept: "Cutting to it", undo_move: "Taking it off", take_out: "Taking it out", move: "Moving it", title: "The title", add_line: "The new line", show: "Changing the picture", draw: "Changing the picture" };
 /** Said about the shot by its words: a person has no numbers for them. */
 export const cantSays = (e: Edit, why: string, words = ""): string => {
   const on = words ? `On ${quoted(words)}` : "On the shot nobody talks on", name = NAMES[e.do] ?? "That";
@@ -235,7 +243,7 @@ export const quoted = (w: string): string => `“${(w.length > 44 ? `${w.slice(0
 export const ended = (t: string): string => (/[.!?…]”?$/.test(t) ? t : `${t}.`);
 
 /** A name a script knows an effect by, for taking it off. */
-const OFF: Record<string, RegExp> = { freeze: /^freeze$/, hold: /^hold$/, closer: /^closer$/, words: /^on screen$/, on_screen: /^on screen$/, ring: /^circle$/, arrow: /^arrow$/, stutter: /^stutter$/, light_sweep: /^light sweep$/, words_behind: /^on screen$/, in_colour: /^them in colou?r$/, face_lock: /^face lock$/, side_by_side: /^side by side$/, slow: /^slow$/, music: new RegExp(`^(?:${Object.values(MUSIC_WORDS).join("|")})$`) };
+const OFF: Record<string, RegExp> = { freeze: /^freeze$/, hold: /^hold$/, closer: /^closer$/, words: /^on screen$/, on_screen: /^on screen$/, ring: /^circle$/, arrow: /^arrow$/, stutter: /^stutter$/, words_that_move: /^words that move$/, speed_ramp: /^speed ramp$/, montage: /^montage$/, light_sweep: /^light sweep$/, words_behind: /^on screen$/, in_colour: /^them in colou?r$/, face_lock: /^face lock$/, side_by_side: /^side by side$/, slow: /^slow$/, music: new RegExp(`^(?:${Object.values(MUSIC_WORDS).join("|")})$`) };
 /** And as a part of a clip's own line. */
 const OFF_IN: Record<string, RegExp> = { freeze: /\s*\|\s*freeze(?=\s*[|\]])/gi, hold: /\s*\|\s*hold(?: [\d.]+)?(?=\s*[|\]])/gi, face_lock: /\s*\|\s*face lock(?=\s*[|\]])/gi, side_by_side: /\s*\|\s*side by side(?=\s*[|\]])/gi, slow: /\s*\|\s*slow \d+(?=\s*[|\]])/gi };
 const clean = (t: string): string => t.replace(/[[\]|]/g, " ").replace(/["“”]/g, "'").replace(/\s+/g, " ").trim();
@@ -270,6 +278,9 @@ function one(items: Item[], e: Edit, shots: EditShot[]): Why | null {
     case "on_screen": if (!text) return "words"; if (text.length > OVER_LETTERS) return "long"; if (on && !said(on)) return "words"; if (count("on screen") >= OVER_WORDS_MOST) return "many"; cue(`[on screen: ${text}${on ? ` | on "${on}"` : ""}]`); return null;
     case "words_behind": if (!alone) return s.clips ? "one" : "clip"; if (!text) return "words"; if (text.length > BEHIND_LETTERS) return "long"; if (on && !said(on)) return "words"; if (count("on screen") >= OVER_WORDS_MOST) return "many"; cue(`[on screen: ${text}${on ? ` | on "${on}"` : ""} | behind them]`); return null;
     case "in_colour": if (!alone) return s.clips ? "one" : "clip"; if (L.some((x) => OFF.in_colour.test(head(x)))) return "there"; cue("[them in colour]"); return null;
+    case "words_that_move": if (s.heard || !s.words) return "yours"; if (has("words that move")) return "there"; it.text = [...L.filter((x) => !isToldCue(head(x))), "[words that move]"].join("\n"); return null;
+    case "speed_ramp": if (s.heard || !s.words) return "yours"; if (s.clips) return "still"; if (!spanIn(text)) return "stretch"; it.text = [...L.filter((x) => !isToldCue(head(x))), `[speed ramp: ${text}]`].join("\n"); return null;
+    case "montage": if (s.clips < 2) return "two"; if (has("montage")) return "there"; it.text = [...L.filter((x) => !isToldCue(head(x))), "[montage]"].join("\n"); return null;
     case "ring": case "arrow": if (!s.clips) return "clip"; if (text.length > MARK_LETTERS) return "long"; if (on && !said(on)) return "words"; if (count("circle") + count("arrow") >= MARKS_MOST) return "many"; cue(`[${e.do === "ring" ? "circle" : "arrow"}: the face${text ? ` | "${text}"` : ""}${on ? ` | on "${on}"` : ""}]`); return null;
     case "stutter": if (!s.clips) return "clip"; if (s.heard) return "quiet"; if (has("stutter")) return "there"; cue("[stutter]"); return null;
     case "light_sweep": if (items.findIndex((x) => !x.head) === at) return "first"; if (has("light sweep")) return "there"; cue("[light sweep]"); return null;

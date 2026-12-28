@@ -302,6 +302,7 @@ export async function setRoom(db: D1Database, projectId: string, to: Room, now =
 /** What a script asks of the whole film (src/film-finish.ts, filmAsks), kept as its rules. */
 export async function keepAsks(db: D1Database, projectId: string, a: FilmAsks, now = Date.now()): Promise<void> {
   if (a.room) await setRoom(db, projectId, a.room, now);
+  if (a.loop) await setWide(db, projectId, "loop", true, now);
   if (!a.finish && !a.match) return;
   const w = await getWide(db, projectId);
   if (a.finish) await setFinish(db, projectId, a.finish, w.finish ?? FINISH_DEFAULT, now);

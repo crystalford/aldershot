@@ -117,6 +117,9 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     if (h === "arrow") return ["Points an arrow at " + (/^[\d\s]+$/.test(first) ? "a place in it" : first), "Takes the arrow off", "Arrow"];
     if (h === "light sweep") return ["Light goes across the cut into it", "Takes the light off the cut", "Light"];
     if (h === "them in colour" || h === "them in color") return ["Only they are in colour", "Everything is in colour again", "In colour"];
+    if (h === "words that move") return ["The words move as they are said", "The words no longer move", "Words"];
+    if (h === "speed ramp") return ["Races through " + first + " on a clock", "Takes the clock off", "Speed ramp"];
+    if (h === "montage") return ["Cuts through its clips on a beat", "No longer a montage", "Montage"];
     if (h === "stutter") return ["Catches as it starts", "No longer catches as it starts", "Stutter"];
     if (h === "hold") return ["Stays on them after they finish", "Cuts away when they finish", "Hold"];
     if (h === "slow") return ["Slows the clip down", "Plays the clip at its own speed", "Slower"];
@@ -128,7 +131,7 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     if (h === "music up" || h === "music down" || h === "music back" || h === "hold music") return [({ "music up": "Turns the music up", "music down": "Turns the music down", "music back": "Brings the film\u2019s music back", "hold music": "Puts hold music on" } as Record<string, string>)[h], "The music is as it was", "Sound"];
     return at || h ? null : null;
   };
-  const SMALL = ["slow", "closer", "on screen", "circle", "arrow", "light sweep", "stutter", "them in colour", "them in color", "hold", "freeze", "face lock", "side by side", "sound out", "no music", "music up", "music down", "music back", "hold music"];
+  const SMALL = ["slow", "closer", "on screen", "circle", "arrow", "light sweep", "stutter", "words that move", "speed ramp", "montage", "them in colour", "them in color", "hold", "freeze", "face lock", "side by side", "sound out", "no music", "music up", "music down", "music back", "hold music"];
   const timeless = (c: string): string => c.replace(/\|\s*[\d.]+ seconds?\s*(?=[|\]])/, ""), starts = (t: string): string => span(t).split(/[-\u2013]/)[0].trim();
   const change = (a: WatchShot, b: WatchShot): Array<[string, string, string]> => {
     const out: Array<[string, string, string]> = [], ca = cues(a.t), cb = cues(b.t), wa = words(a.t), wb = words(b.t), gone = ca.filter((c) => cb.indexOf(c) < 0), come = cb.filter((c) => ca.indexOf(c) < 0);
@@ -157,9 +160,9 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     prevA = (i: number) => { for (let k = i - 1; k >= 0; k--) if (toB[k] >= 0 && still.has(toB[k])) return B[toB[k]].t; return null; }, prevB = (j: number) => (j > 0 ? B[j - 1].t : null);
   for (const x of now.asks.filter((y) => was.asks.indexOf(y) < 0)) {
     const h = head(x);
-    steps.push({ did: "film", says: h === "finish" ? "Puts the " + body(x) + " finish on the film" : h === "match the clips" ? "Matches the clips to each other" : h === "room after lines" ? (body(x) === "tight" ? "Less room after each line" : "More room after each line") : "Changes the whole film", more: "The whole film", tag: "", was: null, now: null, from: null, to: null, after: null, afterNow: null });
+    steps.push({ did: "film", says: h === "finish" ? "Puts the " + body(x) + " finish on the film" : h === "match the clips" ? "Matches the clips to each other" : h === "loop the film" ? "Ends by running back into the start" : h === "room after lines" ? (body(x) === "tight" ? "Less room after each line" : "More room after each line") : "Changes the whole film", more: "The whole film", tag: "", was: null, now: null, from: null, to: null, after: null, afterNow: null });
   }
-  for (const x of was.asks.filter((y) => !now.asks.some((z) => head(z) === head(y)))) steps.push({ did: "film", says: head(x) === "finish" ? "Takes the " + body(x) + " finish off the film" : head(x) === "room after lines" ? "The usual room after each line" : "No longer matches the clips to each other", more: "The whole film", tag: "", was: null, now: null, from: null, to: null, after: null, afterNow: null });
+  for (const x of was.asks.filter((y) => !now.asks.some((z) => head(z) === head(y)))) steps.push({ did: "film", says: head(x) === "finish" ? "Takes the " + body(x) + " finish off the film" : head(x) === "room after lines" ? "The usual room after each line" : head(x) === "loop the film" ? "Ends on its last shot" : "No longer matches the clips to each other", more: "The whole film", tag: "", was: null, now: null, from: null, to: null, after: null, afterNow: null });
   /* The ones that went, where they were; then each of the film's own as it comes. */
   const outs = A.map((_, i) => i).filter((i) => toB[i] < 0);
   let o = 0;

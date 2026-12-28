@@ -1605,7 +1605,8 @@ Left, seen and not changed:
 ## From the chat that cuts the owner's films (28 Dec 2026)
 
 A list it wrote after using the connector on two long films. What was wrong or
-missing and small is decision 150. The rest, in the order to build it:
+missing and small is decision 150, seeing a video first is 152, and every move
+from the script is 153. The rest, in the order to build it:
 
 - **A preview it can check.** Finished frames, with title cards, posts, the
   finish and the moves on them, and a plain reading of the sound: where it is
@@ -1614,8 +1615,6 @@ missing and small is decision 150. The rest, in the order to build it:
   from each, the eyes matched, and a grid to swap a bad one.
 - **Footage somebody else edited.** Sudden changes of picture, added words and
   other sound inside a clip, said before it is used as if it were the original.
-- **Every move from the script.** Montage on a beat, Words that move, Speed
-  ramp and running back into the start have no cue.
 - **Three moves.** Two clips taking turns on the left and right, faster each
   time; a wall that fills up a clip at a time; and one clip that carries on
   from where it stopped at each chapter.

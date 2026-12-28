@@ -42,6 +42,7 @@ export async function undoAll(db: D1Database, project: Project, was: WatchFilm, 
   if (!had.finish) await setFinish(db, project.id, FINISH_DEFAULT, w.finish ?? FINISH_DEFAULT, at + 1);
   if (!had.room && w.room) await setRoom(db, project.id, "usual", at + 1);
   if (!had.match && w.match) await setWide(db, project.id, "match", false, at + 1);
+  if (!had.loop && w.loop) await setWide(db, project.id, "loop", false, at + 1);
   return (await given(db, project.id, was.shots.map((s) => ({ text: s.t, was: s.k, rec: Boolean(s.r) })), at + 2), true);
 }
 

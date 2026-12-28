@@ -20,6 +20,7 @@
 import { goBackTo } from "./film-versions.ts";
 import { postAt } from "./film-post-at.ts";
 import { overSays, type Over } from "./film-over.ts";
+import { roomFor, shotTold, toldSaid, type Told } from "./film-told.ts";
 import { cueWords, partsOf } from "./film-write.ts";
 import { movesKept } from "./film-moved.ts";
 import { ulid } from "./id.ts";
@@ -31,13 +32,13 @@ import { CLIP_KINDS, clipOf, filmClips, isPhoto, type FilmClip } from "./film-cl
 import { drawingOf } from "./film-drawings.ts";
 import { asksIn, asksSay } from "./film-finish.ts";
 import { getWide, keepAsks } from "./film-wide.ts";
-import { editShot, filmNow, getFilmPlan, getFilmRules, getPlannedFilm, lastSection, linkRule, musicRule, overRule } from "./film-store.ts";
+import { editShot, filmNow, getFilmPlan, getFilmRules, getPlannedFilm, lastSection, linkRule, musicRule, overRule, toldRule } from "./film-store.ts";
 import { shotsOf } from "./film-script.ts";
 import { swapScript, type Kept, type Swap } from "./film-swap.ts";
 
 /** What a shot has on it, as the page shows it. */
 export interface Has { clip: FilmClip | null; photo: boolean; picture: boolean; take: boolean; find: boolean; claim: boolean }
-export interface Line { /** It stays on them after their last word now, or no longer does (decision 122). */ stays?: boolean; /** What is on the screen over it now, or where it jumps in, when that isn't what it was (src/film-over.ts). */ over?: Over; /** Its clips are all on at once now, or one after another again (decision 119). */ beside?: boolean; /** Its clips' faces are held on one point now, or no longer are. */ faces?: boolean; /** What the music does on it now, when that isn't what it did. */ music?: MusicHere; at: string; words: string; what: string; how: Kept | null; has: Has; /** Reworded, and there was a recording of the old words. */ again?: true; /** A clip the script itself links to, which the shot doesn't have yet. */ link?: CueLink }
+export interface Line { /** It stays on them after their last word now, or no longer does (decision 122). */ stays?: boolean; /** What is on the screen over it now, or where it jumps in, when that isn't what it was (src/film-over.ts). */ over?: Over; /** How it is told now, when that isn't how it was: null is held (src/film-told.ts). */ told?: Told | null; /** Its clips are all on at once now, or one after another again (decision 119). */ beside?: boolean; /** Its clips' faces are held on one point now, or no longer are. */ faces?: boolean; /** What the music does on it now, when that isn't what it did. */ music?: MusicHere; at: string; words: string; what: string; how: Kept | null; has: Has; /** Reworded, and there was a recording of the old words. */ again?: true; /** A clip the script itself links to, which the shot doesn't have yet. */ link?: CueLink }
 export interface SwapSeen {
   swap: Swap;
   /** The new film, a section at a time. */
@@ -147,6 +148,15 @@ function overWork(b: Before, swap: Swap): Array<{ at: string; over: Over }> {
   }));
 }
 
+/** The same of how a shot is told, compared as a script says it: a stretch said back rounded is the stretch that was set. */
+function toldWork(b: Before, swap: Swap): Array<{ at: string; told: Told | null; clips: number }> {
+  const want = new Map(swap.told.map((o) => [o.at, o.told])), from = new Map(swap.moves.map((m) => [m.to, m.from])), links = new Map(swap.cues.map((c) => [c.at, c.cue.link]));
+  return swap.plan.sections.flatMap((s) => s.blocks.flatMap((x, i) => {
+    const at = `${s.id}:${i}`, was = from.get(at), r = was ? ref(was) : null, had = shotTold(r ? b.shown.sections.find((y) => y.id === r.section)!.blocks[r.i] : x), now = want.get(at) ?? null, l = links.get(at);
+    return toldSaid(now) === toldSaid(had) ? [] : [{ at, told: now, clips: l ? 1 + (l.then?.length ?? 0) : 0 }];
+  }));
+}
+
 /** A section by its rule can't stay whole: the rule that put it there goes with the old script. */
 const work = (b: Before, script: string, title: string, own = false): Swap => {
   const by = new Set(b.rules.filter((r) => r.on && r.declared).map((r) => r.declared!.id));
@@ -175,14 +185,14 @@ function seen(b: Before, swap: Swap, script: string): SwapSeen {
   const film = asksSay(asksIn(script), b.now.wide);
   const from = new Map(swap.moves.map((m) => [m.to, m])), words = new Map(swap.lines.map((l) => [l.at, l.line]));
   const was = (at: string) => b.shown.sections.find((s) => s.id === ref(at).section)!;
-  const sounds = musicWork(b, swap), sound = new Map(sounds.map((m) => [m.at, m.music])), overs = overWork(b, swap), over = new Map(overs.map((o) => [o.at, o.over]));
+  const sounds = musicWork(b, swap), sound = new Map(sounds.map((m) => [m.at, m.music])), overs = overWork(b, swap), over = new Map(overs.map((o) => [o.at, o.over])), tolds = toldWork(b, swap), told = new Map(tolds.map((o) => [o.at, o.told]));
   const cued = cueWork(b, swap), faces = new Map(cued.filter((c) => c.faces !== undefined).map((c) => [c.at, c.faces!])), stays = new Map(cued.filter((c) => c.stays !== undefined).map((c) => [c.at, c.stays!])), beside = new Map(cued.filter((c) => c.beside !== undefined).map((c) => [c.at, c.beside!]));
   const linked = new Map(cued.filter((c) => c.link && c.faces === undefined && c.beside === undefined && c.stays === undefined).map((c) => [c.at, c.cue.link!]));
   const quiet = (x: { mode: string }) => !["vo", "words", "sync"].includes(x.mode);
   return {
     swap,
     film,
-    changes: film.length > 0 || cued.length > 0 || sounds.length > 0 || overs.length > 0,
+    changes: film.length > 0 || cued.length > 0 || sounds.length > 0 || overs.length > 0 || tolds.length > 0,
     was: b.now.film.sections.map((s) => s.id),
     sections: swap.plan.sections.map((s) => ({
       id: s.id,
@@ -190,7 +200,7 @@ function seen(b: Before, swap: Swap, script: string): SwapSeen {
       whole: swap.whole.includes(s.id),
       lines: s.blocks.map((x, i) => {
         const at = `${s.id}:${i}`, m = from.get(at), has = m ? hasOf(b, m.from) : NOTHING;
-        return { at, words: quiet(x.sound) ? "" : words.get(at) ?? x.sound.text, what: m ? was(m.from).blocks[ref(m.from).i].picture.what : x.picture.what, how: m?.how ?? null, has: m?.how === "reworded" ? { ...has, take: false } : has, ...(m?.how === "reworded" && has.take ? { again: true as const } : {}), ...(linked.has(at) ? { link: linked.get(at)! } : {}), ...(sound.has(at) ? { music: sound.get(at)! } : {}), ...(faces.has(at) ? { faces: faces.get(at)! } : {}), ...(beside.has(at) ? { beside: beside.get(at)! } : {}), ...(over.has(at) ? { over: over.get(at)! } : {}), ...(stays.has(at) ? { stays: stays.get(at)! } : {}) };
+        return { at, words: quiet(x.sound) ? "" : words.get(at) ?? x.sound.text, what: m ? was(m.from).blocks[ref(m.from).i].picture.what : x.picture.what, how: m?.how ?? null, has: m?.how === "reworded" ? { ...has, take: false } : has, ...(m?.how === "reworded" && has.take ? { again: true as const } : {}), ...(linked.has(at) ? { link: linked.get(at)! } : {}), ...(sound.has(at) ? { music: sound.get(at)! } : {}), ...(told.has(at) ? { told: told.get(at)! } : {}), ...(faces.has(at) ? { faces: faces.get(at)! } : {}), ...(beside.has(at) ? { beside: beside.get(at)! } : {}), ...(over.has(at) ? { over: over.get(at)! } : {}), ...(stays.has(at) ? { stays: stays.get(at)! } : {}) };
       }),
     })),
     aside: swap.aside.map((at) => { const s = was(at), x = s.blocks[ref(at).i]; return { at, section: s.title, words: quiet(x.sound) ? "" : x.sound.text, what: x.picture.what, how: null, has: hasOf(b, at) }; }),
@@ -266,6 +276,7 @@ export async function swapIn(db: D1Database, projectId: string, script: string, 
   for (const { at: here, line } of bare) { const r = ref(here); write({ kind: "shot", section: r.section, block: r.i, picture: { kind: "sketch", what: shotsOf([line])[0].picture.what }, text: `“${titleOf(swap.plan, r.section)}”, shot ${r.i + 1}: its clip is taken off.` }, at); }
 
   for (const o of overWork(b, swap)) write(overRule(swap.plan, { ...ref(o.at), over: o.over }), at);
+  for (const o of toldWork(b, swap)) { const r = ref(o.at); write(toldRule(swap.plan, { section: r.section, i: r.i, told: o.told }, roomFor(o.told, swap.plan.sections.find((s) => s.id === r.section)!.blocks[r.i].dur, o.clips)), at); }
   for (const m of musicWork(b, swap)) write(musicRule(swap.plan, { ...ref(m.at), music: m.music }), at);
 
   /* The order is the script's own now, and what it says is in the film is in it. */

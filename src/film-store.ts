@@ -34,6 +34,7 @@ import { ACTS, DRAWN, SEQ } from "./canvas-film.js";
 import { sampleClaims } from "./sample-claims.ts";
 import { daySays, RAMP_LEAST_S, rampable, readRamp, spanSays } from "./film-ramp.ts";
 import { againsPlaced } from "./film-again.ts";
+import { roomFor, toldSays, type Told } from "./film-told.ts";
 import { cutsOut, withCutouts } from "./film-cutout.ts";
 import { pointsAt, withPoints } from "./film-follow.ts";
 import { breathe, exactIn, ROOM_OF, spaces, SPACE_MOST_S, type Exact } from "./film-pace.ts";
@@ -132,26 +133,26 @@ export const SAMPLE_TITLE = "NASA as a medium";
  * project is.
  */
 export async function createFilmFromScript(db: D1Database, userId: string, input: ScriptIn): Promise<string> {
-  const { plan, links, music, over } = scriptToFilm(input);
+  const { plan, links, music, over, told } = scriptToFilm(input);
   const project: Project = await createProject(db, { user_id: userId, title: input.title.trim(), kind: "essay", brief: plan.claim });
   await saveFilmPlan(db, project.id, plan);
-  await putSaid(db, project.id, plan, { links, music, over });
+  await putSaid(db, project.id, plan, { links, music, over, told });
   await keepAsks(db, project.id, asksIn(input.script));
   return project.id;
 }
 
 /** The first part of a script, onto a project that has been collecting (src/material.ts): the same project, a film from here on. Throws ScriptError with nothing written. */
 export async function writeOnto(db: D1Database, project: Pick<Project, "id" | "title">, script: string): Promise<void> {
-  const { plan, links, music, over } = scriptToFilm({ title: project.title || "Untitled", script });
+  const { plan, links, music, over, told } = scriptToFilm({ title: project.title || "Untitled", script });
   await saveFilmPlan(db, project.id, plan);
-  await putSaid(db, project.id, plan, { links, music, over });
+  await putSaid(db, project.id, plan, { links, music, over, told });
   await keepAsks(db, project.id, asksIn(script));
 }
 
 /** The clips a script itself names (src/film-cues.ts), each a link on its shot, as if pasted there; and what it says the music does. One statement, however many there are. */
-export async function putSaid(db: D1Database, projectId: string, plan: FilmPlan, { links, music, over }: Pick<FilmOf, "links" | "music" | "over">, now = Date.now()): Promise<void> {
-  if (!links.length && !music.length && !over.length) return;
-  const rows = [...links.map((l) => linkRule(plan, l)), ...music.map((m) => musicRule(plan, m)), ...over.map((o) => overRule(plan, o))].map((r) => ({ id: ulid(now), rule: JSON.stringify(r) }));
+export async function putSaid(db: D1Database, projectId: string, plan: FilmPlan, { links, music, over, told }: Pick<FilmOf, "links" | "music" | "over" | "told">, now = Date.now()): Promise<void> {
+  if (!links.length && !music.length && !over.length && !told.length) return;
+  const rows = [...links.map((l) => linkRule(plan, l)), ...music.map((m) => musicRule(plan, m)), ...over.map((o) => overRule(plan, o)), ...told.map((o) => { const l = links.find((x) => x.section === o.section && x.i === o.i)?.link; return toldRule(plan, o, roomFor(o.told, plan.sections.find((s) => s.id === o.section)!.blocks[o.i].dur, l ? 1 + (l.then?.length ?? 0) : 0)); })].map((r) => ({ id: ulid(now), rule: JSON.stringify(r) }));
   await db.prepare("INSERT INTO film_rules (id, project_id, rule, active, created_at) SELECT json_extract(m.value, '$.id'), ?2, json_extract(m.value, '$.rule'), 1, ?3 FROM json_each(?1) m ORDER BY m.key").bind(JSON.stringify(rows), projectId, now).run();
 }
 /** What a script asks of a clip that changes how long its shot is on for. The newest link on a shot is the one it plays. */
@@ -161,6 +162,11 @@ function marked(finds: Find[], clips: FilmClip[]): { cutIns: Set<string>; agains
 }
 /** What the music does on a shot, to finish "the music …". */
 export const MUSIC_SAYS: Record<MusicHere, string> = { up: "comes up", down: "goes down", none: "stops", out: "stops dead just before it and is out under it", hold: "is hold music from here to the end of the section", film: "is the film’s own again from here", plain: "does as the film has it" };
+/** How a shot is told, as the script says it (src/film-told.ts), with the room it needs where it is shorter than that. */
+export const toldRule = (plan: FilmPlan, o: { section: string; i: number; told: Told | null }, room: number | null = null): RuleBody => ({
+  kind: "shot", section: o.section, block: o.i, device: o.told?.device ?? "held", ...(o.told?.ramp ? { ramp: o.told.ramp } : {}), ...(o.told?.montage ? { montage: o.told.montage } : {}), ...(room ? { secs: room } : {}),
+  text: `“${plan.sections.find((s) => s.id === o.section)?.title ?? o.section}”, shot ${o.i + 1}: ${toldSays(o.told).replace(/^is /, "")}${room ? `, with ${room} seconds to do it in` : ""}.`,
+});
 export const overRule = (plan: FilmPlan, o: FilmOf["over"][number]): RuleBody => ({ kind: "shot", section: o.section, block: o.i, own: { over: o.over }, text: `“${plan.sections.find((s) => s.id === o.section)?.title ?? o.section}”, shot ${o.i + 1}: ${OVER_SAYS(o.over)}.` });
 export const musicRule = (plan: FilmPlan, m: FilmOf["music"][number]): RuleBody => ({ kind: "shot", section: m.section, block: m.i, own: { music: m.music }, text: `“${plan.sections.find((s) => s.id === m.section)?.title ?? m.section}”, shot ${m.i + 1}: the music ${MUSIC_SAYS[m.music]}.` });
 export const linkRule = (plan: FilmPlan, l: FilmOf["links"][number]): RuleBody => ({ kind: "link", section: l.section, block: l.i, link: l.link, text: `“${plan.sections.find((s) => s.id === l.section)?.title ?? l.section}”, shot ${l.i + 1}: linked to ${l.link.url}.` });
@@ -190,9 +196,9 @@ export async function lastSection(db: D1Database, projectId: string): Promise<nu
 export async function addToFilm(db: D1Database, projectId: string, script: string): Promise<string[]> {
   const stored = await getPlannedFilm(db, projectId);
   if (!stored) return [];
-  const { plan, added, links, music, over } = addToPlan(stored, script, await lastSection(db, projectId));
+  const { plan, added, links, music, over, told } = addToPlan(stored, script, await lastSection(db, projectId));
   await saveFilmPlan(db, projectId, plan);
-  await putSaid(db, projectId, plan, { links, music, over });
+  await putSaid(db, projectId, plan, { links, music, over, told });
   await keepAsks(db, projectId, asksIn(script));
   return added;
 }
