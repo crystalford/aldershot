@@ -27,6 +27,7 @@ licences has not been checked here; check it before building on it.
 | Face Lock: eyes on one point across cuts | `[face lock]`, decision 114 |
 | Somebody stopped as you start talking | `[freeze]`, 108 |
 | A line out of something else, answering what you said | `[cut in: …]`, 116 |
+| Any of these kept by name and used in another film | `[kept: name]`, 118 |
 | Cut on the first and last word of what is said | by itself, 107 |
 | Sound carried across a cut, both ways | the rule "joins" |
 | Several clips under one line, cut on its phrases | `[then: …]` |

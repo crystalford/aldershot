@@ -23,6 +23,7 @@ import type { FilmClip } from "./film-clips.ts";
 import { filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
 import { askLonger, attachFetched, fetcherStatus, FETCHED_TERMS, mayFetch, online, queueWanted, waitingSays, wantedOf, type FetchJob, type Wanted } from "./home-fetch.ts";
 import { isMaterialJob } from "./material.ts";
+import { fromShelf } from "./shelf.ts";
 
 const at = (ref: { section: string; i: number }): string => `${ref.section}:${ref.i}`;
 const startOf = (f: Pick<Find, "startS">): number => Math.max(0, f.startS);
@@ -242,8 +243,10 @@ export async function clipsArriving(db: D1Database, user: { id: string; is_owner
 
 /** The film changed somewhere other than its page: its clips are asked for now, and where they are is said in a line. "" for a person without the downloader, or a film with nothing to fetch. */
 export async function askForClips(db: D1Database, user: { id: string; is_owner?: number } | null, projectId: string): Promise<string> {
-  const plan = user && mayFetch(user) ? await getFilmPlan(db, projectId) : null;
+  const plan = user ? await getFilmPlan(db, projectId) : null;
   if (!user || !plan) return "";
+  await fromShelf(db, user.id, projectId, await filmNow(db, projectId, plan));
+  if (!mayFetch(user)) return "";
   if (!(await queueFinds(db, user, projectId, await filmNow(db, projectId, plan)))) return "";
   return clipsSay(await clipsArriving(db, user, projectId, await filmNow(db, projectId, plan)));
 }

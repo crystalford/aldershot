@@ -23,6 +23,8 @@
  * its two ways out: record it again, or put the old words back.
  */
 import { faceSays, type LockWhy } from "../../face-lock.ts";
+import type { Kept } from "../../shelf.ts";
+import { keepForm, useKept } from "./shelf.ts";
 import { hasWords, ownLine, type MusicHere } from "../../film-plan.ts";
 import { PIXABAY_HEAD, PIXABAY_NO_KEY, PIXABAY_NONE, PIXABAY_PROBLEMS, PIXABAY_SAYS, PIXABAY_USE, type PixFound, type PixProblem } from "../../stock-pixabay.ts";
 import { CLIP_ASK, CLIP_KINDS, CLIP_REAL, isPhoto, PHOTO_ASK, clipEndText, clipRunsOut, clipSrc, clipStartText, clipWhen, type ClipMoment, type FilmClip } from "../../film-clips.ts";
@@ -146,6 +148,8 @@ export function wayNow(b: Pick<ComputedBlock, "picture">): string {
 export const LINK_TERMS = "Your script says:";
 export const FACE_GO = "Use this shot as the project’s picture", FACE_IS = "This shot is the project’s picture.";
 export interface ShotPageData {
+  /** What is on the person's shelf (src/shelf.ts), and how keeping this shot went. */
+  shelf?: { list: Kept[]; kept?: boolean; problem?: string };
   /** What was collected for this film that could be this shot's picture: the ones that fit its line first, and how many do (src/material-use.ts). */
   material?: { list: Piece[]; fits: number; more: number; jobs: ReadonlyMap<string, FetchJob> };
   /** Whether this shot can be the picture the project is known by (src/film-face.ts), or is. Absent: it has nothing to show. */
@@ -747,6 +751,8 @@ export const FACE_ON = "Lock their face", FACE_OFF = "Turn Face Lock off";
 export const FACE_SAYS = "Keeps their eyes on one point while they move. Do it on two shots in a row and the next face lands on the same point.";
 /** A line cut in to answer what was just said (decision 116). */
 export const CUT_IN = "Make it a cut-in", CUT_IN_OFF = "Play it as a plain clip", CUT_IN_SAYS = "It answers the line before it: in on the last word with the music out, and straight back to you.";
+/** What a shot is called on the shelf until somebody says: the line said in it, or what it shows. */
+const keptName = (b: { sound: { mode: string; said?: string }; picture: { what: string } }, c: FilmClip): string => ((b.sound.mode === "sync" ? b.sound.said : "") || (b.picture.what !== c.stock?.credit ? b.picture.what : "")).replace(/["“”\[\]|]/g, "").replace(/\s+/g, " ").trim().slice(0, 48).trim();
 export const CLIP_FREEZE = "Freeze it", CLIP_UNFREEZE = "Let it play";
 export const CLIP_SOUND_ON = "Use its own sound";
 export const CLIP_SOUND_OFF = "Use my line instead";
@@ -835,7 +841,7 @@ export function clipBar(length: string): string {
 
 /** What the strip says where several clips run under one line (decision 99). */
 const cutsSay = (n: number, secs: number): string => (n === 1 ? "One of the clips under this line is in." : `${n} clips run under this line, in this order, about ${Math.max(1, Math.round(secs / n))} seconds each.`);
-function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | null, quiet: string, moments = "", shotS = 0, stills: FilmClip[] = [], montage = false, line?: string, faces?: ReadonlyArray<LockWhy | "on">): string {
+function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | null, quiet: string, moments = "", shotS = 0, stills: FilmClip[] = [], montage = false, line?: string, faces?: ReadonlyArray<LockWhy | "on">, keep = ""): string {
   const under = clip?.cut !== undefined;
   /* More than one still on the shot: all of them, in the order a montage cuts through them, each with its own way off. */
   const strip =
@@ -941,6 +947,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
            </div>`
     }
     ${face}
+    ${clip ? keep : ""}
     ${moments}
   </div>`;
 }
@@ -1381,7 +1388,7 @@ export function renderShot(d: ShotPageData): string {
       ["scout", unheardBlock(d.projectId, at, unheard, quiet)],
       ["material", d.material ? materialBlock(d.projectId, at, d.material) : ""],
       ["gen", d.gen ? genForm(d.projectId, at, b.dur, d.gen, button, b.look ?? d.look ?? LOOK_DEFAULT) : ""],
-      ["upload", CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage", b.sound.said, (d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)?.faces) : ""],
+      ["upload", CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage", b.sound.said, (d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)?.faces, d.shelf && d.clip?.stock && !isPhoto(d.clip) ? keepForm(d.projectId, at, d.shelf.kept ? "" : keptName(b, d.clip), d.shelf) : "") : ""],
       [
         "lib",
         (libs ? stockBlock(d.projectId, at, stockWords(STOCK_KINDS.includes(b.picture.kind) ? b.picture.what : b.sound.text), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet, d.lib ?? { asks: "NASA and the Internet Archive", q: "", nasa: true }, STOCK_KINDS.includes(b.picture.kind) ? commonsBlock(d.projectId, at, d.commons ?? null, d.stockWhy ?? null, quiet) : "") + (d.lib?.talk ? talkGroup(d.projectId, at, d.lib.q, d.lib.talk.search, d.lib.talk.voices, d.now) : "") : "") +
@@ -1393,7 +1400,7 @@ export function renderShot(d: ShotPageData): string {
   ).filter(([, inner]) => inner.trim());
   /* What is on the shot is not a way to another picture: its clip or its pictures, with their trim and their order, stay on the page. */
   const onShot = !missing && Boolean(d.clip || (d.stills ?? []).length) ? (groups.find(([id]) => id === "upload")?.[1] ?? "") : "";
-  const waysBlocks = `${d.fetching ? fetchBlock(d.projectId, at, d.fetching, quiet) : ""}${groups.filter(([id]) => !(onShot && id === "upload")).map(([id, inner]) => group(id, inner)).join("")}${pickForm(d.projectId, at, d)}`;
+  const waysBlocks = `${d.fetching ? fetchBlock(d.projectId, at, d.fetching, quiet) : ""}${groups.filter(([id]) => !(onShot && id === "upload")).map(([id, inner]) => group(id, inner)).join("")}${pickForm(d.projectId, at, d)}${d.shelf && isReal(b.picture.kind) ? useKept(d.projectId, at, d.shelf.list) : ""}`;
   const job = missing
     ? { head: b.sound.mode === "sync" ? JOB.clip : JOB.picture, says: unheard.length ? JOB.close : scout && d.hunt ? `<span data-content>${esc(d.hunt.says)}</span>` : scout === "unsent" && d.youtube ? JOB.scout.unsentYoutube : scout ? JOB.scout[scout] : filler === "gen" ? JOB.ways : filler === "you" ? JOB.yours : JOB.crew }
     : need === "waiting"

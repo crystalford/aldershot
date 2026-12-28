@@ -7,6 +7,8 @@
  * they show their real empty states rather than a fabricated preview.
  */
 
+import type { Kept } from "../../shelf.ts";
+import { shelfCards } from "./shelf.ts";
 import type { FilmFootage } from "../../film-footage.ts";
 import type { TranscriptState } from "../../sources.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
@@ -531,6 +533,9 @@ export function exportRow(r: ExportRow): string {
 export interface FootageData {
   tab: FootTab;
   sources: SourceRow[];
+  /** What they keep to use again (src/shelf.ts), and what went wrong with a new name for one. */
+  shelf?: Kept[];
+  shelfSays?: string;
   /** What is on the shots of the person's films (src/film-footage.ts). */
   films?: FilmFootage[];
   /** The moments SHOWN — only loaded on the Clips tab. */
@@ -727,6 +732,7 @@ function firstPage(d: FootageData): string {
   const list = (rows: string[]): string => `<div style="margin-top:12px;display:flex;flex-direction:column;gap:6px">${rows.join("")}</div>`;
   const some = <T>(xs: readonly T[]): T[] => xs.slice(0, FOOT_SHOWS);
   const parts =
+    shelfCards(d.shelf ?? [], d.shelfSays) +
     part("sources", d.sources.length, wall(some(d.sources).map(sourceCard), "footage-grid")) +
     part("films", films.length, wall(some(films).map(filmCard))) +
     part("moments", d.momentCount, `<div style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:14px">${/* Two rows of three. */ d.moments.slice(0, 6).map(momentCard).join("")}</div>`) +

@@ -739,6 +739,19 @@ CREATE TABLE IF NOT EXISTS home_fetch_jobs (
 
 CREATE INDEX IF NOT EXISTS home_fetch_jobs_by_user ON home_fetch_jobs(user_id, status, created_at);
 
+CREATE TABLE IF NOT EXISTS shelf (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    what TEXT NOT NULL DEFAULT '',
+    cue TEXT NOT NULL,
+    files TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    off INTEGER NOT NULL DEFAULT 0
+  );
+
+CREATE INDEX IF NOT EXISTS shelf_by_user ON shelf(user_id, off, created_at);
+
 CREATE TABLE IF NOT EXISTS home_looks (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,

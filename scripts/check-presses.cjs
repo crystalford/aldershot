@@ -67,6 +67,8 @@ async function main() {
   const threw = [];
   page.on("pageerror", (e) => threw.push(during + ": " + String(e).split("\n")[0]));
   const press = async (name, fn) => {
+    /* ONLY="some words of its name" presses one by itself, for a press that starts from nothing. */
+    if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
     during = name;
     const before = threw.length;
     let detail = "";
@@ -471,6 +473,42 @@ async function main() {
       if (found !== true) return found;
       if (/settle/.test(page.url())) return "the page would look for it again when it is opened again";
       return true;
+    });
+
+    /* THE SHELF (src/shelf.ts, decision 118): the button on a shot's page keeps its clip under a name, Footage has it with
+       another name to give it, and the next film has it by writing that name — on its shot, and with nothing left to find. */
+    await press("a clip kept from one film is in Footage by its name, and in the next film by writing the name", async () => {
+      const link = "https://www.youtube.com/watch?v=shelfpress0", name = "door " + Date.now().toString(36);
+      const film = async (title, script) => String((await page.request.post(BASE + "/film/new", { form: { title, script, told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "").split("/")[2];
+      const one = await film("Presses, keeping", "# One\n\nHe came in at nine.\n[clip: A door | " + link + " | 0:00-0:01 | A | free]");
+      if (!one) return "no film was made";
+      const up = await page.request.post(BASE + "/api/films/" + one + "/clips?at=s1:0", { headers: { "content-type": "video/mp4", "x-duration-ms": "2000" }, data: Buffer.from(MP4, "base64") });
+      if (up.status() !== 200) return "the clip wasn't taken: " + up.status();
+      const dir = require("node:path").resolve(__dirname, "../.wrangler/state/v3/d1/miniflare-D1DatabaseObject"), { DatabaseSync } = require("node:sqlite");
+      for (const f of require("node:fs").readdirSync(dir).filter((x) => x.endsWith(".sqlite") && x !== "metadata.sqlite")) {
+        const d = new DatabaseSync(require("node:path").join(dir, f));
+        d.exec("PRAGMA busy_timeout = 5000");
+        try { d.prepare("UPDATE film_clips SET credit = 'A', from_url = ?, licence = 'free', start_ms = 0 WHERE project_id = ?").run(link, one); } finally { d.close(); }
+      }
+      await go(BASE + "/p/" + one + "/film/shot?at=s1%3A0");
+      await page.locator("#keep input[name=name]").fill(name);
+      await Promise.all([page.waitForNavigation(), page.locator("#keep button").click()]);
+      if (!/on your shelf/.test(await page.locator("#keep").innerText())) return "the page doesn't say it was kept: " + (await page.locator("#keep").innerText());
+      await go(BASE + "/footage");
+      const card = page.locator(".shelf-one").first();
+      if ((await card.locator("input[name=name]").inputValue()) !== name) return "it isn't the first thing on the shelf";
+      await card.locator("input[name=name]").fill(name + " two");
+      await Promise.all([page.waitForNavigation(), card.locator("button", { hasText: "Rename" }).click()]);
+      const cue = await page.locator(".shelf-one code").first().innerText();
+      if (cue !== "[kept: " + name + " two]") return "Footage says to write " + cue;
+      const two = await film("Presses, kept", "# Two\n\nShe came in at ten.\n" + cue);
+      await go(BASE + "/p/" + two + "/film");
+      const clip = await page.evaluate(() => (JSON.parse(document.getElementById("film-play").textContent).shots.find((s) => s.section) || {}).clip);
+      if (!clip || !/\/shelf\//.test(clip.src)) return "the next film's shot hasn't got it: " + JSON.stringify(clip);
+      if ((await page.request.get(BASE + clip.src)).status() !== 200) return "its file isn't there";
+      await go(BASE + "/footage");
+      await Promise.all([page.waitForNavigation(), page.locator(".shelf-one").first().locator("button", { hasText: "Take it off" }).click()]);
+      return (await page.locator(".shelf-one code").allInnerTexts()).includes(cue) ? "Take it off left it there" : true;
     });
 
     /* A section told as one scene (src/scene.ts). Opened from Home the way a person opens it, played, and looked at:

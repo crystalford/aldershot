@@ -28,6 +28,7 @@
  * What a tool answers is sentences and the film's own link, short, because a
  * chat pays for every word of it.
  */
+import { KEEP_SAYS, keepShot, shelfOf, withKept } from "./shelf.ts";
 import { createProject, getProject, listProjects } from "./projects.ts";
 import { addPieces, already, clipJobs, clockS, clockSays, fileOf, isPieceKind, isVideoLink, materialCounts, materialOf, PIECES_MAX, queueClips, WORDS_MAX, type NewPiece, type Piece } from "./material.ts";
 import { meet } from "./material-use.ts";
@@ -81,6 +82,8 @@ export const TOOLS: readonly ToolDef[] = [
   def("look_at_shot", "Look at one shot's video", "Twelve frames of the video on one shot, across the part it uses and a few seconds either side, each with its time in the video. For choosing a better moment, or checking what is in one.", { film_id: FILM_ID, shot: SHOT }, ["film_id", "shot"], false),
   def("find_words", "Find every time words are said", "Every time a word or a phrase is said in the videos a film links to, with its time and the words round it: for a supercut, or for finding a quote. Their own computer reads the videos' captions, so the first time takes a few minutes; call it again for the rest. Works for a film or a collection.", { film_id: str("The project's id, from list_films."), words: str("The word or the phrase, as it is said."), videos: { type: "array", maxItems: 40, items: { type: "string" }, description: "Links to the videos to look in, when it isn't the ones the film links to." } }, ["film_id", "words"], false),
   def("find_line", "Find a line from a film or a show", "Where a line can be found on YouTube, and when it is said in it: for a cut-in, where somebody else's line answers what was just said. Their own computer does the searching and the reading, so the first call starts it; call again in a minute or two for the answer. Never guess a link or a time instead.", { film_id: str("The project's id, from list_films."), line: str("The line, word for word."), from: str("What it is from, and who says it, like: Community, Chang.") }, ["film_id", "line"], false),
+  def("read_shelf", "Read their shelf", "The clips and moves the person keeps to use again in any film, each with its name, what it is, and how to use it in a script: [kept: name]. Look here before hunting for something they may already have.", {}, [], false),
+  def("keep_on_shelf", "Keep a shot for other films", "Puts what is on a shot (its clips and what is done with them: a cut-in, a run of matched faces, a crop) on the person's shelf under a name, to use in any film. Its words stay with the film.", { film_id: FILM_ID, shot: SHOT, name: str("What to call it. Short, and what somebody would ask for it by.") }, ["film_id", "shot", "name"], true),
   def("change_shot", "Change one shot", "Changes one shot and leaves the rest of the film alone. Give its whole part of the script as it should be: the words said, then what is seen under them, as in script_format. Tell the person what will change first. put_script_back undoes it.", { film_id: FILM_ID, shot: SHOT, starts: str("The first few words said on the shot as it is now, or of what is seen when nothing is said, so the right one is changed."), text: str("The shot's whole part of the script as it should be. Several paragraphs make several shots.") }, ["film_id", "shot", "starts", "text"], true),
   def("manual", "Read what Aldershot can do", "The manual: everything Aldershot can do, what each thing is for, and what to write in a script to get it. With no topic it lists the names. Read it before saying something can't be done, and before suggesting how a film could be cut.", { topic: str("A thing's name or a part of one, like face lock, music or clips. “all” for the whole manual.") }, [], false),
   def("script_format", "How to write a script", "How a script says what is seen under each line. Read this before writing a script for start_film, add_to_film or change_script.", {}, [], false),
@@ -140,7 +143,7 @@ export function swapSays(s: SwapSeen): string {
 
 /** The tools, for one person and one connection. `origin` is the site's own address, for links. */
 const base64 = (b: Uint8Array): string => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
-export function connectServer(db: D1Database, userId: string, grant: string, origin: string, /** One sheet of frames, from the machine that can read a video (src/film-see.ts). */ look: ((projectId: string, tiles: Tile[]) => Promise<Uint8Array | null>) | null = null): McpServer {
+export function connectServer(db: D1Database, userId: string, grant: string, origin: string, /** One sheet of frames, from the machine that can read a video (src/film-see.ts). */ look: ((projectId: string, tiles: Tile[]) => Promise<Uint8Array | null>) | null = null, /** Where files are, for keeping a copy of one (src/shelf.ts). */ media: R2Bucket | null = null): McpServer {
   const link = (id: string) => `${origin}/p/${id}/film`;
   const film = async (a: Record<string, unknown>) => {
     const project = await getProject(db, given(a, "film_id", 64), userId), plan = project ? await getFilmPlan(db, project.id) : null;
@@ -168,6 +171,16 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
     const loose = looseIn(s);
     return loose ? no(`This script has ${count(loose, "thing")} in it that would be read out as words: links written into the lines, or rows of a table. Put each link in a cue on its own line under the words it goes with, like [clip: what is seen | https://link | 1:02-1:20 | who owns it], and call this again. script_format has the whole form.`) : s;
   };
+  /* The same, with what it asks for from the person's shelf written out (src/shelf.ts). */
+  const unshelved = async (s: string): Promise<string | ToolResult> => {
+    try {
+      return await withKept(db, userId, s);
+    } catch (e) {
+      if (e instanceof ScriptError) return no(e.message);
+      throw e;
+    }
+  };
+  const written = async (a: Record<string, unknown>): Promise<string | ToolResult> => { const s = script(a); return typeof s === "string" ? unshelved(s) : s; };
   const tools: Record<string, (a: Record<string, unknown>) => Promise<ToolResult>> = {
     async list_films() {
       const films = await listFilms(db, userId), counts = await materialCounts(db, userId);
@@ -240,9 +253,26 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
         got.said.length || got.likely.length ? `Write it as [cut in: ${line} | link | start-end | what it is from | fair dealing, to check]. A second either side of the time is fine: it is cut to the words. Look at it with look_at_shot once the clip is in, since a copy can be mirrored, cropped or have somebody's face over it.` : "",
       ].filter(Boolean).join("\n"));
     },
-    async change_shot(a) {
-      const f = await film(a), text = given(a, "text", 20_000).trim();
+    async read_shelf() {
+      const shelf = await shelfOf(db, userId);
+      if (!shelf.length) return say("Their shelf is empty. keep_on_shelf puts a shot of a film on it, under a name.");
+      return say(`${shelf.map((k) => `- ${k.name}: ${k.what}${k.files.length > 1 ? ` (${k.files.length} clips)` : ""}\n  Use it with [kept: ${k.name}]\n  It is: ${k.cue.replace(/\n+/g, " ").slice(0, 400)}`).join("\n")}\n\nIn a script, [kept: name] goes under the words it is for, on its own line, and is read as what was kept. Its clips are already here.`);
+    },
+    async keep_on_shelf(a) {
+      const f = await film(a);
       if (!f) return no(NO_FILM);
+      if (!media) return no("Nothing can be kept from here just now.");
+      const now = await filmNow(db, f.project.id, f.plan), x = numbered(now).find((s) => s.n === Number(a.shot));
+      if (!x) return no(`There is no shot ${Number(a.shot) || 0}. look_at_film has every shot by its number.`);
+      const got = await keepShot({ DB: db, MEDIA: media }, userId, f.project.id, now, x, given(a, "name", 80));
+      if ("problem" in got) return no(KEEP_SAYS[got.problem]);
+      await wrote(db, userId, grant, "keep_on_shelf", `Kept “${got.kept.name}” on the shelf`, f.project.id);
+      return say(`Shot ${x.n} is on their shelf as “${got.kept.name}”. Use it in any film with [kept: ${got.kept.name}].`);
+    },
+    async change_shot(a) {
+      const f = await film(a), text = await unshelved(given(a, "text", 20_000).trim());
+      if (!f) return no(NO_FILM);
+      if (typeof text !== "string") return text;
       if (!text) return no("It needs the shot's part of the script. To take a shot out, send the whole script without it with change_script.");
       const now = await filmNow(db, f.project.id, f.plan), x = numbered(now).find((s) => s.n === Number(a.shot)), part = x ? withPart(now, x, text) : null;
       if (!x || !part) return no(`There is no shot ${Number(a.shot) || 0}. look_at_film has every shot by its number.`);
@@ -263,7 +293,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       return say(HANDOFF);
     },
     async start_film(a) {
-      const title = given(a, "title", 140).trim(), s = script(a);
+      const title = given(a, "title", 140).trim(), s = await written(a);
       if (!title) return no("The film needs a name.");
       if (typeof s !== "string") return s;
       const id = await createFilmFromScript(db, userId, { title, claim: given(a, "claim", 300), script: s });
@@ -274,7 +304,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       return say(`Started “${title}”: ${count(now.film.sections.length, "section")}, ${count(shots, "shot")}, ${fmt(now.film.totalS)}, with ${count(now.finds.length, "clip")} linked.\n${link(id)}\nThe words are as written. Linked clips are shown as the person's own links, not checked by Aldershot. They record their lines ${coming ? "" : "and fetch the clips "}from that page.${coming ? `\n${coming}\nget_film says where the clips are at any time.` : ""}`);
     },
     async add_to_film(a) {
-      const f = await film(a), s = script(a), c = f ? null : await getProject(db, given(a, "film_id", 64), userId);
+      const f = await film(a), s = await written(a), c = f ? null : await getProject(db, given(a, "film_id", 64), userId);
       /* The first part of a script, onto a project that has been collecting. */
       if (c?.kind === "collection") {
         if (typeof s !== "string") return s;
@@ -291,14 +321,14 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       return say([`Added ${count(added.length, "section")} to the end of “${f.project.title}”.`, await fetching(f.project.id), link(f.project.id)].filter(Boolean).join("\n"));
     },
     async preview_script_change(a) {
-      const f = await film(a), s = script(a);
+      const f = await film(a), s = await written(a);
       if (!f) return no(NO_FILM);
       if (typeof s !== "string") return s;
       const seen = await seeSwap(db, f.project.id, s, f.project.title || "Untitled");
       return seen ? say(`If this script replaced the one “${f.project.title}” has:\n${swapSays(seen)}\nNothing has been changed.`) : no(NO_FILM);
     },
     async change_script(a) {
-      const f = await film(a), s = script(a);
+      const f = await film(a), s = await written(a);
       if (!f) return no(NO_FILM);
       if (typeof s !== "string") return s;
       const seen = await swapIn(db, f.project.id, s, f.project.title || "Untitled");
