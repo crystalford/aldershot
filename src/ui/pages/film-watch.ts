@@ -85,7 +85,8 @@ if (root) {
   };
   const drawn = (f, k) => {
     const c = f.cards.get(k);
-    if (!c) return null;
+    /* Its clip is on the way: where it is in the line is no picture of it. */
+    if (!c || (c.closest(".sb-card") && c.closest(".sb-card").hasAttribute("data-way"))) return null;
     const n = c.cloneNode(true), a = c.querySelectorAll("canvas"), b = n.querySelectorAll("canvas");
     b.forEach((x, i) => { try { x.getContext("2d").drawImage(a[i], 0, 0); } catch (e) {} });
     n.className = "fw-drawn";

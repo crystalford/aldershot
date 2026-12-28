@@ -70,8 +70,10 @@ if (live) {
     const typed = Array.from(document.querySelectorAll("textarea, input[type=text], input[type=url], input:not([type])")).some((el) => el.value && el.value.trim() !== "" && el.defaultValue !== el.value);
     /* And a choice made on the page and not saved yet. */
     const chosen = Array.from(document.querySelectorAll("input[type=radio], input[type=checkbox]")).some((el) => el.checked !== el.defaultChecked);
-    return chosen || (box && box.value.trim() !== "") || (state && state.textContent === "playing") || !!document.querySelector('.blk-rec[data-recording="1"], #rec-room:not([hidden])') || typed;
+    return chosen || !!document.querySelector("#film-watch[open]") || (box && box.value.trim() !== "") || (state && state.textContent === "playing") || !!document.querySelector('.blk-rec[data-recording="1"], #rec-room:not([hidden])') || typed;
   };
+  /* Something said is being answered (src/ui/pages/film-talk.ts): it brings the film up to date itself, and plays what changed. A page loaded again under it lost both. */
+  const answering = () => !!document.querySelector("#talk .film-dots");
   const started = Date.now();
   let changed = false, timer = 0, ways = !!live.getAttribute("data-way");
   /*
@@ -138,7 +140,7 @@ if (live) {
     reload();
   });
   const act = () => {
-    if (!changed) return;
+    if (!changed || answering()) return;
     if (busyHere()) cur().hidden = false;
     else reload();
   };
@@ -191,6 +193,7 @@ if (live) {
     clearTimeout(timer);
     timer = 0;
     if (document.hidden) return;
+    if (answering()) { timer = setTimeout(ask, 1000); return; }
     tick();
     const age = Date.now() - started;
     if (age > cfg.stopAfterMs && !ways && !resting()) return;
@@ -203,6 +206,7 @@ if (live) {
         const r = await fetch(live.getAttribute("data-url"), { headers: { accept: "application/json" } });
         if (r.ok) {
           const j = await r.json();
+          if (answering()) { timer = setTimeout(ask, 1000); return; }
           waiting = !!j.waiting;
           if (j.stamp && j.stamp !== cur().getAttribute("data-stamp")) {
             if (!rest) changed = true;

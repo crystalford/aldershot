@@ -1968,6 +1968,19 @@ async function main() {
       if (await page.locator("#film-watch[open]").count()) await page.keyboard.press("Escape");
       await page.locator('.sb-line[data-play-from]').nth(1).click();
       await until(async () => /^On “I have never once/.test((await page.locator(".film-mic-at").textContent()) || "") || "no", 8000);
+      /* Its clips still coming, so the page is asking how things stand, and an answer that takes longer than that: the page is the same page after, and plays what changed. It loaded itself again halfway, and both were lost. */
+      await page.evaluate(() => { if (document.querySelector(".now-state").textContent === "playing") document.querySelector(".now-play").click(); });
+      await page.evaluate(() => { globalThis.samePage = true; document.getElementById("film-live").setAttribute("data-waiting", "1"); document.dispatchEvent(new Event("film-ask-now")); });
+      await page.route("**/film/stamp", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ waiting: true, stamp: "moved-" + Date.now() }) }));
+      await page.route("**/film/chat", async (r) => { const got = await r.fetch(); await new Promise((d) => setTimeout(d, 7000)); return r.fulfill({ response: got }); });
+      await say("go closer on “once”");
+      const kept = await until(async () => (await page.evaluate(() => globalThis.samePage === true).catch(() => false)) ? (await page.locator("#film-watch[open]").count()) === 1 || "what changed wasn't played" : "the page loaded itself again under the answer", 16000);
+      if (kept === true) { await page.waitForTimeout(7000); if (!(await page.evaluate(() => globalThis.samePage === true))) return "the page loaded itself again under the panel"; }
+      await page.unroute("**/film/stamp"); await page.unroute("**/film/chat");
+      if (kept !== true) return kept;
+      await page.locator(".fw-keep").click();
+      await page.locator('.sb-line[data-play-from]').nth(1).click();
+      await page.waitForTimeout(500);
       await say("make it stutter");
       const why = await until(async () => /needs a clip nobody is heard in/.test(await page.locator("#talk").innerText()) || "it doesn't say why it can't", 15000);
       return why;

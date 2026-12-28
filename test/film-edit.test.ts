@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
-import { applyEdits, becauseOf, EDITOR_MOST, EDITOR_OUT_MOST, EDITOR_SAY, editorEdits, editorSystem, EDITS, editSystem, editUser, editView, ended, isEditish, isEditorPass, isUndo, quickEdit, readEdits, type Edit } from "../src/film-edit.ts";
+import { applyEdits, becauseOf, EDITOR_MOST, EDITOR_OUT_MOST, EDITOR_SAY, editorEdits, editorSystem, EDITS, editSystem, editUser, editView, ended, isEditish, isEditorPass, isUndo, quickEdit, quoted, readEdits, type Edit } from "../src/film-edit.ts";
 import { editFilm, EDITOR_NONE, EDIT_UNREAD, editSaid } from "../src/film-edit-run.ts";
 import { sayToFilm } from "../src/film-talk-store.ts";
 import { filmChanges, watchFilm } from "../src/film-watch.ts";
@@ -157,6 +157,17 @@ test("ACCEPTANCE: an editor goes over the whole film: a few moves, each with why
   const many = Array.from({ length: 12 }, (_, i): Edit => ({ shot: i + 1, do: i % 2 ? "take_out" : "hold", because: "So." }));
   assert.deepEqual([editorEdits(many).length, editorEdits(many).filter((e) => e.do === "take_out").length], [EDITOR_MOST, EDITOR_OUT_MOST]);
   assert.deepEqual(becauseOf(a, [{ shot: 2, do: "freeze", because: "x" }]), { [a.shots[1].k]: "x", [a.shots[2].k]: "x" }, "a stop is on the line after him");
+});
+
+test("a reason points at other shots by their words, since nobody can see a number, and a stop isn't put beside a stop", async () => {
+  const f = await film(), a = await f.at(), say = (t: string) => Object.values(becauseOf(a, [{ shot: 1, do: "hold", because: t }]))[0];
+  assert.equal(say("It repeats shot 3's line, and adds nothing."), "It repeats “He was late that same morning.”’s line, and adds nothing.".replace("“He was late that same morning.”", quoted("He was late that same morning.")));
+  assert.equal(say("The sweep is on shots 4, 6 and 7 already."), "The sweep is on several shots already.");
+  assert.equal(say("Like the shot 40 one."), "Like that shot one.");
+  assert.equal(say("He is 40 and it is 1951."), "He is 40 and it is 1951.");
+  assert.match(editorSystem(), /never by its number/);
+  const two = applyEdits(a, [{ shot: 3, do: "music", text: "out" }, { shot: 4, do: "music", text: "out" }, { shot: 5, do: "music", text: "down" }]);
+  assert.deepEqual([two.did.map((e) => e.shot), two.cant.map((c) => c.why)], [[3, 5], ["already stops dead on the shot beside it"]]);
 });
 
 test("said in the conversation, it is asked of the editor before anything else reads it", async () => {
