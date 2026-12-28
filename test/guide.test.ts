@@ -4,13 +4,14 @@
  * still moved over has an entry; and every example works.
  */
 import assert from "node:assert/strict";
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import test from "node:test";
 import { TOOLS } from "../src/connect-tools.ts";
 import { BARE, cuesIn, KINDS, MUSIC_WORDS, OVER_CUES, QUIET } from "../src/film-cues.ts";
 import { CAMERA_MOVES, DEVICES, LOOK_KEYS, lookOf } from "../src/film-plan.ts";
 import { WIDE_RULES } from "../src/film-wide.ts";
 import { scriptToFilm } from "../src/film-script.ts";
+import { FINISH, FINISHES, finishStill } from "../src/film-finish.ts";
 import { GUIDE, guideFor, guideText } from "../src/guide.ts";
 import { renderGuide } from "../src/ui/pages/guide.ts";
 
@@ -66,4 +67,10 @@ test("every clip the manual shows is there with its still, and every clip there 
   assert.deepEqual(shown.flatMap((n) => [`${n}.jpg`, `${n}.mp4`]).sort(), [...there].sort());
   /* Small enough that opening the manual on a phone isn't a download. */
   for (const f of there) assert.ok(statSync(`public/assets/moves/${f}`).size < (f.endsWith(".mp4") ? 500_000 : 40_000), f);
+});
+
+test("each finish is shown on a real shot as it is now: changed, its still has to be made again", () => {
+  const made = JSON.parse(readFileSync("public/assets/finishes/made-from.json", "utf8")), looks = Object.fromEntries(FINISHES.map((k) => { const { name: _n, says: _s, ...look } = FINISH[k]; return [k, look]; }));
+  assert.deepEqual(made, JSON.parse(JSON.stringify(looks)), "render the shot in the finish that changed, keep its still, and copy the numbers here");
+  for (const k of FINISHES) assert.ok(statSync(`public${finishStill(k)}`).size > 4_000, k);
 });

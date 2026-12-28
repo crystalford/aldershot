@@ -1450,7 +1450,10 @@ const roomHandler = async (c: Ctx) => {
 
 app.get("/footage", async (c) => {
   await ensureV2Schema(c.env.DB);
+  c.env = { ...c.env, DB: readAhead(c.env.DB) };
   const user = await requireUser(c);
+  /* What the page asks for further down, on its way already (src/read-ahead.ts). */
+  ahead(() => listThreads(c.env.DB, user.id), () => countMoments(c.env.DB, user.id), () => listFinished(c.env.DB, user.id, ["cut", "short"]), () => sharedSound(c.env.DB, user.id), () => listDocuments(c.env.DB, user.id), () => filmFootage(c.env.DB, user.id), () => shelfOf(c.env.DB, user.id));
   const t = c.req.query("tab");
   /* Everything there is (decision 88). It opened on Videos, at the owner's word when his footage was videos; then he made films, and it opened on nothing. */
   const tab: FootTab =
@@ -2393,6 +2396,7 @@ async function materialPage(c: Ctx, user: { id: string; email: string; is_owner?
 }
 app.get("/p/:id/material", async (c) => {
   await ensureV2Schema(c.env.DB);
+  readFilmAhead(c);
   const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.notFound();
   return materialPage(c, user, project, { open: c.req.query("piece") ?? null });
@@ -2607,6 +2611,7 @@ async function liveOf(db: D1Database, projectId: string, now: Awaited<ReturnType
 
 app.get("/p/:id/film/stamp", async (c) => {
   await ensureV2Schema(c.env.DB);
+  readFilmAhead(c);
   const user = await requireUser(c);
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.notFound();
@@ -3063,6 +3068,7 @@ app.post("/p/:id/film/direction/:did/clear", async (c) => {
  */
 app.get("/p/:id/film/look", async (c) => {
   await ensureV2Schema(c.env.DB);
+  readFilmAhead(c);
   const user = await requireUser(c);
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.notFound();
@@ -3099,6 +3105,7 @@ app.get("/p/:id/film/look", async (c) => {
  */
 app.get("/p/:id/film/scenes", async (c) => {
   await ensureV2Schema(c.env.DB);
+  readFilmAhead(c);
   const user = await requireUser(c);
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.notFound();
@@ -3222,6 +3229,7 @@ app.post("/p/:id/film/look", async (c) => {
  */
 app.get("/p/:id/film/fill", async (c) => {
   await ensureV2Schema(c.env.DB);
+  readFilmAhead(c);
   const user = await requireUser(c);
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.notFound();
@@ -4924,7 +4932,20 @@ async function filmExport(c: Context<{ Bindings: Env }>) {
   return { project, film: now.film, now, parts, held: unread ? heldSays(unread) : null, files: filmPackage(project.title, plan.claim, now.film, parts, new Date()) };
 }
 
+/**
+ * THE FILM, ASKED FOR AT ONCE (src/read-ahead.ts), for the pages about one
+ * besides its own: what every one of them is going to want is on its way
+ * before the first of it is waited for. For a page, and not for a press: a
+ * press writes, and reads after somebody else may have.
+ */
+function readFilmAhead(c: Ctx): void {
+  c.env = { ...c.env, DB: readAhead(c.env.DB) };
+  const db = c.env.DB, id = c.req.param("id") ?? "";
+  ahead(...filmReads(db, id), () => filmTalk(db, id), () => filmDirections(db, id), () => latestFilmRender(db, id), () => stageJob(db, id));
+}
+
 app.get("/p/:id/film/export", async (c) => {
+  readFilmAhead(c);
   const x = await filmExport(c);
   if (!x) return c.notFound();
   const user = await requireUser(c);
