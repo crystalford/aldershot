@@ -195,7 +195,7 @@ test("ACCEPTANCE: open a scene, ask, answer the offer, pin a note — kept in or
 
   /* Unscoped, nothing opens on its say-so and the film's suggestions are shown. */
   const wide = renderFilm({ projectId: id, title: "t", plan: p, rules: [], talk, notes, scope: null });
-  assert.match(wide, /<div data-scope-for="" data-placeholder="Say what to change, or ask about the film">/);
+  assert.match(wide, /<div data-scope-for="" data-placeholder="Say an edit, like “freeze him there”, or ask about the film">/);
   assert.match(wide, /<form class="film-say"[^>]*>\s*<input type="hidden" name="scope" value="">/);
 
   /* Nothing deleted: every line said is still there. */
@@ -345,7 +345,9 @@ test("Talk, at the playhead: the button and where the playhead is, heard once an
   const page = renderFilm({ projectId: id, title: "t", plan: p, rules: [], talk: [], notes: [], scope: null });
   const form = page.slice(page.indexOf('<form class="film-say"'), page.indexOf("</form>", page.indexOf('<form class="film-say"')));
   assert.match(form, /<button type="button" class="film-mic" title="Say it instead of typing\. It lands at the playhead\." aria-label="Say it instead of typing"[^>]*>[\s\S]*?<span class="film-mic-label">Speak<\/span><\/button>/);
-  assert.match(form, /<span class="film-mic-at" data-content[^>]*>at 0:00<\/span>/);
+  /* Which shot "him" and "this" are is said under the box, and goes with what is sent. */
+  assert.match(form, /<div class="film-mic-at" data-content[^>]* hidden><\/div>/);
+  assert.match(TALK_SCRIPT, /const about = f === form && meant \? meant\.k : document\.body\.dataset\.filmShot;\s*if \(about\) body\.set\("at", about\);/, "the one it was when the typing began");
   assert.ok(form.indexOf("film-mic") < form.indexOf('type="submit"'), "the microphone sits before Send");
   assert.match(form, new RegExp(`<button type="submit"[^>]*>${TALK_SEND}</button>`));
   /* Heard by the product's one capability, put in the box, landed in the playhead's scene, then sent. */
@@ -355,11 +357,11 @@ test("Talk, at the playhead: the button and where the playhead is, heard once an
   const scope = after.indexOf("setScope(here)"), fill = after.indexOf("box.value = out.text;"), send = after.indexOf("form.requestSubmit();");
   assert.ok(scope > 0 && fill > scope && send > fill, "the scene is set, then the words, then it is sent");
   assert.match(script, /const here = document\.body\.dataset\.filmScene;/);
-  assert.match(script, /attributeFilter: \["data-film-at"\]/);
+  assert.match(script, /attributeFilter: \["data-film-at", "data-film-shot"\]/);
   assert.match(script, /stream\.getTracks\(\)\.forEach\(\(t\) => t\.stop\(\)\);/, "the microphone is let go");
   /* The player says where it is. */
   const player = readFileSync(join(import.meta.dirname, "..", "src", "ui", "pages", "film-player.ts"), "utf8");
-  assert.match(player, /if \(document\.body\) \{\s*document\.body\.dataset\.filmAt = String\(Math\.floor\(T\)\);\s*document\.body\.dataset\.filmScene = sh\.section;/);
+  assert.match(player, /if \(document\.body\) \{\s*document\.body\.dataset\.filmAt = String\(Math\.floor\(T\)\);\s*document\.body\.dataset\.filmScene = sh\.section;[\s\S]{0,140}dataset\.filmShot = sh\.section \+ ":" \+ \(sh\.shot - 1\);/);
 });
 
 

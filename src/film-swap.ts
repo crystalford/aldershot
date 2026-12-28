@@ -81,7 +81,7 @@ interface Was { at: string; section: string; i: number; line: string; key: strin
  * it, with their edits on it: a line is looked for as it reads now.
  * `past` is the highest number any section of this film has had.
  */
-export function swapScript(stored: FilmPlan, now: FilmPlan, script: string, title: string, past: number, /** Sections that are in the film by a rule of their own and not by the plan: never whole, since that rule goes with the old script. */ byRule: ReadonlySet<string> = new Set()): Swap {
+export function swapScript(stored: FilmPlan, now: FilmPlan, script: string, title: string, past: number, /** Sections that are in the film by a rule of their own and not by the plan: never whole, since that rule goes with the old script. */ byRule: ReadonlySet<string> = new Set(), /** The script is the film's own, read from it and changed: a quiet shot it hasn't got was taken out, even where it was the only one. */ own = false): Swap {
   const spoken: Was[] = [];
   for (const s of now.sections) s.blocks.forEach((b, i) => { const line = said(b); if (words(line).length) spoken.push({ at: `${s.id}:${i}`, section: s.id, i, line, key: same(line), parts: sentences(line).map(same) }); });
   const bySaid = new Map(spoken.map((w) => [w.at, w])), first = new Map<string, string>();
@@ -128,7 +128,7 @@ export function swapScript(stored: FilmPlan, now: FilmPlan, script: string, titl
   };
   /* A shot with nothing said is the one that showed the same thing, once each. */
   const silent = now.sections.flatMap((s) => s.blocks.flatMap((b, i) => (bySaid.has(`${s.id}:${i}`) ? [] : [{ at: `${s.id}:${i}`, what: same(b.picture.what) }])));
-  let writesQuiet = false;
+  let writesQuiet = own;
   const quiet = (b: PlanBlock, cue: Cue): PlanBlock => {
     writesQuiet = true;
     const was = silent.find((x) => !used.has(x.at) && x.what === same(b.picture.what));

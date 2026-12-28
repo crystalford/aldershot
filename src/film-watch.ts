@@ -50,8 +50,18 @@ export const watchScript = (f: WatchFilm): string => [...f.asks, ...f.shots.flat
 /** What was done to get from one to the other, in the film's order, the most telling first where a shot had several. No more than `most`, and the last says how many are left. */
 export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { steps: WatchStep[]; /** For each shot now, which it was, or -1. */ from: number[] } {
   const lines = (t: string) => t.split("\n").map((l) => l.trim()).filter(Boolean);
-  const cues = (t: string) => lines(t).filter((l) => l[0] === "[");
-  const head = (c: string) => c.slice(1).split(/[:\]]/)[0].trim().toLowerCase();
+  /* What a clip's own line says of how it plays is each a thing by itself, as when it is written under it: “hold 1.5” there is a hold. */
+  const PLAYS = /^(?:freeze|face lock|side by side|hold(?: [\d.]+)?|slow \d+)$/i;
+  const cues = (t: string) => {
+    const out: string[] = [];
+    for (const l of lines(t).filter((x) => x[0] === "[")) {
+      const p = l.replace(/^\[|\]$/g, "").split("|").map((x) => x.trim()), plays = l.indexOf("http") < 0 ? [] : p.filter((x) => PLAYS.test(x));
+      out.push(plays.length ? "[" + p.filter((x) => plays.indexOf(x) < 0).join(" | ") + "]" : l);
+      for (const x of plays) if (out.indexOf("[" + x + "]") < 0) out.push("[" + x + "]");
+    }
+    return out;
+  };
+  const head = (c: string) => c.slice(1).split(/[:\]]/)[0].trim().toLowerCase().replace(/^(hold|slow) [\d.]+$/, "$1");
   const body = (c: string) => (c.indexOf(":") < 0 ? "" : c.slice(c.indexOf(":") + 1).replace(/\]$/, "").trim());
   const words = (t: string) => {
     const own = cues(t).map((c) => (head(c) === "cut in" ? body(c).split("|")[0] : head(c) === "run it back" ? body(c) : "")).filter(Boolean);
@@ -108,6 +118,7 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     if (h === "light sweep") return ["Light goes across the cut into it", "Takes the light off the cut", "Light"];
     if (h === "stutter") return ["Catches as it starts", "No longer catches as it starts", "Stutter"];
     if (h === "hold") return ["Stays on them after they finish", "Cuts away when they finish", "Hold"];
+    if (h === "slow") return ["Slows the clip down", "Plays the clip at its own speed", "Slower"];
     if (h === "freeze") return ["Stops the picture under your line", "The picture is no longer stopped", "Stopped"];
     if (h === "face lock") return ["Holds the faces in one place", "Lets the faces move again", "Face Lock"];
     if (h === "side by side") return ["Puts the clips on at once", "Plays the clips one after another", "Side by side"];
@@ -116,13 +127,16 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     if (h === "music up" || h === "music down" || h === "music back" || h === "hold music") return [({ "music up": "Turns the music up", "music down": "Turns the music down", "music back": "Brings the film\u2019s music back", "hold music": "Puts hold music on" } as Record<string, string>)[h], "The music is as it was", "Sound"];
     return at || h ? null : null;
   };
-  const SMALL = ["closer", "on screen", "circle", "arrow", "light sweep", "stutter", "hold", "freeze", "face lock", "side by side", "sound out", "no music", "music up", "music down", "music back", "hold music"];
+  const SMALL = ["slow", "closer", "on screen", "circle", "arrow", "light sweep", "stutter", "hold", "freeze", "face lock", "side by side", "sound out", "no music", "music up", "music down", "music back", "hold music"];
   const change = (a: WatchShot, b: WatchShot): Array<[string, string, string]> => {
     const out: Array<[string, string, string]> = [], ca = cues(a.t), cb = cues(b.t), wa = words(a.t), wb = words(b.t), gone = ca.filter((c) => cb.indexOf(c) < 0), come = cb.filter((c) => ca.indexOf(c) < 0);
     if (flat(wa) !== flat(wb)) out.push(wa ? (wb ? ["Says it another way", "It was " + quote(wa, 70), "New words"] : ["Takes the words off it", "They were " + quote(wa, 70), "No words"]) : ["Says " + quote(wb, 60) + " over it", "", "New words"]);
     const la = link(a.t), lb = link(b.t), big = (c: string) => SMALL.indexOf(head(c)) < 0 && head(c) !== "note";
     const ga = gone.filter(big), gb = come.filter(big);
-    if (la !== lb) out.push(lb ? [la ? "Puts another clip on it" : "Puts a clip on it", ((c) => { const w = c ? body(c).split("|")[0].trim() : ""; return w && !/^https?:/.test(w) ? short(w, 60) : ""; })(cb.find((c) => c.indexOf(lb) >= 0)), "New clip"] : ["Takes the clip off it", "", "No clip"]);
+    /* A freeze has no clip of its own, so one coming or going isn't a clip taken off or put on. */
+    const froze = [come, gone].some((l) => l.some((c) => head(c) === "freeze"));
+    if (la !== lb && froze) { /* said below */ }
+    else if (la !== lb) out.push(lb ? [la ? "Puts another clip on it" : "Puts a clip on it", ((c) => { const w = c ? body(c).split("|")[0].trim() : ""; return w && !/^https?:/.test(w) ? short(w, 60) : ""; })(cb.find((c) => c.indexOf(lb) >= 0)), "New clip"] : ["Takes the clip off it", "", "No clip"]);
     else if (la && span(a.t) !== span(b.t)) out.push(["Uses another part of the clip", span(b.t) + (span(a.t) ? ", it was " + span(a.t) : ""), "New part"]);
     else if (ga.length || gb.length) {
       const t = (l: string[]) => l.filter((c) => head(c) === "then").length;

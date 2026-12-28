@@ -1746,7 +1746,7 @@ async function main() {
       try {
         const mic = page.locator(".film-mic");
         if (!(await mic.count())) return "the conversation has no Talk";
-        if (!/^at \d+:\d\d$/.test(((await page.locator(".film-mic-at").textContent()) || "").trim())) return "Talk doesn't say where the playhead is";
+        if (!/^On (“.+”|the shot at \d+:\d\d)$/.test(((await page.locator(".film-mic-at").textContent()) || "").trim())) return "Talk doesn't say which shot it is about";
         await mic.click();
         const on = await until(async () => ((await page.locator(".film-mic-label").textContent()) || "").trim() === "Listening" || "still waiting", 5000);
         if (on !== true) return "Talk didn't start listening";
@@ -1932,6 +1932,41 @@ async function main() {
     await go(film);
     const last = (await page.locator(".sb-card").nth(2).textContent()) || "";
     return (/it took all of it/.test(last) && /0:09/.test(last)) || "the line it was for says: " + last.replace(/\s+/g, " ").slice(0, 120);
+  });
+
+  /* SAID (src/film-edit.ts, decision 143): typed under the film, by rule, so nothing is asked of a model. */
+  await press("an edit typed under the film is done to the shot the player is on, played back, and undone by saying so", async () => {
+    const V = "https://www.youtube.com/watch?v=", script = ["He told everybody he had never been late.\n[clip: The desk | " + V + "aaaaaaaaaaa | 0:10-0:14 | A | free]", "\"I have never once been late for anything.\"\n[clip: Him | " + V + "bbbbbbbbbbb | 0:20-0:25 | A | free | own sound]", "He was late that same morning."].join("\n\n");
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, said", script }, maxRedirects: 0 }), id = String(made.headers()["location"] || "").split("/")[2];
+    if (!id) return "no film was made";
+    await go(BASE + "/p/" + id + "/film");
+    const part = (n) => page.evaluate((i) => JSON.parse(document.getElementById("film-parts").textContent).shots.map((s) => s.t)[i] || "", n), box = page.locator("#talk form.film-say textarea");
+    const say = async (t, between) => { await box.fill(t); if (between) await between(); await box.press("Enter"); };
+    try {
+      await page.evaluate(() => { localStorage.setItem("film-watch-auto", "true"); });
+      await page.locator('.sb-line[data-play-from]').nth(1).click();
+      const on = await until(async () => /^On “I have never once/.test((await page.locator(".film-mic-at").textContent()) || "") || "the box says it is " + (await page.locator(".film-mic-at").textContent()), 8000);
+      if (on !== true) return on;
+      /* The film plays on while it is typed, and it is still the shot it was said about. */
+      let about = "";
+      await say("go closer on “never”", async () => { await page.locator('.sb-line[data-play-from]').nth(2).click(); await page.waitForTimeout(700); about = (await page.locator(".film-mic-at").textContent()) || ""; });
+      if (!/^On “I have never once/.test(about)) return "while typing, the shot it is about became: " + about;
+      const open = await until(async () => (await page.locator("#film-watch[open] .fw-end.on").count()) === 1 || "it was never played back: " + (await page.locator("#talk").innerText()).slice(-200), 20000);
+      if (open !== true) return open;
+      if (!/\[closer: "never"\]/.test(await part(1))) return "the shot is: " + (await part(1));
+      if (!/Jumps in on “never”/.test(await page.locator(".fw-steps").innerText())) return "it says: " + (await page.locator(".fw-steps").innerText());
+      await page.locator(".fw-keep").click();
+      await say("undo that");
+      const back = await until(async () => !/closer/.test(await part(1)) || "undo didn't", 15000);
+      if (back !== true) return back;
+      await page.waitForTimeout(400);
+      if (await page.locator("#film-watch[open]").count()) await page.keyboard.press("Escape");
+      await page.locator('.sb-line[data-play-from]').nth(1).click();
+      await until(async () => /^On “I have never once/.test((await page.locator(".film-mic-at").textContent()) || "") || "no", 8000);
+      await say("make it stutter");
+      const why = await until(async () => /needs a clip nobody is heard in/.test(await page.locator("#talk").innerText()) || "it doesn't say why it can't", 15000);
+      return why;
+    } finally { await page.evaluate(() => localStorage.setItem("film-watch-auto", "false")); }
   });
 
   /* WATCHED (src/film-watch.ts, src/ui/pages/film-watch.ts, decision 141): another request stands in for the chat, as above. */

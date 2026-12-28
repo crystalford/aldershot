@@ -295,7 +295,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!starts || !flat(part.was).includes(starts)) return no(`Shot ${x.n} isn't the one that starts like that, so nothing was changed. It is now:\n${part.was}`);
       const loose = looseIn(text);
       if (loose) return no("There is something in it that would be read out as words: a link written into the line, or a row of a table. Put the link in a cue on its own line under the words, like [clip: what is seen | https://link | 1:02-1:20 | who owns it].");
-      const done = await swapIn(db, f.project.id, part.script, f.project.title || "Untitled");
+      const done = await swapIn(db, f.project.id, part.script, f.project.title || "Untitled", Date.now(), true);
       if (!done) return no(NO_FILM);
       await wrote(db, userId, grant, "change_shot", `Changed shot ${x.n} of “${f.project.title}”`, f.project.id);
       return say([`Shot ${x.n} of “${f.project.title}” is changed. It was:\n${part.was}`, await fetching(f.project.id), link(f.project.id)].filter(Boolean).join("\n"));

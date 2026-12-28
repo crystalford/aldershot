@@ -89,7 +89,7 @@ export function sentences(paragraph: string): string[] {
   return out;
 }
 
-type Line = { kind: "act" | "scene" | "para"; text: string };
+type Line = { kind: "act" | "scene" | "para"; text: string; /** A quiet shot or a title with things of its own under it: a shot by itself, in the scene it is in. */ own?: true };
 
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*$/;
 const ACT_LINE = /^act\s+(?:\d+|one|two|three|four|five|six|i{1,3}|iv|v)\b\s*[:.—–-]?\s*(.*)$/i;
@@ -225,6 +225,9 @@ export function frozenLink(l: CueLink | undefined): CueLink | null {
   return { url: was.url, atS: from, tillS: Math.round((from + FREEZE_S) * 100) / 100, ...(who ?? l.who ? { who: who ?? l.who } : {}), ...(terms ?? l.terms ? { terms: terms ?? l.terms } : {}), ...(crop ? { crop } : {}), look: { freeze: true } };
 }
 
+/** A paragraph that is a quiet shot or a title, and what is on it: one cue that makes a shot and at least one more that doesn't. */
+const OWN_SHOT = /^\[(?:quiet|title)\b[^\]]*\]\s*\[(?!(?:quiet|title|then|clip)\b)/i;
+
 /** What a section has had in it so far: its last clip, and what the music is to do on the next shot. */
 interface Before { link?: CueLink; music?: Map<PlanBlock, MusicHere>; next?: MusicHere; over?: Map<PlanBlock, Over>; /** The last clip that was heard, and what was said in it, for it to be run back. */ heard?: { link: CueLink; words: string } }
 /** A paragraph as its shots: the words a cue is under are one, seen as it says; words with none are laid out as ever. Two cues under the same words share them out, a sentence at a time, and one left over is a shot with nothing said. */
@@ -322,7 +325,9 @@ export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
   /* A cue with a blank line over it is still under the words above it. */
   const lines = read(input.script).reduce<Line[]>((out, l) => {
     const before = out.at(-1);
-    if (l.kind === "para" && before?.kind === "para" && BARE_CUE.test(l.text)) before.text += ` ${l.text}`;
+    /* Unless it is a shot of its own with something under it: a stutter written under a quiet street is the street's, and not the line's above it. */
+    if (l.kind === "para" && before?.kind === "para" && OWN_SHOT.test(l.text)) out.push({ ...l, own: true });
+    else if (l.kind === "para" && before?.kind === "para" && BARE_CUE.test(l.text)) before.text += ` ${l.text}`;
     else out.push({ ...l });
     return out;
   }, []);
@@ -365,11 +370,11 @@ export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
     } else {
       const made = paraShots(l.text, guide, links, problems, before);
       if (!made.length) continue;
-      const starts = open && !headed ? guide?.starts(made, open.blocks) ?? null : null;
+      const starts = open && !headed && !l.own ? guide?.starts(made, open.blocks) ?? null : null;
       if (starts) close();
       /* Without headings a scene closes once it has run about SCENE_S; with
          them, only a heading closes it. */
-      if (open && !headed && starts === null && open.blocks.reduce((n, b) => n + b.dur, 0) >= SCENE_S) close();
+      if (open && !headed && !l.own && starts === null && open.blocks.reduce((n, b) => n + b.dur, 0) >= SCENE_S) close();
       if (!open) open = { title: null, act: act(), blocks: [] };
       open.blocks.push(...made);
     }

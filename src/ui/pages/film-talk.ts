@@ -50,7 +50,7 @@ const WORK = "#6F8CFF";
 
 const PLACEHOLDER = {
   scene: "Say what to change in this scene, or ask about it",
-  film: "Say what to change, or ask about the film",
+  film: "Say an edit, like “freeze him there”, or ask about the film",
 };
 
 /** Aldershot's three bars, as the canvas marks its replies. */
@@ -250,10 +250,10 @@ export function renderTalk(d: TalkData): string {
       <form class="film-say" method="post" action="/p/${esc(d.projectId)}/film/talk" style="margin:0;border-radius:10px;background:#1C1C24;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12)">
         <input type="hidden" name="scope" value="${esc(now)}">
         <textarea name="text" rows="2" maxlength="2000" required placeholder="${esc(d.scope ? PLACEHOLDER.scene : PLACEHOLDER.film)}" aria-label="Say something to Aldershot" style="display:block;width:100%;box-sizing:border-box;resize:none;font-family:${FONT.ui};font-size:${SIZE.body};line-height:1.55;padding:12px 15px 4px;border-radius:10px;border:none;outline:none;background:transparent;color:${C.ink}"></textarea>
+        <div class="film-mic-at" data-content style="padding:0 15px 8px;font-size:11.5px;line-height:1.4;color:rgba(236,236,241,0.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" hidden></div>
         <div style="display:flex;align-items:center;gap:6px;padding:0 10px 10px">
           ${d.takesLook ? `<label title="${TALK_LOOK}" style="position:relative;flex:none;display:flex;align-items:center;height:32px;padding:0 10px;border-radius:8px;background:#141418;color:rgba(236,236,241,0.82);cursor:pointer">${iconPlus({ size: 15 })}<span style="margin-left:6px;font-size:11.5px;font-weight:600">Picture</span><input type="file" accept="image/jpeg,image/png,image/webp" data-look-pick="talk" data-look-to="/p/${esc(d.projectId)}/film/style/picture" aria-label="${TALK_LOOK}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer"></label>` : ""}
           <button type="button" class="film-mic" title="Say it instead of typing. It lands at the playhead." aria-label="Say it instead of typing" style="flex:none;display:flex;align-items:center;gap:7px;height:32px;padding:0 10px;border-radius:8px;border:none;background:#141418;color:rgba(236,236,241,0.82);cursor:pointer;font-family:inherit;font-size:11.5px;font-weight:600">${iconMic({ size: 15 })}<span class="film-mic-label">Speak</span></button>
-          <span class="film-mic-at" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">at 0:00</span>
           <button type="submit" style="flex:none;margin-left:auto;font-family:inherit;font-size:12.5px;font-weight:500;padding:6px 14px;border-radius:${RADIUS.button};border:none;background:${C.ink};color:${C.canvas};cursor:pointer;white-space:nowrap">${TALK_SEND}</button>
         </div>
       </form>
@@ -387,10 +387,25 @@ if (talk) {
   const micLabel = form.querySelector(".film-mic-label");
   const micAt = form.querySelector(".film-mic-at");
   const clock = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-  const follow = () => { if (micAt && document.body) micAt.textContent = "at " + clock(Number(document.body.dataset.filmAt || 0)); };
+  /* What "him" and "this" are: the shot the player is on, by what is said on it. */
+  /* From the first letter, or the press of Speak, it stays the shot it was: the film plays on while you type, and "him" is still him. */
+  let meant = null;
+  const now = () => ({ k: document.body.dataset.filmShot, at: document.body.dataset.filmAt });
+  const follow = () => {
+    const { k, at } = meant || (document.body ? now() : {});
+    if (!micAt || !k) return;
+    const parts = document.getElementById("film-parts");
+    if (follow.key !== k || follow.of !== parts) {
+      follow.key = k; follow.of = parts; follow.says = "";
+      try { const s = JSON.parse(parts.textContent).shots.find((x) => x.k === k); follow.says = (s ? s.t : "").split("\\n").filter((l) => l && l[0] !== "[").join(" ").replace(/^["\u201C]+|["\u201D]+$/g, ""); } catch (e) {}
+    }
+    micAt.hidden = false;
+    micAt.textContent = "On " + (follow.says ? "\u201C" + follow.says + "\u201D" : "the shot at " + clock(Number(at || 0)));
+  };
+  box.addEventListener("input", () => { meant = box.value.trim() ? meant || now() : null; follow(); });
   if (mic) {
     follow();
-    if (typeof MutationObserver === "function" && document.body) new MutationObserver(follow).observe(document.body, { attributes: true, attributeFilter: ["data-film-at"] });
+    if (typeof MutationObserver === "function" && document.body) new MutationObserver(follow).observe(document.body, { attributes: true, attributeFilter: ["data-film-at", "data-film-shot"] });
   }
   let rec = null, stream = null, chunks = [];
   const micIdle = (say) => {
@@ -407,6 +422,7 @@ if (talk) {
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
     catch (e) { micSays("Couldn't reach your microphone — type instead; it lands the same way."); return; }
     chunks = [];
+    meant = now(); follow();
     rec = new MediaRecorder(stream);
     rec.addEventListener("dataavailable", (e) => { if (e.data && e.data.size) chunks.push(e.data); });
     rec.addEventListener("stop", async () => {
@@ -612,6 +628,9 @@ if (talk) {
     const chip = f !== form ? f.querySelector("input[name=text]") : null;
     const said = typed || (chip ? chip.value : "");
     const body = new FormData(f);
+    const about = f === form && meant ? meant.k : document.body.dataset.filmShot;
+    if (about) body.set("at", about);
+    if (f === form) { meant = null; follow(); }
     sending = true;
     if (said) list().appendChild(bubble(said));
     const dots = thinking();

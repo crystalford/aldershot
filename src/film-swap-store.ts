@@ -19,7 +19,7 @@
  */
 import { postAt } from "./film-post-at.ts";
 import { overSays, type Over } from "./film-over.ts";
-import { cueWords } from "./film-write.ts";
+import { cueWords, partsOf } from "./film-write.ts";
 import { movesBack, movesKept } from "./film-moved.ts";
 import { ulid } from "./id.ts";
 import { hostOf, type Cue, type CueLink } from "./film-cues.ts";
@@ -31,6 +31,7 @@ import { drawingOf } from "./film-drawings.ts";
 import { asksIn, asksSay } from "./film-finish.ts";
 import { getWide, keepAsks } from "./film-wide.ts";
 import { editShot, filmNow, getFilmPlan, getFilmRules, getPlannedFilm, lastSection, linkRule, musicRule, overRule } from "./film-store.ts";
+import { shotsOf } from "./film-script.ts";
 import { swapScript, type Kept, type Swap } from "./film-swap.ts";
 
 /** What a shot has on it, as the page shows it. */
@@ -102,6 +103,16 @@ function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: 
   });
 }
 
+/** The lines that had a clip written under them in the film's script, and in the new one have nothing. */
+function bared(b: Before, swap: Swap): Array<{ at: string; from: string; line: string }> {
+  const asks = new Set(swap.cues.map((c) => c.at)), had = new Map(partsOf(b.now).map((p) => [`${p.section}:${p.i}`, p.text]));
+  return swap.moves.flatMap((m) => {
+    if (asks.has(m.to) || !/^\[(?:clip|photo)\b[^\]]*\bhttps?:/m.test(had.get(m.from) ?? "")) return [];
+    const r = ref(m.to), x = swap.plan.sections.find((s) => s.id === r.section)!.blocks[r.i];
+    return x.sound.mode === "vo" ? [{ at: m.to, from: m.from, line: x.sound.text }] : [];
+  });
+}
+
 /** Everything the swap is worked out from, read once. Null when there is no film. */
 async function before(db: D1Database, projectId: string) {
   const stored = await getPlannedFilm(db, projectId), plan = stored && (await getFilmPlan(db, projectId));
@@ -136,9 +147,9 @@ function overWork(b: Before, swap: Swap): Array<{ at: string; over: Over }> {
 }
 
 /** A section by its rule can't stay whole: the rule that put it there goes with the old script. */
-const work = (b: Before, script: string, title: string): Swap => {
+const work = (b: Before, script: string, title: string, own = false): Swap => {
   const by = new Set(b.rules.filter((r) => r.on && r.declared).map((r) => r.declared!.id));
-  return swapScript(b.all, b.shown, script, title, b.past, by);
+  return swapScript(b.all, b.shown, script, title, b.past, by, own);
 };
 
 const hasOf = (b: Before, at: string): Has => {
@@ -193,10 +204,10 @@ const said = (text: string | undefined, was: string, i: number, now: string, k: 
 };
 
 /** The new script, in. Says what it did, or null when there is no film; throws ScriptError with nothing written. */
-export async function swapIn(db: D1Database, projectId: string, script: string, title: string, at = Date.now()): Promise<SwapSeen | null> {
+export async function swapIn(db: D1Database, projectId: string, script: string, title: string, at = Date.now(), /** The film's own script, changed (src/film-swap.ts). */ own = false): Promise<SwapSeen | null> {
   const b = await before(db, projectId);
   if (!b) return null;
-  const swap = work(b, script, title), out = seen(b, swap, script);
+  const swap = work(b, script, title, own), out = seen(b, swap, script);
   const moved = swap.moves.filter((m) => !swap.whole.includes(ref(m.to).section)), ids = new Map<string, string>();
   const to = new Map(moved.map((m) => [m.from, m]));
   /* Each row to copy: which, to where, and the id its copy has. Only what is still true of the shot (src/film-store.ts, stillTrue): a take of words since rewritten, or a clip taken off, stays behind. */
@@ -212,13 +223,14 @@ export async function swapIn(db: D1Database, projectId: string, script: string, 
   const finds = b.now.finds.filter((f) => !f.yours).flatMap((f) => { const m = to.get(`${f.ref.section}:${f.ref.i}`); return m ? [{ from: f.ledgerId, id: ulid(at), ...((r) => ({ s: r.section, i: r.i }))(ref(m.to)) }] : []; });
   finds.forEach((f) => ids.set(f.from, f.id));
 
+  const bare = own ? bared(b, swap) : [], unlinked = (r: { kind: string; section: string; block?: number }) => r.kind === "link" && bare.some((x) => x.from === `${r.section}:${r.block}`);
   const cameOn: string[] = [], rows: Array<{ id: string; rule: string; at: number }> = [];
   const titleOf = (p: FilmPlan, id: string) => p.sections.find((s) => s.id === id)?.title ?? id;
   const write = (r: Omit<SectionRule, "id" | "on" | "at" | "held">, when: number) => { const id = ulid(at); rows.push({ id, rule: JSON.stringify(r), at: when }); cameOn.push(id); };
   for (const { id: _id, on, at: when, held, ...r } of b.rules) {
     const m = r.block === undefined ? undefined : to.get(`${r.section}:${r.block}`);
     /* One a strict film is holding is still on. */
-    if ((!on && !held) || !m) continue;
+    if ((!on && !held) || !m || unlinked(r)) continue;
     const next = { ...r };
     if (m.how === "reworded") {
       /* The words are the new ones, and so is how long they take. A ramp and a montage keep the room they were given. */
@@ -249,12 +261,15 @@ export async function swapIn(db: D1Database, projectId: string, script: string, 
     if (c.link) write(linkRule(swap.plan, { ...r, link: c.cue.link! }), at + 1);
   }
 
+  /* A line whose clip is gone from the film's own script has had it taken off: it is a line with nothing on it yet. A script pasted in says nothing of the kind by leaving a clip out. */
+  for (const { at: here, line } of bare) { const r = ref(here); write({ kind: "shot", section: r.section, block: r.i, picture: { kind: "sketch", what: shotsOf([line])[0].picture.what }, text: `“${titleOf(swap.plan, r.section)}”, shot ${r.i + 1}: its clip is taken off.` }, at); }
+
   for (const o of overWork(b, swap)) write(overRule(swap.plan, { ...ref(o.at), over: o.over }), at);
   for (const m of musicWork(b, swap)) write(musicRule(swap.plan, { ...ref(m.at), music: m.music }), at);
 
   /* The order is the script's own now, and what it says is in the film is in it. */
   const kept = new Set(swap.plan.sections.map((s) => s.id));
-  const off = b.rules.filter((r) => (r.on || r.held) && (["order", "drop", "declare"].includes(r.kind) || !kept.has(r.section))).map((r) => String(r.id));
+  const off = b.rules.filter((r) => (r.on || r.held) && (["order", "drop", "declare"].includes(r.kind) || !kept.has(r.section) || unlinked(r))).map((r) => String(r.id));
   const j = JSON.stringify, id = ulid(at);
   const put = (sql: string, list: unknown[]): D1PreparedStatement[] => (list.length ? [db.prepare(sql).bind(j(list))] : []);
   const V = "json_extract(m.value, '$.id')", S = "json_extract(m.value, '$.s')", I = "json_extract(m.value, '$.i')", F = "json_extract(m.value, '$.from')";
