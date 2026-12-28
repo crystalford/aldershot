@@ -972,9 +972,9 @@ export async function shotBack(db: D1Database, projectId: string, ref: BlockRef,
 /** Everything a film page draws from, worked out from what is stored. One place, so the three pages can't disagree. */
 /** Everything `getFilmPlan` and `filmNow` read, to be asked for at once by a page that is about to want them (src/read-ahead.ts). */
 export const filmReads = (db: D1Database, projectId: string): Array<() => Promise<unknown>> => [() => getPlannedFilm(db, projectId), () => getWide(db, projectId), () => getFilmRules(db, projectId, 1), () => crewFinds(db, projectId), () => fillRuns(db, projectId), () => huntRuns(db, projectId), () => filmTakes(db, projectId), () => filmDrawings(db, projectId), () => linkChecks(db, projectId), () => watchedScenes(db, projectId), () => filmClips(db, projectId), () => filmMusic(db, projectId), () => filmScenes(db, projectId)];
-export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan): Promise<FilmNow> {
+export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan, /** For a version of it (src/film-versions.ts): its rules as they were, and when it stopped being the film. What came in after that was for another. */ then?: { rules: SectionRule[]; till: number }): Promise<FilmNow> {
   const [rules, scouted0, runs, takes0, drawings0, wide, checks, watched, clips0, music, scenes0] = await Promise.all([
-    getFilmRules(db, projectId, plan.acts.length),
+    then?.rules ?? getFilmRules(db, projectId, plan.acts.length),
     crewFinds(db, projectId),
     /* Both ways Scout is sent, newest first: with the person's own computer (src/film-hunt-run.ts) and without. */
     Promise.all([fillRuns(db, projectId), huntRuns(db, projectId)]).then((x) => x.flat().sort((a, b) => b.createdAt - a.createdAt)),
@@ -989,7 +989,7 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan)
   ]);
   /* What is on a section this film no longer has, since its script was changed (src/film-swap-store.ts), is kept and is not in the film. */
   const live = new Set([...plan.sections.map((s) => s.id), ...rules.flatMap((r) => (r.on && r.declared ? [r.declared.id] : []))]);
-  const here = <T extends { ref: BlockRef }>(xs: T[]): T[] => xs.filter((x) => live.has(x.ref.section));
+  const here = <T extends { ref: BlockRef; at?: number }>(xs: T[]): T[] => xs.filter((x) => live.has(x.ref.section) && !(then && (x.at ?? 0) > then.till));
   const scouted = here(scouted0), takes = here(takes0), drawings = here(drawings0), clips1 = pointsAt(rules) ? await withPoints(db, projectId, here(clips0)) : here(clips0), clips = againsPlaced(plan, cutsOut(rules) ? await withCutouts(db, projectId, clips1) : clips1), scenes = scenes0.filter((s) => live.has(s.section));
   /* Scout's finds and the links the person pasted, one a shot, the newest — a link with what checking it found (src/link-check.ts). */
   const finds = newestFinds([...scouted, ...linkFinds(rules).map((f) => (checks.has(f.url) ? { ...f, check: checks.get(f.url)! } : f))]);

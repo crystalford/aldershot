@@ -1613,8 +1613,6 @@ missing and small is decision 150. The rest, in the order to build it:
 - **A preview it can check.** Finished frames, with title cards, posts, the
   finish and the moves on them, and a plain reading of the sound: where it is
   silent, where somebody is cut off, where music covers a voice.
-- **Copy a film, and every version of it by its date.** Only the script before
-  is easy to get back now.
 - **A time-lapse maker.** A channel and "one a month": a clear, straight face
   from each, the eyes matched, and a grid to swap a bad one.
 - **Footage somebody else edited.** Sudden changes of picture, added words and

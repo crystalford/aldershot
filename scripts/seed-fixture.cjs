@@ -1143,6 +1143,8 @@ async function main() {
        SELECT ${q("fixture-reel-wait-" + sampleId)}, user_id, id, 'fixture-wait', 'Another newsreel', 'A public archive', 'https://archive.org/details/fixture-wait', 'Public domain (https://creativecommons.org/publicdomain/mark/1.0/)', 0, ${Date.now()}, ${Date.now()} FROM v2_projects WHERE id = ${q(sampleId)};`,
     );
   }
+  /* A version of the film from before a change of its script (src/film-versions.ts). */
+  if (sampleId) d1(`INSERT OR REPLACE INTO film_scripts (id, project_id, script, was_plan, went_off, came_on, moves, aside, created_at) SELECT ${q("fixture-version-" + sampleId)}, project_id, '', plan, '[]', '[]', '[]', '[]', ${Date.now() - 3 * 86400000} FROM film_plans WHERE project_id = ${q(sampleId)}`);
   /* A video a film was held against (src/film-rhythm-store.ts): one measured, one being gone through, and one that couldn't be. Measuring is the render machine's. */
   if (sampleId) {
     const rhythm = { seconds: 100, shots: 40, shotS: 2.5, shortS: 1.5, longS: 3.4, openS: 1.8, quietS: 0.15, first: Array.from({ length: 24 }, (_, i) => 1.6 + (i % 4) * 0.6) };
