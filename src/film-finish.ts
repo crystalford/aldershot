@@ -47,6 +47,9 @@ export const cssTone = (t: Tone): string => `brightness(${r3(t.gain)}) contrast(
 /** And as the encoder does. ffmpeg's contrast is about middle grey with an amount added after; its colour isn't carried along by the contrast as CSS's is. */
 export const eqFor = (t: Tone): string => `eq=contrast=${r3(t.gain * t.contrast)}:brightness=${r3(0.5 * t.contrast * (t.gain - 1))}:saturation=${r3(t.colour * t.gain * t.contrast)}`;
 
+/** A small picture with a sky, a light, some greens, a red and a dark to it: what each finish is shown on. */
+export const FINISH_SCENE = `<svg viewBox="0 0 160 90" preserveAspectRatio="none" style="display:block;width:100%;height:100%" aria-hidden="true"><defs><linearGradient id="fs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3E6FA8"/><stop offset="0.62" stop-color="#B9CBDD"/><stop offset="1" stop-color="#D7DDE2"/></linearGradient></defs><rect width="160" height="90" fill="url(#fs)"/><circle cx="118" cy="26" r="9" fill="#FFFFFF"/><path d="M0 62 L38 40 L70 60 L104 36 L160 66 V90 H0 Z" fill="#3F5B4A"/><path d="M0 74 L60 62 L160 78 V90 H0 Z" fill="#24352C"/><rect x="64" y="50" width="16" height="17" fill="#A8403A"/><path d="M61 51 L72 42 L83 51 Z" fill="#5B2A2A"/></svg>`;
+
 export const isFinish = (v: unknown): v is FinishName => (FINISHES as readonly unknown[]).includes(v);
 /** The film's own, kept as every film-wide choice is: a row a time, the newest one standing. */
 export async function setFinish(db: D1Database, projectId: string, to: FinishName, was: FinishName, now = Date.now()): Promise<boolean> {
