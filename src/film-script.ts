@@ -39,7 +39,8 @@ import { withColdOpen } from "./film-cold-open.ts";
 import { markSaid } from "./film-mark.ts";
 import { placeOf, type Over } from "./film-over.ts";
 import { BARE_CUE, cuesIn, MUSIC_WORDS, quietShot, withCue, type Cue, type CueLink } from "./film-cues.ts";
-import { MIN_BLOCK_S, parseFilmPlan, WORDS_PER_S, type MusicHere, type FilmPlan, type PlanBlock, type PlanSection } from "./film-plan.ts";
+import { toldSaid, type Told } from "./film-told.ts";
+import { MIN_BLOCK_S, ownLine, parseFilmPlan, WORDS_PER_S, type MusicHere, type FilmPlan, type PlanBlock, type PlanSection } from "./film-plan.ts";
 
 /** The longest script taken in one go: about three hours of speech. */
 export const SCRIPT_MAX = 200_000;
@@ -178,6 +179,8 @@ export interface Guide {
   music?(b: PlanBlock, m: MusicHere): void;
   /** And what it says is on the screen over it, and where it jumps in. */
   over?(b: PlanBlock, o: Over): void;
+  /** And how it is told (src/film-told.ts). */
+  told?(b: PlanBlock, t: Told): void;
 }
 
 export interface ScriptIn {
@@ -195,7 +198,7 @@ export interface ScriptIn {
  * acts of its own.
  */
 export function addToPlan(plan: FilmPlan, script: string, /** A number no section has had yet, where one the film no longer shows had a higher one than any it does (src/film-swap-store.ts). */ past = 0): FilmOf & { added: string[] } {
-  const stand = "\u0000", { plan: more, links, music, over } = scriptToFilm({ title: stand, script }), own = more.acts[0] !== stand || more.acts.length > 1;
+  const stand = "\u0000", { plan: more, links, music, over, told } = scriptToFilm({ title: stand, script }), own = more.acts[0] !== stand || more.acts.length > 1;
   const acts = own ? [...plan.acts, ...more.acts.map((a) => (a === stand ? plan.acts.at(-1)! : a))] : plan.acts, from = own ? plan.acts.length : plan.acts.length - 1;
   let n = Math.max(past, ...plan.sections.map((s) => Number(/^s(\d+)$/.exec(s.id)?.[1] ?? 0)));
   /* A part arrives and leaves: a moment before anything is said and one after, for the picture to come up in and go. */
@@ -203,7 +206,7 @@ export function addToPlan(plan: FilmPlan, script: string, /** A number no sectio
   const sections = more.sections.map((s) => ({ ...s, id: `s${++n}`, act: from + s.act, blocks: [room(ROOM_IN_S, "The picture comes up"), ...s.blocks, room(ROOM_OUT_S, "It holds, and goes")] }));
   const all = [...plan.sections, ...sections], total = all.reduce((k, s) => k + s.blocks.reduce((m, b) => m + b.dur, 0), 0);
   const moved = <T extends { section: string; i: number }>(l: T): T => ({ ...l, section: sections[more.sections.findIndex((s) => s.id === l.section)].id, i: l.i + 1 });
-  return { plan: parseFilmPlan({ ...plan, acts, sections: all, targetS: Math.max(plan.targetS, Math.ceil(total / 60) * 60) }), added: sections.map((s) => s.id), /* Past the moment the part comes up in. */ links: links.map(moved), music: music.map(moved), over: over.map(moved) };
+  return { plan: parseFilmPlan({ ...plan, acts, sections: all, targetS: Math.max(plan.targetS, Math.ceil(total / 60) * 60) }), added: sections.map((s) => s.id), /* Past the moment the part comes up in. */ links: links.map(moved), music: music.map(moved), over: over.map(moved), told: told.map(moved) };
 }
 
 /**
@@ -230,7 +233,7 @@ export function frozenLink(l: CueLink | undefined): CueLink | null {
 const OWN_SHOT = /^\[(?:quiet|title)\b[^\]]*\]\s*\[(?!(?:quiet|title|then|clip)\b)/i;
 
 /** What a section has had in it so far: its last clip, and what the music is to do on the next shot. */
-interface Before { link?: CueLink; music?: Map<PlanBlock, MusicHere>; next?: MusicHere; over?: Map<PlanBlock, Over>; /** The last clip that was heard, and what was said in it, for it to be run back. */ heard?: { link: CueLink; words: string } }
+interface Before { link?: CueLink; music?: Map<PlanBlock, MusicHere>; next?: MusicHere; over?: Map<PlanBlock, Over>; told?: Map<PlanBlock, Told>; /** The last clip that was heard, and what was said in it, for it to be run back. */ heard?: { link: CueLink; words: string } }
 /** A paragraph as its shots: the words a cue is under are one, seen as it says; words with none are laid out as ever. Two cues under the same words share them out, a sentence at a time, and one left over is a shot with nothing said. */
 function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock, CueLink>, problems: string[], /** The last clip of the section so far, for a freeze to be of. */ before: Before = {}): PlanBlock[] {
   const read = cuesIn(text), out: PlanBlock[] = [];
@@ -261,7 +264,7 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
     if (c.own && p.words) before.heard = { link: c.link, words: unquoted(p.words.replace(/^(?:>\s*)+/, "")).trim() };
   }
   const still = (c: Cue): void => { const b = quietShot(c); put(guide ? guide.quiet(b, c) : b, c); };
-  for (const { words: said, cues, quiet, music, over } of read.parts) {
+  for (const { words: said, cues, quiet, music, over, told } of read.parts) {
     const from = out.length;
     settle(said, cues, quiet);
     const mine = out.slice(from), first = mine[0];
@@ -278,6 +281,12 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
       if (over.stutter && first) { if (first.sound.mode === "sync") problems.push("[stutter] is under a clip that is heard. It is for a quiet one: it would put their words out of step with their mouth."); else by.set(first, { ...by.get(first), stutter: true }); }
       if (over.colour && first) by.set(first, { ...by.get(first), colour: true });
       for (const [b, o] of by) { before.over?.set(b, o); guide?.over?.(b, o); }
+    }
+    if (told) {
+      /* Words that move are the narrator's: whoever talks in a clip is watched. */
+      if (!first) problems.push(`${toldSaid(told)} has no shot above it. Put it straight under the words it is for.`);
+      else if (told.device === "kinetic" && !ownLine(first)) problems.push("[words that move] is for a line you say yourself. It has none of yours above it.");
+      else { before.told?.set(first, told); guide?.told?.(first, told); }
     }
     if (!music) continue;
     if (!first) before.next = music;
@@ -305,7 +314,7 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
   }
 }
 
-export interface FilmOf { plan: FilmPlan; /** The clips the script itself links to, by the shot each is on. */ links: Array<{ section: string; i: number; link: CueLink }>; /** And what it says the music does. */ music: Array<{ section: string; i: number; music: MusicHere }>; /** And what is on the screen over a shot (src/film-over.ts). */ over: Array<{ section: string; i: number; over: Over }> }
+export interface FilmOf { plan: FilmPlan; /** The clips the script itself links to, by the shot each is on. */ links: Array<{ section: string; i: number; link: CueLink }>; /** And what it says the music does. */ music: Array<{ section: string; i: number; music: MusicHere }>; /** And what is on the screen over a shot (src/film-over.ts). */ over: Array<{ section: string; i: number; over: Over }>; /** And how a shot is told, where it is any way but held (src/film-told.ts). */ told: Array<{ section: string; i: number; told: Told }> }
 /** The marks around somebody's own words taken off, and not the one that ends a quote inside them: "McLuhan: “Television is an x-ray.”" is said with both of its own. */
 export function unquoted(t: string): string {
   const s = t.replace(/^["“”']+|["“”']+$/g, ""), end = /["“”']+$/.exec(t)?.[0].length ?? 0, count = (c: string): number => s.split(c).length;
@@ -365,11 +374,11 @@ export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
     if (!acts.length) acts.push(title);
     return acts.length - 1;
   };
-  const music = new Map<PlanBlock, MusicHere>(), over = new Map<PlanBlock, Over>();
-  let before: Before = { music, over };
+  const music = new Map<PlanBlock, MusicHere>(), over = new Map<PlanBlock, Over>(), told = new Map<PlanBlock, Told>();
+  let before: Before = { music, over, told };
   const nothing = (): void => { if (before.next) problems.push(`[${MUSIC_WORDS[before.next as "hold"]}] has nothing after it.`); };
   for (const l of lines) {
-    if (l.kind !== "para") { nothing(); before = { music, over }; }
+    if (l.kind !== "para") { nothing(); before = { music, over, told }; }
     if (l.kind === "act") {
       close();
       /* Words before the first act line are an act of their own, named after the film. */
@@ -401,7 +410,8 @@ export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
   const at = sections.flatMap((s) => s.blocks.flatMap((b, i) => (links.has(b) ? [{ section: s.id, i, link: links.get(b)! }] : [])));
   const sounds = sections.flatMap((s) => s.blocks.flatMap((b, i) => (music.has(b) ? [{ section: s.id, i, music: music.get(b)! }] : [])));
   const overs = sections.flatMap((s) => s.blocks.flatMap((b, i) => (over.has(b) ? [{ section: s.id, i, over: over.get(b)! }] : [])));
-  return { links: at, music: sounds, over: overs, plan: parseFilmPlan({
+  const tolds = sections.flatMap((s) => s.blocks.flatMap((b, i) => (told.has(b) ? [{ section: s.id, i, told: told.get(b)! }] : [])));
+  return { links: at, music: sounds, over: overs, told: tolds, plan: parseFilmPlan({
     claim: input.claim?.trim() || title,
     /* What was asked for is the script as written: its own length, to the minute above. */
     targetS: Math.max(60, Math.ceil(total / 60) * 60),

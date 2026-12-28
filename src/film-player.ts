@@ -204,6 +204,8 @@ export interface PlayShot {
    * on a shot that plays a clip, a drawing or a globe, which move already.
    */
   ramp?: (Ramp & { label: string; moment: string; solid: boolean }) | null;
+  /** Asked to be told a way it can't be yet: a montage with fewer than two things to cut between, a speed ramp with a clip playing (src/film-told.ts). */
+  untold?: "montage" | "ramp";
   /**
    * Told as a montage (src/film-montage.ts): the shot's stills in order,
    * each where the page reads it from, with the credit line it shows while
@@ -546,7 +548,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* Each cut's credit is on the frame while that cut is, when credits are on the picture. */
       /* Cut on the music (src/film-tempo.ts): its cuts begin on the bar lines of the film's music that fall inside the shot, and the pictures that get a bar are the ones that get on. With no beat to cut on, it is an equal share each. */
       /* Several clips under a line come in where its phrases start (src/film-pace.ts), while the film's rule for it is on. */
-      const phrased = isMontage && b.montage?.music && parts.beat ? musicEdges(barsIn(parts.beat, b.startS, whole), stills.length) : under && wide.pace && mode === "vo" ? phraseStarts(b.sound.text, b.readS ?? b.dur, stills.length, take ? sayAt(take) : null) : null;
+      const phrased = isMontage && b.montage?.music && parts.beat ? musicEdges(barsIn(parts.beat, b.startS, whole), stills.length) : under && wide.pace && mode === "vo" && b.device !== "montage" ? phraseStarts(b.sound.text, b.readS ?? b.dur, stills.length, take ? sayAt(take) : null) : null;
       /* And one somebody put on a word is cut to on it (decision 147). */
       const find0 = under ? (parts.finds ?? []).filter((x) => x.ref.section === s.id && x.ref.i === i).at(-1) : undefined, onWord = (c: FilmClip): string | undefined => toldLook(c, find0)?.on;
       const edges = under && mode === "vo" && !b.montage?.music ? cutsOnWords(phrased, stills.map((c) => (onWord(c) ? whenSaid(b.sound.text, onWord(c), b.readS ?? b.dur, null, take ? sayAt(take) : null) : null)), whole) : phrased;
@@ -612,6 +614,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         credit: montage ? null : creditOn ? credit : null,
         by: montage ? (montageBy.length ? `Credit: ${montageBy.join(", ")}` : null) : credit,
         ...(montage ? { montage } : {}),
+        ...(b.device === "montage" && !isMontage && (clip || photo) && !filmed ? { untold: "montage" as const } : b.device === "ramp" && !ramp && look === "clip" ? { untold: "ramp" as const } : {}),
         ...(voice ? { voice: { who: voice.who, credit: voice.credit, url: voice.url, licence: voice.licence } } : {}),
         ...(meet ? { speaker: { name: meet.who, sub: meet.sub, ...(b.startS < s.startS + CHAPTER_S ? { up: true as const } : {}) } } : {}),
         /* Words that move are the words on screen already: captions under them would say everything twice. */

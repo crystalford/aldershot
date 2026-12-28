@@ -29,6 +29,7 @@
  * chat pays for every word of it.
  */
 import { OVER_SAYS } from "./film-over.ts";
+import { toldSays } from "./film-told.ts";
 import { askX, postsToRead, readPosts, type AskPost } from "./film-posts.ts";
 import { KEEP_SAYS, keepShot, shelfOf, withKept } from "./shelf.ts";
 import { createProject, getProject, listProjects } from "./projects.ts";
@@ -147,6 +148,7 @@ export function swapSays(s: SwapSeen): string {
     ...lines.filter((l) => l.faces !== undefined).slice(0, 12).map((l) => `On “${cut(l.words || l.what)}” Face Lock ${l.faces ? "comes on" : "goes off"}.`),
     ...lines.filter((l) => l.stays !== undefined).slice(0, 12).map((l) => `On “${cut(l.words || l.what)}” it ${l.stays ? "holds on them after their last word" : "no longer holds on them"}.`),
     ...lines.filter((l) => l.over).slice(0, 12).map((l) => `On “${cut(l.words || l.what)}” ${OVER_SAYS(l.over!)}.`),
+    ...lines.filter((l) => l.told !== undefined).slice(0, 12).map((l) => `“${cut(l.words || l.what)}” ${toldSays(l.told!)}.`),
     ...lines.filter((l) => l.beside !== undefined).slice(0, 12).map((l) => `On “${cut(l.words || l.what)}” the clips are ${l.beside ? "side by side" : "one after another"}.`),
     ...lines.filter((l) => l.music).slice(0, 12).map((l) => `On “${cut(l.words || l.what)}” the music ${MUSIC_SAYS[l.music!]}.`),
     aside.length ? `${count(aside.length, "line")} would be set aside, kept with ${aside.length === 1 ? "its" : "their"} clips:\n${aside.slice(0, 15).map((l) => `- ${cut(l.words || l.what)}`).join("\n")}${aside.length > 15 ? `\n- and ${aside.length - 15} more` : ""}` : "Nothing would be set aside.",

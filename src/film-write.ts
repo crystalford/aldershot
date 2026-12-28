@@ -21,6 +21,7 @@ import { postAt } from "./film-post-at.ts";
 import { asksWritten } from "./film-finish.ts";
 import type { Wide } from "./film-wide.ts";
 import { overSays } from "./film-over.ts";
+import { shotTold, toldSaid } from "./film-told.ts";
 import { MUSIC_WORDS, cropSays, hostOf, lookSays, tenths } from "./film-cues.ts";
 import type { ComputedBlock, NextClip, SectionRule } from "./film-plan.ts";
 import { frozenLink } from "./film-script.ts";
@@ -53,7 +54,7 @@ function pieces(now: Pick<FilmNow, "film" | "rules">, shots?: Array<{ section: s
     const lines = s.blocks.map((b, i) => {
       /* What the music does goes under everything else the shot says; on the first shot, from a section's start, over it, as somebody writes it under a heading. */
       const m = b.own?.music, said = m && m !== "plain" ? `[${MUSIC_WORDS[m]}]` : "", text = shot(b, i);
-      const over = overSays(b.own?.over), whole = [text, ...over].join("\n");
+      const how = toldSaid(shotTold(b)), over = overSays(b.own?.over), whole = [text, ...(how ? [how] : []), ...over].join("\n");
       return said ? (i === 0 && (m === "hold" || m === "film") ? `${said}\n\n${whole}` : `${whole}\n${said}`) : whole;
     });
     function shot(b: ComputedBlock, i: number): string {

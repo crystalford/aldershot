@@ -58,7 +58,7 @@ export const SAME_RUN = 3;
 /** How many of a finding's shots are named: the first few, and the sentence carries the count. */
 export const PICTURE_SHOWS = 4;
 
-export type PictureCheck = "held" | "drawn" | "design" | "read" | "talk" | "uncut" | "again" | "brief" | "closer" | "cutins" | "worn" | "beat" | "busy" | "same";
+export type PictureCheck = "held" | "drawn" | "design" | "read" | "talk" | "uncut" | "again" | "brief" | "closer" | "cutins" | "worn" | "beat" | "busy" | "same" | "untold";
 export interface PictureItem { /** The shot, as "section:i". */ ref: string; startS: number; label: string; note: string }
 export interface PictureFinding { kind: PictureCheck; name: string; text: string; items: PictureItem[] }
 
@@ -77,6 +77,7 @@ export const PICTURE_CHECKS: Record<PictureCheck, string> = {
   beat: "Effects on a timer",
   busy: "A lot going on at once",
   same: "One video for a long time",
+  untold: "A move that has nothing to work with",
 };
 
 const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
@@ -132,6 +133,11 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
 
   const dense = shots.filter((s) => drawn(s) && s.dur > 0 && wordsOf(s).length / s.dur > MAX_CPS);
   if (dense.length) add("read", `${n(dense.length, "drawing has", "drawings have")} more words than can be read in the time ${dense.length === 1 ? "it is" : "they are"} on screen. Cut the words, or give the shot longer.`, dense.map((s) => item(s, `${wordsOf(s).length} characters in ${Math.round(s.dur)} seconds`)));
+
+  /* HOW A SHOT IS TOLD (decision 153), asked for where there is nothing to do it with. */
+  const one = shots.filter((s) => s.untold === "montage"), over = shots.filter((s) => s.untold === "ramp");
+  if (one.length) add("untold", `${n(one.length, "montage has", "montages have")} one clip, so there is nothing to cut to. Put another under the line, or take the montage off.`, one.map((s) => item(s, "one clip on it")));
+  if (over.length) add("untold", `${n(over.length, "speed ramp is", "speed ramps are")} on a shot with a clip playing, where the clock doesn’t show. Take the clip off, or the ramp.`, over.map((s) => item(s, "a clip is playing")));
 
   /* THE PACE (decision 111), in a film that has people heard in it. */
   const theirs = (s: PlayShot) => Boolean(s.clip?.sound);

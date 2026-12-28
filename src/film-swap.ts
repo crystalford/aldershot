@@ -37,6 +37,7 @@
  */
 
 import type { Over } from "./film-over.ts";
+import type { Told } from "./film-told.ts";
 import { parseFilmPlan, type FilmPlan, type MusicHere, type PlanBlock, type PlanSection, WORDS_PER_S, MIN_BLOCK_S } from "./film-plan.ts";
 import { withCue, type Cue } from "./film-cues.ts";
 import { oneShot, scriptToPlan, sentences, shotsOf } from "./film-script.ts";
@@ -62,6 +63,8 @@ export interface Swap {
   music: Array<{ at: string; music: MusicHere }>;
   /** And what it says is on the screen over a shot. */
   over: Array<{ at: string; over: Over }>;
+  /** And how it says a shot is told (src/film-told.ts). */
+  told: Array<{ at: string; told: Told }>;
   /** Shots the new script has no place for, in the old film's order. */
   aside: string[];
 }
@@ -117,7 +120,7 @@ export function swapScript(stored: FilmPlan, now: FilmPlan, script: string, titl
   const sectionOf = (b: PlanBlock | undefined): string | null => (b && origin.has(b) ? origin.get(b)!.split(":")[0] : null);
   const title0 = (id: string | null): string | null => now.sections.find((s) => s.id === id)?.title ?? null;
   /* A cue's words are one shot: the one that said exactly them, or a new one. One that is now to be heard from its clip isn't the line somebody was to read. */
-  const sounds = new Map<PlanBlock, MusicHere>(), overs = new Map<PlanBlock, Over>();
+  const sounds = new Map<PlanBlock, MusicHere>(), overs = new Map<PlanBlock, Over>(), tolds = new Map<PlanBlock, Told>();
   const cued = new Map<PlanBlock, Cue>(), stands = (at: string): PlanBlock => { const [s, i] = at.split(":"); return stored.sections.find((x) => x.id === s)!.blocks[Number(i)]; };
   const one = (line: string, cue: Cue): PlanBlock => {
     const was = spoken.find((w) => !used.has(w.at) && w.key === same(line) && (!cue.own || stands(w.at).sound.mode === "sync")), b = was ? oneShot(line) : withCue(oneShot(line), cue);
@@ -143,6 +146,7 @@ export function swapScript(stored: FilmPlan, now: FilmPlan, script: string, titl
     quiet,
     music: (b, m) => { sounds.set(b, m); },
     over: (b, o) => { overs.set(b, o); },
+    told: (b, t) => { tolds.set(b, t); },
     starts: (next, open) => {
       const at = sectionOf(next[0]);
       if (at && origin.get(next[0]) === first.get(at)) return true;
@@ -193,17 +197,17 @@ export function swapScript(stored: FilmPlan, now: FilmPlan, script: string, titl
   }
 
   let n = 0, next = past;
-  const cues: Swap["cues"] = [], music: Swap["music"] = [], over: Swap["over"] = [], moves: Move[] = [], whole: string[] = [], lines: Swap["lines"] = [], sections: PlanSection[] = [];
+  const cues: Swap["cues"] = [], music: Swap["music"] = [], over: Swap["over"] = [], told: Swap["told"] = [], moves: Move[] = [], whole: string[] = [], lines: Swap["lines"] = [], sections: PlanSection[] = [];
   let act = 0;
   const ownActs = laid.acts.length > 1 || laid.acts[0] !== title;
   for (const s of laid.sections) {
-    const row: Array<{ at: string | null; how: Kept | null; line: string; fresh: PlanBlock; cue?: Cue; music?: MusicHere; over?: Over }> = [];
+    const row: Array<{ at: string | null; how: Kept | null; line: string; fresh: PlanBlock; cue?: Cue; music?: MusicHere; over?: Over; told?: Told }> = [];
     /* A script that writes its own quiet shots says which there are: an old one it leaves out is out, not kept beside the line it stood by (decision 94). */
     const beside = (ats: string[] | undefined) => (writesQuiet ? [] : ats ?? []).forEach((at) => row.push({ at, how: "beside", line: "", fresh: stands(at) }));
     for (const b of s.blocks) {
-      const cue = cued.get(made[n]), sound = sounds.get(made[n]), said = overs.get(made[n]), o = from[n++];
+      const cue = cued.get(made[n]), sound = sounds.get(made[n]), said = overs.get(made[n]), how = tolds.get(made[n]), o = from[n++];
       if (o) beside(before.get(o.at));
-      row.push({ at: o?.at ?? null, how: o?.how ?? null, line: b.sound.text, fresh: b, cue, ...(sound ? { music: sound } : {}), ...(said ? { over: said } : {}) });
+      row.push({ at: o?.at ?? null, how: o?.how ?? null, line: b.sound.text, fresh: b, cue, ...(sound ? { music: sound } : {}), ...(said ? { over: said } : {}), ...(how ? { told: how } : {}) });
       if (o) beside(after.get(o.at));
     }
     /* Whole: every shot the old section had, in its order, and nothing else. */
@@ -215,7 +219,7 @@ export function swapScript(stored: FilmPlan, now: FilmPlan, script: string, titl
     const id = stays ? old!.id : `s${++next}`;
     const at = (i: number) => `${id}:${i}`;
     row.forEach((r, i) => { if (r.cue) cues.push({ at: at(i), cue: r.cue, kept: r.at !== null }); });
-    row.forEach((r, i) => { if (r.music) music.push({ at: at(i), music: r.music }); if (r.over) over.push({ at: at(i), over: r.over }); });
+    row.forEach((r, i) => { if (r.music) music.push({ at: at(i), music: r.music }); if (r.over) over.push({ at: at(i), over: r.over }); if (r.told) told.push({ at: at(i), told: r.told }); });
     row.forEach((r, i) => { if (r.at) { moves.push({ to: at(i), from: r.at, how: r.how! }); placed.add(r.at); } });
     if (stays) {
       whole.push(id);
@@ -250,5 +254,5 @@ export function swapScript(stored: FilmPlan, now: FilmPlan, script: string, titl
     sections: sections.map((s) => ({ ...s, act: live.indexOf(s.act) })),
   });
   const aside = now.sections.flatMap((s) => s.blocks.map((_, i) => `${s.id}:${i}`)).filter((at) => !placed.has(at));
-  return { plan, moves, whole, lines, aside, cues, music, over };
+  return { plan, moves, whole, lines, aside, cues, music, over, told };
 }
