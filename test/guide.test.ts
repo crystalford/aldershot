@@ -4,6 +4,7 @@
  * still moved over has an entry; and every example works.
  */
 import assert from "node:assert/strict";
+import { readdirSync, statSync } from "node:fs";
 import test from "node:test";
 import { TOOLS } from "../src/connect-tools.ts";
 import { BARE, cuesIn, KINDS, MUSIC_WORDS, OVER_CUES, QUIET } from "../src/film-cues.ts";
@@ -57,4 +58,12 @@ test("the page has every entry once, by an address of its own, and nothing typed
   assert.equal(ids.length, items.length + TOOLS.length);
   assert.equal(new Set(ids).size, ids.length);
   assert.ok(!html.includes("undefined"));
+});
+
+test("every clip the manual shows is there with its still, and every clip there is shown", () => {
+  const shown = GUIDE.flatMap((g) => g.items).flatMap((a) => (a.see ? [a.see] : [])), there = readdirSync("public/assets/moves");
+  assert.ok(shown.length >= 9);
+  assert.deepEqual(shown.flatMap((n) => [`${n}.jpg`, `${n}.mp4`]).sort(), [...there].sort());
+  /* Small enough that opening the manual on a phone isn't a download. */
+  for (const f of there) assert.ok(statSync(`public/assets/moves/${f}`).size < (f.endsWith(".mp4") ? 500_000 : 40_000), f);
 });

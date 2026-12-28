@@ -10,6 +10,7 @@
  * and the files say so rather than leave it out (invariant 4); and nothing
  * claims a video that wasn't rendered.
  */
+import { shotCues } from "../src/film-captions.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
@@ -51,6 +52,16 @@ test("captions: split at sentence ends, then at 42 characters, each timed by its
   assert.ok(Math.abs(got[0].b - got[0].a - (10 * got[0].text.length) / chars) < 1e-9);
   /* A word longer than a caption is a caption of its own, not lost. */
   assert.deepEqual(cues("Pneumonoultramicroscopicsilicovolcanoconiosis-and-then-some is long.", 0, 4).map((c) => c.text), ["Pneumonoultramicroscopicsilicovolcanoconiosis-and-then-some", "is long."]);
+  /* No word is left by itself: a sentence too long for one is shared out evenly, and turns where it pauses. */
+  const lines = (t: string) => cues(t, 0, 4).map((c) => c.text);
+  assert.deepEqual(lines("They were too sad, or too late, or too angry."), ["They were too sad,", "or too late, or too angry."]);
+  assert.deepEqual(lines("Does she have to do this every morning, Barbara?"), ["Does she have to do this", "every morning, Barbara?"]);
+  assert.deepEqual(lines("Not one of these films ever asks her what is wrong."), ["Not one of these films ever", "asks her what is wrong."]);
+  const long = "It went on like that for years, and nobody who worked there could say when it had started or who had been the first one to notice.";
+  assert.ok(lines(long).every((l) => l.length <= 42 && l.split(" ").length > 2) && lines(long).join(" ") === long, lines(long).join(" / "));
+  assert.deepEqual([lines(""), lines("   ")], [[], []]);
+  /* Never on into the next shot, which a line cut into can leave a breath of less than nothing for. */
+  assert.deepEqual([shotCues({ captions: true, dur: 4, breath: -1, sound: { text: "Barbara?" } }), shotCues({ captions: true, dur: 4, breath: 1, sound: { text: "Barbara?" } }), shotCues({ captions: false, dur: 4, sound: { text: "Barbara?" } })], [[{ a: 0, b: 4, text: "Barbara?" }], [{ a: 0, b: 3, text: "Barbara?" }], []]);
   assert.deepEqual([srtTime(0), srtTime(3723.5), srtTime(59.9996)], ["00:00:00,000", "01:02:03,500", "00:01:00,000"]);
   assert.equal(srt([{ a: 0, b: 1.5, text: "One" }, { a: 1.5, b: 3, text: "Two" }]), "1\n00:00:00,000 --> 00:00:01,500\nOne\n\n2\n00:00:01,500 --> 00:00:03,000\nTwo\n");
   /* The film's: every line of yours, in order, never past the film — and not a description of what someone else says. */

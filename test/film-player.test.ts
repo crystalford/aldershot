@@ -11,6 +11,7 @@
  * is taken from a find (invariant 9; how a cleared one plays is in
  * test/find-embed.test.ts).
  */
+import { shotCues } from "../src/film-captions.ts";
 import { facesOf } from "../src/film-face.ts";
 import { roughShots } from "../src/film-scenes.ts";
 import { meet } from "../src/material-use.ts";
@@ -431,14 +432,15 @@ test("the script obeys them: black clears over a section's first shot, the credi
   assert.equal(p.hidden("now-credit"), false);
   assert.equal(p.text("now-credit"), credited.credit);
 
-  /* Captions: the last seven words said so far, at 2.5 words a second. */
+  /* Captions: the ones the file has, at the times it has them (src/film-captions.ts). */
   const spoken = list.find((x) => x.captions && x.sound.text.split(/\s+/).length > 12 && x.dur > 5)!;
-  const ws = spoken.sound.text.split(/\s+/).filter(Boolean);
+  const caps = shotCues(spoken);
+  assert.ok(caps.length > 1, "a line with more than one");
   p.clickPlayFrom(spoken.startS);
-  p.run(4000);
-  assert.equal(p.hidden("now-caps"), false);
-  const said = Math.floor(4.01 * 2.5) + 1;
-  assert.equal(p.caps(), ws.slice(said - 7, said).join(" "));
+  p.run(100);
+  assert.deepEqual([p.hidden("now-caps"), p.caps()], [false, caps[0].text]);
+  p.run(Math.round((caps[1].a + 0.2) * 1000));
+  assert.deepEqual([p.hidden("now-caps"), p.caps()], [false, caps[1].text]);
   /* And none on a shot with nothing spoken in your voice. */
   const quiet = list.find((x) => !x.captions)!;
   p.clickPlayFrom(quiet.startS);
