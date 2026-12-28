@@ -165,3 +165,19 @@ test("the shot's page puts one where the press was, and takes it off", async () 
   assert.match(html, /Ring round a place in it saying “This”/);
   assert.match(html, /data-from="5" data-len="[\d.]+" data-box="0 0 1 1"/);
 });
+
+test("LIGHT ACROSS A CUT (decision 129): over the end of one shot and the start of the next, brightest at the cut, and nowhere else", async () => {
+  const f = await film("[light sweep]", "It was winter for a long time after that.\n\n"), [a, b] = await f.shots(), bright = (m: DrawnMark[] | undefined, t: number) => Number(/fill-opacity="([\d.]+)"/.exec(markSvg(m ?? [], t, "x"))?.[1] ?? 0);
+  assert.deepEqual([a.marks!.length, b.marks!.length], [1, 1]);
+  assert.equal(bright(a.marks, a.dur - 0.3), 0);
+  assert.ok(bright(a.marks, a.dur - 0.15) < bright(a.marks, a.dur - 0.02) && bright(a.marks, a.dur - 0.01) > 0.12 && Math.abs(bright(a.marks, a.dur - 0.001) - bright(b.marks, 0)) < 0.01, "it carries over the cut");
+  assert.ok(bright(b.marks, 0.2) < bright(b.marks, 0.02) && bright(b.marks, 0.4) === 0);
+  assert.match(filmScript(await f.now()), /\n\[light sweep\]/);
+  const ref = { section: "s1", i: 1 }, press = async (does: string) => changeOver(f.db, { id: f.id, title: "One" }, (await getFilmPlan(f.db, f.id))!, ref, { does, text: "", on: "", k: 0 });
+  await press("sweep-off");
+  assert.ok((await f.shots()).every((s) => !s.marks));
+  await press("sweep");
+  assert.equal((await f.shots())[1].marks!.length, 1);
+  const first = await film("[light sweep]");
+  assert.ok(!(await first.shots())[0].marks, "nothing to come across from at the start of a film");
+});

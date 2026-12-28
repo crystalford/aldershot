@@ -89,7 +89,7 @@ test("it is chosen on the shot's page too, and taken back there", async () => {
 const vo = (startS: number, o: Partial<PlayShot> = {}): PlayShot => ({ section: "s", startS, dur: 6, look: "picture", clip: null, sound: { mode: "vo", says: "", text: "", take: null }, ...o }) as unknown as PlayShot;
 const them = { look: "clip", clip: { src: "", fromS: 0, durS: 60, sound: true }, sound: { mode: "sync", says: "", text: "", take: null } } as unknown as Partial<PlayShot>;
 const on = { music: true, touches: false, first: true };
-const levelAt = (s: { levels: Array<[number, number]> }, t: number): number => s.levels.filter(([at]) => at <= t).at(-1)![1];
+const levelAt = (s: { levels: Array<[number, number, 1?]> }, t: number): number => s.levels.filter(([at]) => at <= t).at(-1)![1];
 
 test("hold music goes on under somebody talking, where the film's own stops for them, and is the only music there is while it is on", () => {
   const own = underscoreOf([vo(0), vo(6, them), vo(12)], on)!, held = underscoreOf([vo(0), vo(6, { ...them, music: "hold" }), vo(12), vo(18, { music: "film" })], on)!;

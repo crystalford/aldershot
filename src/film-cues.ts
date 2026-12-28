@@ -52,9 +52,9 @@ export const OVER_CUES = ["on screen", "closer", "circle", "arrow"] as const;
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*(side by side|run it back|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
-export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back"]);
+export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep"]);
 /** What the music does (decision 109), as a script says it. */
-export const MUSIC_WORDS: Record<Exclude<MusicHere, "plain">, string> = { up: "music up", down: "music down", none: "no music", hold: "hold music", film: "music back" };
+export const MUSIC_WORDS: Record<Exclude<MusicHere, "plain">, string> = { up: "music up", down: "music down", none: "no music", out: "sound out", hold: "hold music", film: "music back" };
 const MUSIC_SAID = new Map(Object.entries(MUSIC_WORDS).map(([k, v]) => [v, k as MusicHere]));
 /** A paragraph that is one of these and nothing else still goes with the words above it (src/film-script.ts). */
 export const BARE_CUE = new RegExp(`^\\[\\s*(?:[a-z]+(?: [a-z]+)?\\s*:|run it back\\s*:|(?:${[...BARE, ...MUSIC_SAID.keys()].join("|")})\\s*\\])`, "i");
@@ -264,6 +264,13 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
     }
     const bare = m[1].toLowerCase().replace(/\s+/g, " ");
     if (m[2] === undefined && !BARE.has(bare)) continue;
+    if (m[2] === undefined && bare === "light sweep") {
+      const words = paragraph.slice(at, m.index).trim();
+      if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
+      at = m.index + m[0].length;
+      (open.over ??= {}).sweep = true;
+      continue;
+    }
     if (m[2] === undefined && bare === "face lock") {
       /* Every clip under these words, however many there are. */
       const words = paragraph.slice(at, m.index).trim(), on = words ? undefined : open?.cues.at(-1) ?? open?.quiet.at(-1);
@@ -376,11 +383,12 @@ Rules:
 - To put a few words of mine on the screen over somebody talking, or over my own line, write [on screen: He voted against it. Twice. | on "never"] under it. "on" is the word it comes up on, out of the words that are being said; leave it out and it is there from the start. It is for correcting them as they say it, or saying what it means. Under ten words, and nothing the film can't back up. It never just repeats what is being said.
 - To point at something in a clip, write [circle: the face | "Eleven years. No comment." | on "never"] or [arrow: 62 40 | "The date"] under it. "the face" goes round the face in the picture and stays with it as they move; otherwise give how far across and down the picture it is in hundredths, and for a ring a third number for how wide. The words beside it and the word it comes up on can both be left out. Look at the shot first: a ring in the wrong place is worse than none. One or two in a film, and only where a viewer would miss it.
 - To jump the picture in on one word, write [closer: "never"] under the words it is in. At most one in half a minute.
+- To have light go across the cut into a shot, write [light sweep] under its line. It is for one big change of place or time, once or twice in a film. A plain cut is nearly always better.
 - To stay on somebody after they finish, with nothing said and the music out, write [hold] under their clip. Once or twice in a film.
 - To have somebody say it again, write [run it back: "the words to hear again"] on its own straight after their clip. The picture runs back and they say it again, closer. No link or time is needed: it is the clip above. The words must be exactly theirs, from what was just heard.
 - To answer what I just said with a line out of a film or a show, the way a commentary video does, write [cut in: the line, word for word | https://link | 0:03-0:04.5 | what it is from] under my words. It lands on my last word with the music out, plays its line with its own sound, and cuts straight back to me. One to three seconds. A joke works once: no more than one or two a minute, and only a line that answers what I said. Never guess the time; find_line finds it.
 - If I've said I have something on my Aldershot shelf, write [kept: its name] on its own under the words it goes with, in place of a clip. Only a name I gave you or read_shelf lists.
-- To say what the music does, write one of these on its own under the words it goes with: [music up], [music down] or [no music] for that line; [hold music] for a cheerful telephone tune from that line to the end of the section, and [music back] to end it sooner. To have it from the start of a section, put it straight under the heading. Most lines need none.
+- To say what the music does, write one of these on its own under the words it goes with: [music up], [music down] or [no music] for that line; [sound out] to have everything stop dead just before it, a moment of nothing, and the line said into that; [hold music] for a cheerful telephone tune from that line to the end of the section, and [music back] to end it sooner. To have it from the start of a section, put it straight under the heading. Most lines need none.
 - For a clip that is heard, a time can go to a tenth of a second, and then it starts and stops exactly there: 1:18-1:31.5.
 - To bleep a word in a clip that is heard, say when it starts and ends in the video, to a tenth of a second: bleep 20:45.2-20:45.7. Put a comma between two of them. Only if you know the times.
 - Give the start and end time of the part to use, as minutes and seconds. Leave the time out if you haven't checked it. Don't guess one.

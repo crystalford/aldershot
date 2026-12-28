@@ -53,6 +53,7 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
       const at = ask.does === "face" ? "face" : (ask.place ?? [50, 50]).slice(0, ask.does === "arrow" ? 2 : 3).map((n) => Math.round(n)), m = markOf({ shape: ask.does === "arrow" ? "arrow" : "circle", at, ...(ask.text ? { text: ask.text } : {}), ...(ask.on ? { on: ask.on } : {}) });
       return m ? put({ ...had, marks: [...marks, m] }) : null;
     }
+    case "sweep": case "sweep-off": { const { sweep: _s, ...rest } = had; return put(ask.does === "sweep" ? { ...rest, sweep: true } : rest); }
     case "mark-off": return put({ ...had, marks: marks.filter((_, k) => k !== ask.k) });
     case "hold": case "hold-off": await setClipMark(db, project.id, plan, ref, "linger", ask.does === "hold"); return null;
     case "back": case "cold": {

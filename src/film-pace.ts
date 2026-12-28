@@ -40,6 +40,8 @@ export const BREATH = {
   recorded: 0.25,
 } as const;
 
+/** How long there is nothing at all before a line everything stops dead for (src/film-music.ts, stopsDead). */
+export const DEAD_S = 0.9;
 /** How long the picture takes to run back to where somebody is heard again from. */
 export const BACK_S = 0.5;
 const r2 = (n: number): number => Math.round(n * 100) / 100;
@@ -60,6 +62,9 @@ export function breathAfter(b: ComputedBlock, next: ComputedBlock | null, toTheW
   const full = (runsOn(b.sound.text) && next ? BREATH.runOn : BREATH.line) + (next && ownWords(next) ? BREATH.before : 0) + (next ? 0 : BREATH.section);
   return r2(b.sound.status === "rec" && !toTheWord ? full * BREATH.recorded : full);
 }
+
+/** Before one of those the picture stays a little longer than a breath: long enough to notice there is nothing. */
+const dead = (next: ComputedBlock | undefined, b: ComputedBlock, own: number): number => (next?.own?.music === "out" && said(b) ? Math.max(own, DEAD_S) : own);
 
 /** How long a shot is on screen: its own length and its breath. */
 export const onScreenS = (b: Pick<ComputedBlock, "dur" | "breath">): number => r2(b.dur + (b.breath ?? 0));
@@ -107,11 +112,11 @@ export function breathe(film: ComputedFilm, o: { on: boolean; scenes?: ReadonlyS
     const extra = after ? asked.get(after.id) ?? 0 : 0, scene = o.scenes?.has(s.id) ?? false;
     const blocks = s.blocks.map((b, i) => {
       const read = o.on && !scene && b.sound.mode === "vo" ? o.reads?.get(`${s.id}:${i}`) : undefined;
-      const own = o.on && !scene && !(k === film.sections.length - 1 && i === last) ? breathAfter(b, s.blocks[i + 1] ?? null, read !== undefined, { this: o.cutIns?.has(`${s.id}:${i}`), next: o.cutIns?.has(`${s.id}:${i + 1}`), again: o.agains?.has(`${s.id}:${i + 1}`), linger: o.lingers?.get(`${s.id}:${i}`) }) : read !== undefined ? BREATH.section : 0;
+      const own = o.on && !scene && !(k === film.sections.length - 1 && i === last) ? dead(s.blocks[i + 1], b, breathAfter(b, s.blocks[i + 1] ?? null, read !== undefined, { this: o.cutIns?.has(`${s.id}:${i}`), next: o.cutIns?.has(`${s.id}:${i + 1}`), again: o.agains?.has(`${s.id}:${i + 1}`), linger: o.lingers?.get(`${s.id}:${i}`) })) : read !== undefined ? BREATH.section : 0;
       /* A clip that stops exactly where the script says is on for that long and not the whole second it was rounded up to; and one cut straight to another piece of the same video has nothing between them. */
       const told = o.on && !scene ? o.exact?.get(`${s.id}:${i}`) : undefined, then = o.exact?.get(`${s.id}:${i + 1}`);
       /* A recorded line is on from its first word to its last, whatever the shot was planned as (decision 103). */
-      const over = told ? r2(told.s - b.dur) : read !== undefined ? r2(read - b.dur) : 0, rest = told && then && then.from === told.from && !o.agains?.has(`${s.id}:${i + 1}`) && !o.lingers?.has(`${s.id}:${i}`) ? 0 : own;
+      const over = told ? r2(told.s - b.dur) : read !== undefined ? r2(read - b.dur) : 0, rest = told && then && then.from === told.from && !o.agains?.has(`${s.id}:${i + 1}`) && !o.lingers?.has(`${s.id}:${i}`) && s.blocks[i + 1]?.own?.music !== "out" ? 0 : own;
       /* A scene's last picture isn't stretched: its clock is its own. The space goes nowhere rather than out of step. */
       const breath = r2(over + rest + (i === last && !scene ? extra : 0));
       const c = { ...b, startS: r2(at), endS: r2(at + b.dur + breath), ...(breath ? { breath } : {}), ...(read !== undefined ? { readS: read } : {}) };

@@ -508,7 +508,7 @@ function claimForm(projectId: string, at: string, c: NonNullable<ShotPageData["c
  * words on top, name strap and you in a corner (nothing draws them), fade up
  * and dip to black, and going out (the player and the render only come in).
  */
-const MUSIC_PICK: ReadonlyArray<[MusicHere, string]> = [["plain", "As the film has it"], ["up", "Up on this shot"], ["down", "Down on this shot"], ["none", "None on this shot"], ["hold", "Hold music from here, to the end of the section"], ["film", "Back to the film’s own from here"]];
+const MUSIC_PICK: ReadonlyArray<[MusicHere, string]> = [["plain", "As the film has it"], ["up", "Up on this shot"], ["down", "Down on this shot"], ["none", "None on this shot"], ["out", "Stops dead before this shot"], ["hold", "Hold music from here, to the end of the section"], ["film", "Back to the film’s own from here"]];
 function onTop(d: ShotPageData, head: string): string {
   const wide = d.wide;
   if (!wide) return "";

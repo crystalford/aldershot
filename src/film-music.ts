@@ -24,6 +24,7 @@
  *
  * KEPT, NEVER DELETED (invariant 6): taking the music off marks the row.
  */
+import { DEAD_S } from "./film-pace.ts";
 import type { PlayShot } from "./film-player.ts";
 import type { TempoRow } from "./film-tempo.ts";
 
@@ -81,22 +82,44 @@ export const musicSrc = (m: Pick<FilmMusic, "key">): string => `/media/${m.key}`
 export function musicLevel(s: Pick<PlayShot, "look" | "sound" | "music" | "clip">): number {
   if (s.look === "credits") return MUSIC_FULL;
   /* Out under a line cut in to answer somebody, so the line is all there is; and out where the script says. */
-  if (s.music === "none" || s.clip?.cutin || s.clip?.linger) return 0;
+  if (s.music === "none" || s.music === "out" || s.clip?.cutin || s.clip?.linger) return 0;
   if (s.sound.mode === "breathe") return MUSIC_FULL;
   if (s.sound.mode === "silence") return 0;
   return MUSIC_UNDER;
 }
 
 /** The film's music levels as runs of time: neighbours at the same level joined, in film time. What the encoder is sent. */
-export function musicSpans(shots: PlayShot[]): Array<{ start: number; end: number; level: number }> {
-  const out: Array<{ start: number; end: number; level: number }> = [];
-  for (const s of shots) {
-    const level = musicLevel(s);
+export function musicSpans(shots: PlayShot[]): Array<{ start: number; end: number; level: number; dead?: true }> {
+  const out: Array<{ start: number; end: number; level: number; dead?: true }> = [];
+  const run = (start: number, end: number, level: number, dead = false): void => {
     const last = out[out.length - 1];
-    if (last && last.level === level && Math.abs(last.end - s.startS) < 0.001) last.end = s.startS + s.dur;
-    else out.push({ start: s.startS, end: s.startS + s.dur, level });
+    if (last && last.level === level && Math.abs(last.end - start) < 0.001) last.end = end;
+    else out.push({ start, end, level, ...(dead ? { dead: true as const } : {}) });
+  };
+  for (const s of shots) {
+    const cut = s.dead === undefined ? s.dur : s.dead;
+    if (cut > 0) run(s.startS, s.startS + cut, musicLevel(s));
+    if (cut < s.dur) run(s.startS + cut, s.startS + s.dur, 0, true);
   }
   return out;
+}
+
+/**
+ * STOPS DEAD (decision 128): everything playing stops at once on the last
+ * word before a line, there is a moment of nothing, and the line is said into
+ * it. Not a fade: a fade is the music ending, and this is it being taken away.
+ * The shot before is told when; the moment itself is a breath (film-pace.ts).
+ */
+/** A hair after the last word, so its end isn't clipped. */
+const AFTER_WORD_S = 0.12;
+export function stopsDead(shots: PlayShot[]): PlayShot[] {
+  return shots.map((s, k) => {
+    const next = shots[k + 1];
+    if (next?.music !== "out" || s.music === "out" || !s.section) return s;
+    /* Where somebody is heard in a clip, their last word is known; under a line of ours it is where the breath starts. */
+    const said = s.clip?.sound && s.heard ? s.heard.to : s.dur - Math.min(DEAD_S, s.breath ?? 0);
+    return { ...s, dead: Math.round(Math.max(0, Math.min(s.dur - 0.05, said + (s.dur - said > 0.3 ? AFTER_WORD_S : 0))) * 100) / 100 };
+  });
 }
 
 /** What the Rules page says the music does, counted from the film as it stands. */

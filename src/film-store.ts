@@ -156,7 +156,7 @@ function marked(finds: Find[], clips: FilmClip[]): { cutIns: Set<string>; agains
   return { cutIns: of("cutin"), agains: of("again"), lingers: new Map([...by].flatMap(([at, l]) => (l?.linger ? [[at, l.linger] as const] : []))) };
 }
 /** What the music does on a shot, to finish "the music …". */
-export const MUSIC_SAYS: Record<MusicHere, string> = { up: "comes up", down: "goes down", none: "stops", hold: "is hold music from here to the end of the section", film: "is the film’s own again from here", plain: "does as the film has it" };
+export const MUSIC_SAYS: Record<MusicHere, string> = { up: "comes up", down: "goes down", none: "stops", out: "stops dead just before it and is out under it", hold: "is hold music from here to the end of the section", film: "is the film’s own again from here", plain: "does as the film has it" };
 export const overRule = (plan: FilmPlan, o: FilmOf["over"][number]): RuleBody => ({ kind: "shot", section: o.section, block: o.i, own: { over: o.over }, text: `“${plan.sections.find((s) => s.id === o.section)?.title ?? o.section}”, shot ${o.i + 1}: ${OVER_SAYS(o.over)}.` });
 export const musicRule = (plan: FilmPlan, m: FilmOf["music"][number]): RuleBody => ({ kind: "shot", section: m.section, block: m.i, own: { music: m.music }, text: `“${plan.sections.find((s) => s.id === m.section)?.title ?? m.section}”, shot ${m.i + 1}: the music ${MUSIC_SAYS[m.music]}.` });
 export const linkRule = (plan: FilmPlan, l: FilmOf["links"][number]): RuleBody => ({ kind: "link", section: l.section, block: l.i, link: l.link, text: `“${plan.sections.find((s) => s.id === l.section)?.title ?? l.section}”, shot ${l.i + 1}: linked to ${l.link.url}.` });

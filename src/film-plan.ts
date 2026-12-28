@@ -96,7 +96,7 @@ export interface ShotOwn {
   /** Words on the screen, and the words the picture jumps in on (src/film-over.ts). Empty takes back what was. */
   over?: Over;
 }
-export const MUSIC_HERE = ["up", "down", "none", "hold", "film", "plain"] as const;
+export const MUSIC_HERE = ["up", "down", "none", "out", "hold", "film", "plain"] as const;
 export type MusicHere = (typeof MUSIC_HERE)[number];
 
 /**
