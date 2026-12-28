@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { ahead, readAhead } from "../src/read-ahead.ts";
+import { ahead, behind, readAhead } from "../src/read-ahead.ts";
 import { fakeD1 } from "./helpers/fake-d1.ts";
 
 function made() {
@@ -82,13 +82,15 @@ test("one that fails ahead fails where it is asked for, and not before", async (
   await assert.rejects(async () => bad());
 });
 
-test("the film's page and a shot's page read ahead, and hand the work they start the database itself", () => {
-  const s = readFileSync("src/index.ts", "utf8");
+test("the film's page and a shot's page read ahead, and a job they start is handed the database itself", () => {
+  const s = readFileSync("src/index.ts", "utf8"), { real, db } = made();
   for (const route of ['app.get("/p/:id/film", async', 'app.get("/p/:id/film/shot", async']) {
     const at = s.indexOf(route), body = s.slice(at, s.indexOf("\n});\n", at));
-    assert.match(body, /const env = \{ \.\.\.c\.env, DB: readAhead\(c\.env\.DB\) \} as Env/);
-    assert.match(body, /ahead\(\.\.\.filmReads\(env\.DB, id0\)\)/);
-    assert.ok(!/dispatch\(env/.test(body), "a job outlives the page, and what the page remembers");
-    assert.equal((body.match(/c\.env\.DB/g) ?? []).length, 2, "everything else on it goes through the one that remembers");
+    assert.match(body, /c\.env = \{ \.\.\.c\.env, DB: readAhead\(c\.env\.DB\) \};/);
+    assert.match(body, /ahead\(\.\.\.filmReads\(c\.env\.DB, id0\)\)/);
   }
+  assert.equal(behind(db), real);
+  assert.equal(behind(real), real, "one that remembers nothing is itself");
+  const q = readFileSync("src/queue.ts", "utf8"), door = q.slice(q.indexOf("export async function dispatch("));
+  assert.ok(door.indexOf("DB: behind(env.DB)") > 0 && door.indexOf("DB: behind(env.DB)") < door.indexOf("underCap(env.DB"), "before anything is asked of it");
 });

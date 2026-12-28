@@ -16,7 +16,9 @@
 type Kept = { sql: string; answer: Promise<unknown> };
 const READS = /^\s*select\b/i, WRITTEN = /\b(?:insert\s+(?:or\s+\w+\s+)?into|replace\s+into|update(?:\s+or\s+\w+)?|delete\s+from)\s+["`[]?(\w+)/gi;
 const ASKS = new Set(["all", "first", "run", "raw"]);
-const TRUE = Symbol("the statement itself");
+const TRUE = Symbol("the statement itself"), BEHIND = Symbol("the database itself");
+/** The database behind one of these, for a job a page starts: a job outlives the page and what the page remembers. Any other is itself. */
+export const behind = (db: D1Database): D1Database => (db as unknown as Record<symbol, D1Database | undefined>)?.[BEHIND] ?? db;
 
 export function readAhead(real: D1Database): D1Database {
   const kept = new Map<string, Kept>();
@@ -49,6 +51,7 @@ export function readAhead(real: D1Database): D1Database {
     });
   return new Proxy(real, {
     get(t, k) {
+      if (k === BEHIND) return t;
       if (k === "prepare") return (sql: string) => statement(t.prepare(sql), sql, "");
       if (k === "batch")
         return (list: D1PreparedStatement[]) => {

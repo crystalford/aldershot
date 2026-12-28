@@ -39,6 +39,7 @@ import { runJudge } from "./judge-run.ts";
 import { runTake } from "./take-run.ts";
 import { runFilmTake } from "./film-take-run.ts";
 import { runFilmWords } from "./film-words.ts";
+import { behind } from "./read-ahead.ts";
 import { runFilmLight } from "./film-light.ts";
 import { runFilmFaces } from "./film-faces.ts";
 import { runFilmDraw } from "./film-drawings.ts";
@@ -657,6 +658,8 @@ export async function dispatch(
    * the refusal lands on the job the person is watching, with the sentence
    * that says what to do about it.
    */
+  /* A page that reads ahead (src/read-ahead.ts) hands on the database and not its memory of it: the job is still going when the page is gone. */
+  env = { ...env, DB: behind(env.DB) };
   const cap = await underCap(env.DB, msg.userId);
   if (!cap.allowed) {
     await failJob(env.DB, msg.jobId, cap.says);
