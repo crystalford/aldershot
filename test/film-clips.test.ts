@@ -424,7 +424,7 @@ test("the render and the player's page: the encoder is told the clip is heard, a
   /* The encoder: heard only when asked and the file has sound; its sound padded to the shot's end, from where the clip comes in. */
   const enc = readFileSync("container/render.mjs", "utf8");
   assert.match(enc, /const own = cut\.clip\.sound === true && \(await probeHasAudio\(at\(cut\.url\)\)\);/);
-  assert.match(enc, /\.\.\.\(own\s+\? \["-filter_complex", pic \+ heardAs, "-map", "\[v\]", "-map", "\[a\]"\]/);
+  assert.match(enc, /\.\.\.\(own\s+\? \[\.\.\.cin, "-filter_complex", pic \+ heardAs, "-map", "\[v\]", "-map", "\[a\]"\]/);
   assert.match(enc, /: ";\[0:a\]aformat=[^"]*," \+ gate \+ "apad,atrim=0:" \+ holdS\.toFixed\(3\) \+ "\[a\]";/, "with no word bleeped it is heard as it is");
 });
 

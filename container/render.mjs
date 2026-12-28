@@ -499,7 +499,7 @@ function render(plan, res) {
       /* A montage's videos are sources too (src/film-render.ts, montageClips). */
       const montageUrls = (c) => (c.montageClips && Array.isArray(c.montageClips.pieces) ? c.montageClips.pieces.map((p) => p && p.url).filter(Boolean) : []);
       /* And a take laid over its shot (inset), which is usually the voice's own file under a second signature. */
-      const wanted = [...new Set(cuts.flatMap((c) => [c.url, c.voiceUrl, c.inset && c.inset.url, c.mix && c.mix.url, ...montageUrls(c)]).filter(Boolean))];
+      const wanted = [...new Set(cuts.flatMap((c) => [c.url, c.voiceUrl, c.inset && c.inset.url, c.mix && c.mix.url, c.cutout && c.cutout.url, ...montageUrls(c)]).filter(Boolean))];
       const local = new Map();
       let fetched = 0;
       /* Spent down as each source lands, so ten videos share one disk rather
@@ -529,6 +529,8 @@ function render(plan, res) {
       for (const url of new Set(cuts.flatMap((c) => [c.url, c.mix && c.mix.url, ...montageUrls(c)]).filter(Boolean))) {
         shapes.set(url, await probeShape(at(url)));
       }
+      /* One with somebody cut out of it is a picture above and where they are below: its shape is the shape of one of them. */
+      for (const c of cuts) if (c.cutout && c.cutout.url && Number(c.cutout.w) > 0 && Number(c.cutout.h) > 0) shapes.set(c.cutout.url, { w: Number(c.cutout.w), h: Number(c.cutout.h) });
 
       job.stage = "cutting";
       const parts = new Array(cuts.length);
@@ -1018,7 +1020,28 @@ function render(plan, res) {
           const overPath = await rasterise(cut.clip.over, i);
           const own = cut.clip.sound === true && (await probeHasAudio(at(cut.url)));
           const filled = viewFor(cut.url, cut.clip.view, cut.clip.from, holdS);
-          const pic = "[0:v]" + (filled || vf) + ",fps=30,tpad=stop_mode=clone:stop_duration=" + holdS.toFixed(3) + (filled ? driftFor(cut.clip.view, holdS, cut.url, cut.clip.from) : "") + "[p];[p][1:v]overlay=format=auto,format=yuv420p[v]";
+          /*
+           * WHOEVER IS IN IT, CUT OUT OF IT (src/film-cutout.ts, decision 149):
+           * the clip itself, framed as ever, taken in two. Under, what is
+           * round them: grey where it is asked for, and the words that stand
+           * behind them. Over that, them, by where the cut-out video says they
+           * are, framed the same way at the same moment. The film's own
+           * picture is what is seen, at its own size; only the edge is theirs.
+           */
+          const co = cut.cutout && cut.cutout.url && Number(cut.cutout.from) >= 0 ? cut.cutout : null, cwords = co ? (Array.isArray(co.words) ? co.words : []).filter((x) => x && typeof x.svg === "string" && x.svg.startsWith("<svg") && Number(x.at) >= 0 && Number(x.till) > Number(x.at)).slice(0, 6) : [];
+          const third = own ? 2 : 3, cpngs = [];
+          for (let k = 0; k < cwords.length; k++) cpngs.push(await rasterise(cwords[k].svg, 60000 + i * 10 + k));
+          const lay = (from, tag, plain) => {
+            const { tone: _t, ...untoned } = cut.clip.view || {}, v = plain ? (cut.clip.view ? untoned : null) : cut.clip.view, url = plain ? co.url : cut.url, f = v ? viewFor(url, v, cut.clip.from, holdS) : null;
+            const { drain: _d, ...undrained } = v || {};
+            return `${from}${plain ? "crop=iw:ih/2:0:ih/2," : ""}${f || (plain ? fillFor(co.url) : vf)},fps=30,tpad=stop_mode=clone:stop_duration=${holdS.toFixed(3)}${f ? driftFor(plain ? undrained : v, holdS, url, cut.clip.from) : ""}[${tag}]`;
+          };
+          const pic = co
+            ? `${lay("[0:v]", "q", false)};[q]split[q1][q2];[q1]${co.colour ? "hue=s=0," : ""}format=yuv420p[g0];${lay(`[${third}:v]`, "m", true)};[m]format=gray[m1];[q2]format=yuva444p[q3];[q3][m1]alphamerge[who];` +
+              cwords.map((x, k) => `[g${k}][${third + 1 + k}:v]overlay=format=auto:eof_action=repeat:enable='gte(t,${(Number(x.at) - 0.001).toFixed(3)})*lt(t,${(Number(x.till) - 0.001).toFixed(3)})'[g${k + 1}];`).join("") +
+              `[g${cwords.length}][who]overlay=format=auto:eof_action=repeat[p];[p][1:v]overlay=format=auto,format=yuv420p[v]`
+            : "[0:v]" + (filled || vf) + ",fps=30,tpad=stop_mode=clone:stop_duration=" + holdS.toFixed(3) + (filled ? driftFor(cut.clip.view, holdS, cut.url, cut.clip.from) : "") + "[p];[p][1:v]overlay=format=auto,format=yuv420p[v]";
+          const cin = co ? ["-ss", Number(co.from).toFixed(3), ...stopAt(cut.clip), "-i", at(co.url), ...cpngs.flatMap((p) => ["-i", p])] : [];
           // Its own sound from its first word to its last (src/film-joins.ts):
           // faded in and out inside the shot, and silent either side.
           const hd = cut.clip.heard, num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
@@ -1040,10 +1063,10 @@ function render(plan, res) {
             "-i", at(cut.url),
             "-i", overPath,
             ...(own
-              ? ["-filter_complex", pic + heardAs, "-map", "[v]", "-map", "[a]"]
+              ? [...cin, "-filter_complex", pic + heardAs, "-map", "[v]", "-map", "[a]"]
               : cut.voiceUrl
-              ? ["-i", at(cut.voiceUrl), "-filter_complex", pic + ";[2:a]" + voiceIn(cut) + "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
-              : ["-f", "lavfi", "-t", holdS.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-filter_complex", pic, "-map", "[v]", "-map", "2:a"]),
+              ? ["-i", at(cut.voiceUrl), ...cin, "-filter_complex", pic + ";[2:a]" + voiceIn(cut) + "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=0:" + holdS.toFixed(3) + "[a]", "-map", "[v]", "-map", "[a]"]
+              : ["-f", "lavfi", "-t", holdS.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", ...cin, "-filter_complex", pic, "-map", "[v]", "-map", "2:a"]),
             "-r", "30",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
@@ -2623,6 +2646,34 @@ async function facesOf(body, res, points = false) {
   res.end(out);
 }
 
+/** Whoever is in a stretch of a clip, cut out of it (cutout.py): a video of it with the picture above and how much of each pixel is a person below. What was found is said in a header, since the video is the answer. */
+async function cutoutOf(body, res) {
+  const url = String(body.url || ""), from = Number(body.from), len = Number(body.for), out = `/tmp/cutout-${randomUUID()}.mp4`;
+  if (!/^https?:\/\//.test(url) || !(from >= 0) || !(len > 0) || len > 31) return jsonError(res, 400, { error: "no clip to cut anybody out of" });
+  try {
+    const said = await new Promise((resolve) => {
+      const py = spawn(process.env.FACES_PYTHON || "/opt/venv/bin/python", [process.env.CUTOUT_SCRIPT || "/app/cutout.py", JSON.stringify({ url, from, for: len, out })], { stdio: ["ignore", "pipe", "pipe"] });
+      let so = "", se = "";
+      const timer = setTimeout(() => { try { py.kill("SIGKILL"); } catch {} }, 9.5 * 60000);
+      py.stdout.on("data", (d) => (so += d));
+      py.stderr.on("data", (d) => (se = (se + d).slice(-2000)));
+      py.on("error", (e) => { clearTimeout(timer); resolve({ ok: false, error: "cutting people out could not start: " + e.message }); });
+      py.on("close", (code, signal) => {
+        clearTimeout(timer);
+        try { resolve(JSON.parse(so.trim().split("\n").pop() || "")); } catch { resolve({ ok: false, error: `cutting people out stopped (code ${code}, signal ${signal}): ${se.slice(-300)}` }); }
+      });
+    });
+    if (!said || said.ok !== true || !existsSync(out)) return jsonError(res, 500, { error: String((said && said.error) || "nothing was cut out") });
+    const st = await stat(out);
+    res.writeHead(200, { "content-type": "video/mp4", "content-length": String(st.size), "x-cutout": JSON.stringify({ w: said.w, h: said.h, there: said.there, grid: said.grid }) });
+    await new Promise((done) => { const rs = createReadStream(out); rs.pipe(res); rs.on("close", done); rs.on("error", done); });
+  } catch (e) {
+    if (!res.headersSent) jsonError(res, 500, { error: "nobody could be cut out: " + (e && e.message) });
+  } finally {
+    await rm(out, { force: true }).catch(() => {});
+  }
+}
+
 /**
  * THE LIGHT IN SOME STRETCHES OF A FILE (src/film-light.ts): how bright, how
  * dark its darks and bright its brights, and how much colour, averaged over a
@@ -2864,6 +2915,8 @@ createServer(async (req, res) => {
   if (path === "/faces") return facesOf(body, res);
   /* Where a thing pointed at is, for what is on it to stay on it (pointmap.py). */
   if (path === "/points") return facesOf(body, res, true);
+  /* Whoever is in it, cut out of it, for words to stand behind them (cutout.py). */
+  if (path === "/cutout") return cutoutOf(body, res);
   if (path === "/light") return lightOf(body, res);
 
   if (!body.url) return jsonError(res, 400, { error: "missing url" });

@@ -323,6 +323,8 @@ export interface FilmCut {
   stutter?: { frames: number; plays: number };
   /** Words on the screen over it, each from its moment to another, in seconds into the shot (src/film-over.ts). */
   notes?: Array<{ svg: string; at: number; till: number }>;
+  /** Whoever is in the clip, cut out of it (src/film-cutout.ts): the video of it, how far into that the shot starts, the words that go behind them, and whether the rest is grey. */
+  cutout?: { key: string; from: number; w: number; h: number; colour?: true; words: Array<{ svg: string; at: number; till: number }> };
   marks?: DrawnMark[];
   montageClips?: { /** All on at once, each at its size and in its place (decision 119). */ together?: true; starts: number[]; pieces: Array<{ key: string; from: number; till?: number; url?: string; view?: ReelLook } | null> };
   /**
@@ -493,7 +495,8 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(s.rewind && clipKey ? { rewind: s.rewind } : {}),
       ...(s.stutter && clipKey ? { stutter: { frames: STUTTER_FRAMES, plays: STUTTER_PLAYS } } : {}),
       ...(s.marks ? { marks: s.marks } : {}),
-      ...(s.notes ? { notes: s.notes.map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } : {}),
+      ...(s.notes?.some((n) => !n.behind) ? { notes: s.notes.filter((n) => !n.behind).map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } : {}),
+      ...(s.cutout && clipKey ? { cutout: { key: s.cutout.src.replace(/^\/media\//, ""), from: Math.round((s.clip!.fromS - s.cutout.from) * 1000) / 1000, w: s.cutout.w, h: s.cutout.h, ...(s.cutout.colour ? { colour: true as const } : {}), words: (s.notes ?? []).filter((n) => n.behind).map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
       ...(s.inset ? { inset: { key: s.inset.src.replace(/^\/media\//, ""), layout: s.inset.layout, ...(s.inset.fromS ? { from: s.inset.fromS } : {}) } } : {}),
     };
@@ -705,6 +708,9 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     /* The clip a title dissolves out of. */
     const mixUrls = await Promise.all(built.cuts.map((c) => (c.mix ? sign(c.mix.key) : null)));
     if (built.cuts.some((c, i) => c.mix && !mixUrls[i])) return void (await fail("Couldn't give the encoder a way to read one of your clips."));
+    /* Whoever is cut out of a clip. */
+    const cutUrls = await Promise.all(built.cuts.map((c) => (c.cutout ? sign(c.cutout.key) : null)));
+    if (built.cuts.some((c, i) => c.cutout && !cutUrls[i])) return void (await fail("Couldn't give the encoder a way to read one of your clips."));
     /* The film's music, laid under the finished timeline by the encoder (src/film-music.ts). */
     const musicUrl = track ? await sign(track.key) : null;
     if (track && !musicUrl) return void (await fail("Couldn't give the encoder a way to read the film's music."));
@@ -717,6 +723,7 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
         ...(c.montageClips ? { montageClips: { ...c.montageClips, pieces: c.montageClips.pieces.map((p, k) => (p ? { ...p, url: montageUrls[i]?.[k] as string } : null)) } } : {}),
         ...(c.inset ? { inset: { ...c.inset, url: insetUrls[i] as string } } : {}),
         ...(c.mix ? { mix: { ...c.mix, url: mixUrls[i] as string } } : {}),
+        ...(c.cutout ? { cutout: { ...c.cutout, url: cutUrls[i] as string } } : {}),
       })),
       ...(musicUrl ? { music: { url: musicUrl, spans: musicSpans(shots), ramp: MUSIC_RAMP_S, end: built.durationS, out: MUSIC_OUT_S } } : {}),
     };

@@ -2,6 +2,7 @@
  * WHAT A SHOT'S PAGE DOES TO WHAT IS OVER ITS PICTURE (src/film-over.ts):
  * each press is what the script would say, kept the way the script keeps it.
  */
+import { BEHIND_LETTERS } from "./film-cutout.ts";
 import { CLOSER_MOST, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, placeOf, type Over } from "./film-over.ts";
 import { MARK_LETTERS, markOf, MARKS_MOST } from "./film-mark.ts";
 import { holdAt } from "./face-lock.ts";
@@ -25,11 +26,11 @@ export function overAt(now: FilmNow, ref: Ref, problem?: string, shot?: PlayShot
   if (!b) return undefined;
   const heard = Boolean(clip && !isPhoto(clip) && clip.ownSound && b.sound.mode === "sync");
   const c = shot?.look === "clip" ? shot.clip : null, v = c?.view;
-  return { ...(c ? { point: { src: c.src, from: c.fromS, len: Math.max(0.1, (c.tillS ?? c.fromS + shot!.dur * (v?.rate ?? 1)) - c.fromS), box: v?.hold ? holdAt(v.hold, c.fromS) : v?.box ?? [0, 0, 1, 1], held: Boolean(v?.hold), dur: shot!.dur, ...(shot!.seek ? { seek: true as const } : {}), ...(shot!.ring ? { ring: shot!.ring } : {}) } } : {}), over: b.own?.over ?? {}, ...(shot && canStutter(shot) ? { stutters: true as const } : {}), said: Boolean(saidOn(b).trim()), clip: Boolean(clip && !isPhoto(clip)), heard: heard ? { linger: Boolean(toldLook(clip!, find)?.linger) } : null, ...(now.film.sections[0]?.title === COLD_OPEN ? { opens: true } : {}), ...(problem && problem in OVER_PROBLEMS ? { problem: OVER_PROBLEMS[problem] } : {}) };
+  return { ...(c ? { point: { src: c.src, from: c.fromS, len: Math.max(0.1, (c.tillS ?? c.fromS + shot!.dur * (v?.rate ?? 1)) - c.fromS), box: v?.hold ? holdAt(v.hold, c.fromS) : v?.box ?? [0, 0, 1, 1], held: Boolean(v?.hold), dur: shot!.dur, ...(shot!.seek ? { seek: true as const } : {}), ...(shot!.ring ? { ring: shot!.ring } : {}) } } : {}), over: b.own?.over ?? {}, ...(shot && canStutter(shot) ? { stutters: true as const } : {}), ...(shot?.cutWhy ? { cut: shot.cutWhy } : {}), said: Boolean(saidOn(b).trim()), clip: Boolean(clip && !isPhoto(clip)), heard: heard ? { linger: Boolean(toldLook(clip!, find)?.linger) } : null, ...(now.film.sections[0]?.title === COLD_OPEN ? { opens: true } : {}), ...(problem && problem in OVER_PROBLEMS ? { problem: OVER_PROBLEMS[problem] } : {}) };
 }
 
 /** One press. Null when it was done, or which problem it had. */
-export async function changeOver(db: D1Database, project: { id: string; title: string | null }, plan: FilmPlan, ref: Ref, ask: { does: string; text: string; on: string; k: number; /** Where a ring or an arrow goes: across, down and how wide. */ place?: number[]; /** With no word for it to come up on, how many seconds in it was pressed at. */ after?: number }): Promise<string | null> {
+export async function changeOver(db: D1Database, project: { id: string; title: string | null }, plan: FilmPlan, ref: Ref, ask: { does: string; text: string; on: string; k: number; /** Where a ring or an arrow goes: across, down and how wide. */ place?: number[]; /** Words that go behind whoever is in the clip. */ behind?: boolean; /** With no word for it to come up on, how many seconds in it was pressed at. */ after?: number }): Promise<string | null> {
   const now = await filmNow(db, project.id, plan), b = blockAt(now, ref);
   if (!b) return null;
   const had: Over = b.own?.over ?? {}, line = saidOn(b), words = had.words ?? [], closer = had.closer ?? [], marks = had.marks ?? [];
@@ -40,7 +41,8 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
       if (!ask.text) return null;
       if (ask.text.length > OVER_LETTERS) return "long";
       if (words.length >= OVER_WORDS_MOST) return "many";
-      return put({ ...had, words: [...words, { text: ask.text, ...(ask.on ? { on: ask.on } : {}) }] });
+      if (ask.behind && ask.text.length > BEHIND_LETTERS) return "behind";
+      return put({ ...had, words: [...words, { text: ask.text, ...(ask.on ? { on: ask.on } : {}), ...(ask.behind ? { behind: true as const } : {}) }] });
     case "words-off": return put({ ...had, words: words.filter((_, k) => k !== ask.k) });
     case "closer":
       if (!ask.on) return null;
@@ -56,6 +58,7 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
     case "note": { const { note: _n, ...rest } = had, note = ask.text.slice(0, NOTE_LETTERS); return note === (had.note ?? "") ? null : put(note ? { ...rest, note } : rest); }
     case "sweep": case "sweep-off": { const { sweep: _s, ...rest } = had; return put(ask.does === "sweep" ? { ...rest, sweep: true } : rest); }
     case "stutter": case "stutter-off": { const { stutter: _s, ...rest } = had; return put(ask.does === "stutter" ? { ...rest, stutter: true } : rest); }
+    case "colour": case "colour-off": { const { colour: _c, ...rest } = had; return put(ask.does === "colour" ? { ...rest, colour: true } : rest); }
     case "mark-off": return put({ ...had, marks: marks.filter((_, k) => k !== ask.k) });
     case "hold": case "hold-off": await setClipMark(db, project.id, plan, ref, "linger", ask.does === "hold"); return null;
     case "back": case "cold": {

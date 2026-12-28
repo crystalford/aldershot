@@ -380,6 +380,20 @@ const STATEMENTS: string[] = [
      PRIMARY KEY (project_id, r2_key, spot)
    )`,
 
+  /* Whoever is in a stretch of a file, cut out of it (src/film-cutout.ts): the video of it, or none where nobody was found. */
+  `CREATE TABLE IF NOT EXISTS film_cutouts (
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     r2_key TEXT NOT NULL,
+     from_s REAL NOT NULL,
+     till_s REAL NOT NULL,
+     out_key TEXT,
+     w INTEGER,
+     h INTEGER,
+     grid TEXT,
+     made_at INTEGER NOT NULL,
+     PRIMARY KEY (project_id, r2_key, from_s)
+   )`,
+
   /* A library a person has switched off (src/libraries.ts): a row is off, no row is on. */
   `CREATE TABLE IF NOT EXISTS library_off (
      user_id TEXT NOT NULL,

@@ -529,7 +529,7 @@ test("the file: a montage with video goes out with each video's key and where it
   assert.ok(branch.includes("${viewFor(p.url, p.view, p.from, lens[k]) || fillFor(p.url)},fps=30,tpad=stop_mode=clone:stop_duration=${len}${viewFor(p.url, p.view, p.from, lens[k]) ? driftFor(p.view, lens[k], p.url, p.from) : \"\"},trim=duration=${len},setpts=PTS-STARTPTS[c${k}]"));
   assert.ok(branch.includes('inputs.push("-f", "lavfi", "-t", len, "-i", `color=c=black:s=${w}x${h}:r=30`);'));
   assert.ok(branch.includes("concat=n=${pieces.length}:v=1:a=0[base];") && branch.includes("[base][${over}:v]overlay=format=auto"));
-  assert.ok(enc.includes("const wanted = [...new Set(cuts.flatMap((c) => [c.url, c.voiceUrl, c.inset && c.inset.url, c.mix && c.mix.url, ...montageUrls(c)]).filter(Boolean))];"), "the videos are fetched once, as sources");
+  assert.ok(enc.includes("const wanted = [...new Set(cuts.flatMap((c) => [c.url, c.voiceUrl, c.inset && c.inset.url, c.mix && c.mix.url, c.cutout && c.cutout.url, ...montageUrls(c)]).filter(Boolean))];"), "the videos are fetched once, as sources");
 });
 
 test("the shot's page: its strip shows a video at the frame it comes in on, says what the files are, and the page's player plays a video cut", async () => {

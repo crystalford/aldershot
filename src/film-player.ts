@@ -47,6 +47,7 @@ import { postAt } from "./film-post-at.ts";
 import { stopsDead } from "./film-music.ts";
 import { STUTTER_NEEDS_S } from "./film-stutter.ts";
 import { coverMark, drawnMark, faceKnown, placeFollowed, RING_WIDE, sweepOf, type DrawnMark, type Mark, type MarkedOn } from "./film-mark.ts";
+import { behindAt, behindSvg, cutoutFor, wantsCutout, type CutoutAsked, type CutoutWhy, type ShotCutout } from "./film-cutout.ts";
 import type { PointAsked, PointTrack } from "./film-follow.ts";
 import { jumps, onScreen, OVER_LETTERS, settled, whenSaid, type OnScreen } from "./film-over.ts";
 import { hasWords } from "./film-plan.ts";
@@ -143,6 +144,10 @@ export interface PlayShot {
   marks?: DrawnMark[]; ring?: "waiting" | "none";
   /** Places on it not looked for yet (src/film-follow.ts). */
   seek?: PointAsked[];
+  /** Whoever is in its clip, cut out of it (src/film-cutout.ts); or why not, where it was asked for, and what to make. */
+  cutout?: ShotCutout;
+  cutWhy?: CutoutWhy;
+  cutAsk?: CutoutAsked;
   /** Marked for Face Lock: how that went for each of its clips, in order (src/face-lock.ts). */
   faces?: Array<LockWhy | "on">;
   /** What a clip in one part of the screen, or with words in its corner, has laid over it (src/film-montage.ts, `lookOver`). */
@@ -458,6 +463,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
   const runs: Array<Array<LockCut & { set: (h: FaceHold | LockWhy) => void }>> = [];
   let lockOn = false;
   /** The shots with a ring or an arrow on them, and when each comes up. */
+  /** The shots with somebody to be cut out of them. */
+  const cutting: Array<{ shot: PlayShot; colour: boolean; up: boolean }> = [];
   const rings: Array<{ shot: PlayShot; marks: Array<{ m: Mark; at: number }>; clips: FilmClip[] }> = [];
   /** Title cards nobody talks over (src/film-title.ts), by where they are. */
   const cards = new Set<string>();
@@ -635,6 +642,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         const when = (phrase: string | undefined): number | null => whenSaid(line, phrase, b.readS ?? (clip?.look?.stop && mode === "sync" ? clip.look.stop : b.dur), mode === "sync" ? on : null, say), shot = out[out.length - 1];
         const notes = onScreen(over, whole, when, shot.captions || (wide.house && b.startS < s.startS + CHAPTER_S));
         if (notes.length) shot.notes = notes;
+        if (wantsCutout(over)) cutting.push({ shot, colour: Boolean(over.colour), up: Boolean(shot.captions) });
         if (over.sweep) shot.sweep = true;
         if (over.stutter && canStutter(shot)) shot.stutter = true;
         if (over.marks?.length) rings.push({ shot, marks: over.marks.flatMap((m) => { const at = m.on ? when(m.on) : m.after ?? 0; return at === null ? [] : [{ m, at }]; }), clips: tiles ? [] : shot.montage ? onScreenCuts : clip ? [clip] : [] });
@@ -720,7 +728,10 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
   /* Rings and arrows go on last, where each clip has ended up being framed and stopped. */
   for (const r of rings) { const k = out.indexOf(r.shot); if (k >= 0) stood[k] = ringed(stood[k], r.marks, r.clips); }
   const titled = withTitles(runBack(stood, agains), cards, wide.joins);
-  return swept(stopsDead(wide.joins ? withJoins(titled) : titled));
+  const done = swept(stopsDead(wide.joins ? withJoins(titled) : titled));
+  /* And whoever is cut out of a clip last of all, from the stretch of it that ends up playing. */
+  for (const r of cutting) { const k = out.indexOf(r.shot); if (k >= 0) done[k] = cutFrom(done[k], r.colour, r.up, parts.clips ?? []); }
+  return done;
 }
 
 /**
@@ -838,6 +849,17 @@ function ringed(s: PlayShot, marks: Array<{ m: Mark; at: number }>, clips: FilmC
     else ring = c.face && faceKnown(o) ? "none" : "waiting";
   }
   return { ...bared, ...(out.length ? { marks: out } : {}), ...(ring ? { ring } : {}), ...(seek.length ? { seek } : {}) };
+}
+/** A shot with whoever is in its clip cut out of it: words behind them, or only them in colour (src/film-cutout.ts). Where that isn't ready or can't be done, its words are over it as any others are, and why is said. */
+function cutFrom(s: PlayShot, colour: boolean, up: boolean, clips: FilmClip[]): PlayShot {
+  const { notes, ...rest } = s, front = (n: OnScreen): OnScreen => { const { behind: _b, ...x } = n; return x; }, plain = (cutWhy: CutoutWhy): PlayShot => ({ ...rest, ...(notes ? { notes: notes.map(front) } : {}), cutWhy }), c = s.clip, v = c?.view;
+  if (s.look !== "clip" || !c || v?.place || s.inset?.layout === "side") return plain("one");
+  const key = c.src.replace(/^\/media\//, ""), len = Math.max(0.1, Math.min(s.dur * (v?.rate ?? 1), (c.tillS ?? Infinity) - c.fromS, (c.durS ?? Infinity) - c.fromS)), k = cutoutFor(clips.find((x) => x.key === key && x.cutouts)?.cutouts, key, c.fromS, len);
+  if (typeof k === "string") return plain(k);
+  if ("ask" in k) return { ...plain("waiting"), cutAsk: k.ask };
+  const part = v?.hold ? holdAt(v.hold, c.fromS) : reelView(v?.box ?? [0, 0, 1, 1], k.made.w / k.made.h, 16 / 9, 0, 0, []);
+  const placed = notes?.map((n) => { const at = n.behind ? behindAt(n.text, k.made.grid, part, up) : null; return at ? { ...n, svg: behindSvg(at) } : front(n); }), stands = placed?.some((n) => n.behind) ?? false;
+  return { ...rest, ...(placed ? { notes: placed } : {}), ...(stands || colour ? { cutout: { src: `/media/${k.made.key}`, from: k.from, w: k.made.w, h: k.made.h, ...(colour ? { colour: true as const } : {}) } } : {}), ...(notes?.some((n, i) => n.behind && !placed![i].behind) ? { cutWhy: "room" as const } : {}) };
 }
 function runBack(shots: PlayShot[], agains: ReadonlySet<string>): PlayShot[] {
   const r3 = (n: number): number => Math.round(n * 1000) / 1000;

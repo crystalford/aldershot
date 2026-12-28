@@ -20,6 +20,7 @@
  *
  * Pure: no storage and no model. src/film-edit-run.ts has both.
  */
+import { BEHIND_LETTERS } from "./film-cutout.ts";
 import { MUSIC_WORDS } from "./film-cues.ts";
 import { CLOSER_MOST, OVER_LETTERS, OVER_WORDS_MOST, placeOf } from "./film-over.ts";
 import { MARK_LETTERS, MARKS_MOST } from "./film-mark.ts";
@@ -35,6 +36,8 @@ export const EDITS = {
   run_back: "Run the picture back and play what they said again, with the words on screen. `text`: the exact words to repeat, or nothing for all of it. Only where the clip is heard.",
   closer: "The picture jumps in on one word. `on`: that word, exactly as it is said in the shot.",
   on_screen: "Put a few words of the narrator's on the screen. `text`: the words. `on`: the word they come up on, or nothing.",
+  words_behind: "Set a few words large behind the person in the clip, the way a title stands behind somebody in a film. `text`: one to four words. `on`: the word they come up on, or nothing. Only where one clip is on the shot, with room round the person.",
+  in_colour: "The person in the clip stays in colour and everything round them goes grey. Only where one clip is on the shot, and never on footage that is black and white.",
   ring: "Draw a ring round the face in the shot. `text`: a few words beside it, or nothing. `on`: the word it comes up on, or nothing.",
   arrow: "Point an arrow at the face in the shot. `text` and `on` as for ring.",
   stutter: "The clip catches as it starts. Only on a clip nobody is heard in.",
@@ -55,7 +58,7 @@ export const EDITS = {
   cold_open: "Open the film on what somebody says in this shot, before the title. `text`: the exact words, or nothing for all of it.",
   move: "Move the shot. `after`: the number of the shot it goes behind, or 0 for the start.",
   take_out: "Take the shot out of the film.",
-  undo_move: "Take an effect off the shot. `text`: freeze, hold, closer, words, ring, arrow, stutter, light_sweep, face_lock, side_by_side, slow or music.",
+  undo_move: "Take an effect off the shot. `text`: freeze, hold, closer, words, ring, arrow, stutter, light_sweep, in_colour, face_lock, side_by_side, slow or music.",
 } as const;
 export type EditDo = keyof typeof EDITS;
 export interface Edit { shot: number; do: EditDo; text?: string; on?: string; after?: number; /** Why, in a sentence, where nobody asked for this one in particular (editorSystem). */ because?: string }
@@ -120,7 +123,7 @@ export function editSystem(): string {
  * without the ones that write: nobody asked for their words to change.
  */
 export const EDITOR_SAY = "Go over the whole film like an editor", EDITOR_MOST = 8, EDITOR_OUT_MOST = 3, BECAUSE_LETTERS = 140;
-const EDITOR_DOES: ReadonlySet<string> = new Set<EditDo>(["freeze", "hold", "run_back", "closer", "ring", "arrow", "stutter", "light_sweep", "face_lock", "side_by_side", "slow", "music", "keep_words", "move", "take_out", "undo_move", "cold_open"]);
+const EDITOR_DOES: ReadonlySet<string> = new Set<EditDo>(["freeze", "hold", "run_back", "closer", "ring", "arrow", "stutter", "light_sweep", "in_colour", "face_lock", "side_by_side", "slow", "music", "keep_words", "move", "take_out", "undo_move", "cold_open"]);
 export const isEditorPass = (said: string): boolean => /^(?:(?:go|look|run|work) (?:over|through) (?:it|the (?:whole |entire )?(?:film|video|cut|thing|edit))(?: all)?(?: (?:like|as) an editor(?: would)?)?|edit (?:the|this) (?:whole |entire )?(?:film|video|thing)(?: for me)?|be (?:the|my) editor|do (?:an|the) edit(?:or's)? pass)$/i.test(plain(said));
 
 export function editorSystem(): string {
@@ -205,6 +208,7 @@ export const CANT = {
   quiet: "needs a clip nobody is heard in",
   clip: "needs a clip on the shot",
   two: "needs two clips or more on the shot",
+  one: "needs one clip on the shot, and that one filling the screen",
   line: "needs a line of yours straight after the clip, to say over it",
   words: "has to land on words that are said in that shot",
   long: "has more words than can be read",
@@ -219,7 +223,7 @@ export const CANT = {
 } as const;
 type Why = keyof typeof CANT;
 
-const NAMES: Partial<Record<EditDo, string>> = { freeze: "Stopping it", hold: "Staying on them", run_back: "Running it back", closer: "Jumping in", on_screen: "Putting words up", ring: "A ring", arrow: "An arrow", stutter: "The stutter", light_sweep: "The light", face_lock: "Lining the faces up", side_by_side: "Side by side", slow: "Slowing it down", music: "The music", longer: "Making it longer", shorter: "Making it shorter", keep_words: "Trimming it", say: "Changing the line", cold_open: "Opening on it", kept: "Cutting to it", undo_move: "Taking it off", take_out: "Taking it out", move: "Moving it", title: "The title", add_line: "The new line", show: "Changing the picture", draw: "Changing the picture" };
+const NAMES: Partial<Record<EditDo, string>> = { freeze: "Stopping it", hold: "Staying on them", run_back: "Running it back", closer: "Jumping in", on_screen: "Putting words up", ring: "A ring", arrow: "An arrow", stutter: "The stutter", light_sweep: "The light", words_behind: "Putting words behind them", in_colour: "Keeping them in colour", face_lock: "Lining the faces up", side_by_side: "Side by side", slow: "Slowing it down", music: "The music", longer: "Making it longer", shorter: "Making it shorter", keep_words: "Trimming it", say: "Changing the line", cold_open: "Opening on it", kept: "Cutting to it", undo_move: "Taking it off", take_out: "Taking it out", move: "Moving it", title: "The title", add_line: "The new line", show: "Changing the picture", draw: "Changing the picture" };
 /** Said about the shot by its words: a person has no numbers for them. */
 export const cantSays = (e: Edit, why: string, words = ""): string => {
   const on = words ? `On ${quoted(words)}` : "On the shot nobody talks on", name = NAMES[e.do] ?? "That";
@@ -231,7 +235,7 @@ export const quoted = (w: string): string => `“${(w.length > 44 ? `${w.slice(0
 export const ended = (t: string): string => (/[.!?…]”?$/.test(t) ? t : `${t}.`);
 
 /** A name a script knows an effect by, for taking it off. */
-const OFF: Record<string, RegExp> = { freeze: /^freeze$/, hold: /^hold$/, closer: /^closer$/, words: /^on screen$/, on_screen: /^on screen$/, ring: /^circle$/, arrow: /^arrow$/, stutter: /^stutter$/, light_sweep: /^light sweep$/, face_lock: /^face lock$/, side_by_side: /^side by side$/, slow: /^slow$/, music: new RegExp(`^(?:${Object.values(MUSIC_WORDS).join("|")})$`) };
+const OFF: Record<string, RegExp> = { freeze: /^freeze$/, hold: /^hold$/, closer: /^closer$/, words: /^on screen$/, on_screen: /^on screen$/, ring: /^circle$/, arrow: /^arrow$/, stutter: /^stutter$/, light_sweep: /^light sweep$/, words_behind: /^on screen$/, in_colour: /^them in colou?r$/, face_lock: /^face lock$/, side_by_side: /^side by side$/, slow: /^slow$/, music: new RegExp(`^(?:${Object.values(MUSIC_WORDS).join("|")})$`) };
 /** And as a part of a clip's own line. */
 const OFF_IN: Record<string, RegExp> = { freeze: /\s*\|\s*freeze(?=\s*[|\]])/gi, hold: /\s*\|\s*hold(?: [\d.]+)?(?=\s*[|\]])/gi, face_lock: /\s*\|\s*face lock(?=\s*[|\]])/gi, side_by_side: /\s*\|\s*side by side(?=\s*[|\]])/gi, slow: /\s*\|\s*slow \d+(?=\s*[|\]])/gi };
 const clean = (t: string): string => t.replace(/[[\]|]/g, " ").replace(/["“”]/g, "'").replace(/\s+/g, " ").trim();
@@ -244,6 +248,8 @@ function one(items: Item[], e: Edit, shots: EditShot[]): Why | null {
   if (!it) return "gone";
   const L = lines(it.text), cue = (c: string): void => { it.text += `\n${c}`; }, count = (h: string): number => L.filter((x) => head(x) === h).length, has = (h: string): boolean => count(h) > 0 || (h in OFF_IN && it.text.search(OFF_IN[h]) >= 0);
   const on = e.on ? clean(e.on) : "", text = e.text ? clean(e.text) : "", said = (w: string): boolean => placeOf(s.words, w) !== null;
+  /* One clip on it, or the one before it stopped. */
+  const alone = s.clips === 1 || (!s.clips && has("freeze"));
   const behind = (t: string): null => { items.splice(at + 1, 0, { n: 0, text: t }); return null; };
   const picture = (c: string): Why | null => { if (s.heard) return "theirs"; it.text = [...L.filter((x) => !x.startsWith("[") || !/^(?:clip|video|footage|film|photo|picture|image|archive|quiet|draw|card|title|then|freeze|face lock|side by side|stutter|circle|arrow)$/.test(head(x))), c].join("\n"); return null; };
   switch (e.do) {
@@ -262,6 +268,8 @@ function one(items: Item[], e: Edit, shots: EditShot[]): Why | null {
     case "run_back": if (!s.heard || !s.clips) return "heard"; if (text && !said(text)) return "words"; return behind(`[run it back${text ? `: "${text}"` : ""}]`);
     case "closer": if (!on || !said(on)) return "words"; if (!s.cues.length) return "clip"; if (count("closer") >= CLOSER_MOST) return "many"; cue(`[closer: "${on}"]`); return null;
     case "on_screen": if (!text) return "words"; if (text.length > OVER_LETTERS) return "long"; if (on && !said(on)) return "words"; if (count("on screen") >= OVER_WORDS_MOST) return "many"; cue(`[on screen: ${text}${on ? ` | on "${on}"` : ""}]`); return null;
+    case "words_behind": if (!alone) return s.clips ? "one" : "clip"; if (!text) return "words"; if (text.length > BEHIND_LETTERS) return "long"; if (on && !said(on)) return "words"; if (count("on screen") >= OVER_WORDS_MOST) return "many"; cue(`[on screen: ${text}${on ? ` | on "${on}"` : ""} | behind them]`); return null;
+    case "in_colour": if (!alone) return s.clips ? "one" : "clip"; if (L.some((x) => OFF.in_colour.test(head(x)))) return "there"; cue("[them in colour]"); return null;
     case "ring": case "arrow": if (!s.clips) return "clip"; if (text.length > MARK_LETTERS) return "long"; if (on && !said(on)) return "words"; if (count("circle") + count("arrow") >= MARKS_MOST) return "many"; cue(`[${e.do === "ring" ? "circle" : "arrow"}: the face${text ? ` | "${text}"` : ""}${on ? ` | on "${on}"` : ""}]`); return null;
     case "stutter": if (!s.clips) return "clip"; if (s.heard) return "quiet"; if (has("stutter")) return "there"; cue("[stutter]"); return null;
     case "light_sweep": if (items.findIndex((x) => !x.head) === at) return "first"; if (has("light sweep")) return "there"; cue("[light sweep]"); return null;
@@ -376,6 +384,8 @@ const RULES: Array<[RegExp, Read]> = [
   [rx("(?:make (?:it|this|him|her|them) stutter|stutter(?: (?:it|this|him|her|them))?|make it catch){there}"), (_, shot) => ({ shot, do: "stutter" })],
   [rx("(?:put |add )?(?:a )?light sweep(?: (?:here|on this|across (?:the|this) cut))?"), (_, shot) => ({ shot, do: "light_sweep" })],
   [rx("(?:put|write|show|add)(?: the words?)? {q}(?: up)? (?:on (?:the )?screen|over (?:him|her|them|it|this|that))(?: (?:on|when (?:he|she|they|i) says?) {q})?"), (m, shot) => ({ shot, do: "on_screen", text: m[1], ...(m[2] ? { on: m[2] } : {}) })],
+  [rx("(?:put|write|show|add|set)(?: the words?| a title)? {q} behind (?:him|her|them|it|this|that)(?: (?:on|when (?:he|she|they|i) says?) {q})?"), (m, shot) => ({ shot, do: "words_behind", text: m[1], ...(m[2] ? { on: m[2] } : {}) })],
+  [rx("(?:keep|leave|show) (?:only |just )?(?:him|her|them) in colou?r(?: (?:and )?(?:(?:make|turn) )?(?:the rest|everything else)(?: in| goes?)? (?:gr[ea]y|black and white))?|(?:make|turn) (?:the rest|everything else|the background) (?:gr[ea]y|black and white)|only (?:him|her|them) in colou?r"), (_, shot) => ({ shot, do: "in_colour" })],
   [rx("(?:put |draw )?(?:a )?(?:ring|circle) (?:round|around|on) (?:him|her|them|(?:his|her|their|the) (?:face|head))(?: (?:saying|that says|with) {q})?"), (m, shot) => ({ shot, do: "ring", ...(m[1] ? { text: m[1] } : {}) })],
   [rx("circle (?:him|her|(?:his|her|the) face)"), (_, shot) => ({ shot, do: "ring" })],
   [rx("(?:put |draw )?(?:an )?arrow (?:to|at|on|pointing (?:to|at)) (?:him|her|them|(?:his|her|their|the) (?:face|head))(?: (?:saying|that says|with) {q})?"), (m, shot) => ({ shot, do: "arrow", ...(m[1] ? { text: m[1] } : {}) })],
@@ -428,5 +438,5 @@ export function isEditish(said: string): boolean {
   const t = plain(said).toLowerCase();
   if (!t || /\?$/.test(t) || /^(?:what|why|how|when|where|who|which|is|are|does|do|did|should|would|will|was|were|am)\b/.test(t)) return false;
   if (/^(?:freeze|hold|stay|cut|trim|tighten|tidy|take|remove|delete|drop|lose|move|swap|switch|put|zoom|punch|push|slow|speed|shorten|lengthen|stop|pause|run|repeat|replay|loop|change|reword|rewrite|rephrase|replace|split|circle|ring|point|highlight|emphasi[sz]e|open|start|end|stutter|line up|lock|bring|leave|let|get rid|kill|jump|react|answer|fix the pacing|pick up)\b/.test(t)) return true;
-  return /^(?:make|add|give|have|show|use|go|i want|i'd like|we need|do)\b/.test(t) && /\b(?:shot|clip|line|cut|cuts|cutting|pace|pacing|faster|slower|snappier|tighter|shorter|longer|punchier|freeze|frozen|stutter|closer|zoom|faces?|ring|circle|arrow|on (?:the )?screen|words|title|side by side|replay|again|music|silence|pause|beat|sentence|ending|opening|reaction|react|him|her|he|she|they|them|this|here)\b/.test(t);
+  return /^(?:make|add|give|have|show|use|go|i want|i'd like|we need|do)\b/.test(t) && /\b(?:shot|clip|line|cut|cuts|cutting|pace|pacing|faster|slower|snappier|tighter|shorter|longer|punchier|freeze|frozen|stutter|closer|zoom|faces?|ring|circle|arrow|on (?:the )?screen|words|title|behind|colou?r|gr[ea]y|side by side|replay|again|music|silence|pause|beat|sentence|ending|opening|reaction|react|him|her|he|she|they|them|this|here)\b/.test(t);
 }
