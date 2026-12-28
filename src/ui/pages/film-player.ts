@@ -33,6 +33,7 @@ import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
 import { drawingEngine, drawingSvg, emptyFrameSvg, stillAt, youSvg } from "../../sketch.ts";
 import { REEL_MOST_S, reelItems, reelNext, reelSeconds, isGenerated, kineticAt, playTotal, READ_BAND, READ_DIM, stillMove, reelView, shotAt, type PlayShot, DISSOLVE_DEPTH, DISSOLVE_S, LOOP_HOLD_S, LOOP_TURN_S } from "../../film-player.ts";
+import { holdAt } from "../../face-lock.ts";
 import { RAMP_LOOK, rampMarks, rampStage } from "../../film-ramp.ts";
 import { BEEP_HZ, BEEP_LEVEL, BEEP_S, MONTAGE_LOOK, montageCuts, montageMarks } from "../../film-montage.ts";
 import { GLOBE_PAGE, globeEngine } from "../../globe.ts";
@@ -190,12 +191,18 @@ const bleeping = (on) => {
 };
 const stillMove = ${stillMove.toString()};
 const reelView = ${reelView.toString()};
+const holdAt = ${holdAt.toString()};
 const OVER_OPEN = ${JSON.stringify(OVER_OPEN).replace(/</g, "\\u003c")};
 /* A shot of an old film fills the frame (reelView): the part of the file to show is stretched over the whole stage. Anything else is the file as it is. */
 const frameClip = (v, view, u) => {
   /* Kept, so the frame is put right the moment the file says what shape it is: before that there is nothing to work it out from, and a paused film isn't drawn again. */
   v.__view = [view, u];
-  if (!v.__framed) { v.__framed = true; v.addEventListener("loadedmetadata", () => frameClip(v, v.__view[0], v.__view[1])); }
+  if (!v.__framed) {
+    v.__framed = true;
+    v.addEventListener("loadedmetadata", () => frameClip(v, v.__view[0], v.__view[1]));
+    /* A held face is framed for the frame that is on screen, which is a little behind the clock: asked of the browser as each one goes up. Framed by the clock instead, a head that moves shivers. */
+    if (v.requestVideoFrameCallback) { const up = (_n, m) => { v.__at = m.mediaTime; if (v.__view[0] && v.__view[0].hold) frameClip(v, v.__view[0], v.__view[1]); v.requestVideoFrameCallback(up); }; v.requestVideoFrameCallback(up); }
+  }
   const rate = (view && view.rate) || 1;
   if (v.playbackRate !== rate) v.playbackRate = rate;
   /* Stopped, and the colour going out of it (decision 108): back the moment the next clip is on. */
@@ -204,7 +211,7 @@ const frameClip = (v, view, u) => {
   if (!view || !v.videoWidth || !v.videoHeight) { if (v.style.transform) { v.style.transform = ""; v.style.objectFit = "cover"; } return; }
   /* All of the stage, or the part of a black screen it is in; the black is laid over it (src/film-montage.ts). */
   const p = view.place || [0, 0, 1, 1], pw = p[2] - p[0], ph = p[3] - p[1];
-  const r = reelView(view.box, v.videoWidth / v.videoHeight, (16 * pw) / (9 * ph), u, view.push);
+  const r = view.hold ? holdAt(view.hold, v.__at === undefined || Math.abs(v.__at - v.currentTime) > 0.25 ? v.currentTime : v.__at) : reelView(view.box, v.videoWidth / v.videoHeight, (16 * pw) / (9 * ph), u, view.push);
   v.style.objectFit = "fill";
   v.style.transformOrigin = "0 0";
   v.style.transform = (view.place ? "translate(" + (p[0] * 100).toFixed(4) + "%," + (p[1] * 100).toFixed(4) + "%) " : "") + "scale(" + (pw / (r[2] - r[0])).toFixed(5) + "," + (ph / (r[3] - r[1])).toFixed(5) + ") translate(" + (-r[0] * 100).toFixed(4) + "%," + (-r[1] * 100).toFixed(4) + "%)";

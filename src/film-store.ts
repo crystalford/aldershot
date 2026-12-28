@@ -476,6 +476,22 @@ export async function setClipFreeze(db: D1Database, projectId: string, plan: Fil
   return true;
 }
 
+/** Hold the faces in a shot's clips, or don't (decision 114). Said on the link they came by, which is what the script reads, and on the file itself where there is no link. */
+export async function setClipFace(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, on: boolean, now = Date.now()): Promise<boolean> {
+  const clips = await filmClips(db, projectId), clip = clipOf(clips, ref);
+  if (!clip || isPhoto(clip)) return false;
+  const turn = (k: ClipLook | null | undefined): ClipLook | undefined => { const { face: _f, ...rest } = k ?? {}, next: ClipLook = on && !k?.freeze && !k?.place ? { ...rest, face: true } : rest; return Object.keys(next).length ? next : undefined; };
+  const link = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i).at(-1)?.link;
+  if (link && clip.stock && [link.url, ...(link.then ?? []).map((n) => n.url)].includes(clip.stock.url)) {
+    const say = <T extends { look?: ClipLook }>({ look, ...rest }: T) => { const next = turn(look); return { ...rest, ...(next ? { look: next } : {}) } as T; };
+    await addFilmRule(db, projectId, linkRule(plan, { ...ref, link: { ...say(link), ...(link.then ? { then: link.then.map(say) } : {}) } }), plan.acts.length, now);
+    return true;
+  }
+  const next = turn(clip.look);
+  await db.prepare("UPDATE film_clips SET look = ? WHERE id = ? AND project_id = ?").bind(next ? JSON.stringify(next) : null, clip.id, projectId).run();
+  return true;
+}
+
 /** Switch a rule off or back on. Never a delete (invariant 6). False when there's no such rule on this film. */
 export async function setFilmRule(db: D1Database, projectId: string, ruleId: string, on: boolean): Promise<boolean> {
   const r = await db

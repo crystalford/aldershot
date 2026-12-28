@@ -60,3 +60,4 @@ eval/set.jsonl
 /public/house/canvas.json
 /public/house/sheet
 /public/house/docs
+__pycache__/

@@ -31,6 +31,7 @@ const SAYS: Record<string, string> = {
   stage: "The film is being directed",
   scene: "A scene is being made",
   words: "Cutting clips on their words",
+  faces: "Finding faces",
   tts: "Making a voice",
   voice: "Making a voice",
 };

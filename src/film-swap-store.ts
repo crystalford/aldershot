@@ -23,7 +23,7 @@ import { ulid } from "./id.ts";
 import { hostOf, type Cue, type CueLink } from "./film-cues.ts";
 import { isReal } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
-import { applyShotRules, parseFilmPlan, toldPlan, type FilmPlan, type MusicHere, type NextClip, type SectionRule } from "./film-plan.ts";
+import { applyShotRules, parseFilmPlan, toldPlan, type FilmPlan, type ClipLook, type MusicHere, type NextClip, type SectionRule } from "./film-plan.ts";
 import { CLIP_KINDS, clipOf, filmClips, isPhoto, type FilmClip } from "./film-clips.ts";
 import { drawingOf } from "./film-drawings.ts";
 import { getWide } from "./film-wide.ts";
@@ -32,7 +32,7 @@ import { swapScript, type Kept, type Swap } from "./film-swap.ts";
 
 /** What a shot has on it, as the page shows it. */
 export interface Has { clip: FilmClip | null; photo: boolean; picture: boolean; take: boolean; find: boolean; claim: boolean }
-export interface Line { /** What the music does on it now, when that isn't what it did. */ music?: MusicHere; at: string; words: string; what: string; how: Kept | null; has: Has; /** Reworded, and there was a recording of the old words. */ again?: true; /** A clip the script itself links to, which the shot doesn't have yet. */ link?: CueLink }
+export interface Line { /** Its clips' faces are held on one point now, or no longer are. */ faces?: boolean; /** What the music does on it now, when that isn't what it did. */ music?: MusicHere; at: string; words: string; what: string; how: Kept | null; has: Has; /** Reworded, and there was a recording of the old words. */ again?: true; /** A clip the script itself links to, which the shot doesn't have yet. */ link?: CueLink }
 export interface SwapSeen {
   swap: Swap;
   /** The new film, a section at a time. */
@@ -55,7 +55,10 @@ const alike = (a: unknown, b: unknown): boolean => {
 };
 /** What one is said to show. A few were kept under the name of the site they are from, which is nothing said. */
 const seenIn = (n: NextClip): string | null => (n.what && n.what !== hostOf(n.url) ? n.what : null);
-const unnamed = ({ what: _, ...n }: NextClip): NextClip => n;
+const unnamed = ({ what: _, ...n }: NextClip): NextClip => ({ ...n, look: unlocked(n.look) });
+/** How it is shown, but for Face Lock: that is read from the link, so the clip on the shot is the same clip with it or without. */
+const unlocked = (k: ClipLook | undefined): ClipLook | undefined => { const { face: _f, ...rest } = k ?? {}; return Object.keys(rest).length ? rest : undefined; };
+const facesOf = (l: CueLink): boolean[] => [l, ...(l.then ?? [])].map((n) => Boolean(n.look?.face));
 
 /**
  * WHAT THE SCRIPT'S OWN CUES CHANGE ON SHOTS THAT WERE ALREADY THERE. The
@@ -64,7 +67,7 @@ const unnamed = ({ what: _, ...n }: NextClip): NextClip => n;
  * the shot. A cue with no link doesn't take a picture away from a shot that
  * has one: it says what is seen, and that is already in.
  */
-function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: boolean; link: boolean; /** On for another length than it was: whole seconds. */ secs?: number }> {
+function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: boolean; link: boolean; /** Only whether their faces are held is new. */ faces?: boolean; /** On for another length than it was: whole seconds. */ secs?: number }> {
   const from = new Map(swap.moves.map((m) => [m.to, m.from]));
   return swap.cues.flatMap(({ at, cue, kept }) => {
     if (!kept) return cue.link ? [{ at, cue, picture: false, link: true }] : [];
@@ -73,18 +76,20 @@ function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: 
     /* A shot that isn't of something real plays no link, whatever link is on it from before: it is made one, and linked again. */
     /* The link it has, with the same part of it and the same clips after it. With another link, or none, a shot of one clip that plays that video is the same too; one of several is not, since the file on it is any one of them. */
     const same = real && (mine && mine.url === cue.link?.url
-      ? alike(mine.atS ?? 0, cue.link.atS ?? 0) && (cue.link.tillS === undefined || alike(mine.tillS, cue.link.tillS)) && alike([mine.crop, mine.look, mine.then?.map(unnamed)], [cue.link.crop, cue.link.look, cue.link.then?.map(unnamed)])
+      ? alike(mine.atS ?? 0, cue.link.atS ?? 0) && (cue.link.tillS === undefined || alike(mine.tillS, cue.link.tillS)) && alike([mine.crop, unlocked(mine.look), mine.then?.map(unnamed)], [cue.link.crop, unlocked(cue.link.look), cue.link.then?.map(unnamed)])
       : !mine?.then && !cue.link?.then && urls.includes(cue.link?.url));
     const link = Boolean(cue.link) && !same;
     /* The same clip, said to be somebody else's: it is credited to them from here on. Not on a shot with a file of the person's own, which isn't the link's. */
     const whose = !link && Boolean(cue.link && mine) && mine!.url === cue.link!.url && (!has.clip || [mine!.url, ...(mine!.then ?? []).map((n) => n.url)].includes(has.clip.stock?.url ?? "")) && ((cue.link!.who !== undefined && cue.link!.who !== mine!.who) || (cue.link!.terms !== undefined && cue.link!.terms !== mine!.terms));
     /* Only what its other clips are said to show is new: the same clips, and nothing on the shot is touched. */
     const named = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && !alike(mine!.then?.map(seenIn), cue.link!.then?.map(seenIn));
+    /* The same clips, with their faces held or no longer held: said on the link, and nothing on the shot is touched. */
+    const faced = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && !alike(facesOf(mine!), facesOf(cue.link!));
     const other = !(cue.plain || cue.kind === x.picture.kind || (cue.kind === "wanted" && real)) || cueWords(cue.what) !== cueWords(x.picture.what);
     const again = link || whose, picture = again ? other || Boolean(has.clip) || has.picture || !real : other && !cue.link && !has.clip && !has.picture;
     /* A shot nobody talks over is on for as long as the script says, and a line for as long as it takes to say. */
     const secs = cue.secs !== undefined && !["vo", "words", "sync"].includes(x.sound.mode) && cue.secs !== Math.round(x.dur) ? cue.secs : undefined;
-    return again || picture || named || secs ? [{ at, cue, picture, link: again || named, ...(secs ? { secs } : {}) }] : [];
+    return again || picture || named || faced || secs ? [{ at, cue, picture, link: again || named || faced, ...(faced ? { faces: facesOf(cue.link!).some(Boolean) } : {}), ...(secs ? { secs } : {}) }] : [];
   });
 }
 
@@ -140,11 +145,12 @@ function seen(b: Before, swap: Swap): SwapSeen {
   const from = new Map(swap.moves.map((m) => [m.to, m])), words = new Map(swap.lines.map((l) => [l.at, l.line]));
   const was = (at: string) => b.shown.sections.find((s) => s.id === ref(at).section)!;
   const sounds = musicWork(b, swap), sound = new Map(sounds.map((m) => [m.at, m.music]));
-  const linked = new Map(cueWork(b, swap).filter((c) => c.link).map((c) => [c.at, c.cue.link!]));
+  const cued = cueWork(b, swap), faces = new Map(cued.filter((c) => c.faces !== undefined).map((c) => [c.at, c.faces!]));
+  const linked = new Map(cued.filter((c) => c.link && c.faces === undefined).map((c) => [c.at, c.cue.link!]));
   const quiet = (x: { mode: string }) => !["vo", "words", "sync"].includes(x.mode);
   return {
     swap,
-    changes: cueWork(b, swap).length > 0 || sounds.length > 0,
+    changes: cued.length > 0 || sounds.length > 0,
     was: b.now.film.sections.map((s) => s.id),
     sections: swap.plan.sections.map((s) => ({
       id: s.id,
@@ -152,7 +158,7 @@ function seen(b: Before, swap: Swap): SwapSeen {
       whole: swap.whole.includes(s.id),
       lines: s.blocks.map((x, i) => {
         const at = `${s.id}:${i}`, m = from.get(at), has = m ? hasOf(b, m.from) : NOTHING;
-        return { at, words: quiet(x.sound) ? "" : words.get(at) ?? x.sound.text, what: m ? was(m.from).blocks[ref(m.from).i].picture.what : x.picture.what, how: m?.how ?? null, has: m?.how === "reworded" ? { ...has, take: false } : has, ...(m?.how === "reworded" && has.take ? { again: true as const } : {}), ...(linked.has(at) ? { link: linked.get(at)! } : {}), ...(sound.has(at) ? { music: sound.get(at)! } : {}) };
+        return { at, words: quiet(x.sound) ? "" : words.get(at) ?? x.sound.text, what: m ? was(m.from).blocks[ref(m.from).i].picture.what : x.picture.what, how: m?.how ?? null, has: m?.how === "reworded" ? { ...has, take: false } : has, ...(m?.how === "reworded" && has.take ? { again: true as const } : {}), ...(linked.has(at) ? { link: linked.get(at)! } : {}), ...(sound.has(at) ? { music: sound.get(at)! } : {}), ...(faces.has(at) ? { faces: faces.get(at)! } : {}) };
       }),
     })),
     aside: swap.aside.map((at) => { const s = was(at), x = s.blocks[ref(at).i]; return { at, section: s.title, words: quiet(x.sound) ? "" : x.sound.text, what: x.picture.what, how: null, has: hasOf(b, at) }; }),
@@ -236,8 +242,8 @@ export async function swapIn(db: D1Database, projectId: string, script: string, 
     db.prepare("UPDATE film_plans SET plan = ?, updated_at = ? WHERE project_id = ?").bind(j(swap.plan), at, projectId),
     ...put("UPDATE film_rules SET active = 0 WHERE id IN (SELECT value FROM json_each(?))", off),
     ...(rows.length ? [db.prepare("INSERT INTO film_rules (id, project_id, rule, active, created_at) SELECT json_extract(m.value, '$.id'), ?2, json_extract(m.value, '$.rule'), 1, json_extract(m.value, '$.at') FROM json_each(?1) m ORDER BY m.key").bind(j(rows), projectId)] : []),
-    ...put(`INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop, look, quiet, word_cut)
-            SELECT ${V}, c.project_id, ${S}, ${I}, c.r2_key, c.mime, c.dur_ms, 0, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look, c.quiet, c.word_cut FROM json_each(?) m JOIN film_clips c ON c.id = ${F} ORDER BY m.key`, clips),
+    ...put(`INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop, look, quiet, word_cut, face)
+            SELECT ${V}, c.project_id, ${S}, ${I}, c.r2_key, c.mime, c.dur_ms, 0, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look, c.quiet, c.word_cut, c.face FROM json_each(?) m JOIN film_clips c ON c.id = ${F} ORDER BY m.key`, clips),
     ...put(`INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, verdict, reason, words, measured_ms, mime, layout, voice, in_ms, out_ms)
             SELECT ${V}, t.project_id, ${S}, ${I}, t.r2_key, t.dur_ms, t.created_at, t.verdict, t.reason, t.words, t.measured_ms, t.mime, t.layout, t.voice, t.in_ms, t.out_ms FROM json_each(?) m JOIN film_takes t ON t.id = ${F} ORDER BY m.key`, takes),
     ...put(`INSERT INTO film_drawings (id, project_id, section, block, state, drawing, why, model, created_at, picture, mime, maker, depth, depth_why, depth_at, look)
@@ -287,8 +293,8 @@ export async function useAside(db: D1Database, projectId: string, clipId: string
   if (!CLIP_KINDS.includes(b.picture.kind)) await editShot(db, projectId, plan, on, { kind: "wanted", what: b.picture.what }, at);
   await db
     .prepare(
-      `INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop, look, quiet, word_cut)
-       SELECT ?, project_id, ?, ?, r2_key, mime, dur_ms, 0, ?, source_id, start_ms, note, 0, credit, from_url, licence, reel_id, NULL, crop, look, quiet, NULL FROM film_clips WHERE id = ? AND project_id = ?`,
+      `INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop, look, quiet, word_cut, face)
+       SELECT ?, project_id, ?, ?, r2_key, mime, dur_ms, 0, ?, source_id, start_ms, note, 0, credit, from_url, licence, reel_id, NULL, crop, look, quiet, NULL, face FROM film_clips WHERE id = ? AND project_id = ?`,
     )
     .bind(ulid(at + 1), on.section, on.i, at + 1, clipId, projectId)
     .run();

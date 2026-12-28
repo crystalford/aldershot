@@ -58,7 +58,8 @@ import { withScenes, type FilmScene, type Stage } from "./film-staged.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
 import { DEPICTION_LABEL } from "./pictures.ts";
-import { CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, cutsOn, isPhoto, piecesOn, type FilmClip } from "./film-clips.ts";
+import { holdAt, lockRun, type FaceHold, type LockCut, type LockWhy } from "./face-lock.ts";
+import { CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, cutsOn, faceMarked, isPhoto, piecesOn, type FilmClip } from "./film-clips.ts";
 import { claimsOf } from "./film-claims.ts";
 import type { Camera, CameraMove, MusicHere, SectionRule } from "./film-plan.ts";
 import { rampable, spanSays, type Ramp } from "./film-ramp.ts";
@@ -74,7 +75,7 @@ export type ShotLook = "drawing" | "picture" | "globe" | "clip" | "ghost" | "fra
 export const RAMP_LOOKS: readonly ShotLook[] = ["picture", "ghost", "framed", "drawing"];
 
 /** How a shot of an old film is framed: its picture's box, and the push. */
-export interface ReelLook { box: [number, number, number, number]; push: number; /** Where on a black screen it is, and how fast it runs (decision 101). */ place?: [number, number, number, number]; rate?: number; /** It is stopped (decision 108), and the colour goes out of it over this much of its time, from 0 to 1. */ drain?: number }
+export interface ReelLook { box: [number, number, number, number]; push: number; /** Where on a black screen it is, and how fast it runs (decision 101). */ place?: [number, number, number, number]; rate?: number; /** It is stopped (decision 108), and the colour goes out of it over this much of its time, from 0 to 1. */ drain?: number; /** Its face is held on one point (src/face-lock.ts, decision 114): the part shown is read from this at each moment, not from `box`. */ hold?: FaceHold }
 
 export interface PlayShot {
   /** What the music does on it, when the script or the person said (src/film-underscore.ts). */
@@ -118,6 +119,8 @@ export interface PlayShot {
   inset?: { src: string; durS: number | null; layout: Exclude<TakeLayout, "full">; /** Where in the file it starts: the voice's own start. */ fromS?: number } | null;
   /** A title card set over a clip (src/film-title.ts): its words as one SVG, laid over the clip. */
   title?: string;
+  /** Marked for Face Lock: how that went for each of its clips, in order (src/face-lock.ts). */
+  faces?: Array<LockWhy | "on">;
   /** What a clip in one part of the screen, or with words in its corner, has laid over it (src/film-montage.ts, `lookOver`). */
   over?: string;
   /** The still is a photo the person uploaded (src/film-clips.ts), not a generated picture: it plays the same way and is labelled as nothing. */
@@ -408,7 +411,7 @@ function frozen(shots: PlayShot[]): PlayShot[] {
     if (!view?.drain) return s;
     const last = was?.section === s.section ? was.montage?.cuts.at(-1) ?? null : null, before = !was || was.section !== s.section ? null : was.look === "clip" && was.clip ? { src: was.clip.src, at: was.clip.fromS + (was.dur - FRAME) * (was.clip.view?.rate ?? 1), till: was.clip.tillS, view: was.clip.view } : last?.video ? { src: last.image, at: (last.from ?? 0) + (was.dur - (was.montage!.edges?.at(-1) ?? (was.dur / was.montage!.cuts.length) * (was.montage!.cuts.length - 1)) - FRAME) * (last.view?.rate ?? 1), till: last.till, view: last.view } : null;
     if (!before || before.src !== (cut ? cut.image : s.clip!.src)) return s;
-    const from = r3(Math.min(before.at, before.till ?? Infinity)), till = r3(from + 0.06), held = { ...view, ...(before.view ? { box: before.view.box } : {}), ...(before.view?.drain ? { box: closer(before.view), drain: 0.001 } : {}) };
+    const from = r3(Math.min(before.at, before.till ?? Infinity)), till = r3(from + 0.06), held = { ...view, ...(before.view ? { box: before.view.hold ? holdAt(before.view.hold, from) : before.view.box } : {}), ...(before.view?.drain ? { box: closer(before.view), drain: 0.001 } : {}) };
     return cut ? { ...s, montage: { ...s.montage!, cuts: s.montage!.cuts.map((c, i) => (i ? c : { ...c, from, till, view: held })) } } : { ...s, clip: { ...s.clip!, fromS: from, tillS: till, view: held } };
   }
 }
@@ -423,6 +426,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
   const newestTake = new Map<string, FilmTake>();
   for (const t of parts.takes ?? []) newestTake.set(`${t.ref.section}:${t.ref.i}`, t);
   const out: PlayShot[] = [];
+  /* The clips marked for Face Lock, a run at a time: one after another with no other clip between them. */
+  const runs: Array<Array<LockCut & { set: (h: FaceHold | LockWhy) => void }>> = [];
+  let lockOn = false;
   /** Title cards nobody talks over (src/film-title.ts), by where they are. */
   const cards = new Set<string>();
   /* The way the last shot's picture was drifting, for a still with no camera of its own to carry on (the joins). */
@@ -574,10 +580,22 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
           ...(span ? { from: span.from, to: span.to } : {}),
         },
       });
-      const cam = out[out.length - 1].camera?.move;
+      /* FACE LOCK: what each clip on this shot is on for, kept until the whole run is known. A clip that isn't marked ends the run; a drawing or a card between two doesn't. */
+      const made = out[out.length - 1], theirs = (parts.finds ?? []).filter((x) => x.ref.section === s.id && x.ref.i === i).at(-1);
+      const playing: Array<{ c: FilmClip; len: number; look: { view?: ReelLook } }> = made.montage ? made.montage.cuts.map((cut, k) => ({ c: onScreen[k], len: edges ? (edges[k + 1] ?? whole) - edges[k] : whole / onScreen.length, look: cut })) : made.clip && clip ? [{ c: clip, len: whole, look: made.clip }] : [];
+      for (const p of playing) {
+        if (isPhoto(p.c) || !faceMarked(p.c, theirs) || p.look.view?.place) { lockOn = false; continue; }
+        if (!lockOn) runs.push([]);
+        lockOn = true;
+        runs.at(-1)!.push({ face: p.c.face, box: p.look.view?.box ?? [0, 0, 1, 1], from: p.c.fromMs / 1000, len: p.len * (p.look.view?.rate ?? 1), set: (h) => { (made.faces ??= []).push(typeof h === "string" ? h : "on"); if (h !== "waiting") p.look.view = { ...(p.look.view ?? { box: [0, 0, 1, 1], push: 0 }), ...(typeof h === "string" ? {} : { push: 0, hold: h }) }; } });
+      }
+      const cam = made.camera?.move;
       drift = cam === "left" || cam === "right" ? cam : null;
     });
   }
+  /* One of a run that keeps its own framing fills the screen like the ones either side of it: a clip with black at its sides between two that have none looks like a mistake. */
+  /* Each run's faces go to the one point that suits all of them; a clip that can't get there keeps the framing it had. */
+  for (const run of runs) lockRun(run).forEach((h, k) => run[k].set(h));
   /* Credits not on any picture roll together at the end, after the last
      shot — the rule switched off, or one shot's own credit taken off — so
      no way of switching one off ever loses it. */

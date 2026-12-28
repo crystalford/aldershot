@@ -39,6 +39,7 @@ import { runJudge } from "./judge-run.ts";
 import { runTake } from "./take-run.ts";
 import { runFilmTake } from "./film-take-run.ts";
 import { runFilmWords } from "./film-words.ts";
+import { runFilmFaces } from "./film-faces.ts";
 import { runFilmDraw } from "./film-drawings.ts";
 import { loopStep } from "./loop-run.ts";
 import { runDepth } from "./film-depth.ts";
@@ -176,6 +177,8 @@ export type JobMessage =
   | { type: "film-take"; jobId: string; userId: string; takeId: string }
   /* Finding the words of a film's clips in their sound, a dozen at a time (src/film-words.ts). */
   | { type: "film-words"; jobId: string; userId: string; projectId: string }
+  /* Finding the faces in the clips marked for Face Lock, a few at a time (src/film-faces.ts). */
+  | { type: "film-faces"; jobId: string; userId: string; projectId: string }
   /* Sketch drawing a film's shots. The rows already exist, one per shot, so a
      shot being drawn is stored before this is sent (src/film-drawings.ts). */
   | { type: "film-draw"; jobId: string; userId: string; projectId: string; ids: string[] }
@@ -517,6 +520,16 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       /* The next few, as a job of their own; none when nothing could be done with these. */
       if (got.done && got.left > 0 && env.JOBS) {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "words", ref_id: msg.projectId });
+        await env.JOBS.send({ ...msg, jobId: next.id });
+      }
+      return;
+    }
+    case "film-faces": {
+      await startJob(env.DB, msg.jobId, "finding the faces in its clips");
+      const got = await runFilmFaces(env, msg.userId, msg.projectId, undefined, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `found the face in ${n} of ${of} clips`));
+      await finishJob(env.DB, msg.jobId);
+      if (got.done && got.left > 0 && env.JOBS) {
+        const next = await createJob(env.DB, { user_id: msg.userId, type: "faces", ref_id: msg.projectId });
         await env.JOBS.send({ ...msg, jobId: next.id });
       }
       return;

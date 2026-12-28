@@ -74,6 +74,14 @@ RUN mkdir -p /opt/faces \
   && curl -fsSL -o /opt/faces/rfb320.onnx \
      https://raw.githubusercontent.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB/dffdddda9794a50607cba8f318507a28c1c27cab/models/onnx/version-RFB-320.onnx \
   && echo "34cd7e60aeff28744c657de7a3dc64e872d506741de66987f3426f2b79f88017  /opt/faces/rfb320.onnx" | sha256sum -c -
+# ── Where the eyes are, for Face Lock ─
+#
+# container/facemap.py reads the 478 points of a face with MediaPipe's model,
+# kept here as ONNX (models/README.md says how it was made and whose it is) so
+# the onnxruntime above runs it. OpenCV cuts and turns the square it reads:
+# the headless build, which has no windows in it. The build fails if the model
+# doesn't load.
+RUN /opt/venv/bin/pip install --no-cache-dir opencv-python-headless
 # RNNoise model for the arnndn denoise filter (enhance-audio) — a general-
 # purpose model, not fine-tuned per-user; bundled at build time so no network
 # fetch happens per request. See https://github.com/richardpl/arnndn-models.
@@ -137,6 +145,10 @@ COPY voice.mjs .
 COPY captions.mjs .
 COPY levels.mjs .
 COPY follow.mjs .
+COPY hold.mjs .
+COPY facemap.py .
+COPY models/ models/
+RUN /opt/venv/bin/python -c "import facemap; facemap.detector(); facemap.Marks()"
 COPY render.mjs .
 EXPOSE 8080
 CMD ["node", "render.mjs"]

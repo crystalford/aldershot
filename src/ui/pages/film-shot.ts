@@ -22,6 +22,7 @@
  * A TAKE OF THE OLD WORDS is said to be one, in the canvas's sentence, with
  * its two ways out: record it again, or put the old words back.
  */
+import { faceSays, type LockWhy } from "../../face-lock.ts";
 import { hasWords, ownLine, type MusicHere } from "../../film-plan.ts";
 import { PIXABAY_HEAD, PIXABAY_NO_KEY, PIXABAY_NONE, PIXABAY_PROBLEMS, PIXABAY_SAYS, PIXABAY_USE, type PixFound, type PixProblem } from "../../stock-pixabay.ts";
 import { CLIP_ASK, CLIP_KINDS, CLIP_REAL, isPhoto, PHOTO_ASK, clipEndText, clipRunsOut, clipSrc, clipStartText, clipWhen, type ClipMoment, type FilmClip } from "../../film-clips.ts";
@@ -741,6 +742,9 @@ export function clipCutSays(clip: Pick<FilmClip, "words" | "unheard" | "fromMs">
 }
 /** A clip that is stopped (decision 108), and the button that stops one or lets it go. */
 export const CLIP_FROZEN = "It is stopped on the last frame of the clip before it. The colour goes out of it and it moves in slowly while you talk.";
+/** Face Lock on a shot's clips (src/face-lock.ts, decision 114). */
+export const FACE_ON = "Lock their face", FACE_OFF = "Let it move";
+export const FACE_SAYS = "Keeps their eyes on one point while they move. Do it on two shots in a row and the next face lands on the same point.";
 export const CLIP_FREEZE = "Freeze it", CLIP_UNFREEZE = "Let it play";
 export const CLIP_SOUND_ON = "Use its own sound";
 export const CLIP_SOUND_OFF = "Use my line instead";
@@ -829,7 +833,7 @@ export function clipBar(length: string): string {
 
 /** What the strip says where several clips run under one line (decision 99). */
 const cutsSay = (n: number, secs: number): string => (n === 1 ? "One of the clips under this line is in." : `${n} clips run under this line, in this order, about ${Math.max(1, Math.round(secs / n))} seconds each.`);
-function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | null, quiet: string, moments = "", shotS = 0, stills: FilmClip[] = [], montage = false, line?: string): string {
+function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | null, quiet: string, moments = "", shotS = 0, stills: FilmClip[] = [], montage = false, line?: string, faces?: ReadonlyArray<LockWhy | "on">): string {
   const under = clip?.cut !== undefined;
   /* More than one still on the shot: all of them, in the order a montage cuts through them, each with its own way off. */
   const strip =
@@ -871,6 +875,10 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
   const stockNote = clip?.stock ? `<div style="margin-top:8px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}"><span data-content>${esc(clip.note ?? "")} · Credit: ${esc(clip.stock.credit)}</span> · <a href="${esc(clip.stock.url)}" rel="noreferrer" style="color:${C.ink70}">where it was copied from</a></div>` : "";
   const note = clip?.note ? `<div data-content style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">From ${esc(clip.note)}</div>` : "";
   const frame = `display:block;margin-top:10px;width:100%;max-width:420px;aspect-ratio:16/9;border-radius:8px;background:#000;object-fit:cover`;
+  const face = !clip || isPhoto(clip) || clip.look?.freeze || clip.look?.place ? "" : `<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+             <form method="post" action="/p/${esc(projectId)}/film/shot/clip/face" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="on" value="${faces ? "0" : "1"}"><button type="submit" style="${quiet}">${faces ? FACE_OFF : FACE_ON}</button></form>
+             <span data-content class="face-says" style="flex:1 1 260px;min-width:0;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${faces ? esc(faceSays(faces)) : FACE_SAYS}</span>
+           </div>`;
   return `<div id="clip" style="margin-top:22px;padding-top:18px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
     <div style="font-size:13px;font-weight:600">${CLIP_HEAD[kind] ?? "Your archive"}</div>
     ${
@@ -930,6 +938,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
              ${state(CLIP_LIMIT)}
            </div>`
     }
+    ${face}
     ${moments}
   </div>`;
 }
@@ -1370,7 +1379,7 @@ export function renderShot(d: ShotPageData): string {
       ["scout", unheardBlock(d.projectId, at, unheard, quiet)],
       ["material", d.material ? materialBlock(d.projectId, at, d.material) : ""],
       ["gen", d.gen ? genForm(d.projectId, at, b.dur, d.gen, button, b.look ?? d.look ?? LOOK_DEFAULT) : ""],
-      ["upload", CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage", b.sound.said) : ""],
+      ["upload", CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage", b.sound.said, (d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)?.faces) : ""],
       [
         "lib",
         (libs ? stockBlock(d.projectId, at, stockWords(STOCK_KINDS.includes(b.picture.kind) ? b.picture.what : b.sound.text), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet, d.lib ?? { asks: "NASA and the Internet Archive", q: "", nasa: true }, STOCK_KINDS.includes(b.picture.kind) ? commonsBlock(d.projectId, at, d.commons ?? null, d.stockWhy ?? null, quiet) : "") + (d.lib?.talk ? talkGroup(d.projectId, at, d.lib.q, d.lib.talk.search, d.lib.talk.voices, d.now) : "") : "") +
