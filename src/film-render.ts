@@ -47,7 +47,7 @@ import { pictureNeed } from "./film-needs.ts";
 import { filmMusic, MUSIC_OUT_S, MUSIC_RAMP_S, musicSpans } from "./film-music.ts";
 import type { Env } from "./env.ts";
 import { designName, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Shown } from "./sketch.ts";
-import { cues } from "./film-export.ts";
+import { shotCues } from "./film-captions.ts";
 import { reelView, DISSOLVE_DEPTH, DISSOLVE_S, LOOP_HOLD_S, LOOP_TURN_S, isGenerated, playTotal, READ_DIM, readBand, stillMove, shotsNow, type PlayShot, type ReelLook, type ShotCamera } from "./film-player.ts";
 import { globeEngine } from "./globe.ts";
 import { depthEngine, needsDepth } from "./depth-move.ts";
@@ -505,8 +505,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
   const beeps = shots.flatMap((s) => (s.montage?.beeps ? montageCuts(s.dur, s.montage.cuts.length, s.montage.edges).map((t) => Math.round((s.startS + t) * 1000) / 1000) : []));
   const marks = house ? housePlan(shots, { ...house, font: "" }).chapters : [];
   const captions = shots
-    .filter((s) => s.captions && s.sound.text.trim())
-    .flatMap((s) => cues(s.sound.text, s.startS, s.startS + s.dur - (s.breath ?? 0)))
+    .flatMap((s) => shotCues(s).map((c) => ({ ...c, a: s.startS + c.a, b: s.startS + c.b })))
     /* Over a section's title for as long as that is on the screen, as in the player. */
     .map((c) => ({ start_ms: Math.round(c.a * 1000), end_ms: Math.round(c.b * 1000), text: c.text, ...(marks.some((m) => c.a < m.start + CHAPTER_S && c.b > m.start) ? { up: true as const } : {}) }));
   return {

@@ -22,7 +22,7 @@
  *
  * ON TOP OF THE PICTURE, by the film-wide rules (src/film-wide.ts), each as
  * the canvas draws it (`overlayVals`): the credit line bottom right; the
- * captions, the last seven words said, at the plan's pace; and the dissolve,
+ * captions, as the file has them; and the dissolve,
  * black over the picture that clears in 0.8 seconds, on the first shot of a
  * section. Within a section a shot cuts in. The server says which shots get
  * which (src/film-player.ts); the script only draws them.
@@ -45,7 +45,7 @@ import { scoreEngine } from "../../scene-score.ts";
 import { filmSounds } from "../../film-underscore.ts";
 import { SCENE_FACES } from "../../film-staged.ts";
 import { FILM_FONT_CSS } from "../fontfaces.ts";
-import { WORDS_PER_S } from "../../film-plan.ts";
+import { shotCues } from "../../film-captions.ts";
 import { atMoment } from "./look.ts";
 import { dataWords, OVER_OPEN } from "../../film-title.ts";
 import type { FinishName } from "../../film-finish.ts";
@@ -61,8 +61,6 @@ function framed(sh: PlayShot): string {
   return `<div data-content style="font-size:3.4cqw;line-height:1.4;color:rgba(236,236,241,0.6)">${esc(sh.what)}</div>${find}`;
 }
 
-/** How many words of captions are on the picture at once (the canvas's seven). */
-const CAPS_WORDS = 7;
 
 /** What a finish that isn't the house's lays over the stage: the glow, a blurred and brighter copy of what is under it, and the tint, which is added to the dark and hardly at all to the light. The encoder's are the same two sums (container/render.mjs). */
 function finishLayers(h: HousePlan): string {
@@ -116,7 +114,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-roll" data-content hidden style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1cqw;padding:0 10%;text-align:center;font-size:3cqw;line-height:1.4;color:rgba(236,236,241,0.8)"></div>
       <div class="now-credit" data-content${first.credit ? "" : " hidden"} style="position:absolute;right:3%;bottom:4%;max-width:60%;font-size:2.2cqw;color:rgba(236,236,241,0.8);text-shadow:0 1px 3px rgba(0,0,0,0.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">${esc(first.credit ?? "")}</div>
       <div class="now-who" data-content${first.speaker ? "" : " hidden"} style="position:absolute;left:0;right:0;bottom:0;padding:9% 5.8% ${first.speaker?.up ? "26%" : "15%"};background:linear-gradient(transparent,rgba(0,0,0,0.7));color:#ECECF1;pointer-events:none"><div style="font-size:2.9cqw;font-weight:600;line-height:1.25">${esc(first.speaker?.name ?? "")}</div><div style="font-size:1.7cqw;line-height:1.4;opacity:0.8">${esc(first.speaker?.sub ?? "")}</div></div>
-      <div class="now-caps"${first.captions ? "" : " hidden"} style="position:absolute;left:10%;right:10%;bottom:9%;text-align:center;pointer-events:none"><span data-content style="font-size:3.1cqw;font-weight:600;line-height:1.3;color:#FFFFFF;background:rgba(0,0,0,0.6);padding:0.3cqw 1cqw;box-decoration-break:clone;-webkit-box-decoration-break:clone">${esc(words.split(/\s+/).filter(Boolean)[0] ?? "")}</span></div>
+      <div class="now-caps"${first.captions ? "" : " hidden"} style="position:absolute;left:10%;right:10%;bottom:9%;text-align:center;pointer-events:none"><span data-content style="font-size:3.1cqw;font-weight:600;line-height:1.3;color:#FFFFFF;background:rgba(0,0,0,0.6);padding:0.3cqw 1cqw;box-decoration-break:clone;-webkit-box-decoration-break:clone">${esc(shotCues(first)[0]?.text ?? "")}</span></div>
       <div class="now-mark" data-content hidden style="position:absolute;inset:0;pointer-events:none"></div>
       <div class="now-note" data-content hidden style="position:absolute;inset:0;pointer-events:none"></div>
       ${rampStage("now-ramp")}
@@ -150,7 +148,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
     <div class="now-pos" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">Section ${first.sceneN} of ${scenes}, shot ${first.shot} of ${first.shots}</div>
       <a class="now-edit" href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}" style="margin-left:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7);text-decoration:none">Edit this shot</a>
     </div>
-    <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => (x.find ? { ...x, find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : x)), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S, out: MUSIC_OUT_S } } : {}), ...(Object.keys(sounds).length ? { scores: sounds } : {}), ...(house ? { house: { chapters: house.chapters, chapterS: house.chapterS, fadeS: house.fadeS } } : {}), ...(o.loop ? { loop: { hold: LOOP_HOLD_S, turn: LOOP_TURN_S } } : {}) }).replace(/</g, "\\u003c")}</script>
+    <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => ({ ...x, ...(x.find ? { find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : {}), ...(x.captions ? { caps: shotCues(x) } : {}) })), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S, out: MUSIC_OUT_S } } : {}), ...(Object.keys(sounds).length ? { scores: sounds } : {}), ...(house ? { house: { chapters: house.chapters, chapterS: house.chapterS, fadeS: house.fadeS } } : {}), ...(o.loop ? { loop: { hold: LOOP_HOLD_S, turn: LOOP_TURN_S } } : {}) }).replace(/</g, "\\u003c")}</script>
     ${o.under ?? ""}
   </aside>`;
 }
@@ -271,7 +269,7 @@ const surface = (src, then, most) => {
 };
 const fmt = ${fmt.toString()};
 const FONT = ${JSON.stringify(FONT.ui)};
-const CAPS_WPS = ${WORDS_PER_S}, CAPS_WORDS = ${CAPS_WORDS}, DISSOLVE_S = ${DISSOLVE_S}, DISSOLVE_DEPTH = ${DISSOLVE_DEPTH};
+const DISSOLVE_S = ${DISSOLVE_S}, DISSOLVE_DEPTH = ${DISSOLVE_DEPTH};
 /* Every player on the page — the film page has one; Scene by scene has two
    in step, the rough and the film as it stands, which share a data-pair and
    play, pause and seek together. */
@@ -882,11 +880,12 @@ function mount(root, dataEl, drive) {
     if (mixing) { if (playing && sh.mix && lt < sh.mix.dur) mixing.style.opacity = sh.mix.hold ? "1" : (1 - lt / sh.mix.dur).toFixed(3); else endMix(); }
     if (playing && clipEl) openNext(k, lt);
     if (sh.captions) {
-      /* Over a section's title while that is up (src/house.ts), and the last few words said so far, at the plan's pace. */
+      /* Over a section's title while that is up (src/house.ts), and the same captions the file has (src/film-captions.ts). */
       const up = house && house.chapters.some((x) => T >= x.start && T < x.start + house.chapterS) ? "26%" : "9%";
       if (el.caps.style.bottom !== up) el.caps.style.bottom = up;
-      const said = Math.min(ws.length, Math.floor(lt * CAPS_WPS) + 1);
-      el.caps.firstElementChild.textContent = ws.slice(Math.max(0, said - CAPS_WORDS), said).join(" ");
+      const c = (sh.caps || []).find((x) => lt >= x.a && lt < x.b);
+      el.caps.hidden = !c;
+      if (c) el.caps.firstElementChild.textContent = c.text;
     }
     const n = sh.sound.mode === "vo" && playing ? Math.min(ws.length, Math.floor(lt * 2.6) + 1) : ws.length;
     el.shown.textContent = ws.slice(0, n).join(" ");

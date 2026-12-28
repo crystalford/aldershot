@@ -32,6 +32,8 @@ import { heldSays } from "./film-review.ts";
 import { loudnessVerdict } from "./loudness.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import { pictureNeed, type BlockRef } from "./film-needs.ts";
+import { cues, type Cue } from "./film-captions.ts";
+import { onScreenS } from "./film-pace.ts";
 import { claimStat, receiptSays, STANDING_SAYS, type Claim } from "./film-claims.ts";
 import { isGenerated, type PlayShot } from "./film-player.ts";
 import { DEPTH_MODEL_NAME } from "./film-depth.ts";
@@ -44,23 +46,7 @@ import { filmTimeline } from "./film-timeline.ts";
 
 // ── captions ─────────────────────────────────────────────────────────────
 
-export interface Cue { a: number; b: number; text: string }
-
-/** One line as captions between `a` and `b` seconds: split at sentence ends, then at 42 characters, timed by share of the characters. */
-export function cues(text: string, a: number, b: number): Cue[] {
-  const sents = String(text).replace(/\s+/g, " ").trim().split(/(?<=[.?!…])\s+/), chunks: string[] = [];
-  for (const s of sents) {
-    let cur = "";
-    for (const x of s.split(" ")) {
-      if (`${cur} ${x}`.trim().length > 42 && cur) { chunks.push(cur.trim()); cur = x; }
-      else cur = `${cur} ${x}`.trim();
-    }
-    if (cur) chunks.push(cur);
-  }
-  const total = chunks.reduce((n, c) => n + c.length, 0) || 1;
-  let t = a;
-  return chunks.map((c) => { const d = ((b - a) * c.length) / total, cue = { a: t, b: t + d, text: c }; t += d; return cue; });
-}
+export { cues, type Cue };
 
 const p2 = (n: number) => String(Math.floor(n)).padStart(2, "0");
 /** 3723.5 → "01:02:03,500" */
@@ -78,7 +64,7 @@ export const srt = (list: Cue[]): string => list.map((c, i) => `${i + 1}\n${srtT
  * would put words in their mouth. A breath and a silence have none.
  */
 export function filmCues(film: ComputedFilm): Cue[] {
-  return film.sections.flatMap((s) => s.blocks.flatMap((b) => (b.sound.mode === "vo" ? cues(b.sound.text, b.startS, b.startS + b.dur) : [])));
+  return film.sections.flatMap((s) => s.blocks.flatMap((b) => (b.sound.mode === "vo" ? cues(b.sound.text, b.startS, b.startS + Math.min(b.dur, onScreenS(b))) : [])));
 }
 
 // ── before it goes out ───────────────────────────────────────────────────
