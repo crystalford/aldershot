@@ -27,7 +27,8 @@ import type { BlockRef } from "./film-needs.ts";
 import { applyShotRules, parseFilmPlan, toldPlan, type FilmPlan, type ClipLook, type MusicHere, type NextClip, type SectionRule } from "./film-plan.ts";
 import { CLIP_KINDS, clipOf, filmClips, isPhoto, type FilmClip } from "./film-clips.ts";
 import { drawingOf } from "./film-drawings.ts";
-import { getWide } from "./film-wide.ts";
+import { asksIn, asksSay } from "./film-finish.ts";
+import { getWide, keepAsks } from "./film-wide.ts";
 import { editShot, filmNow, getFilmPlan, getFilmRules, getPlannedFilm, lastSection, linkRule, musicRule, overRule } from "./film-store.ts";
 import { swapScript, type Kept, type Swap } from "./film-swap.ts";
 
@@ -41,6 +42,8 @@ export interface SwapSeen {
   aside: Array<Line & { section: string }>;
   /** The script's own cues change what is seen on a shot that was there. */
   changes: boolean;
+  /** What it changes of the whole film, a sentence each: its finish, its clips matched (src/film-finish.ts). */
+  film: string[];
   /** The film's sections as they are, in order. */
   was: string[];
   /** Sections told as one scene that won't be, since they aren't whole. */
@@ -152,9 +155,10 @@ const NOTHING: Has = { clip: null, photo: false, picture: false, take: false, fi
 /** What a new script would do to the film, with nothing written. Throws ScriptError when it can't be laid out. */
 export async function seeSwap(db: D1Database, projectId: string, script: string, title: string): Promise<SwapSeen | null> {
   const b = await before(db, projectId);
-  return b && seen(b, work(b, script, title));
+  return b && seen(b, work(b, script, title), script);
 }
-function seen(b: Before, swap: Swap): SwapSeen {
+function seen(b: Before, swap: Swap, script: string): SwapSeen {
+  const film = asksSay(asksIn(script), b.now.wide);
   const from = new Map(swap.moves.map((m) => [m.to, m])), words = new Map(swap.lines.map((l) => [l.at, l.line]));
   const was = (at: string) => b.shown.sections.find((s) => s.id === ref(at).section)!;
   const sounds = musicWork(b, swap), sound = new Map(sounds.map((m) => [m.at, m.music])), overs = overWork(b, swap), over = new Map(overs.map((o) => [o.at, o.over]));
@@ -163,7 +167,8 @@ function seen(b: Before, swap: Swap): SwapSeen {
   const quiet = (x: { mode: string }) => !["vo", "words", "sync"].includes(x.mode);
   return {
     swap,
-    changes: cued.length > 0 || sounds.length > 0 || overs.length > 0,
+    film,
+    changes: film.length > 0 || cued.length > 0 || sounds.length > 0 || overs.length > 0,
     was: b.now.film.sections.map((s) => s.id),
     sections: swap.plan.sections.map((s) => ({
       id: s.id,
@@ -189,7 +194,7 @@ const said = (text: string | undefined, was: string, i: number, now: string, k: 
 export async function swapIn(db: D1Database, projectId: string, script: string, title: string, at = Date.now()): Promise<SwapSeen | null> {
   const b = await before(db, projectId);
   if (!b) return null;
-  const swap = work(b, script, title), out = seen(b, swap);
+  const swap = work(b, script, title), out = seen(b, swap, script);
   const moved = swap.moves.filter((m) => !swap.whole.includes(ref(m.to).section)), ids = new Map<string, string>();
   const to = new Map(moved.map((m) => [m.from, m]));
   /* Each row to copy: which, to where, and the id its copy has. Only what is still true of the shot (src/film-store.ts, stillTrue): a take of words since rewritten, or a clip taken off, stays behind. */
@@ -256,8 +261,8 @@ export async function swapIn(db: D1Database, projectId: string, script: string, 
     db.prepare("UPDATE film_plans SET plan = ?, updated_at = ? WHERE project_id = ?").bind(j(swap.plan), at, projectId),
     ...put("UPDATE film_rules SET active = 0 WHERE id IN (SELECT value FROM json_each(?))", off),
     ...(rows.length ? [db.prepare("INSERT INTO film_rules (id, project_id, rule, active, created_at) SELECT json_extract(m.value, '$.id'), ?2, json_extract(m.value, '$.rule'), 1, json_extract(m.value, '$.at') FROM json_each(?1) m ORDER BY m.key").bind(j(rows), projectId)] : []),
-    ...put(`INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop, look, quiet, word_cut, face)
-            SELECT ${V}, c.project_id, ${S}, ${I}, c.r2_key, c.mime, c.dur_ms, 0, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look, c.quiet, c.word_cut, c.face FROM json_each(?) m JOIN film_clips c ON c.id = ${F} ORDER BY m.key`, clips),
+    ...put(`INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop, look, quiet, word_cut, face, light)
+            SELECT ${V}, c.project_id, ${S}, ${I}, c.r2_key, c.mime, c.dur_ms, 0, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look, c.quiet, c.word_cut, c.face, c.light FROM json_each(?) m JOIN film_clips c ON c.id = ${F} ORDER BY m.key`, clips),
     ...put(`INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, verdict, reason, words, measured_ms, mime, layout, voice, in_ms, out_ms)
             SELECT ${V}, t.project_id, ${S}, ${I}, t.r2_key, t.dur_ms, t.created_at, t.verdict, t.reason, t.words, t.measured_ms, t.mime, t.layout, t.voice, t.in_ms, t.out_ms FROM json_each(?) m JOIN film_takes t ON t.id = ${F} ORDER BY m.key`, takes),
     ...put(`INSERT INTO film_drawings (id, project_id, section, block, state, drawing, why, model, created_at, picture, mime, maker, depth, depth_why, depth_at, look)
@@ -270,6 +275,7 @@ export async function swapIn(db: D1Database, projectId: string, script: string, 
             SELECT ${V}, l.run_id, l.run_id || ':f:' || ${S} || ':' || ${I}, l.role, l.source_id, l.quote_exact, l.quote_norm, l.word_span_json, l.t_start_s, l.t_end_s, l.context_before, l.context_after, l.found_by_family, l.verify, l.match_score, l.crowd_signals_n, l.original_of, l.is_compilation_only, l.model_version, l.verified_at, l.rank, l.rank_why, l.created_at
             FROM json_each(?) m JOIN scout_ledger l ON l.id = ${F} ORDER BY m.key`, finds),
   ]);
+  await keepAsks(db, projectId, asksIn(script), at);
   return out;
 }
 
@@ -307,8 +313,8 @@ export async function useAside(db: D1Database, projectId: string, clipId: string
   if (!CLIP_KINDS.includes(b.picture.kind)) await editShot(db, projectId, plan, on, { kind: "wanted", what: b.picture.what }, at);
   await db
     .prepare(
-      `INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop, look, quiet, word_cut, face)
-       SELECT ?, project_id, ?, ?, r2_key, mime, dur_ms, 0, ?, source_id, start_ms, note, 0, credit, from_url, licence, reel_id, NULL, crop, look, quiet, NULL, face FROM film_clips WHERE id = ? AND project_id = ?`,
+      `INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop, look, quiet, word_cut, face, light)
+       SELECT ?, project_id, ?, ?, r2_key, mime, dur_ms, 0, ?, source_id, start_ms, note, 0, credit, from_url, licence, reel_id, NULL, crop, look, quiet, NULL, face, light FROM film_clips WHERE id = ? AND project_id = ?`,
     )
     .bind(ulid(at + 1), on.section, on.i, at + 1, clipId, projectId)
     .run();

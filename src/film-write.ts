@@ -17,6 +17,8 @@
  * What is left out is only what a script can't say and doesn't touch: a shot
  * whose picture is still the one it was given for want of another.
  */
+import { asksWritten } from "./film-finish.ts";
+import type { Wide } from "./film-wide.ts";
 import { overSays } from "./film-over.ts";
 import { MUSIC_WORDS, cropSays, hostOf, lookSays, tenths } from "./film-cues.ts";
 import type { ComputedBlock, NextClip, SectionRule } from "./film-plan.ts";
@@ -40,7 +42,7 @@ const thens = (l: NonNullable<SectionRule["link"]>): string[] =>
 const seconds = (n: number): string => `${n} second${n === 1 ? "" : "s"}`;
 
 /** The film as a script, in the pieces it is put together from. `shots`, when it is given, is filled with which piece each shot is (src/connect-tools.ts, change_shot). */
-export const filmScript = (now: Pick<FilmNow, "film" | "rules">): string => pieces(now).join("\n\n");
+export const filmScript = (now: Pick<FilmNow, "film" | "rules"> & { wide?: Wide }): string => [...(now.wide ? asksWritten(now.wide) : []), ...pieces(now)].join("\n\n");
 function pieces(now: Pick<FilmNow, "film" | "rules">, shots?: Array<{ section: string; i: number; part: number }>): string[] {
   const acts = now.film.acts.length > 1, out: string[] = [];
   let act = -1;

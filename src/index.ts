@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { FINISH_DEFAULT, isFinish, setFinish } from "./film-finish.ts";
 import { changeOver, overAt } from "./film-over-change.ts";
 import { ownLine, hasWords } from "./film-plan.ts";
 import { pixabayPhoto, pixabayRow, pixabaySearch, pixabayVideo } from "./stock-pixabay.ts";
@@ -106,7 +107,7 @@ import { cantAsk, keptPiece, questionBeat, questionSearches, subjectOf } from ".
 import { fitting, meet, usable, usePiece } from "./material-use.ts";
 import { renderCollect, renderMaterial, type MaterialPageData } from "./ui/pages/material.ts";
 import { isLens, renderAddPart, renderFilm, shotThumb, type Lens } from "./ui/pages/film.ts";
-import { getWide, isWideRule } from "./film-wide.ts";
+import { getWide, setWide, isWideRule } from "./film-wide.ts";
 import { isToldWay, setTold, TOLD_FIRST, type ToldWay } from "./film-wide.ts";
 /** The way of telling a form or the box asked for, or the first choice when it asked for none. */
 const toldAsked = (v: unknown): ToldWay => (isToldWay(v) ? v : TOLD_FIRST);
@@ -182,6 +183,7 @@ import { designDrawing, isHandDesign, offerFits, pictureOffer, rewordDrawing, se
 import { askDepth } from "./film-depth.ts";
 import { askWords } from "./film-words.ts";
 import { askFaces } from "./film-faces.ts";
+import { askLight } from "./film-light.ts";
 import { fromShelf, keepShot, KEEP_SAYS, renameKept, scriptWithKept, setKeptOff, shelfOf, withKept, type KeepProblem } from "./shelf.ts";
 import { lookSheet } from "./film-see.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
@@ -2508,6 +2510,7 @@ app.get("/p/:id/film", async (c) => {
   /* And a clip whose words haven't been found in its sound yet has them looked for (src/film-words.ts). */
   await askWords(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
+  await askLight(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   /* The scene the conversation is about: the one in the address, if the film has it. */
   /* A reel is asked for of the whole film (src/film-player.ts): the line that carries its button is said to the film, and a conversation narrowed to one scene doesn't list it. So a reel in the address opens the film unscoped, whatever scene came with it. */
   const reelAsked = Boolean(c.req.query("reel"));
@@ -2988,7 +2991,7 @@ app.post("/p/:id/film/budget", async (c) => {
  * How anything generated looks, chosen in the Rules lens (src/picture-look.ts):
  * one of the five, for pictures made from now on. Anything else is no look.
  */
-app.post("/p/:id/film/look", async (c) => {
+app.post("/p/:id/film/look-rule", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
@@ -2996,6 +2999,20 @@ app.post("/p/:id/film/look", async (c) => {
   const f = await c.req.parseBody();
   if (isLook(f.look)) await setLook(c.env.DB, project.id, f.look);
   return c.redirect(`/p/${project.id}/film?lens=rules#look-rule`, 303);
+});
+
+/** Which finish is over the film (src/film-finish.ts, decision 126). */
+app.post("/p/:id/film/finish", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), wide = await getWide(c.env.DB, project.id);
+  if (isFinish(f.finish)) {
+    await setFinish(c.env.DB, project.id, f.finish, wide.finish ?? FINISH_DEFAULT);
+    /* A finish is the house look's: choosing one with that off is asking for it. */
+    if (!wide.house) await setWide(c.env.DB, project.id, "house", true);
+  }
+  return c.redirect(`/p/${project.id}/film?lens=rules#finish`, 303);
 });
 
 /** Hide a direction's list. It keeps working; nothing is deleted. */
@@ -3997,6 +4014,7 @@ app.post("/fetcher/:id/:step{begin|finish|fail}", async (c) => {
     await tidyList(c.env.DB, j.project_id, wantedOf(after.film, after.finds, after.clips), after.clips, (r) => saysWhereItEnds(after.rules, r));
     await askWords(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, j.project_id, after).catch(() => false);
     await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, j.project_id, after).catch(() => false);
+    await askLight(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, j.project_id, after).catch(() => false);
   }
   return c.json({ ok: true, line: `${done.line} ${put.why}` });
 });

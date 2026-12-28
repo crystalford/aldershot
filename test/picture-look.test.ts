@@ -109,7 +109,7 @@ test("ACCEPTANCE: the film's look is kept as a rule — the newest choice stands
   assert.notEqual(other, id);
   await setLook(d, other, "abstract", 7000);
   assert.deepEqual([await getLook(d, id), await getLook(d, other)], ["clay", "abstract"]);
-  assert.deepEqual(await getWide(d, other), { voice: true, camera: true, house: true, score: true, joins: true, pace: true, touches: true, photos: true, facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false, loop: false });
+  assert.deepEqual(await getWide(d, other), { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, photos: true, facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false, loop: false });
 });
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8]);
@@ -283,7 +283,7 @@ test("ACCEPTANCE: Go sets the film's look before anything is sent, and hands a s
 test("ACCEPTANCE: Rules shows the look as a choice of five, the film's marked, each a press that sets it", () => {
   const page = (look?: Look) => renderFilm({ projectId: "p1", title: "T", plan: sampleFilmPlan(), rules: [], finds: [], lens: "rules", ...(look ? { look } : {}) } as Parameters<typeof renderFilm>[0]);
   const picks = (html: string) => {
-    const form = /<form method="post" action="\/p\/p1\/film\/look"[^>]*>([\s\S]*?)<\/form>/.exec(html)![1];
+    const form = /<form method="post" action="\/p\/p1\/film\/look-rule"[^>]*>([\s\S]*?)<\/form>/.exec(html)![1];
     return [...form.matchAll(/<button type="submit" name="look" value="(\w+)" aria-pressed="(true|false)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[1], m[2] === "true", m[3]]);
   };
   let html = page();
@@ -337,7 +337,7 @@ test("ACCEPTANCE: a generated shot's page — the canvas's Style, the film's loo
 
 test("the presses: the Rules lens sets the film's look, the shot's page saves its own against what it showed, and the job reads the film's look once", () => {
   const index = readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8");
-  const a = index.indexOf('app.post("/p/:id/film/look", async');
+  const a = index.indexOf('app.post("/p/:id/film/look-rule", async');
   assert.ok(a > 0);
   const press = index.slice(a, index.indexOf("\n});", a));
   assert.ok(press.includes('const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);') && press.includes("if (isLook(f.look)) await setLook(c.env.DB, project.id, f.look);"));

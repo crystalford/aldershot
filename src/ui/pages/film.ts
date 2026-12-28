@@ -44,6 +44,8 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
+import { cssTone, FINISH, FINISH_DEFAULT, FINISHES, type FinishName } from "../../film-finish.ts";
+import { finishSvg } from "../../house.ts";
 import type { Arriving, OnItsWay } from "../../home-arriving.ts";
 import { arrivingStrip, wayCount } from "./film-arriving.ts";
 import { hasWords } from "../../film-plan.ts";
@@ -441,6 +443,14 @@ function styleCard(projectId: string, style: string, ref = "", why: keyof typeof
     </div>`;
 }
 
+/** The six finishes, each a small picture of what it does to one frame, under the house look they are of. */
+function finishRow(projectId: string, on: FinishName): string {
+  const scene = `<svg viewBox="0 0 160 90" preserveAspectRatio="none" style="display:block;width:100%;height:100%" aria-hidden="true"><defs><linearGradient id="fs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3E6FA8"/><stop offset="0.62" stop-color="#B9CBDD"/><stop offset="1" stop-color="#D7DDE2"/></linearGradient></defs><rect width="160" height="90" fill="url(#fs)"/><circle cx="118" cy="26" r="9" fill="#FFFFFF"/><path d="M0 62 L38 40 L70 60 L104 36 L160 66 V90 H0 Z" fill="#3F5B4A"/><path d="M0 74 L60 62 L160 78 V90 H0 Z" fill="#24352C"/><rect x="64" y="50" width="16" height="17" fill="#A8403A"/><path d="M61 51 L72 42 L83 51 Z" fill="#5B2A2A"/></svg>`;
+  return `<div id="finish" style="padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:80px"><div style="font-size:13.5px;font-weight:600;color:${C.ink}">${FINISH_HEAD}</div><div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${FINISH_LINE}</div>
+    <form method="post" action="/p/${esc(projectId)}/film/finish" style="margin:12px 0 0;display:grid;align-items:start;grid-template-columns:repeat(auto-fill,minmax(min(132px,100%),1fr));gap:16px 12px">${FINISHES.map((k) => { const f = FINISH[k]; return `<button type="submit" name="finish" value="${k}" aria-pressed="${k === on}" style="display:block;min-width:0;padding:0;border:none;background:none;text-align:left;font-family:inherit;cursor:pointer;color:${C.ink}"><span style="display:block;position:relative;aspect-ratio:16/9;border-radius:8px;overflow:hidden;${k === on ? `box-shadow:0 0 0 2px ${C.ink}` : ""}"><span style="position:absolute;inset:0;filter:${cssTone(f.tone)}">${scene}</span>${f.glow ? `<span style="position:absolute;inset:0;-webkit-backdrop-filter:blur(3px) brightness(1.12);backdrop-filter:blur(3px) brightness(1.12);opacity:${f.glow}"></span>` : ""}<span style="position:absolute;inset:0;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(finishSvg(f.edges, f.light)))}&quot;) center/100% 100% no-repeat"></span></span><span style="display:block;margin-top:7px;font-size:12.5px;font-weight:600">${f.name}${k === on ? `<span style="font-weight:400;color:${C.ink45}"> ${FINISH_ON}</span>` : ""}</span><span style="display:block;margin-top:2px;font-size:11.5px;line-height:1.45;color:${C.ink45}">${f.says}</span></button>`; }).join("")}</form></div>`;
+}
+export const FINISH_HEAD = "The finish", FINISH_LINE = "One look over the whole film: its light, colour, glow and grain. The same in the player and in the file.", FINISH_ON = "on this film";
+
 function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard | null, music = "", style: string | null = null, ref = "", why: keyof typeof REF_PROBLEMS | null = null): string {
   const rows = WIDE_RULES.map((id) => {
     const on = wide[id];
@@ -459,7 +469,7 @@ function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard 
       <div id="look-rule" style="padding:13px 14px;border-radius:10px;background:#141418">
         <div style="font-size:13.5px;font-weight:600;color:${C.ink}">${LOOK_RULE.name}</div>
         <div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${LOOK_RULE.line}</div>
-        <form method="post" action="/p/${esc(projectId)}/film/look" style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap">${LOOKS.map(style).join("")}</form>
+        <form method="post" action="/p/${esc(projectId)}/film/look-rule" style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap">${LOOKS.map(style).join("")}</form>
       </div>`;
     }
     return `<div style="display:flex;gap:12px;align-items:flex-start;padding:13px 14px;border-radius:10px;background:#141418">
@@ -471,7 +481,7 @@ function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard 
         <input type="hidden" name="on" value="${on ? "0" : "1"}">
         <button type="submit" role="switch" aria-checked="${on}" aria-label="${WIDE_TEXT[id].name}" title="${on ? "On — switch off" : "Off — switch on"}" style="display:block;width:36px;height:21px;border-radius:99px;border:none;padding:0;background:${on ? ACCENT.green : "rgba(236,236,241,0.18)"};position:relative;cursor:pointer"><span style="position:absolute;top:2.5px;left:${on ? "17.5px" : "2.5px"};width:16px;height:16px;border-radius:50%;background:#FFFFFF"></span></button>
       </form>
-    </div>`;
+    </div>${id === "house" ? finishRow(projectId, on ? wide.finish ?? FINISH_DEFAULT : "house") : ""}`;
   }).join("");
   return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">Rules</div>
     <div style="margin-top:6px;max-width:620px;font-size:13px;line-height:1.55;color:${C.ink45}">How this film is made. Change one and the film changes with it.</div>
@@ -617,7 +627,7 @@ export function renderFilm(d: FilmPageData): string {
         ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}"><span data-content>${arrivedSays(d.fresh.size)}</span> <a href="/p/${esc(d.projectId)}/film?lens=todo" style="font-weight:600;color:${C.ink};text-decoration:none">See them in To do</a></div>`
         : ""
     }`;
-  const now = renderNow(d.projectId, playing, film.totalS, { under: lens === "film" || scriptOpen ? standsCard : lens === "timeline" ? `<div class="tl-side">${timeSide(d.projectId, film, Boolean(d.music), firstAt)}${standsCard}</div>` : "", music: d.music ? musicSrc(d.music) : null, house: wide.house, loop: wide.loop, score: wide.score && !d.music, touches: wide.touches });
+  const now = renderNow(d.projectId, playing, film.totalS, { under: lens === "film" || scriptOpen ? standsCard : lens === "timeline" ? `<div class="tl-side">${timeSide(d.projectId, film, Boolean(d.music), firstAt)}${standsCard}</div>` : "", music: d.music ? musicSrc(d.music) : null, house: wide.house, finish: wide.finish, loop: wide.loop, score: wide.score && !d.music, touches: wide.touches });
   /* The Timeline lens has a room of its own: the film's name and the ways of seeing it, then the player with the line that is on beside it, then the strip the width of the page (src/ui/pages/film-timeline.ts). */
   if (lens === "timeline") {
     return `<div class="film-room film-time">

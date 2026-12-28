@@ -58,6 +58,8 @@ own words first, and so does this.
 3. **One look over everything.** Colour, grain, a soft glow and how the film
    joins its shots, chosen once and laid over every source, so ten places look
    like one film. Matches the light and colour of clips to each other first.
+   **Built** (126): `[finish: cold]`, `[match the clips]`. How the film joins
+   its shots is still its own rule.
 4. **The sound cuts out** before the line that matters, or stops dead.
 
 **Not doing**, because they are what a viewer now reads as a template: meme

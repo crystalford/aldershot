@@ -47,7 +47,8 @@ import { FILM_FONT_CSS } from "../fontfaces.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
 import { atMoment } from "./look.ts";
 import { dataWords, OVER_OPEN } from "../../film-title.ts";
-import { GRAIN_SVG, housePlan } from "../../house.ts";
+import type { FinishName } from "../../film-finish.ts";
+import { GRAIN_SVG, housePlan, type HousePlan } from "../../house.ts";
 
 
 
@@ -62,12 +63,18 @@ function framed(sh: PlayShot): string {
 /** How many words of captions are on the picture at once (the canvas's seven). */
 const CAPS_WORDS = 7;
 
+/** What a finish that isn't the house's lays over the stage: the glow, a blurred and brighter copy of what is under it, and the tint, which is added to the dark and hardly at all to the light. The encoder's are the same two sums (container/render.mjs). */
+function finishLayers(h: HousePlan): string {
+  const { u, v } = h.shadows, c = [1.402 * v, -0.344 * u - 0.714 * v, 1.772 * u].map((n) => Math.max(0, Math.round(n))), over = "position:absolute;inset:0;pointer-events:none";
+  return `${h.glow ? `<div class="now-glow" aria-hidden="true" style="${over};-webkit-backdrop-filter:blur(1.6cqw) brightness(${h.glow.light});backdrop-filter:blur(1.6cqw) brightness(${h.glow.light});opacity:${h.glow.over}"></div>` : ""}${c.some(Boolean) ? `<div class="now-tint" aria-hidden="true" style="${over};mix-blend-mode:screen;background:rgb(${c.join(",")})"></div>` : ""}`;
+}
+
 /**
  * One player. The film page's is the only one on its page (`#now`); Scene by
  * scene puts two side by side, named for what they show and sharing a
  * `pair`, so they play in step (src/ui/pages/film-scenes.ts).
  */
-export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** The music made for the film, and the sounds of its cuts (src/film-underscore.ts). */ score?: boolean; touches?: boolean; /** The film ends by running back into its start (the loop rule): the player holds at the end and plays again. */ loop?: boolean; /** Something of the page's own under the player, which stays beside the film with it. */ under?: string } = {}): string {
+export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** Which finish the house look is in (src/film-finish.ts). */ finish?: FinishName; /** The music made for the film, and the sounds of its cuts (src/film-underscore.ts). */ score?: boolean; touches?: boolean; /** The film ends by running back into its start (the loop rule): the player holds at the end and plays again. */ loop?: boolean; /** Something of the page's own under the player, which stays beside the film with it. */ under?: string } = {}): string {
   const id = o.id === undefined ? "now" : o.id;
   /* How many scenes the film has, for "Section N of M": the shots' own, unless a player shows only some of them. */
   const scenes = o.scenes ?? new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
@@ -77,7 +84,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
   const first = shots[0];
   const words = first.sound.text;
   /* The house look (src/house.ts), the same SVG the encoder lays over the file: the finish over the stage, a grain, and each section's chapter mark. */
-  const house = o.house ? housePlan(shots, { music: Boolean(o.music), font: FONT.ui }) : null;
+  const house = o.house ? housePlan(shots, { music: Boolean(o.music), font: FONT.ui, finish: o.finish }) : null;
   const sounds = o.score || o.touches ? filmSounds(shots, { score: Boolean(o.score), track: Boolean(o.music), touches: Boolean(o.touches) }) : {};
   const poster = first.drawing ? drawingSvg(first.drawing, stillAt(first.dur), first.dur) : emptyFrameSvg();
   const button = (cls: string, title: string, label: string, primary = false) =>
@@ -90,7 +97,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
     </div>
     <div class="now-theatre">
     <div class="now-frame" style="margin-top:10px;position:relative;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border-radius:10px;background:#0B0B0E;box-shadow:inset 0 0 0 1px ${o.ring ?? "rgba(255,255,255,0.08)"}">
-      <div class="now-pic" style="position:absolute;inset:0;opacity:${first.faint ? 0.4 : 1}">
+      <div class="now-pic" style="position:absolute;inset:0;opacity:${first.faint ? 0.4 : 1}${house && o.finish ? `;filter:${house.css}` : ""}">
         <div class="now-draw"${first.look === "drawing" ? "" : " hidden"} style="position:absolute;inset:0">${poster}</div>
         <img class="now-img" alt=""${first.look === "picture" && first.image ? ` src="${esc(first.image)}"` : " hidden"} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:50% 50%">
         <canvas class="now-globe" width="${GLOBE_PAGE.w}" height="${GLOBE_PAGE.h}"${first.look === "globe" ? "" : " hidden"} style="position:absolute;inset:0;width:100%;height:100%"></canvas>
@@ -115,7 +122,8 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-read-a" hidden style="position:absolute;left:0;right:0;top:0;background:rgba(0,0,0,${READ_DIM});pointer-events:none"></div>
       <div class="now-read-b" hidden style="position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,${READ_DIM});pointer-events:none"></div>
       <div class="now-black" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none"></div>
-      ${house ? `<div class="now-finish" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(house.finish))}&quot;) center/100% 100% no-repeat"></div><div class="now-grain" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:0.07;mix-blend-mode:overlay;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(GRAIN_SVG))}&quot;)"></div><div class="now-chapter" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:0"></div>` : ""}
+      ${house && o.finish ? finishLayers(house) : ""}
+      ${house ? `<div class="now-finish" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(house.finish))}&quot;) center/100% 100% no-repeat"></div><div class="now-grain" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:${o.finish ? Math.min(0.24, house.grain * 0.014).toFixed(3) : "0.07"};mix-blend-mode:overlay;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(GRAIN_SVG))}&quot;)"></div><div class="now-chapter" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:0"></div>` : ""}
       <div class="now-label" data-content style="position:absolute;left:4%;top:5%;font-variant-numeric:tabular-nums;font-size:2.4cqw;color:${isGenerated(first) ? "#ECECF1" : "rgba(236,236,241,0.75)"};text-shadow:0 1px 3px rgba(0,0,0,0.6)${isGenerated(first) ? ";background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw" : ""}">${esc(first.label)}</div>
       <button type="button" class="now-big" title="Play" aria-label="Play" style="position:absolute;right:4%;bottom:6%;width:10cqw;height:10cqw;border-radius:50%;border:none;background:rgba(236,236,241,0.92);color:#101013;display:flex;align-items:center;justify-content:center;font-size:3.6cqw;cursor:pointer;padding-left:0.5cqw">▶</button>
       <div class="now-embed" hidden style="position:absolute;inset:0;z-index:5;background:#000"></div>
@@ -210,7 +218,9 @@ const frameClip = (v, view, u) => {
   if (v.playbackRate !== rate) v.playbackRate = rate;
   /* Stopped, and the colour going out of it (decision 108): back the moment the next clip is on. */
   const d = view && view.drain ? Math.min(1, u / view.drain) : 0, e = d * d * (3 - 2 * d), f = d ? "saturate(" + (1 - 0.88 * e).toFixed(3) + ") brightness(" + (1 - 0.2 * e).toFixed(3) + ")" : "";
-  if (v.style.filter !== f) v.style.filter = f;
+  /* Its light brought to the rest of the film's first (src/film-light.ts), as the encoder does it. */
+  const tn = view && view.tone, all = (tn ? "brightness(" + tn.gain + ") contrast(" + tn.contrast + ") saturate(" + tn.colour + ")" : "") + (tn && f ? " " : "") + f;
+  if (v.style.filter !== all) v.style.filter = all;
   if (!view || !v.videoWidth || !v.videoHeight) { if (v.style.transform) { v.style.transform = ""; v.style.objectFit = "cover"; } return; }
   /* All of the stage, or the part of a black screen it is in; the black is laid over it (src/film-montage.ts). */
   const p = view.place || [0, 0, 1, 1], pw = p[2] - p[0], ph = p[3] - p[1];

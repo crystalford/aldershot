@@ -24,7 +24,8 @@ import { huntRuns } from "./film-hunt-run.ts";
 import { ulid } from "./id.ts";
 import type { LinkCheck } from "./link-check.ts";
 import { addToPlan, scriptToFilm, type FilmOf, type ScriptIn } from "./film-script.ts";
-import { getWide, setWide, type Wide, type WideRule } from "./film-wide.ts";
+import { asksIn } from "./film-finish.ts";
+import { getWide, keepAsks, setWide, type Wide, type WideRule } from "./film-wide.ts";
 import { planSitting, readSitting, type SitItem } from "./film-sitting.ts";
 import { claimsOf, unbacked } from "./film-claims.ts";
 import { createProject, type Project } from "./projects.ts";
@@ -131,6 +132,7 @@ export async function createFilmFromScript(db: D1Database, userId: string, input
   const project: Project = await createProject(db, { user_id: userId, title: input.title.trim(), kind: "essay", brief: plan.claim });
   await saveFilmPlan(db, project.id, plan);
   await putSaid(db, project.id, plan, { links, music, over });
+  await keepAsks(db, project.id, asksIn(input.script));
   return project.id;
 }
 
@@ -139,6 +141,7 @@ export async function writeOnto(db: D1Database, project: Pick<Project, "id" | "t
   const { plan, links, music, over } = scriptToFilm({ title: project.title || "Untitled", script });
   await saveFilmPlan(db, project.id, plan);
   await putSaid(db, project.id, plan, { links, music, over });
+  await keepAsks(db, project.id, asksIn(script));
 }
 
 /** The clips a script itself names (src/film-cues.ts), each a link on its shot, as if pasted there; and what it says the music does. One statement, however many there are. */
@@ -186,6 +189,7 @@ export async function addToFilm(db: D1Database, projectId: string, script: strin
   const { plan, added, links, music, over } = addToPlan(stored, script, await lastSection(db, projectId));
   await saveFilmPlan(db, projectId, plan);
   await putSaid(db, projectId, plan, { links, music, over });
+  await keepAsks(db, projectId, asksIn(script));
   return added;
 }
 

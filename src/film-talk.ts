@@ -47,6 +47,7 @@
  * and the routes in src/index.ts do what an answer says to do.
  */
 
+import { FINISH_DEFAULT, finishAsk, finishSays, type FinishName } from "./film-finish.ts";
 import type { Still } from "./film-pitch.ts";
 import type { ComputedFilm, ComputedSection } from "./film-plan.ts";
 import { pictureNeed, whoFills } from "./film-needs.ts";
@@ -99,6 +100,8 @@ export interface TalkAnswer {
   ask: boolean;
   /** A film-wide rule to switch (src/film-wide.ts). Absent when nothing is switched. */
   rule?: { rule: WideRule; on: boolean };
+  /** Which finish goes over the film (src/film-finish.ts), and the one it had. */
+  finish?: { to: FinishName; was: FinishName };
   /** A second more, or less, before a section (src/film-pace.ts). */
   space?: { section: string; by: 1 | -1 };
   /** Nothing the patterns know matched: the note or "didn't follow" at the bottom. A model may read it (src/film-route.ts). */
@@ -225,6 +228,9 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
     };
   }
   if (force === "note") return { ...none, pin: true, says: here ? `Noted in ${quote(here.title)} — it’s pinned on the scene.` : "Noted — it’s pinned on the film." };
+  /* The film's finish, before it is read as work for the crew: "make the whole film black and white" is one choice, not a shot at a time. */
+  const fin = force ? null : finishAsk(text), had = wide.finish ?? FINISH_DEFAULT;
+  if (fin) return { ...none, about: null, says: finishSays(fin, fin === had && wide.house), ...(fin === had ? {} : { finish: { to: fin, was: had } }), ...(wide.house ? {} : { rule: { rule: "house" as const, on: true } }) };
   if (force === "direction" || (isDirection(t) && !spaceAsk(text, film, scope))) {
     /* A direction answers with a plan, not a note — and goes wider than the
        open scene when it names an act or the whole film (src/film-direction.ts). */

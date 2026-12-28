@@ -908,7 +908,17 @@ function render(plan, res) {
       }
       /* A face held on one point is framed afresh every frame (hold.mjs): this is the half before the frames are laid, and `driftFor` has the other. */
       const heldFor = (url, view, start, holdS, w0 = w, h0 = h) => (view && view.hold && !view.place ? holdFilter(view.hold, shapes.get(url), { w: w0, h: h0, start: Number(start) || 0, secs: holdS, rate: Number(view.rate) >= 0.25 && Number(view.rate) < 1 ? Number(view.rate) : 1 }) : null);
+      // Its light and colour brought to the rest of the film's (src/film-light.ts): the same three numbers the page gives CSS, said to ffmpeg (src/film-finish.ts, eqFor).
+      const toneOf = (view) => {
+        const t = view && view.tone, g = Number(t && t.gain), c = Number(t && t.contrast), k = Number(t && t.colour);
+        return g >= 0.5 && g <= 2 && c >= 0.5 && c <= 2 && k >= 0 && k <= 3 ? `eq=contrast=${(g * c).toFixed(3)}:brightness=${(0.5 * c * (g - 1)).toFixed(3)}:saturation=${(k * g * c).toFixed(3)},lutyuv=u=val+1:v=val+1,` : "";
+      };
       const viewFor = (url, view, start, holdS, w0 = w, h0 = h) => {
+        const seen = viewOf(url, view, start, holdS, w0, h0);
+        /* First, on the clip alone: after it is placed, the black round it would be changed too. */
+        return seen ? toneOf(view) + seen : seen;
+      };
+      const viewOf = (url, view, start, holdS, w0, h0) => {
         const held = heldFor(url, view, start, holdS, w0, h0);
         if (held) return `${Number(view.rate) >= 0.25 && Number(view.rate) < 1 ? `setpts=(PTS-STARTPTS)/${Number(view.rate).toFixed(3)},` : ""}${held.first}`;
         const shape = shapes.get(url), b = view && view.box;
@@ -1837,16 +1847,30 @@ function render(plan, res) {
         const sh = house.shadows && typeof house.shadows === "object" ? house.shadows : null;
         const tintU = sh ? clamp(sh.u, -20, 20, 0) : 0, tintV = sh ? clamp(sh.v, -20, 20, 0) : 0, below = sh ? clamp(sh.below, 1, 10, 2.2) : 2.2;
         const grainS = clamp(house.grain, 0, 30, 0);
+        // The glow (src/film-finish.ts): a blurred, brighter copy laid over the graded frame, blurred at a quarter of its size.
+        const gl = house.glow && Number(house.glow.over) > 0 ? { over: clamp(house.glow.over, 0, 0.8, 0), light: clamp(house.glow.light, 0.8, 1.5, 1.12) } : null;
+        // eq and blend both round down, so each takes one off the two colour planes and a grey comes out faintly green: given back, once, after them. No colour asked for is none.
+        const even = (by) => (/saturation=0(?![.\d])/.test(grade) ? "lutyuv=u=128:v=128" : by ? `lutyuv=u=val+${by}:v=val+${by}` : "null"), took = grade.includes("eq=") ? 1 : 0;
+        let graded = `${grade},${even(took)}`;
+        if (gl) {
+          g.push(
+            `[${last}]${grade},format=yuv420p,split[gl0][gl1]`,
+            `[gl1]scale=${Math.round(w / 8) * 2}:${Math.round(h / 8) * 2},gblur=sigma=${(w * 0.004).toFixed(2)},eq=contrast=${gl.light.toFixed(3)}:brightness=${(0.5 * (gl.light - 1)).toFixed(3)}:saturation=${gl.light.toFixed(3)},scale=${w}:${h}:flags=bilinear,format=yuv420p[gl2]`,
+            `[gl2][gl0]blend=all_mode=normal:all_opacity=${gl.over.toFixed(3)}[glowed]`,
+          );
+          last = "glowed";
+          graded = even(took + 1);
+        }
         if (sh && (tintU || tintV)) {
           g.push(
-            `[${last}]${grade},format=yuv444p,split=3[ga][gb][gc]`,
+            `[${last}]${graded},format=yuv444p,split=3[ga][gb][gc]`,
             `[gb]lutyuv=u=val+${tintU}:v=val+${tintV}[gt]`,
             `[gc]lutyuv=y='clip(255-val*${below},0,255)':u=128:v=128,extractplanes=y,format=gray,split=3[m1][m2][m3]`,
             "[m1][m2][m3]mergeplanes=0x001020:yuv444p[gm]",
             `[ga][gt][gm]maskedmerge${grainS ? `,noise=c0s=${grainS}:c0f=t+u` : ""},format=yuv420p[v]`,
           );
         } else {
-          g.push(`[${last}]${grade}${grainS ? `,noise=c0s=${grainS}:c0f=t+u` : ""},format=yuv420p[v]`);
+          g.push(`[${last}]${graded}${grainS ? `,noise=c0s=${grainS}:c0f=t+u` : ""},format=yuv420p[v]`);
         }
 
         const mixes = ["[main]"];
@@ -2541,6 +2565,34 @@ async function facesOf(body, res) {
   res.end(out);
 }
 
+/**
+ * THE LIGHT IN SOME STRETCHES OF A FILE (src/film-light.ts): how bright, how
+ * dark its darks and bright its brights, and how much colour, averaged over a
+ * few frames of each. ffmpeg's own measurements, on a small copy.
+ */
+async function lightOf(body, res) {
+  const spans = (Array.isArray(body.spans) ? body.spans : []).slice(0, 40).map((s) => ({ from: Math.max(0, Number(s && s.from) || 0), for: Math.max(0.2, Math.min(30, Number(s && s.for) || 1)) }));
+  if (!body.url || !spans.length) return jsonError(res, 400, { error: "nothing to measure" });
+  const one = (s) => new Promise((resolve) => {
+    let out = "";
+    const ff = spawn("ffmpeg", ["-hide_banner", "-nostdin", "-loglevel", "error", "-ss", s.from.toFixed(3), "-t", s.for.toFixed(3), "-i", body.url, "-an", "-vf", `fps=${Math.min(4, 8 / s.for).toFixed(3)},scale=320:-2,format=yuv444p,signalstats,metadata=mode=print:file=-`, "-f", "null", "-"], { stdio: ["ignore", "pipe", "ignore"] });
+    const stop = setTimeout(() => { try { ff.kill("SIGKILL"); } catch {} }, 60000);
+    ff.stdout.on("data", (d) => (out += d));
+    ff.on("error", () => { clearTimeout(stop); resolve(null); });
+    ff.on("close", () => {
+      clearTimeout(stop);
+      const all = (k) => [...out.matchAll(new RegExp(`signalstats\\.${k}=([\\d.]+)`, "g"))].map((m) => Number(m[1])), mean = (k) => { const xs = all(k); return xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null; };
+      const mid = mean("YAVG"), low = mean("YLOW"), high = mean("YHIGH"), colour = mean("SATAVG");
+      resolve([mid, low, high, colour].some((n) => n === null) ? null : { mid, low, high, colour });
+    });
+  });
+  const got = [];
+  for (const s of spans) got.push(await one(s));
+  const out = JSON.stringify({ ok: true, spans: got });
+  res.writeHead(200, { "content-type": "application/json", "content-length": String(Buffer.byteLength(out)) });
+  res.end(out);
+}
+
 /** How much of a file to read, when what is wanted of it stops before the file does: input options, or none. */
 function stopAt(c) {
   const long = Number(c && c.till) - (Number(c && c.from) || 0);
@@ -2723,6 +2775,7 @@ createServer(async (req, res) => {
   if (path === "/depth") return depthOf(body, res);
   /* Where the faces are in some stretches of a clip, for Face Lock (facemap.py). */
   if (path === "/faces") return facesOf(body, res);
+  if (path === "/light") return lightOf(body, res);
 
   if (!body.url) return jsonError(res, 400, { error: "missing url" });
   if (path === "/extract-full") return extractFull(body.url, res);

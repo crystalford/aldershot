@@ -37,6 +37,7 @@
  */
 
 import { soundCarries } from "./film-joins.ts";
+import type { FinishName } from "./film-finish.ts";
 import { housePlan, type HousePlan } from "./house.ts";
 import { filmSounds } from "./film-underscore.ts";
 import { plainWhy, RENDER_FAILED } from "./plain-why.ts";
@@ -431,7 +432,7 @@ export const PUSH_FPS = 30;
 /** How long the file is: the film, and the run back into its start when it has one. */
 export const fileS = (p: Pick<FilmRenderPlan, "durationS" | "loop">): number => p.durationS + (p.loop ? p.loop.hold + p.loop.turn : 0);
 
-export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house?: { music: boolean }, scored = false, loop = false, sounds?: { score: boolean; track: boolean; touches: boolean }): FilmRenderPlan {
+export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house?: { music: boolean; finish?: FinishName }, scored = false, loop = false, sounds?: { score: boolean; track: boolean; touches: boolean }): FilmRenderPlan {
   const scenes: NonNullable<FilmRenderPlan["scenes"]> = {};
   for (const s of shots) if (s.stage) scenes[s.section] = { scene: s.stage.scene, pictures: Object.fromEntries(Object.entries(s.stage.pictures).map(([name, path]) => [name, pictures[path] ?? ""])), ...(s.stage.clips ? { clips: Object.fromEntries(Object.entries(s.stage.clips).map(([line, c]) => [line, { cut: c.shot, from: c.fromS, at: c.at, dur: c.dur, shown: c.shown }])) } : {}) };
   const staged = Object.keys(scenes).length > 0;
@@ -520,7 +521,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     ...(captions.length ? { captions, captionStyle: "Clean" as const } : {}),
     ...(carries.length ? { carries } : {}),
     ...(beeps.length ? { beeps: { times: beeps, hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL, end: playTotal(shots) } } : {}),
-    ...(house ? { house: housePlan(shots, { music: house.music, font: FONT.ui, scored, sounds: Boolean(sounds) }) } : {}),
+    ...(house ? { house: housePlan(shots, { music: house.music, font: FONT.ui, finish: house.finish, scored, sounds: Boolean(sounds) }) } : {}),
   };
 }
 
@@ -677,7 +678,7 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     }
     /* The house look over the whole film, unless the rule is off (src/house.ts): its bed only where the film has no music. */
     const track = await filmMusic(env.DB, opts.projectId);
-    const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(track) } : undefined, now.wide.score && !track, now.wide.loop, { score: now.wide.score, track: Boolean(track), touches: now.wide.touches });
+    const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(track), finish: now.wide.finish } : undefined, now.wide.score && !track, now.wide.loop, { score: now.wide.score, track: Boolean(track), touches: now.wide.touches });
 
     const sign = async (key: string) => (await presignGet(env, key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
     const voiceUrls = await Promise.all(built.cuts.map((c) => (c.voiceKey ? sign(c.voiceKey) : null)));
