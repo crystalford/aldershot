@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { cutFor, type QuoteHeard } from "../src/clip-words.ts";
-import { addFilmClip, clipOf } from "../src/film-clips.ts";
+import { addFilmClip, clipOf, setWordCut } from "../src/film-clips.ts";
 import { cuesIn } from "../src/film-cues.ts";
 import { musicLevel } from "../src/film-music.ts";
 import { playerShots, type PlayShot } from "../src/film-player.ts";
@@ -58,6 +58,14 @@ test("ACCEPTANCE: it is a shot of its own between two of mine, heard, tight on b
   /* The same clip as a plain one: it stays on as the next line starts, and has room round it. */
   const g = await film(SCRIPT.replace("[cut in: \"I'll allow it.\"", "\n\n\"I'll allow it.\"\n[clip: A sitcom").replace("fair dealing, to check]\n", "fair dealing, to check | own sound]\n\n")), plain = await g.shots();
   assert.ok(plain[2].mix?.hold && plain[1].dur > theirs.dur && (await g.now()).film.sections[0].blocks[0].breath! > 0.3);
+});
+
+test("given a whole short copy to find it in, it is on for the line and not for the copy", async () => {
+  const f = await film(SCRIPT.replace("0:03-0:04.5", "0:00-0:20")), x = await f.now(), c = clipOf(x.clips, { section: x.film.sections[0].id, i: 1 })!;
+  const before = (await f.shots())[1].dur;
+  await setWordCut(f.db, f.id, c.id, { key: toFind(x.film, x.clips)[0].key, from: c.fromMs, stop: null, at: Date.now(), in: 6.2, out: 7.3 });
+  const after = (await f.shots())[1];
+  assert.ok(before > 15 && Math.abs(after.dur - 1.2) < 0.02 && after.clip!.fromS === 6.2, `${before} then ${after.dur}`);
 });
 
 test("its credit is at the end, where there is time to read it, and its line is captioned with mine", async () => {

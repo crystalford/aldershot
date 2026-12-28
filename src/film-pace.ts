@@ -62,7 +62,7 @@ export function breathAfter(b: ComputedBlock, next: ComputedBlock | null, toTheW
 export const onScreenS = (b: Pick<ComputedBlock, "dur" | "breath">): number => r2(b.dur + (b.breath ?? 0));
 
 /** How long a clip is heard for, told to a part of a second, and which video it is from. */
-export interface Exact { s: number; from: string }
+export interface Exact { s: number; from: string; /** It is a line cut in: on for its words, however much of the video was given to find them in (decision 116). */ line?: true }
 /**
  * The clips heard for exactly so long, by shot ("section:i"). A shot is whole
  * seconds, so a stretch of 4.6 was given 5, and then its breath: up to a
@@ -74,7 +74,7 @@ export function exactIn(film: ComputedFilm, heardFor: (section: string, i: numbe
   const out = new Map<string, Exact>();
   for (const s of film.sections) s.blocks.forEach((b, i) => {
     const e = b.sound.mode === "sync" ? heardFor(s.id, i) : null;
-    if (e && b.dur >= e.s - 0.06 && b.dur - e.s < 1) out.set(`${s.id}:${i}`, e);
+    if (e && b.dur >= e.s - 0.06 && (e.line || b.dur - e.s < 1)) out.set(`${s.id}:${i}`, e);
   });
   return out;
 }
