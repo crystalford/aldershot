@@ -329,8 +329,10 @@ function mount(root, dataEl, drive) {
       try { SC.draw(c, st.scene, Number(c.getAttribute("data-at")), st.kit, true); c.hidden = false; } catch (e) {}
     });
   };
-  const strip = root.id === "now" && document.querySelector ? document.querySelector(".tl-in[data-seek-total]") : null;
-  const head = strip ? strip.querySelector(".tl-head") : null, headS = strip ? Number(strip.getAttribute("data-seek-total")) || 1 : 1;
+  let head = null, headS = 1;
+  /* Looked for again when the film is drawn again: the strip is new then. */
+  const strips = () => { const strip = root.id === "now" && document.querySelector ? document.querySelector(".tl-in[data-seek-total]") : null; head = strip ? strip.querySelector(".tl-head") : null; headS = strip ? Number(strip.getAttribute("data-seek-total")) || 1 : 1; };
+  strips();
   const q = (c) => root.querySelector("." + c);
   const el = { pic: q("now-pic"), img: q("now-img"), globe: q("now-globe"), deep: q("now-deep"), draw: q("now-draw"), you: q("now-you"), framed: q("now-framed"), label: q("now-label"), who: q("now-who"), big: q("now-big"), says: q("now-says"), words: q("now-words"), shown: q("now-shown"), rest: q("now-rest"), clock: q("now-clock"), pos: q("now-pos"), where: q("now-where"), state: q("now-state"), play: q("now-play"), roll: q("now-roll"), credit: q("now-credit"), caps: q("now-caps"), black: q("now-black"), edit: q("now-edit"), kin: q("now-kin"), ramp: q("now-ramp") };
   const g = () => el.draw.querySelector("g[data-marks]");
@@ -970,6 +972,7 @@ function mount(root, dataEl, drive) {
     try {
       const next = JSON.parse(dataEl.textContent);
       shots = next.shots; totalS = next.totalS; last = -1;
+      strips();
       if (house && next.house) house = next.house;
       if (music && next.music) music.levels = next.music.levels;
       scores = next.scores;
@@ -1058,7 +1061,7 @@ if (players.length) {
     e.preventDefault();
     act(groupOf(first), "toggle");
   });
-  /* A press on the Timeline's strip puts the film at that moment. It moves the playhead and nothing else: nothing is placed on a timeline by hand. */
+  /* A press on the Timeline's strip puts the film at that moment. It moves the playhead and nothing else: what can be pulled on it has handles of its own (src/ui/pages/film-edges.ts). */
   document.addEventListener("click", (e) => {
     const lane = e.target.closest && e.target.closest(".tl-in[data-seek-total]");
     if (!lane || e.target.closest("a, button")) return;

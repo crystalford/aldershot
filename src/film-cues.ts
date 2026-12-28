@@ -25,7 +25,7 @@ import { postAt } from "./film-post-at.ts";
 import { markOf, MARK_LETTERS, MARKS_MOST, type Mark } from "./film-mark.ts";
 import { CLOSER_MOST, ON_LETTERS, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, type Over } from "./film-over.ts";
 import { readLink } from "./film-crew.ts";
-import { LINGER_LEAST_S, LINGER_MOST_S, LINGER_S, BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CORNER_MOST, COVERS_MOST, RATE_LEAST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
+import { LINGER_LEAST_S, LINGER_MOST_S, LINGER_S, BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CORNER_MOST, COVERS_MOST, ON_MOST, RATE_LEAST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
 
 export type CueLink = NonNullable<SectionRule["link"]>;
 export interface Cue {
@@ -88,6 +88,8 @@ const FACE = /^(?:face ?lock|lock (?:the )?faces?)$/i;
 const BESIDE = /^side by side$/i;
 /** "hold", or "hold 2": it stays on them after their last word. */
 const LINGER = /^hold(?:\s+(\d(?:\.\d{1,2})?)\s*(?:s|secs?|seconds?)?)?$/i;
+/** "on “the window”": which word of the line it is cut to on. */
+const ON_WORD = /^on\s+["“”](.+?)["“”]$/i;
 const TERMS = /\b(?:public domain|free|cc[ -]|creative commons|permission|licen[cs]e|fair (?:use|dealing)|rights|unknown|not sure|to check|no known restrictions)\b/i;
 /** The longest a shot told by one cue is. */
 export const CUE_MOST_S = 120;
@@ -155,6 +157,11 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
       const words = CORNER.exec(p)![1].trim();
       if (words.length > CORNER_MOST) return { problem: `${short} has more in its corner than fits. Keep it to ${CORNER_MOST} letters, like corner 2013.` };
       look.corner = words;
+    } else if (ON_WORD.test(p)) {
+      const words = ON_WORD.exec(p)![1].trim();
+      if (!then) return { problem: `${short} says which word it is cut to on. Only a clip after the first under a line can: write it as [then: …].` };
+      if (words.length > ON_MOST) return { problem: `${short} is cut to on more words than it needs. The first two or three are enough.` };
+      look.on = words;
     } else if (FREEZE.test(p)) look.freeze = true;
     else if (FACE.test(p)) look.face = true;
     else if (BESIDE.test(p)) look.beside = true;
@@ -190,7 +197,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   if (own && look.freeze) return { problem: `${short} is stopped and heard. Leave out own sound, or leave out freeze.` };
   if (look.face && (look.freeze || look.place)) return { problem: `${short} has face lock on a clip that is ${look.freeze ? "stopped" : "in one part of the screen"}. Leave one of them out.` };
   if (look.beside && (look.freeze || look.place || look.cutin || look.cover)) return { problem: `${short} is side by side with others and also ${look.freeze ? "stopped" : look.place ? "in one part of the screen" : look.cover ? "covered in part, and that is a part of the whole screen" : "cut in on its own"}. Leave one of them out.` };
-  if (look.linger && !own) return { problem: `${short} holds on somebody who isn’t heard. Add own sound, or take the hold out.` };
+  if (look.linger && quiet) return { problem: `${short} is on for as long as it says. Write how many seconds, and take the hold out.` };
   if (own && look.rate) return { problem: `${short} is slowed down and heard. A clip heard in its own sound runs at its own speed.` };
   if (then && !link) return { problem: `${short} needs a link: it is another clip under the same words.` };
   if (!what) what = link?.who ?? (url ? hostOf(url) : quiet ? "Quiet" : "");
@@ -208,7 +215,7 @@ export const cropSays = (b: Box): string => `crop ${b.map((n) => Math.round(n * 
 /** A moment with its part of a second: "20:45.2". */
 export const tenths = (s: number): string => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000), r = (ms - m * 60000) / 1000; return `${m}:${r < 10 ? "0" : ""}${Number(r.toFixed(3))}`; };
 /** How a clip is shown, as a script writes it. */
-export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.beside ? ["side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
+export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.beside ? ["side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
 
 /** Words given in quotation marks, or without. */
 const bareWords = (t: string): string => t.trim().replace(/^["“”']+|["“”']+$/g, "").trim();
@@ -385,6 +392,7 @@ Rules:
 - A cue in square brackets goes under the words it is seen over. One clip a cue. If two clips are seen over one paragraph, put each one straight after the words it goes with.
 - The words that start a cue are clip, photo, draw, card, me or quiet. Use "me" when I'm on camera, and "card" for words on screen.
 - To cut between several clips under one paragraph, put the first as a clip and each of the others straight under it as [then: what is seen | https://link | 1:02-1:05]. They share the paragraph equally, so about one for every three to five seconds of talking, and no more than eight.
+- Each of those comes in where a phrase of mine starts. To cut to one on a word instead, add which, exactly as it is in the paragraph: [then: the window | https://link | 1:02-1:05 | on "the window"]. For a clip that shows the thing the word is.
 - If a copy has somebody's logo or face round the edge, add the part to keep as left, top, right and bottom in hundredths of the frame: crop 0 10 70 90. Only if you've seen it.
 - A quiet clip can also be slowed (slow 75, in hundredths of its speed), carry a year or a place in its corner (corner 2013), or sit in one part of a black screen (on black 60 20 95 80: left, top, right, bottom). Only when it says something: most clips need none of these.
 - If a chat or a banner in a clip shows people's names and can't be cropped out, cover that part of the screen: cover 0 50 20 100, one for each part.
@@ -400,7 +408,7 @@ Rules:
 - To jump the picture in on one word, write [closer: "never"] under the words it is in. At most one in half a minute.
 - To have light go across the cut into a shot, write [light sweep] under its line. It is for one big change of place or time, once or twice in a film. A plain cut is nearly always better.
 - To make a clip catch as it starts, its first quarter second three times and then on, write [stutter] under it. For a quiet clip only, on one hard moment, once or twice in a film.
-- To stay on somebody after they finish, with nothing said and the music out, write [hold] under their clip. Once or twice in a film.
+- To stay on somebody after they finish, with nothing said and the music out, write [hold] under their clip. Once or twice in a film. The picture under a paragraph of mine can stay on after I finish too: hold 2 in its cue, for two seconds.
 - To have somebody say it again, write [run it back: "the words to hear again"] on its own straight after their clip. The picture runs back and they say it again, closer. No link or time is needed: it is the clip above. The words must be exactly theirs, from what was just heard.
 - To answer what I just said with a line out of a film or a show, the way a commentary video does, write [cut in: the line, word for word | https://link | 0:03-0:04.5 | what it is from] under my words. It lands on my last word with the music out, plays its line with its own sound, and cuts straight back to me. One to three seconds. A joke works once: no more than one or two a minute, and only a line that answers what I said. Never guess the time; find_line finds it. The manual has a page of well-known ones by what they answer (ask it for “lines”), but one that fits exactly beats one everybody knows.
 - If I've said I have something on my Aldershot shelf, write [kept: its name] on its own under the words it goes with, in place of a clip. Only a name I gave you or read_shelf lists.

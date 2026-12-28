@@ -68,6 +68,8 @@ const runsOn = (text: string): boolean => !/[.!?…]["”’')\]]*$/.test(text.t
 export function breathAfter(b: ComputedBlock, next: ComputedBlock | null, toTheWord = false, /** Which of the two is a line cut in (decision 116). */ cut: { this?: boolean; next?: boolean; /** The next runs what is heard here back, and this is how long it stays after its last word (decisions 122, 123). */ again?: boolean; linger?: number } = {}): number {
   if (!said(b)) return 0;
   if (ownWords(b) && (cut.linger || cut.again)) return r2((cut.linger ?? BREATH.afterQuiet) + (cut.again ? BACK_S : 0) + (next ? 0 : BREATH.section));
+  /* A line of the narrator's whose picture stays after it (decision 147). */
+  if (cut.linger) return r2(cut.linger + (next ? 0 : BREATH.section));
   if (cut.this) return r2(BREATH.cutBack + (next ? 0 : BREATH.section));
   if (cut.next && next) return BREATH.cutIn;
   if (ownWords(b)) return r2((next && said(next) && !ownWords(next) ? BREATH.after : BREATH.afterQuiet) + (next ? 0 : BREATH.section));
@@ -89,11 +91,14 @@ export interface Exact { s: number; from: string; /** It is a line cut in: on fo
  * second and a third of nobody talking after every one of them, which the
  * owner heard as "a problem with pacing, timing, flow from narration to phil
  * talking" (27 Dec). A shot somebody gave a length of its own keeps it.
+ *
+ * And a clip nobody talks over, whose part ends on a tenth of a second: an
+ * edge pulled to where it looks right (src/film-edge.ts) stays there.
  */
 export function exactIn(film: ComputedFilm, heardFor: (section: string, i: number) => Exact | null): Map<string, Exact> {
   const out = new Map<string, Exact>();
   for (const s of film.sections) s.blocks.forEach((b, i) => {
-    const e = b.sound.mode === "sync" ? heardFor(s.id, i) : null;
+    const e = b.sound.mode === "sync" || b.sound.mode === "breathe" || b.sound.mode === "silence" ? heardFor(s.id, i) : null;
     if (e && b.dur >= e.s - 0.06 && (e.line || b.dur - e.s < 1)) out.set(`${s.id}:${i}`, e);
   });
   return out;
@@ -126,7 +131,7 @@ export function breathe(film: ComputedFilm, o: { on: boolean; /** How much of th
     const extra = after ? asked.get(after.id) ?? 0 : 0, scene = o.scenes?.has(s.id) ?? false;
     const blocks = s.blocks.map((b, i) => {
       const read = o.on && !scene && b.sound.mode === "vo" ? o.reads?.get(`${s.id}:${i}`) : undefined;
-      const own = o.on && !scene && !(k === film.sections.length - 1 && i === last) ? dead(s.blocks[i + 1], b, roomy(`${s.id}:${i}`, `${s.id}:${i + 1}`)(breathAfter(b, s.blocks[i + 1] ?? null, read !== undefined, { this: o.cutIns?.has(`${s.id}:${i}`), next: o.cutIns?.has(`${s.id}:${i + 1}`), again: o.agains?.has(`${s.id}:${i + 1}`), linger: o.lingers?.get(`${s.id}:${i}`) }))) : read !== undefined ? BREATH.section : 0;
+      const own = o.on && !scene && !(k === film.sections.length - 1 && i === last) ? dead(s.blocks[i + 1], b, roomy(`${s.id}:${i}`, `${s.id}:${i + 1}`)(breathAfter(b, s.blocks[i + 1] ?? null, read !== undefined, { this: o.cutIns?.has(`${s.id}:${i}`), next: o.cutIns?.has(`${s.id}:${i + 1}`), again: o.agains?.has(`${s.id}:${i + 1}`), linger: o.lingers?.get(`${s.id}:${i}`) }))) : o.on && !scene && o.lingers?.has(`${s.id}:${i}`) ? o.lingers.get(`${s.id}:${i}`)! : read !== undefined ? BREATH.section : 0;
       /* A clip that stops exactly where the script says is on for that long and not the whole second it was rounded up to; and one cut straight to another piece of the same video has nothing between them. */
       const told = o.on && !scene ? o.exact?.get(`${s.id}:${i}`) : undefined, then = o.exact?.get(`${s.id}:${i + 1}`);
       /* A recorded line is on from its first word to its last, whatever the shot was planned as (decision 103). */
@@ -190,6 +195,35 @@ export function phraseStarts(text: string, sayS: number, n: number, sayAt: ((sha
   let end: { cost: number; path: number[] } | null = null;
   for (const b of best) if (Number.isFinite(b.cost) && sayS - spots[b.i].t >= PHRASE_LEAST_S && (!end || b.cost < end.cost)) end = b;
   return end ? [0, ...end.path.map((i) => r2(spots[i].t))] : null;
+}
+
+/** The least a clip is on when somebody chose the word it is cut to on. */
+export const WORD_LEAST_S = 0.4;
+/**
+ * The cuts under a line with the ones somebody put on a word moved to it
+ * (decision 147). `on` is when each clip's word is said, null for one that is
+ * cut where a phrase starts. Those are left where they were unless a word is
+ * in their way, and then share the room there is. A word out of order, or too
+ * near the one before, has no cut: the clip comes in as if nobody had said.
+ */
+export function cutsOnWords(starts: number[] | null, on: ReadonlyArray<number | null>, whole: number): number[] | null {
+  const n = on.length, held = new Map<number, number>([[0, 0], [n, whole]]);
+  let last = 0, k0 = 0;
+  for (let k = 1; k < n; k++) {
+    const t = on[k];
+    if (t === null || t < last + WORD_LEAST_S * (k - k0) || t > whole - WORD_LEAST_S * (n - k)) continue;
+    held.set(k, t); last = t; k0 = k;
+  }
+  if (held.size < 3) return starts;
+  const was = starts && starts.length === n ? starts : Array.from({ length: n }, (_, k) => (k * whole) / n), out = [0];
+  for (let k = 1; k < n; k++) {
+    if (held.has(k)) { out.push(r2(held.get(k)!)); continue; }
+    let e = k + 1;
+    while (!held.has(e)) e++;
+    const to = held.get(e)!, rest = e - k, least = Math.min(WORD_LEAST_S, (to - out[k - 1]) / (rest + 1));
+    out.push(was[k] >= out[k - 1] + least && was[k] <= to - least * rest ? was[k] : r2(out[k - 1] + (to - out[k - 1]) / (rest + 1)));
+  }
+  return out;
 }
 
 /**

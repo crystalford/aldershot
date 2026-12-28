@@ -9,9 +9,10 @@
  * three views: "I know that we started off by saying the timeline gone, but
  * obviously that's something inescapable in a way. And some people are used
  * to that, so they probably want that view". It is one way of seeing the
- * film, beside the Storyboard and the Script, and nothing is placed on it by
- * hand: a press on it moves the playhead, and everything else is the same
- * presses the other two have (invariant 2 stands: nobody drags a timestamp).
+ * film, beside the Storyboard and the Script. A press on it moves the
+ * playhead; and since 28 Dec the shot that is on has edges to pull
+ * (src/ui/pages/film-edges.ts, decision 147), each of them something the
+ * script already says, so the film is still made from its script (invariant 1).
  *
  * THE SAME TWO THINGS as the Storyboard (src/ui/pages/film-board.ts). A
  * picture is a frame of the film; here a told section's picture is several
@@ -33,10 +34,13 @@ import { fmt } from "../../rules.ts";
 import { ADD_CLIP, ADD_PICTURE, A_RECORDING, CLIP_SOUND, IN_CLIP, NEEDS_CLIP, NEEDS_PICTURE, ON_SCREEN, cardsOf, isSaid, quietSays, sceneFrameAt, shotThumb, unvoiced, voiceStrip, shows } from "./film-board.ts";
 import { wayTile } from "./film-arriving.ts";
 import type { ScriptWith } from "./film-lenses.ts";
+import { PX_PER_S, type Grip } from "../../film-edge.ts";
+export { PX_PER_S };
+import type { PlayShot } from "../../film-player.ts";
+import { montageCuts } from "../../film-montage.ts";
+import { edgeBar, edgeData } from "./film-edges.ts";
 
 export const TIME_PICTURE = "Picture", TIME_VOICE = "Voice", RECORD_LINE = "Record this line", RECORD_AGAIN = "Record it again", NEXT_LINE = "Next line", NEXT_RECORDED = "Next line, already recorded";
-/** The least room a second gets on the strip: a longer film scrolls sideways rather than squeeze. */
-export const PX_PER_S = 6;
 /** A frame on the strip is this wide at the strip's height, and a strip is taken to be this wide when the frames a picture gets are counted. */
 const FRAME_W = 139, STRIP_W = 1100;
 
@@ -77,8 +81,15 @@ export function timeSide(projectId: string, film: ComputedFilm, music: boolean, 
 /** The ruler's marks: a tick every `tick` seconds and a time every `say`, by how long the film is. */
 export const rulerOf = (total: number): { tick: number; say: number } => (total <= 300 ? { tick: 10, say: 30 } : total <= 1800 ? { tick: 30, say: 120 } : { tick: 60, say: 300 });
 
+/** Several clips one after another under a line: each its own stretch of the tile, with its own picture. */
+function cutsOf(p: PlayShot | undefined): string {
+  if (!p?.montage || p.montage.together || p.scene || p.montage.cuts.length < 2) return "";
+  const starts = montageCuts(p.dur, p.montage.cuts.length, p.montage.edges);
+  return starts.map((s, k) => `<span class="tl-cut" style="left:${part(s, p.dur)};width:${part((starts[k + 1] ?? p.dur) - s, p.dur)}">${shotThumb({ ...p, montage: { ...p.montage!, cuts: [p.montage!.cuts[k]] } })}</span>`).join("");
+}
+
 /** UNDER THE PLAYER, the width of the page: the ruler, the strip of pictures, the voice, and the playhead. */
-export function timeTracks(projectId: string, film: ComputedFilm, w: ScriptWith, first: string): string {
+export function timeTracks(projectId: string, film: ComputedFilm, w: ScriptWith, first: string, grips: Grip[] = []): string {
   const total = Math.max(film.totalS, 1);
   const { tick, say } = rulerOf(total);
   let ruler = "";
@@ -98,7 +109,7 @@ export function timeTracks(projectId: string, film: ComputedFilm, w: ScriptWith,
         ? wayTile(coming)
         : missing
         ? `<a data-add href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(at(lead))}" title="${esc(wants)}" style="font-size:${SIZE.meta};font-weight:600;padding:6px 11px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none;white-space:nowrap">${leadB.sound.mode === "sync" ? ADD_CLIP : ADD_PICTURE}</a>`
-        : `<span class="tl-under film-thumb" data-content>${shotThumb(leadP, frame)}</span>${
+        : `<span class="tl-under film-thumb" data-content>${idx.length === 1 ? cutsOf(leadP) || shotThumb(leadP, frame) : shotThumb(leadP, frame)}</span>${
             /* A told section's stretch of the strip is the scene at moments along it, drawn by the engine that plays it; a clip that is in shows itself (decision 87). */
             p?.scene && !(frame?.clip && leadP?.clip) ? `<span class="tl-frames">${Array.from({ length: n }, (_, k) => `<canvas data-scene-frame data-key="${esc(p.scene!.key)}" data-at="${(p.scene!.at + (dur * (k + 0.5)) / n).toFixed(2)}" width="320" height="180" hidden></canvas>`).join("")}</span>` : ""
           }`;
@@ -119,6 +130,7 @@ export function timeTracks(projectId: string, film: ComputedFilm, w: ScriptWith,
     })
     .join("");
   return `<div class="tl" style="--s:${Math.round(total)}">
+    ${edgeBar()}${edgeData(grips)}
     <div class="tl-scroll">
       <div class="tl-in" data-seek-total="${total}" style="min-width:${Math.round(total * PX_PER_S)}px">
         <div class="tl-ruler">${ruler}</div>

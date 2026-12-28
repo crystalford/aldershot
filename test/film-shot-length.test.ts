@@ -43,7 +43,9 @@ test("a length is a shot rule of its own: whole seconds, the canvas's 2 to 120, 
   assert.match(studio, /const setDur = v => this\.edSet\(key, \{ dur: Math\.max\(2, Math\.min\(120, v\)\) \}\)/);
   assert.deepEqual([MIN_BLOCK_S, MAX_SHOT_S], [2, 120]);
   assert.equal(parseSectionRule({ kind: "shot", section: "s3", block: 1, secs: 14 }, "r", true, 3).secs, 14);
-  for (const secs of [1, 121, 4.5, "4", -3, null]) {
+  /* A script can ask for one second: a card that flashes up. A film with one in it could be made, and then not read. */
+  assert.equal(parseSectionRule({ kind: "shot", section: "s3", block: 1, secs: 1 }, "r", true, 3).secs, 1);
+  for (const secs of [0, 121, 4.5, "4", -3, null]) {
     assert.throws(() => parseSectionRule({ kind: "shot", section: "s3", block: 1, secs }, "r", true, 3), PlanShapeError, String(secs));
   }
 });

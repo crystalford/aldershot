@@ -699,7 +699,7 @@ p,div{text-wrap:pretty}
 .tl-line{display:none}
 .tl-line.is-now{display:block}
 .tl-big{margin:8px 0 12px;font-size:28px;line-height:1.24;letter-spacing:-0.02em;font-weight:500;text-wrap:pretty}
-.tl-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;padding-bottom:6px}
+.tl-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;margin:0 -12px;padding:0 12px 6px}
 .tl-in{position:relative;cursor:pointer}
 .tl-ruler{position:relative;height:22px;font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.45)}
 .tl-ruler span{position:absolute;top:0;padding-left:5px}
@@ -707,7 +707,7 @@ p,div{text-wrap:pretty}
 .tl-ruler i:has(+span){height:14px}
 .tl-lab{position:sticky;left:0;display:inline-block;margin:8px 0 5px;font-size:12px;color:rgba(236,236,241,0.45)}
 .tl-film{position:relative;height:78px}
-.tl-tile{position:absolute;top:0;bottom:0;box-sizing:border-box;border-radius:7px;overflow:hidden;background:rgba(0,0,0,0.5);border-left:1.5px solid #101013;border-right:1.5px solid #101013;container-type:inline-size}
+.tl-tile{position:absolute;top:0;bottom:0;box-sizing:border-box;border-radius:7px;overflow:hidden;background:#1C1C21;border-left:1.5px solid #101013;border-right:1.5px solid #101013;container-type:inline-size}
 .tl-under{position:absolute;inset:0}
 .tl-under>svg,.tl-under>img,.tl-under>video{width:100%;height:100%;object-fit:cover}
 .tl-frames{position:absolute;inset:0;display:flex}
@@ -729,6 +729,29 @@ p,div{text-wrap:pretty}
 .tl-v.is-now{outline:2px solid #ECECF1;outline-offset:-2px}
 .tl-head{position:absolute;top:16px;bottom:0;left:0;width:2px;margin-left:-1px;border-radius:1px;background:#ECECF1;pointer-events:none;z-index:3}
 .tl-head::before{content:"";position:absolute;left:-5px;top:-4px;width:12px;height:12px;border-radius:3px 3px 6px 6px;background:#ECECF1}
+.tl-bar{display:flex;align-items:center;gap:10px;min-height:32px;margin-bottom:8px;font-size:13px;line-height:1.4;color:rgba(236,236,241,0.7)}
+.tl-zoom{margin-left:auto;display:flex;gap:6px;flex:none}
+.tl-cut{position:absolute;top:0;bottom:0;overflow:hidden;border-left:1.5px solid #101013}
+.tl-cut:first-child{border-left:none}
+.tl-cut>video,.tl-cut>img,.tl-cut>svg{width:100%;height:100%;object-fit:cover}
+.tl-cut{container-type:inline-size}
+@container (min-width:220px){.tl-under>video,.tl-cut>video{object-fit:contain!important;object-position:left center!important;background:none!important}}
+.tl-word{position:absolute;top:0;bottom:0;display:flex;align-items:center;padding-left:4px;border-left:1px solid rgba(236,236,241,0.22);font-size:12.5px;line-height:1;color:rgba(236,236,241,0.85);white-space:nowrap;pointer-events:none}
+.tl-v.tl-worded>*,.tl-v.tl-worded::before{visibility:hidden}
+.tl-pull{position:absolute;top:0;bottom:0;z-index:4;pointer-events:none}
+.tl-pull[hidden]{display:none}
+.tl-pull button{position:absolute;top:0;bottom:0;width:22px;margin:0 0 0 -11px;padding:0;border:none;background:none;cursor:ew-resize;pointer-events:auto;touch-action:none}
+.tl-pull button::before{content:"";position:absolute;left:7px;width:8px;top:0;bottom:0;border-radius:4px;background:#8FB4FF}
+.tl-pull button::after{content:"";position:absolute;left:10px;width:2px;top:50%;height:18px;margin-top:-9px;border-radius:1px;background:#101013}
+.tl-pull button[data-edge=join]::before{left:9.5px;width:3px}
+.tl-pull button[data-edge=join]::after{left:5px;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:#8FB4FF}
+.tl-pull button:focus-visible{outline:2px solid #ECECF1;outline-offset:1px;border-radius:5px}
+.tl-slide{position:absolute;inset:0;pointer-events:auto;cursor:grab}
+.tl-slide:active{cursor:grabbing}
+.tl-tip{position:absolute;bottom:calc(100% + 6px);transform:translateX(-50%);padding:5px 9px;border-radius:7px;background:#ECECF1;color:#101013;font-size:12.5px;font-weight:600;line-height:1.3;white-space:nowrap;pointer-events:none}
+.tl-pulling,.tl-pulling *{user-select:none;-webkit-user-select:none}
+.tl-peek{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;z-index:3}
+.tl-in:has(.tl-tip){z-index:5}
 @media (max-width:1100px){
   .film-time .film-now{display:block;max-width:none}
   .film-time .tl-side{margin-top:18px}
