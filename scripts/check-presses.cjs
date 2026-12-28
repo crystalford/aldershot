@@ -1538,7 +1538,7 @@ async function main() {
     await press("a film held until its named lines are read can't be rendered, and can once they are", async () => {
       const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, held", script: "Dave Marsh drove the van.\n\nThe van was late.\n\nThen Marsh said it was fine." }, maxRedirects: 0 });
       const hid = String(made.headers()["location"] || "").split("/")[2];
-      if (!hid) return "the film to hold wasn't made";
+      if (!hid) return "the film to hold wasn't made: " + made.status() + " " + (await made.text()).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 200);
       await go(BASE + "/p/" + hid + "/film/export");
       if (!(await page.locator('form[action$="/film/render"]').count())) return "a film with no such rule has no Render button";
       await go(BASE + "/p/" + hid + "/film?lens=rules");

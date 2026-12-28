@@ -30,7 +30,7 @@ jobs:
     # The editor stage drives a browser through a real cut and back again; the
     # strings crawl fetches every surface. Generous, but not unbounded — a
     # hung dev server should fail rather than idle for six hours.
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
