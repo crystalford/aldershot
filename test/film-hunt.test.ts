@@ -191,7 +191,7 @@ test("what a video says, read this week, isn't asked of the computer again for a
 });
 
 test("the program looks things up before it downloads, sends back words and nothing else, and an old one is told to update", async () => {
-  assert.equal(AGENT_VERSION, "2");
+  assert.equal(AGENT_VERSION, "3");
   const ps = agentPs1("https://aldershot.example");
   for (const s of ["function Run-Look($look)", "'--flat-playlist' '-J' '--no-warnings' '--' $look.ask", "'--skip-download'", "'--write-auto-subs'", "'json3'", "'--' $look.ask", "/fetcher/look/{0}/fail", "'NO WORDS'", "-InFile $file"]) assert.ok(ps.includes(s), s);
   assert.ok(ps.indexOf("if ($next.look)") < ps.indexOf("elseif ($next.id)") && ps.indexOf("$next.agent -ne $Version") < ps.indexOf("if ($next.look)"));

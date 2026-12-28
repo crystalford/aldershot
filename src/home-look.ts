@@ -12,8 +12,9 @@
  * person's own computer does, for them, and only an owner's (`mayFetch`).
  */
 import { linesOf, type Line } from "./film-hunt.ts";
+import { FRAMES, partOf, readSeen } from "./see-video.ts";
 
-export type LookKind = "search" | "words";
+export type LookKind = "search" | "words" | "frames";
 export interface Look { id: string; user_id: string; hunt_id: string; kind: LookKind; ask: string; status: "queued" | "claimed" | "done" | "failed"; answer: string | null; error: string | null; tries: number }
 export interface Result { id: string; title: string; channel: string | null; secs: number | null; views: number | null }
 
@@ -38,11 +39,15 @@ export const searchWords = (q: string): string => q.normalize("NFKC").replace(/[
 export async function askLook(db: D1Database, userId: string, huntId: string, kind: LookKind, ask: string, now = Date.now()): Promise<void> {
   const had = kind === "words" ? await db.prepare("SELECT answer FROM home_looks WHERE user_id = ? AND kind = 'words' AND ask = ? AND status = 'done' AND done_at > ? ORDER BY done_at DESC LIMIT 1").bind(userId, ask, now - WORDS_KEPT_MS).first<{ answer: string }>() : null;
   await db.prepare("INSERT INTO home_looks (id, user_id, hunt_id, kind, ask, status, answer, created_at, done_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(hex(8), userId, huntId, kind, ask, had ? "done" : "queued", had?.answer ?? null, now, had ? now : null).run();
-  await db.prepare("DELETE FROM home_looks WHERE user_id = ? AND created_at < ?").bind(userId, now - WORDS_KEPT_MS).run();
+  await db.prepare("DELETE FROM home_looks WHERE user_id = ? AND created_at < ? AND kind != 'frames'").bind(userId, now - WORDS_KEPT_MS).run();
 }
 
 /** What the program is given: a whole argument for yt-dlp, made here from checked parts. Never a string of somebody else's. */
-export const lookForAgent = (l: Pick<Look, "id" | "kind" | "ask">, results: number) => ({ look: l.id, kind: l.kind, ask: l.kind === "search" ? `ytsearch${results}:${l.ask}` : watchUrl(l.ask) });
+export const lookForAgent = (l: Pick<Look, "id" | "kind" | "ask">, results: number) => {
+  /* A video's own small pictures (src/see-video.ts): the video, the part of it, and how many. */
+  if (l.kind === "frames") { const p = partOf(l.ask); return { look: l.id, kind: l.kind, ask: watchUrl(p.video), ...(p.from === null ? {} : { from: p.from }), ...(p.to === null ? {} : { to: p.to }), frames: FRAMES }; }
+  return { look: l.id, kind: l.kind, ask: l.kind === "search" ? `ytsearch${results}:${l.ask}` : watchUrl(l.ask) };
+};
 
 /** The next one for this person's computer, claimed. One claimed and never answered is put back, and counted as a try. */
 export async function claimLook(db: D1Database, userId: string, now = Date.now()): Promise<Look | null> {
@@ -84,8 +89,9 @@ export async function answerLook(db: D1Database, userId: string, id: string, bod
   if (!l) return null;
   let readable = false;
   try { readable = typeof JSON.parse(body) === "object"; } catch { /* Not JSON: said below. */ }
+  if (readable && l.kind === "frames") readable = readSeen(body) !== null;
   if (!readable) return failLook(db, userId, id, "What came back couldn’t be read", now);
-  await db.prepare("UPDATE home_looks SET status = 'done', answer = ?, error = NULL, done_at = ? WHERE id = ?").bind(l.kind === "search" ? JSON.stringify(resultsOf(body)) : packed(linesOf(body)), now, id).run();
+  await db.prepare("UPDATE home_looks SET status = 'done', answer = ?, error = NULL, done_at = ? WHERE id = ?").bind(l.kind === "frames" ? body.slice(0, 20_000) : l.kind === "search" ? JSON.stringify(resultsOf(body)) : packed(linesOf(body)), now, id).run();
   return l.hunt_id;
 }
 

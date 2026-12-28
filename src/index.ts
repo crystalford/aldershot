@@ -161,6 +161,7 @@ import { isRhythmJob, rhythmSection } from "./film-rhythm-job.ts";
 import { askRhythm, keepRhythmFile, putRhythm, rhythmAgain, rhythmArrived, rhythmNow, rhythmsOf } from "./film-rhythm-store.ts";
 import { renderRhythm, RHYTHM_BIG } from "./ui/pages/film-rhythm.ts";
 import { becauseNow, doWatch, watchAsk } from "./film-watch-store.ts";
+import { dropLooks, SHEET_AT_MOST, SHEET_MOST_BYTES, sheetKey } from "./see-video.ts";
 import { filmThen, goBackTo, versionsOf } from "./film-versions.ts";
 import { putBack, scriptsBefore, seeSwap, setAside, swapIn, useAside } from "./film-swap-store.ts";
 import { renderVersion, renderSwap, type SwapPageData } from "./ui/pages/film-swap.ts";
@@ -4116,6 +4117,18 @@ app.post("/fetcher/look/:id/:fail{fail}?", async (c) => {
     }
   }
   return c.json({ ok: hunt !== null });
+});
+/** One sheet of a video's own small pictures (src/see-video.ts), for a look this computer has in hand. */
+app.put("/fetcher/look/:id/sheet/:n{[0-9]{1,4}}", async (c) => {
+  const user = await fetcherFor(c, c.req.header("authorization"));
+  if (!user) return c.json({ error: "Not this key." }, 401);
+  const id = c.req.param("id"), n = Number(c.req.param("n"));
+  const mine = JOB_ID.test(id) && n <= SHEET_AT_MOST ? await c.env.DB.prepare("SELECT 1 AS x FROM home_looks WHERE id = ? AND user_id = ? AND kind = 'frames' AND status = 'claimed'").bind(id, user.id).first() : null;
+  if (!mine || Number(c.req.header("content-length") ?? 0) > SHEET_MOST_BYTES) return c.json({ ok: false }, mine ? 413 : 404);
+  const body = await c.req.arrayBuffer();
+  if (!body.byteLength || body.byteLength > SHEET_MOST_BYTES) return c.json({ ok: false }, 413);
+  await c.env.MEDIA.put(sheetKey(user.id, id, n), body, { httpMetadata: { contentType: "image/jpeg" } });
+  return c.json({ ok: true });
 });
 app.post("/fetcher/:id/:step{begin|finish|fail}", async (c) => {
   const user = await fetcherFor(c, c.req.header("authorization"));
@@ -12094,6 +12107,13 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
     }
   } catch (err) {
     console.log(`[sweep] weekly copies: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  /* The small pictures of videos somebody looked at over a week ago (src/see-video.ts). */
+  try {
+    await dropLooks(env);
+  } catch (err) {
+    console.log(`[sweep] looks: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   /* THE NIGHT SHIFT (src/scout-night.ts): once a night, each watched cut's search runs again, a few a person. */

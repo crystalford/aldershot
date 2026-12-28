@@ -1607,9 +1607,6 @@ Left, seen and not changed:
 A list it wrote after using the connector on two long films. What was wrong or
 missing and small is decision 150. The rest, in the order to build it:
 
-- **Look at a video before it is in a film.** A link in, and a sheet of small
-  frames with their times and its captions out. The thing that slows it down
-  most, on this list and the one before.
 - **A preview it can check.** Finished frames, with title cards, posts, the
   finish and the moves on them, and a plain reading of the sound: where it is
   silent, where somebody is cut off, where music covers a voice.
