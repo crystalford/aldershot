@@ -190,6 +190,8 @@ export type JobType =
   | "take"
   /* Finding the quoted words in a film's clips (src/film-words.ts): the same machine, a few seconds a clip. */
   | "words"
+  /* Finding the faces in a film's clips (src/film-faces.ts): the same machine, a few seconds a clip. */
+  | "faces"
   /* Sketch drawing a film's shots: one small model call a shot, and none for
      a card. Free to the person, as the canvas prices it. */
   | "draw"

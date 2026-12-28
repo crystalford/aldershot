@@ -1,0 +1,92 @@
+/**
+ * THE FACES IN A FILM'S CLIPS, FOUND (decision 114).
+ *
+ * Which clips are marked for Face Lock, and finding the face in the part of
+ * each the film uses. What is then done with it is src/face-lock.ts. As with
+ * a clip's words (src/film-words.ts), nothing that marks a clip has to
+ * remember to ask: the film's page asks for whatever is left, and so does a
+ * clip arriving from the person's own computer.
+ *
+ * On our own machine, with no model paid for, so nobody is charged.
+ */
+import { encoderFor } from "./encode.ts";
+import type { Env } from "./env.ts";
+import { FACE_AFTER_S, FACE_BEFORE_S, FACE_MOST_S, looked, readTrack, type FaceTrack, type KeptFace } from "./face-lock.ts";
+import { clipOf, cutsOn, faceMarked, isPhoto, setClipFaceTrack, type FilmClip } from "./film-clips.ts";
+import type { Find } from "./film-crew.ts";
+import type { ComputedFilm } from "./film-plan.ts";
+import { filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
+import { createJob, latestJobFor } from "./jobs.ts";
+import type { JobMessage } from "./queue.ts";
+import { presignGet } from "./r2sign.ts";
+
+export interface FaceToFind { clip: FilmClip; /** Seconds into its file to look from, and to. */ from: number; till: number; /** The part of that it plays: where it starts, and for how long. */ use: [number, number] }
+
+/** The clips marked for it whose face hasn't been looked for where they now play, in the film's order. */
+export function facesToFind(film: ComputedFilm, clips: FilmClip[], finds: Find[]): FaceToFind[] {
+  return film.sections.flatMap((s) => s.blocks.flatMap((b, i) => {
+    const ref = { section: s.id, i }, find = finds.filter((f) => f.ref.section === s.id && f.ref.i === i).at(-1), last = clipOf(clips, ref);
+    const on = cutsOn(clips, ref, find) ?? (last ? [last] : []);
+    return on.flatMap((c) => {
+      if (isPhoto(c) || !faceMarked(c, find)) return [];
+      /* The cuts of a line aren't all as long as each other: they come in where its phrases start. */
+      const rate = c.look?.rate ?? 1, len = (on.length > 1 ? Math.min(b.dur, (b.dur / on.length) * 1.6) : b.dur) * rate, from = c.fromMs / 1000, end = Math.min(c.durMs ? c.durMs / 1000 : Infinity, c.tillMs ? c.tillMs / 1000 : Infinity);
+      if (looked(c.face, from, Math.min(len, end - from, FACE_MOST_S - FACE_BEFORE_S - FACE_AFTER_S))) return [];
+      const a = Math.max(0, from - FACE_BEFORE_S);
+      return [{ clip: c, from: a, till: Math.min(end, a + FACE_MOST_S, from + len + FACE_AFTER_S), use: [from, len] }];
+    });
+  }));
+}
+
+/** How many one job looks at before it hands on to another. */
+export const FACES_AT_ONCE = 8;
+const AGAIN_MS = 5 * 60_000, STUCK_MS = 25 * 60_000;
+
+/** Ask for whatever is left to find in a film: one job at a time, and none while the machine is refusing. */
+export async function askFaces(db: D1Database, send: (m: JobMessage) => Promise<unknown>, userId: string, projectId: string, now: Pick<FilmNow, "film" | "clips" | "finds">, at = Date.now()): Promise<boolean> {
+  if (!facesToFind(now.film, now.clips, now.finds).length) return false;
+  const last = await latestJobFor(db, projectId, userId, ["faces"]);
+  if (last && ((last.state === "failed" && at - (last.finished_at ?? last.created_at) < AGAIN_MS) || ((last.state === "queued" || last.state === "running") && at - last.created_at < STUCK_MS))) return false;
+  const job = await createJob(db, { user_id: userId, type: "faces", ref_id: projectId });
+  await send({ type: "film-faces", jobId: job.id, userId, projectId });
+  return true;
+}
+
+export type AskFace = (key: string, on: string, spans: Array<{ from: number; for: number; use: [number, number] }>) => Promise<Array<FaceTrack | null>>;
+/** The machine, asked about some stretches of one file. */
+export const faceTracks = (env: Env): AskFace => async (key, on, spans) => {
+  const encoder = encoderFor(env, on);
+  if (!encoder) throw new Error("the machine that finds faces isn't running");
+  const url = (await presignGet(env, key, 3600)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
+  if (!url) throw new Error("the clip can't be read from storage");
+  const res = await encoder.fetch("http://container/faces", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url, spans }), signal: AbortSignal.timeout(10 * 60 * 1000) });
+  const body = (await res.json().catch(() => null)) as { ok?: boolean; spans?: unknown[]; error?: string } | null;
+  if (!res.ok || !body?.ok || !Array.isArray(body.spans) || body.spans.length !== spans.length) throw new Error((body?.error ?? "").slice(0, 200) || `finding faces failed (${res.status})`);
+  return body.spans.map((s) => { if (s === null) return null; const t = readTrack(s); if (!t) throw new Error("the machine's answer about a face couldn't be read"); return t; });
+};
+
+/** Find the next few, and say how many are left. `ask` is the machine, passed in so a test can stand in for it. */
+export async function runFilmFaces(env: Pick<Env, "DB">, userId: string, projectId: string, ask: AskFace = faceTracks(env as Env), now = Date.now, onProgress: (done: number, of: number) => Promise<unknown> = async () => undefined): Promise<{ done: number; left: number }> {
+  const own = await env.DB.prepare("SELECT id FROM v2_projects WHERE id = ? AND user_id = ? AND deleted_at IS NULL").bind(projectId, userId).first();
+  const plan = own ? await getFilmPlan(env.DB, projectId) : null;
+  if (!plan) return { done: 0, left: 0 };
+  const film = await filmNow(env.DB, projectId, plan), all = facesToFind(film.film, film.clips, film.finds), mine = all.slice(0, FACES_AT_ONCE);
+  const files = new Map<string, FaceToFind[]>();
+  for (const t of mine) files.set(t.clip.key, [...(files.get(t.clip.key) ?? []), t]);
+  let done = 0, why: unknown = null;
+  for (const [key, ts] of files) {
+    try {
+      const got = await ask(key, `film-${projectId}`, ts.map((t) => ({ from: t.from, for: t.till - t.from, use: t.use })));
+      for (const [k, t] of ts.entries()) {
+        /* Kept as having looked as far as was asked, wherever the file turned out to end: it isn't looked for again. */
+        await setClipFaceTrack(env.DB, projectId, t.clip.id, { from: t.from, till: t.till + 0.5, at: now(), track: got[k] ?? null } satisfies KeptFace);
+        done++;
+      }
+    } catch (e) {
+      why = e;
+    }
+    await onProgress(done, mine.length);
+  }
+  if (!done && why) throw why;
+  return { done, left: all.length - done };
+}

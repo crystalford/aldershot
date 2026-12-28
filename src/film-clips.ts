@@ -45,6 +45,7 @@ import { readCut, type KeptCut } from "./clip-words.ts";
 import { clipsOfFind, type Find } from "./film-crew.ts";
 import { lookOf, type ClipLook, type ComputedFilm, type FilmPlan, type SectionRule } from "./film-plan.ts";
 import { pictureNeed, type BlockRef } from "./film-needs.ts";
+import { readFace, type KeptFace } from "./face-lock.ts";
 import { ulid } from "./id.ts";
 
 /**
@@ -123,6 +124,8 @@ export interface FilmClip {
   lookedFor?: string;
   /** The words of its line weren't found in it, so it plays as it was told. */
   unheard?: true;
+  /** Where the face is in the part of it that plays, once it has been looked for (src/film-faces.ts). */
+  face?: KeptFace;
   /** Its own sound is the shot's sound ("Use its own sound"). */
   ownSound: boolean;
   /** For a still copied from a stock library (src/stock-nasa.ts): who it is credited to, where it was copied from, and the terms it is used under. Null on everything the person brought. */
@@ -148,6 +151,12 @@ export function cutsOn(clips: FilmClip[], ref: BlockRef, find: Find | null | und
   return all.flatMap((f, k) => here.filter((c) => c.cut === k && c.stock?.url === f.url).slice(-1));
 }
 
+/** Whether a clip is marked for Face Lock (decision 114): by the link it came by, which is what the script says, or on the clip itself where it came by none. One that is stopped, or in one part of the screen, isn't. */
+export function faceMarked(c: FilmClip, find: Find | null | undefined): boolean {
+  const by = find?.yours && c.stock ? clipsOfFind(find)[c.cut ?? 0] : null, look = by && by.url === c.stock!.url ? by.look : c.look;
+  return Boolean(look?.face) && !look?.freeze && !look?.place && !c.look?.freeze && !c.look?.place;
+}
+
 /** A clip as it is heard: from its first word to its last, where they have been found for the start and length it has now. */
 export function onWords(cut: KeptCut | null, c: FilmClip): FilmClip {
   if (!cut || !c.ownSound) return c;
@@ -167,13 +176,18 @@ export async function setWordCut(db: D1Database, projectId: string, id: string, 
   return Number((await db.prepare("UPDATE film_clips SET word_cut = ? WHERE id = ? AND project_id = ?").bind(JSON.stringify(cut), id, projectId).run()).meta?.changes ?? 0) > 0;
 }
 
+/** Where the face in a clip is, kept. */
+export async function setClipFaceTrack(db: D1Database, projectId: string, id: string, face: KeptFace): Promise<boolean> {
+  return Number((await db.prepare("UPDATE film_clips SET face = ? WHERE id = ? AND project_id = ?").bind(JSON.stringify(face), id, projectId).run()).meta?.changes ?? 0) > 0;
+}
+
 /** Every clip still on a shot, oldest first: the last of a shot's is the one in the film. */
 export async function filmClips(db: D1Database, projectId: string): Promise<FilmClip[]> {
   const { results } = await db
-    .prepare("SELECT c.id, c.section, c.block, c.r2_key, c.mime, c.dur_ms, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look, c.quiet, c.word_cut, r.box AS box FROM film_clips c LEFT JOIN film_reels r ON r.id = c.reel_id WHERE c.project_id = ? AND c.off = 0 ORDER BY c.created_at, c.rowid")
+    .prepare("SELECT c.id, c.section, c.block, c.r2_key, c.mime, c.dur_ms, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look, c.quiet, c.word_cut, c.face, r.box AS box FROM film_clips c LEFT JOIN film_reels r ON r.id = c.reel_id WHERE c.project_id = ? AND c.off = 0 ORDER BY c.created_at, c.rowid")
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null; credit: string | null; from_url: string | null; licence: string | null; reel_id: string | null; box: string | null; cut: number | null; crop: string | null; look: string | null; quiet: string | null; word_cut: string | null }>();
-  return (results ?? []).map((r) => onWords(readCut(r.word_cut), { id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound, tillMs: r.reel_id && r.dur_ms && r.dur_ms > (r.start_ms ?? 0) ? r.dur_ms : null, ...(r.reel_id ? { box: readBox(r.box) } : r.crop ? { box: readBox(r.crop) } : {}), ...(r.cut !== null && r.cut !== undefined ? { cut: r.cut } : {}), ...(r.look ? { look: lookOf(JSON.parse(r.look)) ?? {} } : {}), ...(r.quiet ? { quiet: parseQuiet(r.quiet) ?? [] } : {}), stock: r.credit && r.from_url ? { credit: r.credit, url: r.from_url, licence: r.licence ?? "" } : null }));
+    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null; credit: string | null; from_url: string | null; licence: string | null; reel_id: string | null; box: string | null; cut: number | null; crop: string | null; look: string | null; quiet: string | null; word_cut: string | null; face: string | null }>();
+  return (results ?? []).map((r) => onWords(readCut(r.word_cut), { id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound, tillMs: r.reel_id && r.dur_ms && r.dur_ms > (r.start_ms ?? 0) ? r.dur_ms : null, ...(r.reel_id ? { box: readBox(r.box) } : r.crop ? { box: readBox(r.crop) } : {}), ...(r.cut !== null && r.cut !== undefined ? { cut: r.cut } : {}), ...(r.look ? { look: lookOf(JSON.parse(r.look)) ?? {} } : {}), ...(r.quiet ? { quiet: parseQuiet(r.quiet) ?? [] } : {}), ...(readFace(r.face) ? { face: readFace(r.face)! } : {}), stock: r.credit && r.from_url ? { credit: r.credit, url: r.from_url, licence: r.licence ?? "" } : null }));
 }
 
 /** A clip, put on a shot: the file is already stored when this is written, so a row never points at nothing. */

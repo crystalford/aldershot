@@ -16,6 +16,7 @@
  */
 import { encoderFor } from "./encode.ts";
 import type { Env } from "./env.ts";
+import { faceSays, holdAt } from "./face-lock.ts";
 import { presignGet } from "./r2sign.ts";
 import { clipOf } from "./film-clips.ts";
 import { playerShots, type PlayShot, type ReelLook } from "./film-player.ts";
@@ -45,9 +46,12 @@ function middle(s: PlayShot): Omit<Tile, "label"> {
   if (s.montage) {
     const starts = s.montage.edges ?? s.montage.cuts.map((_, k) => (k * s.dur) / s.montage!.cuts.length), k = Math.max(0, starts.filter((t) => t <= half).length - 1), c = s.montage.cuts[k];
     const at = c.video ? Math.min((c.from ?? 0) + (half - starts[k]) * (c.view?.rate ?? 1), (c.till ?? Infinity) - 0.05) : 0;
-    return { key: keyOf(c.image), at: Math.max(0, at), ...(c.view ? { box: c.view.box } : {}) };
+    return { key: keyOf(c.image), at: Math.max(0, at), ...(c.view ? { box: c.view.hold ? holdAt(c.view.hold, at) : c.view.box } : {}) };
   }
-  if (s.look === "clip" && s.clip) return { key: keyOf(s.clip.src), at: Math.max(0, Math.min(s.clip.fromS + half * (s.clip.view?.rate ?? 1), (s.clip.tillS ?? Infinity) - 0.05)), ...(s.clip.view ? { box: s.clip.view.box } : {}) };
+  if (s.look === "clip" && s.clip) {
+    const at = Math.max(0, Math.min(s.clip.fromS + half * (s.clip.view?.rate ?? 1), (s.clip.tillS ?? Infinity) - 0.05));
+    return { key: keyOf(s.clip.src), at, ...(s.clip.view ? { box: s.clip.view.hold ? holdAt(s.clip.view.hold, at) : s.clip.view.box } : {}) };
+  }
   return { key: keyOf(s.image), at: 0 };
 }
 
@@ -74,7 +78,8 @@ export function seeShot(now: FilmNow, n: number): (Seen & { section: string; i: 
   /* The file is a part of a longer video, and its times are the video's: where the link says it starts is where the clip was told to. */
   const link = now.rules.filter((r) => r.on && r.kind === "link" && r.section === x.section && r.block === x.i).at(-1)?.link, told = (c.words?.toldMs ?? c.fromMs) / 1000, off = link?.atS !== undefined && link.url === c.stock?.url ? link.atS - told : 0;
   const tiles = Array.from({ length: TILES_MOST }, (_, k) => a + step * k).map((t): Tile => ({ key: c.key, at: t, ...(s.clip?.view ? { box: s.clip.view.box } : {}), label: `${clock(t + off)}${t >= from - 0.001 && t <= from + long ? ", in the shot" : ""}` }));
-  return { section: x.section, i: x.i, tiles, lines: [`Shot ${n} uses ${clock(from + off)} to ${clock(from + long + off)}${link ? ` of ${link.url}` : ""}. The file here has ${clock(off)} to ${clock(end + off)} of it.`] };
+  const faces = s.faces ? ` ${faceSays(s.faces)}` : "";
+  return { section: x.section, i: x.i, tiles, lines: [`Shot ${n} uses ${clock(from + off)} to ${clock(from + long + off)}${link ? ` of ${link.url}` : ""}. The file here has ${clock(off)} to ${clock(end + off)} of it.${faces}`] };
 }
 /** A time in a video to a tenth, as a script takes it: "10:20", "1:02:05.3". */
 export const clock = (s: number): string => {

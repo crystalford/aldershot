@@ -42,6 +42,7 @@ import { enhanceArgs, gainFor, loudnessIn, VOICE_CLEAN, VOICE_PLAIN, voiceAsk, v
 import { karaoke } from "./captions.mjs";
 import { levelGains, partLufs } from "./levels.mjs";
 import { cropX, pan, track } from "./follow.mjs";
+import { holdFilter } from "./hold.mjs";
 
 /**
  * Captions, burned in.
@@ -905,7 +906,11 @@ function render(plan, res) {
           reelView = null;
         }
       }
-      const viewFor = (url, view) => {
+      /* A face held on one point is framed afresh every frame (hold.mjs): this is the half before the frames are laid, and `driftFor` has the other. */
+      const heldFor = (url, view, start, holdS) => (view && view.hold && !view.place ? holdFilter(view.hold, shapes.get(url), { w, h, start: Number(start) || 0, secs: holdS, rate: Number(view.rate) >= 0.25 && Number(view.rate) < 1 ? Number(view.rate) : 1 }) : null);
+      const viewFor = (url, view, start, holdS) => {
+        const held = heldFor(url, view, start, holdS);
+        if (held) return `${Number(view.rate) >= 0.25 && Number(view.rate) < 1 ? `setpts=(PTS-STARTPTS)/${Number(view.rate).toFixed(3)},` : ""}${held.first}`;
         const shape = shapes.get(url), b = view && view.box;
         if (!reelView || !shape || !Array.isArray(b) || b.length !== 4 || !b.every((k) => Number.isFinite(k) && k >= 0 && k <= 1)) return null;
         const even = (n) => Math.max(2, Math.floor(n / 2) * 2);
@@ -932,7 +937,9 @@ function render(plan, res) {
         const u = `min(1,t/${(d * holdS).toFixed(3)})`, e = `(${u}*${u}*(3-2*${u}))`;
         return `,eq=eval=frame:saturation='1-0.88*${e}':contrast='1-0.2*${e}':brightness='-0.1*${e}'`;
       };
-      const driftFor = (view, holdS) => {
+      const driftFor = (view, holdS, url, start) => {
+        const held = heldFor(url, view, start, holdS);
+        if (held) return held.then;
         const p = Number(view && view.push);
         if (!(p > 0) || p > 0.5) return drainFor(view, holdS);
         const n = Math.max(1, Math.round(holdS * 30));
@@ -979,8 +986,8 @@ function render(plan, res) {
           const holdS = Math.max(0.1, cut.end_s - cut.start_s);
           const overPath = await rasterise(cut.clip.over, i);
           const own = cut.clip.sound === true && (await probeHasAudio(at(cut.url)));
-          const filled = viewFor(cut.url, cut.clip.view);
-          const pic = "[0:v]" + (filled || vf) + ",fps=30,tpad=stop_mode=clone:stop_duration=" + holdS.toFixed(3) + (filled ? driftFor(cut.clip.view, holdS) : "") + "[p];[p][1:v]overlay=format=auto,format=yuv420p[v]";
+          const filled = viewFor(cut.url, cut.clip.view, cut.clip.from, holdS);
+          const pic = "[0:v]" + (filled || vf) + ",fps=30,tpad=stop_mode=clone:stop_duration=" + holdS.toFixed(3) + (filled ? driftFor(cut.clip.view, holdS, cut.url, cut.clip.from) : "") + "[p];[p][1:v]overlay=format=auto,format=yuv420p[v]";
           // Its own sound from its first word to its last (src/film-joins.ts):
           // faded in and out inside the shot, and silent either side.
           const hd = cut.clip.heard, num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
@@ -1084,7 +1091,7 @@ function render(plan, res) {
             const len = lens[k].toFixed(3);
             if (p && p.url) {
               inputs.push(...(Number(p.from) > 0 ? ["-ss", Number(p.from).toFixed(3)] : []), "-t", stopAt(p)[1] ? Math.min(Number(len), Number(stopAt(p)[1])).toFixed(3) : len, "-i", at(p.url));
-              chains.push(`[${inputs.filter((x) => x === "-i").length - 1}:v]${viewFor(p.url, p.view) || fillFor(p.url)},fps=30,tpad=stop_mode=clone:stop_duration=${len}${viewFor(p.url, p.view) ? driftFor(p.view, lens[k]) : ""},trim=duration=${len},setpts=PTS-STARTPTS[c${k}]`);
+              chains.push(`[${inputs.filter((x) => x === "-i").length - 1}:v]${viewFor(p.url, p.view, p.from, lens[k]) || fillFor(p.url)},fps=30,tpad=stop_mode=clone:stop_duration=${len}${viewFor(p.url, p.view, p.from, lens[k]) ? driftFor(p.view, lens[k], p.url, p.from) : ""},trim=duration=${len},setpts=PTS-STARTPTS[c${k}]`);
             } else {
               inputs.push("-f", "lavfi", "-t", len, "-i", `color=c=black:s=${w}x${h}:r=30`);
               chains.push(`[${inputs.filter((x) => x === "-i").length - 1}:v]setsar=1,format=yuv420p[c${k}]`);
@@ -1384,7 +1391,7 @@ function render(plan, res) {
             "-i", out,
             "-ss", Math.max(0, Number(mix.from) || 0).toFixed(3), "-t", ms, "-i", at(mix.url),
             "-filter_complex",
-            `[1:v]${viewFor(mix.url, mix.view) || fillFor(mix.url)},fps=30,format=yuva420p,${mix.hold === true ? "" : `fade=t=out:st=0:d=${ms}:alpha=1,`}setpts=PTS-STARTPTS[was];[0:v][was]overlay=eof_action=pass:format=auto,format=yuv420p[v]`,
+            `[1:v]${viewFor(mix.url, mix.view, mix.from, mix.dur) || fillFor(mix.url)},fps=30${mix.view && mix.view.hold ? driftFor(mix.view, mix.dur, mix.url, mix.from) : ""},format=yuva420p,${mix.hold === true ? "" : `fade=t=out:st=0:d=${ms}:alpha=1,`}setpts=PTS-STARTPTS[was];[0:v][was]overlay=eof_action=pass:format=auto,format=yuv420p[v]`,
             "-map", "[v]", "-map", "0:a",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
             "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", mixed,
@@ -2453,6 +2460,28 @@ async function depthOf(body, res) {
   }
 }
 
+/** Where the face is in each of some stretches of a clip (facemap.py), for Face Lock. The machine reads the clip from storage; nothing is written here. */
+async function facesOf(body, res) {
+  const url = String(body.url || ""), spans = (Array.isArray(body.spans) ? body.spans : []).filter((s) => s && Number(s.from) >= 0 && Number(s.for) > 0 && Number(s.for) <= 60).map((s) => ({ from: Number(s.from), for: Number(s.for), ...(Array.isArray(s.use) && s.use.length === 2 && s.use.every(Number.isFinite) ? { use: s.use } : {}) }));
+  if (!/^https?:\/\//.test(url) || !spans.length || spans.length !== body.spans.length || spans.length > 20) return jsonError(res, 400, { error: "no clip to find a face in" });
+  const said = await new Promise((resolve) => {
+    const py = spawn(process.env.FACES_PYTHON || "/opt/venv/bin/python", [process.env.FACES_SCRIPT || "/app/facemap.py", JSON.stringify({ url, spans })], { stdio: ["ignore", "pipe", "pipe"] });
+    let so = "", se = "";
+    const timer = setTimeout(() => { try { py.kill("SIGKILL"); } catch {} }, 9.5 * 60000);
+    py.stdout.on("data", (d) => (so += d));
+    py.stderr.on("data", (d) => (se = (se + d).slice(-2000)));
+    py.on("error", (e) => { clearTimeout(timer); resolve({ ok: false, error: "finding faces could not start: " + e.message }); });
+    py.on("close", (code, signal) => {
+      clearTimeout(timer);
+      try { resolve(JSON.parse(so.trim().split("\n").pop() || "")); } catch { resolve({ ok: false, error: `finding faces stopped (code ${code}, signal ${signal}): ${se.slice(-300)}` }); }
+    });
+  });
+  if (!said || said.ok !== true) return jsonError(res, 500, { error: String((said && said.error) || "finding faces said nothing") });
+  const out = JSON.stringify(said);
+  res.writeHead(200, { "content-type": "application/json", "content-length": String(Buffer.byteLength(out)) });
+  res.end(out);
+}
+
 /** How much of a file to read, when what is wanted of it stops before the file does: input options, or none. */
 function stopAt(c) {
   const long = Number(c && c.till) - (Number(c && c.from) || 0);
@@ -2633,6 +2662,8 @@ createServer(async (req, res) => {
 
   /* /depth takes a picture, not a url: how deep a generated still is (depth.py). */
   if (path === "/depth") return depthOf(body, res);
+  /* Where the faces are in some stretches of a clip, for Face Lock (facemap.py). */
+  if (path === "/faces") return facesOf(body, res);
 
   if (!body.url) return jsonError(res, 400, { error: "missing url" });
   if (path === "/extract-full") return extractFull(body.url, res);

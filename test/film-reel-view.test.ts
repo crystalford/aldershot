@@ -74,8 +74,8 @@ test("a shot of an old film says where its picture is, to the page and to the en
 
 test("the encoder crops to that piece and pushes in after the last frame is held; the page stretches that piece over the stage, and again when the file's shape arrives", () => {
   const r = src("container", "render.mjs");
-  assert.ok(r.includes('const filled = viewFor(cut.url, cut.clip.view);') && r.includes('(filled || vf) + ",fps=30,tpad=stop_mode=clone:stop_duration=" + holdS.toFixed(3) + (filled ? driftFor(cut.clip.view, holdS) : "")'));
-  assert.ok(r.includes("${viewFor(p.url, p.view) || fillFor(p.url)},fps=30"));
+  assert.ok(r.includes('const filled = viewFor(cut.url, cut.clip.view, cut.clip.from, holdS);') && r.includes('(filled || vf) + ",fps=30,tpad=stop_mode=clone:stop_duration=" + holdS.toFixed(3) + (filled ? driftFor(cut.clip.view, holdS, cut.url, cut.clip.from) : "")'));
+  assert.ok(r.includes("${viewFor(p.url, p.view, p.from, lens[k]) || fillFor(p.url)},fps=30"));
   assert.ok(r.includes("sense=source:eval=frame:interpolation=cubic"));
   const page = src("src", "ui", "pages", "film-player.ts");
   assert.ok(page.includes("frameClip(clipEl, sh.clip.view, lt / Math.max(0.1, sh.dur));") && page.includes("frameClip(clipEl, cut.view, cut.view && cut.view.push ? (lt - starts[on]) /") && page.includes('v.addEventListener("loadedmetadata"'));

@@ -47,7 +47,7 @@ const KINDS: Record<string, Cue["kind"]> = {
 const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*([a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
-const BARE = new Set(["freeze"]);
+const BARE = new Set(["freeze", "face lock"]);
 /** What the music does (decision 109), as a script says it. */
 export const MUSIC_WORDS: Record<Exclude<MusicHere, "plain">, string> = { up: "music up", down: "music down", none: "no music", hold: "hold music", film: "music back" };
 const MUSIC_SAID = new Map(Object.entries(MUSIC_WORDS).map(([k, v]) => [v, k as MusicHere]));
@@ -72,6 +72,8 @@ const BLEEP = /^bleep\s+(\S.*)$/i;
 const MOMENT = /^((?:\d{1,3}:){0,2}\d{1,2}(?:\.\d{1,3})?)\s*(?:-|–|—|to)\s*((?:\d{1,3}:){0,2}\d{1,2}(?:\.\d{1,3})?)$/i;
 /** "freeze": the clip is stopped on the frame it comes in on. */
 const FREEZE = /^(?:freeze|frozen|freeze frame)$/i;
+/** "face lock": their eyes stay on one point (src/face-lock.ts). */
+const FACE = /^(?:face ?lock|lock (?:the )?faces?)$/i;
 const TERMS = /\b(?:public domain|free|cc[ -]|creative commons|permission|licen[cs]e|fair (?:use|dealing)|rights|unknown|not sure|to check|no known restrictions)\b/i;
 /** The longest a shot told by one cue is. */
 export const CUE_MOST_S = 120;
@@ -136,6 +138,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
       if (words.length > CORNER_MOST) return { problem: `${short} has more in its corner than fits. Keep it to ${CORNER_MOST} letters, like corner 2013.` };
       look.corner = words;
     } else if (FREEZE.test(p)) look.freeze = true;
+    else if (FACE.test(p)) look.face = true;
     else if (OWN.test(p)) own = true;
     else (TERMS.test(p) ? terms : who).push(p);
   }
@@ -159,6 +162,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   if (crop && !link) return { problem: `${short} has a crop and no link to a clip.` };
   if (Object.keys(look).length && !link) return { problem: `${short} says how a clip is shown and has no link to one.` };
   if (own && look.freeze) return { problem: `${short} is stopped and heard. Leave out own sound, or leave out freeze.` };
+  if (look.face && (look.freeze || look.place)) return { problem: `${short} has face lock on a clip that is ${look.freeze ? "stopped" : "in one part of the screen"}. Leave one of them out.` };
   if (own && look.rate) return { problem: `${short} is slowed down and heard. A clip heard in its own sound runs at its own speed.` };
   if (then && !link) return { problem: `${short} needs a link: it is another clip under the same words.` };
   if (!what) what = link?.who ?? (url ? hostOf(url) : quiet ? "Quiet" : "");
@@ -176,7 +180,7 @@ export const cropSays = (b: Box): string => `crop ${b.map((n) => Math.round(n * 
 /** A moment with its part of a second: "20:45.2". */
 export const tenths = (s: number): string => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000), r = (ms - m * 60000) / 1000; return `${m}:${r < 10 ? "0" : ""}${Number(r.toFixed(3))}`; };
 /** How a clip is shown, as a script writes it. */
-export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.freeze ? ["freeze"] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
+export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
 
 export interface Said { words: string; /** What the music does under them, or from them on. */ music?: MusicHere; cues: Cue[]; /** Its cues were all asked for with nothing said over them. */ quiet: Cue[] }
 /**
@@ -196,7 +200,18 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       open.music = sound;
       continue;
     }
-    if (m[2] === undefined && !BARE.has(m[1].toLowerCase())) continue;
+    const bare = m[1].toLowerCase().replace(/\s+/g, " ");
+    if (m[2] === undefined && !BARE.has(bare)) continue;
+    if (m[2] === undefined && bare === "face lock") {
+      /* Every clip under these words, however many there are. */
+      const words = paragraph.slice(at, m.index).trim(), on = words ? undefined : open?.cues.at(-1) ?? open?.quiet.at(-1);
+      if (words) parts.push((open = { words, cues: [], quiet: [] }));
+      at = m.index + m[0].length;
+      const all = on?.link ? [on.link, ...(on.link.then ?? [])] : [], fit = all.filter((l) => !l.look?.freeze && !l.look?.place);
+      if (!fit.length) problems.push(on?.link ? "[face lock] is under a clip that is stopped or in one part of the screen." : "[face lock] has no clip above it. Put it straight under the clips it is for.");
+      for (const l of fit) l.look = { ...l.look, face: true };
+      continue;
+    }
     const cue = m[2] === undefined ? { kind: "wanted" as const, what: FREEZE_WHAT, link: { url: "", look: { freeze: true as const } } } : readCue(m[1], m[2], m[0]);
     if (cue === null) continue;
     const words = paragraph.slice(at, m.index).trim();
@@ -262,6 +277,7 @@ Rules:
 - A quiet clip can also be slowed (slow 75, in hundredths of its speed), carry a year or a place in its corner (corner 2013), or sit in one part of a black screen (on black 60 20 95 80: left, top, right, bottom). Only when it says something: most clips need none of these.
 - If a chat or a banner in a clip shows people's names and can't be cropped out, cover that part of the screen: cover 0 50 20 100, one for each part.
 - To stop somebody as I start talking, write [freeze] on its own under what I say. The clip just before it stops on its last frame, the colour goes out of it and it moves in slowly on them while I talk. It holds for the whole of what I say, and the next clip of them brings them back. Where I say two paragraphs one after the other, put [freeze] under each and it carries on. Don't cut away from a freeze with [then: …] unless I ask.
+- To hold people's faces still and matched, write [face lock] on its own under the clips of a line. Their eyes stay on one point at one size, across every clip under that line and on into the next line that has it too. It is for cutting between faces: one person over the years, or several people one after another. Only where a face is clear and fairly large in every clip.
 - To say what the music does, write one of these on its own under the words it goes with: [music up], [music down] or [no music] for that line; [hold music] for a cheerful telephone tune from that line to the end of the section, and [music back] to end it sooner. To have it from the start of a section, put it straight under the heading. Most lines need none.
 - For a clip that is heard, a time can go to a tenth of a second, and then it starts and stops exactly there: 1:18-1:31.5.
 - To bleep a word in a clip that is heard, say when it starts and ends in the video, to a tenth of a second: bleep 20:45.2-20:45.7. Put a comma between two of them. Only if you know the times.

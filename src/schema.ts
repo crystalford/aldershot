@@ -2370,6 +2370,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   /* What a change of script moved, so a page opened before it still reaches the shot it means (src/film-moved.ts). */
   /* Where the words of its line are in it, so it is heard from the first to the last (src/clip-words.ts). */
   { table: "film_clips", column: "word_cut", ddl: "ALTER TABLE film_clips ADD COLUMN word_cut TEXT" },
+  /* Where the face in it is, for Face Lock (src/film-faces.ts). */
+  { table: "film_clips", column: "face", ddl: "ALTER TABLE film_clips ADD COLUMN face TEXT" },
   { table: "film_scripts", column: "moves", ddl: "ALTER TABLE film_scripts ADD COLUMN moves TEXT" },
 ];
 
