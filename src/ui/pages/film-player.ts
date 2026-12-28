@@ -46,6 +46,7 @@ import { filmSounds } from "../../film-underscore.ts";
 import { SCENE_FACES } from "../../film-staged.ts";
 import { FILM_FONT_CSS } from "../fontfaces.ts";
 import { shotCues } from "../../film-captions.ts";
+import { STUTTER_FRAMES, STUTTER_PLAYS, stutterAt } from "../../film-stutter.ts";
 import { atMoment } from "./look.ts";
 import { dataWords, OVER_OPEN } from "../../film-title.ts";
 import type { FinishName } from "../../film-finish.ts";
@@ -174,6 +175,7 @@ const montageMarks = ${montageMarks.toString()};
 const MONTAGE_LOOK = ${JSON.stringify(MONTAGE_LOOK)};
 let montageWas = "";
 const montageCuts = ${montageCuts.toString()};
+const stutterAt = ${stutterAt.toString()}, STUTTER_FRAMES = ${STUTTER_FRAMES}, STUTTER_PLAYS = ${STUTTER_PLAYS};
 const BEEP = ${JSON.stringify({ hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL })};
 /* The telemetry beeps (src/film-montage.ts): a short tone as each cut of a montage that asks for them lands, while playing. The sound is made only after Play is pressed, as a browser asks. */
 let beepCtx = null, beepWas = "";
@@ -419,18 +421,32 @@ function mount(root, dataEl, drive) {
   /* THE PICTURE RUNNING BACK (src/film-player.ts, runBack). A browser can't play a video backwards, so what is wanted is kept as it goes by, a small picture every so often, and shown in the other order at the end. Come to without having been watched, there is nothing kept and the last frame stands. */
   const backEl = q("now-back"), BACK_N = 14;
   let kept = [], keptFor = "";
+  /* What is on the clip now, in that place in what is kept. */
+  const keep = (k) => {
+    if (!playing || !clipEl || clipEl.readyState < 2 || kept[k]) return;
+    const c = document.createElement("canvas"), r = clipEl.__part || [0, 0, 1, 1], vw = clipEl.videoWidth, vh = clipEl.videoHeight;
+    c.width = 640; c.height = 360;
+    try { c.getContext("2d").drawImage(clipEl, r[0] * vw, r[1] * vh, (r[2] - r[0]) * vw, (r[3] - r[1]) * vh, 0, 0, 640, 360); kept[k] = c; } catch (e) {}
+  };
   const running = (sh, lt) => {
     if (!backEl) return;
     const w = sh.rewind, key = sh.section + ":" + sh.shot;
+    /* A stutter (src/film-stutter.ts): its first frames are kept as they go by, and are what is seen while the clip waits. Come to without having been watched, the clip just waits. */
+    if (sh.stutter && !sh.scene) {
+      if (keptFor !== key) { keptFor = key; kept = []; }
+      const st = stutterAt(lt, STUTTER_FRAMES, STUTTER_PLAYS);
+      if (lt < STUTTER_FRAMES / 30) keep(Math.floor(lt * 30));
+      const c = st.again < 0 ? null : kept[st.again] || kept.slice(0, st.again).filter(Boolean).pop();
+      backEl.hidden = !c;
+      if (c) backEl.getContext("2d").drawImage(c, 0, 0);
+      return;
+    }
     if (!w || sh.scene) { backEl.hidden = true; return; }
     if (keptFor !== key) { keptFor = key; kept = []; }
     if (lt < w.at) {
       backEl.hidden = true;
       const t = clipEl ? clipEl.currentTime : 0, k = Math.floor(((t - w.to) / (w.from - w.to)) * BACK_N);
-      if (!playing || !clipEl || clipEl.readyState < 2 || k < 0 || k >= BACK_N || kept[k]) return;
-      const c = document.createElement("canvas"), r = clipEl.__part || [0, 0, 1, 1], vw = clipEl.videoWidth, vh = clipEl.videoHeight;
-      c.width = 640; c.height = 360;
-      try { c.getContext("2d").drawImage(clipEl, r[0] * vw, r[1] * vh, (r[2] - r[0]) * vw, (r[3] - r[1]) * vh, 0, 0, 640, 360); kept[k] = c; } catch (e) {}
+      if (k >= 0 && k < BACK_N) keep(k);
       return;
     }
     const all = kept.filter(Boolean), at = Math.min(0.999, (lt - w.at) / Math.max(0.05, sh.dur - w.at)), c = all[all.length - 1 - Math.floor(at * all.length)];
@@ -771,13 +787,13 @@ function mount(root, dataEl, drive) {
       /* A shot of an old film stops where that shot does: its file goes on into the next one. */
       const end = Math.min(sh.clip.durS ? Math.max(0, sh.clip.durS - 0.05) : Infinity, sh.clip.tillS ? Math.max(0, sh.clip.tillS - sh.clip.fromS - 0.05) : Infinity);
       /* From where it comes in: the start of an upload, the moment's start in a video from the library. */
-      const speed = (sh.clip.view && sh.clip.view.rate) || 1, far = lt * speed;
+      const speed = (sh.clip.view && sh.clip.view.rate) || 1, st = sh.stutter ? stutterAt(lt, STUTTER_FRAMES, STUTTER_PLAYS) : null, far = (st ? st.far : lt) * speed;
       const want = (sh.clip.fromS || 0) + Math.min(far, end);
       frameClip(clipEl, sh.clip.view, lt / Math.max(0.1, sh.dur));
       const loud = over ? 0 : sh.clip.sound ? heardAt(sh.heard, lt) : 1;
       if (clipEl.volume !== loud) clipEl.volume = loud;
       const off = Math.abs((clipEl.currentTime || 0) - want);
-      if (playing && far < end) {
+      if (playing && far < end && !(st && st.again >= 0)) {
         if (off > 0.35) { try { clipEl.currentTime = want; } catch (e) {} }
         if (clipEl.paused) clipEl.play().catch(() => {});
       } else {
