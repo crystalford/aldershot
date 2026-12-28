@@ -89,8 +89,8 @@ function writeAssFile(dir, cues, style, w, h) {
    */
   const byWord = style === "Word by word";
   const wordSize = Math.round(h * 0.066);
-  /* A film's are as the player shows them (src/ui/pages/film-player.ts, now-caps): 3.6% of its width, which is 4.4% here because this format counts a letter's whole line. */
-  const film = style === "Film", filmSize = Math.round(w * 0.044);
+  /* A film's are as the player shows them (src/ui/pages/film-player.ts, now-caps): 3.1% of its width, which is 3.8% here because this format counts a letter's whole line. */
+  const film = style === "Film", filmSize = Math.round(w * 0.038);
   const styleLine = film
     ? `Style: Cap,Instrument Sans,${filmSize},&H00FFFFFF,&H00FFFFFF,&H5A000000,&H5A000000,-1,0,0,0,100,100,0,0,3,${Math.round(filmSize * 0.16)},0,2,${marginH},${marginH},${Math.round(h * 0.09)},1`
     : byWord
@@ -123,7 +123,7 @@ function writeAssFile(dir, cues, style, w, h) {
       const clean = (t) => String(t).replace(/\r?\n/g, " ").replace(/[{}]/g, "").trim();
       const text = byWord && Array.isArray(c.words) && c.words.length ? karaoke(c, clean) : clean(c.text);
       /* Above a section's title while that is up: 0 is the style's own margin. */
-      return `Dialogue: 0,${assTime(c.start_ms)},${assTime(c.end_ms)},Cap,,0,0,${film && c.up ? Math.round(h * 0.33) : 0},,${text}`;
+      return `Dialogue: 0,${assTime(c.start_ms)},${assTime(c.end_ms)},Cap,,0,0,${film && c.up ? Math.round(h * 0.26) : 0},,${text}`;
     })
     .join("\n");
 
