@@ -26,7 +26,7 @@ const item = (a: Ability): string => `<article class="gd-item" id="${esc(a.id)}"
     <p data-content>${esc(a.what)}</p>
     ${a.when ? `<p class="gd-dim"><b>When</b> <span data-content>${esc(a.when)}</span></p>` : ""}
     ${a.press ? `<p class="gd-dim"><b>Where</b> <span data-content>${esc(a.press)}</span></p>` : ""}
-  </div>${a.see ? `<video class="gd-see" src="/assets/moves/${esc(a.see)}.mp4" poster="/assets/moves/${esc(a.see)}.jpg" muted loop playsinline preload="none" aria-label="${esc(a.name)}"></video>` : ""}</div>
+  </div>${a.see ? `<video class="gd-see" src="/sample/moves/${esc(a.see)}.mp4" poster="/assets/moves/${esc(a.see)}.jpg" muted loop playsinline preload="none" aria-label="${esc(a.name)}"></video>` : ""}</div>
   ${a.write ? `<div class="gd-write"><pre data-content>${esc(a.write)}</pre><button type="button" data-copy>Copy</button></div>` : ""}
 </article>`;
 

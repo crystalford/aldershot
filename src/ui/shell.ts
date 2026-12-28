@@ -162,7 +162,7 @@ function nav(email: string | null, column: string, here: NavAt): string {
   return `<div style="border-bottom:1px solid rgba(255,255,255,0.06);position:sticky;top:0;background:rgba(16,16,19,0.86);backdrop-filter:blur(14px);z-index:5;padding:0 ${LAYOUT.gutter}"><div class="bar-row" style="display:flex;align-items:center;width:${column};margin:0 auto;height:52px">
     ${wordmark()}
     ${email ? `<nav class="bar-places" aria-label="Aldershot">${PLACES.map(([id, href, name]) => `<a href="${href}"${id === here ? ` aria-current="page"` : ""}>${name}</a>`).join("")}</nav>` : ""}
-    <div style="flex:1;display:flex;gap:18px;justify-content:flex-end;align-items:center">
+    <div class="bar-ends" style="flex:1;display:flex;justify-content:flex-end;align-items:center">
       ${email ? `${computer()}${working()}` : ""}
       ${account(email)}
     </div>
@@ -760,6 +760,7 @@ p,div{text-wrap:pretty}
 .film-now{grid-area:now;position:sticky;top:88px}
 /* The bar's places, and Home (src/ui/pages/projects.ts). */
 .bar-row{gap:22px}
+.bar-ends{gap:18px}
 .acct summary::-webkit-details-marker{display:none}
 .acct-menu a:hover,.acct-menu button:hover{background:rgba(236,236,241,0.07)}
 .bar-places{display:flex;gap:4px;align-items:center}
@@ -824,6 +825,8 @@ p,div{text-wrap:pretty}
 .mat-offer-name{display:block;font-size:12.5px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width: 900px){.mat-cols{grid-template-columns:minmax(0,1fr)}.mat-side{position:static;max-height:none;overflow:visible;scroll-margin-top:70px}}
 @media (max-width: 520px){.bar-row{gap:10px}.bar-places{gap:2px}.bar-places a{padding:7px 8px}.proj-grid{grid-template-columns:1fr}}
+/* The smallest phones, with a job going and a computer waiting: both dots and the initial still fit. */
+@media (max-width: 400px){.bar-row{gap:6px}.bar-ends{gap:4px}.bar-places{gap:0}.bar-places a{padding:7px 6px}}
 /* The narrowest phones: the mark without the word, so the places and the initial both fit. */
 @media (max-width: 400px){.mark-word{display:none}}
 /* Full screen (src/ui/pages/film-player.ts): the frame over everything, as big as its shape allows, its controls gone while it plays untouched. */

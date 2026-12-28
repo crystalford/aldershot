@@ -1814,16 +1814,15 @@ app.post("/api/sources/:id/poster", async (c) => {
  * the wrong answer to a subresource fetch.
  */
 /**
- * THE FRONT PAGE'S FILM, in parts. It is a static file, and static files here
- * answer a request for a part with the whole, which Safari will not play
- * (checked live, 23 Dec: 200 and no content-range). Public, and two files.
+ * THE PUBLIC PAGES' CLIPS, in parts: the front page's (said) and the manual's
+ * (moves). They are static files, and static files here answer a request for a
+ * part with the whole, which Safari will not play (checked live, 23 Dec: 200
+ * and no content-range).
  */
-const SAMPLE_FILES: Record<string, string> = { "film.webm": "video/webm", "film.mp4": "video/mp4" };
-app.get("/sample/:file", async (c) => {
-  const file = c.req.param("file"), type = Object.hasOwn(SAMPLE_FILES, file) ? SAMPLE_FILES[file] : undefined;
-  if (!type) return c.notFound();
-  const got = await c.env.ASSETS?.fetch(new URL(`/assets/dust-bowl/${file}`, c.req.url));
-  if (!got?.ok) return c.notFound();
+app.get("/sample/:set{said|moves}/:file{[a-z-]+\\.mp4}", async (c) => {
+  const type = "video/mp4", got = await c.env.ASSETS?.fetch(new URL(`/assets/${c.req.param("set")}/${c.req.param("file")}`, c.req.url));
+  /* A file that isn't there can be answered with a page. */
+  if (!got?.ok || !(got.headers.get("content-type") ?? "").startsWith("video/")) return c.notFound();
   const all = await got.arrayBuffer(), total = all.byteLength;
   const headers = { "content-type": type, "accept-ranges": "bytes", "cache-control": "public, max-age=86400" };
   const m = /^bytes=(\d*)-(\d*)$/.exec((c.req.header("range") ?? "").trim());
