@@ -28,6 +28,12 @@ export async function undoOne(db: D1Database, project: Project, r: Redo, was?: {
   return Boolean(script) && (await swapped(db, project, script!, at)) && (await given(db, project.id, was && (r.do === "put" || r.do === "in") ? [{ text: r.text, was: was.k, rec: was.rec }] : [], at + 2), true);
 }
 
+/** Why the newest change was made, where an editor going over the film made it. */
+export async function becauseNow(db: D1Database, projectId: string): Promise<Record<string, string> | null> {
+  const row = await db.prepare("SELECT because FROM film_scripts WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").bind(projectId).first<{ because: string | null }>();
+  return row?.because ? (JSON.parse(row.because) as Record<string, string>) : null;
+}
+
 /** All of it: the film as a page last had it. */
 export async function undoAll(db: D1Database, project: Project, was: WatchFilm, at = Date.now()): Promise<boolean> {
   const had = asksIn(was.asks.join("\n")), w = await getWide(db, project.id);

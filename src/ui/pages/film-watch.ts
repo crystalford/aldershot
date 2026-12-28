@@ -185,6 +185,14 @@ if (root) {
   };
 
   /* ---- THE LIST ---- */
+  /* Why it was done, where an editor went over the film: said of the shot as it was, and of a line run back by the shot before it. */
+  const whys = {};
+  const whyOf = (s) => {
+    if (s.did === "film") return "";
+    if (s.was) return whys[s.was] || "";
+    const b = idx(now, s.now), a = b > 0 ? from[b - 1] : -1;
+    return a >= 0 ? whys["after " + base.film.shots[a].k] || "" : "";
+  };
   const rows = () => Array.from(q(".fw-steps").children);
   const says = (t) => { q(".fw-what").textContent = t; };
   const mark = (n) => rows().forEach((el, i) => { el.classList.toggle("here", i === n); });
@@ -193,8 +201,8 @@ if (root) {
       const li = document.createElement("li"), b = document.createElement("button"), t = document.createElement("span"), m = document.createElement("span");
       li.className = "fw-step" + (s.off ? " off" : "") + (i < shown ? " on" : "");
       b.type = "button"; b.className = "fw-say"; b.setAttribute("data-content", "");
-      t.textContent = s.says; m.className = "fw-more"; m.textContent = s.more;
-      b.append(t); if (s.more) b.append(m);
+      t.textContent = s.says; m.className = "fw-more"; const w = whyOf(s); m.textContent = w && s.more ? w + " " + s.more + "." : w || s.more;
+      b.append(t); if (m.textContent) b.append(m);
       b.addEventListener("click", () => { run++; list(steps.length); step(i); });
       li.append(b);
       if (s.did !== "film") {
@@ -308,6 +316,7 @@ if (root) {
   const sig = (s) => [s.did, s.was, s.did === "new" ? s.to : "", s.did === "film" ? s.says : ""].join("|");
   /* What is different now from where it was opened, with what has been undone kept in its place. */
   const take = () => {
+    Object.assign(whys, now.film.because);
     const d = filmChanges(base.film, now.film, MOST), had = new Set(d.steps.map(sig)), next = d.steps.slice();
     steps.forEach((s, i) => { if (s.off && !had.has(sig(s))) next.splice(Math.min(i, next.length), 0, s); });
     const was = steps.filter((s) => !s.off).map(sig);
@@ -324,6 +333,7 @@ if (root) {
     const told = document.getElementById("film-told");
     if (told) told.remove();
     base = waiting.base; now = read() || last; steps = []; waiting = null;
+    for (const k in whys) delete whys[k];
     take();
     if (!steps.length) return;
     const p = q(".fw-ask");

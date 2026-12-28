@@ -11,7 +11,7 @@
  * does.
  */
 
-import { isEditish } from "./film-edit.ts";
+import { isEditish, isEditorPass } from "./film-edit.ts";
 import { setFinish } from "./film-finish.ts";
 import type { Still } from "./film-pitch.ts";
 import { sceneDirection, setStyle, SCENE_OFFER, type SceneRoom } from "./film-style.ts";
@@ -186,6 +186,7 @@ export async function sayToFilm(
     return true;
   };
   if (await edited("rule")) return { go: null, scope };
+  if (isEditorPass(text) && (await edited("read"))) return { go: null, scope };
   let a: TalkAnswer & { style?: string } = answer(film.film, film.targetS, text, scope, film.busy, film.ceilingUsd, film.wide, undefined, film.gen, film.stills);
   /* Said like an edit, and not one of the conversation's own things to do: read by a model, and done. What it can't make an edit of is answered as it always was. */
   if (!a.rule && !a.finish && !a.space && !a.go && !a.ask && isEditish(text) && (await edited("read"))) return { go: null, scope };

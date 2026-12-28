@@ -49,6 +49,8 @@
 
 import { FINISH_DEFAULT, finishAsk, finishSays, type FinishName } from "./film-finish.ts";
 import type { Still } from "./film-pitch.ts";
+import { EDITOR_SAY } from "./film-edit.ts";
+import { isReal } from "./film-crew.ts";
 import type { ComputedFilm, ComputedSection } from "./film-plan.ts";
 import { pictureNeed, whoFills } from "./film-needs.ts";
 import { fmt } from "./rules.ts";
@@ -303,8 +305,13 @@ export function suggestions(film: ComputedFilm, scope: string | null, busy: Read
   const doc = "Make act two feel like an old documentary, NASA footage wherever it exists";
   /* Nothing empty, nothing to fill: it led to a page with nothing on it. */
   const gaps = film.sections.some((s) => sceneCounts(s, busy).empty);
-  return [gaps ? "Fill the film" : "", doable(doc) ? doc : "", film.voice.totalS ? "How much is left to record?" : ""].filter(Boolean);
+  /* All there, and enough of it for an editor to have something to say about. */
+  const pictured = film.sections.reduce((n, s) => n + s.blocks.filter((b) => isReal(b.picture.kind)).length, 0);
+  return [gaps ? "Fill the film" : pictured >= EDITOR_FROM ? EDITOR_SAY : "", doable(doc) ? doc : "", film.voice.totalS ? "How much is left to record?" : ""].filter(Boolean);
 }
+
+/** How many shots of something real a film has before going over it is offered. */
+const EDITOR_FROM = 4;
 
 /** Where an answer opens: the Fill sheet, the walk-through or the booth, for the scene it was about. */
 export function talkHref(projectId: string, go: TalkGo): string {

@@ -598,6 +598,7 @@ CREATE TABLE IF NOT EXISTS film_scripts (
     came_on TEXT NOT NULL,
     moves TEXT,
     aside TEXT NOT NULL,
+    because TEXT,
     created_at INTEGER NOT NULL
   );
 
@@ -1474,6 +1475,7 @@ ALTER TABLE film_drawings ADD COLUMN look TEXT;
 ALTER TABLE film_clips ADD COLUMN word_cut TEXT;
 ALTER TABLE film_clips ADD COLUMN face TEXT;
 ALTER TABLE film_clips ADD COLUMN light TEXT;
+ALTER TABLE film_scripts ADD COLUMN because TEXT;
 ALTER TABLE film_scripts ADD COLUMN moves TEXT;
 
 -- Indexes over those columns (ADDED_INDEXES; created after the ALTERs).
