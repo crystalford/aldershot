@@ -44,6 +44,8 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
+import { renderWatch, watchParts } from "./film-watch.ts";
+import type { WatchFilm } from "../../film-watch.ts";
 import { FINISH, FINISH_DEFAULT, FINISHES, finishStill, type FinishName } from "../../film-finish.ts";
 import type { Arriving, OnItsWay } from "../../home-arriving.ts";
 import { arrivingStrip, wayCount } from "./film-arriving.ts";
@@ -185,6 +187,8 @@ function sceneMaker(d: FilmPageData, s: ComputedSection): string {
 }
 
 export interface FilmPageData {
+  /** The film a shot at a time, and when a connected chat last changed it, for watching what was changed (src/ui/pages/film-watch.ts). */
+  watch?: WatchFilm; chatAt?: number;
   projectId: string;
   /** The project's own colour (src/project-tint.ts), beside its name. */
   tint?: string;
@@ -618,6 +622,7 @@ export function renderFilm(d: FilmPageData): string {
     </div>
     ${d.live ? liveMarker(d.projectId, d.live.stamp, d.live.waiting, d.live.way) : ""}
     ${d.gone ? `<div role="alert" style="margin-top:14px;padding:12px 16px;border-radius:${RADIUS.card};background:${C.surface};font-size:${SIZE.secondary};line-height:1.5">${SHOT_GONE}</div>` : ""}
+    ${watchParts(d.watch, d.at ?? Date.now(), d.chatAt ?? 0)}
     ${arrivingStrip(d.projectId, d.arriving ?? null, d.at ?? Date.now())}
     ${
       /* Footage arrived that fits: said on every lens but To do, which is where it is shown. Opening To do is what stops it being said. */
@@ -640,7 +645,7 @@ export function renderFilm(d: FilmPageData): string {
   ${LOOK_SCRIPT}
   ${playerScript()}
   ${renderRecorder(d.projectId)}
-  ${d.live ? liveScript() : ""}${quietScript(d.projectId, toListen(film, d.clips ?? []))}`;
+  ${d.watch ? renderWatch(d.projectId) : ""}${d.live ? liveScript() : ""}${quietScript(d.projectId, toListen(film, d.clips ?? []))}`;
   }
   if (lens !== "film") {
     return `<div class="film-room${scriptOpen ? " film-board" : ""}"${d.rev ? ` data-film-rev="${esc(d.rev)}"` : ""}>
@@ -655,7 +660,7 @@ export function renderFilm(d: FilmPageData): string {
   ${LOOK_SCRIPT}
   ${playerScript()}
   ${renderRecorder(d.projectId)}
-  ${d.live ? liveScript() : ""}${quietScript(d.projectId, toListen(film, d.clips ?? []))}`;
+  ${d.watch ? renderWatch(d.projectId) : ""}${d.live ? liveScript() : ""}${quietScript(d.projectId, toListen(film, d.clips ?? []))}`;
   }
   return `<div class="film-room film-board"${d.rev ? ` data-film-rev="${esc(d.rev)}"` : ""}>
   ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide, takesLook: d.takesLook ?? false })}
@@ -714,5 +719,5 @@ export function renderFilm(d: FilmPageData): string {
   ${LOOK_SCRIPT}
   ${playerScript()}
   ${renderRecorder(d.projectId)}
-  ${d.live ? liveScript() : ""}${quietScript(d.projectId, toListen(film, d.clips ?? []))}`;
+  ${d.watch ? renderWatch(d.projectId) : ""}${d.live ? liveScript() : ""}${quietScript(d.projectId, toListen(film, d.clips ?? []))}`;
 }

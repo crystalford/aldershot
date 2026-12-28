@@ -151,6 +151,8 @@ import { chooseFace, chosenFaces, faceOf, facesOf, type Face } from "./film-face
 import { tintsFor } from "./project-tint.ts";
 import { landedSince } from "./film-away.ts";
 import { sceneFrameAt } from "./ui/pages/film-board.ts";
+import { watchFilm } from "./film-watch.ts";
+import { doWatch, watchAsk } from "./film-watch-store.ts";
 import { putBack, scriptsBefore, seeSwap, setAside, swapIn, useAside } from "./film-swap-store.ts";
 import { renderSwap, type SwapPageData } from "./ui/pages/film-swap.ts";
 import { cameBack, unheardLinks } from "./scout-unheard.ts";
@@ -2515,7 +2517,7 @@ app.get("/p/:id/film", async (c) => {
   ahead(...filmReads(c.env.DB, id0));
   const user = await requireUser(c);
   /* What the page asks for further down, on its way already (src/read-ahead.ts). */
-  ahead(() => getProject(c.env.DB, id0, user.id), () => filmTalk(c.env.DB, id0), () => filmNotes(c.env.DB, id0), () => filmDirections(c.env.DB, id0), () => latestFilmRender(c.env.DB, id0), () => stageJob(c.env.DB, id0), () => filmAtWork(c.env.DB, id0), () => sceneJob(c.env.DB, id0), () => ownKey(c.env, user.id), () => fitsSeenAt(c.env.DB, id0), () => canHunt(c.env, user), () => filmMusic(c.env.DB, id0), () => projectIds(c.env.DB, user.id), () => shelfOf(c.env.DB, user.id), () => lastVisit(c.env.DB, id0), ...arrivingReads(c.env.DB, user, id0));
+  ahead(() => getProject(c.env.DB, id0, user.id), () => filmTalk(c.env.DB, id0), () => filmNotes(c.env.DB, id0), () => filmDirections(c.env.DB, id0), () => latestFilmRender(c.env.DB, id0), () => stageJob(c.env.DB, id0), () => filmAtWork(c.env.DB, id0), () => sceneJob(c.env.DB, id0), () => ownKey(c.env, user.id), () => fitsSeenAt(c.env.DB, id0), () => canHunt(c.env, user), () => changedByChat(c.env.DB, user.id, id0, 0), () => filmMusic(c.env.DB, id0), () => projectIds(c.env.DB, user.id), () => shelfOf(c.env.DB, user.id), () => lastVisit(c.env.DB, id0), ...arrivingReads(c.env.DB, user, id0));
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.notFound();
   const plan = await getFilmPlan(c.env.DB, project.id);
@@ -2579,13 +2581,13 @@ app.get("/p/:id/film", async (c) => {
   lap("fits");
   /* The sample's Argument arrives with the canvas's eight doubts, once (src/film-doubts-store.ts). */
   if (lens === "argument") await seedSampleDoubts(c.env.DB, project.id);
-  const youtube = await canHunt(c.env, user);
+  const youtube = await canHunt(c.env, user), chatAt = (await changedByChat(c.env.DB, user.id, project.id, 0))?.at ?? 0;
   lap("asked");
   c.header("server-timing", timing(took, c.env.DB));
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ rev: filmRev(now), projectId: project.id, gone: c.req.query("gone") === "1", youtube, title: project.title, plan, stage: staging, atWork, arriving, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched, tint: tintsFor(await projectIds(c.env.DB, user.id)).get(project.id)?.lit }),
+      renderFilm({ rev: filmRev(now), projectId: project.id, watch: watchFilm(now), chatAt, gone: c.req.query("gone") === "1", youtube, title: project.title, plan, stage: staging, atWork, arriving, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched, tint: tintsFor(await projectIds(c.env.DB, user.id)).get(project.id)?.lit }),
     ),
   );
 });
@@ -2633,6 +2635,17 @@ app.get("/p/:id/film/pulse", async (c) => {
   if (!project) return c.notFound();
   const now = Date.now(), [pulse, by] = await Promise.all([filmPulse(c.env.DB, project.id), changedByChat(c.env.DB, user.id, project.id, now - 60_000)]);
   return c.json({ pulse, by: by?.says ?? null }, 200, { "cache-control": "no-store" });
+});
+
+/** One of the things that were done to the film undone, or done again, or all of it put back (src/film-watch-store.ts). */
+app.post("/p/:id/film/watch", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const ask = watchAsk(await c.req.json().catch(() => null));
+  if (!ask) return c.json({ did: "gone" }, 400);
+  return c.json({ did: await doWatch(c.env.DB, project, ask) }, 200, { "cache-control": "no-store" });
 });
 
 /** What is going on in the background, for the top bar of every page (src/background.ts). */

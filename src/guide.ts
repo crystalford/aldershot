@@ -164,6 +164,7 @@ const OUT: AbilityGroup = {
     { id: "check", name: "The check before it goes out", what: "What is still empty, which lines aren't in your voice, claims with nothing behind them, a clip on too long, the same moment used twice. Each with the shot it is about.", press: "Export." },
     { id: "video", name: "The video file", what: "The film as it plays, at 1080p.", press: "Export." },
     { id: "package", name: "The package", what: "A timeline Premiere and Resolve open, captions, credits, and what backs each claim.", press: "Export." },
+    { id: "watch", name: "Watch what was changed", what: "When you ask for a change under the film, or a connected chat changes it, each thing that was done plays on the film in front of you: which shot, what it was, what it is. Undo any one of them and the rest stays, or put it all back. More changes while it is open play on the end.", press: "It opens by itself with the film open. The tick under it stops that, and then the line at the foot of the page has Watch it.", covers: [] },
     { id: "back", name: "Put it back", what: "The script before the last change is kept, with everything that was on it. So is every take, and every clip a shot has had.", press: "Script: Put the last one back." },
   ],
 };

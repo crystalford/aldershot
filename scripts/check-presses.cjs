@@ -62,6 +62,8 @@ async function main() {
   /* A camera and a microphone that are always there and never ask: the booth's camera is pressed below (src/ui/pages/film-record.ts). */
   const browser = await chromium.launch(chromeOptions({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] }));
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+  /* What was changed plays over the film by itself (src/ui/pages/film-watch.ts): off, but for the press that is about it. */
+  await page.addInitScript(() => { try { if (localStorage.getItem("film-watch-auto") === null) localStorage.setItem("film-watch-auto", "false"); } catch (e) {} });
   /* Anything the page throws, with the press it happened under. */
   let during = "opening";
   const threw = [];
@@ -1930,6 +1932,45 @@ async function main() {
     await go(film);
     const last = (await page.locator(".sb-card").nth(2).textContent()) || "";
     return (/it took all of it/.test(last) && /0:09/.test(last)) || "the line it was for says: " + last.replace(/\s+/g, " ").slice(0, 120);
+  });
+
+  /* WATCHED (src/film-watch.ts, src/ui/pages/film-watch.ts, decision 141): another request stands in for the chat, as above. */
+  await press("what was done to a film plays over it a step at a time; one is undone and the rest stays; and all of it goes back", async () => {
+    const A = "The grass held the soil for a thousand years.", B = "Then the wind came and took it.", C = "Nobody had seen a sky like it.", D = "They called it the dust bowl.";
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, watched", script: [A, B, C, D].join("\n\n") }, maxRedirects: 0 }), id = String(made.headers()["location"] || "").split("/")[2], film = BASE + "/p/" + id + "/film";
+    if (!id) return "no film was made";
+    const lines = () => page.evaluate(() => JSON.parse(document.getElementById("film-parts").textContent).shots.map((s) => s.t.split("\n")[0]).join(" / "));
+    const steps = () => page.locator(".fw-say > span:first-child").allTextContents(), done = () => page.waitForFunction(() => !document.getElementById("film-watch").hasAttribute("data-busy"), null, { timeout: 15000 });
+    await go(film);
+    try {
+      await page.evaluate(() => { localStorage.setItem("film-watch-auto", "true"); window.__same = true; });
+      await page.waitForResponse((r) => /\/film\/pulse$/.test(r.url()), { timeout: 15000 });
+      const was = await lines();
+      await page.request.post(film + "/script", { form: { script: [A, C, "Then the wind came and it took all of it.", "And the banks knew before anybody else did."].join("\n\n"), asis: "1", do: "use" }, maxRedirects: 0 });
+      const open = await until(async () => (await page.locator("#film-watch[open] .fw-end.on").count()) === 1 || "it never opened and played to the end", 40000);
+      if (open !== true) return open;
+      const all = (await steps()).join(" | "), changed = await lines();
+      if (!/Moves /.test(all) || !/Says it another way/.test(all) || !/A new shot/.test(all) || !/Takes out “They called/.test(all)) return "it says: " + all;
+      const press1 = page.locator('.fw-undo[aria-label^="Undo: Says it another way"]');
+      await press1.click(); await done();
+      const one = await lines();
+      if (!one.includes(B) || !one.includes("And the banks knew")) return "with one undone the film is: " + one;
+      await page.locator('.fw-undo[aria-label^="Put back: Says it another way"]').click(); await done();
+      if ((await lines()) !== changed) return "put back, it isn't as it was changed: " + (await lines());
+      await page.locator(".fw-back").click(); await done();
+      if ((await lines()) !== was) return "all of it put back, the film is: " + (await lines());
+      if (!/as it was/.test(await page.locator(".fw-what").innerText())) return "it doesn't say the film is as it was";
+      await page.locator(".fw-keep").click();
+      if (await page.locator("#film-watch[open]").count()) return "it didn't close";
+      /* A person's own edit on a shot brings the film up to date the same way, and isn't played back to them. */
+      await page.request.post(film + "/script", { form: { script: [A, B, C].join("\n\n"), asis: "1", do: "use" }, maxRedirects: 0 });
+      await page.evaluate(() => document.dispatchEvent(new CustomEvent("film-changed", { detail: { failed: () => {} } })));
+      const mine = await until(async () => !(await lines()).includes(D) || "the film was never brought up to date", 8000);
+      if (mine !== true) return mine;
+      await page.waitForTimeout(600);
+      if (await page.locator("#film-watch[open]").count()) return "it opened for the person's own edit";
+      return (await page.evaluate(() => window.__same)) || "the page was loaded again";
+    } finally { await page.evaluate(() => localStorage.setItem("film-watch-auto", "false")); }
   });
 
   /* MATERIAL (src/material.ts): a project started with a name, collected into, and written a part at a time, with the page never loaded again. */

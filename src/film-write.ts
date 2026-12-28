@@ -94,6 +94,29 @@ function pieces(now: Pick<FilmNow, "film" | "rules">, shots?: Array<{ section: s
   return out;
 }
 
+/** Every shot's part of the script, in the film's order, with the headings it comes under where it is the first there. */
+export function partsOf(now: Pick<FilmNow, "film" | "rules">): Array<{ section: string; i: number; text: string; head: string }> {
+  const shots: Array<{ section: string; i: number; part: number }> = [], parts = pieces(now, shots);
+  return shots.map(({ section, i, part }, k) => ({ section, i, text: parts[part], head: parts.slice(k ? shots[k - 1].part + 1 : 0, part).join("\n\n") }));
+}
+
+/** A thing done to a script, undone or done again by itself (src/film-watch.ts). `find` is a shot's part as it is now and `at` where it was seen, for two that read the same; `after` is the part it goes behind, null for the start. */
+export type Redo = { do: "put"; find: string; at?: string; text: string } | { do: "out"; find: string; at?: string } | { do: "in"; text: string; after: string | null } | { do: "move"; find: string; at?: string; after: string | null };
+/** The script with one of those done, or null where a shot it needs isn't there any more. */
+export function redone(now: Pick<FilmNow, "film" | "rules"> & { wide?: Wide }, r: Redo): string | null {
+  const shots: Array<{ section: string; i: number; part: number }> = [], parts = pieces(now, shots), first = shots[0]?.part ?? 0;
+  const place = (t: string, at?: string): number => shots.find((x) => `${x.section}:${x.i}` === at && parts[x.part] === t)?.part ?? shots.find((x) => parts[x.part] === t)?.part ?? -1;
+  const put = (t: string, after: string | null): boolean => { const k = after === null ? first : parts.indexOf(after) + 1; if (after !== null && !k) return false; parts.splice(k, 0, t); return true; };
+  if (r.do === "in") { if (!put(r.text, r.after)) return null; }
+  else {
+    const k = place(r.find, r.at);
+    if (k < 0 || (r.do === "out" && shots.length < 2)) return null;
+    if (r.do === "put") parts[k] = r.text;
+    else { parts.splice(k, 1); if (r.do === "move" && !put(r.find, r.after)) return null; }
+  }
+  return [...(now.wide ? asksWritten(now.wide) : []), ...parts].join("\n\n");
+}
+
 /** The script with one shot's part of it put another way, and what that part was. Null when there is no such shot. */
 export function withPart(now: Pick<FilmNow, "film" | "rules">, ref: { section: string; i: number }, text: string | null): { was: string; script: string } | null {
   const shots: Array<{ section: string; i: number; part: number }> = [], parts = pieces(now, shots), at = shots.find((x) => x.section === ref.section && x.i === ref.i);
