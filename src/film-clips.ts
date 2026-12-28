@@ -40,6 +40,7 @@
  *     the shot's length, and on past the moment's end if the shot is longer:
  *     the moment says where to come in.
  */
+import { readKeptLight, type KeptLight } from "./film-light.ts";
 import { parseQuiet } from "./clip-quiet.ts";
 import { readCut, type KeptCut } from "./clip-words.ts";
 import { clipsOfFind, type Find } from "./film-crew.ts";
@@ -124,6 +125,8 @@ export interface FilmClip {
   lookedFor?: string;
   /** The words of its line weren't found in it, so it plays as it was told. */
   unheard?: true;
+  /** How bright and how coloured the part that plays is, once measured (src/film-light.ts). */
+  light?: KeptLight;
   /** Where the face is in the part of it that plays, once it has been looked for (src/film-faces.ts). */
   face?: KeptFace;
   /** Its own sound is the shot's sound ("Use its own sound"). */
@@ -189,10 +192,10 @@ export async function setClipFaceTrack(db: D1Database, projectId: string, id: st
 /** Every clip still on a shot, oldest first: the last of a shot's is the one in the film. */
 export async function filmClips(db: D1Database, projectId: string): Promise<FilmClip[]> {
   const { results } = await db
-    .prepare("SELECT c.id, c.section, c.block, c.r2_key, c.mime, c.dur_ms, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look, c.quiet, c.word_cut, c.face, r.box AS box FROM film_clips c LEFT JOIN film_reels r ON r.id = c.reel_id WHERE c.project_id = ? AND c.off = 0 ORDER BY c.created_at, c.rowid")
+    .prepare("SELECT c.id, c.section, c.block, c.r2_key, c.mime, c.dur_ms, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look, c.quiet, c.word_cut, c.face, c.light, r.box AS box FROM film_clips c LEFT JOIN film_reels r ON r.id = c.reel_id WHERE c.project_id = ? AND c.off = 0 ORDER BY c.created_at, c.rowid")
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null; credit: string | null; from_url: string | null; licence: string | null; reel_id: string | null; box: string | null; cut: number | null; crop: string | null; look: string | null; quiet: string | null; word_cut: string | null; face: string | null }>();
-  return (results ?? []).map((r) => onWords(readCut(r.word_cut), { id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound, tillMs: r.reel_id && r.dur_ms && r.dur_ms > (r.start_ms ?? 0) ? r.dur_ms : null, ...(r.reel_id ? { box: readBox(r.box) } : r.crop ? { box: readBox(r.crop) } : {}), ...(r.cut !== null && r.cut !== undefined ? { cut: r.cut } : {}), ...(r.look ? { look: lookOf(JSON.parse(r.look)) ?? {} } : {}), ...(r.quiet ? { quiet: parseQuiet(r.quiet) ?? [] } : {}), ...(readFace(r.face) ? { face: readFace(r.face)! } : {}), stock: r.credit && r.from_url ? { credit: r.credit, url: r.from_url, licence: r.licence ?? "" } : null }));
+    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null; credit: string | null; from_url: string | null; licence: string | null; reel_id: string | null; box: string | null; cut: number | null; crop: string | null; look: string | null; quiet: string | null; word_cut: string | null; face: string | null; light: string | null }>();
+  return (results ?? []).map((r) => onWords(readCut(r.word_cut), { id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound, tillMs: r.reel_id && r.dur_ms && r.dur_ms > (r.start_ms ?? 0) ? r.dur_ms : null, ...(r.reel_id ? { box: readBox(r.box) } : r.crop ? { box: readBox(r.crop) } : {}), ...(r.cut !== null && r.cut !== undefined ? { cut: r.cut } : {}), ...(r.look ? { look: lookOf(JSON.parse(r.look)) ?? {} } : {}), ...(r.quiet ? { quiet: parseQuiet(r.quiet) ?? [] } : {}), ...(readFace(r.face) ? { face: readFace(r.face)! } : {}), ...(readKeptLight(r.light) ? { light: readKeptLight(r.light)! } : {}), stock: r.credit && r.from_url ? { credit: r.credit, url: r.from_url, licence: r.licence ?? "" } : null }));
 }
 
 /** A clip, put on a shot: the file is already stored when this is written, so a row never points at nothing. */

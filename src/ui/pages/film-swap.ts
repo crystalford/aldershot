@@ -122,6 +122,7 @@ function preview(d: SwapPageData, s: SwapSeen): string {
   return `<div class="swap-says" data-content style="margin-top:22px;font-size:20px;line-height:1.5;font-weight:600">${says.length > 1 ? `${says.slice(0, -1).join(", ")} and ${says.at(-1)}` : says[0]}.</div>
     <div style="margin-top:6px;${say}">${SWAP_SAFE}</div>${go}
     ${aside.length ? `<section class="swap-aside" style="margin-top:30px;padding:16px 18px 6px;border-radius:${RADIUS.card};background:${C.surface}"><div style="font-size:${SIZE.body};font-weight:600">${SWAP_ASIDE}</div><div style="margin:4px 0 10px;${say}">${SWAP_ASIDE_SAYS}</div>${aside.map((l) => `<div style="display:flex;gap:14px;align-items:flex-start;padding:10px 0;border-top:1px solid ${C.hairline}"><div style="flex:1;min-width:0"><div data-content style="font-size:${SIZE.body};line-height:1.55;color:${C.ink70}">${esc(l.words || l.what)}</div><div data-content style="margin-top:4px;font-size:${SIZE.meta};color:${C.ink45}">${esc([l.section, has(l.has, "With its")].filter(Boolean).join(" · "))}</div></div>${small(l.has)}</div>`).join("")}</section>` : ""}
+    ${s.film.length ? `<div data-content style="margin-top:18px;${say}">${esc(s.film.join(" "))}</div>` : ""}
     ${s.scenes.length ? `<div style="margin-top:18px;${say}">${SWAP_SCENES} <span data-content>${s.scenes.map((t) => `“${esc(t)}”`).join(", ")}</span></div>` : ""}
     <div style="margin-top:26px">${s.sections
       .map((x) => {

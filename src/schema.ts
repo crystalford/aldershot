@@ -2384,6 +2384,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "film_clips", column: "word_cut", ddl: "ALTER TABLE film_clips ADD COLUMN word_cut TEXT" },
   /* Where the face in it is, for Face Lock (src/film-faces.ts). */
   { table: "film_clips", column: "face", ddl: "ALTER TABLE film_clips ADD COLUMN face TEXT" },
+  /* How bright and how coloured it is, for matching the film's clips to each other (src/film-light.ts). */
+  { table: "film_clips", column: "light", ddl: "ALTER TABLE film_clips ADD COLUMN light TEXT" },
   { table: "film_scripts", column: "moves", ddl: "ALTER TABLE film_scripts ADD COLUMN moves TEXT" },
 ];
 

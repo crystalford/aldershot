@@ -134,6 +134,7 @@ export function swapSays(s: SwapSeen): string {
   const cut = (t: string) => (t.length > 90 ? `${t.slice(0, 89)}…` : t);
   return [
     `${count(stay, "line")} ${stay === 1 ? "stays" : "stay"} as ${stay === 1 ? "it is" : "they are"}, ${re.length} ${re.length === 1 ? "is" : "are"} reworded, ${fresh} ${fresh === 1 ? "is" : "are"} new, and ${clips === 1 ? "1 new clip is" : `${clips} new clips are`} linked.`,
+    ...s.film,
     again ? `${count(again, "reworded line")} had a recording of the old words, which would need recording again.` : "",
     ...lines.filter((l) => l.faces !== undefined).slice(0, 12).map((l) => `On “${cut(l.words || l.what)}” Face Lock ${l.faces ? "comes on" : "goes off"}.`),
     ...lines.filter((l) => l.stays !== undefined).slice(0, 12).map((l) => `On “${cut(l.words || l.what)}” it ${l.stays ? "holds on them after their last word" : "no longer holds on them"}.`),

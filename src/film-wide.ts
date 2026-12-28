@@ -37,17 +37,23 @@
  * with what changed (`wideAsk`, `wideSays`).
  */
 
+import { FINISH_DEFAULT, isFinish, setFinish, type FilmAsks, type FinishName } from "./film-finish.ts";
 import { ulid } from "./id.ts";
 
-export const WIDE_RULES = ["voice", "camera", "house", "score", "joins", "pace", "touches", "photos", "facts", "credits", "dissolve", "captions", "loop", "strict", "read"] as const;
+export const WIDE_RULES = ["voice", "camera", "house", "match", "score", "joins", "pace", "touches", "photos", "facts", "credits", "dissolve", "captions", "loop", "strict", "read"] as const;
 export type WideRule = (typeof WIDE_RULES)[number];
-export type Wide = Record<WideRule, boolean>;
+export type Wide = Record<WideRule, boolean> & { /** Which finish is over it (src/film-finish.ts). Absent is the house's. */ finish?: FinishName };
 
 /** The canvas's defaults (`rule(id)`). */
-export const WIDE_DEFAULT: Wide = { voice: true, camera: true, house: true, score: true, joins: true, pace: true, touches: true, photos: true, facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false, loop: false };
+export const WIDE_DEFAULT: Wide = { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, photos: true, facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false, loop: false };
 
 /** Each rule in the canvas's words (`RL`). */
 export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
+  match: {
+    /* The first half of "one look over everything", on the owner's list of 27 Dec (decision 126; src/film-light.ts). */
+    name: "Match the clips to each other",
+    line: "Clips from different places are brought to about the same brightness, contrast and colour, so a dark one doesn’t cut to a washed-out one. Each is changed as little as it takes. Off by default.",
+  },
   voice: {
     /* Not the canvas's: the owner's ask of 23 Dec, a film told with no voice (decision 61; src/film-plan.ts, `toldPlan`). */
     name: "Told in your voice",
@@ -225,12 +231,15 @@ export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
   if (/\b(photos?|pictures?|stills)\b.{0,30}\b(on (a|the) table|like a documentary|documentary)\b/.test(t)) return { rule: "photos", on: !OFF.test(t) };
   /* "Turn the score off", "no soundtrack" — and "put the soundtrack back". */
   if (/\b(score|soundtrack)\b/.test(t) || /\b(no music|without music|(turn|switch|take|drop|lose|remove)\b.{0,16}\bmusic|music (off|back on|made for))\b/.test(t) || /\bmusic\b.{0,12}\bfrom the picture\b/.test(t)) return { rule: "score", on: !OFF.test(t) };
+  /* "Match the clips", "make the colours match". */
+  if (/\bmatch(ing|ed)?\b.{0,24}\b(clips?|colou?rs?|light|footage|shots)\b/.test(t) || /\b(clips?|colou?rs?|footage|shots)\b.{0,24}\bmatch(ing|ed)?\b/.test(t)) return { rule: "match", on: !OFF.test(t) };
   /* "Drop the house look", "no grain", "take the chapter titles off" — and "put the house look back". */
   if (/\b(house look|house style|the look|grain|chapter (marks?|titles?|cards?))\b/.test(t)) return { rule: "house", on: !OFF.test(t) };
   return null;
 }
 
 const STANDS: Record<WideRule, [on: string, off: string]> = {
+  match: ["The clips are matched to each other: about the same light and colour, wherever they are from.", "Every clip has the light and colour it came with."],
   voice: ["The film is told in your voice.", "The film is told with words on the picture. There is nothing to record."],
   camera: ["The film keeps a place for each line you say to camera.", "You are not on camera in this film. Those shots are footage Scout looks for."],
   house: ["The film has the house look: the light, the grain, the chapter marks and the sound.", "The film is its shots, with nothing laid over them."],
@@ -259,10 +268,11 @@ export function wideSays(rule: WideRule, on: boolean, already: boolean): string 
 /** Where this film's rules stand. A film nobody has switched anything on stands on the defaults. */
 export async function getWide(db: D1Database, projectId: string): Promise<Wide> {
   const { results } = await db
-    .prepare("SELECT rule, on_ FROM film_wide_rules WHERE project_id = ? ORDER BY created_at, rowid")
+    .prepare("SELECT rule, on_, value FROM film_wide_rules WHERE project_id = ? ORDER BY created_at, rowid")
     .bind(projectId)
-    .all<{ rule: string; on_: number }>();
-  return wideFrom((results ?? []).map((r) => ({ rule: r.rule, on: r.on_ === 1 })));
+    .all<{ rule: string; on_: number; value: string | null }>();
+  const finish = (results ?? []).filter((r) => r.rule === "finish" && isFinish(r.value)).at(-1)?.value as FinishName | undefined;
+  return { ...wideFrom((results ?? []).map((r) => ({ rule: r.rule, on: r.on_ === 1 }))), ...(finish && finish !== FINISH_DEFAULT ? { finish } : {}) };
 }
 
 /**
@@ -278,4 +288,14 @@ export async function setWide(db: D1Database, projectId: string, rule: WideRule,
     .bind(ulid(now), projectId, rule, on ? 1 : 0, now)
     .run();
   return true;
+}
+
+/** What a script asks of the whole film (src/film-finish.ts, filmAsks), kept as its rules. */
+export async function keepAsks(db: D1Database, projectId: string, a: FilmAsks, now = Date.now()): Promise<void> {
+  if (!a.finish && !a.match) return;
+  const w = await getWide(db, projectId);
+  if (a.finish) await setFinish(db, projectId, a.finish, w.finish ?? FINISH_DEFAULT, now);
+  /* A finish is the house look's: one asked for by name is asked for with it. */
+  if (a.finish && a.finish !== FINISH_DEFAULT && !w.house) await setWide(db, projectId, "house", true, now);
+  if (a.match && !w.match) await setWide(db, projectId, "match", true, now);
 }

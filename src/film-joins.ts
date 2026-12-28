@@ -121,7 +121,7 @@ function handoff(was: PlayShot, s: PlayShot, own: number): { mix: NonNullable<Pl
   if (s.montage ? !cut?.video || cut.place || cut.corner || cut.cover : s.look !== "clip" || !s.clip) return null;
   const first = s.montage ? s.montage.edges?.[1] ?? s.dur / s.montage.cuts.length : s.dur;
   const from = c.fromS + own, dur = round(Math.min(HANDOFF.s, first * HANDOFF.share, (c.durS ?? 0) - from - 0.05));
-  return dur >= HANDOFF.least ? { mix: { src: c.src, from: round(from), dur, hold: true, ...(c.view ? { view: c.view.closer && !c.view.hold ? { box: settled({ ...c.view, push: 0 }), push: 0 } : c.view } : {}) } } : null;
+  return dur >= HANDOFF.least ? { mix: { src: c.src, from: round(from), dur, hold: true, ...(c.view ? { view: c.view.closer && !c.view.hold ? { box: settled({ ...c.view, push: 0 }), push: 0, ...(c.view.tone ? { tone: c.view.tone } : {}) } : c.view } : {}) } } : null;
 }
 
 /**

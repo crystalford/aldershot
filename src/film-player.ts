@@ -41,6 +41,8 @@
  * PURE. The data only; src/ui/pages/film-player.ts draws it and plays it.
  */
 
+import type { Tone } from "./film-finish.ts";
+import { matched } from "./film-light.ts";
 import { jumps, onScreen, OVER_LETTERS, settled, whenSaid, type OnScreen } from "./film-over.ts";
 import { hasWords } from "./film-plan.ts";
 import { FETCHED_TERMS } from "./home-fetch.ts";
@@ -76,7 +78,7 @@ export type ShotLook = "drawing" | "picture" | "globe" | "clip" | "ghost" | "fra
 export const RAMP_LOOKS: readonly ShotLook[] = ["picture", "ghost", "framed", "drawing"];
 
 /** How a shot of an old film is framed: its picture's box, and the push. */
-export interface ReelLook { box: [number, number, number, number]; push: number; /** Where on a black screen it is, and how fast it runs (decision 101). */ place?: [number, number, number, number]; rate?: number; /** It is stopped (decision 108), and the colour goes out of it over this much of its time, from 0 to 1. */ drain?: number; /** It jumps in closer at each of these, as parts of its time (src/film-over.ts, decision 121). */ closer?: number[]; /** Its face is held on one point (src/face-lock.ts, decision 114): the part shown is read from this at each moment, not from `box`. */ hold?: FaceHold }
+export interface ReelLook { /** Its light and colour brought to the rest of the film's (src/film-light.ts). */ tone?: Tone; box: [number, number, number, number]; push: number; /** Where on a black screen it is, and how fast it runs (decision 101). */ place?: [number, number, number, number]; rate?: number; /** It is stopped (decision 108), and the colour goes out of it over this much of its time, from 0 to 1. */ drain?: number; /** It jumps in closer at each of these, as parts of its time (src/film-over.ts, decision 121). */ closer?: number[]; /** Its face is held on one point (src/face-lock.ts, decision 114): the part shown is read from this at each moment, not from `box`. */ hold?: FaceHold }
 
 export interface PlayShot {
   /** What the music does on it, when the script or the person said (src/film-underscore.ts). */
@@ -420,7 +422,7 @@ function frozen(shots: PlayShot[]): PlayShot[] {
     if (!view?.drain) return s;
     const last = was?.section === s.section && !was.montage?.together ? was.montage?.cuts.at(-1) ?? null : null, before = !was || was.section !== s.section ? null : was.look === "clip" && was.clip ? { src: was.clip.src, at: was.clip.fromS + (was.dur - FRAME) * (was.clip.view?.rate ?? 1), till: was.clip.tillS, view: was.clip.view } : last?.video ? { src: last.image, at: (last.from ?? 0) + (was.dur - (was.montage!.edges?.at(-1) ?? (was.dur / was.montage!.cuts.length) * (was.montage!.cuts.length - 1)) - FRAME) * (last.view?.rate ?? 1), till: last.till, view: last.view } : null;
     if (!before || before.src !== (cut ? cut.image : s.clip!.src)) return s;
-    const from = r3(Math.min(before.at, before.till ?? Infinity)), till = r3(from + 0.06), held = { ...view, ...(before.view ? { box: before.view.hold ? holdAt(before.view.hold, from) : before.view.box } : {}), ...(before.view?.drain ? { box: settled(before.view), drain: 0.001 } : before.view?.closer && !before.view.hold ? { box: settled({ ...before.view, push: 0 }) } : {}) };
+    const from = r3(Math.min(before.at, before.till ?? Infinity)), till = r3(from + 0.06), held = { ...view, ...(before.view?.tone ? { tone: before.view.tone } : {}), ...(before.view ? { box: before.view.hold ? holdAt(before.view.hold, from) : before.view.box } : {}), ...(before.view?.drain ? { box: settled(before.view), drain: 0.001 } : before.view?.closer && !before.view.hold ? { box: settled({ ...before.view, push: 0 }) } : {}) };
     return cut ? { ...s, montage: { ...s.montage!, cuts: s.montage!.cuts.map((c, i) => (i ? c : { ...c, from, till, view: held })) } } : { ...s, clip: { ...s.clip!, fromS: from, tillS: till, view: held } };
   }
 }
@@ -438,6 +440,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
   let lockOn = false;
   /** Title cards nobody talks over (src/film-title.ts), by where they are. */
   const cards = new Set<string>();
+  const tones = wide.match ? matched(parts.clips?.map((c) => ({ id: c.id, light: c.light?.light })) ?? []) : new Map<string, Tone>();
   /** Shots that play what was just heard over again, by where they are (decision 123). */
   const agains = new Set<string>();
   /* The way the last shot's picture was drifting, for a still with no camera of its own to carry on (the joins). */
@@ -616,6 +619,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* FACE LOCK: what each clip on this shot is on for, kept until the whole run is known. A clip that isn't marked ends the run; a drawing or a card between two doesn't. */
       const made = out[out.length - 1], linked = (parts.finds ?? []).filter((x) => x.ref.section === s.id && x.ref.i === i).at(-1);
       const playing: Array<{ c: FilmClip; len: number; look: { view?: ReelLook } }> = made.montage ? made.montage.cuts.map((cut, k) => ({ c: onScreenCuts[k], len: lenOf(k), look: cut })) : made.clip && clip ? [{ c: clip, len: whole, look: made.clip }] : [];
+      /* MATCHED (src/film-light.ts): each brought to the light of the rest, before anything else is done with it. */
+      for (const p of playing) { const tone = isPhoto(p.c) ? undefined : tones.get(p.c.id); if (tone) p.look.view = { ...(p.look.view ?? { box: p.c.box ?? [0, 0, 1, 1], push: 0 }), tone }; }
       /* A file that ends before its line does stands on its last frame, and a face is only ever looked for in what there is. */
       const has = (c: FilmClip, len: number): number => Math.max(0.1, Math.min(len, (c.durMs ? c.durMs / 1000 : Infinity) - c.fromMs / 1000, (c.tillMs ? c.tillMs / 1000 : Infinity) - c.fromMs / 1000));
       /* On at once, each row of them is a run by itself, in frames of that row's shape: eyes level across it. */

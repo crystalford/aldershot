@@ -536,6 +536,22 @@ async function main() {
       return /on screen: He missed eleven\./.test(script) || "the script hasn't got it";
     });
 
+    /* THE FINISH (src/film-finish.ts, decision 126): pressed under Rules, it is over the picture in the player, and House puts it back. */
+    await press("a finish chosen under Rules is over the film in the player, and House takes it off", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, finish", script: "# One\n\nHe kept every letter she wrote him for forty years.\n[draw: A box of letters]", told: "asis", asis: "1" }, maxRedirects: 0 });
+      const id = String(made.headers()["location"] || "").split("/")[2];
+      if (!id) return "no film was made: " + made.status();
+      const filter = async () => { await go(BASE + "/p/" + id + "/film"); return page.evaluate(() => getComputedStyle(document.querySelector(".now-pic")).filter); };
+      const before = await filter();
+      const choose = async (name) => { await go(BASE + "/p/" + id + "/film?lens=rules"); await Promise.all([page.waitForNavigation(), page.locator("#finish button", { hasText: name }).first().click()]); return page.locator("#finish button[aria-pressed=true]").innerText(); };
+      const on = await choose("Black and white");
+      if (!/^Black and white/.test(on)) return "Rules says it has " + on;
+      const mono = await filter();
+      if (!/saturate\(0\)/.test(mono)) return "the player's picture isn't black and white: " + mono;
+      await choose("House");
+      return (await filter()) === before || "House left something on it";
+    });
+
     /* A section told as one scene (src/scene.ts). Opened from Home the way a person opens it, played, and looked at:
        the canvas is on, what is on it changes, and the scene is one scene across the shots, not one that begins
        again at each. */

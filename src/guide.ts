@@ -21,6 +21,7 @@
  */
 import { MUSIC_WORDS } from "./film-cues.ts";
 import { CAMERA_MOVES, type CameraMove } from "./film-plan.ts";
+import { FINISH, FINISHES } from "./film-finish.ts";
 import { WIDE_RULES, WIDE_TEXT } from "./film-wide.ts";
 
 export interface Ability {
@@ -119,7 +120,7 @@ const SOUND: AbilityGroup = {
 
 const RULES: AbilityGroup = {
   id: "rules", name: "Rules for the whole film", line: "Switched on the film's Rules tab, or by asking in the conversation (“captions on”). Each one can be turned off again.",
-  items: WIDE_RULES.map((r) => ({ id: `rule-${r}`, name: WIDE_TEXT[r].name, what: WIDE_TEXT[r].line, covers: [`wide:${r}`] })),
+  items: [{ id: "finish", name: "The finish", what: `One look over the whole film: its light, its colour, its glow and its grain. Six to choose from. ${FINISHES.map((k) => `${FINISH[k].name}: ${FINISH[k].says}`).join(" ")}`, when: "When the footage is from ten places and should look like one film.", write: "[finish: cold]\n\nIt was the last day anybody saw him.", press: "Rules, under the house look. Or ask in the conversation: “make the film black and white”.", covers: [] }, ...WIDE_RULES.map((r) => ({ id: `rule-${r}`, name: WIDE_TEXT[r].name, what: WIDE_TEXT[r].line, ...(r === "match" ? { write: "[match the clips]\n\nEverybody who worked there says the same thing." } : {}), covers: [`wide:${r}`] }))],
 };
 
 const FIND: AbilityGroup = {

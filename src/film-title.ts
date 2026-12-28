@@ -74,7 +74,7 @@ function shareWith(t: PlayShot, after: PlayShot | undefined): { from: number; ne
   if (room < 0.05) return null;
   const from = Math.round(Math.max(0, Math.min(first.from - t.dur, room - 0.05)) * 1000) / 1000, on = Math.round((from + t.dur) * 1000) / 1000;
   const next: PlayShot = whole ? { ...after, clip: { ...whole, fromS: on } } : { ...after, montage: { ...after.montage!, cuts: after.montage!.cuts.map((c, i) => (i ? c : { ...c, from: on })) } };
-  return { from, next, clip: { src: first.src, durS: first.durS, fromS: from, ...(first.view ? { view: { box: first.view.box, push: 0 } } : {}), sound: false } };
+  return { from, next, clip: { src: first.src, durS: first.durS, fromS: from, ...(first.view ? { view: { box: first.view.box, push: 0, ...(first.view.tone ? { tone: first.view.tone } : {}) } } : {}), sound: false } };
 }
 
 /** What a shot's picture is as it ends, for the one after it to come up through: the clip, and where its file has got to. Null when it isn't a clip, or the file stops there. */

@@ -11,6 +11,7 @@
  * does.
  */
 
+import { setFinish } from "./film-finish.ts";
 import type { Still } from "./film-pitch.ts";
 import { sceneDirection, setStyle, SCENE_OFFER, type SceneRoom } from "./film-style.ts";
 import { isDirection } from "./film-direction.ts";
@@ -203,6 +204,7 @@ export async function sayToFilm(
   if (film.defer && a.unrouted && !a.ask) return { go: null, scope, chat: { text, about: a.about, pin: a.pin } };
   /* A rule asked for is switched before it is said to be. */
   if (a.rule) await switchWide(db, projectId, a.rule.rule, a.rule.on, now);
+  if (a.finish) await setFinish(db, projectId, a.finish.to, a.finish.was, now);
   if (a.space) await addSpace(db, projectId, a.space.section, a.space.by, now);
   /* And the film's style is kept before it is said to be. */
   if (a.style) await setStyle(db, projectId, a.style, now);

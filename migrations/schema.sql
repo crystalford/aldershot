@@ -1471,6 +1471,7 @@ ALTER TABLE film_scenes ADD COLUMN about TEXT;
 ALTER TABLE film_drawings ADD COLUMN look TEXT;
 ALTER TABLE film_clips ADD COLUMN word_cut TEXT;
 ALTER TABLE film_clips ADD COLUMN face TEXT;
+ALTER TABLE film_clips ADD COLUMN light TEXT;
 ALTER TABLE film_scripts ADD COLUMN moves TEXT;
 
 -- Indexes over those columns (ADDED_INDEXES; created after the ALTERs).

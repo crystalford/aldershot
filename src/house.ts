@@ -32,6 +32,7 @@
  */
 
 import { COLD_OPEN } from "./film-cold-open.ts";
+import { cssTone, eqFor, FINISH, FINISH_DEFAULT, GLOW_LIGHT, type FinishName } from "./film-finish.ts";
 import { FW, FH } from "./sketch.ts";
 import type { PlayShot } from "./film-player.ts";
 
@@ -48,15 +49,17 @@ export const HOUSE = {
  * size every frame in src/film-render.ts is drawn at). Transparent where
  * nothing is laid: the picture under it shows through.
  */
-export const FINISH_SVG =
+export const finishSvg = (edges: number, light: number): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" width="${FW}" height="${FH}" preserveAspectRatio="none">` +
   `<defs>` +
-  `<radialGradient id="hl" cx="0.16" cy="0.08" r="0.75"><stop offset="0" stop-color="${HOUSE.light}" stop-opacity="0.16"/><stop offset="0.55" stop-color="${HOUSE.light}" stop-opacity="0.04"/><stop offset="1" stop-color="${HOUSE.light}" stop-opacity="0"/></radialGradient>` +
-  `<radialGradient id="h2" cx="0.92" cy="0.96" r="0.6"><stop offset="0" stop-color="${HOUSE.second}" stop-opacity="0.10"/><stop offset="1" stop-color="${HOUSE.second}" stop-opacity="0"/></radialGradient>` +
-  `<radialGradient id="hv" cx="0.5" cy="0.5" r="0.75"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.55"/></radialGradient>` +
+  `<radialGradient id="hl" cx="0.16" cy="0.08" r="0.75"><stop offset="0" stop-color="${HOUSE.light}" stop-opacity="${light}"/><stop offset="0.55" stop-color="${HOUSE.light}" stop-opacity="${Math.round(light * 250) / 1000}"/><stop offset="1" stop-color="${HOUSE.light}" stop-opacity="0"/></radialGradient>` +
+  `<radialGradient id="h2" cx="0.92" cy="0.96" r="0.6"><stop offset="0" stop-color="${HOUSE.second}" stop-opacity="${Math.round(light * 625) / 1000}"/><stop offset="1" stop-color="${HOUSE.second}" stop-opacity="0"/></radialGradient>` +
+  `<radialGradient id="hv" cx="0.5" cy="0.5" r="0.75"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="${edges}"/></radialGradient>` +
   `</defs>` +
   `<rect width="${FW}" height="${FH}" fill="url(#hl)"/><rect width="${FW}" height="${FH}" fill="url(#h2)"/><rect width="${FW}" height="${FH}" fill="url(#hv)"/>` +
   `</svg>`;
+
+export const FINISH_SVG = finishSvg(FINISH.house.edges, FINISH.house.light);
 
 /** The player's grain: a fine noise, drawn as SVG and laid over its stage. The encoder's is its own noise filter (HOUSE_GRADE). */
 export const GRAIN_SVG =
@@ -152,6 +155,10 @@ export interface HousePlan {
   grade: string;
   /** The shadows' blue, through a mask of how dark each pixel is (`HOUSE_SHADOWS`). */
   shadows: { u: number; v: number; below: number };
+  /** How much of a blurred, brighter copy is laid over the picture, and how much brighter it is. Absent for none. */
+  glow?: { over: number; light: number };
+  /** The grade as the page draws it: CSS filters. */
+  css: string;
   /** The grain's strength, on brightness only (`HOUSE_GRAIN`). */
   grain: number;
   chapters: HouseChapter[];
@@ -170,17 +177,14 @@ export interface HousePlan {
  * first, and the bed unless the film has music. `font` is the face the
  * frames are set in.
  */
-export function housePlan(shots: PlayShot[], o: { music: boolean; font: string; /** The scenes have music of their own (src/scene-score.ts): the bed stops for them. */ scored?: boolean; /** The film's own sounds are made for it (src/film-underscore.ts): no bed and no rush of air of the house's. */ sounds?: boolean }): HousePlan {
+export function housePlan(shots: PlayShot[], o: { music: boolean; font: string; /** Which finish (src/film-finish.ts). */ finish?: FinishName; /** The scenes have music of their own (src/scene-score.ts): the bed stops for them. */ scored?: boolean; /** The film's own sounds are made for it (src/film-underscore.ts): no bed and no rush of air of the house's. */ sounds?: boolean }): HousePlan {
   /* A section told as one scene opens on its own picture: no title is laid over it, and no rush of air (src/film-staged.ts). Nor over one that opens on a title card: two titles at once are neither. */
   const card = (s: PlayShot) => Boolean(s.title) || s.drawing?.design === "title";
   /* Nor over a cold open: what it is called comes after it, and it isn't one of the film's parts. */
   const firsts = shots.filter((s, i) => s.sceneTitle !== COLD_OPEN && (i === 0 || s.section !== shots[i - 1].section) && !s.scene && !shots.some((x) => card(x) && x.startS >= s.startS && x.startS < s.startS + CHAPTER_S));
   const end = shots.length ? shots[shots.length - 1].startS + shots[shots.length - 1].dur : 0;
   return {
-    finish: FINISH_SVG,
-    grade: HOUSE_GRADE,
-    shadows: { ...HOUSE_SHADOWS },
-    grain: HOUSE_GRAIN,
+    ...finishOf(o.finish),
     /* A section shorter than its mark would carry the mark into the next one: it gets none. */
     chapters: firsts.filter((s) => sectionLength(shots, s.section) >= CHAPTER_S + 0.5).map((s) => ({ start: s.startS, svg: chapterSvg(s.sceneN - (shots[0]?.sceneTitle === COLD_OPEN ? 1 : 0), s.sceneTitle, o.font) })),
     chapterS: CHAPTER_S,
@@ -190,6 +194,12 @@ export function housePlan(shots: PlayShot[], o: { music: boolean; font: string; 
     /* The bed is the film's music when it has none, so it keeps the music's one rule about silence: it stops under a shot planned as silence (src/film-music.ts, musicLevel). */
     bed: o.music || o.sounds || end <= 0 ? null : { level: BED_LEVEL, end, silent: shots.filter((s) => s.sound.mode === "silence" || (o.scored && s.scene)).map((s): [number, number] => [s.startS, s.startS + s.dur]) },
   };
+}
+
+/** One finish, as the plan carries it. The house's is the one there always was, to the letter. */
+function finishOf(name: FinishName = FINISH_DEFAULT): Pick<HousePlan, "finish" | "grade" | "shadows" | "grain" | "glow" | "css"> {
+  const f = FINISH[name];
+  return { finish: finishSvg(f.edges, f.light), grade: name === FINISH_DEFAULT ? HOUSE_GRADE : eqFor(f.tone), shadows: { ...f.shadows }, grain: f.grain, css: cssTone(f.tone), ...(f.glow ? { glow: { over: f.glow, light: GLOW_LIGHT } } : {}) };
 }
 
 const sectionLength = (shots: PlayShot[], section: string): number =>
