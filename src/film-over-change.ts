@@ -8,19 +8,20 @@ import type { FilmPlan } from "./film-plan.ts";
 import { addFilmRule, filmNow, overRule, setClipMark, type FilmNow } from "./film-store.ts";
 import { ScriptError } from "./film-script.ts";
 import { swapIn } from "./film-swap-store.ts";
-import { withPart } from "./film-write.ts";
+import { COLD_OPEN } from "./film-cold-open.ts";
+import { filmScript, withPart } from "./film-write.ts";
 import { OVER_PROBLEMS, type OverOf } from "./ui/pages/over.ts";
 
 type Ref = { section: string; i: number };
 const blockAt = (now: Pick<FilmNow, "film">, ref: Ref) => now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i];
 /** What is said on a shot: the clip's own words where it is heard, else the line. */
-const saidOn = (b: NonNullable<ReturnType<typeof blockAt>>): string => (b.sound.mode === "sync" ? b.sound.said ?? "" : ["vo", "words"].includes(b.sound.mode) ? b.sound.text : "");
+const saidOn = (b: NonNullable<ReturnType<typeof blockAt>>): string => (b.sound.mode === "sync" ? b.sound.said ?? b.sound.under ?? b.sound.text : ["vo", "words"].includes(b.sound.mode) ? b.sound.text : "");
 
 export function overAt(now: FilmNow, ref: Ref, problem?: string): OverOf | undefined {
   const b = blockAt(now, ref), clip = clipOf(now.clips, ref), find = now.finds.filter((f) => f.ref.section === ref.section && f.ref.i === ref.i).at(-1);
   if (!b) return undefined;
   const heard = Boolean(clip && !isPhoto(clip) && clip.ownSound && b.sound.mode === "sync");
-  return { over: b.own?.over ?? {}, said: Boolean(saidOn(b).trim()), clip: Boolean(clip && !isPhoto(clip)), heard: heard ? { linger: Boolean(toldLook(clip!, find)?.linger) } : null, ...(problem && problem in OVER_PROBLEMS ? { problem: OVER_PROBLEMS[problem] } : {}) };
+  return { over: b.own?.over ?? {}, said: Boolean(saidOn(b).trim()), clip: Boolean(clip && !isPhoto(clip)), heard: heard ? { linger: Boolean(toldLook(clip!, find)?.linger) } : null, ...(now.film.sections[0]?.title === COLD_OPEN ? { opens: true } : {}), ...(problem && problem in OVER_PROBLEMS ? { problem: OVER_PROBLEMS[problem] } : {}) };
 }
 
 /** One press. Null when it was done, or which problem it had. */
@@ -29,7 +30,7 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
   if (!b) return null;
   const had: Over = b.own?.over ?? {}, line = saidOn(b), words = had.words ?? [], closer = had.closer ?? [];
   const put = async (over: Over): Promise<null> => { await addFilmRule(db, project.id, overRule(plan, { ...ref, over }), plan.acts.length); return null; };
-  if (ask.on && ask.does !== "back" && placeOf(line, ask.on) === null) return "words";
+  if (ask.on && ask.does !== "back" && ask.does !== "cold" && placeOf(line, ask.on) === null) return "words";
   switch (ask.does) {
     case "words":
       if (!ask.text) return null;
@@ -43,12 +44,12 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
       return put({ ...had, closer: [...closer, ask.on] });
     case "closer-off": return put({ ...had, closer: closer.filter((_, k) => k !== ask.k) });
     case "hold": case "hold-off": await setClipMark(db, project.id, plan, ref, "linger", ask.does === "hold"); return null;
-    case "back": {
+    case "back": case "cold": {
       if (b.sound.mode !== "sync" || !line) return null;
       if (ask.on && placeOf(line, ask.on) === null) return "words";
       const was = withPart(now, ref, null)!.was;
       try {
-        await swapIn(db, project.id, withPart(now, ref, `${was}\n\n[run it back${ask.on ? `: "${ask.on}"` : ""}]`)!.script, project.title || "Untitled");
+        await swapIn(db, project.id, ask.does === "cold" ? `[cold open: "${ask.on || line}"]\n\n${filmScript(now)}` : withPart(now, ref, `${was}\n\n[run it back${ask.on ? `: "${ask.on}"` : ""}]`)!.script, project.title || "Untitled");
       } catch (e) {
         if (e instanceof ScriptError) return "own";
         throw e;

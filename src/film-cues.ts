@@ -300,7 +300,9 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       else on.link = { ...on.link, then: [...(on.link.then ?? []), next] };
       continue;
     }
-    (quiet ? open.quiet : open.cues).push(c);
+    /* What the music does has been said for what is above: a quiet shot after that is for what comes after it. */
+    if (quiet && open!.music) parts.push((open = { words: "", cues: [], quiet: [] }));
+    (quiet ? open!.quiet : open!.cues).push(c);
   }
   const rest = paragraph.slice(at).trim();
   if (rest || !parts.length) parts.push({ words: rest, cues: [], quiet: [] });
@@ -351,6 +353,7 @@ Rules:
 - To stop somebody as I start talking, write [freeze] on its own under what I say. The clip just before it stops on its last frame, the colour goes out of it and it moves in slowly on them while I talk. It holds for the whole of what I say, and the next clip of them brings them back. Where I say two paragraphs one after the other, put [freeze] under each and it carries on. Don't cut away from a freeze with [then: …] unless I ask.
 - To have clips on the screen at the same time, write [side by side] on its own under the two or more of them that are under one line. Two or three stand in a row, and up to eight make a wall. It is for a comparison the line is making: then and now, what he said and what he did, the same thing in many places. Put corner 2016 on each to say which is which, and [face lock] under them as well to bring the eyes level.
 - To hold people's faces still and matched, write [face lock] on its own under the clips of a line. Their eyes stay on one point at one size, across every clip under that line and on into the next line that has it too. It is for cutting between faces: one person over the years, or several people one after another. Only where a face is clear and fairly large in every clip.
+- To open the film on its strongest moment before its title, write [cold open: "their words"] on its own as the first thing in the script. The words are exact, five to twenty seconds of somebody who is heard later in the film, and the film has to come back to them. Aldershot writes in the clip and the title.
 - To put a few words of mine on the screen over somebody talking, or over my own line, write [on screen: He voted against it. Twice. | on "never"] under it. "on" is the word it comes up on, out of the words that are being said; leave it out and it is there from the start. It is for correcting them as they say it, or saying what it means. Under ten words, and nothing the film can't back up. It never just repeats what is being said.
 - To jump the picture in on one word, write [closer: "never"] under the words it is in. At most one in half a minute.
 - To stay on somebody after they finish, with nothing said and the music out, write [hold] under their clip. Once or twice in a film.

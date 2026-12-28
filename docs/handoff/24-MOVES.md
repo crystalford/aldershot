@@ -33,6 +33,7 @@ licences has not been checked here; check it before building on it.
 | Closer, all at once, on a word | `[closer: "word"]`, 121 |
 | Staying on somebody after they finish | `[hold]`, 122 |
 | Rewound, and said again | `[run it back: "words"]`, 123 |
+| The film opened on one of its own moments, then its title | `[cold open: "words"]`, 125 |
 | Cut on the first and last word of what is said | by itself, 107 |
 | Sound carried across a cut, both ways | the rule "joins" |
 | Several clips under one line, cut on its phrases | `[then: …]` |
@@ -54,12 +55,10 @@ own words first, and so does this.
    agreement, "no"), and a look through a film's lines for the two or three
    that want one. A silent face from an old film was tried first and the owner
    said it wasn't this; it stays a small thing under Reacting.
-3. **Cold open.** The strongest ten seconds first, cut off at the moment it
-   matters, then the title. The film has to answer it later.
-4. **One look over everything.** Colour, grain, a soft glow and how the film
+3. **One look over everything.** Colour, grain, a soft glow and how the film
    joins its shots, chosen once and laid over every source, so ten places look
    like one film. Matches the light and colour of clips to each other first.
-5. **The sound cuts out** before the line that matters, or stops dead.
+4. **The sound cuts out** before the line that matters, or stops dead.
 
 **Not doing**, because they are what a viewer now reads as a template: meme
 sounds, a record scratch over a freeze, bouncing captions a word at a time, an

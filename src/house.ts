@@ -31,6 +31,7 @@
  * off, the film is its shots and nothing over them, as before.
  */
 
+import { COLD_OPEN } from "./film-cold-open.ts";
 import { FW, FH } from "./sketch.ts";
 import type { PlayShot } from "./film-player.ts";
 
@@ -172,7 +173,8 @@ export interface HousePlan {
 export function housePlan(shots: PlayShot[], o: { music: boolean; font: string; /** The scenes have music of their own (src/scene-score.ts): the bed stops for them. */ scored?: boolean; /** The film's own sounds are made for it (src/film-underscore.ts): no bed and no rush of air of the house's. */ sounds?: boolean }): HousePlan {
   /* A section told as one scene opens on its own picture: no title is laid over it, and no rush of air (src/film-staged.ts). Nor over one that opens on a title card: two titles at once are neither. */
   const card = (s: PlayShot) => Boolean(s.title) || s.drawing?.design === "title";
-  const firsts = shots.filter((s, i) => (i === 0 || s.section !== shots[i - 1].section) && !s.scene && !shots.some((x) => card(x) && x.startS >= s.startS && x.startS < s.startS + CHAPTER_S));
+  /* Nor over a cold open: what it is called comes after it, and it isn't one of the film's parts. */
+  const firsts = shots.filter((s, i) => s.sceneTitle !== COLD_OPEN && (i === 0 || s.section !== shots[i - 1].section) && !s.scene && !shots.some((x) => card(x) && x.startS >= s.startS && x.startS < s.startS + CHAPTER_S));
   const end = shots.length ? shots[shots.length - 1].startS + shots[shots.length - 1].dur : 0;
   return {
     finish: FINISH_SVG,
@@ -180,7 +182,7 @@ export function housePlan(shots: PlayShot[], o: { music: boolean; font: string; 
     shadows: { ...HOUSE_SHADOWS },
     grain: HOUSE_GRAIN,
     /* A section shorter than its mark would carry the mark into the next one: it gets none. */
-    chapters: firsts.filter((s) => sectionLength(shots, s.section) >= CHAPTER_S + 0.5).map((s) => ({ start: s.startS, svg: chapterSvg(s.sceneN, s.sceneTitle, o.font) })),
+    chapters: firsts.filter((s) => sectionLength(shots, s.section) >= CHAPTER_S + 0.5).map((s) => ({ start: s.startS, svg: chapterSvg(s.sceneN - (shots[0]?.sceneTitle === COLD_OPEN ? 1 : 0), s.sceneTitle, o.font) })),
     chapterS: CHAPTER_S,
     fadeS: CHAPTER_FADE_S,
     whooshes: o.sounds ? [] : firsts.filter((s) => s !== shots[0]).map((s) => Math.max(0, Math.round((s.startS - WHOOSH_LEAD_S) * 1000) / 1000)),

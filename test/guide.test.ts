@@ -32,6 +32,8 @@ test("every example is read with nothing wrong in it, and asks for what it is th
     const got = a.write!.replace(/^# .*$/gm, "").split(/\n\n+/).filter((p) => p.trim()).map((p) => cuesIn(p));
     /* And laid out as a film, which is where a word that isn't in its line, or nobody to run back, is found. */
     if (a.id !== "sections") assert.doesNotThrow(() => scriptToFilm({ title: "T", script: `# T\n\n${a.write!.replace(/^# .*$/gm, "")}` }), a.name);
+    /* A cold open is written out before the cues are read (src/film-cold-open.ts): laying it out above is what tries it. */
+    if (a.id === "cold-open") continue;
     assert.deepEqual(got.flatMap((g) => g.problems), [], a.name);
     const looks = got.flatMap((g) => g.parts.flatMap((p) => [...p.cues, ...p.quiet])).flatMap((c) => [c.link?.look, ...(c.link?.then ?? []).map((n) => n.look)]).flatMap((l) => Object.keys(l ?? {}));
     for (const k of (a.covers ?? []).filter((x) => x.startsWith("look:") && x !== "look:stop")) assert.ok(looks.includes(k.slice(5)), `${a.name}'s example should ask for ${k}`);

@@ -46,6 +46,7 @@
  *
  * PURE.
  */
+import { COLD_OPEN } from "./film-cold-open.ts";
 import { readFor } from "./film-over.ts";
 import { MAX_CPS } from "./captions.ts";
 import type { PlayShot } from "./film-player.ts";
@@ -140,7 +141,7 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
 
     const seen: PlayShot[] = [], twice: Array<[PlayShot, PlayShot]> = [];
     for (const s of shots) {
-      if (s.look !== "clip" || !s.find || s.clip?.view?.drain || s.clip?.again || s.montage) continue;
+      if (s.look !== "clip" || !s.find || s.clip?.view?.drain || s.clip?.again || s.montage || s.sceneTitle === COLD_OPEN) continue;
       const was = seen.find((x) => x.find!.url === s.find!.url && Math.min(x.find!.atS + x.dur, s.find!.atS + s.dur) - Math.max(x.find!.atS, s.find!.atS) > AGAIN_S);
       if (was) twice.push([was, s]);
       seen.push(s);

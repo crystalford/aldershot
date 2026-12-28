@@ -33,6 +33,7 @@
  * PURE. src/film-store.ts keeps the plan it makes.
  */
 
+import { withColdOpen } from "./film-cold-open.ts";
 import { placeOf, type Over } from "./film-over.ts";
 import { BARE_CUE, cuesIn, MUSIC_WORDS, quietShot, withCue, type Cue, type CueLink } from "./film-cues.ts";
 import { MIN_BLOCK_S, parseFilmPlan, WORDS_PER_S, type MusicHere, type FilmPlan, type PlanBlock, type PlanSection } from "./film-plan.ts";
@@ -297,6 +298,10 @@ export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
   const title = input.title.trim();
   if (!title) throw new ScriptError("Give the film a name.");
   if (input.script.length > SCRIPT_MAX) throw new ScriptError("That’s longer than one film takes — about three hours of speech. Paste a shorter script.");
+  /* Its cold open is written out first, and read like the rest of it (src/film-cold-open.ts). */
+  const opened = withColdOpen(input.script, title);
+  if ("problem" in opened) throw new ScriptError(opened.problem);
+  input = { ...input, script: opened.script };
   const open0 = uncheckedIn(input.script);
   if (open0.length) {
     throw new ScriptError(
