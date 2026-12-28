@@ -21,8 +21,9 @@
  * model's of this app's (invariant 2). Nothing is fetched here: a link is a
  * link (invariant 9).
  */
+import { CLOSER_MOST, ON_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, type Over } from "./film-over.ts";
 import { readLink } from "./film-crew.ts";
-import { BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CORNER_MOST, COVERS_MOST, RATE_LEAST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
+import { LINGER_LEAST_S, LINGER_MOST_S, LINGER_S, BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CORNER_MOST, COVERS_MOST, RATE_LEAST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
 
 export type CueLink = NonNullable<SectionRule["link"]>;
 export interface Cue {
@@ -46,17 +47,20 @@ export const KINDS: Record<string, Cue["kind"]> = {
   /* A line out of something else, answering what was just said (decision 116). */
   "cut in": "wanted",
 };
+export const OVER_CUES = ["on screen", "closer"] as const;
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
-const CUE = /\[\s*(side by side|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
+const CUE = /\[\s*(side by side|run it back|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
-export const BARE = new Set(["freeze", "face lock", "side by side"]);
+export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back"]);
 /** What the music does (decision 109), as a script says it. */
 export const MUSIC_WORDS: Record<Exclude<MusicHere, "plain">, string> = { up: "music up", down: "music down", none: "no music", hold: "hold music", film: "music back" };
 const MUSIC_SAID = new Map(Object.entries(MUSIC_WORDS).map(([k, v]) => [v, k as MusicHere]));
 /** A paragraph that is one of these and nothing else still goes with the words above it (src/film-script.ts). */
-export const BARE_CUE = new RegExp(`^\\[\\s*(?:[a-z]+(?: [a-z]+)?\\s*:|(?:${[...BARE, ...MUSIC_SAID.keys()].join("|")})\\s*\\])`, "i");
+export const BARE_CUE = new RegExp(`^\\[\\s*(?:[a-z]+(?: [a-z]+)?\\s*:|run it back\\s*:|(?:${[...BARE, ...MUSIC_SAID.keys()].join("|")})\\s*\\])`, "i");
 /** What a freeze is of until the clip before it is known (src/film-script.ts): it has no link of its own. */
 const FREEZE_WHAT = "The clip before it, stopped";
+/** And what is run back. */
+export const AGAIN_WHAT = "The clip before it, again";
 /** Minutes and seconds, and a tenth or a hundredth of one where it is needed: "5:27.2-6:34". Minutes past a hundred too, as a long stream is given: "114:53". */
 const TIME = /^(\d{1,3}(?::\d{1,2}){0,2}(?:\.\d{1,2})?)(?:\s*(?:-|–|—|to)\s*(\d{1,3}(?::\d{1,2}){0,2}(?:\.\d{1,2})?))?$/i;
 const SECS = /^(\d{1,3})\s*(?:s|secs?|seconds?)$/i;
@@ -78,6 +82,8 @@ const FREEZE = /^(?:freeze|frozen|freeze frame)$/i;
 const FACE = /^(?:face ?lock|lock (?:the )?faces?)$/i;
 /** "side by side": every clip under the line is on at once (src/film-montage.ts, `tilesFor`). */
 const BESIDE = /^side by side$/i;
+/** "hold", or "hold 2": it stays on them after their last word. */
+const LINGER = /^hold(?:\s+(\d(?:\.\d{1,2})?)\s*(?:s|secs?|seconds?)?)?$/i;
 const TERMS = /\b(?:public domain|free|cc[ -]|creative commons|permission|licen[cs]e|fair (?:use|dealing)|rights|unknown|not sure|to check|no known restrictions)\b/i;
 /** The longest a shot told by one cue is. */
 export const CUE_MOST_S = 120;
@@ -144,6 +150,11 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
     } else if (FREEZE.test(p)) look.freeze = true;
     else if (FACE.test(p)) look.face = true;
     else if (BESIDE.test(p)) look.beside = true;
+    else if (LINGER.test(p)) {
+      const n = Number(LINGER.exec(p)![1] ?? LINGER_S);
+      if (n < LINGER_LEAST_S || n > LINGER_MOST_S) return { problem: `${short} holds for longer or shorter than it can. Write ${LINGER_LEAST_S} to ${LINGER_MOST_S} seconds, like hold 2.` };
+      look.linger = n;
+    }
     else if (OWN.test(p)) own = true;
     else (TERMS.test(p) ? terms : who).push(p);
   }
@@ -171,6 +182,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   if (own && look.freeze) return { problem: `${short} is stopped and heard. Leave out own sound, or leave out freeze.` };
   if (look.face && (look.freeze || look.place)) return { problem: `${short} has face lock on a clip that is ${look.freeze ? "stopped" : "in one part of the screen"}. Leave one of them out.` };
   if (look.beside && (look.freeze || look.place || look.cutin || look.cover)) return { problem: `${short} is side by side with others and also ${look.freeze ? "stopped" : look.place ? "in one part of the screen" : look.cover ? "covered in part, and that is a part of the whole screen" : "cut in on its own"}. Leave one of them out.` };
+  if (look.linger && !own) return { problem: `${short} holds on somebody who isn’t heard. Add own sound, or take the hold out.` };
   if (own && look.rate) return { problem: `${short} is slowed down and heard. A clip heard in its own sound runs at its own speed.` };
   if (then && !link) return { problem: `${short} needs a link: it is another clip under the same words.` };
   if (!what) what = link?.who ?? (url ? hostOf(url) : quiet ? "Quiet" : "");
@@ -188,9 +200,11 @@ export const cropSays = (b: Box): string => `crop ${b.map((n) => Math.round(n * 
 /** A moment with its part of a second: "20:45.2". */
 export const tenths = (s: number): string => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000), r = (ms - m * 60000) / 1000; return `${m}:${r < 10 ? "0" : ""}${Number(r.toFixed(3))}`; };
 /** How a clip is shown, as a script writes it. */
-export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.beside ? ["side by side"] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
+export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.beside ? ["side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
 
-export interface Said { words: string; /** What the music does under them, or from them on. */ music?: MusicHere; cues: Cue[]; /** Its cues were all asked for with nothing said over them. */ quiet: Cue[] }
+/** Words given in quotation marks, or without. */
+const bareWords = (t: string): string => t.trim().replace(/^["“”']+|["“”']+$/g, "").trim();
+export interface Said { words: string; /** What is on the screen over them, and the words it jumps in on (src/film-over.ts). */ over?: Over; /** What the music does under them, or from them on. */ music?: MusicHere; cues: Cue[]; /** Its cues were all asked for with nothing said over them. */ quiet: Cue[] }
 /**
  * A paragraph, as the words said and the cues under them, in order. Words with
  * no cue after them come last, on their own.
@@ -206,6 +220,28 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
       at = m.index + m[0].length;
       open.music = sound;
+      continue;
+    }
+    /* Words of the narrator's own on the screen, and where the picture jumps in: on whatever is above them. */
+    const over = m[1].toLowerCase().replace(/\s+/g, " ");
+    if (m[2] !== undefined && (over === "on screen" || over === "closer")) {
+      const words = paragraph.slice(at, m.index).trim(), short = m[0].length > 90 ? `${m[0].slice(0, 89)}…` : m[0];
+      if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
+      at = m.index + m[0].length;
+      const has = (open.over ??= {});
+      if (over === "closer") {
+        const w = bareWords(m[2]);
+        if (!w || w.length > ON_LETTERS) problems.push(`${short} needs the word or two to jump in on, from the words above it.`);
+        else if ((has.closer?.length ?? 0) >= CLOSER_MOST) problems.push(`One shot has more than ${CLOSER_MOST} jumps in.`);
+        else has.closer = [...(has.closer ?? []), w];
+        continue;
+      }
+      const [text, ...rest] = m[2].split("|").map((x) => x.trim()), on = rest.map((x) => /^on\s+(\S.*)$/i.exec(x)?.[1]).find(Boolean), say = text.replace(/^["“]([^"“”]*)["”]$/, "$1").trim();
+      if (!say) problems.push(`${short} doesn’t say what goes on the screen.`);
+      else if (say.length > OVER_LETTERS) problems.push(`${short} is more than can be read over a shot. Keep it to ${OVER_LETTERS} letters.`);
+      else if (rest.length && !on) problems.push(`${short} can only say which word it comes up on, like | on "never".`);
+      else if ((has.words?.length ?? 0) >= OVER_WORDS_MOST) problems.push(`One shot has more than ${OVER_WORDS_MOST} things on the screen.`);
+      else has.words = [...(has.words ?? []), { text: say, ...(on ? { on: bareWords(on) } : {}) }];
       continue;
     }
     const bare = m[1].toLowerCase().replace(/\s+/g, " ");
@@ -228,6 +264,22 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       if (all.length < 2) { problems.push("[side by side] needs two clips above it: one as a clip, and the next under it as [then: …]."); continue; }
       if (all.some((l) => l.look?.freeze || l.look?.place || l.look?.cover)) { problems.push("[side by side] is under a clip that is stopped, in one part of the screen, or covered in part."); continue; }
       for (const l of all) l.look = { ...l.look, beside: true };
+      continue;
+    }
+    if (bare === "hold" && m[2] === undefined) {
+      const words = paragraph.slice(at, m.index).trim(), on = words ? undefined : open?.cues.at(-1);
+      if (words) parts.push((open = { words, cues: [], quiet: [] }));
+      at = m.index + m[0].length;
+      if (!on?.link || !on.own) problems.push("[hold] needs somebody talking above it: a clip with own sound.");
+      else on.link.look = { ...on.link.look, linger: LINGER_S };
+      continue;
+    }
+    if (bare === "run it back") {
+      /* The clip before it again, for these words of it or all of them. Which clip that is is known when its section is laid out (src/film-script.ts). */
+      const words = paragraph.slice(at, m.index).trim(), said = bareWords(m[2] ?? "");
+      if (words) parts.push((open = { words, cues: [], quiet: [] }));
+      at = m.index + m[0].length;
+      parts.push((open = { words: said, cues: [{ kind: "wanted", what: said || AGAIN_WHAT, own: true, link: { url: "", look: { again: true } } }], quiet: [] }));
       continue;
     }
     const cue = m[2] === undefined ? { kind: "wanted" as const, what: FREEZE_WHAT, link: { url: "", look: { freeze: true as const } } } : readCue(m[1], m[2], m[0]);
@@ -299,6 +351,10 @@ Rules:
 - To stop somebody as I start talking, write [freeze] on its own under what I say. The clip just before it stops on its last frame, the colour goes out of it and it moves in slowly on them while I talk. It holds for the whole of what I say, and the next clip of them brings them back. Where I say two paragraphs one after the other, put [freeze] under each and it carries on. Don't cut away from a freeze with [then: …] unless I ask.
 - To have clips on the screen at the same time, write [side by side] on its own under the two or more of them that are under one line. Two or three stand in a row, and up to eight make a wall. It is for a comparison the line is making: then and now, what he said and what he did, the same thing in many places. Put corner 2016 on each to say which is which, and [face lock] under them as well to bring the eyes level.
 - To hold people's faces still and matched, write [face lock] on its own under the clips of a line. Their eyes stay on one point at one size, across every clip under that line and on into the next line that has it too. It is for cutting between faces: one person over the years, or several people one after another. Only where a face is clear and fairly large in every clip.
+- To put a few words of mine on the screen over somebody talking, or over my own line, write [on screen: He voted against it. Twice. | on "never"] under it. "on" is the word it comes up on, out of the words that are being said; leave it out and it is there from the start. It is for correcting them as they say it, or saying what it means. Under ten words, and nothing the film can't back up. It never just repeats what is being said.
+- To jump the picture in on one word, write [closer: "never"] under the words it is in. At most one in half a minute.
+- To stay on somebody after they finish, with nothing said and the music out, write [hold] under their clip. Once or twice in a film.
+- To have somebody say it again, write [run it back: "the words to hear again"] on its own straight after their clip. The picture runs back and they say it again, closer. No link or time is needed: it is the clip above. The words must be exactly theirs, from what was just heard.
 - To answer what I just said with a line out of a film or a show, the way a commentary video does, write [cut in: the line, word for word | https://link | 0:03-0:04.5 | what it is from] under my words. It lands on my last word with the music out, plays its line with its own sound, and cuts straight back to me. One to three seconds. A joke works once: no more than one or two a minute, and only a line that answers what I said. Never guess the time; find_line finds it.
 - If I've said I have something on my Aldershot shelf, write [kept: its name] on its own under the words it goes with, in place of a clip. Only a name I gave you or read_shelf lists.
 - To say what the music does, write one of these on its own under the words it goes with: [music up], [music down] or [no music] for that line; [hold music] for a cheerful telephone tune from that line to the end of the section, and [music back] to end it sooner. To have it from the start of a section, put it straight under the heading. Most lines need none.

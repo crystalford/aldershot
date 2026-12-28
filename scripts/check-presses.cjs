@@ -511,6 +511,31 @@ async function main() {
       return (await page.locator(".shelf-one code").allInnerTexts()).includes(cue) ? "Take it off left it there" : true;
     });
 
+    /* WORDS OVER A SHOT (src/film-over.ts, decision 120): typed on the shot's page with the word they come up on, they are on
+       the screen in the player from that word, not before it, and the script has them. */
+    await press("words put on a shot come up in the player on the word they were given, and not before", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, words over", script: "# One\n\nHe has said for eleven years that he never once missed a vote on any of it.\n[draw: A long table]", told: "asis", asis: "1" }, maxRedirects: 0 });
+      const id = String(made.headers()["location"] || "").split("/")[2];
+      if (!id) return "no film was made";
+      await go(BASE + "/p/" + id + "/film/shot?at=s1%3A0");
+      await page.locator("details[data-over] summary").click();
+      await page.locator("#over input[name=text]").fill("He missed eleven.");
+      await page.locator("#over input[name=on]").first().fill("missed");
+      await Promise.all([page.waitForNavigation(), page.locator("#over button", { hasText: "Put it on the screen" }).click()]);
+      if (!/He missed eleven\./.test(await page.locator("#over").innerText())) return "the page doesn't show it: " + (await page.locator("#over").innerText());
+      await go(BASE + "/p/" + id + "/film");
+      const at = await page.evaluate(() => (JSON.parse(document.getElementById("film-play").textContent).shots[0].notes || [{}])[0].at);
+      if (!(at > 1)) return "it isn't on its word: " + at;
+      await page.locator(".now-play").click();
+      const t0 = Date.now();
+      let first = null;
+      const seen = await until(async () => { const on = await page.locator(".now-note").evaluate((n) => !n.hidden && /He missed eleven/.test(n.textContent)); if (on && first === null) first = (Date.now() - t0) / 1000; return on; }, 15000);
+      if (seen !== true) return "it never comes up";
+      if (first < at - 0.6) return "it is up after " + first.toFixed(1) + " s, and its word is at " + at;
+      const script = await (await page.request.get(BASE + "/p/" + id + "/film/script")).text();
+      return /on screen: He missed eleven\./.test(script) || "the script hasn't got it";
+    });
+
     /* A section told as one scene (src/scene.ts). Opened from Home the way a person opens it, played, and looked at:
        the canvas is on, what is on it changes, and the scene is one scene across the shots, not one that begins
        again at each. */

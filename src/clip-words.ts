@@ -141,7 +141,7 @@ export function cutFor(h: QuoteHeard, words: readonly string[], told: { in: numb
 }
 
 /** Kept on the clip's row: where it is cut, and what for, so another quote, or another start, is looked for again. */
-export interface KeptCut { key: string; /** The start and the length it was told, which the cut stands in for: another start typed since is the person's. */ from: number; stop: number | null; at: number; in: number | null; out: number | null; mid?: true; /** The words weren't in it. */ unheard?: true }
+export interface KeptCut { key: string; /** The start and the length it was told, which the cut stands in for: another start typed since is the person's. */ from: number; stop: number | null; at: number; in: number | null; out: number | null; mid?: true; /** The words weren't in it. */ unheard?: true; /** When each of them starts, in seconds into the file: what else can land on a word (src/film-over.ts). */ heard?: Array<number | null> }
 
 /** What a cut was worked out from: the words, where in the file the shot was told to start, and for how long. */
 export const cutKey = (text: string, fromMs: number, stop: number | null | undefined): string => {

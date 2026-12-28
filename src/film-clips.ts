@@ -119,7 +119,7 @@ export interface FilmClip {
   /** Where its sound goes quiet, in seconds into the file (src/clip-quiet.ts). Absent until somebody's browser has measured it; empty when it never does. */
   quiet?: Array<[number, number]>;
   /** It is heard from its first word to its last (src/clip-words.ts): `fromMs` and `look.stop` are then where the words are, and this is what was told and when that was worked out. */
-  words?: { at: number; toldMs: number; toldStop: number | null; mid: boolean; /** Somebody has given the shot a length since: it goes out where they said. */ hand?: true };
+  words?: { at: number; toldMs: number; toldStop: number | null; mid: boolean; /** When each word starts, in seconds into its file. */ heard?: Array<number | null>; /** Somebody has given the shot a length since: it goes out where they said. */ hand?: true };
   /** What its words were last looked for with (`cutKey`). */
   lookedFor?: string;
   /** The words of its line weren't found in it, so it plays as it was told. */
@@ -152,7 +152,7 @@ export function cutsOn(clips: FilmClip[], ref: BlockRef, find: Find | null | und
 }
 
 /** How the script says a clip is shown now: by the link it came by, or as it was put on where it came by none. */
-const toldLook = (c: FilmClip, find: Find | null | undefined): ClipLook | null | undefined => { const by = find?.yours && c.stock ? clipsOfFind(find)[c.cut ?? 0] : null; return by && by.url === c.stock!.url ? by.look : c.look; };
+export const toldLook = (c: FilmClip, find: Find | null | undefined): ClipLook | null | undefined => { const by = find?.yours && c.stock ? clipsOfFind(find)[c.cut ?? 0] : null; return by && by.url === c.stock!.url ? by.look : c.look; };
 /** Whether the clips under a line are all on at once (decision 119). */
 export const allBeside = (on: readonly FilmClip[], find: Find | null | undefined): boolean => on.length > 1 && on.every((c) => Boolean(toldLook(c, find)?.beside) && !c.look?.place && !c.look?.cover && !c.look?.freeze);
 
@@ -172,7 +172,7 @@ export function onWords(cut: KeptCut | null, c: FilmClip): FilmClip {
   const moved = from - c.fromMs / 1000, { stop: _stop, bleep, ...look } = c.look ?? {};
   /* A bleep is told from where the clip comes in: it stays on its word. */
   const beeps = bleep?.map(([a, b]): [number, number] => [Math.max(0, ms(a - moved)), Math.max(0, ms(b - moved))]).filter(([a, b]) => b > a);
-  return { ...c, fromMs: Math.round(from * 1000), look: { ...look, ...(out !== null && out > from ? { stop: ms(out - from) } : {}), ...(beeps?.length ? { bleep: beeps } : {}) }, words: { at: cut.at, toldMs: c.fromMs, toldStop: c.look?.stop ?? null, mid: Boolean(cut.mid) } };
+  return { ...c, fromMs: Math.round(from * 1000), look: { ...look, ...(out !== null && out > from ? { stop: ms(out - from) } : {}), ...(beeps?.length ? { bleep: beeps } : {}) }, words: { at: cut.at, toldMs: c.fromMs, toldStop: c.look?.stop ?? null, mid: Boolean(cut.mid), ...(cut.heard ? { heard: cut.heard } : {}) } };
 }
 const ms = (n: number): number => Math.round(n * 1000) / 1000;
 

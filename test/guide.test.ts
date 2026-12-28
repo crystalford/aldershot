@@ -6,9 +6,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { TOOLS } from "../src/connect-tools.ts";
-import { BARE, cuesIn, KINDS, MUSIC_WORDS, QUIET } from "../src/film-cues.ts";
+import { BARE, cuesIn, KINDS, MUSIC_WORDS, OVER_CUES, QUIET } from "../src/film-cues.ts";
 import { CAMERA_MOVES, DEVICES, LOOK_KEYS, lookOf } from "../src/film-plan.ts";
 import { WIDE_RULES } from "../src/film-wide.ts";
+import { scriptToFilm } from "../src/film-script.ts";
 import { GUIDE, guideFor, guideText } from "../src/guide.ts";
 import { renderGuide } from "../src/ui/pages/guide.ts";
 
@@ -16,7 +17,7 @@ const items = GUIDE.flatMap((g) => g.items), covered = new Set(items.flatMap((a)
 
 test("everything a script or a page can ask for has an entry", () => {
   const all = [
-    ...Object.keys(KINDS).map((k) => `cue:${k}`), "cue:then", ...[...QUIET].map((k) => `cue:${k}`), ...[...BARE].map((k) => `bare:${k}`),
+    ...Object.keys(KINDS).map((k) => `cue:${k}`), "cue:then", ...OVER_CUES.map((k) => `cue:${k}`), ...[...QUIET].map((k) => `cue:${k}`), ...[...BARE].map((k) => `bare:${k}`),
     ...Object.keys(MUSIC_WORDS).map((k) => `music:${k}`), ...LOOK_KEYS.map((k) => `look:${k}`), ...DEVICES.map((k) => `device:${k}`), ...CAMERA_MOVES.map((k) => `camera:${k}`), ...WIDE_RULES.map((k) => `wide:${k}`),
   ];
   assert.deepEqual(all.filter((k) => !covered.has(k)), [], "in the app and not in the manual: give it an entry in src/guide.ts");
@@ -29,6 +30,8 @@ test("every example is read with nothing wrong in it, and asks for what it is th
   /* [kept: …] is read as what was kept before anything reads the cues (src/shelf.ts), so there is nothing in it to go wrong here. */
   for (const a of items.filter((x) => x.write && x.id !== "shelf")) {
     const got = a.write!.replace(/^# .*$/gm, "").split(/\n\n+/).filter((p) => p.trim()).map((p) => cuesIn(p));
+    /* And laid out as a film, which is where a word that isn't in its line, or nobody to run back, is found. */
+    if (a.id !== "sections") assert.doesNotThrow(() => scriptToFilm({ title: "T", script: `# T\n\n${a.write!.replace(/^# .*$/gm, "")}` }), a.name);
     assert.deepEqual(got.flatMap((g) => g.problems), [], a.name);
     const looks = got.flatMap((g) => g.parts.flatMap((p) => [...p.cues, ...p.quiet])).flatMap((c) => [c.link?.look, ...(c.link?.then ?? []).map((n) => n.look)]).flatMap((l) => Object.keys(l ?? {}));
     for (const k of (a.covers ?? []).filter((x) => x.startsWith("look:") && x !== "look:stop")) assert.ok(looks.includes(k.slice(5)), `${a.name}'s example should ask for ${k}`);

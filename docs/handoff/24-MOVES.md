@@ -29,6 +29,10 @@ licences has not been checked here; check it before building on it.
 | A line out of something else, answering what you said | `[cut in: …]`, 116 |
 | Any of these kept by name and used in another film | `[kept: name]`, 118 |
 | Two to eight clips on at once, eyes level with Face Lock | `[side by side]`, 119 |
+| Your words on the screen as they say theirs | `[on screen: … \| on "word"]`, 120 |
+| Closer, all at once, on a word | `[closer: "word"]`, 121 |
+| Staying on somebody after they finish | `[hold]`, 122 |
+| Rewound, and said again | `[run it back: "words"]`, 123 |
 | Cut on the first and last word of what is said | by itself, 107 |
 | Sound carried across a cut, both ways | the rule "joins" |
 | Several clips under one line, cut on its phrases | `[then: …]` |
@@ -44,25 +48,18 @@ A third report came on the night of 27 Dec: devices YouTube commentary uses,
 ranked for this owner's own videos. It put the ones that work on somebody's
 own words first, and so does this.
 
-1. **Run it back.** The clip rewinds for a moment and the line plays again.
-2. **Words over their clip.** What the narrator would say, on the screen as
-   they say theirs: a correction ("He voted against it. Twice."), or what it
-   means ("Translation: no."). Few words, and only what the film can back.
-3. **The hold.** The clip stays on them after their last word, music out.
-4. **A circle or an arrow with a label**, on a freeze or following a face.
-5. **Finding the line for a cut-in.** The move and the search are in the app
+1. **A circle or an arrow with a label**, on a freeze or following a face.
+2. **Finding the line for a cut-in.** The move and the search are in the app
    (116, 117). A list of lines by what they answer (disbelief, "that's a lie",
    agreement, "no"), and a look through a film's lines for the two or three
    that want one. A silent face from an old film was tried first and the owner
    said it wasn't this; it stays a small thing under Reacting.
-6. **Cold open.** The strongest ten seconds first, cut off at the moment it
+3. **Cold open.** The strongest ten seconds first, cut off at the moment it
    matters, then the title. The film has to answer it later.
-7. **One look over everything.** Colour, grain, a soft glow and how the film
+4. **One look over everything.** Colour, grain, a soft glow and how the film
    joins its shots, chosen once and laid over every source, so ten places look
    like one film. Matches the light and colour of clips to each other first.
-8. **Closer on the word that matters.** A small jump in on a stressed word,
-   held to the next cut. Never on a timer.
-9. **The sound cuts out** before the line that matters, or stops dead.
+5. **The sound cuts out** before the line that matters, or stops dead.
 
 **Not doing**, because they are what a viewer now reads as a template: meme
 sounds, a record scratch over a freeze, bouncing captions a word at a time, an
@@ -97,10 +94,10 @@ moves · a sound heard before its picture · music that ends where the film does
 **Pulling it together.** A clip or phrase that comes back · an ending that runs
 into the beginning · a pause left in before a line.
 
-**Looking at its own cut.** `src/film-picture-lints.ts` says where a clip is on
-too long. The same for taste: an effect used too often, or at even gaps; more
-kinds of join than a film should have; the longest stretch with nothing new to
-see. Said in sentences with the shots named, never as a score (invariant 3).
+**Looking at its own cut.** `src/film-picture-lints.ts` says where a clip is on too
+long and, since 124, where a move is used too often, too evenly or all at once.
+Still to come: more kinds of join than a film should have, and the longest
+stretch with nothing new to see.
 
 ## Tools looked at
 

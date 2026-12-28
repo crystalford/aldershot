@@ -1,0 +1,109 @@
+/**
+ * WHAT IS SAID WITHOUT TALKING: words of the narrator's on the screen while
+ * somebody else has the sound (decision 120), and the picture jumping in on
+ * the word that matters (decision 121).
+ *
+ * BOTH LAND ON A WORD, and the person says which: [on screen: He voted
+ * against it. Twice. | on "never"]. Nobody gives a time (invariant 2). Where
+ * the word is comes from what is already measured: the aligner's times for
+ * somebody in a clip (src/clip-words.ts), the take's own for a line that is
+ * recorded, and the share of the line that comes before it where neither is
+ * there yet.
+ *
+ * They are the shot's own, as what the music does is, so they are there
+ * whatever the shot shows and go when the shot goes.
+ */
+import { ANY, quoteWords } from "./clip-words.ts";
+import type { ReelLook } from "./film-player.ts";
+import { FONT } from "./ui/tokens.ts";
+
+/** A few words on the screen: from the word they are on, or from the start. */
+export interface OverWords { text: string; on?: string }
+export interface Over { words?: OverWords[]; /** The words the picture jumps in on. */ closer?: string[] }
+export const OVER_WORDS_MOST = 4, OVER_LETTERS = 90, CLOSER_MOST = 3, ON_LETTERS = 60;
+export const noOver = (o: Over | null | undefined): boolean => !o?.words?.length && !o?.closer?.length;
+
+/** One as a rule holds it, or null for anything that isn't one. Empty is a shot with none. */
+export function overOf(v: unknown): Over | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>, short = (t: unknown, most: number): t is string => typeof t === "string" && t.trim().length > 0 && t.length <= most;
+  if (Object.keys(o).some((k) => k !== "words" && k !== "closer")) return null;
+  if (o.words !== undefined && !(Array.isArray(o.words) && o.words.length <= OVER_WORDS_MOST && o.words.every((w) => w && typeof w === "object" && Object.keys(w).every((k) => k === "text" || k === "on") && short(w.text, OVER_LETTERS) && (w.on === undefined || short(w.on, ON_LETTERS))))) return null;
+  if (o.closer !== undefined && !(Array.isArray(o.closer) && o.closer.length <= CLOSER_MOST && o.closer.every((w) => short(w, ON_LETTERS)))) return null;
+  const words = o.words as OverWords[] | undefined, closer = o.closer as string[] | undefined;
+  return { ...(words?.length ? { words: words.map((w) => ({ text: w.text, ...(w.on ? { on: w.on } : {}) })) } : {}), ...(closer?.length ? { closer: [...closer] } : {}) };
+}
+
+/** Where in a line some of its words start, counted in the aligner's words. Null when they aren't in it. */
+export function placeOf(line: string, phrase: string): number | null {
+  const all = quoteWords(line), want = quoteWords(phrase).filter((w) => w !== ANY);
+  if (!want.length) return null;
+  for (let i = 0; i + want.length <= all.length; i++) if (want.every((w, k) => all[i + k] === w)) return i;
+  return null;
+}
+
+/**
+ * When those words are said, in seconds into the shot. `heard` is each
+ * word's start in the shot, null where it isn't known; `sayAt` answers for a
+ * share of a line that is recorded; with neither, the line is taken to be
+ * said evenly over `secs`.
+ */
+export function whenSaid(line: string, phrase: string | undefined, secs: number, heard?: ReadonlyArray<number | null> | null, sayAt?: ((share: number) => number) | null): number | null {
+  if (phrase === undefined) return 0;
+  const i = placeOf(line, phrase), all = quoteWords(line);
+  if (i === null) return null;
+  const at = heard && heard.length === all.length ? heard[i] : null;
+  if (at !== null && at !== undefined) return Math.max(0, at);
+  const len = (w: string): number => (w === ANY ? 6 : w.length + 1), share = all.slice(0, i).reduce((n, w) => n + len(w), 0) / Math.max(1, all.reduce((n, w) => n + len(w), 0));
+  return Math.max(0, sayAt ? sayAt(share) : share * secs);
+}
+
+/** How long somebody needs to read a few words, seeing them for the first time. */
+export const readFor = (text: string): number => Math.round((0.6 + text.split(/\s+/).filter(Boolean).length * 0.28) * 10) / 10;
+
+/** The words in lines that fit, balanced so a last word isn't left alone. */
+export function overLines(text: string, most = 34): string[] {
+  const words = text.replace(/\s+/g, " ").trim().split(" "), rows = Math.ceil(text.length / most), aim = Math.max(12, Math.min(most, Math.ceil(text.length / rows) + 3)), out: string[] = [];
+  for (const w of words) {
+    if (out.length && `${out.at(-1)} ${w}`.length <= aim) out[out.length - 1] += ` ${w}`;
+    else out.push(w);
+  }
+  return out;
+}
+
+/**
+ * The words as they are drawn, over the whole frame (960 by 540): white on a
+ * plain dark plate, in the middle and low, above where a caption is, or a section's title (`up`). The
+ * page and the encoder draw this same picture.
+ */
+export function overSvg(text: string, up = false): string {
+  const esc = (t: string): string => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), lines = overLines(text), size = lines.length > 2 ? 28 : 34, step = Math.round(size * 1.28), wide = Math.min(880, Math.max(...lines.map((l) => l.length)) * size * 0.56 + 48), tall = lines.length * step + 26, bottom = up ? 392 : 478, top = bottom - tall;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540"><rect x="${((960 - wide) / 2).toFixed(1)}" y="${top}" width="${wide.toFixed(1)}" height="${tall}" rx="8" fill="#0B0B0E" fill-opacity="0.86"/>${lines.map((l, i) => `<text x="480" y="${top + 13 + step * i + Math.round(size * 0.98)}" text-anchor="middle" font-family="${esc(FONT.ui).replace(/"/g, "&quot;")}" font-size="${size}" font-weight="600" fill="#FFFFFF">${esc(l)}</text>`).join("")}</svg>`;
+}
+
+/** Each on from its word until the next comes, or the shot ends. */
+export interface OnScreen { at: number; till: number; svg: string; text: string }
+export function onScreen(over: Over | undefined, dur: number, when: (phrase: string | undefined) => number | null, up = false): OnScreen[] {
+  const all = (over?.words ?? []).flatMap((w) => { const at = when(w.on); return at === null ? [] : [{ text: w.text, at: Math.round(Math.min(at, Math.max(0, dur - 0.3)) * 100) / 100 }]; }).sort((a, b) => a.at - b.at);
+  return all.map((w, k) => ({ at: w.at, till: Math.round((all[k + 1]?.at ?? dur) * 100) / 100, svg: overSvg(w.text, up), text: w.text })).filter((w) => w.till > w.at);
+}
+
+/** How much closer the picture is at each jump. */
+export const CLOSER_BY = 1.18;
+/** And about which height of the picture: where a head is, a quarter of the way down. */
+export const CLOSER_AT = 0.25;
+/** The jumps as parts of the shot, from 0 to 1, in order. */
+export const jumps = (over: Over | undefined, dur: number, when: (phrase: string) => number | null): number[] =>
+  (over?.closer ?? []).flatMap((w) => { const at = when(w); return at === null || at >= dur - 0.1 ? [] : [Math.round((at / dur) * 1e4) / 1e4]; }).sort((a, b) => a - b);
+
+/** As a script says them. */
+export const overSays = (o: Over | undefined): string[] => [...(o?.words ?? []).map((w) => `[on screen: ${w.text}${w.on ? ` | on "${w.on}"` : ""}]`), ...(o?.closer ?? []).map((w) => `[closer: "${w}"]`)];
+
+/** Words on the screen over a shot, or where it jumps in (src/film-over.ts). */
+export const OVER_SAYS = (o: Over): string => (noOver(o) ? "nothing is over it now" : [o.words?.length ? `“${o.words.map((w) => w.text).join("”, “")}” comes up over it` : "", o.closer?.length ? `it jumps in on “${o.closer.join("”, “")}”` : ""].filter(Boolean).join(", and "));
+
+/** The framing a push ends on: a second line over the same stopped picture goes on from there, with its colour already gone. */
+export const settled = (v: ReelLook): ReelLook["box"] => {
+  const [l, t, r, b] = v.box, p = 1 / (1 + v.push), j = Math.pow(1 / CLOSER_BY, v.closer?.length ?? 0), w = (r - l) * p * j, h = (b - t) * p * j, x = (l + r - w) / 2, y = t + ((b - t) * (1 - p)) / 2 + (b - t) * p * (1 - j) * CLOSER_AT, n = (k: number): number => Math.round(k * 1e5) / 1e5;
+  return [n(x), n(y), n(x + w), n(y + h)];
+};

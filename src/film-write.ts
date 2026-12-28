@@ -17,6 +17,7 @@
  * What is left out is only what a script can't say and doesn't touch: a shot
  * whose picture is still the one it was given for want of another.
  */
+import { overSays } from "./film-over.ts";
 import { MUSIC_WORDS, cropSays, hostOf, lookSays, tenths } from "./film-cues.ts";
 import type { ComputedBlock, NextClip, SectionRule } from "./film-plan.ts";
 import { frozenLink } from "./film-script.ts";
@@ -49,7 +50,8 @@ function pieces(now: Pick<FilmNow, "film" | "rules">, shots?: Array<{ section: s
     const lines = s.blocks.map((b, i) => {
       /* What the music does goes under everything else the shot says; on the first shot, from a section's start, over it, as somebody writes it under a heading. */
       const m = b.own?.music, said = m && m !== "plain" ? `[${MUSIC_WORDS[m]}]` : "", text = shot(b, i);
-      return said ? (i === 0 && (m === "hold" || m === "film") ? `${said}\n\n${text}` : `${text}\n${said}`) : text;
+      const over = overSays(b.own?.over), whole = [text, ...over].join("\n");
+      return said ? (i === 0 && (m === "hold" || m === "film") ? `${said}\n\n${whole}` : `${whole}\n${said}`) : whole;
     });
     function shot(b: ComputedBlock, i: number): string {
       /* The newest link is the one the shot plays (src/film-crew.ts, newestFinds). */
@@ -71,6 +73,7 @@ function pieces(now: Pick<FilmNow, "film" | "rules">, shots?: Array<{ section: s
       const was = frozenLink(before);
       if (l) before = l;
       if (l?.look?.freeze && words && was && l.url === was.url && Math.abs((l.atS ?? 0) - (was.atS ?? 0)) < 0.02 && JSON.stringify(l.crop) === JSON.stringify(was.crop)) return [words, "[freeze]", ...thens(l)].join("\n");
+      if (l?.look?.again && theirs && words) return `[run it back: "${words.replace(/^["“”]+|["“”]+$/g, "")}"]`;
       if (l?.look?.cutin && theirs && words) { const { cutin: _in, ...look } = l.look; return cue("cut in", [words, l.url, span(l), l.who, l.terms, ...shown({ ...l, look })]); }
       if (l) return [words, cue("clip", [readable(what) ? what : "", ...link, theirs ? "own sound" : undefined]), ...thens(l)].join("\n");
       /* A picture with no link: said where a cue can say it, so whoever reads this knows what is there. */

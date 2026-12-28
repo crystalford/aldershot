@@ -98,6 +98,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
         <video class="now-clip" muted playsinline preload="metadata"${first.look === "clip" && first.clip ? ` src="${esc(first.clip.src)}"` : " hidden"} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>
         <video class="now-spare" muted playsinline preload="auto" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>
         <div class="now-tiles" hidden style="position:absolute;inset:0;overflow:hidden;background:#000"></div>
+        <canvas class="now-back" width="640" height="360" hidden style="position:absolute;inset:0;width:100%;height:100%"></canvas>
         <div class="now-title"${first.title || first.over ? "" : " hidden"} style="position:absolute;inset:0;z-index:2;pointer-events:none">${dataWords(first.title ?? (first.over ? OVER_OPEN + first.over + "</svg>" : ""))}</div>
         ${shots.some((x) => x.stage) ? `<style>${FILM_FONT_CSS}</style><canvas class="now-scene" width="960" height="540" hidden style="position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover"></canvas>` : ""}
         ${youSvg("now-you", first.look !== "you")}
@@ -108,6 +109,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-credit" data-content${first.credit ? "" : " hidden"} style="position:absolute;right:3%;bottom:4%;max-width:60%;font-size:2.2cqw;color:rgba(236,236,241,0.8);text-shadow:0 1px 3px rgba(0,0,0,0.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">${esc(first.credit ?? "")}</div>
       <div class="now-who" data-content${first.speaker ? "" : " hidden"} style="position:absolute;left:0;right:0;bottom:0;padding:9% 5.8% ${first.speaker?.up ? "26%" : "15%"};background:linear-gradient(transparent,rgba(0,0,0,0.7));color:#ECECF1;pointer-events:none"><div style="font-size:2.9cqw;font-weight:600;line-height:1.25">${esc(first.speaker?.name ?? "")}</div><div style="font-size:1.7cqw;line-height:1.4;opacity:0.8">${esc(first.speaker?.sub ?? "")}</div></div>
       <div class="now-caps"${first.captions ? "" : " hidden"} style="position:absolute;left:10%;right:10%;bottom:9%;text-align:center;pointer-events:none"><span data-content style="font-size:3.6cqw;font-weight:600;line-height:1.3;color:#FFFFFF;background:rgba(0,0,0,0.6);padding:0.3cqw 1cqw;box-decoration-break:clone;-webkit-box-decoration-break:clone">${esc(words.split(/\s+/).filter(Boolean)[0] ?? "")}</span></div>
+      <div class="now-note" data-content hidden style="position:absolute;inset:0;pointer-events:none"></div>
       ${rampStage("now-ramp")}
       <div class="now-kin" hidden style="position:absolute;inset:0;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;padding:0 8%;text-align:center;pointer-events:none"><span data-content style="display:inline-block;font-size:6.4cqw;font-weight:600;line-height:1.2;letter-spacing:-0.02em;text-wrap:balance;color:#FFFFFF"></span></div>
       <div class="now-read-a" hidden style="position:absolute;left:0;right:0;top:0;background:rgba(0,0,0,${READ_DIM});pointer-events:none"></div>
@@ -212,7 +214,10 @@ const frameClip = (v, view, u) => {
   if (!view || !v.videoWidth || !v.videoHeight) { if (v.style.transform) { v.style.transform = ""; v.style.objectFit = "cover"; } return; }
   /* All of the stage, or the part of a black screen it is in; the black is laid over it (src/film-montage.ts). */
   const p = view.place || [0, 0, 1, 1], pw = p[2] - p[0], ph = p[3] - p[1];
-  const r = view.hold ? holdAt(view.hold, v.__at === undefined || Math.abs(v.__at - v.currentTime) > 0.25 ? v.currentTime : v.__at) : reelView(view.box, v.videoWidth / v.videoHeight, (16 * pw) / (9 * ph), u, view.push);
+  const r = view.hold ? holdAt(view.hold, v.__at === undefined || Math.abs(v.__at - v.currentTime) > 0.25 ? v.currentTime : v.__at) : reelView(view.box, v.videoWidth / v.videoHeight, (16 * pw) / (9 * ph), u, view.push, view.closer || []);
+  /* A held face jumped in on: closer about the same point a clip that isn't held is. */
+  if (view.hold && view.closer) { const n = view.closer.filter((c) => u >= c).length, k = 0.5 / Math.pow(1.18, n), cx = (r[0] + r[2]) / 2, rw = r[2] - r[0], rh = r[3] - r[1]; if (n) { r[0] = cx - rw * k; r[2] = cx + rw * k; r[1] = r[1] + rh * (1 - 2 * k) * 0.25; r[3] = r[1] + rh * 2 * k; } }
+  v.__part = r;
   v.style.objectFit = "fill";
   v.style.transformOrigin = "0 0";
   /* One of several on at once is cut to its own part, so the rest of its picture isn't over its neighbour. */
@@ -323,7 +328,8 @@ function mount(root, dataEl, drive) {
   let lent = false, hushed = false;
   let T = 0, playing = false, t0 = 0, T0 = 0, last = -1, audio = null;
   const audios = new Map();
-  const titleEl = q("now-title");
+  const titleEl = q("now-title"), noteEl = q("now-note");
+  let noteWas = "";
   /* THE CLIP AFTER THIS ONE, OPENED BEFORE ITS CUT. One player was given each file as its cut arrived, and the frame was
      black until the file had opened: under a line that runs three clips, black in the middle of a sentence (26 Dec, seen
      on the owner's film). There are two, and while one plays the other opens the next file and stands on its first frame;
@@ -398,6 +404,27 @@ function mount(root, dataEl, drive) {
         if (off > 0.05) { try { v.currentTime = want; } catch (e) {} }
       }
     });
+  };
+  /* THE PICTURE RUNNING BACK (src/film-player.ts, runBack). A browser can't play a video backwards, so what is wanted is kept as it goes by, a small picture every so often, and shown in the other order at the end. Come to without having been watched, there is nothing kept and the last frame stands. */
+  const backEl = q("now-back"), BACK_N = 14;
+  let kept = [], keptFor = "";
+  const running = (sh, lt) => {
+    if (!backEl) return;
+    const w = sh.rewind, key = sh.section + ":" + sh.shot;
+    if (!w || sh.scene) { backEl.hidden = true; return; }
+    if (keptFor !== key) { keptFor = key; kept = []; }
+    if (lt < w.at) {
+      backEl.hidden = true;
+      const t = clipEl ? clipEl.currentTime : 0, k = Math.floor(((t - w.to) / (w.from - w.to)) * BACK_N);
+      if (!playing || !clipEl || clipEl.readyState < 2 || k < 0 || k >= BACK_N || kept[k]) return;
+      const c = document.createElement("canvas"), r = clipEl.__part || [0, 0, 1, 1], vw = clipEl.videoWidth, vh = clipEl.videoHeight;
+      c.width = 640; c.height = 360;
+      try { c.getContext("2d").drawImage(clipEl, r[0] * vw, r[1] * vh, (r[2] - r[0]) * vw, (r[3] - r[1]) * vh, 0, 0, 640, 360); kept[k] = c; } catch (e) {}
+      return;
+    }
+    const all = kept.filter(Boolean), at = Math.min(0.999, (lt - w.at) / Math.max(0.05, sh.dur - w.at)), c = all[all.length - 1 - Math.floor(at * all.length)];
+    backEl.hidden = !c;
+    if (c) backEl.getContext("2d").drawImage(c, 0, 0);
   };
   /* What plays after what is on: the next cut under this line, or what the next shot opens on. Null when that is no clip. */
   const clipAfter = (k, lt) => {
@@ -787,6 +814,12 @@ function mount(root, dataEl, drive) {
     }
     /* A speed ramp: the clock where the film's clock has it, playing or stopped. */
     if (sh.ramp) el.ramp.innerHTML = rampMarks(Object.assign({ dur: sh.dur }, sh.ramp, RAMP_LOOK), lt);
+    running(sh, lt);
+    /* Words on the screen over what is on (src/film-over.ts), each from its moment. */
+    if (noteEl) {
+      const n = (sh.notes || []).find((x) => lt >= x.at && lt < x.till), svg = n ? n.svg : "";
+      if (svg !== noteWas) { noteWas = svg; noteEl.innerHTML = svg; noteEl.hidden = !svg; const s = noteEl.firstElementChild; if (s) { s.setAttribute("width", "100%"); s.setAttribute("height", "100%"); s.style.display = "block"; } }
+    }
     /* A montage: the picture that is on, redrawn only when what is drawn changes, so a picture isn't set again thirty times a second. */
     if (!(sh.montage && sh.montage.together) || sh.scene) stopTiles();
     if (sh.montage) {
@@ -806,7 +839,7 @@ function mount(root, dataEl, drive) {
         clipEl.hidden = !vid;
         clipEl.muted = true;
         if (vid) {
-          frameClip(clipEl, cut.view, cut.view && cut.view.push ? (lt - starts[on]) / Math.max(0.1, (starts[on + 1] || sh.dur) - starts[on]) : 0);
+          frameClip(clipEl, cut.view, cut.view ? (lt - starts[on]) / Math.max(0.1, (starts[on + 1] || sh.dur) - starts[on]) : 0);
           const stop = cut.till ? Math.max(0, cut.till - (cut.from || 0) - 0.05) : Infinity;
           const want = (cut.from || 0) + Math.min(stop, Math.max(0, lt - starts[on]) * ((cut.view && cut.view.rate) || 1));
           const off = Math.abs((clipEl.currentTime || 0) - want);

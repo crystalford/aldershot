@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { changeOver, overAt } from "./film-over-change.ts";
 import { ownLine, hasWords } from "./film-plan.ts";
 import { pixabayPhoto, pixabayRow, pixabaySearch, pixabayVideo } from "./stock-pixabay.ts";
 import { isService, isTestable, removeServiceKey, saveServiceKey, serviceKey, serviceKeyShown, serviceSays, testKey } from "./service-keys.ts";
@@ -4415,6 +4416,17 @@ app.post("/p/:id/film/shot/clip/beside", async (c) => {
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
 });
 
+/** What is over a shot's picture: words on the screen, a jump in on a word, staying on somebody, and running them back (src/film-over.ts, decisions 120 to 123). */
+app.post("/p/:id/film/shot/over", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string).replace(/[[\]|]/g, " ").replace(/\s+/g, " ").trim() : ""), ref = shotRef(text("at")), plan = await getFilmPlan(c.env.DB, project.id);
+  if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const problem = await changeOver(c.env.DB, project, plan, ref, { does: text("do"), text: text("text"), on: text("on"), k: Number(text("k")) || 0 });
+  if (!problem) await askWords(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, await filmNow(c.env.DB, project.id, (await getFilmPlan(c.env.DB, project.id)) ?? plan)).catch(() => false);
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${problem ? `&over=${problem}` : ""}#over`, 303);
+});
 /** Whose sound a shot's clip has: its own ("Use its own sound"), or the film's — your line, or silence. */
 app.post("/p/:id/film/shot/clip/sound", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -4659,6 +4671,7 @@ app.get("/p/:id/film/shot", async (c) => {
           return { list: [...fits, ...can.filter((p) => !led.has(p.id))].slice(0, 12), fits: fits.length, more: Math.max(0, can.length - 12), jobs: await clipJobs(c.env.DB, project.id) };
         })(),
         shelf: { list: await shelfOf(c.env.DB, user.id), ...(c.req.query("shelf") === "kept" ? { kept: true } : keepSays(c.req.query("shelf")) ? { problem: keepSays(c.req.query("shelf")) } : {}) },
+        over: overAt(now, ref, c.req.query("over")),
         clip: clipOf(now.clips, ref), settle: c.req.query("settle") === "1",
         stills: cutsOn(now.clips, ref, now.finds.filter((f) => f.ref.section === ref.section && f.ref.i === ref.i).at(-1)) ?? piecesOn(now.clips, ref),
         beat: Boolean(now.beat),

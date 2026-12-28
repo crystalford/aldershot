@@ -314,6 +314,10 @@ export interface FilmCut {
    * marks draw themselves. `starts` are when each cut begins, in seconds
    * into the shot.
    */
+  /** Its picture runs back at its end, from one second of its file to another (src/film-player.ts, runBack). */
+  rewind?: { at: number; from: number; to: number };
+  /** Words on the screen over it, each from its moment to another, in seconds into the shot (src/film-over.ts). */
+  notes?: Array<{ svg: string; at: number; till: number }>;
   montageClips?: { /** All on at once, each at its size and in its place (decision 119). */ together?: true; starts: number[]; pieces: Array<{ key: string; from: number; till?: number; url?: string; view?: ReelLook } | null> };
   /**
    * The first shot of a section when the dissolve rule is on: black over the
@@ -478,6 +482,8 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(clipKey ? { clipKey, clip: { over: frameWith(s, pictures, true), from: s.clip!.fromS, ...(s.clip!.tillS ? { till: s.clip!.tillS } : {}), ...(s.clip!.view ? { view: s.clip!.view } : {}), sound: s.clip!.sound, ...(s.clip!.bleep ? { bleep: s.clip!.bleep } : {}), ...(s.heard ? { heard: s.heard } : {}) } } : {}),
       ...(s.mix ? { mix: { key: s.mix.src.replace(/^\/media\//, ""), from: s.mix.from, dur: s.mix.dur, ...(s.mix.hold ? { hold: true as const } : {}), ...(s.mix.view ? { view: s.mix.view } : {}) } } : {}),
       ...(montageClips ? { montageClips } : {}),
+      ...(s.rewind && clipKey ? { rewind: s.rewind } : {}),
+      ...(s.notes ? { notes: s.notes.map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
       ...(s.inset ? { inset: { key: s.inset.src.replace(/^\/media\//, ""), layout: s.inset.layout, ...(s.inset.fromS ? { from: s.inset.fromS } : {}) } } : {}),
     };
