@@ -1,0 +1,163 @@
+/**
+ * WATCH THE EDIT HAPPEN (decision 141): what is different about a film since
+ * it was last looked at, a step at a time, in the words somebody would use.
+ *
+ * The owner approved a mock of it, 28 Dec 2026: you ask for a change, and
+ * each thing that was done plays out on the film in front of you, with its
+ * own Undo.
+ *
+ * READ FROM THE FILM AND NOT FROM WHO CHANGED IT. A connected chat, a line
+ * typed under the film and another tab all end in the same place, so what is
+ * compared is the film before with the film after: each shot's part of the
+ * script (src/film-write.ts), which says everything a script can. Nobody is
+ * taken at their word for what they did.
+ *
+ * `filmChanges` is written into the page as it stands and runs there
+ * (src/ui/pages/film-watch.ts), so it is one function that needs nothing.
+ */
+import { asksWritten } from "./film-finish.ts";
+import { partsOf } from "./film-write.ts";
+import type { FilmNow } from "./film-store.ts";
+import { markOf } from "./film-rev.ts";
+import type { Wide } from "./film-wide.ts";
+
+/** A shot, as a page keeps it: where it is, its part of the script, how long it is on, and the headings it is the first under. */
+export interface WatchShot { k: string; t: string; d: number; h?: string; /** Its line is recorded. */ r?: 1 }
+export interface WatchFilm { /** What the script asks of the whole film. */ asks: string[]; shots: WatchShot[]; /** Which film it is, for putting all of it back over that one and no other. */ mark?: string }
+/** One thing that was done. `now` is the shot in the film as it is, `was` as it was; `did` is what an undo is of. */
+export interface WatchStep {
+  did: "changed" | "new" | "out" | "moved" | "film";
+  says: string; more: string; tag: string;
+  was: string | null; now: string | null;
+  /** The parts, for an undo to find the shot by, wherever it has got to since. */
+  from: string | null; to: string | null;
+  /** The part it goes behind: put back, and as it is now. */
+  after: string | null; afterNow: string | null;
+  /** Its line was recorded, as it was. */
+  rec?: boolean;
+}
+export const WATCH_MOST = 12;
+
+export const watchFilm = (now: Pick<FilmNow, "film" | "rules" | "takes"> & { wide?: Wide }): WatchFilm => {
+  const rec = new Set(now.takes.map((t) => `${t.ref.section}:${t.ref.i}`)), long = new Map(now.film.sections.flatMap((s) => s.blocks.map((b, i) => [`${s.id}:${i}`, b.dur] as const)));
+  const asks = now.wide ? asksWritten(now.wide) : [], shots = partsOf(now).map(({ section, i, text, head }) => ({ k: `${section}:${i}`, t: text, d: Math.round((long.get(`${section}:${i}`) ?? 0) * 100) / 100, ...(head ? { h: head } : {}), ...(rec.has(`${section}:${i}`) ? { r: 1 as const } : {}) }));
+  return { asks, shots, mark: markOf(JSON.stringify([asks, shots.map((s) => [s.h, s.t])])) };
+};
+
+/** The film's script as it was, from what a page kept of it. */
+export const watchScript = (f: WatchFilm): string => [...f.asks, ...f.shots.flatMap((s) => [s.h ?? "", s.t])].filter(Boolean).join("\n\n");
+
+/** What was done to get from one to the other, in the film's order, the most telling first where a shot had several. No more than `most`, and the last says how many are left. */
+export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { steps: WatchStep[]; /** For each shot now, which it was, or -1. */ from: number[] } {
+  const lines = (t: string) => t.split("\n").map((l) => l.trim()).filter(Boolean);
+  const cues = (t: string) => lines(t).filter((l) => l[0] === "[");
+  const head = (c: string) => c.slice(1).split(/[:\]]/)[0].trim().toLowerCase();
+  const body = (c: string) => (c.indexOf(":") < 0 ? "" : c.slice(c.indexOf(":") + 1).replace(/\]$/, "").trim());
+  const words = (t: string) => {
+    const own = cues(t).map((c) => (head(c) === "cut in" ? body(c).split("|")[0] : head(c) === "run it back" ? body(c) : "")).filter(Boolean);
+    return lines(t).filter((l) => l[0] !== "[").concat(own).join(" ").replace(/^["\u201C\s]+|["\u201D\s]+$/g, "").trim();
+  };
+  const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const short = (t: string, n: number) => (t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "\u2026");
+  const quote = (t: string, n: number) => "\u201C" + short(t.replace(/^["\u201C]+|["\u201D]+$/g, ""), n) + "\u201D";
+  const link = (t: string) => { const c = cues(t).find((x) => /^(clip|quiet|cut in|post)$/.test(head(x)) && /https?:\/\//.test(x)); return c ? (/https?:\/\/[^\s|\]]+/.exec(c) || [""])[0] : ""; };
+  const span = (t: string) => { const c = cues(t).find((x) => /https?:\/\//.test(x)); return c ? (/\|\s*(\d+:[\d:.]+(?:-\d+:[\d:.]+)?)\s*(?:\||\])/.exec(c) || ["", ""])[1] : ""; };
+  /* What a shot is called: its words, or what is seen on it. */
+  const name = (t: string, n: number) => { const w = words(t); if (w) return quote(w, n); const c = cues(t)[0]; const what = c ? body(c).split("|")[0].trim() : ""; return what && !/^https?:/.test(what) ? quote(what, n) : "a shot"; };
+
+  /* WHICH SHOT IS WHICH: the same part, then the same words, then the same clip, then most of the same words, each the nearest in order. */
+  const A = was.shots, B = now.shots, toB: number[] = A.map(() => -1), toA: number[] = B.map(() => -1);
+  const pair = (same: (a: WatchShot, b: WatchShot) => boolean) => {
+    for (let j = 0; j < B.length; j++) {
+      if (toA[j] >= 0) continue;
+      let best = -1;
+      for (let i = 0; i < A.length; i++) if (toB[i] < 0 && same(A[i], B[j]) && (best < 0 || Math.abs(i - j) < Math.abs(best - j))) best = i;
+      if (best >= 0) { toA[j] = best; toB[best] = j; }
+    }
+  };
+  pair((a, b) => a.t === b.t);
+  pair((a, b) => { const x = flat(words(a.t)); return Boolean(x) && x === flat(words(b.t)); });
+  /* One nobody speaks on and with no link, a title or a drawing: the same picture. */
+  pair((a, b) => { const x = cues(a.t)[0], y = cues(b.t)[0], s = (c: string) => head(c) + ":" + flat(body(c).split("|")[0]); return Boolean(x && y) && !words(a.t) && !words(b.t) && !link(a.t) && !link(b.t) && Boolean(flat(body(x).split("|")[0])) && s(x) === s(y); });
+  pair((a, b) => { const x = link(a.t); return Boolean(x) && x === link(b.t) && !words(a.t) === !words(b.t) && (span(a.t) === span(b.t) || flat(words(a.t)).slice(0, 12) === flat(words(b.t)).slice(0, 12)); });
+  pair((a, b) => {
+    const x = flat(words(a.t)).split(" "), y = flat(words(b.t)).split(" ");
+    if (x.length < 3 || y.length < 3) return false;
+    const all = new Set(y), n = x.filter((w) => all.has(w)).length;
+    return n / Math.max(x.length, y.length) >= 0.6;
+  });
+
+  /* WHAT MOVED: everything outside the longest run that kept its order. Of two that changed places, the one that is first now. */
+  const kept = B.map((_, j) => j).filter((j) => toA[j] >= 0), len = kept.map(() => 1), prev = kept.map(() => -1);
+  let end = -1;
+  for (let x = 0; x < kept.length; x++) {
+    for (let y = 0; y < x; y++) if (toA[kept[y]] < toA[kept[x]] && len[y] + 1 >= len[x]) { len[x] = len[y] + 1; prev[x] = y; }
+    if (end < 0 || len[x] > len[end]) end = x;
+  }
+  const still = new Set<number>();
+  for (let x = end; x >= 0; x = prev[x]) still.add(kept[x]);
+
+  /* WHAT EACH CUE DOES, said when it comes and when it goes. */
+  const secs = (n: number) => { const r = Math.round(Math.abs(n) * 10) / 10; return r + (r === 1 ? " second" : " seconds"); };
+  const says = (h: string, c: string): [string, string, string] | null => {
+    const v = body(c), first = v.split("|")[0].trim(), on = /\|\s*on\s*["\u201C]([^"\u201D]+)/.exec(v), at = on ? "On \u201C" + on[1] + "\u201D" : "";
+    if (h === "closer") return ["Jumps in on " + quote(first, 40), "No longer jumps in on " + quote(first, 40), "Closer"];
+    if (h === "on screen") return ["Puts " + quote(first, 60) + " on the screen", "Takes " + quote(first, 60) + " off the screen", "Words"];
+    if (h === "circle") return ["Puts a ring round " + (/^[\d\s]+$/.test(first) ? "a place in it" : first), "Takes the ring off", "Ring"];
+    if (h === "arrow") return ["Points an arrow at " + (/^[\d\s]+$/.test(first) ? "a place in it" : first), "Takes the arrow off", "Arrow"];
+    if (h === "light sweep") return ["Light goes across the cut into it", "Takes the light off the cut", "Light"];
+    if (h === "stutter") return ["Catches as it starts", "No longer catches as it starts", "Stutter"];
+    if (h === "hold") return ["Stays on them after they finish", "Cuts away when they finish", "Hold"];
+    if (h === "freeze") return ["Stops the picture under your line", "The picture is no longer stopped", "Stopped"];
+    if (h === "face lock") return ["Holds the faces in one place", "Lets the faces move again", "Face Lock"];
+    if (h === "side by side") return ["Puts the clips on at once", "Plays the clips one after another", "Side by side"];
+    if (h === "sound out") return ["The music stops dead", "The music no longer stops", "Sound"];
+    if (h === "no music") return ["Takes the music out", "Brings the music back", "Sound"];
+    if (h === "music up" || h === "music down" || h === "music back" || h === "hold music") return [({ "music up": "Turns the music up", "music down": "Turns the music down", "music back": "Brings the film\u2019s music back", "hold music": "Puts hold music on" } as Record<string, string>)[h], "The music is as it was", "Sound"];
+    return at || h ? null : null;
+  };
+  const SMALL = ["closer", "on screen", "circle", "arrow", "light sweep", "stutter", "hold", "freeze", "face lock", "side by side", "sound out", "no music", "music up", "music down", "music back", "hold music"];
+  const change = (a: WatchShot, b: WatchShot): Array<[string, string, string]> => {
+    const out: Array<[string, string, string]> = [], ca = cues(a.t), cb = cues(b.t), wa = words(a.t), wb = words(b.t), gone = ca.filter((c) => cb.indexOf(c) < 0), come = cb.filter((c) => ca.indexOf(c) < 0);
+    if (flat(wa) !== flat(wb)) out.push(wa ? (wb ? ["Says it another way", "It was " + quote(wa, 70), "New words"] : ["Takes the words off it", "They were " + quote(wa, 70), "No words"]) : ["Says " + quote(wb, 60) + " over it", "", "New words"]);
+    const la = link(a.t), lb = link(b.t), big = (c: string) => SMALL.indexOf(head(c)) < 0 && head(c) !== "note";
+    const ga = gone.filter(big), gb = come.filter(big);
+    if (la !== lb) out.push(lb ? [la ? "Puts another clip on it" : "Puts a clip on it", ((c) => { const w = c ? body(c).split("|")[0].trim() : ""; return w && !/^https?:/.test(w) ? short(w, 60) : ""; })(cb.find((c) => c.indexOf(lb) >= 0)), "New clip"] : ["Takes the clip off it", "", "No clip"]);
+    else if (la && span(a.t) !== span(b.t)) out.push(["Uses another part of the clip", span(b.t) + (span(a.t) ? ", it was " + span(a.t) : ""), "New part"]);
+    else if (ga.length || gb.length) {
+      const t = (l: string[]) => l.filter((c) => head(c) === "then").length;
+      out.push(t(gb) > t(ga) ? ["Adds a clip under it", "", "New clip"] : t(gb) < t(ga) ? ["Takes one of its clips off", "", "Fewer"] : la ? ["Shows the clip another way", "", "Framing"] : ["Changes its picture", ((c) => (c ? short(body(c).split("|")[0].trim(), 60) : ""))(gb[0]), "Picture"]);
+    }
+    for (const c of come) { const s = says(head(c), c); if (s) out.push([s[0], "", s[2]]); }
+    for (const c of gone) { const s = says(head(c), c); if (s && !come.some((x) => head(x) === head(c))) out.push([s[1], "", s[2]]); }
+    const by = Math.round((b.d - a.d) * 10) / 10, longer = Math.abs(by) >= 0.3 ? secs(by) + (by < 0 ? " shorter" : " longer") : "";
+    if (longer && out.length && !out[0][1]) out[0][1] = longer;
+    return out;
+  };
+
+  const steps: WatchStep[] = [], /* What it goes behind when it is put back: the nearest before it that is still in the film and in its place, as that reads now. */
+    prevA = (i: number) => { for (let k = i - 1; k >= 0; k--) if (toB[k] >= 0 && still.has(toB[k])) return B[toB[k]].t; return null; }, prevB = (j: number) => (j > 0 ? B[j - 1].t : null);
+  for (const x of now.asks.filter((y) => was.asks.indexOf(y) < 0)) {
+    const h = head(x);
+    steps.push({ did: "film", says: h === "finish" ? "Puts the " + body(x) + " finish on the film" : h === "match the clips" ? "Matches the clips to each other" : "Changes the whole film", more: "The whole film", tag: "", was: null, now: null, from: null, to: null, after: null, afterNow: null });
+  }
+  for (const x of was.asks.filter((y) => !now.asks.some((z) => head(z) === head(y)))) steps.push({ did: "film", says: head(x) === "finish" ? "Takes the " + body(x) + " finish off the film" : "No longer matches the clips to each other", more: "The whole film", tag: "", was: null, now: null, from: null, to: null, after: null, afterNow: null });
+  /* The ones that went, where they were; then each of the film's own as it comes. */
+  const outs = A.map((_, i) => i).filter((i) => toB[i] < 0);
+  let o = 0;
+  const go = (before: number) => { while (o < outs.length && outs[o] < before) { const i = outs[o++], a = A[i]; steps.push({ did: "out", says: "Takes out " + name(a.t, 56), more: secs(a.d) + " shorter", tag: "Out", was: a.k, now: null, from: a.t, to: null, after: prevA(i), afterNow: null, rec: Boolean(a.r) }); } };
+  for (let j = 0; j < B.length; j++) {
+    const i = toA[j], b = B[j];
+    if (i < 0) { steps.push({ did: "new", says: "A new shot, " + name(b.t, 56), more: secs(b.d) + " longer", tag: "New", was: null, now: b.k, from: null, to: b.t, after: null, afterNow: prevB(j) }); continue; }
+    if (still.has(j)) go(i);
+    const a = A[i];
+    if (!still.has(j)) steps.push({ did: "moved", says: "Moves " + name(b.t, 50) + (j > 0 ? " to after " + name(B[j - 1].t, 34) : " to the start"), more: "", tag: "Moved", was: a.k, now: b.k, from: b.t, to: b.t, after: prevA(i), afterNow: prevB(j) });
+    if (a.t === b.t) continue;
+    const all = change(a, b);
+    if (all.length) steps.push({ did: "changed", says: all[0][0], more: [all[0][1]].concat(all.slice(1).map((x) => x[0])).filter(Boolean).join(". "), tag: all[0][2], was: a.k, now: b.k, from: a.t, to: b.t, after: prevA(i), afterNow: prevB(j), rec: Boolean(a.r) });
+  }
+  go(Infinity);
+  if (steps.length <= most) return { steps, from: toA };
+  const left = steps.length - most + 1;
+  return { from: toA, steps: steps.slice(0, most - 1).concat({ did: "film", says: "And " + left + " more", more: "", tag: "", was: null, now: null, from: null, to: null, after: null, afterNow: null }) };
+}

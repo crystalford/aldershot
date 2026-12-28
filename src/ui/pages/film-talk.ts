@@ -474,7 +474,7 @@ if (talk) {
     return w;
   };
   const toBottom = () => scroll.scrollTo({ top: scroll.scrollHeight, behavior: "smooth" });
-  const redraw = async (res) => {
+  const redraw = async (res, why) => {
     const url = new URL(res.url);
     if (!url.pathname.endsWith("/film")) { location.href = res.url; return false; }
     const doc = new DOMParser().parseFromString(await res.text(), "text/html");
@@ -508,7 +508,7 @@ if (talk) {
     for (const el of items) if (el.animate) el.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
     history.replaceState(null, "", url.pathname + url.search);
     scroll.scrollTop = scroll.scrollHeight;
-    document.dispatchEvent(new Event("film-redrawn"));
+    document.dispatchEvent(new CustomEvent("film-redrawn", { detail: why || {} }));
     return true;
   };
   /* Something saved in a shot open beside the film (src/ui/pages/film-player.ts): the film is brought up to date the same way, with nothing reloaded. */
@@ -516,7 +516,7 @@ if (talk) {
     try {
       const res = await fetch(location.pathname + location.search);
       if (!res.ok) throw new Error("HTTP " + res.status);
-      await redraw(res);
+      await redraw(res, { why: e.detail.why, by: e.detail.by });
     } catch (err) { e.detail.failed(); }
   });
   /*
@@ -538,7 +538,7 @@ if (talk) {
     w.appendChild(b);
     return { w, b };
   };
-  const chat = async (body, dots) => {
+  const chat = async (body, dots, said) => {
     const talkPath = new URL(form.action, location.href).pathname;
     const chatUrl = talkPath.slice(0, talkPath.length - "/talk".length) + "/chat";
     const res = await fetch(chatUrl, { method: "POST", body });
@@ -548,7 +548,7 @@ if (talk) {
       const out = await res.json();
       const next = await fetch(out.go, { headers: { "x-film-flow": "1" } });
       if (!next.ok) throw new Error("HTTP " + next.status);
-      await redraw(next);
+      await redraw(next, { why: "said", said });
       return;
     }
     const r = reply();
@@ -584,7 +584,7 @@ if (talk) {
     }
     /* What was said is kept now: the page's own drawing of it takes over, so there is still one renderer. */
     const page = await fetch(location.pathname + location.search, { headers: { "x-film-flow": "1" } });
-    if (page.ok) await redraw(page);
+    if (page.ok) await redraw(page, { why: "said", said });
     /* Which model answered, when it wasn't Claude: under the newest reply, as drawn again, and not kept with it. */
     if (note) {
       const list = talk.querySelector(".film-talk-scroll")?.firstElementChild;
@@ -617,11 +617,11 @@ if (talk) {
     const buttons = Array.from(f.querySelectorAll("button"));
     for (const b of buttons) b.disabled = true;
     try {
-      if (f === form) await chat(body, dots);
+      if (f === form) await chat(body, dots, said);
       else {
         const res = await fetch(f.action, { method: "POST", body, headers: { "x-film-flow": "1" } });
         if (!res.ok) throw new Error("HTTP " + res.status);
-        await redraw(res);
+        await redraw(res, chip ? { why: "said", said } : {});
       }
     } catch (err) {
       dots.remove();

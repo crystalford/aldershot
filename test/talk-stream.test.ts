@@ -165,7 +165,7 @@ test("the conversation so far is turns that alternate and start with theirs", ()
 });
 
 test("the box posts to the streamed conversation; the offers and suggestions keep theirs", () => {
-  assert.match(TALK_SCRIPT, /if \(f === form\) await chat\(body, dots\);/);
+  assert.match(TALK_SCRIPT, /if \(f === form\) await chat\(body, dots, said\);/);
   assert.match(TALK_SCRIPT, /"\/chat"/);
   assert.match(TALK_SCRIPT, /res\.body\.getReader\(\)/);
   assert.match(TALK_SCRIPT, /text\/event-stream/);

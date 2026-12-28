@@ -104,7 +104,7 @@ test("the film page's half: wide enough it opens the shot beside the film, follo
   assert.ok(js.includes('if (shotLoads > 1 && theirs && mine && theirs.getAttribute("data-film-rev") !== mine) {'));
   /* Where it stands, with nothing reloaded (decision 87); made again whole only when that failed or there is no conversation to do it. */
   assert.ok(js.includes('if (talkCol) document.dispatchEvent(new CustomEvent("film-changed", { detail: { failed: again } }));\n      else { again(); return; }'));
-  assert.match(src("ui/pages/film-talk.ts"), /addEventListener\("film-changed", async \(e\) => \{\s*try \{[\s\S]*?await redraw\(res\);\s*\} catch \(err\) \{ e\.detail\.failed\(\); \}/);
+  assert.match(src("ui/pages/film-talk.ts"), /addEventListener\("film-changed", async \(e\) => \{\s*try \{[\s\S]*?await redraw\(res, \{ why: e\.detail\.why, by: e\.detail\.by \}\);\s*\} catch \(err\) \{ e\.detail\.failed\(\); \}/);
   assert.ok(src("ui/pages/film-talk.ts").includes("if (sd && ns) sd.replaceWith(ns);"));
   assert.ok(js.includes("shotLoads = 0;") && js.includes("shotLoads += 1;"));
   /* Sent on to something that isn't a shot, the panel gives the whole window to it. */

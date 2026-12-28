@@ -20,7 +20,11 @@
 import type { FilmNow } from "./film-store.ts";
 
 export function filmRev(now: Pick<FilmNow, "film" | "rules" | "finds" | "takes" | "drawings" | "clips" | "wide" | "scenes" | "beat">): string {
-  const s = JSON.stringify([now.film, now.rules, now.finds, now.takes, now.drawings, now.clips, now.wide, now.scenes, now.beat ?? null]);
+  return markOf(JSON.stringify([now.film, now.rules, now.finds, now.takes, now.drawings, now.clips, now.wide, now.scenes, now.beat ?? null]));
+}
+
+/** The mark of any words. */
+export function markOf(s: string): string {
   /* FNV-1a, 32 bits, twice over (forwards and from a second seed), as hex: a mark that two different films share by accident about once in 2^64. */
   let a = 0x811c9dc5, b = 0x01000193;
   for (let i = 0; i < s.length; i++) {

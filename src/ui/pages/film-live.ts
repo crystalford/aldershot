@@ -166,6 +166,9 @@ if (live) {
     setTimeout(() => fresh.forEach((c) => c.classList.remove("sb-fresh")), 6000);
     const old = document.getElementById("film-told");
     if (old) old.remove();
+    /* It plays what changed by itself, unless that is switched off (src/ui/pages/film-watch.ts). */
+    const watch = globalThis.filmWatch;
+    if (watch && watch.opened()) { by = null; return; }
     const n = document.createElement("div"), t = document.createElement("span");
     n.id = "film-told";
     n.setAttribute("role", "status");
@@ -175,8 +178,8 @@ if (live) {
     if (fresh.length) {
       const b = document.createElement("button");
       b.type = "button";
-      b.textContent = "Show me";
-      b.addEventListener("click", () => { const d = fresh[0].closest("details"); if (d) d.open = true; fresh[0].scrollIntoView({ block: "center", behavior: "smooth" }); });
+      b.textContent = watch && watch.waiting() ? "Watch it" : "Show me";
+      b.addEventListener("click", () => { if (watch && watch.waiting()) { watch.open(); return; } const d = fresh[0].closest("details"); if (d) d.open = true; fresh[0].scrollIntoView({ block: "center", behavior: "smooth" }); });
       n.append(b);
     }
     document.body.append(n);
@@ -212,7 +215,7 @@ if (live) {
                 if (document.querySelector(".film-tracks")) { reload(); return; }
                 const was = faces();
                 document.addEventListener("film-redrawn", () => tell(was), { once: true });
-                document.dispatchEvent(new CustomEvent("film-changed", { detail: { failed: () => { cur().hidden = false; again(); } } }));
+                document.dispatchEvent(new CustomEvent("film-changed", { detail: { why: "else", by, failed: () => { cur().hidden = false; again(); } } }));
                 return;
               }
             }
