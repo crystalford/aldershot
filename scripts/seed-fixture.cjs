@@ -1143,6 +1143,15 @@ async function main() {
        SELECT ${q("fixture-reel-wait-" + sampleId)}, user_id, id, 'fixture-wait', 'Another newsreel', 'A public archive', 'https://archive.org/details/fixture-wait', 'Public domain (https://creativecommons.org/publicdomain/mark/1.0/)', 0, ${Date.now()}, ${Date.now()} FROM v2_projects WHERE id = ${q(sampleId)};`,
     );
   }
+  /* A video a film was held against (src/film-rhythm-store.ts): one measured, one being gone through, and one that couldn't be. Measuring is the render machine's. */
+  if (sampleId) {
+    const rhythm = { seconds: 100, shots: 40, shotS: 2.5, shortS: 1.5, longS: 3.4, openS: 1.8, quietS: 0.15, first: Array.from({ length: 24 }, (_, i) => 1.6 + (i % 4) * 0.6) };
+    for (const [id, name, what, why, ago] of [["ready", "A quick essay", rhythm, null, 1], ["loud", "A video with music all through", { ...rhythm, quietS: null }, null, 4], ["wait", "Another video", null, null, 2], ["failed", "A broken file", null, "The video came in and couldn’t be read. Try another copy of it.", 3]])
+      d1(
+        `INSERT OR REPLACE INTO film_rhythms (id, user_id, project_id, name, rhythm, why, asked_at, created_at)
+         SELECT ${q(`fixture-rhythm-${id}-${sampleId}`)}, user_id, id, ${q(name)}, ${what ? q(JSON.stringify(what)) : "NULL"}, ${why ? q(why) : "NULL"}, ${Date.now()}, ${Date.now() - ago * 1000} FROM v2_projects WHERE id = ${q(sampleId)};`,
+      );
+  }
   /*
    * AND A RECORDING OF SOMEBODY TALKING (src/film-voices.ts): one listened to,
    * one not back yet, and a search with one that can be used and one that

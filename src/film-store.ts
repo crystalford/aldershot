@@ -33,7 +33,7 @@ import { createProject, type Project } from "./projects.ts";
 import { ACTS, DRAWN, SEQ } from "./canvas-film.js";
 import { sampleClaims } from "./sample-claims.ts";
 import { daySays, RAMP_LEAST_S, rampable, readRamp, spanSays } from "./film-ramp.ts";
-import { breathe, exactIn, spaces, SPACE_MOST_S } from "./film-pace.ts";
+import { breathe, exactIn, ROOM_OF, spaces, SPACE_MOST_S } from "./film-pace.ts";
 import { CUT_LEAST_S, MONTAGE_LEAST, MONTAGE_MOST } from "./film-montage.ts";
 import { filmMusic } from "./film-music.ts";
 import { barS, beatOf, type Beat } from "./film-tempo.ts";
@@ -566,7 +566,7 @@ export function filmFrom(base: FilmPlan, parts: { rules?: SectionRule[]; finds?:
   const takes = own.size ? p.takes.filter((t) => !own.has(`${t.ref.section}:${t.ref.i}`)) : p.takes;
   const setAt = shotEditTimes(p.rules).length;
   /* Last of all, once every shot has its length: the breaths between them (src/film-pace.ts). */
-  const timed = (film: ComputedFilm): ComputedFilm => breathe(film, { on: Boolean(parts.wide?.pace), scenes: new Set(scenes.map((s) => s.section)), rules: p.rules, ...marked(p.finds, p.clips), reads: readsIn(takes, setAt), ...(parts.wide?.joins ? { exact: exactIn(film, (section, i) => { const c = clipOf(p.clips, { section, i }); return c?.ownSound && c.look?.stop ? { s: c.look.stop, from: c.stock?.url ?? c.key, ...(c.look.cutin || c.look.again ? { line: true as const } : {}) } : null; }) } : {}) });
+  const timed = (film: ComputedFilm): ComputedFilm => breathe(film, { on: Boolean(parts.wide?.pace), room: ROOM_OF[parts.wide?.room ?? "usual"], scenes: new Set(scenes.map((s) => s.section)), rules: p.rules, ...marked(p.finds, p.clips), reads: readsIn(takes, setAt), ...(parts.wide?.joins ? { exact: exactIn(film, (section, i) => { const c = clipOf(p.clips, { section, i }); return c?.ownSound && c.look?.stop ? { s: c.look.stop, from: c.stock?.url ?? c.key, ...(c.look.cutin || c.look.again ? { line: true as const } : {}) } : null; }) } : {}) });
   const rules = [...drawingRules(plan, p.drawings), ...p.rules, ...pickKeeps(p.rules, p.drawings), ...takeRules(takes, plan, setAt)];
   /* A clip fills the shot it is on, where that shot is still one a clip can fill: worked out on the film as it stands without clips (src/film-clips.ts, `clipRules`). */
   if (!p.clips.length) return timed(scenesMade(computeFilm(plan, withFinds(rules, p.finds)), scenes, p.rules));

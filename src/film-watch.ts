@@ -128,6 +128,7 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     return at || h ? null : null;
   };
   const SMALL = ["slow", "closer", "on screen", "circle", "arrow", "light sweep", "stutter", "hold", "freeze", "face lock", "side by side", "sound out", "no music", "music up", "music down", "music back", "hold music"];
+  const timeless = (c: string): string => c.replace(/\|\s*[\d.]+ seconds?\s*(?=[|\]])/, ""), starts = (t: string): string => span(t).split(/[-\u2013]/)[0].trim();
   const change = (a: WatchShot, b: WatchShot): Array<[string, string, string]> => {
     const out: Array<[string, string, string]> = [], ca = cues(a.t), cb = cues(b.t), wa = words(a.t), wb = words(b.t), gone = ca.filter((c) => cb.indexOf(c) < 0), come = cb.filter((c) => ca.indexOf(c) < 0);
     if (flat(wa) !== flat(wb)) out.push(wa ? (wb ? ["Says it another way", "It was " + quote(wa, 70), "New words"] : ["Takes the words off it", "They were " + quote(wa, 70), "No words"]) : ["Says " + quote(wb, 60) + " over it", "", "New words"]);
@@ -137,6 +138,8 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     const froze = [come, gone].some((l) => l.some((c) => head(c) === "freeze"));
     if (la !== lb && froze) { /* said below */ }
     else if (la !== lb) out.push(lb ? [la ? "Puts another clip on it" : "Puts a clip on it", ((c) => { const w = c ? body(c).split("|")[0].trim() : ""; return w && !/^https?:/.test(w) ? short(w, 60) : ""; })(cb.find((c) => c.indexOf(lb) >= 0)), "New clip"] : ["Takes the clip off it", "", "No clip"]);
+    /* The same picture for less time, or for more, is said as that and not as another picture. */
+    else if (Math.abs(b.d - a.d) >= 0.3 && (la ? span(a.t) !== span(b.t) && starts(a.t) === starts(b.t) : ga.length === 1 && gb.length === 1 && timeless(ga[0]) === timeless(gb[0]))) out.push([b.d < a.d ? "Cut shorter" : "Stays longer", secs(b.d) + ", it was " + secs(a.d), b.d < a.d ? "Shorter" : "Longer"]);
     else if (la && span(a.t) !== span(b.t)) out.push(["Uses another part of the clip", span(b.t) + (span(a.t) ? ", it was " + span(a.t) : ""), "New part"]);
     else if (ga.length || gb.length) {
       const t = (l: string[]) => l.filter((c) => head(c) === "then").length;
@@ -153,9 +156,9 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     prevA = (i: number) => { for (let k = i - 1; k >= 0; k--) if (toB[k] >= 0 && still.has(toB[k])) return B[toB[k]].t; return null; }, prevB = (j: number) => (j > 0 ? B[j - 1].t : null);
   for (const x of now.asks.filter((y) => was.asks.indexOf(y) < 0)) {
     const h = head(x);
-    steps.push({ did: "film", says: h === "finish" ? "Puts the " + body(x) + " finish on the film" : h === "match the clips" ? "Matches the clips to each other" : "Changes the whole film", more: "The whole film", tag: "", was: null, now: null, from: null, to: null, after: null, afterNow: null });
+    steps.push({ did: "film", says: h === "finish" ? "Puts the " + body(x) + " finish on the film" : h === "match the clips" ? "Matches the clips to each other" : h === "room after lines" ? (body(x) === "tight" ? "Less room after each line" : "More room after each line") : "Changes the whole film", more: "The whole film", tag: "", was: null, now: null, from: null, to: null, after: null, afterNow: null });
   }
-  for (const x of was.asks.filter((y) => !now.asks.some((z) => head(z) === head(y)))) steps.push({ did: "film", says: head(x) === "finish" ? "Takes the " + body(x) + " finish off the film" : "No longer matches the clips to each other", more: "The whole film", tag: "", was: null, now: null, from: null, to: null, after: null, afterNow: null });
+  for (const x of was.asks.filter((y) => !now.asks.some((z) => head(z) === head(y)))) steps.push({ did: "film", says: head(x) === "finish" ? "Takes the " + body(x) + " finish off the film" : head(x) === "room after lines" ? "The usual room after each line" : "No longer matches the clips to each other", more: "The whole film", tag: "", was: null, now: null, from: null, to: null, after: null, afterNow: null });
   /* The ones that went, where they were; then each of the film's own as it comes. */
   const outs = A.map((_, i) => i).filter((i) => toB[i] < 0);
   let o = 0;

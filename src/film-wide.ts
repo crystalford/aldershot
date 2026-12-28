@@ -38,11 +38,12 @@
  */
 
 import { FINISH_DEFAULT, isFinish, setFinish, type FilmAsks, type FinishName } from "./film-finish.ts";
+import { isRoom, type Room } from "./film-pace.ts";
 import { ulid } from "./id.ts";
 
 export const WIDE_RULES = ["voice", "camera", "house", "match", "score", "joins", "pace", "touches", "photos", "facts", "credits", "dissolve", "captions", "loop", "strict", "read"] as const;
 export type WideRule = (typeof WIDE_RULES)[number];
-export type Wide = Record<WideRule, boolean> & { /** Which finish is over it (src/film-finish.ts). Absent is the house's. */ finish?: FinishName };
+export type Wide = Record<WideRule, boolean> & { /** Which finish is over it (src/film-finish.ts). Absent is the house's. */ finish?: FinishName; /** How much room it leaves after what is said (src/film-pace.ts). Absent is the usual. */ room?: Room };
 
 /** The canvas's defaults (`rule(id)`). */
 export const WIDE_DEFAULT: Wide = { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, photos: true, facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false, loop: false };
@@ -271,8 +272,8 @@ export async function getWide(db: D1Database, projectId: string): Promise<Wide> 
     .prepare("SELECT rule, on_, value FROM film_wide_rules WHERE project_id = ? ORDER BY created_at, rowid")
     .bind(projectId)
     .all<{ rule: string; on_: number; value: string | null }>();
-  const finish = (results ?? []).filter((r) => r.rule === "finish" && isFinish(r.value)).at(-1)?.value as FinishName | undefined;
-  return { ...wideFrom((results ?? []).map((r) => ({ rule: r.rule, on: r.on_ === 1 }))), ...(finish && finish !== FINISH_DEFAULT ? { finish } : {}) };
+  const finish = (results ?? []).filter((r) => r.rule === "finish" && isFinish(r.value)).at(-1)?.value as FinishName | undefined, room = (results ?? []).filter((r) => r.rule === "room" && isRoom(r.value)).at(-1)?.value as Room | undefined;
+  return { ...wideFrom((results ?? []).map((r) => ({ rule: r.rule, on: r.on_ === 1 }))), ...(finish && finish !== FINISH_DEFAULT ? { finish } : {}), ...(room && room !== "usual" ? { room } : {}) };
 }
 
 /**
@@ -290,8 +291,17 @@ export async function setWide(db: D1Database, projectId: string, rule: WideRule,
   return true;
 }
 
+/** How much room the film leaves after each line: a row a time, the newest standing. The room is what "pace" lays, so asking for some of it puts that back on. */
+export async function setRoom(db: D1Database, projectId: string, to: Room, now = Date.now()): Promise<boolean> {
+  const w = await getWide(db, projectId), on = to === "usual" || w.pace ? false : await setWide(db, projectId, "pace", true, now);
+  if ((w.room ?? "usual") === to) return on;
+  await db.prepare("INSERT INTO film_wide_rules (id, project_id, rule, on_, value, created_at) VALUES (?, ?, 'room', 1, ?, ?)").bind(ulid(now), projectId, to, now).run();
+  return true;
+}
+
 /** What a script asks of the whole film (src/film-finish.ts, filmAsks), kept as its rules. */
 export async function keepAsks(db: D1Database, projectId: string, a: FilmAsks, now = Date.now()): Promise<void> {
+  if (a.room) await setRoom(db, projectId, a.room, now);
   if (!a.finish && !a.match) return;
   const w = await getWide(db, projectId);
   if (a.finish) await setFinish(db, projectId, a.finish, w.finish ?? FINISH_DEFAULT, now);

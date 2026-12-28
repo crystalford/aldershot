@@ -23,6 +23,7 @@ import type { FilmClip } from "./film-clips.ts";
 import { filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
 import { askLonger, attachFetched, FETCHED_TERMS, mayFetch, online, queueWanted, waitingSays, wantedOf, type FetchJob, type Wanted } from "./home-fetch.ts";
 import { isMaterialJob } from "./material.ts";
+import { isRhythmJob } from "./film-rhythm-job.ts";
 import { fromShelf } from "./shelf.ts";
 
 const at = (ref: { section: string; i: number }): string => `${ref.section}:${ref.i}`;
@@ -30,7 +31,7 @@ const startOf = (f: Pick<Find, "startS">): number => Math.max(0, f.startS);
 const fits = (j: FetchJob, w: Wanted): boolean => j.section === w.ref.section && j.block === w.ref.i && j.url === w.find.url && j.at_s === startOf(w.find);
 
 const filmJobs = async (db: D1Database, projectId: string): Promise<FetchJob[]> =>
-  ((await db.prepare("SELECT * FROM home_fetch_jobs WHERE project_id = ? AND mission_id IS NULL AND ledger_id IS NULL ORDER BY created_at, rowid").bind(projectId).all<FetchJob>()).results ?? []).filter((j) => !isMaterialJob(j.section));
+  ((await db.prepare("SELECT * FROM home_fetch_jobs WHERE project_id = ? AND mission_id IS NULL AND ledger_id IS NULL ORDER BY created_at, rowid").bind(projectId).all<FetchJob>()).results ?? []).filter((j) => !isMaterialJob(j.section) && !isRhythmJob(j.section));
 
 /** Whether a fetched file has the whole of what a shot wants in it. */
 export function holds(j: Pick<FetchJob, "status" | "r2_key" | "url" | "from_s" | "to_s" | "seconds">, w: Wanted): boolean {

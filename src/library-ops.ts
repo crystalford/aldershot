@@ -362,7 +362,7 @@ export async function purge(
 
   /* An old film gone through, a recording listened to, and the lines cut from it, by the keys their own rows hold: whatever folder an older row put them in. */
   if (entity === "project") {
-    const { results: held } = await db.prepare(`SELECT r2_key AS k FROM film_reels WHERE project_id = ?1 UNION SELECT stills_key FROM film_reels WHERE project_id = ?1 UNION SELECT r2_key FROM film_voices WHERE project_id = ?1 UNION SELECT r2_key FROM film_takes WHERE project_id = ?1 AND voice IS NOT NULL`).bind(id).all<{ k: string | null }>();
+    const { results: held } = await db.prepare(`SELECT r2_key AS k FROM film_reels WHERE project_id = ?1 UNION SELECT stills_key FROM film_reels WHERE project_id = ?1 UNION SELECT r2_key FROM film_rhythms WHERE project_id = ?1 UNION SELECT r2_key FROM film_voices WHERE project_id = ?1 UNION SELECT r2_key FROM film_takes WHERE project_id = ?1 AND voice IS NOT NULL`).bind(id).all<{ k: string | null }>();
     for (const h of held ?? []) if (h.k) keys.push(h.k);
   }
 

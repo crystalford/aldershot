@@ -540,7 +540,7 @@ export async function claimNext(db: D1Database, userId: string, version: string,
   /* It has something to look up first: noted that it asked, and given no download. */
   if (busy) return null;
   const next = await db
-    .prepare("SELECT * FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) ORDER BY created_at LIMIT 1")
+    .prepare("SELECT * FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) ORDER BY section LIKE 'rhythm-%' DESC, created_at LIMIT 1")
     .bind(userId, now)
     .first<FetchJob>();
   if (!next) return null;

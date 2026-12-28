@@ -46,6 +46,7 @@
  */
 import { renderWatch, watchParts } from "./film-watch.ts";
 import type { WatchFilm } from "../../film-watch.ts";
+import { ROOMS, type Room } from "../../film-pace.ts";
 import { FINISH, FINISH_DEFAULT, FINISHES, finishStill, type FinishName } from "../../film-finish.ts";
 import type { Arriving, OnItsWay } from "../../home-arriving.ts";
 import { arrivingStrip, wayCount } from "./film-arriving.ts";
@@ -446,6 +447,15 @@ function styleCard(projectId: string, style: string, ref = "", why: keyof typeof
     </div>`;
 }
 
+/** How much room after each line, under the rule that lays it, and the way to take it from another video (decision 146). */
+export const ROOM_HEAD = "How much room after each line", RHYTHM_TO = "Cut it like another video";
+const ROOM_NAME: Record<Room, string> = { tight: "Tight", usual: "Usual", loose: "Loose" };
+function roomRow(projectId: string, on: Room | null): string {
+  return `<div id="room" style="padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:80px"><div style="font-size:13.5px;font-weight:600;color:${C.ink}">${ROOM_HEAD}</div>
+    <form method="post" action="/p/${esc(projectId)}/film/room" style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap">${ROOMS.map((r) => `<button type="submit" name="room" value="${r}" aria-pressed="${r === on}" style="min-height:34px;padding:0 14px;border:none;border-radius:8px;font-family:inherit;font-size:13px;font-weight:500;cursor:pointer;background:${r === on ? C.ink : C.pill};color:${r === on ? C.canvas : C.ink}">${ROOM_NAME[r]}</button>`).join("")}</form>
+    <a href="/p/${esc(projectId)}/film/rhythm" style="display:inline-block;margin-top:12px;font-size:13px;color:${C.ink70};text-decoration:underline;text-underline-offset:3px">${RHYTHM_TO}</a></div>`;
+}
+
 /** The six finishes, each a small picture of what it does to one frame, under the house look they are of. */
 function finishRow(projectId: string, on: FinishName): string {
   return `<div id="finish" style="padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:80px"><div style="font-size:13.5px;font-weight:600;color:${C.ink}">${FINISH_HEAD}</div><div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${FINISH_LINE}</div>
@@ -483,7 +493,7 @@ function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard 
         <input type="hidden" name="on" value="${on ? "0" : "1"}">
         <button type="submit" role="switch" aria-checked="${on}" aria-label="${WIDE_TEXT[id].name}" title="${on ? "On — switch off" : "Off — switch on"}" style="display:block;width:36px;height:21px;border-radius:99px;border:none;padding:0;background:${on ? ACCENT.green : "rgba(236,236,241,0.18)"};position:relative;cursor:pointer"><span style="position:absolute;top:2.5px;left:${on ? "17.5px" : "2.5px"};width:16px;height:16px;border-radius:50%;background:#FFFFFF"></span></button>
       </form>
-    </div>${id === "house" ? finishRow(projectId, on ? wide.finish ?? FINISH_DEFAULT : "house") : ""}`;
+    </div>${id === "house" ? finishRow(projectId, on ? wide.finish ?? FINISH_DEFAULT : "house") : id === "pace" ? roomRow(projectId, on ? wide.room ?? "usual" : null) : ""}`;
   }).join("");
   return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">Rules</div>
     <div style="margin-top:6px;max-width:620px;font-size:13px;line-height:1.55;color:${C.ink45}">How this film is made. Change one and the film changes with it.</div>

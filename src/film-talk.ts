@@ -55,7 +55,7 @@ import type { ComputedFilm, ComputedSection } from "./film-plan.ts";
 import { pictureNeed, whoFills } from "./film-needs.ts";
 import { fmt } from "./rules.ts";
 import { isDirection, planDirection, planHead, planSays, type DirectionPlan, type GenRoom } from "./film-direction.ts";
-import { spaceAsk } from "./film-pace.ts";
+import { ROOM_SAYS, roomAsk, spaceAsk, type Room } from "./film-pace.ts";
 import { WIDE_DEFAULT, wideAsk, wideSays, type Wide, type WideRule } from "./film-wide.ts";
 
 /** The longest thing a person can say in one go. */
@@ -84,6 +84,8 @@ export interface TalkOffer {
 
 /** Where an answer takes the person, when it is a page. */
 export type TalkGo =
+  /** Another video's rhythm (src/film-rhythm.ts), with its link where one was given. */
+  | { to: "rhythm"; url: string | null }
   | { to: "fill"; scene: string | null }
   | { to: "look"; scene: string | null }
   | { to: "booth"; line: string | null };
@@ -104,6 +106,8 @@ export interface TalkAnswer {
   rule?: { rule: WideRule; on: boolean };
   /** Which finish goes over the film (src/film-finish.ts), and the one it had. */
   finish?: { to: FinishName; was: FinishName };
+  /** How much room the film leaves after each line (src/film-pace.ts). */
+  room?: Room;
   /** A second more, or less, before a section (src/film-pace.ts). */
   space?: { section: string; by: 1 | -1 };
   /** Nothing the patterns know matched: the note or "didn't follow" at the bottom. A model may read it (src/film-route.ts). */
@@ -232,6 +236,12 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
   if (force === "note") return { ...none, pin: true, says: here ? `Noted in ${quote(here.title)} — it’s pinned on the scene.` : "Noted — it’s pinned on the film." };
   /* The film's finish, before it is read as work for the crew: "make the whole film black and white" is one choice, not a shot at a time. */
   const fin = force ? null : finishAsk(text), had = wide.finish ?? FINISH_DEFAULT;
+  /* "Cut it like this one", with a link or without: it is measured on a page of its own (src/film-rhythm.ts). */
+  const like = force ? undefined : rhythmAsk(text);
+  if (like !== undefined) return { ...none, about: null, says: like ? "Measure it here first. Then it says what it would change." : "Give me the video on this page, and I’ll measure how it is cut.", go: { to: "rhythm", url: like } };
+  /* How much room is left after each line (src/film-pace.ts): one choice too. */
+  const to = force ? null : roomAsk(text);
+  if (to) return { ...none, about: null, says: to === (wide.room ?? "usual") ? `${ROOM_SAYS[to]}: it is that way already.` : `Done. ${ROOM_SAYS[to]}, across the film. It is under Rules, where you can change it back.`, ...(to === (wide.room ?? "usual") ? {} : { room: to }) };
   if (fin) return { ...none, about: null, says: finishSays(fin, fin === had && wide.house), ...(fin === had ? {} : { finish: { to: fin, was: had } }), ...(wide.house ? {} : { rule: { rule: "house" as const, on: true } }) };
   if (force === "direction" || (isDirection(t) && !spaceAsk(text, film, scope))) {
     /* A direction answers with a plan, not a note — and goes wider than the
@@ -313,10 +323,18 @@ export function suggestions(film: ComputedFilm, scope: string | null, busy: Read
 /** How many shots of something real a film has before going over it is offered. */
 const EDITOR_FROM = 4;
 
+/** "Cut it like this one https://…": the link, null where there is none, and undefined where it isn't that. "Like a documentary" is somebody's words for a look and not a video. */
+export function rhythmAsk(text: string): string | null | undefined {
+  const url = /https?:\/\/\S+/i.exec(text)?.[0].replace(/[)\].,]+$/, "") ?? null, t = text.replace(/https?:\/\/\S+/gi, " that video ").replace(/\s+/g, " ").trim();
+  if (t.length > 120 || !/\b(?:cut|edit|pace)\b.{0,24}\b(?:like|as)\b.{0,16}\b(?:this one|that one|(?:this|that|another|a different) video)\b|\b(?:same|the) (?:pace|pacing|rhythm|cutting) (?:as|of|from)\b.{0,16}\bvideo\b/i.test(t)) return undefined;
+  return url;
+}
+
 /** Where an answer opens: the Fill sheet, the walk-through or the booth, for the scene it was about. */
 export function talkHref(projectId: string, go: TalkGo): string {
   const scene = (id: string | null) => (id ? `?scene=${encodeURIComponent(id)}` : "");
   if (go.to === "fill") return `/p/${projectId}/film/fill${scene(go.scene)}`;
+  if (go.to === "rhythm") return `/p/${projectId}/film/rhythm${go.url ? `?url=${encodeURIComponent(go.url)}` : ""}`;
   if (go.to === "look") return `/p/${projectId}/film/look${scene(go.scene)}`;
   return `/p/${projectId}/film/booth${go.line ? `?line=${encodeURIComponent(go.line)}` : ""}`;
 }

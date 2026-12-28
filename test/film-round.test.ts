@@ -16,7 +16,7 @@ import { filmChanges, watchFilm, type WatchStep } from "../src/film-watch.ts";
 import { undoOne } from "../src/film-watch-store.ts";
 import { createFilmFromScript, filmNow, getFilmPlan } from "../src/film-store.ts";
 import { putBack, scriptsBefore, swapIn } from "../src/film-swap-store.ts";
-import { scriptToFilm } from "../src/film-script.ts";
+import { scriptToFilm, unquoted } from "../src/film-script.ts";
 import type { Redo } from "../src/film-write.ts";
 
 const SAY = ["He told everybody he had never been late.", "Nobody at the desk believed him at all.", "They waited, and then they gave up on him.", "She wrote it down in a small green book.", "It was the third time that week.", "Every one of them had seen it before."];
@@ -46,6 +46,10 @@ function dice(seed: number) {
 const flat = (parts: string[]): string[] => parts.map((p) => p.trim().split("\n").sort().join("\n"));
 const lays = (script: string): boolean => { try { scriptToFilm({ script, title: "T" }); return true; } catch { return false; } };
 const undoes = (s: WatchStep): Redo => (s.did === "changed" ? { do: "put", find: s.to!, at: s.now!, text: s.from! } : s.did === "new" ? { do: "out", find: s.to!, at: s.now! } : s.did === "out" ? { do: "in", text: s.from!, after: s.after } : { do: "move", find: s.to!, at: s.now!, after: s.after });
+
+test("a quote inside somebody's own words keeps its closing mark, however often it is read back", async () => {
+  assert.deepEqual(['"McLuhan: “Television is an x-ray.”"', "“The countdown reaches zero.”", '"He was never late,"', '"He said “no” and left."', '"I was “late'].map(unquoted), ["McLuhan: “Television is an x-ray.”", "The countdown reaches zero.", "He was never late,", "He said “no” and left.", "I was “late"]);
+});
 
 test("a film changed at random is what was asked for each time, and each change undone by itself or put back is the film before it", async () => {
   const { R, pick, shot } = dice(7), seen = { asked: 0, undone: 0, back: 0 };

@@ -17,7 +17,7 @@ import type { Still } from "./film-pitch.ts";
 import { sceneDirection, setStyle, SCENE_OFFER, type SceneRoom } from "./film-style.ts";
 import { isDirection } from "./film-direction.ts";
 import { canonical, type Route } from "./film-route.ts";
-import type { Wide } from "./film-wide.ts";
+import { setRoom, type Wide } from "./film-wide.ts";
 import { addSpace, switchWide } from "./film-store.ts";
 import { ulid } from "./id.ts";
 import type { ComputedFilm } from "./film-plan.ts";
@@ -189,7 +189,7 @@ export async function sayToFilm(
   if (isEditorPass(text) && (await edited("read"))) return { go: null, scope };
   let a: TalkAnswer & { style?: string } = answer(film.film, film.targetS, text, scope, film.busy, film.ceilingUsd, film.wide, undefined, film.gen, film.stills);
   /* Said like an edit, and not one of the conversation's own things to do: read by a model, and done. What it can't make an edit of is answered as it always was. */
-  if (!a.rule && !a.finish && !a.space && !a.go && !a.ask && isEditish(text) && (await edited("read"))) return { go: null, scope };
+  if (!a.rule && !a.finish && !a.room && !a.space && !a.go && !a.ask && isEditish(text) && (await edited("read"))) return { go: null, scope };
   /* A direction, in a film told as scenes, is about the scenes (src/film-style.ts): the open one made again that way, or the whole film's style. Where a part it covers is told as shots, it is planned as it always was. */
   const staged = (words: string, sc: string | null): void => {
     const s = film.scenes?.told.size ? sceneDirection(film.film, words, sc, film.scenes) : null;
@@ -219,6 +219,7 @@ export async function sayToFilm(
   /* A rule asked for is switched before it is said to be. */
   if (a.rule) await switchWide(db, projectId, a.rule.rule, a.rule.on, now);
   if (a.finish) await setFinish(db, projectId, a.finish.to, a.finish.was, now);
+  if (a.room) await setRoom(db, projectId, a.room, now);
   if (a.space) await addSpace(db, projectId, a.space.section, a.space.by, now);
   /* And the film's style is kept before it is said to be. */
   if (a.style) await setStyle(db, projectId, a.style, now);

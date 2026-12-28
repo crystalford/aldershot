@@ -108,7 +108,7 @@ import { cantAsk, keptPiece, questionBeat, questionSearches, subjectOf } from ".
 import { fitting, meet, usable, usePiece } from "./material-use.ts";
 import { renderCollect, renderMaterial, type MaterialPageData } from "./ui/pages/material.ts";
 import { isLens, renderAddPart, renderFilm, shotThumb, type Lens } from "./ui/pages/film.ts";
-import { getWide, setWide, isWideRule } from "./film-wide.ts";
+import { getWide, setRoom, setWide, isWideRule } from "./film-wide.ts";
 import { isToldWay, setTold, TOLD_FIRST, type ToldWay } from "./film-wide.ts";
 /** The way of telling a form or the box asked for, or the first choice when it asked for none. */
 const toldAsked = (v: unknown): ToldWay => (isToldWay(v) ? v : TOLD_FIRST);
@@ -153,6 +153,11 @@ import { landedSince } from "./film-away.ts";
 import { sceneFrameAt } from "./ui/pages/film-board.ts";
 import { watchFilm } from "./film-watch.ts";
 import { askEdit, editFilm } from "./film-edit-run.ts";
+import { isRoom } from "./film-pace.ts";
+import { takeOn } from "./film-rhythm.ts";
+import { isRhythmJob, rhythmSection } from "./film-rhythm-job.ts";
+import { askRhythm, keepRhythmFile, putRhythm, rhythmAgain, rhythmArrived, rhythmNow, rhythmsOf } from "./film-rhythm-store.ts";
+import { renderRhythm, RHYTHM_BIG } from "./ui/pages/film-rhythm.ts";
 import { becauseNow, doWatch, watchAsk } from "./film-watch-store.ts";
 import { putBack, scriptsBefore, seeSwap, setAside, swapIn, useAside } from "./film-swap-store.ts";
 import { renderSwap, type SwapPageData } from "./ui/pages/film-swap.ts";
@@ -3693,6 +3698,74 @@ app.post("/p/:id/film/shot/pixabay", async (c) => {
  * here, licence and all, so a film that can't be used says so at once; the
  * copying and the going through are the job's.
  */
+const goThroughRhythm = async (c: Ctx, userId: string, projectId: string, id: string): Promise<void> => {
+  const job = await createJob(c.env.DB, { user_id: userId, type: "rhythm", ref_id: id });
+  await dispatch(c.env, c.executionCtx, { type: "film-rhythm", jobId: job.id, userId, projectId, id });
+};
+/**
+ * CUT IT LIKE THIS ONE (src/film-rhythm-store.ts, decision 146): the page, a
+ * video given to it by its link or as a file, and what of it is put on the
+ * film.
+ */
+app.get("/p/:id/film/rhythm", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  const plan = project && (await getFilmPlan(c.env.DB, project.id));
+  if (!project || !plan) return c.notFound();
+  const db = c.env.DB, [now, rows, computer] = await Promise.all([filmNow(db, project.id, plan), rhythmsOf(db, project.id), mayFetch(user) ? fetcherStatus(db, user.id) : null]);
+  const one = rows.find((r) => r.id === c.req.query("id")) ?? rows[0] ?? null, film = watchFilm(now);
+  const fetching = one && !one.key && !one.rhythm ? await jobForShot(db, project.id, { section: rhythmSection(one.id), i: 0 }) : null, going = one ? await jobNow(db, "rhythm", one.id) : null;
+  const at = one ? rhythmNow(one, fetching) : null, taken = one?.rhythm ? takeOn(film, one.rhythm, now.wide?.room ?? "usual") : null;
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Rhythm", email: user.email }, renderRhythm({
+    projectId: project.id, computer: Boolean(computer?.on), problem: c.req.query("why") ?? null, url: (c.req.query("url") ?? "").slice(0, 500), film, one, at, step: going?.running ? going.step : null, taken,
+    refs: taken ? taken.stays.map((s) => film.shots[s.n - 1].k) : [], others: rows.filter((r) => r.id !== one?.id && r.rhythm),
+  })));
+});
+app.post("/p/:id/film/rhythm", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project || !(await getFilmPlan(c.env.DB, project.id))) return c.notFound();
+  const f = await c.req.parseBody(), text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : ""), here = `/p/${project.id}/film/rhythm`;
+  if (text("use")) return c.redirect((await putRhythm(c.env.DB, project, text("use"))) ? `/p/${project.id}/film?watch=1` : `${here}?id=${encodeURIComponent(text("use"))}`, 303);
+  if (text("again")) {
+    if ((await rhythmAgain(c.env.DB, project.id, text("again"))) === "go") await goThroughRhythm(c, user.id, project.id, text("again"));
+    return c.redirect(`${here}?id=${encodeURIComponent(text("again"))}`, 303);
+  }
+  const asked = await askRhythm(c.env.DB, user.id, project.id, text("url"), mayFetch(user) && (await fetcherStatus(c.env.DB, user.id)).on);
+  if ("problem" in asked) return c.redirect(`${here}?why=${asked.problem}`, 303);
+  if (asked.go) await goThroughRhythm(c, user.id, project.id, asked.id);
+  return c.redirect(`${here}?id=${asked.id}`, 303);
+});
+app.put("/p/:id/film/rhythm/file", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project || !(await getFilmPlan(c.env.DB, project.id))) return c.json({ error: "that film isn't here any more" }, 404);
+  const mime = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  if (!CLIP_MIMES.includes(mime)) return c.json({ error: "That isn’t a video this can read: an MP4, a MOV or a WebM." }, 415);
+  if (Number(c.req.header("content-length")) > CLIP_MAX_BYTES) return c.json({ error: RHYTHM_BIG }, 413);
+  const bytes = await c.req.arrayBuffer();
+  if (!bytes.byteLength) return c.json({ error: "The file was empty." }, 400);
+  if (bytes.byteLength > CLIP_MAX_BYTES) return c.json({ error: RHYTHM_BIG }, 413);
+  const id = ulid(), key = `u/${user.id}/films/${project.id}/rhythm/${id}.mp4`;
+  await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mime } });
+  await keepRhythmFile(c.env.DB, user.id, project.id, id, c.req.query("name") ?? "", key);
+  await goThroughRhythm(c, user.id, project.id, id);
+  return c.json({ go: `/p/${project.id}/film/rhythm?id=${id}` });
+});
+/** How much room the film leaves after each line (src/film-pace.ts), from Rules. */
+app.post("/p/:id/film/room", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  if (isRoom(f.room)) await setRoom(c.env.DB, project.id, f.room);
+  return c.redirect(`/p/${project.id}/film?lens=rules#room`, 303);
+});
+
 app.post("/p/:id/film/reel", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -4039,6 +4112,13 @@ app.post("/fetcher/:id/:step{begin|finish|fail}", async (c) => {
     return c.json({ ok: true, line: `${done.line} Added to your footage and being read.` });
   }
   /* A piece of material (src/material.ts): the piece reads its file off the job, so there is nothing to put anywhere. */
+  /* A video a film is to be cut like: measured, and gone (src/film-rhythm-store.ts). */
+  if (isRhythmJob(j.section)) {
+    const id = await rhythmArrived(c.env.DB, j);
+    if (!id) { if (j.r2_key) await c.env.MEDIA.delete(j.r2_key).catch(() => undefined); return c.json({ ok: true, line: `${done.line} Nothing was waiting for it.` }); }
+    await goThroughRhythm(c, user.id, j.project_id, id);
+    return c.json({ ok: true, line: `${done.line} Being measured.` });
+  }
   if (isMaterialJob(j.section)) return c.json({ ok: true, line: `${done.line} In your material.` });
   /* On the shot it was for, if that shot is still waiting for that find. */
   const plan = await getFilmPlan(c.env.DB, j.project_id);

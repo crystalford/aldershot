@@ -59,6 +59,13 @@ test("a shot that is new, one taken out, one said another way and one with anoth
   assert.match(steps[0].more, /It was “He walked in at nine/);
 });
 
+test("a quiet shot brought down is cut shorter, one given more stays longer, and one that starts somewhere else is another part", async () => {
+  const quiet = (what: string, at: string): string => `[quiet: ${what} | ${v(what.toLowerCase())} | ${at} | A | free]`, f = await film(script(HE, "[quiet: A black frame | 20 seconds]", STREET, quiet("Hall", "0:05-0:17"), DOOR, quiet("Lift", "0:05-0:17"), LAST));
+  const { steps } = await f.steps(script(HE, "[quiet: A black frame | 3 seconds]", STREET, quiet("Hall", "0:05-0:20"), DOOR, quiet("Lift", "0:09-0:12"), LAST));
+  assert.deepEqual(steps.map((s) => [s.says, s.tag]), [["Cut shorter", "Shorter"], ["Stays longer", "Longer"], ["Uses another part of the clip", "New part"]]);
+  assert.match(steps[0].more, /^3 seconds, it was 20 seconds/);
+});
+
 test("ACCEPTANCE: one of them undone by itself puts that shot back and keeps the rest, and done again puts it on again", async () => {
   const f = await film(script(HE, STREET, TEACHER, DOOR, LAST)), next = script(HE, `${TEACHER}\n[closer: "exactly"]`, STREET, `${DOOR}\n[stutter]`), { a, steps } = await f.steps(next);
   assert.deepEqual(steps.map((s) => s.did), ["moved", "changed", "changed", "out"]);
