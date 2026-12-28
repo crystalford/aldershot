@@ -160,9 +160,54 @@ function Run-Job($job) {
   Remove-Item -Force -ErrorAction SilentlyContinue $out
 }
 
+# The small pictures YouTube keeps of a video, for looking at it before any of
+# it is fetched: the sheets that hold the moments asked for, and nothing else.
+function Run-Frames($look) {
+  $yt = Join-Path $Bin 'yt-dlp.exe'
+  Log ("Looking at {0}" -f $look.ask)
+  $ErrorActionPreference = 'Continue'
+  $said = @(& $yt '--no-playlist' '--no-warnings' '--simulate' '-f' 'sb0/sb1/sb2' '--print' '%(.{title,channel,duration,upload_date,rows,columns,fps,width,height,fragments})j' '--' $look.ask 2>&1)
+  $ErrorActionPreference = 'Stop'
+  $json = ($said | Where-Object { $_ -is [string] -and $_.StartsWith('{') } | Select-Object -Last 1)
+  if (-not $json) {
+    $why = ($said | ForEach-Object { "$_" } | Where-Object { $_ -cmatch '^ERROR' } | Select-Object -Last 1)
+    if (-not $why) { $why = 'YouTube has no pictures of it' }
+    throw $why
+  }
+  $v = $json | ConvertFrom-Json
+  $frags = @($v.fragments)
+  if ($frags.Count -lt 1 -or -not $v.fps) { throw 'YouTube has no pictures of it' }
+  $every = 1.0 / [double]$v.fps
+  $each = [int]$v.rows * [int]$v.columns
+  $secs = [double]$v.duration
+  $from = 0.0; if ($null -ne $look.from) { $from = [Math]::Min([double]$look.from, $secs) }
+  $to = $secs; if ($null -ne $look.to) { $to = [Math]::Max($from, [Math]::Min([double]$look.to, $secs)) }
+  $want = @()
+  for ($k = 0; $k -lt [int]$look.frames; $k++) {
+    $f = [Math]::Floor(($from + ($to - $from) * ($k + 0.5) / [int]$look.frames) / $every + 0.5)
+    $n = [int][Math]::Min($frags.Count - 1, [Math]::Floor($f / $each))
+    if ($want -notcontains $n) { $want += $n }
+  }
+  $got = @()
+  foreach ($n in $want) {
+    $pic = Join-Path $Tmp ("look-{0}-{1}.jpg" -f $look.look, $n)
+    try {
+      Invoke-WebRequest -UseBasicParsing -Uri $frags[$n].url -OutFile $pic
+      Invoke-RestMethod -Method Put -Uri ("{0}/fetcher/look/{1}/sheet/{2}" -f $Site, $look.look, $n) -Headers $Headers -ContentType 'image/jpeg' -InFile $pic | Out-Null
+      $got += $n
+    } catch { Log ("Sheet {0}: {1}" -f $n, $_.Exception.Message) }
+    Remove-Item -Force -ErrorAction SilentlyContinue $pic
+  }
+  if ($got.Count -lt 1) { throw 'None of its pictures could be fetched' }
+  # As UTF-8 bytes: sent as text, Windows PowerShell turns every letter it has no old code for into a question mark.
+  $body = @{ title = "$($v.title)"; channel = "$($v.channel)"; secs = $secs; date = "$($v.upload_date)"; w = [int]$v.width; h = [int]$v.height; rows = [int]$v.rows; cols = [int]$v.columns; every = $every; sheets = @($got) } | ConvertTo-Json -Compress
+  Invoke-RestMethod -Method Post -Uri ("{0}/fetcher/look/{1}" -f $Site, $look.look) -Headers $Headers -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($body)) | Out-Null
+}
+
 # Look something up for Scout: a YouTube search, or what is said in a video.
 # Only words come back: nothing is downloaded but the caption file.
 function Run-Look($look) {
+  if ($look.kind -eq 'frames') { Run-Frames $look; return }
   $yt = Join-Path $Bin 'yt-dlp.exe'
   $base = Join-Path $Tmp ("look-{0}" -f $look.look)
   Remove-Item -Force -ErrorAction SilentlyContinue "$base*"

@@ -2489,7 +2489,7 @@ function json(res, code, obj) {
  * of a file, in the framing it is shown in, with its label under it. One that
  * can't be read is left dark with its label, so the numbers still say which.
  */
-const LOOK = { w: 384, h: 216, bar: 26, cols: 3, most: 12 };
+const LOOK = { w: 384, h: 216, bar: 26, cols: 3, most: 24 };
 async function lookAt(body, res) {
   const tiles = (Array.isArray(body.tiles) ? body.tiles : []).slice(0, LOOK.most);
   if (!tiles.length) return jsonError(res, 400, { error: "nothing to look at" });
