@@ -47,6 +47,7 @@ import { ensureV2Schema } from "./schema.ts";
 import { clearCookie, consumeToken, mintSession, sessionCookie, startLogin } from "./auth.ts";
 import { renderConfirm, renderLanding, renderSignIn } from "./ui/pages/landing.ts";
 import { renderManual } from "./ui/pages/manual.ts";
+import { renderGuide } from "./ui/pages/guide.ts";
 import { renderNotFound } from "./ui/pages/not-found.ts";
 import { renderReceiptsAdmin } from "./ui/pages/receipts-admin.ts";
 import { clearStateCookie, finishGoogle, googleConfigured, startGoogle, stateCookie, stateFrom, stateMatches } from "./oauth.ts";
@@ -160,7 +161,8 @@ import { askPile, finished, getPile, makePile, pileFor, pilesOf, putPileAway, sa
 import { looseIn, type PileDoc } from "./pile.ts";
 import { allow, ASK_MS, askMark, askMarked, backWith, challenge, connections, didLately, disconnect, keyUser, MCP_PATH, nextCookie, nextFrom, OAuthError, protectedResource, readAsk, registerClient, serverMetadata, token } from "./connect-auth.ts";
 import { E as MCP_E, mcpAnswer } from "./connect-mcp.ts";
-import { connectServer } from "./connect-tools.ts";
+import { connectServer, TOOLS } from "./connect-tools.ts";
+import { GUIDE, guideText } from "./guide.ts";
 import { ALLOW, renderAllow, renderConnectStop } from "./ui/pages/connect.ts";
 import { secretOf } from "./auth.ts";
 import { pasted, readPileFile } from "./pile-read.ts";
@@ -10533,6 +10535,12 @@ app.get("/manual", async (c) => {
   const limitUsd = visitor ? (await underLimit(c.env.DB, visitor.id)).capUsd : DEFAULT_LIMIT_USD;
   return c.html(renderManual({ signedIn: !!visitor, limitUsd }));
 });
+/** Everything it can do, one thing at a time (src/guide.ts): as a page, and as the plain text a chat or anything else can read. Public, as the Manual is. */
+app.get("/manual/all", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  return c.html(renderGuide({ groups: GUIDE, tools: TOOLS, signedIn: !!(await currentUser(c.env, c.req.header("cookie"))) }));
+});
+app.get("/manual/all.md", (c) => c.body(guideText(TOOLS), 200, { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=3600" }));
 
 /**
  * THE OWNER'S OWN MATERIALS — /house (src/materials.ts, decision 82): the

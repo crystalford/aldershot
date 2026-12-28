@@ -52,6 +52,7 @@ import { looseIn } from "./pile.ts";
 import { makePile } from "./pile-store.ts";
 import { fmt } from "./rules.ts";
 import { wrote } from "./connect-auth.ts";
+import { guideFor, guideText } from "./guide.ts";
 import type { McpServer, ToolDef, ToolResult } from "./connect-mcp.ts";
 
 export const INSTRUCTIONS = [
@@ -59,6 +60,7 @@ export const INSTRUCTIONS = [
   "To start a film, call start_film with the whole script. Call script_format first to see how to say what is seen under each line (a clip with its link and times, a photo, a drawing, a quiet shot).",
   "Only use links and times the person gave you or that you found and can point to. Never make one up: Aldershot shows every link as the person's own and unchecked.",
   "find_words finds every time something is said in the videos a film links to. Use it for exact quotes and their times instead of guessing.",
+  "manual says everything Aldershot can do and what to write for each: editing moves like freezing somebody or matching faces across cuts, sound, music, rules. Read it when somebody asks what is possible, and before suggesting how a film could be cut better.",
   "You can see a film: look_at_film shows twelve shots at a time by number, look_at_shot shows one shot's video frame by frame with its times, and change_shot changes one shot. Look before you choose a moment in a video, and look at what you changed.",
   "To change a film that exists, read it with get_film, call preview_script_change to see what would change, and tell the person before calling change_script. The script before is kept and put_script_back restores it.",
   "A project can also be a collection: clips, quotes, figures, notes and questions kept in no order before there is a script. Start one with start_collecting. Before writing or changing any script, call read_material for the project: it has what the person collected and what Aldershot's Scout found, which may not be in your conversation. Say what is there that the script doesn't use, or that disagrees with it. When you find something worth keeping, save it with add_material as you go.",
@@ -78,6 +80,7 @@ export const TOOLS: readonly ToolDef[] = [
   def("look_at_shot", "Look at one shot's video", "Twelve frames of the video on one shot, across the part it uses and a few seconds either side, each with its time in the video. For choosing a better moment, or checking what is in one.", { film_id: FILM_ID, shot: SHOT }, ["film_id", "shot"], false),
   def("find_words", "Find every time words are said", "Every time a word or a phrase is said in the videos a film links to, with its time and the words round it: for a supercut, or for finding a quote. Their own computer reads the videos' captions, so the first time takes a few minutes; call it again for the rest. Works for a film or a collection.", { film_id: str("The project's id, from list_films."), words: str("The word or the phrase, as it is said."), videos: { type: "array", maxItems: 40, items: { type: "string" }, description: "Links to the videos to look in, when it isn't the ones the film links to." } }, ["film_id", "words"], false),
   def("change_shot", "Change one shot", "Changes one shot and leaves the rest of the film alone. Give its whole part of the script as it should be: the words said, then what is seen under them, as in script_format. Tell the person what will change first. put_script_back undoes it.", { film_id: FILM_ID, shot: SHOT, starts: str("The first few words said on the shot as it is now, or of what is seen when nothing is said, so the right one is changed."), text: str("The shot's whole part of the script as it should be. Several paragraphs make several shots.") }, ["film_id", "shot", "starts", "text"], true),
+  def("manual", "Read what Aldershot can do", "The manual: everything Aldershot can do, what each thing is for, and what to write in a script to get it. With no topic it lists the names. Read it before saying something can't be done, and before suggesting how a film could be cut.", { topic: str("A thing's name or a part of one, like face lock, music or clips. “all” for the whole manual.") }, [], false),
   def("script_format", "How to write a script", "How a script says what is seen under each line. Read this before writing a script for start_film, add_to_film or change_script.", {}, [], false),
   def("start_film", "Start a film", "Makes a new film from a script and returns its link. The words are laid out as shots exactly as written; nothing is rewritten.", { title: str("What the film is called."), script: SCRIPT, claim: str("What the film argues, in one sentence. Optional.") }, ["title", "script"], true),
   def("add_to_film", "Add to a film", "Adds new sections to the end of a film from more script. What is there already is not touched.", { film_id: FILM_ID, script: str("The new sections only, in the same form as a whole script.") }, ["film_id", "script"], true),
@@ -232,6 +235,10 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!done) return no(NO_FILM);
       await wrote(db, userId, grant, "change_shot", `Changed shot ${x.n} of “${f.project.title}”`, f.project.id);
       return say([`Shot ${x.n} of “${f.project.title}” is changed. It was:\n${part.was}`, await fetching(f.project.id), link(f.project.id)].filter(Boolean).join("\n"));
+    },
+    async manual(a) {
+      const topic = given(a, "topic", 120);
+      return say(/^\s*(?:all|everything)\s*$/i.test(topic) ? guideText(TOOLS) : guideFor(topic));
     },
     async script_format() {
       return say(HANDOFF);

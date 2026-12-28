@@ -219,11 +219,13 @@ export const COVERS_MOST = 6, BLEEPS_MOST = 20, BLEEP_LONGEST_S = 5;
 /** The slowest a clip is run, and the most words in its corner. */
 export const RATE_LEAST = 0.25, CORNER_MOST = 24;
 const isBox = (b: unknown): b is Box => Array.isArray(b) && b.length === 4 && b.every((n) => typeof n === "number" && n >= 0 && n <= 1) && b[0] < b[2] && b[1] < b[3];
+/** What one is made of. Each has an entry in the manual (src/guide.ts). */
+export const LOOK_KEYS = ["place", "rate", "corner", "bleep", "cover", "stop", "freeze", "face"] as const satisfies ReadonlyArray<keyof ClipLook>;
 /** A look as a rule or a row holds it: only what one is made of, or null. */
 export function lookOf(v: unknown): ClipLook | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>, keys = Object.keys(o);
-  if (!keys.length || keys.some((k) => k !== "place" && k !== "rate" && k !== "corner" && k !== "bleep" && k !== "cover" && k !== "stop" && k !== "freeze" && k !== "face")) return null;
+  if (!keys.length || keys.some((k) => !(LOOK_KEYS as readonly string[]).includes(k))) return null;
   if ((o.freeze !== undefined && o.freeze !== true) || (o.face !== undefined && o.face !== true)) return null;
   if (o.stop !== undefined && !(typeof o.stop === "number" && Number.isFinite(o.stop) && o.stop > 0)) return null;
   if (o.cover !== undefined && !(Array.isArray(o.cover) && o.cover.length > 0 && o.cover.length <= COVERS_MOST && o.cover.every(isBox))) return null;

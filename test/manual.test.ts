@@ -109,8 +109,8 @@ test("it says less than the canvas wherever the build does less", () => {
   /* Traced is built (src/scout-trace.ts). */
   assert.match(html, />Traced</);
   assert.doesNotMatch(html, />Traced<span[^>]*>Planned</);
-  /* Of the canvas's fifteen devices, the two the player plays are built. */
-  assert.deepEqual([...html.matchAll(/title="Built"[^>]*>([^<]+)</g)].map((m) => m[1]), ["Held", "Words that move"]);
+  /* Of the canvas's fifteen devices, the ones the player plays are built. */
+  assert.deepEqual([...html.matchAll(/title="Built"[^>]*>([^<]+)</g)].map((m) => m[1]), ["Held", "Montage", "Words that move", "Read it on screen", "Speed ramp", "Cut to music", "Cutaways", "Let it breathe"]);
 });
 
 test("the bar and the limit: a visitor is offered the way in, and someone signed in their own number", () => {

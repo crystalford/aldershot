@@ -2159,6 +2159,13 @@ const SIGNED_OFF = new Map([
   ["Face Lock is on, but matching the others would blow this clip up until it was soft, so it plays as it was shot.", "Face Lock on a shot's clips (src/face-lock.ts, decision 114): the button, what it does, and how it went. From the owner, 27 Dec 2026: \"let's start at the top. Let's start with this. Face lock layer\". The prototype has no faces held across a cut."],
   ["Face Lock on", "Face Lock on a shot's clips (src/face-lock.ts, decision 114): the button, what it does, and how it went. From the owner, 27 Dec 2026: \"let's start at the top. Let's start with this. Face lock layer\". The prototype has no faces held across a cut."],
   ["Face Lock off", "Face Lock on a shot's clips (src/face-lock.ts, decision 114): the button, what it does, and how it went. From the owner, 27 Dec 2026: \"let's start at the top. Let's start with this. Face lock layer\". The prototype has no faces held across a cut."],
+  ["Everything it can do", "Everything it can do, at /manual/all (src/guide.ts, decision 115). The owner, 27 Dec 2026: \"we should have some sort of manual or something that mcps can read (and users) that go through all this stuff all the capabilities\". The canvas has only the Manual itself."],
+  ["Each thing Aldershot can do, what it's for, and what to write or press. Copy an example into a script and change it.", "Everything it can do, at /manual/all (src/guide.ts, decision 115). The owner, 27 Dec 2026: \"we should have some sort of manual or something that mcps can read (and users) that go through all this stuff all the capabilities\". The canvas has only the Manual itself."],
+  ["A chat connected to your account can read all of this, and use it. Ask it what a film could do with.", "Everything it can do, at /manual/all (src/guide.ts, decision 115). The owner, 27 Dec 2026: \"we should have some sort of manual or something that mcps can read (and users) that go through all this stuff all the capabilities\". The canvas has only the Manual itself."],
+  ["Find something: faces, music, title…", "Everything it can do, at /manual/all (src/guide.ts, decision 115). The owner, 27 Dec 2026: \"we should have some sort of manual or something that mcps can read (and users) that go through all this stuff all the capabilities\". The canvas has only the Manual itself."],
+  ["Nothing here is called that. It may be something Aldershot can't do yet.", "Everything it can do, at /manual/all (src/guide.ts, decision 115). The owner, 27 Dec 2026: \"we should have some sort of manual or something that mcps can read (and users) that go through all this stuff all the capabilities\". The canvas has only the Manual itself."],
+  ["When", "Everything it can do, at /manual/all (src/guide.ts, decision 115). The owner, 27 Dec 2026: \"we should have some sort of manual or something that mcps can read (and users) that go through all this stuff all the capabilities\". The canvas has only the Manual itself."],
+  ["Where", "Everything it can do, at /manual/all (src/guide.ts, decision 115). The owner, 27 Dec 2026: \"we should have some sort of manual or something that mcps can read (and users) that go through all this stuff all the capabilities\". The canvas has only the Manual itself."],
   ["Freeze it", "A clip stopped where he had got to while the narrator talks (src/film-player.ts, decision 108). From the same list: \"Phil stops mid-word, his sound drops away, the colour drains, and it slowly pushes in on his face while you talk\". Not in the prototype."],
   ["Let it play", "A clip stopped where he had got to while the narrator talks (src/film-player.ts, decision 108). From the same list: \"Phil stops mid-word, his sound drops away, the colour drains, and it slowly pushes in on his face while you talk\". Not in the prototype."],
   ["It is stopped on the last frame of the clip before it. The colour goes out of it and it moves in slowly while you talk.", "A clip stopped where he had got to while the narrator talks (src/film-player.ts, decision 108). From the same list: \"Phil stops mid-word, his sound drops away, the colour drains, and it slowly pushes in on his face while you talk\". Not in the prototype."],
@@ -4011,8 +4018,9 @@ async function checkStrings() {
     // full standalone document with its own 1080px column, straight out of
     // Landing.dc.html — the 960 law governs the app shell. manual.ts is the
     // same kind of page: the public Manual, a full document with the canvas's
-    // own 1080px column and its 620px measure (Manual.dc.html).
-    const rogue = UI_FILES.filter((f) => !f.endsWith('shell.ts') && !f.endsWith('tokens.ts') && !f.endsWith('landing.ts') && !f.endsWith('manual.ts'))
+    // own 1080px column and its 620px measure (Manual.dc.html), and guide.ts
+    // is its other half, in the same column.
+    const rogue = UI_FILES.filter((f) => !f.endsWith('shell.ts') && !f.endsWith('tokens.ts') && !f.endsWith('landing.ts') && !f.endsWith('manual.ts') && !f.endsWith('pages/guide.ts'))
       .filter((f) => {
         const src = fs.readFileSync(f, 'utf8');
         if (/(?<!min-)width:\s*min\(9\d\dpx/.test(src)) return true;
