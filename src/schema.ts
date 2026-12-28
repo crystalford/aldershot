@@ -744,6 +744,7 @@ const STATEMENTS: string[] = [
      came_on TEXT NOT NULL,
      moves TEXT,
      aside TEXT NOT NULL,
+     because TEXT,
      created_at INTEGER NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS film_scripts_by_film ON film_scripts(project_id, created_at)`,
@@ -2388,6 +2389,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "film_clips", column: "face", ddl: "ALTER TABLE film_clips ADD COLUMN face TEXT" },
   /* How bright and how coloured it is, for matching the film's clips to each other (src/film-light.ts). */
   { table: "film_clips", column: "light", ddl: "ALTER TABLE film_clips ADD COLUMN light TEXT" },
+  /* Why an editor going over the film did each thing (src/film-edit.ts, becauseOf), by the shot it was. */
+  { table: "film_scripts", column: "because", ddl: "ALTER TABLE film_scripts ADD COLUMN because TEXT" },
   { table: "film_scripts", column: "moves", ddl: "ALTER TABLE film_scripts ADD COLUMN moves TEXT" },
 ];
 

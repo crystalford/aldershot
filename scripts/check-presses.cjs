@@ -1956,7 +1956,12 @@ async function main() {
       if (!/\[closer: "never"\]/.test(await part(1))) return "the shot is: " + (await part(1));
       if (!/Jumps in on “never”/.test(await page.locator(".fw-steps").innerText())) return "it says: " + (await page.locator(".fw-steps").innerText());
       await page.locator(".fw-keep").click();
+      /* Where an editor went over the film (decision 145), the reason is beside what it was for. The editor is a model's, so its reason is put on the page here as the page would have it. */
+      await page.route("**/p/" + id + "/film", async (r) => { const got = await r.fetch(), t = await got.text(); return r.fulfill({ response: got, body: t.replace('"mark":', '"because":{"s1:1":"It is the word he is wrong about."},"mark":') }); });
       await say("undo that");
+      const beside = await until(async () => /It is the word he is wrong about\./.test((await page.locator("#film-watch[open] .fw-step .fw-more").first().textContent().catch(() => "")) || "") || "the reason isn't beside the change", 15000);
+      await page.unroute("**/p/" + id + "/film");
+      if (beside !== true) return beside;
       const back = await until(async () => !/closer/.test(await part(1)) || "undo didn't", 15000);
       if (back !== true) return back;
       await page.waitForTimeout(400);

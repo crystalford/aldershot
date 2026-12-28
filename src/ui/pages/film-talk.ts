@@ -481,12 +481,15 @@ if (talk) {
     w.appendChild(b);
     return w;
   };
-  const thinking = () => {
+  /* The one thing said here that takes a while (src/film-edit.ts, EDITOR_SAY). */
+  const EDITOR_SAY = /^go over the whole film/i;
+  const thinking = (says) => {
     const w = document.createElement("div");
     w.className = "film-dots";
     w.setAttribute("aria-label", "Working on it");
     w.style.cssText = "padding:4px 2px";
     w.innerHTML = "<span></span><span></span><span></span>";
+    if (says) { const t = document.createElement("em"); t.style.cssText = "margin-left:10px;font-style:normal;font-size:12.5px;color:rgba(236,236,241,0.6)"; t.textContent = says; w.append(t); }
     return w;
   };
   const toBottom = () => scroll.scrollTo({ top: scroll.scrollHeight, behavior: "smooth" });
@@ -633,7 +636,7 @@ if (talk) {
     if (f === form) { meant = null; follow(); }
     sending = true;
     if (said) list().appendChild(bubble(said));
-    const dots = thinking();
+    const dots = thinking(EDITOR_SAY.test(said) ? "Reading the whole film. This can take a minute." : "");
     list().appendChild(dots);
     toBottom();
     if (f === form) { box.value = ""; grow(); }

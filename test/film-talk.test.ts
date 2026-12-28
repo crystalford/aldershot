@@ -19,6 +19,7 @@ import { pictureNeed } from "../src/film-needs.ts";
 import { answer, lengthAnswer, saysWholeFilm, sceneCounts, sceneNeedAnswer, suggestions, talkBack, talkHref, voiceLeft } from "../src/film-talk.ts";
 import { answerOffer, filmNotes, filmTalk, sayToFilm } from "../src/film-talk-store.ts";
 import { renderFilm } from "../src/ui/pages/film.ts";
+import { EDITOR_SAY } from "../src/film-edit.ts";
 import { renderTalk, TALK_HELLO, TALK_SCRIPT, TALK_SEND } from "../src/ui/pages/film-talk.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
@@ -120,6 +121,7 @@ test("the suggestions are the canvas's, and only ones the conversation answers",
   /* With a picture on every shot there is nothing to fill, and it isn't offered. */
   const whole = { ...f, sections: f.sections.map((x) => ({ ...x, blocks: x.blocks.map((b) => ({ ...b, picture: { ...b.picture, status: "have" as const } })) })) };
   assert.ok(!suggestions(whole, null, NONE).includes("Fill the film"));
+  assert.ok(suggestions(whole, null, NONE).includes(EDITOR_SAY) && !suggestions(f, null, NONE).includes(EDITOR_SAY), "an editor is offered a film that is all there");
   assert.deepEqual(suggestions(f, null, NONE), ["Fill the film", "Make act two feel like an old documentary, NASA footage wherever it exists", "How much is left to record?"]);
   assert.deepEqual(suggestions(f, "s7", NONE), ["Look through what came back", "What does this scene need?", "Use real footage here wherever it exists"]);
   /* s4 has nothing real to look for, so real footage isn't offered there — Sketch isn't sent in Scout's place. */

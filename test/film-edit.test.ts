@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
-import { applyEdits, EDITS, editSystem, editUser, editView, ended, isEditish, isUndo, quickEdit, readEdits, type Edit } from "../src/film-edit.ts";
-import { editFilm, EDIT_UNREAD, editSaid } from "../src/film-edit-run.ts";
+import { applyEdits, becauseOf, EDITOR_MOST, EDITOR_OUT_MOST, EDITOR_SAY, editorEdits, editorSystem, EDITS, editSystem, editUser, editView, ended, isEditish, isEditorPass, isUndo, quickEdit, readEdits, type Edit } from "../src/film-edit.ts";
+import { editFilm, EDITOR_NONE, EDIT_UNREAD, editSaid } from "../src/film-edit-run.ts";
 import { sayToFilm } from "../src/film-talk-store.ts";
-import { watchFilm } from "../src/film-watch.ts";
+import { filmChanges, watchFilm } from "../src/film-watch.ts";
+import { becauseNow } from "../src/film-watch-store.ts";
 import { addFilmRule, createFilmFromScript, filmNow, getFilmPlan, overRule } from "../src/film-store.ts";
 import { filmTalk } from "../src/film-talk-store.ts";
 import { resolveFor } from "../src/models.ts";
@@ -122,6 +123,47 @@ test("what can't be done is said with why, and nothing is changed", async () => 
   assert.deepEqual([r?.did, r?.says, await parts(f)], [false, EDIT_UNREAD, was]);
   assert.equal(ended("Takes out “He was late.”"), "Takes out “He was late.”");
   assert.equal(ended("Puts it on “never”"), "Puts it on “never”.");
+});
+
+test("ACCEPTANCE: an editor goes over the whole film: a few moves, each with why, none that writes, and the reason is with the shot it was about", async () => {
+  for (const s of [EDITOR_SAY, "go over the film", "Look through the whole video as an editor would", "edit the whole film for me", "run through it"]) assert.ok(isEditorPass(s), s);
+  for (const s of ["go over what he said", "go over the bit about the door", "edit the title", "look at this", "tighten the middle"]) assert.ok(!isEditorPass(s), s);
+  const sys = editorSystem();
+  for (const no of ["- say:", "- add_line:", "- show:", "- title:", "- on_screen:", "- kept:", "- draw:"]) assert.ok(!sys.includes(no), no);
+  assert.ok(sys.includes("- hold:") && /haven't seen the pictures/.test(sys) && /No scores/.test(sys));
+
+  const f = await film(), a = await f.at(), asked: string[] = [];
+  const ask = async (s: string, u: string) => { asked.push(s, u); return { response: { edits: [
+    { shot: 2, do: "run_back", text: "never once", because: "The next line is what makes this false." },
+    { shot: 3, do: "say", text: "He was late every day.", because: "Better." },
+    { shot: 1, do: "take_out" },
+    { shot: 5, do: "light_sweep", because: "The film turns here." },
+    { shot: 9, do: "hold", because: "There is no shot nine." },
+  ] } }; };
+  const r = await editFilm(f.db, { userId: "u1", project: { id: f.id, title: "Late" }, said: EDITOR_SAY, ask, measured: () => ["Every shot is as long as the last: 1; 2; 3"] });
+  assert.equal(asked[0], sys);
+  assert.ok(asked[1].includes("- Every shot is as long as the last") && !asked[1].includes("http"));
+  const b = await f.at(), { steps } = filmChanges(a, b, 12);
+  assert.deepEqual(steps.map((s) => s.did).sort(), ["changed", "new"], "the one that writes and the one with no reason aren't made");
+  assert.match(r!.says, /^Done\. 2 things changed\..* Each one plays back with why, and you can undo any of them\.$/);
+  assert.deepEqual(await becauseNow(f.db, f.id), { [`after ${a.shots[1].k}`]: "The next line is what makes this false.", [a.shots[4].k]: "The film turns here." });
+  /* The next change of the film is somebody's own, with no reason to give. */
+  await f.say("undo that");
+  assert.equal(await becauseNow(f.db, f.id), null);
+  assert.deepEqual((await f.at()).shots.map((s) => s.t), a.shots.map((s) => s.t));
+
+  const none = await editFilm(f.db, { userId: "u1", project: { id: f.id, title: "Late" }, said: EDITOR_SAY, ask: async () => ({ response: { edits: [] } }) });
+  assert.deepEqual(none, { says: EDITOR_NONE, did: false });
+  const many = Array.from({ length: 12 }, (_, i): Edit => ({ shot: i + 1, do: i % 2 ? "take_out" : "hold", because: "So." }));
+  assert.deepEqual([editorEdits(many).length, editorEdits(many).filter((e) => e.do === "take_out").length], [EDITOR_MOST, EDITOR_OUT_MOST]);
+  assert.deepEqual(becauseOf(a, [{ shot: 2, do: "freeze", because: "x" }]), { [a.shots[1].k]: "x", [a.shots[2].k]: "x" }, "a stop is on the line after him");
+});
+
+test("said in the conversation, it is asked of the editor before anything else reads it", async () => {
+  const f = await film(), hows: string[] = [], now = await f.now();
+  await sayToFilm(f.db, f.id, { film: now.film, targetS: 60, busy: new Set(), ceilingUsd: null, edit: async (_t: string, how: string) => { hows.push(how); return how === "read" ? { says: "Done.", did: true } : null; } } as never, EDITOR_SAY, null);
+  assert.deepEqual(hows, ["rule", "read"]);
+  assert.equal((await filmTalk(f.db, f.id)).at(-1)!.text, "Done.");
 });
 
 test("a film whose script already can't be laid out says that, and doesn't blame the edit", async () => {

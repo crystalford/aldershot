@@ -23,7 +23,7 @@ import type { Wide } from "./film-wide.ts";
 
 /** A shot, as a page keeps it: where it is, its part of the script, how long it is on, and the headings it is the first under. */
 export interface WatchShot { k: string; t: string; d: number; h?: string; /** Its line is recorded. */ r?: 1 }
-export interface WatchFilm { /** What the script asks of the whole film. */ asks: string[]; shots: WatchShot[]; /** Which film it is, for putting all of it back over that one and no other. */ mark?: string }
+export interface WatchFilm { /** What the script asks of the whole film. */ asks: string[]; shots: WatchShot[]; /** Which film it is, for putting all of it back over that one and no other. */ mark?: string; /** Why an editor going over it did each thing, by the shot as it was (src/film-edit.ts, becauseOf). */ because?: Record<string, string> }
 /** One thing that was done. `now` is the shot in the film as it is, `was` as it was; `did` is what an undo is of. */
 export interface WatchStep {
   did: "changed" | "new" | "out" | "moved" | "film";
@@ -38,10 +38,10 @@ export interface WatchStep {
 }
 export const WATCH_MOST = 12;
 
-export const watchFilm = (now: Pick<FilmNow, "film" | "rules" | "takes"> & { wide?: Wide }): WatchFilm => {
+export const watchFilm = (now: Pick<FilmNow, "film" | "rules" | "takes"> & { wide?: Wide }, because?: Record<string, string> | null): WatchFilm => {
   const rec = new Set(now.takes.map((t) => `${t.ref.section}:${t.ref.i}`)), long = new Map(now.film.sections.flatMap((s) => s.blocks.map((b, i) => [`${s.id}:${i}`, b.dur] as const)));
   const asks = now.wide ? asksWritten(now.wide) : [], shots = partsOf(now).map(({ section, i, text, head }) => ({ k: `${section}:${i}`, t: text, d: Math.round((long.get(`${section}:${i}`) ?? 0) * 100) / 100, ...(head ? { h: head } : {}), ...(rec.has(`${section}:${i}`) ? { r: 1 as const } : {}) }));
-  return { asks, shots, mark: markOf(JSON.stringify([asks, shots.map((s) => [s.h, s.t])])) };
+  return { asks, shots, mark: markOf(JSON.stringify([asks, shots.map((s) => [s.h, s.t])])), ...(because ? { because } : {}) };
 };
 
 /** The film's script as it was, from what a page kept of it. */
