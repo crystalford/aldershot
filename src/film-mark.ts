@@ -5,14 +5,17 @@
  *
  * IT IS WHERE THE THING IS, NOT WHERE THE SCREEN IS. A picture that is pushed
  * in on, or jumped in on, takes its ring with it, and one round a face goes
- * where the face goes (src/film-faces.ts finds it). A place is in hundredths
- * of the screen as the shot starts, which is how somebody would point at a
- * still of it.
+ * where the face goes (src/film-faces.ts finds it), and one on anything else
+ * where that goes (src/film-follow.ts, decision 148). A place is in hundredths
+ * of the screen, as the picture is framed when the shot starts and as it
+ * stands when the mark comes up, which is how somebody would point at a still
+ * of it.
  *
  * DRAWN BY ONE FUNCTION. `markSvg` is the picture of a mark at a moment. The
  * page calls it as the film plays; the render machine is sent its source and
  * calls the same (container/render.mjs). So it closes over nothing.
  */
+import { followed, pointAt, type KeptPoint, type PointTrack } from "./film-follow.ts";
 import { holdAt, looked, type FaceHold, type KeptFace } from "./face-lock.ts";
 import type { Box } from "./film-plan.ts";
 import { FONT } from "./ui/tokens.ts";
@@ -28,6 +31,10 @@ export interface Mark {
   text?: string;
   /** The word it comes up on. */
   on?: string;
+  /** With no word to come up on, how many seconds into the shot it does. */
+  after?: number;
+  /** It stays on its place of the screen, and doesn't go with what was there (decision 148). */
+  stays?: true;
 }
 export const MARKS_MOST = 3, MARK_LETTERS = 60, RING_WIDE = 16;
 const ON_LETTERS = 60;
@@ -36,14 +43,14 @@ const ON_LETTERS = 60;
 export function markOf(v: unknown): Mark | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const m = v as Record<string, unknown>, short = (t: unknown, most: number): boolean => t === undefined || (typeof t === "string" && t.trim().length > 0 && t.length <= most);
-  if (Object.keys(m).some((k) => !["shape", "at", "text", "on"].includes(k)) || !MARK_SHAPES.includes(m.shape as "circle") || !short(m.text, MARK_LETTERS) || !short(m.on, ON_LETTERS)) return null;
+  if (Object.keys(m).some((k) => !["shape", "at", "text", "on", "after", "stays"].includes(k)) || (m.after !== undefined && !(typeof m.after === "number" && m.after >= 0.1 && m.after <= 120)) || (m.stays !== undefined && m.stays !== true) || !MARK_SHAPES.includes(m.shape as "circle") || !short(m.text, MARK_LETTERS) || !short(m.on, ON_LETTERS)) return null;
   const at = m.at;
   if (at !== "face" && !(Array.isArray(at) && (at.length === 2 || at.length === 3) && at.every((n, k) => typeof n === "number" && Number.isFinite(n) && n >= (k === 2 ? 3 : 0) && n <= (k === 2 ? 80 : 100)))) return null;
-  return { shape: m.shape as Mark["shape"], at: at === "face" ? "face" : [...(at as number[])], ...(m.text ? { text: m.text as string } : {}), ...(m.on ? { on: m.on as string } : {}) };
+  return { shape: m.shape as Mark["shape"], at: at === "face" ? "face" : [...(at as number[])], ...(m.text ? { text: m.text as string } : {}), ...(m.on ? { on: m.on as string } : {}), ...(m.after && !m.on ? { after: m.after as number } : {}), ...(m.stays ? { stays: true as const } : {}) };
 }
 
 /** A mark ready to be drawn, on a frame 960 across and 540 down. `path` is where it is, `fps` times a second from `at`: across, down, and how much closer the picture is than when the shot began. One place is a mark that stays put. */
-export interface DrawnMark { shape: Mark["shape"] | "sweep"; at: number; till: number; fps: number; path: number[]; /** Half the ring across and down, or how far from its point an arrow's head stops. */ rx: number; ry: number; lines: string[]; /** Which way from it its words are, across and down. */ side: [number, number] }
+export interface DrawnMark { shape: Mark["shape"] | "sweep" | "cover"; at: number; till: number; fps: number; path: number[]; /** Half the ring across and down, or how far from its point an arrow's head stops. */ rx: number; ry: number; lines: string[]; /** Which way from it its words are, across and down. */ side: [number, number] }
 
 /** What is on the screen while a mark is: how the picture is framed at a moment of the shot, and the face in it where that is known. */
 export interface MarkedOn {
@@ -54,6 +61,8 @@ export interface MarkedOn {
   /** Seconds into its file where the shot starts, how fast it runs, and whether it is stopped. */
   from: number; rate: number; still?: boolean;
   face?: KeptFace | null;
+  /** The file it plays, and what has been followed in it (src/film-follow.ts). */
+  key?: string; points?: readonly KeptPoint[];
 }
 const W = 960, H = 540;
 /** How much closer the picture is `u` of the way through the shot, and where a point that was at `x`, `y` (parts of the screen) has gone. The same sum as the picture's own framing (src/film-player.ts, reelView). */
@@ -64,19 +73,41 @@ const moved = (o: MarkedOn, u: number, x: number, y: number): [number, number, n
 };
 const FPS = 15;
 
+/** The part of the file that fills the frame `s` seconds into it, on a file this shape: left and top, how wide and tall, as parts of the file. */
+function shown(o: MarkedOn, s: number, file: number): [number, number, number, number] {
+  if (o.hold) { const b = holdAt(o.hold, s); return [b[0], b[1], b[2] - b[0], b[3] - b[1]]; }
+  const pl = o.place ?? [0, 0, 1, 1], [l0, t0, r0, b0] = o.box, bw = r0 - l0, bh = b0 - t0, frame = (16 * (pl[2] - pl[0])) / (9 * (pl[3] - pl[1])), wide = (bw * file) / bh > frame, w = wide ? (bh * frame) / file : bw, h = wide ? bh : (bw * file) / frame;
+  return [l0 + (bw - w) / 2, t0 + (bh - h) * 0.4, w, h];
+}
+/** A place in the file, on the screen, and how many of the screen's heights one of the file's is. */
+function onto(o: MarkedOn, s: number, file: number, fx: number, fy: number): [number, number, number] {
+  const [l, t, w, h] = shown(o, s, file), pl = o.place ?? [0, 0, 1, 1];
+  return [pl[0] + ((fx - l) / w) * (pl[2] - pl[0]), pl[1] + ((fy - t) / h) * (pl[3] - pl[1]), (pl[3] - pl[1]) / h];
+}
+const secondOf = (o: MarkedOn, t: number): number => (o.still ? o.from : o.from + t * o.rate);
+
 /** Where the face is on the screen at a moment, and how tall it is there, or null where it isn't known. */
 function faceOn(o: MarkedOn, t: number): [number, number, number] | null {
   const k = o.face, track = k?.track;
   if (!k || !track) return null;
-  const s = o.still ? o.from : o.from + t * o.rate, n = track.x.length, i = (s - track.from) * track.fps;
+  const s = secondOf(o, t), n = track.x.length, i = (s - track.from) * track.fps;
   if (i < -track.fps * 2 || i > n + track.fps * 2) return null;
   /* Averaged over a third of a second, so a ring goes with a head and not with every reading of it. */
   const r = Math.round(track.fps / 6), a = Math.max(0, Math.min(n - 1, Math.round(i) - r)), z = Math.max(a, Math.min(n - 1, Math.round(i) + r)), mean = (xs: number[]): number => xs.slice(a, z + 1).reduce((p, c) => p + c, 0) / (z - a + 1);
-  const fx = mean(track.x), fy = mean(track.y), pl = o.place ?? [0, 0, 1, 1], pw = pl[2] - pl[0], ph = pl[3] - pl[1], into = (x: number, y: number, tall: number): [number, number, number] => [pl[0] + x * pw, pl[1] + y * ph, tall * ph];
-  if (o.hold) { const b = holdAt(o.hold, s); return into((fx - b[0]) / (b[2] - b[0]), (fy - b[1]) / (b[3] - b[1]), track.tall / (b[3] - b[1])); }
-  /* The part of the file the shot starts on, as it fills the frame. */
-  const [l0, t0, r0, b0] = o.box, bw = r0 - l0, bh = b0 - t0, file = track.w / track.h, frame = (16 * pw) / (9 * ph), wide = (bw * file) / bh > frame, w = wide ? (bh * frame) / file : bw, h = wide ? bh : (bw * file) / frame, l = l0 + (bw - w) / 2, top = t0 + (bh - h) * 0.4;
-  return into((fx - l) / w, (fy - top) / h, track.tall / h);
+  const [x, y, up] = onto(o, s, track.w / track.h, mean(track.x), mean(track.y));
+  return [x, y, track.tall * up];
+}
+
+/**
+ * What is known of a place on the screen, as the shot starts. What shape its
+ * file is isn't known here until it has been looked at, and where the picture
+ * is cropped to fit, where in the file a place is turns on that. So it is asked
+ * for as it is seen, with how the picture is framed, and the machine works out
+ * the rest from the file itself (container/pointmap.py).
+ */
+export function placeFollowed(o: MarkedOn, x: number, y: number, wide: number, tall: number, /** When it is there, in seconds into the shot. */ at = 0): ReturnType<typeof followed> {
+  const pl = o.place ?? [0, 0, 1, 1], pw = pl[2] - pl[0], ph = pl[3] - pl[1], s = secondOf(o, at), b = o.hold ? holdAt(o.hold, s) : o.box;
+  return followed(o.points, o.key!, s, (o.dur - at) * o.rate, { at: [(x - pl[0]) / pw, (y - pl[1]) / ph, wide / pw, tall / ph], box: [b[0], b[1], b[2], b[3]], frame: (16 * pw) / (9 * ph) });
 }
 /** Whether the face a mark is to go round has been looked for where the shot plays. */
 export const faceKnown = (o: Pick<MarkedOn, "face" | "from" | "dur" | "rate" | "still">): boolean => looked(o.face, o.from, o.still ? 0.1 : Math.min(o.dur * o.rate, 30));
@@ -94,8 +125,10 @@ export const LABEL = { size: 26, step: 33, pad: 16, letter: 0.56 } as const;
 const labelWide = (lines: string[]): number => (lines.length ? Math.max(...lines.map((l) => l.length)) * LABEL.size * LABEL.letter + LABEL.pad * 2 : 0);
 
 /** A mark over a shot, from the moment it comes up to the shot's end, or null where its face isn't there to go round. */
-export function drawnMark(m: Mark, at: number, o: MarkedOn): DrawnMark | null {
-  const start = Math.round(Math.max(0, Math.min(at, o.dur - 0.5)) * 100) / 100, till = o.dur, n = Math.max(1, Math.ceil((till - start) * FPS) + 1), path: number[] = [], r1 = (v: number): number => Math.round(v * 10) / 10;
+export function drawnMark(m: Mark, at: number, o: MarkedOn, /** Where what it is on goes (src/film-follow.ts), where that is known. */ track: PointTrack | null = null): DrawnMark | null {
+  const start = Math.round(Math.max(0, Math.min(at, o.dur - 0.5)) * 100) / 100, big = track ? onto(o, secondOf(o, start), track.w / track.h, 0, 0)[2] : 1;
+  let till = o.dur, more = 1;
+  const n = Math.max(1, Math.ceil((o.dur - start) * FPS) + 1), path: number[] = [], r1 = (v: number): number => Math.round(v * 10) / 10;
   let rx = 0, ry = 0;
   for (let k = 0; k < n; k++) {
     const t = Math.min(till, start + k / FPS), u = t / Math.max(0.1, o.dur);
@@ -105,12 +138,18 @@ export function drawnMark(m: Mark, at: number, o: MarkedOn): DrawnMark | null {
       if (!f) return null;
       /* Between the eyes is high in a head: the ring is about the middle of one. */
       [x, y, tall] = [f[0], f[1] + f[2] * 0.05, f[2]];
+    } else if (track) {
+      const p = pointAt(track, secondOf(o, t));
+      /* It goes when what it is on does. */
+      if (!p.sure && k) { till = t; break; }
+      [x, y, more] = [...onto(o, secondOf(o, t), track.w / track.h, p.x, p.y)];
+      more = (more * p.z) / big;
     } else [x, y] = [m.at[0] / 100, m.at[1] / 100];
     const [px, py, z] = moved(o, u, x, y);
-    path.push(r1(px * W), r1(py * H), Math.round(z * 1000) / 1000);
+    path.push(r1(px * W), r1(py * H), Math.round(z * more * 1000) / 1000);
     if (!k) {
       if (m.at === "face") { ry = tall * H * 0.72; rx = ry * 0.82; }
-      else { rx = ((m.at[2] ?? RING_WIDE) / 100) * W * 0.5; ry = rx; }
+      else { rx = ((m.at[2] ?? RING_WIDE) / 100) * W * 0.5 * more; ry = rx; }
       if (m.shape === "arrow") { rx = m.at === "face" ? tall * H * 0.46 : 10; ry = m.at === "face" ? tall * H * 0.5 : 10; }
     }
   }
@@ -119,6 +158,17 @@ export function drawnMark(m: Mark, at: number, o: MarkedOn): DrawnMark | null {
   /* Its words go to whichever side there is room for them, the wider one first, and up from it if it is low. */
   const right = W - hi - rx - out - wide, left = lo - rx - out - wide, side: [number, number] = [right >= left ? 1 : -1, Math.max(...ys) > H * 0.6 ? -1 : 1];
   return { shape: m.shape, at: start, till, fps: FPS, path: same ? path.slice(0, 3) : path, rx: r1(rx), ry: r1(ry), lines, side };
+}
+
+/** A place that is covered, as the screen has it, going where what is under it goes. Where that is lost sight of, it stays over where it last was. */
+export function coverMark(c: Box, o: MarkedOn, track: PointTrack): DrawnMark {
+  const big = onto(o, o.from, track.w / track.h, 0, 0)[2], n = Math.max(1, Math.ceil(o.dur * FPS) + 1), path: number[] = [], r1 = (v: number): number => Math.round(v * 10) / 10;
+  for (let k = 0; k < n; k++) {
+    const t = Math.min(o.dur, k / FPS), p = pointAt(track, secondOf(o, t)), [x, y, up] = onto(o, secondOf(o, t), track.w / track.h, p.x, p.y), [px, py, z] = moved(o, t / Math.max(0.1, o.dur), x, y);
+    path.push(r1(px * W), r1(py * H), Math.round(((z * up * p.z) / big) * 1000) / 1000);
+  }
+  /* A tenth over the edges, since what is followed is followed to within a little. */
+  return { shape: "cover", at: 0, till: o.dur, fps: FPS, path, rx: r1(((c[2] - c[0]) / 2) * W * 1.1), ry: r1(((c[3] - c[1]) / 2) * H * 1.1), lines: [], side: [1, 1] };
 }
 
 /** The picture of a shot's marks at a moment of it, over the whole frame, or nothing where none is on. Sent to the page and the render machine as its own source. */
@@ -134,6 +184,8 @@ export function markSvg(marks: ReadonlyArray<DrawnMark>, t: number, font: string
     if (m.shape === "sweep") return sweep(m.path[0] + (m.path[1] - m.path[0]) * Math.max(0, Math.min(1, (t - m.at) / Math.max(0.01, m.till - m.at))));
   const W = 960, H = 540, n = Math.floor(m.path.length / 3), p = Math.max(0, Math.min(n - 1, (t - m.at) * m.fps)), i = Math.floor(p), j = Math.min(n - 1, i + 1), f = p - i, get = (k: number): number => m.path[i * 3 + k] + (m.path[j * 3 + k] - m.path[i * 3 + k]) * f;
   const x = get(0), y = get(1), z = get(2) / m.path[2], rx = m.rx * z, ry = m.ry * z, r = (v: number): string => (Math.round(v * 10) / 10).toString();
+  /* The same grey as a bar that stays put (src/film-montage.ts). */
+  if (m.shape === "cover") return "<rect x=\"" + r(x - rx) + "\" y=\"" + r(y - ry) + "\" width=\"" + r(rx * 2) + "\" height=\"" + r(ry * 2) + "\" fill=\"#77777C\"/>";
   /* Drawn on in under half a second, quick and then slowing, and its words after it. */
   const e = Math.max(0, Math.min(1, (t - m.at) / 0.42)), d = 1 - Math.pow(1 - e, 2.4), w = Math.max(0, Math.min(1, (t - m.at - 0.24) / 0.2));
   let line = "", head = "", sx = x + m.side[0] * rx * 0.94, sy = y + m.side[1] * ry * 0.34;
@@ -166,6 +218,6 @@ export const SWEEP_S = { out: 0.2, in: 0.34 } as const;
 export const sweepOf = (dur: number, coming: boolean): DrawnMark => { const r2 = (n: number): number => Math.round(n * 100) / 100; return { shape: "sweep", at: coming ? 0 : r2(Math.max(0, dur - SWEEP_S.out)), till: coming ? Math.min(dur, SWEEP_S.in) : dur, fps: 30, path: coming ? [0.5, 1] : [0.12, 0.5], rx: 0, ry: 0, lines: [], side: [1, 1] }; };
 
 /** How a script says one. */
-export const markSaid = (m: Mark): string => `[${m.shape}: ${[m.at === "face" ? "the face" : m.at.join(" "), m.text ? `"${m.text}"` : "", m.on ? `on "${m.on}"` : ""].filter(Boolean).join(" | ")}]`;
+export const markSaid = (m: Mark): string => `[${m.shape}: ${[m.at === "face" ? "the face" : m.at.join(" "), m.text ? `"${m.text}"` : "", m.on ? `on "${m.on}"` : "", m.after ? `after ${m.after} second${m.after === 1 ? "" : "s"}` : "", m.stays ? "stays" : ""].filter(Boolean).join(" | ")}]`;
 /** What one does, to finish "it has …". */
 export const markSays = (m: Mark): string => `${m.shape === "circle" ? "a ring round" : "an arrow to"} ${m.at === "face" ? "the face" : "a place in it"}${m.text ? ` saying “${m.text}”` : ""}`;

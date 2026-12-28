@@ -33,6 +33,7 @@ import { createProject, type Project } from "./projects.ts";
 import { ACTS, DRAWN, SEQ } from "./canvas-film.js";
 import { sampleClaims } from "./sample-claims.ts";
 import { daySays, RAMP_LEAST_S, rampable, readRamp, spanSays } from "./film-ramp.ts";
+import { pointsAt, withPoints } from "./film-follow.ts";
 import { breathe, exactIn, ROOM_OF, spaces, SPACE_MOST_S, type Exact } from "./film-pace.ts";
 import { CUT_LEAST_S, MONTAGE_LEAST, MONTAGE_MOST } from "./film-montage.ts";
 import { filmMusic } from "./film-music.ts";
@@ -987,7 +988,7 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan)
   /* What is on a section this film no longer has, since its script was changed (src/film-swap-store.ts), is kept and is not in the film. */
   const live = new Set([...plan.sections.map((s) => s.id), ...rules.flatMap((r) => (r.on && r.declared ? [r.declared.id] : []))]);
   const here = <T extends { ref: BlockRef }>(xs: T[]): T[] => xs.filter((x) => live.has(x.ref.section));
-  const scouted = here(scouted0), takes = here(takes0), drawings = here(drawings0), clips = here(clips0), scenes = scenes0.filter((s) => live.has(s.section));
+  const scouted = here(scouted0), takes = here(takes0), drawings = here(drawings0), clips = pointsAt(rules) ? await withPoints(db, projectId, here(clips0)) : here(clips0), scenes = scenes0.filter((s) => live.has(s.section));
   /* Scout's finds and the links the person pasted, one a shot, the newest — a link with what checking it found (src/link-check.ts). */
   const finds = newestFinds([...scouted, ...linkFinds(rules).map((f) => (checks.has(f.url) ? { ...f, check: checks.get(f.url)! } : f))]);
   /* The person's rules, the crew's finds, the takes and Sketch's drawings, in

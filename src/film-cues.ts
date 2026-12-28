@@ -90,6 +90,8 @@ const BESIDE = /^side by side$/i;
 const LINGER = /^hold(?:\s+(\d(?:\.\d{1,2})?)\s*(?:s|secs?|seconds?)?)?$/i;
 /** "on “the window”": which word of the line it is cut to on. */
 const ON_WORD = /^on\s+["“”](.+?)["“”]$/i;
+/** "follow": the grey bar goes where what is under it goes. */
+const FOLLOW = /^(?:follow|follows|follow it|following)$/i;
 const TERMS = /\b(?:public domain|free|cc[ -]|creative commons|permission|licen[cs]e|fair (?:use|dealing)|rights|unknown|not sure|to check|no known restrictions)\b/i;
 /** The longest a shot told by one cue is. */
 export const CUE_MOST_S = 120;
@@ -162,7 +164,8 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
       if (!then) return { problem: `${short} says which word it is cut to on. Only a clip after the first under a line can: write it as [then: …].` };
       if (words.length > ON_MOST) return { problem: `${short} is cut to on more words than it needs. The first two or three are enough.` };
       look.on = words;
-    } else if (FREEZE.test(p)) look.freeze = true;
+    } else if (FOLLOW.test(p)) look.follow = true;
+    else if (FREEZE.test(p)) look.freeze = true;
     else if (FACE.test(p)) look.face = true;
     else if (BESIDE.test(p)) look.beside = true;
     else if (LINGER.test(p)) {
@@ -197,6 +200,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   if (own && look.freeze) return { problem: `${short} is stopped and heard. Leave out own sound, or leave out freeze.` };
   if (look.face && (look.freeze || look.place)) return { problem: `${short} has face lock on a clip that is ${look.freeze ? "stopped" : "in one part of the screen"}. Leave one of them out.` };
   if (look.beside && (look.freeze || look.place || look.cutin || look.cover)) return { problem: `${short} is side by side with others and also ${look.freeze ? "stopped" : look.place ? "in one part of the screen" : look.cover ? "covered in part, and that is a part of the whole screen" : "cut in on its own"}. Leave one of them out.` };
+  if (look.follow && !look.cover) return { problem: `${short} has nothing covered for it to follow. Say what to cover first, like cover 40 30 55 50.` };
   if (look.linger && quiet) return { problem: `${short} is on for as long as it says. Write how many seconds, and take the hold out.` };
   if (own && look.rate) return { problem: `${short} is slowed down and heard. A clip heard in its own sound runs at its own speed.` };
   if (then && !link) return { problem: `${short} needs a link: it is another clip under the same words.` };
@@ -215,19 +219,22 @@ export const cropSays = (b: Box): string => `crop ${b.map((n) => Math.round(n * 
 /** A moment with its part of a second: "20:45.2". */
 export const tenths = (s: number): string => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000), r = (ms - m * 60000) / 1000; return `${m}:${r < 10 ? "0" : ""}${Number(r.toFixed(3))}`; };
 /** How a clip is shown, as a script writes it. */
-export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.beside ? ["side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
+export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.beside ? ["side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
 
 /** Words given in quotation marks, or without. */
 const bareWords = (t: string): string => t.trim().replace(/^["“”']+|["“”']+$/g, "").trim();
 /** A ring or an arrow, as a script has one: whose face, or a place; what it says; and the word it comes up on. Or what is wrong with it. */
+/** "after 3 seconds": with no word to come up on, how far into the shot. */
+const AFTER = /^after\s+(\d+(?:\.\d)?)\s*(?:s|secs?|seconds?)?$/i;
+const STAYS = /^stays?(?: (?:put|there|still))?$/i;
 function markIn(shape: "circle" | "arrow", text: string): Mark | string {
   const [where = "", ...rest] = text.split("|").map((x) => x.trim()), face = /^(?:(?:the|his|her|their|my)\s+)?(?:face|head)$/i.test(where), nums = /^\d+(?:\.\d+)?(?:[\s,]+\d+(?:\.\d+)?){1,2}$/.test(where) ? where.split(/[\s,]+/).map(Number) : null;
   if (!face && !nums) return "needs to say where: “the face”, or how far across and down the picture in hundredths, like 62 40.";
-  const on = rest.map((x) => /^on\s+(\S.*)$/i.exec(x)?.[1]).find(Boolean), say = rest.filter((x) => x && !/^on\s+\S/i.test(x));
+  const on = rest.map((x) => /^on\s+(\S.*)$/i.exec(x)?.[1]).find(Boolean), stays = rest.some((x) => STAYS.test(x)), say = rest.filter((x) => x && !/^on\s+\S/i.test(x) && !STAYS.test(x) && !AFTER.test(x)), after = rest.map((x) => AFTER.exec(x)?.[1]).find(Boolean);
   if (say.length > 1) return "can have one thing beside it.";
   const words = bareWords(say[0] ?? "");
   if (words.length > MARK_LETTERS) return `has more beside it than can be read. Keep it to ${MARK_LETTERS} letters.`;
-  return markOf({ shape, at: face ? "face" : nums, ...(words ? { text: words } : {}), ...(on ? { on: bareWords(on) } : {}) }) ?? "is off the picture. Across and down are from 0 to 100, and a ring is 3 to 80 wide.";
+  return markOf({ shape, at: face ? "face" : nums, ...(stays && !face ? { stays: true } : {}), ...(after && !on ? { after: Number(after) } : {}), ...(words ? { text: words } : {}), ...(on ? { on: bareWords(on) } : {}) }) ?? "is off the picture. Across and down are from 0 to 100, and a ring is 3 to 80 wide.";
 }
 export interface Said { words: string; /** What is on the screen over them, and the words it jumps in on (src/film-over.ts). */ over?: Over; /** What the music does under them, or from them on. */ music?: MusicHere; cues: Cue[]; /** Its cues were all asked for with nothing said over them. */ quiet: Cue[] }
 /**
@@ -395,7 +402,7 @@ Rules:
 - Each of those comes in where a phrase of mine starts. To cut to one on a word instead, add which, exactly as it is in the paragraph: [then: the window | https://link | 1:02-1:05 | on "the window"]. For a clip that shows the thing the word is.
 - If a copy has somebody's logo or face round the edge, add the part to keep as left, top, right and bottom in hundredths of the frame: crop 0 10 70 90. Only if you've seen it.
 - A quiet clip can also be slowed (slow 75, in hundredths of its speed), carry a year or a place in its corner (corner 2013), or sit in one part of a black screen (on black 60 20 95 80: left, top, right, bottom). Only when it says something: most clips need none of these.
-- If a chat or a banner in a clip shows people's names and can't be cropped out, cover that part of the screen: cover 0 50 20 100, one for each part.
+- If a chat or a banner in a clip shows people's names and can't be cropped out, cover that part of the screen: cover 0 50 20 100, one for each part. Over something that moves, add follow after it and the bar goes with it.
 - To stop somebody as I start talking, write [freeze] on its own under what I say. The clip just before it stops on its last frame, the colour goes out of it and it moves in slowly on them while I talk. It holds for the whole of what I say, and the next clip of them brings them back. Where I say two paragraphs one after the other, put [freeze] under each and it carries on. Don't cut away from a freeze with [then: …] unless I ask.
 - To have clips on the screen at the same time, write [side by side] on its own under the two or more of them that are under one line. Two or three stand in a row, and up to eight make a wall. It is for a comparison the line is making: then and now, what he said and what he did, the same thing in many places. Put corner 2016 on each to say which is which, and [face lock] under them as well to bring the eyes level.
 - To hold people's faces still and matched, write [face lock] on its own under the clips of a line. Their eyes stay on one point at one size, across every clip under that line and on into the next line that has it too. It is for cutting between faces: one person over the years, or several people one after another. Only where a face is clear and fairly large in every clip.
@@ -404,7 +411,7 @@ Rules:
 - To put a few words of mine on the screen over somebody talking, or over my own line, write [on screen: He voted against it. Twice. | on "never"] under it. "on" is the word it comes up on, out of the words that are being said; leave it out and it is there from the start. It is for correcting them as they say it, or saying what it means. Under ten words, and nothing the film can't back up. It never just repeats what is being said.
 - To leave me a note about a shot, write [note: The date here is a guess, check it] under it. I see it on the shot's page and in the storyboard, and it is never on the film. Any note already there is mine: keep it, and do what it asks if it asks for something.
 - To show something posted on X, write [post: https://x.com/name/status/123] under the line, with its real address. Who wrote it, what they wrote and the day are read from the post. Never write out a post's words yourself, and never give an address you haven't got.
-- To point at something in a clip, write [circle: the face | "Eleven years. No comment." | on "never"] or [arrow: 62 40 | "The date"] under it. "the face" goes round the face in the picture and stays with it as they move; otherwise give how far across and down the picture it is in hundredths, and for a ring a third number for how wide. The words beside it and the word it comes up on can both be left out. Look at the shot first: a ring in the wrong place is worse than none. One or two in a film, and only where a viewer would miss it.
+- To point at something in a clip, write [circle: the face | "Eleven years. No comment." | on "never"] or [arrow: 62 40 | "The date"] under it. "the face" goes round the face in the picture and stays with it as they move; otherwise give how far across and down the picture it is in hundredths, at the moment it comes up, and for a ring a third number for how wide: it stays with that too, and goes when that goes out of sight. The words beside it and the word it comes up on can both be left out. Look at the shot first: a ring in the wrong place is worse than none. One or two in a film, and only where a viewer would miss it.
 - To jump the picture in on one word, write [closer: "never"] under the words it is in. At most one in half a minute.
 - To have light go across the cut into a shot, write [light sweep] under its line. It is for one big change of place or time, once or twice in a film. A plain cut is nearly always better.
 - To make a clip catch as it starts, its first quarter second three times and then on, write [stutter] under it. For a quiet clip only, on one hard moment, once or twice in a film.
