@@ -911,7 +911,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
   const off = `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/off" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><button type="submit" style="${quiet}">Take it off</button></form>`;
   const state = (t = "") => `<span class="clip-state" role="status" style="font-size:${SIZE.meta};color:${C.ink45}">${t}</span>`;
   /* A still copied from a stock library says whose it is and where it came from, beside it. */
-  const stockNote = clip?.stock ? `<div style="margin-top:8px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}"><span data-content>${esc(clip.note ?? "")} · Credit: ${esc(clip.stock.credit)}</span> · <a href="${esc(clip.stock.url)}" rel="noreferrer" style="color:${C.ink70}">where it was copied from</a></div>` : "";
+  const stockNote = clip?.stock ? `<div style="margin-top:8px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}"><span data-content>${clip.note ? `${esc(clip.note)} · ` : ""}Credit: ${esc(clip.stock.credit)}</span> · <a href="${esc(clip.stock.url)}" rel="noreferrer" style="color:${C.ink70}">where it was copied from</a></div>` : "";
   const note = clip?.note ? `<div data-content style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">From ${esc(clip.note)}</div>` : "";
   const frame = `display:block;margin-top:10px;width:100%;max-width:420px;aspect-ratio:16/9;border-radius:8px;background:#000;object-fit:cover`;
   const face = !clip || isPhoto(clip) || clip.look?.freeze || clip.look?.place ? "" : `<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">

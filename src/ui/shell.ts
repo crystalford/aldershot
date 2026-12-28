@@ -584,7 +584,7 @@ p,div{text-wrap:pretty}
 .shot-film>a[data-shot]{display:grid;grid-template-columns:72px minmax(0,1fr);gap:11px;align-items:center;padding:7px 8px;border-radius:10px;color:#ECECF1;text-decoration:none}
 .shot-film>a[data-shot]:hover{background:rgba(255,255,255,0.04)}
 .shot-film>a[data-shot][aria-current]{background:rgba(255,255,255,0.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.09)}
-.shot-th{display:block;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:rgba(0,0,0,0.5);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07)}
+.shot-th{position:relative;display:block;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:rgba(0,0,0,0.5);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07)}
 .shot-th[data-gap]{background:transparent;box-shadow:none;border:1.5px dashed rgba(236,236,241,0.28);box-sizing:border-box}
 /* Over the same picture as the shot above it: a line down from that picture, and no second copy of it. */
 .shot-th[data-same]{position:relative;aspect-ratio:auto;align-self:stretch;overflow:visible;background:none;box-shadow:none}
