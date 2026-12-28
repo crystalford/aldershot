@@ -29,7 +29,7 @@ export function worthReading(found: readonly Result[]): Result[] {
   return found.filter((r) => r.secs === null || (r.secs >= 1 && r.secs <= LINE_LONGEST_S)).sort((a, b) => band(a) - band(b) || (b.views ?? 0) - (a.views ?? 0)).slice(0, LINE_READS);
 }
 
-export interface LineFound { state: "searching" | "reading" | "done" | "failed"; why?: string; /** Said in it, with when. */ said: Array<{ video: Result; hits: Hit[] }>; /** Short enough to be the clip itself, with no captions to say so. */ likely: Result[]; /** Read, and it isn't in them. */ not: Result[] }
+export interface LineFound { state: "searching" | "reading" | "done" | "failed"; why?: string; /** Said in it, with when. */ said: Array<{ video: Result; hits: Hit[] }>; /** Short enough to be the clip itself, with no captions to say so. */ likely: Result[]; /** Read, and it isn't in them. */ not: Result[]; /** When reading starts again, where YouTube has asked for a pause. */ until?: number }
 
 /** What is known so far, asking the person's computer for whatever isn't. */
 export async function findLine(db: D1Database, userId: string, projectId: string, line: string, from: string, at = Date.now()): Promise<LineFound> {
@@ -43,5 +43,5 @@ export async function findLine(db: D1Database, userId: string, projectId: string
   if (l.status !== "done") return { state: "searching", ...none };
   const videos = worthReading(kept(l.answer)), got = await saidWhere(db, userId, projectId, videos.map((v) => v.id), line, at), silent = new Set(got.silent);
   const said = videos.flatMap((v) => { const hits = got.hits.filter((h) => h.video === v.id); return hits.length ? [{ video: v, hits: hits.slice(0, 3) }] : []; });
-  return { state: got.waiting ? "reading" : "done", said, likely: videos.filter((v) => (silent.has(v.id) || got.failed.includes(v.id)) && v.secs !== null && v.secs <= LINE_WHOLE_S), not: videos.filter((v) => !silent.has(v.id) && !got.failed.includes(v.id) && !said.some((s) => s.video.id === v.id) && got.read > 0) };
+  return { state: got.waiting ? "reading" : "done", ...(got.until ? { until: got.until } : {}), said, likely: videos.filter((v) => (silent.has(v.id) || got.failed.includes(v.id)) && v.secs !== null && v.secs <= LINE_WHOLE_S), not: videos.filter((v) => !silent.has(v.id) && !got.failed.includes(v.id) && !said.some((s) => s.video.id === v.id) && got.read > 0) };
 }

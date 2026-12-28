@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { findLine, lineSearch, worthReading } from "../src/find-line.ts";
+import { waitSays } from "../src/film-said-where.ts";
 import { answerLook, claimLook, failLook, type Result } from "../src/home-look.ts";
 import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
 
@@ -40,4 +41,18 @@ test("a search that couldn't be made says why, and is made again later", async (
   const got = await findLine(db, "u1", "p1", "No.", "", at + 3e5);
   assert.deepEqual([got.state, got.why], ["failed", "No internet"]);
   assert.equal((await findLine(db, "u1", "p1", "No.", "", at + 4e6)).state, "searching");
+});
+
+test("YouTube asking for a pause stops every video's captions until it is over, and that is what is said", async () => {
+  const db = world(), at = Date.now(), ask = (t: number) => findLine(db, "u1", "p1", "No.", "", t);
+  await ask(at);
+  await answerLook(db, "u1", (await claimLook(db, "u1", at))!.id, JSON.stringify({ entries: ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"].map((id) => ({ id, title: id, duration: 90 })) }), at);
+  assert.deepEqual([(await ask(at + 1)).state, (await ask(at + 1)).until], ["reading", undefined], "nothing is stopping it yet");
+  await failLook(db, "u1", (await claimLook(db, "u1", at + 2))!.id, "HTTP Error 429: Too Many Requests", at + 2);
+  assert.equal(await claimLook(db, "u1", at + 60_000), null, "the other two aren't asked for, to be refused as well");
+  const got = await ask(at + 60_000);
+  assert.equal(got.until, at + 2 + 15 * 60_000);
+  assert.match(waitSays(got.until, at + 60_000), /slow down.*in about 14 minutes/);
+  assert.ok(await claimLook(db, "u1", at + 16 * 60_000), "and it goes on by itself");
+  assert.equal((await ask(at + 16 * 60_000)).until, undefined);
 });
