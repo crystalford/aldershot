@@ -333,7 +333,8 @@ export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
   let open: { title: string | null; act: number; blocks: PlanBlock[] } | null = null;
   const close = () => {
     if (open && open.blocks.length) {
-      const asked = open.blocks.flatMap((b) => sentences(b.sound.text)).find((s) => /\?["”’')\]]*$/.test(s));
+      /* One of the narrator's: what somebody in a clip asks is theirs. */
+      const asked = open.blocks.flatMap((b) => (b.sound.mode === "vo" ? sentences(b.sound.text) : [])).find((s) => /\?["”’')\]]*$/.test(s));
       sections.push({
         id: `s${sections.length + 1}`,
         act: open.act,

@@ -59,6 +59,9 @@ test("headings name the scenes; a scene's question is one it asks, and none is i
   assert.deepEqual(plan.sections.map((s) => s.id), ["s1", "s2"]);
   assert.deepEqual(plan.sections[0].question, { kind: "raises", text: "Why did a rocket need a television studio?" });
   assert.deepEqual(plan.sections[1].question, { kind: "answers", text: "" }, "no question asked, none made up");
+  /* What somebody in a clip asks is theirs, and not what the scene is about. */
+  const theirs = scriptToPlan({ title: "t", script: '# One\n\nHe sat down.\n\n"Does she have to do this every morning?"\n[clip: Her mother | https://www.youtube.com/watch?v=abcdefghijk | 0:02-0:05 | P | public domain | own sound]' });
+  assert.deepEqual(theirs.sections[0].question, { kind: "answers", text: "" });
   /* One level of heading: scenes, in one act named after the film. */
   assert.deepEqual([plan.acts, plan.sections.map((s) => s.act)], [["My film"], [0, 0]]);
   /* Two levels: the top one is the act, and words straight under it are a scene named by how they start. */
@@ -165,12 +168,12 @@ test("ACCEPTANCE: pasted, it is a film of your own — listed, drawn, and with e
   assert.equal(fill.scout.length, 0);
   for (const s of now.film.sections) assert.notEqual(sectionNeed(s, now.busy).kind, "done");
 
-  /* The page draws it; a scene with no question shows none. */
+  /* The page draws it. */
   const html = renderFilm({ projectId: id, title: "My film", plan, rules: now.rules, drawings: now.drawings, takes: now.takes });
   assert.ok(html.includes("The hook") && html.includes("Why did a rocket need a television studio?"));
   assert.ok(html.includes("Fill the film"));
   const main = html.split('<div class="film-main">')[1];
-  assert.equal((main.match(/padding-bottom:10px">/g) ?? []).length, 1, "one scene asks a question, and only it has a question line");
+  assert.equal((main.match(/padding-bottom:10px">/g) ?? []).length, 0, "the question it asks is one of its lines, and isn't said by itself above them as well");
 });
 
 test("the form: a name, the words, one button — and what was typed comes back with the reason", () => {
